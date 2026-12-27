@@ -41,7 +41,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::header]:
-    Source: 'layers/tcp/src/lib.rs'
+    Source: 'crates/layers/tcp/src/lib.rs'
     Visibility: public -/
 def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.header
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
@@ -56,7 +56,7 @@ def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.header
   ok (fictionet_core.layer.Sending.Later, self)
 
 /-- Trait implementation: [fictionet_layer_tcp::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}]
-    Source: 'layers/tcp/src/lib.rs' -/
+    Source: 'crates/layers/tcp/src/lib.rs' -/
 @[reducible]
 impl_def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal {M :
   Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows :

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::receive::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::receive::RequestKind> for fictionet_engine_dhcp::server::receive::RequestKind}::eq]:
-    Source: 'engines/dhcp/src/server/receive.rs'
+    Source: 'crates/engines/dhcp/src/server/receive.rs'
     Visibility: public -/
 def server.receive.RequestKind.Insts.CoreCmpPartialEqRequestKind.eq
   (self : server.receive.RequestKind) (other : server.receive.RequestKind) :
@@ -55,7 +55,7 @@ def server.receive.RequestKind.Insts.CoreCmpPartialEqRequestKind.eq
   else ok false
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::receive::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::receive::RequestKind> for fictionet_engine_dhcp::server::receive::RequestKind}]
-    Source: 'engines/dhcp/src/server/receive.rs' -/
+    Source: 'crates/engines/dhcp/src/server/receive.rs' -/
 @[expose, reducible]
 def server.receive.RequestKind.Insts.CoreCmpPartialEqRequestKind :
   core.cmp.PartialEq server.receive.RequestKind server.receive.RequestKind := {

@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Message}::number]:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.Message.number (self : ssh.Message) : Result Std.U8 := do
   match self with

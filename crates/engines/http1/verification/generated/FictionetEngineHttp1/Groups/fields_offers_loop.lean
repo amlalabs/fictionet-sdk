@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::fields::offers]: loop 0:
-    Source: 'engines/http1/src/fields.rs'
+    Source: 'crates/engines/http1/src/fields.rs'
     Visibility: public -/
 @[rust_loop]
 def fields.offers_loop
@@ -58,7 +58,7 @@ def fields.offers_loop
 partial_fixpoint
 
 /-- [fictionet_engine_http1::fields::offers]:
-    Source: 'engines/http1/src/fields.rs'
+    Source: 'crates/engines/http1/src/fields.rs'
     Visibility: public -/
 def fields.offers
   {H : Type _} (HeadInst : fields.Head H) (head : H) (protocol : Slice Std.U8)

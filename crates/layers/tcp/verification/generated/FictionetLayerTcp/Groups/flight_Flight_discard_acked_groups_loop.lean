@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::flight::{fictionet_layer_tcp::flight::Flight<E>}::discard_acked_groups]: loop 0:
-    Source: 'layers/tcp/src/flight.rs' -/
+    Source: 'crates/layers/tcp/src/flight.rs' -/
 @[rust_loop]
 def flight.Flight.discard_acked_groups_loop
   (i : Std.Usize) (i1 : Std.Usize) (i2 : Std.Usize) (una : Std.U64)
@@ -45,7 +45,7 @@ def flight.Flight.discard_acked_groups_loop
 partial_fixpoint
 
 /-- [fictionet_layer_tcp::flight::{fictionet_layer_tcp::flight::Flight<E>}::discard_acked_groups]:
-    Source: 'layers/tcp/src/flight.rs' -/
+    Source: 'crates/layers/tcp/src/flight.rs' -/
 def flight.Flight.discard_acked_groups
   {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice

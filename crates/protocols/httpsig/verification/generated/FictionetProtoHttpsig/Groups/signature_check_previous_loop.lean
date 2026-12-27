@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::check_previous]: loop 0:
-    Source: 'protocols/httpsig/src/signature.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature.rs' -/
 @[rust_loop]
 def signature.check_previous_loop
   (input : Slice Std.U8) (nodes : Slice sf.Node) (previous : Std.Usize)
@@ -50,7 +50,7 @@ def signature.check_previous_loop
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::signature::check_previous]:
-    Source: 'protocols/httpsig/src/signature.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature.rs' -/
 @[expose, reducible]
 def signature.check_previous
   (input : Slice Std.U8) (nodes : Slice sf.Node) (previous : Std.Usize)

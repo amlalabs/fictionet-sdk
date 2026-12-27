@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::frame_type::STREAMS_BLOCKED_UNI]
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def quic.frame_type.STREAMS_BLOCKED_UNI : Std.U64 := 23#u64

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::route::At]
-    Source: 'protocols/quic/src/quic/route.rs' -/
+    Source: 'crates/protocols/quic/src/quic/route.rs' -/
 @[discriminant isize]
 inductive quic.route.At where
 | First : quic.route.At
@@ -33,21 +33,21 @@ inductive quic.route.At where
 | Done : quic.route.At
 
 /-- [fictionet_proto_quic::quic::route::{impl core::clone::Clone for fictionet_proto_quic::quic::route::At}::clone]:
-    Source: 'protocols/quic/src/quic/route.rs'
+    Source: 'crates/protocols/quic/src/quic/route.rs'
     Visibility: public -/
 def quic.route.At.Insts.CoreCloneClone.clone
   (self : quic.route.At) : Result quic.route.At := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_quic::quic::route::{impl core::clone::Clone for fictionet_proto_quic::quic::route::At}]
-    Source: 'protocols/quic/src/quic/route.rs' -/
+    Source: 'crates/protocols/quic/src/quic/route.rs' -/
 @[expose, reducible]
 def quic.route.At.Insts.CoreCloneClone : core.clone.Clone quic.route.At := {
   clone := quic.route.At.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::route::{impl core::marker::Copy for fictionet_proto_quic::quic::route::At}]
-    Source: 'protocols/quic/src/quic/route.rs' -/
+    Source: 'crates/protocols/quic/src/quic/route.rs' -/
 @[expose, reducible]
 def quic.route.At.Insts.CoreMarkerCopy : core.marker.Copy quic.route.At := {
   cloneInst := quic.route.At.Insts.CoreCloneClone

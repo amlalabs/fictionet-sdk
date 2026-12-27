@@ -22,11 +22,11 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- Trait declaration: [fictionet_layer_udp::BootstrapMarker]
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 structure BootstrapMarker (Self : Type _) (Self_Empty : Type _) where
 
 /-- Trait implementation: [fictionet_layer_udp::{impl fictionet_layer_udp::BootstrapMarker<()> for M}]
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 @[expose, reducible]
 def BootstrapMarkerMTuple.Blanket (M : Type _) : BootstrapMarker M Unit := {
 }

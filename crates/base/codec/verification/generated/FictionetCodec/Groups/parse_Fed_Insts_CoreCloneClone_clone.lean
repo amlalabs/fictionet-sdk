@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Fed<T>}::clone]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.Fed.Insts.CoreCloneClone.clone
   {T : Type _} (corecloneCloneInst : core.clone.Clone T) (self : parse.Fed T) :
@@ -35,7 +35,7 @@ def parse.Fed.Insts.CoreCloneClone.clone
     ok (parse.Fed.Last t)
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Fed<T>}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.Fed.Insts.CoreCloneClone {T : Type _} (corecloneCloneInst :
   core.clone.Clone T) : core.clone.Clone (parse.Fed T) := {
@@ -43,7 +43,7 @@ def parse.Fed.Insts.CoreCloneClone {T : Type _} (corecloneCloneInst :
 }
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::marker::Copy for fictionet_codec::parse::Fed<T>}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.Fed.Insts.CoreMarkerCopy {T : Type _} (coremarkerCopyInst :
   core.marker.Copy T) : core.marker.Copy (parse.Fed T) := {

@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::memory::{impl core::cmp::PartialEq<fictionet_layer_udp::memory::Addresses<V4, V6>> for fictionet_layer_udp::memory::Addresses<V4, V6>}::eq]:
-    Source: 'layers/udp/src/memory.rs'
+    Source: 'crates/layers/udp/src/memory.rs'
     Visibility: public -/
 def memory.Addresses.Insts.CoreCmpPartialEqAddresses.eq
   {V4 : Type _} {V6 : Type _} (corecmpPartialEqInst : core.cmp.PartialEq V4 V4)
@@ -40,7 +40,7 @@ def memory.Addresses.Insts.CoreCmpPartialEqAddresses.eq
   else ok false
 
 /-- Trait implementation: [fictionet_layer_udp::memory::{impl core::cmp::PartialEq<fictionet_layer_udp::memory::Addresses<V4, V6>> for fictionet_layer_udp::memory::Addresses<V4, V6>}]
-    Source: 'layers/udp/src/memory.rs' -/
+    Source: 'crates/layers/udp/src/memory.rs' -/
 @[reducible]
 impl_def memory.Addresses.Insts.CoreCmpPartialEqAddresses {V4 : Type _} {V6 :
   Type _} (corecmpPartialEqInst : core.cmp.PartialEq V4 V4)

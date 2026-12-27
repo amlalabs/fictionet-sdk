@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::new]:
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 def keys.Get.new (root : keys.Kind) : Result keys.Get := do
   let v ←
     fictionet_proto_asn1.asn1.Value.new 4294967295#u32 false

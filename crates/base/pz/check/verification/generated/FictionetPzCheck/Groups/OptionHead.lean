@@ -19,14 +19,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::OptionHead]
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 structure OptionHead where
   kind : Std.U8
   length : Std.U8
 
 /-- [fictionet_pz_check::{fictionet_pz_check::OptionHead}::pz_read]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def OptionHead.pz_read (a : Array Std.U8 2#usize) : Result OptionHead := do
   let i ← Array.index_usize a 0#usize

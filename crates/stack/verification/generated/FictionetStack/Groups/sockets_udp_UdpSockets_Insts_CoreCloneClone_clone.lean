@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::udp::{impl core::clone::Clone for fictionet_stack::sockets::udp::UdpSockets<UM, Clause0_Entries, Clause0_Clause0_Meta, Clause0_Clause0_Payload, Clause0_Clause0_Rows, Clause0_Clause0_Addresses>}::clone]:
-    Source: 'stack/src/sockets/udp.rs'
+    Source: 'crates/stack/src/sockets/udp.rs'
     Visibility: public -/
 def sockets.udp.UdpSockets.Insts.CoreCloneClone.clone
   {UM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Meta : Type _}
@@ -43,7 +43,7 @@ def sockets.udp.UdpSockets.Insts.CoreCloneClone.clone
   ok { self with udp := u, entries := t }
 
 /-- Trait implementation: [fictionet_stack::sockets::udp::{impl core::clone::Clone for fictionet_stack::sockets::udp::UdpSockets<UM, Clause0_Entries, Clause0_Clause0_Meta, Clause0_Clause0_Payload, Clause0_Clause0_Rows, Clause0_Clause0_Addresses>}]
-    Source: 'stack/src/sockets/udp.rs' -/
+    Source: 'crates/stack/src/sockets/udp.rs' -/
 @[expose, reducible]
 def sockets.udp.UdpSockets.Insts.CoreCloneClone {UM : Type _} {Clause0_Entries
   : Type _} {Clause0_Clause0_Meta : Type _} {Clause0_Clause0_Payload : Type _}

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::{impl core::cmp::PartialEq<fictionet_stack::sockets::Use> for fictionet_stack::sockets::Use}::eq]:
-    Source: 'stack/src/sockets/mod.rs'
+    Source: 'crates/stack/src/sockets/mod.rs'
     Visibility: public -/
 def sockets.Use.Insts.CoreCmpPartialEqUse.eq
   (self : sockets.Use) (other : sockets.Use) : Result Bool := do
@@ -29,7 +29,7 @@ def sockets.Use.Insts.CoreCmpPartialEqUse.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_stack::sockets::{impl core::cmp::PartialEq<fictionet_stack::sockets::Use> for fictionet_stack::sockets::Use}]
-    Source: 'stack/src/sockets/mod.rs' -/
+    Source: 'crates/stack/src/sockets/mod.rs' -/
 @[reducible]
 impl_def sockets.Use.Insts.CoreCmpPartialEqUse : core.cmp.PartialEq sockets.Use
   sockets.Use := {
@@ -39,7 +39,7 @@ impl_def sockets.Use.Insts.CoreCmpPartialEqUse : core.cmp.PartialEq sockets.Use
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::{impl core::cmp::Eq for fictionet_stack::sockets::Use}]
-    Source: 'stack/src/sockets/mod.rs' -/
+    Source: 'crates/stack/src/sockets/mod.rs' -/
 @[reducible]
 impl_def sockets.Use.Insts.CoreCmpEq : core.cmp.Eq sockets.Use := {
   partialEqInst := sockets.Use.Insts.CoreCmpPartialEqUse

@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_framing::{impl core::cmp::Eq for fictionet_proto_dns::dns_framing::StreamMessage<'a>}::assert_fields_are_eq]:
-    Source: 'protocols/dns/src/dns/framing.rs'
+    Source: 'crates/protocols/dns/src/dns/framing.rs'
     Visibility: public -/
 def dns_framing.StreamMessage.Insts.CoreCmpEq.assert_fields_are_eq
   (self : dns_framing.StreamMessage) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_dns::dns_framing::{impl core::cmp::Eq for fictionet_proto_dns::dns_framing::StreamMessage<'a>}]
-    Source: 'protocols/dns/src/dns/framing.rs' -/
+    Source: 'crates/protocols/dns/src/dns/framing.rs' -/
 @[expose, reducible]
 def dns_framing.StreamMessage.Insts.CoreCmpEq : core.cmp.Eq
   dns_framing.StreamMessage := {

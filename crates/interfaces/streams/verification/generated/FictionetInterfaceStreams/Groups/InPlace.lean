@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- Trait declaration: [fictionet_interface_streams::InPlace]
-    Source: 'interfaces/streams/src/lib.rs'
+    Source: 'crates/interfaces/streams/src/lib.rs'
     Visibility: public -/
 structure InPlace (Self : Type _) (S : Type _) (Self_Info : Type _) where
   readable : Self → S → Result ((Slice Std.U8) × (Slice Std.U8))

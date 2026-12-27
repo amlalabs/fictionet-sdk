@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::iface::context::mask4]:
-    Source: 'stack/src/iface/context.rs' -/
+    Source: 'crates/stack/src/iface/context.rs' -/
 def iface.context.mask4 («prefix» : Std.U8) : Result Std.U32 := do
   if «prefix» >= 32#u8
   then ok core.num.U32.MAX

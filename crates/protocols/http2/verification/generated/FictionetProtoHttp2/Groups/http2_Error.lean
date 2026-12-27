@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::Error]
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive http2.Error where
@@ -39,28 +39,28 @@ inductive http2.Error where
 | Shape : fictionet_codec.error.Flaw → http2.Error
 
 /-- [fictionet_proto_http2::http2::{impl core::clone::Clone for fictionet_proto_http2::http2::Error}::clone]:
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Error.Insts.CoreCloneClone.clone
   (self : http2.Error) : Result http2.Error := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::clone::Clone for fictionet_proto_http2::http2::Error}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[expose, reducible]
 def http2.Error.Insts.CoreCloneClone : core.clone.Clone http2.Error := {
   clone := http2.Error.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::Copy for fictionet_proto_http2::http2::Error}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[expose, reducible]
 def http2.Error.Insts.CoreMarkerCopy : core.marker.Copy http2.Error := {
   cloneInst := http2.Error.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::StructuralPartialEq for fictionet_proto_http2::http2::Error}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[expose, reducible]
 def http2.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http2.Error := {

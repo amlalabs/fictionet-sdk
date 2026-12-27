@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz
 /-- [fictionet_pz::cover]:
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 def cover
   {T : Type _} {Clause0_Error : Type _} (ReadInst : Read T Clause0_Error)

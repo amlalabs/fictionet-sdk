@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::body::ServerHello]
-    Source: 'protocols/tls/src/body.rs'
+    Source: 'crates/protocols/tls/src/body.rs'
     Visibility: public -/
 structure body.ServerHello where
   legacy_version : Std.U16
@@ -32,14 +32,14 @@ structure body.ServerHello where
   extensions : Option body.ExtensionBlock
 
 /-- [fictionet_proto_tls::body::{impl core::clone::Clone for fictionet_proto_tls::body::ServerHello}::clone]:
-    Source: 'protocols/tls/src/body.rs'
+    Source: 'crates/protocols/tls/src/body.rs'
     Visibility: public -/
 def body.ServerHello.Insts.CoreCloneClone.clone
   (self : body.ServerHello) : Result body.ServerHello := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::body::{impl core::clone::Clone for fictionet_proto_tls::body::ServerHello}]
-    Source: 'protocols/tls/src/body.rs' -/
+    Source: 'crates/protocols/tls/src/body.rs' -/
 @[expose, reducible]
 def body.ServerHello.Insts.CoreCloneClone : core.clone.Clone body.ServerHello
   := {
@@ -47,7 +47,7 @@ def body.ServerHello.Insts.CoreCloneClone : core.clone.Clone body.ServerHello
 }
 
 /-- Trait implementation: [fictionet_proto_tls::body::{impl core::marker::Copy for fictionet_proto_tls::body::ServerHello}]
-    Source: 'protocols/tls/src/body.rs' -/
+    Source: 'crates/protocols/tls/src/body.rs' -/
 @[expose, reducible]
 def body.ServerHello.Insts.CoreMarkerCopy : core.marker.Copy body.ServerHello
   := {

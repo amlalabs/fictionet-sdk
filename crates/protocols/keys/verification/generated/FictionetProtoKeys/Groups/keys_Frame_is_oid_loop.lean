@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::is_oid]: loop 0:
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 @[rust_loop]
 def keys.Frame.is_oid_loop
   (self : keys.Frame) (expected : Slice Std.U8) (oid : Option Std.U128)
@@ -54,7 +54,7 @@ def keys.Frame.is_oid_loop
 partial_fixpoint
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::is_oid]:
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 @[expose, reducible]
 def keys.Frame.is_oid
   (self : keys.Frame) (expected : Slice Std.U8) : Result Bool := do

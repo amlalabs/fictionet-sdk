@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz
 /-- [fictionet_pz::count]: loop 0:
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def count_loop
@@ -43,7 +43,7 @@ def count_loop
 partial_fixpoint
 
 /-- [fictionet_pz::count]:
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 def count
   {T : Type _} {Clause0_Error : Type _} (ReadInst : Read T Clause0_Error)

@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::{impl core::cmp::Eq for fictionet_proto_http3::http3::PushPromise}::assert_fields_are_eq]:
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 def http3.PushPromise.Insts.CoreCmpEq.assert_fields_are_eq
   (self : http3.PushPromise) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::cmp::Eq for fictionet_proto_http3::http3::PushPromise}]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[expose, reducible]
 def http3.PushPromise.Insts.CoreCmpEq : core.cmp.Eq http3.PushPromise := {
   partialEqInst := http3.PushPromise.Insts.CoreCmpPartialEqPushPromise

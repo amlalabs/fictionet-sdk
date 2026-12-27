@@ -28,7 +28,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Socket<M, P>}::source_of]:
-    Source: 'layers/udp/src/lib.rs'
+    Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
 def Socket.source_of
   {M : Type _} {P : Type _} (coreconvertAsRefMSliceMetaInst :

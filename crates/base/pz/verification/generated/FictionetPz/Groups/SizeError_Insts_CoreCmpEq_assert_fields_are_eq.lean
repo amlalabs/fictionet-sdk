@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz
 /-- [fictionet_pz::{impl core::cmp::Eq for fictionet_pz::SizeError}::assert_fields_are_eq]:
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 def SizeError.Insts.CoreCmpEq.assert_fields_are_eq
   (self : SizeError) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_pz::{impl core::cmp::Eq for fictionet_pz::SizeError}]
-    Source: 'base/pz/src/lib.rs' -/
+    Source: 'crates/base/pz/src/lib.rs' -/
 @[expose, reducible]
 def SizeError.Insts.CoreCmpEq : core.cmp.Eq SizeError := {
   partialEqInst := SizeError.Insts.CoreCmpPartialEqSizeError

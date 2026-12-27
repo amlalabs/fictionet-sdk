@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ParameterValue}::valid]:
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 def quic.ParameterValue.valid
   (self : quic.ParameterValue) (id : Std.U64) : Result Bool := do
   match self with

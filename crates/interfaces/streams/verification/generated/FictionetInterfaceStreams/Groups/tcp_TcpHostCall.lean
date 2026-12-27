@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::tcp::TcpHostCall]
-    Source: 'interfaces/streams/src/tcp.rs'
+    Source: 'crates/interfaces/streams/src/tcp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive tcp.TcpHostCall where
@@ -44,14 +44,14 @@ inductive tcp.TcpHostCall where
 | Set : tcp.TcpName → tcp.TcpSetting → tcp.TcpHostCall
 
 /-- [fictionet_interface_streams::tcp::{impl core::clone::Clone for fictionet_interface_streams::tcp::TcpHostCall}::clone]:
-    Source: 'interfaces/streams/src/tcp.rs'
+    Source: 'crates/interfaces/streams/src/tcp.rs'
     Visibility: public -/
 def tcp.TcpHostCall.Insts.CoreCloneClone.clone
   (self : tcp.TcpHostCall) : Result tcp.TcpHostCall := do
   ok self
 
 /-- Trait implementation: [fictionet_interface_streams::tcp::{impl core::clone::Clone for fictionet_interface_streams::tcp::TcpHostCall}]
-    Source: 'interfaces/streams/src/tcp.rs' -/
+    Source: 'crates/interfaces/streams/src/tcp.rs' -/
 @[expose, reducible]
 def tcp.TcpHostCall.Insts.CoreCloneClone : core.clone.Clone tcp.TcpHostCall
   := {
@@ -59,7 +59,7 @@ def tcp.TcpHostCall.Insts.CoreCloneClone : core.clone.Clone tcp.TcpHostCall
 }
 
 /-- Trait implementation: [fictionet_interface_streams::tcp::{impl core::marker::Copy for fictionet_interface_streams::tcp::TcpHostCall}]
-    Source: 'interfaces/streams/src/tcp.rs' -/
+    Source: 'crates/interfaces/streams/src/tcp.rs' -/
 @[expose, reducible]
 def tcp.TcpHostCall.Insts.CoreMarkerCopy : core.marker.Copy tcp.TcpHostCall
   := {

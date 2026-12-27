@@ -24,7 +24,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::connected::{impl fictionet_core::layer::Holds<()> for fictionet_layer_udp::connected::ConnectedUdp}::release]:
-    Source: 'layers/udp/src/connected.rs'
+    Source: 'crates/layers/udp/src/connected.rs'
     Visibility: public -/
 def connected.ConnectedUdp.Insts.Fictionet_coreLayerHoldsTuple.release
   (self : connected.ConnectedUdp) (_now : Std.U64) (_refused : Option Unit) :
@@ -33,7 +33,7 @@ def connected.ConnectedUdp.Insts.Fictionet_coreLayerHoldsTuple.release
   ok self
 
 /-- Trait implementation: [fictionet_layer_udp::connected::{impl fictionet_core::layer::Holds<()> for fictionet_layer_udp::connected::ConnectedUdp}]
-    Source: 'layers/udp/src/connected.rs' -/
+    Source: 'crates/layers/udp/src/connected.rs' -/
 @[expose, reducible]
 def connected.ConnectedUdp.Insts.Fictionet_coreLayerHoldsTuple :
   fictionet_core.layer.Holds connected.ConnectedUdp Unit := {

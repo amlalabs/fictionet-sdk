@@ -25,7 +25,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::given::{fictionet_layer_ip::given::Routing}::NONE]
-    Source: 'layers/ip/src/given.rs'
+    Source: 'crates/layers/ip/src/given.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def given.Routing.NONE : given.Routing :=

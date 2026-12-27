@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::zones::skip]: loop 0:
-    Source: 'engines/dns/src/zones.rs' -/
+    Source: 'crates/engines/dns/src/zones.rs' -/
 @[rust_loop]
 def zones.skip_loop
   (x : Slice Std.U8) (n : Std.Usize) (here : Std.Usize) (k : Std.Usize) :
@@ -38,7 +38,7 @@ def zones.skip_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::zones::skip]:
-    Source: 'engines/dns/src/zones.rs' -/
+    Source: 'crates/engines/dns/src/zones.rs' -/
 @[expose, reducible]
 def zones.skip
   (x : Slice Std.U8) (a : Std.Usize) (n : Std.Usize) : Result Std.Usize := do

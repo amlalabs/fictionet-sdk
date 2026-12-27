@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::{impl core::cmp::PartialEq<fictionet_layer_udp::Bootstrap> for fictionet_layer_udp::Bootstrap}::eq]:
-    Source: 'layers/udp/src/lib.rs'
+    Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
 def Bootstrap.Insts.CoreCmpPartialEqBootstrap.eq
   (self : Bootstrap) (other : Bootstrap) : Result Bool := do
@@ -32,7 +32,7 @@ def Bootstrap.Insts.CoreCmpPartialEqBootstrap.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_udp::{impl core::cmp::PartialEq<fictionet_layer_udp::Bootstrap> for fictionet_layer_udp::Bootstrap}]
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 @[reducible]
 impl_def Bootstrap.Insts.CoreCmpPartialEqBootstrap : core.cmp.PartialEq
   Bootstrap Bootstrap := {
@@ -42,7 +42,7 @@ impl_def Bootstrap.Insts.CoreCmpPartialEqBootstrap : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_layer_udp::{impl core::cmp::Eq for fictionet_layer_udp::Bootstrap}]
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 @[reducible]
 impl_def Bootstrap.Insts.CoreCmpEq : core.cmp.Eq Bootstrap := {
   partialEqInst := Bootstrap.Insts.CoreCmpPartialEqBootstrap

@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::arp::{impl core::clone::Clone for fictionet_proto_link::arp::Header}::clone]:
-    Source: 'protocols/link/src/arp.rs'
+    Source: 'crates/protocols/link/src/arp.rs'
     Visibility: public -/
 def arp.Header.Insts.CoreCloneClone.clone
   (self : arp.Header) : Result arp.Header := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_link::arp::{impl core::clone::Clone for fictionet_proto_link::arp::Header}]
-    Source: 'protocols/link/src/arp.rs' -/
+    Source: 'crates/protocols/link/src/arp.rs' -/
 @[expose, reducible]
 def arp.Header.Insts.CoreCloneClone : core.clone.Clone arp.Header := {
   clone := arp.Header.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_link::arp::{impl core::marker::Copy for fictionet_proto_link::arp::Header}]
-    Source: 'protocols/link/src/arp.rs' -/
+    Source: 'crates/protocols/link/src/arp.rs' -/
 @[expose, reducible]
 def arp.Header.Insts.CoreMarkerCopy : core.marker.Copy arp.Header := {
   cloneInst := arp.Header.Insts.CoreCloneClone

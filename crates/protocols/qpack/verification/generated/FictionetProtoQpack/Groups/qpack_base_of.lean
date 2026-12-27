@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::base_of]:
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.base_of
   (required : Std.U64) (sign : Bool) (delta_base : Std.U64) :

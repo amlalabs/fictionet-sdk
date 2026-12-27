@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::router_of]:
-    Source: 'layers/link/src/nd.rs'
+    Source: 'crates/layers/link/src/nd.rs'
     Visibility: public -/
 def nd.router_of (router : Bool) : Result nd.IsRouter := do
   if router

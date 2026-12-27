@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::view::{fictionet_net::net::view::Listener<L, T>}::is_listening::{impl core::ops::function::FnOnce<(fictionet_stack::sockets::tcp::TcpStatus,), bool> for fictionet_net::net::view::{fictionet_net::net::view::Listener<L, T>}::is_listening::{closure}<TM, L, T, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed>}::call_once]:
-    Source: 'net/src/net/view.rs' -/
+    Source: 'crates/net/src/net/view.rs' -/
 def
   net.view.Listener.is_listening.closure.Insts.CoreOpsFunctionFnOnceTupleTcpStatusBool.call_once
   {TM : Type _} {L : Type _} {T : Type _} {Clause0_Entries : Type _}
@@ -58,7 +58,7 @@ def
   | fictionet_stack.sockets.tcp.State.TimeWait => ok false
 
 /-- Trait implementation: [fictionet_net::net::view::{fictionet_net::net::view::Listener<L, T>}::is_listening::{impl core::ops::function::FnOnce<(fictionet_stack::sockets::tcp::TcpStatus,), bool> for fictionet_net::net::view::{fictionet_net::net::view::Listener<L, T>}::is_listening::{closure}<TM, L, T, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed>}]
-    Source: 'net/src/net/view.rs' -/
+    Source: 'crates/net/src/net/view.rs' -/
 @[expose, reducible]
 def
   net.view.Listener.is_listening.closure.Insts.CoreOpsFunctionFnOnceTupleTcpStatusBool

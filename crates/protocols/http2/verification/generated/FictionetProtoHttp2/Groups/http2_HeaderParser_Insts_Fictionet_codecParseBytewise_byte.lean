@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http2::http2::HeaderParser}::byte]:
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.HeaderParser.Insts.Fictionet_codecParseBytewise.byte
   (self : http2.HeaderParser) (byte : Std.U8) : Result http2.HeaderParser := do
@@ -33,7 +33,7 @@ def http2.HeaderParser.Insts.Fictionet_codecParseBytewise.byte
   else http2.HeaderParser.advance_byte self byte
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http2::http2::HeaderParser}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[expose, reducible]
 def http2.HeaderParser.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise http2.HeaderParser := {

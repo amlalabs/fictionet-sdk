@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv6::at_least]:
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 def ipv6.at_least (length : Std.U64) (least : Std.Usize) : Result Std.U64 := do
   let i ← lift (UScalar.cast .U64 least)
   if length > i

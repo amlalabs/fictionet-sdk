@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_options::{impl fictionet_codec::parse::Parse<fictionet_proto_dns::dns_options::Ede, fictionet_proto_dns::dns_options::Error> for fictionet_proto_dns::dns_options::ReadEde}::next]:
-    Source: 'protocols/dns/src/dns/options.rs'
+    Source: 'crates/protocols/dns/src/dns/options.rs'
     Visibility: public -/
 def dns_options.ReadEde.Insts.Fictionet_codecParseParseEdeError.next
   (self : dns_options.ReadEde) :
@@ -39,7 +39,7 @@ def dns_options.ReadEde.Insts.Fictionet_codecParseParseEdeError.next
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_dns::dns_options::{impl fictionet_codec::parse::Parse<fictionet_proto_dns::dns_options::Ede, fictionet_proto_dns::dns_options::Error> for fictionet_proto_dns::dns_options::ReadEde}]
-    Source: 'protocols/dns/src/dns/options.rs' -/
+    Source: 'crates/protocols/dns/src/dns/options.rs' -/
 @[expose, reducible]
 def dns_options.ReadEde.Insts.Fictionet_codecParseParseEdeError :
   fictionet_codec.parse.Parse dns_options.ReadEde dns_options.Ede

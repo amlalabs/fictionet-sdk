@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::PskBinder> for fictionet_proto_tls::tls::PskBinder}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.PskBinder.Insts.CoreCmpPartialEqPskBinder.eq
   (self : tls.PskBinder) (other : tls.PskBinder) : Result Bool := do
@@ -29,7 +29,7 @@ def tls.PskBinder.Insts.CoreCmpPartialEqPskBinder.eq
     other.binder
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::PskBinder> for fictionet_proto_tls::tls::PskBinder}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.PskBinder.Insts.CoreCmpPartialEqPskBinder : core.cmp.PartialEq
   tls.PskBinder tls.PskBinder := {

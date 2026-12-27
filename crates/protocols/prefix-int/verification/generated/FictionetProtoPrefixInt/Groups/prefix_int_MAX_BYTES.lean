@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_prefix_int
 
 /-- [fictionet_proto_prefix_int::prefix_int::MAX_BYTES]
-    Source: 'protocols/prefix-int/src/prefix_int.rs'
+    Source: 'crates/protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 @[global_simps, irreducible] def prefix_int.MAX_BYTES : Std.Usize := 11#usize
 

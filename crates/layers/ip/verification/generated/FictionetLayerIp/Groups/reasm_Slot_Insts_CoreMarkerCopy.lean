@@ -24,7 +24,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- Trait implementation: [fictionet_layer_ip::reasm::{impl core::marker::Copy for fictionet_layer_ip::reasm::Slot}]
-    Source: 'layers/ip/src/reasm.rs' -/
+    Source: 'crates/layers/ip/src/reasm.rs' -/
 @[expose, reducible]
 def reasm.Slot.Insts.CoreMarkerCopy : core.marker.Copy reasm.Slot := {
   cloneInst := reasm.Slot.Insts.CoreCloneClone

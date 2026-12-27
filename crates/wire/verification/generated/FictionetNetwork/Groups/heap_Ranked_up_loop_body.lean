@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::heap::{fictionet_network::heap::Ranked<O, R, S>}::up]: loop body 0:
-    Source: 'wire/src/heap.rs' -/
+    Source: 'crates/wire/src/heap.rs' -/
 @[rust_loop_body]
 def heap.Ranked.up_loop.body
   {O : Type _} {R : Type _} {S : Type _} (coreconvertAsRefOSliceUsizeInst :
@@ -60,7 +60,7 @@ def heap.Ranked.up_loop.body
   else ok (done («at», self))
 
 /-- [fictionet_network::heap::{fictionet_network::heap::Ranked<O, R, S>}::up]: loop 0:
-    Source: 'wire/src/heap.rs' -/
+    Source: 'crates/wire/src/heap.rs' -/
 @[rust_loop]
 def heap.Ranked.up_loop
   {O : Type _} {R : Type _} {S : Type _} (coreconvertAsRefOSliceUsizeInst :
@@ -84,7 +84,7 @@ def heap.Ranked.up_loop
     (self, «at»)
 
 /-- [fictionet_network::heap::{fictionet_network::heap::Ranked<O, R, S>}::up]:
-    Source: 'wire/src/heap.rs' -/
+    Source: 'crates/wire/src/heap.rs' -/
 @[expose, reducible]
 def heap.Ranked.up
   {O : Type _} {R : Type _} {S : Type _} (coreconvertAsRefOSliceUsizeInst :

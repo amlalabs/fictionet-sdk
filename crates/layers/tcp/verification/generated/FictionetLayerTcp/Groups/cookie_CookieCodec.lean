@@ -19,20 +19,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::cookie::CookieCodec]
-    Source: 'layers/tcp/src/cookie.rs'
+    Source: 'crates/layers/tcp/src/cookie.rs'
     Visibility: public -/
 structure cookie.CookieCodec where
   key : Array Std.U8 32#usize
 
 /-- [fictionet_layer_tcp::cookie::{impl core::clone::Clone for fictionet_layer_tcp::cookie::CookieCodec}::clone]:
-    Source: 'layers/tcp/src/cookie.rs'
+    Source: 'crates/layers/tcp/src/cookie.rs'
     Visibility: public -/
 def cookie.CookieCodec.Insts.CoreCloneClone.clone
   (self : cookie.CookieCodec) : Result cookie.CookieCodec := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_tcp::cookie::{impl core::clone::Clone for fictionet_layer_tcp::cookie::CookieCodec}]
-    Source: 'layers/tcp/src/cookie.rs' -/
+    Source: 'crates/layers/tcp/src/cookie.rs' -/
 @[expose, reducible]
 def cookie.CookieCodec.Insts.CoreCloneClone : core.clone.Clone
   cookie.CookieCodec := {
@@ -40,7 +40,7 @@ def cookie.CookieCodec.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::cookie::{impl core::marker::Copy for fictionet_layer_tcp::cookie::CookieCodec}]
-    Source: 'layers/tcp/src/cookie.rs' -/
+    Source: 'crates/layers/tcp/src/cookie.rs' -/
 @[expose, reducible]
 def cookie.CookieCodec.Insts.CoreMarkerCopy : core.marker.Copy
   cookie.CookieCodec := {

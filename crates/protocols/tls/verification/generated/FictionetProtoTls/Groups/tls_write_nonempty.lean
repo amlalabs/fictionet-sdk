@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::write_nonempty]:
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 def tls.write_nonempty
   (writer : tls.wire.Writer) (bytes : Slice Std.U8)
   (span : fictionet_codec.parse.Span) (width : Std.Usize) :

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::arrive::SYN]
-    Source: 'layers/tcp/src/arrive.rs'
+    Source: 'crates/layers/tcp/src/arrive.rs'
     Visibility: public -/
 @[global_simps, irreducible] def arrive.SYN : Std.U8 := 2#u8
 

@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::uri::pieces]: loop 0:
-    Source: 'protocols/jose/src/uri.rs' -/
+    Source: 'crates/protocols/jose/src/uri.rs' -/
 @[rust_loop]
 def uri.pieces_loop
   (text : Slice Std.U8) («end» : Std.Usize) (last : uri.Last)
@@ -47,7 +47,7 @@ def uri.pieces_loop
 partial_fixpoint
 
 /-- [fictionet_proto_jose::uri::pieces]:
-    Source: 'protocols/jose/src/uri.rs' -/
+    Source: 'crates/protocols/jose/src/uri.rs' -/
 def uri.pieces
   (text : Slice Std.U8) (start : Std.Usize) («end» : Std.Usize)
   (last : uri.Last) :

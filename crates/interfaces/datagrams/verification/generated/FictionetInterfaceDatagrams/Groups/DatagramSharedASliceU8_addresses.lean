@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::{fictionet_interface_datagrams::Datagram<&'a [u8]>}::addresses]:
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 def DatagramSharedASliceU8.addresses
   (self : Datagram (Slice Std.U8)) :

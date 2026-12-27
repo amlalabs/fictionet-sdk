@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::Envelope]
-    Source: 'protocols/link/src/ndp.rs'
+    Source: 'crates/protocols/link/src/ndp.rs'
     Visibility: public -/
 structure ndp.Envelope where
   source : Std.U128
@@ -30,21 +30,21 @@ structure ndp.Envelope where
   checksum_destination : Option Std.U128
 
 /-- [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::Envelope}::clone]:
-    Source: 'protocols/link/src/ndp.rs'
+    Source: 'crates/protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.Envelope.Insts.CoreCloneClone.clone
   (self : ndp.Envelope) : Result ndp.Envelope := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::Envelope}]
-    Source: 'protocols/link/src/ndp.rs' -/
+    Source: 'crates/protocols/link/src/ndp.rs' -/
 @[expose, reducible]
 def ndp.Envelope.Insts.CoreCloneClone : core.clone.Clone ndp.Envelope := {
   clone := ndp.Envelope.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::marker::Copy for fictionet_proto_link::ndp::Envelope}]
-    Source: 'protocols/link/src/ndp.rs' -/
+    Source: 'crates/protocols/link/src/ndp.rs' -/
 @[expose, reducible]
 def ndp.Envelope.Insts.CoreMarkerCopy : core.marker.Copy ndp.Envelope := {
   cloneInst := ndp.Envelope.Insts.CoreCloneClone

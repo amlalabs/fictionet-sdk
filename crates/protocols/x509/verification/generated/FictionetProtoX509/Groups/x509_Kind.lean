@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::Kind]
-    Source: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive x509.Kind where
@@ -70,28 +70,28 @@ inductive x509.Kind where
 | Raw : x509.Kind
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Kind}::clone]:
-    Source: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Kind.Insts.CoreCloneClone.clone
   (self : x509.Kind) : Result x509.Kind := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Kind}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.Kind.Insts.CoreCloneClone : core.clone.Clone x509.Kind := {
   clone := x509.Kind.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::Kind}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.Kind.Insts.CoreMarkerCopy : core.marker.Copy x509.Kind := {
   cloneInst := x509.Kind.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::Kind}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.Kind.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.Kind := {

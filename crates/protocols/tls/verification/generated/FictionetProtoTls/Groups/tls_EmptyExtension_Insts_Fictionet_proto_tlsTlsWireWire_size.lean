@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::EmptyExtension}::size]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.EmptyExtension.Insts.Fictionet_proto_tlsTlsWireWire.size
   (self : tls.EmptyExtension) : Result Std.Usize := do

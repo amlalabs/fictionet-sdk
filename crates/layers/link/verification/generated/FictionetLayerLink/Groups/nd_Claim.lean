@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::Claim]
-    Source: 'layers/link/src/nd.rs'
+    Source: 'crates/layers/link/src/nd.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive nd.Claim where
@@ -28,7 +28,7 @@ inductive nd.Claim where
 | Router : nd.Claim
 
 /-- [fictionet_layer_link::nd::may_take]:
-    Source: 'layers/link/src/nd.rs' -/
+    Source: 'crates/layers/link/src/nd.rs' -/
 def nd.may_take (claim : nd.Claim) (rank : Std.U8) : Result Bool := do
   match claim with
   | nd.Claim.Peer => ok (rank <= 1#u8)

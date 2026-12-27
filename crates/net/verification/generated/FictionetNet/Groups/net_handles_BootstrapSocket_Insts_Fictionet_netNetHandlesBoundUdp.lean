@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- Trait implementation: [fictionet_net::net::handles::{impl fictionet_net::net::handles::BoundUdp for fictionet_net::net::handles::BootstrapSocket}]
-    Source: 'net/src/net/handles.rs' -/
+    Source: 'crates/net/src/net/handles.rs' -/
 @[expose, reducible]
 def net.handles.BootstrapSocket.Insts.Fictionet_netNetHandlesBoundUdp :
   net.handles.BoundUdp net.handles.BootstrapSocket := {

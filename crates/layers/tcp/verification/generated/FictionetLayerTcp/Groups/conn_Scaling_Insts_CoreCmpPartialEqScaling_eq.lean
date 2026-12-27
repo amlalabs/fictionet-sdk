@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::Scaling> for fictionet_layer_tcp::conn::Scaling}::eq]:
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 def conn.Scaling.Insts.CoreCmpPartialEqScaling.eq
   (self : conn.Scaling) (other : conn.Scaling) : Result Bool := do
@@ -29,7 +29,7 @@ def conn.Scaling.Insts.CoreCmpPartialEqScaling.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::Scaling> for fictionet_layer_tcp::conn::Scaling}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[expose, reducible]
 def conn.Scaling.Insts.CoreCmpPartialEqScaling : core.cmp.PartialEq
   conn.Scaling conn.Scaling := {
@@ -37,7 +37,7 @@ def conn.Scaling.Insts.CoreCmpPartialEqScaling : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::Eq for fictionet_layer_tcp::conn::Scaling}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[reducible]
 impl_def conn.Scaling.Insts.CoreCmpEq : core.cmp.Eq conn.Scaling := {
   partialEqInst := conn.Scaling.Insts.CoreCmpPartialEqScaling

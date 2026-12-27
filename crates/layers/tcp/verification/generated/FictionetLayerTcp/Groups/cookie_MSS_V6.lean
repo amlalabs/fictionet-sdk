@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::cookie::MSS_V6]
-    Source: 'layers/tcp/src/cookie.rs' -/
+    Source: 'crates/layers/tcp/src/cookie.rs' -/
 @[global_simps, irreducible]
 def cookie.MSS_V6 : Array Std.U16 4#usize :=
   Array.make 4#usize [ 1220#u16, 1420#u16, 1440#u16, 8940#u16 ]

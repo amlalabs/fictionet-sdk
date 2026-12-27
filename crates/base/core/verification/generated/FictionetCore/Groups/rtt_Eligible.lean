@@ -21,19 +21,19 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::rtt::Eligible]
-    Source: 'base/core/src/rtt.rs' -/
+    Source: 'crates/base/core/src/rtt.rs' -/
 @[expose, reducible]
 def rtt.Eligible := Unit
 
 /-- [fictionet_core::rtt::{impl fictionet_core::table::Matches<fictionet_core::rtt::TcpSample> for fictionet_core::rtt::Eligible}::matches]:
-    Source: 'base/core/src/rtt.rs'
+    Source: 'crates/base/core/src/rtt.rs'
     Visibility: public -/
 def rtt.Eligible.Insts.Fictionet_coreTableMatchesTcpSample.matches
   (self : rtt.Eligible) (observation : rtt.TcpSample) : Result Bool := do
   rtt.eligible observation
 
 /-- Trait implementation: [fictionet_core::rtt::{impl fictionet_core::table::Matches<fictionet_core::rtt::TcpSample> for fictionet_core::rtt::Eligible}]
-    Source: 'base/core/src/rtt.rs' -/
+    Source: 'crates/base/core/src/rtt.rs' -/
 @[expose, reducible]
 def rtt.Eligible.Insts.Fictionet_coreTableMatchesTcpSample : table.Matches
   rtt.Eligible rtt.TcpSample := {

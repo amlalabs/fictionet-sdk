@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::DecoderInstruction]
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive qpack.DecoderInstruction where
@@ -28,14 +28,14 @@ inductive qpack.DecoderInstruction where
 | InsertCountIncrement : Std.U64 → qpack.DecoderInstruction
 
 /-- [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::DecoderInstruction}::clone]:
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.DecoderInstruction.Insts.CoreCloneClone.clone
   (self : qpack.DecoderInstruction) : Result qpack.DecoderInstruction := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::DecoderInstruction}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[expose, reducible]
 def qpack.DecoderInstruction.Insts.CoreCloneClone : core.clone.Clone
   qpack.DecoderInstruction := {
@@ -43,7 +43,7 @@ def qpack.DecoderInstruction.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::Copy for fictionet_proto_qpack::qpack::DecoderInstruction}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[expose, reducible]
 def qpack.DecoderInstruction.Insts.CoreMarkerCopy : core.marker.Copy
   qpack.DecoderInstruction := {
@@ -51,7 +51,7 @@ def qpack.DecoderInstruction.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::StructuralPartialEq for fictionet_proto_qpack::qpack::DecoderInstruction}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[expose, reducible]
 def qpack.DecoderInstruction.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq qpack.DecoderInstruction := {

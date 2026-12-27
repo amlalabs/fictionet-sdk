@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::reason::UNSPECIFIED]
-    Source: 'protocols/mptcp/src/mptcp.rs'
+    Source: 'crates/protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def mptcp.reason.UNSPECIFIED : Std.U8 := 0#u8
 

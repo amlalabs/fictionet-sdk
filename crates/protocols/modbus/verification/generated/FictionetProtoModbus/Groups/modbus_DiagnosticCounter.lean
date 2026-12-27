@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::DiagnosticCounter]
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive modbus.DiagnosticCounter where
@@ -33,14 +33,14 @@ inductive modbus.DiagnosticCounter where
 | BusCharacterOverrun : modbus.DiagnosticCounter
 
 /-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::DiagnosticCounter}::clone]:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.DiagnosticCounter.Insts.CoreCloneClone.clone
   (self : modbus.DiagnosticCounter) : Result modbus.DiagnosticCounter := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::DiagnosticCounter}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[expose, reducible]
 def modbus.DiagnosticCounter.Insts.CoreCloneClone : core.clone.Clone
   modbus.DiagnosticCounter := {
@@ -48,7 +48,7 @@ def modbus.DiagnosticCounter.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::DiagnosticCounter}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[expose, reducible]
 def modbus.DiagnosticCounter.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.DiagnosticCounter := {
@@ -56,7 +56,7 @@ def modbus.DiagnosticCounter.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_modbus::modbus::DiagnosticSubfunction]
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive modbus.DiagnosticSubfunction where

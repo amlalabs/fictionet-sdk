@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl fictionet_pz::KnownLayout for fictionet_proto_quic::quic::PathData}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.PathData.Insts.Fictionet_pzKnownLayout : fictionet_pz.KnownLayout
   quic.PathData := {

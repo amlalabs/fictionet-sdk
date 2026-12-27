@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::layout]:
-    Source: 'engines/dhcp/src/server.rs'
+    Source: 'crates/engines/dhcp/src/server.rs'
     Visibility: public -/
 def server.layout
   (limits : server.Limits) (pools : Slice server.config.Pool) :

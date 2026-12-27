@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_options::{impl core::cmp::PartialEq<fictionet_proto_dns::dns_options::Padding<'a>> for fictionet_proto_dns::dns_options::Padding<'a>}::eq]:
-    Source: 'protocols/dns/src/dns/options.rs'
+    Source: 'crates/protocols/dns/src/dns/options.rs'
     Visibility: public -/
 def dns_options.Padding.Insts.CoreCmpPartialEqPadding.eq
   (self : dns_options.Padding) (other : dns_options.Padding) :
@@ -29,7 +29,7 @@ def dns_options.Padding.Insts.CoreCmpPartialEqPadding.eq
   core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 self.data other.data
 
 /-- Trait implementation: [fictionet_proto_dns::dns_options::{impl core::cmp::PartialEq<fictionet_proto_dns::dns_options::Padding<'a>> for fictionet_proto_dns::dns_options::Padding<'a>}]
-    Source: 'protocols/dns/src/dns/options.rs' -/
+    Source: 'crates/protocols/dns/src/dns/options.rs' -/
 @[expose, reducible]
 def dns_options.Padding.Insts.CoreCmpPartialEqPadding : core.cmp.PartialEq
   dns_options.Padding dns_options.Padding := {

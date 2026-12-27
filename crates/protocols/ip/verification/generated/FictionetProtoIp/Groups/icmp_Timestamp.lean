@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::icmp::Timestamp]
-    Source: 'protocols/ip/src/icmp.rs'
+    Source: 'crates/protocols/ip/src/icmp.rs'
     Visibility: public -/
 structure icmp.Timestamp where
   echo : icmp.Echo
@@ -29,28 +29,28 @@ structure icmp.Timestamp where
   transmit : Std.U32
 
 /-- [fictionet_proto_ip::icmp::{impl core::clone::Clone for fictionet_proto_ip::icmp::Timestamp}::clone]:
-    Source: 'protocols/ip/src/icmp.rs'
+    Source: 'crates/protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Timestamp.Insts.CoreCloneClone.clone
   (self : icmp.Timestamp) : Result icmp.Timestamp := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::clone::Clone for fictionet_proto_ip::icmp::Timestamp}]
-    Source: 'protocols/ip/src/icmp.rs' -/
+    Source: 'crates/protocols/ip/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.Timestamp.Insts.CoreCloneClone : core.clone.Clone icmp.Timestamp := {
   clone := icmp.Timestamp.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::marker::Copy for fictionet_proto_ip::icmp::Timestamp}]
-    Source: 'protocols/ip/src/icmp.rs' -/
+    Source: 'crates/protocols/ip/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.Timestamp.Insts.CoreMarkerCopy : core.marker.Copy icmp.Timestamp := {
   cloneInst := icmp.Timestamp.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::icmp::Timestamp}]
-    Source: 'protocols/ip/src/icmp.rs' -/
+    Source: 'crates/protocols/ip/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.Timestamp.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq icmp.Timestamp := {

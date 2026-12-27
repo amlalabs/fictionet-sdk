@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::seat_syn_iss]:
-    Source: 'layers/tcp/src/lib.rs' -/
+    Source: 'crates/layers/tcp/src/lib.rs' -/
 def seat_syn_iss
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice

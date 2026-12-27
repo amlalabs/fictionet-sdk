@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::ChannelOpenFailure]
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 structure ssh_connection.ChannelOpenFailure where
   recipient : Std.U32
@@ -29,7 +29,7 @@ structure ssh_connection.ChannelOpenFailure where
   language : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_ssh::ssh_connection::{impl core::clone::Clone for fictionet_proto_ssh::ssh_connection::ChannelOpenFailure}::clone]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 def ssh_connection.ChannelOpenFailure.Insts.CoreCloneClone.clone
   (self : ssh_connection.ChannelOpenFailure) :
@@ -38,7 +38,7 @@ def ssh_connection.ChannelOpenFailure.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::clone::Clone for fictionet_proto_ssh::ssh_connection::ChannelOpenFailure}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[expose, reducible]
 def ssh_connection.ChannelOpenFailure.Insts.CoreCloneClone : core.clone.Clone
   ssh_connection.ChannelOpenFailure := {
@@ -46,7 +46,7 @@ def ssh_connection.ChannelOpenFailure.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::Copy for fictionet_proto_ssh::ssh_connection::ChannelOpenFailure}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[expose, reducible]
 def ssh_connection.ChannelOpenFailure.Insts.CoreMarkerCopy : core.marker.Copy
   ssh_connection.ChannelOpenFailure := {
@@ -54,7 +54,7 @@ def ssh_connection.ChannelOpenFailure.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::ChannelOpenFailure}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[expose, reducible]
 def ssh_connection.ChannelOpenFailure.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ssh_connection.ChannelOpenFailure := {

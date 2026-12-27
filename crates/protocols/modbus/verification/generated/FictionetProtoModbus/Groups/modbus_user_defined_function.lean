@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::user_defined_function]:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.user_defined_function (function : Std.U8) : Result Bool := do
   ok (((function >= 65#u8) && (function <= 72#u8)) || ((function >= 100#u8) &&

@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::message::{impl core::clone::Clone for fictionet_engine_dns::message::Case}::clone]:
-    Source: 'engines/dns/src/message.rs'
+    Source: 'crates/engines/dns/src/message.rs'
     Visibility: public -/
 def message.Case.Insts.CoreCloneClone.clone
   (self : message.Case) : Result message.Case := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dns::message::{impl core::clone::Clone for fictionet_engine_dns::message::Case}]
-    Source: 'engines/dns/src/message.rs' -/
+    Source: 'crates/engines/dns/src/message.rs' -/
 @[expose, reducible]
 def message.Case.Insts.CoreCloneClone : core.clone.Clone message.Case := {
   clone := message.Case.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_dns::message::{impl core::marker::Copy for fictionet_engine_dns::message::Case}]
-    Source: 'engines/dns/src/message.rs' -/
+    Source: 'crates/engines/dns/src/message.rs' -/
 @[expose, reducible]
 def message.Case.Insts.CoreMarkerCopy : core.marker.Copy message.Case := {
   cloneInst := message.Case.Insts.CoreCloneClone

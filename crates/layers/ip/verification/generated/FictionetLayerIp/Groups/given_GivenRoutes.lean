@@ -23,21 +23,21 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::given::GivenRoutes]
-    Source: 'layers/ip/src/given.rs'
+    Source: 'crates/layers/ip/src/given.rs'
     Visibility: public -/
 structure given.GivenRoutes where
   len : Std.Usize
   view : Array given.GivenRoute 8#usize
 
 /-- [fictionet_layer_ip::given::{impl core::clone::Clone for fictionet_layer_ip::given::GivenRoutes}::clone]:
-    Source: 'layers/ip/src/given.rs'
+    Source: 'crates/layers/ip/src/given.rs'
     Visibility: public -/
 def given.GivenRoutes.Insts.CoreCloneClone.clone
   (self : given.GivenRoutes) : Result given.GivenRoutes := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_ip::given::{impl core::clone::Clone for fictionet_layer_ip::given::GivenRoutes}]
-    Source: 'layers/ip/src/given.rs' -/
+    Source: 'crates/layers/ip/src/given.rs' -/
 @[expose, reducible]
 def given.GivenRoutes.Insts.CoreCloneClone : core.clone.Clone given.GivenRoutes
   := {
@@ -45,7 +45,7 @@ def given.GivenRoutes.Insts.CoreCloneClone : core.clone.Clone given.GivenRoutes
 }
 
 /-- Trait implementation: [fictionet_layer_ip::given::{impl core::marker::Copy for fictionet_layer_ip::given::GivenRoutes}]
-    Source: 'layers/ip/src/given.rs' -/
+    Source: 'crates/layers/ip/src/given.rs' -/
 @[expose, reducible]
 def given.GivenRoutes.Insts.CoreMarkerCopy : core.marker.Copy given.GivenRoutes
   := {

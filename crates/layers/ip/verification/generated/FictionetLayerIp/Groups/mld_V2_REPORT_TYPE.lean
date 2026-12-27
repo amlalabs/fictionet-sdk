@@ -27,12 +27,12 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::mld::V2_REPORT_TYPE]
-    Source: 'layers/ip/src/mld.rs'
+    Source: 'crates/layers/ip/src/mld.rs'
     Visibility: public -/
 @[global_simps, irreducible] def mld.V2_REPORT_TYPE : Std.U8 := 143#u8
 
 /-- [fictionet_layer_ip::mld::write_v2_report_single]:
-    Source: 'layers/ip/src/mld.rs'
+    Source: 'crates/layers/ip/src/mld.rs'
     Visibility: public -/
 def mld.write_v2_report_single
   (src : Std.U128) (dst : Std.U128) (record : mld.ReportRecord)

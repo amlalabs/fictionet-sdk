@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- Trait implementation: [fictionet_net::net::limits::{impl core::marker::StructuralPartialEq for fictionet_net::net::limits::Limits}]
-    Source: 'net/src/net/limits.rs' -/
+    Source: 'crates/net/src/net/limits.rs' -/
 @[expose, reducible]
 def net.limits.Limits.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq net.limits.Limits := {

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_kdf
 /-- [fictionet_kdf::xor_pad]: loop body 0:
-    Source: 'base/crypto/kdf/src/lib.rs' -/
+    Source: 'crates/base/crypto/kdf/src/lib.rs' -/
 @[rust_loop_body]
 def xor_pad_loop.body
   (n : Std.Usize) (byte : Std.U8) (pad : Array Std.U8 128#usize)
@@ -37,7 +37,7 @@ def xor_pad_loop.body
   else ok (done pad)
 
 /-- [fictionet_kdf::xor_pad]: loop 0:
-    Source: 'base/crypto/kdf/src/lib.rs' -/
+    Source: 'crates/base/crypto/kdf/src/lib.rs' -/
 @[rust_loop]
 def xor_pad_loop
   (pad : Array Std.U8 128#usize) (n : Std.Usize) (byte : Std.U8)
@@ -49,7 +49,7 @@ def xor_pad_loop
     (pad, i)
 
 /-- [fictionet_kdf::xor_pad]:
-    Source: 'base/crypto/kdf/src/lib.rs' -/
+    Source: 'crates/base/crypto/kdf/src/lib.rs' -/
 @[expose, reducible]
 def xor_pad
   (pad : Array Std.U8 128#usize) (n : Std.Usize) (byte : Std.U8) :

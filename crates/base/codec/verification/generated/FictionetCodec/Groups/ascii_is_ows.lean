@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ascii::is_ows]:
-    Source: 'base/codec/src/ascii.rs' -/
+    Source: 'crates/base/codec/src/ascii.rs' -/
 def ascii.is_ows (byte : Option Std.U8) : Result Bool := do
   match byte with
   | none => ok false

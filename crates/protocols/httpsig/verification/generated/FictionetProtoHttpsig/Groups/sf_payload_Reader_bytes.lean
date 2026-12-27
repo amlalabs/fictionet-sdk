@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::payload::{fictionet_proto_httpsig::sf::Reader}::bytes]:
-    Source: 'protocols/httpsig/src/sf/payload.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf/payload.rs' -/
 def sf.payload.Reader.bytes
   (self : sf.Reader) (input : Slice Std.U8) :
   Result ((core.result.Result sf.Span sf.Error) × sf.Reader)

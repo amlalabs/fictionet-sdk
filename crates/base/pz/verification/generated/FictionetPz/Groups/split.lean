@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz
 /-- [fictionet_pz::split]:
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 def split
   (N : Std.Usize) (source : Slice Std.U8) :

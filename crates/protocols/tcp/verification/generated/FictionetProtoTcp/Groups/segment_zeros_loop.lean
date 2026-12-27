@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::segment::zeros]: loop 0:
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[rust_loop]
 def segment.zeros_loop
   (area : Slice Std.U8) («at» : Std.Usize) : Result Bool := do
@@ -35,7 +35,7 @@ def segment.zeros_loop
 partial_fixpoint
 
 /-- [fictionet_proto_tcp::segment::zeros]:
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[expose, reducible]
 def segment.zeros
   (area : Slice Std.U8) («at» : Std.Usize) : Result Bool := do

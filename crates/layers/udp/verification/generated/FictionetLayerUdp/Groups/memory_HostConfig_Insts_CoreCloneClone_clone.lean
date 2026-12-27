@@ -23,14 +23,14 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::memory::{impl core::clone::Clone for fictionet_layer_udp::memory::HostConfig}::clone]:
-    Source: 'layers/udp/src/memory.rs'
+    Source: 'crates/layers/udp/src/memory.rs'
     Visibility: public -/
 def memory.HostConfig.Insts.CoreCloneClone.clone
   (self : memory.HostConfig) : Result memory.HostConfig := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_udp::memory::{impl core::clone::Clone for fictionet_layer_udp::memory::HostConfig}]
-    Source: 'layers/udp/src/memory.rs' -/
+    Source: 'crates/layers/udp/src/memory.rs' -/
 @[expose, reducible]
 def memory.HostConfig.Insts.CoreCloneClone : core.clone.Clone memory.HostConfig
   := {
@@ -38,7 +38,7 @@ def memory.HostConfig.Insts.CoreCloneClone : core.clone.Clone memory.HostConfig
 }
 
 /-- Trait implementation: [fictionet_layer_udp::memory::{impl core::marker::Copy for fictionet_layer_udp::memory::HostConfig}]
-    Source: 'layers/udp/src/memory.rs' -/
+    Source: 'crates/layers/udp/src/memory.rs' -/
 @[expose, reducible]
 def memory.HostConfig.Insts.CoreMarkerCopy : core.marker.Copy memory.HostConfig
   := {

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::class::lower]:
-    Source: 'protocols/http1/src/http1/class.rs' -/
+    Source: 'crates/protocols/http1/src/http1/class.rs' -/
 def http1.class.lower (byte : Std.U8) : Result Std.U8 := do
   let i ← lift (core.num.U8.wrapping_sub byte 65#u8)
   if i < 26#u8

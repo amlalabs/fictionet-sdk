@@ -21,13 +21,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::Dad]
-    Source: 'layers/link/src/nd.rs'
+    Source: 'crates/layers/link/src/nd.rs'
     Visibility: public -/
 structure nd.Dad where
   sent : Std.U32
 
 /-- [fictionet_layer_link::nd::Own]
-    Source: 'layers/link/src/nd.rs'
+    Source: 'crates/layers/link/src/nd.rs'
     Visibility: public -/
 structure nd.Own where
   address : Std.U128

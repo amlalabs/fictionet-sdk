@@ -21,13 +21,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::handles::TcpStream]
-    Source: 'net/src/net/handles.rs'
+    Source: 'crates/net/src/net/handles.rs'
     Visibility: public -/
 structure net.handles.TcpStream where
   h : fictionet_stack.sockets.TcpHandle
 
 /-- [fictionet_net::net::handles::{impl core::clone::Clone for fictionet_net::net::handles::TcpStream}::clone]:
-    Source: 'net/src/net/handles.rs'
+    Source: 'crates/net/src/net/handles.rs'
     Visibility: public -/
 def net.handles.TcpStream.Insts.CoreCloneClone.clone
   (self : net.handles.TcpStream) : Result net.handles.TcpStream := do
@@ -36,7 +36,7 @@ def net.handles.TcpStream.Insts.CoreCloneClone.clone
   ok { h := th }
 
 /-- Trait implementation: [fictionet_net::net::handles::{impl core::clone::Clone for fictionet_net::net::handles::TcpStream}]
-    Source: 'net/src/net/handles.rs' -/
+    Source: 'crates/net/src/net/handles.rs' -/
 @[expose, reducible]
 def net.handles.TcpStream.Insts.CoreCloneClone : core.clone.Clone
   net.handles.TcpStream := {
@@ -44,7 +44,7 @@ def net.handles.TcpStream.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_net::net::handles::{impl core::marker::StructuralPartialEq for fictionet_net::net::handles::TcpStream}]
-    Source: 'net/src/net/handles.rs' -/
+    Source: 'crates/net/src/net/handles.rs' -/
 @[expose, reducible]
 def net.handles.TcpStream.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq net.handles.TcpStream := {

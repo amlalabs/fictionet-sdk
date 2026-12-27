@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::digit]:
-    Source: 'protocols/httpsig/src/sf.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf.rs' -/
 def sf.digit (c : Std.U8) : Result Bool := do
   ok ((c >= 48#u8) && (c <= 57#u8))
 

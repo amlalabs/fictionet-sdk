@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::Stored]
-    Source: 'engines/dhcp/src/server.rs'
+    Source: 'crates/engines/dhcp/src/server.rs'
     Visibility: public -/
 structure server.Stored where
   code : Std.U8
@@ -27,7 +27,7 @@ structure server.Stored where
   length : Std.U8
 
 /-- [fictionet_engine_dhcp::server::Params]
-    Source: 'engines/dhcp/src/server.rs'
+    Source: 'crates/engines/dhcp/src/server.rs'
     Visibility: public -/
 structure server.Params where
   count : Std.Usize

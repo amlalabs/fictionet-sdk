@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::field::Expect]
-    Source: 'protocols/http1/src/http1/field.rs' -/
+    Source: 'crates/protocols/http1/src/http1/field.rs' -/
 structure http1.field.Expect where
   valid : Bool
   continue_100 : Bool

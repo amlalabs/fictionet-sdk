@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::SpecificDestination> for fictionet_proto_udp::datagram::SpecificDestination}::eq]:
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 def datagram.SpecificDestination.Insts.CoreCmpPartialEqSpecificDestination.eq
   (self : datagram.SpecificDestination) (other : datagram.SpecificDestination)
@@ -50,7 +50,7 @@ def datagram.SpecificDestination.Insts.CoreCmpPartialEqSpecificDestination.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::SpecificDestination> for fictionet_proto_udp::datagram::SpecificDestination}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.SpecificDestination.Insts.CoreCmpPartialEqSpecificDestination :
   core.cmp.PartialEq datagram.SpecificDestination datagram.SpecificDestination

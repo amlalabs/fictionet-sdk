@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::Stop]
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive dhcp.Stop where
@@ -28,28 +28,28 @@ inductive dhcp.Stop where
 | Overrun : dhcp.Stop
 
 /-- [fictionet_proto_dhcp::dhcp::{impl core::clone::Clone for fictionet_proto_dhcp::dhcp::Stop}::clone]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 def dhcp.Stop.Insts.CoreCloneClone.clone
   (self : dhcp.Stop) : Result dhcp.Stop := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::clone::Clone for fictionet_proto_dhcp::dhcp::Stop}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.Stop.Insts.CoreCloneClone : core.clone.Clone dhcp.Stop := {
   clone := dhcp.Stop.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::marker::Copy for fictionet_proto_dhcp::dhcp::Stop}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.Stop.Insts.CoreMarkerCopy : core.marker.Copy dhcp.Stop := {
   cloneInst := dhcp.Stop.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::marker::StructuralPartialEq for fictionet_proto_dhcp::dhcp::Stop}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.Stop.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq dhcp.Stop := {

@@ -22,14 +22,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::{impl fictionet_pz::IntoWire<4usize> for fictionet_pz_check::Packed32}::to_wire]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def Packed32.Insts.Fictionet_pzIntoWire4.to_wire
   (self : Packed32) : Result (Array Std.U8 4#usize) := do
   Packed32.pz_write self
 
 /-- Trait implementation: [fictionet_pz_check::{impl fictionet_pz::IntoWire<4usize> for fictionet_pz_check::Packed32}]
-    Source: 'base/pz/check/src/lib.rs' -/
+    Source: 'crates/base/pz/check/src/lib.rs' -/
 @[expose, reducible]
 def Packed32.Insts.Fictionet_pzIntoWire4 : fictionet_pz.IntoWire Packed32
   4#usize := {

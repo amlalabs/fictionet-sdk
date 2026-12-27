@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Seq<A, B>}::clone]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.Seq.Insts.CoreCloneClone.clone
   {A : Type _} {B : Type _} (corecloneCloneInst : core.clone.Clone A)
@@ -35,7 +35,7 @@ def parse.Seq.Insts.CoreCloneClone.clone
   ok { first := t, second := t1, on_second := b, given := b1, ended := b2 }
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Seq<A, B>}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.Seq.Insts.CoreCloneClone {A : Type _} {B : Type _}
   (corecloneCloneInst : core.clone.Clone A) (corecloneCloneInst1 :
@@ -45,7 +45,7 @@ def parse.Seq.Insts.CoreCloneClone {A : Type _} {B : Type _}
 }
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::marker::Copy for fictionet_codec::parse::Seq<A, B>}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.Seq.Insts.CoreMarkerCopy {A : Type _} {B : Type _}
   (coremarkerCopyInst : core.marker.Copy A) (coremarkerCopyInst1 :

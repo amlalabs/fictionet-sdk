@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::marker::StructuralPartialEq for fictionet_proto_link::ndp::Header}]
-    Source: 'protocols/link/src/ndp.rs' -/
+    Source: 'crates/protocols/link/src/ndp.rs' -/
 @[expose, reducible]
 def ndp.Header.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ndp.Header := {

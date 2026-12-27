@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::{impl fictionet_proto_http3::http3::Pair for fictionet_proto_http3::http3::Setting}::fields]:
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 def http3.Setting.Insts.Fictionet_proto_http3Http3Pair.fields
   : Result (Str × Str) := do

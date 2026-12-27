@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::lookup::find]: loop body 0:
-    Source: 'wire/src/lookup.rs' -/
+    Source: 'crates/wire/src/lookup.rs' -/
 @[rust_loop_body]
 def lookup.find_loop.body
   (nodes : Slice lookup.Node) (aligned : Std.U128) (width : Std.U32)
@@ -45,7 +45,7 @@ def lookup.find_loop.body
   else ok (done best)
 
 /-- [fictionet_network::lookup::find]: loop 0:
-    Source: 'wire/src/lookup.rs' -/
+    Source: 'crates/wire/src/lookup.rs' -/
 @[rust_loop]
 def lookup.find_loop
   (nodes : Slice lookup.Node) (aligned : Std.U128) (width : Std.U32)
@@ -58,7 +58,7 @@ def lookup.find_loop
     (node, best, «at»)
 
 /-- [fictionet_network::lookup::find]:
-    Source: 'wire/src/lookup.rs' -/
+    Source: 'crates/wire/src/lookup.rs' -/
 def lookup.find
   (nodes : Slice lookup.Node) (aligned : Std.U128) (width : Std.U32) :
   Result (Option Std.Usize)

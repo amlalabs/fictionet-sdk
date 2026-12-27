@@ -29,7 +29,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::iface::egress::{fictionet_stack::iface::InterfaceOf<R, MB>}::ready_egress]:
-    Source: 'stack/src/iface/egress.rs' -/
+    Source: 'crates/stack/src/iface/egress.rs' -/
 def iface.egress.InterfaceOf.ready_egress
   {D : Type _} {TM : Type _} {UM : Type _} {Clause1_Entries : Type _}
   {Clause1_Clause0_Buffer : Type _} {Clause1_Clause0_Runs : Type _}

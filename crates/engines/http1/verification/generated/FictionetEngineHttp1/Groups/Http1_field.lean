@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::field]:
-    Source: 'engines/http1/src/lib.rs'
+    Source: 'crates/engines/http1/src/lib.rs'
     Visibility: public -/
 def Http1.field
   {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES

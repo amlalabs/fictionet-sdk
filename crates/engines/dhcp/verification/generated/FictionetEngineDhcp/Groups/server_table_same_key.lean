@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::table::same_key]:
-    Source: 'engines/dhcp/src/server/table.rs' -/
+    Source: 'crates/engines/dhcp/src/server/table.rs' -/
 def server.table.same_key (a : server.Key) (b : server.Key) : Result Bool := do
   let b1 ← server.table.same_kind a.kind b.kind
   if b1

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::HostContext}::STANDARD]
-    Source: 'engines/dhcp/src/lib.rs'
+    Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def HostContext.STANDARD : HostContext :=

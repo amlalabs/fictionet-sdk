@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::flight::{fictionet_layer_tcp::flight::Flight<E>}::oversized]: loop 0:
-    Source: 'layers/tcp/src/flight.rs'
+    Source: 'crates/layers/tcp/src/flight.rs'
     Visibility: public -/
 @[rust_loop]
 def flight.Flight.oversized_loop
@@ -90,7 +90,7 @@ def flight.Flight.oversized_loop
 partial_fixpoint
 
 /-- [fictionet_layer_tcp::flight::{fictionet_layer_tcp::flight::Flight<E>}::oversized]:
-    Source: 'layers/tcp/src/flight.rs'
+    Source: 'crates/layers/tcp/src/flight.rs'
     Visibility: public -/
 def flight.Flight.oversized
   {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice

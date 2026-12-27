@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::icmp::{impl core::cmp::PartialEq<fictionet_layer_tcp::icmp::Effect> for fictionet_layer_tcp::icmp::Effect}::eq]:
-    Source: 'layers/tcp/src/icmp.rs'
+    Source: 'crates/layers/tcp/src/icmp.rs'
     Visibility: public -/
 def icmp.Effect.Insts.CoreCmpPartialEqEffect.eq
   (self : icmp.Effect) (other : icmp.Effect) : Result Bool := do
@@ -29,7 +29,7 @@ def icmp.Effect.Insts.CoreCmpPartialEqEffect.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_tcp::icmp::{impl core::cmp::PartialEq<fictionet_layer_tcp::icmp::Effect> for fictionet_layer_tcp::icmp::Effect}]
-    Source: 'layers/tcp/src/icmp.rs' -/
+    Source: 'crates/layers/tcp/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.Effect.Insts.CoreCmpPartialEqEffect : core.cmp.PartialEq icmp.Effect
   icmp.Effect := {
@@ -37,7 +37,7 @@ def icmp.Effect.Insts.CoreCmpPartialEqEffect : core.cmp.PartialEq icmp.Effect
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::icmp::{impl core::cmp::Eq for fictionet_layer_tcp::icmp::Effect}]
-    Source: 'layers/tcp/src/icmp.rs' -/
+    Source: 'crates/layers/tcp/src/icmp.rs' -/
 @[reducible]
 impl_def icmp.Effect.Insts.CoreCmpEq : core.cmp.Eq icmp.Effect := {
   partialEqInst := icmp.Effect.Insts.CoreCmpPartialEqEffect

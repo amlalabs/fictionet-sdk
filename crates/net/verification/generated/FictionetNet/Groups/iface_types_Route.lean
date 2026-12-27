@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::types::Route]
-    Source: 'net/src/iface/types.rs'
+    Source: 'crates/net/src/iface/types.rs'
     Visibility: public -/
 structure iface.types.Route where
   cidr : wire.IpCidr
@@ -30,14 +30,14 @@ structure iface.types.Route where
   expires_at : Option fictionet_stack.time.Instant
 
 /-- [fictionet_net::iface::types::{impl core::clone::Clone for fictionet_net::iface::types::Route}::clone]:
-    Source: 'net/src/iface/types.rs'
+    Source: 'crates/net/src/iface/types.rs'
     Visibility: public -/
 def iface.types.Route.Insts.CoreCloneClone.clone
   (self : iface.types.Route) : Result iface.types.Route := do
   ok self
 
 /-- Trait implementation: [fictionet_net::iface::types::{impl core::clone::Clone for fictionet_net::iface::types::Route}]
-    Source: 'net/src/iface/types.rs' -/
+    Source: 'crates/net/src/iface/types.rs' -/
 @[expose, reducible]
 def iface.types.Route.Insts.CoreCloneClone : core.clone.Clone iface.types.Route
   := {
@@ -45,7 +45,7 @@ def iface.types.Route.Insts.CoreCloneClone : core.clone.Clone iface.types.Route
 }
 
 /-- Trait implementation: [fictionet_net::iface::types::{impl core::marker::Copy for fictionet_net::iface::types::Route}]
-    Source: 'net/src/iface/types.rs' -/
+    Source: 'crates/net/src/iface/types.rs' -/
 @[expose, reducible]
 def iface.types.Route.Insts.CoreMarkerCopy : core.marker.Copy iface.types.Route
   := {
@@ -53,7 +53,7 @@ def iface.types.Route.Insts.CoreMarkerCopy : core.marker.Copy iface.types.Route
 }
 
 /-- Trait implementation: [fictionet_net::iface::types::{impl core::marker::StructuralPartialEq for fictionet_net::iface::types::Route}]
-    Source: 'net/src/iface/types.rs' -/
+    Source: 'crates/net/src/iface/types.rs' -/
 @[expose, reducible]
 def iface.types.Route.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq iface.types.Route := {

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::Error]
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive http3.Error where
@@ -35,28 +35,28 @@ inductive http3.Error where
 | Priority : http3.Error
 
 /-- [fictionet_proto_http3::http3::{impl core::clone::Clone for fictionet_proto_http3::http3::Error}::clone]:
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 def http3.Error.Insts.CoreCloneClone.clone
   (self : http3.Error) : Result http3.Error := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::clone::Clone for fictionet_proto_http3::http3::Error}]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[expose, reducible]
 def http3.Error.Insts.CoreCloneClone : core.clone.Clone http3.Error := {
   clone := http3.Error.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::Copy for fictionet_proto_http3::http3::Error}]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[expose, reducible]
 def http3.Error.Insts.CoreMarkerCopy : core.marker.Copy http3.Error := {
   cloneInst := http3.Error.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::StructuralPartialEq for fictionet_proto_http3::http3::Error}]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[expose, reducible]
 def http3.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http3.Error := {

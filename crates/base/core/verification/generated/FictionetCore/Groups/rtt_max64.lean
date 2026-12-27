@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::rtt::max64]:
-    Source: 'base/core/src/rtt.rs' -/
+    Source: 'crates/base/core/src/rtt.rs' -/
 def rtt.max64 (a : Std.U64) (b : Std.U64) : Result Std.U64 := do
   if a < b
   then ok b

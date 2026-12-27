@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::decoder::Limits]
-    Source: 'protocols/hpack/src/decoder.rs'
+    Source: 'crates/protocols/hpack/src/decoder.rs'
     Visibility: public -/
 structure decoder.Limits where
   field_index : decoder.Bound
@@ -29,28 +29,28 @@ structure decoder.Limits where
   max_size : decoder.Bound
 
 /-- [fictionet_proto_hpack::decoder::{impl core::clone::Clone for fictionet_proto_hpack::decoder::Limits}::clone]:
-    Source: 'protocols/hpack/src/decoder.rs'
+    Source: 'crates/protocols/hpack/src/decoder.rs'
     Visibility: public -/
 def decoder.Limits.Insts.CoreCloneClone.clone
   (self : decoder.Limits) : Result decoder.Limits := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_hpack::decoder::{impl core::clone::Clone for fictionet_proto_hpack::decoder::Limits}]
-    Source: 'protocols/hpack/src/decoder.rs' -/
+    Source: 'crates/protocols/hpack/src/decoder.rs' -/
 @[expose, reducible]
 def decoder.Limits.Insts.CoreCloneClone : core.clone.Clone decoder.Limits := {
   clone := decoder.Limits.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::decoder::{impl core::marker::Copy for fictionet_proto_hpack::decoder::Limits}]
-    Source: 'protocols/hpack/src/decoder.rs' -/
+    Source: 'crates/protocols/hpack/src/decoder.rs' -/
 @[expose, reducible]
 def decoder.Limits.Insts.CoreMarkerCopy : core.marker.Copy decoder.Limits := {
   cloneInst := decoder.Limits.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::decoder::{impl core::marker::StructuralPartialEq for fictionet_proto_hpack::decoder::Limits}]
-    Source: 'protocols/hpack/src/decoder.rs' -/
+    Source: 'crates/protocols/hpack/src/decoder.rs' -/
 @[expose, reducible]
 def decoder.Limits.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq decoder.Limits := {

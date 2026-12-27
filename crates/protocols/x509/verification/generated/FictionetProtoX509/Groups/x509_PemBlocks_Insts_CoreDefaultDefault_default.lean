@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{impl core::default::Default for fictionet_proto_x509::x509::PemBlocks}::default]:
-    Source: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PemBlocks.Insts.CoreDefaultDefault.default
   : Result x509.PemBlocks := do
   x509.PemBlocks.new
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::default::Default for fictionet_proto_x509::x509::PemBlocks}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.PemBlocks.Insts.CoreDefaultDefault : core.default.Default
   x509.PemBlocks := {

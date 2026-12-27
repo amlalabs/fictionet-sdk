@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::error::{impl core::convert::From<fictionet_codec::error::Cut> for fictionet_codec::error::Flaw}::from]:
-    Source: 'base/codec/src/error.rs'
+    Source: 'crates/base/codec/src/error.rs'
     Visibility: public -/
 def error.Flaw.Insts.CoreConvertFromCut.from
   (c : error.Cut) : Result error.Flaw := do
   ok error.Flaw.Cut
 
 /-- Trait implementation: [fictionet_codec::error::{impl core::convert::From<fictionet_codec::error::Cut> for fictionet_codec::error::Flaw}]
-    Source: 'base/codec/src/error.rs' -/
+    Source: 'crates/base/codec/src/error.rs' -/
 @[expose, reducible]
 def error.Flaw.Insts.CoreConvertFromCut : core.convert.From error.Flaw
   error.Cut := {

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::Hardware]
-    Source: 'engines/dhcp/src/server.rs'
+    Source: 'crates/engines/dhcp/src/server.rs'
     Visibility: public -/
 structure server.Hardware where
   htype : Std.U8

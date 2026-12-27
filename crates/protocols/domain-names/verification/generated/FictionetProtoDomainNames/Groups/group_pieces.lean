@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::group_pieces]:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 def group_pieces
   (bytes : Slice Std.U8) (start : Std.Usize) («end» : Std.Usize)
   (allow_v4 : Bool) :

@@ -29,7 +29,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::validate]: loop 0:
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 @[rust_loop]
 def asn1.Value.validate_loop
   {UNIVERSAL : Std.U32} {ORDERED : Bool} (self : asn1.Value UNIVERSAL ORDERED)
@@ -75,7 +75,7 @@ def asn1.Value.validate_loop
 partial_fixpoint
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::validate]:
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 def asn1.Value.validate
   {UNIVERSAL : Std.U32} {ORDERED : Bool} (self : asn1.Value UNIVERSAL ORDERED)
   (input : Slice Std.U8) :

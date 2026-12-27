@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::hpack::Representations]
-    Source: 'protocols/hpack/src/hpack.rs'
+    Source: 'crates/protocols/hpack/src/hpack.rs'
     Visibility: public -/
 structure hpack.Representations where
   strings : hpack.LiteralParser
@@ -42,14 +42,14 @@ structure hpack.Representations where
     hpack.Representation) hpack.Error)
 
 /-- [fictionet_proto_hpack::hpack::{impl core::clone::Clone for fictionet_proto_hpack::hpack::Representations}::clone]:
-    Source: 'protocols/hpack/src/hpack.rs'
+    Source: 'crates/protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Representations.Insts.CoreCloneClone.clone
   (self : hpack.Representations) : Result hpack.Representations := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::clone::Clone for fictionet_proto_hpack::hpack::Representations}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[expose, reducible]
 def hpack.Representations.Insts.CoreCloneClone : core.clone.Clone
   hpack.Representations := {
@@ -57,7 +57,7 @@ def hpack.Representations.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::Copy for fictionet_proto_hpack::hpack::Representations}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[expose, reducible]
 def hpack.Representations.Insts.CoreMarkerCopy : core.marker.Copy
   hpack.Representations := {

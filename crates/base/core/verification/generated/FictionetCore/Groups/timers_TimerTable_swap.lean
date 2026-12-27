@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N, CAPACITY>}::swap]:
-    Source: 'base/core/src/timers.rs' -/
+    Source: 'crates/base/core/src/timers.rs' -/
 def timers.TimerTable.swap
   {N : Std.Usize} {CAPACITY : Std.Usize} (self : timers.TimerTable N CAPACITY)
   (i : Std.Usize) (j : Std.Usize) :

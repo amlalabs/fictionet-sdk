@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::reasm::shift]: loop 0:
-    Source: 'layers/ip/src/reasm.rs' -/
+    Source: 'crates/layers/ip/src/reasm.rs' -/
 @[rust_loop]
 def reasm.shift_loop
   (memory : Slice Std.U8) («from» : Std.Usize) («to» : Std.Usize)
@@ -47,7 +47,7 @@ def reasm.shift_loop
 partial_fixpoint
 
 /-- [fictionet_layer_ip::reasm::shift]:
-    Source: 'layers/ip/src/reasm.rs' -/
+    Source: 'crates/layers/ip/src/reasm.rs' -/
 @[expose, reducible]
 def reasm.shift
   (memory : Slice Std.U8) («from» : Std.Usize) («to» : Std.Usize)

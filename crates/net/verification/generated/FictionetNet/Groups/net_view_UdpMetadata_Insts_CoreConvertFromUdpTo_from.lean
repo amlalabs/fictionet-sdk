@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::view::{impl core::convert::From<fictionet_stack::sockets::udp::UdpTo> for fictionet_net::net::view::UdpMetadata}::from]:
-    Source: 'net/src/net/view.rs'
+    Source: 'crates/net/src/net/view.rs'
     Visibility: public -/
 def net.view.UdpMetadata.Insts.CoreConvertFromUdpTo.from
   («to» : fictionet_stack.sockets.udp.UdpTo) :
@@ -30,7 +30,7 @@ def net.view.UdpMetadata.Insts.CoreConvertFromUdpTo.from
   ok «to»
 
 /-- Trait implementation: [fictionet_net::net::view::{impl core::convert::From<fictionet_stack::sockets::udp::UdpTo> for fictionet_net::net::view::UdpMetadata}]
-    Source: 'net/src/net/view.rs' -/
+    Source: 'crates/net/src/net/view.rs' -/
 @[expose, reducible]
 def net.view.UdpMetadata.Insts.CoreConvertFromUdpTo : core.convert.From
   net.view.UdpMetadata fictionet_stack.sockets.udp.UdpTo := {

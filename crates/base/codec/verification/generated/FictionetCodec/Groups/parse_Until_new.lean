@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::{fictionet_codec::parse::Until<DELIM>}::new]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.Until.new (DELIM : Std.U8) : Result (parse.Until DELIM) := do
   ok { len := 0#usize, given := false, out := none }

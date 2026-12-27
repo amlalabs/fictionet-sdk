@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::diagnostic_subfunction]:
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 def modbus.diagnostic_subfunction
   (code : Std.U16) : Result (Option modbus.DiagnosticSubfunction) := do
   match code with

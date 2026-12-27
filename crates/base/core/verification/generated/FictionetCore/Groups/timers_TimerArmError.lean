@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::timers::TimerArmError]
-    Source: 'base/core/src/timers.rs'
+    Source: 'crates/base/core/src/timers.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive timers.TimerArmError where
@@ -27,14 +27,14 @@ inductive timers.TimerArmError where
 | OutOfRange : Std.Usize → timers.TimerArmError
 
 /-- [fictionet_core::timers::{impl core::clone::Clone for fictionet_core::timers::TimerArmError}::clone]:
-    Source: 'base/core/src/timers.rs'
+    Source: 'crates/base/core/src/timers.rs'
     Visibility: public -/
 def timers.TimerArmError.Insts.CoreCloneClone.clone
   (self : timers.TimerArmError) : Result timers.TimerArmError := do
   ok self
 
 /-- Trait implementation: [fictionet_core::timers::{impl core::clone::Clone for fictionet_core::timers::TimerArmError}]
-    Source: 'base/core/src/timers.rs' -/
+    Source: 'crates/base/core/src/timers.rs' -/
 @[expose, reducible]
 def timers.TimerArmError.Insts.CoreCloneClone : core.clone.Clone
   timers.TimerArmError := {
@@ -42,7 +42,7 @@ def timers.TimerArmError.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_core::timers::{impl core::marker::Copy for fictionet_core::timers::TimerArmError}]
-    Source: 'base/core/src/timers.rs' -/
+    Source: 'crates/base/core/src/timers.rs' -/
 @[expose, reducible]
 def timers.TimerArmError.Insts.CoreMarkerCopy : core.marker.Copy
   timers.TimerArmError := {
@@ -50,7 +50,7 @@ def timers.TimerArmError.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_core::timers::{impl core::marker::StructuralPartialEq for fictionet_core::timers::TimerArmError}]
-    Source: 'base/core/src/timers.rs' -/
+    Source: 'crates/base/core/src/timers.rs' -/
 @[expose, reducible]
 def timers.TimerArmError.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq timers.TimerArmError := {

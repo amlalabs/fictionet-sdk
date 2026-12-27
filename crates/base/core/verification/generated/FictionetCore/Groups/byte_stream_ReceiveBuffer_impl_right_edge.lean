@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::right_edge]:
-    Source: 'base/core/src/byte_stream.rs'
+    Source: 'crates/base/core/src/byte_stream.rs'
     Visibility: public -/
 def byte_stream.ReceiveBuffer.impl.right_edge
   {N : Std.Usize} {WORDS : Std.Usize}

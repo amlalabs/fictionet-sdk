@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::values::valid]:
-    Source: 'engines/dhcp/src/values.rs'
+    Source: 'crates/engines/dhcp/src/values.rs'
     Visibility: public -/
 def values.valid (code : Std.U8) (value : Slice Std.U8) : Result Bool := do
   let n := Slice.len value

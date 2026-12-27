@@ -32,7 +32,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::tcp::TcpStatus]
-    Source: 'stack/src/sockets/tcp.rs'
+    Source: 'crates/stack/src/sockets/tcp.rs'
     Visibility: public -/
 structure sockets.tcp.TcpStatus where
   state : sockets.tcp.State
@@ -52,7 +52,7 @@ structure sockets.tcp.TcpStatus where
   listen : sockets.ListenEndpoint
 
 /-- [fictionet_stack::sockets::tcp::{fictionet_stack::sockets::tcp::TcpSockets<TM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed>}::status_at]:
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 def sockets.tcp.TcpSockets.status_at
   {TM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Buffer : Type _}
   {Clause0_Clause0_Runs : Type _} {Clause0_Clause0_Rows : Type _}

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::endpoints::{impl core::cmp::PartialEq<fictionet_core::endpoints::Advice> for fictionet_core::endpoints::Advice}::eq]:
-    Source: 'base/core/src/endpoints.rs'
+    Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
 def endpoints.Advice.Insts.CoreCmpPartialEqAdvice.eq
   (self : endpoints.Advice) (other : endpoints.Advice) : Result Bool := do
@@ -41,7 +41,7 @@ def endpoints.Advice.Insts.CoreCmpPartialEqAdvice.eq
   else ok false
 
 /-- Trait implementation: [fictionet_core::endpoints::{impl core::cmp::PartialEq<fictionet_core::endpoints::Advice> for fictionet_core::endpoints::Advice}]
-    Source: 'base/core/src/endpoints.rs' -/
+    Source: 'crates/base/core/src/endpoints.rs' -/
 @[expose, reducible]
 def endpoints.Advice.Insts.CoreCmpPartialEqAdvice : core.cmp.PartialEq
   endpoints.Advice endpoints.Advice := {

@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::message::{fictionet_engine_dns::message::Message<B, R>}::name_is]:
-    Source: 'engines/dns/src/message.rs'
+    Source: 'crates/engines/dns/src/message.rs'
     Visibility: public -/
 def message.Message.name_is
   {B : Type _} {R : Std.Usize} (OctetsInst : message.Octets B)

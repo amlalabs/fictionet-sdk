@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::rtt::PeerValidation]
-    Source: 'protocols/quic/src/rtt.rs'
+    Source: 'crates/protocols/quic/src/rtt.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive rtt.PeerValidation where
@@ -27,14 +27,14 @@ inductive rtt.PeerValidation where
 | Complete : rtt.PeerValidation
 
 /-- [fictionet_proto_quic::rtt::{impl core::clone::Clone for fictionet_proto_quic::rtt::PeerValidation}::clone]:
-    Source: 'protocols/quic/src/rtt.rs'
+    Source: 'crates/protocols/quic/src/rtt.rs'
     Visibility: public -/
 def rtt.PeerValidation.Insts.CoreCloneClone.clone
   (self : rtt.PeerValidation) : Result rtt.PeerValidation := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_quic::rtt::{impl core::clone::Clone for fictionet_proto_quic::rtt::PeerValidation}]
-    Source: 'protocols/quic/src/rtt.rs' -/
+    Source: 'crates/protocols/quic/src/rtt.rs' -/
 @[expose, reducible]
 def rtt.PeerValidation.Insts.CoreCloneClone : core.clone.Clone
   rtt.PeerValidation := {
@@ -42,7 +42,7 @@ def rtt.PeerValidation.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_quic::rtt::{impl core::marker::Copy for fictionet_proto_quic::rtt::PeerValidation}]
-    Source: 'protocols/quic/src/rtt.rs' -/
+    Source: 'crates/protocols/quic/src/rtt.rs' -/
 @[expose, reducible]
 def rtt.PeerValidation.Insts.CoreMarkerCopy : core.marker.Copy
   rtt.PeerValidation := {
@@ -50,7 +50,7 @@ def rtt.PeerValidation.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_quic::rtt::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::rtt::PeerValidation}]
-    Source: 'protocols/quic/src/rtt.rs' -/
+    Source: 'crates/protocols/quic/src/rtt.rs' -/
 @[expose, reducible]
 def rtt.PeerValidation.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq rtt.PeerValidation := {

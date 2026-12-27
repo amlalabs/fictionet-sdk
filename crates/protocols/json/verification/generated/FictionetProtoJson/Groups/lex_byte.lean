@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::lex::byte]:
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 def lex.byte
   (bytes : Slice Std.U8) («at» : Std.Usize) :
   Result (core.result.Result Std.U8 Error)

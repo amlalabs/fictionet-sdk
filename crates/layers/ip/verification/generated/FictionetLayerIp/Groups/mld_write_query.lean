@@ -28,7 +28,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::mld::write_query]:
-    Source: 'layers/ip/src/mld.rs'
+    Source: 'crates/layers/ip/src/mld.rs'
     Visibility: public -/
 def mld.write_query
   (src : Std.U128) (dst : Std.U128) (query : mld.Query) (out : Slice Std.U8) :

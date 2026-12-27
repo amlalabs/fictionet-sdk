@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::sections::SignatureFieldStorage]
-    Source: 'protocols/httpsig/src/signature/sections.rs'
+    Source: 'crates/protocols/httpsig/src/signature/sections.rs'
     Visibility: public -/
 structure signature.sections.SignatureFieldStorage where
   bytes : Slice Std.U8
   nodes : Slice sf.Node
 
 /-- [fictionet_proto_httpsig::signature::sections::SignatureSectionStorage]
-    Source: 'protocols/httpsig/src/signature/sections.rs'
+    Source: 'crates/protocols/httpsig/src/signature/sections.rs'
     Visibility: public -/
 structure signature.sections.SignatureSectionStorage where
   inputs : signature.sections.SignatureFieldStorage

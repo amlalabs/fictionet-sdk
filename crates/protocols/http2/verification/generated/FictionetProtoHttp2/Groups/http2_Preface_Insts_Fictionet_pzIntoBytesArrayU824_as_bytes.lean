@@ -23,14 +23,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::{impl fictionet_pz::IntoBytes<[u8; 24usize]> for fictionet_proto_http2::http2::Preface}::as_bytes]:
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Preface.Insts.Fictionet_pzIntoBytesArrayU824.as_bytes
   (self : http2.Preface) : Result (Array Std.U8 24#usize) := do
   http2.Preface.pz_write self
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl fictionet_pz::IntoBytes<[u8; 24usize]> for fictionet_proto_http2::http2::Preface}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[expose, reducible]
 def http2.Preface.Insts.Fictionet_pzIntoBytesArrayU824 : fictionet_pz.IntoBytes
   http2.Preface (Array Std.U8 24#usize) := {

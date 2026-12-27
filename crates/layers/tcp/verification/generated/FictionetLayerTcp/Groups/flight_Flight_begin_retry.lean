@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::flight::{fictionet_layer_tcp::flight::Flight<E>}::begin_retry]:
-    Source: 'layers/tcp/src/flight.rs'
+    Source: 'crates/layers/tcp/src/flight.rs'
     Visibility: public -/
 def flight.Flight.begin_retry
   {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice

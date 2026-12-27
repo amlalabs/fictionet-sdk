@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EarlyDataLimit}::pz_write]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.EarlyDataLimit.pz_write
   (self : tls.EarlyDataLimit) : Result (Array Std.U8 4#usize) := do

@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::next_v4_option]:
-    Source: 'protocols/ip/src/ip.rs' -/
+    Source: 'crates/protocols/ip/src/ip.rs' -/
 def ip.next_v4_option
   (header : Array Std.U8 60#usize) («at» : Std.Usize) (length : Std.Usize)
   (direction : ip.Direction) :

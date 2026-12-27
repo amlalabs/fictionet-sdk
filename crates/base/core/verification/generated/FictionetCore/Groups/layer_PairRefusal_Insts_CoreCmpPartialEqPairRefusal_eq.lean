@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::layer::{impl core::cmp::PartialEq<fictionet_core::layer::PairRefusal<B, R>> for fictionet_core::layer::PairRefusal<B, R>}::eq]:
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 def layer.PairRefusal.Insts.CoreCmpPartialEqPairRefusal.eq
   {B : Type _} {R : Type _} (corecmpPartialEqInst : core.cmp.PartialEq B B)
@@ -48,7 +48,7 @@ def layer.PairRefusal.Insts.CoreCmpPartialEqPairRefusal.eq
   else ok false
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::cmp::PartialEq<fictionet_core::layer::PairRefusal<B, R>> for fictionet_core::layer::PairRefusal<B, R>}]
-    Source: 'base/core/src/layer.rs' -/
+    Source: 'crates/base/core/src/layer.rs' -/
 @[expose, reducible]
 def layer.PairRefusal.Insts.CoreCmpPartialEqPairRefusal {B : Type _} {R :
   Type _} (corecmpPartialEqInst : core.cmp.PartialEq B B)

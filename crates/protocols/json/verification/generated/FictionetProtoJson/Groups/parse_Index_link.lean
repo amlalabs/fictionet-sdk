@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::parse::{fictionet_proto_json::parse::Index<VALUES>}::link]:
-    Source: 'protocols/json/src/parse.rs' -/
+    Source: 'crates/protocols/json/src/parse.rs' -/
 def parse.Index.link
   {VALUES : Std.Usize} (self : parse.Index VALUES) (parent : Std.Usize)
   (child : Std.Usize) (previous : Std.Usize) :

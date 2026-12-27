@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::numeral::{fictionet_proto_http1::http1::numeral::Numeral}::new]:
-    Source: 'protocols/http1/src/http1/numeral.rs'
+    Source: 'crates/protocols/http1/src/http1/numeral.rs'
     Visibility: public -/
 def http1.numeral.Numeral.new
   (most : Std.U64) : Result http1.numeral.Numeral := do

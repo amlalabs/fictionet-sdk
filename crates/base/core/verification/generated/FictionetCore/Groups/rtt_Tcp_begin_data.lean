@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::rtt::{fictionet_core::rtt::Tcp}::begin_data]:
-    Source: 'base/core/src/rtt.rs'
+    Source: 'crates/base/core/src/rtt.rs'
     Visibility: public -/
 def rtt.Tcp.begin_data (before : rtt.Tcp) : Result rtt.Tcp := do
   if before.short_syn_timeout

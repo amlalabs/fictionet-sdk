@@ -31,7 +31,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::finish_close]:
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 def keys.Get.finish_close
   (self : keys.Get) (span : fictionet_codec.parse.Span) (depth : Std.Usize)
   (frame : keys.Frame) :

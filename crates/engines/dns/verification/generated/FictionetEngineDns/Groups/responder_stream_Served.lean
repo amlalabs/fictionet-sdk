@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::stream::Served]
-    Source: 'engines/dns/src/responder/stream.rs'
+    Source: 'crates/engines/dns/src/responder/stream.rs'
     Visibility: public -/
 structure responder.stream.Served where
   consumed : Std.Usize
@@ -27,14 +27,14 @@ structure responder.stream.Served where
   missing : Option Std.Usize
 
 /-- [fictionet_engine_dns::responder::stream::{impl core::clone::Clone for fictionet_engine_dns::responder::stream::Served}::clone]:
-    Source: 'engines/dns/src/responder/stream.rs'
+    Source: 'crates/engines/dns/src/responder/stream.rs'
     Visibility: public -/
 def responder.stream.Served.Insts.CoreCloneClone.clone
   (self : responder.stream.Served) : Result responder.stream.Served := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dns::responder::stream::{impl core::clone::Clone for fictionet_engine_dns::responder::stream::Served}]
-    Source: 'engines/dns/src/responder/stream.rs' -/
+    Source: 'crates/engines/dns/src/responder/stream.rs' -/
 @[expose, reducible]
 def responder.stream.Served.Insts.CoreCloneClone : core.clone.Clone
   responder.stream.Served := {
@@ -42,7 +42,7 @@ def responder.stream.Served.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_engine_dns::responder::stream::{impl core::marker::Copy for fictionet_engine_dns::responder::stream::Served}]
-    Source: 'engines/dns/src/responder/stream.rs' -/
+    Source: 'crates/engines/dns/src/responder/stream.rs' -/
 @[expose, reducible]
 def responder.stream.Served.Insts.CoreMarkerCopy : core.marker.Copy
   responder.stream.Served := {

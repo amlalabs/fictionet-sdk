@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::tcp::state_of]:
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 def sockets.tcp.state_of
   (state : Option fictionet_interface_streams.tcp.TcpState) :
   Result sockets.tcp.State

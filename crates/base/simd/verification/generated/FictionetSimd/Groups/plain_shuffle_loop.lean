@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_simd
 /-- [fictionet_simd::plain::shuffle]: loop 0:
-    Source: 'base/simd/src/plain.rs'
+    Source: 'crates/base/simd/src/plain.rs'
     Visibility: public -/
 @[rust_loop]
 def plain.shuffle_loop
@@ -44,7 +44,7 @@ def plain.shuffle_loop
 partial_fixpoint
 
 /-- [fictionet_simd::plain::shuffle]:
-    Source: 'base/simd/src/plain.rs'
+    Source: 'crates/base/simd/src/plain.rs'
     Visibility: public -/
 def plain.shuffle
   {N : Std.Usize} (table : plain.Bytes N) (index : plain.Bytes N) :

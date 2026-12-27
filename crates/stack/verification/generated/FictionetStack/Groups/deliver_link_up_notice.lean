@@ -33,7 +33,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::deliver_link_up_notice]:
-    Source: 'stack/src/lib.rs' -/
+    Source: 'crates/stack/src/lib.rs' -/
 def deliver_link_up_notice
   {R : Std.Usize} {MB : Std.Usize}
   (ip : fictionet_layer_ip.Ip (IpArena R MB) (Array fictionet_layer_ip.Cidr4

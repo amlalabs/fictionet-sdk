@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::byte_stream::octets::{impl core::default::Default for fictionet_core::byte_stream::octets::Short}::default]:
-    Source: 'base/core/src/byte_stream/octets.rs'
+    Source: 'crates/base/core/src/byte_stream/octets.rs'
     Visibility: public -/
 def byte_stream.octets.Short.Insts.CoreDefaultDefault.default
   : Result byte_stream.octets.Short := do
   byte_stream.octets.Short.new
 
 /-- Trait implementation: [fictionet_core::byte_stream::octets::{impl core::default::Default for fictionet_core::byte_stream::octets::Short}]
-    Source: 'base/core/src/byte_stream/octets.rs' -/
+    Source: 'crates/base/core/src/byte_stream/octets.rs' -/
 @[expose, reducible]
 def byte_stream.octets.Short.Insts.CoreDefaultDefault : core.default.Default
   byte_stream.octets.Short := {

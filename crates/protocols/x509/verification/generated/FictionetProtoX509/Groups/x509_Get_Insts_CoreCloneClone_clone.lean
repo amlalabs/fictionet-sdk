@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Get}::clone]:
-    Source: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Get.Insts.CoreCloneClone.clone
   (self : x509.Get) : Result x509.Get := do
@@ -29,7 +29,7 @@ def x509.Get.Insts.CoreCloneClone.clone
   ok { self with der := v }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Get}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.Get.Insts.CoreCloneClone : core.clone.Clone x509.Get := {
   clone := x509.Get.Insts.CoreCloneClone.clone

@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::tcp::{impl core::cmp::Eq for fictionet_interface_streams::tcp::TcpBound}::assert_fields_are_eq]:
-    Source: 'interfaces/streams/src/tcp.rs'
+    Source: 'crates/interfaces/streams/src/tcp.rs'
     Visibility: public -/
 def tcp.TcpBound.Insts.CoreCmpEq.assert_fields_are_eq
   (self : tcp.TcpBound) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_interface_streams::tcp::{impl core::cmp::Eq for fictionet_interface_streams::tcp::TcpBound}]
-    Source: 'interfaces/streams/src/tcp.rs' -/
+    Source: 'crates/interfaces/streams/src/tcp.rs' -/
 @[expose, reducible]
 def tcp.TcpBound.Insts.CoreCmpEq : core.cmp.Eq tcp.TcpBound := {
   partialEqInst := tcp.TcpBound.Insts.CoreCmpPartialEqTcpBound

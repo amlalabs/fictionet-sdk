@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::payload::HEX]
-    Source: 'protocols/httpsig/src/sf/payload.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf/payload.rs' -/
 @[global_simps, irreducible]
 def sf.payload.HEX : Array Std.U8 16#usize :=
   Array.make 16#usize [

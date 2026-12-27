@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::DistinguishedName> for fictionet_proto_tls::tls::DistinguishedName}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.DistinguishedName.Insts.CoreCmpPartialEqDistinguishedName.eq
   (self : tls.DistinguishedName) (other : tls.DistinguishedName) :
@@ -30,7 +30,7 @@ def tls.DistinguishedName.Insts.CoreCmpPartialEqDistinguishedName.eq
   fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.name other.name
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::DistinguishedName> for fictionet_proto_tls::tls::DistinguishedName}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.DistinguishedName.Insts.CoreCmpPartialEqDistinguishedName :
   core.cmp.PartialEq tls.DistinguishedName tls.DistinguishedName := {

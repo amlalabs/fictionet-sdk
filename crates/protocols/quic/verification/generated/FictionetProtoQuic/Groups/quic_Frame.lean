@@ -36,7 +36,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::Frame]
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive quic.Frame where
@@ -73,28 +73,28 @@ inductive quic.Frame where
 | HandshakeDone : quic.Frame
 
 /-- [fictionet_proto_quic::quic::{impl core::clone::Clone for fictionet_proto_quic::quic::Frame}::clone]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.Frame.Insts.CoreCloneClone.clone
   (self : quic.Frame) : Result quic.Frame := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::clone::Clone for fictionet_proto_quic::quic::Frame}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.Frame.Insts.CoreCloneClone : core.clone.Clone quic.Frame := {
   clone := quic.Frame.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::Copy for fictionet_proto_quic::quic::Frame}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.Frame.Insts.CoreMarkerCopy : core.marker.Copy quic.Frame := {
   cloneInst := quic.Frame.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::Frame}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.Frame.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq quic.Frame := {

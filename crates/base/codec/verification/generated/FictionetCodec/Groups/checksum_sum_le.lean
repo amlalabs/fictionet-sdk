@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::checksum::sum_le]:
-    Source: 'base/codec/src/checksum.rs' -/
+    Source: 'crates/base/codec/src/checksum.rs' -/
 def checksum.sum_le (bytes : Slice Std.U8) : Result Std.U64 := do
   checksum.sum_le_halves bytes
 

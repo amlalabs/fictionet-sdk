@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::Span]
-    Source: 'protocols/httpsig/src/sf.rs'
+    Source: 'crates/protocols/httpsig/src/sf.rs'
     Visibility: public -/
 structure sf.Span where
   start : Std.Usize

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::{fictionet_net::net::Net<fictionet_net::iface::arenas::BorrowTcp<'_0>, fictionet_net::iface::arenas::BorrowUdp<'_0, false>, &'_ mut [fictionet_stack::sockets::TcpEntry], &'_ mut [u8], &'_ mut [fictionet_layer_tcp::assemble::Run], &'_ mut [fictionet_layer_tcp::conn::Conn<&'_ mut [u8], &'_ mut [fictionet_layer_tcp::assemble::Run]>], &'_ mut [fictionet_layer_tcp::Owed], &'_ mut [fictionet_stack::sockets::UdpEntry], &'_ mut [fictionet_layer_udp::Meta], &'_ mut [u8], &'_ mut [fictionet_layer_udp::Socket<&'_ mut [fictionet_layer_udp::Meta], &'_ mut [u8]>], fictionet_layer_udp::memory::Addresses<[u32; 4usize], [u128; 4usize]>, 7172usize, 6000usize>}::builder]:
-    Source: 'net/src/net.rs'
+    Source: 'crates/net/src/net.rs'
     Visibility: public -/
 def
   net.NetBorrowTcpBorrowUdp0FalseMutSliceTcpEntryMutSliceU8MutSliceRunMutSliceConnMutSliceU8MutSliceRunMutSliceOwedMutSliceUdpEntryMutSliceMetaMutSliceU8MutSliceSocketMutSliceMetaMutSliceU8AddressesArrayU324ArrayU128471726000.builder

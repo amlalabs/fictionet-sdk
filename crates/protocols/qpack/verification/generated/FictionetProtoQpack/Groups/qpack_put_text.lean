@@ -30,7 +30,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::put_text]:
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 def qpack.put_text
   («prefix» : Std.U8) (flags : Std.U8) (bytes : Slice Std.U8) (coded : Bool)
   :

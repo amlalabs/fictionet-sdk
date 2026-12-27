@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::EcPrivateKey]
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
+    Source: 'crates/protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'crates/protocols/keys/src/keys.rs'
     Visibility: public -/
 structure keys.EcPrivateKey where
   version : fictionet_codec.parse.Span
@@ -29,14 +29,14 @@ structure keys.EcPrivateKey where
   public_key : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::EcPrivateKey}::clone]:
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
+    Source: 'crates/protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'crates/protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.EcPrivateKey.Insts.CoreCloneClone.clone
   (self : keys.EcPrivateKey) : Result keys.EcPrivateKey := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::EcPrivateKey}]
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'crates/protocols/keys/src/keys.rs' -/
 @[expose, reducible]
 def keys.EcPrivateKey.Insts.CoreCloneClone : core.clone.Clone keys.EcPrivateKey
   := {
@@ -44,7 +44,7 @@ def keys.EcPrivateKey.Insts.CoreCloneClone : core.clone.Clone keys.EcPrivateKey
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::Copy for fictionet_proto_keys::keys::EcPrivateKey}]
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'crates/protocols/keys/src/keys.rs' -/
 @[expose, reducible]
 def keys.EcPrivateKey.Insts.CoreMarkerCopy : core.marker.Copy keys.EcPrivateKey
   := {
@@ -52,7 +52,7 @@ def keys.EcPrivateKey.Insts.CoreMarkerCopy : core.marker.Copy keys.EcPrivateKey
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::StructuralPartialEq for fictionet_proto_keys::keys::EcPrivateKey}]
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'crates/protocols/keys/src/keys.rs' -/
 @[expose, reducible]
 def keys.EcPrivateKey.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq keys.EcPrivateKey := {

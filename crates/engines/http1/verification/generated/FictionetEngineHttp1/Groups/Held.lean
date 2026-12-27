@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::Held]
-    Source: 'engines/http1/src/lib.rs' -/
+    Source: 'crates/engines/http1/src/lib.rs' -/
 structure Held (B : Type _) where
   bytes : fictionet_core.byte_stream.octets.Octets B
   «at» : Std.Usize

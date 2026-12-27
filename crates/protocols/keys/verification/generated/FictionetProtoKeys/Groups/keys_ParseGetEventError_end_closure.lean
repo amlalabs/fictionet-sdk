@@ -22,12 +22,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{impl fictionet_codec::parse::Parse<fictionet_proto_keys::keys::Event, fictionet_proto_keys::keys::Error> for fictionet_proto_keys::keys::Get}::end::{closure}]
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 @[expose, reducible]
 def keys.ParseGetEventError.end.closure := Unit
 
 /-- [fictionet_proto_keys::keys::{impl fictionet_codec::parse::Parse<fictionet_proto_keys::keys::Event, fictionet_proto_keys::keys::Error> for fictionet_proto_keys::keys::Get}::end::{impl core::ops::function::FnOnce<(fictionet_proto_asn1::asn1::Error,), fictionet_proto_keys::keys::Error> for fictionet_proto_keys::keys::{impl fictionet_codec::parse::Parse<fictionet_proto_keys::keys::Event, fictionet_proto_keys::keys::Error> for fictionet_proto_keys::keys::Get}::end::{closure}}::call_once]:
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 def
   keys.ParseGetEventError.end.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once
   (c : keys.ParseGetEventError.end.closure)
@@ -37,7 +37,7 @@ def
   keys.Error.Insts.CoreConvertFromError.from tupled_args
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl fictionet_codec::parse::Parse<fictionet_proto_keys::keys::Event, fictionet_proto_keys::keys::Error> for fictionet_proto_keys::keys::Get}::end::{impl core::ops::function::FnOnce<(fictionet_proto_asn1::asn1::Error,), fictionet_proto_keys::keys::Error> for fictionet_proto_keys::keys::{impl fictionet_codec::parse::Parse<fictionet_proto_keys::keys::Event, fictionet_proto_keys::keys::Error> for fictionet_proto_keys::keys::Get}::end::{closure}}]
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 @[expose, reducible]
 def
   keys.ParseGetEventError.end.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError

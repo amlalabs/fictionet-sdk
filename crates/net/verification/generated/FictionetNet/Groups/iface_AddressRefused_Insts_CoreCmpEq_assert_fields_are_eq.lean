@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::{impl core::cmp::Eq for fictionet_net::iface::AddressRefused}::assert_fields_are_eq]:
-    Source: 'net/src/iface.rs'
+    Source: 'crates/net/src/iface.rs'
     Visibility: public -/
 def iface.AddressRefused.Insts.CoreCmpEq.assert_fields_are_eq
   (self : iface.AddressRefused) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_net::iface::{impl core::cmp::Eq for fictionet_net::iface::AddressRefused}]
-    Source: 'net/src/iface.rs' -/
+    Source: 'crates/net/src/iface.rs' -/
 @[expose, reducible]
 def iface.AddressRefused.Insts.CoreCmpEq : core.cmp.Eq iface.AddressRefused
   := {

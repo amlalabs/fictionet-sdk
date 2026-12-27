@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::{impl fictionet_codec::parse::Number for u8}::MAX]
-    Source: 'base/codec/src/parse.rs'; this code is generated from a macro invocation in: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'; this code is generated from a macro invocation in: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def U8.Insts.Fictionet_codecParseNumber.MAX : Result Std.U64 :=

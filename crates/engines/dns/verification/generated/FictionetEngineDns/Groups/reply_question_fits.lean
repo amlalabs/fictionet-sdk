@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::reply::question_fits]:
-    Source: 'engines/dns/src/reply.rs' -/
+    Source: 'crates/engines/dns/src/reply.rs' -/
 def reply.question_fits
   {B : Type _} {R : Std.Usize} {S : Std.Usize} {A : Std.Usize}
   (messageOctetsInst : message.Octets B) (msg : message.Message B R)

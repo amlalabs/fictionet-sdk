@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::{fictionet_interface_datagrams::Errored<&'a [u8]>}::bytes]:
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 def ErroredSharedASliceU8.bytes
   (self : Errored (Slice Std.U8)) : Result (Slice Std.U8) := do

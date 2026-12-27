@@ -25,14 +25,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::request::Scalars]
-    Source: 'engines/dhcp/src/server/request.rs' -/
+    Source: 'crates/engines/dhcp/src/server/request.rs' -/
 structure server.request.Scalars where
   server_id : server.request.Address
   requested : server.request.Address
   lease : Option Duration
 
 /-- [fictionet_engine_dhcp::server::request::scalars]:
-    Source: 'engines/dhcp/src/server/request.rs' -/
+    Source: 'crates/engines/dhcp/src/server/request.rs' -/
 def server.request.scalars
   (payload : Slice Std.U8) (overload : fictionet_proto_dhcp.dhcp.Overload)
   (arena : Slice Std.U8) :

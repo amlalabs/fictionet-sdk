@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::layer::Retry]
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive layer.Retry where
@@ -27,21 +27,21 @@ inductive layer.Retry where
 | OnLowerProgress : layer.Retry
 
 /-- [fictionet_core::layer::{impl core::clone::Clone for fictionet_core::layer::Retry}::clone]:
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 def layer.Retry.Insts.CoreCloneClone.clone
   (self : layer.Retry) : Result layer.Retry := do
   ok self
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::clone::Clone for fictionet_core::layer::Retry}]
-    Source: 'base/core/src/layer.rs' -/
+    Source: 'crates/base/core/src/layer.rs' -/
 @[expose, reducible]
 def layer.Retry.Insts.CoreCloneClone : core.clone.Clone layer.Retry := {
   clone := layer.Retry.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::marker::Copy for fictionet_core::layer::Retry}]
-    Source: 'base/core/src/layer.rs' -/
+    Source: 'crates/base/core/src/layer.rs' -/
 @[expose, reducible]
 def layer.Retry.Insts.CoreMarkerCopy : core.marker.Copy layer.Retry := {
   cloneInst := layer.Retry.Insts.CoreCloneClone

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::seq::wire]:
-    Source: 'layers/tcp/src/seq.rs'
+    Source: 'crates/layers/tcp/src/seq.rs'
     Visibility: public -/
 def seq.wire (position : Std.U64) : Result Std.U32 := do
   let i ← lift (position &&& 4294967295#u64)

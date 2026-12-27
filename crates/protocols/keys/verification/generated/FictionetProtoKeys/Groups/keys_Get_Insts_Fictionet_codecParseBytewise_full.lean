@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{impl fictionet_codec::parse::Bytewise for fictionet_proto_keys::keys::Get}::full]:
-    Source: 'protocols/keys/src/keys.rs'
+    Source: 'crates/protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Get.Insts.Fictionet_codecParseBytewise.full
   (self : keys.Get) : Result Bool := do

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Codes}::add]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 def Codes.add (self : Codes) (code : Std.U8) : Result Codes := do
   let i ← code / 64#u8
   let word ← lift (UScalar.cast .Usize i)

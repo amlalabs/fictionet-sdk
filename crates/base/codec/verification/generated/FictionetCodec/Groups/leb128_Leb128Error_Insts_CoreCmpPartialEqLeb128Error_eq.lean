@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::leb128::{impl core::cmp::PartialEq<fictionet_codec::leb128::Leb128Error> for fictionet_codec::leb128::Leb128Error}::eq]:
-    Source: 'base/codec/src/leb128.rs'
+    Source: 'crates/base/codec/src/leb128.rs'
     Visibility: public -/
 def leb128.Leb128Error.Insts.CoreCmpPartialEqLeb128Error.eq
   (self : leb128.Leb128Error) (other : leb128.Leb128Error) : Result Bool := do
@@ -29,7 +29,7 @@ def leb128.Leb128Error.Insts.CoreCmpPartialEqLeb128Error.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_codec::leb128::{impl core::cmp::PartialEq<fictionet_codec::leb128::Leb128Error> for fictionet_codec::leb128::Leb128Error}]
-    Source: 'base/codec/src/leb128.rs' -/
+    Source: 'crates/base/codec/src/leb128.rs' -/
 @[reducible]
 impl_def leb128.Leb128Error.Insts.CoreCmpPartialEqLeb128Error :
   core.cmp.PartialEq leb128.Leb128Error leb128.Leb128Error := {
@@ -39,7 +39,7 @@ impl_def leb128.Leb128Error.Insts.CoreCmpPartialEqLeb128Error :
 }
 
 /-- Trait implementation: [fictionet_codec::leb128::{impl core::cmp::Eq for fictionet_codec::leb128::Leb128Error}]
-    Source: 'base/codec/src/leb128.rs' -/
+    Source: 'crates/base/codec/src/leb128.rs' -/
 @[reducible]
 impl_def leb128.Leb128Error.Insts.CoreCmpEq : core.cmp.Eq leb128.Leb128Error
   := {

@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::{impl fictionet_codec::parse::Parse<fictionet_proto_asn1::asn1::Event, fictionet_proto_asn1::asn1::Error> for fictionet_proto_asn1::asn1::Value<U, O>}::reset]:
-    Source: 'protocols/asn1/src/asn1.rs'
+    Source: 'crates/protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Value.Insts.Fictionet_codecParseParseEventError.reset
   {U : Std.U32} {O : Bool} (self : asn1.Value U O) :
@@ -37,7 +37,7 @@ def asn1.Value.Insts.Fictionet_codecParseParseEventError.reset
   asn1.Value.new U O self.rules
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl fictionet_codec::parse::Parse<fictionet_proto_asn1::asn1::Event, fictionet_proto_asn1::asn1::Error> for fictionet_proto_asn1::asn1::Value<U, O>}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 @[expose, reducible]
 def asn1.Value.Insts.Fictionet_codecParseParseEventError (U : Std.U32) (O :
   Bool) : fictionet_codec.parse.Parse (asn1.Value U O) asn1.Event asn1.Error

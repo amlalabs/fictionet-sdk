@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::serialize::emit_params]: loop 0:
-    Source: 'protocols/httpsig/src/sf/serialize.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf/serialize.rs' -/
 @[rust_loop]
 def sf.serialize.emit_params_loop
   (input : Slice Std.U8) (nodes : Slice sf.Node) (writer : sf.payload.Writer)
@@ -102,7 +102,7 @@ def sf.serialize.emit_params_loop
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::sf::serialize::emit_params]:
-    Source: 'protocols/httpsig/src/sf/serialize.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf/serialize.rs' -/
 def sf.serialize.emit_params
   (input : Slice Std.U8) (nodes : Slice sf.Node) (writer : sf.payload.Writer)
   (out : Slice Std.U8) (first : Std.Usize) :

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::stream::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::in_use]: loop 0:
-    Source: 'layers/tcp/src/stream.rs'
+    Source: 'crates/layers/tcp/src/stream.rs'
     Visibility: public -/
 @[rust_loop]
 def stream.Tcp.in_use_loop
@@ -57,7 +57,7 @@ def stream.Tcp.in_use_loop
 partial_fixpoint
 
 /-- [fictionet_layer_tcp::stream::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::in_use]:
-    Source: 'layers/tcp/src/stream.rs'
+    Source: 'crates/layers/tcp/src/stream.rs'
     Visibility: public -/
 def stream.Tcp.in_use
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows

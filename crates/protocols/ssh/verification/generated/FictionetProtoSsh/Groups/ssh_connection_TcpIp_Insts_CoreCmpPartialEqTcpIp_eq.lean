@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::TcpIp> for fictionet_proto_ssh::ssh_connection::TcpIp}::eq]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 def ssh_connection.TcpIp.Insts.CoreCmpPartialEqTcpIp.eq
   (self : ssh_connection.TcpIp) (other : ssh_connection.TcpIp) :
@@ -43,7 +43,7 @@ def ssh_connection.TcpIp.Insts.CoreCmpPartialEqTcpIp.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::TcpIp> for fictionet_proto_ssh::ssh_connection::TcpIp}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[reducible]
 impl_def ssh_connection.TcpIp.Insts.CoreCmpPartialEqTcpIp : core.cmp.PartialEq
   ssh_connection.TcpIp ssh_connection.TcpIp := {

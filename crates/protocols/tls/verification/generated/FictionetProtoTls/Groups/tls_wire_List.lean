@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::wire::List]
-    Source: 'protocols/tls/src/tls/wire.rs'
+    Source: 'crates/protocols/tls/src/tls/wire.rs'
     Visibility: public -/
 structure tls.wire.List (T : Type _) where
   span : fictionet_codec.parse.Span
@@ -30,20 +30,20 @@ structure tls.wire.List (T : Type _) where
   item : core.marker.PhantomData T
 
 /-- [fictionet_proto_tls::body::ExtensionBlock]
-    Source: 'protocols/tls/src/body.rs'
+    Source: 'crates/protocols/tls/src/body.rs'
     Visibility: public -/
 structure body.ExtensionBlock where
   entries : tls.wire.List tls.Extension
 
 /-- [fictionet_proto_tls::body::{impl core::clone::Clone for fictionet_proto_tls::body::ExtensionBlock}::clone]:
-    Source: 'protocols/tls/src/body.rs'
+    Source: 'crates/protocols/tls/src/body.rs'
     Visibility: public -/
 def body.ExtensionBlock.Insts.CoreCloneClone.clone
   (self : body.ExtensionBlock) : Result body.ExtensionBlock := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::body::{impl core::clone::Clone for fictionet_proto_tls::body::ExtensionBlock}]
-    Source: 'protocols/tls/src/body.rs' -/
+    Source: 'crates/protocols/tls/src/body.rs' -/
 @[expose, reducible]
 def body.ExtensionBlock.Insts.CoreCloneClone : core.clone.Clone
   body.ExtensionBlock := {
@@ -51,7 +51,7 @@ def body.ExtensionBlock.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::body::{impl core::marker::Copy for fictionet_proto_tls::body::ExtensionBlock}]
-    Source: 'protocols/tls/src/body.rs' -/
+    Source: 'crates/protocols/tls/src/body.rs' -/
 @[expose, reducible]
 def body.ExtensionBlock.Insts.CoreMarkerCopy : core.marker.Copy
   body.ExtensionBlock := {
@@ -59,7 +59,7 @@ def body.ExtensionBlock.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_tls::body::ClientHello]
-    Source: 'protocols/tls/src/body.rs'
+    Source: 'crates/protocols/tls/src/body.rs'
     Visibility: public -/
 structure body.ClientHello where
   legacy_version : Std.U16

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::Items> for fictionet_proto_ssh::ssh::Items}::eq]:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.Items.Insts.CoreCmpPartialEqItems.eq
   (self : ssh.Items) (other : ssh.Items) : Result Bool := do
@@ -29,7 +29,7 @@ def ssh.Items.Insts.CoreCmpPartialEqItems.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::Items> for fictionet_proto_ssh::ssh::Items}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[reducible]
 impl_def ssh.Items.Insts.CoreCmpPartialEqItems : core.cmp.PartialEq ssh.Items
   ssh.Items := {
@@ -39,7 +39,7 @@ impl_def ssh.Items.Insts.CoreCmpPartialEqItems : core.cmp.PartialEq ssh.Items
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::Items}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[reducible]
 impl_def ssh.Items.Insts.CoreCmpEq : core.cmp.Eq ssh.Items := {
   partialEqInst := ssh.Items.Insts.CoreCmpPartialEqItems

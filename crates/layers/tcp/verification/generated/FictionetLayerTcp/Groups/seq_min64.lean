@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::seq::min64]:
-    Source: 'layers/tcp/src/seq.rs'
+    Source: 'crates/layers/tcp/src/seq.rs'
     Visibility: public -/
 def seq.min64 (a : Std.U64) (b : Std.U64) : Result Std.U64 := do
   if a < b

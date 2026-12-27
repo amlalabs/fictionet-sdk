@@ -41,7 +41,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::PutOption]
-    Source: 'protocols/link/src/ndp.rs'
+    Source: 'crates/protocols/link/src/ndp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive ndp.PutOption where
@@ -68,7 +68,7 @@ inductive ndp.PutOption where
   ndp.PutOption
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutOption<'a>}::new]:
-    Source: 'protocols/link/src/ndp.rs'
+    Source: 'crates/protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.PutOption.new
   (option : ndp.NdOption) (bytes : Slice Std.U8) :

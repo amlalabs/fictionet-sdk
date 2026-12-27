@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlock<'a>}::parser]:
-    Source: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PemBlock.parser : Result x509.PemBlocks := do
   x509.PemBlocks.new

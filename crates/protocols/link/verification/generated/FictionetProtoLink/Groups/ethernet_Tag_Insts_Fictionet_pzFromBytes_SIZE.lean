@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ethernet::{impl fictionet_pz::FromBytes for fictionet_proto_link::ethernet::Tag}::SIZE]
-    Source: 'protocols/link/src/ethernet.rs'
+    Source: 'crates/protocols/link/src/ethernet.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def ethernet.Tag.Insts.Fictionet_pzFromBytes.SIZE : Std.Usize := 4#usize

@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ethernet::FrameEmitter]
-    Source: 'protocols/link/src/ethernet.rs'
+    Source: 'crates/protocols/link/src/ethernet.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive ethernet.FrameEmitter where
@@ -42,7 +42,7 @@ inductive ethernet.FrameEmitter where
   ethernet.FrameEmitter
 
 /-- [fictionet_proto_link::ethernet::{impl fictionet_codec::emit::Emit for fictionet_proto_link::ethernet::FrameEmitter<'_0>}::emit]:
-    Source: 'protocols/link/src/ethernet.rs'
+    Source: 'crates/protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.FrameEmitter.Insts.Fictionet_codecEmitEmit.emit
   (self : ethernet.FrameEmitter) (out : Slice Std.U8) :
@@ -69,7 +69,7 @@ def ethernet.FrameEmitter.Insts.Fictionet_codecEmitEmit.emit
     ok (p, ethernet.FrameEmitter.Tagged s1, out1)
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{impl fictionet_codec::emit::Emit for fictionet_proto_link::ethernet::FrameEmitter<'_0>}]
-    Source: 'protocols/link/src/ethernet.rs' -/
+    Source: 'crates/protocols/link/src/ethernet.rs' -/
 @[expose, reducible]
 def ethernet.FrameEmitter.Insts.Fictionet_codecEmitEmit :
   fictionet_codec.emit.Emit ethernet.FrameEmitter := {

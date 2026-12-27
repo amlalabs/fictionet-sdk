@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::names::valid]:
-    Source: 'engines/dns/src/responder/names.rs'
+    Source: 'crates/engines/dns/src/responder/names.rs'
     Visibility: public -/
 def responder.names.valid (x : Slice Std.U8) : Result Bool := do
   let b ← zones.valid_name x 0#usize

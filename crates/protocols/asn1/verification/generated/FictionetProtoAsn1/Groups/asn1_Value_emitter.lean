@@ -30,7 +30,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::emitter]:
-    Source: 'protocols/asn1/src/asn1.rs'
+    Source: 'crates/protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Value.emitter
   (UNIVERSAL : Std.U32) (ORDERED : Bool) (element : asn1.Element)

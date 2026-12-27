@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ber::{fictionet_codec::ber::Base128}::advance_byte]:
-    Source: 'base/codec/src/ber.rs' -/
+    Source: 'crates/base/codec/src/ber.rs' -/
 def ber.Base128.advance_byte
   (self : ber.Base128) (byte : Std.U8) :
   Result ((core.result.Result (Option Std.U128) ber.Base128Error) ×

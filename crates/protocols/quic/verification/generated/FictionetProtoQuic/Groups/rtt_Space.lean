@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::rtt::Space]
-    Source: 'protocols/quic/src/rtt.rs'
+    Source: 'crates/protocols/quic/src/rtt.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive rtt.Space where
@@ -28,21 +28,21 @@ inductive rtt.Space where
 | Application : rtt.Space
 
 /-- [fictionet_proto_quic::rtt::{impl core::clone::Clone for fictionet_proto_quic::rtt::Space}::clone]:
-    Source: 'protocols/quic/src/rtt.rs'
+    Source: 'crates/protocols/quic/src/rtt.rs'
     Visibility: public -/
 def rtt.Space.Insts.CoreCloneClone.clone
   (self : rtt.Space) : Result rtt.Space := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_quic::rtt::{impl core::clone::Clone for fictionet_proto_quic::rtt::Space}]
-    Source: 'protocols/quic/src/rtt.rs' -/
+    Source: 'crates/protocols/quic/src/rtt.rs' -/
 @[expose, reducible]
 def rtt.Space.Insts.CoreCloneClone : core.clone.Clone rtt.Space := {
   clone := rtt.Space.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_quic::rtt::{impl core::marker::Copy for fictionet_proto_quic::rtt::Space}]
-    Source: 'protocols/quic/src/rtt.rs' -/
+    Source: 'crates/protocols/quic/src/rtt.rs' -/
 @[expose, reducible]
 def rtt.Space.Insts.CoreMarkerCopy : core.marker.Copy rtt.Space := {
   cloneInst := rtt.Space.Insts.CoreCloneClone

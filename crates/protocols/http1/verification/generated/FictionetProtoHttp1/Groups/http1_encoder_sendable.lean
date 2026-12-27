@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::encoder::sendable]:
-    Source: 'protocols/http1/src/http1/encoder.rs' -/
+    Source: 'crates/protocols/http1/src/http1/encoder.rs' -/
 def http1.encoder.sendable (version : http1.start.Version) : Result Bool := do
   ok ((version.major = 1#u8) && (version.minor <= 1#u8))
 

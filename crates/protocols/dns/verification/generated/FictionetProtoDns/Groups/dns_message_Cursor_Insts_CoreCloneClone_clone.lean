@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::{impl core::clone::Clone for fictionet_proto_dns::dns_message::Cursor}::clone]:
-    Source: 'protocols/dns/src/dns/message.rs'
+    Source: 'crates/protocols/dns/src/dns/message.rs'
     Visibility: public -/
 def dns_message.Cursor.Insts.CoreCloneClone.clone
   (self : dns_message.Cursor) : Result dns_message.Cursor := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::clone::Clone for fictionet_proto_dns::dns_message::Cursor}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[expose, reducible]
 def dns_message.Cursor.Insts.CoreCloneClone : core.clone.Clone
   dns_message.Cursor := {
@@ -35,7 +35,7 @@ def dns_message.Cursor.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::marker::Copy for fictionet_proto_dns::dns_message::Cursor}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[expose, reducible]
 def dns_message.Cursor.Insts.CoreMarkerCopy : core.marker.Copy
   dns_message.Cursor := {

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::AuthorityInfoAccess> for fictionet_proto_x509::x509::AuthorityInfoAccess}::eq]:
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.AuthorityInfoAccess.Insts.CoreCmpPartialEqAuthorityInfoAccess.eq
   (self : x509.AuthorityInfoAccess) (other : x509.AuthorityInfoAccess) :
@@ -31,7 +31,7 @@ def x509.AuthorityInfoAccess.Insts.CoreCmpPartialEqAuthorityInfoAccess.eq
     other.descriptions
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::AuthorityInfoAccess> for fictionet_proto_x509::x509::AuthorityInfoAccess}]
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'crates/protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.AuthorityInfoAccess.Insts.CoreCmpPartialEqAuthorityInfoAccess :
   core.cmp.PartialEq x509.AuthorityInfoAccess x509.AuthorityInfoAccess := {

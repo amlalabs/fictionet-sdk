@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::HeartbeatMode> for fictionet_proto_tls::tls::HeartbeatMode}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.HeartbeatMode.Insts.CoreCmpPartialEqHeartbeatMode.eq
   (self : tls.HeartbeatMode) (other : tls.HeartbeatMode) : Result Bool := do
   ok (self.mode = other.mode)
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::HeartbeatMode> for fictionet_proto_tls::tls::HeartbeatMode}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.HeartbeatMode.Insts.CoreCmpPartialEqHeartbeatMode : core.cmp.PartialEq
   tls.HeartbeatMode tls.HeartbeatMode := {

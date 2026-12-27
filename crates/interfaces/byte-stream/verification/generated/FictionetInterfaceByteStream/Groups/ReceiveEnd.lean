@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_byte_stream
 /-- [fictionet_interface_byte_stream::ReceiveEnd]
-    Source: 'interfaces/byte-stream/src/lib.rs'
+    Source: 'crates/interfaces/byte-stream/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive ReceiveEnd where
@@ -27,21 +27,21 @@ inductive ReceiveEnd where
 | Truncated : ReceiveEnd
 
 /-- [fictionet_interface_byte_stream::{impl core::clone::Clone for fictionet_interface_byte_stream::ReceiveEnd}::clone]:
-    Source: 'interfaces/byte-stream/src/lib.rs'
+    Source: 'crates/interfaces/byte-stream/src/lib.rs'
     Visibility: public -/
 def ReceiveEnd.Insts.CoreCloneClone.clone
   (self : ReceiveEnd) : Result ReceiveEnd := do
   ok self
 
 /-- Trait implementation: [fictionet_interface_byte_stream::{impl core::clone::Clone for fictionet_interface_byte_stream::ReceiveEnd}]
-    Source: 'interfaces/byte-stream/src/lib.rs' -/
+    Source: 'crates/interfaces/byte-stream/src/lib.rs' -/
 @[expose, reducible]
 def ReceiveEnd.Insts.CoreCloneClone : core.clone.Clone ReceiveEnd := {
   clone := ReceiveEnd.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_interface_byte_stream::{impl core::marker::Copy for fictionet_interface_byte_stream::ReceiveEnd}]
-    Source: 'interfaces/byte-stream/src/lib.rs' -/
+    Source: 'crates/interfaces/byte-stream/src/lib.rs' -/
 @[expose, reducible]
 def ReceiveEnd.Insts.CoreMarkerCopy : core.marker.Copy ReceiveEnd := {
   cloneInst := ReceiveEnd.Insts.CoreCloneClone

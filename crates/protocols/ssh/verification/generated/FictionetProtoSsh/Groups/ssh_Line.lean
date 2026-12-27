@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::Line]
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive ssh.Line where
@@ -29,28 +29,28 @@ inductive ssh.Line where
 | Version : ssh.Identification → ssh.Line
 
 /-- [fictionet_proto_ssh::ssh::{impl core::clone::Clone for fictionet_proto_ssh::ssh::Line}::clone]:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.Line.Insts.CoreCloneClone.clone
   (self : ssh.Line) : Result ssh.Line := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::clone::Clone for fictionet_proto_ssh::ssh::Line}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[expose, reducible]
 def ssh.Line.Insts.CoreCloneClone : core.clone.Clone ssh.Line := {
   clone := ssh.Line.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::Copy for fictionet_proto_ssh::ssh::Line}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[expose, reducible]
 def ssh.Line.Insts.CoreMarkerCopy : core.marker.Copy ssh.Line := {
   cloneInst := ssh.Line.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::Line}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[expose, reducible]
 def ssh.Line.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ssh.Line := {

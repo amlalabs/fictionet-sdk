@@ -24,7 +24,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Config}::new]:
-    Source: 'layers/ip/src/lib.rs'
+    Source: 'crates/layers/ip/src/lib.rs'
     Visibility: public -/
 def Config.new (mtu : Std.Usize) : Result Config := do
   let a := Array.repeat 32#usize 0#u8

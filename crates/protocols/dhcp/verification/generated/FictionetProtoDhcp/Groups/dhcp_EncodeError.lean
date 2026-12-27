@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::EncodeError]
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive dhcp.EncodeError where
@@ -33,14 +33,14 @@ inductive dhcp.EncodeError where
 | BadValue : dhcp.EncodeError
 
 /-- [fictionet_proto_dhcp::dhcp::{impl core::clone::Clone for fictionet_proto_dhcp::dhcp::EncodeError}::clone]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 def dhcp.EncodeError.Insts.CoreCloneClone.clone
   (self : dhcp.EncodeError) : Result dhcp.EncodeError := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::clone::Clone for fictionet_proto_dhcp::dhcp::EncodeError}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.EncodeError.Insts.CoreCloneClone : core.clone.Clone dhcp.EncodeError
   := {
@@ -48,7 +48,7 @@ def dhcp.EncodeError.Insts.CoreCloneClone : core.clone.Clone dhcp.EncodeError
 }
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::marker::Copy for fictionet_proto_dhcp::dhcp::EncodeError}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.EncodeError.Insts.CoreMarkerCopy : core.marker.Copy dhcp.EncodeError
   := {
@@ -56,7 +56,7 @@ def dhcp.EncodeError.Insts.CoreMarkerCopy : core.marker.Copy dhcp.EncodeError
 }
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::marker::StructuralPartialEq for fictionet_proto_dhcp::dhcp::EncodeError}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.EncodeError.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq dhcp.EncodeError := {

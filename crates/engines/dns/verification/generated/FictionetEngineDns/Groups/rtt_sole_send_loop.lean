@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::rtt::sole_send]: loop 0:
-    Source: 'engines/dns/src/rtt.rs' -/
+    Source: 'crates/engines/dns/src/rtt.rs' -/
 @[rust_loop]
 def rtt.sole_send_loop
   {S : Std.Usize} {A : Std.Usize} (p : Pending S A) (route : Route)
@@ -39,7 +39,7 @@ def rtt.sole_send_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::rtt::sole_send]:
-    Source: 'engines/dns/src/rtt.rs' -/
+    Source: 'crates/engines/dns/src/rtt.rs' -/
 def rtt.sole_send
   {S : Std.Usize} {A : Std.Usize} (p : Pending S A) (route : Route) :
   Result (Option Std.U64)

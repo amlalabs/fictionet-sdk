@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ethernet::{impl fictionet_pz::FromBytes for fictionet_proto_link::ethernet::Header}::read_from_prefix]:
-    Source: 'protocols/link/src/ethernet.rs'
+    Source: 'crates/protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.Header.Insts.Fictionet_pzFromBytes.read_from_prefix
   (source : Slice Std.U8) :

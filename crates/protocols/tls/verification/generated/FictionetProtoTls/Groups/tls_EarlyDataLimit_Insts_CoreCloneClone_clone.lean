@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::EarlyDataLimit}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.EarlyDataLimit.Insts.CoreCloneClone.clone
   (self : tls.EarlyDataLimit) : Result tls.EarlyDataLimit := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::EarlyDataLimit}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.EarlyDataLimit.Insts.CoreCloneClone : core.clone.Clone
   tls.EarlyDataLimit := {
@@ -35,7 +35,7 @@ def tls.EarlyDataLimit.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::EarlyDataLimit}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.EarlyDataLimit.Insts.CoreMarkerCopy : core.marker.Copy
   tls.EarlyDataLimit := {

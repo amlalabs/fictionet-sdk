@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::msg::DISCONNECT]
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 @[global_simps, irreducible] def ssh.msg.DISCONNECT : Std.U8 := 1#u8
 

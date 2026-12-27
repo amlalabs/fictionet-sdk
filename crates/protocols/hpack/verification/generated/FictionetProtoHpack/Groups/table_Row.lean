@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::table::Row]
-    Source: 'protocols/hpack/src/table.rs'
+    Source: 'crates/protocols/hpack/src/table.rs'
     Visibility: public -/
 structure table.Row where
   start : Std.Usize
@@ -28,7 +28,7 @@ structure table.Row where
   value : Std.Usize
 
 /-- [fictionet_proto_hpack::table::{fictionet_proto_hpack::table::Table<O, R>}::read]:
-    Source: 'protocols/hpack/src/table.rs'
+    Source: 'crates/protocols/hpack/src/table.rs'
     Visibility: public -/
 def table.Table.read
   {O : Type _} {R : Type _} (coreconvertAsRefOSliceU8Inst : core.convert.AsRef

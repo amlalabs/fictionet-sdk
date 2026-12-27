@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::read_write_error]:
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 def modbus.read_write_error
   (error : modbus.ReadWriteError) : Result modbus.RequestError := do
   match error with

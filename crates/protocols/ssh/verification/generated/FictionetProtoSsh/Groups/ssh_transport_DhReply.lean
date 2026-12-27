@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_transport::DhReply]
-    Source: 'protocols/ssh/src/ssh/transport.rs'
+    Source: 'crates/protocols/ssh/src/ssh/transport.rs'
     Visibility: public -/
 structure ssh_transport.DhReply where
   host_key : fictionet_codec.parse.Span
@@ -28,14 +28,14 @@ structure ssh_transport.DhReply where
   signature : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_ssh::ssh_transport::{impl core::clone::Clone for fictionet_proto_ssh::ssh_transport::DhReply}::clone]:
-    Source: 'protocols/ssh/src/ssh/transport.rs'
+    Source: 'crates/protocols/ssh/src/ssh/transport.rs'
     Visibility: public -/
 def ssh_transport.DhReply.Insts.CoreCloneClone.clone
   (self : ssh_transport.DhReply) : Result ssh_transport.DhReply := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_transport::{impl core::clone::Clone for fictionet_proto_ssh::ssh_transport::DhReply}]
-    Source: 'protocols/ssh/src/ssh/transport.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/transport.rs' -/
 @[expose, reducible]
 def ssh_transport.DhReply.Insts.CoreCloneClone : core.clone.Clone
   ssh_transport.DhReply := {
@@ -43,7 +43,7 @@ def ssh_transport.DhReply.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_transport::{impl core::marker::Copy for fictionet_proto_ssh::ssh_transport::DhReply}]
-    Source: 'protocols/ssh/src/ssh/transport.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/transport.rs' -/
 @[expose, reducible]
 def ssh_transport.DhReply.Insts.CoreMarkerCopy : core.marker.Copy
   ssh_transport.DhReply := {
@@ -51,7 +51,7 @@ def ssh_transport.DhReply.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_transport::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_transport::DhReply}]
-    Source: 'protocols/ssh/src/ssh/transport.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/transport.rs' -/
 @[expose, reducible]
 def ssh_transport.DhReply.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ssh_transport.DhReply := {

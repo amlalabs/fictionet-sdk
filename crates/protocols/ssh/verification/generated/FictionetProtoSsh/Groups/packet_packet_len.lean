@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::packet::packet_len]:
-    Source: 'protocols/ssh/src/packet.rs'
+    Source: 'crates/protocols/ssh/src/packet.rs'
     Visibility: public -/
 def packet.packet_len
   (framing : packet.Framing) (peer_max : Std.Usize) (payload_len : Std.Usize) :

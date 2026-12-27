@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::arp::BROADCAST]
-    Source: 'protocols/link/src/arp.rs' -/
+    Source: 'crates/protocols/link/src/arp.rs' -/
 @[global_simps, irreducible]
 def arp.BROADCAST : Array Std.U8 6#usize := Array.repeat 6#usize 255#u8
 

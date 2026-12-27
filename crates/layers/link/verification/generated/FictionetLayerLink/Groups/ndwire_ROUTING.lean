@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::ndwire::ROUTING]
-    Source: 'layers/link/src/ndwire.rs' -/
+    Source: 'crates/layers/link/src/ndwire.rs' -/
 @[global_simps, irreducible] def ndwire.ROUTING : Std.U8 := 43#u8
 
 end fictionet_layer_link

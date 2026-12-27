@@ -21,13 +21,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::indexed::JsonBase64]
-    Source: 'protocols/jose/src/indexed.rs'
+    Source: 'crates/protocols/jose/src/indexed.rs'
     Visibility: public -/
 @[expose, reducible]
 def indexed.JsonBase64 := Unit
 
 /-- [fictionet_proto_jose::indexed::{impl fictionet_proto_jose::compact::Base64Url for fictionet_proto_jose::indexed::JsonBase64}::encode]:
-    Source: 'protocols/jose/src/indexed.rs'
+    Source: 'crates/protocols/jose/src/indexed.rs'
     Visibility: public -/
 def indexed.JsonBase64.Insts.Fictionet_proto_joseCompactBase64Url.encode
   (input : Slice Std.U8) (output : Slice Std.U8) :

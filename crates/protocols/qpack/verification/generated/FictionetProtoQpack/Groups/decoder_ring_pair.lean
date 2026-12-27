@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::ring_pair]:
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 def decoder.ring_pair
   {O : Type _} {R : Type _} (coreconvertAsRefOSliceU8Inst : core.convert.AsRef
   O (Slice Std.U8)) (coreconvertAsMutOSliceU8Inst : core.convert.AsMut O (Slice

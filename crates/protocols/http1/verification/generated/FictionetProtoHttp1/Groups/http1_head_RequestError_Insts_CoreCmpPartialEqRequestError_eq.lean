@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::head::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::head::RequestError> for fictionet_proto_http1::http1::head::RequestError}::eq]:
-    Source: 'protocols/http1/src/http1/head.rs'
+    Source: 'crates/protocols/http1/src/http1/head.rs'
     Visibility: public -/
 def http1.head.RequestError.Insts.CoreCmpPartialEqRequestError.eq
   (self : http1.head.RequestError) (other : http1.head.RequestError) :
@@ -76,7 +76,7 @@ def http1.head.RequestError.Insts.CoreCmpPartialEqRequestError.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_http1::http1::head::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::head::RequestError> for fictionet_proto_http1::http1::head::RequestError}]
-    Source: 'protocols/http1/src/http1/head.rs' -/
+    Source: 'crates/protocols/http1/src/http1/head.rs' -/
 @[expose, reducible]
 def http1.head.RequestError.Insts.CoreCmpPartialEqRequestError :
   core.cmp.PartialEq http1.head.RequestError http1.head.RequestError := {

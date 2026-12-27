@@ -31,7 +31,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::advance]: loop 0:
-    Source: 'engines/dns/src/tick.rs' -/
+    Source: 'crates/engines/dns/src/tick.rs' -/
 @[rust_loop]
 def tick.Dns.advance_loop
   {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
@@ -57,7 +57,7 @@ def tick.Dns.advance_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::advance]:
-    Source: 'engines/dns/src/tick.rs' -/
+    Source: 'crates/engines/dns/src/tick.rs' -/
 def tick.Dns.advance
   {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
   Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- Trait implementation: [fictionet_layer_tcp::congestion::{impl core::cmp::PartialEq<fictionet_layer_tcp::congestion::Recovery> for fictionet_layer_tcp::congestion::Recovery}]
-    Source: 'layers/tcp/src/congestion.rs' -/
+    Source: 'crates/layers/tcp/src/congestion.rs' -/
 @[expose, reducible]
 def congestion.Recovery.Insts.CoreCmpPartialEqRecovery : core.cmp.PartialEq
   congestion.Recovery congestion.Recovery := {
@@ -29,7 +29,7 @@ def congestion.Recovery.Insts.CoreCmpPartialEqRecovery : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::congestion::{impl core::cmp::Eq for fictionet_layer_tcp::congestion::Recovery}]
-    Source: 'layers/tcp/src/congestion.rs' -/
+    Source: 'crates/layers/tcp/src/congestion.rs' -/
 @[reducible]
 impl_def congestion.Recovery.Insts.CoreCmpEq : core.cmp.Eq congestion.Recovery
   := {

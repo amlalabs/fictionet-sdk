@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::reply::broadcast]:
-    Source: 'engines/dhcp/src/server/reply.rs' -/
+    Source: 'crates/engines/dhcp/src/server/reply.rs' -/
 def server.reply.broadcast (own : Std.U32) : Result server.Dest := do
   ok
     {

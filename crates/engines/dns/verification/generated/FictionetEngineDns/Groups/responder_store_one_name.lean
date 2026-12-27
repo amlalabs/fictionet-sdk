@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::store::one_name]:
-    Source: 'engines/dns/src/responder/store.rs' -/
+    Source: 'crates/engines/dns/src/responder/store.rs' -/
 def responder.store.one_name (kind : Std.U16) : Result Bool := do
   ok ((((kind >= 2#u16) && (kind <= 5#u16)) || ((kind >= 7#u16) && (kind <=
     9#u16))) || (kind = 12#u16))

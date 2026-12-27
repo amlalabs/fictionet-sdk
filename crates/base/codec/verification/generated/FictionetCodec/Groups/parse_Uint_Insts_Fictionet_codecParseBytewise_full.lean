@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Uint<E, T, N>}::full]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.Uint.Insts.Fictionet_codecParseBytewise.full
   {E : Type _} {T : Type _} {N : Std.Usize} (EndianInst : parse.Endian E)

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::nonempty]:
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 def dns_message.nonempty
   (start : Std.Usize) («end» : Std.Usize) :
   Result (Option dns_message.Piece)

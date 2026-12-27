@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::packet::align]:
-    Source: 'protocols/ssh/src/packet.rs'
+    Source: 'crates/protocols/ssh/src/packet.rs'
     Visibility: public -/
 def packet.align (framing : packet.Framing) : Result Std.U64 := do
   let block ← lift (UScalar.cast .U64 framing.block)

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::Error]
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive qpack.Error where
@@ -33,28 +33,28 @@ inductive qpack.Error where
 | Text : qpack.Error
 
 /-- [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::Error}::clone]:
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Error.Insts.CoreCloneClone.clone
   (self : qpack.Error) : Result qpack.Error := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::Error}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[expose, reducible]
 def qpack.Error.Insts.CoreCloneClone : core.clone.Clone qpack.Error := {
   clone := qpack.Error.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::Copy for fictionet_proto_qpack::qpack::Error}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[expose, reducible]
 def qpack.Error.Insts.CoreMarkerCopy : core.marker.Copy qpack.Error := {
   cloneInst := qpack.Error.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::StructuralPartialEq for fictionet_proto_qpack::qpack::Error}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[expose, reducible]
 def qpack.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq qpack.Error := {

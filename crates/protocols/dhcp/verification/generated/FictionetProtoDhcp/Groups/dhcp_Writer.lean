@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::Writer]
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 structure dhcp.Writer where
   limit : Std.Usize
@@ -30,28 +30,28 @@ structure dhcp.Writer where
   overload : dhcp.Overload
 
 /-- [fictionet_proto_dhcp::dhcp::{impl core::clone::Clone for fictionet_proto_dhcp::dhcp::Writer}::clone]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 def dhcp.Writer.Insts.CoreCloneClone.clone
   (self : dhcp.Writer) : Result dhcp.Writer := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::clone::Clone for fictionet_proto_dhcp::dhcp::Writer}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.Writer.Insts.CoreCloneClone : core.clone.Clone dhcp.Writer := {
   clone := dhcp.Writer.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::marker::Copy for fictionet_proto_dhcp::dhcp::Writer}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.Writer.Insts.CoreMarkerCopy : core.marker.Copy dhcp.Writer := {
   cloneInst := dhcp.Writer.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::marker::StructuralPartialEq for fictionet_proto_dhcp::dhcp::Writer}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.Writer.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq dhcp.Writer := {

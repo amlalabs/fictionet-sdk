@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_prefix_int
 /-- [fictionet_proto_prefix_int::prefix_int::{impl fictionet_codec::parse::Bytewise for fictionet_proto_prefix_int::prefix_int::Integer}::byte]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs'
+    Source: 'crates/protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 def prefix_int.Integer.Insts.Fictionet_codecParseBytewise.byte
   (self : prefix_int.Integer) (byte : Std.U8) : Result prefix_int.Integer := do

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::varint::{fictionet_proto_quic::quic::varint::PutInteger}::write]: loop 0:
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[rust_loop]
 def quic.varint.PutInteger.write_loop
   (self : quic.varint.PutInteger) (out : Slice Std.U8) (written : Std.Usize) :
@@ -41,7 +41,7 @@ def quic.varint.PutInteger.write_loop
 partial_fixpoint
 
 /-- [fictionet_proto_quic::quic::varint::{fictionet_proto_quic::quic::varint::PutInteger}::write]:
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 def quic.varint.PutInteger.write
   (self : quic.varint.PutInteger) (out : Slice Std.U8) :
   Result ((Std.Usize × Bool) × quic.varint.PutInteger × (Slice Std.U8))

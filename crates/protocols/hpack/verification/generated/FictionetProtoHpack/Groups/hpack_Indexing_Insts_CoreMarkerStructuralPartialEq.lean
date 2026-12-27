@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::StructuralPartialEq for fictionet_proto_hpack::hpack::Indexing}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[expose, reducible]
 def hpack.Indexing.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq hpack.Indexing := {

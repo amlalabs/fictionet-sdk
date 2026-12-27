@@ -22,14 +22,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::names::Name]
-    Source: 'engines/dns/src/names.rs'
+    Source: 'crates/engines/dns/src/names.rs'
     Visibility: public -/
 structure names.Name where
   len : Std.U8
   wire : Array Std.U8 255#usize
 
 /-- [fictionet_engine_dns::Question]
-    Source: 'engines/dns/src/lib.rs'
+    Source: 'crates/engines/dns/src/lib.rs'
     Visibility: public -/
 structure Question where
   «name» : names.Name
@@ -37,28 +37,28 @@ structure Question where
   qclass : Std.U16
 
 /-- [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Question}::clone]:
-    Source: 'engines/dns/src/lib.rs'
+    Source: 'crates/engines/dns/src/lib.rs'
     Visibility: public -/
 def Question.Insts.CoreCloneClone.clone
   (self : Question) : Result Question := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Question}]
-    Source: 'engines/dns/src/lib.rs' -/
+    Source: 'crates/engines/dns/src/lib.rs' -/
 @[expose, reducible]
 def Question.Insts.CoreCloneClone : core.clone.Clone Question := {
   clone := Question.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_dns::{impl core::marker::Copy for fictionet_engine_dns::Question}]
-    Source: 'engines/dns/src/lib.rs' -/
+    Source: 'crates/engines/dns/src/lib.rs' -/
 @[expose, reducible]
 def Question.Insts.CoreMarkerCopy : core.marker.Copy Question := {
   cloneInst := Question.Insts.CoreCloneClone
 }
 
 /-- [fictionet_engine_dns::Lookup]
-    Source: 'engines/dns/src/lib.rs'
+    Source: 'crates/engines/dns/src/lib.rs'
     Visibility: public -/
 structure Lookup (S : Std.Usize) where
   handle : Std.U64

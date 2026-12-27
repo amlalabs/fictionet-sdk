@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::Area}::code]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 def dhcp.Area.impl.code
   (self : dhcp.Area) (byte : Std.U8) : Result dhcp.Area := do
   if byte = 0#u8

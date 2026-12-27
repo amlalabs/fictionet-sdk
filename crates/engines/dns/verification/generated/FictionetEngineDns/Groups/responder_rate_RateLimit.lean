@@ -24,14 +24,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::rate::RateLimit]
-    Source: 'engines/dns/src/responder/rate.rs'
+    Source: 'crates/engines/dns/src/responder/rate.rs'
     Visibility: public -/
 structure responder.rate.RateLimit (T : Type _) where
   config : responder.rate.RateConfig
   accounts : T
 
 /-- [fictionet_engine_dns::responder::rate::{fictionet_engine_dns::responder::rate::RateLimit<T>}::new]: loop 0:
-    Source: 'engines/dns/src/responder/rate.rs'
+    Source: 'crates/engines/dns/src/responder/rate.rs'
     Visibility: public -/
 @[rust_loop]
 def responder.rate.RateLimit.new_loop
@@ -48,7 +48,7 @@ def responder.rate.RateLimit.new_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::responder::rate::{fictionet_engine_dns::responder::rate::RateLimit<T>}::new]:
-    Source: 'engines/dns/src/responder/rate.rs'
+    Source: 'crates/engines/dns/src/responder/rate.rs'
     Visibility: public -/
 def responder.rate.RateLimit.new
   {T : Type _} (coreconvertAsRefTSliceAccountInst : core.convert.AsRef T (Slice

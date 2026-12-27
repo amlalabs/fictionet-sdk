@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_framing::{impl fictionet_pz::FromBytes for fictionet_proto_dns::dns_framing::StreamLength}::ref_from_prefix]:
-    Source: 'protocols/dns/src/dns/framing.rs'
+    Source: 'crates/protocols/dns/src/dns/framing.rs'
     Visibility: public -/
 def dns_framing.StreamLength.Insts.Fictionet_pzFromBytes.ref_from_prefix
   (source : Slice Std.U8) :
@@ -47,7 +47,7 @@ def dns_framing.StreamLength.Insts.Fictionet_pzFromBytes.ref_from_prefix
   | core.result.Result.Err e => ok (core.result.Result.Err e)
 
 /-- Trait implementation: [fictionet_proto_dns::dns_framing::{impl fictionet_pz::FromBytes for fictionet_proto_dns::dns_framing::StreamLength}]
-    Source: 'protocols/dns/src/dns/framing.rs' -/
+    Source: 'crates/protocols/dns/src/dns/framing.rs' -/
 @[expose, reducible]
 def dns_framing.StreamLength.Insts.Fictionet_pzFromBytes :
   fictionet_pz.FromBytes dns_framing.StreamLength := {

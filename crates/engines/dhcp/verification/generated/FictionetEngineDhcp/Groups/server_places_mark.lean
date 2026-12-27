@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::places::mark]:
-    Source: 'engines/dhcp/src/server/places.rs' -/
+    Source: 'crates/engines/dhcp/src/server/places.rs' -/
 def server.places.mark
   (places : Slice server.places.Place) (pools : Slice server.config.Pool)
   (heads : Std.Usize) (a : Std.U32) (mark : server.places.Mark) :

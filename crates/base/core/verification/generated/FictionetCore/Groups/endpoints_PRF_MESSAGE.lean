@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::endpoints::PRF_MESSAGE]
-    Source: 'base/core/src/endpoints.rs'
+    Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
 @[global_simps, irreducible] def endpoints.PRF_MESSAGE : Std.Usize := 40#usize
 

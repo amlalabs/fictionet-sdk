@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ip::ip::ReadExtension}::byte]:
-    Source: 'protocols/ip/src/ip.rs'
+    Source: 'crates/protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.ReadExtension.Insts.Fictionet_codecParseBytewise.byte
   (self : ip.ReadExtension) (byte : Std.U8) : Result ip.ReadExtension := do

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::base64::Encode]
-    Source: 'base/codec/src/base64.rs'
+    Source: 'crates/base/codec/src/base64.rs'
     Visibility: public -/
 structure base64.Encode where
   rest : Slice Std.U8
@@ -27,21 +27,21 @@ structure base64.Encode where
   «at» : Std.U8
 
 /-- [fictionet_codec::base64::{impl core::clone::Clone for fictionet_codec::base64::Encode<'a>}::clone]:
-    Source: 'base/codec/src/base64.rs'
+    Source: 'crates/base/codec/src/base64.rs'
     Visibility: public -/
 def base64.Encode.Insts.CoreCloneClone.clone
   (self : base64.Encode) : Result base64.Encode := do
   ok self
 
 /-- Trait implementation: [fictionet_codec::base64::{impl core::clone::Clone for fictionet_codec::base64::Encode<'a>}]
-    Source: 'base/codec/src/base64.rs' -/
+    Source: 'crates/base/codec/src/base64.rs' -/
 @[expose, reducible]
 def base64.Encode.Insts.CoreCloneClone : core.clone.Clone base64.Encode := {
   clone := base64.Encode.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_codec::base64::{impl core::marker::Copy for fictionet_codec::base64::Encode<'a>}]
-    Source: 'base/codec/src/base64.rs' -/
+    Source: 'crates/base/codec/src/base64.rs' -/
 @[expose, reducible]
 def base64.Encode.Insts.CoreMarkerCopy : core.marker.Copy base64.Encode := {
   cloneInst := base64.Encode.Insts.CoreCloneClone

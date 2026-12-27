@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::EcnCounts> for fictionet_proto_quic::quic::EcnCounts}::eq]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.EcnCounts.Insts.CoreCmpPartialEqEcnCounts.eq
   (self : quic.EcnCounts) (other : quic.EcnCounts) : Result Bool := do
@@ -37,7 +37,7 @@ def quic.EcnCounts.Insts.CoreCmpPartialEqEcnCounts.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::EcnCounts> for fictionet_proto_quic::quic::EcnCounts}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.EcnCounts.Insts.CoreCmpPartialEqEcnCounts : core.cmp.PartialEq
   quic.EcnCounts quic.EcnCounts := {

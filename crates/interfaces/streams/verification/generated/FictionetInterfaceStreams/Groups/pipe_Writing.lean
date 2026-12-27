@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::pipe::Writing]
-    Source: 'interfaces/streams/src/pipe.rs'
+    Source: 'crates/interfaces/streams/src/pipe.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive pipe.Writing where
@@ -27,21 +27,21 @@ inductive pipe.Writing where
 | Closed : pipe.Writing
 
 /-- [fictionet_interface_streams::pipe::{impl core::clone::Clone for fictionet_interface_streams::pipe::Writing}::clone]:
-    Source: 'interfaces/streams/src/pipe.rs'
+    Source: 'crates/interfaces/streams/src/pipe.rs'
     Visibility: public -/
 def pipe.Writing.Insts.CoreCloneClone.clone
   (self : pipe.Writing) : Result pipe.Writing := do
   ok self
 
 /-- Trait implementation: [fictionet_interface_streams::pipe::{impl core::clone::Clone for fictionet_interface_streams::pipe::Writing}]
-    Source: 'interfaces/streams/src/pipe.rs' -/
+    Source: 'crates/interfaces/streams/src/pipe.rs' -/
 @[expose, reducible]
 def pipe.Writing.Insts.CoreCloneClone : core.clone.Clone pipe.Writing := {
   clone := pipe.Writing.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_interface_streams::pipe::{impl core::marker::Copy for fictionet_interface_streams::pipe::Writing}]
-    Source: 'interfaces/streams/src/pipe.rs' -/
+    Source: 'crates/interfaces/streams/src/pipe.rs' -/
 @[expose, reducible]
 def pipe.Writing.Insts.CoreMarkerCopy : core.marker.Copy pipe.Writing := {
   cloneInst := pipe.Writing.Insts.CoreCloneClone

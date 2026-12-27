@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::{impl core::clone::Clone for fictionet_layer_link::nd::Queued}::clone]:
-    Source: 'layers/link/src/nd.rs'
+    Source: 'crates/layers/link/src/nd.rs'
     Visibility: public -/
 def nd.Queued.Insts.CoreCloneClone.clone
   (self : nd.Queued) : Result nd.Queued := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_link::nd::{impl core::clone::Clone for fictionet_layer_link::nd::Queued}]
-    Source: 'layers/link/src/nd.rs' -/
+    Source: 'crates/layers/link/src/nd.rs' -/
 @[expose, reducible]
 def nd.Queued.Insts.CoreCloneClone : core.clone.Clone nd.Queued := {
   clone := nd.Queued.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_link::nd::{impl core::marker::Copy for fictionet_layer_link::nd::Queued}]
-    Source: 'layers/link/src/nd.rs' -/
+    Source: 'crates/layers/link/src/nd.rs' -/
 @[expose, reducible]
 def nd.Queued.Insts.CoreMarkerCopy : core.marker.Copy nd.Queued := {
   cloneInst := nd.Queued.Insts.CoreCloneClone

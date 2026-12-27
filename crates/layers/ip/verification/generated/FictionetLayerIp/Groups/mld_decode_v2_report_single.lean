@@ -27,7 +27,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::mld::decode_v2_report_single]:
-    Source: 'layers/ip/src/mld.rs'
+    Source: 'crates/layers/ip/src/mld.rs'
     Visibility: public -/
 def mld.decode_v2_report_single
   (src : Std.U128) (dst : Std.U128) (p : Slice Std.U8) :

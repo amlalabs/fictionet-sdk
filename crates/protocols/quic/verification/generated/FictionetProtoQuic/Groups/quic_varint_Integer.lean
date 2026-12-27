@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::varint::Integer]
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 structure quic.varint.Integer where
   value : Std.U64
@@ -33,14 +33,14 @@ structure quic.varint.Integer where
     quic.varint.VarInt) fictionet_codec.error.Flaw)
 
 /-- [fictionet_proto_quic::quic::varint::{impl core::clone::Clone for fictionet_proto_quic::quic::varint::Integer}::clone]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.varint.Integer.Insts.CoreCloneClone.clone
   (self : quic.varint.Integer) : Result quic.varint.Integer := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_quic::quic::varint::{impl core::clone::Clone for fictionet_proto_quic::quic::varint::Integer}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.varint.Integer.Insts.CoreCloneClone : core.clone.Clone
   quic.varint.Integer := {
@@ -48,7 +48,7 @@ def quic.varint.Integer.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::varint::{impl core::marker::Copy for fictionet_proto_quic::quic::varint::Integer}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.varint.Integer.Insts.CoreMarkerCopy : core.marker.Copy
   quic.varint.Integer := {

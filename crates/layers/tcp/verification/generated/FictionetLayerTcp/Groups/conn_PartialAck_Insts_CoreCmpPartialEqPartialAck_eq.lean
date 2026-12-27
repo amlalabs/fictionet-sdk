@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::PartialAck> for fictionet_layer_tcp::conn::PartialAck}::eq]:
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 def conn.PartialAck.Insts.CoreCmpPartialEqPartialAck.eq
   (self : conn.PartialAck) (other : conn.PartialAck) : Result Bool := do
@@ -29,7 +29,7 @@ def conn.PartialAck.Insts.CoreCmpPartialEqPartialAck.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::PartialAck> for fictionet_layer_tcp::conn::PartialAck}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[expose, reducible]
 def conn.PartialAck.Insts.CoreCmpPartialEqPartialAck : core.cmp.PartialEq
   conn.PartialAck conn.PartialAck := {
@@ -37,7 +37,7 @@ def conn.PartialAck.Insts.CoreCmpPartialEqPartialAck : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::Eq for fictionet_layer_tcp::conn::PartialAck}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[reducible]
 impl_def conn.PartialAck.Insts.CoreCmpEq : core.cmp.Eq conn.PartialAck := {
   partialEqInst := conn.PartialAck.Insts.CoreCmpPartialEqPartialAck

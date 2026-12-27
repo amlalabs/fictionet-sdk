@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl fictionet_pz::FromBytes for fictionet_proto_tls::tls::RecordHeader}::SIZE]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def tls.RecordHeader.Insts.Fictionet_pzFromBytes.SIZE : Std.Usize := 5#usize

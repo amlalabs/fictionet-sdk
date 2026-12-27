@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::owned::places]:
-    Source: 'net/src/iface/owned.rs' -/
+    Source: 'crates/net/src/iface/owned.rs' -/
 def iface.owned.places
   {T : Type _} (corecloneCloneInst : core.clone.Clone T) (n : Std.Usize)
   (value : T) :

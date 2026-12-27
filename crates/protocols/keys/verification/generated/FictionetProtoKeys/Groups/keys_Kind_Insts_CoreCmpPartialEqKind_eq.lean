@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::Kind> for fictionet_proto_keys::keys::Kind}::eq]:
-    Source: 'protocols/keys/src/keys.rs'
+    Source: 'crates/protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Kind.Insts.CoreCmpPartialEqKind.eq
   (self : keys.Kind) (other : keys.Kind) : Result Bool := do
@@ -29,7 +29,7 @@ def keys.Kind.Insts.CoreCmpPartialEqKind.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::Kind> for fictionet_proto_keys::keys::Kind}]
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 @[reducible]
 impl_def keys.Kind.Insts.CoreCmpPartialEqKind : core.cmp.PartialEq keys.Kind
   keys.Kind := {
@@ -39,7 +39,7 @@ impl_def keys.Kind.Insts.CoreCmpPartialEqKind : core.cmp.PartialEq keys.Kind
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::Eq for fictionet_proto_keys::keys::Kind}]
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 @[reducible]
 impl_def keys.Kind.Insts.CoreCmpEq : core.cmp.Eq keys.Kind := {
   partialEqInst := keys.Kind.Insts.CoreCmpPartialEqKind

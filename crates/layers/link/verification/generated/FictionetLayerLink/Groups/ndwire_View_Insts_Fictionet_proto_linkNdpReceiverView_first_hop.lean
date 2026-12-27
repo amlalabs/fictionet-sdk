@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::ndwire::{impl fictionet_proto_link::ndp::ReceiverView for fictionet_layer_link::ndwire::View<'_0>}::first_hop]:
-    Source: 'layers/link/src/ndwire.rs'
+    Source: 'crates/layers/link/src/ndwire.rs'
     Visibility: public -/
 def ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView.first_hop
   (self : ndwire.View) (destination : Std.U128) :

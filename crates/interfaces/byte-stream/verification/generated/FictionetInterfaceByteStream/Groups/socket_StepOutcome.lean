@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_byte_stream
 /-- [fictionet_interface_byte_stream::socket::StepOutcome]
-    Source: 'interfaces/byte-stream/src/socket.rs' -/
+    Source: 'crates/interfaces/byte-stream/src/socket.rs' -/
 @[discriminant isize]
 inductive socket.StepOutcome where
 | More : socket.StepOutcome
@@ -34,7 +34,7 @@ inductive socket.StepOutcome where
 | StopIdle : socket.StepOutcome
 
 /-- [fictionet_interface_byte_stream::socket::{fictionet_interface_byte_stream::socket::State<B, N>}::send_one]:
-    Source: 'interfaces/byte-stream/src/socket.rs' -/
+    Source: 'crates/interfaces/byte-stream/src/socket.rs' -/
 def socket.State.send_one
   {B : Type _} {S : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (TcpSocketFacadeInst :

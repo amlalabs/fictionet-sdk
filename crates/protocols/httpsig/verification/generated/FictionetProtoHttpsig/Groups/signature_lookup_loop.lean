@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::lookup]: loop 0:
-    Source: 'protocols/httpsig/src/signature.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature.rs' -/
 @[rust_loop]
 def signature.lookup_loop
   (input : Slice Std.U8) (nodes : Slice sf.Node) (label : Slice Std.U8)
@@ -43,7 +43,7 @@ def signature.lookup_loop
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::signature::lookup]:
-    Source: 'protocols/httpsig/src/signature.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature.rs' -/
 def signature.lookup
   (input : Slice Std.U8) (nodes : Slice sf.Node) (label : Slice Std.U8) :
   Result (core.result.Result Std.Usize signature.Error)

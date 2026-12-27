@@ -21,13 +21,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::table::HandleIs]
-    Source: 'engines/dns/src/table.rs'
+    Source: 'crates/engines/dns/src/table.rs'
     Visibility: public -/
 @[expose, reducible]
 def table.HandleIs := Std.U64
 
 /-- [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Pending<S, A>> for fictionet_engine_dns::table::HandleIs}::test]:
-    Source: 'engines/dns/src/table.rs'
+    Source: 'crates/engines/dns/src/table.rs'
     Visibility: public -/
 def table.HandleIs.Insts.Fictionet_engine_dnsTableTestPending.test
   {S : Std.Usize} {A : Std.Usize} (self : table.HandleIs) (row : Pending S A) :
@@ -36,7 +36,7 @@ def table.HandleIs.Insts.Fictionet_engine_dnsTableTestPending.test
   ok (row.request.handle = self)
 
 /-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Pending<S, A>> for fictionet_engine_dns::table::HandleIs}]
-    Source: 'engines/dns/src/table.rs' -/
+    Source: 'crates/engines/dns/src/table.rs' -/
 @[expose, reducible]
 def table.HandleIs.Insts.Fictionet_engine_dnsTableTestPending (S : Std.Usize)
   (A : Std.Usize) : table.Test table.HandleIs (Pending S A) := {

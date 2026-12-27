@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::head::BodyKind]
-    Source: 'protocols/http1/src/http1/head.rs'
+    Source: 'crates/protocols/http1/src/http1/head.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive http1.head.BodyKind where
@@ -34,7 +34,7 @@ inductive http1.head.BodyKind where
 | Length : Std.U64 → http1.head.BodyKind
 
 /-- [fictionet_proto_http1::http1::head::ResponseHead]
-    Source: 'protocols/http1/src/http1/head.rs'
+    Source: 'crates/protocols/http1/src/http1/head.rs'
     Visibility: public -/
 structure http1.head.ResponseHead where
   version : http1.start.Version

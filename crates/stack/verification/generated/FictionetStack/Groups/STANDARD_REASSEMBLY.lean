@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::STANDARD_REASSEMBLY]
-    Source: 'stack/src/lib.rs'
+    Source: 'crates/stack/src/lib.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def STANDARD_REASSEMBLY : Result Std.Usize := reassembly_arena 1500#usize

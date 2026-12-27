@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::shift_owed]: loop 0:
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 @[rust_loop]
 def shift_owed_loop
   (places : Slice Owed) (start : Std.Usize) (len : Std.Usize)
@@ -40,7 +40,7 @@ def shift_owed_loop
 partial_fixpoint
 
 /-- [fictionet_layer_link::shift_owed]:
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 def shift_owed
   (places : Slice Owed) (start : Std.Usize) (len : Std.Usize)
   (offset : Std.Usize) :

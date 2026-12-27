@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::header]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 def dhcp.header (bytes : Slice Std.U8) : Result dhcp.Header := do
   let i ← Slice.index_usize bytes 0#usize
   let i1 ← Slice.index_usize bytes 1#usize

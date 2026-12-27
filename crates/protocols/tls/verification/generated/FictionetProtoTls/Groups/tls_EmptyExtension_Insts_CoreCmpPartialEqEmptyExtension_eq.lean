@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::EmptyExtension> for fictionet_proto_tls::tls::EmptyExtension}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.EmptyExtension.Insts.CoreCmpPartialEqEmptyExtension.eq
   (self : tls.EmptyExtension) (other : tls.EmptyExtension) : Result Bool := do
   ok true
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::EmptyExtension> for fictionet_proto_tls::tls::EmptyExtension}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.EmptyExtension.Insts.CoreCmpPartialEqEmptyExtension :
   core.cmp.PartialEq tls.EmptyExtension tls.EmptyExtension := {

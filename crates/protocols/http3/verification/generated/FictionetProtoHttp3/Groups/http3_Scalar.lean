@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::Scalar]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[discriminant isize]
 inductive http3.Scalar where
 | Integer : Std.I64 → http3.Scalar
@@ -27,21 +27,21 @@ inductive http3.Scalar where
 | Other : http3.Scalar
 
 /-- [fictionet_proto_http3::http3::{impl core::clone::Clone for fictionet_proto_http3::http3::Scalar}::clone]:
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 def http3.Scalar.Insts.CoreCloneClone.clone
   (self : http3.Scalar) : Result http3.Scalar := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::clone::Clone for fictionet_proto_http3::http3::Scalar}]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[expose, reducible]
 def http3.Scalar.Insts.CoreCloneClone : core.clone.Clone http3.Scalar := {
   clone := http3.Scalar.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::Copy for fictionet_proto_http3::http3::Scalar}]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[expose, reducible]
 def http3.Scalar.Insts.CoreMarkerCopy : core.marker.Copy http3.Scalar := {
   cloneInst := http3.Scalar.Insts.CoreCloneClone

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::config::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::config::Param> for fictionet_engine_dhcp::server::config::Param}::eq]:
-    Source: 'engines/dhcp/src/server/config.rs'
+    Source: 'crates/engines/dhcp/src/server/config.rs'
     Visibility: public -/
 def server.config.Param.Insts.CoreCmpPartialEqParam.eq
   (self : server.config.Param) (other : server.config.Param) :
@@ -32,7 +32,7 @@ def server.config.Param.Insts.CoreCmpPartialEqParam.eq
   else ok false
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::config::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::config::Param> for fictionet_engine_dhcp::server::config::Param}]
-    Source: 'engines/dhcp/src/server/config.rs' -/
+    Source: 'crates/engines/dhcp/src/server/config.rs' -/
 @[expose, reducible]
 def server.config.Param.Insts.CoreCmpPartialEqParam : core.cmp.PartialEq
   server.config.Param server.config.Param := {

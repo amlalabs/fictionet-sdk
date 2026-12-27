@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv6::write]:
-    Source: 'protocols/ip/src/ipv6.rs'
+    Source: 'crates/protocols/ip/src/ipv6.rs'
     Visibility: public -/
 def ipv6.write
   (out : Slice Std.U8) (header : ipv6.Outgoing) :

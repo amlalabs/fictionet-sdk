@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::{impl core::convert::From<fictionet_net::wire::IpEndpoint> for fictionet_net::wire::IpListenEndpoint}::from]:
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 def wire.IpListenEndpoint.Insts.CoreConvertFromIpEndpoint.from
   (endpoint : wire.IpEndpoint) : Result wire.IpListenEndpoint := do
   ok { addr := (some endpoint.addr), port := endpoint.port }
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::convert::From<fictionet_net::wire::IpEndpoint> for fictionet_net::wire::IpListenEndpoint}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[expose, reducible]
 def wire.IpListenEndpoint.Insts.CoreConvertFromIpEndpoint : core.convert.From
   wire.IpListenEndpoint wire.IpEndpoint := {

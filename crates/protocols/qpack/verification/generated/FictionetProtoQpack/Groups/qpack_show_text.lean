@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::show_text]:
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 def qpack.show_text
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   («name» : Str) (literal : fictionet_proto_hpack.hpack.Literal)

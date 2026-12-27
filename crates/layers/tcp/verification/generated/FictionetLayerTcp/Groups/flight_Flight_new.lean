@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::flight::{fictionet_layer_tcp::flight::Flight<E>}::new]:
-    Source: 'layers/tcp/src/flight.rs'
+    Source: 'crates/layers/tcp/src/flight.rs'
     Visibility: public -/
 def flight.Flight.new
   {E : Type _} (arena : Option E) : Result (flight.Flight E) := do

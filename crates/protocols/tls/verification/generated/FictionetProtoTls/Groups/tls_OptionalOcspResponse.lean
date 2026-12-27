@@ -22,19 +22,19 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::OptionalOcspResponse]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.OptionalOcspResponse where
   response : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_tls::tls::MultipleOcspResponses]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.MultipleOcspResponses where
   responses : tls.wire.List tls.OptionalOcspResponse
 
 /-- [fictionet_proto_tls::tls::CertificateStatus]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive tls.CertificateStatus where
@@ -43,14 +43,14 @@ inductive tls.CertificateStatus where
 | Other : Std.U8 → fictionet_codec.parse.Span → tls.CertificateStatus
 
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::CertificateStatus}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.CertificateStatus.Insts.CoreCloneClone.clone
   (self : tls.CertificateStatus) : Result tls.CertificateStatus := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::CertificateStatus}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.CertificateStatus.Insts.CoreCloneClone : core.clone.Clone
   tls.CertificateStatus := {
@@ -58,7 +58,7 @@ def tls.CertificateStatus.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::CertificateStatus}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.CertificateStatus.Insts.CoreMarkerCopy : core.marker.Copy
   tls.CertificateStatus := {
@@ -66,7 +66,7 @@ def tls.CertificateStatus.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::CertificateStatus}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.CertificateStatus.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.CertificateStatus := {

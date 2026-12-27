@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ber::{impl fictionet_codec::parse::Bytewise for fictionet_codec::ber::Length}::byte]:
-    Source: 'base/codec/src/ber.rs'
+    Source: 'crates/base/codec/src/ber.rs'
     Visibility: public -/
 def ber.Length.Insts.Fictionet_codecParseBytewise.byte
   (self : ber.Length) (byte : Std.U8) : Result ber.Length := do
@@ -53,7 +53,7 @@ def ber.Length.Insts.Fictionet_codecParseBytewise.byte
         }
 
 /-- Trait implementation: [fictionet_codec::ber::{impl fictionet_codec::parse::Bytewise for fictionet_codec::ber::Length}]
-    Source: 'base/codec/src/ber.rs' -/
+    Source: 'crates/base/codec/src/ber.rs' -/
 @[expose, reducible]
 def ber.Length.Insts.Fictionet_codecParseBytewise : parse.Bytewise ber.Length
   := {

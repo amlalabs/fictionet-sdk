@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::read::Asked]
-    Source: 'engines/dns/src/responder/read.rs' -/
+    Source: 'crates/engines/dns/src/responder/read.rs' -/
 structure responder.read.Asked where
   «name» : fictionet_codec.parse.Span
   kind : Std.U16
   «class» : Std.U16
 
 /-- [fictionet_engine_dns::responder::read::{impl core::clone::Clone for fictionet_engine_dns::responder::read::Asked}::clone]:
-    Source: 'engines/dns/src/responder/read.rs'
+    Source: 'crates/engines/dns/src/responder/read.rs'
     Visibility: public -/
 def responder.read.Asked.Insts.CoreCloneClone.clone
   (self : responder.read.Asked) : Result responder.read.Asked := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dns::responder::read::{impl core::clone::Clone for fictionet_engine_dns::responder::read::Asked}]
-    Source: 'engines/dns/src/responder/read.rs' -/
+    Source: 'crates/engines/dns/src/responder/read.rs' -/
 @[expose, reducible]
 def responder.read.Asked.Insts.CoreCloneClone : core.clone.Clone
   responder.read.Asked := {
@@ -42,7 +42,7 @@ def responder.read.Asked.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_engine_dns::responder::read::{impl core::marker::Copy for fictionet_engine_dns::responder::read::Asked}]
-    Source: 'engines/dns/src/responder/read.rs' -/
+    Source: 'crates/engines/dns/src/responder/read.rs' -/
 @[expose, reducible]
 def responder.read.Asked.Insts.CoreMarkerCopy : core.marker.Copy
   responder.read.Asked := {

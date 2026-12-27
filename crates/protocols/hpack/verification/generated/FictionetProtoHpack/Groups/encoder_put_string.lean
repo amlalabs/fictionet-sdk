@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::encoder::put_string]:
-    Source: 'protocols/hpack/src/encoder.rs' -/
+    Source: 'crates/protocols/hpack/src/encoder.rs' -/
 def encoder.put_string
   (out : Slice Std.U8) («at» : Std.Usize) (bytes : Slice Std.U8) :
   Result ((core.result.Result Std.Usize encoder.EncodeError) × (Slice Std.U8))

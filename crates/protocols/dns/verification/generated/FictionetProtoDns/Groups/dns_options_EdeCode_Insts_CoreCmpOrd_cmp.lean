@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_options::{impl core::cmp::Ord for fictionet_proto_dns::dns_options::EdeCode}::cmp]:
-    Source: 'protocols/dns/src/dns/options.rs'
+    Source: 'crates/protocols/dns/src/dns/options.rs'
     Visibility: public -/
 def dns_options.EdeCode.Insts.CoreCmpOrd.cmp
   (self : dns_options.EdeCode) (other : dns_options.EdeCode) :

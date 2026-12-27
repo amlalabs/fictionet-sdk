@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::check_names]: loop 0:
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[rust_loop]
 def ssh.check_names_loop
   (data : Slice Std.U8) (list : Bool) (state : ssh.NameState)
@@ -60,7 +60,7 @@ def ssh.check_names_loop
 partial_fixpoint
 
 /-- [fictionet_proto_ssh::ssh::check_names]:
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 def ssh.check_names
   (data : Slice Std.U8) (items : ssh.Items) :
   Result (core.result.Result Unit ssh.Error)

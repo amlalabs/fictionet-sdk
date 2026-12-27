@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::{fictionet_net::net::Net<TM, UM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed, Clause1_Entries, Clause1_Clause0_Meta, Clause1_Clause0_Payload, Clause1_Clause0_Rows, Clause1_Clause0_Addresses, R, MB>}::accept::{closure}]
-    Source: 'net/src/net.rs' -/
+    Source: 'crates/net/src/net.rs' -/
 @[expose, reducible]
 def net.Net.accept.closure (TM : Type _) (UM : Type _) (Clause0_Entries :
   Type _) (Clause0_Clause0_Buffer : Type _) (Clause0_Clause0_Runs : Type _)
@@ -35,7 +35,7 @@ def net.Net.accept.closure (TM : Type _) (UM : Type _) (Clause0_Entries :
 Unit
 
 /-- [fictionet_net::net::{fictionet_net::net::Net<TM, UM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed, Clause1_Entries, Clause1_Clause0_Meta, Clause1_Clause0_Payload, Clause1_Clause0_Rows, Clause1_Clause0_Addresses, R, MB>}::accept::{impl core::ops::function::FnOnce<(fictionet_stack::sockets::TcpHandle,), fictionet_net::net::handles::TcpStream> for fictionet_net::net::{fictionet_net::net::Net<TM, UM, R, MB>[TraitClause0, TraitClause1]}::accept::{closure}<TM, UM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed, Clause1_Entries, Clause1_Clause0_Meta, Clause1_Clause0_Payload, Clause1_Clause0_Rows, Clause1_Clause0_Addresses, R, MB>}::call_once]:
-    Source: 'net/src/net.rs' -/
+    Source: 'crates/net/src/net.rs' -/
 def
   net.Net.accept.closure.Insts.CoreOpsFunctionFnOnceTupleTcpHandleTcpStream.call_once
   {TM : Type _} {UM : Type _} {Clause0_Entries : Type _}
@@ -60,7 +60,7 @@ def
   ok { h := tupled_args }
 
 /-- Trait implementation: [fictionet_net::net::{fictionet_net::net::Net<TM, UM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed, Clause1_Entries, Clause1_Clause0_Meta, Clause1_Clause0_Payload, Clause1_Clause0_Rows, Clause1_Clause0_Addresses, R, MB>}::accept::{impl core::ops::function::FnOnce<(fictionet_stack::sockets::TcpHandle,), fictionet_net::net::handles::TcpStream> for fictionet_net::net::{fictionet_net::net::Net<TM, UM, R, MB>[TraitClause0, TraitClause1]}::accept::{closure}<TM, UM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed, Clause1_Entries, Clause1_Clause0_Meta, Clause1_Clause0_Payload, Clause1_Clause0_Rows, Clause1_Clause0_Addresses, R, MB>}]
-    Source: 'net/src/net.rs' -/
+    Source: 'crates/net/src/net.rs' -/
 @[expose, reducible]
 def net.Net.accept.closure.Insts.CoreOpsFunctionFnOnceTupleTcpHandleTcpStream
   {TM : Type _} {UM : Type _} {Clause0_Entries : Type _}

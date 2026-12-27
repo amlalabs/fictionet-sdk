@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::ReadPair]
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 structure http3.ReadPair (T : Type _) where
   integer : fictionet_proto_quic.quic.varint.Integer
@@ -35,7 +35,7 @@ structure http3.ReadPair (T : Type _) where
   out : Option (core.result.Result (fictionet_codec.parse.Fed T) http3.Error)
 
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::ReadPair<T>}::new]:
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 def http3.ReadPair.new
   {T : Type _} (PairInst : http3.Pair T) : Result (http3.ReadPair T) := do
   let i ←

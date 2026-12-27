@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- Trait declaration: [fictionet_core::layer::Places]
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 structure layer.Places (Self : Type _) (T : Type _) where
   RowsInst : layer.Rows Self T
@@ -29,7 +29,7 @@ structure layer.Places (Self : Type _) (T : Type _) where
   take : Self → Std.Usize → Result ((Option T) × Self)
 
 /-- [fictionet_core::layer::{impl fictionet_core::layer::Places<T> for S}::take]:
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 def layer.Places.Blanket.take
   {T : Type _} {S : Type _} (coreconvertAsRefSSliceInst : core.convert.AsRef S

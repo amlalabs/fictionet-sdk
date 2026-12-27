@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::layer::{impl core::cmp::PartialEq<fictionet_core::layer::Either<X, Y>> for fictionet_core::layer::Either<X, Y>}::eq]:
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 def layer.Either.Insts.CoreCmpPartialEqEither.eq
   {X : Type _} {Y : Type _} (corecmpPartialEqInst : core.cmp.PartialEq X X)
@@ -48,7 +48,7 @@ def layer.Either.Insts.CoreCmpPartialEqEither.eq
   else ok false
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::cmp::PartialEq<fictionet_core::layer::Either<X, Y>> for fictionet_core::layer::Either<X, Y>}]
-    Source: 'base/core/src/layer.rs' -/
+    Source: 'crates/base/core/src/layer.rs' -/
 @[expose, reducible]
 def layer.Either.Insts.CoreCmpPartialEqEither {X : Type _} {Y : Type _}
   (corecmpPartialEqInst : core.cmp.PartialEq X X) (corecmpPartialEqInst1 :

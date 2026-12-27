@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::{impl core::cmp::PartialEq<fictionet_net::wire::IpVersion> for fictionet_net::wire::IpVersion}::eq]:
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 def wire.IpVersion.Insts.CoreCmpPartialEqIpVersion.eq
   (self : wire.IpVersion) (other : wire.IpVersion) : Result Bool := do
@@ -29,7 +29,7 @@ def wire.IpVersion.Insts.CoreCmpPartialEqIpVersion.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::cmp::PartialEq<fictionet_net::wire::IpVersion> for fictionet_net::wire::IpVersion}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[reducible]
 impl_def wire.IpVersion.Insts.CoreCmpPartialEqIpVersion : core.cmp.PartialEq
   wire.IpVersion wire.IpVersion := {
@@ -39,7 +39,7 @@ impl_def wire.IpVersion.Insts.CoreCmpPartialEqIpVersion : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::cmp::Eq for fictionet_net::wire::IpVersion}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[reducible]
 impl_def wire.IpVersion.Insts.CoreCmpEq : core.cmp.Eq wire.IpVersion := {
   partialEqInst := wire.IpVersion.Insts.CoreCmpPartialEqIpVersion

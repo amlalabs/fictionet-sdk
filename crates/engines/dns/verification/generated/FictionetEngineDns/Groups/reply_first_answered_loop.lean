@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::reply::first_answered]: loop 0:
-    Source: 'engines/dns/src/reply.rs' -/
+    Source: 'crates/engines/dns/src/reply.rs' -/
 @[rust_loop]
 def reply.first_answered_loop
   {B : Type _} {R : Std.Usize} {S : Std.Usize} {A : Std.Usize} {L : Std.Usize}
@@ -60,7 +60,7 @@ def reply.first_answered_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::reply::first_answered]:
-    Source: 'engines/dns/src/reply.rs' -/
+    Source: 'crates/engines/dns/src/reply.rs' -/
 @[expose, reducible]
 def reply.first_answered
   {B : Type _} {R : Std.Usize} {S : Std.Usize} {A : Std.Usize} {L : Std.Usize}

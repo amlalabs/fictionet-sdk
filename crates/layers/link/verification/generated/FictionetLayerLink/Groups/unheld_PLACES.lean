@@ -20,11 +20,11 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::unheld::PLACES]
-    Source: 'layers/link/src/unheld.rs' -/
+    Source: 'crates/layers/link/src/unheld.rs' -/
 @[global_simps, irreducible] def unheld.PLACES : Std.Usize := 8#usize
 
 /-- [fictionet_layer_link::unheld::{fictionet_layer_link::unheld::Unheld}::place]: loop 0:
-    Source: 'layers/link/src/unheld.rs' -/
+    Source: 'crates/layers/link/src/unheld.rs' -/
 @[rust_loop]
 def unheld.Unheld.place_loop
   (self : unheld.Unheld) (address : Std.U128) («at» : Std.Usize) :
@@ -41,7 +41,7 @@ def unheld.Unheld.place_loop
 partial_fixpoint
 
 /-- [fictionet_layer_link::unheld::{fictionet_layer_link::unheld::Unheld}::place]:
-    Source: 'layers/link/src/unheld.rs' -/
+    Source: 'crates/layers/link/src/unheld.rs' -/
 @[expose, reducible]
 def unheld.Unheld.place
   (self : unheld.Unheld) (address : Std.U128) : Result Std.Usize := do

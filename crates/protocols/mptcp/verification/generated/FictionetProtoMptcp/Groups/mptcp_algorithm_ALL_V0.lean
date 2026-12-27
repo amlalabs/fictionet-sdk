@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::algorithm::ALL_V0]
-    Source: 'protocols/mptcp/src/mptcp.rs'
+    Source: 'crates/protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def mptcp.algorithm.ALL_V0 : Std.U8 := 63#u8
 

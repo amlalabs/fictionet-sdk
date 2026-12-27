@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_options::{impl fictionet_pz::Read<'a, fictionet_proto_dns::dns_options::Error> for fictionet_proto_dns::dns_options::EdnsOption<'a>}::read]:
-    Source: 'protocols/dns/src/dns/options.rs'
+    Source: 'crates/protocols/dns/src/dns/options.rs'
     Visibility: public -/
 def dns_options.EdnsOption.Insts.Fictionet_pzReadAError.read
   (source : Slice Std.U8) :
@@ -49,7 +49,7 @@ def dns_options.EdnsOption.Insts.Fictionet_pzReadAError.read
       ok (core.result.Result.Ok ({ code := i, data }, after))
 
 /-- Trait implementation: [fictionet_proto_dns::dns_options::{impl fictionet_pz::Read<'a, fictionet_proto_dns::dns_options::Error> for fictionet_proto_dns::dns_options::EdnsOption<'a>}]
-    Source: 'protocols/dns/src/dns/options.rs' -/
+    Source: 'crates/protocols/dns/src/dns/options.rs' -/
 @[expose, reducible]
 def dns_options.EdnsOption.Insts.Fictionet_pzReadAError : fictionet_pz.Read
   dns_options.EdnsOption dns_options.Error := {

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::{fictionet_net::wire::EthernetAddress}::as_bytes]:
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 def wire.EthernetAddress.as_bytes
   (self : wire.EthernetAddress) : Result (Slice Std.U8) := do

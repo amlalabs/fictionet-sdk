@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::over::{fictionet_interface_streams::over::Over<S, B>}::slot]:
-    Source: 'interfaces/streams/src/over.rs'
+    Source: 'crates/interfaces/streams/src/over.rs'
     Visibility: public -/
 def over.Over.impl.slot
   {S : Type _} {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::hpack::STATIC_BYTES]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[global_simps, irreducible]
 def hpack.STATIC_BYTES : Array Std.U8 684#usize :=
   Array.make 684#usize [

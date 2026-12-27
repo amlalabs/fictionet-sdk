@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::igmp::{impl core::cmp::PartialEq<fictionet_layer_ip::igmp::Error> for fictionet_layer_ip::igmp::Error}::eq]:
-    Source: 'layers/ip/src/igmp.rs'
+    Source: 'crates/layers/ip/src/igmp.rs'
     Visibility: public -/
 def igmp.Error.Insts.CoreCmpPartialEqError.eq
   (self : igmp.Error) (other : igmp.Error) : Result Bool := do
@@ -32,7 +32,7 @@ def igmp.Error.Insts.CoreCmpPartialEqError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_ip::igmp::{impl core::cmp::PartialEq<fictionet_layer_ip::igmp::Error> for fictionet_layer_ip::igmp::Error}]
-    Source: 'layers/ip/src/igmp.rs' -/
+    Source: 'crates/layers/ip/src/igmp.rs' -/
 @[expose, reducible]
 def igmp.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq igmp.Error
   igmp.Error := {
@@ -40,7 +40,7 @@ def igmp.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq igmp.Error
 }
 
 /-- Trait implementation: [fictionet_layer_ip::igmp::{impl core::cmp::Eq for fictionet_layer_ip::igmp::Error}]
-    Source: 'layers/ip/src/igmp.rs' -/
+    Source: 'crates/layers/ip/src/igmp.rs' -/
 @[reducible]
 impl_def igmp.Error.Insts.CoreCmpEq : core.cmp.Eq igmp.Error := {
   partialEqInst := igmp.Error.Insts.CoreCmpPartialEqError

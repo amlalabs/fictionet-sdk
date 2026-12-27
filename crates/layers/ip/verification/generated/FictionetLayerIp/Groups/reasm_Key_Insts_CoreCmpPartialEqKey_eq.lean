@@ -24,7 +24,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::reasm::{impl core::cmp::PartialEq<fictionet_layer_ip::reasm::Key> for fictionet_layer_ip::reasm::Key}::eq]:
-    Source: 'layers/ip/src/reasm.rs'
+    Source: 'crates/layers/ip/src/reasm.rs'
     Visibility: public -/
 def reasm.Key.Insts.CoreCmpPartialEqKey.eq
   (self : reasm.Key) (other : reasm.Key) : Result Bool := do
@@ -44,7 +44,7 @@ def reasm.Key.Insts.CoreCmpPartialEqKey.eq
   else ok false
 
 /-- Trait implementation: [fictionet_layer_ip::reasm::{impl core::cmp::PartialEq<fictionet_layer_ip::reasm::Key> for fictionet_layer_ip::reasm::Key}]
-    Source: 'layers/ip/src/reasm.rs' -/
+    Source: 'crates/layers/ip/src/reasm.rs' -/
 @[expose, reducible]
 def reasm.Key.Insts.CoreCmpPartialEqKey : core.cmp.PartialEq reasm.Key
   reasm.Key := {

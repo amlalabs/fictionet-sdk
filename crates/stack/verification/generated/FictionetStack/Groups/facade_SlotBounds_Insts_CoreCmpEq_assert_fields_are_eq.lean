@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::facade::{impl core::cmp::Eq for fictionet_stack::facade::SlotBounds}::assert_fields_are_eq]:
-    Source: 'stack/src/facade.rs'
+    Source: 'crates/stack/src/facade.rs'
     Visibility: public -/
 def facade.SlotBounds.Insts.CoreCmpEq.assert_fields_are_eq
   (self : facade.SlotBounds) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_stack::facade::{impl core::cmp::Eq for fictionet_stack::facade::SlotBounds}]
-    Source: 'stack/src/facade.rs' -/
+    Source: 'crates/stack/src/facade.rs' -/
 @[expose, reducible]
 def facade.SlotBounds.Insts.CoreCmpEq : core.cmp.Eq facade.SlotBounds := {
   partialEqInst := facade.SlotBounds.Insts.CoreCmpPartialEqSlotBounds

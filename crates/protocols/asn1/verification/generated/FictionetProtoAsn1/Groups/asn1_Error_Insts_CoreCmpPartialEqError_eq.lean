@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::{impl core::cmp::PartialEq<fictionet_proto_asn1::asn1::Error> for fictionet_proto_asn1::asn1::Error}::eq]:
-    Source: 'protocols/asn1/src/asn1.rs'
+    Source: 'crates/protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Error.Insts.CoreCmpPartialEqError.eq
   (self : asn1.Error) (other : asn1.Error) : Result Bool := do
@@ -29,7 +29,7 @@ def asn1.Error.Insts.CoreCmpPartialEqError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::cmp::PartialEq<fictionet_proto_asn1::asn1::Error> for fictionet_proto_asn1::asn1::Error}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 @[reducible]
 impl_def asn1.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq asn1.Error
   asn1.Error := {
@@ -39,7 +39,7 @@ impl_def asn1.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq asn1.Error
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::cmp::Eq for fictionet_proto_asn1::asn1::Error}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 @[reducible]
 impl_def asn1.Error.Insts.CoreCmpEq : core.cmp.Eq asn1.Error := {
   partialEqInst := asn1.Error.Insts.CoreCmpPartialEqError

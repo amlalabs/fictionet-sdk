@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_options::{impl core::cmp::PartialOrd<fictionet_proto_dns::dns_options::EdeCode> for fictionet_proto_dns::dns_options::EdeCode}::partial_cmp]:
-    Source: 'protocols/dns/src/dns/options.rs'
+    Source: 'crates/protocols/dns/src/dns/options.rs'
     Visibility: public -/
 def dns_options.EdeCode.Insts.CoreCmpPartialOrdEdeCode.partial_cmp
   (self : dns_options.EdeCode) (other : dns_options.EdeCode) :
@@ -33,7 +33,7 @@ def dns_options.EdeCode.Insts.CoreCmpPartialOrdEdeCode.partial_cmp
   ok (some o)
 
 /-- Trait implementation: [fictionet_proto_dns::dns_options::{impl core::cmp::PartialOrd<fictionet_proto_dns::dns_options::EdeCode> for fictionet_proto_dns::dns_options::EdeCode}]
-    Source: 'protocols/dns/src/dns/options.rs' -/
+    Source: 'crates/protocols/dns/src/dns/options.rs' -/
 @[expose, reducible]
 def dns_options.EdeCode.Insts.CoreCmpPartialOrdEdeCode : core.cmp.PartialOrd
   dns_options.EdeCode dns_options.EdeCode := {
@@ -42,7 +42,7 @@ def dns_options.EdeCode.Insts.CoreCmpPartialOrdEdeCode : core.cmp.PartialOrd
 }
 
 /-- Trait implementation: [fictionet_proto_dns::dns_options::{impl core::cmp::Ord for fictionet_proto_dns::dns_options::EdeCode}]
-    Source: 'protocols/dns/src/dns/options.rs' -/
+    Source: 'crates/protocols/dns/src/dns/options.rs' -/
 @[reducible]
 impl_def dns_options.EdeCode.Insts.CoreCmpOrd : core.cmp.Ord
   dns_options.EdeCode := {

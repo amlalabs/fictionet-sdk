@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::ReadFrame}::read_header]:
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 def http3.ReadFrame.read_header
   (self : http3.ReadFrame) (bytes : Slice Std.U8) :
   Result (Std.Usize × http3.ReadFrame)

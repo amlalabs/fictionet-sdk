@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::decoder::bounds]:
-    Source: 'protocols/http1/src/http1/decoder.rs' -/
+    Source: 'crates/protocols/http1/src/http1/decoder.rs' -/
 def http1.decoder.bounds
   (limits : http1.head.Limits) (server : Bool) (head : Bool) :
   Result http1.lines.Bounds

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::SettingList}::EMPTY]
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def http3.SettingList.EMPTY : http3.SettingList :=

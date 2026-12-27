@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::check_utf8]: loop 0:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 @[rust_loop]
 def ssh.check_utf8_loop
@@ -56,7 +56,7 @@ def ssh.check_utf8_loop
 partial_fixpoint
 
 /-- [fictionet_proto_ssh::ssh::check_utf8]:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 @[expose, reducible]
 def ssh.check_utf8

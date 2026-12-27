@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::exchange::Message]
-    Source: 'protocols/ssh/src/ssh/exchange.rs'
+    Source: 'crates/protocols/ssh/src/ssh/exchange.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive ssh.exchange.Message where
@@ -29,14 +29,14 @@ inductive ssh.exchange.Message where
 | Reply : ssh.exchange.Reply → ssh.exchange.Message
 
 /-- [fictionet_proto_ssh::ssh::exchange::{impl core::clone::Clone for fictionet_proto_ssh::ssh::exchange::Message}::clone]:
-    Source: 'protocols/ssh/src/ssh/exchange.rs'
+    Source: 'crates/protocols/ssh/src/ssh/exchange.rs'
     Visibility: public -/
 def ssh.exchange.Message.Insts.CoreCloneClone.clone
   (self : ssh.exchange.Message) : Result ssh.exchange.Message := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::exchange::{impl core::clone::Clone for fictionet_proto_ssh::ssh::exchange::Message}]
-    Source: 'protocols/ssh/src/ssh/exchange.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/exchange.rs' -/
 @[expose, reducible]
 def ssh.exchange.Message.Insts.CoreCloneClone : core.clone.Clone
   ssh.exchange.Message := {
@@ -44,7 +44,7 @@ def ssh.exchange.Message.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::exchange::{impl core::marker::Copy for fictionet_proto_ssh::ssh::exchange::Message}]
-    Source: 'protocols/ssh/src/ssh/exchange.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/exchange.rs' -/
 @[expose, reducible]
 def ssh.exchange.Message.Insts.CoreMarkerCopy : core.marker.Copy
   ssh.exchange.Message := {
@@ -52,7 +52,7 @@ def ssh.exchange.Message.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::exchange::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::exchange::Message}]
-    Source: 'protocols/ssh/src/ssh/exchange.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/exchange.rs' -/
 @[expose, reducible]
 def ssh.exchange.Message.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ssh.exchange.Message := {

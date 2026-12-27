@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::ack_of_syn]:
-    Source: 'layers/tcp/src/arrive.rs' -/
+    Source: 'crates/layers/tcp/src/arrive.rs' -/
 def arrive.Conn.ack_of_syn
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice

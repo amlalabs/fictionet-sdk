@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::discovery::active_at]:
-    Source: 'layers/link/src/discovery.rs' -/
+    Source: 'crates/layers/link/src/discovery.rs' -/
 def discovery.active_at («at» : Std.U64) : Result Std.U64 := do
   if «at» = core.num.U64.MAX
   then core.num.U64.MAX - 1#u64

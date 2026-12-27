@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::AckHead}::low]:
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 def quic.AckHead.low
   (self : quic.AckHead) : Result (core.result.Result Std.U64 quic.Error) := do
   let o ← lift (U64.checked_sub self.largest.value self.first_range.value)

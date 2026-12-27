@@ -21,20 +21,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::Certificate12]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.Certificate12 where
   certificates : tls.wire.List tls.CertificateEntry12
 
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::Certificate12}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.Certificate12.Insts.CoreCloneClone.clone
   (self : tls.Certificate12) : Result tls.Certificate12 := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::Certificate12}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.Certificate12.Insts.CoreCloneClone : core.clone.Clone tls.Certificate12
   := {
@@ -42,7 +42,7 @@ def tls.Certificate12.Insts.CoreCloneClone : core.clone.Clone tls.Certificate12
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::Certificate12}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.Certificate12.Insts.CoreMarkerCopy : core.marker.Copy tls.Certificate12
   := {
@@ -50,7 +50,7 @@ def tls.Certificate12.Insts.CoreMarkerCopy : core.marker.Copy tls.Certificate12
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::Certificate12}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.Certificate12.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.Certificate12 := {

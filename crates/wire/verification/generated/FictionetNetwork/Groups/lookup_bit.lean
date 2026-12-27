@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::lookup::bit]:
-    Source: 'wire/src/lookup.rs' -/
+    Source: 'crates/wire/src/lookup.rs' -/
 def lookup.bit (aligned : Std.U128) («at» : Std.U32) : Result Std.Usize := do
   let i ← 127#u32 - «at»
   let i1 ← aligned >>> i

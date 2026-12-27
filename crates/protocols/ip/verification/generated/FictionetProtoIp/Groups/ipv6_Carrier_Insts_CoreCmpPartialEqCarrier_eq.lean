@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv6::{impl core::cmp::PartialEq<fictionet_proto_ip::ipv6::Carrier> for fictionet_proto_ip::ipv6::Carrier}::eq]:
-    Source: 'protocols/ip/src/ipv6.rs'
+    Source: 'crates/protocols/ip/src/ipv6.rs'
     Visibility: public -/
 def ipv6.Carrier.Insts.CoreCmpPartialEqCarrier.eq
   (self : ipv6.Carrier) (other : ipv6.Carrier) : Result Bool := do
@@ -29,7 +29,7 @@ def ipv6.Carrier.Insts.CoreCmpPartialEqCarrier.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_ip::ipv6::{impl core::cmp::PartialEq<fictionet_proto_ip::ipv6::Carrier> for fictionet_proto_ip::ipv6::Carrier}]
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 @[expose, reducible]
 def ipv6.Carrier.Insts.CoreCmpPartialEqCarrier : core.cmp.PartialEq
   ipv6.Carrier ipv6.Carrier := {
@@ -37,7 +37,7 @@ def ipv6.Carrier.Insts.CoreCmpPartialEqCarrier : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ipv6::{impl core::cmp::Eq for fictionet_proto_ip::ipv6::Carrier}]
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 @[reducible]
 impl_def ipv6.Carrier.Insts.CoreCmpEq : core.cmp.Eq ipv6.Carrier := {
   partialEqInst := ipv6.Carrier.Insts.CoreCmpPartialEqCarrier

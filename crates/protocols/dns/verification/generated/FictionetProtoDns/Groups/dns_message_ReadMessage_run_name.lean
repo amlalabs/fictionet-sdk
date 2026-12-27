@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::ReadMessage}::run_name]:
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 def dns_message.ReadMessage.run_name
   (self : dns_message.ReadMessage) (bytes : Slice Std.U8) :
   Result (Std.Usize × dns_message.ReadMessage)

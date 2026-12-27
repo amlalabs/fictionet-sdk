@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::field::{impl core::clone::Clone for fictionet_proto_http1::http1::field::Shape}::clone]:
-    Source: 'protocols/http1/src/http1/field.rs'
+    Source: 'crates/protocols/http1/src/http1/field.rs'
     Visibility: public -/
 def http1.field.Shape.Insts.CoreCloneClone.clone
   (self : http1.field.Shape) : Result http1.field.Shape := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http1::http1::field::{impl core::clone::Clone for fictionet_proto_http1::http1::field::Shape}]
-    Source: 'protocols/http1/src/http1/field.rs' -/
+    Source: 'crates/protocols/http1/src/http1/field.rs' -/
 @[expose, reducible]
 def http1.field.Shape.Insts.CoreCloneClone : core.clone.Clone http1.field.Shape
   := {
@@ -35,7 +35,7 @@ def http1.field.Shape.Insts.CoreCloneClone : core.clone.Clone http1.field.Shape
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::field::{impl core::marker::Copy for fictionet_proto_http1::http1::field::Shape}]
-    Source: 'protocols/http1/src/http1/field.rs' -/
+    Source: 'crates/protocols/http1/src/http1/field.rs' -/
 @[expose, reducible]
 def http1.field.Shape.Insts.CoreMarkerCopy : core.marker.Copy http1.field.Shape
   := {

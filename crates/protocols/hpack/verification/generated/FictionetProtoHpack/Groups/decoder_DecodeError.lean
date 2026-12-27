@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::decoder::DecodeError]
-    Source: 'protocols/hpack/src/decoder.rs'
+    Source: 'crates/protocols/hpack/src/decoder.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive decoder.DecodeError where
@@ -27,14 +27,14 @@ inductive decoder.DecodeError where
 | TooLarge : decoder.DecodeError
 
 /-- [fictionet_proto_hpack::decoder::{impl core::clone::Clone for fictionet_proto_hpack::decoder::DecodeError}::clone]:
-    Source: 'protocols/hpack/src/decoder.rs'
+    Source: 'crates/protocols/hpack/src/decoder.rs'
     Visibility: public -/
 def decoder.DecodeError.Insts.CoreCloneClone.clone
   (self : decoder.DecodeError) : Result decoder.DecodeError := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_hpack::decoder::{impl core::clone::Clone for fictionet_proto_hpack::decoder::DecodeError}]
-    Source: 'protocols/hpack/src/decoder.rs' -/
+    Source: 'crates/protocols/hpack/src/decoder.rs' -/
 @[expose, reducible]
 def decoder.DecodeError.Insts.CoreCloneClone : core.clone.Clone
   decoder.DecodeError := {
@@ -42,7 +42,7 @@ def decoder.DecodeError.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::decoder::{impl core::marker::Copy for fictionet_proto_hpack::decoder::DecodeError}]
-    Source: 'protocols/hpack/src/decoder.rs' -/
+    Source: 'crates/protocols/hpack/src/decoder.rs' -/
 @[expose, reducible]
 def decoder.DecodeError.Insts.CoreMarkerCopy : core.marker.Copy
   decoder.DecodeError := {
@@ -50,7 +50,7 @@ def decoder.DecodeError.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::decoder::{impl core::marker::StructuralPartialEq for fictionet_proto_hpack::decoder::DecodeError}]
-    Source: 'protocols/hpack/src/decoder.rs' -/
+    Source: 'crates/protocols/hpack/src/decoder.rs' -/
 @[expose, reducible]
 def decoder.DecodeError.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq decoder.DecodeError := {

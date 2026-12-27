@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::Stamps]
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive conn.Stamps where
@@ -30,7 +30,7 @@ inductive conn.Stamps where
 | On : conn.Stamps
 
 /-- [fictionet_layer_tcp::conn::Agreed]
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 structure conn.Agreed where
   send_mss : Std.U64

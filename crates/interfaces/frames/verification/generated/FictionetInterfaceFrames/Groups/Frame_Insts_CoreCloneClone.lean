@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_frames
 /-- Trait implementation: [fictionet_interface_frames::{impl core::clone::Clone for fictionet_interface_frames::Frame<B>}]
-    Source: 'interfaces/frames/src/lib.rs' -/
+    Source: 'crates/interfaces/frames/src/lib.rs' -/
 @[expose, reducible]
 def Frame.Insts.CoreCloneClone {B : Type _} (coremarkerCopyInst :
   core.marker.Copy B) : core.clone.Clone (Frame B) := {

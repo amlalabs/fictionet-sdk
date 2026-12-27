@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::hpack::show_literal]:
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 def hpack.show_literal
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   («name» : Str) (literal : hpack.Literal)

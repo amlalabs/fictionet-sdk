@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::Verdict]
-    Source: 'layers/link/src/nd.rs'
+    Source: 'crates/layers/link/src/nd.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive nd.Verdict where
@@ -29,7 +29,7 @@ inductive nd.Verdict where
 | Unique : nd.Verdict
 
 /-- [fictionet_layer_link::nd::dad_done]:
-    Source: 'layers/link/src/nd.rs'
+    Source: 'crates/layers/link/src/nd.rs'
     Visibility: public -/
 def nd.dad_done
   (transmits : Std.U32) (retrans_ms : Std.U64) (last_ms : Std.U64)

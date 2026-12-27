@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::Sources]
-    Source: 'layers/link/src/lib.rs'
+    Source: 'crates/layers/link/src/lib.rs'
     Visibility: public -/
 structure Sources where
   nd : fictionet_core.entropy.NdSource

@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::iface::egress::{fictionet_stack::iface::InterfaceOf<R, MB>}::lower_drain]: loop 0:
-    Source: 'stack/src/iface/egress.rs' -/
+    Source: 'crates/stack/src/iface/egress.rs' -/
 @[rust_loop]
 def iface.egress.InterfaceOf.lower_drain_loop
   {D : Type _} {R : Std.Usize} {MB : Std.Usize} (deviceDeviceInst :
@@ -50,7 +50,7 @@ def iface.egress.InterfaceOf.lower_drain_loop
 partial_fixpoint
 
 /-- [fictionet_stack::iface::egress::{fictionet_stack::iface::InterfaceOf<R, MB>}::lower_drain]:
-    Source: 'stack/src/iface/egress.rs' -/
+    Source: 'crates/stack/src/iface/egress.rs' -/
 def iface.egress.InterfaceOf.lower_drain
   {D : Type _} {R : Std.Usize} {MB : Std.Usize} (deviceDeviceInst :
   device.Device D) (self : iface.InterfaceOf R MB) (timestamp : time.Instant)

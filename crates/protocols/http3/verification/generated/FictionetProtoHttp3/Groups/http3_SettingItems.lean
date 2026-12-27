@@ -26,14 +26,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::SettingItems]
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 structure http3.SettingItems where
   rest : Slice Std.U8
   left : Std.Usize
 
 /-- [fictionet_proto_http3::http3::{impl core::iter::traits::iterator::Iterator<fictionet_proto_http3::http3::Setting> for fictionet_proto_http3::http3::SettingItems<'_0>}::next]: loop 0:
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 @[rust_loop]
 def http3.SettingItems.Insts.CoreIterTraitsIteratorIteratorSetting.next_loop
@@ -73,7 +73,7 @@ def http3.SettingItems.Insts.CoreIterTraitsIteratorIteratorSetting.next_loop
 partial_fixpoint
 
 /-- [fictionet_proto_http3::http3::{impl core::iter::traits::iterator::Iterator<fictionet_proto_http3::http3::Setting> for fictionet_proto_http3::http3::SettingItems<'_0>}::next]:
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 def http3.SettingItems.Insts.CoreIterTraitsIteratorIteratorSetting.next
   (self : http3.SettingItems) :
@@ -89,7 +89,7 @@ def http3.SettingItems.Insts.CoreIterTraitsIteratorIteratorSetting.next
     ok (o, { rest := s, left := i })
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::iter::traits::iterator::Iterator<fictionet_proto_http3::http3::Setting> for fictionet_proto_http3::http3::SettingItems<'_0>}]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[expose, reducible]
 def http3.SettingItems.Insts.CoreIterTraitsIteratorIteratorSetting :
   core.iter.traits.iterator.Iterator http3.SettingItems http3.Setting := {

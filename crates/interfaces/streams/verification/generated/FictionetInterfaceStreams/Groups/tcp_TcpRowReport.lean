@@ -21,21 +21,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::tcp::TcpRowReport]
-    Source: 'interfaces/streams/src/tcp.rs'
+    Source: 'crates/interfaces/streams/src/tcp.rs'
     Visibility: public -/
 structure tcp.TcpRowReport where
   «name» : tcp.TcpName
   report : tcp.TcpReport
 
 /-- [fictionet_interface_streams::tcp::{impl core::clone::Clone for fictionet_interface_streams::tcp::TcpRowReport}::clone]:
-    Source: 'interfaces/streams/src/tcp.rs'
+    Source: 'crates/interfaces/streams/src/tcp.rs'
     Visibility: public -/
 def tcp.TcpRowReport.Insts.CoreCloneClone.clone
   (self : tcp.TcpRowReport) : Result tcp.TcpRowReport := do
   ok self
 
 /-- Trait implementation: [fictionet_interface_streams::tcp::{impl core::clone::Clone for fictionet_interface_streams::tcp::TcpRowReport}]
-    Source: 'interfaces/streams/src/tcp.rs' -/
+    Source: 'crates/interfaces/streams/src/tcp.rs' -/
 @[expose, reducible]
 def tcp.TcpRowReport.Insts.CoreCloneClone : core.clone.Clone tcp.TcpRowReport
   := {
@@ -43,7 +43,7 @@ def tcp.TcpRowReport.Insts.CoreCloneClone : core.clone.Clone tcp.TcpRowReport
 }
 
 /-- Trait implementation: [fictionet_interface_streams::tcp::{impl core::marker::Copy for fictionet_interface_streams::tcp::TcpRowReport}]
-    Source: 'interfaces/streams/src/tcp.rs' -/
+    Source: 'crates/interfaces/streams/src/tcp.rs' -/
 @[expose, reducible]
 def tcp.TcpRowReport.Insts.CoreMarkerCopy : core.marker.Copy tcp.TcpRowReport
   := {
@@ -51,7 +51,7 @@ def tcp.TcpRowReport.Insts.CoreMarkerCopy : core.marker.Copy tcp.TcpRowReport
 }
 
 /-- Trait implementation: [fictionet_interface_streams::tcp::{impl core::marker::StructuralPartialEq for fictionet_interface_streams::tcp::TcpRowReport}]
-    Source: 'interfaces/streams/src/tcp.rs' -/
+    Source: 'crates/interfaces/streams/src/tcp.rs' -/
 @[expose, reducible]
 def tcp.TcpRowReport.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tcp.TcpRowReport := {

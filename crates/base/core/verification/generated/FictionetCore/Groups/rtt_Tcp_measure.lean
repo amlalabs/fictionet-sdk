@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::rtt::{fictionet_core::rtt::Tcp}::measure]:
-    Source: 'base/core/src/rtt.rs' -/
+    Source: 'crates/base/core/src/rtt.rs' -/
 def rtt.Tcp.measure
   (cfg : rtt.TcpConfig) (state : rtt.Tcp) (sample : Std.U64) :
   Result rtt.Tcp

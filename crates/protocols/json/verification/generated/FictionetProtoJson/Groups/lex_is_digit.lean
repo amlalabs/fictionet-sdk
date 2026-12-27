@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::lex::is_digit]:
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 def lex.is_digit (value : Std.U8) : Result Bool := do
   ok ((value >= 48#u8) && (value <= 57#u8))
 

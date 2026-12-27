@@ -26,7 +26,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::memory::reassembles]:
-    Source: 'layers/ip/src/memory.rs'
+    Source: 'crates/layers/ip/src/memory.rs'
     Visibility: public -/
 def memory.reassembles
   (limits : memory.Limits) (mtu : Std.Usize) : Result Bool := do

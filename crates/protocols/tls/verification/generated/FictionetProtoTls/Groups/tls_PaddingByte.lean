@@ -19,20 +19,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::PaddingByte]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.PaddingByte where
   zero : Std.U8
 
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::PaddingByte}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.PaddingByte.Insts.CoreCloneClone.clone
   (self : tls.PaddingByte) : Result tls.PaddingByte := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::PaddingByte}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.PaddingByte.Insts.CoreCloneClone : core.clone.Clone tls.PaddingByte
   := {
@@ -40,7 +40,7 @@ def tls.PaddingByte.Insts.CoreCloneClone : core.clone.Clone tls.PaddingByte
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::PaddingByte}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.PaddingByte.Insts.CoreMarkerCopy : core.marker.Copy tls.PaddingByte
   := {
@@ -48,7 +48,7 @@ def tls.PaddingByte.Insts.CoreMarkerCopy : core.marker.Copy tls.PaddingByte
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::PaddingByte}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.PaddingByte.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.PaddingByte := {

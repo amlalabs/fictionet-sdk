@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::discovery::same_reach]:
-    Source: 'layers/link/src/discovery.rs' -/
+    Source: 'crates/layers/link/src/discovery.rs' -/
 def discovery.same_reach (a : nd.Reach) (b : nd.Reach) : Result Bool := do
   match a with
   | nd.Reach.Incomplete =>

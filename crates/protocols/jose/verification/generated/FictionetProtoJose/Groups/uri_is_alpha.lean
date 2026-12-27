@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::uri::is_alpha]:
-    Source: 'protocols/jose/src/uri.rs' -/
+    Source: 'crates/protocols/jose/src/uri.rs' -/
 def uri.is_alpha (octet : Std.U8) : Result Bool := do
   ok (((octet >= 65#u8) && (octet <= 90#u8)) || ((octet >= 97#u8) && (octet <=
     122#u8)))

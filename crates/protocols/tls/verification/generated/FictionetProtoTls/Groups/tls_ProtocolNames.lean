@@ -21,20 +21,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::ProtocolNames]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.ProtocolNames where
   protocols : tls.wire.List tls.ProtocolName
 
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::ProtocolNames}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.ProtocolNames.Insts.CoreCloneClone.clone
   (self : tls.ProtocolNames) : Result tls.ProtocolNames := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::ProtocolNames}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.ProtocolNames.Insts.CoreCloneClone : core.clone.Clone tls.ProtocolNames
   := {
@@ -42,7 +42,7 @@ def tls.ProtocolNames.Insts.CoreCloneClone : core.clone.Clone tls.ProtocolNames
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::ProtocolNames}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.ProtocolNames.Insts.CoreMarkerCopy : core.marker.Copy tls.ProtocolNames
   := {
@@ -50,7 +50,7 @@ def tls.ProtocolNames.Insts.CoreMarkerCopy : core.marker.Copy tls.ProtocolNames
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::ProtocolNames}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.ProtocolNames.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.ProtocolNames := {

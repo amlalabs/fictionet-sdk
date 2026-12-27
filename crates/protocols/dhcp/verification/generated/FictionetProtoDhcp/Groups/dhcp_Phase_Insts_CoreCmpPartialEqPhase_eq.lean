@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::Phase> for fictionet_proto_dhcp::dhcp::Phase}::eq]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 def dhcp.Phase.Insts.CoreCmpPartialEqPhase.eq
   (self : dhcp.Phase) (other : dhcp.Phase) : Result Bool := do
@@ -29,7 +29,7 @@ def dhcp.Phase.Insts.CoreCmpPartialEqPhase.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::Phase> for fictionet_proto_dhcp::dhcp::Phase}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.Phase.Insts.CoreCmpPartialEqPhase : core.cmp.PartialEq dhcp.Phase
   dhcp.Phase := {
@@ -37,7 +37,7 @@ def dhcp.Phase.Insts.CoreCmpPartialEqPhase : core.cmp.PartialEq dhcp.Phase
 }
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::cmp::Eq for fictionet_proto_dhcp::dhcp::Phase}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[reducible]
 impl_def dhcp.Phase.Insts.CoreCmpEq : core.cmp.Eq dhcp.Phase := {
   partialEqInst := dhcp.Phase.Insts.CoreCmpPartialEqPhase

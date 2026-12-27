@@ -31,7 +31,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::OpenKind}::write]:
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 def ssh_connection.OpenKind.write
   (self : ssh_connection.OpenKind) (input : Slice Std.U8) (head : Slice Std.U8)
   (out : Slice Std.U8) («at» : Std.Usize) :

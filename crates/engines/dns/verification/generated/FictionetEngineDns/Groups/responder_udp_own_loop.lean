@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::udp::own]: loop 0:
-    Source: 'engines/dns/src/responder/udp.rs' -/
+    Source: 'crates/engines/dns/src/responder/udp.rs' -/
 @[rust_loop]
 def responder.udp.own_loop
   («local» : Endpoint) (addresses : Slice Address) («at» : Std.Usize) :
@@ -42,7 +42,7 @@ def responder.udp.own_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::responder::udp::own]:
-    Source: 'engines/dns/src/responder/udp.rs' -/
+    Source: 'crates/engines/dns/src/responder/udp.rs' -/
 @[expose, reducible]
 def responder.udp.own
   («local» : Endpoint) (addresses : Slice Address) : Result Bool := do

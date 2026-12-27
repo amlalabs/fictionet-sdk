@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::Extension]
-    Source: 'protocols/ip/src/ip.rs'
+    Source: 'crates/protocols/ip/src/ip.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive ip.Extension where
@@ -41,28 +41,28 @@ inductive ip.Extension where
   ip.Extension
 
 /-- [fictionet_proto_ip::ip::{impl core::clone::Clone for fictionet_proto_ip::ip::Extension}::clone]:
-    Source: 'protocols/ip/src/ip.rs'
+    Source: 'crates/protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Extension.Insts.CoreCloneClone.clone
   (self : ip.Extension) : Result ip.Extension := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::clone::Clone for fictionet_proto_ip::ip::Extension}]
-    Source: 'protocols/ip/src/ip.rs' -/
+    Source: 'crates/protocols/ip/src/ip.rs' -/
 @[expose, reducible]
 def ip.Extension.Insts.CoreCloneClone : core.clone.Clone ip.Extension := {
   clone := ip.Extension.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::marker::Copy for fictionet_proto_ip::ip::Extension}]
-    Source: 'protocols/ip/src/ip.rs' -/
+    Source: 'crates/protocols/ip/src/ip.rs' -/
 @[expose, reducible]
 def ip.Extension.Insts.CoreMarkerCopy : core.marker.Copy ip.Extension := {
   cloneInst := ip.Extension.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::ip::Extension}]
-    Source: 'protocols/ip/src/ip.rs' -/
+    Source: 'crates/protocols/ip/src/ip.rs' -/
 @[expose, reducible]
 def ip.Extension.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ip.Extension := {

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Owed}::wire_len]:
-    Source: 'layers/tcp/src/lib.rs' -/
+    Source: 'crates/layers/tcp/src/lib.rs' -/
 def Owed.wire_len (self : Owed) : Result Std.Usize := do
   if self.ts_present
   then fictionet_proto_tcp.segment.FIXED_LEN + 12#usize

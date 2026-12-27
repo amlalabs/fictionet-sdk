@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Kind}::curve_key_length]:
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 def keys.Kind.curve_key_length (self : keys.Kind) : Result Std.Usize := do
   match self with
   | keys.Kind.PrivateKeyInfo => ok 0#usize

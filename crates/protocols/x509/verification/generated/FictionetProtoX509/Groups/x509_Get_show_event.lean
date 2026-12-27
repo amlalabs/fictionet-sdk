@@ -35,7 +35,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::show_event]:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 def x509.Get.show_event
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   (self : x509.Get) (event : x509.Event) (place : fictionet_codec.view.Place)

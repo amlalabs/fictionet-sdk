@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ident::recv_line]:
-    Source: 'protocols/ssh/src/ident.rs' -/
+    Source: 'crates/protocols/ssh/src/ident.rs' -/
 def ident.recv_line
   (mode : ident.IdentMode) (bytes : Slice Std.U8) (scanned : Std.Usize)
   (client : Bool) :

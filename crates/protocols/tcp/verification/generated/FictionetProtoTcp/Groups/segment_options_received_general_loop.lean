@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::segment::options_received_general]: loop 0:
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[rust_loop]
 def segment.options_received_general_loop
   (area : Slice Std.U8) (summary : segment.Summary) («at» : Std.Usize) :
@@ -74,7 +74,7 @@ def segment.options_received_general_loop
 partial_fixpoint
 
 /-- [fictionet_proto_tcp::segment::options_received_general]:
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 def segment.options_received_general
   (area : Slice Std.U8) : Result segment.Summary := do
   let summary ← segment.Summary.absent

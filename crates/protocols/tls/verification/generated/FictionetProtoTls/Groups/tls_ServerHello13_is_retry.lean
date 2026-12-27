@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerHello13}::is_retry]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.ServerHello13.is_retry (self : tls.ServerHello13) : Result Bool := do
   core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 self.random

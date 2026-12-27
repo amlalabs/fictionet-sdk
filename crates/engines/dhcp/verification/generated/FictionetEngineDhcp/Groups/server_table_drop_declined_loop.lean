@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::table::drop_declined]: loop 0:
-    Source: 'engines/dhcp/src/server/table.rs' -/
+    Source: 'crates/engines/dhcp/src/server/table.rs' -/
 @[rust_loop]
 def server.table.drop_declined_loop
   (rows : Slice server.Declined) (len : Std.Usize) (now_s : Std.U64)
@@ -45,7 +45,7 @@ def server.table.drop_declined_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::table::drop_declined]:
-    Source: 'engines/dhcp/src/server/table.rs' -/
+    Source: 'crates/engines/dhcp/src/server/table.rs' -/
 @[expose, reducible]
 def server.table.drop_declined
   (rows : Slice server.Declined) (len : Std.Usize) (now_s : Std.U64)

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::view::Value]
-    Source: 'base/codec/src/view.rs'
+    Source: 'crates/base/codec/src/view.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive view.Value where

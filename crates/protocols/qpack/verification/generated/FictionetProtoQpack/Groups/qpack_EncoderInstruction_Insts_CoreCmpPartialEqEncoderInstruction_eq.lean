@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::{impl core::cmp::PartialEq<fictionet_proto_qpack::qpack::EncoderInstruction> for fictionet_proto_qpack::qpack::EncoderInstruction}::eq]:
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.EncoderInstruction.Insts.CoreCmpPartialEqEncoderInstruction.eq
   (self : qpack.EncoderInstruction) (other : qpack.EncoderInstruction) :
@@ -71,7 +71,7 @@ def qpack.EncoderInstruction.Insts.CoreCmpPartialEqEncoderInstruction.eq
     | qpack.EncoderInstruction.Duplicate b => ok (a = b)
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::cmp::PartialEq<fictionet_proto_qpack::qpack::EncoderInstruction> for fictionet_proto_qpack::qpack::EncoderInstruction}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[reducible]
 impl_def qpack.EncoderInstruction.Insts.CoreCmpPartialEqEncoderInstruction :
   core.cmp.PartialEq qpack.EncoderInstruction qpack.EncoderInstruction := {

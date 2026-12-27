@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::view::Udp]
-    Source: 'net/src/net/view.rs'
+    Source: 'crates/net/src/net/view.rs'
     Visibility: public -/
 structure net.view.Udp (T : Type _) where
   table : T

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::same]:
-    Source: 'layers/link/src/nd.rs' -/
+    Source: 'crates/layers/link/src/nd.rs' -/
 def nd.same
   (e : Option nd.Entry) : Result ((Option nd.Entry) × nd.Actions) := do
   ok (e, nd.NO_ACTIONS)

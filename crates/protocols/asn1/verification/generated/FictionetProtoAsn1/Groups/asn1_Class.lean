@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::Class]
-    Source: 'protocols/asn1/src/asn1.rs'
+    Source: 'crates/protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive asn1.Class where
@@ -29,28 +29,28 @@ inductive asn1.Class where
 | Private : asn1.Class
 
 /-- [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::Class}::clone]:
-    Source: 'protocols/asn1/src/asn1.rs'
+    Source: 'crates/protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Class.Insts.CoreCloneClone.clone
   (self : asn1.Class) : Result asn1.Class := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::Class}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 @[expose, reducible]
 def asn1.Class.Insts.CoreCloneClone : core.clone.Clone asn1.Class := {
   clone := asn1.Class.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::marker::Copy for fictionet_proto_asn1::asn1::Class}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 @[expose, reducible]
 def asn1.Class.Insts.CoreMarkerCopy : core.marker.Copy asn1.Class := {
   cloneInst := asn1.Class.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::marker::StructuralPartialEq for fictionet_proto_asn1::asn1::Class}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 @[expose, reducible]
 def asn1.Class.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq asn1.Class := {

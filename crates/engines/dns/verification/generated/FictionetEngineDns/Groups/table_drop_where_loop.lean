@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::table::drop_where]: loop 0:
-    Source: 'engines/dns/src/table.rs'
+    Source: 'crates/engines/dns/src/table.rs'
     Visibility: public -/
 @[rust_loop]
 def table.drop_where_loop
@@ -52,7 +52,7 @@ def table.drop_where_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::table::drop_where]:
-    Source: 'engines/dns/src/table.rs'
+    Source: 'crates/engines/dns/src/table.rs'
     Visibility: public -/
 def table.drop_where
   {T : Type _} {K : Type _} {N : Std.Usize} (TestInst : table.Test K T)

@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Password}::fits]:
-    Source: 'protocols/ssh/src/ssh/authentication.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/authentication.rs' -/
 def ssh.authentication.Password.fits
   (self : ssh.authentication.Password) :
   Result (core.result.Result Unit ssh.Error)

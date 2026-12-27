@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::SpecificDestination]
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive datagram.SpecificDestination where
@@ -28,7 +28,7 @@ inductive datagram.SpecificDestination where
 | V6 : Array Std.U8 16#usize → datagram.SpecificDestination
 
 /-- [fictionet_proto_udp::datagram::{impl core::clone::Clone for fictionet_proto_udp::datagram::SpecificDestination}::clone]:
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 def datagram.SpecificDestination.Insts.CoreCloneClone.clone
   (self : datagram.SpecificDestination) :
@@ -37,7 +37,7 @@ def datagram.SpecificDestination.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::clone::Clone for fictionet_proto_udp::datagram::SpecificDestination}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.SpecificDestination.Insts.CoreCloneClone : core.clone.Clone
   datagram.SpecificDestination := {
@@ -45,7 +45,7 @@ def datagram.SpecificDestination.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::marker::Copy for fictionet_proto_udp::datagram::SpecificDestination}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.SpecificDestination.Insts.CoreMarkerCopy : core.marker.Copy
   datagram.SpecificDestination := {
@@ -53,7 +53,7 @@ def datagram.SpecificDestination.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::marker::StructuralPartialEq for fictionet_proto_udp::datagram::SpecificDestination}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.SpecificDestination.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq datagram.SpecificDestination := {

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::indexed::utf8_width]:
-    Source: 'protocols/jose/src/indexed.rs' -/
+    Source: 'crates/protocols/jose/src/indexed.rs' -/
 def indexed.utf8_width (scalar : Std.U32) : Result Std.Usize := do
   if scalar < 128#u32
   then ok 1#usize

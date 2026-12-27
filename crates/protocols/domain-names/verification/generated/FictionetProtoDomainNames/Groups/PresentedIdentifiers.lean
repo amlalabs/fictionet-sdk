@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::PresentedIdentifiers]
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 structure PresentedIdentifiers where
   dns_id : Presence
@@ -30,7 +30,7 @@ structure PresentedIdentifiers where
   supported_application_id : Presence
 
 /-- [fictionet_proto_domain_names::common_name_match]:
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 def common_name_match
   (allow_fallback : Bool) (identifiers : PresentedIdentifiers)

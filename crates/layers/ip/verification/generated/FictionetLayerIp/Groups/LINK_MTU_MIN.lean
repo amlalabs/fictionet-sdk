@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::LINK_MTU_MIN]
-    Source: 'layers/ip/src/lib.rs'
+    Source: 'crates/layers/ip/src/lib.rs'
     Visibility: public -/
 @[global_simps, irreducible] def LINK_MTU_MIN : Std.Usize := 68#usize
 

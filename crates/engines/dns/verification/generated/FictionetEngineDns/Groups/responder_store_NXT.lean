@@ -19,11 +19,11 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::store::NXT]
-    Source: 'engines/dns/src/responder/store.rs' -/
+    Source: 'crates/engines/dns/src/responder/store.rs' -/
 @[global_simps, irreducible] def responder.store.NXT : Std.U16 := 30#u16
 
 /-- [fictionet_engine_dns::responder::store::beside_cname]:
-    Source: 'engines/dns/src/responder/store.rs' -/
+    Source: 'crates/engines/dns/src/responder/store.rs' -/
 def responder.store.beside_cname (kind : Std.U16) : Result Bool := do
   ok (((((kind = 24#u16) || (kind = 25#u16)) || (kind = responder.store.NXT))
     || (kind = 46#u16)) || (kind = 47#u16))

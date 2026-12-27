@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::SettingList}::new]:
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.SettingList.new
   (span : fictionet_codec.parse.Span) (count : Std.Usize) :

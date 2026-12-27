@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::lex::decode_scalar]:
-    Source: 'protocols/json/src/lex.rs'
+    Source: 'crates/protocols/json/src/lex.rs'
     Visibility: public -/
 def lex.decode_scalar
   (bytes : Slice Std.U8) («at» : Std.Usize) :

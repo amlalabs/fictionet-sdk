@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Crc<POLY>}::run]: loop 0:
-    Source: 'base/codec/src/checksum.rs'
+    Source: 'crates/base/codec/src/checksum.rs'
     Visibility: public -/
 @[rust_loop]
 def checksum.Crc.Insts.Fictionet_codecParseBytewise.run_loop0
@@ -80,7 +80,7 @@ def checksum.Crc.Insts.Fictionet_codecParseBytewise.run_loop0
 partial_fixpoint
 
 /-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Crc<POLY>}::run]: loop 1:
-    Source: 'base/codec/src/checksum.rs'
+    Source: 'crates/base/codec/src/checksum.rs'
     Visibility: public -/
 @[rust_loop]
 def checksum.Crc.Insts.Fictionet_codecParseBytewise.run_loop1
@@ -101,7 +101,7 @@ def checksum.Crc.Insts.Fictionet_codecParseBytewise.run_loop1
 partial_fixpoint
 
 /-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Crc<POLY>}::run]:
-    Source: 'base/codec/src/checksum.rs'
+    Source: 'crates/base/codec/src/checksum.rs'
     Visibility: public -/
 def checksum.Crc.Insts.Fictionet_codecParseBytewise.run
   {POLY : Std.U32} (self : checksum.Crc POLY) (bytes : Slice Std.U8) :

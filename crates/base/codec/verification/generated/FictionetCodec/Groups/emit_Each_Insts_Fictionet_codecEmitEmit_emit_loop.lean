@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::emit::{impl fictionet_codec::emit::Emit for fictionet_codec::emit::Each<I, Clause0_Item>}::emit]: loop 0:
-    Source: 'base/codec/src/emit.rs'
+    Source: 'crates/base/codec/src/emit.rs'
     Visibility: public -/
 @[rust_loop]
 def emit.Each.Insts.Fictionet_codecEmitEmit.emit_loop
@@ -66,7 +66,7 @@ def emit.Each.Insts.Fictionet_codecEmitEmit.emit_loop
 partial_fixpoint
 
 /-- [fictionet_codec::emit::{impl fictionet_codec::emit::Emit for fictionet_codec::emit::Each<I, Clause0_Item>}::emit]:
-    Source: 'base/codec/src/emit.rs'
+    Source: 'crates/base/codec/src/emit.rs'
     Visibility: public -/
 def emit.Each.Insts.Fictionet_codecEmitEmit.emit
   {I : Type _} {Clause0_Item : Type _} (coreitertraitsiteratorIteratorInst :
@@ -80,7 +80,7 @@ def emit.Each.Insts.Fictionet_codecEmitEmit.emit
   ok ((written, finished), self1, out1)
 
 /-- Trait implementation: [fictionet_codec::emit::{impl fictionet_codec::emit::Emit for fictionet_codec::emit::Each<I, Clause0_Item>}]
-    Source: 'base/codec/src/emit.rs' -/
+    Source: 'crates/base/codec/src/emit.rs' -/
 @[expose, reducible]
 def emit.Each.Insts.Fictionet_codecEmitEmit {I : Type _} {Clause0_Item :
   Type _} (coreitertraitsiteratorIteratorInst :

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::head::request_words]:
-    Source: 'protocols/http1/src/http1/head.rs' -/
+    Source: 'crates/protocols/http1/src/http1/head.rs' -/
 def http1.head.request_words
   (read : http1.head.RequestHead) (line : http1.start.RequestLine)
   (base : Std.Usize) :

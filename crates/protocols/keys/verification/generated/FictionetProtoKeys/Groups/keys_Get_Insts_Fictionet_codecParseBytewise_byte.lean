@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{impl fictionet_codec::parse::Bytewise for fictionet_proto_keys::keys::Get}::byte]:
-    Source: 'protocols/keys/src/keys.rs'
+    Source: 'crates/protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Get.Insts.Fictionet_codecParseBytewise.byte
   (self : keys.Get) (byte : Std.U8) : Result keys.Get := do
@@ -60,7 +60,7 @@ def keys.Get.Insts.Fictionet_codecParseBytewise.byte
       keys.Get.give self1 out
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl fictionet_codec::parse::Bytewise for fictionet_proto_keys::keys::Get}]
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 @[expose, reducible]
 def keys.Get.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise keys.Get := {

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::error::{impl core::cmp::PartialEq<fictionet_net::net::error::Error> for fictionet_net::net::error::Error}::eq]:
-    Source: 'net/src/net/error.rs'
+    Source: 'crates/net/src/net/error.rs'
     Visibility: public -/
 def net.error.Error.Insts.CoreCmpPartialEqError.eq
   (self : net.error.Error) (other : net.error.Error) : Result Bool := do
@@ -123,7 +123,7 @@ def net.error.Error.Insts.CoreCmpPartialEqError.eq
   else ok false
 
 /-- Trait implementation: [fictionet_net::net::error::{impl core::cmp::PartialEq<fictionet_net::net::error::Error> for fictionet_net::net::error::Error}]
-    Source: 'net/src/net/error.rs' -/
+    Source: 'crates/net/src/net/error.rs' -/
 @[reducible]
 impl_def net.error.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq
   net.error.Error net.error.Error := {

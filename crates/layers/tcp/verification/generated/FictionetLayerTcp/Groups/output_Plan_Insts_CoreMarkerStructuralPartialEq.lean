@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- Trait implementation: [fictionet_layer_tcp::output::{impl core::marker::StructuralPartialEq for fictionet_layer_tcp::output::Plan}]
-    Source: 'layers/tcp/src/output.rs' -/
+    Source: 'crates/layers/tcp/src/output.rs' -/
 @[expose, reducible]
 def output.Plan.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq output.Plan := {

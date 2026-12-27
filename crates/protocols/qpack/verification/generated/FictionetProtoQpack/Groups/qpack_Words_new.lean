@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::new]:
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 def qpack.Words.new («prefix» : Std.U8) : Result qpack.Words := do
   let i ← fictionet_proto_prefix_int.prefix_int.Integer.new «prefix»
   let d ← fictionet_proto_huffman.huffman.Decode.new

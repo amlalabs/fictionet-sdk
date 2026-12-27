@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::syn_ignored]:
-    Source: 'layers/tcp/src/lib.rs' -/
+    Source: 'crates/layers/tcp/src/lib.rs' -/
 def syn_ignored
   (flags : Std.U8) (syns : Syns)
   (network : fictionet_proto_tcp.segment.Network) :

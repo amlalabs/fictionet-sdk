@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::Redirect4]
-    Source: 'layers/ip/src/lib.rs'
+    Source: 'crates/layers/ip/src/lib.rs'
     Visibility: public -/
 structure Redirect4 where
   source : Std.U32
@@ -32,21 +32,21 @@ structure Redirect4 where
   router : Option Std.U32
 
 /-- [fictionet_layer_ip::{impl core::clone::Clone for fictionet_layer_ip::Redirect4}::clone]:
-    Source: 'layers/ip/src/lib.rs'
+    Source: 'crates/layers/ip/src/lib.rs'
     Visibility: public -/
 def Redirect4.Insts.CoreCloneClone.clone
   (self : Redirect4) : Result Redirect4 := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_ip::{impl core::clone::Clone for fictionet_layer_ip::Redirect4}]
-    Source: 'layers/ip/src/lib.rs' -/
+    Source: 'crates/layers/ip/src/lib.rs' -/
 @[expose, reducible]
 def Redirect4.Insts.CoreCloneClone : core.clone.Clone Redirect4 := {
   clone := Redirect4.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_ip::{impl core::marker::Copy for fictionet_layer_ip::Redirect4}]
-    Source: 'layers/ip/src/lib.rs' -/
+    Source: 'crates/layers/ip/src/lib.rs' -/
 @[expose, reducible]
 def Redirect4.Insts.CoreMarkerCopy : core.marker.Copy Redirect4 := {
   cloneInst := Redirect4.Insts.CoreCloneClone

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::config::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::config::LeaseRequests> for fictionet_engine_dhcp::server::config::LeaseRequests}::eq]:
-    Source: 'engines/dhcp/src/server/config.rs'
+    Source: 'crates/engines/dhcp/src/server/config.rs'
     Visibility: public -/
 def server.config.LeaseRequests.Insts.CoreCmpPartialEqLeaseRequests.eq
   (self : server.config.LeaseRequests) (other : server.config.LeaseRequests) :
@@ -31,7 +31,7 @@ def server.config.LeaseRequests.Insts.CoreCmpPartialEqLeaseRequests.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::config::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::config::LeaseRequests> for fictionet_engine_dhcp::server::config::LeaseRequests}]
-    Source: 'engines/dhcp/src/server/config.rs' -/
+    Source: 'crates/engines/dhcp/src/server/config.rs' -/
 @[expose, reducible]
 def server.config.LeaseRequests.Insts.CoreCmpPartialEqLeaseRequests :
   core.cmp.PartialEq server.config.LeaseRequests server.config.LeaseRequests
@@ -40,7 +40,7 @@ def server.config.LeaseRequests.Insts.CoreCmpPartialEqLeaseRequests :
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::config::{impl core::cmp::Eq for fictionet_engine_dhcp::server::config::LeaseRequests}]
-    Source: 'engines/dhcp/src/server/config.rs' -/
+    Source: 'crates/engines/dhcp/src/server/config.rs' -/
 @[reducible]
 impl_def server.config.LeaseRequests.Insts.CoreCmpEq : core.cmp.Eq
   server.config.LeaseRequests := {

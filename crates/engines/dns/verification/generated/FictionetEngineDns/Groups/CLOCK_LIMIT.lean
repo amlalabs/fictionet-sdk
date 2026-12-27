@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::CLOCK_LIMIT]
-    Source: 'engines/dns/src/lib.rs'
+    Source: 'crates/engines/dns/src/lib.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def CLOCK_LIMIT : Std.U64 := 4611686018427387904#u64

@@ -38,7 +38,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::upper::{impl fictionet_stack::Upper for fictionet_stack::upper::Transports<TM, UM, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed, Clause1_Meta, Clause1_Payload, Clause1_Rows, Clause1_Addresses>}::arrive]:
-    Source: 'stack/src/upper.rs'
+    Source: 'crates/stack/src/upper.rs'
     Visibility: public -/
 def upper.Transports.Insts.Fictionet_stackUpper.arrive
   {TM : Type _} {UM : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _}
@@ -94,7 +94,7 @@ def upper.Transports.Insts.Fictionet_stackUpper.arrive
     else ok (some (fictionet_core.layer.PairRefusal.Neither above), self)
 
 /-- Trait implementation: [fictionet_stack::upper::{impl fictionet_stack::Upper for fictionet_stack::upper::Transports<TM, UM, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed, Clause1_Meta, Clause1_Payload, Clause1_Rows, Clause1_Addresses>}]
-    Source: 'stack/src/upper.rs' -/
+    Source: 'crates/stack/src/upper.rs' -/
 @[expose, reducible]
 def upper.Transports.Insts.Fictionet_stackUpper {TM : Type _} {UM : Type _}
   {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows : Type _}

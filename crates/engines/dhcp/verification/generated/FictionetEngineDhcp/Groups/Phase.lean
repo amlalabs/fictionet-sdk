@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::Phase]
-    Source: 'engines/dhcp/src/lib.rs'
+    Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive Phase where
@@ -36,27 +36,27 @@ inductive Phase where
 | Stopped : Phase
 
 /-- [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Phase}::clone]:
-    Source: 'engines/dhcp/src/lib.rs'
+    Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 def Phase.Insts.CoreCloneClone.clone (self : Phase) : Result Phase := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Phase}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def Phase.Insts.CoreCloneClone : core.clone.Clone Phase := {
   clone := Phase.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::marker::Copy for fictionet_engine_dhcp::Phase}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def Phase.Insts.CoreMarkerCopy : core.marker.Copy Phase := {
   cloneInst := Phase.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::marker::StructuralPartialEq for fictionet_engine_dhcp::Phase}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def Phase.Insts.CoreMarkerStructuralPartialEq : core.marker.StructuralPartialEq
   Phase := {

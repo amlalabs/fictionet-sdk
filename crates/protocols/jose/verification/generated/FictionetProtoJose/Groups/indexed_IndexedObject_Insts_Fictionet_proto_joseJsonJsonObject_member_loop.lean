@@ -33,7 +33,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::indexed::{impl fictionet_proto_jose::json::JsonObject for fictionet_proto_jose::indexed::IndexedObject<VALUES>}::member]: loop 0:
-    Source: 'protocols/jose/src/indexed.rs'
+    Source: 'crates/protocols/jose/src/indexed.rs'
     Visibility: public -/
 @[rust_loop]
 def indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject.member_loop
@@ -64,7 +64,7 @@ def indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject.member_loop
 partial_fixpoint
 
 /-- [fictionet_proto_jose::indexed::{impl fictionet_proto_jose::json::JsonObject for fictionet_proto_jose::indexed::IndexedObject<VALUES>}::member]:
-    Source: 'protocols/jose/src/indexed.rs'
+    Source: 'crates/protocols/jose/src/indexed.rs'
     Visibility: public -/
 def indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject.member
   {VALUES : Std.Usize} (self : indexed.IndexedObject VALUES)
@@ -80,7 +80,7 @@ def indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject.member
       cursor self source «name»
 
 /-- Trait implementation: [fictionet_proto_jose::indexed::{impl fictionet_proto_jose::json::JsonObject for fictionet_proto_jose::indexed::IndexedObject<VALUES>}]
-    Source: 'protocols/jose/src/indexed.rs' -/
+    Source: 'crates/protocols/jose/src/indexed.rs' -/
 @[expose, reducible]
 def indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject (VALUES :
   Std.Usize) : json.JsonObject (indexed.IndexedObject VALUES) := {

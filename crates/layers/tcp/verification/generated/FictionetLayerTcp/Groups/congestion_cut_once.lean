@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::congestion::cut_once]:
-    Source: 'layers/tcp/src/congestion.rs'
+    Source: 'crates/layers/tcp/src/congestion.rs'
     Visibility: public -/
 def congestion.cut_once
   (was : congestion.Cubic) (cut : congestion.Cubic) (cwnd : Std.U64)

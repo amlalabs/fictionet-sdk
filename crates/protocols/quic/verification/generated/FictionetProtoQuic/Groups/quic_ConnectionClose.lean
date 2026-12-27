@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::ConnectionClose]
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 structure quic.ConnectionClose where
   error_code : quic.varint.VarInt
@@ -29,14 +29,14 @@ structure quic.ConnectionClose where
   reason : quic.wire.Octets
 
 /-- [fictionet_proto_quic::quic::{impl core::clone::Clone for fictionet_proto_quic::quic::ConnectionClose}::clone]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.ConnectionClose.Insts.CoreCloneClone.clone
   (self : quic.ConnectionClose) : Result quic.ConnectionClose := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::clone::Clone for fictionet_proto_quic::quic::ConnectionClose}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.ConnectionClose.Insts.CoreCloneClone : core.clone.Clone
   quic.ConnectionClose := {
@@ -44,7 +44,7 @@ def quic.ConnectionClose.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::Copy for fictionet_proto_quic::quic::ConnectionClose}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.ConnectionClose.Insts.CoreMarkerCopy : core.marker.Copy
   quic.ConnectionClose := {
@@ -52,7 +52,7 @@ def quic.ConnectionClose.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::ConnectionClose}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.ConnectionClose.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq quic.ConnectionClose := {

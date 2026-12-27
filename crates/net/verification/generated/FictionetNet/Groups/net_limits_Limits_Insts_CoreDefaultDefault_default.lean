@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::limits::{impl core::default::Default for fictionet_net::net::limits::Limits}::default]:
-    Source: 'net/src/net/limits.rs'
+    Source: 'crates/net/src/net/limits.rs'
     Visibility: public -/
 def net.limits.Limits.Insts.CoreDefaultDefault.default
   : Result net.limits.Limits := do
   net.limits.Limits.new
 
 /-- Trait implementation: [fictionet_net::net::limits::{impl core::default::Default for fictionet_net::net::limits::Limits}]
-    Source: 'net/src/net/limits.rs' -/
+    Source: 'crates/net/src/net/limits.rs' -/
 @[expose, reducible]
 def net.limits.Limits.Insts.CoreDefaultDefault : core.default.Default
   net.limits.Limits := {

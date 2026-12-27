@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{impl fictionet_codec::parse::Bytewise for fictionet_proto_x509::x509::Get}::byte]:
-    Source: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Get.Insts.Fictionet_codecParseBytewise.byte
   (self : x509.Get) (byte : Std.U8) : Result x509.Get := do
@@ -49,7 +49,7 @@ def x509.Get.Insts.Fictionet_codecParseBytewise.byte
       ok { self with der := v1, out := (some r), byte := (some byte) }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl fictionet_codec::parse::Bytewise for fictionet_proto_x509::x509::Get}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.Get.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise x509.Get := {

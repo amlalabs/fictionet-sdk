@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::ReadResponse]
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive modbus.ReadResponse where
@@ -28,14 +28,14 @@ inductive modbus.ReadResponse where
 | Exception : Std.U8 → Std.U8 → modbus.ReadResponse
 
 /-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::ReadResponse}::clone]:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadResponse.Insts.CoreCloneClone.clone
   (self : modbus.ReadResponse) : Result modbus.ReadResponse := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::ReadResponse}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[expose, reducible]
 def modbus.ReadResponse.Insts.CoreCloneClone : core.clone.Clone
   modbus.ReadResponse := {
@@ -43,7 +43,7 @@ def modbus.ReadResponse.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::ReadResponse}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[expose, reducible]
 def modbus.ReadResponse.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.ReadResponse := {

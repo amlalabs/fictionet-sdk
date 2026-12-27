@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::uri::Class]
-    Source: 'protocols/jose/src/uri.rs' -/
+    Source: 'crates/protocols/jose/src/uri.rs' -/
 @[discriminant isize]
 inductive uri.Class where
 | Scheme : uri.Class
@@ -32,7 +32,7 @@ inductive uri.Class where
 | Future : uri.Class
 
 /-- [fictionet_proto_jose::uri::escapes]:
-    Source: 'protocols/jose/src/uri.rs' -/
+    Source: 'crates/protocols/jose/src/uri.rs' -/
 def uri.escapes («class» : uri.Class) : Result Bool := do
   match «class» with
   | uri.Class.Scheme => ok false

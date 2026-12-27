@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::checksum::add_words]: loop 0:
-    Source: 'base/codec/src/checksum.rs' -/
+    Source: 'crates/base/codec/src/checksum.rs' -/
 @[rust_loop]
 def checksum.add_words_loop
   (span : Slice Std.U8) (count : Std.Usize) (total : Std.U64) (carry : Bool)
@@ -40,7 +40,7 @@ def checksum.add_words_loop
 partial_fixpoint
 
 /-- [fictionet_codec::checksum::add_words]:
-    Source: 'base/codec/src/checksum.rs' -/
+    Source: 'crates/base/codec/src/checksum.rs' -/
 def checksum.add_words
   (sum : Std.U64) (span : Slice Std.U8) (count : Std.Usize) :
   Result Std.U64

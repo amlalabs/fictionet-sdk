@@ -19,13 +19,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::checksum::Crc]
-    Source: 'base/codec/src/checksum.rs'
+    Source: 'crates/base/codec/src/checksum.rs'
     Visibility: public -/
 structure checksum.Crc (POLY : Std.U32) where
   state : Std.U32
 
 /-- [fictionet_codec::checksum::{impl core::clone::Clone for fictionet_codec::checksum::Crc<POLY>}::clone]:
-    Source: 'base/codec/src/checksum.rs'
+    Source: 'crates/base/codec/src/checksum.rs'
     Visibility: public -/
 def checksum.Crc.Insts.CoreCloneClone.clone
   {POLY : Std.U32} (self : checksum.Crc POLY) :
@@ -34,7 +34,7 @@ def checksum.Crc.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_codec::checksum::{impl core::clone::Clone for fictionet_codec::checksum::Crc<POLY>}]
-    Source: 'base/codec/src/checksum.rs' -/
+    Source: 'crates/base/codec/src/checksum.rs' -/
 @[expose, reducible]
 def checksum.Crc.Insts.CoreCloneClone (POLY : Std.U32) : core.clone.Clone
   (checksum.Crc POLY) := {
@@ -42,7 +42,7 @@ def checksum.Crc.Insts.CoreCloneClone (POLY : Std.U32) : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_codec::checksum::{impl core::marker::Copy for fictionet_codec::checksum::Crc<POLY>}]
-    Source: 'base/codec/src/checksum.rs' -/
+    Source: 'crates/base/codec/src/checksum.rs' -/
 @[expose, reducible]
 def checksum.Crc.Insts.CoreMarkerCopy (POLY : Std.U32) : core.marker.Copy
   (checksum.Crc POLY) := {

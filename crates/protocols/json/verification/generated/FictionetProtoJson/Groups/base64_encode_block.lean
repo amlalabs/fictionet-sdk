@@ -33,7 +33,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::base64::encode_block]:
-    Source: 'protocols/json/src/base64.rs' -/
+    Source: 'crates/protocols/json/src/base64.rs' -/
 def base64.encode_block
   (block : fictionet_simd.plain.Bytes 16#usize) :
   Result (fictionet_simd.plain.Bytes 16#usize)

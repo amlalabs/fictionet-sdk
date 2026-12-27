@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::connection::{impl core::clone::Clone for fictionet_engine_http1::connection::ExpectState}::clone]:
-    Source: 'engines/http1/src/connection.rs'
+    Source: 'crates/engines/http1/src/connection.rs'
     Visibility: public -/
 def connection.ExpectState.Insts.CoreCloneClone.clone
   (self : connection.ExpectState) : Result connection.ExpectState := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_http1::connection::{impl core::clone::Clone for fictionet_engine_http1::connection::ExpectState}]
-    Source: 'engines/http1/src/connection.rs' -/
+    Source: 'crates/engines/http1/src/connection.rs' -/
 @[expose, reducible]
 def connection.ExpectState.Insts.CoreCloneClone : core.clone.Clone
   connection.ExpectState := {
@@ -35,7 +35,7 @@ def connection.ExpectState.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_engine_http1::connection::{impl core::marker::Copy for fictionet_engine_http1::connection::ExpectState}]
-    Source: 'engines/http1/src/connection.rs' -/
+    Source: 'crates/engines/http1/src/connection.rs' -/
 @[expose, reducible]
 def connection.ExpectState.Insts.CoreMarkerCopy : core.marker.Copy
   connection.ExpectState := {

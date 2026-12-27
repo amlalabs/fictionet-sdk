@@ -23,21 +23,21 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::given::GivenCidr]
-    Source: 'layers/ip/src/given.rs'
+    Source: 'crates/layers/ip/src/given.rs'
     Visibility: public -/
 structure given.GivenCidr where
   address : fictionet_core.addresses.Address
   prefix_len : Std.U8
 
 /-- [fictionet_layer_ip::given::{impl core::clone::Clone for fictionet_layer_ip::given::GivenCidr}::clone]:
-    Source: 'layers/ip/src/given.rs'
+    Source: 'crates/layers/ip/src/given.rs'
     Visibility: public -/
 def given.GivenCidr.Insts.CoreCloneClone.clone
   (self : given.GivenCidr) : Result given.GivenCidr := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_ip::given::{impl core::clone::Clone for fictionet_layer_ip::given::GivenCidr}]
-    Source: 'layers/ip/src/given.rs' -/
+    Source: 'crates/layers/ip/src/given.rs' -/
 @[expose, reducible]
 def given.GivenCidr.Insts.CoreCloneClone : core.clone.Clone given.GivenCidr
   := {
@@ -45,7 +45,7 @@ def given.GivenCidr.Insts.CoreCloneClone : core.clone.Clone given.GivenCidr
 }
 
 /-- Trait implementation: [fictionet_layer_ip::given::{impl core::marker::Copy for fictionet_layer_ip::given::GivenCidr}]
-    Source: 'layers/ip/src/given.rs' -/
+    Source: 'crates/layers/ip/src/given.rs' -/
 @[expose, reducible]
 def given.GivenCidr.Insts.CoreMarkerCopy : core.marker.Copy given.GivenCidr
   := {
@@ -53,7 +53,7 @@ def given.GivenCidr.Insts.CoreMarkerCopy : core.marker.Copy given.GivenCidr
 }
 
 /-- Trait implementation: [fictionet_layer_ip::given::{impl core::marker::StructuralPartialEq for fictionet_layer_ip::given::GivenCidr}]
-    Source: 'layers/ip/src/given.rs' -/
+    Source: 'crates/layers/ip/src/given.rs' -/
 @[expose, reducible]
 def given.GivenCidr.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq given.GivenCidr := {

@@ -23,14 +23,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::{impl fictionet_pz::IntoBytes<[u8; 16usize]> for fictionet_proto_ssh::ssh::Cookie}::as_bytes]:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.Cookie.Insts.Fictionet_pzIntoBytesArrayU816.as_bytes
   (self : ssh.Cookie) : Result (Array Std.U8 16#usize) := do
   ssh.Cookie.pz_write self
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl fictionet_pz::IntoBytes<[u8; 16usize]> for fictionet_proto_ssh::ssh::Cookie}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[expose, reducible]
 def ssh.Cookie.Insts.Fictionet_pzIntoBytesArrayU816 : fictionet_pz.IntoBytes
   ssh.Cookie (Array Std.U8 16#usize) := {

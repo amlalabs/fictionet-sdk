@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl fictionet_pz::FromWire<2usize> for fictionet_proto_tls::tls::RecordSizeLimit}::from_wire]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.RecordSizeLimit.Insts.Fictionet_pzFromWire2.from_wire
   (octets : Array Std.U8 2#usize) : Result tls.RecordSizeLimit := do
   tls.RecordSizeLimit.pz_read octets
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_pz::FromWire<2usize> for fictionet_proto_tls::tls::RecordSizeLimit}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.RecordSizeLimit.Insts.Fictionet_pzFromWire2 : fictionet_pz.FromWire
   tls.RecordSizeLimit 2#usize := {

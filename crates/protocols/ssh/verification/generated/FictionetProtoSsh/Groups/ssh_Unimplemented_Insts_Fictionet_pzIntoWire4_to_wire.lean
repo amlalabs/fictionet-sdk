@@ -22,14 +22,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::{impl fictionet_pz::IntoWire<4usize> for fictionet_proto_ssh::ssh::Unimplemented}::to_wire]:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.Unimplemented.Insts.Fictionet_pzIntoWire4.to_wire
   (self : ssh.Unimplemented) : Result (Array Std.U8 4#usize) := do
   ssh.Unimplemented.pz_write self
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl fictionet_pz::IntoWire<4usize> for fictionet_proto_ssh::ssh::Unimplemented}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[expose, reducible]
 def ssh.Unimplemented.Insts.Fictionet_pzIntoWire4 : fictionet_pz.IntoWire
   ssh.Unimplemented 4#usize := {

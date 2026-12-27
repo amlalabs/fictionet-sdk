@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::place_age]:
-    Source: 'layers/link/src/nd.rs' -/
+    Source: 'crates/layers/link/src/nd.rs' -/
 def nd.place_age (n : nd.Neighbour6) : Result Std.U64 := do
   match n.entry.reach with
   | nd.Reach.Incomplete => ok n.since

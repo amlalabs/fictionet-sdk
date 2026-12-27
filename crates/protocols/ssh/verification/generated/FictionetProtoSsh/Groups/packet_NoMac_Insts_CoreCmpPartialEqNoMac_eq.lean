@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::packet::{impl core::cmp::PartialEq<fictionet_proto_ssh::packet::NoMac> for fictionet_proto_ssh::packet::NoMac}::eq]:
-    Source: 'protocols/ssh/src/packet.rs'
+    Source: 'crates/protocols/ssh/src/packet.rs'
     Visibility: public -/
 def packet.NoMac.Insts.CoreCmpPartialEqNoMac.eq
   (self : packet.NoMac) (other : packet.NoMac) : Result Bool := do
   ok true
 
 /-- Trait implementation: [fictionet_proto_ssh::packet::{impl core::cmp::PartialEq<fictionet_proto_ssh::packet::NoMac> for fictionet_proto_ssh::packet::NoMac}]
-    Source: 'protocols/ssh/src/packet.rs' -/
+    Source: 'crates/protocols/ssh/src/packet.rs' -/
 @[reducible]
 impl_def packet.NoMac.Insts.CoreCmpPartialEqNoMac : core.cmp.PartialEq
   packet.NoMac packet.NoMac := {

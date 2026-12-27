@@ -31,7 +31,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{impl fictionet_proto_quic::quic::wire::Wire for fictionet_proto_quic::quic::PreferredAddress}::read_from]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.PreferredAddress.Insts.Fictionet_proto_quicQuicWireWire.read_from
   (reader : quic.wire.Reader) :
@@ -89,7 +89,7 @@ def quic.PreferredAddress.Insts.Fictionet_proto_quicQuicWireWire.read_from
     ok (r1, reader1)
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl fictionet_proto_quic::quic::wire::Wire for fictionet_proto_quic::quic::PreferredAddress}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.PreferredAddress.Insts.Fictionet_proto_quicQuicWireWire :
   quic.wire.Wire quic.PreferredAddress := {

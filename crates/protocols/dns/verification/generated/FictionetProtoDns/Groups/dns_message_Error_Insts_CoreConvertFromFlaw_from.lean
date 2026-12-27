@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::{impl core::convert::From<fictionet_codec::error::Flaw> for fictionet_proto_dns::dns_message::Error}::from]:
-    Source: 'protocols/dns/src/dns/message.rs'
+    Source: 'crates/protocols/dns/src/dns/message.rs'
     Visibility: public -/
 def dns_message.Error.Insts.CoreConvertFromFlaw.from
   (value : fictionet_codec.error.Flaw) : Result dns_message.Error := do
   ok (dns_message.Error.Shape value)
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::convert::From<fictionet_codec::error::Flaw> for fictionet_proto_dns::dns_message::Error}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[expose, reducible]
 def dns_message.Error.Insts.CoreConvertFromFlaw : core.convert.From
   dns_message.Error fictionet_codec.error.Flaw := {

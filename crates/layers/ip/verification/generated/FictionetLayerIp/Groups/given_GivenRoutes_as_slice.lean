@@ -25,7 +25,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::given::{fictionet_layer_ip::given::GivenRoutes}::as_slice]:
-    Source: 'layers/ip/src/given.rs'
+    Source: 'crates/layers/ip/src/given.rs'
     Visibility: public -/
 def given.GivenRoutes.as_slice
   (self : given.GivenRoutes) : Result (Slice given.GivenRoute) := do

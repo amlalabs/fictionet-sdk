@@ -20,19 +20,19 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::class::NotSp]
-    Source: 'protocols/http1/src/http1/class.rs' -/
+    Source: 'crates/protocols/http1/src/http1/class.rs' -/
 @[expose, reducible]
 def http1.class.NotSp := Unit
 
 /-- [fictionet_proto_http1::http1::class::{impl fictionet_codec::ascii::Class for fictionet_proto_http1::http1::class::NotSp}::has]:
-    Source: 'protocols/http1/src/http1/class.rs'
+    Source: 'crates/protocols/http1/src/http1/class.rs'
     Visibility: public -/
 def http1.class.NotSp.Insts.Fictionet_codecAsciiClass.has
   (byte : Std.U8) : Result Bool := do
   ok (byte != 32#u8)
 
 /-- Trait implementation: [fictionet_proto_http1::http1::class::{impl fictionet_codec::ascii::Class for fictionet_proto_http1::http1::class::NotSp}]
-    Source: 'protocols/http1/src/http1/class.rs' -/
+    Source: 'crates/protocols/http1/src/http1/class.rs' -/
 @[expose, reducible]
 def http1.class.NotSp.Insts.Fictionet_codecAsciiClass :
   fictionet_codec.ascii.Class http1.class.NotSp := {

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::zones::name_end]: loop 0:
-    Source: 'engines/dns/src/zones.rs' -/
+    Source: 'crates/engines/dns/src/zones.rs' -/
 @[rust_loop]
 def zones.name_end_loop
   (x : Slice Std.U8) (here : Std.Usize) : Result Std.Usize := do
@@ -38,7 +38,7 @@ def zones.name_end_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::zones::name_end]:
-    Source: 'engines/dns/src/zones.rs' -/
+    Source: 'crates/engines/dns/src/zones.rs' -/
 @[expose, reducible]
 def zones.name_end (x : Slice Std.U8) (a : Std.Usize) : Result Std.Usize := do
   zones.name_end_loop x a

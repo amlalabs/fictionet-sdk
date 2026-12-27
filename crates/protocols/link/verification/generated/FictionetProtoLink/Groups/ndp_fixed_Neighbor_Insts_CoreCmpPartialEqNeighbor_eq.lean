@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::fixed::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::fixed::Neighbor> for fictionet_proto_link::ndp::fixed::Neighbor}::eq]:
-    Source: 'protocols/link/src/ndp/fixed.rs'
+    Source: 'crates/protocols/link/src/ndp/fixed.rs'
     Visibility: public -/
 def ndp.fixed.Neighbor.Insts.CoreCmpPartialEqNeighbor.eq
   (self : ndp.fixed.Neighbor) (other : ndp.fixed.Neighbor) : Result Bool := do
@@ -48,7 +48,7 @@ def ndp.fixed.Neighbor.Insts.CoreCmpPartialEqNeighbor.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_link::ndp::fixed::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::fixed::Neighbor> for fictionet_proto_link::ndp::fixed::Neighbor}]
-    Source: 'protocols/link/src/ndp/fixed.rs' -/
+    Source: 'crates/protocols/link/src/ndp/fixed.rs' -/
 @[expose, reducible]
 def ndp.fixed.Neighbor.Insts.CoreCmpPartialEqNeighbor : core.cmp.PartialEq
   ndp.fixed.Neighbor ndp.fixed.Neighbor := {

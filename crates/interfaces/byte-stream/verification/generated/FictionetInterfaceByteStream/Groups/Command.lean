@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_byte_stream
 /-- [fictionet_interface_byte_stream::Command]
-    Source: 'interfaces/byte-stream/src/lib.rs'
+    Source: 'crates/interfaces/byte-stream/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive Command (B : Type _) where

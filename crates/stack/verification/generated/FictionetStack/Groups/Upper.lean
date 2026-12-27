@@ -33,7 +33,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- Trait declaration: [fictionet_stack::Upper]
-    Source: 'stack/src/lib.rs'
+    Source: 'crates/stack/src/lib.rs'
     Visibility: public -/
 structure Upper (Self : Type _) where
   arrive : Self → Std.U64 → fictionet_interface_datagrams.Up
@@ -51,7 +51,7 @@ structure Upper (Self : Type _) where
   pull : Self → Std.U64 → Result Self
 
 /-- Trait implementation: [fictionet_stack::sockets::upper::{impl fictionet_stack::Upper for fictionet_stack::sockets::SocketSet<TM, UM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed, Clause1_Entries, Clause1_Clause0_Meta, Clause1_Clause0_Payload, Clause1_Clause0_Rows, Clause1_Clause0_Addresses>}]
-    Source: 'stack/src/sockets/upper.rs' -/
+    Source: 'crates/stack/src/sockets/upper.rs' -/
 @[expose, reducible]
 def sockets.SocketSet.Insts.Fictionet_stackUpper {TM : Type _} {UM : Type _}
   {Clause0_Entries : Type _} {Clause0_Clause0_Buffer : Type _}

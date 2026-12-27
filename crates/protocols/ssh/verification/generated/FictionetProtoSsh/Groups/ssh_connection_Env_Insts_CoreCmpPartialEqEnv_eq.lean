@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::Env> for fictionet_proto_ssh::ssh_connection::Env}::eq]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 def ssh_connection.Env.Insts.CoreCmpPartialEqEnv.eq
   (self : ssh_connection.Env) (other : ssh_connection.Env) : Result Bool := do
@@ -35,7 +35,7 @@ def ssh_connection.Env.Insts.CoreCmpPartialEqEnv.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::Env> for fictionet_proto_ssh::ssh_connection::Env}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[reducible]
 impl_def ssh_connection.Env.Insts.CoreCmpPartialEqEnv : core.cmp.PartialEq
   ssh_connection.Env ssh_connection.Env := {

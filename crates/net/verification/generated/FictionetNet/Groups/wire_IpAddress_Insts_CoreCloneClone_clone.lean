@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::{impl core::clone::Clone for fictionet_net::wire::IpAddress}::clone]:
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 def wire.IpAddress.Insts.CoreCloneClone.clone
   (self : wire.IpAddress) : Result wire.IpAddress := do
   ok self
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::clone::Clone for fictionet_net::wire::IpAddress}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[expose, reducible]
 def wire.IpAddress.Insts.CoreCloneClone : core.clone.Clone wire.IpAddress := {
   clone := wire.IpAddress.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::marker::Copy for fictionet_net::wire::IpAddress}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[expose, reducible]
 def wire.IpAddress.Insts.CoreMarkerCopy : core.marker.Copy wire.IpAddress := {
   cloneInst := wire.IpAddress.Insts.CoreCloneClone

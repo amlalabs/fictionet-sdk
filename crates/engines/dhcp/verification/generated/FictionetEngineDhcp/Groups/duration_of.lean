@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::duration_of]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 def duration_of (word : Std.U32) : Result Duration := do
   if word = 4294967295#u32
   then ok Duration.Infinity

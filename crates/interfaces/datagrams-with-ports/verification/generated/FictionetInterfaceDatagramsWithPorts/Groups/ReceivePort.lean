@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 namespace fictionet_interface_datagrams_with_ports
 
 /-- [fictionet_interface_datagrams_with_ports::ReceivePort]
-    Source: 'interfaces/datagrams-with-ports/src/lib.rs'
+    Source: 'crates/interfaces/datagrams-with-ports/src/lib.rs'
     Visibility: public -/
 structure ReceivePort where
   address : Option fictionet_core.addresses.Address

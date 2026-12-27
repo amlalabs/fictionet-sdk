@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- Trait declaration: [fictionet_interface_streams::over::Ending]
-    Source: 'interfaces/streams/src/over.rs'
+    Source: 'crates/interfaces/streams/src/over.rs'
     Visibility: public -/
 structure over.Ending (Self : Type _) where
   ended : Self → Result Bool

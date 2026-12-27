@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::facade::MAX_INSTANT_MICROS]
-    Source: 'stack/src/facade.rs'
+    Source: 'crates/stack/src/facade.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def facade.MAX_INSTANT_MICROS : Std.I64 := 9223372036854775000#i64

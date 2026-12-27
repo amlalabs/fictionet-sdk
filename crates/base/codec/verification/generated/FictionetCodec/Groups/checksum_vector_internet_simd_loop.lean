@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::checksum::vector::internet_simd]: loop 0:
-    Source: 'base/codec/src/checksum/vector.rs'
+    Source: 'crates/base/codec/src/checksum/vector.rs'
     Visibility: public -/
 @[rust_loop]
 def checksum.vector.internet_simd_loop
@@ -44,7 +44,7 @@ def checksum.vector.internet_simd_loop
 partial_fixpoint
 
 /-- [fictionet_codec::checksum::vector::internet_simd]:
-    Source: 'base/codec/src/checksum/vector.rs'
+    Source: 'crates/base/codec/src/checksum/vector.rs'
     Visibility: public -/
 def checksum.vector.internet_simd (bytes : Slice Std.U8) : Result Std.U16 := do
   let batches ←

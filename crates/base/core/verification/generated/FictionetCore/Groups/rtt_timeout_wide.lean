@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::rtt::timeout_wide]:
-    Source: 'base/core/src/rtt.rs' -/
+    Source: 'crates/base/core/src/rtt.rs' -/
 def rtt.timeout_wide
   (cfg : rtt.TcpConfig) (estimate : rtt.Estimate) : Result Std.U128 := do
   let i ← lift (core.convert.num.FromU128U64.from cfg.granularity)

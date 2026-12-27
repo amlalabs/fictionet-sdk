@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::KIND]
-    Source: 'protocols/mptcp/src/mptcp.rs'
+    Source: 'crates/protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def mptcp.KIND : Std.U8 := 30#u8
 

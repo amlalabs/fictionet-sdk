@@ -32,7 +32,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::decoder::{fictionet_proto_http1::http1::decoder::Decoder<HEAD, LINES>}::new]:
-    Source: 'protocols/http1/src/http1/decoder.rs' -/
+    Source: 'crates/protocols/http1/src/http1/decoder.rs' -/
 def http1.decoder.Decoder.new
   (HEAD : Std.Usize) (LINES : Std.Usize) (config : http1.head.Config)
   (server : Bool) :

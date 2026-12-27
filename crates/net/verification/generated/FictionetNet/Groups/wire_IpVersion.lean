@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::IpVersion]
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive wire.IpVersion where
@@ -27,28 +27,28 @@ inductive wire.IpVersion where
 | Ipv6 : wire.IpVersion
 
 /-- [fictionet_net::wire::{impl core::clone::Clone for fictionet_net::wire::IpVersion}::clone]:
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 def wire.IpVersion.Insts.CoreCloneClone.clone
   (self : wire.IpVersion) : Result wire.IpVersion := do
   ok self
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::clone::Clone for fictionet_net::wire::IpVersion}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[expose, reducible]
 def wire.IpVersion.Insts.CoreCloneClone : core.clone.Clone wire.IpVersion := {
   clone := wire.IpVersion.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::marker::Copy for fictionet_net::wire::IpVersion}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[expose, reducible]
 def wire.IpVersion.Insts.CoreMarkerCopy : core.marker.Copy wire.IpVersion := {
   cloneInst := wire.IpVersion.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::marker::StructuralPartialEq for fictionet_net::wire::IpVersion}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[expose, reducible]
 def wire.IpVersion.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq wire.IpVersion := {

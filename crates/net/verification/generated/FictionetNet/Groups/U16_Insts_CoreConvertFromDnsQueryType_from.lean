@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::{impl core::convert::From<fictionet_net::wire::DnsQueryType> for u16}::from]:
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 def U16.Insts.CoreConvertFromDnsQueryType.from
   (value : wire.DnsQueryType) : Result Std.U16 := do
   wire.DnsQueryType.to_u16 value
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::convert::From<fictionet_net::wire::DnsQueryType> for u16}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[expose, reducible]
 def U16.Insts.CoreConvertFromDnsQueryType : core.convert.From Std.U16
   wire.DnsQueryType := {

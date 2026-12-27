@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{impl fictionet_pz::FromBytes for fictionet_proto_ssh::ssh_connection::OpenHead}::ref_from_prefix]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 def ssh_connection.OpenHead.Insts.Fictionet_pzFromBytes.ref_from_prefix
   (source : Slice Std.U8) :
@@ -46,7 +46,7 @@ def ssh_connection.OpenHead.Insts.Fictionet_pzFromBytes.ref_from_prefix
   | core.result.Result.Err e => ok (core.result.Result.Err e)
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl fictionet_pz::FromBytes for fictionet_proto_ssh::ssh_connection::OpenHead}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[expose, reducible]
 def ssh_connection.OpenHead.Insts.Fictionet_pzFromBytes :
   fictionet_pz.FromBytes ssh_connection.OpenHead := {

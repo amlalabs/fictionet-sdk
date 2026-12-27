@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::finish_alloc]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 def dhcp.finish_alloc
   (options : Slice dhcp.OptionEntry) (skip : Std.Usize) (win : dhcp.DpWin)
   (f_cap : Std.Usize) (s_cap : Std.Usize) (alloc_f : Array Std.U8 256#usize)

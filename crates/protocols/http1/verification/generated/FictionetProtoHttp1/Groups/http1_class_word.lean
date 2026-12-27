@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::class::word]:
-    Source: 'protocols/http1/src/http1/class.rs' -/
+    Source: 'crates/protocols/http1/src/http1/class.rs' -/
 def http1.class.word
   (words : Slice Std.U32) («at» : Std.Usize) : Result Std.U32 := do
   let o ←

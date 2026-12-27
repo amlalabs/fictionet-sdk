@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{impl fictionet_pz::IntoBytes<[u8; 12usize]> for fictionet_proto_ssh::ssh_connection::OpenHead}::write_to_prefix]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 def
   ssh_connection.OpenHead.Insts.Fictionet_pzIntoBytesArrayU812.write_to_prefix

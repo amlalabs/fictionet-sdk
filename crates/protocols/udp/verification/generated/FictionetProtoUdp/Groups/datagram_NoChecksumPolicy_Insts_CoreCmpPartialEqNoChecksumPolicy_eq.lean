@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::NoChecksumPolicy> for fictionet_proto_udp::datagram::NoChecksumPolicy}::eq]:
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 def datagram.NoChecksumPolicy.Insts.CoreCmpPartialEqNoChecksumPolicy.eq
   (self : datagram.NoChecksumPolicy) (other : datagram.NoChecksumPolicy) :
@@ -31,7 +31,7 @@ def datagram.NoChecksumPolicy.Insts.CoreCmpPartialEqNoChecksumPolicy.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::NoChecksumPolicy> for fictionet_proto_udp::datagram::NoChecksumPolicy}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.NoChecksumPolicy.Insts.CoreCmpPartialEqNoChecksumPolicy :
   core.cmp.PartialEq datagram.NoChecksumPolicy datagram.NoChecksumPolicy := {
@@ -39,7 +39,7 @@ def datagram.NoChecksumPolicy.Insts.CoreCmpPartialEqNoChecksumPolicy :
 }
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::Eq for fictionet_proto_udp::datagram::NoChecksumPolicy}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[reducible]
 impl_def datagram.NoChecksumPolicy.Insts.CoreCmpEq : core.cmp.Eq
   datagram.NoChecksumPolicy := {

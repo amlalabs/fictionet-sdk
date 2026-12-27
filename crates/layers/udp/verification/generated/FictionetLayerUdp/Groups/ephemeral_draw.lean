@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::ephemeral_draw]:
-    Source: 'layers/udp/src/lib.rs'
+    Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
 def ephemeral_draw
   (key : Array Std.U8 32#usize) (step : Std.U64) : Result Std.U32 := do

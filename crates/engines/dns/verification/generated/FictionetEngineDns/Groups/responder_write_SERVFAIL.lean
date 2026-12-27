@@ -20,11 +20,11 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::write::SERVFAIL]
-    Source: 'engines/dns/src/responder/write.rs' -/
+    Source: 'crates/engines/dns/src/responder/write.rs' -/
 @[global_simps, irreducible] def responder.write.SERVFAIL : Std.U16 := 2#u16
 
 /-- [fictionet_engine_dns::responder::resolve::failed]:
-    Source: 'engines/dns/src/responder/resolve.rs' -/
+    Source: 'crates/engines/dns/src/responder/resolve.rs' -/
 def responder.resolve.failed
   (reply : responder.write.Reply) : Result responder.write.Reply := do
   ok

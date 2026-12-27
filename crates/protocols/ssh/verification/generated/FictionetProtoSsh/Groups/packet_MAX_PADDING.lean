@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::packet::MAX_PADDING]
-    Source: 'protocols/ssh/src/packet.rs'
+    Source: 'crates/protocols/ssh/src/packet.rs'
     Visibility: public -/
 @[global_simps, irreducible] def packet.MAX_PADDING : Std.U64 := 255#u64
 

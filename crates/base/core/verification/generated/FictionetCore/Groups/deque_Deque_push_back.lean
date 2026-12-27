@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::deque::{fictionet_core::deque::Deque<T, N>}::push_back]:
-    Source: 'base/core/src/deque.rs'
+    Source: 'crates/base/core/src/deque.rs'
     Visibility: public -/
 def deque.Deque.push_back
   {T : Type _} {N : Std.Usize} (self : deque.Deque T N) (item : T) :

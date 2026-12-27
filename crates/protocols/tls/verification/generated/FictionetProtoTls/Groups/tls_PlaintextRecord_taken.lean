@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PlaintextRecord<'a>}::taken]:
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 def tls.PlaintextRecord.taken
   (content_type : Std.U8) (legacy_version : Std.U16) (fragment : Slice Std.U8)
   (after : Slice Std.U8) :

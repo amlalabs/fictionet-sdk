@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- Trait implementation: [fictionet_proto_link::ndp::option_fixed::{impl fictionet_pz::Immutable for fictionet_proto_link::ndp::option_fixed::PrefixBody}]
-    Source: 'protocols/link/src/ndp/option_fixed.rs' -/
+    Source: 'crates/protocols/link/src/ndp/option_fixed.rs' -/
 @[expose, reducible]
 def ndp.option_fixed.PrefixBody.Insts.Fictionet_pzImmutable :
   fictionet_pz.Immutable ndp.option_fixed.PrefixBody := {

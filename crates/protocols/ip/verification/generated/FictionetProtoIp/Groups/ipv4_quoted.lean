@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv4::quoted]:
-    Source: 'protocols/ip/src/ipv4.rs'
+    Source: 'crates/protocols/ip/src/ipv4.rs'
     Visibility: public -/
 def ipv4.quoted (q : Slice Std.U8) : Result (Option ipv4.Quoted) := do
   let i := Slice.len q

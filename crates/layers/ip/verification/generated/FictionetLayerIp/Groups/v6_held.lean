@@ -36,7 +36,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v6::held]:
-    Source: 'layers/ip/src/v6.rs'
+    Source: 'crates/layers/ip/src/v6.rs'
     Visibility: public -/
 def v6.held
   (cast : fictionet_interface_packets.LinkCast) (unit : Slice Std.U8) :

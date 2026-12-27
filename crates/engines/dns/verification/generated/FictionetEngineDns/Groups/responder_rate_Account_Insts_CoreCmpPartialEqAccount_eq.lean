@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::rate::{impl core::cmp::PartialEq<fictionet_engine_dns::responder::rate::Account> for fictionet_engine_dns::responder::rate::Account}::eq]:
-    Source: 'engines/dns/src/responder/rate.rs'
+    Source: 'crates/engines/dns/src/responder/rate.rs'
     Visibility: public -/
 def responder.rate.Account.Insts.CoreCmpPartialEqAccount.eq
   (self : responder.rate.Account) (other : responder.rate.Account) :
@@ -45,7 +45,7 @@ def responder.rate.Account.Insts.CoreCmpPartialEqAccount.eq
   else ok false
 
 /-- Trait implementation: [fictionet_engine_dns::responder::rate::{impl core::cmp::PartialEq<fictionet_engine_dns::responder::rate::Account> for fictionet_engine_dns::responder::rate::Account}]
-    Source: 'engines/dns/src/responder/rate.rs' -/
+    Source: 'crates/engines/dns/src/responder/rate.rs' -/
 @[expose, reducible]
 def responder.rate.Account.Insts.CoreCmpPartialEqAccount : core.cmp.PartialEq
   responder.rate.Account responder.rate.Account := {

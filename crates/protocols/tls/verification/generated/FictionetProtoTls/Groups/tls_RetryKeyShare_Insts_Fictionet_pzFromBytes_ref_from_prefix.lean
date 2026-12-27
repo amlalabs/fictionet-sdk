@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl fictionet_pz::FromBytes for fictionet_proto_tls::tls::RetryKeyShare}::ref_from_prefix]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.RetryKeyShare.Insts.Fictionet_pzFromBytes.ref_from_prefix
   (source : Slice Std.U8) :
@@ -46,7 +46,7 @@ def tls.RetryKeyShare.Insts.Fictionet_pzFromBytes.ref_from_prefix
   | core.result.Result.Err e => ok (core.result.Result.Err e)
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_pz::FromBytes for fictionet_proto_tls::tls::RetryKeyShare}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.RetryKeyShare.Insts.Fictionet_pzFromBytes : fictionet_pz.FromBytes
   tls.RetryKeyShare := {

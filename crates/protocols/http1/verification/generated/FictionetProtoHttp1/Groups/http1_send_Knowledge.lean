@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- Trait declaration: [fictionet_proto_http1::http1::send::Knowledge]
-    Source: 'protocols/http1/src/http1/send.rs'
+    Source: 'crates/protocols/http1/src/http1/send.rs'
     Visibility: public -/
 structure http1.send.Knowledge (Self : Type _) where
   list_based : Self → Slice Std.U8 → Result Bool
@@ -40,7 +40,7 @@ structure http1.send.Knowledge (Self : Type _) where
   honors_request : Self → Slice Std.U8 → Result Bool
 
 /-- [fictionet_proto_http1::http1::encoder::{fictionet_proto_http1::http1::encoder::Encoder<K, LINES>}::new]:
-    Source: 'protocols/http1/src/http1/encoder.rs'
+    Source: 'crates/protocols/http1/src/http1/encoder.rs'
     Visibility: public -/
 def http1.encoder.Encoder.new
   {K : Type _} (LINES : Std.Usize) (sendKnowledgeInst : http1.send.Knowledge K)

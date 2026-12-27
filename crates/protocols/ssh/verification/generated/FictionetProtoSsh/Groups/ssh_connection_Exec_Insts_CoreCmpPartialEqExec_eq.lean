@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::Exec> for fictionet_proto_ssh::ssh_connection::Exec}::eq]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 def ssh_connection.Exec.Insts.CoreCmpPartialEqExec.eq
   (self : ssh_connection.Exec) (other : ssh_connection.Exec) :
@@ -31,7 +31,7 @@ def ssh_connection.Exec.Insts.CoreCmpPartialEqExec.eq
     other.command
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::Exec> for fictionet_proto_ssh::ssh_connection::Exec}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[reducible]
 impl_def ssh_connection.Exec.Insts.CoreCmpPartialEqExec : core.cmp.PartialEq
   ssh_connection.Exec ssh_connection.Exec := {

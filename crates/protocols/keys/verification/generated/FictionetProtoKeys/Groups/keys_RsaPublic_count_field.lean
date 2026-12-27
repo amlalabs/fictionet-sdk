@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::RsaPublic}::count_field]:
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 def keys.RsaPublic.count_field
   (self : keys.RsaPublic) :
   Result ((core.result.Result Unit keys.Error) × keys.RsaPublic)

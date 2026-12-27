@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::reserved_host]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 def reserved_host (a : Std.U32) (mask : Std.U32) : Result Bool := do
   let host ← lift (~~~ mask)
   if host = 0#u32

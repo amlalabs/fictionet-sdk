@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::wire::{impl core::clone::Clone for fictionet_proto_tls::tls::wire::List<T>}::clone]:
-    Source: 'protocols/tls/src/tls/wire.rs'
+    Source: 'crates/protocols/tls/src/tls/wire.rs'
     Visibility: public -/
 def tls.wire.List.Insts.CoreCloneClone.clone
   {T : Type _} (self : tls.wire.List T) : Result (tls.wire.List T) := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::wire::{impl core::clone::Clone for fictionet_proto_tls::tls::wire::List<T>}]
-    Source: 'protocols/tls/src/tls/wire.rs' -/
+    Source: 'crates/protocols/tls/src/tls/wire.rs' -/
 @[expose, reducible]
 def tls.wire.List.Insts.CoreCloneClone (T : Type _) : core.clone.Clone
   (tls.wire.List T) := {
@@ -35,7 +35,7 @@ def tls.wire.List.Insts.CoreCloneClone (T : Type _) : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::wire::{impl core::marker::Copy for fictionet_proto_tls::tls::wire::List<T>}]
-    Source: 'protocols/tls/src/tls/wire.rs' -/
+    Source: 'crates/protocols/tls/src/tls/wire.rs' -/
 @[expose, reducible]
 def tls.wire.List.Insts.CoreMarkerCopy (T : Type _) : core.marker.Copy
   (tls.wire.List T) := {

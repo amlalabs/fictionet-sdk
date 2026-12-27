@@ -20,13 +20,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::Boolean]
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 structure ssh.Boolean where
   value : Std.U8
 
 /-- [fictionet_proto_ssh::ssh::authentication::Password]
-    Source: 'protocols/ssh/src/ssh/authentication.rs'
+    Source: 'crates/protocols/ssh/src/ssh/authentication.rs'
     Visibility: public -/
 structure ssh.authentication.Password where
   change : ssh.Boolean
@@ -34,7 +34,7 @@ structure ssh.authentication.Password where
   extra : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_ssh::ssh::authentication::{impl core::clone::Clone for fictionet_proto_ssh::ssh::authentication::Password}::clone]:
-    Source: 'protocols/ssh/src/ssh/authentication.rs'
+    Source: 'crates/protocols/ssh/src/ssh/authentication.rs'
     Visibility: public -/
 def ssh.authentication.Password.Insts.CoreCloneClone.clone
   (self : ssh.authentication.Password) :
@@ -43,7 +43,7 @@ def ssh.authentication.Password.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::clone::Clone for fictionet_proto_ssh::ssh::authentication::Password}]
-    Source: 'protocols/ssh/src/ssh/authentication.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/authentication.rs' -/
 @[expose, reducible]
 def ssh.authentication.Password.Insts.CoreCloneClone : core.clone.Clone
   ssh.authentication.Password := {
@@ -51,7 +51,7 @@ def ssh.authentication.Password.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::marker::Copy for fictionet_proto_ssh::ssh::authentication::Password}]
-    Source: 'protocols/ssh/src/ssh/authentication.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/authentication.rs' -/
 @[expose, reducible]
 def ssh.authentication.Password.Insts.CoreMarkerCopy : core.marker.Copy
   ssh.authentication.Password := {
@@ -59,7 +59,7 @@ def ssh.authentication.Password.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::authentication::Password}]
-    Source: 'protocols/ssh/src/ssh/authentication.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/authentication.rs' -/
 @[expose, reducible]
 def ssh.authentication.Password.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ssh.authentication.Password := {

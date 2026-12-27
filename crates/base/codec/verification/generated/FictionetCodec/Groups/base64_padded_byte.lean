@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::base64::padded_byte]:
-    Source: 'base/codec/src/base64.rs' -/
+    Source: 'crates/base/codec/src/base64.rs' -/
 def base64.padded_byte
   (bytes : Slice Std.U8) («at» : Std.Usize) : Result Std.U8 := do
   let o ←

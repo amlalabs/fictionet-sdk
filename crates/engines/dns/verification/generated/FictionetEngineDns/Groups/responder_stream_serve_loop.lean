@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::stream::serve]: loop 0:
-    Source: 'engines/dns/src/responder/stream.rs'
+    Source: 'crates/engines/dns/src/responder/stream.rs'
     Visibility: public -/
 @[rust_loop]
 def responder.stream.serve_loop
@@ -97,7 +97,7 @@ def responder.stream.serve_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::responder::stream::serve]:
-    Source: 'engines/dns/src/responder/stream.rs'
+    Source: 'crates/engines/dns/src/responder/stream.rs'
     Visibility: public -/
 def responder.stream.serve
   {M : Type _} {Clause0_Zones : Type _} {Clause0_Records : Type _}

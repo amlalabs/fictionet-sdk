@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::ResponseContext]
-    Source: 'engines/http1/src/lib.rs'
+    Source: 'crates/engines/http1/src/lib.rs'
     Visibility: public -/
 structure ResponseContext where
   get_length : Option Std.U64
@@ -28,14 +28,14 @@ structure ResponseContext where
   client_needs_downgrade : Bool
 
 /-- [fictionet_engine_http1::{impl core::clone::Clone for fictionet_engine_http1::ResponseContext}::clone]:
-    Source: 'engines/http1/src/lib.rs'
+    Source: 'crates/engines/http1/src/lib.rs'
     Visibility: public -/
 def ResponseContext.Insts.CoreCloneClone.clone
   (self : ResponseContext) : Result ResponseContext := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_http1::{impl core::clone::Clone for fictionet_engine_http1::ResponseContext}]
-    Source: 'engines/http1/src/lib.rs' -/
+    Source: 'crates/engines/http1/src/lib.rs' -/
 @[expose, reducible]
 def ResponseContext.Insts.CoreCloneClone : core.clone.Clone ResponseContext
   := {
@@ -43,7 +43,7 @@ def ResponseContext.Insts.CoreCloneClone : core.clone.Clone ResponseContext
 }
 
 /-- Trait implementation: [fictionet_engine_http1::{impl core::marker::Copy for fictionet_engine_http1::ResponseContext}]
-    Source: 'engines/http1/src/lib.rs' -/
+    Source: 'crates/engines/http1/src/lib.rs' -/
 @[expose, reducible]
 def ResponseContext.Insts.CoreMarkerCopy : core.marker.Copy ResponseContext
   := {

@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::{impl fictionet_codec::parse::Parse<fictionet_proto_dns::dns_message::Name, fictionet_proto_dns::dns_message::Error> for fictionet_proto_dns::dns_message::ReadName<'_0>}::next]:
-    Source: 'protocols/dns/src/dns/message.rs'
+    Source: 'crates/protocols/dns/src/dns/message.rs'
     Visibility: public -/
 def dns_message.ReadName.Insts.Fictionet_codecParseParseNameError.next
   (self : dns_message.ReadName) :
@@ -39,7 +39,7 @@ def dns_message.ReadName.Insts.Fictionet_codecParseParseNameError.next
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl fictionet_codec::parse::Parse<fictionet_proto_dns::dns_message::Name, fictionet_proto_dns::dns_message::Error> for fictionet_proto_dns::dns_message::ReadName<'_0>}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[expose, reducible]
 def dns_message.ReadName.Insts.Fictionet_codecParseParseNameError :
   fictionet_codec.parse.Parse dns_message.ReadName dns_message.Name

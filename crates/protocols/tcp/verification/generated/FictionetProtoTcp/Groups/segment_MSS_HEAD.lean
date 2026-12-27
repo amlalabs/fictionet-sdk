@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::segment::MSS_HEAD]
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[global_simps, irreducible] def segment.MSS_HEAD : Std.U64 := 516#u64
 
 end fictionet_proto_tcp

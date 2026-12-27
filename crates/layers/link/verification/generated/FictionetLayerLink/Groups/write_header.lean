@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::write_header]:
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 def write_header
   (out : Slice Std.U8) (destination : Array Std.U8 6#usize)
   (source : Array Std.U8 6#usize) (kind : Std.U16) :

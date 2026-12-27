@@ -22,12 +22,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::show_event::{closure#1}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.Get.show_event.closure_1 (V : Type _) := Unit
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::show_event::{impl core::ops::function::FnOnce<(fictionet_proto_asn1::asn1::Tag,), bool> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::show_event::{closure#1}<V>}::call_once]:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 def
   x509.Get.show_event.closure_1.Insts.CoreOpsFunctionFnOnceTupleTagBool.call_once
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
@@ -42,7 +42,7 @@ def
   | _ => ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::show_event::{impl core::ops::function::FnOnce<(fictionet_proto_asn1::asn1::Tag,), bool> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::show_event::{closure#1}<V>}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.Get.show_event.closure_1.Insts.CoreOpsFunctionFnOnceTupleTagBool {V :
   Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V) :

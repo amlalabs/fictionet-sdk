@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::byte_stream::octets::{fictionet_core::byte_stream::octets::Short}::keep]:
-    Source: 'base/core/src/byte_stream/octets.rs'
+    Source: 'crates/base/core/src/byte_stream/octets.rs'
     Visibility: public -/
 def byte_stream.octets.Short.keep
   (self : byte_stream.octets.Short) (len : Std.Usize) :

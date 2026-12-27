@@ -21,20 +21,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::TrustedAuthorities]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.TrustedAuthorities where
   authorities : tls.wire.List tls.TrustedAuthority
 
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::TrustedAuthorities}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.TrustedAuthorities.Insts.CoreCloneClone.clone
   (self : tls.TrustedAuthorities) : Result tls.TrustedAuthorities := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::TrustedAuthorities}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.TrustedAuthorities.Insts.CoreCloneClone : core.clone.Clone
   tls.TrustedAuthorities := {
@@ -42,7 +42,7 @@ def tls.TrustedAuthorities.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::TrustedAuthorities}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.TrustedAuthorities.Insts.CoreMarkerCopy : core.marker.Copy
   tls.TrustedAuthorities := {
@@ -50,7 +50,7 @@ def tls.TrustedAuthorities.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::TrustedAuthorities}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.TrustedAuthorities.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.TrustedAuthorities := {

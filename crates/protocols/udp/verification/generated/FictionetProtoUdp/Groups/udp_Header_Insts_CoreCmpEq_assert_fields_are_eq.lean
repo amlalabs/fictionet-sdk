@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::udp::{impl core::cmp::Eq for fictionet_proto_udp::udp::Header}::assert_fields_are_eq]:
-    Source: 'protocols/udp/src/udp.rs'
+    Source: 'crates/protocols/udp/src/udp.rs'
     Visibility: public -/
 def udp.Header.Insts.CoreCmpEq.assert_fields_are_eq
   (self : udp.Header) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl core::cmp::Eq for fictionet_proto_udp::udp::Header}]
-    Source: 'protocols/udp/src/udp.rs' -/
+    Source: 'crates/protocols/udp/src/udp.rs' -/
 @[expose, reducible]
 def udp.Header.Insts.CoreCmpEq : core.cmp.Eq udp.Header := {
   partialEqInst := udp.Header.Insts.CoreCmpPartialEqHeader

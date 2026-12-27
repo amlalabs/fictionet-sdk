@@ -23,14 +23,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::{impl fictionet_pz::IntoBytes<[u8; 8usize]> for fictionet_pz_check::Packed64}::as_bytes]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def Packed64.Insts.Fictionet_pzIntoBytesArrayU88.as_bytes
   (self : Packed64) : Result (Array Std.U8 8#usize) := do
   Packed64.pz_write self
 
 /-- Trait implementation: [fictionet_pz_check::{impl fictionet_pz::IntoBytes<[u8; 8usize]> for fictionet_pz_check::Packed64}]
-    Source: 'base/pz/check/src/lib.rs' -/
+    Source: 'crates/base/pz/check/src/lib.rs' -/
 @[expose, reducible]
 def Packed64.Insts.Fictionet_pzIntoBytesArrayU88 : fictionet_pz.IntoBytes
   Packed64 (Array Std.U8 8#usize) := {

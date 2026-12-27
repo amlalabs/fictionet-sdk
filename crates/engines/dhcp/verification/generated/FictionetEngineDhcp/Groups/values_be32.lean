@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::values::be32]:
-    Source: 'engines/dhcp/src/values.rs'
+    Source: 'crates/engines/dhcp/src/values.rs'
     Visibility: public -/
 def values.be32
   (value : Slice Std.U8) («at» : Std.Usize) : Result Std.U32 := do

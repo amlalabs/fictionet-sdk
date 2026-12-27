@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::Join]
-    Source: 'protocols/mptcp/src/mptcp.rs'
+    Source: 'crates/protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive mptcp.Join where
@@ -28,28 +28,28 @@ inductive mptcp.Join where
 | Ack : Array Std.U8 20#usize → mptcp.Join
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::Join}::clone]:
-    Source: 'protocols/mptcp/src/mptcp.rs'
+    Source: 'crates/protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Join.Insts.CoreCloneClone.clone
   (self : mptcp.Join) : Result mptcp.Join := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::Join}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 @[expose, reducible]
 def mptcp.Join.Insts.CoreCloneClone : core.clone.Clone mptcp.Join := {
   clone := mptcp.Join.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::Copy for fictionet_proto_mptcp::mptcp::Join}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 @[expose, reducible]
 def mptcp.Join.Insts.CoreMarkerCopy : core.marker.Copy mptcp.Join := {
   cloneInst := mptcp.Join.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::StructuralPartialEq for fictionet_proto_mptcp::mptcp::Join}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 @[expose, reducible]
 def mptcp.Join.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq mptcp.Join := {

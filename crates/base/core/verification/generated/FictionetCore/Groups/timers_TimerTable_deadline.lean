@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N, CAPACITY>}::deadline]:
-    Source: 'base/core/src/timers.rs'
+    Source: 'crates/base/core/src/timers.rs'
     Visibility: public -/
 def timers.TimerTable.deadline
   {N : Std.Usize} {CAPACITY : Std.Usize} (self : timers.TimerTable N CAPACITY)

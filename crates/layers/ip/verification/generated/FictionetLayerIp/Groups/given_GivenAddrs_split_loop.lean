@@ -31,7 +31,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::given::{fictionet_layer_ip::given::GivenAddrs}::split]: loop 0:
-    Source: 'layers/ip/src/given.rs'
+    Source: 'crates/layers/ip/src/given.rs'
     Visibility: public -/
 @[rust_loop]
 def given.GivenAddrs.split_loop
@@ -82,7 +82,7 @@ def given.GivenAddrs.split_loop
 partial_fixpoint
 
 /-- [fictionet_layer_ip::given::{fictionet_layer_ip::given::GivenAddrs}::split]:
-    Source: 'layers/ip/src/given.rs'
+    Source: 'crates/layers/ip/src/given.rs'
     Visibility: public -/
 def given.GivenAddrs.split
   (self : given.GivenAddrs) :

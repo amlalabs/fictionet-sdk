@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::send_of_owed]:
-    Source: 'layers/tcp/src/lib.rs' -/
+    Source: 'crates/layers/tcp/src/lib.rs' -/
 def send_of_owed
   (item : Owed) (len : Std.Usize) :
   Result (fictionet_interface_datagrams.IpSend Std.U32 Unit)

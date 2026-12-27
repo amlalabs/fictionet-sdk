@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::{impl core::cmp::PartialEq<fictionet_layer_link::nd::Enabled> for fictionet_layer_link::nd::Enabled}::eq]:
-    Source: 'layers/link/src/nd.rs'
+    Source: 'crates/layers/link/src/nd.rs'
     Visibility: public -/
 def nd.Enabled.Insts.CoreCmpPartialEqEnabled.eq
   (self : nd.Enabled) (other : nd.Enabled) : Result Bool := do
@@ -29,7 +29,7 @@ def nd.Enabled.Insts.CoreCmpPartialEqEnabled.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_link::nd::{impl core::cmp::PartialEq<fictionet_layer_link::nd::Enabled> for fictionet_layer_link::nd::Enabled}]
-    Source: 'layers/link/src/nd.rs' -/
+    Source: 'crates/layers/link/src/nd.rs' -/
 @[reducible]
 impl_def nd.Enabled.Insts.CoreCmpPartialEqEnabled : core.cmp.PartialEq
   nd.Enabled nd.Enabled := {
@@ -39,7 +39,7 @@ impl_def nd.Enabled.Insts.CoreCmpPartialEqEnabled : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_layer_link::nd::{impl core::cmp::Eq for fictionet_layer_link::nd::Enabled}]
-    Source: 'layers/link/src/nd.rs' -/
+    Source: 'crates/layers/link/src/nd.rs' -/
 @[reducible]
 impl_def nd.Enabled.Insts.CoreCmpEq : core.cmp.Eq nd.Enabled := {
   partialEqInst := nd.Enabled.Insts.CoreCmpPartialEqEnabled

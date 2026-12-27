@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::layer::{impl core::cmp::PartialEq<fictionet_core::layer::Pulled<A>> for fictionet_core::layer::Pulled<A>}::eq]:
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 def layer.Pulled.Insts.CoreCmpPartialEqPulled.eq
   {A : Type _} (corecmpPartialEqInst : core.cmp.PartialEq A A)
@@ -44,7 +44,7 @@ def layer.Pulled.Insts.CoreCmpPartialEqPulled.eq
   else ok false
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::cmp::PartialEq<fictionet_core::layer::Pulled<A>> for fictionet_core::layer::Pulled<A>}]
-    Source: 'base/core/src/layer.rs' -/
+    Source: 'crates/base/core/src/layer.rs' -/
 @[expose, reducible]
 def layer.Pulled.Insts.CoreCmpPartialEqPulled {A : Type _}
   (corecmpPartialEqInst : core.cmp.PartialEq A A) : core.cmp.PartialEq

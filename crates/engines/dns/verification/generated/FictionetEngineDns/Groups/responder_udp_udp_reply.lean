@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::udp::udp_reply]:
-    Source: 'engines/dns/src/responder/udp.rs'
+    Source: 'crates/engines/dns/src/responder/udp.rs'
     Visibility: public -/
 def responder.udp.udp_reply
   («local» : Endpoint) (remote : Endpoint) (addresses : Slice Address) :

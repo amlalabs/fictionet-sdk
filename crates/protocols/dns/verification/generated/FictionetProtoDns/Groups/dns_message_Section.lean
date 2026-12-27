@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::Section]
-    Source: 'protocols/dns/src/dns/message.rs'
+    Source: 'crates/protocols/dns/src/dns/message.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive dns_message.Section where
@@ -28,14 +28,14 @@ inductive dns_message.Section where
 | Additional : dns_message.Section
 
 /-- [fictionet_proto_dns::dns_message::{impl core::clone::Clone for fictionet_proto_dns::dns_message::Section}::clone]:
-    Source: 'protocols/dns/src/dns/message.rs'
+    Source: 'crates/protocols/dns/src/dns/message.rs'
     Visibility: public -/
 def dns_message.Section.Insts.CoreCloneClone.clone
   (self : dns_message.Section) : Result dns_message.Section := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::clone::Clone for fictionet_proto_dns::dns_message::Section}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[expose, reducible]
 def dns_message.Section.Insts.CoreCloneClone : core.clone.Clone
   dns_message.Section := {
@@ -43,7 +43,7 @@ def dns_message.Section.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::marker::Copy for fictionet_proto_dns::dns_message::Section}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[expose, reducible]
 def dns_message.Section.Insts.CoreMarkerCopy : core.marker.Copy
   dns_message.Section := {
@@ -51,7 +51,7 @@ def dns_message.Section.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::marker::StructuralPartialEq for fictionet_proto_dns::dns_message::Section}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[expose, reducible]
 def dns_message.Section.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq dns_message.Section := {

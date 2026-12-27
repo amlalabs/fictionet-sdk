@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::lines::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::lines::StartFlaw> for fictionet_proto_http1::http1::lines::StartFlaw}::eq]:
-    Source: 'protocols/http1/src/http1/lines.rs'
+    Source: 'crates/protocols/http1/src/http1/lines.rs'
     Visibility: public -/
 def http1.lines.StartFlaw.Insts.CoreCmpPartialEqStartFlaw.eq
   (self : http1.lines.StartFlaw) (other : http1.lines.StartFlaw) :
@@ -31,7 +31,7 @@ def http1.lines.StartFlaw.Insts.CoreCmpPartialEqStartFlaw.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_http1::http1::lines::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::lines::StartFlaw> for fictionet_proto_http1::http1::lines::StartFlaw}]
-    Source: 'protocols/http1/src/http1/lines.rs' -/
+    Source: 'crates/protocols/http1/src/http1/lines.rs' -/
 @[expose, reducible]
 def http1.lines.StartFlaw.Insts.CoreCmpPartialEqStartFlaw : core.cmp.PartialEq
   http1.lines.StartFlaw http1.lines.StartFlaw := {
@@ -39,7 +39,7 @@ def http1.lines.StartFlaw.Insts.CoreCmpPartialEqStartFlaw : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::lines::{impl core::cmp::Eq for fictionet_proto_http1::http1::lines::StartFlaw}]
-    Source: 'protocols/http1/src/http1/lines.rs' -/
+    Source: 'crates/protocols/http1/src/http1/lines.rs' -/
 @[reducible]
 impl_def http1.lines.StartFlaw.Insts.CoreCmpEq : core.cmp.Eq
   http1.lines.StartFlaw := {

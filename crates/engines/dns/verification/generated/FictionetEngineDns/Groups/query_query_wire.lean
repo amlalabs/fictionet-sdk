@@ -32,7 +32,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::query::query_wire]:
-    Source: 'engines/dns/src/query.rs'
+    Source: 'crates/engines/dns/src/query.rs'
     Visibility: public -/
 def query.query_wire
   (id : Std.U16) (question : Question) (opt : Option Std.U16)

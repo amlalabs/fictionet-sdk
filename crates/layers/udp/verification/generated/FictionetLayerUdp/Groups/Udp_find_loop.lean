@@ -27,7 +27,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::find]: loop 0:
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 @[rust_loop]
 def Udp.find_loop
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
@@ -61,7 +61,7 @@ def Udp.find_loop
 partial_fixpoint
 
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::find]:
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 def Udp.find
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
   : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M

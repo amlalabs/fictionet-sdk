@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::udp::{impl core::cmp::PartialEq<fictionet_stack::sockets::udp::BootstrapError> for fictionet_stack::sockets::udp::BootstrapError}::eq]:
-    Source: 'stack/src/sockets/udp.rs'
+    Source: 'crates/stack/src/sockets/udp.rs'
     Visibility: public -/
 def sockets.udp.BootstrapError.Insts.CoreCmpPartialEqBootstrapError.eq
   (self : sockets.udp.BootstrapError) (other : sockets.udp.BootstrapError) :
@@ -42,7 +42,7 @@ def sockets.udp.BootstrapError.Insts.CoreCmpPartialEqBootstrapError.eq
   else ok false
 
 /-- Trait implementation: [fictionet_stack::sockets::udp::{impl core::cmp::PartialEq<fictionet_stack::sockets::udp::BootstrapError> for fictionet_stack::sockets::udp::BootstrapError}]
-    Source: 'stack/src/sockets/udp.rs' -/
+    Source: 'crates/stack/src/sockets/udp.rs' -/
 @[reducible]
 impl_def sockets.udp.BootstrapError.Insts.CoreCmpPartialEqBootstrapError :
   core.cmp.PartialEq sockets.udp.BootstrapError sockets.udp.BootstrapError := {

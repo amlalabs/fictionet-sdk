@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::Refusal]
-    Source: 'engines/http1/src/lib.rs'
+    Source: 'crates/engines/http1/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive Refusal where
@@ -29,27 +29,27 @@ inductive Refusal where
 | Closed : Refusal
 
 /-- [fictionet_engine_http1::{impl core::clone::Clone for fictionet_engine_http1::Refusal}::clone]:
-    Source: 'engines/http1/src/lib.rs'
+    Source: 'crates/engines/http1/src/lib.rs'
     Visibility: public -/
 def Refusal.Insts.CoreCloneClone.clone (self : Refusal) : Result Refusal := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_http1::{impl core::clone::Clone for fictionet_engine_http1::Refusal}]
-    Source: 'engines/http1/src/lib.rs' -/
+    Source: 'crates/engines/http1/src/lib.rs' -/
 @[expose, reducible]
 def Refusal.Insts.CoreCloneClone : core.clone.Clone Refusal := {
   clone := Refusal.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_http1::{impl core::marker::Copy for fictionet_engine_http1::Refusal}]
-    Source: 'engines/http1/src/lib.rs' -/
+    Source: 'crates/engines/http1/src/lib.rs' -/
 @[expose, reducible]
 def Refusal.Insts.CoreMarkerCopy : core.marker.Copy Refusal := {
   cloneInst := Refusal.Insts.CoreCloneClone
 }
 
 /-- [fictionet_engine_http1::Event]
-    Source: 'engines/http1/src/lib.rs'
+    Source: 'crates/engines/http1/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive Event (B : Type _) where

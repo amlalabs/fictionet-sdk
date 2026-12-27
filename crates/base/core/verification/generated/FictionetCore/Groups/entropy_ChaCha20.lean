@@ -19,20 +19,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::entropy::ChaCha20]
-    Source: 'base/core/src/entropy.rs'
+    Source: 'crates/base/core/src/entropy.rs'
     Visibility: public -/
 @[expose, reducible]
 def entropy.ChaCha20 := Unit
 
 /-- [fictionet_core::entropy::{impl core::clone::Clone for fictionet_core::entropy::ChaCha20}::clone]:
-    Source: 'base/core/src/entropy.rs'
+    Source: 'crates/base/core/src/entropy.rs'
     Visibility: public -/
 def entropy.ChaCha20.Insts.CoreCloneClone.clone
   (self : entropy.ChaCha20) : Result entropy.ChaCha20 := do
   ok self
 
 /-- Trait implementation: [fictionet_core::entropy::{impl core::clone::Clone for fictionet_core::entropy::ChaCha20}]
-    Source: 'base/core/src/entropy.rs' -/
+    Source: 'crates/base/core/src/entropy.rs' -/
 @[expose, reducible]
 def entropy.ChaCha20.Insts.CoreCloneClone : core.clone.Clone entropy.ChaCha20
   := {
@@ -40,7 +40,7 @@ def entropy.ChaCha20.Insts.CoreCloneClone : core.clone.Clone entropy.ChaCha20
 }
 
 /-- Trait implementation: [fictionet_core::entropy::{impl core::marker::Copy for fictionet_core::entropy::ChaCha20}]
-    Source: 'base/core/src/entropy.rs' -/
+    Source: 'crates/base/core/src/entropy.rs' -/
 @[expose, reducible]
 def entropy.ChaCha20.Insts.CoreMarkerCopy : core.marker.Copy entropy.ChaCha20
   := {

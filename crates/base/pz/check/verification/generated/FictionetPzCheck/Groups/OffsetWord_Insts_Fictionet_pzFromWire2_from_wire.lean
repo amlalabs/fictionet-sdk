@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::{impl fictionet_pz::FromWire<2usize> for fictionet_pz_check::OffsetWord}::from_wire]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def OffsetWord.Insts.Fictionet_pzFromWire2.from_wire
   (octets : Array Std.U8 2#usize) : Result OffsetWord := do
   OffsetWord.pz_read octets
 
 /-- Trait implementation: [fictionet_pz_check::{impl fictionet_pz::FromWire<2usize> for fictionet_pz_check::OffsetWord}]
-    Source: 'base/pz/check/src/lib.rs' -/
+    Source: 'crates/base/pz/check/src/lib.rs' -/
 @[expose, reducible]
 def OffsetWord.Insts.Fictionet_pzFromWire2 : fictionet_pz.FromWire OffsetWord
   2#usize := {

@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::tcp::{impl core::cmp::Eq for fictionet_interface_streams::tcp::TcpHopLimit}::assert_fields_are_eq]:
-    Source: 'interfaces/streams/src/tcp.rs'
+    Source: 'crates/interfaces/streams/src/tcp.rs'
     Visibility: public -/
 def tcp.TcpHopLimit.Insts.CoreCmpEq.assert_fields_are_eq
   (self : tcp.TcpHopLimit) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_interface_streams::tcp::{impl core::cmp::Eq for fictionet_interface_streams::tcp::TcpHopLimit}]
-    Source: 'interfaces/streams/src/tcp.rs' -/
+    Source: 'crates/interfaces/streams/src/tcp.rs' -/
 @[expose, reducible]
 def tcp.TcpHopLimit.Insts.CoreCmpEq : core.cmp.Eq tcp.TcpHopLimit := {
   partialEqInst := tcp.TcpHopLimit.Insts.CoreCmpPartialEqTcpHopLimit

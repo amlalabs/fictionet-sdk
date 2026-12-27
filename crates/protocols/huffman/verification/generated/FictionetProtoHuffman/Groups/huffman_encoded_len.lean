@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_huffman
 /-- [fictionet_proto_huffman::huffman::encoded_len]:
-    Source: 'protocols/huffman/src/huffman.rs'
+    Source: 'crates/protocols/huffman/src/huffman.rs'
     Visibility: public -/
 def huffman.encoded_len (plain : Slice Std.U8) : Result Std.Usize := do
   let b ← core.slice.Slice.is_empty plain

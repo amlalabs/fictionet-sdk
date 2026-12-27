@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::iface::{fictionet_stack::iface::InterfaceOf<R, MB>}::set_addressing]:
-    Source: 'stack/src/iface.rs' -/
+    Source: 'crates/stack/src/iface.rs' -/
 def iface.InterfaceOf.set_addressing
   {R : Std.Usize} {MB : Std.Usize} (self : iface.InterfaceOf R MB)
   (addressing : iface.Addressing) :

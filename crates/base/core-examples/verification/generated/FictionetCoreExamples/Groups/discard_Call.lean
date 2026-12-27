@@ -19,35 +19,35 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core_examples
 /-- [fictionet_core_examples::discard::Call]
-    Source: 'base/core-examples/src/discard.rs'
+    Source: 'crates/base/core-examples/src/discard.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive discard.Call where
 | Discarded : discard.Call
 
 /-- [fictionet_core_examples::discard::{impl core::clone::Clone for fictionet_core_examples::discard::Call}::clone]:
-    Source: 'base/core-examples/src/discard.rs'
+    Source: 'crates/base/core-examples/src/discard.rs'
     Visibility: public -/
 def discard.Call.Insts.CoreCloneClone.clone
   (self : discard.Call) : Result discard.Call := do
   ok self
 
 /-- Trait implementation: [fictionet_core_examples::discard::{impl core::clone::Clone for fictionet_core_examples::discard::Call}]
-    Source: 'base/core-examples/src/discard.rs' -/
+    Source: 'crates/base/core-examples/src/discard.rs' -/
 @[expose, reducible]
 def discard.Call.Insts.CoreCloneClone : core.clone.Clone discard.Call := {
   clone := discard.Call.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_core_examples::discard::{impl core::marker::Copy for fictionet_core_examples::discard::Call}]
-    Source: 'base/core-examples/src/discard.rs' -/
+    Source: 'crates/base/core-examples/src/discard.rs' -/
 @[expose, reducible]
 def discard.Call.Insts.CoreMarkerCopy : core.marker.Copy discard.Call := {
   cloneInst := discard.Call.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_core_examples::discard::{impl core::marker::StructuralPartialEq for fictionet_core_examples::discard::Call}]
-    Source: 'base/core-examples/src/discard.rs' -/
+    Source: 'crates/base/core-examples/src/discard.rs' -/
 @[expose, reducible]
 def discard.Call.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq discard.Call := {

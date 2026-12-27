@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_kdf
 /-- [fictionet_kdf::tls13::{fictionet_kdf::tls13::ScheduleLabel}::span]:
-    Source: 'base/crypto/kdf/src/tls13.rs' -/
+    Source: 'crates/base/crypto/kdf/src/tls13.rs' -/
 def tls13.ScheduleLabel.span
   (self : tls13.ScheduleLabel) : Result (Std.Usize × Std.Usize) := do
   match self with

@@ -26,14 +26,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::ndwire::{impl fictionet_proto_link::ndp::ReceiverView for fictionet_layer_link::ndwire::View<'_0>}::role]:
-    Source: 'layers/link/src/ndwire.rs'
+    Source: 'crates/layers/link/src/ndwire.rs'
     Visibility: public -/
 def ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView.role
   (self : ndwire.View) : Result fictionet_proto_link.ndp.Role := do
   ok fictionet_proto_link.ndp.Role.Host
 
 /-- Trait implementation: [fictionet_layer_link::ndwire::{impl fictionet_proto_link::ndp::ReceiverView for fictionet_layer_link::ndwire::View<'_0>}]
-    Source: 'layers/link/src/ndwire.rs' -/
+    Source: 'crates/layers/link/src/ndwire.rs' -/
 @[expose, reducible]
 def ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView :
   fictionet_proto_link.ndp.ReceiverView ndwire.View := {

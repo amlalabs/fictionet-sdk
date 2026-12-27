@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::serialize::emit_member]:
-    Source: 'protocols/httpsig/src/sf/serialize.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf/serialize.rs' -/
 def sf.serialize.emit_member
   (input : Slice Std.U8) (nodes : Slice sf.Node) (writer : sf.payload.Writer)
   (out : Slice Std.U8) (member : sf.Node) :

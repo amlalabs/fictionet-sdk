@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::Choice> for fictionet_core::byte_stream::Choice}::eq]:
-    Source: 'base/core/src/byte_stream.rs'
+    Source: 'crates/base/core/src/byte_stream.rs'
     Visibility: public -/
 def byte_stream.Choice.Insts.CoreCmpPartialEqChoice.eq
   (self : byte_stream.Choice) (other : byte_stream.Choice) : Result Bool := do
@@ -36,7 +36,7 @@ def byte_stream.Choice.Insts.CoreCmpPartialEqChoice.eq
   else ok false
 
 /-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::Choice> for fictionet_core::byte_stream::Choice}]
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 @[expose, reducible]
 def byte_stream.Choice.Insts.CoreCmpPartialEqChoice : core.cmp.PartialEq
   byte_stream.Choice byte_stream.Choice := {

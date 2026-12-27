@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::base64::sextet]:
-    Source: 'protocols/json/src/base64.rs' -/
+    Source: 'crates/protocols/json/src/base64.rs' -/
 def base64.sextet
   (byte : Std.U8) : Result (core.result.Result Std.U8 base64.Error) := do
   if 65#u8 <= byte

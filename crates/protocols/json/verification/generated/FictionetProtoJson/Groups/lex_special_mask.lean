@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::lex::special_mask]:
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 def lex.special_mask
   (block : fictionet_simd.plain.Bytes 16#usize) : Result Std.U64 := do
   let b ← fictionet_simd.plain.splat 16#usize 34#u8

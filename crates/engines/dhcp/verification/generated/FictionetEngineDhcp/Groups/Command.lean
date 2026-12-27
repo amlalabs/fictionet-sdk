@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::Command]
-    Source: 'engines/dhcp/src/lib.rs'
+    Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive Command (B : Type _) where

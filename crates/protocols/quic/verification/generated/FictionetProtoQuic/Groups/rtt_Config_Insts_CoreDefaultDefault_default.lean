@@ -20,13 +20,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::rtt::{impl core::default::Default for fictionet_proto_quic::rtt::Config}::default]:
-    Source: 'protocols/quic/src/rtt.rs'
+    Source: 'crates/protocols/quic/src/rtt.rs'
     Visibility: public -/
 def rtt.Config.Insts.CoreDefaultDefault.default : Result rtt.Config := do
   ok { initial_rtt := 333#u64, granularity := 1#u64 }
 
 /-- Trait implementation: [fictionet_proto_quic::rtt::{impl core::default::Default for fictionet_proto_quic::rtt::Config}]
-    Source: 'protocols/quic/src/rtt.rs' -/
+    Source: 'crates/protocols/quic/src/rtt.rs' -/
 @[expose, reducible]
 def rtt.Config.Insts.CoreDefaultDefault : core.default.Default rtt.Config := {
   default := rtt.Config.Insts.CoreDefaultDefault.default

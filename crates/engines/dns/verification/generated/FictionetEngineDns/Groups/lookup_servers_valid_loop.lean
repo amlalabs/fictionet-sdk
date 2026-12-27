@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::lookup::servers_valid]: loop 0:
-    Source: 'engines/dns/src/lookup.rs' -/
+    Source: 'crates/engines/dns/src/lookup.rs' -/
 @[rust_loop]
 def lookup.servers_valid_loop
   {S : Std.Usize} (servers : Array Endpoint S) (count : Std.Usize)
@@ -55,7 +55,7 @@ def lookup.servers_valid_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::lookup::servers_valid]:
-    Source: 'engines/dns/src/lookup.rs' -/
+    Source: 'crates/engines/dns/src/lookup.rs' -/
 @[expose, reducible]
 def lookup.servers_valid
   {S : Std.Usize} (servers : Array Endpoint S) (count : Std.Usize) :

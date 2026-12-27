@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::value::write_binary_field]: loop 0:
-    Source: 'protocols/httpsig/src/signature/value.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/value.rs' -/
 @[rust_loop]
 def signature.value.write_binary_field_loop
   («name» : Slice Std.U8) (fields : Slice signature.Field)
@@ -165,7 +165,7 @@ def signature.value.write_binary_field_loop
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::signature::value::write_binary_field]:
-    Source: 'protocols/httpsig/src/signature/value.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/value.rs' -/
 @[expose, reducible]
 def signature.value.write_binary_field
   («name» : Slice Std.U8) (fields : Slice signature.Field)

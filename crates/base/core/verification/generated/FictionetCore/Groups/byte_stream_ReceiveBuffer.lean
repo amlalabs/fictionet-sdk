@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::byte_stream::ReceiveBuffer]
-    Source: 'base/core/src/byte_stream.rs'
+    Source: 'crates/base/core/src/byte_stream.rs'
     Visibility: public -/
 structure byte_stream.ReceiveBuffer (N : Std.Usize) (WORDS : Std.Usize) where
   bytes : Array Std.U8 N

@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::{impl core::cmp::Eq for fictionet_proto_ip::ip::Ipv4}::assert_fields_are_eq]:
-    Source: 'protocols/ip/src/ip.rs'
+    Source: 'crates/protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Ipv4.Insts.CoreCmpEq.assert_fields_are_eq
   (self : ip.Ipv4) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::cmp::Eq for fictionet_proto_ip::ip::Ipv4}]
-    Source: 'protocols/ip/src/ip.rs' -/
+    Source: 'crates/protocols/ip/src/ip.rs' -/
 @[expose, reducible]
 def ip.Ipv4.Insts.CoreCmpEq : core.cmp.Eq ip.Ipv4 := {
   partialEqInst := ip.Ipv4.Insts.CoreCmpPartialEqIpv4

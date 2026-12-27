@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::Pending]
-    Source: 'engines/dns/src/lib.rs'
+    Source: 'crates/engines/dns/src/lib.rs'
     Visibility: public -/
 structure Pending (S : Std.Usize) (A : Std.Usize) where
   request : Lookup S
@@ -46,7 +46,7 @@ structure Pending (S : Std.Usize) (A : Std.Usize) where
   preferred : Option Std.U8
 
 /-- [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Pending<S, A>}::clone]:
-    Source: 'engines/dns/src/lib.rs'
+    Source: 'crates/engines/dns/src/lib.rs'
     Visibility: public -/
 def Pending.Insts.CoreCloneClone.clone
   {S : Std.Usize} {A : Std.Usize} (self : Pending S A) :
@@ -55,7 +55,7 @@ def Pending.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Pending<S, A>}]
-    Source: 'engines/dns/src/lib.rs' -/
+    Source: 'crates/engines/dns/src/lib.rs' -/
 @[expose, reducible]
 def Pending.Insts.CoreCloneClone (S : Std.Usize) (A : Std.Usize) :
   core.clone.Clone (Pending S A) := {
@@ -63,7 +63,7 @@ def Pending.Insts.CoreCloneClone (S : Std.Usize) (A : Std.Usize) :
 }
 
 /-- Trait implementation: [fictionet_engine_dns::{impl core::marker::Copy for fictionet_engine_dns::Pending<S, A>}]
-    Source: 'engines/dns/src/lib.rs' -/
+    Source: 'crates/engines/dns/src/lib.rs' -/
 @[expose, reducible]
 def Pending.Insts.CoreMarkerCopy (S : Std.Usize) (A : Std.Usize) :
   core.marker.Copy (Pending S A) := {

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::allows]:
-    Source: 'base/core/src/byte_stream.rs'
+    Source: 'crates/base/core/src/byte_stream.rs'
     Visibility: public -/
 def byte_stream.Credit.allows
   (self : byte_stream.Credit) (n : Std.U64) : Result Bool := do

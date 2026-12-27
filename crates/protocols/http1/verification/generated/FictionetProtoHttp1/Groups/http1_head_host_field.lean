@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::head::host_field]:
-    Source: 'protocols/http1/src/http1/head.rs' -/
+    Source: 'crates/protocols/http1/src/http1/head.rs' -/
 def http1.head.host_field
   (rows : Slice http1.lines.Row) (first : Std.Usize) :
   Result (Option fictionet_codec.parse.Span)

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::{fictionet_pz_check::Packed64}::top]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def Packed64.top (self : Packed64) : Result Std.U8 := do
   fictionet_pz.byteorder.U64.octet_bits self.word 0#usize 7#u32 1#u8

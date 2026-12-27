@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::{fictionet_codec::parse::ReadArray<N>}::new]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.ReadArray.new (N : Std.Usize) : Result (parse.ReadArray N) := do
   let a := Array.repeat N 0#u8

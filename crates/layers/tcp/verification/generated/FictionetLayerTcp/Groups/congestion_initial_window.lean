@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::congestion::initial_window]:
-    Source: 'layers/tcp/src/congestion.rs'
+    Source: 'crates/layers/tcp/src/congestion.rs'
     Visibility: public -/
 def congestion.initial_window (mss : Std.U64) : Result Std.U64 := do
   if mss > 2190#u64

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::{fictionet_pz_check::OffsetWord}::pz_write]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def OffsetWord.pz_write
   (self : OffsetWord) : Result (Array Std.U8 2#usize) := do

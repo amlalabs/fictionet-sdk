@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::Ethernet]
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 structure Ethernet where
   destination : Array Std.U8 6#usize
@@ -28,7 +28,7 @@ structure Ethernet where
   ether_type : fictionet_pz.byteorder.U16
 
 /-- [fictionet_pz_check::{fictionet_pz_check::Ethernet}::pz_read]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def Ethernet.pz_read (a : Array Std.U8 14#usize) : Result Ethernet := do
   let i ← Array.index_usize a 0#usize

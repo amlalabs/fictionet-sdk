@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_prefix_int
 /-- [fictionet_proto_prefix_int::prefix_int::{fictionet_proto_prefix_int::prefix_int::PutInteger}::next]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs' -/
+    Source: 'crates/protocols/prefix-int/src/prefix_int.rs' -/
 def prefix_int.PutInteger.next
   (self : prefix_int.PutInteger) :
   Result ((Option Std.U8) × prefix_int.PutInteger)

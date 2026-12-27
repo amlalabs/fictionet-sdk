@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::head::follows]:
-    Source: 'protocols/http1/src/http1/head.rs' -/
+    Source: 'crates/protocols/http1/src/http1/head.rs' -/
 def http1.head.follows
   (kind : http1.head.BodyKind) (faulty : Bool) (keeps : Bool) :
   Result http1.head.After

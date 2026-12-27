@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::{fictionet_interface_datagrams::Datagram<P>}::specific_destination]:
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 def Datagram.specific_destination
   {P : Type _} (coreconvertAsRefPSliceU8Inst : core.convert.AsRef P (Slice

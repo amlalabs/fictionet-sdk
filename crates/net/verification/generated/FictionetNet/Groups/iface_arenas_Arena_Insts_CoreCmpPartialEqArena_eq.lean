@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::arenas::{impl core::cmp::PartialEq<fictionet_net::iface::arenas::Arena> for fictionet_net::iface::arenas::Arena}::eq]:
-    Source: 'net/src/iface/arenas.rs'
+    Source: 'crates/net/src/iface/arenas.rs'
     Visibility: public -/
 def iface.arenas.Arena.Insts.CoreCmpPartialEqArena.eq
   (self : iface.arenas.Arena) (other : iface.arenas.Arena) : Result Bool := do
@@ -29,7 +29,7 @@ def iface.arenas.Arena.Insts.CoreCmpPartialEqArena.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_net::iface::arenas::{impl core::cmp::PartialEq<fictionet_net::iface::arenas::Arena> for fictionet_net::iface::arenas::Arena}]
-    Source: 'net/src/iface/arenas.rs' -/
+    Source: 'crates/net/src/iface/arenas.rs' -/
 @[reducible]
 impl_def iface.arenas.Arena.Insts.CoreCmpPartialEqArena : core.cmp.PartialEq
   iface.arenas.Arena iface.arenas.Arena := {
@@ -39,7 +39,7 @@ impl_def iface.arenas.Arena.Insts.CoreCmpPartialEqArena : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_net::iface::arenas::{impl core::cmp::Eq for fictionet_net::iface::arenas::Arena}]
-    Source: 'net/src/iface/arenas.rs' -/
+    Source: 'crates/net/src/iface/arenas.rs' -/
 @[reducible]
 impl_def iface.arenas.Arena.Insts.CoreCmpEq : core.cmp.Eq iface.arenas.Arena
   := {

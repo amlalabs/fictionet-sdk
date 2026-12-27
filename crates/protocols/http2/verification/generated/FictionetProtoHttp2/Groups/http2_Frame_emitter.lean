@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::emitter]:
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Frame.emitter
   (self : http2.Frame) (role : http2.Role) (storage : Slice Std.U8) :

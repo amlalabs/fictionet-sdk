@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::Reject]
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive dhcp.Reject where
@@ -37,28 +37,28 @@ inductive dhcp.Reject where
 | BadMessageType : dhcp.Reject
 
 /-- [fictionet_proto_dhcp::dhcp::{impl core::clone::Clone for fictionet_proto_dhcp::dhcp::Reject}::clone]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 def dhcp.Reject.Insts.CoreCloneClone.clone
   (self : dhcp.Reject) : Result dhcp.Reject := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::clone::Clone for fictionet_proto_dhcp::dhcp::Reject}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.Reject.Insts.CoreCloneClone : core.clone.Clone dhcp.Reject := {
   clone := dhcp.Reject.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::marker::Copy for fictionet_proto_dhcp::dhcp::Reject}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.Reject.Insts.CoreMarkerCopy : core.marker.Copy dhcp.Reject := {
   cloneInst := dhcp.Reject.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::marker::StructuralPartialEq for fictionet_proto_dhcp::dhcp::Reject}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.Reject.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq dhcp.Reject := {

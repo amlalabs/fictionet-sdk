@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::show_header]:
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 def http2.show_header
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   (header : http2.FrameHeader) (base : Std.Usize) (view : V) :

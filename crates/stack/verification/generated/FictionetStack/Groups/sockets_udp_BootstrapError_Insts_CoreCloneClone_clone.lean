@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::udp::{impl core::clone::Clone for fictionet_stack::sockets::udp::BootstrapError}::clone]:
-    Source: 'stack/src/sockets/udp.rs'
+    Source: 'crates/stack/src/sockets/udp.rs'
     Visibility: public -/
 def sockets.udp.BootstrapError.Insts.CoreCloneClone.clone
   (self : sockets.udp.BootstrapError) : Result sockets.udp.BootstrapError := do
   ok self
 
 /-- Trait implementation: [fictionet_stack::sockets::udp::{impl core::clone::Clone for fictionet_stack::sockets::udp::BootstrapError}]
-    Source: 'stack/src/sockets/udp.rs' -/
+    Source: 'crates/stack/src/sockets/udp.rs' -/
 @[expose, reducible]
 def sockets.udp.BootstrapError.Insts.CoreCloneClone : core.clone.Clone
   sockets.udp.BootstrapError := {
@@ -35,7 +35,7 @@ def sockets.udp.BootstrapError.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::udp::{impl core::marker::Copy for fictionet_stack::sockets::udp::BootstrapError}]
-    Source: 'stack/src/sockets/udp.rs' -/
+    Source: 'crates/stack/src/sockets/udp.rs' -/
 @[expose, reducible]
 def sockets.udp.BootstrapError.Insts.CoreMarkerCopy : core.marker.Copy
   sockets.udp.BootstrapError := {

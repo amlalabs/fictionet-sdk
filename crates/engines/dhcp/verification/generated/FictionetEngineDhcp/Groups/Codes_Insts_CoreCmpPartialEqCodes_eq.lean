@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::{impl core::cmp::PartialEq<fictionet_engine_dhcp::Codes> for fictionet_engine_dhcp::Codes}::eq]:
-    Source: 'engines/dhcp/src/lib.rs'
+    Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 def Codes.Insts.CoreCmpPartialEqCodes.eq
   (self : Codes) (other : Codes) : Result Bool := do
   core.array.equality.PartialEqArray.eq core.cmp.PartialEqU64 self other
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::cmp::PartialEq<fictionet_engine_dhcp::Codes> for fictionet_engine_dhcp::Codes}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def Codes.Insts.CoreCmpPartialEqCodes : core.cmp.PartialEq Codes Codes := {
   eq := Codes.Insts.CoreCmpPartialEqCodes.eq

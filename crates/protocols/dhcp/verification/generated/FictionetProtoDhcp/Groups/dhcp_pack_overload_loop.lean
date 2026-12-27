@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::pack_overload]: loop 0:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[rust_loop]
 def dhcp.pack_overload_loop
   (options : Slice dhcp.OptionEntry) (f_cap : Std.Usize) (s_cap : Std.Usize)
@@ -52,7 +52,7 @@ def dhcp.pack_overload_loop
 partial_fixpoint
 
 /-- [fictionet_proto_dhcp::dhcp::pack_overload]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 def dhcp.pack_overload
   (options : Slice dhcp.OptionEntry) (f_cap : Std.Usize) (s_cap : Std.Usize)
   (need : Std.Usize) (alloc_f : Array Std.U8 256#usize)

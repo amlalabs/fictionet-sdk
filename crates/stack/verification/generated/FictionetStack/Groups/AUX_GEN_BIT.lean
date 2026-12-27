@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::AUX_GEN_BIT]
-    Source: 'stack/src/lib.rs'
+    Source: 'crates/stack/src/lib.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def AUX_GEN_BIT : Result Std.U64 := 1#u64 <<< 63#i32

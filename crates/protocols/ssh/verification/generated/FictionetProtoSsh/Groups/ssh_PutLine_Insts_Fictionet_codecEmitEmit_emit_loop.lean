@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::{impl fictionet_codec::emit::Emit for fictionet_proto_ssh::ssh::PutLine<'_0>}::emit]: loop 0:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 @[rust_loop]
 def ssh.PutLine.Insts.Fictionet_codecEmitEmit.emit_loop
@@ -113,7 +113,7 @@ def ssh.PutLine.Insts.Fictionet_codecEmitEmit.emit_loop
 partial_fixpoint
 
 /-- [fictionet_proto_ssh::ssh::{impl fictionet_codec::emit::Emit for fictionet_proto_ssh::ssh::PutLine<'_0>}::emit]:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.PutLine.Insts.Fictionet_codecEmitEmit.emit
   (self : ssh.PutLine) (out : Slice Std.U8) :
@@ -127,7 +127,7 @@ def ssh.PutLine.Insts.Fictionet_codecEmitEmit.emit
   ok ((used, i >= 7#usize), { self with «at» := i, offset := i1 }, out1)
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl fictionet_codec::emit::Emit for fictionet_proto_ssh::ssh::PutLine<'_0>}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[expose, reducible]
 def ssh.PutLine.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   ssh.PutLine := {

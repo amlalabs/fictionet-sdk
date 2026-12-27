@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::point_length]:
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 def keys.point_length
   (width : Std.Usize) (first : Std.U8) :
   Result (core.result.Result Std.Usize keys.Error)

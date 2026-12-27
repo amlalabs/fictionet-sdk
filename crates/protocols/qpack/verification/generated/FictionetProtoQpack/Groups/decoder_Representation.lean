@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::Representation]
-    Source: 'protocols/qpack/src/decoder.rs'
+    Source: 'crates/protocols/qpack/src/decoder.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive decoder.Representation where
@@ -34,14 +34,14 @@ inductive decoder.Representation where
 | Literal : Bool → decoder.Text → decoder.Text → decoder.Representation
 
 /-- [fictionet_proto_qpack::decoder::{impl core::clone::Clone for fictionet_proto_qpack::decoder::Representation}::clone]:
-    Source: 'protocols/qpack/src/decoder.rs'
+    Source: 'crates/protocols/qpack/src/decoder.rs'
     Visibility: public -/
 def decoder.Representation.Insts.CoreCloneClone.clone
   (self : decoder.Representation) : Result decoder.Representation := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::clone::Clone for fictionet_proto_qpack::decoder::Representation}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[expose, reducible]
 def decoder.Representation.Insts.CoreCloneClone : core.clone.Clone
   decoder.Representation := {
@@ -49,7 +49,7 @@ def decoder.Representation.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::marker::Copy for fictionet_proto_qpack::decoder::Representation}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[expose, reducible]
 def decoder.Representation.Insts.CoreMarkerCopy : core.marker.Copy
   decoder.Representation := {

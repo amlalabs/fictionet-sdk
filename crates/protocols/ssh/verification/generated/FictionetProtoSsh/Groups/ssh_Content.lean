@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::Content]
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive ssh.Content where
@@ -37,7 +37,7 @@ inductive ssh.Content where
 | Mpint : ssh.Content
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Content}::check]:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.Content.check
   (self : ssh.Content) (data : Slice Std.U8) :

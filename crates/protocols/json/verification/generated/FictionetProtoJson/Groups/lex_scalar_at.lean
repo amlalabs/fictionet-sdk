@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::lex::scalar_at]:
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 def lex.scalar_at
   (bytes : Slice Std.U8) («at» : Std.Usize) :
   Result (core.result.Result (Std.Usize × Std.U32 × Spelling) Error)

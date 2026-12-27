@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::Writer> for fictionet_proto_dhcp::dhcp::Writer}::eq]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 def dhcp.Writer.Insts.CoreCmpPartialEqWriter.eq
   (self : dhcp.Writer) (other : dhcp.Writer) : Result Bool := do
@@ -41,7 +41,7 @@ def dhcp.Writer.Insts.CoreCmpPartialEqWriter.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::Writer> for fictionet_proto_dhcp::dhcp::Writer}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.Writer.Insts.CoreCmpPartialEqWriter : core.cmp.PartialEq dhcp.Writer
   dhcp.Writer := {

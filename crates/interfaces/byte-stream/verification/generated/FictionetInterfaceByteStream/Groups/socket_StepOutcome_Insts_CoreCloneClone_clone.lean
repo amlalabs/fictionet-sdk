@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_byte_stream
 /-- [fictionet_interface_byte_stream::socket::{impl core::clone::Clone for fictionet_interface_byte_stream::socket::StepOutcome}::clone]:
-    Source: 'interfaces/byte-stream/src/socket.rs'
+    Source: 'crates/interfaces/byte-stream/src/socket.rs'
     Visibility: public -/
 def socket.StepOutcome.Insts.CoreCloneClone.clone
   (self : socket.StepOutcome) : Result socket.StepOutcome := do
   ok self
 
 /-- Trait implementation: [fictionet_interface_byte_stream::socket::{impl core::clone::Clone for fictionet_interface_byte_stream::socket::StepOutcome}]
-    Source: 'interfaces/byte-stream/src/socket.rs' -/
+    Source: 'crates/interfaces/byte-stream/src/socket.rs' -/
 @[expose, reducible]
 def socket.StepOutcome.Insts.CoreCloneClone : core.clone.Clone
   socket.StepOutcome := {
@@ -35,7 +35,7 @@ def socket.StepOutcome.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_interface_byte_stream::socket::{impl core::marker::Copy for fictionet_interface_byte_stream::socket::StepOutcome}]
-    Source: 'interfaces/byte-stream/src/socket.rs' -/
+    Source: 'crates/interfaces/byte-stream/src/socket.rs' -/
 @[expose, reducible]
 def socket.StepOutcome.Insts.CoreMarkerCopy : core.marker.Copy
   socket.StepOutcome := {

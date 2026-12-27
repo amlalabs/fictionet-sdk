@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Part<Clause0_Out, Clause2_Out>, fictionet_codec::parse::SeqError<Clause0_Error, Clause2_Error>> for fictionet_codec::parse::Seq<A, B>}::reset]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.Seq.Insts.Fictionet_codecParseParsePartSeqError.reset
   {A : Type _} {B : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _}

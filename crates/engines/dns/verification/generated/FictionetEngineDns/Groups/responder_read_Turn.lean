@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::read::Turn]
-    Source: 'engines/dns/src/responder/read.rs' -/
+    Source: 'crates/engines/dns/src/responder/read.rs' -/
 @[discriminant isize]
 inductive responder.read.Turn where
 | More : responder.read.Turn
@@ -36,7 +36,7 @@ inductive responder.read.Turn where
 | Failed : responder.read.Turn
 
 /-- [fictionet_engine_dns::responder::read::read]: loop 0:
-    Source: 'engines/dns/src/responder/read.rs' -/
+    Source: 'crates/engines/dns/src/responder/read.rs' -/
 @[rust_loop]
 def responder.read.read_loop
   (q : Slice Std.U8) (reader : fictionet_proto_dns.dns_message.ReadMessage)
@@ -111,7 +111,7 @@ def responder.read.read_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::responder::read::read]:
-    Source: 'engines/dns/src/responder/read.rs' -/
+    Source: 'crates/engines/dns/src/responder/read.rs' -/
 def responder.read.read (q : Slice Std.U8) : Result responder.read.Query := do
   let reader ← fictionet_proto_dns.dns_message.Message.parser
   let query ← responder.read.start q

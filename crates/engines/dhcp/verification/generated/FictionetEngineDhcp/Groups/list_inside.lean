@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::list_inside]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 def list_inside
   (values : Slice Std.U8) (span : server.config.Span) (width : Std.Usize) :
   Result Bool

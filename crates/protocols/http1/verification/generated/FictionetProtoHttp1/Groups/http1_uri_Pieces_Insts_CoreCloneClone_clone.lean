@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::uri::{impl core::clone::Clone for fictionet_proto_http1::http1::uri::Pieces}::clone]:
-    Source: 'protocols/http1/src/http1/uri.rs'
+    Source: 'crates/protocols/http1/src/http1/uri.rs'
     Visibility: public -/
 def http1.uri.Pieces.Insts.CoreCloneClone.clone
   (self : http1.uri.Pieces) : Result http1.uri.Pieces := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http1::http1::uri::{impl core::clone::Clone for fictionet_proto_http1::http1::uri::Pieces}]
-    Source: 'protocols/http1/src/http1/uri.rs' -/
+    Source: 'crates/protocols/http1/src/http1/uri.rs' -/
 @[expose, reducible]
 def http1.uri.Pieces.Insts.CoreCloneClone : core.clone.Clone http1.uri.Pieces
   := {
@@ -35,7 +35,7 @@ def http1.uri.Pieces.Insts.CoreCloneClone : core.clone.Clone http1.uri.Pieces
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::uri::{impl core::marker::Copy for fictionet_proto_http1::http1::uri::Pieces}]
-    Source: 'protocols/http1/src/http1/uri.rs' -/
+    Source: 'crates/protocols/http1/src/http1/uri.rs' -/
 @[expose, reducible]
 def http1.uri.Pieces.Insts.CoreMarkerCopy : core.marker.Copy http1.uri.Pieces
   := {

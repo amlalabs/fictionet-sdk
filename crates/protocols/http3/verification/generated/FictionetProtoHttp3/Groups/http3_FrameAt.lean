@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::FrameAt]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[discriminant isize]
 inductive http3.FrameAt where
 | Header : http3.FrameAt
@@ -29,28 +29,28 @@ inductive http3.FrameAt where
 | Done : http3.FrameAt
 
 /-- [fictionet_proto_http3::http3::{impl core::clone::Clone for fictionet_proto_http3::http3::FrameAt}::clone]:
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 def http3.FrameAt.Insts.CoreCloneClone.clone
   (self : http3.FrameAt) : Result http3.FrameAt := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::clone::Clone for fictionet_proto_http3::http3::FrameAt}]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[expose, reducible]
 def http3.FrameAt.Insts.CoreCloneClone : core.clone.Clone http3.FrameAt := {
   clone := http3.FrameAt.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::Copy for fictionet_proto_http3::http3::FrameAt}]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[expose, reducible]
 def http3.FrameAt.Insts.CoreMarkerCopy : core.marker.Copy http3.FrameAt := {
   cloneInst := http3.FrameAt.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::StructuralPartialEq for fictionet_proto_http3::http3::FrameAt}]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[expose, reducible]
 def http3.FrameAt.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http3.FrameAt := {

@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Capable}::sendable]:
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 def mptcp.Capable.sendable (self : mptcp.Capable) : Result Bool := do
   let v0_keys ←
     match self.keys with

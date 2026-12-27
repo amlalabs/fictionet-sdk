@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::FrameHeader]
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 structure http2.FrameHeader where
   length : Std.U32
@@ -28,14 +28,14 @@ structure http2.FrameHeader where
   stream : Std.U32
 
 /-- [fictionet_proto_http2::http2::{impl core::clone::Clone for fictionet_proto_http2::http2::FrameHeader}::clone]:
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.FrameHeader.Insts.CoreCloneClone.clone
   (self : http2.FrameHeader) : Result http2.FrameHeader := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::clone::Clone for fictionet_proto_http2::http2::FrameHeader}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[expose, reducible]
 def http2.FrameHeader.Insts.CoreCloneClone : core.clone.Clone http2.FrameHeader
   := {
@@ -43,7 +43,7 @@ def http2.FrameHeader.Insts.CoreCloneClone : core.clone.Clone http2.FrameHeader
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::Copy for fictionet_proto_http2::http2::FrameHeader}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[expose, reducible]
 def http2.FrameHeader.Insts.CoreMarkerCopy : core.marker.Copy http2.FrameHeader
   := {
@@ -51,7 +51,7 @@ def http2.FrameHeader.Insts.CoreMarkerCopy : core.marker.Copy http2.FrameHeader
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::StructuralPartialEq for fictionet_proto_http2::http2::FrameHeader}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[expose, reducible]
 def http2.FrameHeader.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http2.FrameHeader := {

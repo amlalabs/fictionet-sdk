@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::wrap_slot]:
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 def wrap_slot
   («at» : Std.Usize) (entries : Std.Usize) : Result Std.Usize := do
   if «at» < entries

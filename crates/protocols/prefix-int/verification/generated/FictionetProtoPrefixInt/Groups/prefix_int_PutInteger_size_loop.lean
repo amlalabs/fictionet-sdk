@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_prefix_int
 /-- [fictionet_proto_prefix_int::prefix_int::{fictionet_proto_prefix_int::prefix_int::PutInteger}::size]: loop 0:
-    Source: 'protocols/prefix-int/src/prefix_int.rs'
+    Source: 'crates/protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 @[rust_loop]
 def prefix_int.PutInteger.size_loop
@@ -35,7 +35,7 @@ def prefix_int.PutInteger.size_loop
 partial_fixpoint
 
 /-- [fictionet_proto_prefix_int::prefix_int::{fictionet_proto_prefix_int::prefix_int::PutInteger}::size]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs'
+    Source: 'crates/protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 def prefix_int.PutInteger.size
   («prefix» : Std.U8) (value : Std.U64) : Result Std.Usize := do

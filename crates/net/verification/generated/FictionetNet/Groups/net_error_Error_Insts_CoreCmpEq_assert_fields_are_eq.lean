@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::error::{impl core::cmp::Eq for fictionet_net::net::error::Error}::assert_fields_are_eq]:
-    Source: 'net/src/net/error.rs'
+    Source: 'crates/net/src/net/error.rs'
     Visibility: public -/
 def net.error.Error.Insts.CoreCmpEq.assert_fields_are_eq
   (self : net.error.Error) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_net::net::error::{impl core::cmp::Eq for fictionet_net::net::error::Error}]
-    Source: 'net/src/net/error.rs' -/
+    Source: 'crates/net/src/net/error.rs' -/
 @[expose, reducible]
 def net.error.Error.Insts.CoreCmpEq : core.cmp.Eq net.error.Error := {
   partialEqInst := net.error.Error.Insts.CoreCmpPartialEqError

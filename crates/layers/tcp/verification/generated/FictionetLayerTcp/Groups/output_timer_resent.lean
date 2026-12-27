@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::output::timer_resent]:
-    Source: 'layers/tcp/src/output.rs' -/
+    Source: 'crates/layers/tcp/src/output.rs' -/
 def output.timer_resent
   (run : assemble.Run) (una : Std.U64) (start : Std.U64) («end» : Std.U64) :
   Result assemble.Run

@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::wire::{impl core::cmp::Eq for fictionet_proto_quic::quic::wire::Octets}::assert_fields_are_eq]:
-    Source: 'protocols/quic/src/quic/wire.rs'
+    Source: 'crates/protocols/quic/src/quic/wire.rs'
     Visibility: public -/
 def quic.wire.Octets.Insts.CoreCmpEq.assert_fields_are_eq
   (self : quic.wire.Octets) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_quic::quic::wire::{impl core::cmp::Eq for fictionet_proto_quic::quic::wire::Octets}]
-    Source: 'protocols/quic/src/quic/wire.rs' -/
+    Source: 'crates/protocols/quic/src/quic/wire.rs' -/
 @[expose, reducible]
 def quic.wire.Octets.Insts.CoreCmpEq : core.cmp.Eq quic.wire.Octets := {
   partialEqInst := quic.wire.Octets.Insts.CoreCmpPartialEqOctets

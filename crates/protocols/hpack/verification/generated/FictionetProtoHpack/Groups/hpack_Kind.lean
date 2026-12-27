@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::hpack::Kind]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[discriminant isize]
 inductive hpack.Kind where
 | Indexed : hpack.Kind
@@ -28,28 +28,28 @@ inductive hpack.Kind where
 | Literal : hpack.Indexing → hpack.Kind
 
 /-- [fictionet_proto_hpack::hpack::{impl core::clone::Clone for fictionet_proto_hpack::hpack::Kind}::clone]:
-    Source: 'protocols/hpack/src/hpack.rs'
+    Source: 'crates/protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Kind.Insts.CoreCloneClone.clone
   (self : hpack.Kind) : Result hpack.Kind := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::clone::Clone for fictionet_proto_hpack::hpack::Kind}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[expose, reducible]
 def hpack.Kind.Insts.CoreCloneClone : core.clone.Clone hpack.Kind := {
   clone := hpack.Kind.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::Copy for fictionet_proto_hpack::hpack::Kind}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[expose, reducible]
 def hpack.Kind.Insts.CoreMarkerCopy : core.marker.Copy hpack.Kind := {
   cloneInst := hpack.Kind.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::StructuralPartialEq for fictionet_proto_hpack::hpack::Kind}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[expose, reducible]
 def hpack.Kind.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq hpack.Kind := {

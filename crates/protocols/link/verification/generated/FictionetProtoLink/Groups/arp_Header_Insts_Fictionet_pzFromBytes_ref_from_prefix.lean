@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::arp::{impl fictionet_pz::FromBytes for fictionet_proto_link::arp::Header}::ref_from_prefix]:
-    Source: 'protocols/link/src/arp.rs'
+    Source: 'crates/protocols/link/src/arp.rs'
     Visibility: public -/
 def arp.Header.Insts.Fictionet_pzFromBytes.ref_from_prefix
   (source : Slice Std.U8) :
@@ -45,7 +45,7 @@ def arp.Header.Insts.Fictionet_pzFromBytes.ref_from_prefix
   | core.result.Result.Err e => ok (core.result.Result.Err e)
 
 /-- Trait implementation: [fictionet_proto_link::arp::{impl fictionet_pz::FromBytes for fictionet_proto_link::arp::Header}]
-    Source: 'protocols/link/src/arp.rs' -/
+    Source: 'crates/protocols/link/src/arp.rs' -/
 @[expose, reducible]
 def arp.Header.Insts.Fictionet_pzFromBytes : fictionet_pz.FromBytes arp.Header
   := {

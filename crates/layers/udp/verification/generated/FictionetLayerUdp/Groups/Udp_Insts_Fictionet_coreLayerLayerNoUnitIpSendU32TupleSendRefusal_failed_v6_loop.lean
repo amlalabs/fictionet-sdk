@@ -26,7 +26,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::failed_v6]: loop 0:
-    Source: 'layers/udp/src/lib.rs'
+    Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def
@@ -68,7 +68,7 @@ def
 partial_fixpoint
 
 /-- [fictionet_layer_udp::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::failed_v6]:
-    Source: 'layers/udp/src/lib.rs'
+    Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
 def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows

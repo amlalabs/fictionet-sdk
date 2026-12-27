@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::OidFilter> for fictionet_proto_tls::tls::OidFilter}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.OidFilter.Insts.CoreCmpPartialEqOidFilter.eq
   (self : tls.OidFilter) (other : tls.OidFilter) : Result Bool := do
@@ -34,7 +34,7 @@ def tls.OidFilter.Insts.CoreCmpPartialEqOidFilter.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::OidFilter> for fictionet_proto_tls::tls::OidFilter}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.OidFilter.Insts.CoreCmpPartialEqOidFilter : core.cmp.PartialEq
   tls.OidFilter tls.OidFilter := {

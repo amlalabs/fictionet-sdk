@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::PreferredHead]
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 structure quic.PreferredHead where
   ipv4 : Array Std.U8 4#usize
@@ -30,7 +30,7 @@ structure quic.PreferredHead where
   cid_len : Std.U8
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::PreferredHead}::pz_read]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.PreferredHead.pz_read
   (a : Array Std.U8 25#usize) : Result quic.PreferredHead := do

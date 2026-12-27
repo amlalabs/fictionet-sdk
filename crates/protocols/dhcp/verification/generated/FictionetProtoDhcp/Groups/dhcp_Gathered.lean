@@ -19,35 +19,35 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::Gathered]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 structure dhcp.Gathered where
   seen : Bool
   len : Std.Usize
   fits : Bool
 
 /-- [fictionet_proto_dhcp::dhcp::{impl core::clone::Clone for fictionet_proto_dhcp::dhcp::Gathered}::clone]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 def dhcp.Gathered.Insts.CoreCloneClone.clone
   (self : dhcp.Gathered) : Result dhcp.Gathered := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::clone::Clone for fictionet_proto_dhcp::dhcp::Gathered}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.Gathered.Insts.CoreCloneClone : core.clone.Clone dhcp.Gathered := {
   clone := dhcp.Gathered.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::marker::Copy for fictionet_proto_dhcp::dhcp::Gathered}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.Gathered.Insts.CoreMarkerCopy : core.marker.Copy dhcp.Gathered := {
   cloneInst := dhcp.Gathered.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::marker::StructuralPartialEq for fictionet_proto_dhcp::dhcp::Gathered}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.Gathered.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq dhcp.Gathered := {

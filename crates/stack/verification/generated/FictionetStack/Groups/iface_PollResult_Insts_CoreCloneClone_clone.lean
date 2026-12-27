@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::iface::{impl core::clone::Clone for fictionet_stack::iface::PollResult}::clone]:
-    Source: 'stack/src/iface.rs'
+    Source: 'crates/stack/src/iface.rs'
     Visibility: public -/
 def iface.PollResult.Insts.CoreCloneClone.clone
   (self : iface.PollResult) : Result iface.PollResult := do
   ok self
 
 /-- Trait implementation: [fictionet_stack::iface::{impl core::clone::Clone for fictionet_stack::iface::PollResult}]
-    Source: 'stack/src/iface.rs' -/
+    Source: 'crates/stack/src/iface.rs' -/
 @[expose, reducible]
 def iface.PollResult.Insts.CoreCloneClone : core.clone.Clone iface.PollResult
   := {
@@ -35,7 +35,7 @@ def iface.PollResult.Insts.CoreCloneClone : core.clone.Clone iface.PollResult
 }
 
 /-- Trait implementation: [fictionet_stack::iface::{impl core::marker::Copy for fictionet_stack::iface::PollResult}]
-    Source: 'stack/src/iface.rs' -/
+    Source: 'crates/stack/src/iface.rs' -/
 @[expose, reducible]
 def iface.PollResult.Insts.CoreMarkerCopy : core.marker.Copy iface.PollResult
   := {

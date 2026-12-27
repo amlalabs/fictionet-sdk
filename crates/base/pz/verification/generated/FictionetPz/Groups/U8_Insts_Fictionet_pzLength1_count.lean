@@ -22,13 +22,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz
 /-- [fictionet_pz::{impl fictionet_pz::Length<1usize> for u8}::count]:
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 def U8.Insts.Fictionet_pzLength1.count (self : Std.U8) : Result Std.Usize := do
   ok (core.convert.num.FromUsizeU8.from self)
 
 /-- Trait implementation: [fictionet_pz::{impl fictionet_pz::Length<1usize> for u8}]
-    Source: 'base/pz/src/lib.rs' -/
+    Source: 'crates/base/pz/src/lib.rs' -/
 @[expose, reducible]
 def U8.Insts.Fictionet_pzLength1 : Length Std.U8 1#usize := {
   FromWireInst := U8.Insts.Fictionet_pzFromWire1

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::ErrorCode}::name]:
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.ErrorCode.name (code : Std.U32) : Result (Option Str) := do
   match code with

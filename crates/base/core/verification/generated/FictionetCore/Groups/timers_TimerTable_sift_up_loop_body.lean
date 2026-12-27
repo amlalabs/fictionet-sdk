@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N, CAPACITY>}::sift_up]: loop body 0:
-    Source: 'base/core/src/timers.rs' -/
+    Source: 'crates/base/core/src/timers.rs' -/
 @[rust_loop_body]
 def timers.TimerTable.sift_up_loop.body
   {N : Std.Usize} {CAPACITY : Std.Usize} (self : timers.TimerTable N CAPACITY)
@@ -45,7 +45,7 @@ def timers.TimerTable.sift_up_loop.body
   else ok (done self)
 
 /-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N, CAPACITY>}::sift_up]: loop 0:
-    Source: 'base/core/src/timers.rs' -/
+    Source: 'crates/base/core/src/timers.rs' -/
 @[rust_loop]
 def timers.TimerTable.sift_up_loop
   {N : Std.Usize} {CAPACITY : Std.Usize} (self : timers.TimerTable N CAPACITY)
@@ -57,7 +57,7 @@ def timers.TimerTable.sift_up_loop
     (self, child)
 
 /-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N, CAPACITY>}::sift_up]:
-    Source: 'base/core/src/timers.rs' -/
+    Source: 'crates/base/core/src/timers.rs' -/
 @[expose, reducible]
 def timers.TimerTable.sift_up
   {N : Std.Usize} {CAPACITY : Std.Usize} (self : timers.TimerTable N CAPACITY)

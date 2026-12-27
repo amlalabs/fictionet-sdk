@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::{fictionet_engine_dns::Config<P, X>}::tables_valid]:
-    Source: 'engines/dns/src/lib.rs' -/
+    Source: 'crates/engines/dns/src/lib.rs' -/
 def Config.tables_valid
   {P : Std.Usize} {X : Std.Usize} (self : Config P X) : Result Bool := do
   let b ←

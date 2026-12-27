@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::facade::SlotBounds]
-    Source: 'stack/src/facade.rs'
+    Source: 'crates/stack/src/facade.rs'
     Visibility: public -/
 structure facade.SlotBounds where
   tcp_count : Std.Usize
@@ -31,14 +31,14 @@ structure facade.SlotBounds where
   udp_layout : facade.UdpLayout
 
 /-- [fictionet_stack::facade::{impl core::clone::Clone for fictionet_stack::facade::SlotBounds}::clone]:
-    Source: 'stack/src/facade.rs'
+    Source: 'crates/stack/src/facade.rs'
     Visibility: public -/
 def facade.SlotBounds.Insts.CoreCloneClone.clone
   (self : facade.SlotBounds) : Result facade.SlotBounds := do
   ok self
 
 /-- Trait implementation: [fictionet_stack::facade::{impl core::clone::Clone for fictionet_stack::facade::SlotBounds}]
-    Source: 'stack/src/facade.rs' -/
+    Source: 'crates/stack/src/facade.rs' -/
 @[expose, reducible]
 def facade.SlotBounds.Insts.CoreCloneClone : core.clone.Clone facade.SlotBounds
   := {
@@ -46,7 +46,7 @@ def facade.SlotBounds.Insts.CoreCloneClone : core.clone.Clone facade.SlotBounds
 }
 
 /-- Trait implementation: [fictionet_stack::facade::{impl core::marker::Copy for fictionet_stack::facade::SlotBounds}]
-    Source: 'stack/src/facade.rs' -/
+    Source: 'crates/stack/src/facade.rs' -/
 @[expose, reducible]
 def facade.SlotBounds.Insts.CoreMarkerCopy : core.marker.Copy facade.SlotBounds
   := {
@@ -54,7 +54,7 @@ def facade.SlotBounds.Insts.CoreMarkerCopy : core.marker.Copy facade.SlotBounds
 }
 
 /-- Trait implementation: [fictionet_stack::facade::{impl core::marker::StructuralPartialEq for fictionet_stack::facade::SlotBounds}]
-    Source: 'stack/src/facade.rs' -/
+    Source: 'crates/stack/src/facade.rs' -/
 @[expose, reducible]
 def facade.SlotBounds.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq facade.SlotBounds := {

@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv6::walk]: loop 0:
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 @[rust_loop]
 def ipv6.walk_loop
   {R : Type _} (RecognizesInst : ipv6.Recognizes R) (going : ipv6.Step)
@@ -43,7 +43,7 @@ def ipv6.walk_loop
 partial_fixpoint
 
 /-- [fictionet_proto_ip::ipv6::walk]:
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 def ipv6.walk
   {R : Type _} (RecognizesInst : ipv6.Recognizes R) (p : Slice Std.U8)
   (bounds : ipv6.Bounds) :

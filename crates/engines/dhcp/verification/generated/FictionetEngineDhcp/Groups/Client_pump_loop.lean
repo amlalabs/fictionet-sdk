@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::pump]: loop 0:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[rust_loop]
 def Client.pump_loop
   {B : Type _} {M : Type _} {E : Type _} {Clause2_Values : Type _}
@@ -54,7 +54,7 @@ def Client.pump_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::pump]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def Client.pump
   {B : Type _} {M : Type _} {E : Type _} {Clause2_Values : Type _}

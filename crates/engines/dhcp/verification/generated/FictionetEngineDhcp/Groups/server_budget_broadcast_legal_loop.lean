@@ -35,7 +35,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::budget::broadcast_legal]: loop 0:
-    Source: 'engines/dhcp/src/server/budget.rs' -/
+    Source: 'crates/engines/dhcp/src/server/budget.rs' -/
 @[rust_loop]
 def server.budget.broadcast_legal_loop
   (s : Slice server.config.Pool) (s1 : Slice Std.U8)
@@ -85,7 +85,7 @@ def server.budget.broadcast_legal_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::budget::broadcast_legal]:
-    Source: 'engines/dhcp/src/server/budget.rs' -/
+    Source: 'crates/engines/dhcp/src/server/budget.rs' -/
 def server.budget.broadcast_legal
   (config : server.config.Config) (b : Std.U32) : Result Bool := do
   let b1 ← fictionet_proto_dhcp.dhcp.legal_broadcast none b

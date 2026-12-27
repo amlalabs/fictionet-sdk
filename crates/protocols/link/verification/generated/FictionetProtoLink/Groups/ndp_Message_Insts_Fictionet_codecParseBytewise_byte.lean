@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_link::ndp::Message<R>}::byte]:
-    Source: 'protocols/link/src/ndp.rs'
+    Source: 'crates/protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.Message.Insts.Fictionet_codecParseBytewise.byte
   {R : Type _} (ReceiverViewInst : ndp.ReceiverView R) (self : ndp.Message R)
@@ -46,7 +46,7 @@ def ndp.Message.Insts.Fictionet_codecParseBytewise.byte
         }
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_link::ndp::Message<R>}]
-    Source: 'protocols/link/src/ndp.rs' -/
+    Source: 'crates/protocols/link/src/ndp.rs' -/
 @[expose, reducible]
 def ndp.Message.Insts.Fictionet_codecParseBytewise {R : Type _}
   (ReceiverViewInst : ndp.ReceiverView R) : fictionet_codec.parse.Bytewise

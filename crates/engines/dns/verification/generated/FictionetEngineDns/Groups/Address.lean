@@ -19,27 +19,27 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::Address]
-    Source: 'engines/dns/src/lib.rs'
+    Source: 'crates/engines/dns/src/lib.rs'
     Visibility: public -/
 structure Address where
   addr : Array Std.U8 16#usize
   wide : Bool
 
 /-- [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Address}::clone]:
-    Source: 'engines/dns/src/lib.rs'
+    Source: 'crates/engines/dns/src/lib.rs'
     Visibility: public -/
 def Address.Insts.CoreCloneClone.clone (self : Address) : Result Address := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Address}]
-    Source: 'engines/dns/src/lib.rs' -/
+    Source: 'crates/engines/dns/src/lib.rs' -/
 @[expose, reducible]
 def Address.Insts.CoreCloneClone : core.clone.Clone Address := {
   clone := Address.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_dns::{impl core::marker::Copy for fictionet_engine_dns::Address}]
-    Source: 'engines/dns/src/lib.rs' -/
+    Source: 'crates/engines/dns/src/lib.rs' -/
 @[expose, reducible]
 def Address.Insts.CoreMarkerCopy : core.marker.Copy Address := {
   cloneInst := Address.Insts.CoreCloneClone

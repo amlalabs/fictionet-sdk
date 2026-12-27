@@ -33,7 +33,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::multicast::write_mld_report_packet]:
-    Source: 'layers/ip/src/multicast.rs'
+    Source: 'crates/layers/ip/src/multicast.rs'
     Visibility: public -/
 def multicast.write_mld_report_packet
   (src : Std.U128) (group : Std.U128) (record_type : mld.RecordType)

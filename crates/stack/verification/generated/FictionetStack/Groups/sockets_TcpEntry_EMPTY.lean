@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::{fictionet_stack::sockets::TcpEntry}::EMPTY]
-    Source: 'stack/src/sockets/mod.rs'
+    Source: 'crates/stack/src/sockets/mod.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def sockets.TcpEntry.EMPTY : sockets.TcpEntry :=

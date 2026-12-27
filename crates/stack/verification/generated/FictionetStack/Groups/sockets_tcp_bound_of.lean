@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::tcp::bound_of]:
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 def sockets.tcp.bound_of
   (address : Option fictionet_core.addresses.Address) :
   Result fictionet_interface_streams.tcp.TcpBound

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::layer::{impl core::cmp::PartialEq<fictionet_core::layer::Retry> for fictionet_core::layer::Retry}::eq]:
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 def layer.Retry.Insts.CoreCmpPartialEqRetry.eq
   (self : layer.Retry) (other : layer.Retry) : Result Bool := do
@@ -38,7 +38,7 @@ def layer.Retry.Insts.CoreCmpPartialEqRetry.eq
   else ok false
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::cmp::PartialEq<fictionet_core::layer::Retry> for fictionet_core::layer::Retry}]
-    Source: 'base/core/src/layer.rs' -/
+    Source: 'crates/base/core/src/layer.rs' -/
 @[expose, reducible]
 def layer.Retry.Insts.CoreCmpPartialEqRetry : core.cmp.PartialEq layer.Retry
   layer.Retry := {

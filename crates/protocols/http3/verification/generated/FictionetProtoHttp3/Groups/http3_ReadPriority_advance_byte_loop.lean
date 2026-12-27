@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::ReadPriority}::advance_byte]: loop 0:
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[rust_loop]
 def http3.ReadPriority.advance_byte_loop
   (self : http3.ReadPriority) (byte : Std.U8) (again : Bool)
@@ -46,7 +46,7 @@ def http3.ReadPriority.advance_byte_loop
 partial_fixpoint
 
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::ReadPriority}::advance_byte]:
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[expose, reducible]
 def http3.ReadPriority.advance_byte
   (self : http3.ReadPriority) (byte : Std.U8) :

@@ -19,28 +19,28 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::Addresses]
-    Source: 'engines/dhcp/src/lib.rs'
+    Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 structure Addresses where
   bound : Option Std.U32
   releasing : Option Std.U32
 
 /-- [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Addresses}::clone]:
-    Source: 'engines/dhcp/src/lib.rs'
+    Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 def Addresses.Insts.CoreCloneClone.clone
   (self : Addresses) : Result Addresses := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Addresses}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def Addresses.Insts.CoreCloneClone : core.clone.Clone Addresses := {
   clone := Addresses.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::marker::Copy for fictionet_engine_dhcp::Addresses}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def Addresses.Insts.CoreMarkerCopy : core.marker.Copy Addresses := {
   cloneInst := Addresses.Insts.CoreCloneClone

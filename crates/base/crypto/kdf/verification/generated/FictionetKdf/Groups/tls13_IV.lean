@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_kdf
 /-- [fictionet_kdf::tls13::IV]
-    Source: 'base/crypto/kdf/src/tls13.rs' -/
+    Source: 'crates/base/crypto/kdf/src/tls13.rs' -/
 @[global_simps, irreducible]
 def tls13.IV : Array Std.U8 2#usize := Array.make 2#usize [ 105#u8, 118#u8 ]
 

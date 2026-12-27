@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::layout::add]:
-    Source: 'stack/src/sockets/layout.rs'
+    Source: 'crates/stack/src/sockets/layout.rs'
     Visibility: public -/
 def sockets.layout.add
   (a : Std.Usize) (b : Std.Usize) : Result (Option Std.Usize) := do

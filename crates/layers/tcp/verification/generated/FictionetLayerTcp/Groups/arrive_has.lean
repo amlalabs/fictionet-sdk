@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::arrive::has]:
-    Source: 'layers/tcp/src/arrive.rs'
+    Source: 'crates/layers/tcp/src/arrive.rs'
     Visibility: public -/
 def arrive.has (flags : Std.U8) (bit : Std.U8) : Result Bool := do
   let i ← lift (flags &&& bit)

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::{impl core::cmp::PartialEq<fictionet_proto_http3::http3::PriorityUpdate> for fictionet_proto_http3::http3::PriorityUpdate}::eq]:
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 def http3.PriorityUpdate.Insts.CoreCmpPartialEqPriorityUpdate.eq
   (self : http3.PriorityUpdate) (other : http3.PriorityUpdate) :
@@ -38,7 +38,7 @@ def http3.PriorityUpdate.Insts.CoreCmpPartialEqPriorityUpdate.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::cmp::PartialEq<fictionet_proto_http3::http3::PriorityUpdate> for fictionet_proto_http3::http3::PriorityUpdate}]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[reducible]
 impl_def http3.PriorityUpdate.Insts.CoreCmpPartialEqPriorityUpdate :
   core.cmp.PartialEq http3.PriorityUpdate http3.PriorityUpdate := {

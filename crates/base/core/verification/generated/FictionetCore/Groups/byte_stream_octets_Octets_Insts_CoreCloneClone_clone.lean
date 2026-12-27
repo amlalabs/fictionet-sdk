@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::byte_stream::octets::{impl core::clone::Clone for fictionet_core::byte_stream::octets::Octets<B>}::clone]:
-    Source: 'base/core/src/byte_stream/octets.rs'
+    Source: 'crates/base/core/src/byte_stream/octets.rs'
     Visibility: public -/
 def byte_stream.octets.Octets.Insts.CoreCloneClone.clone
   {B : Type _} (corecloneCloneInst : core.clone.Clone B)
@@ -38,7 +38,7 @@ def byte_stream.octets.Octets.Insts.CoreCloneClone.clone
     ok (byte_stream.octets.Octets.Short s)
 
 /-- Trait implementation: [fictionet_core::byte_stream::octets::{impl core::clone::Clone for fictionet_core::byte_stream::octets::Octets<B>}]
-    Source: 'base/core/src/byte_stream/octets.rs' -/
+    Source: 'crates/base/core/src/byte_stream/octets.rs' -/
 @[expose, reducible]
 def byte_stream.octets.Octets.Insts.CoreCloneClone {B : Type _}
   (corecloneCloneInst : core.clone.Clone B) : core.clone.Clone

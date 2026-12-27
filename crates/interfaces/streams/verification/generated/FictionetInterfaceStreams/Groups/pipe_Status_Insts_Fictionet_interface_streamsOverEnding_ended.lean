@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::pipe::{impl fictionet_interface_streams::over::Ending for fictionet_interface_streams::pipe::Status}::ended]:
-    Source: 'interfaces/streams/src/pipe.rs'
+    Source: 'crates/interfaces/streams/src/pipe.rs'
     Visibility: public -/
 def pipe.Status.Insts.Fictionet_interface_streamsOverEnding.ended
   (self : pipe.Status) : Result Bool := do
@@ -31,7 +31,7 @@ def pipe.Status.Insts.Fictionet_interface_streamsOverEnding.ended
   | pipe.Ending.Ended => ok true
 
 /-- Trait implementation: [fictionet_interface_streams::pipe::{impl fictionet_interface_streams::over::Ending for fictionet_interface_streams::pipe::Status}]
-    Source: 'interfaces/streams/src/pipe.rs' -/
+    Source: 'crates/interfaces/streams/src/pipe.rs' -/
 @[expose, reducible]
 def pipe.Status.Insts.Fictionet_interface_streamsOverEnding : over.Ending
   pipe.Status := {

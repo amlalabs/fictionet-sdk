@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::StatusRequest]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive tls.StatusRequest where
@@ -29,14 +29,14 @@ inductive tls.StatusRequest where
 | Other : Std.U8 → fictionet_codec.parse.Span → tls.StatusRequest
 
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::StatusRequest}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.StatusRequest.Insts.CoreCloneClone.clone
   (self : tls.StatusRequest) : Result tls.StatusRequest := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::StatusRequest}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.StatusRequest.Insts.CoreCloneClone : core.clone.Clone tls.StatusRequest
   := {
@@ -44,7 +44,7 @@ def tls.StatusRequest.Insts.CoreCloneClone : core.clone.Clone tls.StatusRequest
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::StatusRequest}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.StatusRequest.Insts.CoreMarkerCopy : core.marker.Copy tls.StatusRequest
   := {
@@ -52,7 +52,7 @@ def tls.StatusRequest.Insts.CoreMarkerCopy : core.marker.Copy tls.StatusRequest
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::StatusRequest}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.StatusRequest.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.StatusRequest := {

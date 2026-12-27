@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EntryStatus<'a>}::tag]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.EntryStatus.tag (self : tls.EntryStatus) : Result Std.U8 := do
   ok 1#u8

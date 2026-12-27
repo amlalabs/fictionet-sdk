@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::next_config_gen]:
-    Source: 'stack/src/lib.rs' -/
+    Source: 'crates/stack/src/lib.rs' -/
 def next_config_gen (count : Std.U64) : Result Std.U64 := do
   let i ← lift (core.num.U64.wrapping_add count 1#u64)
   let i1 ← AUX_GEN_BIT

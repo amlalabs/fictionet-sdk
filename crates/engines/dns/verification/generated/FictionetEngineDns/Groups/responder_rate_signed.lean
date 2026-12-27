@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::rate::signed]:
-    Source: 'engines/dns/src/responder/rate.rs' -/
+    Source: 'crates/engines/dns/src/responder/rate.rs' -/
 def responder.rate.signed (value : Std.U32) : Result Std.I64 := do
   ok (UScalar.hcast .I64 value)
 

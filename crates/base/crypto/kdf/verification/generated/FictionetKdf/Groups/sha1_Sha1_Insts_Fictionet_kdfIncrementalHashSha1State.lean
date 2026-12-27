@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_kdf
 /-- Trait implementation: [fictionet_kdf::sha1::{impl fictionet_kdf::IncrementalHash<fictionet_kdf::sha1::Sha1State> for fictionet_kdf::sha1::Sha1}]
-    Source: 'base/crypto/kdf/src/sha1.rs' -/
+    Source: 'crates/base/crypto/kdf/src/sha1.rs' -/
 @[expose, reducible]
 def sha1.Sha1.Insts.Fictionet_kdfIncrementalHashSha1State : IncrementalHash
   sha1.Sha1 sha1.Sha1State := {

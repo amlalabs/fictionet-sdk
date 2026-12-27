@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::lookup::valid]:
-    Source: 'engines/dns/src/lookup.rs'
+    Source: 'crates/engines/dns/src/lookup.rs'
     Visibility: public -/
 def lookup.valid {S : Std.Usize} (request : Lookup S) : Result Bool := do
   let b ← names.Name.valid request.question.name

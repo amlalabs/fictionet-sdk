@@ -27,19 +27,19 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::PendingChecks]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 structure x509.PendingChecks where
   ids : Bool
   algorithms : Bool
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PendingChecks}::NONE]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[global_simps, irreducible]
 def x509.PendingChecks.NONE : x509.PendingChecks :=
   { ids := false, algorithms := false }
 
 /-- [fictionet_proto_x509::x509::Get]
-    Source: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.Get where
   root : x509.Kind

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::{impl core::cmp::PartialEq<fictionet_engine_dhcp::ProbeResult> for fictionet_engine_dhcp::ProbeResult}::eq]:
-    Source: 'engines/dhcp/src/lib.rs'
+    Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 def ProbeResult.Insts.CoreCmpPartialEqProbeResult.eq
   (self : ProbeResult) (other : ProbeResult) : Result Bool := do
@@ -29,7 +29,7 @@ def ProbeResult.Insts.CoreCmpPartialEqProbeResult.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::cmp::PartialEq<fictionet_engine_dhcp::ProbeResult> for fictionet_engine_dhcp::ProbeResult}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def ProbeResult.Insts.CoreCmpPartialEqProbeResult : core.cmp.PartialEq
   ProbeResult ProbeResult := {
@@ -37,7 +37,7 @@ def ProbeResult.Insts.CoreCmpPartialEqProbeResult : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::cmp::Eq for fictionet_engine_dhcp::ProbeResult}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[reducible]
 impl_def ProbeResult.Insts.CoreCmpEq : core.cmp.Eq ProbeResult := {
   partialEqInst := ProbeResult.Insts.CoreCmpPartialEqProbeResult

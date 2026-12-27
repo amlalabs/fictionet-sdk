@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Settings}::show]: loop 0:
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 @[rust_loop]
 def http3.Settings.show_loop
@@ -52,7 +52,7 @@ def http3.Settings.show_loop
 partial_fixpoint
 
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Settings}::show]:
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 def http3.Settings.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)

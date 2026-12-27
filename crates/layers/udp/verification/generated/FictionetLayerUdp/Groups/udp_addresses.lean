@@ -24,7 +24,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::udp_addresses]:
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 def udp_addresses
   (source : fictionet_core.addresses.Address)
   (destination : fictionet_core.addresses.Address) :

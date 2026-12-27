@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::segment::pseudo_sum]:
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 def segment.pseudo_sum
   (network : segment.Network) (length : Std.Usize) : Result Std.U64 := do
   let i ← segment.pseudo_const network

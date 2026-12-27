@@ -23,21 +23,21 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::memory::{impl core::clone::Clone for fictionet_layer_udp::memory::Layout}::clone]:
-    Source: 'layers/udp/src/memory.rs'
+    Source: 'crates/layers/udp/src/memory.rs'
     Visibility: public -/
 def memory.Layout.Insts.CoreCloneClone.clone
   (self : memory.Layout) : Result memory.Layout := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_udp::memory::{impl core::clone::Clone for fictionet_layer_udp::memory::Layout}]
-    Source: 'layers/udp/src/memory.rs' -/
+    Source: 'crates/layers/udp/src/memory.rs' -/
 @[expose, reducible]
 def memory.Layout.Insts.CoreCloneClone : core.clone.Clone memory.Layout := {
   clone := memory.Layout.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_udp::memory::{impl core::marker::Copy for fictionet_layer_udp::memory::Layout}]
-    Source: 'layers/udp/src/memory.rs' -/
+    Source: 'crates/layers/udp/src/memory.rs' -/
 @[expose, reducible]
 def memory.Layout.Insts.CoreMarkerCopy : core.marker.Copy memory.Layout := {
   cloneInst := memory.Layout.Insts.CoreCloneClone

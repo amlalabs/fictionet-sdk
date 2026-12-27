@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::{fictionet_net::iface::InterfaceOf<R, MB>}::poll_ingress_single]:
-    Source: 'net/src/iface.rs'
+    Source: 'crates/net/src/iface.rs'
     Visibility: public -/
 def iface.InterfaceOf.poll_ingress_single
   {D : Type _} {TM : Type _} {UM : Type _} {Clause1_Entries : Type _}

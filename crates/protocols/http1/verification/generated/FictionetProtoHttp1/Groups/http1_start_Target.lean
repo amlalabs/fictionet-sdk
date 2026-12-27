@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::start::Target]
-    Source: 'protocols/http1/src/http1/start.rs' -/
+    Source: 'crates/protocols/http1/src/http1/start.rs' -/
 structure http1.start.Target where
   form : http1.start.Form
   «end» : Std.Usize
@@ -34,7 +34,7 @@ structure http1.start.Target where
   port_ok : Bool
 
 /-- [fictionet_proto_http1::http1::start::RequestLine]
-    Source: 'protocols/http1/src/http1/start.rs' -/
+    Source: 'crates/protocols/http1/src/http1/start.rs' -/
 structure http1.start.RequestLine where
   words : Bool
   valid : Bool

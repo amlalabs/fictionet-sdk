@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::read_id]:
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 def quic.LongFields.read_id
   (version : Std.U32) (reader : quic.wire.Reader) :
   Result ((core.result.Result fictionet_codec.parse.Span quic.Error) ×

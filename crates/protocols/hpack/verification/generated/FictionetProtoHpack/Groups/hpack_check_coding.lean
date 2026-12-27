@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::hpack::check_coding]:
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 def hpack.check_coding
   (coded : Bool) (bytes : Slice Std.U8) :
   Result (core.result.Result Unit hpack.Error)

@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::igmp::HEADER_LEN]
-    Source: 'layers/ip/src/igmp.rs'
+    Source: 'crates/layers/ip/src/igmp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def igmp.HEADER_LEN : Std.Usize := 8#usize
 

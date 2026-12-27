@@ -24,7 +24,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::path_payload6]:
-    Source: 'layers/ip/src/lib.rs'
+    Source: 'crates/layers/ip/src/lib.rs'
     Visibility: public -/
 def path_payload6
   (entries : Slice Pmtu6) (link : Std.U32) (destination : Std.U128)

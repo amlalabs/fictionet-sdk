@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Extensions}::entries]: loop 0:
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[rust_loop]
 def tls.Extensions.impl.entries_loop
   (part : tls.wire.Reader) (seen : Array Std.U64 1024#usize)
@@ -48,7 +48,7 @@ def tls.Extensions.impl.entries_loop
 partial_fixpoint
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Extensions}::entries]:
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 def tls.Extensions.impl.entries
   (part : tls.wire.Reader) :
   Result ((core.result.Result Std.Usize tls.Error) × tls.wire.Reader)

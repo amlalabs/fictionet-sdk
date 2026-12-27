@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::write::EDE_BLOCKED]
-    Source: 'engines/dns/src/responder/write.rs' -/
+    Source: 'crates/engines/dns/src/responder/write.rs' -/
 @[global_simps, irreducible]
 def responder.write.EDE_BLOCKED : Array Std.U8 6#usize :=
   Array.make 6#usize [ 0#u8, 15#u8, 0#u8, 2#u8, 0#u8, 15#u8 ]

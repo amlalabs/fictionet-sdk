@@ -21,11 +21,11 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::STATIC_ENTRIES]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[global_simps, irreducible] def qpack.STATIC_ENTRIES : Std.U64 := 99#u64
 
 /-- [fictionet_proto_qpack::qpack::static_entry]:
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.static_entry
   (index : Std.U64) : Result (Option ((Slice Std.U8) × (Slice Std.U8))) := do

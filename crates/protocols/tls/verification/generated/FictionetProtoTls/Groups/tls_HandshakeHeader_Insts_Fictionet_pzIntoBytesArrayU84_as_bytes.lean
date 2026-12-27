@@ -23,14 +23,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl fictionet_pz::IntoBytes<[u8; 4usize]> for fictionet_proto_tls::tls::HandshakeHeader}::as_bytes]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.HandshakeHeader.Insts.Fictionet_pzIntoBytesArrayU84.as_bytes
   (self : tls.HandshakeHeader) : Result (Array Std.U8 4#usize) := do
   tls.HandshakeHeader.pz_write self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_pz::IntoBytes<[u8; 4usize]> for fictionet_proto_tls::tls::HandshakeHeader}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.HandshakeHeader.Insts.Fictionet_pzIntoBytesArrayU84 :
   fictionet_pz.IntoBytes tls.HandshakeHeader (Array Std.U8 4#usize) := {

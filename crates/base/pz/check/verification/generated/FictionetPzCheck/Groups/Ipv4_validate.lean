@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::{fictionet_pz_check::Ipv4}::validate]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def Ipv4.validate (self : Ipv4) : Result (core.result.Result Unit Error) := do
   if self.version_ihl < 64#u8

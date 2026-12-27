@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::select::or]:
-    Source: 'engines/dhcp/src/server/select.rs' -/
+    Source: 'crates/engines/dhcp/src/server/select.rs' -/
 def server.select.or
   (pick : server.select.Pick) (next : server.select.Pick) :
   Result server.select.Pick

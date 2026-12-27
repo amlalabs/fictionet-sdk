@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::memory::MAX_HALF]
-    Source: 'layers/tcp/src/memory.rs'
+    Source: 'crates/layers/tcp/src/memory.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def memory.MAX_HALF : Result Std.Usize := core.num.Usize.MAX / 2#usize

@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::http_host]:
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 def http_host (bytes : Slice Std.U8) : Result Bool := do
   let o ← host_end bytes

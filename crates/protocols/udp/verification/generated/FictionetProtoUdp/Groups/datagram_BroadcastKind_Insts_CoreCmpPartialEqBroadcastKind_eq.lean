@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::BroadcastKind> for fictionet_proto_udp::datagram::BroadcastKind}::eq]:
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 def datagram.BroadcastKind.Insts.CoreCmpPartialEqBroadcastKind.eq
   (self : datagram.BroadcastKind) (other : datagram.BroadcastKind) :
@@ -31,7 +31,7 @@ def datagram.BroadcastKind.Insts.CoreCmpPartialEqBroadcastKind.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::BroadcastKind> for fictionet_proto_udp::datagram::BroadcastKind}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.BroadcastKind.Insts.CoreCmpPartialEqBroadcastKind :
   core.cmp.PartialEq datagram.BroadcastKind datagram.BroadcastKind := {
@@ -39,7 +39,7 @@ def datagram.BroadcastKind.Insts.CoreCmpPartialEqBroadcastKind :
 }
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::Eq for fictionet_proto_udp::datagram::BroadcastKind}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[reducible]
 impl_def datagram.BroadcastKind.Insts.CoreCmpEq : core.cmp.Eq
   datagram.BroadcastKind := {

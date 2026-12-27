@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::fields::same_protocol]:
-    Source: 'engines/http1/src/fields.rs'
+    Source: 'crates/engines/http1/src/fields.rs'
     Visibility: public -/
 def fields.same_protocol
   (a : Slice Std.U8) (b : Slice Std.U8) : Result Bool := do

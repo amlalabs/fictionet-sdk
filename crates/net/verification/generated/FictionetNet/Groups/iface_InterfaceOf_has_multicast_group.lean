@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::{fictionet_net::iface::InterfaceOf<R, MB>}::has_multicast_group]:
-    Source: 'net/src/iface.rs'
+    Source: 'crates/net/src/iface.rs'
     Visibility: public -/
 def iface.InterfaceOf.has_multicast_group
   {T2 : Type _} {R : Std.Usize} {MB : Std.Usize}

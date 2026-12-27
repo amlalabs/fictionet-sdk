@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::read_limit]:
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 def modbus.read_limit (function : modbus.ReadFunction) : Result Std.U16 := do
   match function with
   | modbus.ReadFunction.Coils => ok 2000#u16

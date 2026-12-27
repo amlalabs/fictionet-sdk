@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::segment::seal]:
-    Source: 'protocols/tcp/src/segment.rs'
+    Source: 'crates/protocols/tcp/src/segment.rs'
     Visibility: public -/
 def segment.seal
   (header : Slice Std.U8) (sum : fictionet_codec.checksum.Internet) :

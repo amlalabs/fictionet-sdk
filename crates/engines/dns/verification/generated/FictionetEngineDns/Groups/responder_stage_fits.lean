@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::stage_fits]:
-    Source: 'engines/dns/src/responder.rs' -/
+    Source: 'crates/engines/dns/src/responder.rs' -/
 def responder.stage_fits (len : Std.Usize) : Result Bool := do
   let i ← core.num.Usize.MAX - responder.STAGE_HEADROOM
   ok (len <= i)

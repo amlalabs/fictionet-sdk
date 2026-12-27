@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::tcp::{impl core::cmp::PartialEq<fictionet_interface_streams::tcp::TcpBound> for fictionet_interface_streams::tcp::TcpBound}::eq]:
-    Source: 'interfaces/streams/src/tcp.rs'
+    Source: 'crates/interfaces/streams/src/tcp.rs'
     Visibility: public -/
 def tcp.TcpBound.Insts.CoreCmpPartialEqTcpBound.eq
   (self : tcp.TcpBound) (other : tcp.TcpBound) : Result Bool := do
@@ -45,7 +45,7 @@ def tcp.TcpBound.Insts.CoreCmpPartialEqTcpBound.eq
   else ok false
 
 /-- Trait implementation: [fictionet_interface_streams::tcp::{impl core::cmp::PartialEq<fictionet_interface_streams::tcp::TcpBound> for fictionet_interface_streams::tcp::TcpBound}]
-    Source: 'interfaces/streams/src/tcp.rs' -/
+    Source: 'crates/interfaces/streams/src/tcp.rs' -/
 @[expose, reducible]
 def tcp.TcpBound.Insts.CoreCmpPartialEqTcpBound : core.cmp.PartialEq
   tcp.TcpBound tcp.TcpBound := {

@@ -26,13 +26,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::send::EndToEnd]
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 structure http1.send.EndToEnd (K : Type _) where
   k : K
   found : Bool
 
 /-- [fictionet_proto_http1::http1::send::{impl fictionet_proto_http1::http1::field::Member for fictionet_proto_http1::http1::send::EndToEnd<'_0, K>}::member]:
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 def http1.send.EndToEnd.Insts.Fictionet_proto_http1Http1FieldMember.member
   {K : Type _} (KnowledgeInst : http1.send.Knowledge K)
   (self : http1.send.EndToEnd K) (bytes : Slice Std.U8)
@@ -48,7 +48,7 @@ def http1.send.EndToEnd.Insts.Fictionet_proto_http1Http1FieldMember.member
   ok («end» != start, { self with found := b1 }, cursor1)
 
 /-- Trait implementation: [fictionet_proto_http1::http1::send::{impl fictionet_proto_http1::http1::field::Member for fictionet_proto_http1::http1::send::EndToEnd<'_0, K>}]
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 @[expose, reducible]
 def http1.send.EndToEnd.Insts.Fictionet_proto_http1Http1FieldMember {K :
   Type _} (KnowledgeInst : http1.send.Knowledge K) : http1.field.Member

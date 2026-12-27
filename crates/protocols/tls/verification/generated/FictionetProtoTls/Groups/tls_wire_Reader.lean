@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::wire::Reader]
-    Source: 'protocols/tls/src/tls/wire.rs'
+    Source: 'crates/protocols/tls/src/tls/wire.rs'
     Visibility: public -/
 structure tls.wire.Reader where
   bytes : Slice Std.U8
@@ -27,7 +27,7 @@ structure tls.wire.Reader where
   «end» : Std.Usize
 
 /-- [fictionet_proto_tls::tls::wire::{fictionet_proto_tls::tls::wire::Reader<'a>}::new]:
-    Source: 'protocols/tls/src/tls/wire.rs'
+    Source: 'crates/protocols/tls/src/tls/wire.rs'
     Visibility: public -/
 def tls.wire.Reader.new (bytes : Slice Std.U8) : Result tls.wire.Reader := do
   let i := Slice.len bytes

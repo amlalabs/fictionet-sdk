@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::STATIC_ROWS]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[global_simps, irreducible]
 def qpack.STATIC_ROWS
   : Array (Std.U16 × Std.U16 × Std.U16 × Std.U16) 99#usize :=

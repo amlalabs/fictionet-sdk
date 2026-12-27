@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::XidPolicy]
-    Source: 'engines/dhcp/src/lib.rs'
+    Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive XidPolicy where
@@ -28,28 +28,28 @@ inductive XidPolicy where
 | Reuse : XidPolicy
 
 /-- [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::XidPolicy}::clone]:
-    Source: 'engines/dhcp/src/lib.rs'
+    Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 def XidPolicy.Insts.CoreCloneClone.clone
   (self : XidPolicy) : Result XidPolicy := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::XidPolicy}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def XidPolicy.Insts.CoreCloneClone : core.clone.Clone XidPolicy := {
   clone := XidPolicy.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::marker::Copy for fictionet_engine_dhcp::XidPolicy}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def XidPolicy.Insts.CoreMarkerCopy : core.marker.Copy XidPolicy := {
   cloneInst := XidPolicy.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::marker::StructuralPartialEq for fictionet_engine_dhcp::XidPolicy}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def XidPolicy.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq XidPolicy := {

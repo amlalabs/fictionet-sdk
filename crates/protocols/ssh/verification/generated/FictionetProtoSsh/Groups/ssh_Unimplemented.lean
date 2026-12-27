@@ -20,13 +20,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::Unimplemented]
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 structure ssh.Unimplemented where
   sequence : fictionet_pz.byteorder.U32
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Unimplemented}::pz_read]:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.Unimplemented.pz_read
   (a : Array Std.U8 4#usize) : Result ssh.Unimplemented := do

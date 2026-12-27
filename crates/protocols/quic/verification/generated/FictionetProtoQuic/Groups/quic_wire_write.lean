@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::wire::write]:
-    Source: 'protocols/quic/src/quic/wire.rs'
+    Source: 'crates/protocols/quic/src/quic/wire.rs'
     Visibility: public -/
 def quic.wire.write
   {T : Type _} (WireInst : quic.wire.Wire T) (value : T) (bytes : Slice Std.U8)

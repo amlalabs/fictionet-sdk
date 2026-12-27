@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::layer::held_through]:
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 def layer.held_through
   {L : Type _} {U : Type _} {Clause0_Below : Type _} {Clause0_Above : Type _}

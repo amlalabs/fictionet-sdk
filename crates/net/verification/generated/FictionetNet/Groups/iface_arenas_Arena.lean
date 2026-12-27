@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::arenas::Arena]
-    Source: 'net/src/iface/arenas.rs'
+    Source: 'crates/net/src/iface/arenas.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive iface.arenas.Arena where
@@ -34,14 +34,14 @@ inductive iface.arenas.Arena where
 | UdpBytes : iface.arenas.Arena
 
 /-- [fictionet_net::iface::arenas::{impl core::clone::Clone for fictionet_net::iface::arenas::Arena}::clone]:
-    Source: 'net/src/iface/arenas.rs'
+    Source: 'crates/net/src/iface/arenas.rs'
     Visibility: public -/
 def iface.arenas.Arena.Insts.CoreCloneClone.clone
   (self : iface.arenas.Arena) : Result iface.arenas.Arena := do
   ok self
 
 /-- Trait implementation: [fictionet_net::iface::arenas::{impl core::clone::Clone for fictionet_net::iface::arenas::Arena}]
-    Source: 'net/src/iface/arenas.rs' -/
+    Source: 'crates/net/src/iface/arenas.rs' -/
 @[expose, reducible]
 def iface.arenas.Arena.Insts.CoreCloneClone : core.clone.Clone
   iface.arenas.Arena := {
@@ -49,7 +49,7 @@ def iface.arenas.Arena.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_net::iface::arenas::{impl core::marker::Copy for fictionet_net::iface::arenas::Arena}]
-    Source: 'net/src/iface/arenas.rs' -/
+    Source: 'crates/net/src/iface/arenas.rs' -/
 @[expose, reducible]
 def iface.arenas.Arena.Insts.CoreMarkerCopy : core.marker.Copy
   iface.arenas.Arena := {
@@ -57,7 +57,7 @@ def iface.arenas.Arena.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_net::iface::arenas::{impl core::marker::StructuralPartialEq for fictionet_net::iface::arenas::Arena}]
-    Source: 'net/src/iface/arenas.rs' -/
+    Source: 'crates/net/src/iface/arenas.rs' -/
 @[expose, reducible]
 def iface.arenas.Arena.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq iface.arenas.Arena := {

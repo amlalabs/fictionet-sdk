@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::marker::StructuralPartialEq for fictionet_proto_dns::dns_message::OptFault}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[expose, reducible]
 def dns_message.OptFault.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq dns_message.OptFault := {

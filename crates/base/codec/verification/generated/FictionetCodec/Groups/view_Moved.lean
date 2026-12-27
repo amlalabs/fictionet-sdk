@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::view::Moved]
-    Source: 'base/codec/src/view.rs'
+    Source: 'crates/base/codec/src/view.rs'
     Visibility: public -/
 structure view.Moved (V : Type _) where
   output : V
   «by» : Std.Usize
 
 /-- [fictionet_codec::view::{fictionet_codec::view::Moved<V>}::new]:
-    Source: 'base/codec/src/view.rs'
+    Source: 'crates/base/codec/src/view.rs'
     Visibility: public -/
 def view.Moved.new
   {V : Type _} (ViewInst : view.View V) (output : V) («by» : Std.Usize) :

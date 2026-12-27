@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::EncodedTimestamp}::write_to]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.EncodedTimestamp.Insts.Fictionet_proto_tlsTlsWireWire.write_to
   (self : tls.EncodedTimestamp) (bytes : Slice Std.U8)

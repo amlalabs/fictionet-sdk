@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::acquiring]:
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 def acquiring
   (specific1 : fictionet_interface_datagrams.Specific) : Result Bool := do
   match specific1 with

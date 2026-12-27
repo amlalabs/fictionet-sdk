@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::rtt::{fictionet_core::rtt::Tcp}::smoothed_rtt]:
-    Source: 'base/core/src/rtt.rs'
+    Source: 'crates/base/core/src/rtt.rs'
     Visibility: public -/
 def rtt.Tcp.smoothed_rtt (self : rtt.Tcp) : Result (Option Std.U64) := do
   match self.estimate with

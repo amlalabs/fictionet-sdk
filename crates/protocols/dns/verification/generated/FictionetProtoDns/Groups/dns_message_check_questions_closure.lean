@@ -19,12 +19,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::check_questions::{closure}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[expose, reducible]
 def dns_message.check_questions.closure := Unit
 
 /-- [fictionet_proto_dns::dns_message::check_questions::{impl core::ops::function::FnOnce<(usize,), ()> for fictionet_proto_dns::dns_message::check_questions::{closure}}::call_once]:
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 def
   dns_message.check_questions.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeTuple.call_once
   (c : dns_message.check_questions.closure) (tupled_args : Std.Usize) :
@@ -33,7 +33,7 @@ def
   ok ()
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::check_questions::{impl core::ops::function::FnOnce<(usize,), ()> for fictionet_proto_dns::dns_message::check_questions::{closure}}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[expose, reducible]
 def
   dns_message.check_questions.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeTuple

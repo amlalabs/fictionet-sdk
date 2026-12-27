@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::emit_one_allocated]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 def dhcp.emit_one_allocated
   (e : dhcp.OptionEntry) (values : Slice Std.U8) (fi : Std.Usize)
   (si : Std.Usize) (cursors : Array Std.Usize 3#usize) (limit : Std.Usize)

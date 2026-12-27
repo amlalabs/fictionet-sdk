@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz
 /-- [fictionet_pz::byteorder::{impl core::clone::Clone for fictionet_pz::byteorder::U16}::clone]:
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 def byteorder.U16.Insts.CoreCloneClone.clone
   (self : byteorder.U16) : Result byteorder.U16 := do
   ok self
 
 /-- Trait implementation: [fictionet_pz::byteorder::{impl core::clone::Clone for fictionet_pz::byteorder::U16}]
-    Source: 'base/pz/src/lib.rs' -/
+    Source: 'crates/base/pz/src/lib.rs' -/
 @[expose, reducible]
 def byteorder.U16.Insts.CoreCloneClone : core.clone.Clone byteorder.U16 := {
   clone := byteorder.U16.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_pz::byteorder::{impl core::marker::Copy for fictionet_pz::byteorder::U16}]
-    Source: 'base/pz/src/lib.rs' -/
+    Source: 'crates/base/pz/src/lib.rs' -/
 @[expose, reducible]
 def byteorder.U16.Insts.CoreMarkerCopy : core.marker.Copy byteorder.U16 := {
   cloneInst := byteorder.U16.Insts.CoreCloneClone

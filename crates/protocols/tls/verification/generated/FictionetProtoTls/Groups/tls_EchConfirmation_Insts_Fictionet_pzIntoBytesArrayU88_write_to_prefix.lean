@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl fictionet_pz::IntoBytes<[u8; 8usize]> for fictionet_proto_tls::tls::EchConfirmation}::write_to_prefix]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.EchConfirmation.Insts.Fictionet_pzIntoBytesArrayU88.write_to_prefix
   (self : tls.EchConfirmation) (dst : Slice Std.U8) :

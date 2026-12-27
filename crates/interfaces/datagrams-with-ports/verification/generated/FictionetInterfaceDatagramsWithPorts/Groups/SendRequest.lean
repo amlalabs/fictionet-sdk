@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams_with_ports
 /-- [fictionet_interface_datagrams_with_ports::SendRequest]
-    Source: 'interfaces/datagrams-with-ports/src/lib.rs'
+    Source: 'crates/interfaces/datagrams-with-ports/src/lib.rs'
     Visibility: public -/
 structure SendRequest (B : Type _) where
   src_port : Std.U16

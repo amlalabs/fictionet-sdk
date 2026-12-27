@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::{impl core::cmp::PartialEq<fictionet_interface_datagrams::PathNotice> for fictionet_interface_datagrams::PathNotice}::eq]:
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 def PathNotice.Insts.CoreCmpPartialEqPathNotice.eq
   (self : PathNotice) (other : PathNotice) : Result Bool := do
@@ -41,7 +41,7 @@ def PathNotice.Insts.CoreCmpPartialEqPathNotice.eq
   else ok false
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::cmp::PartialEq<fictionet_interface_datagrams::PathNotice> for fictionet_interface_datagrams::PathNotice}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def PathNotice.Insts.CoreCmpPartialEqPathNotice : core.cmp.PartialEq PathNotice
   PathNotice := {

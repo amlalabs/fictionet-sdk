@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::config::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::config::Unicast> for fictionet_engine_dhcp::server::config::Unicast}::eq]:
-    Source: 'engines/dhcp/src/server/config.rs'
+    Source: 'crates/engines/dhcp/src/server/config.rs'
     Visibility: public -/
 def server.config.Unicast.Insts.CoreCmpPartialEqUnicast.eq
   (self : server.config.Unicast) (other : server.config.Unicast) :
@@ -31,7 +31,7 @@ def server.config.Unicast.Insts.CoreCmpPartialEqUnicast.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::config::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::config::Unicast> for fictionet_engine_dhcp::server::config::Unicast}]
-    Source: 'engines/dhcp/src/server/config.rs' -/
+    Source: 'crates/engines/dhcp/src/server/config.rs' -/
 @[expose, reducible]
 def server.config.Unicast.Insts.CoreCmpPartialEqUnicast : core.cmp.PartialEq
   server.config.Unicast server.config.Unicast := {
@@ -39,7 +39,7 @@ def server.config.Unicast.Insts.CoreCmpPartialEqUnicast : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::config::{impl core::cmp::Eq for fictionet_engine_dhcp::server::config::Unicast}]
-    Source: 'engines/dhcp/src/server/config.rs' -/
+    Source: 'crates/engines/dhcp/src/server/config.rs' -/
 @[reducible]
 impl_def server.config.Unicast.Insts.CoreCmpEq : core.cmp.Eq
   server.config.Unicast := {

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::places::take]:
-    Source: 'engines/dhcp/src/server/places.rs' -/
+    Source: 'crates/engines/dhcp/src/server/places.rs' -/
 def server.places.take
   (places : Slice server.places.Place) (heads : Std.Usize) (pool : Std.Usize) :
   Result (Option Std.U32)

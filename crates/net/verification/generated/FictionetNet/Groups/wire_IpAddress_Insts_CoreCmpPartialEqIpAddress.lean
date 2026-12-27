@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- Trait implementation: [fictionet_net::wire::{impl core::cmp::PartialEq<fictionet_net::wire::IpAddress> for fictionet_net::wire::IpAddress}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[reducible]
 impl_def wire.IpAddress.Insts.CoreCmpPartialEqIpAddress : core.cmp.PartialEq
   wire.IpAddress wire.IpAddress := {

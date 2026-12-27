@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::ALL_ROUTERS]
-    Source: 'layers/link/src/nd.rs'
+    Source: 'crates/layers/link/src/nd.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def nd.ALL_ROUTERS : Std.U128 := fictionet_proto_link.ndp.ALL_ROUTERS

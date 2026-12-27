@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::{impl core::clone::Clone for fictionet_proto_http2::http2::Setting}::clone]:
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Setting.Insts.CoreCloneClone.clone
   (self : http2.Setting) : Result http2.Setting := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::clone::Clone for fictionet_proto_http2::http2::Setting}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[expose, reducible]
 def http2.Setting.Insts.CoreCloneClone : core.clone.Clone http2.Setting := {
   clone := http2.Setting.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::Copy for fictionet_proto_http2::http2::Setting}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[expose, reducible]
 def http2.Setting.Insts.CoreMarkerCopy : core.marker.Copy http2.Setting := {
   cloneInst := http2.Setting.Insts.CoreCloneClone

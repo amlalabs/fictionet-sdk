@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::check_modes]: loop 0:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 @[rust_loop]
 def ssh_connection.check_modes_loop
@@ -59,7 +59,7 @@ def ssh_connection.check_modes_loop
 partial_fixpoint
 
 /-- [fictionet_proto_ssh::ssh_connection::check_modes]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 @[expose, reducible]
 def ssh_connection.check_modes

@@ -24,7 +24,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::routes::prefer6]:
-    Source: 'layers/ip/src/routes.rs'
+    Source: 'crates/layers/ip/src/routes.rs'
     Visibility: public -/
 def routes.prefer6
   (sa : Cidr6) (sb : Cidr6) (destination : Std.U128) : Result Bool := do

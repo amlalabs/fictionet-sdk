@@ -20,13 +20,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::EarlyDataLimit]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.EarlyDataLimit where
   max_early_data_size : fictionet_pz.byteorder.U32
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EarlyDataLimit}::pz_read]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.EarlyDataLimit.pz_read
   (a : Array Std.U8 4#usize) : Result tls.EarlyDataLimit := do

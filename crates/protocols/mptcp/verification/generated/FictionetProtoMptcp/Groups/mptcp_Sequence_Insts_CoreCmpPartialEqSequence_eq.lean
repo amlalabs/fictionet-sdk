@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::{impl core::cmp::PartialEq<fictionet_proto_mptcp::mptcp::Sequence> for fictionet_proto_mptcp::mptcp::Sequence}::eq]:
-    Source: 'protocols/mptcp/src/mptcp.rs'
+    Source: 'crates/protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Sequence.Insts.CoreCmpPartialEqSequence.eq
   (self : mptcp.Sequence) (other : mptcp.Sequence) : Result Bool := do
@@ -42,7 +42,7 @@ def mptcp.Sequence.Insts.CoreCmpPartialEqSequence.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::cmp::PartialEq<fictionet_proto_mptcp::mptcp::Sequence> for fictionet_proto_mptcp::mptcp::Sequence}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 @[expose, reducible]
 def mptcp.Sequence.Insts.CoreCmpPartialEqSequence : core.cmp.PartialEq
   mptcp.Sequence mptcp.Sequence := {

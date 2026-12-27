@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::types::{impl core::ops::deref::Deref<[fictionet_net::iface::types::Route]> for fictionet_net::iface::types::RouteList}::deref]:
-    Source: 'net/src/iface/types.rs'
+    Source: 'crates/net/src/iface/types.rs'
     Visibility: public -/
 def iface.types.RouteList.Insts.CoreOpsDerefDerefSliceRoute.deref
   (self : iface.types.RouteList) : Result (Slice iface.types.Route) := do
@@ -36,7 +36,7 @@ def iface.types.RouteList.Insts.CoreOpsDerefDerefSliceRoute.deref
   ok (core.option.Option.unwrap_or o s2)
 
 /-- Trait implementation: [fictionet_net::iface::types::{impl core::ops::deref::Deref<[fictionet_net::iface::types::Route]> for fictionet_net::iface::types::RouteList}]
-    Source: 'net/src/iface/types.rs' -/
+    Source: 'crates/net/src/iface/types.rs' -/
 @[expose, reducible]
 def iface.types.RouteList.Insts.CoreOpsDerefDerefSliceRoute :
   core.ops.deref.Deref iface.types.RouteList (Slice iface.types.Route) := {

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::facade::poll_delay_micros]:
-    Source: 'stack/src/facade.rs'
+    Source: 'crates/stack/src/facade.rs'
     Visibility: public -/
 def facade.poll_delay_micros
   (base_micros : Std.I64) (wake_micros : Std.I64) : Result Std.U64 := do

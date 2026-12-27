@@ -19,21 +19,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::resolve::Owner]
-    Source: 'engines/dns/src/responder/resolve.rs' -/
+    Source: 'crates/engines/dns/src/responder/resolve.rs' -/
 @[discriminant isize]
 inductive responder.resolve.Owner where
 | Own : responder.resolve.Owner
 | Staged : Std.Usize → Std.Usize → responder.resolve.Owner
 
 /-- [fictionet_engine_dns::responder::resolve::{impl core::clone::Clone for fictionet_engine_dns::responder::resolve::Owner}::clone]:
-    Source: 'engines/dns/src/responder/resolve.rs'
+    Source: 'crates/engines/dns/src/responder/resolve.rs'
     Visibility: public -/
 def responder.resolve.Owner.Insts.CoreCloneClone.clone
   (self : responder.resolve.Owner) : Result responder.resolve.Owner := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dns::responder::resolve::{impl core::clone::Clone for fictionet_engine_dns::responder::resolve::Owner}]
-    Source: 'engines/dns/src/responder/resolve.rs' -/
+    Source: 'crates/engines/dns/src/responder/resolve.rs' -/
 @[expose, reducible]
 def responder.resolve.Owner.Insts.CoreCloneClone : core.clone.Clone
   responder.resolve.Owner := {
@@ -41,7 +41,7 @@ def responder.resolve.Owner.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_engine_dns::responder::resolve::{impl core::marker::Copy for fictionet_engine_dns::responder::resolve::Owner}]
-    Source: 'engines/dns/src/responder/resolve.rs' -/
+    Source: 'crates/engines/dns/src/responder/resolve.rs' -/
 @[expose, reducible]
 def responder.resolve.Owner.Insts.CoreMarkerCopy : core.marker.Copy
   responder.resolve.Owner := {

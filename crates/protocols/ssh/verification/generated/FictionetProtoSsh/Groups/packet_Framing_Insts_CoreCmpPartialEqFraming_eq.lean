@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::packet::{impl core::cmp::PartialEq<fictionet_proto_ssh::packet::Framing> for fictionet_proto_ssh::packet::Framing}::eq]:
-    Source: 'protocols/ssh/src/packet.rs'
+    Source: 'crates/protocols/ssh/src/packet.rs'
     Visibility: public -/
 def packet.Framing.Insts.CoreCmpPartialEqFraming.eq
   (self : packet.Framing) (other : packet.Framing) : Result Bool := do
@@ -29,7 +29,7 @@ def packet.Framing.Insts.CoreCmpPartialEqFraming.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ssh::packet::{impl core::cmp::PartialEq<fictionet_proto_ssh::packet::Framing> for fictionet_proto_ssh::packet::Framing}]
-    Source: 'protocols/ssh/src/packet.rs' -/
+    Source: 'crates/protocols/ssh/src/packet.rs' -/
 @[reducible]
 impl_def packet.Framing.Insts.CoreCmpPartialEqFraming : core.cmp.PartialEq
   packet.Framing packet.Framing := {

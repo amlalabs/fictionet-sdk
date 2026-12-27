@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::parse::check_spelling]:
-    Source: 'protocols/json/src/parse.rs' -/
+    Source: 'crates/protocols/json/src/parse.rs' -/
 def parse.check_spelling
   (required : Spelling) (actual : Spelling) :
   Result (core.result.Result Unit Error)

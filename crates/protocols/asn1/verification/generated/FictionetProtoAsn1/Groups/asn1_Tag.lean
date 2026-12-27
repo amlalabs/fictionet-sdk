@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::Tag]
-    Source: 'protocols/asn1/src/asn1.rs'
+    Source: 'crates/protocols/asn1/src/asn1.rs'
     Visibility: public -/
 structure asn1.Tag where
   «class» : asn1.Class
@@ -28,28 +28,28 @@ structure asn1.Tag where
   number : Std.U32
 
 /-- [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::Tag}::clone]:
-    Source: 'protocols/asn1/src/asn1.rs'
+    Source: 'crates/protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Tag.Insts.CoreCloneClone.clone
   (self : asn1.Tag) : Result asn1.Tag := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::Tag}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 @[expose, reducible]
 def asn1.Tag.Insts.CoreCloneClone : core.clone.Clone asn1.Tag := {
   clone := asn1.Tag.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::marker::Copy for fictionet_proto_asn1::asn1::Tag}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 @[expose, reducible]
 def asn1.Tag.Insts.CoreMarkerCopy : core.marker.Copy asn1.Tag := {
   cloneInst := asn1.Tag.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::marker::StructuralPartialEq for fictionet_proto_asn1::asn1::Tag}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 @[expose, reducible]
 def asn1.Tag.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq asn1.Tag := {

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::{impl core::clone::Clone for fictionet_network::Lane<R>}::clone]:
-    Source: 'wire/src/lib.rs'
+    Source: 'crates/wire/src/lib.rs'
     Visibility: public -/
 def Lane.Insts.CoreCloneClone.clone
   {R : Type _} (corecloneCloneInst : core.clone.Clone R) (self : Lane R) :
@@ -31,7 +31,7 @@ def Lane.Insts.CoreCloneClone.clone
   ok { rows := t, scheduled := i }
 
 /-- Trait implementation: [fictionet_network::{impl core::clone::Clone for fictionet_network::Lane<R>}]
-    Source: 'wire/src/lib.rs' -/
+    Source: 'crates/wire/src/lib.rs' -/
 @[expose, reducible]
 def Lane.Insts.CoreCloneClone {R : Type _} (corecloneCloneInst :
   core.clone.Clone R) : core.clone.Clone (Lane R) := {

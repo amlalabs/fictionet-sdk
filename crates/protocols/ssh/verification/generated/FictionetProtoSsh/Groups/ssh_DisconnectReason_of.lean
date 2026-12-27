@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::DisconnectReason}::of]:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.DisconnectReason.of
   (code : Std.U32) : Result ssh.DisconnectReason := do

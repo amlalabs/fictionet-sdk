@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Header}::pz_write]:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Header.pz_write
   (self : modbus.Header) : Result (Array Std.U8 7#usize) := do

@@ -34,7 +34,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::build::SetKeys]
-    Source: 'net/src/iface/build.rs'
+    Source: 'crates/net/src/iface/build.rs'
     Visibility: public -/
 structure iface.build.SetKeys where
   isn : fictionet_core.entropy.IsnKey
@@ -42,7 +42,7 @@ structure iface.build.SetKeys where
   udp_ports : fictionet_core.entropy.UdpPortSource
 
 /-- [fictionet_net::iface::build::set_of]:
-    Source: 'net/src/iface/build.rs'
+    Source: 'crates/net/src/iface/build.rs'
     Visibility: public -/
 def iface.build.set_of
   {TM : Type _} {UM : Type _} {Clause0_Entries : Type _}

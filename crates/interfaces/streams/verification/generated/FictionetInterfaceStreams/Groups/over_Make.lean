@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- Trait declaration: [fictionet_interface_streams::over::Make]
-    Source: 'interfaces/streams/src/over.rs'
+    Source: 'crates/interfaces/streams/src/over.rs'
     Visibility: public -/
 structure over.Make (Self : Type _) (B : Type _) where
   make : Self → Slice Std.U8 → Slice Std.U8 → Result ((Option B) × Self)

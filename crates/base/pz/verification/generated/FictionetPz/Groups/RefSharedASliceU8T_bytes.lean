@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz
 /-- [fictionet_pz::{fictionet_pz::Ref<&'a [u8], T>}::bytes]:
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 def RefSharedASliceU8T.bytes
   {T : Type _} (r : Ref (Slice Std.U8) T) : Result (Slice Std.U8) := do

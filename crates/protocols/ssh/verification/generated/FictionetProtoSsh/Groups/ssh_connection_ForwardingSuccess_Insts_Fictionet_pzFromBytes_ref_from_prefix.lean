@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{impl fictionet_pz::FromBytes for fictionet_proto_ssh::ssh_connection::ForwardingSuccess}::ref_from_prefix]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 def
   ssh_connection.ForwardingSuccess.Insts.Fictionet_pzFromBytes.ref_from_prefix
@@ -49,7 +49,7 @@ def
   | core.result.Result.Err e => ok (core.result.Result.Err e)
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl fictionet_pz::FromBytes for fictionet_proto_ssh::ssh_connection::ForwardingSuccess}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[expose, reducible]
 def ssh_connection.ForwardingSuccess.Insts.Fictionet_pzFromBytes :
   fictionet_pz.FromBytes ssh_connection.ForwardingSuccess := {

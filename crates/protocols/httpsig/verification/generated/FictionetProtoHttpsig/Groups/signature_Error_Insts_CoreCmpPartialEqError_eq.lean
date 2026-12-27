@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::{impl core::cmp::PartialEq<fictionet_proto_httpsig::signature::Error> for fictionet_proto_httpsig::signature::Error}::eq]:
-    Source: 'protocols/httpsig/src/signature.rs'
+    Source: 'crates/protocols/httpsig/src/signature.rs'
     Visibility: public -/
 def signature.Error.Insts.CoreCmpPartialEqError.eq
   (self : signature.Error) (other : signature.Error) : Result Bool := do
@@ -29,7 +29,7 @@ def signature.Error.Insts.CoreCmpPartialEqError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_httpsig::signature::{impl core::cmp::PartialEq<fictionet_proto_httpsig::signature::Error> for fictionet_proto_httpsig::signature::Error}]
-    Source: 'protocols/httpsig/src/signature.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature.rs' -/
 @[expose, reducible]
 def signature.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq
   signature.Error signature.Error := {
@@ -37,7 +37,7 @@ def signature.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_httpsig::signature::{impl core::cmp::Eq for fictionet_proto_httpsig::signature::Error}]
-    Source: 'protocols/httpsig/src/signature.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature.rs' -/
 @[reducible]
 impl_def signature.Error.Insts.CoreCmpEq : core.cmp.Eq signature.Error := {
   partialEqInst := signature.Error.Insts.CoreCmpPartialEqError

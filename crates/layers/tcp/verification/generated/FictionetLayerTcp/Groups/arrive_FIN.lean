@@ -23,12 +23,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::arrive::FIN]
-    Source: 'layers/tcp/src/arrive.rs'
+    Source: 'crates/layers/tcp/src/arrive.rs'
     Visibility: public -/
 @[global_simps, irreducible] def arrive.FIN : Std.U8 := 1#u8
 
 /-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::idle_sent]:
-    Source: 'layers/tcp/src/alive.rs' -/
+    Source: 'crates/layers/tcp/src/alive.rs' -/
 def alive.Conn.idle_sent
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::{impl core::cmp::PartialEq<fictionet_net::wire::Ipv6Cidr> for fictionet_net::wire::Ipv6Cidr}::eq]:
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 def wire.Ipv6Cidr.Insts.CoreCmpPartialEqIpv6Cidr.eq
   (self : wire.Ipv6Cidr) (other : wire.Ipv6Cidr) : Result Bool := do
@@ -32,7 +32,7 @@ def wire.Ipv6Cidr.Insts.CoreCmpPartialEqIpv6Cidr.eq
   else ok false
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::cmp::PartialEq<fictionet_net::wire::Ipv6Cidr> for fictionet_net::wire::Ipv6Cidr}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[reducible]
 impl_def wire.Ipv6Cidr.Insts.CoreCmpPartialEqIpv6Cidr : core.cmp.PartialEq
   wire.Ipv6Cidr wire.Ipv6Cidr := {

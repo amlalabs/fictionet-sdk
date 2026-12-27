@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::config::Config]
-    Source: 'net/src/net/config.rs'
+    Source: 'crates/net/src/net/config.rs'
     Visibility: public -/
 structure net.config.Config where
   hardware : wire.HardwareAddress
@@ -40,7 +40,7 @@ structure net.config.Config where
   receive_limit : Std.Usize
 
 /-- [fictionet_net::net::builder::Builder]
-    Source: 'net/src/net/builder.rs'
+    Source: 'crates/net/src/net/builder.rs'
     Visibility: public -/
 structure net.builder.Builder (ACQUIRE : Bool) (R : Std.Usize) (MB : Std.Usize)
   where

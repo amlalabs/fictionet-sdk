@@ -20,20 +20,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz
 /-- [fictionet_pz::byteorder::U24]
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 @[expose, reducible]
 def byteorder.U24 := Array Std.U8 3#usize
 
 /-- [fictionet_pz::byteorder::{impl fictionet_pz::FromWire<3usize> for fictionet_pz::byteorder::U24}::from_wire]:
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 def byteorder.U24.Insts.Fictionet_pzFromWire3.from_wire
   (octets : Array Std.U8 3#usize) : Result byteorder.U24 := do
   ok octets
 
 /-- Trait implementation: [fictionet_pz::byteorder::{impl fictionet_pz::FromWire<3usize> for fictionet_pz::byteorder::U24}]
-    Source: 'base/pz/src/lib.rs' -/
+    Source: 'crates/base/pz/src/lib.rs' -/
 @[expose, reducible]
 def byteorder.U24.Insts.Fictionet_pzFromWire3 : FromWire byteorder.U24 3#usize
   := {

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::jwt::RegisteredClaims]
-    Source: 'protocols/jose/src/jwt.rs'
+    Source: 'crates/protocols/jose/src/jwt.rs'
     Visibility: public -/
 structure jwt.RegisteredClaims where
   iss : Option json.Span
@@ -32,14 +32,14 @@ structure jwt.RegisteredClaims where
   jti : Option json.Span
 
 /-- [fictionet_proto_jose::jwt::{impl core::clone::Clone for fictionet_proto_jose::jwt::RegisteredClaims}::clone]:
-    Source: 'protocols/jose/src/jwt.rs'
+    Source: 'crates/protocols/jose/src/jwt.rs'
     Visibility: public -/
 def jwt.RegisteredClaims.Insts.CoreCloneClone.clone
   (self : jwt.RegisteredClaims) : Result jwt.RegisteredClaims := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_jose::jwt::{impl core::clone::Clone for fictionet_proto_jose::jwt::RegisteredClaims}]
-    Source: 'protocols/jose/src/jwt.rs' -/
+    Source: 'crates/protocols/jose/src/jwt.rs' -/
 @[expose, reducible]
 def jwt.RegisteredClaims.Insts.CoreCloneClone : core.clone.Clone
   jwt.RegisteredClaims := {
@@ -47,7 +47,7 @@ def jwt.RegisteredClaims.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_jose::jwt::{impl core::marker::Copy for fictionet_proto_jose::jwt::RegisteredClaims}]
-    Source: 'protocols/jose/src/jwt.rs' -/
+    Source: 'crates/protocols/jose/src/jwt.rs' -/
 @[expose, reducible]
 def jwt.RegisteredClaims.Insts.CoreMarkerCopy : core.marker.Copy
   jwt.RegisteredClaims := {

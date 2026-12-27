@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv6::{impl core::cmp::PartialEq<fictionet_proto_ip::ipv6::Outgoing> for fictionet_proto_ip::ipv6::Outgoing}::eq]:
-    Source: 'protocols/ip/src/ipv6.rs'
+    Source: 'crates/protocols/ip/src/ipv6.rs'
     Visibility: public -/
 def ipv6.Outgoing.Insts.CoreCmpPartialEqOutgoing.eq
   (self : ipv6.Outgoing) (other : ipv6.Outgoing) : Result Bool := do
@@ -41,7 +41,7 @@ def ipv6.Outgoing.Insts.CoreCmpPartialEqOutgoing.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ip::ipv6::{impl core::cmp::PartialEq<fictionet_proto_ip::ipv6::Outgoing> for fictionet_proto_ip::ipv6::Outgoing}]
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 @[expose, reducible]
 def ipv6.Outgoing.Insts.CoreCmpPartialEqOutgoing : core.cmp.PartialEq
   ipv6.Outgoing ipv6.Outgoing := {

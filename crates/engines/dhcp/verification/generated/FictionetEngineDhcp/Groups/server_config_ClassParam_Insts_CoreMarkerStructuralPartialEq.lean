@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- Trait implementation: [fictionet_engine_dhcp::server::config::{impl core::marker::StructuralPartialEq for fictionet_engine_dhcp::server::config::ClassParam}]
-    Source: 'engines/dhcp/src/server/config.rs' -/
+    Source: 'crates/engines/dhcp/src/server/config.rs' -/
 @[expose, reducible]
 def server.config.ClassParam.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq server.config.ClassParam := {

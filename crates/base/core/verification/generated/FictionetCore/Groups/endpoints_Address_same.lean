@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::endpoints::{fictionet_core::addresses::Address}::same]:
-    Source: 'base/core/src/endpoints.rs'
+    Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
 def endpoints.Address.same
   (self : addresses.Address) (other : addresses.Address) : Result Bool := do

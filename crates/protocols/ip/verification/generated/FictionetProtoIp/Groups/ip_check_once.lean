@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::check_once]:
-    Source: 'protocols/ip/src/ip.rs' -/
+    Source: 'crates/protocols/ip/src/ip.rs' -/
 def ip.check_once
   (direction : ip.Direction) (seen : Std.U8) (bit : Std.U8) :
   Result (core.result.Result Std.U8 ip.Error)

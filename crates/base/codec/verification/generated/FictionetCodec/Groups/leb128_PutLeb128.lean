@@ -19,21 +19,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::leb128::PutLeb128]
-    Source: 'base/codec/src/leb128.rs'
+    Source: 'crates/base/codec/src/leb128.rs'
     Visibility: public -/
 structure leb128.PutLeb128 where
   value : Std.U64
   done : Bool
 
 /-- [fictionet_codec::leb128::{impl core::clone::Clone for fictionet_codec::leb128::PutLeb128}::clone]:
-    Source: 'base/codec/src/leb128.rs'
+    Source: 'crates/base/codec/src/leb128.rs'
     Visibility: public -/
 def leb128.PutLeb128.Insts.CoreCloneClone.clone
   (self : leb128.PutLeb128) : Result leb128.PutLeb128 := do
   ok self
 
 /-- Trait implementation: [fictionet_codec::leb128::{impl core::clone::Clone for fictionet_codec::leb128::PutLeb128}]
-    Source: 'base/codec/src/leb128.rs' -/
+    Source: 'crates/base/codec/src/leb128.rs' -/
 @[expose, reducible]
 def leb128.PutLeb128.Insts.CoreCloneClone : core.clone.Clone leb128.PutLeb128
   := {
@@ -41,7 +41,7 @@ def leb128.PutLeb128.Insts.CoreCloneClone : core.clone.Clone leb128.PutLeb128
 }
 
 /-- Trait implementation: [fictionet_codec::leb128::{impl core::marker::Copy for fictionet_codec::leb128::PutLeb128}]
-    Source: 'base/codec/src/leb128.rs' -/
+    Source: 'crates/base/codec/src/leb128.rs' -/
 @[expose, reducible]
 def leb128.PutLeb128.Insts.CoreMarkerCopy : core.marker.Copy leb128.PutLeb128
   := {

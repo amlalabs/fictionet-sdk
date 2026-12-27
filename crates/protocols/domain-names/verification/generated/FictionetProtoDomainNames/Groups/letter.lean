@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::letter]:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 def letter (byte : Std.U8) : Result Bool := do
   if byte < 65#u8
   then ok false

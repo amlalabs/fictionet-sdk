@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::emit::PutLine]
-    Source: 'base/codec/src/emit.rs'
+    Source: 'crates/base/codec/src/emit.rs'
     Visibility: public -/
 structure emit.PutLine (DELIM : Std.U8) where
   line : emit.PutBytes
   ended : Bool
 
 /-- [fictionet_codec::emit::{impl core::clone::Clone for fictionet_codec::emit::PutLine<'a, DELIM>}::clone]:
-    Source: 'base/codec/src/emit.rs'
+    Source: 'crates/base/codec/src/emit.rs'
     Visibility: public -/
 def emit.PutLine.Insts.CoreCloneClone.clone
   {DELIM : Std.U8} (self : emit.PutLine DELIM) :
@@ -36,7 +36,7 @@ def emit.PutLine.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_codec::emit::{impl core::clone::Clone for fictionet_codec::emit::PutLine<'a, DELIM>}]
-    Source: 'base/codec/src/emit.rs' -/
+    Source: 'crates/base/codec/src/emit.rs' -/
 @[expose, reducible]
 def emit.PutLine.Insts.CoreCloneClone (DELIM : Std.U8) : core.clone.Clone
   (emit.PutLine DELIM) := {
@@ -44,7 +44,7 @@ def emit.PutLine.Insts.CoreCloneClone (DELIM : Std.U8) : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_codec::emit::{impl core::marker::Copy for fictionet_codec::emit::PutLine<'a, DELIM>}]
-    Source: 'base/codec/src/emit.rs' -/
+    Source: 'crates/base/codec/src/emit.rs' -/
 @[expose, reducible]
 def emit.PutLine.Insts.CoreMarkerCopy (DELIM : Std.U8) : core.marker.Copy
   (emit.PutLine DELIM) := {

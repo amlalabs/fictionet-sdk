@@ -20,24 +20,24 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::table::Table]
-    Source: 'base/core/src/table.rs'
+    Source: 'crates/base/core/src/table.rs'
     Visibility: public -/
 structure table.Table (K : Type _) (V : Type _) (N : Std.Usize) where
   rows : Array (Option (K × V)) N
 
 /-- [fictionet_core::endpoints::Endpoints]
-    Source: 'base/core/src/endpoints.rs'
+    Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
 structure endpoints.Endpoints (V : Type _) (N : Std.Usize) where
   table : table.Table endpoints.Binding V N
 
 /-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new::{closure}]
-    Source: 'base/core/src/table.rs' -/
+    Source: 'crates/base/core/src/table.rs' -/
 @[expose, reducible]
 def table.Table.new.closure (K : Type _) (V : Type _) (N : Std.Usize) := Unit
 
 /-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<(K, V)>> for fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new::{closure}<K, V, N>}::call_mut]:
-    Source: 'base/core/src/table.rs' -/
+    Source: 'crates/base/core/src/table.rs' -/
 def
   table.Table.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPair.call_mut
   {K : Type _} {V : Type _} {N : Std.Usize} (c : table.Table.new.closure K V N)

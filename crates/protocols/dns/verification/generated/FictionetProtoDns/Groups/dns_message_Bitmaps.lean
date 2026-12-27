@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::Bitmaps]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 structure dns_message.Bitmaps where
   previous : Option Std.U8
   head : Std.U8
@@ -33,7 +33,7 @@ structure dns_message.Bitmaps where
   left : Std.U8
 
 /-- [fictionet_proto_dns::dns_message::TailRule]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[discriminant isize]
 inductive dns_message.TailRule where
 | Fixed : Std.U8 → dns_message.TailRule
@@ -45,7 +45,7 @@ inductive dns_message.TailRule where
 | Caa : dns_message.Caa → dns_message.TailRule
 
 /-- [fictionet_proto_dns::dns_message::DataRule]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[discriminant isize]
 inductive dns_message.DataRule where
 | Failed : dns_message.Error → dns_message.DataRule

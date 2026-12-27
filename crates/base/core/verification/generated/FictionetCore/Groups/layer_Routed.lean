@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- Trait declaration: [fictionet_core::layer::Routed]
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 structure layer.Routed (Self : Type _) where
   protocol : Self → Result Std.U8

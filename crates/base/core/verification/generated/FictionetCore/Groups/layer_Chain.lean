@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::layer::Chain]
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 structure layer.Chain (L : Type _) (U : Type _) (Clause0_Request : Type _)
   (Clause0_Requested : Type _) (Clause0_Unsendable : Type _) where
@@ -33,7 +33,7 @@ structure layer.Chain (L : Type _) (U : Type _) (Clause0_Request : Type _)
   pending : layer.Pending Clause0_Requested
 
 /-- [fictionet_core::layer::{fictionet_core::layer::Chain<L, U, Clause1_Request, Clause2_Clause0_Request, Clause2_Clause0_Unsendable>}::new]:
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 def layer.Chain.new
   {L : Type _} {U : Type _} {Clause0_Above : Type _} {Clause0_UpperRefusal :

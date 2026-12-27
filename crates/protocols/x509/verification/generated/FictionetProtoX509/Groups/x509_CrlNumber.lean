@@ -20,34 +20,34 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::CrlNumber]
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.CrlNumber where
   number : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::CrlNumber}::clone]:
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.CrlNumber.Insts.CoreCloneClone.clone
   (self : x509.CrlNumber) : Result x509.CrlNumber := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::CrlNumber}]
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.CrlNumber.Insts.CoreCloneClone : core.clone.Clone x509.CrlNumber := {
   clone := x509.CrlNumber.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::CrlNumber}]
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.CrlNumber.Insts.CoreMarkerCopy : core.marker.Copy x509.CrlNumber := {
   cloneInst := x509.CrlNumber.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::CrlNumber}]
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.CrlNumber.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.CrlNumber := {

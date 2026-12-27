@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_host::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_host::RsaSignature> for fictionet_proto_ssh::ssh_host::RsaSignature}::eq]:
-    Source: 'protocols/ssh/src/ssh/transport/host.rs'
+    Source: 'crates/protocols/ssh/src/ssh/transport/host.rs'
     Visibility: public -/
 def ssh_host.RsaSignature.Insts.CoreCmpPartialEqRsaSignature.eq
   (self : ssh_host.RsaSignature) (other : ssh_host.RsaSignature) :
@@ -31,7 +31,7 @@ def ssh_host.RsaSignature.Insts.CoreCmpPartialEqRsaSignature.eq
     other.signature
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_host::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_host::RsaSignature> for fictionet_proto_ssh::ssh_host::RsaSignature}]
-    Source: 'protocols/ssh/src/ssh/transport/host.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/transport/host.rs' -/
 @[reducible]
 impl_def ssh_host.RsaSignature.Insts.CoreCmpPartialEqRsaSignature :
   core.cmp.PartialEq ssh_host.RsaSignature ssh_host.RsaSignature := {

@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ascii::{fictionet_codec::ascii::PercentDecode<'a>}::strict]:
-    Source: 'base/codec/src/ascii.rs'
+    Source: 'crates/base/codec/src/ascii.rs'
     Visibility: public -/
 def ascii.PercentDecode.strict
   (bytes : Slice Std.U8) :

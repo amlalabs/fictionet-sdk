@@ -29,7 +29,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::emit_payload]:
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 def http2.Frame.emit_payload
   (self : http2.Frame) (role : http2.Role) (storage : Slice Std.U8)
   (fields : Array Std.U8 8#usize) (len : Std.Usize) :

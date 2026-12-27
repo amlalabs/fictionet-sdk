@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::{impl core::cmp::PartialEq<fictionet_layer_link::nd::Entry> for fictionet_layer_link::nd::Entry}::eq]:
-    Source: 'layers/link/src/nd.rs'
+    Source: 'crates/layers/link/src/nd.rs'
     Visibility: public -/
 def nd.Entry.Insts.CoreCmpPartialEqEntry.eq
   (self : nd.Entry) (other : nd.Entry) : Result Bool := do
@@ -38,7 +38,7 @@ def nd.Entry.Insts.CoreCmpPartialEqEntry.eq
   else ok false
 
 /-- Trait implementation: [fictionet_layer_link::nd::{impl core::cmp::PartialEq<fictionet_layer_link::nd::Entry> for fictionet_layer_link::nd::Entry}]
-    Source: 'layers/link/src/nd.rs' -/
+    Source: 'crates/layers/link/src/nd.rs' -/
 @[reducible]
 impl_def nd.Entry.Insts.CoreCmpPartialEqEntry : core.cmp.PartialEq nd.Entry
   nd.Entry := {

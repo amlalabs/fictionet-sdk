@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::valid_label]: loop 0:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[rust_loop]
 def x509.valid_label_loop
   (index : Std.Usize) (label : Slice Std.U8) (separator : Bool) :
@@ -53,7 +53,7 @@ def x509.valid_label_loop
 partial_fixpoint
 
 /-- [fictionet_proto_x509::x509::valid_label]:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.valid_label (label : Slice Std.U8) : Result Bool := do
   x509.valid_label_loop 0#usize label true

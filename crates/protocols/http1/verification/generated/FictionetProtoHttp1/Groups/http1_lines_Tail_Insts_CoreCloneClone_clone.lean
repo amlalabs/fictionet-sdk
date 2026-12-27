@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::lines::{impl core::clone::Clone for fictionet_proto_http1::http1::lines::Tail}::clone]:
-    Source: 'protocols/http1/src/http1/lines.rs'
+    Source: 'crates/protocols/http1/src/http1/lines.rs'
     Visibility: public -/
 def http1.lines.Tail.Insts.CoreCloneClone.clone
   (self : http1.lines.Tail) : Result http1.lines.Tail := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http1::http1::lines::{impl core::clone::Clone for fictionet_proto_http1::http1::lines::Tail}]
-    Source: 'protocols/http1/src/http1/lines.rs' -/
+    Source: 'crates/protocols/http1/src/http1/lines.rs' -/
 @[expose, reducible]
 def http1.lines.Tail.Insts.CoreCloneClone : core.clone.Clone http1.lines.Tail
   := {
@@ -35,7 +35,7 @@ def http1.lines.Tail.Insts.CoreCloneClone : core.clone.Clone http1.lines.Tail
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::lines::{impl core::marker::Copy for fictionet_proto_http1::http1::lines::Tail}]
-    Source: 'protocols/http1/src/http1/lines.rs' -/
+    Source: 'crates/protocols/http1/src/http1/lines.rs' -/
 @[expose, reducible]
 def http1.lines.Tail.Insts.CoreMarkerCopy : core.marker.Copy http1.lines.Tail
   := {

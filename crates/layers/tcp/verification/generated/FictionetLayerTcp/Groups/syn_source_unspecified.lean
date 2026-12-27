@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::syn_source_unspecified]:
-    Source: 'layers/tcp/src/lib.rs' -/
+    Source: 'crates/layers/tcp/src/lib.rs' -/
 def syn_source_unspecified
   (network : fictionet_proto_tcp.segment.Network) : Result Bool := do
   match network with

@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::NO_CIDR6]
-    Source: 'layers/ip/src/lib.rs'
+    Source: 'crates/layers/ip/src/lib.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def NO_CIDR6 : Cidr6 := { address := 0#u128, «prefix» := 0#u8 }

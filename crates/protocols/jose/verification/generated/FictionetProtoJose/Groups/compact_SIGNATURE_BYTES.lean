@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::compact::SIGNATURE_BYTES]
-    Source: 'protocols/jose/src/compact.rs'
+    Source: 'crates/protocols/jose/src/compact.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def compact.SIGNATURE_BYTES : Std.Usize := 64#usize

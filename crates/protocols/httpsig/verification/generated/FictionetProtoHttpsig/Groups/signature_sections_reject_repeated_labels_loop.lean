@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::sections::reject_repeated_labels]: loop 0:
-    Source: 'protocols/httpsig/src/signature/sections.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/sections.rs' -/
 @[rust_loop]
 def signature.sections.reject_repeated_labels_loop
   (header_bytes : Slice Std.U8) (header_nodes : Slice sf.Node)
@@ -48,7 +48,7 @@ def signature.sections.reject_repeated_labels_loop
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::signature::sections::reject_repeated_labels]:
-    Source: 'protocols/httpsig/src/signature/sections.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/sections.rs' -/
 def signature.sections.reject_repeated_labels
   (header_bytes : Slice Std.U8) (header_nodes : Slice sf.Node)
   (trailer_bytes : Slice Std.U8) (trailer_nodes : Slice sf.Node) :

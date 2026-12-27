@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::rules::Own]
-    Source: 'engines/http1/src/rules.rs' -/
+    Source: 'crates/engines/http1/src/rules.rs' -/
 @[discriminant isize]
 inductive rules.Own where
 | Tick : rules.Own

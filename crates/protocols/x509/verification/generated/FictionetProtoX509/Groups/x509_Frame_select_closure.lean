@@ -23,12 +23,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::select::{closure}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.Frame.select.closure := Unit
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::select::{impl core::ops::function::Fn<(u32,), fictionet_proto_asn1::asn1::Tag> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::select::{closure}}::call]:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 def x509.Frame.select.closure.Insts.CoreOpsFunctionFnTupleU32Tag.call
   (c : x509.Frame.select.closure) (tupled_args : Std.U32) :
   Result fictionet_proto_asn1.asn1.Tag

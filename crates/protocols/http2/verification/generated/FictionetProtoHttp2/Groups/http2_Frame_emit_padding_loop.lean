@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::emit_padding]: loop 0:
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[rust_loop]
 def http2.Frame.emit_padding_loop
   (iter : core.slice.iter.Iter Std.U8) (nonzero : Bool) : Result Bool := do
@@ -36,7 +36,7 @@ def http2.Frame.emit_padding_loop
 partial_fixpoint
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::emit_padding]:
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 def http2.Frame.emit_padding
   (self : http2.Frame) (storage : Slice Std.U8) (fields : Array Std.U8 8#usize)
   (len : Std.Usize) :

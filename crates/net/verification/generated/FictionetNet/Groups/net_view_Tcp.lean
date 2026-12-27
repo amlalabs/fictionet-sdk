@@ -27,14 +27,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::view::Tcp]
-    Source: 'net/src/net/view.rs'
+    Source: 'crates/net/src/net/view.rs'
     Visibility: public -/
 structure net.view.Tcp (T : Type _) where
   table : T
   h : fictionet_stack.sockets.TcpHandle
 
 /-- [fictionet_net::net::view::{fictionet_net::net::view::Tcp<T>}::status]:
-    Source: 'net/src/net/view.rs'
+    Source: 'crates/net/src/net/view.rs'
     Visibility: public -/
 def net.view.Tcp.status
   {TM : Type _} {T : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Buffer

@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::ReadFrame}::finish_byte]:
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 def http3.ReadFrame.finish_byte
   (self : http3.ReadFrame) :
   Result ((core.result.Result (Option http3.Frame) http3.Error) ×

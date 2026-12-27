@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::ARP_ATTEMPTS]
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 @[global_simps, irreducible] def ARP_ATTEMPTS : Std.U8 := 3#u8
 
 end fictionet_layer_link

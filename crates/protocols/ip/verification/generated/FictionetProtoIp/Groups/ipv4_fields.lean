@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv4::fields]:
-    Source: 'protocols/ip/src/ipv4.rs' -/
+    Source: 'crates/protocols/ip/src/ipv4.rs' -/
 def ipv4.fields
   (p : Slice Std.U8) (header_len : Std.Usize) (total_len : Std.Usize) :
   Result ipv4.Header

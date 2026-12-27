@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::ChangeCipherSpec> for fictionet_proto_tls::tls::ChangeCipherSpec}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.ChangeCipherSpec.Insts.CoreCmpPartialEqChangeCipherSpec.eq
   (self : tls.ChangeCipherSpec) (other : tls.ChangeCipherSpec) :
@@ -29,7 +29,7 @@ def tls.ChangeCipherSpec.Insts.CoreCmpPartialEqChangeCipherSpec.eq
   ok (self.value = other.value)
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::ChangeCipherSpec> for fictionet_proto_tls::tls::ChangeCipherSpec}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.ChangeCipherSpec.Insts.CoreCmpPartialEqChangeCipherSpec :
   core.cmp.PartialEq tls.ChangeCipherSpec tls.ChangeCipherSpec := {

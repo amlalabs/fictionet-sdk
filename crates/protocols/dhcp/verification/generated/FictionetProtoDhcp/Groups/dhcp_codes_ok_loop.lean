@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::codes_ok]: loop 0:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[rust_loop]
 def dhcp.codes_ok_loop
   (value : Slice Std.U8) (ok1 : Bool) (i : Std.Usize) : Result Bool := do
@@ -33,7 +33,7 @@ def dhcp.codes_ok_loop
 partial_fixpoint
 
 /-- [fictionet_proto_dhcp::dhcp::codes_ok]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.codes_ok (value : Slice Std.U8) : Result Bool := do
   dhcp.codes_ok_loop value true 0#usize

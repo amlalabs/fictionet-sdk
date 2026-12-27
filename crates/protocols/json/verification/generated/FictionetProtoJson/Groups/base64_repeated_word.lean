@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::base64::repeated_word]:
-    Source: 'protocols/json/src/base64.rs' -/
+    Source: 'crates/protocols/json/src/base64.rs' -/
 def base64.repeated_word
   (word : Std.U32) : Result (fictionet_simd.plain.Bytes 16#usize) := do
   let a ← lift (core.num.U32.to_le_bytes word)

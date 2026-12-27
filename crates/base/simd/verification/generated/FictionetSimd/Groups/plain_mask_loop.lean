@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_simd
 /-- [fictionet_simd::plain::mask]: loop 0:
-    Source: 'base/simd/src/plain.rs'
+    Source: 'crates/base/simd/src/plain.rs'
     Visibility: public -/
 @[rust_loop]
 def plain.mask_loop
@@ -40,7 +40,7 @@ def plain.mask_loop
 partial_fixpoint
 
 /-- [fictionet_simd::plain::mask]:
-    Source: 'base/simd/src/plain.rs'
+    Source: 'crates/base/simd/src/plain.rs'
     Visibility: public -/
 def plain.mask {N : Std.Usize} (value : plain.Bytes N) : Result Std.U64 := do
   massert (N <= 64#usize)

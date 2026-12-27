@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::same]: loop 0:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 @[rust_loop]
 def ssh.same_loop
@@ -37,7 +37,7 @@ def ssh.same_loop
 partial_fixpoint
 
 /-- [fictionet_proto_ssh::ssh::same]:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.same (a : Slice Std.U8) (b : Slice Std.U8) : Result Bool := do
   let i := Slice.len a

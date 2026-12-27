@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz
 /-- Trait implementation: [fictionet_pz::byteorder::{impl core::marker::StructuralPartialEq for fictionet_pz::byteorder::U24}]
-    Source: 'base/pz/src/lib.rs' -/
+    Source: 'crates/base/pz/src/lib.rs' -/
 @[expose, reducible]
 def byteorder.U24.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq byteorder.U24 := {

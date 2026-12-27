@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::{impl core::cmp::PartialEq<fictionet_interface_datagrams::DfMode> for fictionet_interface_datagrams::DfMode}::eq]:
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 def DfMode.Insts.CoreCmpPartialEqDfMode.eq
   (self : DfMode) (other : DfMode) : Result Bool := do
@@ -29,14 +29,14 @@ def DfMode.Insts.CoreCmpPartialEqDfMode.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::cmp::PartialEq<fictionet_interface_datagrams::DfMode> for fictionet_interface_datagrams::DfMode}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def DfMode.Insts.CoreCmpPartialEqDfMode : core.cmp.PartialEq DfMode DfMode := {
   eq := DfMode.Insts.CoreCmpPartialEqDfMode.eq
 }
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::cmp::Eq for fictionet_interface_datagrams::DfMode}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[reducible]
 impl_def DfMode.Insts.CoreCmpEq : core.cmp.Eq DfMode := {
   partialEqInst := DfMode.Insts.CoreCmpPartialEqDfMode

@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::sections::parse_field]:
-    Source: 'protocols/httpsig/src/signature/sections.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/sections.rs' -/
 def signature.sections.parse_field
   (field : signature.sections.FieldName) (fields : Slice signature.Field)
   (bytes : Slice Std.U8) (store : signature.sections.SignatureFieldStorage) :

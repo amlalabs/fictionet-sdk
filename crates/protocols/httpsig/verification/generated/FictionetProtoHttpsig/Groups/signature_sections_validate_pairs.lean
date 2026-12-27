@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::sections::validate_pairs]:
-    Source: 'protocols/httpsig/src/signature/sections.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/sections.rs' -/
 def signature.sections.validate_pairs
   (inputs : signature.sections.Sections)
   (signatures : signature.sections.Sections) :

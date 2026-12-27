@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::limits::{impl core::clone::Clone for fictionet_net::net::limits::Limits}::clone]:
-    Source: 'net/src/net/limits.rs'
+    Source: 'crates/net/src/net/limits.rs'
     Visibility: public -/
 def net.limits.Limits.Insts.CoreCloneClone.clone
   (self : net.limits.Limits) : Result net.limits.Limits := do
   ok self
 
 /-- Trait implementation: [fictionet_net::net::limits::{impl core::clone::Clone for fictionet_net::net::limits::Limits}]
-    Source: 'net/src/net/limits.rs' -/
+    Source: 'crates/net/src/net/limits.rs' -/
 @[expose, reducible]
 def net.limits.Limits.Insts.CoreCloneClone : core.clone.Clone net.limits.Limits
   := {
@@ -35,7 +35,7 @@ def net.limits.Limits.Insts.CoreCloneClone : core.clone.Clone net.limits.Limits
 }
 
 /-- Trait implementation: [fictionet_net::net::limits::{impl core::marker::Copy for fictionet_net::net::limits::Limits}]
-    Source: 'net/src/net/limits.rs' -/
+    Source: 'crates/net/src/net/limits.rs' -/
 @[expose, reducible]
 def net.limits.Limits.Insts.CoreMarkerCopy : core.marker.Copy net.limits.Limits
   := {

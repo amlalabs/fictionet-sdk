@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::rtt::is_application]:
-    Source: 'protocols/quic/src/rtt.rs' -/
+    Source: 'crates/protocols/quic/src/rtt.rs' -/
 def rtt.is_application (space : rtt.Space) : Result Bool := do
   match space with
   | rtt.Space.Initial => ok false

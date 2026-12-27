@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::config::{fictionet_net::net::config::Config}::udp_ports]:
-    Source: 'net/src/net/config.rs'
+    Source: 'crates/net/src/net/config.rs'
     Visibility: public -/
 def net.config.Config.impl.udp_ports
   (self : net.config.Config) (ports : fictionet_core.entropy.UdpPortSource) :

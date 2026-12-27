@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::deque::{fictionet_core::deque::Deque<T, N>}::slot]:
-    Source: 'base/core/src/deque.rs' -/
+    Source: 'crates/base/core/src/deque.rs' -/
 def deque.Deque.slot
   {T : Type _} {N : Std.Usize} (self : deque.Deque T N) (k : Std.Usize) :
   Result Std.Usize

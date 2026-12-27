@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::{fictionet_engine_dns::Endpoint}::octets]:
-    Source: 'engines/dns/src/lib.rs'
+    Source: 'crates/engines/dns/src/lib.rs'
     Visibility: public -/
 def Endpoint.octets (self : Endpoint) : Result Std.Usize := do
   if self.wide

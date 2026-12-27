@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::endpoints::Binding]
-    Source: 'base/core/src/endpoints.rs'
+    Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
 structure endpoints.Binding where
   address : Option addresses.Address
   port : Std.U16
 
 /-- [fictionet_core::endpoints::{impl core::clone::Clone for fictionet_core::endpoints::Binding}::clone]:
-    Source: 'base/core/src/endpoints.rs'
+    Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
 def endpoints.Binding.Insts.CoreCloneClone.clone
   (self : endpoints.Binding) : Result endpoints.Binding := do
   ok self
 
 /-- Trait implementation: [fictionet_core::endpoints::{impl core::clone::Clone for fictionet_core::endpoints::Binding}]
-    Source: 'base/core/src/endpoints.rs' -/
+    Source: 'crates/base/core/src/endpoints.rs' -/
 @[expose, reducible]
 def endpoints.Binding.Insts.CoreCloneClone : core.clone.Clone endpoints.Binding
   := {
@@ -42,7 +42,7 @@ def endpoints.Binding.Insts.CoreCloneClone : core.clone.Clone endpoints.Binding
 }
 
 /-- Trait implementation: [fictionet_core::endpoints::{impl core::marker::Copy for fictionet_core::endpoints::Binding}]
-    Source: 'base/core/src/endpoints.rs' -/
+    Source: 'crates/base/core/src/endpoints.rs' -/
 @[expose, reducible]
 def endpoints.Binding.Insts.CoreMarkerCopy : core.marker.Copy endpoints.Binding
   := {

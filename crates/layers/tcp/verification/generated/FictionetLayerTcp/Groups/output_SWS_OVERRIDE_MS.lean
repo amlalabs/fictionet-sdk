@@ -22,12 +22,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::output::SWS_OVERRIDE_MS]
-    Source: 'layers/tcp/src/output.rs'
+    Source: 'crates/layers/tcp/src/output.rs'
     Visibility: public -/
 @[global_simps, irreducible] def output.SWS_OVERRIDE_MS : Std.U64 := 200#u64
 
 /-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::persist_ms]:
-    Source: 'layers/tcp/src/output.rs' -/
+    Source: 'crates/layers/tcp/src/output.rs' -/
 def output.Conn.persist_ms
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice

@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::{impl core::convert::From<u16> for fictionet_stack::sockets::ListenEndpoint}::from]:
-    Source: 'stack/src/sockets/mod.rs'
+    Source: 'crates/stack/src/sockets/mod.rs'
     Visibility: public -/
 def sockets.ListenEndpoint.Insts.CoreConvertFromU16.from
   (port : Std.U16) : Result sockets.ListenEndpoint := do
   ok { address := none, port }
 
 /-- Trait implementation: [fictionet_stack::sockets::{impl core::convert::From<u16> for fictionet_stack::sockets::ListenEndpoint}]
-    Source: 'stack/src/sockets/mod.rs' -/
+    Source: 'crates/stack/src/sockets/mod.rs' -/
 @[expose, reducible]
 def sockets.ListenEndpoint.Insts.CoreConvertFromU16 : core.convert.From
   sockets.ListenEndpoint Std.U16 := {

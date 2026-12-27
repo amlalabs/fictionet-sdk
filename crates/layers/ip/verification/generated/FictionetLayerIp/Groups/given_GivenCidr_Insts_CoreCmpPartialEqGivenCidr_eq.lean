@@ -24,7 +24,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::given::{impl core::cmp::PartialEq<fictionet_layer_ip::given::GivenCidr> for fictionet_layer_ip::given::GivenCidr}::eq]:
-    Source: 'layers/ip/src/given.rs'
+    Source: 'crates/layers/ip/src/given.rs'
     Visibility: public -/
 def given.GivenCidr.Insts.CoreCmpPartialEqGivenCidr.eq
   (self : given.GivenCidr) (other : given.GivenCidr) : Result Bool := do
@@ -35,7 +35,7 @@ def given.GivenCidr.Insts.CoreCmpPartialEqGivenCidr.eq
   else ok false
 
 /-- Trait implementation: [fictionet_layer_ip::given::{impl core::cmp::PartialEq<fictionet_layer_ip::given::GivenCidr> for fictionet_layer_ip::given::GivenCidr}]
-    Source: 'layers/ip/src/given.rs' -/
+    Source: 'crates/layers/ip/src/given.rs' -/
 @[expose, reducible]
 def given.GivenCidr.Insts.CoreCmpPartialEqGivenCidr : core.cmp.PartialEq
   given.GivenCidr given.GivenCidr := {

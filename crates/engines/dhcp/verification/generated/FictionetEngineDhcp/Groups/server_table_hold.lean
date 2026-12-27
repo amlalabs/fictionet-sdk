@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::table::hold]:
-    Source: 'engines/dhcp/src/server/table.rs' -/
+    Source: 'crates/engines/dhcp/src/server/table.rs' -/
 def server.table.hold
   (rows : Slice server.Offer) (len : Std.Usize) (offer : server.Offer) :
   Result ((Option Std.Usize) × (Slice server.Offer))

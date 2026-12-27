@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Lease<B>}::clone]:
-    Source: 'engines/dhcp/src/lib.rs'
+    Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 def Lease.Insts.CoreCloneClone.clone
   {B : Type _} (corecloneCloneInst : core.clone.Clone B) (self : Lease B) :
@@ -32,7 +32,7 @@ def Lease.Insts.CoreCloneClone.clone
   ok { self with configuration := c }
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Lease<B>}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def Lease.Insts.CoreCloneClone {B : Type _} (corecloneCloneInst :
   core.clone.Clone B) : core.clone.Clone (Lease B) := {

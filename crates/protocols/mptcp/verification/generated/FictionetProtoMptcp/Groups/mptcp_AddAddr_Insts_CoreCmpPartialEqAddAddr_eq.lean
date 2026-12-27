@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::{impl core::cmp::PartialEq<fictionet_proto_mptcp::mptcp::AddAddr> for fictionet_proto_mptcp::mptcp::AddAddr}::eq]:
-    Source: 'protocols/mptcp/src/mptcp.rs'
+    Source: 'crates/protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.AddAddr.Insts.CoreCmpPartialEqAddAddr.eq
   (self : mptcp.AddAddr) (other : mptcp.AddAddr) : Result Bool := do
@@ -50,7 +50,7 @@ def mptcp.AddAddr.Insts.CoreCmpPartialEqAddAddr.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::cmp::PartialEq<fictionet_proto_mptcp::mptcp::AddAddr> for fictionet_proto_mptcp::mptcp::AddAddr}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 @[expose, reducible]
 def mptcp.AddAddr.Insts.CoreCmpPartialEqAddAddr : core.cmp.PartialEq
   mptcp.AddAddr mptcp.AddAddr := {

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv6::Seen]
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 structure ipv6.Seen where
   alert : Bool
   rsvp : Bool
@@ -28,28 +28,28 @@ structure ipv6.Seen where
   fragment_data : Bool
 
 /-- [fictionet_proto_ip::ipv6::{impl core::clone::Clone for fictionet_proto_ip::ipv6::Seen}::clone]:
-    Source: 'protocols/ip/src/ipv6.rs'
+    Source: 'crates/protocols/ip/src/ipv6.rs'
     Visibility: public -/
 def ipv6.Seen.Insts.CoreCloneClone.clone
   (self : ipv6.Seen) : Result ipv6.Seen := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ip::ipv6::{impl core::clone::Clone for fictionet_proto_ip::ipv6::Seen}]
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 @[expose, reducible]
 def ipv6.Seen.Insts.CoreCloneClone : core.clone.Clone ipv6.Seen := {
   clone := ipv6.Seen.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ipv6::{impl core::marker::Copy for fictionet_proto_ip::ipv6::Seen}]
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 @[expose, reducible]
 def ipv6.Seen.Insts.CoreMarkerCopy : core.marker.Copy ipv6.Seen := {
   cloneInst := ipv6.Seen.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ipv6::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::ipv6::Seen}]
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 @[expose, reducible]
 def ipv6.Seen.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ipv6.Seen := {

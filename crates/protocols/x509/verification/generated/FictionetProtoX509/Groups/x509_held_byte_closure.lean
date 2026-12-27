@@ -21,12 +21,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::held_byte::{closure}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.held_byte.closure := Unit
 
 /-- [fictionet_proto_x509::x509::held_byte::{impl core::ops::function::FnOnce<(&'_0 fictionet_codec::parse::Span,), (usize, usize)> for fictionet_proto_x509::x509::held_byte::{closure}<'_0>}::call_once]:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 def
   x509.held_byte.closure.Insts.CoreOpsFunctionFnOnceTupleShared0SpanPairUsizeUsize.call_once
   (c : x509.held_byte.closure) (tupled_args : fictionet_codec.parse.Span) :
@@ -36,7 +36,7 @@ def
   ok (tupled_args.start, i)
 
 /-- Trait implementation: [fictionet_proto_x509::x509::held_byte::{impl core::ops::function::FnOnce<(&'_0 fictionet_codec::parse::Span,), (usize, usize)> for fictionet_proto_x509::x509::held_byte::{closure}<'_0>}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def
   x509.held_byte.closure.Insts.CoreOpsFunctionFnOnceTupleShared0SpanPairUsizeUsize

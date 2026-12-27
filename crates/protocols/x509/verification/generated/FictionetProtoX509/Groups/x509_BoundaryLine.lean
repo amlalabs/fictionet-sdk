@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::BoundaryLine]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 structure x509.BoundaryLine where
   «prefix» : Std.Usize
   discard : Bool
@@ -30,7 +30,7 @@ structure x509.BoundaryLine where
   suffix : Bool
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::BoundaryLine}::EMPTY]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[global_simps, irreducible]
 def x509.BoundaryLine.EMPTY : x509.BoundaryLine :=
   {

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::{fictionet_proto_qpack::decoder::Decoder<O, R, S, H>}::insert_count]:
-    Source: 'protocols/qpack/src/decoder.rs'
+    Source: 'crates/protocols/qpack/src/decoder.rs'
     Visibility: public -/
 def decoder.Decoder.insert_count
   {O : Type _} {R : Type _} {S : Type _} {H : Type _}

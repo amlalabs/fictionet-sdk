@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::table::binding_for]: loop 0:
-    Source: 'engines/dhcp/src/server/table.rs' -/
+    Source: 'crates/engines/dhcp/src/server/table.rs' -/
 @[rust_loop]
 def server.table.binding_for_loop
   (rows : Slice server.Binding) (len : Std.Usize) (pool : Std.Usize)
@@ -42,7 +42,7 @@ def server.table.binding_for_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::table::binding_for]:
-    Source: 'engines/dhcp/src/server/table.rs' -/
+    Source: 'crates/engines/dhcp/src/server/table.rs' -/
 @[expose, reducible]
 def server.table.binding_for
   (rows : Slice server.Binding) (len : Std.Usize) (pool : Std.Usize)

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::hex_value]:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 def hex_value (byte : Std.U8) : Result Std.U8 := do
   let b ← digit byte
   if b

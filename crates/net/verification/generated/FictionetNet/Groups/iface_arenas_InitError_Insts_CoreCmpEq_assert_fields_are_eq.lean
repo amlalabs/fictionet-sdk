@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::arenas::{impl core::cmp::Eq for fictionet_net::iface::arenas::InitError}::assert_fields_are_eq]:
-    Source: 'net/src/iface/arenas.rs'
+    Source: 'crates/net/src/iface/arenas.rs'
     Visibility: public -/
 def iface.arenas.InitError.Insts.CoreCmpEq.assert_fields_are_eq
   (self : iface.arenas.InitError) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_net::iface::arenas::{impl core::cmp::Eq for fictionet_net::iface::arenas::InitError}]
-    Source: 'net/src/iface/arenas.rs' -/
+    Source: 'crates/net/src/iface/arenas.rs' -/
 @[expose, reducible]
 def iface.arenas.InitError.Insts.CoreCmpEq : core.cmp.Eq iface.arenas.InitError
   := {

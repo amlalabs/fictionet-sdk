@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::error_code::DECODER_STREAM_ERROR]
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def qpack.error_code.DECODER_STREAM_ERROR : Std.U64 := 514#u64

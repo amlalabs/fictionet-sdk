@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl fictionet_pz::Unaligned for fictionet_proto_ssh::ssh::Cookie}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[expose, reducible]
 def ssh.Cookie.Insts.Fictionet_pzUnaligned : fictionet_pz.Unaligned ssh.Cookie
   := {

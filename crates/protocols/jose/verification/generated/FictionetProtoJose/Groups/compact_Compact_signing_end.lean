@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::compact::{fictionet_proto_jose::compact::Compact}::signing_end]:
-    Source: 'protocols/jose/src/compact.rs'
+    Source: 'crates/protocols/jose/src/compact.rs'
     Visibility: public -/
 def compact.Compact.signing_end
   (self : compact.Compact) : Result Std.Usize := do

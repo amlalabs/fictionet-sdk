@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl core::marker::StructuralPartialEq for fictionet_proto_udp::udp::Error}]
-    Source: 'protocols/udp/src/udp.rs' -/
+    Source: 'crates/protocols/udp/src/udp.rs' -/
 @[expose, reducible]
 def udp.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq udp.Error := {

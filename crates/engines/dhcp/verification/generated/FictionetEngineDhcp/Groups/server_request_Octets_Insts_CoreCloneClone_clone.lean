@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::request::{impl core::clone::Clone for fictionet_engine_dhcp::server::request::Octets}::clone]:
-    Source: 'engines/dhcp/src/server/request.rs'
+    Source: 'crates/engines/dhcp/src/server/request.rs'
     Visibility: public -/
 def server.request.Octets.Insts.CoreCloneClone.clone
   (self : server.request.Octets) : Result server.request.Octets := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::request::{impl core::clone::Clone for fictionet_engine_dhcp::server::request::Octets}]
-    Source: 'engines/dhcp/src/server/request.rs' -/
+    Source: 'crates/engines/dhcp/src/server/request.rs' -/
 @[expose, reducible]
 def server.request.Octets.Insts.CoreCloneClone : core.clone.Clone
   server.request.Octets := {
@@ -35,7 +35,7 @@ def server.request.Octets.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::request::{impl core::marker::Copy for fictionet_engine_dhcp::server::request::Octets}]
-    Source: 'engines/dhcp/src/server/request.rs' -/
+    Source: 'crates/engines/dhcp/src/server/request.rs' -/
 @[expose, reducible]
 def server.request.Octets.Insts.CoreMarkerCopy : core.marker.Copy
   server.request.Octets := {

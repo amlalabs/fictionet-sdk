@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::table::{impl core::cmp::PartialEq<fictionet_proto_hpack::table::Row> for fictionet_proto_hpack::table::Row}::eq]:
-    Source: 'protocols/hpack/src/table.rs'
+    Source: 'crates/protocols/hpack/src/table.rs'
     Visibility: public -/
 def table.Row.Insts.CoreCmpPartialEqRow.eq
   (self : table.Row) (other : table.Row) : Result Bool := do
@@ -32,7 +32,7 @@ def table.Row.Insts.CoreCmpPartialEqRow.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_hpack::table::{impl core::cmp::PartialEq<fictionet_proto_hpack::table::Row> for fictionet_proto_hpack::table::Row}]
-    Source: 'protocols/hpack/src/table.rs' -/
+    Source: 'crates/protocols/hpack/src/table.rs' -/
 @[reducible]
 impl_def table.Row.Insts.CoreCmpPartialEqRow : core.cmp.PartialEq table.Row
   table.Row := {

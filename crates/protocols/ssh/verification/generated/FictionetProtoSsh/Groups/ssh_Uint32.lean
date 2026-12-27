@@ -20,13 +20,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::Uint32]
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 structure ssh.Uint32 where
   value : fictionet_pz.byteorder.U32
 
 /-- [fictionet_proto_ssh::ssh::{impl fictionet_pz::FromBytes for fictionet_proto_ssh::ssh::Uint32}::SIZE]
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def ssh.Uint32.Insts.Fictionet_pzFromBytes.SIZE : Std.Usize := 4#usize

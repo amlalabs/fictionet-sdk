@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::span]:
-    Source: 'protocols/httpsig/src/signature.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature.rs' -/
 def signature.span
   (input : Slice Std.U8) (span : sf.Span) : Result (Slice Std.U8) := do
   core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice

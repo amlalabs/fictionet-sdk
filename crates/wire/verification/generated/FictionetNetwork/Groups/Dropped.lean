@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::Dropped]
-    Source: 'wire/src/lib.rs'
+    Source: 'crates/wire/src/lib.rs'
     Visibility: public -/
 structure Dropped (P : Type _) where
   packet : P
   reason : Reason
 
 /-- Trait implementation: [fictionet_network::{impl core::marker::StructuralPartialEq for fictionet_network::Dropped<P>}]
-    Source: 'wire/src/lib.rs' -/
+    Source: 'crates/wire/src/lib.rs' -/
 @[expose, reducible]
 def Dropped.Insts.CoreMarkerStructuralPartialEq {P : Type _}
   (corecmpPartialEqInst : core.cmp.PartialEq P P) :
@@ -36,7 +36,7 @@ def Dropped.Insts.CoreMarkerStructuralPartialEq {P : Type _}
 }
 
 /-- [fictionet_network::{impl core::cmp::PartialEq<fictionet_network::Dropped<P>> for fictionet_network::Dropped<P>}::eq]:
-    Source: 'wire/src/lib.rs'
+    Source: 'crates/wire/src/lib.rs'
     Visibility: public -/
 def Dropped.Insts.CoreCmpPartialEqDropped.eq
   {P : Type _} (corecmpPartialEqInst : core.cmp.PartialEq P P)
@@ -49,7 +49,7 @@ def Dropped.Insts.CoreCmpPartialEqDropped.eq
   else ok false
 
 /-- Trait implementation: [fictionet_network::{impl core::cmp::PartialEq<fictionet_network::Dropped<P>> for fictionet_network::Dropped<P>}]
-    Source: 'wire/src/lib.rs' -/
+    Source: 'crates/wire/src/lib.rs' -/
 @[expose, reducible]
 def Dropped.Insts.CoreCmpPartialEqDropped {P : Type _} (corecmpPartialEqInst :
   core.cmp.PartialEq P P) : core.cmp.PartialEq (Dropped P) (Dropped P) := {

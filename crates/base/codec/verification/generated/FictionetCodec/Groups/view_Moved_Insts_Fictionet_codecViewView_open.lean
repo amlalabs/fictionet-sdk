@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::view::{impl fictionet_codec::view::View for fictionet_codec::view::Moved<V>}::open]:
-    Source: 'base/codec/src/view.rs'
+    Source: 'crates/base/codec/src/view.rs'
     Visibility: public -/
 def view.Moved.Insts.Fictionet_codecViewView.open
   {V : Type _} (ViewInst : view.View V) (self : view.Moved V)
@@ -37,7 +37,7 @@ def view.Moved.Insts.Fictionet_codecViewView.open
   ok { self with output := t }
 
 /-- Trait implementation: [fictionet_codec::view::{impl fictionet_codec::view::View for fictionet_codec::view::Moved<V>}]
-    Source: 'base/codec/src/view.rs' -/
+    Source: 'crates/base/codec/src/view.rs' -/
 @[expose, reducible]
 def view.Moved.Insts.Fictionet_codecViewView {V : Type _} (ViewInst : view.View
   V) : view.View (view.Moved V) := {

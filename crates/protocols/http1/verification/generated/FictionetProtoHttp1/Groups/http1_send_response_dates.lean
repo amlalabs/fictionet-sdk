@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::send::response_dates]:
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 def http1.send.response_dates
   (ctx : http1.send.ServerSendCtx) (h : http1.send.Headers) (status : Std.U16)
   :

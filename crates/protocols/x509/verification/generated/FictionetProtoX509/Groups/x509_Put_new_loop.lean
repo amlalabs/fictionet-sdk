@@ -37,7 +37,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new]: loop 0:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[rust_loop]
 def x509.Put.new_loop
   (source : Slice Std.U8) (parts : Array fictionet_codec.parse.Span 10#usize)
@@ -78,7 +78,7 @@ def x509.Put.new_loop
 partial_fixpoint
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new]:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 def x509.Put.new
   (kind : x509.Kind) (tag : fictionet_proto_asn1.asn1.Tag)
   (source : Slice Std.U8) (parts : Array fictionet_codec.parse.Span 10#usize)

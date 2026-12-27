@@ -53,7 +53,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::{impl fictionet_core::layer::Takes<'a, fictionet_interface_packets::ToIp<&'a [u8]>, fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<&'a [u8]>, fictionet_interface_datagrams::Errored<&'a [u8]>>, fictionet_interface_packets::Taken, fictionet_core::layer::PairRefusal<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<&'a [u8]>, fictionet_interface_datagrams::Errored<&'a [u8]>>, fictionet_interface_datagrams::PortUnreachable<fictionet_interface_datagrams::Datagram<&'a [u8]>>>, fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_packets::Frame<u32>, fictionet_interface_datagrams::SendRefusal, core::option::Option<fictionet_layer_ip::Refused>> for fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::arrive]:
-    Source: 'layers/ip/src/lib.rs'
+    Source: 'crates/layers/ip/src/lib.rs'
     Visibility: public -/
 def
   Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
@@ -118,7 +118,7 @@ def
     ok (fictionet_core.layer.Arrival.Done, self2)
 
 /-- Trait implementation: [fictionet_layer_ip::{impl fictionet_core::layer::Takes<'a, fictionet_interface_packets::ToIp<&'a [u8]>, fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<&'a [u8]>, fictionet_interface_datagrams::Errored<&'a [u8]>>, fictionet_interface_packets::Taken, fictionet_core::layer::PairRefusal<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<&'a [u8]>, fictionet_interface_datagrams::Errored<&'a [u8]>>, fictionet_interface_datagrams::PortUnreachable<fictionet_interface_datagrams::Datagram<&'a [u8]>>>, fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_packets::Frame<u32>, fictionet_interface_datagrams::SendRefusal, core::option::Option<fictionet_layer_ip::Refused>> for fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}]
-    Source: 'layers/ip/src/lib.rs' -/
+    Source: 'crates/layers/ip/src/lib.rs' -/
 @[expose, reducible]
 def
   Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused

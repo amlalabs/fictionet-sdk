@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::when_is]:
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 def when_is (when : When) (now : Std.U64) : Result Bool := do
   match when with
   | When.Never => ok false

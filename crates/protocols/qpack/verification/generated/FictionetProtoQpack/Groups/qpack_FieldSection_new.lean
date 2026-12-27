@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::FieldSection}::new]:
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.FieldSection.new : Result qpack.FieldSection := do
   let w ← qpack.Words.new 7#u8

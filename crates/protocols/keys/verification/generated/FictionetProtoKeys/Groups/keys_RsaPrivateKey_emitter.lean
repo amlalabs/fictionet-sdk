@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::RsaPrivateKey}::emitter]:
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
+    Source: 'crates/protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'crates/protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.RsaPrivateKey.emitter
   (self : keys.RsaPrivateKey) (source : Slice Std.U8) :

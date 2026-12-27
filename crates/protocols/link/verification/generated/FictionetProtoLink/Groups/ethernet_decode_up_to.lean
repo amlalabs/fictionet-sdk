@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ethernet::decode_up_to]:
-    Source: 'protocols/link/src/ethernet.rs'
+    Source: 'crates/protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.decode_up_to
   (bytes : Slice Std.U8) (longest : Std.Usize) :

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::Error]
-    Source: 'protocols/keys/src/keys.rs'
+    Source: 'crates/protocols/keys/src/keys.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive keys.Error where
@@ -33,28 +33,28 @@ inductive keys.Error where
 | Bits : keys.Error
 
 /-- [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::Error}::clone]:
-    Source: 'protocols/keys/src/keys.rs'
+    Source: 'crates/protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Error.Insts.CoreCloneClone.clone
   (self : keys.Error) : Result keys.Error := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::Error}]
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 @[expose, reducible]
 def keys.Error.Insts.CoreCloneClone : core.clone.Clone keys.Error := {
   clone := keys.Error.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::Copy for fictionet_proto_keys::keys::Error}]
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 @[expose, reducible]
 def keys.Error.Insts.CoreMarkerCopy : core.marker.Copy keys.Error := {
   cloneInst := keys.Error.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::StructuralPartialEq for fictionet_proto_keys::keys::Error}]
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 @[expose, reducible]
 def keys.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq keys.Error := {

@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::reasm::Version]
-    Source: 'layers/ip/src/reasm.rs'
+    Source: 'crates/layers/ip/src/reasm.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive reasm.Version where
@@ -30,7 +30,7 @@ inductive reasm.Version where
 | V6 : reasm.Version
 
 /-- [fictionet_layer_ip::reasm::Key]
-    Source: 'layers/ip/src/reasm.rs'
+    Source: 'crates/layers/ip/src/reasm.rs'
     Visibility: public -/
 structure reasm.Key where
   source : Std.U128

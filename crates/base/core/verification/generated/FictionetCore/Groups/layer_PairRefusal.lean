@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::layer::PairRefusal]
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive layer.PairRefusal (B : Type _) (R : Type _) where
@@ -27,7 +27,7 @@ inductive layer.PairRefusal (B : Type _) (R : Type _) where
 | Refused : R → layer.PairRefusal B R
 
 /-- [fictionet_core::layer::{impl core::clone::Clone for fictionet_core::layer::PairRefusal<B, R>}::clone]:
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 def layer.PairRefusal.Insts.CoreCloneClone.clone
   {B : Type _} {R : Type _} (corecloneCloneInst : core.clone.Clone B)
@@ -43,7 +43,7 @@ def layer.PairRefusal.Insts.CoreCloneClone.clone
     ok (layer.PairRefusal.Refused t)
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::clone::Clone for fictionet_core::layer::PairRefusal<B, R>}]
-    Source: 'base/core/src/layer.rs' -/
+    Source: 'crates/base/core/src/layer.rs' -/
 @[expose, reducible]
 def layer.PairRefusal.Insts.CoreCloneClone {B : Type _} {R : Type _}
   (corecloneCloneInst : core.clone.Clone B) (corecloneCloneInst1 :
@@ -53,7 +53,7 @@ def layer.PairRefusal.Insts.CoreCloneClone {B : Type _} {R : Type _}
 }
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::marker::Copy for fictionet_core::layer::PairRefusal<B, R>}]
-    Source: 'base/core/src/layer.rs' -/
+    Source: 'crates/base/core/src/layer.rs' -/
 @[expose, reducible]
 def layer.PairRefusal.Insts.CoreMarkerCopy {B : Type _} {R : Type _}
   (coremarkerCopyInst : core.marker.Copy B) (coremarkerCopyInst1 :
@@ -63,7 +63,7 @@ def layer.PairRefusal.Insts.CoreMarkerCopy {B : Type _} {R : Type _}
 }
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::marker::StructuralPartialEq for fictionet_core::layer::PairRefusal<B, R>}]
-    Source: 'base/core/src/layer.rs' -/
+    Source: 'crates/base/core/src/layer.rs' -/
 @[expose, reducible]
 def layer.PairRefusal.Insts.CoreMarkerStructuralPartialEq {B : Type _} {R :
   Type _} (corecmpPartialEqInst : core.cmp.PartialEq B B)

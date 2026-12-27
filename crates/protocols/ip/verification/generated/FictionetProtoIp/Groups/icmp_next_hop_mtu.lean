@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::icmp::next_hop_mtu]:
-    Source: 'protocols/ip/src/icmp.rs' -/
+    Source: 'crates/protocols/ip/src/icmp.rs' -/
 def icmp.next_hop_mtu
   (code : Std.U8) (low : Std.U16) : Result icmp.NextHopMtu := do
   if code = 4#u8

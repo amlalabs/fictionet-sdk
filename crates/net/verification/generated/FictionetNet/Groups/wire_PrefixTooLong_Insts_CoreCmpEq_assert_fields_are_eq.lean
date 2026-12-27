@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::{impl core::cmp::Eq for fictionet_net::wire::PrefixTooLong}::assert_fields_are_eq]:
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 def wire.PrefixTooLong.Insts.CoreCmpEq.assert_fields_are_eq
   (self : wire.PrefixTooLong) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::cmp::Eq for fictionet_net::wire::PrefixTooLong}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[expose, reducible]
 def wire.PrefixTooLong.Insts.CoreCmpEq : core.cmp.Eq wire.PrefixTooLong := {
   partialEqInst := wire.PrefixTooLong.Insts.CoreCmpPartialEqPrefixTooLong

@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaKey}::fits]:
-    Source: 'protocols/ssh/src/ssh/transport/host.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/transport/host.rs' -/
 def ssh_host.RsaKey.fits
   (self : ssh_host.RsaKey) : Result (core.result.Result Unit ssh.Error) := do
   let i ← fictionet_codec.parse.Span.len self.e

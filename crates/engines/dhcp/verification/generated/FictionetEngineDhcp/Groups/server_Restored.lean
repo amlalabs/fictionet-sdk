@@ -19,21 +19,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::Restored]
-    Source: 'engines/dhcp/src/server.rs'
+    Source: 'crates/engines/dhcp/src/server.rs'
     Visibility: public -/
 structure server.Restored where
   bindings : Std.Usize
   declined : Std.Usize
 
 /-- [fictionet_engine_dhcp::server::{impl core::clone::Clone for fictionet_engine_dhcp::server::Restored}::clone]:
-    Source: 'engines/dhcp/src/server.rs'
+    Source: 'crates/engines/dhcp/src/server.rs'
     Visibility: public -/
 def server.Restored.Insts.CoreCloneClone.clone
   (self : server.Restored) : Result server.Restored := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::clone::Clone for fictionet_engine_dhcp::server::Restored}]
-    Source: 'engines/dhcp/src/server.rs' -/
+    Source: 'crates/engines/dhcp/src/server.rs' -/
 @[expose, reducible]
 def server.Restored.Insts.CoreCloneClone : core.clone.Clone server.Restored
   := {
@@ -41,7 +41,7 @@ def server.Restored.Insts.CoreCloneClone : core.clone.Clone server.Restored
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::marker::Copy for fictionet_engine_dhcp::server::Restored}]
-    Source: 'engines/dhcp/src/server.rs' -/
+    Source: 'crates/engines/dhcp/src/server.rs' -/
 @[expose, reducible]
 def server.Restored.Insts.CoreMarkerCopy : core.marker.Copy server.Restored
   := {
@@ -49,7 +49,7 @@ def server.Restored.Insts.CoreMarkerCopy : core.marker.Copy server.Restored
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::marker::StructuralPartialEq for fictionet_engine_dhcp::server::Restored}]
-    Source: 'engines/dhcp/src/server.rs' -/
+    Source: 'crates/engines/dhcp/src/server.rs' -/
 @[expose, reducible]
 def server.Restored.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq server.Restored := {

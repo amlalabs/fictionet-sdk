@@ -22,12 +22,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::open_extensions::{closure}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.Get.open_extensions.closure := Unit
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::open_extensions::{impl core::ops::function::FnOnce<(&'_0 fictionet_proto_x509::x509::Frame,), (fictionet_proto_x509::x509::Kind, u8)> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::open_extensions::{closure}<'_0>}::call_once]:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 def
   x509.Get.open_extensions.closure.Insts.CoreOpsFunctionFnOnceTupleShared0FramePairKindU8.call_once
   (c : x509.Get.open_extensions.closure) (tupled_args : x509.Frame) :
@@ -36,7 +36,7 @@ def
   ok (tupled_args.kind, tupled_args.flags)
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::open_extensions::{impl core::ops::function::FnOnce<(&'_0 fictionet_proto_x509::x509::Frame,), (fictionet_proto_x509::x509::Kind, u8)> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::open_extensions::{closure}<'_0>}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def
   x509.Get.open_extensions.closure.Insts.CoreOpsFunctionFnOnceTupleShared0FramePairKindU8

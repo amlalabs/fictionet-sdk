@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::connected::{fictionet_layer_udp::connected::ConnectedUdp}::apply_outer_limit]:
-    Source: 'layers/udp/src/connected.rs'
+    Source: 'crates/layers/udp/src/connected.rs'
     Visibility: public -/
 def connected.ConnectedUdp.apply_outer_limit
   (self : connected.ConnectedUdp) (outer_limit : Std.U32) :

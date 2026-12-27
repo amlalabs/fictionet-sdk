@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::segment::quads]:
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 def segment.quads (address : Std.U128) : Result Std.U64 := do
   let i ← address >>> 96#i32
   let i1 ← lift (UScalar.cast .U32 i)

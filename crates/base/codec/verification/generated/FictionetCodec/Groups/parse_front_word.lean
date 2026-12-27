@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::front_word]:
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 def parse.front_word
   (field : Slice Std.U8) : Result (Array Std.U8 8#usize) := do
   let i ← parse.byte_or_zero field 0#usize

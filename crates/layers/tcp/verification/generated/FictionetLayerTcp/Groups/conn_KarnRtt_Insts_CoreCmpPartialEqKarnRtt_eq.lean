@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::KarnRtt> for fictionet_layer_tcp::conn::KarnRtt}::eq]:
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 def conn.KarnRtt.Insts.CoreCmpPartialEqKarnRtt.eq
   (self : conn.KarnRtt) (other : conn.KarnRtt) : Result Bool := do
@@ -32,7 +32,7 @@ def conn.KarnRtt.Insts.CoreCmpPartialEqKarnRtt.eq
   else ok false
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::KarnRtt> for fictionet_layer_tcp::conn::KarnRtt}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[expose, reducible]
 def conn.KarnRtt.Insts.CoreCmpPartialEqKarnRtt : core.cmp.PartialEq
   conn.KarnRtt conn.KarnRtt := {

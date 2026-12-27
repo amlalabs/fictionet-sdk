@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::types::{fictionet_net::iface::types::RouteList}::push]:
-    Source: 'net/src/iface/types.rs'
+    Source: 'crates/net/src/iface/types.rs'
     Visibility: public -/
 def iface.types.RouteList.push
   (self : iface.types.RouteList) (route : iface.types.Route) :

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::draw]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 def draw
   {E : Type _} (EntropyInst : Entropy E) (entropy : E) (index : Std.U64)
   (upper : Std.U64) :

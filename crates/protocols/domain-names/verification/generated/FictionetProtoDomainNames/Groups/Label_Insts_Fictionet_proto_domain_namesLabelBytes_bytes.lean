@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::{impl fictionet_proto_domain_names::LabelBytes for fictionet_proto_domain_names::Label<'_0>}::bytes]:
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 def Label.Insts.Fictionet_proto_domain_namesLabelBytes.bytes
   (self : Label) : Result (Slice Std.U8) := do
   ok self.octets
 
 /-- Trait implementation: [fictionet_proto_domain_names::{impl fictionet_proto_domain_names::LabelBytes for fictionet_proto_domain_names::Label<'_0>}]
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[expose, reducible]
 def Label.Insts.Fictionet_proto_domain_namesLabelBytes : LabelBytes Label := {
   bytes := Label.Insts.Fictionet_proto_domain_namesLabelBytes.bytes

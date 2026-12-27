@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::leb128::{impl fictionet_codec::parse::Bytewise for fictionet_codec::leb128::Leb128}::full]:
-    Source: 'base/codec/src/leb128.rs'
+    Source: 'crates/base/codec/src/leb128.rs'
     Visibility: public -/
 def leb128.Leb128.Insts.Fictionet_codecParseBytewise.full
   (self : leb128.Leb128) : Result Bool := do

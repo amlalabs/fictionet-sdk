@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::{fictionet_codec::parse::Uint<E, T, N>}::read]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.Uint.read
   {E : Type _} {T : Type _} (N : Std.Usize) (EndianInst : parse.Endian E)

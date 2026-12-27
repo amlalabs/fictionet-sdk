@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_simd
 /-- [fictionet_simd::plain::{impl core::clone::Clone for fictionet_simd::plain::Bytes<N>}::clone]:
-    Source: 'base/simd/src/plain.rs'
+    Source: 'crates/base/simd/src/plain.rs'
     Visibility: public -/
 def plain.Bytes.Insts.CoreCloneClone.clone
   {N : Std.Usize} (self : plain.Bytes N) : Result (plain.Bytes N) := do

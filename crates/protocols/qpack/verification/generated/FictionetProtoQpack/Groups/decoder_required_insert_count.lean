@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::required_insert_count]:
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 def decoder.required_insert_count
   (max_capacity : Std.Usize) (inserted : Std.U64) (encoded : Std.U64) :
   Result (Option Std.U64)

@@ -19,20 +19,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ascii::BadEscape]
-    Source: 'base/codec/src/ascii.rs'
+    Source: 'crates/base/codec/src/ascii.rs'
     Visibility: public -/
 @[expose, reducible]
 def ascii.BadEscape := Unit
 
 /-- [fictionet_codec::ascii::{impl core::clone::Clone for fictionet_codec::ascii::BadEscape}::clone]:
-    Source: 'base/codec/src/ascii.rs'
+    Source: 'crates/base/codec/src/ascii.rs'
     Visibility: public -/
 def ascii.BadEscape.Insts.CoreCloneClone.clone
   (self : ascii.BadEscape) : Result ascii.BadEscape := do
   ok self
 
 /-- Trait implementation: [fictionet_codec::ascii::{impl core::clone::Clone for fictionet_codec::ascii::BadEscape}]
-    Source: 'base/codec/src/ascii.rs' -/
+    Source: 'crates/base/codec/src/ascii.rs' -/
 @[expose, reducible]
 def ascii.BadEscape.Insts.CoreCloneClone : core.clone.Clone ascii.BadEscape
   := {
@@ -40,7 +40,7 @@ def ascii.BadEscape.Insts.CoreCloneClone : core.clone.Clone ascii.BadEscape
 }
 
 /-- Trait implementation: [fictionet_codec::ascii::{impl core::marker::Copy for fictionet_codec::ascii::BadEscape}]
-    Source: 'base/codec/src/ascii.rs' -/
+    Source: 'crates/base/codec/src/ascii.rs' -/
 @[expose, reducible]
 def ascii.BadEscape.Insts.CoreMarkerCopy : core.marker.Copy ascii.BadEscape
   := {
@@ -48,7 +48,7 @@ def ascii.BadEscape.Insts.CoreMarkerCopy : core.marker.Copy ascii.BadEscape
 }
 
 /-- Trait implementation: [fictionet_codec::ascii::{impl core::marker::StructuralPartialEq for fictionet_codec::ascii::BadEscape}]
-    Source: 'base/codec/src/ascii.rs' -/
+    Source: 'crates/base/codec/src/ascii.rs' -/
 @[expose, reducible]
 def ascii.BadEscape.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ascii.BadEscape := {

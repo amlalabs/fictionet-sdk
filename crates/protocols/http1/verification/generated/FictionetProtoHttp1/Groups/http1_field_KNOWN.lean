@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::field::KNOWN]
-    Source: 'protocols/http1/src/http1/field.rs' -/
+    Source: 'crates/protocols/http1/src/http1/field.rs' -/
 @[global_simps, irreducible] def http1.field.KNOWN : Std.Usize := 8#usize
 
 end fictionet_proto_http1

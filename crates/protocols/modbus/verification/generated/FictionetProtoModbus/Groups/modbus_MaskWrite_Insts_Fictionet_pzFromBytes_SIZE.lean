@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::{impl fictionet_pz::FromBytes for fictionet_proto_modbus::modbus::MaskWrite}::SIZE]
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.MaskWrite.Insts.Fictionet_pzFromBytes.SIZE : Std.Usize := 6#usize

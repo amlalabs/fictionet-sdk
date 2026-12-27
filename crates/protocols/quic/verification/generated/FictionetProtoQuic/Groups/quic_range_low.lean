@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::range_low]:
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 def quic.range_low
   (low : Std.U64) (range : quic.AckRange) :
   Result (core.result.Result Std.U64 quic.Error)

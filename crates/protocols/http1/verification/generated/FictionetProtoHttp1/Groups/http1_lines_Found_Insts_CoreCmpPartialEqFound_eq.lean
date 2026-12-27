@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::lines::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::lines::Found> for fictionet_proto_http1::http1::lines::Found}::eq]:
-    Source: 'protocols/http1/src/http1/lines.rs'
+    Source: 'crates/protocols/http1/src/http1/lines.rs'
     Visibility: public -/
 def http1.lines.Found.Insts.CoreCmpPartialEqFound.eq
   (self : http1.lines.Found) (other : http1.lines.Found) : Result Bool := do
@@ -68,7 +68,7 @@ def http1.lines.Found.Insts.CoreCmpPartialEqFound.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_http1::http1::lines::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::lines::Found> for fictionet_proto_http1::http1::lines::Found}]
-    Source: 'protocols/http1/src/http1/lines.rs' -/
+    Source: 'crates/protocols/http1/src/http1/lines.rs' -/
 @[expose, reducible]
 def http1.lines.Found.Insts.CoreCmpPartialEqFound : core.cmp.PartialEq
   http1.lines.Found http1.lines.Found := {

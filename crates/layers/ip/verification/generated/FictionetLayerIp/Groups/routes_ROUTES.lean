@@ -22,12 +22,12 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::routes::ROUTES]
-    Source: 'layers/ip/src/routes.rs'
+    Source: 'crates/layers/ip/src/routes.rs'
     Visibility: public -/
 @[global_simps, irreducible] def routes.ROUTES : Std.Usize := 8#usize
 
 /-- [fictionet_layer_ip::given::IFACE_MAX_ROUTE_COUNT]
-    Source: 'layers/ip/src/given.rs'
+    Source: 'crates/layers/ip/src/given.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def given.IFACE_MAX_ROUTE_COUNT : Std.Usize := routes.ROUTES

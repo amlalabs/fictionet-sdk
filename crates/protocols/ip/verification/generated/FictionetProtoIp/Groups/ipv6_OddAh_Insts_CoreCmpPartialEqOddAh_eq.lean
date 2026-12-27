@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv6::{impl core::cmp::PartialEq<fictionet_proto_ip::ipv6::OddAh> for fictionet_proto_ip::ipv6::OddAh}::eq]:
-    Source: 'protocols/ip/src/ipv6.rs'
+    Source: 'crates/protocols/ip/src/ipv6.rs'
     Visibility: public -/
 def ipv6.OddAh.Insts.CoreCmpPartialEqOddAh.eq
   (self : ipv6.OddAh) (other : ipv6.OddAh) : Result Bool := do
@@ -29,7 +29,7 @@ def ipv6.OddAh.Insts.CoreCmpPartialEqOddAh.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_ip::ipv6::{impl core::cmp::PartialEq<fictionet_proto_ip::ipv6::OddAh> for fictionet_proto_ip::ipv6::OddAh}]
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 @[expose, reducible]
 def ipv6.OddAh.Insts.CoreCmpPartialEqOddAh : core.cmp.PartialEq ipv6.OddAh
   ipv6.OddAh := {
@@ -37,7 +37,7 @@ def ipv6.OddAh.Insts.CoreCmpPartialEqOddAh : core.cmp.PartialEq ipv6.OddAh
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ipv6::{impl core::cmp::Eq for fictionet_proto_ip::ipv6::OddAh}]
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 @[reducible]
 impl_def ipv6.OddAh.Insts.CoreCmpEq : core.cmp.Eq ipv6.OddAh := {
   partialEqInst := ipv6.OddAh.Insts.CoreCmpPartialEqOddAh

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::udp::error_of]:
-    Source: 'stack/src/sockets/udp.rs' -/
+    Source: 'crates/stack/src/sockets/udp.rs' -/
 def sockets.udp.error_of
   (why : fictionet_interface_datagrams.SendRefusal) :
   Result sockets.udp.UdpError

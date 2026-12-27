@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::option_fixed::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::option_fixed::PrefixBody> for fictionet_proto_link::ndp::option_fixed::PrefixBody}::eq]:
-    Source: 'protocols/link/src/ndp/option_fixed.rs'
+    Source: 'crates/protocols/link/src/ndp/option_fixed.rs'
     Visibility: public -/
 def ndp.option_fixed.PrefixBody.Insts.CoreCmpPartialEqPrefixBody.eq
   (self : ndp.option_fixed.PrefixBody) (other : ndp.option_fixed.PrefixBody) :
@@ -55,7 +55,7 @@ def ndp.option_fixed.PrefixBody.Insts.CoreCmpPartialEqPrefixBody.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_link::ndp::option_fixed::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::option_fixed::PrefixBody> for fictionet_proto_link::ndp::option_fixed::PrefixBody}]
-    Source: 'protocols/link/src/ndp/option_fixed.rs' -/
+    Source: 'crates/protocols/link/src/ndp/option_fixed.rs' -/
 @[expose, reducible]
 def ndp.option_fixed.PrefixBody.Insts.CoreCmpPartialEqPrefixBody :
   core.cmp.PartialEq ndp.option_fixed.PrefixBody ndp.option_fixed.PrefixBody

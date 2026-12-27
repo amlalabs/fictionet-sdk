@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::request::CLIENT_ID_START]
-    Source: 'engines/dhcp/src/server/request.rs' -/
+    Source: 'crates/engines/dhcp/src/server/request.rs' -/
 @[global_simps, irreducible]
 def server.request.CLIENT_ID_START : Std.Usize := 131014#usize
 

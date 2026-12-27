@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::write_list]:
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 def tls.write_list
   {T : Type _} (wireWireInst : tls.wire.Wire T) (writer : tls.wire.Writer)
   (bytes : Slice Std.U8) (list : tls.wire.List T) (width : Std.Usize)

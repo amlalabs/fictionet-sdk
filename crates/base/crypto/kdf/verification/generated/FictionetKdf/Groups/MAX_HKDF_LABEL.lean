@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_kdf
 /-- [fictionet_kdf::MAX_HKDF_LABEL]
-    Source: 'base/crypto/kdf/src/lib.rs' -/
+    Source: 'crates/base/crypto/kdf/src/lib.rs' -/
 @[global_simps, irreducible]
 def MAX_HKDF_LABEL : Result Std.Usize := do
   let i ← 2#usize + 1#usize

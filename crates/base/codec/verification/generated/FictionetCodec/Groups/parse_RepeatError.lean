@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::RepeatError]
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive parse.RepeatError (E : Type _) where
@@ -27,7 +27,7 @@ inductive parse.RepeatError (E : Type _) where
 | Cut : parse.RepeatError E
 
 /-- [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::RepeatError<E>}::clone]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.RepeatError.Insts.CoreCloneClone.clone
   {E : Type _} (corecloneCloneInst : core.clone.Clone E)
@@ -41,7 +41,7 @@ def parse.RepeatError.Insts.CoreCloneClone.clone
   | parse.RepeatError.Cut => ok parse.RepeatError.Cut
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::RepeatError<E>}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.RepeatError.Insts.CoreCloneClone {E : Type _} (corecloneCloneInst :
   core.clone.Clone E) : core.clone.Clone (parse.RepeatError E) := {
@@ -49,7 +49,7 @@ def parse.RepeatError.Insts.CoreCloneClone {E : Type _} (corecloneCloneInst :
 }
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::marker::Copy for fictionet_codec::parse::RepeatError<E>}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.RepeatError.Insts.CoreMarkerCopy {E : Type _} (coremarkerCopyInst :
   core.marker.Copy E) : core.marker.Copy (parse.RepeatError E) := {
@@ -58,7 +58,7 @@ def parse.RepeatError.Insts.CoreMarkerCopy {E : Type _} (coremarkerCopyInst :
 }
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::marker::StructuralPartialEq for fictionet_codec::parse::RepeatError<E>}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.RepeatError.Insts.CoreMarkerStructuralPartialEq {E : Type _}
   (corecmpPartialEqInst : core.cmp.PartialEq E E) :

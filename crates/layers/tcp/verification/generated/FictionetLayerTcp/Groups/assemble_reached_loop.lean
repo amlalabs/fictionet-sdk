@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::assemble::reached]: loop 0:
-    Source: 'layers/tcp/src/assemble.rs' -/
+    Source: 'crates/layers/tcp/src/assemble.rs' -/
 @[rust_loop]
 def assemble.reached_loop
   (rows : Slice assemble.Run) (len : Std.Usize) (cur : Std.U64)
@@ -43,7 +43,7 @@ def assemble.reached_loop
 partial_fixpoint
 
 /-- [fictionet_layer_tcp::assemble::reached]:
-    Source: 'layers/tcp/src/assemble.rs' -/
+    Source: 'crates/layers/tcp/src/assemble.rs' -/
 def assemble.reached
   (rows : Slice assemble.Run) (len : Std.Usize) (next : Std.U64) :
   Result ((Std.U64 × Std.Usize) × (Slice assemble.Run))

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::rtt::TcpConfig]
-    Source: 'base/core/src/rtt.rs'
+    Source: 'crates/base/core/src/rtt.rs'
     Visibility: public -/
 structure rtt.TcpConfig where
   granularity : Std.U64
@@ -28,21 +28,21 @@ structure rtt.TcpConfig where
   maximum : Option Std.U64
 
 /-- [fictionet_core::rtt::{impl core::clone::Clone for fictionet_core::rtt::TcpConfig}::clone]:
-    Source: 'base/core/src/rtt.rs'
+    Source: 'crates/base/core/src/rtt.rs'
     Visibility: public -/
 def rtt.TcpConfig.Insts.CoreCloneClone.clone
   (self : rtt.TcpConfig) : Result rtt.TcpConfig := do
   ok self
 
 /-- Trait implementation: [fictionet_core::rtt::{impl core::clone::Clone for fictionet_core::rtt::TcpConfig}]
-    Source: 'base/core/src/rtt.rs' -/
+    Source: 'crates/base/core/src/rtt.rs' -/
 @[expose, reducible]
 def rtt.TcpConfig.Insts.CoreCloneClone : core.clone.Clone rtt.TcpConfig := {
   clone := rtt.TcpConfig.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_core::rtt::{impl core::marker::Copy for fictionet_core::rtt::TcpConfig}]
-    Source: 'base/core/src/rtt.rs' -/
+    Source: 'crates/base/core/src/rtt.rs' -/
 @[expose, reducible]
 def rtt.TcpConfig.Insts.CoreMarkerCopy : core.marker.Copy rtt.TcpConfig := {
   cloneInst := rtt.TcpConfig.Insts.CoreCloneClone

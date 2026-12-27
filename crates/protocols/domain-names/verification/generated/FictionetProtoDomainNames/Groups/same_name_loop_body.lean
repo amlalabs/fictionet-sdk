@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::same_name]: loop body 0:
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 @[rust_loop_body]
 def same_name_loop.body
@@ -44,7 +44,7 @@ def same_name_loop.body
   else ok (done true)
 
 /-- [fictionet_proto_domain_names::same_name]: loop 0:
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def same_name_loop
@@ -57,7 +57,7 @@ def same_name_loop
     position
 
 /-- [fictionet_proto_domain_names::same_name]:
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 def same_name
   {L : Type _} (LabelBytesInst : LabelBytes L) (left : Slice L)

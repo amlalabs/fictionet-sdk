@@ -31,7 +31,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::id_then_bytes]:
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 def http3.id_then_bytes
   (id : fictionet_proto_quic.quic.varint.VarInt)
   (span : fictionet_codec.parse.Span) (bytes : Slice Std.U8) :

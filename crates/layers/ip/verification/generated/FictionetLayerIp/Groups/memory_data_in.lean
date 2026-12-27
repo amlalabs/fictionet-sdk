@@ -24,7 +24,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::memory::data_in]:
-    Source: 'layers/ip/src/memory.rs'
+    Source: 'crates/layers/ip/src/memory.rs'
     Visibility: public -/
 def memory.data_in
   (bytes : Std.Usize) (slots : Std.Usize) : Result Std.Usize := do

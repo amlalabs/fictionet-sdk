@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::table::Table]
-    Source: 'protocols/hpack/src/table.rs'
+    Source: 'crates/protocols/hpack/src/table.rs'
     Visibility: public -/
 structure table.Table (O : Type _) (R : Type _) where
   octets : O

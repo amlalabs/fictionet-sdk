@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::case_equal]: loop body 0:
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 @[rust_loop_body]
 def case_equal_loop.body
@@ -41,7 +41,7 @@ def case_equal_loop.body
   else ok (done true)
 
 /-- [fictionet_proto_domain_names::case_equal]: loop 0:
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def case_equal_loop
@@ -53,7 +53,7 @@ def case_equal_loop
     position
 
 /-- [fictionet_proto_domain_names::case_equal]:
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 def case_equal (left : Slice Std.U8) (right : Slice Std.U8) : Result Bool := do
   let i := Slice.len left

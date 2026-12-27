@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_hpack
 
 /-- [fictionet_proto_hpack::decoder::STATIC_LAST]
-    Source: 'protocols/hpack/src/decoder.rs' -/
+    Source: 'crates/protocols/hpack/src/decoder.rs' -/
 @[global_simps, irreducible] def decoder.STATIC_LAST : Std.U64 := 61#u64
 
 end fictionet_proto_hpack

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::same]: loop 0:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[rust_loop]
 def same_loop
   {T : Type _} (SameInst : Same T) (a : Slice T) (b : Slice T) (equal : Bool)
@@ -39,7 +39,7 @@ def same_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::same]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 def same
   {T : Type _} (SameInst : Same T) (a : Slice T) (b : Slice T) :
   Result Bool

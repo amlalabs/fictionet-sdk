@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::{impl core::clone::Clone for fictionet_proto_domain_names::KeyCursor}::clone]:
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 def KeyCursor.Insts.CoreCloneClone.clone
   (self : KeyCursor) : Result KeyCursor := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_domain_names::{impl core::clone::Clone for fictionet_proto_domain_names::KeyCursor}]
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[expose, reducible]
 def KeyCursor.Insts.CoreCloneClone : core.clone.Clone KeyCursor := {
   clone := KeyCursor.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_domain_names::{impl core::marker::Copy for fictionet_proto_domain_names::KeyCursor}]
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[expose, reducible]
 def KeyCursor.Insts.CoreMarkerCopy : core.marker.Copy KeyCursor := {
   cloneInst := KeyCursor.Insts.CoreCloneClone

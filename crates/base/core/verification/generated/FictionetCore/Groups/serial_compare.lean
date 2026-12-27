@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::serial::compare]:
-    Source: 'base/core/src/serial.rs'
+    Source: 'crates/base/core/src/serial.rs'
     Visibility: public -/
 def serial.compare
   (BITS : Std.U32) (first : Std.U64) (last : Std.U64) :

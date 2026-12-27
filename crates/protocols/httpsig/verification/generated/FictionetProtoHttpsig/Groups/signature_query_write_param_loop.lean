@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::query::write_param]: loop 0:
-    Source: 'protocols/httpsig/src/signature/query.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/query.rs' -/
 @[rust_loop]
 def signature.query.write_param_loop
   (query : Slice Std.U8) («name» : Slice Std.U8) (scratch : Slice Std.U8)
@@ -120,7 +120,7 @@ def signature.query.write_param_loop
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::signature::query::write_param]:
-    Source: 'protocols/httpsig/src/signature/query.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/query.rs' -/
 def signature.query.write_param
   (query : Slice Std.U8) («name» : Slice Std.U8) (scratch : Slice Std.U8)
   (out : Slice Std.U8) :

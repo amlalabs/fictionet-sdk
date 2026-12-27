@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::tcp::{impl core::cmp::PartialEq<fictionet_interface_streams::tcp::TcpName> for fictionet_interface_streams::tcp::TcpName}::eq]:
-    Source: 'interfaces/streams/src/tcp.rs'
+    Source: 'crates/interfaces/streams/src/tcp.rs'
     Visibility: public -/
 def tcp.TcpName.Insts.CoreCmpPartialEqTcpName.eq
   (self : tcp.TcpName) (other : tcp.TcpName) : Result Bool := do
@@ -29,7 +29,7 @@ def tcp.TcpName.Insts.CoreCmpPartialEqTcpName.eq
   else ok false
 
 /-- Trait implementation: [fictionet_interface_streams::tcp::{impl core::cmp::PartialEq<fictionet_interface_streams::tcp::TcpName> for fictionet_interface_streams::tcp::TcpName}]
-    Source: 'interfaces/streams/src/tcp.rs' -/
+    Source: 'crates/interfaces/streams/src/tcp.rs' -/
 @[expose, reducible]
 def tcp.TcpName.Insts.CoreCmpPartialEqTcpName : core.cmp.PartialEq tcp.TcpName
   tcp.TcpName := {

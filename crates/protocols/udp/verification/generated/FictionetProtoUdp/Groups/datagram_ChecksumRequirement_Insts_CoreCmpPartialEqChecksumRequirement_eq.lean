@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::ChecksumRequirement> for fictionet_proto_udp::datagram::ChecksumRequirement}::eq]:
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 def datagram.ChecksumRequirement.Insts.CoreCmpPartialEqChecksumRequirement.eq
   (self : datagram.ChecksumRequirement) (other : datagram.ChecksumRequirement)
@@ -32,7 +32,7 @@ def datagram.ChecksumRequirement.Insts.CoreCmpPartialEqChecksumRequirement.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::ChecksumRequirement> for fictionet_proto_udp::datagram::ChecksumRequirement}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.ChecksumRequirement.Insts.CoreCmpPartialEqChecksumRequirement :
   core.cmp.PartialEq datagram.ChecksumRequirement datagram.ChecksumRequirement
@@ -42,7 +42,7 @@ def datagram.ChecksumRequirement.Insts.CoreCmpPartialEqChecksumRequirement :
 }
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::Eq for fictionet_proto_udp::datagram::ChecksumRequirement}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[reducible]
 impl_def datagram.ChecksumRequirement.Insts.CoreCmpEq : core.cmp.Eq
   datagram.ChecksumRequirement := {

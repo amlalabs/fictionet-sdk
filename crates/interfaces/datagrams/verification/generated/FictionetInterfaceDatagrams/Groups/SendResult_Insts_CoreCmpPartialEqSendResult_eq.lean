@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::{impl core::cmp::PartialEq<fictionet_interface_datagrams::SendResult> for fictionet_interface_datagrams::SendResult}::eq]:
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 def SendResult.Insts.CoreCmpPartialEqSendResult.eq
   (self : SendResult) (other : SendResult) : Result Bool := do
@@ -39,7 +39,7 @@ def SendResult.Insts.CoreCmpPartialEqSendResult.eq
   else ok false
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::cmp::PartialEq<fictionet_interface_datagrams::SendResult> for fictionet_interface_datagrams::SendResult}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def SendResult.Insts.CoreCmpPartialEqSendResult : core.cmp.PartialEq SendResult
   SendResult := {

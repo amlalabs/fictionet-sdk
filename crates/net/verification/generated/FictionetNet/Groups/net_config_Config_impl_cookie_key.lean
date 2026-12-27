@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::config::{fictionet_net::net::config::Config}::cookie_key]:
-    Source: 'net/src/net/config.rs'
+    Source: 'crates/net/src/net/config.rs'
     Visibility: public -/
 def net.config.Config.impl.cookie_key
   (self : net.config.Config) (key : fictionet_core.entropy.CookieKey) :

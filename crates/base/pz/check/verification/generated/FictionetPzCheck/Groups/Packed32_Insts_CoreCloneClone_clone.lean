@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::{impl core::clone::Clone for fictionet_pz_check::Packed32}::clone]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def Packed32.Insts.CoreCloneClone.clone
   (self : Packed32) : Result Packed32 := do
   ok self
 
 /-- Trait implementation: [fictionet_pz_check::{impl core::clone::Clone for fictionet_pz_check::Packed32}]
-    Source: 'base/pz/check/src/lib.rs' -/
+    Source: 'crates/base/pz/check/src/lib.rs' -/
 @[expose, reducible]
 def Packed32.Insts.CoreCloneClone : core.clone.Clone Packed32 := {
   clone := Packed32.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_pz_check::{impl core::marker::Copy for fictionet_pz_check::Packed32}]
-    Source: 'base/pz/check/src/lib.rs' -/
+    Source: 'crates/base/pz/check/src/lib.rs' -/
 @[expose, reducible]
 def Packed32.Insts.CoreMarkerCopy : core.marker.Copy Packed32 := {
   cloneInst := Packed32.Insts.CoreCloneClone

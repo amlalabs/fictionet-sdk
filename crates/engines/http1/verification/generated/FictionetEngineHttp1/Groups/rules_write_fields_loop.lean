@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::rules::write_fields]: loop 0:
-    Source: 'engines/http1/src/rules.rs' -/
+    Source: 'crates/engines/http1/src/rules.rs' -/
 @[rust_loop]
 def rules.write_fields_loop
   {H : Type _} {K : Type _} {LINES : Std.Usize} (fieldsHeadInst : fields.Head
@@ -69,7 +69,7 @@ def rules.write_fields_loop
 partial_fixpoint
 
 /-- [fictionet_engine_http1::rules::write_fields]:
-    Source: 'engines/http1/src/rules.rs' -/
+    Source: 'crates/engines/http1/src/rules.rs' -/
 def rules.write_fields
   {H : Type _} {K : Type _} {LINES : Std.Usize} (fieldsHeadInst : fields.Head
   H) (fictionet_proto_http1http1sendKnowledgeInst :

@@ -22,14 +22,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{impl fictionet_pz::IntoWire<4usize> for fictionet_proto_quic::quic::Version}::to_wire]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.Version.Insts.Fictionet_pzIntoWire4.to_wire
   (self : quic.Version) : Result (Array Std.U8 4#usize) := do
   quic.Version.pz_write self
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl fictionet_pz::IntoWire<4usize> for fictionet_proto_quic::quic::Version}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.Version.Insts.Fictionet_pzIntoWire4 : fictionet_pz.IntoWire
   quic.Version 4#usize := {

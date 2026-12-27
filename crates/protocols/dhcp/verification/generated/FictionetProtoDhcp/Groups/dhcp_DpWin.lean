@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::DpWin]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 structure dhcp.DpWin where
   ef : Std.Usize
   es : Std.Usize
@@ -28,21 +28,21 @@ structure dhcp.DpWin where
   g : Std.U8
 
 /-- [fictionet_proto_dhcp::dhcp::{impl core::clone::Clone for fictionet_proto_dhcp::dhcp::DpWin}::clone]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 def dhcp.DpWin.Insts.CoreCloneClone.clone
   (self : dhcp.DpWin) : Result dhcp.DpWin := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::clone::Clone for fictionet_proto_dhcp::dhcp::DpWin}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.DpWin.Insts.CoreCloneClone : core.clone.Clone dhcp.DpWin := {
   clone := dhcp.DpWin.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::marker::Copy for fictionet_proto_dhcp::dhcp::DpWin}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.DpWin.Insts.CoreMarkerCopy : core.marker.Copy dhcp.DpWin := {
   cloneInst := dhcp.DpWin.Insts.CoreCloneClone

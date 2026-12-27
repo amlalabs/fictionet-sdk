@@ -25,7 +25,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Queue<M, P>}::pop_front]:
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 def Queue.pop_front
   {M : Type _} {P : Type _} (coreconvertAsRefMSliceMetaInst :
   core.convert.AsRef M (Slice Meta)) (coreconvertAsMutMSliceMetaInst :

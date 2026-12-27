@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_prefix_int
 /-- [fictionet_proto_prefix_int::prefix_int::prefix_size]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs' -/
+    Source: 'crates/protocols/prefix-int/src/prefix_int.rs' -/
 def prefix_int.prefix_size («prefix» : Std.U8) : Result Std.U8 := do
   if «prefix» = 0#u8
   then ok 1#u8

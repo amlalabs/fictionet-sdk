@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::padded]:
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 def http2.padded (kind : Std.U8) (flags : Std.U8) : Result Bool := do
   match kind with
   | 0#uscalar => let i ← lift (flags &&& 8#u8)

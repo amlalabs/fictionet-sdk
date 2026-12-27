@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::from_rows]:
-    Source: 'base/core/src/table.rs'
+    Source: 'crates/base/core/src/table.rs'
     Visibility: public -/
 def table.Table.from_rows
   {K : Type _} {V : Type _} {N : Std.Usize} (rows : Array (Option (K × V)) N)

@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Lookup<S>}::clone]:
-    Source: 'engines/dns/src/lib.rs'
+    Source: 'crates/engines/dns/src/lib.rs'
     Visibility: public -/
 def Lookup.Insts.CoreCloneClone.clone
   {S : Std.Usize} (self : Lookup S) : Result (Lookup S) := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Lookup<S>}]
-    Source: 'engines/dns/src/lib.rs' -/
+    Source: 'crates/engines/dns/src/lib.rs' -/
 @[expose, reducible]
 def Lookup.Insts.CoreCloneClone (S : Std.Usize) : core.clone.Clone (Lookup S)
   := {
@@ -35,7 +35,7 @@ def Lookup.Insts.CoreCloneClone (S : Std.Usize) : core.clone.Clone (Lookup S)
 }
 
 /-- Trait implementation: [fictionet_engine_dns::{impl core::marker::Copy for fictionet_engine_dns::Lookup<S>}]
-    Source: 'engines/dns/src/lib.rs' -/
+    Source: 'crates/engines/dns/src/lib.rs' -/
 @[expose, reducible]
 def Lookup.Insts.CoreMarkerCopy (S : Std.Usize) : core.marker.Copy (Lookup S)
   := {

@@ -19,12 +19,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::MAX_SETTINGS]
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 @[global_simps, irreducible] def http3.MAX_SETTINGS : Std.Usize := 128#usize
 
 /-- [fictionet_proto_http3::http3::MAX_SETTINGS_BYTES]
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def http3.MAX_SETTINGS_BYTES : Result Std.Usize :=

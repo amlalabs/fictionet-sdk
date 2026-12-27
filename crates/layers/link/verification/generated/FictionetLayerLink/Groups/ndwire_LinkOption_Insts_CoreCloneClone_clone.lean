@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::ndwire::{impl core::clone::Clone for fictionet_layer_link::ndwire::LinkOption}::clone]:
-    Source: 'layers/link/src/ndwire.rs'
+    Source: 'crates/layers/link/src/ndwire.rs'
     Visibility: public -/
 def ndwire.LinkOption.Insts.CoreCloneClone.clone
   (self : ndwire.LinkOption) : Result ndwire.LinkOption := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_link::ndwire::{impl core::clone::Clone for fictionet_layer_link::ndwire::LinkOption}]
-    Source: 'layers/link/src/ndwire.rs' -/
+    Source: 'crates/layers/link/src/ndwire.rs' -/
 @[expose, reducible]
 def ndwire.LinkOption.Insts.CoreCloneClone : core.clone.Clone ndwire.LinkOption
   := {
@@ -35,7 +35,7 @@ def ndwire.LinkOption.Insts.CoreCloneClone : core.clone.Clone ndwire.LinkOption
 }
 
 /-- Trait implementation: [fictionet_layer_link::ndwire::{impl core::marker::Copy for fictionet_layer_link::ndwire::LinkOption}]
-    Source: 'layers/link/src/ndwire.rs' -/
+    Source: 'crates/layers/link/src/ndwire.rs' -/
 @[expose, reducible]
 def ndwire.LinkOption.Insts.CoreMarkerCopy : core.marker.Copy ndwire.LinkOption
   := {

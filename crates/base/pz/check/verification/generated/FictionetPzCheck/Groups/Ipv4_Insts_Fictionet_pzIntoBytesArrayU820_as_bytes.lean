@@ -23,14 +23,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::{impl fictionet_pz::IntoBytes<[u8; 20usize]> for fictionet_pz_check::Ipv4}::as_bytes]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def Ipv4.Insts.Fictionet_pzIntoBytesArrayU820.as_bytes
   (self : Ipv4) : Result (Array Std.U8 20#usize) := do
   Ipv4.pz_write self
 
 /-- Trait implementation: [fictionet_pz_check::{impl fictionet_pz::IntoBytes<[u8; 20usize]> for fictionet_pz_check::Ipv4}]
-    Source: 'base/pz/check/src/lib.rs' -/
+    Source: 'crates/base/pz/check/src/lib.rs' -/
 @[expose, reducible]
 def Ipv4.Insts.Fictionet_pzIntoBytesArrayU820 : fictionet_pz.IntoBytes Ipv4
   (Array Std.U8 20#usize) := {

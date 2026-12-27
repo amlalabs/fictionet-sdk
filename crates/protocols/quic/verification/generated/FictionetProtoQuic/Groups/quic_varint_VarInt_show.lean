@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::varint::{fictionet_proto_quic::quic::varint::VarInt}::show]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.varint.VarInt.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)

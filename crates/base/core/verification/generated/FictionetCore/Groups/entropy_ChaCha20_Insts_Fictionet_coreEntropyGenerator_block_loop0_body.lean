@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::entropy::{impl fictionet_core::entropy::Generator for fictionet_core::entropy::ChaCha20}::block]: loop body 0:
-    Source: 'base/core/src/entropy.rs'
+    Source: 'crates/base/core/src/entropy.rs'
     Visibility: public -/
 @[rust_loop_body]
 def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop0.body
@@ -59,7 +59,7 @@ def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop0.body
   else ok (done init)
 
 /-- [fictionet_core::entropy::{impl fictionet_core::entropy::Generator for fictionet_core::entropy::ChaCha20}::block]: loop 0:
-    Source: 'base/core/src/entropy.rs'
+    Source: 'crates/base/core/src/entropy.rs'
     Visibility: public -/
 @[rust_loop]
 def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop0
@@ -74,7 +74,7 @@ def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop0
     (init, i)
 
 /-- [fictionet_core::entropy::{impl fictionet_core::entropy::Generator for fictionet_core::entropy::ChaCha20}::block]: loop body 1:
-    Source: 'base/core/src/entropy.rs'
+    Source: 'crates/base/core/src/entropy.rs'
     Visibility: public -/
 @[rust_loop_body]
 def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop1.body
@@ -90,7 +90,7 @@ def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop1.body
   else ok (done state)
 
 /-- [fictionet_core::entropy::{impl fictionet_core::entropy::Generator for fictionet_core::entropy::ChaCha20}::block]: loop 1:
-    Source: 'base/core/src/entropy.rs'
+    Source: 'crates/base/core/src/entropy.rs'
     Visibility: public -/
 @[rust_loop]
 def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop1
@@ -104,7 +104,7 @@ def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop1
     (state, round)
 
 /-- [fictionet_core::entropy::{impl fictionet_core::entropy::Generator for fictionet_core::entropy::ChaCha20}::block]: loop body 2:
-    Source: 'base/core/src/entropy.rs'
+    Source: 'crates/base/core/src/entropy.rs'
     Visibility: public -/
 @[rust_loop_body]
 def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop2.body
@@ -138,7 +138,7 @@ def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop2.body
   else ok (done out)
 
 /-- [fictionet_core::entropy::{impl fictionet_core::entropy::Generator for fictionet_core::entropy::ChaCha20}::block]: loop 2:
-    Source: 'base/core/src/entropy.rs'
+    Source: 'crates/base/core/src/entropy.rs'
     Visibility: public -/
 @[rust_loop]
 def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop2
@@ -153,7 +153,7 @@ def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop2
     (out, i)
 
 /-- [fictionet_core::entropy::{impl fictionet_core::entropy::Generator for fictionet_core::entropy::ChaCha20}::block]:
-    Source: 'base/core/src/entropy.rs'
+    Source: 'crates/base/core/src/entropy.rs'
     Visibility: public -/
 def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block
   (self : entropy.ChaCha20) (seed : Array Std.U8 32#usize) (counter : Std.U64)
@@ -181,7 +181,7 @@ def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block
     out 0#usize
 
 /-- Trait implementation: [fictionet_core::entropy::{impl fictionet_core::entropy::Generator for fictionet_core::entropy::ChaCha20}]
-    Source: 'base/core/src/entropy.rs' -/
+    Source: 'crates/base/core/src/entropy.rs' -/
 @[expose, reducible]
 def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator : entropy.Generator
   entropy.ChaCha20 := {

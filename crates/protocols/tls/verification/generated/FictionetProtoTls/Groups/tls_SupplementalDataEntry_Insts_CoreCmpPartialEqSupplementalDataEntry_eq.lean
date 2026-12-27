@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::SupplementalDataEntry> for fictionet_proto_tls::tls::SupplementalDataEntry}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.SupplementalDataEntry.Insts.CoreCmpPartialEqSupplementalDataEntry.eq
   (self : tls.SupplementalDataEntry) (other : tls.SupplementalDataEntry) :
@@ -34,7 +34,7 @@ def tls.SupplementalDataEntry.Insts.CoreCmpPartialEqSupplementalDataEntry.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::SupplementalDataEntry> for fictionet_proto_tls::tls::SupplementalDataEntry}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.SupplementalDataEntry.Insts.CoreCmpPartialEqSupplementalDataEntry :
   core.cmp.PartialEq tls.SupplementalDataEntry tls.SupplementalDataEntry := {

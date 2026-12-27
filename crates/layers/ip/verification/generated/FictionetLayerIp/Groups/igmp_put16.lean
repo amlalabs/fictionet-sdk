@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::igmp::put16]:
-    Source: 'layers/ip/src/igmp.rs' -/
+    Source: 'crates/layers/ip/src/igmp.rs' -/
 def igmp.put16
   (out : Slice Std.U8) («at» : Std.Usize) (value : Std.U16) :
   Result (Slice Std.U8)

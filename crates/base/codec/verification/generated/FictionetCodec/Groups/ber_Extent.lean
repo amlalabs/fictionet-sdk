@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ber::Extent]
-    Source: 'base/codec/src/ber.rs'
+    Source: 'crates/base/codec/src/ber.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive ber.Extent where
@@ -27,28 +27,28 @@ inductive ber.Extent where
 | Indefinite : ber.Extent
 
 /-- [fictionet_codec::ber::{impl core::clone::Clone for fictionet_codec::ber::Extent}::clone]:
-    Source: 'base/codec/src/ber.rs'
+    Source: 'crates/base/codec/src/ber.rs'
     Visibility: public -/
 def ber.Extent.Insts.CoreCloneClone.clone
   (self : ber.Extent) : Result ber.Extent := do
   ok self
 
 /-- Trait implementation: [fictionet_codec::ber::{impl core::clone::Clone for fictionet_codec::ber::Extent}]
-    Source: 'base/codec/src/ber.rs' -/
+    Source: 'crates/base/codec/src/ber.rs' -/
 @[expose, reducible]
 def ber.Extent.Insts.CoreCloneClone : core.clone.Clone ber.Extent := {
   clone := ber.Extent.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_codec::ber::{impl core::marker::Copy for fictionet_codec::ber::Extent}]
-    Source: 'base/codec/src/ber.rs' -/
+    Source: 'crates/base/codec/src/ber.rs' -/
 @[expose, reducible]
 def ber.Extent.Insts.CoreMarkerCopy : core.marker.Copy ber.Extent := {
   cloneInst := ber.Extent.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_codec::ber::{impl core::marker::StructuralPartialEq for fictionet_codec::ber::Extent}]
-    Source: 'base/codec/src/ber.rs' -/
+    Source: 'crates/base/codec/src/ber.rs' -/
 @[expose, reducible]
 def ber.Extent.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ber.Extent := {

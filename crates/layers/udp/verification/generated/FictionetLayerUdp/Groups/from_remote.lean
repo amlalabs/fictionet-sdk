@@ -24,7 +24,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::from_remote]:
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 def from_remote
   (remote : Option (fictionet_core.addresses.Address × Std.U16))
   (source : fictionet_core.addresses.Address) (source_port : Std.U16) :

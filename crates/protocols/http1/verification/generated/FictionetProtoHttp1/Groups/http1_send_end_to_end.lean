@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::send::end_to_end]:
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 def http1.send.end_to_end
   {K : Type _} (KnowledgeInst : http1.send.Knowledge K) (k : K)
   («name» : Slice Std.U8) :

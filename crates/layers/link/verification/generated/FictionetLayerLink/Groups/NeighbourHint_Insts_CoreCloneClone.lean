@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- Trait implementation: [fictionet_layer_link::{impl core::clone::Clone for fictionet_layer_link::NeighbourHint}]
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 @[expose, reducible]
 def NeighbourHint.Insts.CoreCloneClone : core.clone.Clone NeighbourHint := {
   clone := NeighbourHint.Insts.CoreCloneClone.clone

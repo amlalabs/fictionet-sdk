@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::config::on_pool]:
-    Source: 'engines/dhcp/src/server/config.rs' -/
+    Source: 'crates/engines/dhcp/src/server/config.rs' -/
 def server.config.on_pool
   (pool : server.config.Pool) (address : Std.U32) : Result Bool := do
   let i ← lift (address &&& pool.mask)

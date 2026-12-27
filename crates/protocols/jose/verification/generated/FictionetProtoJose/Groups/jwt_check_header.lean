@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::jwt::check_header]:
-    Source: 'protocols/jose/src/jwt.rs'
+    Source: 'crates/protocols/jose/src/jwt.rs'
     Visibility: public -/
 def jwt.check_header
   {J : Type _} (jsonJsonObjectInst : json.JsonObject J) (doc : J)

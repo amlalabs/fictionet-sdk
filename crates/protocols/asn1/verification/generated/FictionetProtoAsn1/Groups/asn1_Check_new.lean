@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::new]:
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 def asn1.Check.new (tag : asn1.Tag) : Result asn1.Check := do
   ok
     {

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::types::{fictionet_net::iface::types::RouteList}::new]:
-    Source: 'net/src/iface/types.rs' -/
+    Source: 'crates/net/src/iface/types.rs' -/
 def iface.types.RouteList.new : Result iface.types.RouteList := do
   let ia ← core.net.ip_addr.Ipv4Addr.UNSPECIFIED
   let r ← iface.types.Route.new_ipv4_gateway ia

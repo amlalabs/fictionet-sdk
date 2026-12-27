@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::MaxFragmentLength> for fictionet_proto_tls::tls::MaxFragmentLength}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.MaxFragmentLength.Insts.CoreCmpPartialEqMaxFragmentLength.eq
   (self : tls.MaxFragmentLength) (other : tls.MaxFragmentLength) :
@@ -29,7 +29,7 @@ def tls.MaxFragmentLength.Insts.CoreCmpPartialEqMaxFragmentLength.eq
   ok (self.code = other.code)
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::MaxFragmentLength> for fictionet_proto_tls::tls::MaxFragmentLength}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.MaxFragmentLength.Insts.CoreCmpPartialEqMaxFragmentLength :
   core.cmp.PartialEq tls.MaxFragmentLength tls.MaxFragmentLength := {

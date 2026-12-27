@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_byte_stream
 /-- Trait declaration: [fictionet_interface_byte_stream::socket::TcpSocketFacade]
-    Source: 'interfaces/byte-stream/src/socket.rs'
+    Source: 'crates/interfaces/byte-stream/src/socket.rs'
     Visibility: public -/
 structure socket.TcpSocketFacade (Self : Type _) where
   recv_ready : Self → Result Std.Usize

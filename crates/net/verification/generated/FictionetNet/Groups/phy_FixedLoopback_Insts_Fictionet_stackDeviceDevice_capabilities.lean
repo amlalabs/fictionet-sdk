@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::phy::{impl fictionet_stack::device::Device for fictionet_net::phy::FixedLoopback<PACKETS, MTU>}::capabilities]:
-    Source: 'net/src/phy.rs'
+    Source: 'crates/net/src/phy.rs'
     Visibility: public -/
 def phy.FixedLoopback.Insts.Fictionet_stackDeviceDevice.capabilities
   {PACKETS : Std.Usize} {MTU : Std.Usize}
@@ -36,7 +36,7 @@ def phy.FixedLoopback.Insts.Fictionet_stackDeviceDevice.capabilities
   ok { medium := self.medium, max_transmission_unit := MTU, loopback := true }
 
 /-- Trait implementation: [fictionet_net::phy::{impl fictionet_stack::device::Device for fictionet_net::phy::FixedLoopback<PACKETS, MTU>}]
-    Source: 'net/src/phy.rs' -/
+    Source: 'crates/net/src/phy.rs' -/
 @[expose, reducible]
 def phy.FixedLoopback.Insts.Fictionet_stackDeviceDevice (PACKETS : Std.Usize)
   (MTU : Std.Usize) : fictionet_stack.device.Device (phy.FixedLoopback PACKETS

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::jwt::check_audience]:
-    Source: 'protocols/jose/src/jwt.rs' -/
+    Source: 'crates/protocols/jose/src/jwt.rs' -/
 def jwt.check_audience
   {J : Type _} (jsonJsonObjectInst : json.JsonObject J) (doc : J)
   (source : Slice Std.U8) (audience : Slice Std.U8) :

@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::{impl core::cmp::Eq for fictionet_proto_link::ndp::Header}::assert_fields_are_eq]:
-    Source: 'protocols/link/src/ndp.rs'
+    Source: 'crates/protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.Header.Insts.CoreCmpEq.assert_fields_are_eq
   (self : ndp.Header) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::Eq for fictionet_proto_link::ndp::Header}]
-    Source: 'protocols/link/src/ndp.rs' -/
+    Source: 'crates/protocols/link/src/ndp.rs' -/
 @[expose, reducible]
 def ndp.Header.Insts.CoreCmpEq : core.cmp.Eq ndp.Header := {
   partialEqInst := ndp.Header.Insts.CoreCmpPartialEqHeader

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::layer::Arrival]
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive layer.Arrival (A : Type _) (R : Type _) where
@@ -32,7 +32,7 @@ inductive layer.Arrival (A : Type _) (R : Type _) where
 | Refused : R → layer.Arrival A R
 
 /-- Trait declaration: [fictionet_core::layer::Takes]
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 structure layer.Takes (Self : Type _) (Self_Below : Type _) (Self_Above :
   Type _) (Self_Refusal : Type _) (Self_UpperRefusal : Type _)

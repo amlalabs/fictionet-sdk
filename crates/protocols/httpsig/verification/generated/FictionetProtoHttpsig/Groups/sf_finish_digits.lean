@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::finish_digits]:
-    Source: 'protocols/httpsig/src/sf.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf.rs' -/
 def sf.finish_digits
   (start : Std.Usize) («end» : Std.Usize) (value : Std.I64) :
   Result (core.result.Result (Std.I64 × Std.Usize) sf.Error)

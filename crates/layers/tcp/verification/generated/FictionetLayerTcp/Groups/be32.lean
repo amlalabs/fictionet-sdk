@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::be32]:
-    Source: 'layers/tcp/src/lib.rs' -/
+    Source: 'crates/layers/tcp/src/lib.rs' -/
 def be32 (bytes : Slice Std.U8) («at» : Std.Usize) : Result Std.U32 := do
   let i ← Slice.index_usize bytes «at»
   let i1 ← «at» + 1#usize

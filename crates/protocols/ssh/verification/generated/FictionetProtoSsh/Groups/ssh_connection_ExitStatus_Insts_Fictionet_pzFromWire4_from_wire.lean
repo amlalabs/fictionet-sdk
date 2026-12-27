@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{impl fictionet_pz::FromWire<4usize> for fictionet_proto_ssh::ssh_connection::ExitStatus}::from_wire]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 def ssh_connection.ExitStatus.Insts.Fictionet_pzFromWire4.from_wire
   (octets : Array Std.U8 4#usize) : Result ssh_connection.ExitStatus := do
   ssh_connection.ExitStatus.pz_read octets
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl fictionet_pz::FromWire<4usize> for fictionet_proto_ssh::ssh_connection::ExitStatus}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[expose, reducible]
 def ssh_connection.ExitStatus.Insts.Fictionet_pzFromWire4 :
   fictionet_pz.FromWire ssh_connection.ExitStatus 4#usize := {

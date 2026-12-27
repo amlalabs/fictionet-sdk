@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::algorithm_components]:
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 def keys.algorithm_components (algorithm : Std.U8) : Result Std.Usize := do
   match algorithm with
   | 1#uscalar => ok 2#usize

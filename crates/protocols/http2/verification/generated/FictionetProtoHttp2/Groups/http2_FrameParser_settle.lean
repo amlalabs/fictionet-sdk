@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::FrameParser}::settle]:
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 def http2.FrameParser.settle
   (self : http2.FrameParser) (outcome : core.result.Result Unit http2.Error) :
   Result http2.FrameParser

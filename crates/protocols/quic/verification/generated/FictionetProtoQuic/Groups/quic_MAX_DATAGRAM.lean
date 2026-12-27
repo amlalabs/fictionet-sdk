@@ -23,12 +23,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::MAX_DATAGRAM]
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 @[global_simps, irreducible] def quic.MAX_DATAGRAM : Std.Usize := 65527#usize
 
 /-- [fictionet_proto_quic::quic::route::{fictionet_proto_quic::quic::route::ReadRoute}::token_length_byte]:
-    Source: 'protocols/quic/src/quic/route.rs' -/
+    Source: 'crates/protocols/quic/src/quic/route.rs' -/
 def quic.route.ReadRoute.token_length_byte
   (self : quic.route.ReadRoute) (byte : Std.U8) :
   Result ((core.result.Result Unit quic.Error) × quic.route.ReadRoute)

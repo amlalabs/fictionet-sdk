@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::byte_stream::octets::{fictionet_core::byte_stream::octets::Octets<B>}::is_empty]:
-    Source: 'base/core/src/byte_stream/octets.rs'
+    Source: 'crates/base/core/src/byte_stream/octets.rs'
     Visibility: public -/
 def byte_stream.octets.Octets.is_empty
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice

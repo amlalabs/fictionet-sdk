@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::{impl fictionet_codec::parse::Parse<fictionet_proto_asn1::asn1::Header, fictionet_proto_asn1::asn1::Error> for fictionet_proto_asn1::asn1::GetHeader}::next]:
-    Source: 'protocols/asn1/src/asn1.rs'
+    Source: 'crates/protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.GetHeader.Insts.Fictionet_codecParseParseHeaderError.next
   (self : asn1.GetHeader) :
@@ -39,7 +39,7 @@ def asn1.GetHeader.Insts.Fictionet_codecParseParseHeaderError.next
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl fictionet_codec::parse::Parse<fictionet_proto_asn1::asn1::Header, fictionet_proto_asn1::asn1::Error> for fictionet_proto_asn1::asn1::GetHeader}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 @[expose, reducible]
 def asn1.GetHeader.Insts.Fictionet_codecParseParseHeaderError :
   fictionet_codec.parse.Parse asn1.GetHeader asn1.Header asn1.Error := {

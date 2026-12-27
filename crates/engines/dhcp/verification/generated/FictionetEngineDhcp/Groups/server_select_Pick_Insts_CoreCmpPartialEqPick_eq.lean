@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::select::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::select::Pick> for fictionet_engine_dhcp::server::select::Pick}::eq]:
-    Source: 'engines/dhcp/src/server/select.rs'
+    Source: 'crates/engines/dhcp/src/server/select.rs'
     Visibility: public -/
 def server.select.Pick.Insts.CoreCmpPartialEqPick.eq
   (self : server.select.Pick) (other : server.select.Pick) : Result Bool := do
@@ -63,7 +63,7 @@ def server.select.Pick.Insts.CoreCmpPartialEqPick.eq
   else ok false
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::select::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::select::Pick> for fictionet_engine_dhcp::server::select::Pick}]
-    Source: 'engines/dhcp/src/server/select.rs' -/
+    Source: 'crates/engines/dhcp/src/server/select.rs' -/
 @[expose, reducible]
 def server.select.Pick.Insts.CoreCmpPartialEqPick : core.cmp.PartialEq
   server.select.Pick server.select.Pick := {

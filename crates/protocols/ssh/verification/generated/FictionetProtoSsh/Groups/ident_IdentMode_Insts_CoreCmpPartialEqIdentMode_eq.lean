@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ident::{impl core::cmp::PartialEq<fictionet_proto_ssh::ident::IdentMode> for fictionet_proto_ssh::ident::IdentMode}::eq]:
-    Source: 'protocols/ssh/src/ident.rs'
+    Source: 'crates/protocols/ssh/src/ident.rs'
     Visibility: public -/
 def ident.IdentMode.Insts.CoreCmpPartialEqIdentMode.eq
   (self : ident.IdentMode) (other : ident.IdentMode) : Result Bool := do
@@ -29,7 +29,7 @@ def ident.IdentMode.Insts.CoreCmpPartialEqIdentMode.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_ssh::ident::{impl core::cmp::PartialEq<fictionet_proto_ssh::ident::IdentMode> for fictionet_proto_ssh::ident::IdentMode}]
-    Source: 'protocols/ssh/src/ident.rs' -/
+    Source: 'crates/protocols/ssh/src/ident.rs' -/
 @[reducible]
 impl_def ident.IdentMode.Insts.CoreCmpPartialEqIdentMode : core.cmp.PartialEq
   ident.IdentMode ident.IdentMode := {
@@ -39,7 +39,7 @@ impl_def ident.IdentMode.Insts.CoreCmpPartialEqIdentMode : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ident::{impl core::cmp::Eq for fictionet_proto_ssh::ident::IdentMode}]
-    Source: 'protocols/ssh/src/ident.rs' -/
+    Source: 'crates/protocols/ssh/src/ident.rs' -/
 @[reducible]
 impl_def ident.IdentMode.Insts.CoreCmpEq : core.cmp.Eq ident.IdentMode := {
   partialEqInst := ident.IdentMode.Insts.CoreCmpPartialEqIdentMode

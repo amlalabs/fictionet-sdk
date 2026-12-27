@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::icmp::{impl core::cmp::PartialEq<fictionet_proto_ip::icmp::Error> for fictionet_proto_ip::icmp::Error}::eq]:
-    Source: 'protocols/ip/src/icmp.rs'
+    Source: 'crates/protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Error.Insts.CoreCmpPartialEqError.eq
   (self : icmp.Error) (other : icmp.Error) : Result Bool := do
@@ -29,7 +29,7 @@ def icmp.Error.Insts.CoreCmpPartialEqError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::cmp::PartialEq<fictionet_proto_ip::icmp::Error> for fictionet_proto_ip::icmp::Error}]
-    Source: 'protocols/ip/src/icmp.rs' -/
+    Source: 'crates/protocols/ip/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq icmp.Error
   icmp.Error := {
@@ -37,7 +37,7 @@ def icmp.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq icmp.Error
 }
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::cmp::Eq for fictionet_proto_ip::icmp::Error}]
-    Source: 'protocols/ip/src/icmp.rs' -/
+    Source: 'crates/protocols/ip/src/icmp.rs' -/
 @[reducible]
 impl_def icmp.Error.Insts.CoreCmpEq : core.cmp.Eq icmp.Error := {
   partialEqInst := icmp.Error.Insts.CoreCmpPartialEqError

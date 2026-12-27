@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::show_octets]:
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 def qpack.show_octets
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   («name» : Str) (span : fictionet_codec.parse.Span)

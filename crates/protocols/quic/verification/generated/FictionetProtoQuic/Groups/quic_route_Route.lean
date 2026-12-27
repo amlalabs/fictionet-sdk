@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::route::Route]
-    Source: 'protocols/quic/src/quic/route.rs'
+    Source: 'crates/protocols/quic/src/quic/route.rs'
     Visibility: public -/
 structure quic.route.Route where
   first : Std.U8
@@ -31,14 +31,14 @@ structure quic.route.Route where
   «end» : Std.Usize
 
 /-- [fictionet_proto_quic::quic::route::{impl core::clone::Clone for fictionet_proto_quic::quic::route::Route}::clone]:
-    Source: 'protocols/quic/src/quic/route.rs'
+    Source: 'crates/protocols/quic/src/quic/route.rs'
     Visibility: public -/
 def quic.route.Route.Insts.CoreCloneClone.clone
   (self : quic.route.Route) : Result quic.route.Route := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_quic::quic::route::{impl core::clone::Clone for fictionet_proto_quic::quic::route::Route}]
-    Source: 'protocols/quic/src/quic/route.rs' -/
+    Source: 'crates/protocols/quic/src/quic/route.rs' -/
 @[expose, reducible]
 def quic.route.Route.Insts.CoreCloneClone : core.clone.Clone quic.route.Route
   := {
@@ -46,7 +46,7 @@ def quic.route.Route.Insts.CoreCloneClone : core.clone.Clone quic.route.Route
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::route::{impl core::marker::Copy for fictionet_proto_quic::quic::route::Route}]
-    Source: 'protocols/quic/src/quic/route.rs' -/
+    Source: 'crates/protocols/quic/src/quic/route.rs' -/
 @[expose, reducible]
 def quic.route.Route.Insts.CoreMarkerCopy : core.marker.Copy quic.route.Route
   := {
@@ -54,7 +54,7 @@ def quic.route.Route.Insts.CoreMarkerCopy : core.marker.Copy quic.route.Route
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::route::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::route::Route}]
-    Source: 'protocols/quic/src/quic/route.rs' -/
+    Source: 'crates/protocols/quic/src/quic/route.rs' -/
 @[expose, reducible]
 def quic.route.Route.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq quic.route.Route := {

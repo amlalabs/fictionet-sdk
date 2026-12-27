@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::Refused]
-    Source: 'layers/ip/src/lib.rs'
+    Source: 'crates/layers/ip/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive Refused where
@@ -30,27 +30,27 @@ inductive Refused where
 | Port : Refused
 
 /-- [fictionet_layer_ip::{impl core::clone::Clone for fictionet_layer_ip::Refused}::clone]:
-    Source: 'layers/ip/src/lib.rs'
+    Source: 'crates/layers/ip/src/lib.rs'
     Visibility: public -/
 def Refused.Insts.CoreCloneClone.clone (self : Refused) : Result Refused := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_ip::{impl core::clone::Clone for fictionet_layer_ip::Refused}]
-    Source: 'layers/ip/src/lib.rs' -/
+    Source: 'crates/layers/ip/src/lib.rs' -/
 @[expose, reducible]
 def Refused.Insts.CoreCloneClone : core.clone.Clone Refused := {
   clone := Refused.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_ip::{impl core::marker::Copy for fictionet_layer_ip::Refused}]
-    Source: 'layers/ip/src/lib.rs' -/
+    Source: 'crates/layers/ip/src/lib.rs' -/
 @[expose, reducible]
 def Refused.Insts.CoreMarkerCopy : core.marker.Copy Refused := {
   cloneInst := Refused.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_layer_ip::{impl core::marker::StructuralPartialEq for fictionet_layer_ip::Refused}]
-    Source: 'layers/ip/src/lib.rs' -/
+    Source: 'crates/layers/ip/src/lib.rs' -/
 @[expose, reducible]
 def Refused.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq Refused := {

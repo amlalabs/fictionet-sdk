@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Frame}::read_stream]:
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 def quic.Frame.read_stream
   (tag : Std.U8) (reader : quic.wire.Reader) :
   Result ((core.result.Result quic.Frame quic.Error) × quic.wire.Reader)

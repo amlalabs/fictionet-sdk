@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_simd
 /-- [fictionet_simd::plain::splat]:
-    Source: 'base/simd/src/plain.rs'
+    Source: 'crates/base/simd/src/plain.rs'
     Visibility: public -/
 def plain.splat (N : Std.Usize) (byte : Std.U8) : Result (plain.Bytes N) := do
   let a := Array.repeat N byte

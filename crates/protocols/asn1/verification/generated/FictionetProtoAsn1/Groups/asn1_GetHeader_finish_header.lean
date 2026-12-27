@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::GetHeader}::finish_header]:
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 def asn1.GetHeader.finish_header
   (self : asn1.GetHeader) (length : fictionet_codec.ber.Extent) :
   Result (asn1.Header × asn1.GetHeader)

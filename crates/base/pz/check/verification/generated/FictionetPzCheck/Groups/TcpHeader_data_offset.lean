@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::{fictionet_pz_check::TcpHeader}::data_offset]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def TcpHeader.data_offset (self : TcpHeader) : Result Std.U8 := do
   let i ← fictionet_pz.byteorder.U16.bits self.off_flags 12#u32 15#u16

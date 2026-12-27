@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::PemEvent]
-    Source: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive x509.PemEvent where
@@ -33,7 +33,7 @@ inductive x509.PemEvent where
 | End : fictionet_codec.parse.Span → x509.PemEvent
 
 /-- [fictionet_proto_x509::x509::PemBlocks]
-    Source: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.PemBlocks where
   state : Std.U8
@@ -51,7 +51,7 @@ structure x509.PemBlocks where
     x509.Error)
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::new]:
-    Source: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PemBlocks.new : Result x509.PemBlocks := do
   let a := Array.repeat 2#usize fictionet_codec.parse.Span.EMPTY

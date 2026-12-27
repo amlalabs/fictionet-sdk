@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::endpoints::BindError]
-    Source: 'base/core/src/endpoints.rs'
+    Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive endpoints.BindError where
@@ -29,14 +29,14 @@ inductive endpoints.BindError where
 | NoRoom : endpoints.BindError
 
 /-- [fictionet_core::endpoints::{impl core::clone::Clone for fictionet_core::endpoints::BindError}::clone]:
-    Source: 'base/core/src/endpoints.rs'
+    Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
 def endpoints.BindError.Insts.CoreCloneClone.clone
   (self : endpoints.BindError) : Result endpoints.BindError := do
   ok self
 
 /-- Trait implementation: [fictionet_core::endpoints::{impl core::clone::Clone for fictionet_core::endpoints::BindError}]
-    Source: 'base/core/src/endpoints.rs' -/
+    Source: 'crates/base/core/src/endpoints.rs' -/
 @[expose, reducible]
 def endpoints.BindError.Insts.CoreCloneClone : core.clone.Clone
   endpoints.BindError := {
@@ -44,7 +44,7 @@ def endpoints.BindError.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_core::endpoints::{impl core::marker::Copy for fictionet_core::endpoints::BindError}]
-    Source: 'base/core/src/endpoints.rs' -/
+    Source: 'crates/base/core/src/endpoints.rs' -/
 @[expose, reducible]
 def endpoints.BindError.Insts.CoreMarkerCopy : core.marker.Copy
   endpoints.BindError := {
@@ -52,7 +52,7 @@ def endpoints.BindError.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_core::endpoints::{impl core::marker::StructuralPartialEq for fictionet_core::endpoints::BindError}]
-    Source: 'base/core/src/endpoints.rs' -/
+    Source: 'crates/base/core/src/endpoints.rs' -/
 @[expose, reducible]
 def endpoints.BindError.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq endpoints.BindError := {

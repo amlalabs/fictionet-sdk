@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- Trait declaration: [fictionet_proto_quic::quic::wire::Wire]
-    Source: 'protocols/quic/src/quic/wire.rs'
+    Source: 'crates/protocols/quic/src/quic/wire.rs'
     Visibility: public -/
 structure quic.wire.Wire (Self : Type _) where
   read_from : quic.wire.Reader → Result ((core.result.Result Self quic.Error)
@@ -34,7 +34,7 @@ structure quic.wire.Wire (Self : Type _) where
   size : Self → Result Std.Usize
 
 /-- [fictionet_proto_quic::quic::wire::read]:
-    Source: 'protocols/quic/src/quic/wire.rs'
+    Source: 'crates/protocols/quic/src/quic/wire.rs'
     Visibility: public -/
 def quic.wire.read
   {T : Type _} (WireInst : quic.wire.Wire T) (bytes : Slice Std.U8) :

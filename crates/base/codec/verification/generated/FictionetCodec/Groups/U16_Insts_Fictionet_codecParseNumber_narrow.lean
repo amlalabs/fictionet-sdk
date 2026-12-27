@@ -22,14 +22,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::{impl fictionet_codec::parse::Number for u16}::narrow]:
-    Source: 'base/codec/src/parse.rs'; this code is generated from a macro invocation in: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'; this code is generated from a macro invocation in: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def U16.Insts.Fictionet_codecParseNumber.narrow
   (value : Std.U64) : Result Std.U16 := do
   ok (UScalar.cast .U16 value)
 
 /-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Number for u16}]
-    Source: 'base/codec/src/parse.rs'; this code is generated from a macro invocation in: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs'; this code is generated from a macro invocation in: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def U16.Insts.Fictionet_codecParseNumber : parse.Number Std.U16 := {
   MAX := U16.Insts.Fictionet_codecParseNumber.MAX

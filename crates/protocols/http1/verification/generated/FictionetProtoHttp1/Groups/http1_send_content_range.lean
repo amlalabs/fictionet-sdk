@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::send::content_range]:
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 def http1.send.content_range (bytes : Slice Std.U8) : Result Bool := do
   let «end» := Slice.len bytes
   let unit ←

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::numeral::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::numeral::Amount> for fictionet_proto_http1::http1::numeral::Amount}::eq]:
-    Source: 'protocols/http1/src/http1/numeral.rs'
+    Source: 'crates/protocols/http1/src/http1/numeral.rs'
     Visibility: public -/
 def http1.numeral.Amount.Insts.CoreCmpPartialEqAmount.eq
   (self : http1.numeral.Amount) (other : http1.numeral.Amount) :
@@ -42,7 +42,7 @@ def http1.numeral.Amount.Insts.CoreCmpPartialEqAmount.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_http1::http1::numeral::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::numeral::Amount> for fictionet_proto_http1::http1::numeral::Amount}]
-    Source: 'protocols/http1/src/http1/numeral.rs' -/
+    Source: 'crates/protocols/http1/src/http1/numeral.rs' -/
 @[expose, reducible]
 def http1.numeral.Amount.Insts.CoreCmpPartialEqAmount : core.cmp.PartialEq
   http1.numeral.Amount http1.numeral.Amount := {

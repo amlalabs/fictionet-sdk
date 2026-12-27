@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::{impl core::cmp::PartialEq<fictionet_proto_httpsig::sf::Span> for fictionet_proto_httpsig::sf::Span}::eq]:
-    Source: 'protocols/httpsig/src/sf.rs'
+    Source: 'crates/protocols/httpsig/src/sf.rs'
     Visibility: public -/
 def sf.Span.Insts.CoreCmpPartialEqSpan.eq
   (self : sf.Span) (other : sf.Span) : Result Bool := do
@@ -29,7 +29,7 @@ def sf.Span.Insts.CoreCmpPartialEqSpan.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_httpsig::sf::{impl core::cmp::PartialEq<fictionet_proto_httpsig::sf::Span> for fictionet_proto_httpsig::sf::Span}]
-    Source: 'protocols/httpsig/src/sf.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf.rs' -/
 @[expose, reducible]
 def sf.Span.Insts.CoreCmpPartialEqSpan : core.cmp.PartialEq sf.Span sf.Span
   := {

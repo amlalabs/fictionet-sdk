@@ -20,12 +20,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::MIN_SEND_MSS]
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 @[global_simps, irreducible] def conn.MIN_SEND_MSS : Std.U64 := 48#u64
 
 /-- [fictionet_layer_tcp::conn::floored_send_mss]:
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 def conn.floored_send_mss (mss : Std.U64) : Result Std.U64 := do
   seq.max64 mss conn.MIN_SEND_MSS

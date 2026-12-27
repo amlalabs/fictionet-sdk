@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ber::{impl core::cmp::PartialEq<fictionet_codec::ber::LengthError> for fictionet_codec::ber::LengthError}::eq]:
-    Source: 'base/codec/src/ber.rs'
+    Source: 'crates/base/codec/src/ber.rs'
     Visibility: public -/
 def ber.LengthError.Insts.CoreCmpPartialEqLengthError.eq
   (self : ber.LengthError) (other : ber.LengthError) : Result Bool := do
@@ -29,7 +29,7 @@ def ber.LengthError.Insts.CoreCmpPartialEqLengthError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_codec::ber::{impl core::cmp::PartialEq<fictionet_codec::ber::LengthError> for fictionet_codec::ber::LengthError}]
-    Source: 'base/codec/src/ber.rs' -/
+    Source: 'crates/base/codec/src/ber.rs' -/
 @[reducible]
 impl_def ber.LengthError.Insts.CoreCmpPartialEqLengthError : core.cmp.PartialEq
   ber.LengthError ber.LengthError := {
@@ -39,7 +39,7 @@ impl_def ber.LengthError.Insts.CoreCmpPartialEqLengthError : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_codec::ber::{impl core::cmp::Eq for fictionet_codec::ber::LengthError}]
-    Source: 'base/codec/src/ber.rs' -/
+    Source: 'crates/base/codec/src/ber.rs' -/
 @[reducible]
 impl_def ber.LengthError.Insts.CoreCmpEq : core.cmp.Eq ber.LengthError := {
   partialEqInst := ber.LengthError.Insts.CoreCmpPartialEqLengthError

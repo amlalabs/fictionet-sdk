@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::ReadFunction]
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive modbus.ReadFunction where
@@ -29,14 +29,14 @@ inductive modbus.ReadFunction where
 | InputRegisters : modbus.ReadFunction
 
 /-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::ReadFunction}::clone]:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadFunction.Insts.CoreCloneClone.clone
   (self : modbus.ReadFunction) : Result modbus.ReadFunction := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::ReadFunction}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[expose, reducible]
 def modbus.ReadFunction.Insts.CoreCloneClone : core.clone.Clone
   modbus.ReadFunction := {
@@ -44,7 +44,7 @@ def modbus.ReadFunction.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::ReadFunction}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[expose, reducible]
 def modbus.ReadFunction.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.ReadFunction := {

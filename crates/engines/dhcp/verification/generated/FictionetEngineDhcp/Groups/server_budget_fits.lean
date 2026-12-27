@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::budget::fits]:
-    Source: 'engines/dhcp/src/server/budget.rs' -/
+    Source: 'crates/engines/dhcp/src/server/budget.rs' -/
 def server.budget.fits (config : server.config.Config) : Result Bool := do
   let b ← server.budget.sizes_fit config
   if b

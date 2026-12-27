@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::receive::authority]:
-    Source: 'engines/dhcp/src/server/receive.rs' -/
+    Source: 'crates/engines/dhcp/src/server/receive.rs' -/
 def server.receive.authority
   (config : server.config.Config) (a : Std.U32) : Result Bool := do
   let o ← server.config.pool_of config.pools a

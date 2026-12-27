@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::NO_NEIGHBOUR6]
-    Source: 'layers/link/src/nd.rs'
+    Source: 'crates/layers/link/src/nd.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def nd.NO_NEIGHBOUR6 : nd.Neighbour6 :=

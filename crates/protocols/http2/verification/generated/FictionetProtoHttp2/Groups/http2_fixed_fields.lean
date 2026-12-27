@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::fixed_fields]:
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 def http2.fixed_fields
   (kind : Std.U8) (flags : Std.U8) : Result Std.Usize := do
   let b ← http2.padded kind flags

@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::icmp::{fictionet_proto_ip::icmp::Header}::emitter]:
-    Source: 'protocols/ip/src/icmp.rs'
+    Source: 'crates/protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Header.emitter
   (self : icmp.Header) :

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz
 /-- Trait declaration: [fictionet_pz::KnownLayout]
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 structure KnownLayout (Self : Type _) where
 

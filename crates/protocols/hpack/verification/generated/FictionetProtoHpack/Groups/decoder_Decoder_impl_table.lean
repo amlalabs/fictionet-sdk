@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::decoder::{fictionet_proto_hpack::decoder::Decoder<O, R>}::table]:
-    Source: 'protocols/hpack/src/decoder.rs'
+    Source: 'crates/protocols/hpack/src/decoder.rs'
     Visibility: public -/
 def decoder.Decoder.impl.table
   {O : Type _} {R : Type _} (coreconvertAsRefOSliceU8Inst : core.convert.AsRef

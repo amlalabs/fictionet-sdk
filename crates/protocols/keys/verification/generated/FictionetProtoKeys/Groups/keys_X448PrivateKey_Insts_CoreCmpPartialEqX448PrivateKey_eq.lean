@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::X448PrivateKey> for fictionet_proto_keys::keys::X448PrivateKey}::eq]:
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
+    Source: 'crates/protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'crates/protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.X448PrivateKey.Insts.CoreCmpPartialEqX448PrivateKey.eq
   (self : keys.X448PrivateKey) (other : keys.X448PrivateKey) :
@@ -30,7 +30,7 @@ def keys.X448PrivateKey.Insts.CoreCmpPartialEqX448PrivateKey.eq
   fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.key other.key
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::X448PrivateKey> for fictionet_proto_keys::keys::X448PrivateKey}]
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'crates/protocols/keys/src/keys.rs' -/
 @[reducible]
 impl_def keys.X448PrivateKey.Insts.CoreCmpPartialEqX448PrivateKey :
   core.cmp.PartialEq keys.X448PrivateKey keys.X448PrivateKey := {

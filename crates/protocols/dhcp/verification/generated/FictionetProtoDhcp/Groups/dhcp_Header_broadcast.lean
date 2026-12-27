@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::Header}::broadcast]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 def dhcp.Header.broadcast (self : dhcp.Header) : Result Bool := do
   ok (self.flags >= 32768#u16)

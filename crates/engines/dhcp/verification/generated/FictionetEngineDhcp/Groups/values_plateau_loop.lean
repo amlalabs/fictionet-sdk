@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::values::plateau]: loop 0:
-    Source: 'engines/dhcp/src/values.rs' -/
+    Source: 'crates/engines/dhcp/src/values.rs' -/
 @[rust_loop]
 def values.plateau_loop
   (value : Slice Std.U8) (ok1 : Bool) (previous : Std.U16) («at» : Std.Usize)
@@ -38,7 +38,7 @@ def values.plateau_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::values::plateau]:
-    Source: 'engines/dhcp/src/values.rs' -/
+    Source: 'crates/engines/dhcp/src/values.rs' -/
 @[expose, reducible]
 def values.plateau (value : Slice Std.U8) : Result Bool := do
   values.plateau_loop value true 0#u16 0#usize

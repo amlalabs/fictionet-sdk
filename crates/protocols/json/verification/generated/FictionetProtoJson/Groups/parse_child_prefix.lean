@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::parse::child_prefix]:
-    Source: 'protocols/json/src/parse.rs' -/
+    Source: 'crates/protocols/json/src/parse.rs' -/
 def parse.child_prefix
   (input : Slice Std.U8) (parent : Node) (position : Std.Usize)
   (limits : Limits) (spelling : Spelling) :

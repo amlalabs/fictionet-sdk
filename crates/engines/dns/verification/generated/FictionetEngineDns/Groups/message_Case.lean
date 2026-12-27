@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::message::Case]
-    Source: 'engines/dns/src/message.rs' -/
+    Source: 'crates/engines/dns/src/message.rs' -/
 @[discriminant isize]
 inductive message.Case where
 | Folded : message.Case
 | Exact : message.Case
 
 /-- [fictionet_engine_dns::message::compared]:
-    Source: 'engines/dns/src/message.rs' -/
+    Source: 'crates/engines/dns/src/message.rs' -/
 def message.compared
   (octet : Std.U8) (case : message.Case) : Result Std.U8 := do
   match case with

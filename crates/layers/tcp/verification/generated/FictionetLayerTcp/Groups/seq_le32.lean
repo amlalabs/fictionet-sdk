@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::seq::le32]:
-    Source: 'layers/tcp/src/seq.rs'
+    Source: 'crates/layers/tcp/src/seq.rs'
     Visibility: public -/
 def seq.le32 (s : Std.U32) (t : Std.U32) : Result Bool := do
   let i ← lift (core.num.U32.wrapping_sub t s)

@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ascii::ipv6]: loop 1:
-    Source: 'base/codec/src/ascii.rs' -/
+    Source: 'crates/base/codec/src/ascii.rs' -/
 @[rust_loop]
 def ascii.ipv6_loop0_loop0
   («end» : Std.Usize) (bytes : Slice Std.U8) (hex : Bool) :
@@ -48,7 +48,7 @@ def ascii.ipv6_loop0_loop0
 partial_fixpoint
 
 /-- [fictionet_codec::ascii::ipv6]: loop 0:
-    Source: 'base/codec/src/ascii.rs' -/
+    Source: 'crates/base/codec/src/ascii.rs' -/
 @[rust_loop]
 def ascii.ipv6_loop0
   (bytes : Slice Std.U8) (compressed : Bool) (groups : Std.Usize)
@@ -105,7 +105,7 @@ def ascii.ipv6_loop0
 partial_fixpoint
 
 /-- [fictionet_codec::ascii::ipv6]:
-    Source: 'base/codec/src/ascii.rs' -/
+    Source: 'crates/base/codec/src/ascii.rs' -/
 def ascii.ipv6 (bytes : Slice Std.U8) : Result Bool := do
   let o ← parse.byte_at bytes 0#usize
   let b ←

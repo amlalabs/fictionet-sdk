@@ -19,14 +19,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::Part]
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[discriminant isize]
 inductive ssh.Part where
 | Local : ssh.Part
 | Domain : ssh.Part
 
 /-- [fictionet_proto_ssh::ssh::NameState]
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 structure ssh.NameState where
   name_len : Std.Usize
   part : ssh.Part

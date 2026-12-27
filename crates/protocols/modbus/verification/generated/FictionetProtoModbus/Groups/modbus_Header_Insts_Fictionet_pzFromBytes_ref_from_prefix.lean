@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::{impl fictionet_pz::FromBytes for fictionet_proto_modbus::modbus::Header}::ref_from_prefix]:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Header.Insts.Fictionet_pzFromBytes.ref_from_prefix
   (source : Slice Std.U8) :
@@ -45,7 +45,7 @@ def modbus.Header.Insts.Fictionet_pzFromBytes.ref_from_prefix
   | core.result.Result.Err e => ok (core.result.Result.Err e)
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl fictionet_pz::FromBytes for fictionet_proto_modbus::modbus::Header}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[expose, reducible]
 def modbus.Header.Insts.Fictionet_pzFromBytes : fictionet_pz.FromBytes
   modbus.Header := {

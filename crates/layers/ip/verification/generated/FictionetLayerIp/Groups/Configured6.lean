@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::Configured6]
-    Source: 'layers/ip/src/lib.rs'
+    Source: 'crates/layers/ip/src/lib.rs'
     Visibility: public -/
 structure Configured6 where
   addresses : Array Cidr6 8#usize
@@ -35,28 +35,28 @@ structure Configured6 where
   changes : Std.U64
 
 /-- [fictionet_layer_ip::{impl core::clone::Clone for fictionet_layer_ip::Configured6}::clone]:
-    Source: 'layers/ip/src/lib.rs'
+    Source: 'crates/layers/ip/src/lib.rs'
     Visibility: public -/
 def Configured6.Insts.CoreCloneClone.clone
   (self : Configured6) : Result Configured6 := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_ip::{impl core::clone::Clone for fictionet_layer_ip::Configured6}]
-    Source: 'layers/ip/src/lib.rs' -/
+    Source: 'crates/layers/ip/src/lib.rs' -/
 @[expose, reducible]
 def Configured6.Insts.CoreCloneClone : core.clone.Clone Configured6 := {
   clone := Configured6.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_ip::{impl core::marker::Copy for fictionet_layer_ip::Configured6}]
-    Source: 'layers/ip/src/lib.rs' -/
+    Source: 'crates/layers/ip/src/lib.rs' -/
 @[expose, reducible]
 def Configured6.Insts.CoreMarkerCopy : core.marker.Copy Configured6 := {
   cloneInst := Configured6.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_layer_ip::{impl core::marker::StructuralPartialEq for fictionet_layer_ip::Configured6}]
-    Source: 'layers/ip/src/lib.rs' -/
+    Source: 'crates/layers/ip/src/lib.rs' -/
 @[expose, reducible]
 def Configured6.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq Configured6 := {

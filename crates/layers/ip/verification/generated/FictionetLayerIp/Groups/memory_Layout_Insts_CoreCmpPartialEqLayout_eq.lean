@@ -24,7 +24,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::memory::{impl core::cmp::PartialEq<fictionet_layer_ip::memory::Layout> for fictionet_layer_ip::memory::Layout}::eq]:
-    Source: 'layers/ip/src/memory.rs'
+    Source: 'crates/layers/ip/src/memory.rs'
     Visibility: public -/
 def memory.Layout.Insts.CoreCmpPartialEqLayout.eq
   (self : memory.Layout) (other : memory.Layout) : Result Bool := do
@@ -63,7 +63,7 @@ def memory.Layout.Insts.CoreCmpPartialEqLayout.eq
   else ok false
 
 /-- Trait implementation: [fictionet_layer_ip::memory::{impl core::cmp::PartialEq<fictionet_layer_ip::memory::Layout> for fictionet_layer_ip::memory::Layout}]
-    Source: 'layers/ip/src/memory.rs' -/
+    Source: 'crates/layers/ip/src/memory.rs' -/
 @[expose, reducible]
 def memory.Layout.Insts.CoreCmpPartialEqLayout : core.cmp.PartialEq
   memory.Layout memory.Layout := {

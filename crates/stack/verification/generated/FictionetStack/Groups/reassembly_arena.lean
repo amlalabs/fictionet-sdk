@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::reassembly_arena]:
-    Source: 'stack/src/lib.rs'
+    Source: 'crates/stack/src/lib.rs'
     Visibility: public -/
 def reassembly_arena (mtu : Std.Usize) : Result Std.Usize := do
   let i ← fictionet_layer_ip.memory.reassembly_data mtu

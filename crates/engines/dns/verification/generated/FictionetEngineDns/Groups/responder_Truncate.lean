@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::Truncate]
-    Source: 'engines/dns/src/responder.rs' -/
+    Source: 'crates/engines/dns/src/responder.rs' -/
 @[discriminant isize]
 inductive responder.Truncate where
 | AsNeeded : responder.Truncate

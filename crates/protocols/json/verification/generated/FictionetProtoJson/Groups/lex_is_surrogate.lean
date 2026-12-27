@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::lex::is_surrogate]:
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 def lex.is_surrogate (scalar : Std.U32) : Result Bool := do
   ok ((scalar >= 55296#u32) && (scalar <= 57343#u32))
 

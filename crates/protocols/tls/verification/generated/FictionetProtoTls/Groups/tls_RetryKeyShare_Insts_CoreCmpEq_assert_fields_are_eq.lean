@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::RetryKeyShare}::assert_fields_are_eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.RetryKeyShare.Insts.CoreCmpEq.assert_fields_are_eq
   (self : tls.RetryKeyShare) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::RetryKeyShare}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.RetryKeyShare.Insts.CoreCmpEq : core.cmp.Eq tls.RetryKeyShare := {
   partialEqInst := tls.RetryKeyShare.Insts.CoreCmpPartialEqRetryKeyShare

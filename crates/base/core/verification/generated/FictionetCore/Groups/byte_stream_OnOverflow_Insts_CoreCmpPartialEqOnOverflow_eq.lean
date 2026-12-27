@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::OnOverflow> for fictionet_core::byte_stream::OnOverflow}::eq]:
-    Source: 'base/core/src/byte_stream.rs'
+    Source: 'crates/base/core/src/byte_stream.rs'
     Visibility: public -/
 def byte_stream.OnOverflow.Insts.CoreCmpPartialEqOnOverflow.eq
   (self : byte_stream.OnOverflow) (other : byte_stream.OnOverflow) :
@@ -31,7 +31,7 @@ def byte_stream.OnOverflow.Insts.CoreCmpPartialEqOnOverflow.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::OnOverflow> for fictionet_core::byte_stream::OnOverflow}]
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 @[expose, reducible]
 def byte_stream.OnOverflow.Insts.CoreCmpPartialEqOnOverflow :
   core.cmp.PartialEq byte_stream.OnOverflow byte_stream.OnOverflow := {
@@ -39,7 +39,7 @@ def byte_stream.OnOverflow.Insts.CoreCmpPartialEqOnOverflow :
 }
 
 /-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::Eq for fictionet_core::byte_stream::OnOverflow}]
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 @[reducible]
 impl_def byte_stream.OnOverflow.Insts.CoreCmpEq : core.cmp.Eq
   byte_stream.OnOverflow := {

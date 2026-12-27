@@ -23,14 +23,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::endpoints::{impl fictionet_core::table::Matches<fictionet_core::endpoints::Binding> for fictionet_core::endpoints::Exact}::matches]:
-    Source: 'base/core/src/endpoints.rs'
+    Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
 def endpoints.Exact.Insts.Fictionet_coreTableMatchesBinding.matches
   (self : endpoints.Exact) (key : endpoints.Binding) : Result Bool := do
   endpoints.Binding.same key self
 
 /-- Trait implementation: [fictionet_core::endpoints::{impl fictionet_core::table::Matches<fictionet_core::endpoints::Binding> for fictionet_core::endpoints::Exact}]
-    Source: 'base/core/src/endpoints.rs' -/
+    Source: 'crates/base/core/src/endpoints.rs' -/
 @[expose, reducible]
 def endpoints.Exact.Insts.Fictionet_coreTableMatchesBinding : table.Matches
   endpoints.Exact endpoints.Binding := {

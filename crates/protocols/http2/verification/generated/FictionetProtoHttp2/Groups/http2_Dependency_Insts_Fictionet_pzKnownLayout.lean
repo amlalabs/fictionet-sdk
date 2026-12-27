@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl fictionet_pz::KnownLayout for fictionet_proto_http2::http2::Dependency}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[expose, reducible]
 def http2.Dependency.Insts.Fictionet_pzKnownLayout : fictionet_pz.KnownLayout
   http2.Dependency := {

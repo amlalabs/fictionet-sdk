@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::endpoints::{impl fictionet_core::endpoints::Suitable<core::option::Option<fictionet_core::addresses::Address>> for fictionet_core::endpoints::Endpoints<V, N>}::suitable]:
-    Source: 'base/core/src/endpoints.rs'
+    Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
 def
   endpoints.Endpoints.Insts.Fictionet_coreEndpointsSuitableOptionAddress.suitable
@@ -35,7 +35,7 @@ def
   ok (¬ b)
 
 /-- Trait implementation: [fictionet_core::endpoints::{impl fictionet_core::endpoints::Suitable<core::option::Option<fictionet_core::addresses::Address>> for fictionet_core::endpoints::Endpoints<V, N>}]
-    Source: 'base/core/src/endpoints.rs' -/
+    Source: 'crates/base/core/src/endpoints.rs' -/
 @[expose, reducible]
 def endpoints.Endpoints.Insts.Fictionet_coreEndpointsSuitableOptionAddress (V :
   Type _) (N : Std.Usize) : endpoints.Suitable (endpoints.Endpoints V N)

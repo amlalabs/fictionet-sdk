@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::time::{impl core::cmp::PartialEq<fictionet_stack::time::Duration> for fictionet_stack::time::Duration}::eq]:
-    Source: 'stack/src/time.rs'
+    Source: 'crates/stack/src/time.rs'
     Visibility: public -/
 def time.Duration.Insts.CoreCmpPartialEqDuration.eq
   (self : time.Duration) (other : time.Duration) : Result Bool := do
   ok (self.micros = other.micros)
 
 /-- Trait implementation: [fictionet_stack::time::{impl core::cmp::PartialEq<fictionet_stack::time::Duration> for fictionet_stack::time::Duration}]
-    Source: 'stack/src/time.rs' -/
+    Source: 'crates/stack/src/time.rs' -/
 @[reducible]
 impl_def time.Duration.Insts.CoreCmpPartialEqDuration : core.cmp.PartialEq
   time.Duration time.Duration := {

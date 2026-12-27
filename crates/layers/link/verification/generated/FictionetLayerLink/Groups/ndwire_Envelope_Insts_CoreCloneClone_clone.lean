@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::ndwire::{impl core::clone::Clone for fictionet_layer_link::ndwire::Envelope}::clone]:
-    Source: 'layers/link/src/ndwire.rs'
+    Source: 'crates/layers/link/src/ndwire.rs'
     Visibility: public -/
 def ndwire.Envelope.Insts.CoreCloneClone.clone
   (self : ndwire.Envelope) : Result ndwire.Envelope := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_link::ndwire::{impl core::clone::Clone for fictionet_layer_link::ndwire::Envelope}]
-    Source: 'layers/link/src/ndwire.rs' -/
+    Source: 'crates/layers/link/src/ndwire.rs' -/
 @[expose, reducible]
 def ndwire.Envelope.Insts.CoreCloneClone : core.clone.Clone ndwire.Envelope
   := {
@@ -35,7 +35,7 @@ def ndwire.Envelope.Insts.CoreCloneClone : core.clone.Clone ndwire.Envelope
 }
 
 /-- Trait implementation: [fictionet_layer_link::ndwire::{impl core::marker::Copy for fictionet_layer_link::ndwire::Envelope}]
-    Source: 'layers/link/src/ndwire.rs' -/
+    Source: 'crates/layers/link/src/ndwire.rs' -/
 @[expose, reducible]
 def ndwire.Envelope.Insts.CoreMarkerCopy : core.marker.Copy ndwire.Envelope
   := {

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::octet]:
-    Source: 'protocols/ip/src/ip.rs' -/
+    Source: 'crates/protocols/ip/src/ip.rs' -/
 def ip.octet
   (header : Array Std.U8 60#usize) («at» : Std.Usize) : Result Std.U8 := do
   if «at» < 60#usize

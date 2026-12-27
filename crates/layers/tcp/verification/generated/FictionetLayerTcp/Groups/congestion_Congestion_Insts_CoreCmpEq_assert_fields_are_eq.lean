@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::congestion::{impl core::cmp::Eq for fictionet_layer_tcp::congestion::Congestion}::assert_fields_are_eq]:
-    Source: 'layers/tcp/src/congestion.rs'
+    Source: 'crates/layers/tcp/src/congestion.rs'
     Visibility: public -/
 def congestion.Congestion.Insts.CoreCmpEq.assert_fields_are_eq
   (self : congestion.Congestion) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_layer_tcp::congestion::{impl core::cmp::Eq for fictionet_layer_tcp::congestion::Congestion}]
-    Source: 'layers/tcp/src/congestion.rs' -/
+    Source: 'crates/layers/tcp/src/congestion.rs' -/
 @[expose, reducible]
 def congestion.Congestion.Insts.CoreCmpEq : core.cmp.Eq congestion.Congestion
   := {

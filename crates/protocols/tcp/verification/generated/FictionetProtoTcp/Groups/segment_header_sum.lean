@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::segment::header_sum]:
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 def segment.header_sum
   (network : segment.Network) (outgoing : segment.Outgoing)
   (extra : Slice Std.U8) (length : Std.Usize) (payload : Std.Usize) :

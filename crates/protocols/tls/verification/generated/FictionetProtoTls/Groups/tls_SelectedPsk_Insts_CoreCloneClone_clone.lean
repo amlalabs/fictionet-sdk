@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::SelectedPsk}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.SelectedPsk.Insts.CoreCloneClone.clone
   (self : tls.SelectedPsk) : Result tls.SelectedPsk := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::SelectedPsk}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.SelectedPsk.Insts.CoreCloneClone : core.clone.Clone tls.SelectedPsk
   := {
@@ -35,7 +35,7 @@ def tls.SelectedPsk.Insts.CoreCloneClone : core.clone.Clone tls.SelectedPsk
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::SelectedPsk}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.SelectedPsk.Insts.CoreMarkerCopy : core.marker.Copy tls.SelectedPsk
   := {

@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::quota::other_leases]: loop 0:
-    Source: 'engines/dhcp/src/server/quota.rs' -/
+    Source: 'crates/engines/dhcp/src/server/quota.rs' -/
 @[rust_loop]
 def server.quota.other_leases_loop
   (rows : Slice server.Binding) (len : Std.Usize) (now_s : Std.U64)
@@ -44,7 +44,7 @@ def server.quota.other_leases_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::quota::other_leases]:
-    Source: 'engines/dhcp/src/server/quota.rs' -/
+    Source: 'crates/engines/dhcp/src/server/quota.rs' -/
 @[expose, reducible]
 def server.quota.other_leases
   (rows : Slice server.Binding) (len : Std.Usize) (now_s : Std.U64)

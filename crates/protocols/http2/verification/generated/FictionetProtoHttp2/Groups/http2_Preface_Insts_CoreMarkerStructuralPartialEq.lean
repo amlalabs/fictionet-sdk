@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::StructuralPartialEq for fictionet_proto_http2::http2::Preface}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[expose, reducible]
 def http2.Preface.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http2.Preface := {

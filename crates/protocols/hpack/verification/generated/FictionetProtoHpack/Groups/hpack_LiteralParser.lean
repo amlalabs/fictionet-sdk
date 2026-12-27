@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::hpack::LiteralParser]
-    Source: 'protocols/hpack/src/hpack.rs'
+    Source: 'crates/protocols/hpack/src/hpack.rs'
     Visibility: public -/
 structure hpack.LiteralParser where
   length : fictionet_proto_prefix_int.prefix_int.Integer
@@ -39,14 +39,14 @@ structure hpack.LiteralParser where
     hpack.Error)
 
 /-- [fictionet_proto_hpack::hpack::{impl core::clone::Clone for fictionet_proto_hpack::hpack::LiteralParser}::clone]:
-    Source: 'protocols/hpack/src/hpack.rs'
+    Source: 'crates/protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.LiteralParser.Insts.CoreCloneClone.clone
   (self : hpack.LiteralParser) : Result hpack.LiteralParser := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::clone::Clone for fictionet_proto_hpack::hpack::LiteralParser}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[expose, reducible]
 def hpack.LiteralParser.Insts.CoreCloneClone : core.clone.Clone
   hpack.LiteralParser := {
@@ -54,7 +54,7 @@ def hpack.LiteralParser.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::Copy for fictionet_proto_hpack::hpack::LiteralParser}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[expose, reducible]
 def hpack.LiteralParser.Insts.CoreMarkerCopy : core.marker.Copy
   hpack.LiteralParser := {

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::byte_stream::Refusal]
-    Source: 'base/core/src/byte_stream.rs'
+    Source: 'crates/base/core/src/byte_stream.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive byte_stream.Refusal where
@@ -27,14 +27,14 @@ inductive byte_stream.Refusal where
 | Conflict : byte_stream.Refusal
 
 /-- [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::Refusal}::clone]:
-    Source: 'base/core/src/byte_stream.rs'
+    Source: 'crates/base/core/src/byte_stream.rs'
     Visibility: public -/
 def byte_stream.Refusal.Insts.CoreCloneClone.clone
   (self : byte_stream.Refusal) : Result byte_stream.Refusal := do
   ok self
 
 /-- Trait implementation: [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::Refusal}]
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 @[expose, reducible]
 def byte_stream.Refusal.Insts.CoreCloneClone : core.clone.Clone
   byte_stream.Refusal := {
@@ -42,7 +42,7 @@ def byte_stream.Refusal.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::Copy for fictionet_core::byte_stream::Refusal}]
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 @[expose, reducible]
 def byte_stream.Refusal.Insts.CoreMarkerCopy : core.marker.Copy
   byte_stream.Refusal := {
@@ -50,7 +50,7 @@ def byte_stream.Refusal.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::StructuralPartialEq for fictionet_core::byte_stream::Refusal}]
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 @[expose, reducible]
 def byte_stream.Refusal.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq byte_stream.Refusal := {

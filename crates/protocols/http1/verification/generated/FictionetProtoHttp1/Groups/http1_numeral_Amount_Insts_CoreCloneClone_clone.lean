@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::numeral::{impl core::clone::Clone for fictionet_proto_http1::http1::numeral::Amount}::clone]:
-    Source: 'protocols/http1/src/http1/numeral.rs'
+    Source: 'crates/protocols/http1/src/http1/numeral.rs'
     Visibility: public -/
 def http1.numeral.Amount.Insts.CoreCloneClone.clone
   (self : http1.numeral.Amount) : Result http1.numeral.Amount := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http1::http1::numeral::{impl core::clone::Clone for fictionet_proto_http1::http1::numeral::Amount}]
-    Source: 'protocols/http1/src/http1/numeral.rs' -/
+    Source: 'crates/protocols/http1/src/http1/numeral.rs' -/
 @[expose, reducible]
 def http1.numeral.Amount.Insts.CoreCloneClone : core.clone.Clone
   http1.numeral.Amount := {
@@ -35,7 +35,7 @@ def http1.numeral.Amount.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::numeral::{impl core::marker::Copy for fictionet_proto_http1::http1::numeral::Amount}]
-    Source: 'protocols/http1/src/http1/numeral.rs' -/
+    Source: 'crates/protocols/http1/src/http1/numeral.rs' -/
 @[expose, reducible]
 def http1.numeral.Amount.Insts.CoreMarkerCopy : core.marker.Copy
   http1.numeral.Amount := {

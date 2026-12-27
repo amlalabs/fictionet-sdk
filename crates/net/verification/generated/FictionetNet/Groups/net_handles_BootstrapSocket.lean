@@ -21,13 +21,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::handles::BootstrapSocket]
-    Source: 'net/src/net/handles.rs'
+    Source: 'crates/net/src/net/handles.rs'
     Visibility: public -/
 structure net.handles.BootstrapSocket where
   h : fictionet_stack.sockets.UdpHandle
 
 /-- [fictionet_net::net::handles::{impl core::clone::Clone for fictionet_net::net::handles::BootstrapSocket}::clone]:
-    Source: 'net/src/net/handles.rs'
+    Source: 'crates/net/src/net/handles.rs'
     Visibility: public -/
 def net.handles.BootstrapSocket.Insts.CoreCloneClone.clone
   (self : net.handles.BootstrapSocket) :
@@ -38,7 +38,7 @@ def net.handles.BootstrapSocket.Insts.CoreCloneClone.clone
   ok { h := uh }
 
 /-- Trait implementation: [fictionet_net::net::handles::{impl core::clone::Clone for fictionet_net::net::handles::BootstrapSocket}]
-    Source: 'net/src/net/handles.rs' -/
+    Source: 'crates/net/src/net/handles.rs' -/
 @[expose, reducible]
 def net.handles.BootstrapSocket.Insts.CoreCloneClone : core.clone.Clone
   net.handles.BootstrapSocket := {
@@ -46,7 +46,7 @@ def net.handles.BootstrapSocket.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_net::net::handles::{impl core::marker::StructuralPartialEq for fictionet_net::net::handles::BootstrapSocket}]
-    Source: 'net/src/net/handles.rs' -/
+    Source: 'crates/net/src/net/handles.rs' -/
 @[expose, reducible]
 def net.handles.BootstrapSocket.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq net.handles.BootstrapSocket := {

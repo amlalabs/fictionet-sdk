@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ethernet::FcsError]
-    Source: 'protocols/link/src/ethernet.rs'
+    Source: 'crates/protocols/link/src/ethernet.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive ethernet.FcsError where
@@ -33,7 +33,7 @@ inductive ethernet.FcsError where
 | BadFcs : ethernet.FcsError
 
 /-- [fictionet_proto_link::ethernet::decode_with_fcs]:
-    Source: 'protocols/link/src/ethernet.rs'
+    Source: 'crates/protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.decode_with_fcs
   (bytes : Slice Std.U8) :

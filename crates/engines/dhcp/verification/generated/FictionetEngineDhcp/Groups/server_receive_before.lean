@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::receive::before]:
-    Source: 'engines/dhcp/src/server/receive.rs' -/
+    Source: 'crates/engines/dhcp/src/server/receive.rs' -/
 def server.receive.before
   (a : Option Std.U64) (b : Option Std.U64) : Result Bool := do
   match a with

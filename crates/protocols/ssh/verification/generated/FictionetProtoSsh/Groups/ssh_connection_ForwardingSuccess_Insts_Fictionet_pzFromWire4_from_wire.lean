@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{impl fictionet_pz::FromWire<4usize> for fictionet_proto_ssh::ssh_connection::ForwardingSuccess}::from_wire]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 def ssh_connection.ForwardingSuccess.Insts.Fictionet_pzFromWire4.from_wire
   (octets : Array Std.U8 4#usize) :
@@ -30,7 +30,7 @@ def ssh_connection.ForwardingSuccess.Insts.Fictionet_pzFromWire4.from_wire
   ssh_connection.ForwardingSuccess.pz_read octets
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl fictionet_pz::FromWire<4usize> for fictionet_proto_ssh::ssh_connection::ForwardingSuccess}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[expose, reducible]
 def ssh_connection.ForwardingSuccess.Insts.Fictionet_pzFromWire4 :
   fictionet_pz.FromWire ssh_connection.ForwardingSuccess 4#usize := {

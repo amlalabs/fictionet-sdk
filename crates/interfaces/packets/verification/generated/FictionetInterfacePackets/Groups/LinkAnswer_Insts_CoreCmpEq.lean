@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_packets
 /-- Trait implementation: [fictionet_interface_packets::{impl core::cmp::Eq for fictionet_interface_packets::LinkAnswer}]
-    Source: 'interfaces/packets/src/lib.rs' -/
+    Source: 'crates/interfaces/packets/src/lib.rs' -/
 @[expose, reducible]
 def LinkAnswer.Insts.CoreCmpEq : core.cmp.Eq LinkAnswer := {
   partialEqInst := LinkAnswer.Insts.CoreCmpPartialEqLinkAnswer

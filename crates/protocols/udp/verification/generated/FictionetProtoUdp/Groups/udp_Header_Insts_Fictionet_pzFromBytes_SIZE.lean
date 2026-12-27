@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::udp::{impl fictionet_pz::FromBytes for fictionet_proto_udp::udp::Header}::SIZE]
-    Source: 'protocols/udp/src/udp.rs'
+    Source: 'crates/protocols/udp/src/udp.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def udp.Header.Insts.Fictionet_pzFromBytes.SIZE : Std.Usize := 8#usize

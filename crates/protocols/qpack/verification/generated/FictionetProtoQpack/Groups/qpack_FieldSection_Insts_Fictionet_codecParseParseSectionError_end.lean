@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Parse<fictionet_proto_qpack::qpack::Section, fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::FieldSection}::end]:
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.FieldSection.Insts.Fictionet_codecParseParseSectionError.end
   (self : qpack.FieldSection) :

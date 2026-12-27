@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_huffman
 /-- Trait implementation: [fictionet_proto_huffman::huffman::{impl core::marker::StructuralPartialEq for fictionet_proto_huffman::huffman::Error}]
-    Source: 'protocols/huffman/src/huffman.rs' -/
+    Source: 'crates/protocols/huffman/src/huffman.rs' -/
 @[expose, reducible]
 def huffman.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq huffman.Error := {

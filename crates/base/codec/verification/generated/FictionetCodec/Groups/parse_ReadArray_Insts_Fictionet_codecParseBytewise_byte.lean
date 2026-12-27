@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::ReadArray<N>}::byte]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.ReadArray.Insts.Fictionet_codecParseBytewise.byte
   {N : Std.Usize} (self : parse.ReadArray N) (byte : Std.U8) :

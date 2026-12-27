@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::field::Shape]
-    Source: 'protocols/http1/src/http1/field.rs' -/
+    Source: 'crates/protocols/http1/src/http1/field.rs' -/
 @[discriminant isize]
 inductive http1.field.Shape where
 | Field : http1.field.Shape

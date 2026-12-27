@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::new::{closure}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def Client.new.closure (B : Type _) (M : Type _) (Clause2_Values : Type _)
   (Clause2_Defaults : Type _) (Clause2_Vendors : Type _) (Clause2_Scratch :
@@ -30,7 +30,7 @@ def Client.new.closure (B : Type _) (M : Type _) (Clause2_Values : Type _)
 Unit
 
 /-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<fictionet_engine_dhcp::Offer<B>>> for fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, OFFERS, OUT>[TraitClause2]}::new::{closure}<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::call_mut]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 def Client.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionOffer.call_mut
   {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
   Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :

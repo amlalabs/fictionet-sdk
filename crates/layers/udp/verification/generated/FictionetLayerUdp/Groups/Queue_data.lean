@@ -25,7 +25,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Queue<M, P>}::data]:
-    Source: 'layers/udp/src/lib.rs'
+    Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
 def Queue.data
   {M : Type _} {P : Type _} (coreconvertAsRefMSliceMetaInst :

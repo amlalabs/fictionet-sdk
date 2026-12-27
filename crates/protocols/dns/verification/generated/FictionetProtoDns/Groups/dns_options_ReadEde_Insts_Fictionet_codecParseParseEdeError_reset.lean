@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_options::{impl fictionet_codec::parse::Parse<fictionet_proto_dns::dns_options::Ede, fictionet_proto_dns::dns_options::Error> for fictionet_proto_dns::dns_options::ReadEde}::reset]:
-    Source: 'protocols/dns/src/dns/options.rs'
+    Source: 'crates/protocols/dns/src/dns/options.rs'
     Visibility: public -/
 def dns_options.ReadEde.Insts.Fictionet_codecParseParseEdeError.reset
   (self : dns_options.ReadEde) : Result dns_options.ReadEde := do

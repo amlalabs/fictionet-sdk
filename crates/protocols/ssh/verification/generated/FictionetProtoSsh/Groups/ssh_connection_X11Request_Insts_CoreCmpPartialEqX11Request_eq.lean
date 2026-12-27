@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::X11Request> for fictionet_proto_ssh::ssh_connection::X11Request}::eq]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 def ssh_connection.X11Request.Insts.CoreCmpPartialEqX11Request.eq
   (self : ssh_connection.X11Request) (other : ssh_connection.X11Request) :
@@ -46,7 +46,7 @@ def ssh_connection.X11Request.Insts.CoreCmpPartialEqX11Request.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::X11Request> for fictionet_proto_ssh::ssh_connection::X11Request}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[reducible]
 impl_def ssh_connection.X11Request.Insts.CoreCmpPartialEqX11Request :
   core.cmp.PartialEq ssh_connection.X11Request ssh_connection.X11Request := {

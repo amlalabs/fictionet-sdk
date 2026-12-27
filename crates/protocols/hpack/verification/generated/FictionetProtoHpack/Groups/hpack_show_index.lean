@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::hpack::show_index]:
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 def hpack.show_index
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   (index : Std.U64) (both : Bool) (place : fictionet_codec.view.Place)

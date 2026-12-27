@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::RetryKeyShare> for fictionet_proto_tls::tls::RetryKeyShare}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.RetryKeyShare.Insts.CoreCmpPartialEqRetryKeyShare.eq
   (self : tls.RetryKeyShare) (other : tls.RetryKeyShare) : Result Bool := do
@@ -29,7 +29,7 @@ def tls.RetryKeyShare.Insts.CoreCmpPartialEqRetryKeyShare.eq
     other.selected_group
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::RetryKeyShare> for fictionet_proto_tls::tls::RetryKeyShare}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.RetryKeyShare.Insts.CoreCmpPartialEqRetryKeyShare : core.cmp.PartialEq
   tls.RetryKeyShare tls.RetryKeyShare := {

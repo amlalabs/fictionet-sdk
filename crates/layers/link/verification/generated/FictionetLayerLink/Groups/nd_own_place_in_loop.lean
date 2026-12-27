@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::own_place_in]: loop 0:
-    Source: 'layers/link/src/nd.rs'
+    Source: 'crates/layers/link/src/nd.rs'
     Visibility: public -/
 @[rust_loop]
 def nd.own_place_in_loop
@@ -39,7 +39,7 @@ def nd.own_place_in_loop
 partial_fixpoint
 
 /-- [fictionet_layer_link::nd::own_place_in]:
-    Source: 'layers/link/src/nd.rs'
+    Source: 'crates/layers/link/src/nd.rs'
     Visibility: public -/
 @[expose, reducible]
 def nd.own_place_in

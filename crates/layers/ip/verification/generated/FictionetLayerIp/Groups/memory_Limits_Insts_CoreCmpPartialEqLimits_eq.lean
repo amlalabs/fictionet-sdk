@@ -24,7 +24,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::memory::{impl core::cmp::PartialEq<fictionet_layer_ip::memory::Limits> for fictionet_layer_ip::memory::Limits}::eq]:
-    Source: 'layers/ip/src/memory.rs'
+    Source: 'crates/layers/ip/src/memory.rs'
     Visibility: public -/
 def memory.Limits.Insts.CoreCmpPartialEqLimits.eq
   (self : memory.Limits) (other : memory.Limits) : Result Bool := do
@@ -58,7 +58,7 @@ def memory.Limits.Insts.CoreCmpPartialEqLimits.eq
   else ok false
 
 /-- Trait implementation: [fictionet_layer_ip::memory::{impl core::cmp::PartialEq<fictionet_layer_ip::memory::Limits> for fictionet_layer_ip::memory::Limits}]
-    Source: 'layers/ip/src/memory.rs' -/
+    Source: 'crates/layers/ip/src/memory.rs' -/
 @[expose, reducible]
 def memory.Limits.Insts.CoreCmpPartialEqLimits : core.cmp.PartialEq
   memory.Limits memory.Limits := {

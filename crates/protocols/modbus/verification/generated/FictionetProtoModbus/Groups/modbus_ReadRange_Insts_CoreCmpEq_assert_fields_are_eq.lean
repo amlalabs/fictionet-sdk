@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::ReadRange}::assert_fields_are_eq]:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadRange.Insts.CoreCmpEq.assert_fields_are_eq
   (self : modbus.ReadRange) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::ReadRange}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[expose, reducible]
 def modbus.ReadRange.Insts.CoreCmpEq : core.cmp.Eq modbus.ReadRange := {
   partialEqInst := modbus.ReadRange.Insts.CoreCmpPartialEqReadRange

@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::RetryKeyShare}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.RetryKeyShare.Insts.CoreCloneClone.clone
   (self : tls.RetryKeyShare) : Result tls.RetryKeyShare := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::RetryKeyShare}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.RetryKeyShare.Insts.CoreCloneClone : core.clone.Clone tls.RetryKeyShare
   := {
@@ -35,7 +35,7 @@ def tls.RetryKeyShare.Insts.CoreCloneClone : core.clone.Clone tls.RetryKeyShare
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::RetryKeyShare}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.RetryKeyShare.Insts.CoreMarkerCopy : core.marker.Copy tls.RetryKeyShare
   := {

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_prefix_int
 /-- [fictionet_proto_prefix_int::prefix_int::Integer]
-    Source: 'protocols/prefix-int/src/prefix_int.rs'
+    Source: 'crates/protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 structure prefix_int.Integer where
   «prefix» : Std.U8

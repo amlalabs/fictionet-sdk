@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::PreferredAddress> for fictionet_proto_quic::quic::PreferredAddress}::eq]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.PreferredAddress.Insts.CoreCmpPartialEqPreferredAddress.eq
   (self : quic.PreferredAddress) (other : quic.PreferredAddress) :
@@ -55,7 +55,7 @@ def quic.PreferredAddress.Insts.CoreCmpPartialEqPreferredAddress.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::PreferredAddress> for fictionet_proto_quic::quic::PreferredAddress}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.PreferredAddress.Insts.CoreCmpPartialEqPreferredAddress :
   core.cmp.PartialEq quic.PreferredAddress quic.PreferredAddress := {

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::{impl fictionet_pz::FromBytes for fictionet_proto_ssh::ssh::Cookie}::SIZE]
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def ssh.Cookie.Insts.Fictionet_pzFromBytes.SIZE : Std.Usize := 16#usize

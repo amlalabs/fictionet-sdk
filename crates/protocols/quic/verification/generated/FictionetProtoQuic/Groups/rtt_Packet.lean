@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::rtt::Packet]
-    Source: 'protocols/quic/src/rtt.rs'
+    Source: 'crates/protocols/quic/src/rtt.rs'
     Visibility: public -/
 structure rtt.Packet where
   path : Std.U64

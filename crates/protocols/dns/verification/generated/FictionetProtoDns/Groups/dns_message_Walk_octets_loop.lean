@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Walk}::octets]: loop 0:
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[rust_loop]
 def dns_message.Walk.octets_loop
   (self : dns_message.Walk) (bytes : Slice Std.U8) («end» : Std.Usize)
@@ -52,7 +52,7 @@ def dns_message.Walk.octets_loop
 partial_fixpoint
 
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Walk}::octets]:
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 def dns_message.Walk.octets
   (self : dns_message.Walk) (bytes : Slice Std.U8) («end» : Std.Usize) :
   Result ((core.result.Result Unit dns_message.Error) × dns_message.Walk)

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::FileReadSub]
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 structure modbus.FileReadSub where
   reference : Std.U8
@@ -29,7 +29,7 @@ structure modbus.FileReadSub where
   quantity : fictionet_pz.byteorder.U16
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::pz_read]:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.FileReadSub.pz_read
   (a : Array Std.U8 7#usize) : Result modbus.FileReadSub := do

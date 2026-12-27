@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_modbus
 
 /-- [fictionet_proto_modbus::modbus::PORT]
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible] def modbus.PORT : Std.U16 := 502#u16
 

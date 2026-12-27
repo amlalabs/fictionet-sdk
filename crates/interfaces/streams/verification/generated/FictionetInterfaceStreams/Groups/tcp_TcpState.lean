@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::tcp::TcpState]
-    Source: 'interfaces/streams/src/tcp.rs'
+    Source: 'crates/interfaces/streams/src/tcp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive tcp.TcpState where
@@ -35,28 +35,28 @@ inductive tcp.TcpState where
 | TimeWait : tcp.TcpState
 
 /-- [fictionet_interface_streams::tcp::{impl core::clone::Clone for fictionet_interface_streams::tcp::TcpState}::clone]:
-    Source: 'interfaces/streams/src/tcp.rs'
+    Source: 'crates/interfaces/streams/src/tcp.rs'
     Visibility: public -/
 def tcp.TcpState.Insts.CoreCloneClone.clone
   (self : tcp.TcpState) : Result tcp.TcpState := do
   ok self
 
 /-- Trait implementation: [fictionet_interface_streams::tcp::{impl core::clone::Clone for fictionet_interface_streams::tcp::TcpState}]
-    Source: 'interfaces/streams/src/tcp.rs' -/
+    Source: 'crates/interfaces/streams/src/tcp.rs' -/
 @[expose, reducible]
 def tcp.TcpState.Insts.CoreCloneClone : core.clone.Clone tcp.TcpState := {
   clone := tcp.TcpState.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_interface_streams::tcp::{impl core::marker::Copy for fictionet_interface_streams::tcp::TcpState}]
-    Source: 'interfaces/streams/src/tcp.rs' -/
+    Source: 'crates/interfaces/streams/src/tcp.rs' -/
 @[expose, reducible]
 def tcp.TcpState.Insts.CoreMarkerCopy : core.marker.Copy tcp.TcpState := {
   cloneInst := tcp.TcpState.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_interface_streams::tcp::{impl core::marker::StructuralPartialEq for fictionet_interface_streams::tcp::TcpState}]
-    Source: 'interfaces/streams/src/tcp.rs' -/
+    Source: 'crates/interfaces/streams/src/tcp.rs' -/
 @[expose, reducible]
 def tcp.TcpState.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tcp.TcpState := {

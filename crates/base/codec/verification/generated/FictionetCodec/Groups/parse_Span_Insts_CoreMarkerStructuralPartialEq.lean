@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- Trait implementation: [fictionet_codec::parse::{impl core::marker::StructuralPartialEq for fictionet_codec::parse::Span}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.Span.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq parse.Span := {

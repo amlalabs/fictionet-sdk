@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::ndwire::sent_envelope]:
-    Source: 'layers/link/src/ndwire.rs' -/
+    Source: 'crates/layers/link/src/ndwire.rs' -/
 def ndwire.sent_envelope
   (out : ndwire.NdOut) : Result fictionet_proto_link.ndp.Envelope := do
   ok

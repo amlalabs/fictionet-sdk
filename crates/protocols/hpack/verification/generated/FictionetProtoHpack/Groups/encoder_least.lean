@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::encoder::least]:
-    Source: 'protocols/hpack/src/encoder.rs' -/
+    Source: 'crates/protocols/hpack/src/encoder.rs' -/
 def encoder.least
   (pending : Option Std.Usize) (limit : Std.Usize) : Result Std.Usize := do
   match pending with

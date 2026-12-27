@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::Piece]
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[discriminant isize]
 inductive decoder.Piece where
 | Fixed : Std.Usize → Std.Usize → decoder.Piece
@@ -28,28 +28,28 @@ inductive decoder.Piece where
 | Wire : decoder.Text → decoder.Piece
 
 /-- [fictionet_proto_qpack::decoder::{impl core::clone::Clone for fictionet_proto_qpack::decoder::Piece}::clone]:
-    Source: 'protocols/qpack/src/decoder.rs'
+    Source: 'crates/protocols/qpack/src/decoder.rs'
     Visibility: public -/
 def decoder.Piece.Insts.CoreCloneClone.clone
   (self : decoder.Piece) : Result decoder.Piece := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::clone::Clone for fictionet_proto_qpack::decoder::Piece}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[expose, reducible]
 def decoder.Piece.Insts.CoreCloneClone : core.clone.Clone decoder.Piece := {
   clone := decoder.Piece.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::marker::Copy for fictionet_proto_qpack::decoder::Piece}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[expose, reducible]
 def decoder.Piece.Insts.CoreMarkerCopy : core.marker.Copy decoder.Piece := {
   cloneInst := decoder.Piece.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::marker::StructuralPartialEq for fictionet_proto_qpack::decoder::Piece}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[expose, reducible]
 def decoder.Piece.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq decoder.Piece := {

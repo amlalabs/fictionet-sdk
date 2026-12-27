@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::receive::deadline_s]:
-    Source: 'engines/dhcp/src/server/receive.rs' -/
+    Source: 'crates/engines/dhcp/src/server/receive.rs' -/
 def server.receive.deadline_s
   (now_s : Std.U64) (d : Duration) : Result (Option Std.U64) := do
   match d with

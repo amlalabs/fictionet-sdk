@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ssh::ssh::Lines}::byte]:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.Lines.Insts.Fictionet_codecParseBytewise.byte
   (self : ssh.Lines) (byte : Std.U8) : Result ssh.Lines := do
@@ -40,7 +40,7 @@ def ssh.Lines.Insts.Fictionet_codecParseBytewise.byte
         }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ssh::ssh::Lines}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[expose, reducible]
 def ssh.Lines.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise ssh.Lines := {

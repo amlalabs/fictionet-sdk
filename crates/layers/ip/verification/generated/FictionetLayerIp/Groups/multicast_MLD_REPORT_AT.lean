@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::multicast::MLD_REPORT_AT]
-    Source: 'layers/ip/src/multicast.rs' -/
+    Source: 'crates/layers/ip/src/multicast.rs' -/
 @[global_simps, irreducible]
 def multicast.MLD_REPORT_AT : Result Std.Usize :=
   fictionet_proto_ip.ipv6.HEADER + 8#usize

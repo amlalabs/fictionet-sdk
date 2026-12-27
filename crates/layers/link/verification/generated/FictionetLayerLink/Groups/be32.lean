@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::be32]:
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 def be32 (b : Slice Std.U8) («at» : Std.Usize) : Result Std.U32 := do
   let i ← Slice.index_usize b «at»
   let i1 ← lift (UScalar.cast .U32 i)

@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Time}::emitter]:
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Time.emitter
   (self : x509.Time) (source : Slice Std.U8) :

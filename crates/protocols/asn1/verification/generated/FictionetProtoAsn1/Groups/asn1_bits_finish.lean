@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::bits_finish]:
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 def asn1.bits_finish
   (count : Std.Usize) (first : Std.U8) (last : Std.U8) (rules : asn1.Rules) :
   Result (core.result.Result Unit asn1.Error)

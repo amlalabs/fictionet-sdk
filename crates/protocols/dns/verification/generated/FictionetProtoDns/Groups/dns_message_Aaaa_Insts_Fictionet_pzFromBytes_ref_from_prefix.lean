@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::{impl fictionet_pz::FromBytes for fictionet_proto_dns::dns_message::Aaaa}::ref_from_prefix]:
-    Source: 'protocols/dns/src/dns/message.rs'
+    Source: 'crates/protocols/dns/src/dns/message.rs'
     Visibility: public -/
 def dns_message.Aaaa.Insts.Fictionet_pzFromBytes.ref_from_prefix
   (source : Slice Std.U8) :
@@ -46,7 +46,7 @@ def dns_message.Aaaa.Insts.Fictionet_pzFromBytes.ref_from_prefix
   | core.result.Result.Err e => ok (core.result.Result.Err e)
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl fictionet_pz::FromBytes for fictionet_proto_dns::dns_message::Aaaa}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[expose, reducible]
 def dns_message.Aaaa.Insts.Fictionet_pzFromBytes : fictionet_pz.FromBytes
   dns_message.Aaaa := {

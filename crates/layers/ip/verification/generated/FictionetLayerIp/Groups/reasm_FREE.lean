@@ -26,7 +26,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::reasm::FREE]
-    Source: 'layers/ip/src/reasm.rs'
+    Source: 'crates/layers/ip/src/reasm.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def reasm.FREE : reasm.Slot :=

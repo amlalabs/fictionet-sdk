@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::value::ows_start]: loop 0:
-    Source: 'protocols/httpsig/src/signature/value.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/value.rs' -/
 @[rust_loop]
 def signature.value.ows_start_loop
   (value : Slice Std.U8) (left : Std.Usize) (right : Std.Usize) :
@@ -38,7 +38,7 @@ def signature.value.ows_start_loop
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::signature::value::ows_start]:
-    Source: 'protocols/httpsig/src/signature/value.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/value.rs' -/
 @[expose, reducible]
 def signature.value.ows_start
   (value : Slice Std.U8) (left : Std.Usize) (right : Std.Usize) :

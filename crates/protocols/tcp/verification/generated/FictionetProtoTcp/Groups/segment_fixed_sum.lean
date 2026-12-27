@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::segment::fixed_sum]:
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 def segment.fixed_sum
   (outgoing : segment.Outgoing) (header_len : Std.Usize) : Result Std.U64 := do
   let i ← header_len / 4#usize

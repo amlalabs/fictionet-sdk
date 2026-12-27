@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::tcp::same_settings]:
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 def sockets.tcp.same_settings
   (a : sockets.tcp.Settings) (b : sockets.tcp.Settings) : Result Bool := do
   let b1 ← sockets.tcp.same_hop_limit a.hop_limit b.hop_limit

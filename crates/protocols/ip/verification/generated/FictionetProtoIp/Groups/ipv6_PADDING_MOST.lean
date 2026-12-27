@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv6::PADDING_MOST]
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 @[global_simps, irreducible] def ipv6.PADDING_MOST : Std.Usize := 7#usize
 
 end fictionet_proto_ip

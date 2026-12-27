@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::{fictionet_proto_qpack::decoder::Decoder<O, R, S, H>}::hold]:
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 def decoder.Decoder.hold
   {O : Type _} {R : Type _} {S : Type _} {H : Type _}
   (coreconvertAsRefOSliceU8Inst : core.convert.AsRef O (Slice Std.U8))

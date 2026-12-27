@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 namespace fictionet_engine_dns
 
 /-- [fictionet_engine_dns::Endpoint]
-    Source: 'engines/dns/src/lib.rs'
+    Source: 'crates/engines/dns/src/lib.rs'
     Visibility: public -/
 structure Endpoint where
   addr : Array Std.U8 16#usize
@@ -28,21 +28,21 @@ structure Endpoint where
   port : Std.U16
 
 /-- [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Endpoint}::clone]:
-    Source: 'engines/dns/src/lib.rs'
+    Source: 'crates/engines/dns/src/lib.rs'
     Visibility: public -/
 def Endpoint.Insts.CoreCloneClone.clone
   (self : Endpoint) : Result Endpoint := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Endpoint}]
-    Source: 'engines/dns/src/lib.rs' -/
+    Source: 'crates/engines/dns/src/lib.rs' -/
 @[expose, reducible]
 def Endpoint.Insts.CoreCloneClone : core.clone.Clone Endpoint := {
   clone := Endpoint.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_dns::{impl core::marker::Copy for fictionet_engine_dns::Endpoint}]
-    Source: 'engines/dns/src/lib.rs' -/
+    Source: 'crates/engines/dns/src/lib.rs' -/
 @[expose, reducible]
 def Endpoint.Insts.CoreMarkerCopy : core.marker.Copy Endpoint := {
   cloneInst := Endpoint.Insts.CoreCloneClone

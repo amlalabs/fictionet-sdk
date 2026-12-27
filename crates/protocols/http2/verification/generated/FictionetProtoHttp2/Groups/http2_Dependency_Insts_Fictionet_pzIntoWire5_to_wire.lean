@@ -22,14 +22,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::{impl fictionet_pz::IntoWire<5usize> for fictionet_proto_http2::http2::Dependency}::to_wire]:
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Dependency.Insts.Fictionet_pzIntoWire5.to_wire
   (self : http2.Dependency) : Result (Array Std.U8 5#usize) := do
   http2.Dependency.pz_write self
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl fictionet_pz::IntoWire<5usize> for fictionet_proto_http2::http2::Dependency}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[expose, reducible]
 def http2.Dependency.Insts.Fictionet_pzIntoWire5 : fictionet_pz.IntoWire
   http2.Dependency 5#usize := {

@@ -32,7 +32,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::lines::{fictionet_proto_http1::http1::lines::Scanner}::lines]: loop 0:
-    Source: 'protocols/http1/src/http1/lines.rs' -/
+    Source: 'crates/protocols/http1/src/http1/lines.rs' -/
 @[rust_loop]
 def http1.lines.Scanner.lines_loop
   {LINES : Std.Usize} (self : http1.lines.Scanner) (bytes : Slice Std.U8)
@@ -76,7 +76,7 @@ def http1.lines.Scanner.lines_loop
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::lines::{fictionet_proto_http1::http1::lines::Scanner}::lines]:
-    Source: 'protocols/http1/src/http1/lines.rs' -/
+    Source: 'crates/protocols/http1/src/http1/lines.rs' -/
 def http1.lines.Scanner.lines
   {LINES : Std.Usize} (self : http1.lines.Scanner) (bytes : Slice Std.U8)
   (rows : Array http1.lines.Row LINES) (bounds : http1.lines.Bounds) :

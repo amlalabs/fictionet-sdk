@@ -24,14 +24,14 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v6::{impl core::cmp::Eq for fictionet_layer_ip::v6::Problem}::assert_fields_are_eq]:
-    Source: 'layers/ip/src/v6.rs'
+    Source: 'crates/layers/ip/src/v6.rs'
     Visibility: public -/
 def v6.Problem.Insts.CoreCmpEq.assert_fields_are_eq
   (self : v6.Problem) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_layer_ip::v6::{impl core::cmp::Eq for fictionet_layer_ip::v6::Problem}]
-    Source: 'layers/ip/src/v6.rs' -/
+    Source: 'crates/layers/ip/src/v6.rs' -/
 @[expose, reducible]
 def v6.Problem.Insts.CoreCmpEq : core.cmp.Eq v6.Problem := {
   partialEqInst := v6.Problem.Insts.CoreCmpPartialEqProblem

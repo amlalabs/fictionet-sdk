@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::order_reply_options]: loop 0:
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 @[rust_loop]
 def dhcp.order_reply_options_loop0
@@ -45,7 +45,7 @@ def dhcp.order_reply_options_loop0
 partial_fixpoint
 
 /-- [fictionet_proto_dhcp::dhcp::order_reply_options]: loop 1:
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 @[rust_loop]
 def dhcp.order_reply_options_loop1
@@ -119,7 +119,7 @@ def dhcp.order_reply_options_loop1
 partial_fixpoint
 
 /-- [fictionet_proto_dhcp::dhcp::order_reply_options]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 def dhcp.order_reply_options
   (prl : Slice Std.U8) (options : Slice dhcp.OptionEntry) :

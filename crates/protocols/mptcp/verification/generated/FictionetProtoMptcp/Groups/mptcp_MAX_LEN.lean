@@ -19,12 +19,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::MAX_LEN]
-    Source: 'protocols/mptcp/src/mptcp.rs'
+    Source: 'crates/protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def mptcp.MAX_LEN : Std.Usize := 40#usize
 
 /-- [fictionet_proto_mptcp::mptcp::MAX_REMOVE_IDS]
-    Source: 'protocols/mptcp/src/mptcp.rs'
+    Source: 'crates/protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def mptcp.MAX_REMOVE_IDS : Result Std.Usize := mptcp.MAX_LEN - 3#usize

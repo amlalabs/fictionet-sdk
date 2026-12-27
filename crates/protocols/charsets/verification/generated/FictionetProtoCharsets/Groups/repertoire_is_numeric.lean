@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_charsets
 /-- [fictionet_proto_charsets::repertoire::is_numeric]:
-    Source: 'protocols/charsets/src/repertoire.rs'
+    Source: 'crates/protocols/charsets/src/repertoire.rs'
     Visibility: public -/
 def repertoire.is_numeric (code : Std.U32) : Result Bool := do
   ok (((code >= 48#u32) && (code <= 57#u32)) || (code = 32#u32))

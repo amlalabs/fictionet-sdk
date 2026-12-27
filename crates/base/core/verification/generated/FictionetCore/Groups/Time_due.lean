@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::{fictionet_core::Time}::due]:
-    Source: 'base/core/src/lib.rs'
+    Source: 'crates/base/core/src/lib.rs'
     Visibility: public -/
 def Time.due (wake : Option Time) (now : Time) : Result Bool := do
   match wake with

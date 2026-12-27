@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::Joined> for fictionet_proto_dhcp::dhcp::Joined}::eq]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 def dhcp.Joined.Insts.CoreCmpPartialEqJoined.eq
   (self : dhcp.Joined) (other : dhcp.Joined) : Result Bool := do
@@ -31,7 +31,7 @@ def dhcp.Joined.Insts.CoreCmpPartialEqJoined.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::Joined> for fictionet_proto_dhcp::dhcp::Joined}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.Joined.Insts.CoreCmpPartialEqJoined : core.cmp.PartialEq dhcp.Joined
   dhcp.Joined := {

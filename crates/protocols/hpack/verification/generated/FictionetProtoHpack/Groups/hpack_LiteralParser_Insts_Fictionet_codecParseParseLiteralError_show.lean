@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::hpack::{impl fictionet_codec::parse::Parse<fictionet_proto_hpack::hpack::Literal, fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::LiteralParser}::show]:
-    Source: 'protocols/hpack/src/hpack.rs'
+    Source: 'crates/protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.LiteralParser.Insts.Fictionet_codecParseParseLiteralError.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)

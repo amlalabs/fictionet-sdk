@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_kdf
 /-- [fictionet_kdf::tls13::{impl core::cmp::PartialEq<fictionet_kdf::tls13::ScheduleLabel> for fictionet_kdf::tls13::ScheduleLabel}::eq]:
-    Source: 'base/crypto/kdf/src/tls13.rs'
+    Source: 'crates/base/crypto/kdf/src/tls13.rs'
     Visibility: public -/
 def tls13.ScheduleLabel.Insts.CoreCmpPartialEqScheduleLabel.eq
   (self : tls13.ScheduleLabel) (other : tls13.ScheduleLabel) :

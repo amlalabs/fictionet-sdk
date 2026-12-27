@@ -26,7 +26,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::WaitV6]
-    Source: 'layers/udp/src/lib.rs'
+    Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive WaitV6 where
@@ -35,27 +35,27 @@ inductive WaitV6 where
 | Failed : WaitV6
 
 /-- [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::WaitV6}::clone]:
-    Source: 'layers/udp/src/lib.rs'
+    Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
 def WaitV6.Insts.CoreCloneClone.clone (self : WaitV6) : Result WaitV6 := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::WaitV6}]
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 @[expose, reducible]
 def WaitV6.Insts.CoreCloneClone : core.clone.Clone WaitV6 := {
   clone := WaitV6.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_udp::{impl core::marker::Copy for fictionet_layer_udp::WaitV6}]
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 @[expose, reducible]
 def WaitV6.Insts.CoreMarkerCopy : core.marker.Copy WaitV6 := {
   cloneInst := WaitV6.Insts.CoreCloneClone
 }
 
 /-- [fictionet_layer_udp::Socket]
-    Source: 'layers/udp/src/lib.rs'
+    Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
 structure Socket (M : Type _) (P : Type _) where
   port : Std.U16

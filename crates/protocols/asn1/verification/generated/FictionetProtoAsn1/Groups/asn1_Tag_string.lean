@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Tag}::string]:
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 def asn1.Tag.string (self : asn1.Tag) : Result Bool := do
   let b ←
     asn1.Class.Insts.CoreCmpPartialEqClass.eq self.class asn1.Class.Universal

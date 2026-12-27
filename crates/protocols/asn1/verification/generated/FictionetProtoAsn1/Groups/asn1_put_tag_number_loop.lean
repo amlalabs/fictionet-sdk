@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::put_tag_number]: loop 0:
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 @[rust_loop]
 def asn1.put_tag_number_loop
   (bytes : Slice Std.U8) (used : Std.Usize) (number : Std.U32)
@@ -53,7 +53,7 @@ def asn1.put_tag_number_loop
 partial_fixpoint
 
 /-- [fictionet_proto_asn1::asn1::put_tag_number]:
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 def asn1.put_tag_number
   (bytes : Slice Std.U8) (used : Std.Usize) (number : Std.U32) :
   Result ((core.result.Result Unit asn1.Error) × (Slice Std.U8) × Std.Usize)

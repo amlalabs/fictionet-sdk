@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- Trait declaration: [fictionet_proto_ssh::packet::PacketMac]
-    Source: 'protocols/ssh/src/packet.rs'
+    Source: 'crates/protocols/ssh/src/packet.rs'
     Visibility: public -/
 structure packet.PacketMac (Self : Type _) where
   sign : Self → Std.U32 → Slice Std.U8 → Slice Std.U8 → Result (Slice

@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core_examples
 /-- [fictionet_core_examples::discard::{impl core::cmp::PartialEq<fictionet_core_examples::discard::Call> for fictionet_core_examples::discard::Call}::eq]:
-    Source: 'base/core-examples/src/discard.rs'
+    Source: 'crates/base/core-examples/src/discard.rs'
     Visibility: public -/
 def discard.Call.Insts.CoreCmpPartialEqCall.eq
   (self : discard.Call) (other : discard.Call) : Result Bool := do
   ok true
 
 /-- Trait implementation: [fictionet_core_examples::discard::{impl core::cmp::PartialEq<fictionet_core_examples::discard::Call> for fictionet_core_examples::discard::Call}]
-    Source: 'base/core-examples/src/discard.rs' -/
+    Source: 'crates/base/core-examples/src/discard.rs' -/
 @[expose, reducible]
 def discard.Call.Insts.CoreCmpPartialEqCall : core.cmp.PartialEq discard.Call
   discard.Call := {
@@ -35,7 +35,7 @@ def discard.Call.Insts.CoreCmpPartialEqCall : core.cmp.PartialEq discard.Call
 }
 
 /-- Trait implementation: [fictionet_core_examples::discard::{impl core::cmp::Eq for fictionet_core_examples::discard::Call}]
-    Source: 'base/core-examples/src/discard.rs' -/
+    Source: 'crates/base/core-examples/src/discard.rs' -/
 @[reducible]
 impl_def discard.Call.Insts.CoreCmpEq : core.cmp.Eq discard.Call := {
   partialEqInst := discard.Call.Insts.CoreCmpPartialEqCall

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::query::to_hex]:
-    Source: 'protocols/httpsig/src/signature/query.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/query.rs' -/
 def signature.query.to_hex (nibble : Std.U8) : Result Std.U8 := do
   if 0#u8 <= nibble
   then

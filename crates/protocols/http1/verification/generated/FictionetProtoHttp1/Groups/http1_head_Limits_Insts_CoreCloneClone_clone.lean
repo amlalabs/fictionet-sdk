@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::head::{impl core::clone::Clone for fictionet_proto_http1::http1::head::Limits}::clone]:
-    Source: 'protocols/http1/src/http1/head.rs'
+    Source: 'crates/protocols/http1/src/http1/head.rs'
     Visibility: public -/
 def http1.head.Limits.Insts.CoreCloneClone.clone
   (self : http1.head.Limits) : Result http1.head.Limits := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http1::http1::head::{impl core::clone::Clone for fictionet_proto_http1::http1::head::Limits}]
-    Source: 'protocols/http1/src/http1/head.rs' -/
+    Source: 'crates/protocols/http1/src/http1/head.rs' -/
 @[expose, reducible]
 def http1.head.Limits.Insts.CoreCloneClone : core.clone.Clone http1.head.Limits
   := {
@@ -35,7 +35,7 @@ def http1.head.Limits.Insts.CoreCloneClone : core.clone.Clone http1.head.Limits
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::head::{impl core::marker::Copy for fictionet_proto_http1::http1::head::Limits}]
-    Source: 'protocols/http1/src/http1/head.rs' -/
+    Source: 'crates/protocols/http1/src/http1/head.rs' -/
 @[expose, reducible]
 def http1.head.Limits.Insts.CoreMarkerCopy : core.marker.Copy http1.head.Limits
   := {

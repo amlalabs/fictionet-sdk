@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::parse::{fictionet_proto_json::parse::Index<VALUES>}::close]:
-    Source: 'protocols/json/src/parse.rs' -/
+    Source: 'crates/protocols/json/src/parse.rs' -/
 def parse.Index.close
   {VALUES : Std.Usize} (self : parse.Index VALUES) (cursor : parse.Cursor)
   (position : Std.Usize) :

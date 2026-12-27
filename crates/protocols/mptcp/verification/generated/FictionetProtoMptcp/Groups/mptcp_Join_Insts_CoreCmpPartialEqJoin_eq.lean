@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::{impl core::cmp::PartialEq<fictionet_proto_mptcp::mptcp::Join> for fictionet_proto_mptcp::mptcp::Join}::eq]:
-    Source: 'protocols/mptcp/src/mptcp.rs'
+    Source: 'crates/protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Join.Insts.CoreCmpPartialEqJoin.eq
   (self : mptcp.Join) (other : mptcp.Join) : Result Bool := do
@@ -75,7 +75,7 @@ def mptcp.Join.Insts.CoreCmpPartialEqJoin.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::cmp::PartialEq<fictionet_proto_mptcp::mptcp::Join> for fictionet_proto_mptcp::mptcp::Join}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 @[expose, reducible]
 def mptcp.Join.Insts.CoreCmpPartialEqJoin : core.cmp.PartialEq mptcp.Join
   mptcp.Join := {

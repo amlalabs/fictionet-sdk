@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::icmp::valid_v4_data]:
-    Source: 'protocols/ip/src/icmp.rs' -/
+    Source: 'crates/protocols/ip/src/icmp.rs' -/
 def icmp.valid_v4_data
   (message : icmp.Message) (data : Slice Std.U8) : Result Bool := do
   match message with

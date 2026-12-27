@@ -21,13 +21,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::table::QueryOf]
-    Source: 'engines/dns/src/table.rs'
+    Source: 'crates/engines/dns/src/table.rs'
     Visibility: public -/
 @[expose, reducible]
 def table.QueryOf := Std.U64
 
 /-- [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Queued> for fictionet_engine_dns::table::QueryOf}::test]:
-    Source: 'engines/dns/src/table.rs'
+    Source: 'crates/engines/dns/src/table.rs'
     Visibility: public -/
 def table.QueryOf.Insts.Fictionet_engine_dnsTableTestQueued.test
   (self : table.QueryOf) (row : Queued) : Result Bool := do
@@ -38,7 +38,7 @@ def table.QueryOf.Insts.Fictionet_engine_dnsTableTestQueued.test
   | Queued.Failed _ _ => ok false
 
 /-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Queued> for fictionet_engine_dns::table::QueryOf}]
-    Source: 'engines/dns/src/table.rs' -/
+    Source: 'crates/engines/dns/src/table.rs' -/
 @[expose, reducible]
 def table.QueryOf.Insts.Fictionet_engine_dnsTableTestQueued : table.Test
   table.QueryOf Queued := {

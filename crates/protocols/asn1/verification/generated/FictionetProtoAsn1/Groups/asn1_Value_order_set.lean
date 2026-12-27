@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::order_set]:
-    Source: 'protocols/asn1/src/asn1.rs'
+    Source: 'crates/protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Value.order_set
   {UNIVERSAL : Std.U32} {ORDERED : Bool} (self : asn1.Value UNIVERSAL ORDERED)

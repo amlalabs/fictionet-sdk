@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::grant]:
-    Source: 'base/core/src/byte_stream.rs'
+    Source: 'crates/base/core/src/byte_stream.rs'
     Visibility: public -/
 def byte_stream.Credit.grant
   (self : byte_stream.Credit) (more : Std.U64) (max : Std.U64) :

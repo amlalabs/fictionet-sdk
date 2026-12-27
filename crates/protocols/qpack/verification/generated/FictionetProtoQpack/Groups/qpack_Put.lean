@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::Put]
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive qpack.Put where
@@ -46,21 +46,21 @@ inductive qpack.Put where
   qpack.Put
 
 /-- [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::Put<'a>}::clone]:
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Put.Insts.CoreCloneClone.clone
   (self : qpack.Put) : Result qpack.Put := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::Put<'a>}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[expose, reducible]
 def qpack.Put.Insts.CoreCloneClone : core.clone.Clone qpack.Put := {
   clone := qpack.Put.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::Copy for fictionet_proto_qpack::qpack::Put<'a>}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[expose, reducible]
 def qpack.Put.Insts.CoreMarkerCopy : core.marker.Copy qpack.Put := {
   cloneInst := qpack.Put.Insts.CoreCloneClone

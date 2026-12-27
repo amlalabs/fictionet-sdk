@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::X448PrivateKey}::parser]:
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
+    Source: 'crates/protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'crates/protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.X448PrivateKey.parser : Result keys.Get := do
   keys.Get.new keys.Kind.X448PrivateKey

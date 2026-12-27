@@ -38,7 +38,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core_examples
 /-- [fictionet_core_examples::discard::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit> for fictionet_core_examples::discard::Discard}::header]:
-    Source: 'base/core-examples/src/discard.rs'
+    Source: 'crates/base/core-examples/src/discard.rs'
     Visibility: public -/
 def discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.header
   (self : discard.Discard) (_request : fictionet_core.layer.NoUnit) :
@@ -48,7 +48,7 @@ def discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.header
   ok (fictionet_core.layer.Sending.Later, self)
 
 /-- Trait implementation: [fictionet_core_examples::discard::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit> for fictionet_core_examples::discard::Discard}]
-    Source: 'base/core-examples/src/discard.rs' -/
+    Source: 'crates/base/core-examples/src/discard.rs' -/
 @[reducible]
 impl_def discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit :
   fictionet_core.layer.Layer discard.Discard fictionet_core.layer.NoUnit

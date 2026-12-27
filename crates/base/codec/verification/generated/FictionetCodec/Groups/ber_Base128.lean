@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ber::Base128]
-    Source: 'base/codec/src/ber.rs'
+    Source: 'crates/base/codec/src/ber.rs'
     Visibility: public -/
 structure ber.Base128 where
   most : Std.U128
@@ -31,21 +31,21 @@ structure ber.Base128 where
   out : Option (core.result.Result (parse.Fed Std.U128) ber.Base128Error)
 
 /-- [fictionet_codec::ber::{impl core::clone::Clone for fictionet_codec::ber::Base128}::clone]:
-    Source: 'base/codec/src/ber.rs'
+    Source: 'crates/base/codec/src/ber.rs'
     Visibility: public -/
 def ber.Base128.Insts.CoreCloneClone.clone
   (self : ber.Base128) : Result ber.Base128 := do
   ok self
 
 /-- Trait implementation: [fictionet_codec::ber::{impl core::clone::Clone for fictionet_codec::ber::Base128}]
-    Source: 'base/codec/src/ber.rs' -/
+    Source: 'crates/base/codec/src/ber.rs' -/
 @[expose, reducible]
 def ber.Base128.Insts.CoreCloneClone : core.clone.Clone ber.Base128 := {
   clone := ber.Base128.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_codec::ber::{impl core::marker::Copy for fictionet_codec::ber::Base128}]
-    Source: 'base/codec/src/ber.rs' -/
+    Source: 'crates/base/codec/src/ber.rs' -/
 @[expose, reducible]
 def ber.Base128.Insts.CoreMarkerCopy : core.marker.Copy ber.Base128 := {
   cloneInst := ber.Base128.Insts.CoreCloneClone

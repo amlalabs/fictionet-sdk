@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::{impl core::clone::Clone for fictionet_proto_json::Spelling}::clone]:
-    Source: 'protocols/json/src/lib.rs'
+    Source: 'crates/protocols/json/src/lib.rs'
     Visibility: public -/
 def Spelling.Insts.CoreCloneClone.clone
   (self : Spelling) : Result Spelling := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_json::{impl core::clone::Clone for fictionet_proto_json::Spelling}]
-    Source: 'protocols/json/src/lib.rs' -/
+    Source: 'crates/protocols/json/src/lib.rs' -/
 @[expose, reducible]
 def Spelling.Insts.CoreCloneClone : core.clone.Clone Spelling := {
   clone := Spelling.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_json::{impl core::marker::Copy for fictionet_proto_json::Spelling}]
-    Source: 'protocols/json/src/lib.rs' -/
+    Source: 'crates/protocols/json/src/lib.rs' -/
 @[expose, reducible]
 def Spelling.Insts.CoreMarkerCopy : core.marker.Copy Spelling := {
   cloneInst := Spelling.Insts.CoreCloneClone

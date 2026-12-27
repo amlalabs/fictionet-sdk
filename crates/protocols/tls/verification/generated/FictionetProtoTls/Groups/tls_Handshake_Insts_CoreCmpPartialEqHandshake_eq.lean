@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::Handshake<'a>> for fictionet_proto_tls::tls::Handshake<'a>}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.Handshake.Insts.CoreCmpPartialEqHandshake.eq
   (self : tls.Handshake) (other : tls.Handshake) : Result Bool := do
@@ -30,7 +30,7 @@ def tls.Handshake.Insts.CoreCmpPartialEqHandshake.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::Handshake<'a>> for fictionet_proto_tls::tls::Handshake<'a>}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.Handshake.Insts.CoreCmpPartialEqHandshake : core.cmp.PartialEq
   tls.Handshake tls.Handshake := {

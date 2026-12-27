@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::reply::server_at]: loop 0:
-    Source: 'engines/dns/src/reply.rs' -/
+    Source: 'crates/engines/dns/src/reply.rs' -/
 @[rust_loop]
 def reply.server_at_loop
   {S : Std.Usize} (l : Lookup S) (remote : Endpoint) (count : Std.Usize)
@@ -50,7 +50,7 @@ def reply.server_at_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::reply::server_at]:
-    Source: 'engines/dns/src/reply.rs' -/
+    Source: 'crates/engines/dns/src/reply.rs' -/
 def reply.server_at
   {S : Std.Usize} {A : Std.Usize} (p : Pending S A) (remote : Endpoint) :
   Result Std.Usize

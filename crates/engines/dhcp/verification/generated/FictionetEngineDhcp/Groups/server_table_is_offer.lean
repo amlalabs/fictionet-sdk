@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::table::is_offer]:
-    Source: 'engines/dhcp/src/server/table.rs' -/
+    Source: 'crates/engines/dhcp/src/server/table.rs' -/
 def server.table.is_offer
   (o : server.Offer) (pool : Std.Usize) (key : server.Key) (address : Std.U32)
   (xid : Std.U32) :

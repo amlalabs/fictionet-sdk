@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::{impl core::cmp::PartialEq<fictionet_proto_http2::http2::FrameHeader> for fictionet_proto_http2::http2::FrameHeader}::eq]:
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.FrameHeader.Insts.CoreCmpPartialEqFrameHeader.eq
   (self : http2.FrameHeader) (other : http2.FrameHeader) : Result Bool := do
@@ -35,7 +35,7 @@ def http2.FrameHeader.Insts.CoreCmpPartialEqFrameHeader.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::cmp::PartialEq<fictionet_proto_http2::http2::FrameHeader> for fictionet_proto_http2::http2::FrameHeader}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[reducible]
 impl_def http2.FrameHeader.Insts.CoreCmpPartialEqFrameHeader :
   core.cmp.PartialEq http2.FrameHeader http2.FrameHeader := {

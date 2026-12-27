@@ -22,14 +22,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::arp::{impl fictionet_pz::IntoWire<8usize> for fictionet_proto_link::arp::Header}::to_wire]:
-    Source: 'protocols/link/src/arp.rs'
+    Source: 'crates/protocols/link/src/arp.rs'
     Visibility: public -/
 def arp.Header.Insts.Fictionet_pzIntoWire8.to_wire
   (self : arp.Header) : Result (Array Std.U8 8#usize) := do
   arp.Header.pz_write self
 
 /-- Trait implementation: [fictionet_proto_link::arp::{impl fictionet_pz::IntoWire<8usize> for fictionet_proto_link::arp::Header}]
-    Source: 'protocols/link/src/arp.rs' -/
+    Source: 'crates/protocols/link/src/arp.rs' -/
 @[expose, reducible]
 def arp.Header.Insts.Fictionet_pzIntoWire8 : fictionet_pz.IntoWire arp.Header
   8#usize := {

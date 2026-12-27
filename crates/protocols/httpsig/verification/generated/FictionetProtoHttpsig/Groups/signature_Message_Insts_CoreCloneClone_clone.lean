@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::{impl core::clone::Clone for fictionet_proto_httpsig::signature::Message}::clone]:
-    Source: 'protocols/httpsig/src/signature.rs'
+    Source: 'crates/protocols/httpsig/src/signature.rs'
     Visibility: public -/
 def signature.Message.Insts.CoreCloneClone.clone
   (self : signature.Message) : Result signature.Message := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_httpsig::signature::{impl core::clone::Clone for fictionet_proto_httpsig::signature::Message}]
-    Source: 'protocols/httpsig/src/signature.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature.rs' -/
 @[expose, reducible]
 def signature.Message.Insts.CoreCloneClone : core.clone.Clone signature.Message
   := {
@@ -35,7 +35,7 @@ def signature.Message.Insts.CoreCloneClone : core.clone.Clone signature.Message
 }
 
 /-- Trait implementation: [fictionet_proto_httpsig::signature::{impl core::marker::Copy for fictionet_proto_httpsig::signature::Message}]
-    Source: 'protocols/httpsig/src/signature.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature.rs' -/
 @[expose, reducible]
 def signature.Message.Insts.CoreMarkerCopy : core.marker.Copy signature.Message
   := {

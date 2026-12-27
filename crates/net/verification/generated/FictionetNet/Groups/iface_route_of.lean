@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::route_of]:
-    Source: 'net/src/iface.rs' -/
+    Source: 'crates/net/src/iface.rs' -/
 def iface.route_of
   (route : fictionet_layer_ip.given.GivenRoute) :
   Result iface.types.Route

@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::Enabled]
-    Source: 'layers/link/src/nd.rs'
+    Source: 'crates/layers/link/src/nd.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive nd.Enabled where
@@ -31,7 +31,7 @@ inductive nd.Enabled where
 | Yes : nd.Enabled
 
 /-- [fictionet_layer_link::nd::Nd]
-    Source: 'layers/link/src/nd.rs'
+    Source: 'crates/layers/link/src/nd.rs'
     Visibility: public -/
 structure nd.Nd (M : Type _) (Clause0_Addresses : Type _) (Clause0_Neighbours :
   Type _) (Clause0_Own : Type _) (Clause0_Neighbours6 : Type _)

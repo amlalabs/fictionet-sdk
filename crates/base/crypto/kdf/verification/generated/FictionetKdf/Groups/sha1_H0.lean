@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_kdf
 /-- [fictionet_kdf::sha1::H0]
-    Source: 'base/crypto/kdf/src/sha1.rs' -/
+    Source: 'crates/base/crypto/kdf/src/sha1.rs' -/
 @[global_simps, irreducible]
 def sha1.H0 : Array Std.U32 5#usize :=
   Array.make 5#usize [

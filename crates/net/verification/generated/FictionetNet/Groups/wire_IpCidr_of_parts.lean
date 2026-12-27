@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::{fictionet_net::wire::IpCidr}::of_parts]:
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 def wire.IpCidr.of_parts
   (address : wire.IpAddress) (prefix_len : Std.U8) : Result wire.IpCidr := do
   ok { address, prefix_len }

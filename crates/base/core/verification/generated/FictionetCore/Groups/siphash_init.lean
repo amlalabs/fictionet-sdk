@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::siphash::init]:
-    Source: 'base/core/src/siphash.rs' -/
+    Source: 'crates/base/core/src/siphash.rs' -/
 def siphash.init (k0 : Std.U64) (k1 : Std.U64) : Result siphash.State := do
   let i ← lift (siphash.IV0 ^^^ k0)
   let i1 ← lift (siphash.IV1 ^^^ k1)

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::segment::{impl core::cmp::PartialEq<fictionet_proto_tcp::segment::DecodeError> for fictionet_proto_tcp::segment::DecodeError}::eq]:
-    Source: 'protocols/tcp/src/segment.rs'
+    Source: 'crates/protocols/tcp/src/segment.rs'
     Visibility: public -/
 def segment.DecodeError.Insts.CoreCmpPartialEqDecodeError.eq
   (self : segment.DecodeError) (other : segment.DecodeError) :
@@ -50,7 +50,7 @@ def segment.DecodeError.Insts.CoreCmpPartialEqDecodeError.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::cmp::PartialEq<fictionet_proto_tcp::segment::DecodeError> for fictionet_proto_tcp::segment::DecodeError}]
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[expose, reducible]
 def segment.DecodeError.Insts.CoreCmpPartialEqDecodeError : core.cmp.PartialEq
   segment.DecodeError segment.DecodeError := {

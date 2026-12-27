@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::udp_calls::named]:
-    Source: 'stack/src/sockets/udp_calls.rs' -/
+    Source: 'crates/stack/src/sockets/udp_calls.rs' -/
 def sockets.udp_calls.named
   («to» : sockets.udp.UdpTo) :
   Result (Option fictionet_core.addresses.Address)

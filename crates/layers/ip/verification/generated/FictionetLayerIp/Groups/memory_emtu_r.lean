@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::memory::emtu_r]:
-    Source: 'layers/ip/src/memory.rs'
+    Source: 'crates/layers/ip/src/memory.rs'
     Visibility: public -/
 def memory.emtu_r (mtu : Std.Usize) : Result Std.Usize := do
   if mtu > 576#usize

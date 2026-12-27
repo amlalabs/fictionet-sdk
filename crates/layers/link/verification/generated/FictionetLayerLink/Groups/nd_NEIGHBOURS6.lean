@@ -28,12 +28,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::NEIGHBOURS6]
-    Source: 'layers/link/src/nd.rs'
+    Source: 'crates/layers/link/src/nd.rs'
     Visibility: public -/
 @[global_simps, irreducible] def nd.NEIGHBOURS6 : Std.Usize := 8#usize
 
 /-- [fictionet_layer_link::memory::{fictionet_layer_link::memory::Config}::DEFAULT]
-    Source: 'layers/link/src/memory.rs'
+    Source: 'crates/layers/link/src/memory.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def memory.Config.DEFAULT : memory.Config :=

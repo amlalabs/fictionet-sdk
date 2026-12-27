@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::STAGE_FIXED]
-    Source: 'engines/dns/src/responder.rs' -/
+    Source: 'crates/engines/dns/src/responder.rs' -/
 @[global_simps, irreducible]
 def responder.STAGE_FIXED : Result Std.Usize :=
   responder.names.NAME_MAX + 16#usize

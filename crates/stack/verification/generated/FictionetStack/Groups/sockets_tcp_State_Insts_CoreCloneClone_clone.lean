@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::tcp::{impl core::clone::Clone for fictionet_stack::sockets::tcp::State}::clone]:
-    Source: 'stack/src/sockets/tcp.rs'
+    Source: 'crates/stack/src/sockets/tcp.rs'
     Visibility: public -/
 def sockets.tcp.State.Insts.CoreCloneClone.clone
   (self : sockets.tcp.State) : Result sockets.tcp.State := do
   ok self
 
 /-- Trait implementation: [fictionet_stack::sockets::tcp::{impl core::clone::Clone for fictionet_stack::sockets::tcp::State}]
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 @[expose, reducible]
 def sockets.tcp.State.Insts.CoreCloneClone : core.clone.Clone sockets.tcp.State
   := {
@@ -35,7 +35,7 @@ def sockets.tcp.State.Insts.CoreCloneClone : core.clone.Clone sockets.tcp.State
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::tcp::{impl core::marker::Copy for fictionet_stack::sockets::tcp::State}]
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 @[expose, reducible]
 def sockets.tcp.State.Insts.CoreMarkerCopy : core.marker.Copy sockets.tcp.State
   := {

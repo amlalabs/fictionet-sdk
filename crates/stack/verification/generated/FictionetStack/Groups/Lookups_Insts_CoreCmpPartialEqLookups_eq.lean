@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::{impl core::cmp::PartialEq<fictionet_stack::Lookups> for fictionet_stack::Lookups}::eq]:
-    Source: 'stack/src/lib.rs'
+    Source: 'crates/stack/src/lib.rs'
     Visibility: public -/
 def Lookups.Insts.CoreCmpPartialEqLookups.eq
   (self : Lookups) (other : Lookups) : Result Bool := do
@@ -29,7 +29,7 @@ def Lookups.Insts.CoreCmpPartialEqLookups.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_stack::{impl core::cmp::PartialEq<fictionet_stack::Lookups> for fictionet_stack::Lookups}]
-    Source: 'stack/src/lib.rs' -/
+    Source: 'crates/stack/src/lib.rs' -/
 @[reducible]
 impl_def Lookups.Insts.CoreCmpPartialEqLookups : core.cmp.PartialEq Lookups
   Lookups := {
@@ -39,7 +39,7 @@ impl_def Lookups.Insts.CoreCmpPartialEqLookups : core.cmp.PartialEq Lookups
 }
 
 /-- Trait implementation: [fictionet_stack::{impl core::cmp::Eq for fictionet_stack::Lookups}]
-    Source: 'stack/src/lib.rs' -/
+    Source: 'crates/stack/src/lib.rs' -/
 @[reducible]
 impl_def Lookups.Insts.CoreCmpEq : core.cmp.Eq Lookups := {
   partialEqInst := Lookups.Insts.CoreCmpPartialEqLookups

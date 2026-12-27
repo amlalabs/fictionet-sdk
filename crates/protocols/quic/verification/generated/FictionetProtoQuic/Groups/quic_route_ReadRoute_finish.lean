@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::route::{fictionet_proto_quic::quic::route::ReadRoute}::finish]:
-    Source: 'protocols/quic/src/quic/route.rs' -/
+    Source: 'crates/protocols/quic/src/quic/route.rs' -/
 def quic.route.ReadRoute.finish
   (self : quic.route.ReadRoute) : Result quic.route.ReadRoute := do
   ok

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::Error}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq quic.Error := {

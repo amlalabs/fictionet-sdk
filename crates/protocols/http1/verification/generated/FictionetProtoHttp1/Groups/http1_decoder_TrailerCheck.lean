@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::decoder::TrailerCheck]
-    Source: 'protocols/http1/src/http1/decoder.rs' -/
+    Source: 'crates/protocols/http1/src/http1/decoder.rs' -/
 structure http1.decoder.TrailerCheck where
   rows : Std.Usize
   line : Std.Usize
@@ -36,7 +36,7 @@ structure http1.decoder.TrailerCheck where
   named : Bool
 
 /-- [fictionet_proto_http1::http1::decoder::Decoder]
-    Source: 'protocols/http1/src/http1/decoder.rs'
+    Source: 'crates/protocols/http1/src/http1/decoder.rs'
     Visibility: public -/
 structure http1.decoder.Decoder (HEAD : Std.Usize) (LINES : Std.Usize) where
   config : http1.head.Config

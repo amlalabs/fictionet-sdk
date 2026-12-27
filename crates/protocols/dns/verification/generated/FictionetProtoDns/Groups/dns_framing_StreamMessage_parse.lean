@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_framing::{fictionet_proto_dns::dns_framing::StreamMessage<'a>}::parse]:
-    Source: 'protocols/dns/src/dns/framing.rs'
+    Source: 'crates/protocols/dns/src/dns/framing.rs'
     Visibility: public -/
 def dns_framing.StreamMessage.parse
   (source : Slice Std.U8) :

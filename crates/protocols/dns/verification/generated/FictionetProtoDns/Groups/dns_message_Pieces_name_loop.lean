@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Pieces}::name]: loop 0:
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[rust_loop]
 def dns_message.Pieces.name_loop
   (c : dns_message.Cursor) (bytes : Slice Std.U8) (chains : dns_message.Chains)
@@ -62,7 +62,7 @@ def dns_message.Pieces.name_loop
 partial_fixpoint
 
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Pieces}::name]:
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 def dns_message.Pieces.name
   (self : dns_message.Pieces) (bytes : Slice Std.U8)
   (chains : dns_message.Chains) («then» : dns_message.Part) :

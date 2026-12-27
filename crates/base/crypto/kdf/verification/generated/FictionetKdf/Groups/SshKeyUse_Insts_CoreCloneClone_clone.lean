@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_kdf
 /-- [fictionet_kdf::{impl core::clone::Clone for fictionet_kdf::SshKeyUse}::clone]:
-    Source: 'base/crypto/kdf/src/lib.rs'
+    Source: 'crates/base/crypto/kdf/src/lib.rs'
     Visibility: public -/
 def SshKeyUse.Insts.CoreCloneClone.clone
   (self : SshKeyUse) : Result SshKeyUse := do

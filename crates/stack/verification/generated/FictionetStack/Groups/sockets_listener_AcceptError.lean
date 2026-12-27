@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::listener::AcceptError]
-    Source: 'stack/src/sockets/listener.rs'
+    Source: 'crates/stack/src/sockets/listener.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive sockets.listener.AcceptError where
@@ -29,7 +29,7 @@ inductive sockets.listener.AcceptError where
 | InvalidOption : sockets.listener.AcceptError
 
 /-- [fictionet_stack::sockets::listener::{impl core::clone::Clone for fictionet_stack::sockets::listener::AcceptError}::clone]:
-    Source: 'stack/src/sockets/listener.rs'
+    Source: 'crates/stack/src/sockets/listener.rs'
     Visibility: public -/
 def sockets.listener.AcceptError.Insts.CoreCloneClone.clone
   (self : sockets.listener.AcceptError) :
@@ -38,7 +38,7 @@ def sockets.listener.AcceptError.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_stack::sockets::listener::{impl core::clone::Clone for fictionet_stack::sockets::listener::AcceptError}]
-    Source: 'stack/src/sockets/listener.rs' -/
+    Source: 'crates/stack/src/sockets/listener.rs' -/
 @[expose, reducible]
 def sockets.listener.AcceptError.Insts.CoreCloneClone : core.clone.Clone
   sockets.listener.AcceptError := {
@@ -46,7 +46,7 @@ def sockets.listener.AcceptError.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::listener::{impl core::marker::Copy for fictionet_stack::sockets::listener::AcceptError}]
-    Source: 'stack/src/sockets/listener.rs' -/
+    Source: 'crates/stack/src/sockets/listener.rs' -/
 @[expose, reducible]
 def sockets.listener.AcceptError.Insts.CoreMarkerCopy : core.marker.Copy
   sockets.listener.AcceptError := {
@@ -54,7 +54,7 @@ def sockets.listener.AcceptError.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::listener::{impl core::marker::StructuralPartialEq for fictionet_stack::sockets::listener::AcceptError}]
-    Source: 'stack/src/sockets/listener.rs' -/
+    Source: 'crates/stack/src/sockets/listener.rs' -/
 @[expose, reducible]
 def sockets.listener.AcceptError.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq sockets.listener.AcceptError := {

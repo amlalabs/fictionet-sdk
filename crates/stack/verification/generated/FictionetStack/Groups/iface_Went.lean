@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::iface::Went]
-    Source: 'stack/src/iface.rs' -/
+    Source: 'crates/stack/src/iface.rs' -/
 @[discriminant isize]
 inductive iface.Went where
 | Sent : iface.Went

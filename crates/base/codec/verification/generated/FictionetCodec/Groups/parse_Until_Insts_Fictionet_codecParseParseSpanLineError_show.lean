@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Span, fictionet_codec::parse::LineError> for fictionet_codec::parse::Until<DELIM>}::show]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.Until.Insts.Fictionet_codecParseParseSpanLineError.show
   {V : Type _} {DELIM : Std.U8} (viewViewInst : view.View V)

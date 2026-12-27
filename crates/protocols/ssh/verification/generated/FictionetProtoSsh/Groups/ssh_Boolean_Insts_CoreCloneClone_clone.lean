@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::{impl core::clone::Clone for fictionet_proto_ssh::ssh::Boolean}::clone]:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.Boolean.Insts.CoreCloneClone.clone
   (self : ssh.Boolean) : Result ssh.Boolean := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::clone::Clone for fictionet_proto_ssh::ssh::Boolean}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[expose, reducible]
 def ssh.Boolean.Insts.CoreCloneClone : core.clone.Clone ssh.Boolean := {
   clone := ssh.Boolean.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::Copy for fictionet_proto_ssh::ssh::Boolean}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[expose, reducible]
 def ssh.Boolean.Insts.CoreMarkerCopy : core.marker.Copy ssh.Boolean := {
   cloneInst := ssh.Boolean.Insts.CoreCloneClone

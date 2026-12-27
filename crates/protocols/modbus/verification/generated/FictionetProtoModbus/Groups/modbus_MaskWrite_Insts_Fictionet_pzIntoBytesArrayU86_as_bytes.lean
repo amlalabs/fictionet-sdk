@@ -23,14 +23,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::{impl fictionet_pz::IntoBytes<[u8; 6usize]> for fictionet_proto_modbus::modbus::MaskWrite}::as_bytes]:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.MaskWrite.Insts.Fictionet_pzIntoBytesArrayU86.as_bytes
   (self : modbus.MaskWrite) : Result (Array Std.U8 6#usize) := do
   modbus.MaskWrite.pz_write self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl fictionet_pz::IntoBytes<[u8; 6usize]> for fictionet_proto_modbus::modbus::MaskWrite}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[expose, reducible]
 def modbus.MaskWrite.Insts.Fictionet_pzIntoBytesArrayU86 :
   fictionet_pz.IntoBytes modbus.MaskWrite (Array Std.U8 6#usize) := {

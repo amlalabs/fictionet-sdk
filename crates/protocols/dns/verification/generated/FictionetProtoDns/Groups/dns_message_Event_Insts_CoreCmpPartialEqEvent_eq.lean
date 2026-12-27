@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::{impl core::cmp::PartialEq<fictionet_proto_dns::dns_message::Event> for fictionet_proto_dns::dns_message::Event}::eq]:
-    Source: 'protocols/dns/src/dns/message.rs'
+    Source: 'crates/protocols/dns/src/dns/message.rs'
     Visibility: public -/
 def dns_message.Event.Insts.CoreCmpPartialEqEvent.eq
   (self : dns_message.Event) (other : dns_message.Event) : Result Bool := do
@@ -61,7 +61,7 @@ def dns_message.Event.Insts.CoreCmpPartialEqEvent.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::cmp::PartialEq<fictionet_proto_dns::dns_message::Event> for fictionet_proto_dns::dns_message::Event}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[expose, reducible]
 def dns_message.Event.Insts.CoreCmpPartialEqEvent : core.cmp.PartialEq
   dns_message.Event dns_message.Event := {

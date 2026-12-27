@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::packet::round_up]:
-    Source: 'protocols/ssh/src/packet.rs' -/
+    Source: 'crates/protocols/ssh/src/packet.rs' -/
 def packet.round_up (total : Std.U64) (step : Std.U64) : Result Std.U64 := do
   let over ← total % step
   if over = 0#u64

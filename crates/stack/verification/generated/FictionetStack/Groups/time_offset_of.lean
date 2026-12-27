@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::time::offset_of]:
-    Source: 'stack/src/time.rs' -/
+    Source: 'crates/stack/src/time.rs' -/
 def time.offset_of (d : time.Duration) : Result Std.I64 := do
   let i ← lift (IScalar.hcast .U64 core.num.I64.MAX)
   if d.micros > i

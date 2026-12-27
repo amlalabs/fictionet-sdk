@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz
 /-- [fictionet_pz::byteorder::{impl fictionet_pz::IntoWire<4usize> for fictionet_pz::byteorder::U32}::to_wire]:
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 def byteorder.U32.Insts.Fictionet_pzIntoWire4.to_wire
   (self : byteorder.U32) : Result (Array Std.U8 4#usize) := do
   ok self
 
 /-- Trait implementation: [fictionet_pz::byteorder::{impl fictionet_pz::IntoWire<4usize> for fictionet_pz::byteorder::U32}]
-    Source: 'base/pz/src/lib.rs' -/
+    Source: 'crates/base/pz/src/lib.rs' -/
 @[expose, reducible]
 def byteorder.U32.Insts.Fictionet_pzIntoWire4 : IntoWire byteorder.U32 4#usize
   := {

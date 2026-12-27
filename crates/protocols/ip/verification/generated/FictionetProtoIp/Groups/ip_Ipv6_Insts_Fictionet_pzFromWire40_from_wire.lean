@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::{impl fictionet_pz::FromWire<40usize> for fictionet_proto_ip::ip::Ipv6}::from_wire]:
-    Source: 'protocols/ip/src/ip.rs'
+    Source: 'crates/protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Ipv6.Insts.Fictionet_pzFromWire40.from_wire
   (octets : Array Std.U8 40#usize) : Result ip.Ipv6 := do
   ip.Ipv6.pz_read octets
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl fictionet_pz::FromWire<40usize> for fictionet_proto_ip::ip::Ipv6}]
-    Source: 'protocols/ip/src/ip.rs' -/
+    Source: 'crates/protocols/ip/src/ip.rs' -/
 @[expose, reducible]
 def ip.Ipv6.Insts.Fictionet_pzFromWire40 : fictionet_pz.FromWire ip.Ipv6
   40#usize := {

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Parse<fictionet_proto_hpack::hpack::Literal, fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::Words}::reset]:
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Words.Insts.Fictionet_codecParseParseLiteralError.reset
   (self : qpack.Words) : Result qpack.Words := do

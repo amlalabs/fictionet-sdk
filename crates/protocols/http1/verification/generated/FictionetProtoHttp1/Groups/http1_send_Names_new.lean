@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::send::{fictionet_proto_http1::http1::send::Names<LINES>}::new]:
-    Source: 'protocols/http1/src/http1/send.rs'
+    Source: 'crates/protocols/http1/src/http1/send.rs'
     Visibility: public -/
 def http1.send.Names.new
   (LINES : Std.Usize) : Result (http1.send.Names LINES) := do

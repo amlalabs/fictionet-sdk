@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::arp::{impl fictionet_pz::IntoBytes<[u8; 8usize]> for fictionet_proto_link::arp::Header}::write_to_prefix]:
-    Source: 'protocols/link/src/arp.rs'
+    Source: 'crates/protocols/link/src/arp.rs'
     Visibility: public -/
 def arp.Header.Insts.Fictionet_pzIntoBytesArrayU88.write_to_prefix
   (self : arp.Header) (dst : Slice Std.U8) :

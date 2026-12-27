@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::EntryStatus<'a>}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.EntryStatus.Insts.CoreCloneClone.clone
   (self : tls.EntryStatus) : Result tls.EntryStatus := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::EntryStatus<'a>}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.EntryStatus.Insts.CoreCloneClone : core.clone.Clone tls.EntryStatus
   := {
@@ -35,7 +35,7 @@ def tls.EntryStatus.Insts.CoreCloneClone : core.clone.Clone tls.EntryStatus
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::EntryStatus<'a>}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.EntryStatus.Insts.CoreMarkerCopy : core.marker.Copy tls.EntryStatus
   := {

@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::routes::common_prefix_len6]: loop 0:
-    Source: 'layers/ip/src/routes.rs'
+    Source: 'crates/layers/ip/src/routes.rs'
     Visibility: public -/
 @[rust_loop]
 def routes.common_prefix_len6_loop
@@ -40,7 +40,7 @@ def routes.common_prefix_len6_loop
 partial_fixpoint
 
 /-- [fictionet_layer_ip::routes::common_prefix_len6]:
-    Source: 'layers/ip/src/routes.rs'
+    Source: 'crates/layers/ip/src/routes.rs'
     Visibility: public -/
 def routes.common_prefix_len6
   (source : Std.U128) (prefix_len : Std.U8) (destination : Std.U128) :

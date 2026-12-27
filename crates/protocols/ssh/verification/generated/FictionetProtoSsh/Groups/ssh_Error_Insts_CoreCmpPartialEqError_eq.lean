@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::Error}::eq]:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.Error.Insts.CoreCmpPartialEqError.eq
   (self : ssh.Error) (other : ssh.Error) : Result Bool := do
@@ -56,7 +56,7 @@ def ssh.Error.Insts.CoreCmpPartialEqError.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::Error}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[reducible]
 impl_def ssh.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq ssh.Error
   ssh.Error := {

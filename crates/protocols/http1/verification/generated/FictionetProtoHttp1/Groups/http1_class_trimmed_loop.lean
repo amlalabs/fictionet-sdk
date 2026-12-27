@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::class::trimmed]: loop 0:
-    Source: 'protocols/http1/src/http1/class.rs' -/
+    Source: 'crates/protocols/http1/src/http1/class.rs' -/
 @[rust_loop]
 def http1.class.trimmed_loop
   (bytes : Slice Std.U8) («from» : Std.Usize) («end» : Std.Usize)
@@ -42,7 +42,7 @@ def http1.class.trimmed_loop
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::class::trimmed]:
-    Source: 'protocols/http1/src/http1/class.rs' -/
+    Source: 'crates/protocols/http1/src/http1/class.rs' -/
 @[expose, reducible]
 def http1.class.trimmed
   (bytes : Slice Std.U8) («from» : Std.Usize) («to» : Std.Usize) :

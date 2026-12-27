@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::{fictionet_codec::parse::Span}::EMPTY]
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def parse.Span.EMPTY : parse.Span := { start := 0#usize, «end» := 0#usize }

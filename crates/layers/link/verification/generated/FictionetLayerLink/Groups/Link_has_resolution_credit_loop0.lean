@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::has_resolution_credit]: loop 0:
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 @[rust_loop]
 def Link.has_resolution_credit_loop0
   (neighbours : Slice Neighbour) (ipv4_pending : Std.Usize)
@@ -45,7 +45,7 @@ def Link.has_resolution_credit_loop0
 partial_fixpoint
 
 /-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::has_resolution_credit]: loop 1:
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 @[rust_loop]
 def Link.has_resolution_credit_loop1
   (cache : Slice nd.Neighbour6) (ipv6_pending : Std.Usize) («at» : Std.Usize)
@@ -73,7 +73,7 @@ def Link.has_resolution_credit_loop1
 partial_fixpoint
 
 /-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::has_resolution_credit]:
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 def Link.has_resolution_credit
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :

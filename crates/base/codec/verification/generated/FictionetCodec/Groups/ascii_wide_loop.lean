@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ascii::wide]: loop 0:
-    Source: 'base/codec/src/ascii.rs' -/
+    Source: 'crates/base/codec/src/ascii.rs' -/
 @[rust_loop]
 def ascii.wide_loop
   {C : Type _} (ClassInst : ascii.Class C) (window : Array Std.U8 64#usize)
@@ -40,7 +40,7 @@ def ascii.wide_loop
 partial_fixpoint
 
 /-- [fictionet_codec::ascii::wide]:
-    Source: 'base/codec/src/ascii.rs' -/
+    Source: 'crates/base/codec/src/ascii.rs' -/
 def ascii.wide
   {C : Type _} (ClassInst : ascii.Class C) (bytes : Slice Std.U8)
   («from» : Std.Usize) :

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::Gathered> for fictionet_proto_dhcp::dhcp::Gathered}::eq]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 def dhcp.Gathered.Insts.CoreCmpPartialEqGathered.eq
   (self : dhcp.Gathered) (other : dhcp.Gathered) : Result Bool := do
@@ -31,7 +31,7 @@ def dhcp.Gathered.Insts.CoreCmpPartialEqGathered.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::Gathered> for fictionet_proto_dhcp::dhcp::Gathered}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.Gathered.Insts.CoreCmpPartialEqGathered : core.cmp.PartialEq
   dhcp.Gathered dhcp.Gathered := {

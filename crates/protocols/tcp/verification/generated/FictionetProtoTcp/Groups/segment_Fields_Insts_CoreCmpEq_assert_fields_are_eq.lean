@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::segment::{impl core::cmp::Eq for fictionet_proto_tcp::segment::Fields}::assert_fields_are_eq]:
-    Source: 'protocols/tcp/src/segment.rs'
+    Source: 'crates/protocols/tcp/src/segment.rs'
     Visibility: public -/
 def segment.Fields.Insts.CoreCmpEq.assert_fields_are_eq
   (self : segment.Fields) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::cmp::Eq for fictionet_proto_tcp::segment::Fields}]
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[expose, reducible]
 def segment.Fields.Insts.CoreCmpEq : core.cmp.Eq segment.Fields := {
   partialEqInst := segment.Fields.Insts.CoreCmpPartialEqFields

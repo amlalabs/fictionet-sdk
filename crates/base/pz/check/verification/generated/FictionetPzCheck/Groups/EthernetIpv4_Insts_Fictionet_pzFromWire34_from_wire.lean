@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::{impl fictionet_pz::FromWire<34usize> for fictionet_pz_check::EthernetIpv4}::from_wire]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def EthernetIpv4.Insts.Fictionet_pzFromWire34.from_wire
   (octets : Array Std.U8 34#usize) : Result EthernetIpv4 := do
   EthernetIpv4.pz_read octets
 
 /-- Trait implementation: [fictionet_pz_check::{impl fictionet_pz::FromWire<34usize> for fictionet_pz_check::EthernetIpv4}]
-    Source: 'base/pz/check/src/lib.rs' -/
+    Source: 'crates/base/pz/check/src/lib.rs' -/
 @[expose, reducible]
 def EthernetIpv4.Insts.Fictionet_pzFromWire34 : fictionet_pz.FromWire
   EthernetIpv4 34#usize := {

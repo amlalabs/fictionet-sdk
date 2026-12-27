@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::{impl core::cmp::PartialEq<fictionet_proto_asn1::asn1::Event> for fictionet_proto_asn1::asn1::Event}::eq]:
-    Source: 'protocols/asn1/src/asn1.rs'
+    Source: 'crates/protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Event.Insts.CoreCmpPartialEqEvent.eq
   (self : asn1.Event) (other : asn1.Event) : Result Bool := do
@@ -72,7 +72,7 @@ def asn1.Event.Insts.CoreCmpPartialEqEvent.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::cmp::PartialEq<fictionet_proto_asn1::asn1::Event> for fictionet_proto_asn1::asn1::Event}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 @[reducible]
 impl_def asn1.Event.Insts.CoreCmpPartialEqEvent : core.cmp.PartialEq asn1.Event
   asn1.Event := {

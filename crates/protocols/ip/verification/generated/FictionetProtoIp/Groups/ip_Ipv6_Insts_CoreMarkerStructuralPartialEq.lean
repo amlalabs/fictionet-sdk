@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::ip::Ipv6}]
-    Source: 'protocols/ip/src/ip.rs' -/
+    Source: 'crates/protocols/ip/src/ip.rs' -/
 @[expose, reducible]
 def ip.Ipv6.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ip.Ipv6 := {

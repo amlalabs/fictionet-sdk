@@ -29,7 +29,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Frame}::write_control]:
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 def quic.Frame.write_control
   (self : quic.Frame) (bytes : Slice Std.U8) (writer : quic.wire.Writer) :
   Result ((core.result.Result Unit quic.Error) × quic.wire.Writer ×

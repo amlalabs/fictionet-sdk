@@ -28,7 +28,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::connected::{fictionet_layer_udp::connected::ConnectedUdp}::new]:
-    Source: 'layers/udp/src/connected.rs'
+    Source: 'crates/layers/udp/src/connected.rs'
     Visibility: public -/
 def connected.ConnectedUdp.new
   («local» : connected.Peer) (remote : connected.Peer)

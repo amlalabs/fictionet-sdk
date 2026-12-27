@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz
 /-- Trait declaration: [fictionet_pz::Choice]
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 structure Choice (Self : Type _) (Self_Tag : Type _) (Self_Error : Type _) (N :
   Std.Usize) where
@@ -31,7 +31,7 @@ structure Choice (Self : Type _) (Self_Tag : Type _) (Self_Error : Type _) (N :
     (Slice Std.U8)) Self_Error)
 
 /-- [fictionet_pz::choose]:
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 def choose
   {C : Type _} {Clause0_Tag : Type _} {Clause0_Error : Type _} {N : Std.Usize}

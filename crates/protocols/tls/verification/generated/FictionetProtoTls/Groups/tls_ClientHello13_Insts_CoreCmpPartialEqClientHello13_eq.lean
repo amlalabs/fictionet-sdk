@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::ClientHello13> for fictionet_proto_tls::tls::ClientHello13}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.ClientHello13.Insts.CoreCmpPartialEqClientHello13.eq
   (self : tls.ClientHello13) (other : tls.ClientHello13) : Result Bool := do
@@ -58,7 +58,7 @@ def tls.ClientHello13.Insts.CoreCmpPartialEqClientHello13.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::ClientHello13> for fictionet_proto_tls::tls::ClientHello13}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.ClientHello13.Insts.CoreCmpPartialEqClientHello13 : core.cmp.PartialEq
   tls.ClientHello13 tls.ClientHello13 := {

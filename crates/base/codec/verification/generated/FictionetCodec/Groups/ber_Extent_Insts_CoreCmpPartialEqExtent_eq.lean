@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ber::{impl core::cmp::PartialEq<fictionet_codec::ber::Extent> for fictionet_codec::ber::Extent}::eq]:
-    Source: 'base/codec/src/ber.rs'
+    Source: 'crates/base/codec/src/ber.rs'
     Visibility: public -/
 def ber.Extent.Insts.CoreCmpPartialEqExtent.eq
   (self : ber.Extent) (other : ber.Extent) : Result Bool := do
@@ -38,7 +38,7 @@ def ber.Extent.Insts.CoreCmpPartialEqExtent.eq
   else ok false
 
 /-- Trait implementation: [fictionet_codec::ber::{impl core::cmp::PartialEq<fictionet_codec::ber::Extent> for fictionet_codec::ber::Extent}]
-    Source: 'base/codec/src/ber.rs' -/
+    Source: 'crates/base/codec/src/ber.rs' -/
 @[reducible]
 impl_def ber.Extent.Insts.CoreCmpPartialEqExtent : core.cmp.PartialEq
   ber.Extent ber.Extent := {

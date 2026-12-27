@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::rtt::Keys]
-    Source: 'protocols/quic/src/rtt.rs'
+    Source: 'crates/protocols/quic/src/rtt.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive rtt.Keys where
@@ -27,28 +27,28 @@ inductive rtt.Keys where
 | Awaited : rtt.Keys
 
 /-- [fictionet_proto_quic::rtt::{impl core::clone::Clone for fictionet_proto_quic::rtt::Keys}::clone]:
-    Source: 'protocols/quic/src/rtt.rs'
+    Source: 'crates/protocols/quic/src/rtt.rs'
     Visibility: public -/
 def rtt.Keys.Insts.CoreCloneClone.clone
   (self : rtt.Keys) : Result rtt.Keys := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_quic::rtt::{impl core::clone::Clone for fictionet_proto_quic::rtt::Keys}]
-    Source: 'protocols/quic/src/rtt.rs' -/
+    Source: 'crates/protocols/quic/src/rtt.rs' -/
 @[expose, reducible]
 def rtt.Keys.Insts.CoreCloneClone : core.clone.Clone rtt.Keys := {
   clone := rtt.Keys.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_quic::rtt::{impl core::marker::Copy for fictionet_proto_quic::rtt::Keys}]
-    Source: 'protocols/quic/src/rtt.rs' -/
+    Source: 'crates/protocols/quic/src/rtt.rs' -/
 @[expose, reducible]
 def rtt.Keys.Insts.CoreMarkerCopy : core.marker.Copy rtt.Keys := {
   cloneInst := rtt.Keys.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_quic::rtt::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::rtt::Keys}]
-    Source: 'protocols/quic/src/rtt.rs' -/
+    Source: 'crates/protocols/quic/src/rtt.rs' -/
 @[expose, reducible]
 def rtt.Keys.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq rtt.Keys := {

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::congestion::flight]:
-    Source: 'layers/tcp/src/congestion.rs'
+    Source: 'crates/layers/tcp/src/congestion.rs'
     Visibility: public -/
 def congestion.flight (una : Std.U64) (next : Std.U64) : Result Std.U64 := do
   seq.sub0 next una

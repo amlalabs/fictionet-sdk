@@ -27,12 +27,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::congestion::MIN_RTT_THRESH]
-    Source: 'layers/tcp/src/congestion.rs'
+    Source: 'crates/layers/tcp/src/congestion.rs'
     Visibility: public -/
 @[global_simps, irreducible] def congestion.MIN_RTT_THRESH : Std.U64 := 4#u64
 
 /-- [fictionet_layer_tcp::congestion::hystart_sample]:
-    Source: 'layers/tcp/src/congestion.rs'
+    Source: 'crates/layers/tcp/src/congestion.rs'
     Visibility: public -/
 def congestion.hystart_sample
   (c : congestion.Congestion) (rtt : Std.U64) :

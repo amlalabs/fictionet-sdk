@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::{fictionet_proto_qpack::decoder::Decoder<O, R, S, H>}::apply]:
-    Source: 'protocols/qpack/src/decoder.rs'
+    Source: 'crates/protocols/qpack/src/decoder.rs'
     Visibility: public -/
 def decoder.Decoder.apply
   {O : Type _} {R : Type _} {S : Type _} {H : Type _}

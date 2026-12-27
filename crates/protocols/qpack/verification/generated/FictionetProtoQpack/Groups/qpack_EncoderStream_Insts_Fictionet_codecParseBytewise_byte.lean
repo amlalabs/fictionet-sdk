@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_qpack::qpack::EncoderStream}::byte]:
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.EncoderStream.Insts.Fictionet_codecParseBytewise.byte
   (self : qpack.EncoderStream) (byte : Std.U8) :
@@ -58,7 +58,7 @@ def qpack.EncoderStream.Insts.Fictionet_codecParseBytewise.byte
         }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_qpack::qpack::EncoderStream}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[expose, reducible]
 def qpack.EncoderStream.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise qpack.EncoderStream := {

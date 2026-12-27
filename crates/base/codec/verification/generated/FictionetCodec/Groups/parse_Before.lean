@@ -20,19 +20,19 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::Before]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.Before (DELIM : Std.U8) := Unit
 
 /-- [fictionet_codec::parse::{impl fictionet_codec::ascii::Class for fictionet_codec::parse::Before<DELIM>}::has]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.Before.Insts.Fictionet_codecAsciiClass.has
   (DELIM : Std.U8) (byte : Std.U8) : Result Bool := do
   ok (byte != DELIM)
 
 /-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::ascii::Class for fictionet_codec::parse::Before<DELIM>}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.Before.Insts.Fictionet_codecAsciiClass (DELIM : Std.U8) : ascii.Class
   (parse.Before DELIM) := {

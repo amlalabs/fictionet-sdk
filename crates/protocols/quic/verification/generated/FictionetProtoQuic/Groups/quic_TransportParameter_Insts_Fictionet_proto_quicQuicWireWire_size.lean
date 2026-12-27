@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{impl fictionet_proto_quic::quic::wire::Wire for fictionet_proto_quic::quic::TransportParameter}::size]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.TransportParameter.Insts.Fictionet_proto_quicQuicWireWire.size
   (self : quic.TransportParameter) : Result Std.Usize := do

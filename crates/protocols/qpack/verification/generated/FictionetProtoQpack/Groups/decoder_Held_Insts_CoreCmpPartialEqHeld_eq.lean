@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::{impl core::cmp::PartialEq<fictionet_proto_qpack::decoder::Held> for fictionet_proto_qpack::decoder::Held}::eq]:
-    Source: 'protocols/qpack/src/decoder.rs'
+    Source: 'crates/protocols/qpack/src/decoder.rs'
     Visibility: public -/
 def decoder.Held.Insts.CoreCmpPartialEqHeld.eq
   (self : decoder.Held) (other : decoder.Held) : Result Bool := do
@@ -32,7 +32,7 @@ def decoder.Held.Insts.CoreCmpPartialEqHeld.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::cmp::PartialEq<fictionet_proto_qpack::decoder::Held> for fictionet_proto_qpack::decoder::Held}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[reducible]
 impl_def decoder.Held.Insts.CoreCmpPartialEqHeld : core.cmp.PartialEq
   decoder.Held decoder.Held := {

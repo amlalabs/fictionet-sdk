@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::{impl fictionet_proto_udp::datagram::ReceiveTunnels for fictionet_proto_udp::datagram::NoTunnels}::addresses_valid]:
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 def
   datagram.NoTunnels.Insts.Fictionet_proto_udpDatagramReceiveTunnels.addresses_valid

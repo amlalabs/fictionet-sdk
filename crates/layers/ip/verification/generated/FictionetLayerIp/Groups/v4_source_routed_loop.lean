@@ -24,7 +24,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v4::source_routed]: loop 0:
-    Source: 'layers/ip/src/v4.rs' -/
+    Source: 'crates/layers/ip/src/v4.rs' -/
 @[rust_loop]
 def v4.source_routed_loop
   (options : Slice Std.U8) («at» : Std.Usize) : Result Bool := do
@@ -58,7 +58,7 @@ def v4.source_routed_loop
 partial_fixpoint
 
 /-- [fictionet_layer_ip::v4::source_routed]:
-    Source: 'layers/ip/src/v4.rs' -/
+    Source: 'crates/layers/ip/src/v4.rs' -/
 def v4.source_routed
   (h : fictionet_proto_ip.ipv4.Header) (p : Slice Std.U8) : Result Bool := do
   if h.header_len <= v4.HEADER

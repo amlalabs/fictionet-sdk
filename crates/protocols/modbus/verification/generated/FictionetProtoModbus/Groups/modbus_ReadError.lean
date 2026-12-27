@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::ReadError]
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive modbus.ReadError where
@@ -29,14 +29,14 @@ inductive modbus.ReadError where
 | AddressOutOfRange : modbus.ReadError
 
 /-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::ReadError}::clone]:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadError.Insts.CoreCloneClone.clone
   (self : modbus.ReadError) : Result modbus.ReadError := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::ReadError}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[expose, reducible]
 def modbus.ReadError.Insts.CoreCloneClone : core.clone.Clone modbus.ReadError
   := {
@@ -44,7 +44,7 @@ def modbus.ReadError.Insts.CoreCloneClone : core.clone.Clone modbus.ReadError
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::ReadError}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[expose, reducible]
 def modbus.ReadError.Insts.CoreMarkerCopy : core.marker.Copy modbus.ReadError
   := {

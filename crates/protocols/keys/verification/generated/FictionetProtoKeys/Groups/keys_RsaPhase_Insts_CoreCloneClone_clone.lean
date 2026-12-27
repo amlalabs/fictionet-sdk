@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::RsaPhase}::clone]:
-    Source: 'protocols/keys/src/keys.rs'
+    Source: 'crates/protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.RsaPhase.Insts.CoreCloneClone.clone
   (self : keys.RsaPhase) : Result keys.RsaPhase := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::RsaPhase}]
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 @[expose, reducible]
 def keys.RsaPhase.Insts.CoreCloneClone : core.clone.Clone keys.RsaPhase := {
   clone := keys.RsaPhase.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::Copy for fictionet_proto_keys::keys::RsaPhase}]
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 @[expose, reducible]
 def keys.RsaPhase.Insts.CoreMarkerCopy : core.marker.Copy keys.RsaPhase := {
   cloneInst := keys.RsaPhase.Insts.CoreCloneClone

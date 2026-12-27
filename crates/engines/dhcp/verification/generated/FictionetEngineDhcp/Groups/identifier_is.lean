@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::identifier_is]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 def identifier_is
   (config : ClientConfig) (values : Slice Std.U8) (x : Slice Std.U8) :
   Result Bool

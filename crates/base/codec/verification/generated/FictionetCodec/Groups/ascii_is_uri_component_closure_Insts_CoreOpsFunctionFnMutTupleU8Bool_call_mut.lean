@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ascii::is_uri_component::{impl core::ops::function::FnMut<(u8,), bool> for fictionet_codec::ascii::is_uri_component::{closure}<'_0>}::call_mut]:
-    Source: 'base/codec/src/ascii.rs' -/
+    Source: 'crates/base/codec/src/ascii.rs' -/
 def
   ascii.is_uri_component.closure.Insts.CoreOpsFunctionFnMutTupleU8Bool.call_mut
   (state : ascii.is_uri_component.closure) (args : Std.U8) :

@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::view::{fictionet_net::net::view::Listener<L, T>}::options]:
-    Source: 'net/src/net/view.rs'
+    Source: 'crates/net/src/net/view.rs'
     Visibility: public -/
 def net.view.Listener.options
   {TM : Type _} {L : Type _} {T : Type _} {Clause0_Entries : Type _}

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- Trait implementation: [fictionet_net::socket::{impl core::convert::From<fictionet_net::wire::IpEndpoint> for fictionet_stack::sockets::udp::UdpTo}]
-    Source: 'net/src/socket.rs' -/
+    Source: 'crates/net/src/socket.rs' -/
 @[expose, reducible]
 def fictionet_stack.sockets.udp.UdpTo.Insts.CoreConvertFromIpEndpoint :
   core.convert.From fictionet_stack.sockets.udp.UdpTo wire.IpEndpoint := {

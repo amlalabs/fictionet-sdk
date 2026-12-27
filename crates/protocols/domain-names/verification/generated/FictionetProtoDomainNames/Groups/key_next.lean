@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::key_next]:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 def key_next
   (bytes : Slice Std.U8) (cursor : KeyCursor) :
   Result (Option (Std.U8 × KeyCursor))

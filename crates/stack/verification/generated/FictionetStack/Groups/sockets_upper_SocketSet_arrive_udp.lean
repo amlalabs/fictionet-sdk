@@ -32,7 +32,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::upper::{fictionet_stack::sockets::SocketSet<TM, UM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed, Clause1_Entries, Clause1_Clause0_Meta, Clause1_Clause0_Payload, Clause1_Clause0_Rows, Clause1_Clause0_Addresses>}::arrive_udp]:
-    Source: 'stack/src/sockets/upper.rs' -/
+    Source: 'crates/stack/src/sockets/upper.rs' -/
 def sockets.upper.SocketSet.arrive_udp
   {TM : Type _} {UM : Type _} {Clause0_Entries : Type _}
   {Clause0_Clause0_Buffer : Type _} {Clause0_Clause0_Runs : Type _}

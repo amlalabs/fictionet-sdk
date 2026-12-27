@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::tx::{impl core::clone::Clone for fictionet_stack::tx::LowerStep}::clone]:
-    Source: 'stack/src/tx.rs'
+    Source: 'crates/stack/src/tx.rs'
     Visibility: public -/
 def tx.LowerStep.Insts.CoreCloneClone.clone
   (self : tx.LowerStep) : Result tx.LowerStep := do
   ok self
 
 /-- Trait implementation: [fictionet_stack::tx::{impl core::clone::Clone for fictionet_stack::tx::LowerStep}]
-    Source: 'stack/src/tx.rs' -/
+    Source: 'crates/stack/src/tx.rs' -/
 @[expose, reducible]
 def tx.LowerStep.Insts.CoreCloneClone : core.clone.Clone tx.LowerStep := {
   clone := tx.LowerStep.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_stack::tx::{impl core::marker::Copy for fictionet_stack::tx::LowerStep}]
-    Source: 'stack/src/tx.rs' -/
+    Source: 'crates/stack/src/tx.rs' -/
 @[expose, reducible]
 def tx.LowerStep.Insts.CoreMarkerCopy : core.marker.Copy tx.LowerStep := {
   cloneInst := tx.LowerStep.Insts.CoreCloneClone

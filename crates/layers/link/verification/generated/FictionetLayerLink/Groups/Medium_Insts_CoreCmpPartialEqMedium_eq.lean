@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::{impl core::cmp::PartialEq<fictionet_layer_link::Medium> for fictionet_layer_link::Medium}::eq]:
-    Source: 'layers/link/src/lib.rs'
+    Source: 'crates/layers/link/src/lib.rs'
     Visibility: public -/
 def Medium.Insts.CoreCmpPartialEqMedium.eq
   (self : Medium) (other : Medium) : Result Bool := do
@@ -29,7 +29,7 @@ def Medium.Insts.CoreCmpPartialEqMedium.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_link::{impl core::cmp::PartialEq<fictionet_layer_link::Medium> for fictionet_layer_link::Medium}]
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 @[reducible]
 impl_def Medium.Insts.CoreCmpPartialEqMedium : core.cmp.PartialEq Medium Medium
   := {
@@ -38,7 +38,7 @@ impl_def Medium.Insts.CoreCmpPartialEqMedium : core.cmp.PartialEq Medium Medium
 }
 
 /-- Trait implementation: [fictionet_layer_link::{impl core::cmp::Eq for fictionet_layer_link::Medium}]
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 @[reducible]
 impl_def Medium.Insts.CoreCmpEq : core.cmp.Eq Medium := {
   partialEqInst := Medium.Insts.CoreCmpPartialEqMedium

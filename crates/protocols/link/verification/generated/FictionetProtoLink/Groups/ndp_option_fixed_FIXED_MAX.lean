@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::option_fixed::FIXED_MAX]
-    Source: 'protocols/link/src/ndp/option_fixed.rs' -/
+    Source: 'crates/protocols/link/src/ndp/option_fixed.rs' -/
 @[global_simps, irreducible]
 def ndp.option_fixed.FIXED_MAX : Std.Usize := 30#usize
 

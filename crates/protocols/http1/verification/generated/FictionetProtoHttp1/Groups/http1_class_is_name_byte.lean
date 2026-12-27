@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::class::is_name_byte]:
-    Source: 'protocols/http1/src/http1/class.rs' -/
+    Source: 'crates/protocols/http1/src/http1/class.rs' -/
 def http1.class.is_name_byte (byte : Std.U8) : Result Bool := do
   let i ← lift (UScalar.cast .Usize byte)
   Array.index_usize http1.class.NAME i

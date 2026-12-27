@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ascii::is_uri_component::{impl core::ops::function::FnOnce<(u8,), bool> for fictionet_codec::ascii::is_uri_component::{closure}<'_0>}::call_once]:
-    Source: 'base/codec/src/ascii.rs' -/
+    Source: 'crates/base/codec/src/ascii.rs' -/
 def
   ascii.is_uri_component.closure.Insts.CoreOpsFunctionFnOnceTupleU8Bool.call_once
   (c : ascii.is_uri_component.closure) (i : Std.U8) : Result Bool := do
@@ -31,7 +31,7 @@ def
   ok b
 
 /-- Trait implementation: [fictionet_codec::ascii::is_uri_component::{impl core::ops::function::FnOnce<(u8,), bool> for fictionet_codec::ascii::is_uri_component::{closure}<'_0>}]
-    Source: 'base/codec/src/ascii.rs' -/
+    Source: 'crates/base/codec/src/ascii.rs' -/
 @[expose, reducible]
 def ascii.is_uri_component.closure.Insts.CoreOpsFunctionFnOnceTupleU8Bool :
   core.ops.function.FnOnce ascii.is_uri_component.closure Std.U8 Bool := {
@@ -40,7 +40,7 @@ def ascii.is_uri_component.closure.Insts.CoreOpsFunctionFnOnceTupleU8Bool :
 }
 
 /-- Trait implementation: [fictionet_codec::ascii::is_uri_component::{impl core::ops::function::FnMut<(u8,), bool> for fictionet_codec::ascii::is_uri_component::{closure}<'_0>}]
-    Source: 'base/codec/src/ascii.rs' -/
+    Source: 'crates/base/codec/src/ascii.rs' -/
 @[expose, reducible]
 def ascii.is_uri_component.closure.Insts.CoreOpsFunctionFnMutTupleU8Bool :
   core.ops.function.FnMut ascii.is_uri_component.closure Std.U8 Bool := {
@@ -51,7 +51,7 @@ def ascii.is_uri_component.closure.Insts.CoreOpsFunctionFnMutTupleU8Bool :
 }
 
 /-- Trait implementation: [fictionet_codec::ascii::is_uri_component::{impl core::ops::function::Fn<(u8,), bool> for fictionet_codec::ascii::is_uri_component::{closure}<'_0>}]
-    Source: 'base/codec/src/ascii.rs' -/
+    Source: 'crates/base/codec/src/ascii.rs' -/
 @[expose, reducible]
 def ascii.is_uri_component.closure.Insts.CoreOpsFunctionFnTupleU8Bool :
   core.ops.function.Fn ascii.is_uri_component.closure Std.U8 Bool := {

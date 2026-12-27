@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::assemble::{impl core::cmp::PartialEq<fictionet_layer_tcp::assemble::Run> for fictionet_layer_tcp::assemble::Run}::eq]:
-    Source: 'layers/tcp/src/assemble.rs'
+    Source: 'crates/layers/tcp/src/assemble.rs'
     Visibility: public -/
 def assemble.Run.Insts.CoreCmpPartialEqRun.eq
   (self : assemble.Run) (other : assemble.Run) : Result Bool := do
@@ -29,7 +29,7 @@ def assemble.Run.Insts.CoreCmpPartialEqRun.eq
   else ok false
 
 /-- Trait implementation: [fictionet_layer_tcp::assemble::{impl core::cmp::PartialEq<fictionet_layer_tcp::assemble::Run> for fictionet_layer_tcp::assemble::Run}]
-    Source: 'layers/tcp/src/assemble.rs' -/
+    Source: 'crates/layers/tcp/src/assemble.rs' -/
 @[expose, reducible]
 def assemble.Run.Insts.CoreCmpPartialEqRun : core.cmp.PartialEq assemble.Run
   assemble.Run := {

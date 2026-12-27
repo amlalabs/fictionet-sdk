@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_kdf
 /-- [fictionet_kdf::{impl core::cmp::PartialEq<fictionet_kdf::SshKeyUse> for fictionet_kdf::SshKeyUse}::eq]:
-    Source: 'base/crypto/kdf/src/lib.rs'
+    Source: 'crates/base/crypto/kdf/src/lib.rs'
     Visibility: public -/
 def SshKeyUse.Insts.CoreCmpPartialEqSshKeyUse.eq
   (self : SshKeyUse) (other : SshKeyUse) : Result Bool := do

@@ -20,35 +20,35 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::Ipv6Cidr]
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 structure wire.Ipv6Cidr where
   address : core.net.ip_addr.Ipv6Addr
   prefix_len : Std.U8
 
 /-- [fictionet_net::wire::{impl core::clone::Clone for fictionet_net::wire::Ipv6Cidr}::clone]:
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 def wire.Ipv6Cidr.Insts.CoreCloneClone.clone
   (self : wire.Ipv6Cidr) : Result wire.Ipv6Cidr := do
   ok self
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::clone::Clone for fictionet_net::wire::Ipv6Cidr}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[expose, reducible]
 def wire.Ipv6Cidr.Insts.CoreCloneClone : core.clone.Clone wire.Ipv6Cidr := {
   clone := wire.Ipv6Cidr.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::marker::Copy for fictionet_net::wire::Ipv6Cidr}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[expose, reducible]
 def wire.Ipv6Cidr.Insts.CoreMarkerCopy : core.marker.Copy wire.Ipv6Cidr := {
   cloneInst := wire.Ipv6Cidr.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::marker::StructuralPartialEq for fictionet_net::wire::Ipv6Cidr}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[expose, reducible]
 def wire.Ipv6Cidr.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq wire.Ipv6Cidr := {

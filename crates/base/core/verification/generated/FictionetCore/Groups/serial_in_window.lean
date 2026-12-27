@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::serial::in_window]:
-    Source: 'base/core/src/serial.rs'
+    Source: 'crates/base/core/src/serial.rs'
     Visibility: public -/
 def serial.in_window
   (BITS : Std.U32) (start : Std.U64) (length : Std.U64) (value : Std.U64) :

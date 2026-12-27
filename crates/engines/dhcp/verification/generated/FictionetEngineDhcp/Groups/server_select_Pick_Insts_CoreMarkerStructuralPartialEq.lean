@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- Trait implementation: [fictionet_engine_dhcp::server::select::{impl core::marker::StructuralPartialEq for fictionet_engine_dhcp::server::select::Pick}]
-    Source: 'engines/dhcp/src/server/select.rs' -/
+    Source: 'crates/engines/dhcp/src/server/select.rs' -/
 @[expose, reducible]
 def server.select.Pick.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq server.select.Pick := {

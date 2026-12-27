@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::arp::{impl fictionet_pz::FromBytes for fictionet_proto_link::arp::Header}::read_from_prefix]:
-    Source: 'protocols/link/src/arp.rs'
+    Source: 'crates/protocols/link/src/arp.rs'
     Visibility: public -/
 def arp.Header.Insts.Fictionet_pzFromBytes.read_from_prefix
   (source : Slice Std.U8) :

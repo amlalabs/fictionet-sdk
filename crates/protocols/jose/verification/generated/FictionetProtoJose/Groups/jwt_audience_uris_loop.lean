@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::jwt::audience_uris]: loop 0:
-    Source: 'protocols/jose/src/jwt.rs' -/
+    Source: 'crates/protocols/jose/src/jwt.rs' -/
 @[rust_loop]
 def jwt.audience_uris_loop
   {J : Type _} (jsonJsonObjectInst : json.JsonObject J) (index : Std.Usize)
@@ -47,7 +47,7 @@ def jwt.audience_uris_loop
 partial_fixpoint
 
 /-- [fictionet_proto_jose::jwt::audience_uris]:
-    Source: 'protocols/jose/src/jwt.rs' -/
+    Source: 'crates/protocols/jose/src/jwt.rs' -/
 def jwt.audience_uris
   {J : Type _} (jsonJsonObjectInst : json.JsonObject J) (doc : J)
   (source : Slice Std.U8) (text : Slice Std.U8) :

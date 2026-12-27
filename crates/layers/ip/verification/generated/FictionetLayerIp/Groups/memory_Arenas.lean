@@ -24,7 +24,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::memory::Arenas]
-    Source: 'layers/ip/src/memory.rs'
+    Source: 'crates/layers/ip/src/memory.rs'
     Visibility: public -/
 structure memory.Arenas (M : Type _) (Clause0_Addresses4 : Type _)
   (Clause0_Addresses6 : Type _) (Clause0_Routes4 : Type _) (Clause0_Routes6 :
@@ -43,7 +43,7 @@ structure memory.Arenas (M : Type _) (Clause0_Addresses4 : Type _)
   path_mtu6 : Clause0_PathMtu6
 
 /-- [fictionet_layer_ip::memory::{fictionet_layer_ip::memory::Arenas<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::fit]:
-    Source: 'layers/ip/src/memory.rs'
+    Source: 'crates/layers/ip/src/memory.rs'
     Visibility: public -/
 def memory.Arenas.fit
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

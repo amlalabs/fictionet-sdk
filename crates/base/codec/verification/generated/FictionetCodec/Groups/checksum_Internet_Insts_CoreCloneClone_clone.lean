@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::checksum::{impl core::clone::Clone for fictionet_codec::checksum::Internet}::clone]:
-    Source: 'base/codec/src/checksum.rs'
+    Source: 'crates/base/codec/src/checksum.rs'
     Visibility: public -/
 def checksum.Internet.Insts.CoreCloneClone.clone
   (self : checksum.Internet) : Result checksum.Internet := do
   ok self
 
 /-- Trait implementation: [fictionet_codec::checksum::{impl core::clone::Clone for fictionet_codec::checksum::Internet}]
-    Source: 'base/codec/src/checksum.rs' -/
+    Source: 'crates/base/codec/src/checksum.rs' -/
 @[expose, reducible]
 def checksum.Internet.Insts.CoreCloneClone : core.clone.Clone checksum.Internet
   := {
@@ -35,7 +35,7 @@ def checksum.Internet.Insts.CoreCloneClone : core.clone.Clone checksum.Internet
 }
 
 /-- Trait implementation: [fictionet_codec::checksum::{impl core::marker::Copy for fictionet_codec::checksum::Internet}]
-    Source: 'base/codec/src/checksum.rs' -/
+    Source: 'crates/base/codec/src/checksum.rs' -/
 @[expose, reducible]
 def checksum.Internet.Insts.CoreMarkerCopy : core.marker.Copy checksum.Internet
   := {

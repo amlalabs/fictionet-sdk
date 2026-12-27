@@ -22,14 +22,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{impl fictionet_pz::IntoWire<25usize> for fictionet_proto_quic::quic::PreferredHead}::to_wire]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.PreferredHead.Insts.Fictionet_pzIntoWire25.to_wire
   (self : quic.PreferredHead) : Result (Array Std.U8 25#usize) := do
   quic.PreferredHead.pz_write self
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl fictionet_pz::IntoWire<25usize> for fictionet_proto_quic::quic::PreferredHead}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.PreferredHead.Insts.Fictionet_pzIntoWire25 : fictionet_pz.IntoWire
   quic.PreferredHead 25#usize := {

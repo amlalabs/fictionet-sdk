@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::router_victim]: loop 0:
-    Source: 'layers/link/src/discovery.rs' -/
+    Source: 'crates/layers/link/src/discovery.rs' -/
 @[rust_loop]
 def discovery.Link.router_victim_loop
   (now : Std.U64) (routers : Slice nd.Router6) (r : Std.Usize) :
@@ -45,7 +45,7 @@ def discovery.Link.router_victim_loop
 partial_fixpoint
 
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::router_victim]:
-    Source: 'layers/link/src/discovery.rs' -/
+    Source: 'crates/layers/link/src/discovery.rs' -/
 def discovery.Link.router_victim
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :

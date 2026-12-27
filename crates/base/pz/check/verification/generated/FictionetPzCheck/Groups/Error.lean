@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 namespace fictionet_pz_check
 
 /-- [fictionet_pz_check::Error]
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive Error where
@@ -32,27 +32,27 @@ inductive Error where
 | OptionCut : Error
 
 /-- [fictionet_pz_check::{impl core::clone::Clone for fictionet_pz_check::Error}::clone]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def Error.Insts.CoreCloneClone.clone (self : Error) : Result Error := do
   ok self
 
 /-- Trait implementation: [fictionet_pz_check::{impl core::clone::Clone for fictionet_pz_check::Error}]
-    Source: 'base/pz/check/src/lib.rs' -/
+    Source: 'crates/base/pz/check/src/lib.rs' -/
 @[expose, reducible]
 def Error.Insts.CoreCloneClone : core.clone.Clone Error := {
   clone := Error.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_pz_check::{impl core::marker::Copy for fictionet_pz_check::Error}]
-    Source: 'base/pz/check/src/lib.rs' -/
+    Source: 'crates/base/pz/check/src/lib.rs' -/
 @[expose, reducible]
 def Error.Insts.CoreMarkerCopy : core.marker.Copy Error := {
   cloneInst := Error.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_pz_check::{impl core::marker::StructuralPartialEq for fictionet_pz_check::Error}]
-    Source: 'base/pz/check/src/lib.rs' -/
+    Source: 'crates/base/pz/check/src/lib.rs' -/
 @[expose, reducible]
 def Error.Insts.CoreMarkerStructuralPartialEq : core.marker.StructuralPartialEq
   Error := {

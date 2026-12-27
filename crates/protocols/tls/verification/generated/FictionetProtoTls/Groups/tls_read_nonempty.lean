@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::read_nonempty]:
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 def tls.read_nonempty
   (reader : tls.wire.Reader) (width : Std.Usize) :
   Result ((core.result.Result fictionet_codec.parse.Span tls.Error) ×

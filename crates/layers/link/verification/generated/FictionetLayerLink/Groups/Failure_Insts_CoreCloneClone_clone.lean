@@ -20,20 +20,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::{impl core::clone::Clone for fictionet_layer_link::Failure}::clone]:
-    Source: 'layers/link/src/lib.rs'
+    Source: 'crates/layers/link/src/lib.rs'
     Visibility: public -/
 def Failure.Insts.CoreCloneClone.clone (self : Failure) : Result Failure := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_link::{impl core::clone::Clone for fictionet_layer_link::Failure}]
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 @[expose, reducible]
 def Failure.Insts.CoreCloneClone : core.clone.Clone Failure := {
   clone := Failure.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_link::{impl core::marker::Copy for fictionet_layer_link::Failure}]
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 @[expose, reducible]
 def Failure.Insts.CoreMarkerCopy : core.marker.Copy Failure := {
   cloneInst := Failure.Insts.CoreCloneClone

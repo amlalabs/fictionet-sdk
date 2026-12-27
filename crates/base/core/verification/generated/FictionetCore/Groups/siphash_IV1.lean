@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::siphash::IV1]
-    Source: 'base/core/src/siphash.rs' -/
+    Source: 'crates/base/core/src/siphash.rs' -/
 @[global_simps, irreducible]
 def siphash.IV1 : Std.U64 := 7237128888997146477#u64
 

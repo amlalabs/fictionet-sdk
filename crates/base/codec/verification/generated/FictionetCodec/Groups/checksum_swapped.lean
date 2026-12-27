@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::checksum::swapped]:
-    Source: 'base/codec/src/checksum.rs' -/
+    Source: 'crates/base/codec/src/checksum.rs' -/
 def checksum.swapped (sum : Std.U16) : Result Std.U16 := do
   ok (core.num.U16.rotate_left sum 8#u32)
 

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::Ipv4]
-    Source: 'protocols/ip/src/ip.rs'
+    Source: 'crates/protocols/ip/src/ip.rs'
     Visibility: public -/
 structure ip.Ipv4 where
   traffic_class : Std.U8
@@ -36,27 +36,27 @@ structure ip.Ipv4 where
   options : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_ip::ip::{impl core::clone::Clone for fictionet_proto_ip::ip::Ipv4}::clone]:
-    Source: 'protocols/ip/src/ip.rs'
+    Source: 'crates/protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Ipv4.Insts.CoreCloneClone.clone (self : ip.Ipv4) : Result ip.Ipv4 := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::clone::Clone for fictionet_proto_ip::ip::Ipv4}]
-    Source: 'protocols/ip/src/ip.rs' -/
+    Source: 'crates/protocols/ip/src/ip.rs' -/
 @[expose, reducible]
 def ip.Ipv4.Insts.CoreCloneClone : core.clone.Clone ip.Ipv4 := {
   clone := ip.Ipv4.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::marker::Copy for fictionet_proto_ip::ip::Ipv4}]
-    Source: 'protocols/ip/src/ip.rs' -/
+    Source: 'crates/protocols/ip/src/ip.rs' -/
 @[expose, reducible]
 def ip.Ipv4.Insts.CoreMarkerCopy : core.marker.Copy ip.Ipv4 := {
   cloneInst := ip.Ipv4.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::ip::Ipv4}]
-    Source: 'protocols/ip/src/ip.rs' -/
+    Source: 'crates/protocols/ip/src/ip.rs' -/
 @[expose, reducible]
 def ip.Ipv4.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ip.Ipv4 := {

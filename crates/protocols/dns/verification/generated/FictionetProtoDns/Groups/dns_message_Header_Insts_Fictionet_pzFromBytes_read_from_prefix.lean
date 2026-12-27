@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::{impl fictionet_pz::FromBytes for fictionet_proto_dns::dns_message::Header}::read_from_prefix]:
-    Source: 'protocols/dns/src/dns/message.rs'
+    Source: 'crates/protocols/dns/src/dns/message.rs'
     Visibility: public -/
 def dns_message.Header.Insts.Fictionet_pzFromBytes.read_from_prefix
   (source : Slice Std.U8) :

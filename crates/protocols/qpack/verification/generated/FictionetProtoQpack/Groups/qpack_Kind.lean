@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::Kind]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[discriminant isize]
 inductive qpack.Kind where
 | Indexed : Bool → qpack.Kind
@@ -29,21 +29,21 @@ inductive qpack.Kind where
 | LiteralName : Bool → qpack.Kind
 
 /-- [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::Kind}::clone]:
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Kind.Insts.CoreCloneClone.clone
   (self : qpack.Kind) : Result qpack.Kind := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::Kind}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[expose, reducible]
 def qpack.Kind.Insts.CoreCloneClone : core.clone.Clone qpack.Kind := {
   clone := qpack.Kind.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::Copy for fictionet_proto_qpack::qpack::Kind}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[expose, reducible]
 def qpack.Kind.Insts.CoreMarkerCopy : core.marker.Copy qpack.Kind := {
   cloneInst := qpack.Kind.Insts.CoreCloneClone

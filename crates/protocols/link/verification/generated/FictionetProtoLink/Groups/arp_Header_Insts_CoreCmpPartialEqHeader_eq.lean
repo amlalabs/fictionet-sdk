@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::arp::{impl core::cmp::PartialEq<fictionet_proto_link::arp::Header> for fictionet_proto_link::arp::Header}::eq]:
-    Source: 'protocols/link/src/arp.rs'
+    Source: 'crates/protocols/link/src/arp.rs'
     Visibility: public -/
 def arp.Header.Insts.CoreCmpPartialEqHeader.eq
   (self : arp.Header) (other : arp.Header) : Result Bool := do
@@ -47,7 +47,7 @@ def arp.Header.Insts.CoreCmpPartialEqHeader.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_link::arp::{impl core::cmp::PartialEq<fictionet_proto_link::arp::Header> for fictionet_proto_link::arp::Header}]
-    Source: 'protocols/link/src/arp.rs' -/
+    Source: 'crates/protocols/link/src/arp.rs' -/
 @[expose, reducible]
 def arp.Header.Insts.CoreCmpPartialEqHeader : core.cmp.PartialEq arp.Header
   arp.Header := {

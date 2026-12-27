@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- Trait implementation: [fictionet_network::{impl core::marker::StructuralPartialEq for fictionet_network::Counts}]
-    Source: 'wire/src/lib.rs' -/
+    Source: 'crates/wire/src/lib.rs' -/
 @[expose, reducible]
 def Counts.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq Counts := {

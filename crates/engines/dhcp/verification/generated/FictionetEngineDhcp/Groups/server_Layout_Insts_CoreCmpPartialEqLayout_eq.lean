@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::Layout> for fictionet_engine_dhcp::server::Layout}::eq]:
-    Source: 'engines/dhcp/src/server.rs'
+    Source: 'crates/engines/dhcp/src/server.rs'
     Visibility: public -/
 def server.Layout.Insts.CoreCmpPartialEqLayout.eq
   (self : server.Layout) (other : server.Layout) : Result Bool := do
@@ -38,7 +38,7 @@ def server.Layout.Insts.CoreCmpPartialEqLayout.eq
   else ok false
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::Layout> for fictionet_engine_dhcp::server::Layout}]
-    Source: 'engines/dhcp/src/server.rs' -/
+    Source: 'crates/engines/dhcp/src/server.rs' -/
 @[expose, reducible]
 def server.Layout.Insts.CoreCmpPartialEqLayout : core.cmp.PartialEq
   server.Layout server.Layout := {

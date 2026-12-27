@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::{fictionet_engine_dns::Config<P, X>}::udp_delay]:
-    Source: 'engines/dns/src/lib.rs'
+    Source: 'crates/engines/dns/src/lib.rs'
     Visibility: public -/
 def Config.udp_delay
   {P : Std.Usize} {X : Std.Usize} (self : Config P X) (predicted : Std.U64) :

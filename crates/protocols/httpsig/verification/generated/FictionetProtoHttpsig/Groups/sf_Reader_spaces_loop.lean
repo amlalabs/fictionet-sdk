@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::{fictionet_proto_httpsig::sf::Reader}::spaces]: loop 0:
-    Source: 'protocols/httpsig/src/sf.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf.rs' -/
 @[rust_loop]
 def sf.Reader.spaces_loop
   (self : sf.Reader) (input : Slice Std.U8) : Result sf.Reader := do
@@ -34,7 +34,7 @@ def sf.Reader.spaces_loop
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::sf::{fictionet_proto_httpsig::sf::Reader}::spaces]:
-    Source: 'protocols/httpsig/src/sf.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf.rs' -/
 @[expose, reducible]
 def sf.Reader.spaces
   (self : sf.Reader) (input : Slice Std.U8) : Result sf.Reader := do

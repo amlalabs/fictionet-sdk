@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::OptionEntry]
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 structure dhcp.OptionEntry where
   code : Std.U8
@@ -27,14 +27,14 @@ structure dhcp.OptionEntry where
   len : Std.Usize
 
 /-- [fictionet_proto_dhcp::dhcp::{impl core::clone::Clone for fictionet_proto_dhcp::dhcp::OptionEntry}::clone]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 def dhcp.OptionEntry.Insts.CoreCloneClone.clone
   (self : dhcp.OptionEntry) : Result dhcp.OptionEntry := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::clone::Clone for fictionet_proto_dhcp::dhcp::OptionEntry}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.OptionEntry.Insts.CoreCloneClone : core.clone.Clone dhcp.OptionEntry
   := {
@@ -42,7 +42,7 @@ def dhcp.OptionEntry.Insts.CoreCloneClone : core.clone.Clone dhcp.OptionEntry
 }
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::marker::Copy for fictionet_proto_dhcp::dhcp::OptionEntry}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.OptionEntry.Insts.CoreMarkerCopy : core.marker.Copy dhcp.OptionEntry
   := {
@@ -50,7 +50,7 @@ def dhcp.OptionEntry.Insts.CoreMarkerCopy : core.marker.Copy dhcp.OptionEntry
 }
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::marker::StructuralPartialEq for fictionet_proto_dhcp::dhcp::OptionEntry}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.OptionEntry.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq dhcp.OptionEntry := {

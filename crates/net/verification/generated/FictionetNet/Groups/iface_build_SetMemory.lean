@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::build::SetMemory]
-    Source: 'net/src/iface/build.rs'
+    Source: 'crates/net/src/iface/build.rs'
     Visibility: public -/
 structure iface.build.SetMemory (TM : Type _) (UM : Type _) (Clause0_Entries :
   Type _) (Clause0_Clause0_Buffer : Type _) (Clause0_Clause0_Runs : Type _)

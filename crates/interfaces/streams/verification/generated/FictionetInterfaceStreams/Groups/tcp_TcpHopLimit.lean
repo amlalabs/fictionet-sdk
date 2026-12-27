@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::tcp::TcpHopLimit]
-    Source: 'interfaces/streams/src/tcp.rs'
+    Source: 'crates/interfaces/streams/src/tcp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive tcp.TcpHopLimit where
@@ -27,14 +27,14 @@ inductive tcp.TcpHopLimit where
 | Set : Std.U8 → tcp.TcpHopLimit
 
 /-- [fictionet_interface_streams::tcp::{impl core::clone::Clone for fictionet_interface_streams::tcp::TcpHopLimit}::clone]:
-    Source: 'interfaces/streams/src/tcp.rs'
+    Source: 'crates/interfaces/streams/src/tcp.rs'
     Visibility: public -/
 def tcp.TcpHopLimit.Insts.CoreCloneClone.clone
   (self : tcp.TcpHopLimit) : Result tcp.TcpHopLimit := do
   ok self
 
 /-- Trait implementation: [fictionet_interface_streams::tcp::{impl core::clone::Clone for fictionet_interface_streams::tcp::TcpHopLimit}]
-    Source: 'interfaces/streams/src/tcp.rs' -/
+    Source: 'crates/interfaces/streams/src/tcp.rs' -/
 @[expose, reducible]
 def tcp.TcpHopLimit.Insts.CoreCloneClone : core.clone.Clone tcp.TcpHopLimit
   := {
@@ -42,7 +42,7 @@ def tcp.TcpHopLimit.Insts.CoreCloneClone : core.clone.Clone tcp.TcpHopLimit
 }
 
 /-- Trait implementation: [fictionet_interface_streams::tcp::{impl core::marker::Copy for fictionet_interface_streams::tcp::TcpHopLimit}]
-    Source: 'interfaces/streams/src/tcp.rs' -/
+    Source: 'crates/interfaces/streams/src/tcp.rs' -/
 @[expose, reducible]
 def tcp.TcpHopLimit.Insts.CoreMarkerCopy : core.marker.Copy tcp.TcpHopLimit
   := {
@@ -50,7 +50,7 @@ def tcp.TcpHopLimit.Insts.CoreMarkerCopy : core.marker.Copy tcp.TcpHopLimit
 }
 
 /-- Trait implementation: [fictionet_interface_streams::tcp::{impl core::marker::StructuralPartialEq for fictionet_interface_streams::tcp::TcpHopLimit}]
-    Source: 'interfaces/streams/src/tcp.rs' -/
+    Source: 'crates/interfaces/streams/src/tcp.rs' -/
 @[expose, reducible]
 def tcp.TcpHopLimit.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tcp.TcpHopLimit := {

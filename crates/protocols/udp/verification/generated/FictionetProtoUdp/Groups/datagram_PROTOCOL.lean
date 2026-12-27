@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::PROTOCOL]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[global_simps, irreducible] def datagram.PROTOCOL : Std.U8 := 17#u8
 
 end fictionet_proto_udp

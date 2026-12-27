@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::request::duration]:
-    Source: 'engines/dhcp/src/server/request.rs' -/
+    Source: 'crates/engines/dhcp/src/server/request.rs' -/
 def server.request.duration
   (o : server.request.Octets) (joined : Slice Std.U8) :
   Result (Option Duration)

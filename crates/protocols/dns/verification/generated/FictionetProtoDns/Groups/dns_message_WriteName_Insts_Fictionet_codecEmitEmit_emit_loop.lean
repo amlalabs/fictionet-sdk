@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::{impl fictionet_codec::emit::Emit for fictionet_proto_dns::dns_message::WriteName<'_0>}::emit]: loop 0:
-    Source: 'protocols/dns/src/dns/message.rs'
+    Source: 'crates/protocols/dns/src/dns/message.rs'
     Visibility: public -/
 @[rust_loop]
 def dns_message.WriteName.Insts.Fictionet_codecEmitEmit.emit_loop
@@ -66,7 +66,7 @@ def dns_message.WriteName.Insts.Fictionet_codecEmitEmit.emit_loop
 partial_fixpoint
 
 /-- [fictionet_proto_dns::dns_message::{impl fictionet_codec::emit::Emit for fictionet_proto_dns::dns_message::WriteName<'_0>}::emit]:
-    Source: 'protocols/dns/src/dns/message.rs'
+    Source: 'crates/protocols/dns/src/dns/message.rs'
     Visibility: public -/
 def dns_message.WriteName.Insts.Fictionet_codecEmitEmit.emit
   (self : dns_message.WriteName) (out : Slice Std.U8) :
@@ -78,7 +78,7 @@ def dns_message.WriteName.Insts.Fictionet_codecEmitEmit.emit
   ok ((i, b), { self with cursor := c, current := o, «at» := i1 }, out1)
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl fictionet_codec::emit::Emit for fictionet_proto_dns::dns_message::WriteName<'_0>}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[expose, reducible]
 def dns_message.WriteName.Insts.Fictionet_codecEmitEmit :
   fictionet_codec.emit.Emit dns_message.WriteName := {

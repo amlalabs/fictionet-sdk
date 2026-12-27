@@ -21,35 +21,35 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::Crypto]
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 structure quic.Crypto where
   offset : quic.varint.VarInt
   data : quic.wire.Octets
 
 /-- [fictionet_proto_quic::quic::{impl core::clone::Clone for fictionet_proto_quic::quic::Crypto}::clone]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.Crypto.Insts.CoreCloneClone.clone
   (self : quic.Crypto) : Result quic.Crypto := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::clone::Clone for fictionet_proto_quic::quic::Crypto}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.Crypto.Insts.CoreCloneClone : core.clone.Clone quic.Crypto := {
   clone := quic.Crypto.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::Copy for fictionet_proto_quic::quic::Crypto}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.Crypto.Insts.CoreMarkerCopy : core.marker.Copy quic.Crypto := {
   cloneInst := quic.Crypto.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::Crypto}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.Crypto.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq quic.Crypto := {

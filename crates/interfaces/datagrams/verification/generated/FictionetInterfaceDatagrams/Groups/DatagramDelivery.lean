@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::DatagramDelivery]
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive DatagramDelivery where
@@ -32,7 +32,7 @@ inductive DatagramDelivery where
 | Multicast : DatagramDelivery
 
 /-- [fictionet_interface_datagrams::Datagram]
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 structure Datagram (P : Type _) where
   packet : P
@@ -51,7 +51,7 @@ structure Datagram (P : Type _) where
   source_anycast : Bool
 
 /-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Datagram<P>}::clone]:
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 def Datagram.Insts.CoreCloneClone.clone
   {P : Type _} (coremarkerCopyInst : core.marker.Copy P) (self : Datagram P) :
@@ -60,7 +60,7 @@ def Datagram.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Datagram<P>}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def Datagram.Insts.CoreCloneClone {P : Type _} (coremarkerCopyInst :
   core.marker.Copy P) : core.clone.Clone (Datagram P) := {
@@ -68,7 +68,7 @@ def Datagram.Insts.CoreCloneClone {P : Type _} (coremarkerCopyInst :
 }
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::Datagram<P>}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def Datagram.Insts.CoreMarkerCopy {P : Type _} (coremarkerCopyInst :
   core.marker.Copy P) : core.marker.Copy (Datagram P) := {

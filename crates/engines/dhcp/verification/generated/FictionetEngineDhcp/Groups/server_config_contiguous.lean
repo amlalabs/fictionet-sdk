@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::config::contiguous]:
-    Source: 'engines/dhcp/src/server/config.rs' -/
+    Source: 'crates/engines/dhcp/src/server/config.rs' -/
 def server.config.contiguous (mask : Std.U32) : Result Bool := do
   let inverse ← lift (~~~ mask)
   let i ← lift (core.num.U32.wrapping_add inverse 1#u32)

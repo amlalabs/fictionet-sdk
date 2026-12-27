@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::interface]:
-    Source: 'net/src/net.rs' -/
+    Source: 'crates/net/src/net.rs' -/
 def net.interface
   {D : Type _} (R : Std.Usize) (MB : Std.Usize)
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)

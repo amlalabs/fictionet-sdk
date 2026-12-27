@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::rtt::TcpTimerEvent]
-    Source: 'base/core/src/rtt.rs'
+    Source: 'crates/base/core/src/rtt.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive rtt.TcpTimerEvent where
@@ -28,14 +28,14 @@ inductive rtt.TcpTimerEvent where
 | RestartedAfterExpiry : rtt.TcpTimerEvent
 
 /-- [fictionet_core::rtt::{impl core::clone::Clone for fictionet_core::rtt::TcpTimerEvent}::clone]:
-    Source: 'base/core/src/rtt.rs'
+    Source: 'crates/base/core/src/rtt.rs'
     Visibility: public -/
 def rtt.TcpTimerEvent.Insts.CoreCloneClone.clone
   (self : rtt.TcpTimerEvent) : Result rtt.TcpTimerEvent := do
   ok self
 
 /-- Trait implementation: [fictionet_core::rtt::{impl core::clone::Clone for fictionet_core::rtt::TcpTimerEvent}]
-    Source: 'base/core/src/rtt.rs' -/
+    Source: 'crates/base/core/src/rtt.rs' -/
 @[expose, reducible]
 def rtt.TcpTimerEvent.Insts.CoreCloneClone : core.clone.Clone rtt.TcpTimerEvent
   := {
@@ -43,7 +43,7 @@ def rtt.TcpTimerEvent.Insts.CoreCloneClone : core.clone.Clone rtt.TcpTimerEvent
 }
 
 /-- Trait implementation: [fictionet_core::rtt::{impl core::marker::Copy for fictionet_core::rtt::TcpTimerEvent}]
-    Source: 'base/core/src/rtt.rs' -/
+    Source: 'crates/base/core/src/rtt.rs' -/
 @[expose, reducible]
 def rtt.TcpTimerEvent.Insts.CoreMarkerCopy : core.marker.Copy rtt.TcpTimerEvent
   := {

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_huffman
 /-- Trait implementation: [fictionet_proto_huffman::huffman::{impl core::clone::Clone for fictionet_proto_huffman::huffman::Encode<'a>}]
-    Source: 'protocols/huffman/src/huffman.rs' -/
+    Source: 'crates/protocols/huffman/src/huffman.rs' -/
 @[expose, reducible]
 def huffman.Encode.Insts.CoreCloneClone : core.clone.Clone huffman.Encode := {
   clone := huffman.Encode.Insts.CoreCloneClone.clone

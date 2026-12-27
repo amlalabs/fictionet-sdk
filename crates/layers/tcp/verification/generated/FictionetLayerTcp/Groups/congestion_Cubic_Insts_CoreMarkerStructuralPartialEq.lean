@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- Trait implementation: [fictionet_layer_tcp::congestion::{impl core::marker::StructuralPartialEq for fictionet_layer_tcp::congestion::Cubic}]
-    Source: 'layers/tcp/src/congestion.rs' -/
+    Source: 'crates/layers/tcp/src/congestion.rs' -/
 @[expose, reducible]
 def congestion.Cubic.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq congestion.Cubic := {

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::sync_link_due]:
-    Source: 'stack/src/lib.rs' -/
+    Source: 'crates/stack/src/lib.rs' -/
 def Stack.sync_link_due
   {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) :
   Result (Stack R MB)

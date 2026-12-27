@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::Header}::reserved_flags]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 def dhcp.Header.reserved_flags (self : dhcp.Header) : Result Std.U16 := do
   self.flags % 32768#u16

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::Label> for fictionet_proto_keys::keys::Label}]
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 @[reducible]
 impl_def keys.Label.Insts.CoreCmpPartialEqLabel : core.cmp.PartialEq keys.Label
   keys.Label := {
@@ -31,7 +31,7 @@ impl_def keys.Label.Insts.CoreCmpPartialEqLabel : core.cmp.PartialEq keys.Label
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::Eq for fictionet_proto_keys::keys::Label}]
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 @[reducible]
 impl_def keys.Label.Insts.CoreCmpEq : core.cmp.Eq keys.Label := {
   partialEqInst := keys.Label.Insts.CoreCmpPartialEqLabel

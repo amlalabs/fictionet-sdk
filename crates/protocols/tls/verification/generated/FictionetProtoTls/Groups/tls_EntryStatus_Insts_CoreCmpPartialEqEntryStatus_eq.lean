@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::EntryStatus<'a>> for fictionet_proto_tls::tls::EntryStatus<'a>}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.EntryStatus.Insts.CoreCmpPartialEqEntryStatus.eq
   (self : tls.EntryStatus) (other : tls.EntryStatus) : Result Bool := do
@@ -30,7 +30,7 @@ def tls.EntryStatus.Insts.CoreCmpPartialEqEntryStatus.eq
   tls.StapledOcsp.Insts.CoreCmpPartialEqStapledOcsp.eq so so1
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::EntryStatus<'a>> for fictionet_proto_tls::tls::EntryStatus<'a>}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.EntryStatus.Insts.CoreCmpPartialEqEntryStatus : core.cmp.PartialEq
   tls.EntryStatus tls.EntryStatus := {

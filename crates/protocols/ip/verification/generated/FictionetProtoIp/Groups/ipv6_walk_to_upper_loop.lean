@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv6::walk_to_upper]: loop 0:
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 @[rust_loop]
 def ipv6.walk_to_upper_loop
   (q : Slice Std.U8) (odd : ipv6.OddAh) (next : Std.U8) («at» : Std.Usize) :
@@ -69,7 +69,7 @@ def ipv6.walk_to_upper_loop
 partial_fixpoint
 
 /-- [fictionet_proto_ip::ipv6::walk_to_upper]:
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 @[expose, reducible]
 def ipv6.walk_to_upper
   (q : Slice Std.U8) (next : Std.U8) («at» : Std.Usize) (odd : ipv6.OddAh) :

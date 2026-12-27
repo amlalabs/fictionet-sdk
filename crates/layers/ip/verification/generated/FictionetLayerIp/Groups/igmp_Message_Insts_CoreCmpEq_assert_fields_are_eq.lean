@@ -24,14 +24,14 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::igmp::{impl core::cmp::Eq for fictionet_layer_ip::igmp::Message}::assert_fields_are_eq]:
-    Source: 'layers/ip/src/igmp.rs'
+    Source: 'crates/layers/ip/src/igmp.rs'
     Visibility: public -/
 def igmp.Message.Insts.CoreCmpEq.assert_fields_are_eq
   (self : igmp.Message) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_layer_ip::igmp::{impl core::cmp::Eq for fictionet_layer_ip::igmp::Message}]
-    Source: 'layers/ip/src/igmp.rs' -/
+    Source: 'crates/layers/ip/src/igmp.rs' -/
 @[expose, reducible]
 def igmp.Message.Insts.CoreCmpEq : core.cmp.Eq igmp.Message := {
   partialEqInst := igmp.Message.Insts.CoreCmpPartialEqMessage

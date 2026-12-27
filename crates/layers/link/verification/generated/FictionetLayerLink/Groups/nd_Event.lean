@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::Event]
-    Source: 'layers/link/src/nd.rs'
+    Source: 'crates/layers/link/src/nd.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive nd.Event where
@@ -39,7 +39,7 @@ inductive nd.Event where
 | LinkFailure : nd.Event
 
 /-- [fictionet_layer_link::nd::nud_step]:
-    Source: 'layers/link/src/nd.rs'
+    Source: 'crates/layers/link/src/nd.rs'
     Visibility: public -/
 def nd.nud_step
   (e : Option nd.Entry) (ev : nd.Event) :

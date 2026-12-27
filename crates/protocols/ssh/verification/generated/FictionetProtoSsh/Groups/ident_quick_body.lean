@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ident::quick_body]:
-    Source: 'protocols/ssh/src/ident.rs' -/
+    Source: 'crates/protocols/ssh/src/ident.rs' -/
 def ident.quick_body
   (bytes : Slice Std.U8) («end» : Std.Usize) :
   Result (Option ident.Ident)

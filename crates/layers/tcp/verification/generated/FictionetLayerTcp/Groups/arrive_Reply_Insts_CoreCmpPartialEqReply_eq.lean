@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::arrive::{impl core::cmp::PartialEq<fictionet_layer_tcp::arrive::Reply> for fictionet_layer_tcp::arrive::Reply}::eq]:
-    Source: 'layers/tcp/src/arrive.rs'
+    Source: 'crates/layers/tcp/src/arrive.rs'
     Visibility: public -/
 def arrive.Reply.Insts.CoreCmpPartialEqReply.eq
   (self : arrive.Reply) (other : arrive.Reply) : Result Bool := do
@@ -48,7 +48,7 @@ def arrive.Reply.Insts.CoreCmpPartialEqReply.eq
   else ok false
 
 /-- Trait implementation: [fictionet_layer_tcp::arrive::{impl core::cmp::PartialEq<fictionet_layer_tcp::arrive::Reply> for fictionet_layer_tcp::arrive::Reply}]
-    Source: 'layers/tcp/src/arrive.rs' -/
+    Source: 'crates/layers/tcp/src/arrive.rs' -/
 @[expose, reducible]
 def arrive.Reply.Insts.CoreCmpPartialEqReply : core.cmp.PartialEq arrive.Reply
   arrive.Reply := {

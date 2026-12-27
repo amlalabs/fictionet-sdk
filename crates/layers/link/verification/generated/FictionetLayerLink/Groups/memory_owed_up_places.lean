@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::memory::owed_up_places]:
-    Source: 'layers/link/src/memory.rs'
+    Source: 'crates/layers/link/src/memory.rs'
     Visibility: public -/
 def memory.owed_up_places
   (upward_notices : Std.Usize) (neighbours : Std.Usize)

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::parse::literal]: loop 0:
-    Source: 'protocols/json/src/parse.rs' -/
+    Source: 'crates/protocols/json/src/parse.rs' -/
 @[rust_loop]
 def parse.literal_loop
   (input : Slice Std.U8) (start : Std.Usize) (text : Slice Std.U8)
@@ -45,7 +45,7 @@ def parse.literal_loop
 partial_fixpoint
 
 /-- [fictionet_proto_json::parse::literal]:
-    Source: 'protocols/json/src/parse.rs' -/
+    Source: 'crates/protocols/json/src/parse.rs' -/
 def parse.literal
   (input : Slice Std.U8) (start : Std.Usize) (text : Slice Std.U8) :
   Result (core.result.Result Std.Usize Error)

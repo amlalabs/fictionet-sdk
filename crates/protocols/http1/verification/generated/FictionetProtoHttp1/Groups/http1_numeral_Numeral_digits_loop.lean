@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::numeral::{fictionet_proto_http1::http1::numeral::Numeral}::digits]: loop 0:
-    Source: 'protocols/http1/src/http1/numeral.rs' -/
+    Source: 'crates/protocols/http1/src/http1/numeral.rs' -/
 @[rust_loop]
 def http1.numeral.Numeral.digits_loop
   (self : http1.numeral.Numeral) (bytes : Slice Std.U8) (base : Std.U64)
@@ -49,7 +49,7 @@ def http1.numeral.Numeral.digits_loop
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::numeral::{fictionet_proto_http1::http1::numeral::Numeral}::digits]:
-    Source: 'protocols/http1/src/http1/numeral.rs' -/
+    Source: 'crates/protocols/http1/src/http1/numeral.rs' -/
 @[expose, reducible]
 def http1.numeral.Numeral.digits
   (self : http1.numeral.Numeral) (bytes : Slice Std.U8) (base : Std.U64) :

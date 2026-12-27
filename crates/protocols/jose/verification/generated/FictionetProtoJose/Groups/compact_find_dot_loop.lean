@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::compact::find_dot]: loop 0:
-    Source: 'protocols/jose/src/compact.rs' -/
+    Source: 'crates/protocols/jose/src/compact.rs' -/
 @[rust_loop]
 def compact.find_dot_loop
   (wire : Slice Std.U8) («at» : Std.Usize) : Result Std.Usize := do
@@ -35,7 +35,7 @@ def compact.find_dot_loop
 partial_fixpoint
 
 /-- [fictionet_proto_jose::compact::find_dot]:
-    Source: 'protocols/jose/src/compact.rs' -/
+    Source: 'crates/protocols/jose/src/compact.rs' -/
 @[expose, reducible]
 def compact.find_dot
   (wire : Slice Std.U8) (start : Std.Usize) : Result Std.Usize := do

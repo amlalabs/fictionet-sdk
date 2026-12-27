@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::unheld::before]:
-    Source: 'layers/link/src/unheld.rs' -/
+    Source: 'crates/layers/link/src/unheld.rs' -/
 def unheld.before (a : When) (b : When) : Result Bool := do
   match b with
   | When.Never => ok false

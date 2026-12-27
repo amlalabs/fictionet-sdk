@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::Index}::area]: loop 0:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[rust_loop]
 def dhcp.Index.area_loop
   (self : dhcp.Index) (bytes : Slice Std.U8) («end» : Std.Usize)
@@ -46,7 +46,7 @@ def dhcp.Index.area_loop
 partial_fixpoint
 
 /-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::Index}::area]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.Index.area
   (self : dhcp.Index) (bytes : Slice Std.U8) (start : Std.Usize)

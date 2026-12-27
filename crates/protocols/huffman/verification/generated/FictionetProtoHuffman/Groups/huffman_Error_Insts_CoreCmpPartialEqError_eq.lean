@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_huffman
 /-- [fictionet_proto_huffman::huffman::{impl core::cmp::PartialEq<fictionet_proto_huffman::huffman::Error> for fictionet_proto_huffman::huffman::Error}::eq]:
-    Source: 'protocols/huffman/src/huffman.rs'
+    Source: 'crates/protocols/huffman/src/huffman.rs'
     Visibility: public -/
 def huffman.Error.Insts.CoreCmpPartialEqError.eq
   (self : huffman.Error) (other : huffman.Error) : Result Bool := do

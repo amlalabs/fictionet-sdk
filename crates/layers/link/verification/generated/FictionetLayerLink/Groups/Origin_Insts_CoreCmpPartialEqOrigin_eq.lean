@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::{impl core::cmp::PartialEq<fictionet_layer_link::Origin> for fictionet_layer_link::Origin}::eq]:
-    Source: 'layers/link/src/lib.rs'
+    Source: 'crates/layers/link/src/lib.rs'
     Visibility: public -/
 def Origin.Insts.CoreCmpPartialEqOrigin.eq
   (self : Origin) (other : Origin) : Result Bool := do
@@ -29,7 +29,7 @@ def Origin.Insts.CoreCmpPartialEqOrigin.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_link::{impl core::cmp::PartialEq<fictionet_layer_link::Origin> for fictionet_layer_link::Origin}]
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 @[reducible]
 impl_def Origin.Insts.CoreCmpPartialEqOrigin : core.cmp.PartialEq Origin Origin
   := {
@@ -38,7 +38,7 @@ impl_def Origin.Insts.CoreCmpPartialEqOrigin : core.cmp.PartialEq Origin Origin
 }
 
 /-- Trait implementation: [fictionet_layer_link::{impl core::cmp::Eq for fictionet_layer_link::Origin}]
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 @[reducible]
 impl_def Origin.Insts.CoreCmpEq : core.cmp.Eq Origin := {
   partialEqInst := Origin.Insts.CoreCmpPartialEqOrigin

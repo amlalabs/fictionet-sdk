@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::prepare]: loop body 0:
-    Source: 'wire/src/lib.rs' -/
+    Source: 'crates/wire/src/lib.rs' -/
 @[rust_loop_body]
 def prepare_loop.body
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Links : Type _}
@@ -66,7 +66,7 @@ def prepare_loop.body
   else ok (done (true, lanes))
 
 /-- [fictionet_network::prepare]: loop 0:
-    Source: 'wire/src/lib.rs' -/
+    Source: 'crates/wire/src/lib.rs' -/
 @[rust_loop]
 def prepare_loop
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Links : Type _}
@@ -88,7 +88,7 @@ def prepare_loop
     (lanes, port)
 
 /-- [fictionet_network::prepare]:
-    Source: 'wire/src/lib.rs' -/
+    Source: 'crates/wire/src/lib.rs' -/
 def prepare
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Links : Type _}
   {Clause0_Gateways : Type _} {Clause0_Routes : Type _} {Clause0_Nodes :

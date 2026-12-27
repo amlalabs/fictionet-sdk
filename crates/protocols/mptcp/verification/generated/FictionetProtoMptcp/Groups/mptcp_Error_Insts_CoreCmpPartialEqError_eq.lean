@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::{impl core::cmp::PartialEq<fictionet_proto_mptcp::mptcp::Error> for fictionet_proto_mptcp::mptcp::Error}::eq]:
-    Source: 'protocols/mptcp/src/mptcp.rs'
+    Source: 'crates/protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Error.Insts.CoreCmpPartialEqError.eq
   (self : mptcp.Error) (other : mptcp.Error) : Result Bool := do
@@ -29,7 +29,7 @@ def mptcp.Error.Insts.CoreCmpPartialEqError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::cmp::PartialEq<fictionet_proto_mptcp::mptcp::Error> for fictionet_proto_mptcp::mptcp::Error}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 @[expose, reducible]
 def mptcp.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq mptcp.Error
   mptcp.Error := {
@@ -37,7 +37,7 @@ def mptcp.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq mptcp.Error
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::cmp::Eq for fictionet_proto_mptcp::mptcp::Error}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 @[reducible]
 impl_def mptcp.Error.Insts.CoreCmpEq : core.cmp.Eq mptcp.Error := {
   partialEqInst := mptcp.Error.Insts.CoreCmpPartialEqError

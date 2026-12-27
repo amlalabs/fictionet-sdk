@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::names::NAME_MAX]
-    Source: 'engines/dns/src/responder/names.rs'
+    Source: 'crates/engines/dns/src/responder/names.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def responder.names.NAME_MAX : Std.Usize := 255#usize

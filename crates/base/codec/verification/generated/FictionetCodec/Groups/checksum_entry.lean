@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::checksum::entry]:
-    Source: 'base/codec/src/checksum.rs' -/
+    Source: 'crates/base/codec/src/checksum.rs' -/
 def checksum.entry
   (table : Array Std.U32 256#usize) (index : Std.U32) : Result Std.U32 := do
   let s ← lift (Array.to_slice table)

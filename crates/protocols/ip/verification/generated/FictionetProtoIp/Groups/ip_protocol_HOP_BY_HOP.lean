@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::protocol::HOP_BY_HOP]
-    Source: 'protocols/ip/src/ip.rs'
+    Source: 'crates/protocols/ip/src/ip.rs'
     Visibility: public -/
 @[global_simps, irreducible] def ip.protocol.HOP_BY_HOP : Std.U8 := 0#u8
 

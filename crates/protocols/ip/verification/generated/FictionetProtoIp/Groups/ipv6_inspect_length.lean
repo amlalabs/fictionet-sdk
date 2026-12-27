@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv6::inspect_length]:
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 def ipv6.inspect_length (p : Slice Std.U8) : Result Std.Usize := do
   let i ← ipv6.be16 p 4#usize
   let base ← lift (UScalar.cast .Usize i)

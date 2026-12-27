@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::{impl core::cmp::Eq for fictionet_net::wire::Ipv4Cidr}::assert_fields_are_eq]:
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 def wire.Ipv4Cidr.Insts.CoreCmpEq.assert_fields_are_eq
   (self : wire.Ipv4Cidr) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::cmp::Eq for fictionet_net::wire::Ipv4Cidr}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[expose, reducible]
 def wire.Ipv4Cidr.Insts.CoreCmpEq : core.cmp.Eq wire.Ipv4Cidr := {
   partialEqInst := wire.Ipv4Cidr.Insts.CoreCmpPartialEqIpv4Cidr

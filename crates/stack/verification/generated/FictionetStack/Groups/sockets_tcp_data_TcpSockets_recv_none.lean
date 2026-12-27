@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::tcp_data::{fictionet_stack::sockets::tcp::TcpSockets<TM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed>}::recv_none]:
-    Source: 'stack/src/sockets/tcp_data.rs' -/
+    Source: 'crates/stack/src/sockets/tcp_data.rs' -/
 def sockets.tcp_data.TcpSockets.recv_none
   {TM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Buffer : Type _}
   {Clause0_Clause0_Runs : Type _} {Clause0_Clause0_Rows : Type _}

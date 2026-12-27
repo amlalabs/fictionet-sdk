@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_transport::put_share]:
-    Source: 'protocols/ssh/src/ssh/transport.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/transport.rs' -/
 def ssh_transport.put_share
   (input : Slice Std.U8) (span : fictionet_codec.parse.Span)
   (out : Slice Std.U8) («at» : Std.Usize) :

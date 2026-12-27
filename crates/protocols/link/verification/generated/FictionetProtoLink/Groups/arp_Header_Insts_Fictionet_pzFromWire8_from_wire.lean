@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::arp::{impl fictionet_pz::FromWire<8usize> for fictionet_proto_link::arp::Header}::from_wire]:
-    Source: 'protocols/link/src/arp.rs'
+    Source: 'crates/protocols/link/src/arp.rs'
     Visibility: public -/
 def arp.Header.Insts.Fictionet_pzFromWire8.from_wire
   (octets : Array Std.U8 8#usize) : Result arp.Header := do
   arp.Header.pz_read octets
 
 /-- Trait implementation: [fictionet_proto_link::arp::{impl fictionet_pz::FromWire<8usize> for fictionet_proto_link::arp::Header}]
-    Source: 'protocols/link/src/arp.rs' -/
+    Source: 'crates/protocols/link/src/arp.rs' -/
 @[expose, reducible]
 def arp.Header.Insts.Fictionet_pzFromWire8 : fictionet_pz.FromWire arp.Header
   8#usize := {

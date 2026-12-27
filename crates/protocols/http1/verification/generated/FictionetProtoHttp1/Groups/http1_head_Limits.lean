@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::head::Limits]
-    Source: 'protocols/http1/src/http1/head.rs'
+    Source: 'crates/protocols/http1/src/http1/head.rs'
     Visibility: public -/
 structure http1.head.Limits where
   max_target : Std.Usize
@@ -30,7 +30,7 @@ structure http1.head.Limits where
   max_status_line : Std.Usize
 
 /-- [fictionet_proto_http1::http1::head::Config]
-    Source: 'protocols/http1/src/http1/head.rs'
+    Source: 'crates/protocols/http1/src/http1/head.rs'
     Visibility: public -/
 structure http1.head.Config where
   limits : http1.head.Limits

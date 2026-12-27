@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::base_of]:
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 def decoder.base_of
   (required : Std.U64) (negative : Bool) (delta : Std.U64) :
   Result (Option Std.U64)

@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::hpack::{impl core::clone::Clone for fictionet_proto_hpack::hpack::Indexing}::clone]:
-    Source: 'protocols/hpack/src/hpack.rs'
+    Source: 'crates/protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Indexing.Insts.CoreCloneClone.clone
   (self : hpack.Indexing) : Result hpack.Indexing := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::clone::Clone for fictionet_proto_hpack::hpack::Indexing}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[expose, reducible]
 def hpack.Indexing.Insts.CoreCloneClone : core.clone.Clone hpack.Indexing := {
   clone := hpack.Indexing.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::Copy for fictionet_proto_hpack::hpack::Indexing}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[expose, reducible]
 def hpack.Indexing.Insts.CoreMarkerCopy : core.marker.Copy hpack.Indexing := {
   cloneInst := hpack.Indexing.Insts.CoreCloneClone

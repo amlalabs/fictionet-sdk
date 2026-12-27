@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<fictionet_core::entropy::ChaCha20>}::new]:
-    Source: 'base/core/src/entropy.rs'
+    Source: 'crates/base/core/src/entropy.rs'
     Visibility: public -/
 def entropy.StreamChaCha20.new
   (seed : Array Std.U8 32#usize) :

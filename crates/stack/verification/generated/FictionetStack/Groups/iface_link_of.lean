@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::iface::link_of]:
-    Source: 'stack/src/iface.rs' -/
+    Source: 'crates/stack/src/iface.rs' -/
 def iface.link_of
   (caps : device.DeviceCapabilities) (address : Option (Array Std.U8 6#usize))
   :

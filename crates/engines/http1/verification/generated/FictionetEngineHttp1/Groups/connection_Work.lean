@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 namespace fictionet_engine_http1
 
 /-- [fictionet_engine_http1::connection::Work]
-    Source: 'engines/http1/src/connection.rs'
+    Source: 'crates/engines/http1/src/connection.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive connection.Work where
@@ -29,14 +29,14 @@ inductive connection.Work where
 | Finished : connection.Work
 
 /-- [fictionet_engine_http1::connection::{impl core::clone::Clone for fictionet_engine_http1::connection::Work}::clone]:
-    Source: 'engines/http1/src/connection.rs'
+    Source: 'crates/engines/http1/src/connection.rs'
     Visibility: public -/
 def connection.Work.Insts.CoreCloneClone.clone
   (self : connection.Work) : Result connection.Work := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_http1::connection::{impl core::clone::Clone for fictionet_engine_http1::connection::Work}]
-    Source: 'engines/http1/src/connection.rs' -/
+    Source: 'crates/engines/http1/src/connection.rs' -/
 @[expose, reducible]
 def connection.Work.Insts.CoreCloneClone : core.clone.Clone connection.Work
   := {
@@ -44,7 +44,7 @@ def connection.Work.Insts.CoreCloneClone : core.clone.Clone connection.Work
 }
 
 /-- Trait implementation: [fictionet_engine_http1::connection::{impl core::marker::Copy for fictionet_engine_http1::connection::Work}]
-    Source: 'engines/http1/src/connection.rs' -/
+    Source: 'crates/engines/http1/src/connection.rs' -/
 @[expose, reducible]
 def connection.Work.Insts.CoreMarkerCopy : core.marker.Copy connection.Work
   := {

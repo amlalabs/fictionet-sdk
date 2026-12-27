@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::payload::decode_payload]:
-    Source: 'protocols/httpsig/src/sf/payload.rs'
+    Source: 'crates/protocols/httpsig/src/sf/payload.rs'
     Visibility: public -/
 def sf.payload.decode_payload
   (input : Slice Std.U8) (bare : sf.Bare) (out : Slice Std.U8) :

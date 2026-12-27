@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::send::set_entry]:
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 def http1.send.set_entry
   (entries : Slice Std.U32) (i : Std.Usize) (value : Std.Usize) :
   Result (Slice Std.U32)

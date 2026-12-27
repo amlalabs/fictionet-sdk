@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::four]:
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 def four
   (p : Slice Std.U8) («at» : Std.Usize) : Result (Array Std.U8 4#usize) := do
   let i ← «at» + 4#usize

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ber::{impl core::cmp::PartialEq<fictionet_codec::ber::Base128Error> for fictionet_codec::ber::Base128Error}::eq]:
-    Source: 'base/codec/src/ber.rs'
+    Source: 'crates/base/codec/src/ber.rs'
     Visibility: public -/
 def ber.Base128Error.Insts.CoreCmpPartialEqBase128Error.eq
   (self : ber.Base128Error) (other : ber.Base128Error) : Result Bool := do
@@ -29,7 +29,7 @@ def ber.Base128Error.Insts.CoreCmpPartialEqBase128Error.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_codec::ber::{impl core::cmp::PartialEq<fictionet_codec::ber::Base128Error> for fictionet_codec::ber::Base128Error}]
-    Source: 'base/codec/src/ber.rs' -/
+    Source: 'crates/base/codec/src/ber.rs' -/
 @[reducible]
 impl_def ber.Base128Error.Insts.CoreCmpPartialEqBase128Error :
   core.cmp.PartialEq ber.Base128Error ber.Base128Error := {
@@ -39,7 +39,7 @@ impl_def ber.Base128Error.Insts.CoreCmpPartialEqBase128Error :
 }
 
 /-- Trait implementation: [fictionet_codec::ber::{impl core::cmp::Eq for fictionet_codec::ber::Base128Error}]
-    Source: 'base/codec/src/ber.rs' -/
+    Source: 'crates/base/codec/src/ber.rs' -/
 @[reducible]
 impl_def ber.Base128Error.Insts.CoreCmpEq : core.cmp.Eq ber.Base128Error := {
   partialEqInst := ber.Base128Error.Insts.CoreCmpPartialEqBase128Error

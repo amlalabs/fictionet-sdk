@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::rtt::FAST_MS]
-    Source: 'base/core/src/rtt.rs' -/
+    Source: 'crates/base/core/src/rtt.rs' -/
 @[global_simps, irreducible]
 def rtt.FAST_MS : Result Std.U64 := 1#u64 <<< 44#i32
 

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::be]: loop 0:
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 @[rust_loop]
 def mptcp.be_loop
   (bytes : Array Std.U8 40#usize) (start : Std.Usize) (width : Std.Usize)
@@ -40,7 +40,7 @@ def mptcp.be_loop
 partial_fixpoint
 
 /-- [fictionet_proto_mptcp::mptcp::be]:
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 @[expose, reducible]
 def mptcp.be
   (bytes : Array Std.U8 40#usize) (start : Std.Usize) (width : Std.Usize) :

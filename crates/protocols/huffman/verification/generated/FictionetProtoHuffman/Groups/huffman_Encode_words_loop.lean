@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_huffman
 /-- [fictionet_proto_huffman::huffman::{fictionet_proto_huffman::huffman::Encode<'_0>}::words]: loop 0:
-    Source: 'protocols/huffman/src/huffman.rs' -/
+    Source: 'crates/protocols/huffman/src/huffman.rs' -/
 @[rust_loop]
 def huffman.Encode.words_loop
   (out : Slice Std.U8) (written : Std.Usize) (rest : Slice Std.U8)
@@ -76,7 +76,7 @@ def huffman.Encode.words_loop
 partial_fixpoint
 
 /-- [fictionet_proto_huffman::huffman::{fictionet_proto_huffman::huffman::Encode<'_0>}::words]:
-    Source: 'protocols/huffman/src/huffman.rs' -/
+    Source: 'crates/protocols/huffman/src/huffman.rs' -/
 def huffman.Encode.words
   (self : huffman.Encode) (out : Slice Std.U8) :
   Result (Std.Usize × huffman.Encode × (Slice Std.U8))

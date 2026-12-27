@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Chains}::empty]:
-    Source: 'protocols/dns/src/dns/message.rs'
+    Source: 'crates/protocols/dns/src/dns/message.rs'
     Visibility: public -/
 def dns_message.Chains.empty : Result dns_message.Chains := do
   let a := Array.repeat 16384#usize 0#u16

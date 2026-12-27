@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::{impl core::cmp::PartialEq<fictionet_engine_dhcp::Duration> for fictionet_engine_dhcp::Duration}::eq]:
-    Source: 'engines/dhcp/src/lib.rs'
+    Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 def Duration.Insts.CoreCmpPartialEqDuration.eq
   (self : Duration) (other : Duration) : Result Bool := do
@@ -38,7 +38,7 @@ def Duration.Insts.CoreCmpPartialEqDuration.eq
   else ok false
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::cmp::PartialEq<fictionet_engine_dhcp::Duration> for fictionet_engine_dhcp::Duration}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def Duration.Insts.CoreCmpPartialEqDuration : core.cmp.PartialEq Duration
   Duration := {

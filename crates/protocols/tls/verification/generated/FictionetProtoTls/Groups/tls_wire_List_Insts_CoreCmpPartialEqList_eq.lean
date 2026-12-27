@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::wire::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::wire::List<T>> for fictionet_proto_tls::tls::wire::List<T>}::eq]:
-    Source: 'protocols/tls/src/tls/wire.rs'
+    Source: 'crates/protocols/tls/src/tls/wire.rs'
     Visibility: public -/
 def tls.wire.List.Insts.CoreCmpPartialEqList.eq
   {T : Type _} (self : tls.wire.List T) (other : tls.wire.List T) :
@@ -35,7 +35,7 @@ def tls.wire.List.Insts.CoreCmpPartialEqList.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_tls::tls::wire::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::wire::List<T>> for fictionet_proto_tls::tls::wire::List<T>}]
-    Source: 'protocols/tls/src/tls/wire.rs' -/
+    Source: 'crates/protocols/tls/src/tls/wire.rs' -/
 @[expose, reducible]
 def tls.wire.List.Insts.CoreCmpPartialEqList (T : Type _) : core.cmp.PartialEq
   (tls.wire.List T) (tls.wire.List T) := {
@@ -43,7 +43,7 @@ def tls.wire.List.Insts.CoreCmpPartialEqList (T : Type _) : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::wire::{impl core::cmp::Eq for fictionet_proto_tls::tls::wire::List<T>}]
-    Source: 'protocols/tls/src/tls/wire.rs' -/
+    Source: 'crates/protocols/tls/src/tls/wire.rs' -/
 @[reducible]
 impl_def tls.wire.List.Insts.CoreCmpEq (T : Type _) : core.cmp.Eq
   (tls.wire.List T) := {

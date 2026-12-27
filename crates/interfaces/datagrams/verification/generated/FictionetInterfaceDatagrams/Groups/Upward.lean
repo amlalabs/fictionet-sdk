@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::Upward]
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive Upward (D : Type _) (E : Type _) where
@@ -27,7 +27,7 @@ inductive Upward (D : Type _) (E : Type _) where
 | Error : Std.U8 → E → Upward D E
 
 /-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Upward<D, E>}::clone]:
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 def Upward.Insts.CoreCloneClone.clone
   {D : Type _} {E : Type _} (corecloneCloneInst : core.clone.Clone D)
@@ -45,7 +45,7 @@ def Upward.Insts.CoreCloneClone.clone
     ok (Upward.Error i t)
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Upward<D, E>}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def Upward.Insts.CoreCloneClone {D : Type _} {E : Type _} (corecloneCloneInst :
   core.clone.Clone D) (corecloneCloneInst1 : core.clone.Clone E) :
@@ -55,7 +55,7 @@ def Upward.Insts.CoreCloneClone {D : Type _} {E : Type _} (corecloneCloneInst :
 }
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::Upward<D, E>}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def Upward.Insts.CoreMarkerCopy {D : Type _} {E : Type _} (coremarkerCopyInst :
   core.marker.Copy D) (coremarkerCopyInst1 : core.marker.Copy E) :

@@ -27,7 +27,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::config_valid]:
-    Source: 'layers/ip/src/lib.rs' -/
+    Source: 'crates/layers/ip/src/lib.rs' -/
 def config_valid (config : Config) : Result Bool := do
   let b ← reassembly_timeout_valid config.reassembly_timeout_ms
   let (i, i1) := config.path_mtu_expiry_ms

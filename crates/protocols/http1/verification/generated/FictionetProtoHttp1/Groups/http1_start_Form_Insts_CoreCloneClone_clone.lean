@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::start::{impl core::clone::Clone for fictionet_proto_http1::http1::start::Form}::clone]:
-    Source: 'protocols/http1/src/http1/start.rs'
+    Source: 'crates/protocols/http1/src/http1/start.rs'
     Visibility: public -/
 def http1.start.Form.Insts.CoreCloneClone.clone
   (self : http1.start.Form) : Result http1.start.Form := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http1::http1::start::{impl core::clone::Clone for fictionet_proto_http1::http1::start::Form}]
-    Source: 'protocols/http1/src/http1/start.rs' -/
+    Source: 'crates/protocols/http1/src/http1/start.rs' -/
 @[expose, reducible]
 def http1.start.Form.Insts.CoreCloneClone : core.clone.Clone http1.start.Form
   := {
@@ -35,7 +35,7 @@ def http1.start.Form.Insts.CoreCloneClone : core.clone.Clone http1.start.Form
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::start::{impl core::marker::Copy for fictionet_proto_http1::http1::start::Form}]
-    Source: 'protocols/http1/src/http1/start.rs' -/
+    Source: 'crates/protocols/http1/src/http1/start.rs' -/
 @[expose, reducible]
 def http1.start.Form.Insts.CoreMarkerCopy : core.marker.Copy http1.start.Form
   := {

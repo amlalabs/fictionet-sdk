@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Until<DELIM>}::byte]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.Until.Insts.Fictionet_codecParseBytewise.byte
   {DELIM : Std.U8} (self : parse.Until DELIM) (byte : Std.U8) :
@@ -62,7 +62,7 @@ def parse.Until.Insts.Fictionet_codecParseBytewise.byte
       | some len => ok { self with len }
 
 /-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Until<DELIM>}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.Until.Insts.Fictionet_codecParseBytewise (DELIM : Std.U8) :
   parse.Bytewise (parse.Until DELIM) := {

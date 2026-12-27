@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::heap::{fictionet_network::heap::Ranked<O, R, S>}::least]:
-    Source: 'wire/src/heap.rs'
+    Source: 'crates/wire/src/heap.rs'
     Visibility: public -/
 def heap.Ranked.least
   {O : Type _} {R : Type _} {S : Type _} (coreconvertAsRefOSliceUsizeInst :

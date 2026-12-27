@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::gather_field]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 def dhcp.gather_field
   (bytes : Slice Std.U8) (used : Bool) (start : Std.Usize)
   («end» : Std.Usize) (code : Std.U8) (out : Slice Std.U8)

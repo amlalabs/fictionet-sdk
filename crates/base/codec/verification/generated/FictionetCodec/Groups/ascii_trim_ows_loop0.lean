@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ascii::trim_ows]: loop 0:
-    Source: 'base/codec/src/ascii.rs'
+    Source: 'crates/base/codec/src/ascii.rs'
     Visibility: public -/
 @[rust_loop]
 def ascii.trim_ows_loop0
@@ -36,7 +36,7 @@ def ascii.trim_ows_loop0
 partial_fixpoint
 
 /-- [fictionet_codec::ascii::trim_ows]: loop 1:
-    Source: 'base/codec/src/ascii.rs'
+    Source: 'crates/base/codec/src/ascii.rs'
     Visibility: public -/
 @[rust_loop]
 def ascii.trim_ows_loop1
@@ -57,7 +57,7 @@ def ascii.trim_ows_loop1
 partial_fixpoint
 
 /-- [fictionet_codec::ascii::trim_ows]:
-    Source: 'base/codec/src/ascii.rs'
+    Source: 'crates/base/codec/src/ascii.rs'
     Visibility: public -/
 def ascii.trim_ows (bytes : Slice Std.U8) : Result (Slice Std.U8) := do
   let start ← ascii.trim_ows_loop0 bytes 0#usize

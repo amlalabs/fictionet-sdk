@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::any_group6]: loop 0:
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 @[rust_loop]
 def any_group6_loop
   (addresses : Slice Std.U128) («at» : Std.Usize) : Result Bool := do
@@ -40,7 +40,7 @@ def any_group6_loop
 partial_fixpoint
 
 /-- [fictionet_layer_udp::any_group6]:
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 @[expose, reducible]
 def any_group6 (addresses : Slice Std.U128) : Result Bool := do
   any_group6_loop addresses 0#usize

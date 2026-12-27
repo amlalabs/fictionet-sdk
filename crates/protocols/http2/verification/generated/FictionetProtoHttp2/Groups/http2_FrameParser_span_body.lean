@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::FrameParser}::span_body]:
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 def http2.FrameParser.span_body
   (self : http2.FrameParser) (bytes : Slice Std.U8) :
   Result (Std.Usize × http2.FrameParser)

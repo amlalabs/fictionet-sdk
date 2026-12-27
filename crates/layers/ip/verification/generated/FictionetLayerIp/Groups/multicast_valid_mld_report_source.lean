@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::multicast::valid_mld_report_source]:
-    Source: 'layers/ip/src/multicast.rs'
+    Source: 'crates/layers/ip/src/multicast.rs'
     Visibility: public -/
 def multicast.valid_mld_report_source (src : Std.U128) : Result Bool := do
   let b ← multicast.is_link_local6 src

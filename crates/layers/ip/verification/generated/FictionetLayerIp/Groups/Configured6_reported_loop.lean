@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Configured6}::reported]: loop 0:
-    Source: 'layers/ip/src/lib.rs' -/
+    Source: 'crates/layers/ip/src/lib.rs' -/
 @[rust_loop]
 def Configured6.reported_loop
   (self : Configured6) (address : Std.U128) («at» : Std.Usize) :
@@ -44,7 +44,7 @@ def Configured6.reported_loop
 partial_fixpoint
 
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Configured6}::reported]:
-    Source: 'layers/ip/src/lib.rs' -/
+    Source: 'crates/layers/ip/src/lib.rs' -/
 @[expose, reducible]
 def Configured6.reported
   (self : Configured6) (address : Std.U128) : Result (Bool × Bool) := do

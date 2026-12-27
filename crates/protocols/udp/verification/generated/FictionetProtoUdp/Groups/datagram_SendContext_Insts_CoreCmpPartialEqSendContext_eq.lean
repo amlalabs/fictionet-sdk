@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::SendContext> for fictionet_proto_udp::datagram::SendContext}::eq]:
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 def datagram.SendContext.Insts.CoreCmpPartialEqSendContext.eq
   (self : datagram.SendContext) (other : datagram.SendContext) :
@@ -45,7 +45,7 @@ def datagram.SendContext.Insts.CoreCmpPartialEqSendContext.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::SendContext> for fictionet_proto_udp::datagram::SendContext}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.SendContext.Insts.CoreCmpPartialEqSendContext : core.cmp.PartialEq
   datagram.SendContext datagram.SendContext := {

@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::wire::read]:
-    Source: 'protocols/tls/src/tls/wire.rs'
+    Source: 'crates/protocols/tls/src/tls/wire.rs'
     Visibility: public -/
 def tls.wire.read
   {T : Type _} (WireInst : tls.wire.Wire T) (bytes : Slice Std.U8) :

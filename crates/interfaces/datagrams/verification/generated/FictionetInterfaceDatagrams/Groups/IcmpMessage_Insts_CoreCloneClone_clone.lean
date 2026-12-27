@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::IcmpMessage}::clone]:
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 def IcmpMessage.Insts.CoreCloneClone.clone
   (self : IcmpMessage) : Result IcmpMessage := do
   ok self
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::IcmpMessage}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def IcmpMessage.Insts.CoreCloneClone : core.clone.Clone IcmpMessage := {
   clone := IcmpMessage.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::IcmpMessage}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def IcmpMessage.Insts.CoreMarkerCopy : core.marker.Copy IcmpMessage := {
   cloneInst := IcmpMessage.Insts.CoreCloneClone

@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::PMTU4_SLOTS]
-    Source: 'layers/ip/src/lib.rs'
+    Source: 'crates/layers/ip/src/lib.rs'
     Visibility: public -/
 @[global_simps, irreducible] def PMTU4_SLOTS : Std.Usize := 61#usize
 

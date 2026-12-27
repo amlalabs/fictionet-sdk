@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::ndwire::{impl core::cmp::Eq for fictionet_layer_link::ndwire::Envelope}::assert_fields_are_eq]:
-    Source: 'layers/link/src/ndwire.rs'
+    Source: 'crates/layers/link/src/ndwire.rs'
     Visibility: public -/
 def ndwire.Envelope.Insts.CoreCmpEq.assert_fields_are_eq
   (self : ndwire.Envelope) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_layer_link::ndwire::{impl core::cmp::Eq for fictionet_layer_link::ndwire::Envelope}]
-    Source: 'layers/link/src/ndwire.rs' -/
+    Source: 'crates/layers/link/src/ndwire.rs' -/
 @[expose, reducible]
 def ndwire.Envelope.Insts.CoreCmpEq : core.cmp.Eq ndwire.Envelope := {
   partialEqInst := ndwire.Envelope.Insts.CoreCmpPartialEqEnvelope

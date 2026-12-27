@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::tcp::flags::FIN]
-    Source: 'protocols/tcp/src/tcp.rs'
+    Source: 'crates/protocols/tcp/src/tcp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def tcp.flags.FIN : Std.U8 := 1#u8
 

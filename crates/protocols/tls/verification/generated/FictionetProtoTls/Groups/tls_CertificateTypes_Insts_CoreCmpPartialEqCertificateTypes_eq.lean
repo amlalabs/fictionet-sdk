@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::CertificateTypes> for fictionet_proto_tls::tls::CertificateTypes}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.CertificateTypes.Insts.CoreCmpPartialEqCertificateTypes.eq
   (self : tls.CertificateTypes) (other : tls.CertificateTypes) :
@@ -30,7 +30,7 @@ def tls.CertificateTypes.Insts.CoreCmpPartialEqCertificateTypes.eq
   tls.wire.List.Insts.CoreCmpPartialEqList.eq self.types other.types
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::CertificateTypes> for fictionet_proto_tls::tls::CertificateTypes}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.CertificateTypes.Insts.CoreCmpPartialEqCertificateTypes :
   core.cmp.PartialEq tls.CertificateTypes tls.CertificateTypes := {

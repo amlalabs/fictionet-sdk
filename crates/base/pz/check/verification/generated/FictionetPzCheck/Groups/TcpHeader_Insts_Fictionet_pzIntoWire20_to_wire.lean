@@ -22,14 +22,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::{impl fictionet_pz::IntoWire<20usize> for fictionet_pz_check::TcpHeader}::to_wire]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def TcpHeader.Insts.Fictionet_pzIntoWire20.to_wire
   (self : TcpHeader) : Result (Array Std.U8 20#usize) := do
   TcpHeader.pz_write self
 
 /-- Trait implementation: [fictionet_pz_check::{impl fictionet_pz::IntoWire<20usize> for fictionet_pz_check::TcpHeader}]
-    Source: 'base/pz/check/src/lib.rs' -/
+    Source: 'crates/base/pz/check/src/lib.rs' -/
 @[expose, reducible]
 def TcpHeader.Insts.Fictionet_pzIntoWire20 : fictionet_pz.IntoWire TcpHeader
   20#usize := {

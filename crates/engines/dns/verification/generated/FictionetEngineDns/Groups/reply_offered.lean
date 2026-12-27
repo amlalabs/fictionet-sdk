@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::reply::offered]:
-    Source: 'engines/dns/src/reply.rs' -/
+    Source: 'crates/engines/dns/src/reply.rs' -/
 def reply.offered (opt : Option Std.U16) : Result Std.Usize := do
   match opt with
   | none => ok 512#usize

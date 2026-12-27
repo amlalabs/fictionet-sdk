@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::suffix_label]:
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 def dns_message.suffix_label
   (bytes : Slice Std.U8) (next : Std.Usize) (limit : Std.Usize) (tag : Std.U8)
   (length : Std.U8) :

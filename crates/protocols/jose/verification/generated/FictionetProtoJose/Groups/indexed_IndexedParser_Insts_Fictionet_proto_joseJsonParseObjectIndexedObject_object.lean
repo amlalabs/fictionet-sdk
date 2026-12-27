@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::indexed::{impl fictionet_proto_jose::json::ParseObject<fictionet_proto_jose::indexed::IndexedObject<VALUES>> for fictionet_proto_jose::indexed::IndexedParser<VALUES>}::object]:
-    Source: 'protocols/jose/src/indexed.rs'
+    Source: 'crates/protocols/jose/src/indexed.rs'
     Visibility: public -/
 def
   indexed.IndexedParser.Insts.Fictionet_proto_joseJsonParseObjectIndexedObject.object
@@ -37,7 +37,7 @@ def
   indexed.object VALUES input limits
 
 /-- Trait implementation: [fictionet_proto_jose::indexed::{impl fictionet_proto_jose::json::ParseObject<fictionet_proto_jose::indexed::IndexedObject<VALUES>> for fictionet_proto_jose::indexed::IndexedParser<VALUES>}]
-    Source: 'protocols/jose/src/indexed.rs' -/
+    Source: 'crates/protocols/jose/src/indexed.rs' -/
 @[expose, reducible]
 def
   indexed.IndexedParser.Insts.Fictionet_proto_joseJsonParseObjectIndexedObject

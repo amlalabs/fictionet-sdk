@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::mld::ALL_NODES]
-    Source: 'layers/ip/src/mld.rs'
+    Source: 'crates/layers/ip/src/mld.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def mld.ALL_NODES : Std.U128 := 338963523518870617245727861364146307073#u128

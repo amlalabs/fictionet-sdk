@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core_examples
 /-- [fictionet_core_examples::quiet_stack::{impl core::cmp::PartialEq<fictionet_core_examples::quiet_stack::Packet> for fictionet_core_examples::quiet_stack::Packet}::eq]:
-    Source: 'base/core-examples/src/quiet_stack.rs'
+    Source: 'crates/base/core-examples/src/quiet_stack.rs'
     Visibility: public -/
 def quiet_stack.Packet.Insts.CoreCmpPartialEqPacket.eq
   (self : quiet_stack.Packet) (other : quiet_stack.Packet) : Result Bool := do
   ok (self.protocol = other.protocol)
 
 /-- Trait implementation: [fictionet_core_examples::quiet_stack::{impl core::cmp::PartialEq<fictionet_core_examples::quiet_stack::Packet> for fictionet_core_examples::quiet_stack::Packet}]
-    Source: 'base/core-examples/src/quiet_stack.rs' -/
+    Source: 'crates/base/core-examples/src/quiet_stack.rs' -/
 @[expose, reducible]
 def quiet_stack.Packet.Insts.CoreCmpPartialEqPacket : core.cmp.PartialEq
   quiet_stack.Packet quiet_stack.Packet := {

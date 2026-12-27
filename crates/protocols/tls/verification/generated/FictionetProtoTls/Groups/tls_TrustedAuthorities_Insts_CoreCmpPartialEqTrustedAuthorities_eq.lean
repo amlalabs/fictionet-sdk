@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::TrustedAuthorities> for fictionet_proto_tls::tls::TrustedAuthorities}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.TrustedAuthorities.Insts.CoreCmpPartialEqTrustedAuthorities.eq
   (self : tls.TrustedAuthorities) (other : tls.TrustedAuthorities) :
@@ -31,7 +31,7 @@ def tls.TrustedAuthorities.Insts.CoreCmpPartialEqTrustedAuthorities.eq
     other.authorities
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::TrustedAuthorities> for fictionet_proto_tls::tls::TrustedAuthorities}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.TrustedAuthorities.Insts.CoreCmpPartialEqTrustedAuthorities :
   core.cmp.PartialEq tls.TrustedAuthorities tls.TrustedAuthorities := {

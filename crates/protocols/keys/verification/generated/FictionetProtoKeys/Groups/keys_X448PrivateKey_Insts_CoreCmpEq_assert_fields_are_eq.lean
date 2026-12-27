@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{impl core::cmp::Eq for fictionet_proto_keys::keys::X448PrivateKey}::assert_fields_are_eq]:
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
+    Source: 'crates/protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'crates/protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.X448PrivateKey.Insts.CoreCmpEq.assert_fields_are_eq
   (self : keys.X448PrivateKey) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::Eq for fictionet_proto_keys::keys::X448PrivateKey}]
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'crates/protocols/keys/src/keys.rs' -/
 @[expose, reducible]
 def keys.X448PrivateKey.Insts.CoreCmpEq : core.cmp.Eq keys.X448PrivateKey := {
   partialEqInst := keys.X448PrivateKey.Insts.CoreCmpPartialEqX448PrivateKey

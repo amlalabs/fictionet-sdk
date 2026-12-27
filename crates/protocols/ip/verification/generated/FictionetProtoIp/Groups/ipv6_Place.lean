@@ -19,35 +19,35 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv6::Place]
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 structure ipv6.Place where
   «at» : Std.Usize
   first : Bool
   last : Bool
 
 /-- [fictionet_proto_ip::ipv6::{impl core::clone::Clone for fictionet_proto_ip::ipv6::Place}::clone]:
-    Source: 'protocols/ip/src/ipv6.rs'
+    Source: 'crates/protocols/ip/src/ipv6.rs'
     Visibility: public -/
 def ipv6.Place.Insts.CoreCloneClone.clone
   (self : ipv6.Place) : Result ipv6.Place := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ip::ipv6::{impl core::clone::Clone for fictionet_proto_ip::ipv6::Place}]
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 @[expose, reducible]
 def ipv6.Place.Insts.CoreCloneClone : core.clone.Clone ipv6.Place := {
   clone := ipv6.Place.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ipv6::{impl core::marker::Copy for fictionet_proto_ip::ipv6::Place}]
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 @[expose, reducible]
 def ipv6.Place.Insts.CoreMarkerCopy : core.marker.Copy ipv6.Place := {
   cloneInst := ipv6.Place.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ipv6::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::ipv6::Place}]
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 @[expose, reducible]
 def ipv6.Place.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ipv6.Place := {

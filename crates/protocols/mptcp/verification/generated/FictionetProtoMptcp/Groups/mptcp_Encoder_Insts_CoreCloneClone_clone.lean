@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::Encoder}::clone]:
-    Source: 'protocols/mptcp/src/mptcp.rs'
+    Source: 'crates/protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Encoder.Insts.CoreCloneClone.clone
   (self : mptcp.Encoder) : Result mptcp.Encoder := do
@@ -30,7 +30,7 @@ def mptcp.Encoder.Insts.CoreCloneClone.clone
   ok { bytes := a, length := i, «at» := i1 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::Encoder}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 @[expose, reducible]
 def mptcp.Encoder.Insts.CoreCloneClone : core.clone.Clone mptcp.Encoder := {
   clone := mptcp.Encoder.Insts.CoreCloneClone.clone

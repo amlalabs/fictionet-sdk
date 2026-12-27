@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::KexInit}::write]:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.KexInit.write
   (self : ssh.KexInit) (input : Slice Std.U8) (out : Slice Std.U8)

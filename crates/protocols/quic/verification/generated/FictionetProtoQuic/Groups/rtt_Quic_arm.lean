@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::rtt::{fictionet_proto_quic::rtt::Quic}::arm]:
-    Source: 'protocols/quic/src/rtt.rs'
+    Source: 'crates/protocols/quic/src/rtt.rs'
     Visibility: public -/
 def rtt.Quic.arm
   (self : rtt.Quic) (cfg : rtt.Config) (confirmed : Bool) (cap : Std.U64)

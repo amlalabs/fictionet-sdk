@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::hpack::Representation]
-    Source: 'protocols/hpack/src/hpack.rs'
+    Source: 'crates/protocols/hpack/src/hpack.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive hpack.Representation where
@@ -36,14 +36,14 @@ inductive hpack.Representation where
 | End : hpack.Representation
 
 /-- [fictionet_proto_hpack::hpack::{impl core::clone::Clone for fictionet_proto_hpack::hpack::Representation}::clone]:
-    Source: 'protocols/hpack/src/hpack.rs'
+    Source: 'crates/protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Representation.Insts.CoreCloneClone.clone
   (self : hpack.Representation) : Result hpack.Representation := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::clone::Clone for fictionet_proto_hpack::hpack::Representation}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[expose, reducible]
 def hpack.Representation.Insts.CoreCloneClone : core.clone.Clone
   hpack.Representation := {
@@ -51,7 +51,7 @@ def hpack.Representation.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::Copy for fictionet_proto_hpack::hpack::Representation}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[expose, reducible]
 def hpack.Representation.Insts.CoreMarkerCopy : core.marker.Copy
   hpack.Representation := {
@@ -59,7 +59,7 @@ def hpack.Representation.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::StructuralPartialEq for fictionet_proto_hpack::hpack::Representation}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[expose, reducible]
 def hpack.Representation.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq hpack.Representation := {

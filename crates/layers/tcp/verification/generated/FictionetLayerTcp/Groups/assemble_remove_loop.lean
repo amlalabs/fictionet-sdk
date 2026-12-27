@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::assemble::remove]: loop 0:
-    Source: 'layers/tcp/src/assemble.rs' -/
+    Source: 'crates/layers/tcp/src/assemble.rs' -/
 @[rust_loop]
 def assemble.remove_loop
   (rows : Slice assemble.Run) (len : Std.Usize) (count : Std.Usize)
@@ -38,7 +38,7 @@ def assemble.remove_loop
 partial_fixpoint
 
 /-- [fictionet_layer_tcp::assemble::remove]:
-    Source: 'layers/tcp/src/assemble.rs' -/
+    Source: 'crates/layers/tcp/src/assemble.rs' -/
 def assemble.remove
   (rows : Slice assemble.Run) (len : Std.Usize) (i : Std.Usize)
   (count : Std.Usize) :

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::needs_dad]:
-    Source: 'layers/link/src/nd.rs'
+    Source: 'crates/layers/link/src/nd.rs'
     Visibility: public -/
 def nd.needs_dad (transmits : Std.U8) (anycast : Bool) : Result Bool := do
   ok ((transmits != 0#u8) && (¬ anycast))

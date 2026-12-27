@@ -19,13 +19,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::SelectedCertificateType]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.SelectedCertificateType where
   certificate_type : Std.U8
 
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::SelectedCertificateType}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.SelectedCertificateType.Insts.CoreCloneClone.clone
   (self : tls.SelectedCertificateType) :
@@ -34,7 +34,7 @@ def tls.SelectedCertificateType.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::SelectedCertificateType}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.SelectedCertificateType.Insts.CoreCloneClone : core.clone.Clone
   tls.SelectedCertificateType := {
@@ -42,7 +42,7 @@ def tls.SelectedCertificateType.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::SelectedCertificateType}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.SelectedCertificateType.Insts.CoreMarkerCopy : core.marker.Copy
   tls.SelectedCertificateType := {
@@ -50,7 +50,7 @@ def tls.SelectedCertificateType.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::SelectedCertificateType}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.SelectedCertificateType.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.SelectedCertificateType := {

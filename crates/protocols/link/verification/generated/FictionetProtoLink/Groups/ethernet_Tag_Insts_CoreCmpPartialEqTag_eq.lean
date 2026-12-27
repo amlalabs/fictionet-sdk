@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ethernet::{impl core::cmp::PartialEq<fictionet_proto_link::ethernet::Tag> for fictionet_proto_link::ethernet::Tag}::eq]:
-    Source: 'protocols/link/src/ethernet.rs'
+    Source: 'crates/protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.Tag.Insts.CoreCmpPartialEqTag.eq
   (self : ethernet.Tag) (other : ethernet.Tag) : Result Bool := do
@@ -35,7 +35,7 @@ def ethernet.Tag.Insts.CoreCmpPartialEqTag.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{impl core::cmp::PartialEq<fictionet_proto_link::ethernet::Tag> for fictionet_proto_link::ethernet::Tag}]
-    Source: 'protocols/link/src/ethernet.rs' -/
+    Source: 'crates/protocols/link/src/ethernet.rs' -/
 @[expose, reducible]
 def ethernet.Tag.Insts.CoreCmpPartialEqTag : core.cmp.PartialEq ethernet.Tag
   ethernet.Tag := {

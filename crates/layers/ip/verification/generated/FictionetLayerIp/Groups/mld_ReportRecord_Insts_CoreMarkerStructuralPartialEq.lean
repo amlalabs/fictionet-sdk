@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- Trait implementation: [fictionet_layer_ip::mld::{impl core::marker::StructuralPartialEq for fictionet_layer_ip::mld::ReportRecord}]
-    Source: 'layers/ip/src/mld.rs' -/
+    Source: 'crates/layers/ip/src/mld.rs' -/
 @[expose, reducible]
 def mld.ReportRecord.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq mld.ReportRecord := {

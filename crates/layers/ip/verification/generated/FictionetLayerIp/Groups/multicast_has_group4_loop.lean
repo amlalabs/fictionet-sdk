@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::multicast::has_group4]: loop 0:
-    Source: 'layers/ip/src/multicast.rs'
+    Source: 'crates/layers/ip/src/multicast.rs'
     Visibility: public -/
 @[rust_loop]
 def multicast.has_group4_loop
@@ -42,7 +42,7 @@ def multicast.has_group4_loop
 partial_fixpoint
 
 /-- [fictionet_layer_ip::multicast::has_group4]:
-    Source: 'layers/ip/src/multicast.rs'
+    Source: 'crates/layers/ip/src/multicast.rs'
     Visibility: public -/
 @[expose, reducible]
 def multicast.has_group4

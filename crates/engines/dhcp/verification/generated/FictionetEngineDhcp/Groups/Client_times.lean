@@ -30,7 +30,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::times]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 def Client.times
   {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
   Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :

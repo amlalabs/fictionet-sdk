@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- Trait declaration: [fictionet_proto_ip::ipv6::Recognizes]
-    Source: 'protocols/ip/src/ipv6.rs'
+    Source: 'crates/protocols/ip/src/ipv6.rs'
     Visibility: public -/
 structure ipv6.Recognizes (Self : Type _) where
   option : Std.U8 → Result Bool

@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ethernet::{impl core::cmp::Eq for fictionet_proto_link::ethernet::Header}::assert_fields_are_eq]:
-    Source: 'protocols/link/src/ethernet.rs'
+    Source: 'crates/protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.Header.Insts.CoreCmpEq.assert_fields_are_eq
   (self : ethernet.Header) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{impl core::cmp::Eq for fictionet_proto_link::ethernet::Header}]
-    Source: 'protocols/link/src/ethernet.rs' -/
+    Source: 'crates/protocols/link/src/ethernet.rs' -/
 @[expose, reducible]
 def ethernet.Header.Insts.CoreCmpEq : core.cmp.Eq ethernet.Header := {
   partialEqInst := ethernet.Header.Insts.CoreCmpPartialEqHeader

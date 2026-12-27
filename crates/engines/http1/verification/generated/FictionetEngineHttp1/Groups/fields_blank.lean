@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::fields::blank]:
-    Source: 'engines/http1/src/fields.rs' -/
+    Source: 'crates/engines/http1/src/fields.rs' -/
 def fields.blank (bytes : Slice Std.U8) (at_ : Std.Usize) : Result Bool := do
   let byte ← fields.at bytes at_
   let i ← lift (core.convert.num.FromU16U8.from 32#u8)

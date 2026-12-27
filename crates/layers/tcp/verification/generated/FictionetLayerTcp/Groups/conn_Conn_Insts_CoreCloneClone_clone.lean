@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{impl core::clone::Clone for fictionet_layer_tcp::conn::Conn<B, E>}::clone]:
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 def conn.Conn.Insts.CoreCloneClone.clone
   {B : Type _} {E : Type _} (corecloneCloneInst : core.clone.Clone B)
@@ -52,7 +52,7 @@ def conn.Conn.Insts.CoreCloneClone.clone
     }
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::clone::Clone for fictionet_layer_tcp::conn::Conn<B, E>}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[expose, reducible]
 def conn.Conn.Insts.CoreCloneClone {B : Type _} {E : Type _}
   (corecloneCloneInst : core.clone.Clone B) (corecloneCloneInst1 :

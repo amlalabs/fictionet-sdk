@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::Cursor]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 structure dns_message.Cursor where
   «at» : Std.Usize
   start : Std.Usize
@@ -35,7 +35,7 @@ structure dns_message.Cursor where
   done : Bool
 
 /-- [fictionet_proto_dns::dns_message::WriteName]
-    Source: 'protocols/dns/src/dns/message.rs'
+    Source: 'crates/protocols/dns/src/dns/message.rs'
     Visibility: public -/
 structure dns_message.WriteName where
   bytes : Slice Std.U8
@@ -45,7 +45,7 @@ structure dns_message.WriteName where
   «at» : Std.Usize
 
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Cursor}::literal]:
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 def dns_message.Cursor.literal
   (self : dns_message.Cursor) (bytes : Slice Std.U8) :
   Result ((core.result.Result (Option fictionet_codec.parse.Span)

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_charsets
 /-- [fictionet_proto_charsets::repertoire::is_printable]:
-    Source: 'protocols/charsets/src/repertoire.rs'
+    Source: 'crates/protocols/charsets/src/repertoire.rs'
     Visibility: public -/
 def repertoire.is_printable (code : Std.U32) : Result Bool := do
   ok (((((((((code >= 65#u32) && (code <= 90#u32)) || ((code >= 97#u32) &&

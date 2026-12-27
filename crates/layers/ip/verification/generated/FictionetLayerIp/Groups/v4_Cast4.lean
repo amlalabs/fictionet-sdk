@@ -24,7 +24,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v4::Cast4]
-    Source: 'layers/ip/src/v4.rs'
+    Source: 'crates/layers/ip/src/v4.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive v4.Cast4 where
@@ -35,7 +35,7 @@ inductive v4.Cast4 where
 | Acquiring : v4.Cast4
 
 /-- [fictionet_layer_ip::v4::may_report4]:
-    Source: 'layers/ip/src/v4.rs' -/
+    Source: 'crates/layers/ip/src/v4.rs' -/
 def v4.may_report4
   (source : Std.U32) (cast : v4.Cast4)
   (link : fictionet_interface_packets.LinkCast) :

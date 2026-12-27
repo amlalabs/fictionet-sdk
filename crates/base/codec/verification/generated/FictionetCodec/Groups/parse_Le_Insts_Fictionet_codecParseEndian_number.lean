@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::{impl fictionet_codec::parse::Endian for fictionet_codec::parse::Le}::number]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.Le.Insts.Fictionet_codecParseEndian.number
   (field : Slice Std.U8) : Result Std.U64 := do

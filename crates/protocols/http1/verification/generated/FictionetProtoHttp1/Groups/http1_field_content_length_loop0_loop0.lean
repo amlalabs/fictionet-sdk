@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::field::content_length]: loop 1:
-    Source: 'protocols/http1/src/http1/field.rs' -/
+    Source: 'crates/protocols/http1/src/http1/field.rs' -/
 @[rust_loop]
 def http1.field.content_length_loop0_loop0
   («section» : Slice Std.U8) (members : Std.Usize) (valid : Bool)
@@ -75,7 +75,7 @@ def http1.field.content_length_loop0_loop0
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::field::content_length]: loop 0:
-    Source: 'protocols/http1/src/http1/field.rs' -/
+    Source: 'crates/protocols/http1/src/http1/field.rs' -/
 @[rust_loop]
 def http1.field.content_length_loop0
   («section» : Slice Std.U8) (rows : Slice http1.lines.Row)
@@ -101,7 +101,7 @@ def http1.field.content_length_loop0
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::field::content_length]:
-    Source: 'protocols/http1/src/http1/field.rs' -/
+    Source: 'crates/protocols/http1/src/http1/field.rs' -/
 def http1.field.content_length
   («section» : Slice Std.U8) (rows : Slice http1.lines.Row)
   (first : Std.Usize) (most : Std.U64) :

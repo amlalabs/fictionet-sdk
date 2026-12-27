@@ -21,21 +21,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::segment::Decoded]
-    Source: 'protocols/tcp/src/segment.rs'
+    Source: 'crates/protocols/tcp/src/segment.rs'
     Visibility: public -/
 structure segment.Decoded where
   fields : segment.Fields
   options : segment.Summary
 
 /-- [fictionet_proto_tcp::segment::{impl core::clone::Clone for fictionet_proto_tcp::segment::Decoded}::clone]:
-    Source: 'protocols/tcp/src/segment.rs'
+    Source: 'crates/protocols/tcp/src/segment.rs'
     Visibility: public -/
 def segment.Decoded.Insts.CoreCloneClone.clone
   (self : segment.Decoded) : Result segment.Decoded := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::clone::Clone for fictionet_proto_tcp::segment::Decoded}]
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[expose, reducible]
 def segment.Decoded.Insts.CoreCloneClone : core.clone.Clone segment.Decoded
   := {
@@ -43,7 +43,7 @@ def segment.Decoded.Insts.CoreCloneClone : core.clone.Clone segment.Decoded
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::marker::Copy for fictionet_proto_tcp::segment::Decoded}]
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[expose, reducible]
 def segment.Decoded.Insts.CoreMarkerCopy : core.marker.Copy segment.Decoded
   := {

@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core_examples
 /-- [fictionet_core_examples::discard::{impl fictionet_core_examples::discard::Ports for fictionet_core_examples::discard::Rfc6335}::reserved]:
-    Source: 'base/core-examples/src/discard.rs'
+    Source: 'crates/base/core-examples/src/discard.rs'
     Visibility: public -/
 def discard.Rfc6335.Insts.Fictionet_core_examplesDiscardPorts.reserved
   (port : Std.U16) : Result Bool := do
   ok (port = 0#u16)
 
 /-- Trait implementation: [fictionet_core_examples::discard::{impl fictionet_core_examples::discard::Ports for fictionet_core_examples::discard::Rfc6335}]
-    Source: 'base/core-examples/src/discard.rs' -/
+    Source: 'crates/base/core-examples/src/discard.rs' -/
 @[expose, reducible]
 def discard.Rfc6335.Insts.Fictionet_core_examplesDiscardPorts : discard.Ports
   discard.Rfc6335 := {

@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutExtension<'a>}::new]:
-    Source: 'protocols/ip/src/ip.rs'
+    Source: 'crates/protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.PutExtension.new
   (header : ip.Extension) (backing : Slice Std.U8) (family : icmp.Family) :

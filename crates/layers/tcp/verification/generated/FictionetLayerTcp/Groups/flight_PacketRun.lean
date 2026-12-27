@@ -19,14 +19,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::flight::PacketRun]
-    Source: 'layers/tcp/src/flight.rs' -/
+    Source: 'crates/layers/tcp/src/flight.rs' -/
 structure flight.PacketRun where
   start : Std.U64
   «end» : Std.U64
   packet_len : Std.U64
 
 /-- [fictionet_layer_tcp::flight::Flight]
-    Source: 'layers/tcp/src/flight.rs'
+    Source: 'crates/layers/tcp/src/flight.rs'
     Visibility: public -/
 structure flight.Flight (E : Type _) where
   arena : Option E

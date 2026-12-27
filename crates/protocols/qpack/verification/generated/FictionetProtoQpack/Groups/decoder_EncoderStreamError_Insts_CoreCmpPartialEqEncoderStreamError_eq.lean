@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::{impl core::cmp::PartialEq<fictionet_proto_qpack::decoder::EncoderStreamError> for fictionet_proto_qpack::decoder::EncoderStreamError}::eq]:
-    Source: 'protocols/qpack/src/decoder.rs'
+    Source: 'crates/protocols/qpack/src/decoder.rs'
     Visibility: public -/
 def decoder.EncoderStreamError.Insts.CoreCmpPartialEqEncoderStreamError.eq
   (self : decoder.EncoderStreamError) (other : decoder.EncoderStreamError) :
@@ -29,7 +29,7 @@ def decoder.EncoderStreamError.Insts.CoreCmpPartialEqEncoderStreamError.eq
   ok true
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::cmp::PartialEq<fictionet_proto_qpack::decoder::EncoderStreamError> for fictionet_proto_qpack::decoder::EncoderStreamError}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[reducible]
 impl_def decoder.EncoderStreamError.Insts.CoreCmpPartialEqEncoderStreamError :
   core.cmp.PartialEq decoder.EncoderStreamError decoder.EncoderStreamError := {

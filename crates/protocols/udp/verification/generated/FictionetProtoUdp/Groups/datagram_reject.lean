@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::reject]:
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 def datagram.reject
   (error : datagram.ReceiveError) (zero_checksum_logged : Bool) :
   Result datagram.ReceiveOutcome

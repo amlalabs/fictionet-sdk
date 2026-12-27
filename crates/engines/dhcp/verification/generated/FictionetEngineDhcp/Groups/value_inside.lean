@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::value_inside]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 def value_inside (values : Slice Std.U8) (value : Value) : Result Bool := do
   match value with
   | Value.Addr _ => ok true

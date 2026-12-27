@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::uri::{impl core::clone::Clone for fictionet_proto_http1::http1::uri::Lead}::clone]:
-    Source: 'protocols/http1/src/http1/uri.rs'
+    Source: 'crates/protocols/http1/src/http1/uri.rs'
     Visibility: public -/
 def http1.uri.Lead.Insts.CoreCloneClone.clone
   (self : http1.uri.Lead) : Result http1.uri.Lead := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http1::http1::uri::{impl core::clone::Clone for fictionet_proto_http1::http1::uri::Lead}]
-    Source: 'protocols/http1/src/http1/uri.rs' -/
+    Source: 'crates/protocols/http1/src/http1/uri.rs' -/
 @[expose, reducible]
 def http1.uri.Lead.Insts.CoreCloneClone : core.clone.Clone http1.uri.Lead := {
   clone := http1.uri.Lead.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::uri::{impl core::marker::Copy for fictionet_proto_http1::http1::uri::Lead}]
-    Source: 'protocols/http1/src/http1/uri.rs' -/
+    Source: 'crates/protocols/http1/src/http1/uri.rs' -/
 @[expose, reducible]
 def http1.uri.Lead.Insts.CoreMarkerCopy : core.marker.Copy http1.uri.Lead := {
   cloneInst := http1.uri.Lead.Insts.CoreCloneClone

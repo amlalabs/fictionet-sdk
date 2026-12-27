@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- Trait declaration: [fictionet_codec::parse::Feed]
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 structure parse.Feed (Self : Type _) where
   feed : forall {B : Type} (coreconvertAsRefPSliceU8Inst : core.convert.AsRef B
@@ -30,7 +30,7 @@ structure parse.Feed (Self : Type _) where
     Self × (fictionet_core.piece.Piece B))
 
 /-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Feed for T}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.Feed.Blanket {T : Type _} (BytewiseInst : parse.Bytewise T) :
   parse.Feed T := {

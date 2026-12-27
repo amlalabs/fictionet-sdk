@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::mld::Query]
-    Source: 'layers/ip/src/mld.rs'
+    Source: 'crates/layers/ip/src/mld.rs'
     Visibility: public -/
 structure mld.Query where
   max_resp_code : Std.U16
@@ -30,28 +30,28 @@ structure mld.Query where
   num_sources : Std.U16
 
 /-- [fictionet_layer_ip::mld::{impl core::clone::Clone for fictionet_layer_ip::mld::Query}::clone]:
-    Source: 'layers/ip/src/mld.rs'
+    Source: 'crates/layers/ip/src/mld.rs'
     Visibility: public -/
 def mld.Query.Insts.CoreCloneClone.clone
   (self : mld.Query) : Result mld.Query := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_ip::mld::{impl core::clone::Clone for fictionet_layer_ip::mld::Query}]
-    Source: 'layers/ip/src/mld.rs' -/
+    Source: 'crates/layers/ip/src/mld.rs' -/
 @[expose, reducible]
 def mld.Query.Insts.CoreCloneClone : core.clone.Clone mld.Query := {
   clone := mld.Query.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_ip::mld::{impl core::marker::Copy for fictionet_layer_ip::mld::Query}]
-    Source: 'layers/ip/src/mld.rs' -/
+    Source: 'crates/layers/ip/src/mld.rs' -/
 @[expose, reducible]
 def mld.Query.Insts.CoreMarkerCopy : core.marker.Copy mld.Query := {
   cloneInst := mld.Query.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_layer_ip::mld::{impl core::marker::StructuralPartialEq for fictionet_layer_ip::mld::Query}]
-    Source: 'layers/ip/src/mld.rs' -/
+    Source: 'crates/layers/ip/src/mld.rs' -/
 @[expose, reducible]
 def mld.Query.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq mld.Query := {

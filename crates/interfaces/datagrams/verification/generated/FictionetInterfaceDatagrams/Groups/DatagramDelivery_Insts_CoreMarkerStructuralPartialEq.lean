@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::StructuralPartialEq for fictionet_interface_datagrams::DatagramDelivery}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def DatagramDelivery.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq DatagramDelivery := {

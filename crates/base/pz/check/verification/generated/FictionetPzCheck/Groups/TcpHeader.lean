@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::TcpHeader]
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 structure TcpHeader where
   src_port : fictionet_pz.byteorder.U16
@@ -34,7 +34,7 @@ structure TcpHeader where
   urgent : fictionet_pz.byteorder.U16
 
 /-- [fictionet_pz_check::{fictionet_pz_check::TcpHeader}::pz_read]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def TcpHeader.pz_read (a : Array Std.U8 20#usize) : Result TcpHeader := do
   let i ← Array.index_usize a 0#usize

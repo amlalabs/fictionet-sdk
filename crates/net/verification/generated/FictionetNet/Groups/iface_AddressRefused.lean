@@ -19,19 +19,19 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::AddressRefused]
-    Source: 'net/src/iface.rs' -/
+    Source: 'crates/net/src/iface.rs' -/
 @[expose, reducible]
 def iface.AddressRefused := Unit
 
 /-- [fictionet_net::iface::{impl core::clone::Clone for fictionet_net::iface::AddressRefused}::clone]:
-    Source: 'net/src/iface.rs'
+    Source: 'crates/net/src/iface.rs'
     Visibility: public -/
 def iface.AddressRefused.Insts.CoreCloneClone.clone
   (self : iface.AddressRefused) : Result iface.AddressRefused := do
   ok self
 
 /-- Trait implementation: [fictionet_net::iface::{impl core::clone::Clone for fictionet_net::iface::AddressRefused}]
-    Source: 'net/src/iface.rs' -/
+    Source: 'crates/net/src/iface.rs' -/
 @[expose, reducible]
 def iface.AddressRefused.Insts.CoreCloneClone : core.clone.Clone
   iface.AddressRefused := {
@@ -39,7 +39,7 @@ def iface.AddressRefused.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_net::iface::{impl core::marker::Copy for fictionet_net::iface::AddressRefused}]
-    Source: 'net/src/iface.rs' -/
+    Source: 'crates/net/src/iface.rs' -/
 @[expose, reducible]
 def iface.AddressRefused.Insts.CoreMarkerCopy : core.marker.Copy
   iface.AddressRefused := {
@@ -47,7 +47,7 @@ def iface.AddressRefused.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_net::iface::{impl core::marker::StructuralPartialEq for fictionet_net::iface::AddressRefused}]
-    Source: 'net/src/iface.rs' -/
+    Source: 'crates/net/src/iface.rs' -/
 @[expose, reducible]
 def iface.AddressRefused.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq iface.AddressRefused := {

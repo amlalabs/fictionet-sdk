@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::{fictionet_pz_check::OptionHead}::pz_write]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def OptionHead.pz_write
   (self : OptionHead) : Result (Array Std.U8 2#usize) := do

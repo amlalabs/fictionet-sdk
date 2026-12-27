@@ -33,7 +33,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::given::{fictionet_layer_ip::given::GivenRoutes}::routing]: loop 0:
-    Source: 'layers/ip/src/given.rs'
+    Source: 'crates/layers/ip/src/given.rs'
     Visibility: public -/
 @[rust_loop]
 def given.GivenRoutes.routing_loop
@@ -129,7 +129,7 @@ def given.GivenRoutes.routing_loop
 partial_fixpoint
 
 /-- [fictionet_layer_ip::given::{fictionet_layer_ip::given::GivenRoutes}::routing]:
-    Source: 'layers/ip/src/given.rs'
+    Source: 'crates/layers/ip/src/given.rs'
     Visibility: public -/
 def given.GivenRoutes.routing
   (self : given.GivenRoutes) (own : given.GivenAddrs) :

@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::wire::{impl core::clone::Clone for fictionet_proto_quic::quic::wire::Octets}::clone]:
-    Source: 'protocols/quic/src/quic/wire.rs'
+    Source: 'crates/protocols/quic/src/quic/wire.rs'
     Visibility: public -/
 def quic.wire.Octets.Insts.CoreCloneClone.clone
   (self : quic.wire.Octets) : Result quic.wire.Octets := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_quic::quic::wire::{impl core::clone::Clone for fictionet_proto_quic::quic::wire::Octets}]
-    Source: 'protocols/quic/src/quic/wire.rs' -/
+    Source: 'crates/protocols/quic/src/quic/wire.rs' -/
 @[expose, reducible]
 def quic.wire.Octets.Insts.CoreCloneClone : core.clone.Clone quic.wire.Octets
   := {
@@ -35,7 +35,7 @@ def quic.wire.Octets.Insts.CoreCloneClone : core.clone.Clone quic.wire.Octets
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::wire::{impl core::marker::Copy for fictionet_proto_quic::quic::wire::Octets}]
-    Source: 'protocols/quic/src/quic/wire.rs' -/
+    Source: 'crates/protocols/quic/src/quic/wire.rs' -/
 @[expose, reducible]
 def quic.wire.Octets.Insts.CoreMarkerCopy : core.marker.Copy quic.wire.Octets
   := {

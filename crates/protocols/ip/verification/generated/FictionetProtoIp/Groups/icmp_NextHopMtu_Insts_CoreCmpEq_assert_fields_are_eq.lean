@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::icmp::{impl core::cmp::Eq for fictionet_proto_ip::icmp::NextHopMtu}::assert_fields_are_eq]:
-    Source: 'protocols/ip/src/icmp.rs'
+    Source: 'crates/protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.NextHopMtu.Insts.CoreCmpEq.assert_fields_are_eq
   (self : icmp.NextHopMtu) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::cmp::Eq for fictionet_proto_ip::icmp::NextHopMtu}]
-    Source: 'protocols/ip/src/icmp.rs' -/
+    Source: 'crates/protocols/ip/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.NextHopMtu.Insts.CoreCmpEq : core.cmp.Eq icmp.NextHopMtu := {
   partialEqInst := icmp.NextHopMtu.Insts.CoreCmpPartialEqNextHopMtu

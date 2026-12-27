@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::TsigPart]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[discriminant isize]
 inductive dns_message.TsigPart where
 | Head : dns_message.TsigPart
@@ -29,7 +29,7 @@ inductive dns_message.TsigPart where
 | Done : dns_message.TsigPart
 
 /-- [fictionet_proto_dns::dns_message::Tsig]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 structure dns_message.Tsig where
   part : dns_message.TsigPart
   «have» : Std.U8

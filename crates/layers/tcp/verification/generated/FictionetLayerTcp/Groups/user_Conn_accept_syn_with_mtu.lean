@@ -41,7 +41,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::accept_syn_with_mtu]:
-    Source: 'layers/tcp/src/user.rs' -/
+    Source: 'crates/layers/tcp/src/user.rs' -/
 def user.Conn.accept_syn_with_mtu
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice

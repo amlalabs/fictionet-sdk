@@ -24,12 +24,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::MSS_V6]
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 @[global_simps, irreducible] def conn.MSS_V6 : Std.U64 := 1220#u64
 
 /-- [fictionet_layer_tcp::conn::device_mss]:
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 def conn.device_mss
   (network : fictionet_proto_tcp.segment.Network) (mtu : Std.U32) :

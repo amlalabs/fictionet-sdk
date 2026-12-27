@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::{fictionet_codec::parse::Fed<T>}::found]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.Fed.found {T : Type _} (self : parse.Fed T) : Result T := do
   match self with

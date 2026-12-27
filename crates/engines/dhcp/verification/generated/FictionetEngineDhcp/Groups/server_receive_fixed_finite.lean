@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::receive::fixed_finite]:
-    Source: 'engines/dhcp/src/server/receive.rs' -/
+    Source: 'crates/engines/dhcp/src/server/receive.rs' -/
 def server.receive.fixed_finite
   (carry2 : Bool) (b : server.select.Timer) : Result (Option Std.U32) := do
   if carry2

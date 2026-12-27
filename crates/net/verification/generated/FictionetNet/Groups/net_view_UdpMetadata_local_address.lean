@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::view::{fictionet_net::net::view::UdpMetadata}::local_address]:
-    Source: 'net/src/net/view.rs'
+    Source: 'crates/net/src/net/view.rs'
     Visibility: public -/
 def net.view.UdpMetadata.local_address
   (self : net.view.UdpMetadata) : Result (Option wire.IpAddress) := do

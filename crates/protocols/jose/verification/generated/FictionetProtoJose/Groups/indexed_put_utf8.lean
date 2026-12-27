@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::indexed::put_utf8]:
-    Source: 'protocols/jose/src/indexed.rs' -/
+    Source: 'crates/protocols/jose/src/indexed.rs' -/
 def indexed.put_utf8
   (output : Slice Std.U8) (pos : Std.Usize) (scalar : Std.U32) :
   Result ((core.result.Result Std.Usize Error) × (Slice Std.U8))

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::decoder::{fictionet_proto_hpack::decoder::Fields}::clear]:
-    Source: 'protocols/hpack/src/decoder.rs' -/
+    Source: 'crates/protocols/hpack/src/decoder.rs' -/
 def decoder.Fields.clear (self : decoder.Fields) : Result decoder.Fields := do
   ok { self with used := 0#usize, count := 0#usize, charged := 0#usize }
 

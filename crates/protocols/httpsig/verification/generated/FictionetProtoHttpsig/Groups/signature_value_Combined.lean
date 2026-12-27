@@ -29,13 +29,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::value::Combined]
-    Source: 'protocols/httpsig/src/signature/value.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/value.rs' -/
 structure signature.value.Combined where
   len_bytes : Std.Usize
   kind : Option sf.FieldKind
 
 /-- [fictionet_proto_httpsig::signature::value::combine_fields]: loop 0:
-    Source: 'protocols/httpsig/src/signature/value.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/value.rs' -/
 @[rust_loop]
 def signature.value.combine_fields_loop
   («name» : Slice Std.U8) (fields : Slice signature.Field)
@@ -154,7 +154,7 @@ def signature.value.combine_fields_loop
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::signature::value::combine_fields]:
-    Source: 'protocols/httpsig/src/signature/value.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/value.rs' -/
 @[expose, reducible]
 def signature.value.combine_fields
   («name» : Slice Std.U8) (fields : Slice signature.Field)

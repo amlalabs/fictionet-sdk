@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::SettingList]
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 structure http3.SettingList where
   span : fictionet_codec.parse.Span
   count : Std.Usize
 
 /-- [fictionet_proto_http3::http3::{impl core::clone::Clone for fictionet_proto_http3::http3::SettingList}::clone]:
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 def http3.SettingList.Insts.CoreCloneClone.clone
   (self : http3.SettingList) : Result http3.SettingList := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::clone::Clone for fictionet_proto_http3::http3::SettingList}]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[expose, reducible]
 def http3.SettingList.Insts.CoreCloneClone : core.clone.Clone http3.SettingList
   := {
@@ -42,7 +42,7 @@ def http3.SettingList.Insts.CoreCloneClone : core.clone.Clone http3.SettingList
 }
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::Copy for fictionet_proto_http3::http3::SettingList}]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[expose, reducible]
 def http3.SettingList.Insts.CoreMarkerCopy : core.marker.Copy http3.SettingList
   := {
@@ -50,7 +50,7 @@ def http3.SettingList.Insts.CoreMarkerCopy : core.marker.Copy http3.SettingList
 }
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::StructuralPartialEq for fictionet_proto_http3::http3::SettingList}]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[expose, reducible]
 def http3.SettingList.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http3.SettingList := {

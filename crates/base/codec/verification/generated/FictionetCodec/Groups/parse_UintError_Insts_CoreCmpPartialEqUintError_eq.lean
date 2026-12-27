@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::{impl core::cmp::PartialEq<fictionet_codec::parse::UintError> for fictionet_codec::parse::UintError}::eq]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.UintError.Insts.CoreCmpPartialEqUintError.eq
   (self : parse.UintError) (other : parse.UintError) : Result Bool := do
@@ -29,7 +29,7 @@ def parse.UintError.Insts.CoreCmpPartialEqUintError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::cmp::PartialEq<fictionet_codec::parse::UintError> for fictionet_codec::parse::UintError}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[reducible]
 impl_def parse.UintError.Insts.CoreCmpPartialEqUintError : core.cmp.PartialEq
   parse.UintError parse.UintError := {
@@ -39,7 +39,7 @@ impl_def parse.UintError.Insts.CoreCmpPartialEqUintError : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::cmp::Eq for fictionet_codec::parse::UintError}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[reducible]
 impl_def parse.UintError.Insts.CoreCmpEq : core.cmp.Eq parse.UintError := {
   partialEqInst := parse.UintError.Insts.CoreCmpPartialEqUintError

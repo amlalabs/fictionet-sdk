@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz
 /-- [fictionet_pz::All]
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 structure All (E : Type _) where
   octets : Slice Std.U8
   error : core.marker.PhantomData E
 
 /-- [fictionet_pz::{impl fictionet_pz::Read<'a, E> for fictionet_pz::All<'a, E>}::read]:
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 def All.Insts.Fictionet_pzRead.read
   (E : Type _) (source : Slice Std.U8) :
@@ -39,7 +39,7 @@ def All.Insts.Fictionet_pzRead.read
   ok (core.result.Result.Ok ({ octets, error := () }, rest))
 
 /-- Trait implementation: [fictionet_pz::{impl fictionet_pz::Read<'a, E> for fictionet_pz::All<'a, E>}]
-    Source: 'base/pz/src/lib.rs' -/
+    Source: 'crates/base/pz/src/lib.rs' -/
 @[expose, reducible]
 def All.Insts.Fictionet_pzRead (E : Type _) : Read (All E) E := {
   read := All.Insts.Fictionet_pzRead.read E

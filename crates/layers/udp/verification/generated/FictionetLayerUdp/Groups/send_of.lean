@@ -28,7 +28,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::send_of]:
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 def send_of
   («local» : fictionet_core.addresses.Address)
   (remote : fictionet_core.addresses.Address) (entry : Entry) (len : Std.Usize)

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::X11_CHANNEL]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[global_simps, irreducible]
 def ssh_connection.X11_CHANNEL : Slice Std.U8 :=
   Array.to_slice (Array.make 3#usize [ 120#u8, 49#u8, 49#u8 ])

@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ip::ip::ReadExtension}::run]:
-    Source: 'protocols/ip/src/ip.rs'
+    Source: 'crates/protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.ReadExtension.Insts.Fictionet_codecParseBytewise.run
   (self : ip.ReadExtension) (bytes : Slice Std.U8) :
@@ -99,7 +99,7 @@ def ip.ReadExtension.Insts.Fictionet_codecParseBytewise.run
     else ok (0#usize, { self with kind := ek })
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ip::ip::ReadExtension}]
-    Source: 'protocols/ip/src/ip.rs' -/
+    Source: 'crates/protocols/ip/src/ip.rs' -/
 @[expose, reducible]
 def ip.ReadExtension.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise ip.ReadExtension := {

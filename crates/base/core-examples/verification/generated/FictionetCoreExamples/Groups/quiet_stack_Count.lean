@@ -19,21 +19,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core_examples
 /-- [fictionet_core_examples::quiet_stack::Count]
-    Source: 'base/core-examples/src/quiet_stack.rs'
+    Source: 'crates/base/core-examples/src/quiet_stack.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive quiet_stack.Count where
 | Taken : quiet_stack.Count
 
 /-- [fictionet_core_examples::quiet_stack::{impl core::clone::Clone for fictionet_core_examples::quiet_stack::Count}::clone]:
-    Source: 'base/core-examples/src/quiet_stack.rs'
+    Source: 'crates/base/core-examples/src/quiet_stack.rs'
     Visibility: public -/
 def quiet_stack.Count.Insts.CoreCloneClone.clone
   (self : quiet_stack.Count) : Result quiet_stack.Count := do
   ok self
 
 /-- Trait implementation: [fictionet_core_examples::quiet_stack::{impl core::clone::Clone for fictionet_core_examples::quiet_stack::Count}]
-    Source: 'base/core-examples/src/quiet_stack.rs' -/
+    Source: 'crates/base/core-examples/src/quiet_stack.rs' -/
 @[expose, reducible]
 def quiet_stack.Count.Insts.CoreCloneClone : core.clone.Clone quiet_stack.Count
   := {
@@ -41,7 +41,7 @@ def quiet_stack.Count.Insts.CoreCloneClone : core.clone.Clone quiet_stack.Count
 }
 
 /-- Trait implementation: [fictionet_core_examples::quiet_stack::{impl core::marker::Copy for fictionet_core_examples::quiet_stack::Count}]
-    Source: 'base/core-examples/src/quiet_stack.rs' -/
+    Source: 'crates/base/core-examples/src/quiet_stack.rs' -/
 @[expose, reducible]
 def quiet_stack.Count.Insts.CoreMarkerCopy : core.marker.Copy quiet_stack.Count
   := {
@@ -49,7 +49,7 @@ def quiet_stack.Count.Insts.CoreMarkerCopy : core.marker.Copy quiet_stack.Count
 }
 
 /-- Trait implementation: [fictionet_core_examples::quiet_stack::{impl core::marker::StructuralPartialEq for fictionet_core_examples::quiet_stack::Count}]
-    Source: 'base/core-examples/src/quiet_stack.rs' -/
+    Source: 'crates/base/core-examples/src/quiet_stack.rs' -/
 @[expose, reducible]
 def quiet_stack.Count.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq quiet_stack.Count := {

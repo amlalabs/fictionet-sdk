@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::hpack::{impl fictionet_codec::parse::Parse<fictionet_proto_hpack::hpack::Representation, fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::Representations}::next]:
-    Source: 'protocols/hpack/src/hpack.rs'
+    Source: 'crates/protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def
   hpack.Representations.Insts.Fictionet_codecParseParseRepresentationError.next
@@ -40,7 +40,7 @@ def
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl fictionet_codec::parse::Parse<fictionet_proto_hpack::hpack::Representation, fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::Representations}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[expose, reducible]
 def hpack.Representations.Insts.Fictionet_codecParseParseRepresentationError :
   fictionet_codec.parse.Parse hpack.Representations hpack.Representation

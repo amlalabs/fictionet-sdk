@@ -34,7 +34,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Message}::write]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 def ssh_connection.Message.write
   (self : ssh_connection.Message) (input : Slice Std.U8) (out : Slice Std.U8)

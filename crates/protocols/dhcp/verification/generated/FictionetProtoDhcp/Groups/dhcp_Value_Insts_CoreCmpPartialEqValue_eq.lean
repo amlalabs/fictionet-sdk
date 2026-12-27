@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::Value> for fictionet_proto_dhcp::dhcp::Value}::eq]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 def dhcp.Value.Insts.CoreCmpPartialEqValue.eq
   (self : dhcp.Value) (other : dhcp.Value) : Result Bool := do
@@ -40,7 +40,7 @@ def dhcp.Value.Insts.CoreCmpPartialEqValue.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::Value> for fictionet_proto_dhcp::dhcp::Value}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.Value.Insts.CoreCmpPartialEqValue : core.cmp.PartialEq dhcp.Value
   dhcp.Value := {

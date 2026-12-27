@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::Reason]
-    Source: 'wire/src/lib.rs'
+    Source: 'crates/wire/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive Reason where
@@ -28,27 +28,27 @@ inductive Reason where
 | Full : Reason
 
 /-- [fictionet_network::{impl core::clone::Clone for fictionet_network::Reason}::clone]:
-    Source: 'wire/src/lib.rs'
+    Source: 'crates/wire/src/lib.rs'
     Visibility: public -/
 def Reason.Insts.CoreCloneClone.clone (self : Reason) : Result Reason := do
   ok self
 
 /-- Trait implementation: [fictionet_network::{impl core::clone::Clone for fictionet_network::Reason}]
-    Source: 'wire/src/lib.rs' -/
+    Source: 'crates/wire/src/lib.rs' -/
 @[expose, reducible]
 def Reason.Insts.CoreCloneClone : core.clone.Clone Reason := {
   clone := Reason.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_network::{impl core::marker::Copy for fictionet_network::Reason}]
-    Source: 'wire/src/lib.rs' -/
+    Source: 'crates/wire/src/lib.rs' -/
 @[expose, reducible]
 def Reason.Insts.CoreMarkerCopy : core.marker.Copy Reason := {
   cloneInst := Reason.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_network::{impl core::marker::StructuralPartialEq for fictionet_network::Reason}]
-    Source: 'wire/src/lib.rs' -/
+    Source: 'crates/wire/src/lib.rs' -/
 @[expose, reducible]
 def Reason.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq Reason := {

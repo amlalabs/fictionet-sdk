@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::udp::UdpRecvError]
-    Source: 'stack/src/sockets/udp.rs'
+    Source: 'crates/stack/src/sockets/udp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive sockets.udp.UdpRecvError where
@@ -28,14 +28,14 @@ inductive sockets.udp.UdpRecvError where
 | Truncated : sockets.udp.UdpRecvError
 
 /-- [fictionet_stack::sockets::udp::{impl core::clone::Clone for fictionet_stack::sockets::udp::UdpRecvError}::clone]:
-    Source: 'stack/src/sockets/udp.rs'
+    Source: 'crates/stack/src/sockets/udp.rs'
     Visibility: public -/
 def sockets.udp.UdpRecvError.Insts.CoreCloneClone.clone
   (self : sockets.udp.UdpRecvError) : Result sockets.udp.UdpRecvError := do
   ok self
 
 /-- Trait implementation: [fictionet_stack::sockets::udp::{impl core::clone::Clone for fictionet_stack::sockets::udp::UdpRecvError}]
-    Source: 'stack/src/sockets/udp.rs' -/
+    Source: 'crates/stack/src/sockets/udp.rs' -/
 @[expose, reducible]
 def sockets.udp.UdpRecvError.Insts.CoreCloneClone : core.clone.Clone
   sockets.udp.UdpRecvError := {
@@ -43,7 +43,7 @@ def sockets.udp.UdpRecvError.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::udp::{impl core::marker::Copy for fictionet_stack::sockets::udp::UdpRecvError}]
-    Source: 'stack/src/sockets/udp.rs' -/
+    Source: 'crates/stack/src/sockets/udp.rs' -/
 @[expose, reducible]
 def sockets.udp.UdpRecvError.Insts.CoreMarkerCopy : core.marker.Copy
   sockets.udp.UdpRecvError := {
@@ -51,7 +51,7 @@ def sockets.udp.UdpRecvError.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::udp::{impl core::marker::StructuralPartialEq for fictionet_stack::sockets::udp::UdpRecvError}]
-    Source: 'stack/src/sockets/udp.rs' -/
+    Source: 'crates/stack/src/sockets/udp.rs' -/
 @[expose, reducible]
 def sockets.udp.UdpRecvError.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq sockets.udp.UdpRecvError := {

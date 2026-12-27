@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::varint::{impl fictionet_codec::parse::Bytewise for fictionet_proto_quic::quic::varint::Integer}::byte]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.varint.Integer.Insts.Fictionet_codecParseBytewise.byte
   (self : quic.varint.Integer) (byte : Std.U8) :
@@ -50,7 +50,7 @@ def quic.varint.Integer.Insts.Fictionet_codecParseBytewise.byte
         }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::varint::{impl fictionet_codec::parse::Bytewise for fictionet_proto_quic::quic::varint::Integer}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.varint.Integer.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise quic.varint.Integer := {

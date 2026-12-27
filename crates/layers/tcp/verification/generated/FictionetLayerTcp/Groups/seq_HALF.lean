@@ -21,12 +21,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::seq::HALF]
-    Source: 'layers/tcp/src/seq.rs'
+    Source: 'crates/layers/tcp/src/seq.rs'
     Visibility: public -/
 @[global_simps, irreducible] def seq.HALF : Std.U64 := 2147483648#u64
 
 /-- [fictionet_layer_tcp::seq::lift_seq]:
-    Source: 'layers/tcp/src/seq.rs'
+    Source: 'crates/layers/tcp/src/seq.rs'
     Visibility: public -/
 def seq.lift_seq (base : Std.U64) (s : Std.U32) : Result Std.U64 := do
   let i ← lift (UScalar.cast .U32 base)

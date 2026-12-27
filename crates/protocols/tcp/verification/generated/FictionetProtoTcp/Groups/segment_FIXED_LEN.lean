@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_tcp
 
 /-- [fictionet_proto_tcp::segment::FIXED_LEN]
-    Source: 'protocols/tcp/src/segment.rs'
+    Source: 'crates/protocols/tcp/src/segment.rs'
     Visibility: public -/
 @[global_simps, irreducible] def segment.FIXED_LEN : Std.Usize := 20#usize
 

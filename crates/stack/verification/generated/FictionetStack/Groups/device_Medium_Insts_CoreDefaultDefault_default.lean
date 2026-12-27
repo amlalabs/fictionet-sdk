@@ -20,13 +20,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::device::{impl core::default::Default for fictionet_stack::device::Medium}::default]:
-    Source: 'stack/src/device.rs'
+    Source: 'crates/stack/src/device.rs'
     Visibility: public -/
 def device.Medium.Insts.CoreDefaultDefault.default : Result device.Medium := do
   ok device.Medium.Ethernet
 
 /-- Trait implementation: [fictionet_stack::device::{impl core::default::Default for fictionet_stack::device::Medium}]
-    Source: 'stack/src/device.rs' -/
+    Source: 'crates/stack/src/device.rs' -/
 @[expose, reducible]
 def device.Medium.Insts.CoreDefaultDefault : core.default.Default device.Medium
   := {

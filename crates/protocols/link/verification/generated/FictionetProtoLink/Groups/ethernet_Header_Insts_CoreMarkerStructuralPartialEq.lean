@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- Trait implementation: [fictionet_proto_link::ethernet::{impl core::marker::StructuralPartialEq for fictionet_proto_link::ethernet::Header}]
-    Source: 'protocols/link/src/ethernet.rs' -/
+    Source: 'crates/protocols/link/src/ethernet.rs' -/
 @[expose, reducible]
 def ethernet.Header.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ethernet.Header := {

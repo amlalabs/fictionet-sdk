@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::checksummed]:
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 def checksummed (octets : Slice Std.U8) : Result Checksummed := do
   let i ← Slice.index_usize octets 6#usize
   let i1 ← Slice.index_usize octets 7#usize

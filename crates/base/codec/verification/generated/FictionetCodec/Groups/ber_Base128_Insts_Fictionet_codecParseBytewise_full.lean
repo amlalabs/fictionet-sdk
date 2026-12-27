@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ber::{impl fictionet_codec::parse::Bytewise for fictionet_codec::ber::Base128}::full]:
-    Source: 'base/codec/src/ber.rs'
+    Source: 'crates/base/codec/src/ber.rs'
     Visibility: public -/
 def ber.Base128.Insts.Fictionet_codecParseBytewise.full
   (self : ber.Base128) : Result Bool := do

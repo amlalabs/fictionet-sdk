@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ethernet::{impl core::clone::Clone for fictionet_proto_link::ethernet::Tag}::clone]:
-    Source: 'protocols/link/src/ethernet.rs'
+    Source: 'crates/protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.Tag.Insts.CoreCloneClone.clone
   (self : ethernet.Tag) : Result ethernet.Tag := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{impl core::clone::Clone for fictionet_proto_link::ethernet::Tag}]
-    Source: 'protocols/link/src/ethernet.rs' -/
+    Source: 'crates/protocols/link/src/ethernet.rs' -/
 @[expose, reducible]
 def ethernet.Tag.Insts.CoreCloneClone : core.clone.Clone ethernet.Tag := {
   clone := ethernet.Tag.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{impl core::marker::Copy for fictionet_proto_link::ethernet::Tag}]
-    Source: 'protocols/link/src/ethernet.rs' -/
+    Source: 'crates/protocols/link/src/ethernet.rs' -/
 @[expose, reducible]
 def ethernet.Tag.Insts.CoreMarkerCopy : core.marker.Copy ethernet.Tag := {
   cloneInst := ethernet.Tag.Insts.CoreCloneClone

@@ -23,14 +23,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::udp::{impl fictionet_pz::IntoBytes<[u8; 8usize]> for fictionet_proto_udp::udp::Header}::as_bytes]:
-    Source: 'protocols/udp/src/udp.rs'
+    Source: 'crates/protocols/udp/src/udp.rs'
     Visibility: public -/
 def udp.Header.Insts.Fictionet_pzIntoBytesArrayU88.as_bytes
   (self : udp.Header) : Result (Array Std.U8 8#usize) := do
   udp.Header.pz_write self
 
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl fictionet_pz::IntoBytes<[u8; 8usize]> for fictionet_proto_udp::udp::Header}]
-    Source: 'protocols/udp/src/udp.rs' -/
+    Source: 'crates/protocols/udp/src/udp.rs' -/
 @[expose, reducible]
 def udp.Header.Insts.Fictionet_pzIntoBytesArrayU88 : fictionet_pz.IntoBytes
   udp.Header (Array Std.U8 8#usize) := {

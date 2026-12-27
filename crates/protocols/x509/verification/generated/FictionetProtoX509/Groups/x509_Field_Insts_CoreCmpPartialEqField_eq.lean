@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Field> for fictionet_proto_x509::x509::Field}::eq]:
-    Source: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Field.Insts.CoreCmpPartialEqField.eq
   (self : x509.Field) (other : x509.Field) : Result Bool := do
@@ -29,7 +29,7 @@ def x509.Field.Insts.CoreCmpPartialEqField.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Field> for fictionet_proto_x509::x509::Field}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.Field.Insts.CoreCmpPartialEqField : core.cmp.PartialEq x509.Field
   x509.Field := {

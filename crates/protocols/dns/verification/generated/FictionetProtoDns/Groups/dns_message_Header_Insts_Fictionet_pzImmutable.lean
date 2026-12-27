@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl fictionet_pz::Immutable for fictionet_proto_dns::dns_message::Header}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[expose, reducible]
 def dns_message.Header.Insts.Fictionet_pzImmutable : fictionet_pz.Immutable
   dns_message.Header := {

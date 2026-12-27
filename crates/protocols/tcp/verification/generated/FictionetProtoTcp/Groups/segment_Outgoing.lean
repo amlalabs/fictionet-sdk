@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::segment::Outgoing]
-    Source: 'protocols/tcp/src/segment.rs'
+    Source: 'crates/protocols/tcp/src/segment.rs'
     Visibility: public -/
 structure segment.Outgoing where
   source_port : Std.U16
@@ -33,14 +33,14 @@ structure segment.Outgoing where
   options : segment.Summary
 
 /-- [fictionet_proto_tcp::segment::{impl core::clone::Clone for fictionet_proto_tcp::segment::Outgoing}::clone]:
-    Source: 'protocols/tcp/src/segment.rs'
+    Source: 'crates/protocols/tcp/src/segment.rs'
     Visibility: public -/
 def segment.Outgoing.Insts.CoreCloneClone.clone
   (self : segment.Outgoing) : Result segment.Outgoing := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::clone::Clone for fictionet_proto_tcp::segment::Outgoing}]
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[expose, reducible]
 def segment.Outgoing.Insts.CoreCloneClone : core.clone.Clone segment.Outgoing
   := {
@@ -48,7 +48,7 @@ def segment.Outgoing.Insts.CoreCloneClone : core.clone.Clone segment.Outgoing
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::marker::Copy for fictionet_proto_tcp::segment::Outgoing}]
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[expose, reducible]
 def segment.Outgoing.Insts.CoreMarkerCopy : core.marker.Copy segment.Outgoing
   := {

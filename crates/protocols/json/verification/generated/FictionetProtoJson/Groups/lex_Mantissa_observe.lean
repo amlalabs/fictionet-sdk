@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::lex::{fictionet_proto_json::lex::Mantissa}::observe]:
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 def lex.Mantissa.observe
   (self : lex.Mantissa) (digit : Std.U8) : Result lex.Mantissa := do
   let self1 ←

@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::{impl core::cmp::PartialEq<fictionet_layer_udp::BootstrapRefusal> for fictionet_layer_udp::BootstrapRefusal}::eq]:
-    Source: 'layers/udp/src/lib.rs'
+    Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
 def BootstrapRefusal.Insts.CoreCmpPartialEqBootstrapRefusal.eq
   (self : BootstrapRefusal) (other : BootstrapRefusal) : Result Bool := do
@@ -32,7 +32,7 @@ def BootstrapRefusal.Insts.CoreCmpPartialEqBootstrapRefusal.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_udp::{impl core::cmp::PartialEq<fictionet_layer_udp::BootstrapRefusal> for fictionet_layer_udp::BootstrapRefusal}]
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 @[reducible]
 impl_def BootstrapRefusal.Insts.CoreCmpPartialEqBootstrapRefusal :
   core.cmp.PartialEq BootstrapRefusal BootstrapRefusal := {
@@ -42,7 +42,7 @@ impl_def BootstrapRefusal.Insts.CoreCmpPartialEqBootstrapRefusal :
 }
 
 /-- Trait implementation: [fictionet_layer_udp::{impl core::cmp::Eq for fictionet_layer_udp::BootstrapRefusal}]
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 @[reducible]
 impl_def BootstrapRefusal.Insts.CoreCmpEq : core.cmp.Eq BootstrapRefusal := {
   partialEqInst := BootstrapRefusal.Insts.CoreCmpPartialEqBootstrapRefusal

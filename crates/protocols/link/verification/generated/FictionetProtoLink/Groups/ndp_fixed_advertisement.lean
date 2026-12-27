@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::fixed::advertisement]:
-    Source: 'protocols/link/src/ndp/fixed.rs' -/
+    Source: 'crates/protocols/link/src/ndp/fixed.rs' -/
 def ndp.fixed.advertisement
   (wire : ndp.fixed.Advertisement) :
   Result (core.result.Result (Option ndp.Header) ndp.Error)

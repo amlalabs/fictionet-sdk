@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::{impl core::cmp::Eq for fictionet_proto_qpack::qpack::Section}::assert_fields_are_eq]:
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Section.Insts.CoreCmpEq.assert_fields_are_eq
   (self : qpack.Section) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::cmp::Eq for fictionet_proto_qpack::qpack::Section}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[expose, reducible]
 def qpack.Section.Insts.CoreCmpEq : core.cmp.Eq qpack.Section := {
   partialEqInst := qpack.Section.Insts.CoreCmpPartialEqSection

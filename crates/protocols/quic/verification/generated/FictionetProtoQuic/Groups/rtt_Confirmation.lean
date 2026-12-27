@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::rtt::Confirmation]
-    Source: 'protocols/quic/src/rtt.rs'
+    Source: 'crates/protocols/quic/src/rtt.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive rtt.Confirmation where
@@ -27,14 +27,14 @@ inductive rtt.Confirmation where
 | Confirmed : rtt.Confirmation
 
 /-- [fictionet_proto_quic::rtt::{impl core::clone::Clone for fictionet_proto_quic::rtt::Confirmation}::clone]:
-    Source: 'protocols/quic/src/rtt.rs'
+    Source: 'crates/protocols/quic/src/rtt.rs'
     Visibility: public -/
 def rtt.Confirmation.Insts.CoreCloneClone.clone
   (self : rtt.Confirmation) : Result rtt.Confirmation := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_quic::rtt::{impl core::clone::Clone for fictionet_proto_quic::rtt::Confirmation}]
-    Source: 'protocols/quic/src/rtt.rs' -/
+    Source: 'crates/protocols/quic/src/rtt.rs' -/
 @[expose, reducible]
 def rtt.Confirmation.Insts.CoreCloneClone : core.clone.Clone rtt.Confirmation
   := {
@@ -42,7 +42,7 @@ def rtt.Confirmation.Insts.CoreCloneClone : core.clone.Clone rtt.Confirmation
 }
 
 /-- Trait implementation: [fictionet_proto_quic::rtt::{impl core::marker::Copy for fictionet_proto_quic::rtt::Confirmation}]
-    Source: 'protocols/quic/src/rtt.rs' -/
+    Source: 'crates/protocols/quic/src/rtt.rs' -/
 @[expose, reducible]
 def rtt.Confirmation.Insts.CoreMarkerCopy : core.marker.Copy rtt.Confirmation
   := {
@@ -50,7 +50,7 @@ def rtt.Confirmation.Insts.CoreMarkerCopy : core.marker.Copy rtt.Confirmation
 }
 
 /-- Trait implementation: [fictionet_proto_quic::rtt::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::rtt::Confirmation}]
-    Source: 'protocols/quic/src/rtt.rs' -/
+    Source: 'crates/protocols/quic/src/rtt.rs' -/
 @[expose, reducible]
 def rtt.Confirmation.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq rtt.Confirmation := {

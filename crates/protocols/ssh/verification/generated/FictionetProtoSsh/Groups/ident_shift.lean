@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ident::shift]:
-    Source: 'protocols/ssh/src/ident.rs' -/
+    Source: 'crates/protocols/ssh/src/ident.rs' -/
 def ident.shift
   (span : fictionet_codec.parse.Span) («at» : Std.Usize) :
   Result fictionet_codec.parse.Span

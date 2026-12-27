@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::be16]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 def dhcp.be16
   (bytes : Slice Std.U8) («at» : Std.Usize) : Result Std.U16 := do
   let i ← Slice.index_usize bytes «at»

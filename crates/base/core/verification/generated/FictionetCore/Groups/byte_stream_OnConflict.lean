@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::byte_stream::OnConflict]
-    Source: 'base/core/src/byte_stream.rs'
+    Source: 'crates/base/core/src/byte_stream.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive byte_stream.OnConflict where
@@ -27,14 +27,14 @@ inductive byte_stream.OnConflict where
 | Refuse : byte_stream.OnConflict
 
 /-- [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::OnConflict}::clone]:
-    Source: 'base/core/src/byte_stream.rs'
+    Source: 'crates/base/core/src/byte_stream.rs'
     Visibility: public -/
 def byte_stream.OnConflict.Insts.CoreCloneClone.clone
   (self : byte_stream.OnConflict) : Result byte_stream.OnConflict := do
   ok self
 
 /-- Trait implementation: [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::OnConflict}]
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 @[expose, reducible]
 def byte_stream.OnConflict.Insts.CoreCloneClone : core.clone.Clone
   byte_stream.OnConflict := {
@@ -42,7 +42,7 @@ def byte_stream.OnConflict.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::Copy for fictionet_core::byte_stream::OnConflict}]
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 @[expose, reducible]
 def byte_stream.OnConflict.Insts.CoreMarkerCopy : core.marker.Copy
   byte_stream.OnConflict := {
@@ -50,7 +50,7 @@ def byte_stream.OnConflict.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::StructuralPartialEq for fictionet_core::byte_stream::OnConflict}]
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 @[expose, reducible]
 def byte_stream.OnConflict.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq byte_stream.OnConflict := {

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::OtherPrimeInfo> for fictionet_proto_keys::keys::OtherPrimeInfo}::eq]:
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
+    Source: 'crates/protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'crates/protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.OtherPrimeInfo.Insts.CoreCmpPartialEqOtherPrimeInfo.eq
   (self : keys.OtherPrimeInfo) (other : keys.OtherPrimeInfo) :
@@ -43,7 +43,7 @@ def keys.OtherPrimeInfo.Insts.CoreCmpPartialEqOtherPrimeInfo.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::OtherPrimeInfo> for fictionet_proto_keys::keys::OtherPrimeInfo}]
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'crates/protocols/keys/src/keys.rs' -/
 @[reducible]
 impl_def keys.OtherPrimeInfo.Insts.CoreCmpPartialEqOtherPrimeInfo :
   core.cmp.PartialEq keys.OtherPrimeInfo keys.OtherPrimeInfo := {

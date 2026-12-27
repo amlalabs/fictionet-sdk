@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::base64::{fictionet_codec::base64::Encode<'a>}::encoded_len]:
-    Source: 'base/codec/src/base64.rs'
+    Source: 'crates/base/codec/src/base64.rs'
     Visibility: public -/
 def base64.Encode.encoded_len
   (len : Std.Usize) : Result (Option Std.Usize) := do

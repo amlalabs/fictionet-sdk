@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::discovery::Confirmed]
-    Source: 'layers/link/src/discovery.rs'
+    Source: 'crates/layers/link/src/discovery.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive discovery.Confirmed where
@@ -27,14 +27,14 @@ inductive discovery.Confirmed where
 | Yes : discovery.Confirmed
 
 /-- [fictionet_layer_link::discovery::{impl core::clone::Clone for fictionet_layer_link::discovery::Confirmed}::clone]:
-    Source: 'layers/link/src/discovery.rs'
+    Source: 'crates/layers/link/src/discovery.rs'
     Visibility: public -/
 def discovery.Confirmed.Insts.CoreCloneClone.clone
   (self : discovery.Confirmed) : Result discovery.Confirmed := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_link::discovery::{impl core::clone::Clone for fictionet_layer_link::discovery::Confirmed}]
-    Source: 'layers/link/src/discovery.rs' -/
+    Source: 'crates/layers/link/src/discovery.rs' -/
 @[expose, reducible]
 def discovery.Confirmed.Insts.CoreCloneClone : core.clone.Clone
   discovery.Confirmed := {
@@ -42,7 +42,7 @@ def discovery.Confirmed.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_layer_link::discovery::{impl core::marker::Copy for fictionet_layer_link::discovery::Confirmed}]
-    Source: 'layers/link/src/discovery.rs' -/
+    Source: 'crates/layers/link/src/discovery.rs' -/
 @[expose, reducible]
 def discovery.Confirmed.Insts.CoreMarkerCopy : core.marker.Copy
   discovery.Confirmed := {
@@ -50,7 +50,7 @@ def discovery.Confirmed.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_layer_link::discovery::{impl core::marker::StructuralPartialEq for fictionet_layer_link::discovery::Confirmed}]
-    Source: 'layers/link/src/discovery.rs' -/
+    Source: 'crates/layers/link/src/discovery.rs' -/
 @[expose, reducible]
 def discovery.Confirmed.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq discovery.Confirmed := {

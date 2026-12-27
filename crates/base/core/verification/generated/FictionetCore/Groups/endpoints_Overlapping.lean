@@ -22,20 +22,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::endpoints::Overlapping]
-    Source: 'base/core/src/endpoints.rs'
+    Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
 @[expose, reducible]
 def endpoints.Overlapping := endpoints.Binding
 
 /-- [fictionet_core::endpoints::{impl fictionet_core::table::Matches<fictionet_core::endpoints::Binding> for fictionet_core::endpoints::Overlapping}::matches]:
-    Source: 'base/core/src/endpoints.rs'
+    Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
 def endpoints.Overlapping.Insts.Fictionet_coreTableMatchesBinding.matches
   (self : endpoints.Overlapping) (key : endpoints.Binding) : Result Bool := do
   endpoints.Binding.overlaps key self
 
 /-- Trait implementation: [fictionet_core::endpoints::{impl fictionet_core::table::Matches<fictionet_core::endpoints::Binding> for fictionet_core::endpoints::Overlapping}]
-    Source: 'base/core/src/endpoints.rs' -/
+    Source: 'crates/base/core/src/endpoints.rs' -/
 @[expose, reducible]
 def endpoints.Overlapping.Insts.Fictionet_coreTableMatchesBinding :
   table.Matches endpoints.Overlapping endpoints.Binding := {

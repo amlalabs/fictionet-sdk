@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::body_byte]: loop 0:
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[rust_loop]
 def qpack.Words.body_byte_loop
   (d : fictionet_proto_huffman.huffman.Decode) (valid : Bool) (reading : Bool)
@@ -44,7 +44,7 @@ def qpack.Words.body_byte_loop
 partial_fixpoint
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::body_byte]:
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 def qpack.Words.body_byte
   (self : qpack.Words) (byte : Std.U8) :
   Result ((core.result.Result Unit qpack.Error) × qpack.Words)

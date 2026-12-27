@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::values::netbios]: loop 0:
-    Source: 'engines/dhcp/src/values.rs' -/
+    Source: 'crates/engines/dhcp/src/values.rs' -/
 @[rust_loop]
 def values.netbios_loop
   (value : Slice Std.U8) (n : Std.Usize) (label : Std.Usize) (ok1 : Bool)
@@ -42,7 +42,7 @@ def values.netbios_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::values::netbios]:
-    Source: 'engines/dhcp/src/values.rs' -/
+    Source: 'crates/engines/dhcp/src/values.rs' -/
 def values.netbios (value : Slice Std.U8) (n : Std.Usize) : Result Bool := do
   let b ← values.host_chars value n
   if b

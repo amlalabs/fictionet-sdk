@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::memory::Addresses]
-    Source: 'layers/udp/src/memory.rs'
+    Source: 'crates/layers/udp/src/memory.rs'
     Visibility: public -/
 structure memory.Addresses (V4 : Type _) (V6 : Type _) where
   v4 : V4
@@ -30,7 +30,7 @@ structure memory.Addresses (V4 : Type _) (V6 : Type _) where
   any_ip : Bool
 
 /-- [fictionet_layer_udp::memory::{impl core::clone::Clone for fictionet_layer_udp::memory::Addresses<V4, V6>}::clone]:
-    Source: 'layers/udp/src/memory.rs'
+    Source: 'crates/layers/udp/src/memory.rs'
     Visibility: public -/
 def memory.Addresses.Insts.CoreCloneClone.clone
   {V4 : Type _} {V6 : Type _} (corecloneCloneInst : core.clone.Clone V4)
@@ -43,7 +43,7 @@ def memory.Addresses.Insts.CoreCloneClone.clone
   ok { v4 := t, v6 := t1, any_ip := b }
 
 /-- Trait implementation: [fictionet_layer_udp::memory::{impl core::clone::Clone for fictionet_layer_udp::memory::Addresses<V4, V6>}]
-    Source: 'layers/udp/src/memory.rs' -/
+    Source: 'crates/layers/udp/src/memory.rs' -/
 @[expose, reducible]
 def memory.Addresses.Insts.CoreCloneClone {V4 : Type _} {V6 : Type _}
   (corecloneCloneInst : core.clone.Clone V4) (corecloneCloneInst1 :
@@ -53,7 +53,7 @@ def memory.Addresses.Insts.CoreCloneClone {V4 : Type _} {V6 : Type _}
 }
 
 /-- Trait implementation: [fictionet_layer_udp::memory::{impl core::marker::Copy for fictionet_layer_udp::memory::Addresses<V4, V6>}]
-    Source: 'layers/udp/src/memory.rs' -/
+    Source: 'crates/layers/udp/src/memory.rs' -/
 @[expose, reducible]
 def memory.Addresses.Insts.CoreMarkerCopy {V4 : Type _} {V6 : Type _}
   (coremarkerCopyInst : core.marker.Copy V4) (coremarkerCopyInst1 :
@@ -63,7 +63,7 @@ def memory.Addresses.Insts.CoreMarkerCopy {V4 : Type _} {V6 : Type _}
 }
 
 /-- Trait implementation: [fictionet_layer_udp::memory::{impl core::marker::StructuralPartialEq for fictionet_layer_udp::memory::Addresses<V4, V6>}]
-    Source: 'layers/udp/src/memory.rs' -/
+    Source: 'crates/layers/udp/src/memory.rs' -/
 @[expose, reducible]
 def memory.Addresses.Insts.CoreMarkerStructuralPartialEq {V4 : Type _} {V6 :
   Type _} (corecmpPartialEqInst : core.cmp.PartialEq V4 V4)

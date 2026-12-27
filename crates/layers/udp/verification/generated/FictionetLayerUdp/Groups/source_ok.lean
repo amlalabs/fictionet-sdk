@@ -25,7 +25,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::source_ok]:
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 def source_ok
   («local» : fictionet_core.addresses.Address)
   (remote : fictionet_core.addresses.Address) (source4 : Std.U32)

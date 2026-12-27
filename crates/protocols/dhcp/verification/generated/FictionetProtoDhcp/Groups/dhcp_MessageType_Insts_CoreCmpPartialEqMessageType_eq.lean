@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::MessageType> for fictionet_proto_dhcp::dhcp::MessageType}::eq]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 def dhcp.MessageType.Insts.CoreCmpPartialEqMessageType.eq
   (self : dhcp.MessageType) (other : dhcp.MessageType) : Result Bool := do
@@ -29,7 +29,7 @@ def dhcp.MessageType.Insts.CoreCmpPartialEqMessageType.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::MessageType> for fictionet_proto_dhcp::dhcp::MessageType}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.MessageType.Insts.CoreCmpPartialEqMessageType : core.cmp.PartialEq
   dhcp.MessageType dhcp.MessageType := {
@@ -37,7 +37,7 @@ def dhcp.MessageType.Insts.CoreCmpPartialEqMessageType : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::cmp::Eq for fictionet_proto_dhcp::dhcp::MessageType}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[reducible]
 impl_def dhcp.MessageType.Insts.CoreCmpEq : core.cmp.Eq dhcp.MessageType := {
   partialEqInst := dhcp.MessageType.Insts.CoreCmpPartialEqMessageType

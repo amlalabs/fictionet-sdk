@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::rules::append_offer]: loop 0:
-    Source: 'engines/http1/src/rules.rs' -/
+    Source: 'crates/engines/http1/src/rules.rs' -/
 @[rust_loop]
 def rules.append_offer_loop
   (out : alloc.vec.Vec Std.U8) (value : Slice Std.U8) (i : Std.Usize) :
@@ -41,7 +41,7 @@ def rules.append_offer_loop
 partial_fixpoint
 
 /-- [fictionet_engine_http1::rules::append_offer]:
-    Source: 'engines/http1/src/rules.rs' -/
+    Source: 'crates/engines/http1/src/rules.rs' -/
 def rules.append_offer
   (out : alloc.vec.Vec Std.U8) (value : Slice Std.U8) :
   Result (alloc.vec.Vec Std.U8)

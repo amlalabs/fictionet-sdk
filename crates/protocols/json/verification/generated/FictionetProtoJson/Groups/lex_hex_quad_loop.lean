@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::lex::hex_quad]: loop 0:
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 @[rust_loop]
 def lex.hex_quad_loop
   (bytes : Slice Std.U8) («at» : Std.Usize) (scalar : Std.U32)
@@ -125,7 +125,7 @@ def lex.hex_quad_loop
 partial_fixpoint
 
 /-- [fictionet_proto_json::lex::hex_quad]:
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 def lex.hex_quad
   (bytes : Slice Std.U8) («at» : Std.Usize) :
   Result (core.result.Result Std.U32 Error)

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::Reference]
-    Source: 'protocols/qpack/src/decoder.rs'
+    Source: 'crates/protocols/qpack/src/decoder.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive decoder.Reference where
@@ -28,14 +28,14 @@ inductive decoder.Reference where
 | PostBase : Std.U64 → decoder.Reference
 
 /-- [fictionet_proto_qpack::decoder::{impl core::clone::Clone for fictionet_proto_qpack::decoder::Reference}::clone]:
-    Source: 'protocols/qpack/src/decoder.rs'
+    Source: 'crates/protocols/qpack/src/decoder.rs'
     Visibility: public -/
 def decoder.Reference.Insts.CoreCloneClone.clone
   (self : decoder.Reference) : Result decoder.Reference := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::clone::Clone for fictionet_proto_qpack::decoder::Reference}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[expose, reducible]
 def decoder.Reference.Insts.CoreCloneClone : core.clone.Clone decoder.Reference
   := {
@@ -43,7 +43,7 @@ def decoder.Reference.Insts.CoreCloneClone : core.clone.Clone decoder.Reference
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::marker::Copy for fictionet_proto_qpack::decoder::Reference}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[expose, reducible]
 def decoder.Reference.Insts.CoreMarkerCopy : core.marker.Copy decoder.Reference
   := {
@@ -51,7 +51,7 @@ def decoder.Reference.Insts.CoreMarkerCopy : core.marker.Copy decoder.Reference
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::marker::StructuralPartialEq for fictionet_proto_qpack::decoder::Reference}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[expose, reducible]
 def decoder.Reference.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq decoder.Reference := {

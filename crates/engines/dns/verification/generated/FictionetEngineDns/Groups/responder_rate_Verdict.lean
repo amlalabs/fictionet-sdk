@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::rate::Verdict]
-    Source: 'engines/dns/src/responder/rate.rs'
+    Source: 'crates/engines/dns/src/responder/rate.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive responder.rate.Verdict where
@@ -28,14 +28,14 @@ inductive responder.rate.Verdict where
 | Drop : responder.rate.Verdict
 
 /-- [fictionet_engine_dns::responder::rate::{impl core::clone::Clone for fictionet_engine_dns::responder::rate::Verdict}::clone]:
-    Source: 'engines/dns/src/responder/rate.rs'
+    Source: 'crates/engines/dns/src/responder/rate.rs'
     Visibility: public -/
 def responder.rate.Verdict.Insts.CoreCloneClone.clone
   (self : responder.rate.Verdict) : Result responder.rate.Verdict := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dns::responder::rate::{impl core::clone::Clone for fictionet_engine_dns::responder::rate::Verdict}]
-    Source: 'engines/dns/src/responder/rate.rs' -/
+    Source: 'crates/engines/dns/src/responder/rate.rs' -/
 @[expose, reducible]
 def responder.rate.Verdict.Insts.CoreCloneClone : core.clone.Clone
   responder.rate.Verdict := {
@@ -43,7 +43,7 @@ def responder.rate.Verdict.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_engine_dns::responder::rate::{impl core::marker::Copy for fictionet_engine_dns::responder::rate::Verdict}]
-    Source: 'engines/dns/src/responder/rate.rs' -/
+    Source: 'crates/engines/dns/src/responder/rate.rs' -/
 @[expose, reducible]
 def responder.rate.Verdict.Insts.CoreMarkerCopy : core.marker.Copy
   responder.rate.Verdict := {
@@ -51,7 +51,7 @@ def responder.rate.Verdict.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_engine_dns::responder::rate::{impl core::marker::StructuralPartialEq for fictionet_engine_dns::responder::rate::Verdict}]
-    Source: 'engines/dns/src/responder/rate.rs' -/
+    Source: 'crates/engines/dns/src/responder/rate.rs' -/
 @[expose, reducible]
 def responder.rate.Verdict.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq responder.rate.Verdict := {

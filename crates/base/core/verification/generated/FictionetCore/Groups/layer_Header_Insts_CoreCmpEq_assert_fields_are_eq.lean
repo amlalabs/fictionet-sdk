@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::layer::{impl core::cmp::Eq for fictionet_core::layer::Header<R>}::assert_fields_are_eq]:
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 def layer.Header.Insts.CoreCmpEq.assert_fields_are_eq
   {R : Type _} (corecmpEqInst : core.cmp.Eq R) (self : layer.Header R) :
@@ -30,7 +30,7 @@ def layer.Header.Insts.CoreCmpEq.assert_fields_are_eq
   ok ()
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::cmp::Eq for fictionet_core::layer::Header<R>}]
-    Source: 'base/core/src/layer.rs' -/
+    Source: 'crates/base/core/src/layer.rs' -/
 @[expose, reducible]
 def layer.Header.Insts.CoreCmpEq {R : Type _} (corecmpEqInst : core.cmp.Eq R) :
   core.cmp.Eq (layer.Header R) := {

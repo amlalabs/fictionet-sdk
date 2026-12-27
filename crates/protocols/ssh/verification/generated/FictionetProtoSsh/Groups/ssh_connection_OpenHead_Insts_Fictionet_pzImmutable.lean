@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl fictionet_pz::Immutable for fictionet_proto_ssh::ssh_connection::OpenHead}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[expose, reducible]
 def ssh_connection.OpenHead.Insts.Fictionet_pzImmutable :
   fictionet_pz.Immutable ssh_connection.OpenHead := {

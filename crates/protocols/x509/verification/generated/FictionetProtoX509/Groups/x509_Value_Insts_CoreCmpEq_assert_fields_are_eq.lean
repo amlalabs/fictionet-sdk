@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::Value}::assert_fields_are_eq]:
-    Source: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Value.Insts.CoreCmpEq.assert_fields_are_eq
   (self : x509.Value) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::Value}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.Value.Insts.CoreCmpEq : core.cmp.Eq x509.Value := {
   partialEqInst := x509.Value.Insts.CoreCmpPartialEqValue

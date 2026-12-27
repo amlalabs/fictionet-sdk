@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- Trait declaration: [fictionet_interface_streams::Endpoint]
-    Source: 'interfaces/streams/src/lib.rs'
+    Source: 'crates/interfaces/streams/src/lib.rs'
     Visibility: public -/
 structure Endpoint (Self : Type _) where
   remote_specified : Self → Result Bool

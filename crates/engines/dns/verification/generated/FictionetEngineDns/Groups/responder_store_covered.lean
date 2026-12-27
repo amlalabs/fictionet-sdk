@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::store::covered]:
-    Source: 'engines/dns/src/responder/store.rs' -/
+    Source: 'crates/engines/dns/src/responder/store.rs' -/
 def responder.store.covered
   (kind : Std.U16) (x : Slice Std.U8) (data : Std.Usize) : Result Std.U16 := do
   if (kind = 24#u16) || (kind = 46#u16)

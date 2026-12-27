@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::prepare_lower_link]:
-    Source: 'stack/src/tx.rs' -/
+    Source: 'crates/stack/src/tx.rs' -/
 def tx.Stack.prepare_lower_link
   {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) :
   Result ((Option tx.LowerStep) × (Stack R MB))

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::MaskWriteError]
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive modbus.MaskWriteError where
@@ -27,14 +27,14 @@ inductive modbus.MaskWriteError where
 | LengthMismatch : modbus.MaskWriteError
 
 /-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::MaskWriteError}::clone]:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.MaskWriteError.Insts.CoreCloneClone.clone
   (self : modbus.MaskWriteError) : Result modbus.MaskWriteError := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::MaskWriteError}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[expose, reducible]
 def modbus.MaskWriteError.Insts.CoreCloneClone : core.clone.Clone
   modbus.MaskWriteError := {
@@ -42,7 +42,7 @@ def modbus.MaskWriteError.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::MaskWriteError}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[expose, reducible]
 def modbus.MaskWriteError.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.MaskWriteError := {

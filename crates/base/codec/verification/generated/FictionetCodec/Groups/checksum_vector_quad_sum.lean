@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::checksum::vector::quad_sum]:
-    Source: 'base/codec/src/checksum/vector.rs' -/
+    Source: 'crates/base/codec/src/checksum/vector.rs' -/
 def checksum.vector.quad_sum
   (bytes : Array Std.U8 4#usize) : Result Std.U32 := do
   let word ← lift (core.num.U32.from_le_bytes bytes)

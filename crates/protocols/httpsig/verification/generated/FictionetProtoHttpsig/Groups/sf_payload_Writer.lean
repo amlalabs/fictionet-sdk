@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_httpsig
 
 /-- [fictionet_proto_httpsig::sf::payload::Writer]
-    Source: 'protocols/httpsig/src/sf/payload.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf/payload.rs' -/
 structure sf.payload.Writer where
   «at» : Std.Usize
 

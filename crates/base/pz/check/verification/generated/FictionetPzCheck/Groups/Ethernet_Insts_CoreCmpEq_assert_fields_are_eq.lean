@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::{impl core::cmp::Eq for fictionet_pz_check::Ethernet}::assert_fields_are_eq]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def Ethernet.Insts.CoreCmpEq.assert_fields_are_eq
   (self : Ethernet) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_pz_check::{impl core::cmp::Eq for fictionet_pz_check::Ethernet}]
-    Source: 'base/pz/check/src/lib.rs' -/
+    Source: 'crates/base/pz/check/src/lib.rs' -/
 @[expose, reducible]
 def Ethernet.Insts.CoreCmpEq : core.cmp.Eq Ethernet := {
   partialEqInst := Ethernet.Insts.CoreCmpPartialEqEthernet

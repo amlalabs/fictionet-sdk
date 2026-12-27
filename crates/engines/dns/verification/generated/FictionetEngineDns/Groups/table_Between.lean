@@ -23,14 +23,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::table::Between]
-    Source: 'engines/dns/src/table.rs'
+    Source: 'crates/engines/dns/src/table.rs'
     Visibility: public -/
 structure table.Between where
   «local» : Endpoint
   remote : Endpoint
 
 /-- [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Open> for fictionet_engine_dns::table::Between}::test]:
-    Source: 'engines/dns/src/table.rs'
+    Source: 'crates/engines/dns/src/table.rs'
     Visibility: public -/
 def table.Between.Insts.Fictionet_engine_dnsTableTestOpen.test
   (self : table.Between) (row : Open) : Result Bool := do
@@ -40,7 +40,7 @@ def table.Between.Insts.Fictionet_engine_dnsTableTestOpen.test
   else ok false
 
 /-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Open> for fictionet_engine_dns::table::Between}]
-    Source: 'engines/dns/src/table.rs' -/
+    Source: 'crates/engines/dns/src/table.rs' -/
 @[expose, reducible]
 def table.Between.Insts.Fictionet_engine_dnsTableTestOpen : table.Test
   table.Between Open := {

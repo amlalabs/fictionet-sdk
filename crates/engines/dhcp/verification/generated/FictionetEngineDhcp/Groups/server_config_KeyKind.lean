@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::config::KeyKind]
-    Source: 'engines/dhcp/src/server/config.rs'
+    Source: 'crates/engines/dhcp/src/server/config.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive server.config.KeyKind where
@@ -29,7 +29,7 @@ inductive server.config.KeyKind where
 | Hardware : server.config.KeyKind
 
 /-- [fictionet_engine_dhcp::server::config::KeySpan]
-    Source: 'engines/dhcp/src/server/config.rs'
+    Source: 'crates/engines/dhcp/src/server/config.rs'
     Visibility: public -/
 structure server.config.KeySpan where
   kind : server.config.KeyKind
@@ -37,7 +37,7 @@ structure server.config.KeySpan where
   octets : server.config.Span
 
 /-- [fictionet_engine_dhcp::server::config::ClientParam]
-    Source: 'engines/dhcp/src/server/config.rs'
+    Source: 'crates/engines/dhcp/src/server/config.rs'
     Visibility: public -/
 structure server.config.ClientParam where
   pool : Std.Usize

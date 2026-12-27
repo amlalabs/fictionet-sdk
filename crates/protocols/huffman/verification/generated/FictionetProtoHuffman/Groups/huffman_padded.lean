@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_huffman
 /-- [fictionet_proto_huffman::huffman::padded]:
-    Source: 'protocols/huffman/src/huffman.rs' -/
+    Source: 'crates/protocols/huffman/src/huffman.rs' -/
 def huffman.padded (state : Std.U8) : Result Bool := do
   if state < 4#u8
   then ok true

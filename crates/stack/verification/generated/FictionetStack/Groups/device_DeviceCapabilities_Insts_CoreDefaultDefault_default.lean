@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::device::{impl core::default::Default for fictionet_stack::device::DeviceCapabilities}::default]:
-    Source: 'stack/src/device.rs'
+    Source: 'crates/stack/src/device.rs'
     Visibility: public -/
 def device.DeviceCapabilities.Insts.CoreDefaultDefault.default
   : Result device.DeviceCapabilities := do
@@ -35,7 +35,7 @@ def device.DeviceCapabilities.Insts.CoreDefaultDefault.default
     }
 
 /-- Trait implementation: [fictionet_stack::device::{impl core::default::Default for fictionet_stack::device::DeviceCapabilities}]
-    Source: 'stack/src/device.rs' -/
+    Source: 'crates/stack/src/device.rs' -/
 @[expose, reducible]
 def device.DeviceCapabilities.Insts.CoreDefaultDefault : core.default.Default
   device.DeviceCapabilities := {

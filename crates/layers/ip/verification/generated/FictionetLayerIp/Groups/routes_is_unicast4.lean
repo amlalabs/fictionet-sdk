@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::routes::is_unicast4]:
-    Source: 'layers/ip/src/routes.rs'
+    Source: 'crates/layers/ip/src/routes.rs'
     Visibility: public -/
 def routes.is_unicast4 (address : Std.U32) : Result Bool := do
   let i ← address >>> 24#i32

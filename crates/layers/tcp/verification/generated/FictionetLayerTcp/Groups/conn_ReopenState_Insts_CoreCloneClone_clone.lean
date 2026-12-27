@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{impl core::clone::Clone for fictionet_layer_tcp::conn::ReopenState}::clone]:
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 def conn.ReopenState.Insts.CoreCloneClone.clone
   (self : conn.ReopenState) : Result conn.ReopenState := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::clone::Clone for fictionet_layer_tcp::conn::ReopenState}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[expose, reducible]
 def conn.ReopenState.Insts.CoreCloneClone : core.clone.Clone conn.ReopenState
   := {
@@ -35,7 +35,7 @@ def conn.ReopenState.Insts.CoreCloneClone : core.clone.Clone conn.ReopenState
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::marker::Copy for fictionet_layer_tcp::conn::ReopenState}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[expose, reducible]
 def conn.ReopenState.Insts.CoreMarkerCopy : core.marker.Copy conn.ReopenState
   := {

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::Query]
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive Query (A : Type _) where
@@ -28,7 +28,7 @@ inductive Query (A : Type _) where
 | Advise : Bool → A → A → Std.U8 → Query A
 
 /-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Query<A>}::clone]:
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 def Query.Insts.CoreCloneClone.clone
   {A : Type _} (corecloneCloneInst : core.clone.Clone A) (self : Query A) :
@@ -52,7 +52,7 @@ def Query.Insts.CoreCloneClone.clone
     ok (Query.Advise b t t1 i)
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Query<A>}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def Query.Insts.CoreCloneClone {A : Type _} (corecloneCloneInst :
   core.clone.Clone A) : core.clone.Clone (Query A) := {
@@ -60,7 +60,7 @@ def Query.Insts.CoreCloneClone {A : Type _} (corecloneCloneInst :
 }
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::Query<A>}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def Query.Insts.CoreMarkerCopy {A : Type _} (coremarkerCopyInst :
   core.marker.Copy A) : core.marker.Copy (Query A) := {

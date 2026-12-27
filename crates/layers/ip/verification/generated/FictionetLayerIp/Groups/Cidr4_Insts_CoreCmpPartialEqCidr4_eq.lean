@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::{impl core::cmp::PartialEq<fictionet_layer_ip::Cidr4> for fictionet_layer_ip::Cidr4}::eq]:
-    Source: 'layers/ip/src/lib.rs'
+    Source: 'crates/layers/ip/src/lib.rs'
     Visibility: public -/
 def Cidr4.Insts.CoreCmpPartialEqCidr4.eq
   (self : Cidr4) (other : Cidr4) : Result Bool := do
@@ -32,7 +32,7 @@ def Cidr4.Insts.CoreCmpPartialEqCidr4.eq
   else ok false
 
 /-- Trait implementation: [fictionet_layer_ip::{impl core::cmp::PartialEq<fictionet_layer_ip::Cidr4> for fictionet_layer_ip::Cidr4}]
-    Source: 'layers/ip/src/lib.rs' -/
+    Source: 'crates/layers/ip/src/lib.rs' -/
 @[expose, reducible]
 def Cidr4.Insts.CoreCmpPartialEqCidr4 : core.cmp.PartialEq Cidr4 Cidr4 := {
   eq := Cidr4.Insts.CoreCmpPartialEqCidr4.eq

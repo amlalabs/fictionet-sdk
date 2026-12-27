@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- Trait implementation: [fictionet_net::wire::{impl core::marker::Copy for fictionet_net::wire::IpCidr}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[expose, reducible]
 def wire.IpCidr.Insts.CoreMarkerCopy : core.marker.Copy wire.IpCidr := {
   cloneInst := wire.IpCidr.Insts.CoreCloneClone

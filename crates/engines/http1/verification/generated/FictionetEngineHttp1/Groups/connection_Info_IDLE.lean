@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::connection::{fictionet_engine_http1::connection::Info}::IDLE]
-    Source: 'engines/http1/src/connection.rs'
+    Source: 'crates/engines/http1/src/connection.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def connection.Info.IDLE : connection.Info :=

@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv6::{impl core::cmp::Eq for fictionet_proto_ip::ipv6::Fixed}::assert_fields_are_eq]:
-    Source: 'protocols/ip/src/ipv6.rs'
+    Source: 'crates/protocols/ip/src/ipv6.rs'
     Visibility: public -/
 def ipv6.Fixed.Insts.CoreCmpEq.assert_fields_are_eq
   (self : ipv6.Fixed) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_ip::ipv6::{impl core::cmp::Eq for fictionet_proto_ip::ipv6::Fixed}]
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 @[expose, reducible]
 def ipv6.Fixed.Insts.CoreCmpEq : core.cmp.Eq ipv6.Fixed := {
   partialEqInst := ipv6.Fixed.Insts.CoreCmpPartialEqFixed

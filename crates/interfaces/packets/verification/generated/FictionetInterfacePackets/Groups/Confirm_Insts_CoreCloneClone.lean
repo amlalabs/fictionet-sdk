@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_packets
 /-- Trait implementation: [fictionet_interface_packets::{impl core::clone::Clone for fictionet_interface_packets::Confirm}]
-    Source: 'interfaces/packets/src/lib.rs' -/
+    Source: 'crates/interfaces/packets/src/lib.rs' -/
 @[expose, reducible]
 def Confirm.Insts.CoreCloneClone : core.clone.Clone Confirm := {
   clone := Confirm.Insts.CoreCloneClone.clone

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Chains}::extend]: loop 0:
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[rust_loop]
 def dns_message.Chains.extend_loop
   (a : Array Std.U16 16384#usize) («at» : Std.Usize) (bytes : Slice Std.U8)
@@ -48,7 +48,7 @@ def dns_message.Chains.extend_loop
 partial_fixpoint
 
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Chains}::extend]:
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 def dns_message.Chains.extend
   (self : dns_message.Chains) (bytes : Slice Std.U8) («end» : Std.Usize) :
   Result dns_message.Chains

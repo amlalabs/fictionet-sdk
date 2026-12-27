@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_kdf
 /-- Trait implementation: [fictionet_kdf::tls13::{impl core::cmp::Eq for fictionet_kdf::tls13::ScheduleLabel}]
-    Source: 'base/crypto/kdf/src/tls13.rs' -/
+    Source: 'crates/base/crypto/kdf/src/tls13.rs' -/
 @[reducible]
 impl_def tls13.ScheduleLabel.Insts.CoreCmpEq : core.cmp.Eq tls13.ScheduleLabel
   := {

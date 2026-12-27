@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl fictionet_pz::KnownLayout for fictionet_proto_dns::dns_message::A}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[expose, reducible]
 def dns_message.A.Insts.Fictionet_pzKnownLayout : fictionet_pz.KnownLayout
   dns_message.A := {

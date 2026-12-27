@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_byte_stream
 /-- [fictionet_interface_byte_stream::socket::Notices]
-    Source: 'interfaces/byte-stream/src/socket.rs' -/
+    Source: 'crates/interfaces/byte-stream/src/socket.rs' -/
 structure socket.Notices where
   failure : Option Failure
   write_reported : Bool
@@ -29,7 +29,7 @@ structure socket.Notices where
   closed : Bool
 
 /-- [fictionet_interface_byte_stream::socket::{fictionet_interface_byte_stream::socket::Notices}::new]:
-    Source: 'interfaces/byte-stream/src/socket.rs' -/
+    Source: 'crates/interfaces/byte-stream/src/socket.rs' -/
 def socket.Notices.new : Result socket.Notices := do
   ok
     {
@@ -40,7 +40,7 @@ def socket.Notices.new : Result socket.Notices := do
     }
 
 /-- [fictionet_interface_byte_stream::socket::State]
-    Source: 'interfaces/byte-stream/src/socket.rs' -/
+    Source: 'crates/interfaces/byte-stream/src/socket.rs' -/
 structure socket.State (B : Type _) (N : Std.Usize) where
   send : socket.Way B N
   recv : socket.Way B N

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::arena_mtu]:
-    Source: 'stack/src/lib.rs'
+    Source: 'crates/stack/src/lib.rs'
     Visibility: public -/
 def arena_mtu
   (reassembly : Std.Usize) (messages : Std.Usize) : Result Std.Usize := do

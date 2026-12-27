@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::{fictionet_network::Counts}::count]:
-    Source: 'wire/src/lib.rs' -/
+    Source: 'crates/wire/src/lib.rs' -/
 def Counts.count (self : Counts) (reason : Reason) : Result Counts := do
   match reason with
   | Reason.Malformed =>

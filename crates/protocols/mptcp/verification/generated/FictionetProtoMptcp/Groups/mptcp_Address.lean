@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::Address]
-    Source: 'protocols/mptcp/src/mptcp.rs'
+    Source: 'crates/protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive mptcp.Address where
@@ -27,28 +27,28 @@ inductive mptcp.Address where
 | V6 : Array Std.U8 16#usize → mptcp.Address
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::Address}::clone]:
-    Source: 'protocols/mptcp/src/mptcp.rs'
+    Source: 'crates/protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Address.Insts.CoreCloneClone.clone
   (self : mptcp.Address) : Result mptcp.Address := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::Address}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 @[expose, reducible]
 def mptcp.Address.Insts.CoreCloneClone : core.clone.Clone mptcp.Address := {
   clone := mptcp.Address.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::Copy for fictionet_proto_mptcp::mptcp::Address}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 @[expose, reducible]
 def mptcp.Address.Insts.CoreMarkerCopy : core.marker.Copy mptcp.Address := {
   cloneInst := mptcp.Address.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::StructuralPartialEq for fictionet_proto_mptcp::mptcp::Address}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 @[expose, reducible]
 def mptcp.Address.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq mptcp.Address := {

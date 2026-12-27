@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::pipe::{impl fictionet_interface_streams::InPlace<fictionet_interface_streams::pipe::End, fictionet_interface_streams::pipe::Status> for fictionet_interface_streams::pipe::Pipe<N>}::writable_front_mut]:
-    Source: 'interfaces/streams/src/pipe.rs'
+    Source: 'crates/interfaces/streams/src/pipe.rs'
     Visibility: public -/
 def
   pipe.Pipe.Insts.Fictionet_interface_streamsInPlaceEndStatus.writable_front_mut

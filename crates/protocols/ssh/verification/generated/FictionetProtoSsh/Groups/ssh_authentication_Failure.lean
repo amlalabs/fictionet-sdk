@@ -21,21 +21,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::authentication::Failure]
-    Source: 'protocols/ssh/src/ssh/authentication.rs'
+    Source: 'crates/protocols/ssh/src/ssh/authentication.rs'
     Visibility: public -/
 structure ssh.authentication.Failure where
   methods : fictionet_codec.parse.Span
   «partial» : ssh.Boolean
 
 /-- [fictionet_proto_ssh::ssh::authentication::{impl core::clone::Clone for fictionet_proto_ssh::ssh::authentication::Failure}::clone]:
-    Source: 'protocols/ssh/src/ssh/authentication.rs'
+    Source: 'crates/protocols/ssh/src/ssh/authentication.rs'
     Visibility: public -/
 def ssh.authentication.Failure.Insts.CoreCloneClone.clone
   (self : ssh.authentication.Failure) : Result ssh.authentication.Failure := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::clone::Clone for fictionet_proto_ssh::ssh::authentication::Failure}]
-    Source: 'protocols/ssh/src/ssh/authentication.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/authentication.rs' -/
 @[expose, reducible]
 def ssh.authentication.Failure.Insts.CoreCloneClone : core.clone.Clone
   ssh.authentication.Failure := {
@@ -43,7 +43,7 @@ def ssh.authentication.Failure.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::marker::Copy for fictionet_proto_ssh::ssh::authentication::Failure}]
-    Source: 'protocols/ssh/src/ssh/authentication.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/authentication.rs' -/
 @[expose, reducible]
 def ssh.authentication.Failure.Insts.CoreMarkerCopy : core.marker.Copy
   ssh.authentication.Failure := {
@@ -51,7 +51,7 @@ def ssh.authentication.Failure.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::authentication::Failure}]
-    Source: 'protocols/ssh/src/ssh/authentication.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/authentication.rs' -/
 @[expose, reducible]
 def ssh.authentication.Failure.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ssh.authentication.Failure := {

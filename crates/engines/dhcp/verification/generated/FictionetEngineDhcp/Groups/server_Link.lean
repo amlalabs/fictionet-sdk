@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::Link]
-    Source: 'engines/dhcp/src/server.rs'
+    Source: 'crates/engines/dhcp/src/server.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive server.Link where
@@ -28,7 +28,7 @@ inductive server.Link where
 | Hardware : Std.U8 → Array Std.U8 16#usize → server.Link
 
 /-- [fictionet_engine_dhcp::server::Dest]
-    Source: 'engines/dhcp/src/server.rs'
+    Source: 'crates/engines/dhcp/src/server.rs'
     Visibility: public -/
 structure server.Dest where
   source : Std.U32
@@ -37,7 +37,7 @@ structure server.Dest where
   link : server.Link
 
 /-- [fictionet_engine_dhcp::server::Outcome]
-    Source: 'engines/dhcp/src/server.rs'
+    Source: 'crates/engines/dhcp/src/server.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive server.Outcome where

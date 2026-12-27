@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::lex::Sign]
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 @[discriminant isize]
 inductive lex.Sign where
 | Positive : lex.Sign
 | Negative : lex.Sign
 
 /-- [fictionet_proto_json::lex::Number]
-    Source: 'protocols/json/src/lex.rs'
+    Source: 'crates/protocols/json/src/lex.rs'
     Visibility: public -/
 structure lex.Number where
   «end» : Std.Usize

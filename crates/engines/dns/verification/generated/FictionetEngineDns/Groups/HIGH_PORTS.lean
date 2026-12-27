@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::HIGH_PORTS]
-    Source: 'engines/dns/src/lib.rs' -/
+    Source: 'crates/engines/dns/src/lib.rs' -/
 @[global_simps, irreducible] def HIGH_PORTS : Std.U64 := 64512#u64
 
 end fictionet_engine_dns

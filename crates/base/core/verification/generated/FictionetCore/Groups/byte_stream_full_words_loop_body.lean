@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::byte_stream::full_words]: loop body 0:
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 @[rust_loop_body]
 def byte_stream.full_words_loop.body
   (words : Slice Std.U64) (i : Std.Usize) :
@@ -36,7 +36,7 @@ def byte_stream.full_words_loop.body
   else ok (done i)
 
 /-- [fictionet_core::byte_stream::full_words]: loop 0:
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 @[rust_loop]
 def byte_stream.full_words_loop
   (words : Slice Std.U64) (i : Std.Usize) : Result Std.Usize := do
@@ -45,7 +45,7 @@ def byte_stream.full_words_loop
     i
 
 /-- [fictionet_core::byte_stream::full_words]:
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 @[expose, reducible]
 def byte_stream.full_words (words : Slice Std.U64) : Result Std.Usize := do
   byte_stream.full_words_loop words 0#usize

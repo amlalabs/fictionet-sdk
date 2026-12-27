@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ascii::ipvfuture]: loop 0:
-    Source: 'base/codec/src/ascii.rs' -/
+    Source: 'crates/base/codec/src/ascii.rs' -/
 @[rust_loop]
 def ascii.ipvfuture_loop0
   (bytes : Slice Std.U8) (valid : Bool) («at» : Std.Usize) (dotted : Bool) :
@@ -55,7 +55,7 @@ def ascii.ipvfuture_loop0
 partial_fixpoint
 
 /-- [fictionet_codec::ascii::ipvfuture]: loop 1:
-    Source: 'base/codec/src/ascii.rs' -/
+    Source: 'crates/base/codec/src/ascii.rs' -/
 @[rust_loop]
 def ascii.ipvfuture_loop1
   (bytes : Slice Std.U8) (valid : Bool) («at» : Std.Usize) :
@@ -83,7 +83,7 @@ def ascii.ipvfuture_loop1
 partial_fixpoint
 
 /-- [fictionet_codec::ascii::ipvfuture]:
-    Source: 'base/codec/src/ascii.rs' -/
+    Source: 'crates/base/codec/src/ascii.rs' -/
 def ascii.ipvfuture (bytes : Slice Std.U8) : Result Bool := do
   let (valid, «at», dotted) ←
     ascii.ipvfuture_loop0 bytes true 0#usize false

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::EarlyDataLimit> for fictionet_proto_tls::tls::EarlyDataLimit}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.EarlyDataLimit.Insts.CoreCmpPartialEqEarlyDataLimit.eq
   (self : tls.EarlyDataLimit) (other : tls.EarlyDataLimit) : Result Bool := do
@@ -29,7 +29,7 @@ def tls.EarlyDataLimit.Insts.CoreCmpPartialEqEarlyDataLimit.eq
     self.max_early_data_size other.max_early_data_size
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::EarlyDataLimit> for fictionet_proto_tls::tls::EarlyDataLimit}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.EarlyDataLimit.Insts.CoreCmpPartialEqEarlyDataLimit :
   core.cmp.PartialEq tls.EarlyDataLimit tls.EarlyDataLimit := {

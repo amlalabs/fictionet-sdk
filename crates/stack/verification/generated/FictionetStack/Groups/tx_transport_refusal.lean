@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::tx::transport_refusal]:
-    Source: 'stack/src/tx.rs' -/
+    Source: 'crates/stack/src/tx.rs' -/
 def tx.transport_refusal
   (why : fictionet_interface_datagrams.SendRefusal) (ip_header_len : Std.Usize)
   :

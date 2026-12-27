@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::frame_header]:
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 def modbus.frame_header
   (header : modbus.Header) (available : Std.Usize) : Result modbus.Frame := do
   let length ← fictionet_pz.byteorder.U16.get header.length

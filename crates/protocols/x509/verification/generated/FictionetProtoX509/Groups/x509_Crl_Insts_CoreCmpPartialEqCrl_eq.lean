@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Crl> for fictionet_proto_x509::x509::Crl}::eq]:
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Crl.Insts.CoreCmpPartialEqCrl.eq
   (self : x509.Crl) (other : x509.Crl) : Result Bool := do
@@ -40,7 +40,7 @@ def x509.Crl.Insts.CoreCmpPartialEqCrl.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Crl> for fictionet_proto_x509::x509::Crl}]
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'crates/protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.Crl.Insts.CoreCmpPartialEqCrl : core.cmp.PartialEq x509.Crl
   x509.Crl := {

@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- Trait implementation: [fictionet_layer_ip::{impl core::marker::StructuralPartialEq for fictionet_layer_ip::Df}]
-    Source: 'layers/ip/src/lib.rs' -/
+    Source: 'crates/layers/ip/src/lib.rs' -/
 @[expose, reducible]
 def Df.Insts.CoreMarkerStructuralPartialEq : core.marker.StructuralPartialEq Df
   := {

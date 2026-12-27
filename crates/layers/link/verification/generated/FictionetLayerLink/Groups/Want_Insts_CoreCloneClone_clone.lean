@@ -20,20 +20,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::{impl core::clone::Clone for fictionet_layer_link::Want}::clone]:
-    Source: 'layers/link/src/lib.rs'
+    Source: 'crates/layers/link/src/lib.rs'
     Visibility: public -/
 def Want.Insts.CoreCloneClone.clone (self : Want) : Result Want := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_link::{impl core::clone::Clone for fictionet_layer_link::Want}]
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 @[expose, reducible]
 def Want.Insts.CoreCloneClone : core.clone.Clone Want := {
   clone := Want.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_link::{impl core::marker::Copy for fictionet_layer_link::Want}]
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 @[expose, reducible]
 def Want.Insts.CoreMarkerCopy : core.marker.Copy Want := {
   cloneInst := Want.Insts.CoreCloneClone

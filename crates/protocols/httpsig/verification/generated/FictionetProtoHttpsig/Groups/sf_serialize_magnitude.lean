@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::serialize::magnitude]:
-    Source: 'protocols/httpsig/src/sf/serialize.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf/serialize.rs' -/
 def sf.serialize.magnitude
   (writer : sf.payload.Writer) (out : Slice Std.U8) (value : Std.I64) :
   Result ((core.result.Result Std.U64 sf.Error) × sf.payload.Writer × (Slice

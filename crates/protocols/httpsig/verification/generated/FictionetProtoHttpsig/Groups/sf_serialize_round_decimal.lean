@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::serialize::round_decimal]:
-    Source: 'protocols/httpsig/src/sf/serialize.rs'
+    Source: 'crates/protocols/httpsig/src/sf/serialize.rs'
     Visibility: public -/
 def sf.serialize.round_decimal
   (coefficient : Std.I64) (scale : Std.U32) :

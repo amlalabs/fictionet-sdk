@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::tcp_calls::copy_runs]:
-    Source: 'stack/src/sockets/tcp_calls.rs' -/
+    Source: 'crates/stack/src/sockets/tcp_calls.rs' -/
 def sockets.tcp_calls.copy_runs
   (first : Slice Std.U8) (second : Slice Std.U8) (out : Slice Std.U8) :
   Result (Std.Usize × (Slice Std.U8))

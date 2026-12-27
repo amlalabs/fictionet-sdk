@@ -38,7 +38,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core_examples
 /-- [fictionet_core_examples::quiet_stack::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit> for fictionet_core_examples::quiet_stack::Middle}::header]:
-    Source: 'base/core-examples/src/quiet_stack.rs'
+    Source: 'crates/base/core-examples/src/quiet_stack.rs'
     Visibility: public -/
 def quiet_stack.Middle.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.header
   (self : quiet_stack.Middle) (_request : fictionet_core.layer.NoUnit) :
@@ -48,7 +48,7 @@ def quiet_stack.Middle.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.header
   ok (fictionet_core.layer.Sending.Later, self)
 
 /-- Trait implementation: [fictionet_core_examples::quiet_stack::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit> for fictionet_core_examples::quiet_stack::Middle}]
-    Source: 'base/core-examples/src/quiet_stack.rs' -/
+    Source: 'crates/base/core-examples/src/quiet_stack.rs' -/
 @[reducible]
 impl_def quiet_stack.Middle.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit :
   fictionet_core.layer.Layer quiet_stack.Middle fictionet_core.layer.NoUnit

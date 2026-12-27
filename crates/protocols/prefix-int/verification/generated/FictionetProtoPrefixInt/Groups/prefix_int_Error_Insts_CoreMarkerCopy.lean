@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_prefix_int
 /-- Trait implementation: [fictionet_proto_prefix_int::prefix_int::{impl core::marker::Copy for fictionet_proto_prefix_int::prefix_int::Error}]
-    Source: 'protocols/prefix-int/src/prefix_int.rs' -/
+    Source: 'crates/protocols/prefix-int/src/prefix_int.rs' -/
 @[expose, reducible]
 def prefix_int.Error.Insts.CoreMarkerCopy : core.marker.Copy prefix_int.Error
   := {

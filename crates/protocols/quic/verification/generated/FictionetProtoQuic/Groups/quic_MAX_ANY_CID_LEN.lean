@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::MAX_ANY_CID_LEN]
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 @[global_simps, irreducible] def quic.MAX_ANY_CID_LEN : Std.Usize := 255#usize
 

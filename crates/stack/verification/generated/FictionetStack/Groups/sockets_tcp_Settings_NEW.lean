@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::tcp::{fictionet_stack::sockets::tcp::Settings}::NEW]
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 @[global_simps, irreducible]
 def sockets.tcp.Settings.NEW : sockets.tcp.Settings :=
   { sockets.tcp.Settings.OPENED with ack_delay_ms := 10#u64 }

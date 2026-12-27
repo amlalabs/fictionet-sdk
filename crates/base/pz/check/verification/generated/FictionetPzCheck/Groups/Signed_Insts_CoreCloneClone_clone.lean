@@ -20,20 +20,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::{impl core::clone::Clone for fictionet_pz_check::Signed}::clone]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def Signed.Insts.CoreCloneClone.clone (self : Signed) : Result Signed := do
   ok self
 
 /-- Trait implementation: [fictionet_pz_check::{impl core::clone::Clone for fictionet_pz_check::Signed}]
-    Source: 'base/pz/check/src/lib.rs' -/
+    Source: 'crates/base/pz/check/src/lib.rs' -/
 @[expose, reducible]
 def Signed.Insts.CoreCloneClone : core.clone.Clone Signed := {
   clone := Signed.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_pz_check::{impl core::marker::Copy for fictionet_pz_check::Signed}]
-    Source: 'base/pz/check/src/lib.rs' -/
+    Source: 'crates/base/pz/check/src/lib.rs' -/
 @[expose, reducible]
 def Signed.Insts.CoreMarkerCopy : core.marker.Copy Signed := {
   cloneInst := Signed.Insts.CoreCloneClone

@@ -33,7 +33,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v6::transport]:
-    Source: 'layers/ip/src/v6.rs' -/
+    Source: 'crates/layers/ip/src/v6.rs' -/
 def v6.transport
   (h : fictionet_proto_ip.ipv6.Packet) (protocol : Std.U8) («at» : Std.Usize)
   (link : fictionet_interface_packets.LinkCast) (d : Slice Std.U8) :

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::Reset> for fictionet_layer_tcp::conn::Reset}::eq]:
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 def conn.Reset.Insts.CoreCmpPartialEqReset.eq
   (self : conn.Reset) (other : conn.Reset) : Result Bool := do
@@ -41,7 +41,7 @@ def conn.Reset.Insts.CoreCmpPartialEqReset.eq
         && (r1 = r2))
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::Reset> for fictionet_layer_tcp::conn::Reset}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[expose, reducible]
 def conn.Reset.Insts.CoreCmpPartialEqReset : core.cmp.PartialEq conn.Reset
   conn.Reset := {
@@ -49,7 +49,7 @@ def conn.Reset.Insts.CoreCmpPartialEqReset : core.cmp.PartialEq conn.Reset
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::Eq for fictionet_layer_tcp::conn::Reset}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[reducible]
 impl_def conn.Reset.Insts.CoreCmpEq : core.cmp.Eq conn.Reset := {
   partialEqInst := conn.Reset.Insts.CoreCmpPartialEqReset

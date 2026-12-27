@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::show_line_comments]:
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 def ssh.show_line_comments
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   (comments : Option fictionet_codec.parse.Span)

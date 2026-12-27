@@ -23,35 +23,35 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::icmp::Message]
-    Source: 'layers/ip/src/icmp.rs'
+    Source: 'crates/layers/ip/src/icmp.rs'
     Visibility: public -/
 structure icmp.Message where
   len : Std.Usize
   hop : fictionet_core.addresses.Address
 
 /-- [fictionet_layer_ip::icmp::{impl core::clone::Clone for fictionet_layer_ip::icmp::Message}::clone]:
-    Source: 'layers/ip/src/icmp.rs'
+    Source: 'crates/layers/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Message.Insts.CoreCloneClone.clone
   (self : icmp.Message) : Result icmp.Message := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_ip::icmp::{impl core::clone::Clone for fictionet_layer_ip::icmp::Message}]
-    Source: 'layers/ip/src/icmp.rs' -/
+    Source: 'crates/layers/ip/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.Message.Insts.CoreCloneClone : core.clone.Clone icmp.Message := {
   clone := icmp.Message.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_ip::icmp::{impl core::marker::Copy for fictionet_layer_ip::icmp::Message}]
-    Source: 'layers/ip/src/icmp.rs' -/
+    Source: 'crates/layers/ip/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.Message.Insts.CoreMarkerCopy : core.marker.Copy icmp.Message := {
   cloneInst := icmp.Message.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_layer_ip::icmp::{impl core::marker::StructuralPartialEq for fictionet_layer_ip::icmp::Message}]
-    Source: 'layers/ip/src/icmp.rs' -/
+    Source: 'crates/layers/ip/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.Message.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq icmp.Message := {

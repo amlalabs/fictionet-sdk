@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl fictionet_pz::Read<'a, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::StapledOcsp<'a>}::read]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.StapledOcsp.Insts.Fictionet_pzReadAError.read
   (source : Slice Std.U8) :
@@ -44,7 +44,7 @@ def tls.StapledOcsp.Insts.Fictionet_pzReadAError.read
     else ok (core.result.Result.Ok ({ response }, after))
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_pz::Read<'a, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::StapledOcsp<'a>}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.StapledOcsp.Insts.Fictionet_pzReadAError : fictionet_pz.Read
   tls.StapledOcsp tls.Error := {

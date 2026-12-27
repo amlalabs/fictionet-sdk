@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::Disconnect]
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 structure ssh.Disconnect where
   reason : ssh.DisconnectReason
@@ -29,28 +29,28 @@ structure ssh.Disconnect where
   language : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_ssh::ssh::{impl core::clone::Clone for fictionet_proto_ssh::ssh::Disconnect}::clone]:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.Disconnect.Insts.CoreCloneClone.clone
   (self : ssh.Disconnect) : Result ssh.Disconnect := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::clone::Clone for fictionet_proto_ssh::ssh::Disconnect}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[expose, reducible]
 def ssh.Disconnect.Insts.CoreCloneClone : core.clone.Clone ssh.Disconnect := {
   clone := ssh.Disconnect.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::Copy for fictionet_proto_ssh::ssh::Disconnect}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[expose, reducible]
 def ssh.Disconnect.Insts.CoreMarkerCopy : core.marker.Copy ssh.Disconnect := {
   cloneInst := ssh.Disconnect.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::Disconnect}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[expose, reducible]
 def ssh.Disconnect.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ssh.Disconnect := {

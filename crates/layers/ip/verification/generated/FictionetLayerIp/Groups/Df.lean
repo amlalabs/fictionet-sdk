@@ -29,7 +29,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::Df]
-    Source: 'layers/ip/src/lib.rs'
+    Source: 'crates/layers/ip/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive Df where
@@ -37,7 +37,7 @@ inductive Df where
 | Clear : Df
 
 /-- [fictionet_layer_ip::PathMtu4]
-    Source: 'layers/ip/src/lib.rs'
+    Source: 'crates/layers/ip/src/lib.rs'
     Visibility: public -/
 structure PathMtu4 where
   destination : Std.U32
@@ -46,7 +46,7 @@ structure PathMtu4 where
   df : Df
 
 /-- Trait declaration: [fictionet_layer_ip::memory::Memory]
-    Source: 'layers/ip/src/memory.rs'
+    Source: 'crates/layers/ip/src/memory.rs'
     Visibility: public -/
 structure memory.Memory (Self : Type _) (Self_Addresses4 : Type _)
   (Self_Addresses6 : Type _) (Self_Routes4 : Type _) (Self_Routes6 : Type _)

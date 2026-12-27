@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::hpack::{impl core::cmp::PartialEq<fictionet_proto_hpack::hpack::Indexing> for fictionet_proto_hpack::hpack::Indexing}::eq]:
-    Source: 'protocols/hpack/src/hpack.rs'
+    Source: 'crates/protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Indexing.Insts.CoreCmpPartialEqIndexing.eq
   (self : hpack.Indexing) (other : hpack.Indexing) : Result Bool := do
@@ -29,7 +29,7 @@ def hpack.Indexing.Insts.CoreCmpPartialEqIndexing.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::cmp::PartialEq<fictionet_proto_hpack::hpack::Indexing> for fictionet_proto_hpack::hpack::Indexing}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[reducible]
 impl_def hpack.Indexing.Insts.CoreCmpPartialEqIndexing : core.cmp.PartialEq
   hpack.Indexing hpack.Indexing := {
@@ -39,7 +39,7 @@ impl_def hpack.Indexing.Insts.CoreCmpPartialEqIndexing : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::cmp::Eq for fictionet_proto_hpack::hpack::Indexing}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[reducible]
 impl_def hpack.Indexing.Insts.CoreCmpEq : core.cmp.Eq hpack.Indexing := {
   partialEqInst := hpack.Indexing.Insts.CoreCmpPartialEqIndexing

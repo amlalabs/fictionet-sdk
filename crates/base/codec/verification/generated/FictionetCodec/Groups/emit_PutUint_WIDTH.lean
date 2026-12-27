@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::emit::{fictionet_codec::emit::PutUint<E, N>}::WIDTH]
-    Source: 'base/codec/src/emit.rs' -/
+    Source: 'crates/base/codec/src/emit.rs' -/
 @[global_simps, irreducible]
 def emit.PutUint.WIDTH (E : Type _) (N : Std.Usize) : Result Unit := do
   massert (N >= 1#usize)

@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Event> for fictionet_proto_x509::x509::Event}::eq]:
-    Source: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Event.Insts.CoreCmpPartialEqEvent.eq
   (self : x509.Event) (other : x509.Event) : Result Bool := do
@@ -89,7 +89,7 @@ def x509.Event.Insts.CoreCmpPartialEqEvent.eq
       else ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Event> for fictionet_proto_x509::x509::Event}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.Event.Insts.CoreCmpPartialEqEvent : core.cmp.PartialEq x509.Event
   x509.Event := {
@@ -99,7 +99,7 @@ impl_def x509.Event.Insts.CoreCmpPartialEqEvent : core.cmp.PartialEq x509.Event
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::Event}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.Event.Insts.CoreCmpEq : core.cmp.Eq x509.Event := {
   partialEqInst := x509.Event.Insts.CoreCmpPartialEqEvent

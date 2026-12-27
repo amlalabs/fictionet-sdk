@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::Addresses]
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 @[discriminant u32]
 inductive datagram.Addresses where
@@ -27,14 +27,14 @@ inductive datagram.Addresses where
 | V6 : Array Std.U8 16#usize → Array Std.U8 16#usize → datagram.Addresses
 
 /-- [fictionet_proto_udp::datagram::{impl core::clone::Clone for fictionet_proto_udp::datagram::Addresses}::clone]:
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 def datagram.Addresses.Insts.CoreCloneClone.clone
   (self : datagram.Addresses) : Result datagram.Addresses := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::clone::Clone for fictionet_proto_udp::datagram::Addresses}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.Addresses.Insts.CoreCloneClone : core.clone.Clone
   datagram.Addresses := {
@@ -42,7 +42,7 @@ def datagram.Addresses.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::marker::Copy for fictionet_proto_udp::datagram::Addresses}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.Addresses.Insts.CoreMarkerCopy : core.marker.Copy
   datagram.Addresses := {
@@ -50,7 +50,7 @@ def datagram.Addresses.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::marker::StructuralPartialEq for fictionet_proto_udp::datagram::Addresses}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.Addresses.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq datagram.Addresses := {

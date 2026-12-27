@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::body::{impl core::clone::Clone for fictionet_proto_tls::body::ClientHello}::clone]:
-    Source: 'protocols/tls/src/body.rs'
+    Source: 'crates/protocols/tls/src/body.rs'
     Visibility: public -/
 def body.ClientHello.Insts.CoreCloneClone.clone
   (self : body.ClientHello) : Result body.ClientHello := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::body::{impl core::clone::Clone for fictionet_proto_tls::body::ClientHello}]
-    Source: 'protocols/tls/src/body.rs' -/
+    Source: 'crates/protocols/tls/src/body.rs' -/
 @[expose, reducible]
 def body.ClientHello.Insts.CoreCloneClone : core.clone.Clone body.ClientHello
   := {
@@ -35,7 +35,7 @@ def body.ClientHello.Insts.CoreCloneClone : core.clone.Clone body.ClientHello
 }
 
 /-- Trait implementation: [fictionet_proto_tls::body::{impl core::marker::Copy for fictionet_proto_tls::body::ClientHello}]
-    Source: 'protocols/tls/src/body.rs' -/
+    Source: 'crates/protocols/tls/src/body.rs' -/
 @[expose, reducible]
 def body.ClientHello.Insts.CoreMarkerCopy : core.marker.Copy body.ClientHello
   := {

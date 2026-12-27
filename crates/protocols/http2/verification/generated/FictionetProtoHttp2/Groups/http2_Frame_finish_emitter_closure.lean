@@ -21,12 +21,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::finish_emitter::{closure}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[expose, reducible]
 def http2.Frame.finish_emitter.closure := Unit
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::finish_emitter::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::finish_emitter::{closure}}::call_once]:
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 def
   http2.Frame.finish_emitter.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
   (c : http2.Frame.finish_emitter.closure)
@@ -36,7 +36,7 @@ def
   ok http2.Error.Length
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::finish_emitter::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::finish_emitter::{closure}}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[expose, reducible]
 def
   http2.Frame.finish_emitter.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError

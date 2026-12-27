@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::endpoints::prf]: loop body 0:
-    Source: 'base/core/src/endpoints.rs'
+    Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
 @[rust_loop_body]
 def endpoints.prf_loop0.body
@@ -41,7 +41,7 @@ def endpoints.prf_loop0.body
   else ok (done padded)
 
 /-- [fictionet_core::endpoints::prf]: loop 0:
-    Source: 'base/core/src/endpoints.rs'
+    Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
 @[rust_loop]
 def endpoints.prf_loop0
@@ -53,7 +53,7 @@ def endpoints.prf_loop0
     (padded, octet)
 
 /-- [fictionet_core::endpoints::prf]: loop body 1:
-    Source: 'base/core/src/endpoints.rs'
+    Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
 @[rust_loop_body]
 def endpoints.prf_loop1.body
@@ -72,7 +72,7 @@ def endpoints.prf_loop1.body
   else ok (done padded)
 
 /-- [fictionet_core::endpoints::prf]: loop 1:
-    Source: 'base/core/src/endpoints.rs'
+    Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
 @[rust_loop]
 def endpoints.prf_loop1
@@ -85,7 +85,7 @@ def endpoints.prf_loop1
     (padded, «at»)
 
 /-- [fictionet_core::endpoints::prf]: loop body 3:
-    Source: 'base/core/src/endpoints.rs'
+    Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
 @[rust_loop_body]
 def endpoints.prf_loop2_loop0.body
@@ -107,7 +107,7 @@ def endpoints.prf_loop2_loop0.body
   else ok (done word)
 
 /-- [fictionet_core::endpoints::prf]: loop 3:
-    Source: 'base/core/src/endpoints.rs'
+    Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
 @[rust_loop]
 def endpoints.prf_loop2_loop0
@@ -121,7 +121,7 @@ def endpoints.prf_loop2_loop0
     (word, shift)
 
 /-- [fictionet_core::endpoints::prf]: loop body 4:
-    Source: 'base/core/src/endpoints.rs'
+    Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
 @[rust_loop_body]
 def endpoints.prf_loop2_loop1.body
@@ -139,7 +139,7 @@ def endpoints.prf_loop2_loop1.body
   else ok (done state)
 
 /-- [fictionet_core::endpoints::prf]: loop 4:
-    Source: 'base/core/src/endpoints.rs'
+    Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
 @[rust_loop]
 def endpoints.prf_loop2_loop1
@@ -153,7 +153,7 @@ def endpoints.prf_loop2_loop1
     (state, copied)
 
 /-- [fictionet_core::endpoints::prf]: loop body 2:
-    Source: 'base/core/src/endpoints.rs'
+    Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
 @[rust_loop_body]
 def endpoints.prf_loop2.body
@@ -173,7 +173,7 @@ def endpoints.prf_loop2.body
   else ok (done state)
 
 /-- [fictionet_core::endpoints::prf]: loop 2:
-    Source: 'base/core/src/endpoints.rs'
+    Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
 @[rust_loop]
 def endpoints.prf_loop2
@@ -188,7 +188,7 @@ def endpoints.prf_loop2
     (state, done1)
 
 /-- [fictionet_core::endpoints::prf]:
-    Source: 'base/core/src/endpoints.rs'
+    Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
 def endpoints.prf
   {G : Type _} (entropyGeneratorInst : entropy.Generator G) (generator : G)

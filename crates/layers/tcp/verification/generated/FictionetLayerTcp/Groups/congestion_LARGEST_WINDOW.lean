@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::congestion::LARGEST_WINDOW]
-    Source: 'layers/tcp/src/congestion.rs'
+    Source: 'crates/layers/tcp/src/congestion.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def congestion.LARGEST_WINDOW : Result Std.U64 := 65535#u64 <<< 14#i32

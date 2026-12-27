@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::MaskWrite}::pz_write]:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.MaskWrite.pz_write
   (self : modbus.MaskWrite) : Result (Array Std.U8 6#usize) := do

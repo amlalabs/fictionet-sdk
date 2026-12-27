@@ -25,7 +25,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v4::classify4]:
-    Source: 'layers/ip/src/v4.rs' -/
+    Source: 'crates/layers/ip/src/v4.rs' -/
 def v4.classify4
   (cast : v4.Cast4) (cidr : Cidr4) (destination : Std.U32) :
   Result v4.Cast4

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::Reply]
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive Reply (A : Type _) where
@@ -28,7 +28,7 @@ inductive Reply (A : Type _) where
 | Advise : Bool → A → A → Std.U8 → Reply A
 
 /-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Reply<A>}::clone]:
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 def Reply.Insts.CoreCloneClone.clone
   {A : Type _} (coremarkerCopyInst : core.marker.Copy A) (self : Reply A) :
@@ -37,7 +37,7 @@ def Reply.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Reply<A>}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def Reply.Insts.CoreCloneClone {A : Type _} (coremarkerCopyInst :
   core.marker.Copy A) : core.clone.Clone (Reply A) := {
@@ -45,7 +45,7 @@ def Reply.Insts.CoreCloneClone {A : Type _} (coremarkerCopyInst :
 }
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::Reply<A>}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def Reply.Insts.CoreMarkerCopy {A : Type _} (coremarkerCopyInst :
   core.marker.Copy A) : core.marker.Copy (Reply A) := {

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::When]
-    Source: 'layers/link/src/lib.rs'
+    Source: 'crates/layers/link/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive When where
@@ -29,7 +29,7 @@ inductive When where
 | At : Std.U64 → When
 
 /-- [fictionet_layer_link::ndwire::NdOut]
-    Source: 'layers/link/src/ndwire.rs'
+    Source: 'crates/layers/link/src/ndwire.rs'
     Visibility: public -/
 structure ndwire.NdOut where
   header : fictionet_proto_link.ndp.Header

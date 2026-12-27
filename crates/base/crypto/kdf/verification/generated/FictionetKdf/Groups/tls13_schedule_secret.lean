@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_kdf
 /-- [fictionet_kdf::tls13::schedule_secret]:
-    Source: 'base/crypto/kdf/src/tls13.rs'
+    Source: 'crates/base/crypto/kdf/src/tls13.rs'
     Visibility: public -/
 def tls13.schedule_secret
   {H : Type _} {Clause0_State : Type _} (IncrementalHashInst : IncrementalHash

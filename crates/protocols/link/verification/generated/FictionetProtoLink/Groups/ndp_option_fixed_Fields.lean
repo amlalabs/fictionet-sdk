@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::option_fixed::Fields]
-    Source: 'protocols/link/src/ndp/option_fixed.rs' -/
+    Source: 'crates/protocols/link/src/ndp/option_fixed.rs' -/
 @[discriminant isize]
 inductive ndp.option_fixed.Fields where
 | Ignore : ndp.option_fixed.Fields
@@ -27,7 +27,7 @@ inductive ndp.option_fixed.Fields where
 | Body : Std.Usize → Array Std.U8 30#usize → ndp.option_fixed.Fields
 
 /-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::Fields}::start]:
-    Source: 'protocols/link/src/ndp/option_fixed.rs' -/
+    Source: 'crates/protocols/link/src/ndp/option_fixed.rs' -/
 def ndp.option_fixed.Fields.start
   (byte : Std.U8) : Result ndp.option_fixed.Fields := do
   ok (ndp.option_fixed.Fields.Kind byte)

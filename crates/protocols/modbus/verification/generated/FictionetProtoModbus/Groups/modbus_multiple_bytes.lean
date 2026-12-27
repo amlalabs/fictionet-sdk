@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::multiple_bytes]:
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 def modbus.multiple_bytes
   (function : modbus.MultipleWriteFunction) (quantity : Std.U16) :
   Result Std.Usize

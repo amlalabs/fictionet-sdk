@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::{impl fictionet_codec::parse::Bytewise for fictionet_proto_dns::dns_message::ReadMessage}::run]: loop 0:
-    Source: 'protocols/dns/src/dns/message.rs'
+    Source: 'crates/protocols/dns/src/dns/message.rs'
     Visibility: public -/
 @[rust_loop]
 def dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop
@@ -53,7 +53,7 @@ def dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop
 partial_fixpoint
 
 /-- [fictionet_proto_dns::dns_message::{impl fictionet_codec::parse::Bytewise for fictionet_proto_dns::dns_message::ReadMessage}::run]:
-    Source: 'protocols/dns/src/dns/message.rs'
+    Source: 'crates/protocols/dns/src/dns/message.rs'
     Visibility: public -/
 @[expose, reducible]
 def dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run
@@ -64,7 +64,7 @@ def dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run
     bytes 0#usize true
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl fictionet_codec::parse::Bytewise for fictionet_proto_dns::dns_message::ReadMessage}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[expose, reducible]
 def dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise dns_message.ReadMessage := {

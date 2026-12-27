@@ -26,7 +26,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::reasm::Reassembly]
-    Source: 'layers/ip/src/reasm.rs'
+    Source: 'crates/layers/ip/src/reasm.rs'
     Visibility: public -/
 structure reasm.Reassembly (M : Type _) (Clause0_Addresses4 : Type _)
   (Clause0_Addresses6 : Type _) (Clause0_Routes4 : Type _) (Clause0_Routes6 :
@@ -41,7 +41,7 @@ structure reasm.Reassembly (M : Type _) (Clause0_Addresses4 : Type _)
   earliest : Std.U64
 
 /-- [fictionet_layer_ip::Ip]
-    Source: 'layers/ip/src/lib.rs'
+    Source: 'crates/layers/ip/src/lib.rs'
     Visibility: public -/
 structure Ip (M : Type _) (Clause0_Addresses4 : Type _) (Clause0_Addresses6 :
   Type _) (Clause0_Routes4 : Type _) (Clause0_Routes6 : Type _) (Clause0_Slots
@@ -60,7 +60,7 @@ structure Ip (M : Type _) (Clause0_Addresses4 : Type _) (Clause0_Addresses6 :
   failed_v6 : Std.U128
 
 /-- [fictionet_layer_ip::{impl core::clone::Clone for fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::clone]:
-    Source: 'layers/ip/src/lib.rs'
+    Source: 'crates/layers/ip/src/lib.rs'
     Visibility: public -/
 def Ip.Insts.CoreCloneClone.clone
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -89,7 +89,7 @@ def Ip.Insts.CoreCloneClone.clone
   ok { self with host := h, reasm := r }
 
 /-- Trait implementation: [fictionet_layer_ip::{impl core::clone::Clone for fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}]
-    Source: 'layers/ip/src/lib.rs' -/
+    Source: 'crates/layers/ip/src/lib.rs' -/
 @[expose, reducible]
 def Ip.Insts.CoreCloneClone {M : Type _} {Clause0_Addresses4 : Type _}
   {Clause0_Addresses6 : Type _} {Clause0_Routes4 : Type _} {Clause0_Routes6 :

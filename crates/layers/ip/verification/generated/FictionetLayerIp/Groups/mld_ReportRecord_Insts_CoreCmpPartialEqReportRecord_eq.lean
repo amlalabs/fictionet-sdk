@@ -24,7 +24,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::mld::{impl core::cmp::PartialEq<fictionet_layer_ip::mld::ReportRecord> for fictionet_layer_ip::mld::ReportRecord}::eq]:
-    Source: 'layers/ip/src/mld.rs'
+    Source: 'crates/layers/ip/src/mld.rs'
     Visibility: public -/
 def mld.ReportRecord.Insts.CoreCmpPartialEqReportRecord.eq
   (self : mld.ReportRecord) (other : mld.ReportRecord) : Result Bool := do
@@ -35,7 +35,7 @@ def mld.ReportRecord.Insts.CoreCmpPartialEqReportRecord.eq
   else ok false
 
 /-- Trait implementation: [fictionet_layer_ip::mld::{impl core::cmp::PartialEq<fictionet_layer_ip::mld::ReportRecord> for fictionet_layer_ip::mld::ReportRecord}]
-    Source: 'layers/ip/src/mld.rs' -/
+    Source: 'crates/layers/ip/src/mld.rs' -/
 @[expose, reducible]
 def mld.ReportRecord.Insts.CoreCmpPartialEqReportRecord : core.cmp.PartialEq
   mld.ReportRecord mld.ReportRecord := {

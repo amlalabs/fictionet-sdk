@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::route::{fictionet_proto_quic::quic::route::ReadRoute}::after_destination]:
-    Source: 'protocols/quic/src/quic/route.rs' -/
+    Source: 'crates/protocols/quic/src/quic/route.rs' -/
 def quic.route.ReadRoute.after_destination
   (self : quic.route.ReadRoute) : Result quic.route.ReadRoute := do
   let i ← lift (self.route.first &&& 128#u8)

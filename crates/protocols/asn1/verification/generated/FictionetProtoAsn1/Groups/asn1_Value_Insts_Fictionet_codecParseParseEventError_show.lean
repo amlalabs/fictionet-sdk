@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::{impl fictionet_codec::parse::Parse<fictionet_proto_asn1::asn1::Event, fictionet_proto_asn1::asn1::Error> for fictionet_proto_asn1::asn1::Value<U, O>}::show]:
-    Source: 'protocols/asn1/src/asn1.rs'
+    Source: 'crates/protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Value.Insts.Fictionet_codecParseParseEventError.show
   {V : Type _} {U : Std.U32} {O : Bool} (fictionet_codecviewViewInst :

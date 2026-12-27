@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::RsaPublic}::clone]:
-    Source: 'protocols/keys/src/keys.rs'
+    Source: 'crates/protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.RsaPublic.Insts.CoreCloneClone.clone
   (self : keys.RsaPublic) : Result keys.RsaPublic := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::RsaPublic}]
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 @[expose, reducible]
 def keys.RsaPublic.Insts.CoreCloneClone : core.clone.Clone keys.RsaPublic := {
   clone := keys.RsaPublic.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::Copy for fictionet_proto_keys::keys::RsaPublic}]
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 @[expose, reducible]
 def keys.RsaPublic.Insts.CoreMarkerCopy : core.marker.Copy keys.RsaPublic := {
   cloneInst := keys.RsaPublic.Insts.CoreCloneClone

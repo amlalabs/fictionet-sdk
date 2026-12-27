@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::segment::sack_sum]: loop 0:
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[rust_loop]
 def segment.sack_sum_loop
   (options : segment.Summary) (count : Std.Usize) (sum : Std.U64)
@@ -41,7 +41,7 @@ def segment.sack_sum_loop
 partial_fixpoint
 
 /-- [fictionet_proto_tcp::segment::sack_sum]:
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 def segment.sack_sum
   (options : segment.Summary) (count : Std.Usize) : Result Std.U64 := do
   let i ← segment.SACK_HEAD + 2#u64

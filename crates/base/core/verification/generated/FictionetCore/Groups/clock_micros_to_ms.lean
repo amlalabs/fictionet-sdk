@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::clock::micros_to_ms]:
-    Source: 'base/core/src/clock.rs'
+    Source: 'crates/base/core/src/clock.rs'
     Visibility: public -/
 def clock.micros_to_ms (micros : Std.I64) : Result Std.U64 := do
   if micros < 0#i64

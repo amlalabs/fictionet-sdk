@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::body::{fictionet_proto_tls::body::Cursor}::certificate]: loop 0:
-    Source: 'protocols/tls/src/body.rs' -/
+    Source: 'crates/protocols/tls/src/body.rs' -/
 @[rust_loop]
 def body.Cursor.certificate_loop
   (i : Std.Usize) (contents : Slice Std.U8) (entry : body.Cursor)
@@ -44,7 +44,7 @@ def body.Cursor.certificate_loop
 partial_fixpoint
 
 /-- [fictionet_proto_tls::body::{fictionet_proto_tls::body::Cursor}::certificate]:
-    Source: 'protocols/tls/src/body.rs' -/
+    Source: 'crates/protocols/tls/src/body.rs' -/
 def body.Cursor.certificate
   (self : body.Cursor) (bytes : Slice Std.U8) :
   Result ((core.result.Result body.Body body.ErrorKind) × body.Cursor)

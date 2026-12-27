@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::Instruction]
-    Source: 'protocols/qpack/src/decoder.rs'
+    Source: 'crates/protocols/qpack/src/decoder.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive decoder.Instruction where
@@ -31,14 +31,14 @@ inductive decoder.Instruction where
 | Duplicate : Std.U64 → decoder.Instruction
 
 /-- [fictionet_proto_qpack::decoder::{impl core::clone::Clone for fictionet_proto_qpack::decoder::Instruction}::clone]:
-    Source: 'protocols/qpack/src/decoder.rs'
+    Source: 'crates/protocols/qpack/src/decoder.rs'
     Visibility: public -/
 def decoder.Instruction.Insts.CoreCloneClone.clone
   (self : decoder.Instruction) : Result decoder.Instruction := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::clone::Clone for fictionet_proto_qpack::decoder::Instruction}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[expose, reducible]
 def decoder.Instruction.Insts.CoreCloneClone : core.clone.Clone
   decoder.Instruction := {
@@ -46,7 +46,7 @@ def decoder.Instruction.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::marker::Copy for fictionet_proto_qpack::decoder::Instruction}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[expose, reducible]
 def decoder.Instruction.Insts.CoreMarkerCopy : core.marker.Copy
   decoder.Instruction := {
@@ -54,7 +54,7 @@ def decoder.Instruction.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::marker::StructuralPartialEq for fictionet_proto_qpack::decoder::Instruction}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[expose, reducible]
 def decoder.Instruction.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq decoder.Instruction := {

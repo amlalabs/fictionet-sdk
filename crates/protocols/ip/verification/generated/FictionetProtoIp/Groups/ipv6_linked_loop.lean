@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv6::linked]: loop 0:
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 @[rust_loop]
 def ipv6.linked_loop
   (headers : Slice ip.Extension) (naming : Std.U8) (i : Std.Usize) :
@@ -43,7 +43,7 @@ def ipv6.linked_loop
 partial_fixpoint
 
 /-- [fictionet_proto_ip::ipv6::linked]:
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 @[expose, reducible]
 def ipv6.linked
   (next : Std.U8) (headers : Slice ip.Extension) : Result Bool := do

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::wire::{fictionet_proto_tls::tls::wire::List<T>}::EMPTY]
-    Source: 'protocols/tls/src/tls/wire.rs'
+    Source: 'crates/protocols/tls/src/tls/wire.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def tls.wire.List.EMPTY (T : Type _) : Result (tls.wire.List T) :=

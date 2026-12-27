@@ -19,35 +19,35 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::decoder::Bound]
-    Source: 'protocols/hpack/src/decoder.rs'
+    Source: 'crates/protocols/hpack/src/decoder.rs'
     Visibility: public -/
 structure decoder.Bound where
   value_max : Std.U64
   octets_max : Std.Usize
 
 /-- [fictionet_proto_hpack::decoder::{impl core::clone::Clone for fictionet_proto_hpack::decoder::Bound}::clone]:
-    Source: 'protocols/hpack/src/decoder.rs'
+    Source: 'crates/protocols/hpack/src/decoder.rs'
     Visibility: public -/
 def decoder.Bound.Insts.CoreCloneClone.clone
   (self : decoder.Bound) : Result decoder.Bound := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_hpack::decoder::{impl core::clone::Clone for fictionet_proto_hpack::decoder::Bound}]
-    Source: 'protocols/hpack/src/decoder.rs' -/
+    Source: 'crates/protocols/hpack/src/decoder.rs' -/
 @[expose, reducible]
 def decoder.Bound.Insts.CoreCloneClone : core.clone.Clone decoder.Bound := {
   clone := decoder.Bound.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::decoder::{impl core::marker::Copy for fictionet_proto_hpack::decoder::Bound}]
-    Source: 'protocols/hpack/src/decoder.rs' -/
+    Source: 'crates/protocols/hpack/src/decoder.rs' -/
 @[expose, reducible]
 def decoder.Bound.Insts.CoreMarkerCopy : core.marker.Copy decoder.Bound := {
   cloneInst := decoder.Bound.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::decoder::{impl core::marker::StructuralPartialEq for fictionet_proto_hpack::decoder::Bound}]
-    Source: 'protocols/hpack/src/decoder.rs' -/
+    Source: 'crates/protocols/hpack/src/decoder.rs' -/
 @[expose, reducible]
 def decoder.Bound.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq decoder.Bound := {

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::tick::OpenChoice]
-    Source: 'engines/dns/src/tick.rs' -/
+    Source: 'crates/engines/dns/src/tick.rs' -/
 @[discriminant isize]
 inductive tick.OpenChoice where
 | Wait : tick.OpenChoice

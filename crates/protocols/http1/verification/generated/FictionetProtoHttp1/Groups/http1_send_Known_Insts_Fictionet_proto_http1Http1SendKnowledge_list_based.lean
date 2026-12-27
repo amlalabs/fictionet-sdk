@@ -29,7 +29,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::send::{impl fictionet_proto_http1::http1::send::Knowledge for fictionet_proto_http1::http1::send::Known}::list_based]:
-    Source: 'protocols/http1/src/http1/send.rs'
+    Source: 'crates/protocols/http1/src/http1/send.rs'
     Visibility: public -/
 def http1.send.Known.Insts.Fictionet_proto_http1Http1SendKnowledge.list_based
   (self : http1.send.Known) («name» : Slice Std.U8) : Result Bool := do
@@ -327,7 +327,7 @@ def http1.send.Known.Insts.Fictionet_proto_http1Http1SendKnowledge.list_based
   | _ => ok false
 
 /-- Trait implementation: [fictionet_proto_http1::http1::send::{impl fictionet_proto_http1::http1::send::Knowledge for fictionet_proto_http1::http1::send::Known}]
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 @[expose, reducible]
 def http1.send.Known.Insts.Fictionet_proto_http1Http1SendKnowledge :
   http1.send.Knowledge http1.send.Known := {

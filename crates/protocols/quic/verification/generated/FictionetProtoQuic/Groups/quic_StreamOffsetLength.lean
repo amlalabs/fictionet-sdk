@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::StreamOffsetLength]
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 structure quic.StreamOffsetLength where
   id : quic.varint.VarInt
@@ -29,14 +29,14 @@ structure quic.StreamOffsetLength where
   data : quic.wire.Octets
 
 /-- [fictionet_proto_quic::quic::{impl core::clone::Clone for fictionet_proto_quic::quic::StreamOffsetLength}::clone]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.StreamOffsetLength.Insts.CoreCloneClone.clone
   (self : quic.StreamOffsetLength) : Result quic.StreamOffsetLength := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::clone::Clone for fictionet_proto_quic::quic::StreamOffsetLength}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.StreamOffsetLength.Insts.CoreCloneClone : core.clone.Clone
   quic.StreamOffsetLength := {
@@ -44,7 +44,7 @@ def quic.StreamOffsetLength.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::Copy for fictionet_proto_quic::quic::StreamOffsetLength}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.StreamOffsetLength.Insts.CoreMarkerCopy : core.marker.Copy
   quic.StreamOffsetLength := {
@@ -52,7 +52,7 @@ def quic.StreamOffsetLength.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::StreamOffsetLength}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.StreamOffsetLength.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq quic.StreamOffsetLength := {

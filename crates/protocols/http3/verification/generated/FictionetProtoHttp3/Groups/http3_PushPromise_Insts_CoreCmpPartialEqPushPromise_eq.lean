@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::{impl core::cmp::PartialEq<fictionet_proto_http3::http3::PushPromise> for fictionet_proto_http3::http3::PushPromise}::eq]:
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 def http3.PushPromise.Insts.CoreCmpPartialEqPushPromise.eq
   (self : http3.PushPromise) (other : http3.PushPromise) : Result Bool := do
@@ -36,7 +36,7 @@ def http3.PushPromise.Insts.CoreCmpPartialEqPushPromise.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::cmp::PartialEq<fictionet_proto_http3::http3::PushPromise> for fictionet_proto_http3::http3::PushPromise}]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[reducible]
 impl_def http3.PushPromise.Insts.CoreCmpPartialEqPushPromise :
   core.cmp.PartialEq http3.PushPromise http3.PushPromise := {

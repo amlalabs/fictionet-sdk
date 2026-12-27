@@ -20,13 +20,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::OffsetWord]
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 structure OffsetWord where
   word : fictionet_pz.byteorder.U16
 
 /-- [fictionet_pz_check::{fictionet_pz_check::OffsetWord}::pz_read]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def OffsetWord.pz_read (a : Array Std.U8 2#usize) : Result OffsetWord := do
   let i ← Array.index_usize a 0#usize

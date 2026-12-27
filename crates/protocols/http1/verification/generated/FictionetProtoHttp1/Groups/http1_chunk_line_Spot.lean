@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::chunk_line::Spot]
-    Source: 'protocols/http1/src/http1/chunk_line.rs' -/
+    Source: 'crates/protocols/http1/src/http1/chunk_line.rs' -/
 @[discriminant isize]
 inductive http1.chunk_line.Spot where
 | Start : http1.chunk_line.Spot
@@ -36,14 +36,14 @@ inductive http1.chunk_line.Spot where
 | Bad : http1.chunk_line.Spot
 
 /-- [fictionet_proto_http1::http1::chunk_line::{impl core::clone::Clone for fictionet_proto_http1::http1::chunk_line::Spot}::clone]:
-    Source: 'protocols/http1/src/http1/chunk_line.rs'
+    Source: 'crates/protocols/http1/src/http1/chunk_line.rs'
     Visibility: public -/
 def http1.chunk_line.Spot.Insts.CoreCloneClone.clone
   (self : http1.chunk_line.Spot) : Result http1.chunk_line.Spot := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http1::http1::chunk_line::{impl core::clone::Clone for fictionet_proto_http1::http1::chunk_line::Spot}]
-    Source: 'protocols/http1/src/http1/chunk_line.rs' -/
+    Source: 'crates/protocols/http1/src/http1/chunk_line.rs' -/
 @[expose, reducible]
 def http1.chunk_line.Spot.Insts.CoreCloneClone : core.clone.Clone
   http1.chunk_line.Spot := {
@@ -51,7 +51,7 @@ def http1.chunk_line.Spot.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::chunk_line::{impl core::marker::Copy for fictionet_proto_http1::http1::chunk_line::Spot}]
-    Source: 'protocols/http1/src/http1/chunk_line.rs' -/
+    Source: 'crates/protocols/http1/src/http1/chunk_line.rs' -/
 @[expose, reducible]
 def http1.chunk_line.Spot.Insts.CoreMarkerCopy : core.marker.Copy
   http1.chunk_line.Spot := {

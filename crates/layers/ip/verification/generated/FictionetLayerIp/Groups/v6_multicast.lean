@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v6::multicast]:
-    Source: 'layers/ip/src/v6.rs' -/
+    Source: 'crates/layers/ip/src/v6.rs' -/
 def v6.multicast (address : Std.U128) : Result Bool := do
   let i ← address >>> 120#i32
   ok (i = 255#u128)

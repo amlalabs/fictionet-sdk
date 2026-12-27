@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::{fictionet_proto_httpsig::sf::Span}::EMPTY]
-    Source: 'protocols/httpsig/src/sf.rs'
+    Source: 'crates/protocols/httpsig/src/sf.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def sf.Span.EMPTY : sf.Span := { start := 0#usize, «end» := 0#usize }

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::serialize::emit_digits]: loop 0:
-    Source: 'protocols/httpsig/src/sf/serialize.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf/serialize.rs' -/
 @[rust_loop]
 def sf.serialize.emit_digits_loop0
   (value : Std.U64) (place : Std.U64) : Result Std.U64 := do
@@ -34,7 +34,7 @@ def sf.serialize.emit_digits_loop0
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::sf::serialize::emit_digits]: loop 1:
-    Source: 'protocols/httpsig/src/sf/serialize.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf/serialize.rs' -/
 @[rust_loop]
 def sf.serialize.emit_digits_loop1
   (writer : sf.payload.Writer) (out : Slice Std.U8) (value : Std.U64)
@@ -63,7 +63,7 @@ def sf.serialize.emit_digits_loop1
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::sf::serialize::emit_digits]:
-    Source: 'protocols/httpsig/src/sf/serialize.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf/serialize.rs' -/
 def sf.serialize.emit_digits
   (writer : sf.payload.Writer) (out : Slice Std.U8) (value : Std.U64) :
   Result ((core.result.Result Unit sf.Error) × sf.payload.Writer × (Slice

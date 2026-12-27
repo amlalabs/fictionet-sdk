@@ -22,11 +22,11 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::store::NS]
-    Source: 'engines/dns/src/responder/store.rs' -/
+    Source: 'crates/engines/dns/src/responder/store.rs' -/
 @[global_simps, irreducible] def responder.store.NS : Std.U16 := 2#u16
 
 /-- [fictionet_engine_dns::responder::resolve::target]:
-    Source: 'engines/dns/src/responder/resolve.rs' -/
+    Source: 'crates/engines/dns/src/responder/resolve.rs' -/
 def responder.resolve.target
   (kind : Std.U16) (x : Slice Std.U8) (data : Std.Usize) :
   Result (Option (Std.Usize × Bool))

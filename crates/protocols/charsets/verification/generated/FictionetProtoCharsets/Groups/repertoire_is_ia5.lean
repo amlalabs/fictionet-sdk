@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_charsets
 /-- [fictionet_proto_charsets::repertoire::is_ia5]:
-    Source: 'protocols/charsets/src/repertoire.rs'
+    Source: 'crates/protocols/charsets/src/repertoire.rs'
     Visibility: public -/
 def repertoire.is_ia5 (code : Std.U32) : Result Bool := do
   ok (code < 128#u32)

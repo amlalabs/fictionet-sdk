@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::wire::{fictionet_proto_tls::tls::wire::Reader<'a>}::u32]:
-    Source: 'protocols/tls/src/tls/wire.rs'
+    Source: 'crates/protocols/tls/src/tls/wire.rs'
     Visibility: public -/
 def tls.wire.Reader.u32
   (self : tls.wire.Reader) :

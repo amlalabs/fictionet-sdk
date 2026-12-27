@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Pieces}::new]:
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 def dns_message.Pieces.new
   (header : dns_message.Header) : Result dns_message.Pieces := do
   let c ← dns_message.Cursor.new 0#usize 0#usize

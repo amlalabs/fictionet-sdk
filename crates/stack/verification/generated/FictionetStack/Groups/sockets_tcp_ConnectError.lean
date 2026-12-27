@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::tcp::ConnectError]
-    Source: 'stack/src/sockets/tcp.rs'
+    Source: 'crates/stack/src/sockets/tcp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive sockets.tcp.ConnectError where
@@ -28,14 +28,14 @@ inductive sockets.tcp.ConnectError where
 | Unaddressable : sockets.tcp.ConnectError
 
 /-- [fictionet_stack::sockets::tcp::{impl core::clone::Clone for fictionet_stack::sockets::tcp::ConnectError}::clone]:
-    Source: 'stack/src/sockets/tcp.rs'
+    Source: 'crates/stack/src/sockets/tcp.rs'
     Visibility: public -/
 def sockets.tcp.ConnectError.Insts.CoreCloneClone.clone
   (self : sockets.tcp.ConnectError) : Result sockets.tcp.ConnectError := do
   ok self
 
 /-- Trait implementation: [fictionet_stack::sockets::tcp::{impl core::clone::Clone for fictionet_stack::sockets::tcp::ConnectError}]
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 @[expose, reducible]
 def sockets.tcp.ConnectError.Insts.CoreCloneClone : core.clone.Clone
   sockets.tcp.ConnectError := {
@@ -43,7 +43,7 @@ def sockets.tcp.ConnectError.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::tcp::{impl core::marker::Copy for fictionet_stack::sockets::tcp::ConnectError}]
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 @[expose, reducible]
 def sockets.tcp.ConnectError.Insts.CoreMarkerCopy : core.marker.Copy
   sockets.tcp.ConnectError := {
@@ -51,7 +51,7 @@ def sockets.tcp.ConnectError.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::tcp::{impl core::marker::StructuralPartialEq for fictionet_stack::sockets::tcp::ConnectError}]
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 @[expose, reducible]
 def sockets.tcp.ConnectError.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq sockets.tcp.ConnectError := {

@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::field::list]: loop 0:
-    Source: 'protocols/http1/src/http1/field.rs' -/
+    Source: 'crates/protocols/http1/src/http1/field.rs' -/
 @[rust_loop]
 def http1.field.list_loop
   {M : Type _} (MemberInst : http1.field.Member M) («section» : Slice Std.U8)
@@ -65,7 +65,7 @@ def http1.field.list_loop
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::field::list]:
-    Source: 'protocols/http1/src/http1/field.rs' -/
+    Source: 'crates/protocols/http1/src/http1/field.rs' -/
 def http1.field.list
   {M : Type _} (MemberInst : http1.field.Member M) («section» : Slice Std.U8)
   (rows : Slice http1.lines.Row) (first : Std.Usize) (members : M)

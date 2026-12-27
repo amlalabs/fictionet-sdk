@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::types::{impl core::cmp::PartialEq<fictionet_net::iface::types::RouteTableFull> for fictionet_net::iface::types::RouteTableFull}::eq]:
-    Source: 'net/src/iface/types.rs'
+    Source: 'crates/net/src/iface/types.rs'
     Visibility: public -/
 def iface.types.RouteTableFull.Insts.CoreCmpPartialEqRouteTableFull.eq
   (self : iface.types.RouteTableFull) (other : iface.types.RouteTableFull) :
@@ -29,7 +29,7 @@ def iface.types.RouteTableFull.Insts.CoreCmpPartialEqRouteTableFull.eq
   ok true
 
 /-- Trait implementation: [fictionet_net::iface::types::{impl core::cmp::PartialEq<fictionet_net::iface::types::RouteTableFull> for fictionet_net::iface::types::RouteTableFull}]
-    Source: 'net/src/iface/types.rs' -/
+    Source: 'crates/net/src/iface/types.rs' -/
 @[reducible]
 impl_def iface.types.RouteTableFull.Insts.CoreCmpPartialEqRouteTableFull :
   core.cmp.PartialEq iface.types.RouteTableFull iface.types.RouteTableFull := {

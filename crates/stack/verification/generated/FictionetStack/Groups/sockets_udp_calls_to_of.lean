@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::udp_calls::to_of]:
-    Source: 'stack/src/sockets/udp_calls.rs' -/
+    Source: 'crates/stack/src/sockets/udp_calls.rs' -/
 def sockets.udp_calls.to_of
   (m : fictionet_layer_udp.Meta) : Result sockets.udp.UdpTo := do
   ok

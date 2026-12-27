@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::FILE_READ_SUB_LEN]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[global_simps, irreducible]
 def modbus.FILE_READ_SUB_LEN : Std.Usize := 7#usize
 

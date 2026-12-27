@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::Error> for fictionet_proto_link::ndp::Error}::eq]:
-    Source: 'protocols/link/src/ndp.rs'
+    Source: 'crates/protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.Error.Insts.CoreCmpPartialEqError.eq
   (self : ndp.Error) (other : ndp.Error) : Result Bool := do
@@ -29,7 +29,7 @@ def ndp.Error.Insts.CoreCmpPartialEqError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::Error> for fictionet_proto_link::ndp::Error}]
-    Source: 'protocols/link/src/ndp.rs' -/
+    Source: 'crates/protocols/link/src/ndp.rs' -/
 @[expose, reducible]
 def ndp.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq ndp.Error
   ndp.Error := {
@@ -37,7 +37,7 @@ def ndp.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq ndp.Error
 }
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::Eq for fictionet_proto_link::ndp::Error}]
-    Source: 'protocols/link/src/ndp.rs' -/
+    Source: 'crates/protocols/link/src/ndp.rs' -/
 @[reducible]
 impl_def ndp.Error.Insts.CoreCmpEq : core.cmp.Eq ndp.Error := {
   partialEqInst := ndp.Error.Insts.CoreCmpPartialEqError

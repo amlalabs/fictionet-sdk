@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::output::{impl core::clone::Clone for fictionet_layer_tcp::output::Plan}::clone]:
-    Source: 'layers/tcp/src/output.rs'
+    Source: 'crates/layers/tcp/src/output.rs'
     Visibility: public -/
 def output.Plan.Insts.CoreCloneClone.clone
   (self : output.Plan) : Result output.Plan := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_tcp::output::{impl core::clone::Clone for fictionet_layer_tcp::output::Plan}]
-    Source: 'layers/tcp/src/output.rs' -/
+    Source: 'crates/layers/tcp/src/output.rs' -/
 @[expose, reducible]
 def output.Plan.Insts.CoreCloneClone : core.clone.Clone output.Plan := {
   clone := output.Plan.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::output::{impl core::marker::Copy for fictionet_layer_tcp::output::Plan}]
-    Source: 'layers/tcp/src/output.rs' -/
+    Source: 'crates/layers/tcp/src/output.rs' -/
 @[expose, reducible]
 def output.Plan.Insts.CoreMarkerCopy : core.marker.Copy output.Plan := {
   cloneInst := output.Plan.Insts.CoreCloneClone

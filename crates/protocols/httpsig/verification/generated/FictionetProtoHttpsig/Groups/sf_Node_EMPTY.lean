@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::{fictionet_proto_httpsig::sf::Node}::EMPTY]
-    Source: 'protocols/httpsig/src/sf.rs'
+    Source: 'crates/protocols/httpsig/src/sf.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def sf.Node.EMPTY : Result sf.Node :=

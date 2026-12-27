@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::Reading]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[discriminant isize]
 inductive qpack.Reading where
 | Start : qpack.Reading
@@ -34,28 +34,28 @@ inductive qpack.Reading where
 | Given : qpack.Reading
 
 /-- [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::Reading}::clone]:
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Reading.Insts.CoreCloneClone.clone
   (self : qpack.Reading) : Result qpack.Reading := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::Reading}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[expose, reducible]
 def qpack.Reading.Insts.CoreCloneClone : core.clone.Clone qpack.Reading := {
   clone := qpack.Reading.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::Copy for fictionet_proto_qpack::qpack::Reading}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[expose, reducible]
 def qpack.Reading.Insts.CoreMarkerCopy : core.marker.Copy qpack.Reading := {
   cloneInst := qpack.Reading.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::StructuralPartialEq for fictionet_proto_qpack::qpack::Reading}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[expose, reducible]
 def qpack.Reading.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq qpack.Reading := {

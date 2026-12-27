@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ethernet::PAD]
-    Source: 'protocols/link/src/ethernet.rs' -/
+    Source: 'crates/protocols/link/src/ethernet.rs' -/
 @[global_simps, irreducible]
 def ethernet.PAD : Array Std.U8 46#usize := Array.repeat 46#usize 0#u8
 

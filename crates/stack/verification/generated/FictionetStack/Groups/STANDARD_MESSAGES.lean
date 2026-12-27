@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::STANDARD_MESSAGES]
-    Source: 'stack/src/lib.rs'
+    Source: 'crates/stack/src/lib.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def STANDARD_MESSAGES : Result Std.Usize := message_arena 1500#usize

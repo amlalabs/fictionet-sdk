@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::authentication::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::authentication::Failure> for fictionet_proto_ssh::ssh::authentication::Failure}::eq]:
-    Source: 'protocols/ssh/src/ssh/authentication.rs'
+    Source: 'crates/protocols/ssh/src/ssh/authentication.rs'
     Visibility: public -/
 def ssh.authentication.Failure.Insts.CoreCmpPartialEqFailure.eq
   (self : ssh.authentication.Failure) (other : ssh.authentication.Failure) :
@@ -36,7 +36,7 @@ def ssh.authentication.Failure.Insts.CoreCmpPartialEqFailure.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::authentication::Failure> for fictionet_proto_ssh::ssh::authentication::Failure}]
-    Source: 'protocols/ssh/src/ssh/authentication.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/authentication.rs' -/
 @[reducible]
 impl_def ssh.authentication.Failure.Insts.CoreCmpPartialEqFailure :
   core.cmp.PartialEq ssh.authentication.Failure ssh.authentication.Failure := {

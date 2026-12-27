@@ -24,14 +24,14 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::icmp::{impl core::cmp::Eq for fictionet_layer_ip::icmp::Limit}::assert_fields_are_eq]:
-    Source: 'layers/ip/src/icmp.rs'
+    Source: 'crates/layers/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Limit.Insts.CoreCmpEq.assert_fields_are_eq
   (self : icmp.Limit) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_layer_ip::icmp::{impl core::cmp::Eq for fictionet_layer_ip::icmp::Limit}]
-    Source: 'layers/ip/src/icmp.rs' -/
+    Source: 'crates/layers/ip/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.Limit.Insts.CoreCmpEq : core.cmp.Eq icmp.Limit := {
   partialEqInst := icmp.Limit.Insts.CoreCmpPartialEqLimit

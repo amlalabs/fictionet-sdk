@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::lookup::reduce_allowed]:
-    Source: 'engines/dns/src/lookup.rs'
+    Source: 'crates/engines/dns/src/lookup.rs'
     Visibility: public -/
 def lookup.reduce_allowed
   {S : Std.Usize} {A : Std.Usize} (pending : Pending S A) (now : Std.U64)

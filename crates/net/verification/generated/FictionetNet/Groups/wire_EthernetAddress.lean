@@ -22,13 +22,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::EthernetAddress]
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 @[expose, reducible]
 def wire.EthernetAddress := Array Std.U8 6#usize
 
 /-- [fictionet_net::wire::HardwareAddress]
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive wire.HardwareAddress where
@@ -36,7 +36,7 @@ inductive wire.HardwareAddress where
 | Ethernet : wire.EthernetAddress → wire.HardwareAddress
 
 /-- [fictionet_net::iface::types::Config]
-    Source: 'net/src/iface/types.rs'
+    Source: 'crates/net/src/iface/types.rs'
     Visibility: public -/
 structure iface.types.Config where
   hardware_addr : wire.HardwareAddress

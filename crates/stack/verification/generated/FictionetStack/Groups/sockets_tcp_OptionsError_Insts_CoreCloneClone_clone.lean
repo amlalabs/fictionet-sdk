@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::tcp::{impl core::clone::Clone for fictionet_stack::sockets::tcp::OptionsError}::clone]:
-    Source: 'stack/src/sockets/tcp.rs'
+    Source: 'crates/stack/src/sockets/tcp.rs'
     Visibility: public -/
 def sockets.tcp.OptionsError.Insts.CoreCloneClone.clone
   (self : sockets.tcp.OptionsError) : Result sockets.tcp.OptionsError := do
   ok self
 
 /-- Trait implementation: [fictionet_stack::sockets::tcp::{impl core::clone::Clone for fictionet_stack::sockets::tcp::OptionsError}]
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 @[expose, reducible]
 def sockets.tcp.OptionsError.Insts.CoreCloneClone : core.clone.Clone
   sockets.tcp.OptionsError := {
@@ -35,7 +35,7 @@ def sockets.tcp.OptionsError.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::tcp::{impl core::marker::Copy for fictionet_stack::sockets::tcp::OptionsError}]
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 @[expose, reducible]
 def sockets.tcp.OptionsError.Insts.CoreMarkerCopy : core.marker.Copy
   sockets.tcp.OptionsError := {

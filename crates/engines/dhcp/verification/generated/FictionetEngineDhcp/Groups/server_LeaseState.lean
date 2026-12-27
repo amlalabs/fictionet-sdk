@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::LeaseState]
-    Source: 'engines/dhcp/src/server.rs'
+    Source: 'crates/engines/dhcp/src/server.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive server.LeaseState where
@@ -31,7 +31,7 @@ inductive server.LeaseState where
 | Released : server.LeaseState
 
 /-- [fictionet_engine_dhcp::server::Binding]
-    Source: 'engines/dhcp/src/server.rs'
+    Source: 'crates/engines/dhcp/src/server.rs'
     Visibility: public -/
 structure server.Binding where
   pool : Std.Usize

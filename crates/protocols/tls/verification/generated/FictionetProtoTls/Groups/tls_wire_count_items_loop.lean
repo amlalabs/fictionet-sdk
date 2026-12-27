@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::wire::count_items]: loop 0:
-    Source: 'protocols/tls/src/tls/wire.rs'
+    Source: 'crates/protocols/tls/src/tls/wire.rs'
     Visibility: public -/
 @[rust_loop]
 def tls.wire.count_items_loop
@@ -48,7 +48,7 @@ def tls.wire.count_items_loop
 partial_fixpoint
 
 /-- [fictionet_proto_tls::tls::wire::count_items]:
-    Source: 'protocols/tls/src/tls/wire.rs'
+    Source: 'crates/protocols/tls/src/tls/wire.rs'
     Visibility: public -/
 def tls.wire.count_items
   {T : Type _} (WireInst : tls.wire.Wire T) (reader : tls.wire.Reader) :

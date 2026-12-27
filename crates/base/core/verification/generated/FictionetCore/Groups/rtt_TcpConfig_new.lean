@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::rtt::{fictionet_core::rtt::TcpConfig}::new]:
-    Source: 'base/core/src/rtt.rs'
+    Source: 'crates/base/core/src/rtt.rs'
     Visibility: public -/
 def rtt.TcpConfig.new
   (granularity : Std.U64) (initial_rto : Std.U64) (floor : Std.U64)

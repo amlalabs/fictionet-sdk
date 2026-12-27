@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::message::{fictionet_engine_dns::message::Message<B, R>}::question_count]:
-    Source: 'engines/dns/src/message.rs'
+    Source: 'crates/engines/dns/src/message.rs'
     Visibility: public -/
 def message.Message.question_count
   {B : Type _} {R : Std.Usize} (OctetsInst : message.Octets B)

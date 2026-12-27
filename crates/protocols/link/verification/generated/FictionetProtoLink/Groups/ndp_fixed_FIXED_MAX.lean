@@ -19,11 +19,11 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::fixed::FIXED_MAX]
-    Source: 'protocols/link/src/ndp/fixed.rs' -/
+    Source: 'crates/protocols/link/src/ndp/fixed.rs' -/
 @[global_simps, irreducible] def ndp.fixed.FIXED_MAX : Std.Usize := 40#usize
 
 /-- [fictionet_proto_link::ndp::fixed::size]:
-    Source: 'protocols/link/src/ndp/fixed.rs' -/
+    Source: 'crates/protocols/link/src/ndp/fixed.rs' -/
 def ndp.fixed.size (kind : Std.U8) : Result Std.Usize := do
   match kind with
   | 133#uscalar => ok 8#usize

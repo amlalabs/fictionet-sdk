@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::facade::has_aux_flag]:
-    Source: 'stack/src/facade.rs'
+    Source: 'crates/stack/src/facade.rs'
     Visibility: public -/
 def facade.has_aux_flag (config_gen : Std.U64) : Result Bool := do
   let i ← AUX_GEN_BIT

@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::serialize::write_node]:
-    Source: 'protocols/httpsig/src/sf/serialize.rs'
+    Source: 'crates/protocols/httpsig/src/sf/serialize.rs'
     Visibility: public -/
 def sf.serialize.write_node
   (input : Slice Std.U8) (nodes : Slice sf.Node) (index : Std.Usize)

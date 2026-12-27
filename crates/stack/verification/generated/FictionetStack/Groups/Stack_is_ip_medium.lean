@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::is_ip_medium]:
-    Source: 'stack/src/lib.rs'
+    Source: 'crates/stack/src/lib.rs'
     Visibility: public -/
 def Stack.is_ip_medium
   {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) : Result Bool := do

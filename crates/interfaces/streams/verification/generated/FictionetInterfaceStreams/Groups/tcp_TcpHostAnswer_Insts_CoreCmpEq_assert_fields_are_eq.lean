@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::tcp::{impl core::cmp::Eq for fictionet_interface_streams::tcp::TcpHostAnswer}::assert_fields_are_eq]:
-    Source: 'interfaces/streams/src/tcp.rs'
+    Source: 'crates/interfaces/streams/src/tcp.rs'
     Visibility: public -/
 def tcp.TcpHostAnswer.Insts.CoreCmpEq.assert_fields_are_eq
   (self : tcp.TcpHostAnswer) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_interface_streams::tcp::{impl core::cmp::Eq for fictionet_interface_streams::tcp::TcpHostAnswer}]
-    Source: 'interfaces/streams/src/tcp.rs' -/
+    Source: 'crates/interfaces/streams/src/tcp.rs' -/
 @[expose, reducible]
 def tcp.TcpHostAnswer.Insts.CoreCmpEq : core.cmp.Eq tcp.TcpHostAnswer := {
   partialEqInst := tcp.TcpHostAnswer.Insts.CoreCmpPartialEqTcpHostAnswer

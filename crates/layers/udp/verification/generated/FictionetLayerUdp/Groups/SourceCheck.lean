@@ -25,7 +25,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::SourceCheck]
-    Source: 'layers/udp/src/lib.rs'
+    Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive SourceCheck where
@@ -36,7 +36,7 @@ inductive SourceCheck where
 | Withdrawn : SourceCheck
 
 /-- [fictionet_layer_udp::Entry]
-    Source: 'layers/udp/src/lib.rs'
+    Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive Entry where
@@ -54,27 +54,27 @@ inductive Entry where
   Entry
 
 /-- [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::Entry}::clone]:
-    Source: 'layers/udp/src/lib.rs'
+    Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
 def Entry.Insts.CoreCloneClone.clone (self : Entry) : Result Entry := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::Entry}]
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 @[expose, reducible]
 def Entry.Insts.CoreCloneClone : core.clone.Clone Entry := {
   clone := Entry.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_udp::{impl core::marker::Copy for fictionet_layer_udp::Entry}]
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 @[expose, reducible]
 def Entry.Insts.CoreMarkerCopy : core.marker.Copy Entry := {
   cloneInst := Entry.Insts.CoreCloneClone
 }
 
 /-- [fictionet_layer_udp::Meta]
-    Source: 'layers/udp/src/lib.rs'
+    Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
 structure Meta where
   «local» : fictionet_core.addresses.Address

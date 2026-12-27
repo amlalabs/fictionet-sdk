@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::DistributionPoint]
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.DistributionPoint where
   «name» : fictionet_codec.parse.Span
@@ -28,14 +28,14 @@ structure x509.DistributionPoint where
   issuer : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::DistributionPoint}::clone]:
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.DistributionPoint.Insts.CoreCloneClone.clone
   (self : x509.DistributionPoint) : Result x509.DistributionPoint := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::DistributionPoint}]
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.DistributionPoint.Insts.CoreCloneClone : core.clone.Clone
   x509.DistributionPoint := {
@@ -43,7 +43,7 @@ def x509.DistributionPoint.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::DistributionPoint}]
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.DistributionPoint.Insts.CoreMarkerCopy : core.marker.Copy
   x509.DistributionPoint := {
@@ -51,7 +51,7 @@ def x509.DistributionPoint.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::DistributionPoint}]
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.DistributionPoint.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.DistributionPoint := {

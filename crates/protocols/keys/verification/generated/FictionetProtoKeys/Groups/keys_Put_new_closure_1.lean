@@ -21,12 +21,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Put<'a>}::new::{closure#1}]
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 @[expose, reducible]
 def keys.Put.new.closure_1 := Unit
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Put<'a>}::new::{impl core::ops::function::FnOnce<(&'_2 fictionet_codec::parse::Span,), usize> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Put<'a>}::new::{closure#1}<'a, '_1, '_2>}::call_once]:
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 def
   keys.Put.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1SpanUsize.call_once
   (c : keys.Put.new.closure_1) (tupled_args : fictionet_codec.parse.Span) :
@@ -35,7 +35,7 @@ def
   fictionet_codec.parse.Span.len tupled_args
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Put<'a>}::new::{impl core::ops::function::FnOnce<(&'_2 fictionet_codec::parse::Span,), usize> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Put<'a>}::new::{closure#1}<'a, '_1, '_2>}]
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 @[expose, reducible]
 def keys.Put.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1SpanUsize :
   core.ops.function.FnOnce keys.Put.new.closure_1 fictionet_codec.parse.Span

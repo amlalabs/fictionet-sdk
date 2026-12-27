@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::value::write_normalized]: loop 0:
-    Source: 'protocols/httpsig/src/signature/value.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/value.rs' -/
 @[rust_loop]
 def signature.value.write_normalized_loop
   (mode : signature.value.ByteMode) (out : Slice Std.U8) (value : Slice Std.U8)
@@ -97,7 +97,7 @@ def signature.value.write_normalized_loop
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::signature::value::write_normalized]:
-    Source: 'protocols/httpsig/src/signature/value.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/value.rs' -/
 def signature.value.write_normalized
   (value : Slice Std.U8) (mode : signature.value.ByteMode) (out : Slice Std.U8)
   :

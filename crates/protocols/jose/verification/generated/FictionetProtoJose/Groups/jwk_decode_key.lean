@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::jwk::decode_key]:
-    Source: 'protocols/jose/src/jwk.rs' -/
+    Source: 'crates/protocols/jose/src/jwk.rs' -/
 def jwk.decode_key
   {B : Type _} {J : Type _} (compactBase64UrlInst : compact.Base64Url B)
   (jsonJsonObjectInst : json.JsonObject J) (doc : J) (source : Slice Std.U8)

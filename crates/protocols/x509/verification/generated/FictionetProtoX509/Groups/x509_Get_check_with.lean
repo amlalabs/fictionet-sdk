@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::check_with]:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 def x509.Get.check_with
   {T0 : Type _} (coreopsfunctionFnT0TupleUsizeOptionU8Inst :
   core.ops.function.Fn T0 Std.Usize (Option Std.U8)) (self : x509.Get)

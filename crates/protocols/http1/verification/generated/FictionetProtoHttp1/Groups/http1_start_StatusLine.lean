@@ -23,14 +23,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::start::StatusLine]
-    Source: 'protocols/http1/src/http1/start.rs' -/
+    Source: 'crates/protocols/http1/src/http1/start.rs' -/
 structure http1.start.StatusLine where
   version : http1.start.Version
   code : Std.U16
   reason : Std.Usize
 
 /-- [fictionet_proto_http1::http1::start::status_line]:
-    Source: 'protocols/http1/src/http1/start.rs' -/
+    Source: 'crates/protocols/http1/src/http1/start.rs' -/
 def http1.start.status_line
   (line : Slice Std.U8) (clean : Bool) :
   Result (Option http1.start.StatusLine)

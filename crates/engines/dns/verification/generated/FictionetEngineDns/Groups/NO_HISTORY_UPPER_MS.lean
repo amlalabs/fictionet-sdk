@@ -23,11 +23,11 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::NO_HISTORY_UPPER_MS]
-    Source: 'engines/dns/src/lib.rs' -/
+    Source: 'crates/engines/dns/src/lib.rs' -/
 @[global_simps, irreducible] def NO_HISTORY_UPPER_MS : Std.U32 := 10000#u32
 
 /-- [fictionet_engine_dns::timers_valid]:
-    Source: 'engines/dns/src/lib.rs'
+    Source: 'crates/engines/dns/src/lib.rs'
     Visibility: public -/
 def timers_valid
   (udp_minimum : Std.U32) (no_history : Std.U32) (retry_limit : Std.U32)

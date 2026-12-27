@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::Kind]
-    Source: 'protocols/json/src/lib.rs'
+    Source: 'crates/protocols/json/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive Kind where
@@ -33,7 +33,7 @@ inductive Kind where
 | True : Kind
 
 /-- [fictionet_proto_json::Node]
-    Source: 'protocols/json/src/lib.rs'
+    Source: 'crates/protocols/json/src/lib.rs'
     Visibility: public -/
 structure Node where
   kind : Kind
@@ -46,7 +46,7 @@ structure Node where
   members : Std.Usize
 
 /-- [fictionet_proto_json::parse::Index]
-    Source: 'protocols/json/src/parse.rs'
+    Source: 'crates/protocols/json/src/parse.rs'
     Visibility: public -/
 structure parse.Index (VALUES : Std.Usize) where
   nodes : Array Node VALUES

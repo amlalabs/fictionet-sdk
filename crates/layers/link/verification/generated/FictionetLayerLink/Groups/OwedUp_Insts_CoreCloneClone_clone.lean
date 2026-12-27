@@ -20,20 +20,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::{impl core::clone::Clone for fictionet_layer_link::OwedUp}::clone]:
-    Source: 'layers/link/src/lib.rs'
+    Source: 'crates/layers/link/src/lib.rs'
     Visibility: public -/
 def OwedUp.Insts.CoreCloneClone.clone (self : OwedUp) : Result OwedUp := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_link::{impl core::clone::Clone for fictionet_layer_link::OwedUp}]
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 @[expose, reducible]
 def OwedUp.Insts.CoreCloneClone : core.clone.Clone OwedUp := {
   clone := OwedUp.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_link::{impl core::marker::Copy for fictionet_layer_link::OwedUp}]
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 @[expose, reducible]
 def OwedUp.Insts.CoreMarkerCopy : core.marker.Copy OwedUp := {
   cloneInst := OwedUp.Insts.CoreCloneClone

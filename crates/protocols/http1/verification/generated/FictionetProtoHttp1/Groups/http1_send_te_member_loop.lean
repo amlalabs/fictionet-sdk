@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::send::te_member]: loop 0:
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 @[rust_loop]
 def http1.send.te_member_loop
   (bytes : Slice Std.U8) (c : http1.send.Cursor) (recipient : Bool)
@@ -66,7 +66,7 @@ def http1.send.te_member_loop
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::send::te_member]:
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 def http1.send.te_member
   (bytes : Slice Std.U8) (c : http1.send.Cursor) (recipient : Bool) :
   Result ((Option http1.send.TeMember) × http1.send.Cursor)

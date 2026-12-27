@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v6::Report6]
-    Source: 'layers/ip/src/v6.rs'
+    Source: 'crates/layers/ip/src/v6.rs'
     Visibility: public -/
 structure v6.Report6 where
   error : fictionet_proto_ip.icmp.Message

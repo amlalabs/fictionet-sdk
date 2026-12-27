@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::tcp::{impl core::cmp::PartialEq<fictionet_interface_streams::tcp::TcpHostAnswer> for fictionet_interface_streams::tcp::TcpHostAnswer}::eq]:
-    Source: 'interfaces/streams/src/tcp.rs'
+    Source: 'crates/interfaces/streams/src/tcp.rs'
     Visibility: public -/
 def tcp.TcpHostAnswer.Insts.CoreCmpPartialEqTcpHostAnswer.eq
   (self : tcp.TcpHostAnswer) (other : tcp.TcpHostAnswer) : Result Bool := do
@@ -68,7 +68,7 @@ def tcp.TcpHostAnswer.Insts.CoreCmpPartialEqTcpHostAnswer.eq
   else ok false
 
 /-- Trait implementation: [fictionet_interface_streams::tcp::{impl core::cmp::PartialEq<fictionet_interface_streams::tcp::TcpHostAnswer> for fictionet_interface_streams::tcp::TcpHostAnswer}]
-    Source: 'interfaces/streams/src/tcp.rs' -/
+    Source: 'crates/interfaces/streams/src/tcp.rs' -/
 @[expose, reducible]
 def tcp.TcpHostAnswer.Insts.CoreCmpPartialEqTcpHostAnswer : core.cmp.PartialEq
   tcp.TcpHostAnswer tcp.TcpHostAnswer := {

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::{fictionet_net::wire::IpCidr}::new]:
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 def wire.IpCidr.new
   (address : wire.IpAddress) (prefix_len : Std.U8) :

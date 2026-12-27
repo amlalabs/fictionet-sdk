@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::lookup::width]:
-    Source: 'wire/src/lookup.rs' -/
+    Source: 'crates/wire/src/lookup.rs' -/
 def lookup.width
   (address : fictionet_core.addresses.Address) : Result Std.U8 := do
   match address with

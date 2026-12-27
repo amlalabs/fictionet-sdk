@@ -24,7 +24,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::routes::lookup4]: loop 0:
-    Source: 'layers/ip/src/routes.rs'
+    Source: 'crates/layers/ip/src/routes.rs'
     Visibility: public -/
 @[rust_loop]
 def routes.lookup4_loop
@@ -58,7 +58,7 @@ def routes.lookup4_loop
 partial_fixpoint
 
 /-- [fictionet_layer_ip::routes::lookup4]:
-    Source: 'layers/ip/src/routes.rs'
+    Source: 'crates/layers/ip/src/routes.rs'
     Visibility: public -/
 def routes.lookup4
   (table : Slice routes.Route4) (len : Std.Usize) (destination : Std.U32)

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::{impl core::cmp::PartialEq<fictionet_layer_link::ArpOut> for fictionet_layer_link::ArpOut}::eq]:
-    Source: 'layers/link/src/lib.rs'
+    Source: 'crates/layers/link/src/lib.rs'
     Visibility: public -/
 def ArpOut.Insts.CoreCmpPartialEqArpOut.eq
   (self : ArpOut) (other : ArpOut) : Result Bool := do
@@ -37,7 +37,7 @@ def ArpOut.Insts.CoreCmpPartialEqArpOut.eq
   else ok false
 
 /-- Trait implementation: [fictionet_layer_link::{impl core::cmp::PartialEq<fictionet_layer_link::ArpOut> for fictionet_layer_link::ArpOut}]
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 @[reducible]
 impl_def ArpOut.Insts.CoreCmpPartialEqArpOut : core.cmp.PartialEq ArpOut ArpOut
   := {

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::Lane]
-    Source: 'wire/src/lib.rs'
+    Source: 'crates/wire/src/lib.rs'
     Visibility: public -/
 structure Lane (R : Type _) where
   rows : R

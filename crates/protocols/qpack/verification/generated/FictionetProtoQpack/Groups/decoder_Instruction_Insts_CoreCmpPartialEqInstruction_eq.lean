@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::{impl core::cmp::PartialEq<fictionet_proto_qpack::decoder::Instruction> for fictionet_proto_qpack::decoder::Instruction}::eq]:
-    Source: 'protocols/qpack/src/decoder.rs'
+    Source: 'crates/protocols/qpack/src/decoder.rs'
     Visibility: public -/
 def decoder.Instruction.Insts.CoreCmpPartialEqInstruction.eq
   (self : decoder.Instruction) (other : decoder.Instruction) :
@@ -70,7 +70,7 @@ def decoder.Instruction.Insts.CoreCmpPartialEqInstruction.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::cmp::PartialEq<fictionet_proto_qpack::decoder::Instruction> for fictionet_proto_qpack::decoder::Instruction}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[reducible]
 impl_def decoder.Instruction.Insts.CoreCmpPartialEqInstruction :
   core.cmp.PartialEq decoder.Instruction decoder.Instruction := {

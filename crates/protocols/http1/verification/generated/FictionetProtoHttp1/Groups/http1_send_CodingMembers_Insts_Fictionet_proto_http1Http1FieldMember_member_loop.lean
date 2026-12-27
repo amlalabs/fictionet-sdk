@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::send::{impl fictionet_proto_http1::http1::field::Member for fictionet_proto_http1::http1::send::CodingMembers}::member]: loop 0:
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 @[rust_loop]
 def
   http1.send.CodingMembers.Insts.Fictionet_proto_http1Http1FieldMember.member_loop
@@ -43,7 +43,7 @@ def
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::send::{impl fictionet_proto_http1::http1::field::Member for fictionet_proto_http1::http1::send::CodingMembers}::member]:
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 def http1.send.CodingMembers.Insts.Fictionet_proto_http1Http1FieldMember.member
   (self : http1.send.CodingMembers) (bytes : Slice Std.U8)
   (s : Slice http1.lines.Row) (cursor : http1.field.Cursor) :
@@ -60,7 +60,7 @@ def http1.send.CodingMembers.Insts.Fictionet_proto_http1Http1FieldMember.member
     ok (valid, { ranges := v }, { cursor with «at» := c1.at })
 
 /-- Trait implementation: [fictionet_proto_http1::http1::send::{impl fictionet_proto_http1::http1::field::Member for fictionet_proto_http1::http1::send::CodingMembers}]
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 @[expose, reducible]
 def http1.send.CodingMembers.Insts.Fictionet_proto_http1Http1FieldMember :
   http1.field.Member http1.send.CodingMembers := {

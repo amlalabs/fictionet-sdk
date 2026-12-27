@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::select_field]:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 def x509.Frame.select_field
   (tag : fictionet_proto_asn1.asn1.Tag) (slot : Std.Usize) (kind : x509.Kind)
   (required : Option fictionet_proto_asn1.asn1.Tag) :

@@ -23,12 +23,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Pieces}::entry::{closure}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[expose, reducible]
 def dns_message.Pieces.entry.closure := Unit
 
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Pieces}::entry::{impl core::ops::function::FnOnce<(&'_0 fictionet_proto_dns::dns_message::Question,), fictionet_proto_dns::dns_message::Record> for fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Pieces}::entry::{closure}<'_0>}::call_once]:
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 def
   dns_message.Pieces.entry.closure.Insts.CoreOpsFunctionFnOnceTupleShared0QuestionRecord.call_once
   (c : dns_message.Pieces.entry.closure) (tupled_args : dns_message.Question) :
@@ -44,7 +44,7 @@ def
     }
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Pieces}::entry::{impl core::ops::function::FnOnce<(&'_0 fictionet_proto_dns::dns_message::Question,), fictionet_proto_dns::dns_message::Record> for fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Pieces}::entry::{closure}<'_0>}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[expose, reducible]
 def
   dns_message.Pieces.entry.closure.Insts.CoreOpsFunctionFnOnceTupleShared0QuestionRecord

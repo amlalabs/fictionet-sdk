@@ -19,27 +19,27 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::jwk::PublicJwk]
-    Source: 'protocols/jose/src/jwk.rs'
+    Source: 'crates/protocols/jose/src/jwk.rs'
     Visibility: public -/
 structure jwk.PublicJwk where
   x : Array Std.U8 32#usize
 
 /-- [fictionet_proto_jose::jwk::{impl core::clone::Clone for fictionet_proto_jose::jwk::PublicJwk}::clone]:
-    Source: 'protocols/jose/src/jwk.rs'
+    Source: 'crates/protocols/jose/src/jwk.rs'
     Visibility: public -/
 def jwk.PublicJwk.Insts.CoreCloneClone.clone
   (self : jwk.PublicJwk) : Result jwk.PublicJwk := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_jose::jwk::{impl core::clone::Clone for fictionet_proto_jose::jwk::PublicJwk}]
-    Source: 'protocols/jose/src/jwk.rs' -/
+    Source: 'crates/protocols/jose/src/jwk.rs' -/
 @[expose, reducible]
 def jwk.PublicJwk.Insts.CoreCloneClone : core.clone.Clone jwk.PublicJwk := {
   clone := jwk.PublicJwk.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_jose::jwk::{impl core::marker::Copy for fictionet_proto_jose::jwk::PublicJwk}]
-    Source: 'protocols/jose/src/jwk.rs' -/
+    Source: 'crates/protocols/jose/src/jwk.rs' -/
 @[expose, reducible]
 def jwk.PublicJwk.Insts.CoreMarkerCopy : core.marker.Copy jwk.PublicJwk := {
   cloneInst := jwk.PublicJwk.Insts.CoreCloneClone

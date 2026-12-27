@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::setup::{impl core::cmp::PartialEq<fictionet_network::setup::Size> for fictionet_network::setup::Size}::eq]:
-    Source: 'wire/src/setup.rs'
+    Source: 'crates/wire/src/setup.rs'
     Visibility: public -/
 def setup.Size.Insts.CoreCmpPartialEqSize.eq
   (self : setup.Size) (other : setup.Size) : Result Bool := do
@@ -35,7 +35,7 @@ def setup.Size.Insts.CoreCmpPartialEqSize.eq
   else ok false
 
 /-- Trait implementation: [fictionet_network::setup::{impl core::cmp::PartialEq<fictionet_network::setup::Size> for fictionet_network::setup::Size}]
-    Source: 'wire/src/setup.rs' -/
+    Source: 'crates/wire/src/setup.rs' -/
 @[expose, reducible]
 def setup.Size.Insts.CoreCmpPartialEqSize : core.cmp.PartialEq setup.Size
   setup.Size := {

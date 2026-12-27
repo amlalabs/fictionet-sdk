@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::error_code::DECOMPRESSION_FAILED]
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def qpack.error_code.DECOMPRESSION_FAILED : Std.U64 := 512#u64

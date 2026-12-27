@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ascii::{impl core::cmp::Eq for fictionet_codec::ascii::BadEscape}::assert_fields_are_eq]:
-    Source: 'base/codec/src/ascii.rs'
+    Source: 'crates/base/codec/src/ascii.rs'
     Visibility: public -/
 def ascii.BadEscape.Insts.CoreCmpEq.assert_fields_are_eq
   (self : ascii.BadEscape) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_codec::ascii::{impl core::cmp::Eq for fictionet_codec::ascii::BadEscape}]
-    Source: 'base/codec/src/ascii.rs' -/
+    Source: 'crates/base/codec/src/ascii.rs' -/
 @[expose, reducible]
 def ascii.BadEscape.Insts.CoreCmpEq : core.cmp.Eq ascii.BadEscape := {
   partialEqInst := ascii.BadEscape.Insts.CoreCmpPartialEqBadEscape

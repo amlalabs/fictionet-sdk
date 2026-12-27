@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::StopSending> for fictionet_proto_quic::quic::StopSending}::eq]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.StopSending.Insts.CoreCmpPartialEqStopSending.eq
   (self : quic.StopSending) (other : quic.StopSending) : Result Bool := do
@@ -34,7 +34,7 @@ def quic.StopSending.Insts.CoreCmpPartialEqStopSending.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::StopSending> for fictionet_proto_quic::quic::StopSending}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.StopSending.Insts.CoreCmpPartialEqStopSending : core.cmp.PartialEq
   quic.StopSending quic.StopSending := {

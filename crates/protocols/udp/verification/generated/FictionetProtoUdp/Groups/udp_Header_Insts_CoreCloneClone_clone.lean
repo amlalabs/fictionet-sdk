@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::udp::{impl core::clone::Clone for fictionet_proto_udp::udp::Header}::clone]:
-    Source: 'protocols/udp/src/udp.rs'
+    Source: 'crates/protocols/udp/src/udp.rs'
     Visibility: public -/
 def udp.Header.Insts.CoreCloneClone.clone
   (self : udp.Header) : Result udp.Header := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl core::clone::Clone for fictionet_proto_udp::udp::Header}]
-    Source: 'protocols/udp/src/udp.rs' -/
+    Source: 'crates/protocols/udp/src/udp.rs' -/
 @[expose, reducible]
 def udp.Header.Insts.CoreCloneClone : core.clone.Clone udp.Header := {
   clone := udp.Header.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl core::marker::Copy for fictionet_proto_udp::udp::Header}]
-    Source: 'protocols/udp/src/udp.rs' -/
+    Source: 'crates/protocols/udp/src/udp.rs' -/
 @[expose, reducible]
 def udp.Header.Insts.CoreMarkerCopy : core.marker.Copy udp.Header := {
   cloneInst := udp.Header.Insts.CoreCloneClone

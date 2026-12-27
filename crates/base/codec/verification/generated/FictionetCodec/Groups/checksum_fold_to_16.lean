@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::checksum::fold_to_16]:
-    Source: 'base/codec/src/checksum.rs' -/
+    Source: 'crates/base/codec/src/checksum.rs' -/
 def checksum.fold_to_16 (sum : Std.U64) : Result Std.U16 := do
   let i ← lift (core.num.U64.rotate_left sum 32#u32)
   let i1 ← lift (core.num.U64.wrapping_add sum i)

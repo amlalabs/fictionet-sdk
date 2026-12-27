@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v4::HEADER]
-    Source: 'layers/ip/src/v4.rs'
+    Source: 'crates/layers/ip/src/v4.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def v4.HEADER : Std.Usize := fictionet_proto_ip.ipv4.HEADER_MIN

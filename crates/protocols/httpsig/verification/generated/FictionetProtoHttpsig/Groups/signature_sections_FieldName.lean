@@ -19,14 +19,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::sections::FieldName]
-    Source: 'protocols/httpsig/src/signature/sections.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/sections.rs' -/
 @[discriminant isize]
 inductive signature.sections.FieldName where
 | Input : signature.sections.FieldName
 | Signature : signature.sections.FieldName
 
 /-- [fictionet_proto_httpsig::signature::sections::{impl core::clone::Clone for fictionet_proto_httpsig::signature::sections::FieldName}::clone]:
-    Source: 'protocols/httpsig/src/signature/sections.rs'
+    Source: 'crates/protocols/httpsig/src/signature/sections.rs'
     Visibility: public -/
 def signature.sections.FieldName.Insts.CoreCloneClone.clone
   (self : signature.sections.FieldName) :
@@ -35,7 +35,7 @@ def signature.sections.FieldName.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_proto_httpsig::signature::sections::{impl core::clone::Clone for fictionet_proto_httpsig::signature::sections::FieldName}]
-    Source: 'protocols/httpsig/src/signature/sections.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/sections.rs' -/
 @[expose, reducible]
 def signature.sections.FieldName.Insts.CoreCloneClone : core.clone.Clone
   signature.sections.FieldName := {
@@ -43,7 +43,7 @@ def signature.sections.FieldName.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_httpsig::signature::sections::{impl core::marker::Copy for fictionet_proto_httpsig::signature::sections::FieldName}]
-    Source: 'protocols/httpsig/src/signature/sections.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/sections.rs' -/
 @[expose, reducible]
 def signature.sections.FieldName.Insts.CoreMarkerCopy : core.marker.Copy
   signature.sections.FieldName := {

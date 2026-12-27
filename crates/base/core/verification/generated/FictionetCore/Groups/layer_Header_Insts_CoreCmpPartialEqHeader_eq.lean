@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::layer::{impl core::cmp::PartialEq<fictionet_core::layer::Header<R>> for fictionet_core::layer::Header<R>}::eq]:
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 def layer.Header.Insts.CoreCmpPartialEqHeader.eq
   {R : Type _} (corecmpPartialEqInst : core.cmp.PartialEq R R)
@@ -36,7 +36,7 @@ def layer.Header.Insts.CoreCmpPartialEqHeader.eq
   else ok false
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::cmp::PartialEq<fictionet_core::layer::Header<R>> for fictionet_core::layer::Header<R>}]
-    Source: 'base/core/src/layer.rs' -/
+    Source: 'crates/base/core/src/layer.rs' -/
 @[expose, reducible]
 def layer.Header.Insts.CoreCmpPartialEqHeader {R : Type _}
   (corecmpPartialEqInst : core.cmp.PartialEq R R) : core.cmp.PartialEq

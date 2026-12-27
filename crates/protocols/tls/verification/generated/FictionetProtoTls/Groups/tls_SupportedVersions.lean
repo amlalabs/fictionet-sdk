@@ -20,20 +20,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::SupportedVersions]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.SupportedVersions where
   versions : tls.wire.List Std.U16
 
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::SupportedVersions}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.SupportedVersions.Insts.CoreCloneClone.clone
   (self : tls.SupportedVersions) : Result tls.SupportedVersions := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::SupportedVersions}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.SupportedVersions.Insts.CoreCloneClone : core.clone.Clone
   tls.SupportedVersions := {
@@ -41,7 +41,7 @@ def tls.SupportedVersions.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::SupportedVersions}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.SupportedVersions.Insts.CoreMarkerCopy : core.marker.Copy
   tls.SupportedVersions := {
@@ -49,7 +49,7 @@ def tls.SupportedVersions.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::SupportedVersions}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.SupportedVersions.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.SupportedVersions := {

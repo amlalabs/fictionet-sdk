@@ -35,7 +35,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::install_routes]: loop 0:
-    Source: 'stack/src/lib.rs' -/
+    Source: 'crates/stack/src/lib.rs' -/
 @[rust_loop]
 def install_routes_loop0
   {R : Std.Usize} {MB : Std.Usize}
@@ -72,7 +72,7 @@ def install_routes_loop0
 partial_fixpoint
 
 /-- [fictionet_stack::install_routes]: loop 1:
-    Source: 'stack/src/lib.rs' -/
+    Source: 'crates/stack/src/lib.rs' -/
 @[rust_loop]
 def install_routes_loop1
   {R : Std.Usize} {MB : Std.Usize}
@@ -107,7 +107,7 @@ def install_routes_loop1
 partial_fixpoint
 
 /-- [fictionet_stack::install_routes]:
-    Source: 'stack/src/lib.rs' -/
+    Source: 'crates/stack/src/lib.rs' -/
 def install_routes
   {R : Std.Usize} {MB : Std.Usize}
   (host : fictionet_layer_ip.Host (IpArena R MB) (Array

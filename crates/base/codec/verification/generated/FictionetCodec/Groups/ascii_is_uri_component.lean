@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ascii::is_uri_component]:
-    Source: 'base/codec/src/ascii.rs'
+    Source: 'crates/base/codec/src/ascii.rs'
     Visibility: public -/
 def ascii.is_uri_component
   (bytes : Slice Std.U8) (extra : Slice Std.U8) : Result Bool := do

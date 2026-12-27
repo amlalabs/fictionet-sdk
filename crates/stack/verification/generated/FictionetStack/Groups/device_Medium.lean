@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::device::Medium]
-    Source: 'stack/src/device.rs'
+    Source: 'crates/stack/src/device.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive device.Medium where
@@ -27,28 +27,28 @@ inductive device.Medium where
 | Ip : device.Medium
 
 /-- [fictionet_stack::device::{impl core::clone::Clone for fictionet_stack::device::Medium}::clone]:
-    Source: 'stack/src/device.rs'
+    Source: 'crates/stack/src/device.rs'
     Visibility: public -/
 def device.Medium.Insts.CoreCloneClone.clone
   (self : device.Medium) : Result device.Medium := do
   ok self
 
 /-- Trait implementation: [fictionet_stack::device::{impl core::clone::Clone for fictionet_stack::device::Medium}]
-    Source: 'stack/src/device.rs' -/
+    Source: 'crates/stack/src/device.rs' -/
 @[expose, reducible]
 def device.Medium.Insts.CoreCloneClone : core.clone.Clone device.Medium := {
   clone := device.Medium.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_stack::device::{impl core::marker::Copy for fictionet_stack::device::Medium}]
-    Source: 'stack/src/device.rs' -/
+    Source: 'crates/stack/src/device.rs' -/
 @[expose, reducible]
 def device.Medium.Insts.CoreMarkerCopy : core.marker.Copy device.Medium := {
   cloneInst := device.Medium.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_stack::device::{impl core::marker::StructuralPartialEq for fictionet_stack::device::Medium}]
-    Source: 'stack/src/device.rs' -/
+    Source: 'crates/stack/src/device.rs' -/
 @[expose, reducible]
 def device.Medium.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq device.Medium := {

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::Padding<'a>}::option]:
-    Source: 'protocols/dns/src/dns/options.rs'
+    Source: 'crates/protocols/dns/src/dns/options.rs'
     Visibility: public -/
 def dns_options.Padding.option
   (self : dns_options.Padding) : Result dns_options.EdnsOption := do

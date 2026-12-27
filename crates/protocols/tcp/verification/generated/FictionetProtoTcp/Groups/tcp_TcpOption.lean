@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::tcp::TcpOption]
-    Source: 'protocols/tcp/src/tcp.rs'
+    Source: 'crates/protocols/tcp/src/tcp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive tcp.TcpOption where
@@ -32,28 +32,28 @@ inductive tcp.TcpOption where
 | Other : Std.U8 → fictionet_codec.parse.Span → tcp.TcpOption
 
 /-- [fictionet_proto_tcp::tcp::{impl core::clone::Clone for fictionet_proto_tcp::tcp::TcpOption}::clone]:
-    Source: 'protocols/tcp/src/tcp.rs'
+    Source: 'crates/protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.TcpOption.Insts.CoreCloneClone.clone
   (self : tcp.TcpOption) : Result tcp.TcpOption := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::clone::Clone for fictionet_proto_tcp::tcp::TcpOption}]
-    Source: 'protocols/tcp/src/tcp.rs' -/
+    Source: 'crates/protocols/tcp/src/tcp.rs' -/
 @[expose, reducible]
 def tcp.TcpOption.Insts.CoreCloneClone : core.clone.Clone tcp.TcpOption := {
   clone := tcp.TcpOption.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::marker::Copy for fictionet_proto_tcp::tcp::TcpOption}]
-    Source: 'protocols/tcp/src/tcp.rs' -/
+    Source: 'crates/protocols/tcp/src/tcp.rs' -/
 @[expose, reducible]
 def tcp.TcpOption.Insts.CoreMarkerCopy : core.marker.Copy tcp.TcpOption := {
   cloneInst := tcp.TcpOption.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::marker::StructuralPartialEq for fictionet_proto_tcp::tcp::TcpOption}]
-    Source: 'protocols/tcp/src/tcp.rs' -/
+    Source: 'crates/protocols/tcp/src/tcp.rs' -/
 @[expose, reducible]
 def tcp.TcpOption.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tcp.TcpOption := {

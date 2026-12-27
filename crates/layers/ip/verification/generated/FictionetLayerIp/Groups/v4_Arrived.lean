@@ -36,14 +36,14 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v4::Arrived]
-    Source: 'layers/ip/src/v4.rs'
+    Source: 'crates/layers/ip/src/v4.rs'
     Visibility: public -/
 structure v4.Arrived where
   cast : v4.Cast4
   link : fictionet_interface_packets.LinkCast
 
 /-- [fictionet_layer_ip::v4::quoted]:
-    Source: 'layers/ip/src/v4.rs' -/
+    Source: 'crates/layers/ip/src/v4.rs' -/
 def v4.quoted
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :

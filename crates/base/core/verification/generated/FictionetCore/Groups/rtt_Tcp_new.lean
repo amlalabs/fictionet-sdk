@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::rtt::{fictionet_core::rtt::Tcp}::new]:
-    Source: 'base/core/src/rtt.rs'
+    Source: 'crates/base/core/src/rtt.rs'
     Visibility: public -/
 def rtt.Tcp.new (cfg : rtt.TcpConfig) : Result rtt.Tcp := do
   let i ← lift (UScalar.cast .U128 cfg.initial_rto)

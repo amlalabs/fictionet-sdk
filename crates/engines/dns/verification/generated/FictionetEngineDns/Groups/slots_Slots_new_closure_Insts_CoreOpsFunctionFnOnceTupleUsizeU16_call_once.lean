@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::slots::{fictionet_engine_dns::slots::Slots<T, N>}::new::{impl core::ops::function::FnOnce<(usize,), u16> for fictionet_engine_dns::slots::{fictionet_engine_dns::slots::Slots<T, N>}::new::{closure}<T, N>}::call_once]:
-    Source: 'engines/dns/src/slots.rs' -/
+    Source: 'crates/engines/dns/src/slots.rs' -/
 def slots.Slots.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeU16.call_once
   {T : Type _} {N : Std.Usize} (coremarkerCopyInst : core.marker.Copy T)
   (c : slots.Slots.new.closure T N) (i : Std.Usize) :
@@ -32,7 +32,7 @@ def slots.Slots.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeU16.call_once
   ok i1
 
 /-- Trait implementation: [fictionet_engine_dns::slots::{fictionet_engine_dns::slots::Slots<T, N>}::new::{impl core::ops::function::FnOnce<(usize,), u16> for fictionet_engine_dns::slots::{fictionet_engine_dns::slots::Slots<T, N>}::new::{closure}<T, N>}]
-    Source: 'engines/dns/src/slots.rs' -/
+    Source: 'crates/engines/dns/src/slots.rs' -/
 @[expose, reducible]
 def slots.Slots.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeU16 {T :
   Type _} (N : Std.Usize) (coremarkerCopyInst : core.marker.Copy T) :
@@ -43,7 +43,7 @@ def slots.Slots.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeU16 {T :
 }
 
 /-- Trait implementation: [fictionet_engine_dns::slots::{fictionet_engine_dns::slots::Slots<T, N>}::new::{impl core::ops::function::FnMut<(usize,), u16> for fictionet_engine_dns::slots::{fictionet_engine_dns::slots::Slots<T, N>}::new::{closure}<T, N>}]
-    Source: 'engines/dns/src/slots.rs' -/
+    Source: 'crates/engines/dns/src/slots.rs' -/
 @[expose, reducible]
 def slots.Slots.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeU16 {T :
   Type _} (N : Std.Usize) (coremarkerCopyInst : core.marker.Copy T) :

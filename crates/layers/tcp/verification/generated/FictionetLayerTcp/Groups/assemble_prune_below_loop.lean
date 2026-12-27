@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::assemble::prune_below]: loop 0:
-    Source: 'layers/tcp/src/assemble.rs' -/
+    Source: 'crates/layers/tcp/src/assemble.rs' -/
 @[rust_loop]
 def assemble.prune_below_loop
   (rows : Slice assemble.Run) (len : Std.Usize) (ack : Std.U64)
@@ -43,7 +43,7 @@ def assemble.prune_below_loop
 partial_fixpoint
 
 /-- [fictionet_layer_tcp::assemble::prune_below]:
-    Source: 'layers/tcp/src/assemble.rs' -/
+    Source: 'crates/layers/tcp/src/assemble.rs' -/
 def assemble.prune_below
   (rows : Slice assemble.Run) (len : Std.Usize) (ack : Std.U64) :
   Result ((Std.Usize × Std.U64) × (Slice assemble.Run))

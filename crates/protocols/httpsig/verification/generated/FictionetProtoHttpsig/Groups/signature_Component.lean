@@ -25,14 +25,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::Component]
-    Source: 'protocols/httpsig/src/signature.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature.rs' -/
 structure signature.Component where
   «name» : sf.Span
   flags : Std.U8
   argument : sf.Span
 
 /-- [fictionet_proto_httpsig::signature::read_component_param]:
-    Source: 'protocols/httpsig/src/signature.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature.rs' -/
 def signature.read_component_param
   (input : Slice Std.U8) (node : sf.Node) (component : signature.Component) :
   Result ((core.result.Result Unit signature.Error) × signature.Component)

@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ethernet::{impl core::clone::Clone for fictionet_proto_link::ethernet::Header}::clone]:
-    Source: 'protocols/link/src/ethernet.rs'
+    Source: 'crates/protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.Header.Insts.CoreCloneClone.clone
   (self : ethernet.Header) : Result ethernet.Header := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{impl core::clone::Clone for fictionet_proto_link::ethernet::Header}]
-    Source: 'protocols/link/src/ethernet.rs' -/
+    Source: 'crates/protocols/link/src/ethernet.rs' -/
 @[expose, reducible]
 def ethernet.Header.Insts.CoreCloneClone : core.clone.Clone ethernet.Header
   := {
@@ -35,7 +35,7 @@ def ethernet.Header.Insts.CoreCloneClone : core.clone.Clone ethernet.Header
 }
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{impl core::marker::Copy for fictionet_proto_link::ethernet::Header}]
-    Source: 'protocols/link/src/ethernet.rs' -/
+    Source: 'crates/protocols/link/src/ethernet.rs' -/
 @[expose, reducible]
 def ethernet.Header.Insts.CoreMarkerCopy : core.marker.Copy ethernet.Header
   := {

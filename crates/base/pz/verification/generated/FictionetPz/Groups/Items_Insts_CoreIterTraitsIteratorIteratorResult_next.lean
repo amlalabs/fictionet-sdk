@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz
 /-- [fictionet_pz::{impl core::iter::traits::iterator::Iterator<core::result::Result<T, Clause0_Error>> for fictionet_pz::Items<'a, T>}::next]:
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 def Items.Insts.CoreIterTraitsIteratorIteratorResult.next
   {T : Type _} {Clause0_Error : Type _} (ReadInst : Read T Clause0_Error)
@@ -43,7 +43,7 @@ def Items.Insts.CoreIterTraitsIteratorIteratorResult.next
       ok (some (core.result.Result.Err e), { self with rest := none1 })
 
 /-- Trait implementation: [fictionet_pz::{impl core::iter::traits::iterator::Iterator<core::result::Result<T, Clause0_Error>> for fictionet_pz::Items<'a, T>}]
-    Source: 'base/pz/src/lib.rs' -/
+    Source: 'crates/base/pz/src/lib.rs' -/
 @[expose, reducible]
 def Items.Insts.CoreIterTraitsIteratorIteratorResult {T : Type _}
   {Clause0_Error : Type _} (ReadInst : Read T Clause0_Error) :

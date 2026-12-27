@@ -33,7 +33,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte]: loop 0:
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[rust_loop]
 def hpack.LiteralParser.advance_byte_loop
   (d : fictionet_proto_huffman.huffman.Decode)
@@ -64,7 +64,7 @@ def hpack.LiteralParser.advance_byte_loop
 partial_fixpoint
 
 /-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte]:
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 def hpack.LiteralParser.advance_byte
   (self : hpack.LiteralParser) (byte : Std.U8) :
   Result ((core.result.Result Unit hpack.Error) × hpack.LiteralParser)

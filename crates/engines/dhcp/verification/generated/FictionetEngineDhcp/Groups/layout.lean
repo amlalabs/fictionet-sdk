@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::layout]:
-    Source: 'engines/dhcp/src/lib.rs'
+    Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 def layout (config : ClientConfig) : Result Layout := do
   ok { scratch_bytes := fictionet_proto_dhcp.dhcp.MAX_MESSAGE }

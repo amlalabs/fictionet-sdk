@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::timers::TimerTable]
-    Source: 'base/core/src/timers.rs'
+    Source: 'crates/base/core/src/timers.rs'
     Visibility: public -/
 structure timers.TimerTable (N : Std.Usize) (CAPACITY : Std.Usize) where
   heap : Array Std.Usize N
@@ -29,7 +29,7 @@ structure timers.TimerTable (N : Std.Usize) (CAPACITY : Std.Usize) where
   len : Std.Usize
 
 /-- [fictionet_core::timers::{impl core::clone::Clone for fictionet_core::timers::TimerTable<N, CAPACITY>}::clone]:
-    Source: 'base/core/src/timers.rs'
+    Source: 'crates/base/core/src/timers.rs'
     Visibility: public -/
 def timers.TimerTable.Insts.CoreCloneClone.clone
   {N : Std.Usize} {CAPACITY : Std.Usize} (self : timers.TimerTable N CAPACITY)
@@ -39,7 +39,7 @@ def timers.TimerTable.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_core::timers::{impl core::clone::Clone for fictionet_core::timers::TimerTable<N, CAPACITY>}]
-    Source: 'base/core/src/timers.rs' -/
+    Source: 'crates/base/core/src/timers.rs' -/
 @[expose, reducible]
 def timers.TimerTable.Insts.CoreCloneClone (N : Std.Usize) (CAPACITY :
   Std.Usize) : core.clone.Clone (timers.TimerTable N CAPACITY) := {
@@ -47,7 +47,7 @@ def timers.TimerTable.Insts.CoreCloneClone (N : Std.Usize) (CAPACITY :
 }
 
 /-- Trait implementation: [fictionet_core::timers::{impl core::marker::Copy for fictionet_core::timers::TimerTable<N, CAPACITY>}]
-    Source: 'base/core/src/timers.rs' -/
+    Source: 'crates/base/core/src/timers.rs' -/
 @[expose, reducible]
 def timers.TimerTable.Insts.CoreMarkerCopy (N : Std.Usize) (CAPACITY :
   Std.Usize) : core.marker.Copy (timers.TimerTable N CAPACITY) := {

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::Layout]
-    Source: 'engines/dns/src/responder.rs'
+    Source: 'crates/engines/dns/src/responder.rs'
     Visibility: public -/
 structure responder.Layout where
   zones : Std.Usize
@@ -30,14 +30,14 @@ structure responder.Layout where
   sections : Std.Usize
 
 /-- [fictionet_engine_dns::responder::{impl core::clone::Clone for fictionet_engine_dns::responder::Layout}::clone]:
-    Source: 'engines/dns/src/responder.rs'
+    Source: 'crates/engines/dns/src/responder.rs'
     Visibility: public -/
 def responder.Layout.Insts.CoreCloneClone.clone
   (self : responder.Layout) : Result responder.Layout := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dns::responder::{impl core::clone::Clone for fictionet_engine_dns::responder::Layout}]
-    Source: 'engines/dns/src/responder.rs' -/
+    Source: 'crates/engines/dns/src/responder.rs' -/
 @[expose, reducible]
 def responder.Layout.Insts.CoreCloneClone : core.clone.Clone responder.Layout
   := {
@@ -45,7 +45,7 @@ def responder.Layout.Insts.CoreCloneClone : core.clone.Clone responder.Layout
 }
 
 /-- Trait implementation: [fictionet_engine_dns::responder::{impl core::marker::Copy for fictionet_engine_dns::responder::Layout}]
-    Source: 'engines/dns/src/responder.rs' -/
+    Source: 'crates/engines/dns/src/responder.rs' -/
 @[expose, reducible]
 def responder.Layout.Insts.CoreMarkerCopy : core.marker.Copy responder.Layout
   := {
@@ -53,7 +53,7 @@ def responder.Layout.Insts.CoreMarkerCopy : core.marker.Copy responder.Layout
 }
 
 /-- Trait implementation: [fictionet_engine_dns::responder::{impl core::marker::StructuralPartialEq for fictionet_engine_dns::responder::Layout}]
-    Source: 'engines/dns/src/responder.rs' -/
+    Source: 'crates/engines/dns/src/responder.rs' -/
 @[expose, reducible]
 def responder.Layout.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq responder.Layout := {

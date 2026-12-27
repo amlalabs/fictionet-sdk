@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::Field]
-    Source: 'protocols/httpsig/src/signature.rs'
+    Source: 'crates/protocols/httpsig/src/signature.rs'
     Visibility: public -/
 structure signature.Field where
   «name» : sf.Span
@@ -31,7 +31,7 @@ structure signature.Field where
   structured : Option sf.FieldKind
 
 /-- [fictionet_proto_httpsig::signature::Context]
-    Source: 'protocols/httpsig/src/signature.rs'
+    Source: 'crates/protocols/httpsig/src/signature.rs'
     Visibility: public -/
 structure signature.Context where
   bytes : Slice Std.U8
@@ -39,7 +39,7 @@ structure signature.Context where
   message : signature.Message
 
 /-- [fictionet_proto_httpsig::signature::value::selected_fields]:
-    Source: 'protocols/httpsig/src/signature/value.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/value.rs' -/
 def signature.value.selected_fields
   (fields : Slice signature.Field) (range : sf.Span) :
   Result (core.result.Result (Slice signature.Field) signature.Error)

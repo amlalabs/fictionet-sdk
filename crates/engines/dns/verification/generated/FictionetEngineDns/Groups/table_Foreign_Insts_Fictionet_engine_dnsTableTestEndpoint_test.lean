@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Endpoint> for fictionet_engine_dns::table::Foreign<P>}::test]:
-    Source: 'engines/dns/src/table.rs'
+    Source: 'crates/engines/dns/src/table.rs'
     Visibility: public -/
 def table.Foreign.Insts.Fictionet_engine_dnsTableTestEndpoint.test
   {P : Std.Usize} (self : table.Foreign P) (row : Endpoint) : Result Bool := do
@@ -33,7 +33,7 @@ def table.Foreign.Insts.Fictionet_engine_dnsTableTestEndpoint.test
   ok (¬ b)
 
 /-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Endpoint> for fictionet_engine_dns::table::Foreign<P>}]
-    Source: 'engines/dns/src/table.rs' -/
+    Source: 'crates/engines/dns/src/table.rs' -/
 @[expose, reducible]
 def table.Foreign.Insts.Fictionet_engine_dnsTableTestEndpoint (P : Std.Usize) :
   table.Test (table.Foreign P) Endpoint := {

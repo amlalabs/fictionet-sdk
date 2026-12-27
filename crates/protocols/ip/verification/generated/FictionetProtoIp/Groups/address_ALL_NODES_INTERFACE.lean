@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::address::ALL_NODES_INTERFACE]
-    Source: 'protocols/ip/src/address.rs'
+    Source: 'crates/protocols/ip/src/address.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def address.ALL_NODES_INTERFACE : Std.U128 :=

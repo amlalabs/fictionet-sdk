@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Disconnect}::fits]:
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 def ssh.Disconnect.fits
   (self : ssh.Disconnect) : Result (core.result.Result Unit ssh.Error) := do
   let i ← fictionet_codec.parse.Span.len self.description

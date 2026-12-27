@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::release_run]:
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 def byte_stream.ReceiveBuffer.release_run
   {N : Std.Usize} {WORDS : Std.Usize}
   (self : byte_stream.ReceiveBuffer N WORDS) (start : Std.Usize)

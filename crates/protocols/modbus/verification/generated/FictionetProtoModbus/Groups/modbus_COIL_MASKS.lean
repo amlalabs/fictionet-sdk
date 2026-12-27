@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::COIL_MASKS]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[global_simps, irreducible]
 def modbus.COIL_MASKS : Array Std.U8 8#usize :=
   Array.make 8#usize [ 255#u8, 1#u8, 3#u8, 7#u8, 15#u8, 31#u8, 63#u8, 127#u8 ]

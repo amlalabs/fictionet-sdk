@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::TransportParameter}::read_value]:
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 def quic.TransportParameter.read_value
   (id : Std.U64) (body : quic.wire.Reader) :
   Result ((core.result.Result quic.ParameterValue quic.Error) ×

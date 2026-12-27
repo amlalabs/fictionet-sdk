@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::hpack::TextState]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[discriminant isize]
 inductive hpack.TextState where
 | Start : hpack.TextState
@@ -28,14 +28,14 @@ inductive hpack.TextState where
 | Given : hpack.TextState
 
 /-- [fictionet_proto_hpack::hpack::{impl core::clone::Clone for fictionet_proto_hpack::hpack::TextState}::clone]:
-    Source: 'protocols/hpack/src/hpack.rs'
+    Source: 'crates/protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.TextState.Insts.CoreCloneClone.clone
   (self : hpack.TextState) : Result hpack.TextState := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::clone::Clone for fictionet_proto_hpack::hpack::TextState}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[expose, reducible]
 def hpack.TextState.Insts.CoreCloneClone : core.clone.Clone hpack.TextState
   := {
@@ -43,7 +43,7 @@ def hpack.TextState.Insts.CoreCloneClone : core.clone.Clone hpack.TextState
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::Copy for fictionet_proto_hpack::hpack::TextState}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[expose, reducible]
 def hpack.TextState.Insts.CoreMarkerCopy : core.marker.Copy hpack.TextState
   := {
@@ -51,7 +51,7 @@ def hpack.TextState.Insts.CoreMarkerCopy : core.marker.Copy hpack.TextState
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::StructuralPartialEq for fictionet_proto_hpack::hpack::TextState}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[expose, reducible]
 def hpack.TextState.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq hpack.TextState := {

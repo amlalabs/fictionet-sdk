@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::store::A]
-    Source: 'engines/dns/src/responder/store.rs' -/
+    Source: 'crates/engines/dns/src/responder/store.rs' -/
 @[global_simps, irreducible] def responder.store.A : Std.U16 := 1#u16
 
 end fictionet_engine_dns

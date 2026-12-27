@@ -19,34 +19,34 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::rtt::Interval]
-    Source: 'base/core/src/rtt.rs' -/
+    Source: 'crates/base/core/src/rtt.rs' -/
 structure rtt.Interval where
   lower : Std.U128
   upper : Std.U128
 
 /-- [fictionet_core::rtt::{impl core::clone::Clone for fictionet_core::rtt::Interval}::clone]:
-    Source: 'base/core/src/rtt.rs'
+    Source: 'crates/base/core/src/rtt.rs'
     Visibility: public -/
 def rtt.Interval.Insts.CoreCloneClone.clone
   (self : rtt.Interval) : Result rtt.Interval := do
   ok self
 
 /-- Trait implementation: [fictionet_core::rtt::{impl core::clone::Clone for fictionet_core::rtt::Interval}]
-    Source: 'base/core/src/rtt.rs' -/
+    Source: 'crates/base/core/src/rtt.rs' -/
 @[expose, reducible]
 def rtt.Interval.Insts.CoreCloneClone : core.clone.Clone rtt.Interval := {
   clone := rtt.Interval.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_core::rtt::{impl core::marker::Copy for fictionet_core::rtt::Interval}]
-    Source: 'base/core/src/rtt.rs' -/
+    Source: 'crates/base/core/src/rtt.rs' -/
 @[expose, reducible]
 def rtt.Interval.Insts.CoreMarkerCopy : core.marker.Copy rtt.Interval := {
   cloneInst := rtt.Interval.Insts.CoreCloneClone
 }
 
 /-- [fictionet_core::rtt::Estimate]
-    Source: 'base/core/src/rtt.rs' -/
+    Source: 'crates/base/core/src/rtt.rs' -/
 structure rtt.Estimate where
   smoothed : rtt.Interval
   variation : rtt.Interval

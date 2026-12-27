@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::{fictionet_net::iface::InterfaceOf<R, MB>}::routes]: loop 0:
-    Source: 'net/src/iface.rs'
+    Source: 'crates/net/src/iface.rs'
     Visibility: public -/
 @[rust_loop]
 def iface.InterfaceOf.routes_loop
@@ -44,7 +44,7 @@ def iface.InterfaceOf.routes_loop
 partial_fixpoint
 
 /-- [fictionet_net::iface::{fictionet_net::iface::InterfaceOf<R, MB>}::routes]:
-    Source: 'net/src/iface.rs'
+    Source: 'crates/net/src/iface.rs'
     Visibility: public -/
 def iface.InterfaceOf.routes
   {R : Std.Usize} {MB : Std.Usize} (self : iface.InterfaceOf R MB) :

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_huffman
 /-- [fictionet_proto_huffman::huffman::decode_into]: loop 0:
-    Source: 'protocols/huffman/src/huffman.rs'
+    Source: 'crates/protocols/huffman/src/huffman.rs'
     Visibility: public -/
 @[rust_loop]
 def huffman.decode_into_loop
@@ -57,7 +57,7 @@ def huffman.decode_into_loop
 partial_fixpoint
 
 /-- [fictionet_proto_huffman::huffman::decode_into]:
-    Source: 'protocols/huffman/src/huffman.rs'
+    Source: 'crates/protocols/huffman/src/huffman.rs'
     Visibility: public -/
 @[expose, reducible]
 def huffman.decode_into

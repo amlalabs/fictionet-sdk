@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::show_bytes]:
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 def http2.show_bytes
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   («name» : Str) (span : fictionet_codec.parse.Span) (bytes : Slice Std.U8)

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::decimal_label]: loop body 0:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[rust_loop_body]
 def decimal_label_loop.body
   (bytes : Slice Std.U8) (value : Std.U16) (position : Std.Usize) :
@@ -45,7 +45,7 @@ def decimal_label_loop.body
   else ok (done true)
 
 /-- [fictionet_proto_domain_names::decimal_label]: loop 0:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[rust_loop]
 def decimal_label_loop
   (bytes : Slice Std.U8) (value : Std.U16) (position : Std.Usize) :
@@ -56,7 +56,7 @@ def decimal_label_loop
     (value, position)
 
 /-- [fictionet_proto_domain_names::decimal_label]:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 def decimal_label (bytes : Slice Std.U8) : Result Bool := do
   let b ← core.slice.Slice.is_empty bytes
   if b

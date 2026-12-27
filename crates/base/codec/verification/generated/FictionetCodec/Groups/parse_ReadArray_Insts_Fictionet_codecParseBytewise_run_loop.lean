@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::ReadArray<N>}::run]: loop 0:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 @[rust_loop]
 def parse.ReadArray.Insts.Fictionet_codecParseBytewise.run_loop
@@ -51,7 +51,7 @@ def parse.ReadArray.Insts.Fictionet_codecParseBytewise.run_loop
 partial_fixpoint
 
 /-- [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::ReadArray<N>}::run]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
   {N : Std.Usize} (self : parse.ReadArray N) (bytes : Slice Std.U8) :
@@ -62,7 +62,7 @@ def parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
     0#usize (¬ b)
 
 /-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::ReadArray<N>}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.ReadArray.Insts.Fictionet_codecParseBytewise (N : Std.Usize) :
   parse.Bytewise (parse.ReadArray N) := {

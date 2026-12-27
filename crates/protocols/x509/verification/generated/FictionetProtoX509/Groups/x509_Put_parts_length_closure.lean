@@ -20,12 +20,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::parts_length::{closure}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.Put.parts_length.closure := Std.Usize
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::parts_length::{impl core::ops::function::FnOnce<(&'_2 fictionet_codec::parse::Span,), bool> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::parts_length::{closure}<'a, '_1, '_2, '_3>}::call_once]:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 def
   x509.Put.parts_length.closure.Insts.CoreOpsFunctionFnOnceTupleShared1SpanBool.call_once
   (c : x509.Put.parts_length.closure)
@@ -37,7 +37,7 @@ def
   else ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::parts_length::{impl core::ops::function::FnOnce<(&'_2 fictionet_codec::parse::Span,), bool> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::parts_length::{closure}<'a, '_1, '_2, '_3>}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def
   x509.Put.parts_length.closure.Insts.CoreOpsFunctionFnOnceTupleShared1SpanBool

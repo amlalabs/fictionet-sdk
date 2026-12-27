@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::encoder::field_list]: loop 0:
-    Source: 'protocols/hpack/src/encoder.rs' -/
+    Source: 'crates/protocols/hpack/src/encoder.rs' -/
 @[rust_loop]
 def encoder.field_list_loop
   (fields : decoder.Fields) (out : Slice Std.U8) (index : Std.Usize)
@@ -43,7 +43,7 @@ def encoder.field_list_loop
 partial_fixpoint
 
 /-- [fictionet_proto_hpack::encoder::field_list]:
-    Source: 'protocols/hpack/src/encoder.rs' -/
+    Source: 'crates/protocols/hpack/src/encoder.rs' -/
 @[expose, reducible]
 def encoder.field_list
   (fields : decoder.Fields) (out : Slice Std.U8) («at» : Std.Usize) :

@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::checksum::copy_tail]:
-    Source: 'base/codec/src/checksum.rs' -/
+    Source: 'crates/base/codec/src/checksum.rs' -/
 def checksum.copy_tail
   («from» : Slice Std.U8) («to» : Slice Std.U8) (sum : Std.U64)
   («at» : Std.Usize) :

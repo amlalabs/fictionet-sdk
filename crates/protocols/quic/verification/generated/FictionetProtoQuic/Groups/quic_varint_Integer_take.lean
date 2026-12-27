@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::varint::{fictionet_proto_quic::quic::varint::Integer}::take]:
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 def quic.varint.Integer.take
   (self : quic.varint.Integer) (byte : Std.U8) :
   Result ((Option quic.varint.VarInt) × quic.varint.Integer)

@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::Limit> for fictionet_proto_quic::quic::Limit}::eq]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.Limit.Insts.CoreCmpPartialEqLimit.eq
   (self : quic.Limit) (other : quic.Limit) : Result Bool := do
   quic.varint.VarInt.Insts.CoreCmpPartialEqVarInt.eq self.value other.value
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::Limit> for fictionet_proto_quic::quic::Limit}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.Limit.Insts.CoreCmpPartialEqLimit : core.cmp.PartialEq quic.Limit
   quic.Limit := {

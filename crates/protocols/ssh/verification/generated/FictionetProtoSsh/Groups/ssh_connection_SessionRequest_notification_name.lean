@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::SessionRequest}::notification_name]:
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 def ssh_connection.SessionRequest.notification_name
   («name» : Slice Std.U8) : Result Bool := do
   let b ← ssh.same «name» ssh_connection.WINDOW_CHANGE

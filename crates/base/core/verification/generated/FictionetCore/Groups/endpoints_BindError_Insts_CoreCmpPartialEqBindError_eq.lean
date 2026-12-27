@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::endpoints::{impl core::cmp::PartialEq<fictionet_core::endpoints::BindError> for fictionet_core::endpoints::BindError}::eq]:
-    Source: 'base/core/src/endpoints.rs'
+    Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
 def endpoints.BindError.Insts.CoreCmpPartialEqBindError.eq
   (self : endpoints.BindError) (other : endpoints.BindError) :
@@ -31,7 +31,7 @@ def endpoints.BindError.Insts.CoreCmpPartialEqBindError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_core::endpoints::{impl core::cmp::PartialEq<fictionet_core::endpoints::BindError> for fictionet_core::endpoints::BindError}]
-    Source: 'base/core/src/endpoints.rs' -/
+    Source: 'crates/base/core/src/endpoints.rs' -/
 @[expose, reducible]
 def endpoints.BindError.Insts.CoreCmpPartialEqBindError : core.cmp.PartialEq
   endpoints.BindError endpoints.BindError := {
@@ -39,7 +39,7 @@ def endpoints.BindError.Insts.CoreCmpPartialEqBindError : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_core::endpoints::{impl core::cmp::Eq for fictionet_core::endpoints::BindError}]
-    Source: 'base/core/src/endpoints.rs' -/
+    Source: 'crates/base/core/src/endpoints.rs' -/
 @[reducible]
 impl_def endpoints.BindError.Insts.CoreCmpEq : core.cmp.Eq endpoints.BindError
   := {

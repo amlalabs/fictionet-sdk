@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_kdf
 /-- [fictionet_kdf::Refused]
-    Source: 'base/crypto/kdf/src/lib.rs'
+    Source: 'crates/base/crypto/kdf/src/lib.rs'
     Visibility: public -/
 @[expose, reducible]
 def Refused := Unit

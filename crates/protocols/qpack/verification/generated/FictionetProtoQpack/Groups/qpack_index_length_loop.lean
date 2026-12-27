@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::index_length]: loop 0:
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[rust_loop]
 def qpack.index_length_loop
   (input : Slice Std.U8)
@@ -51,7 +51,7 @@ def qpack.index_length_loop
 partial_fixpoint
 
 /-- [fictionet_proto_qpack::qpack::index_length]:
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 def qpack.index_length
   («prefix» : Std.U8) («at» : fictionet_codec.view.Place) :
   Result Std.Usize

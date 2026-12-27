@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::timers::{impl core::cmp::PartialEq<fictionet_core::timers::TimerArmError> for fictionet_core::timers::TimerArmError}::eq]:
-    Source: 'base/core/src/timers.rs'
+    Source: 'crates/base/core/src/timers.rs'
     Visibility: public -/
 def timers.TimerArmError.Insts.CoreCmpPartialEqTimerArmError.eq
   (self : timers.TimerArmError) (other : timers.TimerArmError) :
@@ -44,7 +44,7 @@ def timers.TimerArmError.Insts.CoreCmpPartialEqTimerArmError.eq
   else ok false
 
 /-- Trait implementation: [fictionet_core::timers::{impl core::cmp::PartialEq<fictionet_core::timers::TimerArmError> for fictionet_core::timers::TimerArmError}]
-    Source: 'base/core/src/timers.rs' -/
+    Source: 'crates/base/core/src/timers.rs' -/
 @[expose, reducible]
 def timers.TimerArmError.Insts.CoreCmpPartialEqTimerArmError :
   core.cmp.PartialEq timers.TimerArmError timers.TimerArmError := {

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_dhcp::dhcp::Area}::run]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 def dhcp.Area.Insts.Fictionet_codecParseBytewise.run
   (self : dhcp.Area) (bytes : Slice Std.U8) :

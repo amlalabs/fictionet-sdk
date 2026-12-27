@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::layer::{impl core::cmp::Eq for fictionet_core::layer::Retry}::assert_fields_are_eq]:
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 def layer.Retry.Insts.CoreCmpEq.assert_fields_are_eq
   (self : layer.Retry) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::cmp::Eq for fictionet_core::layer::Retry}]
-    Source: 'base/core/src/layer.rs' -/
+    Source: 'crates/base/core/src/layer.rs' -/
 @[expose, reducible]
 def layer.Retry.Insts.CoreCmpEq : core.cmp.Eq layer.Retry := {
   partialEqInst := layer.Retry.Insts.CoreCmpPartialEqRetry

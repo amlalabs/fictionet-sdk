@@ -42,7 +42,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::owned::set_memory]:
-    Source: 'net/src/iface/owned.rs' -/
+    Source: 'crates/net/src/iface/owned.rs' -/
 def iface.owned.set_memory
   (ACQUIRE : Bool) (cfg : fictionet_stack.sockets.layout.SocketConfig)
   (need : fictionet_stack.sockets.layout.SocketLayout) :

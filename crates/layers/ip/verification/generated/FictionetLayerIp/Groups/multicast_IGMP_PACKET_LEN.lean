@@ -24,7 +24,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::multicast::IGMP_PACKET_LEN]
-    Source: 'layers/ip/src/multicast.rs'
+    Source: 'crates/layers/ip/src/multicast.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def multicast.IGMP_PACKET_LEN : Result Std.Usize :=

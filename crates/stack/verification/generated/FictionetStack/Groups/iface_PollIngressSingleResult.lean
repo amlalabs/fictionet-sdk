@@ -29,7 +29,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::iface::PollIngressSingleResult]
-    Source: 'stack/src/iface.rs'
+    Source: 'crates/stack/src/iface.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive iface.PollIngressSingleResult where
@@ -38,7 +38,7 @@ inductive iface.PollIngressSingleResult where
 | SocketStateChanged : iface.PollIngressSingleResult
 
 /-- [fictionet_stack::iface::ingress::{fictionet_stack::iface::InterfaceOf<R, MB>}::socket_ingress]:
-    Source: 'stack/src/iface/ingress.rs' -/
+    Source: 'crates/stack/src/iface/ingress.rs' -/
 def iface.ingress.InterfaceOf.socket_ingress
   {D : Type _} {TM : Type _} {UM : Type _} {Clause1_Entries : Type _}
   {Clause1_Clause0_Buffer : Type _} {Clause1_Clause0_Runs : Type _}

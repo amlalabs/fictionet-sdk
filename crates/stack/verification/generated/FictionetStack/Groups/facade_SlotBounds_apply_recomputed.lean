@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::facade::{fictionet_stack::facade::SlotBounds}::apply_recomputed]:
-    Source: 'stack/src/facade.rs'
+    Source: 'crates/stack/src/facade.rs'
     Visibility: public -/
 def facade.SlotBounds.apply_recomputed
   (self : facade.SlotBounds) (scan : facade.ScanBounds) (tcp_turn : Std.Usize)

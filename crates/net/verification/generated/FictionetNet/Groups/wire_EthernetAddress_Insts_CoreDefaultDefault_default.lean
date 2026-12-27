@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::{impl core::default::Default for fictionet_net::wire::EthernetAddress}::default]:
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 def wire.EthernetAddress.Insts.CoreDefaultDefault.default
   : Result wire.EthernetAddress := do
@@ -28,7 +28,7 @@ def wire.EthernetAddress.Insts.CoreDefaultDefault.default
   ok a
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::default::Default for fictionet_net::wire::EthernetAddress}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[expose, reducible]
 def wire.EthernetAddress.Insts.CoreDefaultDefault : core.default.Default
   wire.EthernetAddress := {

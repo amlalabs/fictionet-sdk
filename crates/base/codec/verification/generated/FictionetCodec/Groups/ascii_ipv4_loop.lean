@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ascii::ipv4]: loop 0:
-    Source: 'base/codec/src/ascii.rs' -/
+    Source: 'crates/base/codec/src/ascii.rs' -/
 @[rust_loop]
 def ascii.ipv4_loop
   (iter : core.slice.iter.Iter Std.U8) (groups : Std.Usize)
@@ -76,7 +76,7 @@ def ascii.ipv4_loop
 partial_fixpoint
 
 /-- [fictionet_codec::ascii::ipv4]:
-    Source: 'base/codec/src/ascii.rs' -/
+    Source: 'crates/base/codec/src/ascii.rs' -/
 def ascii.ipv4 (bytes : Slice Std.U8) : Result Bool := do
   let iter ←
     SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter

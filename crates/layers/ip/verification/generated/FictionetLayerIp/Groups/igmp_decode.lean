@@ -27,7 +27,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::igmp::decode]:
-    Source: 'layers/ip/src/igmp.rs'
+    Source: 'crates/layers/ip/src/igmp.rs'
     Visibility: public -/
 def igmp.decode
   (p : Slice Std.U8) :

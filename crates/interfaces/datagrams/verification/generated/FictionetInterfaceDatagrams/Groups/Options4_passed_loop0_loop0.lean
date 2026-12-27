@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::{fictionet_interface_datagrams::Options4}::passed]: loop 1:
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def Options4.passed_loop0_loop0
@@ -48,7 +48,7 @@ def Options4.passed_loop0_loop0
 partial_fixpoint
 
 /-- [fictionet_interface_datagrams::{fictionet_interface_datagrams::Options4}::passed]: loop 0:
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def Options4.passed_loop0
@@ -69,7 +69,7 @@ def Options4.passed_loop0
 partial_fixpoint
 
 /-- [fictionet_interface_datagrams::{fictionet_interface_datagrams::Options4}::passed]:
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 def Options4.passed (area : Slice Std.U8) : Result Options4 := do
   let «end» := Slice.len area

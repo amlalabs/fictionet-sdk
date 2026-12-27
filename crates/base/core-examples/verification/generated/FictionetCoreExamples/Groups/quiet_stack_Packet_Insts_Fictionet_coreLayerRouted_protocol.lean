@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core_examples
 /-- [fictionet_core_examples::quiet_stack::{impl fictionet_core::layer::Routed for fictionet_core_examples::quiet_stack::Packet}::protocol]:
-    Source: 'base/core-examples/src/quiet_stack.rs'
+    Source: 'crates/base/core-examples/src/quiet_stack.rs'
     Visibility: public -/
 def quiet_stack.Packet.Insts.Fictionet_coreLayerRouted.protocol
   (self : quiet_stack.Packet) : Result Std.U8 := do
   ok self.protocol
 
 /-- Trait implementation: [fictionet_core_examples::quiet_stack::{impl fictionet_core::layer::Routed for fictionet_core_examples::quiet_stack::Packet}]
-    Source: 'base/core-examples/src/quiet_stack.rs' -/
+    Source: 'crates/base/core-examples/src/quiet_stack.rs' -/
 @[expose, reducible]
 def quiet_stack.Packet.Insts.Fictionet_coreLayerRouted :
   fictionet_core.layer.Routed quiet_stack.Packet := {

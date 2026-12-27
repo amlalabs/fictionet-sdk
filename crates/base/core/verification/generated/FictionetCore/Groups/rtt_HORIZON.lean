@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::rtt::HORIZON]
-    Source: 'base/core/src/rtt.rs' -/
+    Source: 'crates/base/core/src/rtt.rs' -/
 @[global_simps, irreducible]
 def rtt.HORIZON : Std.U128 := 18446744073709551616#u128
 

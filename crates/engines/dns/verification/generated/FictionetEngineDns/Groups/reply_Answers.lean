@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::reply::Answers]
-    Source: 'engines/dns/src/reply.rs'
+    Source: 'crates/engines/dns/src/reply.rs'
     Visibility: public -/
 structure reply.Answers where
   route : Route
@@ -32,7 +32,7 @@ structure reply.Answers where
   size : Std.Usize
 
 /-- [fictionet_engine_dns::reply::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Attempt> for fictionet_engine_dns::reply::Answers}::test]:
-    Source: 'engines/dns/src/reply.rs'
+    Source: 'crates/engines/dns/src/reply.rs'
     Visibility: public -/
 def reply.Answers.Insts.Fictionet_engine_dnsTableTestAttempt.test
   (self : reply.Answers) (row : Attempt) : Result Bool := do
@@ -49,7 +49,7 @@ def reply.Answers.Insts.Fictionet_engine_dnsTableTestAttempt.test
     else ok false
 
 /-- Trait implementation: [fictionet_engine_dns::reply::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Attempt> for fictionet_engine_dns::reply::Answers}]
-    Source: 'engines/dns/src/reply.rs' -/
+    Source: 'crates/engines/dns/src/reply.rs' -/
 @[expose, reducible]
 def reply.Answers.Insts.Fictionet_engine_dnsTableTestAttempt : table.Test
   reply.Answers Attempt := {

@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message<R>}::receiving]:
-    Source: 'protocols/link/src/ndp.rs'
+    Source: 'crates/protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.Message.receiving
   {R : Type _} (ReceiverViewInst : ndp.ReceiverView R)

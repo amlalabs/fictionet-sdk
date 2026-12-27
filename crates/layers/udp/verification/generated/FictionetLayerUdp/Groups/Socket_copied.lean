@@ -28,7 +28,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Socket<M, P>}::copied]:
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 def Socket.copied
   {M : Type _} {P : Type _} (coreconvertAsRefMSliceMetaInst :
   core.convert.AsRef M (Slice Meta)) (coreconvertAsMutMSliceMetaInst :

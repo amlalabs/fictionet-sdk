@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::sizes::sat_mul_usize]:
-    Source: 'base/core/src/sizes.rs'
+    Source: 'crates/base/core/src/sizes.rs'
     Visibility: public -/
 def sizes.sat_mul_usize
   (a : Std.Usize) (b : Std.Usize) : Result Std.Usize := do

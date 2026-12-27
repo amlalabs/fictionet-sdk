@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::tcp::CloseError]
-    Source: 'stack/src/sockets/tcp.rs'
+    Source: 'crates/stack/src/sockets/tcp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive sockets.tcp.CloseError where
@@ -27,14 +27,14 @@ inductive sockets.tcp.CloseError where
 | InvalidState : sockets.tcp.CloseError
 
 /-- [fictionet_stack::sockets::tcp::{impl core::clone::Clone for fictionet_stack::sockets::tcp::CloseError}::clone]:
-    Source: 'stack/src/sockets/tcp.rs'
+    Source: 'crates/stack/src/sockets/tcp.rs'
     Visibility: public -/
 def sockets.tcp.CloseError.Insts.CoreCloneClone.clone
   (self : sockets.tcp.CloseError) : Result sockets.tcp.CloseError := do
   ok self
 
 /-- Trait implementation: [fictionet_stack::sockets::tcp::{impl core::clone::Clone for fictionet_stack::sockets::tcp::CloseError}]
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 @[expose, reducible]
 def sockets.tcp.CloseError.Insts.CoreCloneClone : core.clone.Clone
   sockets.tcp.CloseError := {
@@ -42,7 +42,7 @@ def sockets.tcp.CloseError.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::tcp::{impl core::marker::Copy for fictionet_stack::sockets::tcp::CloseError}]
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 @[expose, reducible]
 def sockets.tcp.CloseError.Insts.CoreMarkerCopy : core.marker.Copy
   sockets.tcp.CloseError := {
@@ -50,7 +50,7 @@ def sockets.tcp.CloseError.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::tcp::{impl core::marker::StructuralPartialEq for fictionet_stack::sockets::tcp::CloseError}]
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 @[expose, reducible]
 def sockets.tcp.CloseError.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq sockets.tcp.CloseError := {

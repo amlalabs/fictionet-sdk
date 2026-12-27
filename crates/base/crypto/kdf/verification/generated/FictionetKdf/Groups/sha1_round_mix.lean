@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_kdf
 /-- [fictionet_kdf::sha1::round_mix]:
-    Source: 'base/crypto/kdf/src/sha1.rs' -/
+    Source: 'crates/base/crypto/kdf/src/sha1.rs' -/
 def sha1.round_mix
   (t : Std.Usize) (b : Std.U32) (c : Std.U32) (d : Std.U32) :
   Result Std.U32

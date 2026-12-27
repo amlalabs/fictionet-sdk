@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::advance]: loop body 0:
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 @[rust_loop_body]
 def byte_stream.ReceiveBuffer.advance_loop.body
   {N : Std.Usize} {WORDS : Std.Usize}
@@ -66,7 +66,7 @@ def byte_stream.ReceiveBuffer.advance_loop.body
       self.readable_len))
 
 /-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::advance]: loop 0:
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 @[rust_loop]
 def byte_stream.ReceiveBuffer.advance_loop
   {N : Std.Usize} {WORDS : Std.Usize}
@@ -79,7 +79,7 @@ def byte_stream.ReceiveBuffer.advance_loop
     self
 
 /-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::advance]:
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 def byte_stream.ReceiveBuffer.advance
   {N : Std.Usize} {WORDS : Std.Usize}
   (self : byte_stream.ReceiveBuffer N WORDS) :

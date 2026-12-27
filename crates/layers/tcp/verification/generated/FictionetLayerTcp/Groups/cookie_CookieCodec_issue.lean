@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::cookie::{fictionet_layer_tcp::cookie::CookieCodec}::issue]:
-    Source: 'layers/tcp/src/cookie.rs'
+    Source: 'crates/layers/tcp/src/cookie.rs'
     Visibility: public -/
 def cookie.CookieCodec.issue
   (self : cookie.CookieCodec) (ends : conn.Ends) (peer_isn : Std.U32)

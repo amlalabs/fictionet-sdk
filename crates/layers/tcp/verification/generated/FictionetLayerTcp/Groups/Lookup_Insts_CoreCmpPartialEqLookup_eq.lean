@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::{impl core::cmp::PartialEq<fictionet_layer_tcp::Lookup> for fictionet_layer_tcp::Lookup}::eq]:
-    Source: 'layers/tcp/src/lib.rs'
+    Source: 'crates/layers/tcp/src/lib.rs'
     Visibility: public -/
 def Lookup.Insts.CoreCmpPartialEqLookup.eq
   (self : Lookup) (other : Lookup) : Result Bool := do
@@ -40,7 +40,7 @@ def Lookup.Insts.CoreCmpPartialEqLookup.eq
   else ok false
 
 /-- Trait implementation: [fictionet_layer_tcp::{impl core::cmp::PartialEq<fictionet_layer_tcp::Lookup> for fictionet_layer_tcp::Lookup}]
-    Source: 'layers/tcp/src/lib.rs' -/
+    Source: 'crates/layers/tcp/src/lib.rs' -/
 @[expose, reducible]
 def Lookup.Insts.CoreCmpPartialEqLookup : core.cmp.PartialEq Lookup Lookup := {
   eq := Lookup.Insts.CoreCmpPartialEqLookup.eq

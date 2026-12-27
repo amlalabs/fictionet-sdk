@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::marker::StructuralPartialEq for fictionet_layer_tcp::conn::FirstHandoff}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[expose, reducible]
 def conn.FirstHandoff.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq conn.FirstHandoff := {

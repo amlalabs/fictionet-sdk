@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::payload::finish_bytes]:
-    Source: 'protocols/httpsig/src/sf/payload.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf/payload.rs' -/
 def sf.payload.finish_bytes
   (writer : sf.payload.Writer) (out : Slice Std.U8) (buffer : Std.U8)
   (bits : Std.U32) :

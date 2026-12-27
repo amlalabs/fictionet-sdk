@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ber::MOST_DIGITS]
-    Source: 'base/codec/src/ber.rs' -/
+    Source: 'crates/base/codec/src/ber.rs' -/
 @[global_simps, irreducible] def ber.MOST_DIGITS : Std.Usize := 19#usize
 
 end fictionet_codec

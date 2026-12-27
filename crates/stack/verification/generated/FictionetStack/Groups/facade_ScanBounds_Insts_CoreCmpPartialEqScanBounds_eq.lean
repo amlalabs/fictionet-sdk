@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::facade::{impl core::cmp::PartialEq<fictionet_stack::facade::ScanBounds> for fictionet_stack::facade::ScanBounds}::eq]:
-    Source: 'stack/src/facade.rs'
+    Source: 'crates/stack/src/facade.rs'
     Visibility: public -/
 def facade.ScanBounds.Insts.CoreCmpPartialEqScanBounds.eq
   (self : facade.ScanBounds) (other : facade.ScanBounds) : Result Bool := do
@@ -38,7 +38,7 @@ def facade.ScanBounds.Insts.CoreCmpPartialEqScanBounds.eq
   else ok false
 
 /-- Trait implementation: [fictionet_stack::facade::{impl core::cmp::PartialEq<fictionet_stack::facade::ScanBounds> for fictionet_stack::facade::ScanBounds}]
-    Source: 'stack/src/facade.rs' -/
+    Source: 'crates/stack/src/facade.rs' -/
 @[reducible]
 impl_def facade.ScanBounds.Insts.CoreCmpPartialEqScanBounds :
   core.cmp.PartialEq facade.ScanBounds facade.ScanBounds := {

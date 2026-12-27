@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::leb128::{impl fictionet_codec::emit::Emit for fictionet_codec::leb128::PutLeb128}::emit]: loop 0:
-    Source: 'base/codec/src/leb128.rs'
+    Source: 'crates/base/codec/src/leb128.rs'
     Visibility: public -/
 @[rust_loop]
 def leb128.PutLeb128.Insts.Fictionet_codecEmitEmit.emit_loop
@@ -63,7 +63,7 @@ def leb128.PutLeb128.Insts.Fictionet_codecEmitEmit.emit_loop
 partial_fixpoint
 
 /-- [fictionet_codec::leb128::{impl fictionet_codec::emit::Emit for fictionet_codec::leb128::PutLeb128}::emit]:
-    Source: 'base/codec/src/leb128.rs'
+    Source: 'crates/base/codec/src/leb128.rs'
     Visibility: public -/
 def leb128.PutLeb128.Insts.Fictionet_codecEmitEmit.emit
   (self : leb128.PutLeb128) (out : Slice Std.U8) :
@@ -74,7 +74,7 @@ def leb128.PutLeb128.Insts.Fictionet_codecEmitEmit.emit
   ok ((written, self1.done), self1, out1)
 
 /-- Trait implementation: [fictionet_codec::leb128::{impl fictionet_codec::emit::Emit for fictionet_codec::leb128::PutLeb128}]
-    Source: 'base/codec/src/leb128.rs' -/
+    Source: 'crates/base/codec/src/leb128.rs' -/
 @[expose, reducible]
 def leb128.PutLeb128.Insts.Fictionet_codecEmitEmit : emit.Emit leb128.PutLeb128
   := {

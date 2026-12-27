@@ -39,14 +39,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::rules::RequestLine]
-    Source: 'engines/http1/src/rules.rs' -/
+    Source: 'crates/engines/http1/src/rules.rs' -/
 structure rules.RequestLine where
   method : fictionet_codec.parse.Span
   target : fictionet_codec.parse.Span
   version : fictionet_proto_http1.http1.start.Version
 
 /-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::encode_request]:
-    Source: 'engines/http1/src/rules.rs' -/
+    Source: 'crates/engines/http1/src/rules.rs' -/
 def rules.Http1.encode_request
   {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
   : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}

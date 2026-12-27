@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::compact::add_delimiter]:
-    Source: 'protocols/jose/src/compact.rs' -/
+    Source: 'crates/protocols/jose/src/compact.rs' -/
 def compact.add_delimiter
   (output : Slice Std.U8) («at» : Std.Usize) :
   Result ((core.result.Result Std.Usize Error) × (Slice Std.U8))

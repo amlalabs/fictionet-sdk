@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::budget::CONTROL_BYTES]
-    Source: 'engines/dhcp/src/server/budget.rs' -/
+    Source: 'crates/engines/dhcp/src/server/budget.rs' -/
 @[global_simps, irreducible]
 def server.budget.CONTROL_BYTES : Result Std.Usize := do
   let i ← 240#usize + 3#usize

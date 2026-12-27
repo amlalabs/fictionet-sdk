@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::{impl core::cmp::PartialEq<fictionet_interface_datagrams::DatagramEndpoints> for fictionet_interface_datagrams::DatagramEndpoints}::eq]:
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 def DatagramEndpoints.Insts.CoreCmpPartialEqDatagramEndpoints.eq
   (self : DatagramEndpoints) (other : DatagramEndpoints) : Result Bool := do
@@ -48,7 +48,7 @@ def DatagramEndpoints.Insts.CoreCmpPartialEqDatagramEndpoints.eq
   else ok false
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::cmp::PartialEq<fictionet_interface_datagrams::DatagramEndpoints> for fictionet_interface_datagrams::DatagramEndpoints}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def DatagramEndpoints.Insts.CoreCmpPartialEqDatagramEndpoints :
   core.cmp.PartialEq DatagramEndpoints DatagramEndpoints := {

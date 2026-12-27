@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::udp::{fictionet_stack::sockets::udp::Pending}::NONE]
-    Source: 'stack/src/sockets/udp.rs' -/
+    Source: 'crates/stack/src/sockets/udp.rs' -/
 @[global_simps, irreducible]
 def sockets.udp.Pending.NONE : sockets.udp.Pending :=
   let a := Array.repeat 4#usize 0#u8

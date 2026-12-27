@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::varint::{impl core::convert::TryFrom<fictionet_proto_quic::quic::varint::VarInt, fictionet_codec::error::Flaw> for usize}::try_from]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def Usize.Insts.CoreConvertTryFromVarIntFlaw.try_from
   (value : quic.varint.VarInt) :
@@ -34,7 +34,7 @@ def Usize.Insts.CoreConvertTryFromVarIntFlaw.try_from
   | some count => ok (core.result.Result.Ok count)
 
 /-- Trait implementation: [fictionet_proto_quic::quic::varint::{impl core::convert::TryFrom<fictionet_proto_quic::quic::varint::VarInt, fictionet_codec::error::Flaw> for usize}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def Usize.Insts.CoreConvertTryFromVarIntFlaw : core.convert.TryFrom Std.Usize
   quic.varint.VarInt fictionet_codec.error.Flaw := {

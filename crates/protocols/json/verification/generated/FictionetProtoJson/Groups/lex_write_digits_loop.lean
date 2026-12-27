@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::lex::write_digits]: loop 0:
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 @[rust_loop]
 def lex.write_digits_loop
   (rest : Std.U64) (digits : Array Std.U8 20#usize) («at» : Std.Usize) :
@@ -38,7 +38,7 @@ def lex.write_digits_loop
 partial_fixpoint
 
 /-- [fictionet_proto_json::lex::write_digits]:
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 @[expose, reducible]
 def lex.write_digits
   (rest : Std.U64) (digits : Array Std.U8 20#usize) :

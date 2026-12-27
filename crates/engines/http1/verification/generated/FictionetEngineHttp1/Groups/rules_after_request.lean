@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::rules::after_request]:
-    Source: 'engines/http1/src/rules.rs' -/
+    Source: 'crates/engines/http1/src/rules.rs' -/
 def rules.after_request (close : Bool) (connect : Bool) : Result Read := do
   if close
   then ok Read.Discard

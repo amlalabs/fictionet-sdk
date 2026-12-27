@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ascii::TCHAR]
-    Source: 'base/codec/src/ascii.rs' -/
+    Source: 'crates/base/codec/src/ascii.rs' -/
 @[global_simps, irreducible]
 def ascii.TCHAR : Array Bool 256#usize :=
   Array.make 256#usize [

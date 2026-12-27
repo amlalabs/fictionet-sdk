@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::indexed::snapshot]: loop 0:
-    Source: 'protocols/jose/src/indexed.rs' -/
+    Source: 'crates/protocols/jose/src/indexed.rs' -/
 @[rust_loop]
 def indexed.snapshot_loop
   {VALUES : Std.Usize} (s : Slice Std.U8)
@@ -49,7 +49,7 @@ def indexed.snapshot_loop
 partial_fixpoint
 
 /-- [fictionet_proto_jose::indexed::snapshot]:
-    Source: 'protocols/jose/src/indexed.rs' -/
+    Source: 'crates/protocols/jose/src/indexed.rs' -/
 def indexed.snapshot
   {VALUES : Std.Usize} (document : fictionet_proto_json.Document VALUES)
   (root : fictionet_proto_json.Node) :

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::field::TRANSFER_ENCODING]
-    Source: 'protocols/http1/src/http1/field.rs' -/
+    Source: 'crates/protocols/http1/src/http1/field.rs' -/
 @[global_simps, irreducible] def http1.field.TRANSFER_ENCODING : Std.U8 := 3#u8
 
 end fictionet_proto_http1

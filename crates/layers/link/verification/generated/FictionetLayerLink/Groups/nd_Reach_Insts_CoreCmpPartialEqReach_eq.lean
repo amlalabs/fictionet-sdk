@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::{impl core::cmp::PartialEq<fictionet_layer_link::nd::Reach> for fictionet_layer_link::nd::Reach}::eq]:
-    Source: 'layers/link/src/nd.rs'
+    Source: 'crates/layers/link/src/nd.rs'
     Visibility: public -/
 def nd.Reach.Insts.CoreCmpPartialEqReach.eq
   (self : nd.Reach) (other : nd.Reach) : Result Bool := do
@@ -29,7 +29,7 @@ def nd.Reach.Insts.CoreCmpPartialEqReach.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_link::nd::{impl core::cmp::PartialEq<fictionet_layer_link::nd::Reach> for fictionet_layer_link::nd::Reach}]
-    Source: 'layers/link/src/nd.rs' -/
+    Source: 'crates/layers/link/src/nd.rs' -/
 @[reducible]
 impl_def nd.Reach.Insts.CoreCmpPartialEqReach : core.cmp.PartialEq nd.Reach
   nd.Reach := {
@@ -39,7 +39,7 @@ impl_def nd.Reach.Insts.CoreCmpPartialEqReach : core.cmp.PartialEq nd.Reach
 }
 
 /-- Trait implementation: [fictionet_layer_link::nd::{impl core::cmp::Eq for fictionet_layer_link::nd::Reach}]
-    Source: 'layers/link/src/nd.rs' -/
+    Source: 'crates/layers/link/src/nd.rs' -/
 @[reducible]
 impl_def nd.Reach.Insts.CoreCmpEq : core.cmp.Eq nd.Reach := {
   partialEqInst := nd.Reach.Insts.CoreCmpPartialEqReach

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::Stream<G>> for fictionet_core::entropy::Stream<G>}::eq]: loop body 0:
-    Source: 'base/core/src/entropy.rs'
+    Source: 'crates/base/core/src/entropy.rs'
     Visibility: public -/
 @[rust_loop_body]
 def entropy.Stream.Insts.CoreCmpPartialEqStream.eq_loop.body
@@ -50,7 +50,7 @@ def entropy.Stream.Insts.CoreCmpPartialEqStream.eq_loop.body
     ok (done (i5 = i6))
 
 /-- [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::Stream<G>> for fictionet_core::entropy::Stream<G>}::eq]: loop 0:
-    Source: 'base/core/src/entropy.rs'
+    Source: 'crates/base/core/src/entropy.rs'
     Visibility: public -/
 @[rust_loop]
 def entropy.Stream.Insts.CoreCmpPartialEqStream.eq_loop
@@ -66,7 +66,7 @@ def entropy.Stream.Insts.CoreCmpPartialEqStream.eq_loop
     i4
 
 /-- [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::Stream<G>> for fictionet_core::entropy::Stream<G>}::eq]:
-    Source: 'base/core/src/entropy.rs'
+    Source: 'crates/base/core/src/entropy.rs'
     Visibility: public -/
 def entropy.Stream.Insts.CoreCmpPartialEqStream.eq
   {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
@@ -83,7 +83,7 @@ def entropy.Stream.Insts.CoreCmpPartialEqStream.eq
   else ok false
 
 /-- Trait implementation: [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::Stream<G>> for fictionet_core::entropy::Stream<G>}]
-    Source: 'base/core/src/entropy.rs' -/
+    Source: 'crates/base/core/src/entropy.rs' -/
 @[expose, reducible]
 def entropy.Stream.Insts.CoreCmpPartialEqStream {G : Type _} (GeneratorInst :
   entropy.Generator G) : core.cmp.PartialEq (entropy.Stream G) (entropy.Stream
@@ -92,7 +92,7 @@ def entropy.Stream.Insts.CoreCmpPartialEqStream {G : Type _} (GeneratorInst :
 }
 
 /-- Trait implementation: [fictionet_core::entropy::{impl core::cmp::Eq for fictionet_core::entropy::Stream<G>}]
-    Source: 'base/core/src/entropy.rs' -/
+    Source: 'crates/base/core/src/entropy.rs' -/
 @[reducible]
 impl_def entropy.Stream.Insts.CoreCmpEq {G : Type _} (GeneratorInst :
   entropy.Generator G) : core.cmp.Eq (entropy.Stream G) := {

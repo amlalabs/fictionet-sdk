@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::deque::Deque]
-    Source: 'base/core/src/deque.rs'
+    Source: 'crates/base/core/src/deque.rs'
     Visibility: public -/
 structure deque.Deque (T : Type _) (N : Std.Usize) where
   slots : Array (Option T) N
@@ -27,12 +27,12 @@ structure deque.Deque (T : Type _) (N : Std.Usize) where
   len : Std.Usize
 
 /-- [fictionet_core::deque::{fictionet_core::deque::Deque<T, N>}::new::{closure}]
-    Source: 'base/core/src/deque.rs' -/
+    Source: 'crates/base/core/src/deque.rs' -/
 @[expose, reducible]
 def deque.Deque.new.closure (T : Type _) (N : Std.Usize) := Unit
 
 /-- [fictionet_core::deque::{fictionet_core::deque::Deque<T, N>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<T>> for fictionet_core::deque::{fictionet_core::deque::Deque<T, N>}::new::{closure}<T, N>}::call_mut]:
-    Source: 'base/core/src/deque.rs' -/
+    Source: 'crates/base/core/src/deque.rs' -/
 def deque.Deque.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOption.call_mut
   {T : Type _} {N : Std.Usize} (c : deque.Deque.new.closure T N)
   (tupled_args : Std.Usize) :

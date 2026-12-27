@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::Answer]
-    Source: 'engines/dhcp/src/lib.rs'
+    Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive Answer where
@@ -28,27 +28,27 @@ inductive Answer where
 | Refused : Answer
 
 /-- [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Answer}::clone]:
-    Source: 'engines/dhcp/src/lib.rs'
+    Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 def Answer.Insts.CoreCloneClone.clone (self : Answer) : Result Answer := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Answer}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def Answer.Insts.CoreCloneClone : core.clone.Clone Answer := {
   clone := Answer.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::marker::Copy for fictionet_engine_dhcp::Answer}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def Answer.Insts.CoreMarkerCopy : core.marker.Copy Answer := {
   cloneInst := Answer.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::marker::StructuralPartialEq for fictionet_engine_dhcp::Answer}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def Answer.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq Answer := {

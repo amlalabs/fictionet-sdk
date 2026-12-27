@@ -20,20 +20,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::EchOuterExtensions]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.EchOuterExtensions where
   types : tls.wire.List Std.U16
 
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::EchOuterExtensions}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.EchOuterExtensions.Insts.CoreCloneClone.clone
   (self : tls.EchOuterExtensions) : Result tls.EchOuterExtensions := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::EchOuterExtensions}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.EchOuterExtensions.Insts.CoreCloneClone : core.clone.Clone
   tls.EchOuterExtensions := {
@@ -41,7 +41,7 @@ def tls.EchOuterExtensions.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::EchOuterExtensions}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.EchOuterExtensions.Insts.CoreMarkerCopy : core.marker.Copy
   tls.EchOuterExtensions := {
@@ -49,7 +49,7 @@ def tls.EchOuterExtensions.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::EchOuterExtensions}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.EchOuterExtensions.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.EchOuterExtensions := {

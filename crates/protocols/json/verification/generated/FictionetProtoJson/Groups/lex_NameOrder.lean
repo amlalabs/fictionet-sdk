@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::lex::NameOrder]
-    Source: 'protocols/json/src/lex.rs'
+    Source: 'crates/protocols/json/src/lex.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive lex.NameOrder where
@@ -31,7 +31,7 @@ inductive lex.NameOrder where
 | After : lex.NameOrder
 
 /-- [fictionet_proto_json::lex::compare_strings]: loop 0:
-    Source: 'protocols/json/src/lex.rs'
+    Source: 'crates/protocols/json/src/lex.rs'
     Visibility: public -/
 @[rust_loop]
 def lex.compare_strings_loop
@@ -93,7 +93,7 @@ def lex.compare_strings_loop
 partial_fixpoint
 
 /-- [fictionet_proto_json::lex::compare_strings]:
-    Source: 'protocols/json/src/lex.rs'
+    Source: 'crates/protocols/json/src/lex.rs'
     Visibility: public -/
 def lex.compare_strings
   (bytes : Slice Std.U8) (left_start : Std.Usize) (right_start : Std.Usize) :

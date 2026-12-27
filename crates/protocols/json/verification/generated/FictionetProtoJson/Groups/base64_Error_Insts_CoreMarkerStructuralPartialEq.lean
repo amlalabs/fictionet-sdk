@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- Trait implementation: [fictionet_proto_json::base64::{impl core::marker::StructuralPartialEq for fictionet_proto_json::base64::Error}]
-    Source: 'protocols/json/src/base64.rs' -/
+    Source: 'crates/protocols/json/src/base64.rs' -/
 @[expose, reducible]
 def base64.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq base64.Error := {

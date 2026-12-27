@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::back]:
-    Source: 'base/core/src/queue.rs'
+    Source: 'crates/base/core/src/queue.rs'
     Visibility: public -/
 def queue.Queue.back
   {T : Type _} {N : Std.Usize} (self : queue.Queue T N) :

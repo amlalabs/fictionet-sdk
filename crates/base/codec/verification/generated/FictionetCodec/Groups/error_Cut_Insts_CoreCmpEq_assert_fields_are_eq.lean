@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::error::{impl core::cmp::Eq for fictionet_codec::error::Cut}::assert_fields_are_eq]:
-    Source: 'base/codec/src/error.rs'
+    Source: 'crates/base/codec/src/error.rs'
     Visibility: public -/
 def error.Cut.Insts.CoreCmpEq.assert_fields_are_eq
   (self : error.Cut) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_codec::error::{impl core::cmp::Eq for fictionet_codec::error::Cut}]
-    Source: 'base/codec/src/error.rs' -/
+    Source: 'crates/base/codec/src/error.rs' -/
 @[expose, reducible]
 def error.Cut.Insts.CoreCmpEq : core.cmp.Eq error.Cut := {
   partialEqInst := error.Cut.Insts.CoreCmpPartialEqCut

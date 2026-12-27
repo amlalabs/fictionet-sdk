@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::uri::query]:
-    Source: 'protocols/http1/src/http1/uri.rs' -/
+    Source: 'crates/protocols/http1/src/http1/uri.rs' -/
 def http1.uri.query
   (bytes : Slice Std.U8) («from» : Std.Usize) : Result Std.Usize := do
   http1.uri.run http1.class.QueryByte.Insts.Fictionet_codecAsciiClass bytes

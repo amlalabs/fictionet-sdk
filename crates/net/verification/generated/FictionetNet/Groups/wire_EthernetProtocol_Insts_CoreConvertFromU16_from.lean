@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::{impl core::convert::From<u16> for fictionet_net::wire::EthernetProtocol}::from]:
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 def wire.EthernetProtocol.Insts.CoreConvertFromU16.from
   (value : Std.U16) : Result wire.EthernetProtocol := do
@@ -31,7 +31,7 @@ def wire.EthernetProtocol.Insts.CoreConvertFromU16.from
   | _ => ok (wire.EthernetProtocol.Unknown value)
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::convert::From<u16> for fictionet_net::wire::EthernetProtocol}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[expose, reducible]
 def wire.EthernetProtocol.Insts.CoreConvertFromU16 : core.convert.From
   wire.EthernetProtocol Std.U16 := {

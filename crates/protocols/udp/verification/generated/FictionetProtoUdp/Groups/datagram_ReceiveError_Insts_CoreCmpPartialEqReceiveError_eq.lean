@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::ReceiveError> for fictionet_proto_udp::datagram::ReceiveError}::eq]:
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 def datagram.ReceiveError.Insts.CoreCmpPartialEqReceiveError.eq
   (self : datagram.ReceiveError) (other : datagram.ReceiveError) :
@@ -31,7 +31,7 @@ def datagram.ReceiveError.Insts.CoreCmpPartialEqReceiveError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::ReceiveError> for fictionet_proto_udp::datagram::ReceiveError}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.ReceiveError.Insts.CoreCmpPartialEqReceiveError :
   core.cmp.PartialEq datagram.ReceiveError datagram.ReceiveError := {
@@ -39,7 +39,7 @@ def datagram.ReceiveError.Insts.CoreCmpPartialEqReceiveError :
 }
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::Eq for fictionet_proto_udp::datagram::ReceiveError}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[reducible]
 impl_def datagram.ReceiveError.Insts.CoreCmpEq : core.cmp.Eq
   datagram.ReceiveError := {

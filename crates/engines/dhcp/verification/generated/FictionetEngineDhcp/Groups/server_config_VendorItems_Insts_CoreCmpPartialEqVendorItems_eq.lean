@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::config::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::config::VendorItems> for fictionet_engine_dhcp::server::config::VendorItems}::eq]:
-    Source: 'engines/dhcp/src/server/config.rs'
+    Source: 'crates/engines/dhcp/src/server/config.rs'
     Visibility: public -/
 def server.config.VendorItems.Insts.CoreCmpPartialEqVendorItems.eq
   (self : server.config.VendorItems) (other : server.config.VendorItems) :
@@ -31,7 +31,7 @@ def server.config.VendorItems.Insts.CoreCmpPartialEqVendorItems.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::config::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::config::VendorItems> for fictionet_engine_dhcp::server::config::VendorItems}]
-    Source: 'engines/dhcp/src/server/config.rs' -/
+    Source: 'crates/engines/dhcp/src/server/config.rs' -/
 @[expose, reducible]
 def server.config.VendorItems.Insts.CoreCmpPartialEqVendorItems :
   core.cmp.PartialEq server.config.VendorItems server.config.VendorItems := {
@@ -39,7 +39,7 @@ def server.config.VendorItems.Insts.CoreCmpPartialEqVendorItems :
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::config::{impl core::cmp::Eq for fictionet_engine_dhcp::server::config::VendorItems}]
-    Source: 'engines/dhcp/src/server/config.rs' -/
+    Source: 'crates/engines/dhcp/src/server/config.rs' -/
 @[reducible]
 impl_def server.config.VendorItems.Insts.CoreCmpEq : core.cmp.Eq
   server.config.VendorItems := {

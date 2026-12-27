@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::{impl fictionet_pz::FromBytes for fictionet_proto_modbus::modbus::Header}::SIZE]
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def modbus.Header.Insts.Fictionet_pzFromBytes.SIZE : Std.Usize := 7#usize

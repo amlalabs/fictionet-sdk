@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::body::Certificate]
-    Source: 'protocols/tls/src/body.rs'
+    Source: 'crates/protocols/tls/src/body.rs'
     Visibility: public -/
 structure body.Certificate where
   context : fictionet_codec.parse.Span
@@ -28,14 +28,14 @@ structure body.Certificate where
   count : Std.Usize
 
 /-- [fictionet_proto_tls::body::{impl core::clone::Clone for fictionet_proto_tls::body::Certificate}::clone]:
-    Source: 'protocols/tls/src/body.rs'
+    Source: 'crates/protocols/tls/src/body.rs'
     Visibility: public -/
 def body.Certificate.Insts.CoreCloneClone.clone
   (self : body.Certificate) : Result body.Certificate := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::body::{impl core::clone::Clone for fictionet_proto_tls::body::Certificate}]
-    Source: 'protocols/tls/src/body.rs' -/
+    Source: 'crates/protocols/tls/src/body.rs' -/
 @[expose, reducible]
 def body.Certificate.Insts.CoreCloneClone : core.clone.Clone body.Certificate
   := {
@@ -43,7 +43,7 @@ def body.Certificate.Insts.CoreCloneClone : core.clone.Clone body.Certificate
 }
 
 /-- Trait implementation: [fictionet_proto_tls::body::{impl core::marker::Copy for fictionet_proto_tls::body::Certificate}]
-    Source: 'protocols/tls/src/body.rs' -/
+    Source: 'crates/protocols/tls/src/body.rs' -/
 @[expose, reducible]
 def body.Certificate.Insts.CoreMarkerCopy : core.marker.Copy body.Certificate
   := {

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::time::{impl core::clone::Clone for fictionet_stack::time::Instant}::clone]:
-    Source: 'stack/src/time.rs'
+    Source: 'crates/stack/src/time.rs'
     Visibility: public -/
 def time.Instant.Insts.CoreCloneClone.clone
   (self : time.Instant) : Result time.Instant := do

@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::bound_to]:
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 def bound_to
   (address : Option fictionet_core.addresses.Address)
   (destination : fictionet_core.addresses.Address) :

@@ -25,7 +25,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::memory::Layout]
-    Source: 'layers/udp/src/memory.rs'
+    Source: 'crates/layers/udp/src/memory.rs'
     Visibility: public -/
 structure memory.Layout where
   rows : Std.Usize
@@ -35,7 +35,7 @@ structure memory.Layout where
   payload_total : Std.Usize
 
 /-- [fictionet_layer_udp::memory::queues_fit]: loop 0:
-    Source: 'layers/udp/src/memory.rs'
+    Source: 'crates/layers/udp/src/memory.rs'
     Visibility: public -/
 @[rust_loop]
 def memory.queues_fit_loop
@@ -80,7 +80,7 @@ def memory.queues_fit_loop
 partial_fixpoint
 
 /-- [fictionet_layer_udp::memory::queues_fit]:
-    Source: 'layers/udp/src/memory.rs'
+    Source: 'crates/layers/udp/src/memory.rs'
     Visibility: public -/
 def memory.queues_fit
   {E : Type _} {P : Type _} {R : Type _} (coreconvertAsRefESliceMetaInst :

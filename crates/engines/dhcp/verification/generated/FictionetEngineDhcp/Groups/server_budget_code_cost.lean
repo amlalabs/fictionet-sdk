@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::budget::code_cost]:
-    Source: 'engines/dhcp/src/server/budget.rs' -/
+    Source: 'crates/engines/dhcp/src/server/budget.rs' -/
 def server.budget.code_cost
   (config : server.config.Config) (code : Std.U8) : Result Std.Usize := do
   let best ← server.budget.explicit_longest config code

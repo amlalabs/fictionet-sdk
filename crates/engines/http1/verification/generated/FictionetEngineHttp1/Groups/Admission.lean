@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::Admission]
-    Source: 'engines/http1/src/lib.rs'
+    Source: 'crates/engines/http1/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive Admission where
@@ -28,21 +28,21 @@ inductive Admission where
 | Closed : Admission
 
 /-- [fictionet_engine_http1::{impl core::clone::Clone for fictionet_engine_http1::Admission}::clone]:
-    Source: 'engines/http1/src/lib.rs'
+    Source: 'crates/engines/http1/src/lib.rs'
     Visibility: public -/
 def Admission.Insts.CoreCloneClone.clone
   (self : Admission) : Result Admission := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_http1::{impl core::clone::Clone for fictionet_engine_http1::Admission}]
-    Source: 'engines/http1/src/lib.rs' -/
+    Source: 'crates/engines/http1/src/lib.rs' -/
 @[expose, reducible]
 def Admission.Insts.CoreCloneClone : core.clone.Clone Admission := {
   clone := Admission.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_http1::{impl core::marker::Copy for fictionet_engine_http1::Admission}]
-    Source: 'engines/http1/src/lib.rs' -/
+    Source: 'crates/engines/http1/src/lib.rs' -/
 @[expose, reducible]
 def Admission.Insts.CoreMarkerCopy : core.marker.Copy Admission := {
   cloneInst := Admission.Insts.CoreCloneClone

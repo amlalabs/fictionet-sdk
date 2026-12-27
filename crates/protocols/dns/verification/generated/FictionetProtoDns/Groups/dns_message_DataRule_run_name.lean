@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::DataRule}::run_name]:
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 def dns_message.DataRule.run_name
   (self : dns_message.DataRule) (bytes : Slice Std.U8) (offset : Std.Usize)
   (lengths : Array Std.U8 16384#usize)

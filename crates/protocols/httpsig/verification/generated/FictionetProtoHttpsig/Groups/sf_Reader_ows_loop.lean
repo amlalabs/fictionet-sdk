@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::{fictionet_proto_httpsig::sf::Reader}::ows]: loop 0:
-    Source: 'protocols/httpsig/src/sf.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf.rs' -/
 @[rust_loop]
 def sf.Reader.ows_loop
   (self : sf.Reader) (input : Slice Std.U8) (c : Std.U8) :
@@ -36,7 +36,7 @@ def sf.Reader.ows_loop
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::sf::{fictionet_proto_httpsig::sf::Reader}::ows]:
-    Source: 'protocols/httpsig/src/sf.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf.rs' -/
 def sf.Reader.ows
   (self : sf.Reader) (input : Slice Std.U8) : Result sf.Reader := do
   let c ← sf.Reader.peek self input

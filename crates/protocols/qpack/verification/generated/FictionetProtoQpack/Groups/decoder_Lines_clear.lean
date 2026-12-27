@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::{fictionet_proto_qpack::decoder::Lines<O, L>}::clear]:
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 def decoder.Lines.clear
   {O : Type _} {L : Type _} (coreconvertAsRefOSliceU8Inst : core.convert.AsRef
   O (Slice Std.U8)) (coreconvertAsMutOSliceU8Inst : core.convert.AsMut O (Slice

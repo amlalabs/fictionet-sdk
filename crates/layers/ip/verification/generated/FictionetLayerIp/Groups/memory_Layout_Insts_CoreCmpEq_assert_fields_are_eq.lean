@@ -24,14 +24,14 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::memory::{impl core::cmp::Eq for fictionet_layer_ip::memory::Layout}::assert_fields_are_eq]:
-    Source: 'layers/ip/src/memory.rs'
+    Source: 'crates/layers/ip/src/memory.rs'
     Visibility: public -/
 def memory.Layout.Insts.CoreCmpEq.assert_fields_are_eq
   (self : memory.Layout) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_layer_ip::memory::{impl core::cmp::Eq for fictionet_layer_ip::memory::Layout}]
-    Source: 'layers/ip/src/memory.rs' -/
+    Source: 'crates/layers/ip/src/memory.rs' -/
 @[expose, reducible]
 def memory.Layout.Insts.CoreCmpEq : core.cmp.Eq memory.Layout := {
   partialEqInst := memory.Layout.Insts.CoreCmpPartialEqLayout

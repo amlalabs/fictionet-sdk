@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRange}::new]:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadRange.new
   (start : Std.U16) (quantity : Std.U16) : Result modbus.ReadRange := do

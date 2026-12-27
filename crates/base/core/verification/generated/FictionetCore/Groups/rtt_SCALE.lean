@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::rtt::SCALE]
-    Source: 'base/core/src/rtt.rs' -/
+    Source: 'crates/base/core/src/rtt.rs' -/
 @[global_simps, irreducible] def rtt.SCALE : Std.U128 := 65536#u128
 
 end fictionet_core

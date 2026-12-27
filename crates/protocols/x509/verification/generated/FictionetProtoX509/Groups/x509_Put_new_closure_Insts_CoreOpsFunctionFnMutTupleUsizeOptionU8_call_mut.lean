@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure}<'a, '_1, '_2, '_3>}::call_mut]:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 def x509.Put.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionU8.call_mut
   (state : x509.Put.new.closure) (args : Std.Usize) :
   Result ((Option Std.U8) × x509.Put.new.closure)

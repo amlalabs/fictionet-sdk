@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::{impl core::cmp::PartialEq<fictionet_proto_qpack::decoder::LinesLayout> for fictionet_proto_qpack::decoder::LinesLayout}::eq]:
-    Source: 'protocols/qpack/src/decoder.rs'
+    Source: 'crates/protocols/qpack/src/decoder.rs'
     Visibility: public -/
 def decoder.LinesLayout.Insts.CoreCmpPartialEqLinesLayout.eq
   (self : decoder.LinesLayout) (other : decoder.LinesLayout) :
@@ -31,7 +31,7 @@ def decoder.LinesLayout.Insts.CoreCmpPartialEqLinesLayout.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::cmp::PartialEq<fictionet_proto_qpack::decoder::LinesLayout> for fictionet_proto_qpack::decoder::LinesLayout}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[reducible]
 impl_def decoder.LinesLayout.Insts.CoreCmpPartialEqLinesLayout :
   core.cmp.PartialEq decoder.LinesLayout decoder.LinesLayout := {

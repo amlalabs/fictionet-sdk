@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{impl fictionet_pz::FromWire<8usize> for fictionet_proto_quic::quic::PathData}::from_wire]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.PathData.Insts.Fictionet_pzFromWire8.from_wire
   (octets : Array Std.U8 8#usize) : Result quic.PathData := do
   quic.PathData.pz_read octets
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl fictionet_pz::FromWire<8usize> for fictionet_proto_quic::quic::PathData}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.PathData.Insts.Fictionet_pzFromWire8 : fictionet_pz.FromWire
   quic.PathData 8#usize := {

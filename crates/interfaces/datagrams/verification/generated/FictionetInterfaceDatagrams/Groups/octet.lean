@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::octet]:
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 def octet (p : Slice Std.U8) («at» : Std.Usize) : Result Std.U8 := do
   let i := Slice.len p
   if «at» < i

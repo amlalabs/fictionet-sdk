@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::Derived]
-    Source: 'protocols/httpsig/src/signature.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature.rs' -/
 @[discriminant isize]
 inductive signature.Derived where
 | Field : signature.Derived
@@ -36,7 +36,7 @@ inductive signature.Derived where
 | Status : signature.Derived
 
 /-- [fictionet_proto_httpsig::signature::derived]:
-    Source: 'protocols/httpsig/src/signature.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature.rs' -/
 def signature.derived
   («name» : Slice Std.U8) : Result signature.Derived := do
   let b ← core.slice.Slice.is_empty «name»

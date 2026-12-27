@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::udp_calls::copy_into]:
-    Source: 'stack/src/sockets/udp_calls.rs' -/
+    Source: 'crates/stack/src/sockets/udp_calls.rs' -/
 def sockets.udp_calls.copy_into
   (dst : Slice Std.U8) (src : Slice Std.U8) : Result (Slice Std.U8) := do
   let n := Slice.len src

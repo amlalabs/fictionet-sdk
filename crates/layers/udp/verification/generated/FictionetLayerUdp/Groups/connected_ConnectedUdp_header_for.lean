@@ -32,7 +32,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::connected::{fictionet_layer_udp::connected::ConnectedUdp}::header_for]:
-    Source: 'layers/udp/src/connected.rs'
+    Source: 'crates/layers/udp/src/connected.rs'
     Visibility: public -/
 def connected.ConnectedUdp.header_for
   (self : connected.ConnectedUdp)

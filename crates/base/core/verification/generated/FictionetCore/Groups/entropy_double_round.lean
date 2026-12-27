@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::entropy::double_round]:
-    Source: 'base/core/src/entropy.rs' -/
+    Source: 'crates/base/core/src/entropy.rs' -/
 def entropy.double_round
   (s : Array Std.U32 16#usize) : Result (Array Std.U32 16#usize) := do
   let s1 ← entropy.quarter_round s 0#usize 4#usize 8#usize 12#usize

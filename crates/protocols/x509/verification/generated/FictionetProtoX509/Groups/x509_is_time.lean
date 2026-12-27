@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::is_time]:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 def x509.is_time (tag : fictionet_proto_asn1.asn1.Tag) : Result Bool := do
   match tag.class with
   | fictionet_proto_asn1.asn1.Class.Universal =>

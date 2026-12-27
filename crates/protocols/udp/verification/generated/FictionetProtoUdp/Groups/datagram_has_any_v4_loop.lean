@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::has_any_v4]: loop 0:
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[rust_loop]
 def datagram.has_any_v4_loop
   (addresses : Slice datagram.IpAddress) (i : Std.Usize) : Result Bool := do
@@ -38,7 +38,7 @@ def datagram.has_any_v4_loop
 partial_fixpoint
 
 /-- [fictionet_proto_udp::datagram::has_any_v4]:
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.has_any_v4
   (addresses : Slice datagram.IpAddress) : Result Bool := do

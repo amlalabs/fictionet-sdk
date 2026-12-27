@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::EncoderInstruction}::emitter]:
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.EncoderInstruction.emitter
   (self : qpack.EncoderInstruction) (bytes : Slice Std.U8) (coded : Bool) :

@@ -29,7 +29,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::multicast::write_igmp_packet]:
-    Source: 'layers/ip/src/multicast.rs'
+    Source: 'crates/layers/ip/src/multicast.rs'
     Visibility: public -/
 def multicast.write_igmp_packet
   (src : Std.U32) (kind : igmp.Kind) (group : Std.U32) (out : Slice Std.U8) :

@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::{impl core::clone::Clone for fictionet_layer_link::nd::Routers}::clone]:
-    Source: 'layers/link/src/nd.rs'
+    Source: 'crates/layers/link/src/nd.rs'
     Visibility: public -/
 def nd.Routers.Insts.CoreCloneClone.clone
   (self : nd.Routers) : Result nd.Routers := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_link::nd::{impl core::clone::Clone for fictionet_layer_link::nd::Routers}]
-    Source: 'layers/link/src/nd.rs' -/
+    Source: 'crates/layers/link/src/nd.rs' -/
 @[expose, reducible]
 def nd.Routers.Insts.CoreCloneClone : core.clone.Clone nd.Routers := {
   clone := nd.Routers.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_link::nd::{impl core::marker::Copy for fictionet_layer_link::nd::Routers}]
-    Source: 'layers/link/src/nd.rs' -/
+    Source: 'crates/layers/link/src/nd.rs' -/
 @[expose, reducible]
 def nd.Routers.Insts.CoreMarkerCopy : core.marker.Copy nd.Routers := {
   cloneInst := nd.Routers.Insts.CoreCloneClone

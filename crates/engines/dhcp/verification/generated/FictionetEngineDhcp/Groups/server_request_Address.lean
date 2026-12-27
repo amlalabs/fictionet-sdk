@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::request::Address]
-    Source: 'engines/dhcp/src/server/request.rs' -/
+    Source: 'crates/engines/dhcp/src/server/request.rs' -/
 @[discriminant isize]
 inductive server.request.Address where
 | Absent : server.request.Address

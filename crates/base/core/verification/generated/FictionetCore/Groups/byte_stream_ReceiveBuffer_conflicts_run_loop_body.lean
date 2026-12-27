@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::conflicts_run]: loop body 0:
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 @[rust_loop_body]
 def byte_stream.ReceiveBuffer.conflicts_run_loop.body
   {N : Std.Usize} {WORDS : Std.Usize}
@@ -67,7 +67,7 @@ def byte_stream.ReceiveBuffer.conflicts_run_loop.body
   else ok (done false)
 
 /-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::conflicts_run]: loop 0:
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 @[rust_loop]
 def byte_stream.ReceiveBuffer.conflicts_run_loop
   {N : Std.Usize} {WORDS : Std.Usize}
@@ -82,7 +82,7 @@ def byte_stream.ReceiveBuffer.conflicts_run_loop
     k
 
 /-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::conflicts_run]:
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 @[expose, reducible]
 def byte_stream.ReceiveBuffer.conflicts_run
   {N : Std.Usize} {WORDS : Std.Usize}

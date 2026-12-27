@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::uri::last_piece]:
-    Source: 'protocols/jose/src/uri.rs' -/
+    Source: 'crates/protocols/jose/src/uri.rs' -/
 def uri.last_piece
   (text : Slice Std.U8) (start : Std.Usize) («end» : Std.Usize)
   (last : uri.Last) (count : Std.Usize) :

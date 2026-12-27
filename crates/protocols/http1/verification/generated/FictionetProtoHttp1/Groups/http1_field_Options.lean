@@ -25,14 +25,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::field::Options]
-    Source: 'protocols/http1/src/http1/field.rs' -/
+    Source: 'crates/protocols/http1/src/http1/field.rs' -/
 structure http1.field.Options where
   close : Bool
   keep_alive : Bool
   upgrade : Bool
 
 /-- [fictionet_proto_http1::http1::field::{impl fictionet_proto_http1::http1::field::Member for fictionet_proto_http1::http1::field::Options}::member]:
-    Source: 'protocols/http1/src/http1/field.rs' -/
+    Source: 'crates/protocols/http1/src/http1/field.rs' -/
 def http1.field.Options.Insts.Fictionet_proto_http1Http1FieldMember.member
   (self : http1.field.Options) («section» : Slice Std.U8)
   (_rows : Slice http1.lines.Row) (cursor : http1.field.Cursor) :
@@ -70,7 +70,7 @@ def http1.field.Options.Insts.Fictionet_proto_http1Http1FieldMember.member
   ok («end» != start, self3, cursor1)
 
 /-- Trait implementation: [fictionet_proto_http1::http1::field::{impl fictionet_proto_http1::http1::field::Member for fictionet_proto_http1::http1::field::Options}]
-    Source: 'protocols/http1/src/http1/field.rs' -/
+    Source: 'crates/protocols/http1/src/http1/field.rs' -/
 @[expose, reducible]
 def http1.field.Options.Insts.Fictionet_proto_http1Http1FieldMember :
   http1.field.Member http1.field.Options := {

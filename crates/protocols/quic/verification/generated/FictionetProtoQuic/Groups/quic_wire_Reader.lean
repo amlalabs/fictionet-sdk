@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::wire::Reader]
-    Source: 'protocols/quic/src/quic/wire.rs'
+    Source: 'crates/protocols/quic/src/quic/wire.rs'
     Visibility: public -/
 structure quic.wire.Reader where
   bytes : Slice Std.U8
@@ -27,7 +27,7 @@ structure quic.wire.Reader where
   «end» : Std.Usize
 
 /-- [fictionet_proto_quic::quic::wire::{fictionet_proto_quic::quic::wire::Reader<'a>}::new]:
-    Source: 'protocols/quic/src/quic/wire.rs'
+    Source: 'crates/protocols/quic/src/quic/wire.rs'
     Visibility: public -/
 def quic.wire.Reader.new (bytes : Slice Std.U8) : Result quic.wire.Reader := do
   let i := Slice.len bytes

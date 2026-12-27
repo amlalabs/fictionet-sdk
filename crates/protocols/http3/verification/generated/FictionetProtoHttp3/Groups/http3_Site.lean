@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::Site]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[discriminant isize]
 inductive http3.Site where
 | Member : http3.Site
@@ -28,28 +28,28 @@ inductive http3.Site where
 | ItemParameter : http3.Site
 
 /-- [fictionet_proto_http3::http3::{impl core::clone::Clone for fictionet_proto_http3::http3::Site}::clone]:
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 def http3.Site.Insts.CoreCloneClone.clone
   (self : http3.Site) : Result http3.Site := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::clone::Clone for fictionet_proto_http3::http3::Site}]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[expose, reducible]
 def http3.Site.Insts.CoreCloneClone : core.clone.Clone http3.Site := {
   clone := http3.Site.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::Copy for fictionet_proto_http3::http3::Site}]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[expose, reducible]
 def http3.Site.Insts.CoreMarkerCopy : core.marker.Copy http3.Site := {
   cloneInst := http3.Site.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::StructuralPartialEq for fictionet_proto_http3::http3::Site}]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[expose, reducible]
 def http3.Site.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http3.Site := {

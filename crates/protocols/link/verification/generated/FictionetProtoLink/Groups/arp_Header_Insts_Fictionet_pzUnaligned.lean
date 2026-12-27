@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- Trait implementation: [fictionet_proto_link::arp::{impl fictionet_pz::Unaligned for fictionet_proto_link::arp::Header}]
-    Source: 'protocols/link/src/arp.rs' -/
+    Source: 'crates/protocols/link/src/arp.rs' -/
 @[expose, reducible]
 def arp.Header.Insts.Fictionet_pzUnaligned : fictionet_pz.Unaligned arp.Header
   := {

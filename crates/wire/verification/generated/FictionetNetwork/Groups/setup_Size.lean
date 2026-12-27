@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::setup::Size]
-    Source: 'wire/src/setup.rs'
+    Source: 'crates/wire/src/setup.rs'
     Visibility: public -/
 structure setup.Size where
   ports : Std.Usize
@@ -28,28 +28,28 @@ structure setup.Size where
   v6_nodes : Std.Usize
 
 /-- [fictionet_network::setup::{impl core::clone::Clone for fictionet_network::setup::Size}::clone]:
-    Source: 'wire/src/setup.rs'
+    Source: 'crates/wire/src/setup.rs'
     Visibility: public -/
 def setup.Size.Insts.CoreCloneClone.clone
   (self : setup.Size) : Result setup.Size := do
   ok self
 
 /-- Trait implementation: [fictionet_network::setup::{impl core::clone::Clone for fictionet_network::setup::Size}]
-    Source: 'wire/src/setup.rs' -/
+    Source: 'crates/wire/src/setup.rs' -/
 @[expose, reducible]
 def setup.Size.Insts.CoreCloneClone : core.clone.Clone setup.Size := {
   clone := setup.Size.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_network::setup::{impl core::marker::Copy for fictionet_network::setup::Size}]
-    Source: 'wire/src/setup.rs' -/
+    Source: 'crates/wire/src/setup.rs' -/
 @[expose, reducible]
 def setup.Size.Insts.CoreMarkerCopy : core.marker.Copy setup.Size := {
   cloneInst := setup.Size.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_network::setup::{impl core::marker::StructuralPartialEq for fictionet_network::setup::Size}]
-    Source: 'wire/src/setup.rs' -/
+    Source: 'crates/wire/src/setup.rs' -/
 @[expose, reducible]
 def setup.Size.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq setup.Size := {

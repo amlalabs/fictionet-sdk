@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::memory::{impl core::cmp::PartialEq<fictionet_layer_udp::memory::HostConfig> for fictionet_layer_udp::memory::HostConfig}::eq]:
-    Source: 'layers/udp/src/memory.rs'
+    Source: 'crates/layers/udp/src/memory.rs'
     Visibility: public -/
 def memory.HostConfig.Insts.CoreCmpPartialEqHostConfig.eq
   (self : memory.HostConfig) (other : memory.HostConfig) : Result Bool := do
@@ -43,7 +43,7 @@ def memory.HostConfig.Insts.CoreCmpPartialEqHostConfig.eq
   else ok false
 
 /-- Trait implementation: [fictionet_layer_udp::memory::{impl core::cmp::PartialEq<fictionet_layer_udp::memory::HostConfig> for fictionet_layer_udp::memory::HostConfig}]
-    Source: 'layers/udp/src/memory.rs' -/
+    Source: 'crates/layers/udp/src/memory.rs' -/
 @[reducible]
 impl_def memory.HostConfig.Insts.CoreCmpPartialEqHostConfig :
   core.cmp.PartialEq memory.HostConfig memory.HostConfig := {

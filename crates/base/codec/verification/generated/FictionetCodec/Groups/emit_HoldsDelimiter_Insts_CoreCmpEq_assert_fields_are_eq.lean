@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::emit::{impl core::cmp::Eq for fictionet_codec::emit::HoldsDelimiter}::assert_fields_are_eq]:
-    Source: 'base/codec/src/emit.rs'
+    Source: 'crates/base/codec/src/emit.rs'
     Visibility: public -/
 def emit.HoldsDelimiter.Insts.CoreCmpEq.assert_fields_are_eq
   (self : emit.HoldsDelimiter) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_codec::emit::{impl core::cmp::Eq for fictionet_codec::emit::HoldsDelimiter}]
-    Source: 'base/codec/src/emit.rs' -/
+    Source: 'crates/base/codec/src/emit.rs' -/
 @[expose, reducible]
 def emit.HoldsDelimiter.Insts.CoreCmpEq : core.cmp.Eq emit.HoldsDelimiter := {
   partialEqInst := emit.HoldsDelimiter.Insts.CoreCmpPartialEqHoldsDelimiter

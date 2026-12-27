@@ -19,20 +19,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::NoTunnels]
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 @[expose, reducible]
 def datagram.NoTunnels := Unit
 
 /-- [fictionet_proto_udp::datagram::{impl core::clone::Clone for fictionet_proto_udp::datagram::NoTunnels}::clone]:
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 def datagram.NoTunnels.Insts.CoreCloneClone.clone
   (self : datagram.NoTunnels) : Result datagram.NoTunnels := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::clone::Clone for fictionet_proto_udp::datagram::NoTunnels}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.NoTunnels.Insts.CoreCloneClone : core.clone.Clone
   datagram.NoTunnels := {
@@ -40,7 +40,7 @@ def datagram.NoTunnels.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::marker::Copy for fictionet_proto_udp::datagram::NoTunnels}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.NoTunnels.Insts.CoreMarkerCopy : core.marker.Copy
   datagram.NoTunnels := {
@@ -48,7 +48,7 @@ def datagram.NoTunnels.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::marker::StructuralPartialEq for fictionet_proto_udp::datagram::NoTunnels}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.NoTunnels.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq datagram.NoTunnels := {

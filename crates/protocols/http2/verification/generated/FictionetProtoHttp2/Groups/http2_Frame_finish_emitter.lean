@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::finish_emitter]:
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 def http2.Frame.finish_emitter
   (self : http2.Frame) (kind : Std.U8) (fields : Array Std.U8 8#usize)
   (len : Std.Usize) (content : Slice Std.U8) (padding : Slice Std.U8) :

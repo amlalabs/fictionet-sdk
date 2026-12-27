@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::tcp::{impl core::cmp::PartialEq<fictionet_stack::sockets::tcp::ListenError> for fictionet_stack::sockets::tcp::ListenError}::eq]:
-    Source: 'stack/src/sockets/tcp.rs'
+    Source: 'crates/stack/src/sockets/tcp.rs'
     Visibility: public -/
 def sockets.tcp.ListenError.Insts.CoreCmpPartialEqListenError.eq
   (self : sockets.tcp.ListenError) (other : sockets.tcp.ListenError) :
@@ -31,7 +31,7 @@ def sockets.tcp.ListenError.Insts.CoreCmpPartialEqListenError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_stack::sockets::tcp::{impl core::cmp::PartialEq<fictionet_stack::sockets::tcp::ListenError> for fictionet_stack::sockets::tcp::ListenError}]
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 @[reducible]
 impl_def sockets.tcp.ListenError.Insts.CoreCmpPartialEqListenError :
   core.cmp.PartialEq sockets.tcp.ListenError sockets.tcp.ListenError := {
@@ -41,7 +41,7 @@ impl_def sockets.tcp.ListenError.Insts.CoreCmpPartialEqListenError :
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::tcp::{impl core::cmp::Eq for fictionet_stack::sockets::tcp::ListenError}]
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 @[reducible]
 impl_def sockets.tcp.ListenError.Insts.CoreCmpEq : core.cmp.Eq
   sockets.tcp.ListenError := {

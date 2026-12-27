@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::numeral::digit]:
-    Source: 'protocols/http1/src/http1/numeral.rs' -/
+    Source: 'crates/protocols/http1/src/http1/numeral.rs' -/
 def http1.numeral.digit (byte : Std.U8) (base : Std.U64) : Result Std.U8 := do
   let decimal ← lift (core.num.U8.wrapping_sub byte 48#u8)
   if decimal < 10#u8

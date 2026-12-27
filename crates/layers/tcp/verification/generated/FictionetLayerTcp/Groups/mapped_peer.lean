@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::mapped_peer]:
-    Source: 'layers/tcp/src/lib.rs' -/
+    Source: 'crates/layers/tcp/src/lib.rs' -/
 def mapped_peer (ends : conn.Ends) : Result Bool := do
   match ends.network with
   | fictionet_proto_tcp.segment.Network.V4 _ _ => ok false

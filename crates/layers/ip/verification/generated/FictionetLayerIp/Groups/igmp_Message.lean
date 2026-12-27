@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::igmp::Message]
-    Source: 'layers/ip/src/igmp.rs'
+    Source: 'crates/layers/ip/src/igmp.rs'
     Visibility: public -/
 structure igmp.Message where
   kind : igmp.Kind
@@ -31,28 +31,28 @@ structure igmp.Message where
   group : Std.U32
 
 /-- [fictionet_layer_ip::igmp::{impl core::clone::Clone for fictionet_layer_ip::igmp::Message}::clone]:
-    Source: 'layers/ip/src/igmp.rs'
+    Source: 'crates/layers/ip/src/igmp.rs'
     Visibility: public -/
 def igmp.Message.Insts.CoreCloneClone.clone
   (self : igmp.Message) : Result igmp.Message := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_ip::igmp::{impl core::clone::Clone for fictionet_layer_ip::igmp::Message}]
-    Source: 'layers/ip/src/igmp.rs' -/
+    Source: 'crates/layers/ip/src/igmp.rs' -/
 @[expose, reducible]
 def igmp.Message.Insts.CoreCloneClone : core.clone.Clone igmp.Message := {
   clone := igmp.Message.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_ip::igmp::{impl core::marker::Copy for fictionet_layer_ip::igmp::Message}]
-    Source: 'layers/ip/src/igmp.rs' -/
+    Source: 'crates/layers/ip/src/igmp.rs' -/
 @[expose, reducible]
 def igmp.Message.Insts.CoreMarkerCopy : core.marker.Copy igmp.Message := {
   cloneInst := igmp.Message.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_layer_ip::igmp::{impl core::marker::StructuralPartialEq for fictionet_layer_ip::igmp::Message}]
-    Source: 'layers/ip/src/igmp.rs' -/
+    Source: 'crates/layers/ip/src/igmp.rs' -/
 @[expose, reducible]
 def igmp.Message.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq igmp.Message := {

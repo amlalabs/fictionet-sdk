@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl fictionet_pz::FromWire<8usize> for fictionet_proto_tls::tls::EchConfirmation}::from_wire]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.EchConfirmation.Insts.Fictionet_pzFromWire8.from_wire
   (octets : Array Std.U8 8#usize) : Result tls.EchConfirmation := do
   tls.EchConfirmation.pz_read octets
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_pz::FromWire<8usize> for fictionet_proto_tls::tls::EchConfirmation}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.EchConfirmation.Insts.Fictionet_pzFromWire8 : fictionet_pz.FromWire
   tls.EchConfirmation 8#usize := {

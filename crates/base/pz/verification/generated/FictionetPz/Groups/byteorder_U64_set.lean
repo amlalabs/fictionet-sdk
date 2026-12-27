@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz
 /-- [fictionet_pz::byteorder::{fictionet_pz::byteorder::U64}::set]:
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 def byteorder.U64.set
   (self : byteorder.U64) (n : Std.U64) : Result byteorder.U64 := do

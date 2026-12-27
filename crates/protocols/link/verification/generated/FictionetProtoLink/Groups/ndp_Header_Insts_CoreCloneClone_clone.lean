@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::Header}::clone]:
-    Source: 'protocols/link/src/ndp.rs'
+    Source: 'crates/protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.Header.Insts.CoreCloneClone.clone
   (self : ndp.Header) : Result ndp.Header := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::Header}]
-    Source: 'protocols/link/src/ndp.rs' -/
+    Source: 'crates/protocols/link/src/ndp.rs' -/
 @[expose, reducible]
 def ndp.Header.Insts.CoreCloneClone : core.clone.Clone ndp.Header := {
   clone := ndp.Header.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::marker::Copy for fictionet_proto_link::ndp::Header}]
-    Source: 'protocols/link/src/ndp.rs' -/
+    Source: 'crates/protocols/link/src/ndp.rs' -/
 @[expose, reducible]
 def ndp.Header.Insts.CoreMarkerCopy : core.marker.Copy ndp.Header := {
   cloneInst := ndp.Header.Insts.CoreCloneClone

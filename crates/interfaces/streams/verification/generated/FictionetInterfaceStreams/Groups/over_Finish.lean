@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::over::Finish]
-    Source: 'interfaces/streams/src/over.rs'
+    Source: 'crates/interfaces/streams/src/over.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive over.Finish where
@@ -31,28 +31,28 @@ inductive over.Finish where
 | Told : over.Finish
 
 /-- [fictionet_interface_streams::over::{impl core::clone::Clone for fictionet_interface_streams::over::Finish}::clone]:
-    Source: 'interfaces/streams/src/over.rs'
+    Source: 'crates/interfaces/streams/src/over.rs'
     Visibility: public -/
 def over.Finish.Insts.CoreCloneClone.clone
   (self : over.Finish) : Result over.Finish := do
   ok self
 
 /-- Trait implementation: [fictionet_interface_streams::over::{impl core::clone::Clone for fictionet_interface_streams::over::Finish}]
-    Source: 'interfaces/streams/src/over.rs' -/
+    Source: 'crates/interfaces/streams/src/over.rs' -/
 @[expose, reducible]
 def over.Finish.Insts.CoreCloneClone : core.clone.Clone over.Finish := {
   clone := over.Finish.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_interface_streams::over::{impl core::marker::Copy for fictionet_interface_streams::over::Finish}]
-    Source: 'interfaces/streams/src/over.rs' -/
+    Source: 'crates/interfaces/streams/src/over.rs' -/
 @[expose, reducible]
 def over.Finish.Insts.CoreMarkerCopy : core.marker.Copy over.Finish := {
   cloneInst := over.Finish.Insts.CoreCloneClone
 }
 
 /-- [fictionet_interface_streams::over::Over]
-    Source: 'interfaces/streams/src/over.rs'
+    Source: 'crates/interfaces/streams/src/over.rs'
     Visibility: public -/
 structure over.Over (S : Type _) (B : Type _) where
   slot : S

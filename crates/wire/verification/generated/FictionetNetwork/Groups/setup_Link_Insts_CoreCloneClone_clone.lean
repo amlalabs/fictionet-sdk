@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::setup::{impl core::clone::Clone for fictionet_network::setup::Link}::clone]:
-    Source: 'wire/src/setup.rs'
+    Source: 'crates/wire/src/setup.rs'
     Visibility: public -/
 def setup.Link.Insts.CoreCloneClone.clone
   (self : setup.Link) : Result setup.Link := do
   ok self
 
 /-- Trait implementation: [fictionet_network::setup::{impl core::clone::Clone for fictionet_network::setup::Link}]
-    Source: 'wire/src/setup.rs' -/
+    Source: 'crates/wire/src/setup.rs' -/
 @[expose, reducible]
 def setup.Link.Insts.CoreCloneClone : core.clone.Clone setup.Link := {
   clone := setup.Link.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_network::setup::{impl core::marker::Copy for fictionet_network::setup::Link}]
-    Source: 'wire/src/setup.rs' -/
+    Source: 'crates/wire/src/setup.rs' -/
 @[expose, reducible]
 def setup.Link.Insts.CoreMarkerCopy : core.marker.Copy setup.Link := {
   cloneInst := setup.Link.Insts.CoreCloneClone

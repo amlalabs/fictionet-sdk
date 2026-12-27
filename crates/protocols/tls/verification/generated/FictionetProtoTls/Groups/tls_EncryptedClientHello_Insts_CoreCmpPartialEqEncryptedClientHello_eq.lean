@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::EncryptedClientHello> for fictionet_proto_tls::tls::EncryptedClientHello}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.EncryptedClientHello.Insts.CoreCmpPartialEqEncryptedClientHello.eq
   (self : tls.EncryptedClientHello) (other : tls.EncryptedClientHello) :
@@ -47,7 +47,7 @@ def tls.EncryptedClientHello.Insts.CoreCmpPartialEqEncryptedClientHello.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::EncryptedClientHello> for fictionet_proto_tls::tls::EncryptedClientHello}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.EncryptedClientHello.Insts.CoreCmpPartialEqEncryptedClientHello :
   core.cmp.PartialEq tls.EncryptedClientHello tls.EncryptedClientHello := {

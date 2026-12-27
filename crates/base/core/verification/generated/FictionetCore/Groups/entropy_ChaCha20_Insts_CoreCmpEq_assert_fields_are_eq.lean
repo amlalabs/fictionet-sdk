@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::entropy::{impl core::cmp::Eq for fictionet_core::entropy::ChaCha20}::assert_fields_are_eq]:
-    Source: 'base/core/src/entropy.rs'
+    Source: 'crates/base/core/src/entropy.rs'
     Visibility: public -/
 def entropy.ChaCha20.Insts.CoreCmpEq.assert_fields_are_eq
   (self : entropy.ChaCha20) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_core::entropy::{impl core::cmp::Eq for fictionet_core::entropy::ChaCha20}]
-    Source: 'base/core/src/entropy.rs' -/
+    Source: 'crates/base/core/src/entropy.rs' -/
 @[expose, reducible]
 def entropy.ChaCha20.Insts.CoreCmpEq : core.cmp.Eq entropy.ChaCha20 := {
   partialEqInst := entropy.ChaCha20.Insts.CoreCmpPartialEqChaCha20

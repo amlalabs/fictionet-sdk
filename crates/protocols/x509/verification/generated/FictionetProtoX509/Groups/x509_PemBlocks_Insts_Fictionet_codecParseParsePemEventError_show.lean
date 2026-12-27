@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{impl fictionet_codec::parse::Parse<fictionet_proto_x509::x509::PemEvent, fictionet_proto_x509::x509::Error> for fictionet_proto_x509::x509::PemBlocks}::show]:
-    Source: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PemBlocks.Insts.Fictionet_codecParseParsePemEventError.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)

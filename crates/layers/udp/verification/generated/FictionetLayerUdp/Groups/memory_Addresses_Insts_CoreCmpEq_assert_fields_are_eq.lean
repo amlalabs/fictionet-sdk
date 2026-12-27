@@ -24,7 +24,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::memory::{impl core::cmp::Eq for fictionet_layer_udp::memory::Addresses<V4, V6>}::assert_fields_are_eq]:
-    Source: 'layers/udp/src/memory.rs'
+    Source: 'crates/layers/udp/src/memory.rs'
     Visibility: public -/
 def memory.Addresses.Insts.CoreCmpEq.assert_fields_are_eq
   {V4 : Type _} {V6 : Type _} (corecmpEqInst : core.cmp.Eq V4) (corecmpEqInst1
@@ -34,7 +34,7 @@ def memory.Addresses.Insts.CoreCmpEq.assert_fields_are_eq
   ok ()
 
 /-- Trait implementation: [fictionet_layer_udp::memory::{impl core::cmp::Eq for fictionet_layer_udp::memory::Addresses<V4, V6>}]
-    Source: 'layers/udp/src/memory.rs' -/
+    Source: 'crates/layers/udp/src/memory.rs' -/
 @[expose, reducible]
 def memory.Addresses.Insts.CoreCmpEq {V4 : Type _} {V6 : Type _} (corecmpEqInst
   : core.cmp.Eq V4) (corecmpEqInst1 : core.cmp.Eq V6) : core.cmp.Eq

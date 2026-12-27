@@ -26,14 +26,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::send::TokenMembers]
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 structure http1.send.TokenMembers where
   protocol : Bool
   record : Bool
   ranges : alloc.vec.Vec http1.send.Range
 
 /-- [fictionet_proto_http1::http1::send::{impl fictionet_proto_http1::http1::field::Member for fictionet_proto_http1::http1::send::TokenMembers}::member]:
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 def http1.send.TokenMembers.Insts.Fictionet_proto_http1Http1FieldMember.member
   (self : http1.send.TokenMembers) (bytes : Slice Std.U8)
   (rows : Slice http1.lines.Row) (cursor : http1.field.Cursor) :
@@ -70,7 +70,7 @@ def http1.send.TokenMembers.Insts.Fictionet_proto_http1Http1FieldMember.member
       else ok (true, self, cursor1)
 
 /-- Trait implementation: [fictionet_proto_http1::http1::send::{impl fictionet_proto_http1::http1::field::Member for fictionet_proto_http1::http1::send::TokenMembers}]
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 @[expose, reducible]
 def http1.send.TokenMembers.Insts.Fictionet_proto_http1Http1FieldMember :
   http1.field.Member http1.send.TokenMembers := {

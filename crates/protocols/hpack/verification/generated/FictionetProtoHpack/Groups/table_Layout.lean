@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::table::Layout]
-    Source: 'protocols/hpack/src/table.rs'
+    Source: 'crates/protocols/hpack/src/table.rs'
     Visibility: public -/
 structure table.Layout where
   octets : Std.Usize
   rows : Std.Usize
 
 /-- [fictionet_proto_hpack::table::layout]:
-    Source: 'protocols/hpack/src/table.rs'
+    Source: 'crates/protocols/hpack/src/table.rs'
     Visibility: public -/
 def table.layout (room : Std.Usize) : Result table.Layout := do
   let i ← room / hpack.ENTRY_OVERHEAD

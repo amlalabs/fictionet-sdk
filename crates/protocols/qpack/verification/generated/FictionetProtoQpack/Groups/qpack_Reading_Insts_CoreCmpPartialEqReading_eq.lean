@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::{impl core::cmp::PartialEq<fictionet_proto_qpack::qpack::Reading> for fictionet_proto_qpack::qpack::Reading}::eq]:
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Reading.Insts.CoreCmpPartialEqReading.eq
   (self : qpack.Reading) (other : qpack.Reading) : Result Bool := do
@@ -29,7 +29,7 @@ def qpack.Reading.Insts.CoreCmpPartialEqReading.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::cmp::PartialEq<fictionet_proto_qpack::qpack::Reading> for fictionet_proto_qpack::qpack::Reading}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[reducible]
 impl_def qpack.Reading.Insts.CoreCmpPartialEqReading : core.cmp.PartialEq
   qpack.Reading qpack.Reading := {
@@ -39,7 +39,7 @@ impl_def qpack.Reading.Insts.CoreCmpPartialEqReading : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::cmp::Eq for fictionet_proto_qpack::qpack::Reading}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[reducible]
 impl_def qpack.Reading.Insts.CoreCmpEq : core.cmp.Eq qpack.Reading := {
   partialEqInst := qpack.Reading.Insts.CoreCmpPartialEqReading

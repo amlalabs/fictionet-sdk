@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::{impl fictionet_pz::FromBytes for fictionet_proto_ip::ip::Ipv6}::read_from_prefix]:
-    Source: 'protocols/ip/src/ip.rs'
+    Source: 'crates/protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Ipv6.Insts.Fictionet_pzFromBytes.read_from_prefix
   (source : Slice Std.U8) :

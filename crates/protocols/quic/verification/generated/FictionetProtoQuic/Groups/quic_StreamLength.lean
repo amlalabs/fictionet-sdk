@@ -21,21 +21,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::StreamLength]
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 structure quic.StreamLength where
   id : quic.varint.VarInt
   data : quic.wire.Octets
 
 /-- [fictionet_proto_quic::quic::{impl core::clone::Clone for fictionet_proto_quic::quic::StreamLength}::clone]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.StreamLength.Insts.CoreCloneClone.clone
   (self : quic.StreamLength) : Result quic.StreamLength := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::clone::Clone for fictionet_proto_quic::quic::StreamLength}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.StreamLength.Insts.CoreCloneClone : core.clone.Clone quic.StreamLength
   := {
@@ -43,7 +43,7 @@ def quic.StreamLength.Insts.CoreCloneClone : core.clone.Clone quic.StreamLength
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::Copy for fictionet_proto_quic::quic::StreamLength}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.StreamLength.Insts.CoreMarkerCopy : core.marker.Copy quic.StreamLength
   := {
@@ -51,7 +51,7 @@ def quic.StreamLength.Insts.CoreMarkerCopy : core.marker.Copy quic.StreamLength
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::StreamLength}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.StreamLength.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq quic.StreamLength := {

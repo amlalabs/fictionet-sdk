@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::udp::{impl core::cmp::PartialEq<fictionet_proto_udp::udp::Error> for fictionet_proto_udp::udp::Error}::eq]:
-    Source: 'protocols/udp/src/udp.rs'
+    Source: 'crates/protocols/udp/src/udp.rs'
     Visibility: public -/
 def udp.Error.Insts.CoreCmpPartialEqError.eq
   (self : udp.Error) (other : udp.Error) : Result Bool := do
@@ -29,7 +29,7 @@ def udp.Error.Insts.CoreCmpPartialEqError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl core::cmp::PartialEq<fictionet_proto_udp::udp::Error> for fictionet_proto_udp::udp::Error}]
-    Source: 'protocols/udp/src/udp.rs' -/
+    Source: 'crates/protocols/udp/src/udp.rs' -/
 @[expose, reducible]
 def udp.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq udp.Error
   udp.Error := {
@@ -37,7 +37,7 @@ def udp.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq udp.Error
 }
 
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl core::cmp::Eq for fictionet_proto_udp::udp::Error}]
-    Source: 'protocols/udp/src/udp.rs' -/
+    Source: 'crates/protocols/udp/src/udp.rs' -/
 @[reducible]
 impl_def udp.Error.Insts.CoreCmpEq : core.cmp.Eq udp.Error := {
   partialEqInst := udp.Error.Insts.CoreCmpPartialEqError

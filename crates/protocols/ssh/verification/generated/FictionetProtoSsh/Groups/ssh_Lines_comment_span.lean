@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::comment_span]:
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 def ssh.Lines.comment_span
   (comments : Option fictionet_codec.parse.Span) :
   Result (fictionet_codec.parse.Span × Std.Usize)

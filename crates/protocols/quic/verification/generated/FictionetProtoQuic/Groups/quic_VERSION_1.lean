@@ -23,12 +23,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::VERSION_1]
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 @[global_simps, irreducible] def quic.VERSION_1 : Std.U32 := 1#u32
 
 /-- [fictionet_proto_quic::quic::route::{fictionet_proto_quic::quic::route::ReadRoute}::after_source]:
-    Source: 'protocols/quic/src/quic/route.rs' -/
+    Source: 'crates/protocols/quic/src/quic/route.rs' -/
 def quic.route.ReadRoute.after_source
   (self : quic.route.ReadRoute) :
   Result ((core.result.Result Unit quic.Error) × quic.route.ReadRoute)

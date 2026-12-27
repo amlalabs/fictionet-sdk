@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::zero_checksum]:
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 def zero_checksum (quoted : Slice Std.U8) : Result Bool := do
   let i := Slice.len quoted
   if i < 8#usize

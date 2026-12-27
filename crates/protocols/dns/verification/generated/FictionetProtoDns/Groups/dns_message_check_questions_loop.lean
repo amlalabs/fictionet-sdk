@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::check_questions]: loop 0:
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[rust_loop]
 def dns_message.check_questions_loop
   (iter : core.slice.iter.Iter dns_message.Question) (bytes : Slice Std.U8)
@@ -49,7 +49,7 @@ def dns_message.check_questions_loop
 partial_fixpoint
 
 /-- [fictionet_proto_dns::dns_message::check_questions]:
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 def dns_message.check_questions
   (questions : Slice dns_message.Question) (bytes : Slice Std.U8)
   (chains : dns_message.Chains) :

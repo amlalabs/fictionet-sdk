@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::RsaPublic}::tag]:
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 def keys.RsaPublic.tag
   (self : keys.RsaPublic) (byte : Std.U8) (expected : Std.U8)
   (field : keys.RsaField) :

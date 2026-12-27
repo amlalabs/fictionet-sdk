@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::icmp::be16]:
-    Source: 'protocols/ip/src/icmp.rs' -/
+    Source: 'crates/protocols/ip/src/icmp.rs' -/
 def icmp.be16 (b : Slice Std.U8) («at» : Std.Usize) : Result Std.U16 := do
   let i ← Slice.index_usize b «at»
   let i1 ← lift (UScalar.cast .U16 i)

@@ -25,7 +25,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::given::{impl core::cmp::PartialEq<fictionet_layer_ip::given::Routing> for fictionet_layer_ip::given::Routing}::eq]:
-    Source: 'layers/ip/src/given.rs'
+    Source: 'crates/layers/ip/src/given.rs'
     Visibility: public -/
 def given.Routing.Insts.CoreCmpPartialEqRouting.eq
   (self : given.Routing) (other : given.Routing) : Result Bool := do
@@ -53,7 +53,7 @@ def given.Routing.Insts.CoreCmpPartialEqRouting.eq
   else ok false
 
 /-- Trait implementation: [fictionet_layer_ip::given::{impl core::cmp::PartialEq<fictionet_layer_ip::given::Routing> for fictionet_layer_ip::given::Routing}]
-    Source: 'layers/ip/src/given.rs' -/
+    Source: 'crates/layers/ip/src/given.rs' -/
 @[expose, reducible]
 def given.Routing.Insts.CoreCmpPartialEqRouting : core.cmp.PartialEq
   given.Routing given.Routing := {

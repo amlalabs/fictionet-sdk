@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::encoder::HeadFacts]
-    Source: 'protocols/http1/src/http1/encoder.rs' -/
+    Source: 'crates/protocols/http1/src/http1/encoder.rs' -/
 structure http1.encoder.HeadFacts where
   valid : Bool
   allow_content : Bool

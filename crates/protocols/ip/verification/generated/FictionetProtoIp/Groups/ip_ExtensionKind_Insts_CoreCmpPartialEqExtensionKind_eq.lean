@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::{impl core::cmp::PartialEq<fictionet_proto_ip::ip::ExtensionKind> for fictionet_proto_ip::ip::ExtensionKind}::eq]:
-    Source: 'protocols/ip/src/ip.rs'
+    Source: 'crates/protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.ExtensionKind.Insts.CoreCmpPartialEqExtensionKind.eq
   (self : ip.ExtensionKind) (other : ip.ExtensionKind) : Result Bool := do
@@ -29,7 +29,7 @@ def ip.ExtensionKind.Insts.CoreCmpPartialEqExtensionKind.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::cmp::PartialEq<fictionet_proto_ip::ip::ExtensionKind> for fictionet_proto_ip::ip::ExtensionKind}]
-    Source: 'protocols/ip/src/ip.rs' -/
+    Source: 'crates/protocols/ip/src/ip.rs' -/
 @[expose, reducible]
 def ip.ExtensionKind.Insts.CoreCmpPartialEqExtensionKind : core.cmp.PartialEq
   ip.ExtensionKind ip.ExtensionKind := {
@@ -37,7 +37,7 @@ def ip.ExtensionKind.Insts.CoreCmpPartialEqExtensionKind : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::cmp::Eq for fictionet_proto_ip::ip::ExtensionKind}]
-    Source: 'protocols/ip/src/ip.rs' -/
+    Source: 'crates/protocols/ip/src/ip.rs' -/
 @[reducible]
 impl_def ip.ExtensionKind.Insts.CoreCmpEq : core.cmp.Eq ip.ExtensionKind := {
   partialEqInst := ip.ExtensionKind.Insts.CoreCmpPartialEqExtensionKind

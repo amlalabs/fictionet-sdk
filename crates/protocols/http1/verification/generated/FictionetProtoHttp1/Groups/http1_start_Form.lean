@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::start::Form]
-    Source: 'protocols/http1/src/http1/start.rs'
+    Source: 'crates/protocols/http1/src/http1/start.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive http1.start.Form where
@@ -32,7 +32,7 @@ inductive http1.start.Form where
 | Asterisk : http1.start.Form
 
 /-- [fictionet_proto_http1::http1::head::RequestHead]
-    Source: 'protocols/http1/src/http1/head.rs'
+    Source: 'crates/protocols/http1/src/http1/head.rs'
     Visibility: public -/
 structure http1.head.RequestHead where
   method : fictionet_codec.parse.Span

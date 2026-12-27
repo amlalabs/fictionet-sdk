@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_options::opaque]:
-    Source: 'protocols/dns/src/dns/options.rs' -/
+    Source: 'crates/protocols/dns/src/dns/options.rs' -/
 def dns_options.opaque
   (data : Slice Std.U8) :
   Result (core.result.Result (Slice Std.U8) dns_options.Error)

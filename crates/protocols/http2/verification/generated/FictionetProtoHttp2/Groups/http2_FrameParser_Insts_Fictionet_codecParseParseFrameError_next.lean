@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::{impl fictionet_codec::parse::Parse<fictionet_proto_http2::http2::Frame, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::FrameParser}::next]:
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.FrameParser.Insts.Fictionet_codecParseParseFrameError.next
   (self : http2.FrameParser) :
@@ -39,7 +39,7 @@ def http2.FrameParser.Insts.Fictionet_codecParseParseFrameError.next
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl fictionet_codec::parse::Parse<fictionet_proto_http2::http2::Frame, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::FrameParser}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[expose, reducible]
 def http2.FrameParser.Insts.Fictionet_codecParseParseFrameError :
   fictionet_codec.parse.Parse http2.FrameParser http2.Frame http2.Error := {

@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::validate_options]: loop 0:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[rust_loop]
 def dhcp.validate_options_loop
   (fixed : dhcp.Fixed) (options : Slice dhcp.OptionEntry)
@@ -66,7 +66,7 @@ def dhcp.validate_options_loop
 partial_fixpoint
 
 /-- [fictionet_proto_dhcp::dhcp::validate_options]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 def dhcp.validate_options
   (fixed : dhcp.Fixed) (options : Slice dhcp.OptionEntry)
   (values : Slice Std.U8) :

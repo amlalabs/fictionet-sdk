@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::Message}::write]:
-    Source: 'protocols/ssh/src/ssh/transport.rs'
+    Source: 'crates/protocols/ssh/src/ssh/transport.rs'
     Visibility: public -/
 def ssh_transport.Message.write
   (self : ssh_transport.Message) (input : Slice Std.U8) (out : Slice Std.U8)

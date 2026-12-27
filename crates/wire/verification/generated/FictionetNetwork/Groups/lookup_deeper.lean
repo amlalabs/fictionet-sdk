@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::lookup::deeper]:
-    Source: 'wire/src/lookup.rs' -/
+    Source: 'crates/wire/src/lookup.rs' -/
 def lookup.deeper
   (best : Option Std.Usize) (port : Option Std.Usize) :
   Result (Option Std.Usize)

@@ -19,13 +19,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::Aaaa]
-    Source: 'protocols/dns/src/dns/message.rs'
+    Source: 'crates/protocols/dns/src/dns/message.rs'
     Visibility: public -/
 structure dns_message.Aaaa where
   address : Array Std.U8 16#usize
 
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Aaaa}::pz_read]:
-    Source: 'protocols/dns/src/dns/message.rs'
+    Source: 'crates/protocols/dns/src/dns/message.rs'
     Visibility: public -/
 def dns_message.Aaaa.pz_read
   (a : Array Std.U8 16#usize) : Result dns_message.Aaaa := do

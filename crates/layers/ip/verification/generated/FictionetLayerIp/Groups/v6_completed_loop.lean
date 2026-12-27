@@ -30,7 +30,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v6::completed]: loop 0:
-    Source: 'layers/ip/src/v6.rs' -/
+    Source: 'crates/layers/ip/src/v6.rs' -/
 @[rust_loop]
 def v6.completed_loop
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -60,7 +60,7 @@ def v6.completed_loop
 partial_fixpoint
 
 /-- [fictionet_layer_ip::v6::completed]:
-    Source: 'layers/ip/src/v6.rs' -/
+    Source: 'crates/layers/ip/src/v6.rs' -/
 @[expose, reducible]
 def v6.completed
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

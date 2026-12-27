@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::SubjectAltName}::assert_fields_are_eq]:
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.SubjectAltName.Insts.CoreCmpEq.assert_fields_are_eq
   (self : x509.SubjectAltName) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::SubjectAltName}]
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.SubjectAltName.Insts.CoreCmpEq : core.cmp.Eq x509.SubjectAltName := {
   partialEqInst := x509.SubjectAltName.Insts.CoreCmpPartialEqSubjectAltName

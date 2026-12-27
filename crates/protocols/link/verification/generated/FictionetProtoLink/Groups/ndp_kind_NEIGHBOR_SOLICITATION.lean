@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::kind::NEIGHBOR_SOLICITATION]
-    Source: 'protocols/link/src/ndp.rs'
+    Source: 'crates/protocols/link/src/ndp.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def ndp.kind.NEIGHBOR_SOLICITATION : Std.U8 := 135#u8

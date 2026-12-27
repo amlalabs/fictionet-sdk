@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::connection::ExpectState]
-    Source: 'engines/http1/src/connection.rs'
+    Source: 'crates/engines/http1/src/connection.rs'
     Visibility: public -/
 structure connection.ExpectState where
   continue_due : Bool

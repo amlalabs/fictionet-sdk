@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::base64::symbol]:
-    Source: 'base/codec/src/base64.rs'
+    Source: 'crates/base/codec/src/base64.rs'
     Visibility: public -/
 def base64.symbol (value : Std.U8) : Result Std.U8 := do
   let v ← lift (value &&& 63#u8)

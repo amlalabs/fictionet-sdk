@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::Fixed> for fictionet_proto_dhcp::dhcp::Fixed}::eq]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 def dhcp.Fixed.Insts.CoreCmpPartialEqFixed.eq
   (self : dhcp.Fixed) (other : dhcp.Fixed) : Result Bool := do
@@ -41,7 +41,7 @@ def dhcp.Fixed.Insts.CoreCmpPartialEqFixed.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::Fixed> for fictionet_proto_dhcp::dhcp::Fixed}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.Fixed.Insts.CoreCmpPartialEqFixed : core.cmp.PartialEq dhcp.Fixed
   dhcp.Fixed := {

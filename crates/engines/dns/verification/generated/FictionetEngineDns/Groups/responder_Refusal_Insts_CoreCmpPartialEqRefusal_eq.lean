@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::{impl core::cmp::PartialEq<fictionet_engine_dns::responder::Refusal> for fictionet_engine_dns::responder::Refusal}::eq]:
-    Source: 'engines/dns/src/responder.rs'
+    Source: 'crates/engines/dns/src/responder.rs'
     Visibility: public -/
 def responder.Refusal.Insts.CoreCmpPartialEqRefusal.eq
   (self : responder.Refusal) (other : responder.Refusal) : Result Bool := do
@@ -29,7 +29,7 @@ def responder.Refusal.Insts.CoreCmpPartialEqRefusal.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_engine_dns::responder::{impl core::cmp::PartialEq<fictionet_engine_dns::responder::Refusal> for fictionet_engine_dns::responder::Refusal}]
-    Source: 'engines/dns/src/responder.rs' -/
+    Source: 'crates/engines/dns/src/responder.rs' -/
 @[expose, reducible]
 def responder.Refusal.Insts.CoreCmpPartialEqRefusal : core.cmp.PartialEq
   responder.Refusal responder.Refusal := {
@@ -37,7 +37,7 @@ def responder.Refusal.Insts.CoreCmpPartialEqRefusal : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_engine_dns::responder::{impl core::cmp::Eq for fictionet_engine_dns::responder::Refusal}]
-    Source: 'engines/dns/src/responder.rs' -/
+    Source: 'crates/engines/dns/src/responder.rs' -/
 @[reducible]
 impl_def responder.Refusal.Insts.CoreCmpEq : core.cmp.Eq responder.Refusal := {
   partialEqInst := responder.Refusal.Insts.CoreCmpPartialEqRefusal

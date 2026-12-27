@@ -22,14 +22,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Internet}::full]:
-    Source: 'base/codec/src/checksum.rs'
+    Source: 'crates/base/codec/src/checksum.rs'
     Visibility: public -/
 def checksum.Internet.Insts.Fictionet_codecParseBytewise.full
   (self : checksum.Internet) : Result Bool := do
   ok false
 
 /-- Trait implementation: [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Internet}]
-    Source: 'base/codec/src/checksum.rs' -/
+    Source: 'crates/base/codec/src/checksum.rs' -/
 @[expose, reducible]
 def checksum.Internet.Insts.Fictionet_codecParseBytewise : parse.Bytewise
   checksum.Internet := {

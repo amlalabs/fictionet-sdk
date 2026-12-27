@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::fixed::{fictionet_proto_link::ndp::fixed::Neighbor}::pz_write]:
-    Source: 'protocols/link/src/ndp/fixed.rs'
+    Source: 'crates/protocols/link/src/ndp/fixed.rs'
     Visibility: public -/
 def ndp.fixed.Neighbor.pz_write
   (self : ndp.fixed.Neighbor) : Result (Array Std.U8 24#usize) := do

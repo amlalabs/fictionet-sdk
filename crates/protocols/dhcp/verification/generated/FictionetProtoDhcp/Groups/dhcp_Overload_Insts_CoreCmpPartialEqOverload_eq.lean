@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::Overload> for fictionet_proto_dhcp::dhcp::Overload}::eq]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 def dhcp.Overload.Insts.CoreCmpPartialEqOverload.eq
   (self : dhcp.Overload) (other : dhcp.Overload) : Result Bool := do
@@ -29,7 +29,7 @@ def dhcp.Overload.Insts.CoreCmpPartialEqOverload.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::Overload> for fictionet_proto_dhcp::dhcp::Overload}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.Overload.Insts.CoreCmpPartialEqOverload : core.cmp.PartialEq
   dhcp.Overload dhcp.Overload := {
@@ -37,7 +37,7 @@ def dhcp.Overload.Insts.CoreCmpPartialEqOverload : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::cmp::Eq for fictionet_proto_dhcp::dhcp::Overload}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[reducible]
 impl_def dhcp.Overload.Insts.CoreCmpEq : core.cmp.Eq dhcp.Overload := {
   partialEqInst := dhcp.Overload.Insts.CoreCmpPartialEqOverload

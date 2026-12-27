@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::phy::{fictionet_net::phy::FixedLoopback<PACKETS, MTU>}::new]:
-    Source: 'net/src/phy.rs'
+    Source: 'crates/net/src/phy.rs'
     Visibility: public -/
 def phy.FixedLoopback.new
   (PACKETS : Std.Usize) (MTU : Std.Usize)

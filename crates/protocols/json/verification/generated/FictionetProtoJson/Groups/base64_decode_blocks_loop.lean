@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::base64::decode_blocks]: loop 0:
-    Source: 'protocols/json/src/base64.rs' -/
+    Source: 'crates/protocols/json/src/base64.rs' -/
 @[rust_loop]
 def base64.decode_blocks_loop
   (input : Slice Std.U8) (output : Slice Std.U8) (groups : Std.Usize)
@@ -51,7 +51,7 @@ def base64.decode_blocks_loop
 partial_fixpoint
 
 /-- [fictionet_proto_json::base64::decode_blocks]:
-    Source: 'protocols/json/src/base64.rs' -/
+    Source: 'crates/protocols/json/src/base64.rs' -/
 @[expose, reducible]
 def base64.decode_blocks
   (input : Slice Std.U8) (output : Slice Std.U8) (groups : Std.Usize) :

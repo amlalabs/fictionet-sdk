@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- Trait implementation: [fictionet_layer_tcp::{impl core::marker::StructuralPartialEq for fictionet_layer_tcp::Arrived}]
-    Source: 'layers/tcp/src/lib.rs' -/
+    Source: 'crates/layers/tcp/src/lib.rs' -/
 @[expose, reducible]
 def Arrived.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq Arrived := {

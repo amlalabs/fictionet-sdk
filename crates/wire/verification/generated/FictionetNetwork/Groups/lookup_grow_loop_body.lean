@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::lookup::grow]: loop body 0:
-    Source: 'wire/src/lookup.rs' -/
+    Source: 'crates/wire/src/lookup.rs' -/
 @[rust_loop_body]
 def lookup.grow_loop.body
   (bits : Std.U128) (length : Std.U8) (nodes : Slice lookup.Node)
@@ -55,7 +55,7 @@ def lookup.grow_loop.body
   else ok (done (nodes, node, fresh))
 
 /-- [fictionet_network::lookup::grow]: loop 0:
-    Source: 'wire/src/lookup.rs' -/
+    Source: 'crates/wire/src/lookup.rs' -/
 @[rust_loop]
 def lookup.grow_loop
   (nodes : Slice lookup.Node) (bits : Std.U128) (length : Std.U8)
@@ -68,7 +68,7 @@ def lookup.grow_loop
     (nodes, node, «at», fresh)
 
 /-- [fictionet_network::lookup::grow]:
-    Source: 'wire/src/lookup.rs' -/
+    Source: 'crates/wire/src/lookup.rs' -/
 def lookup.grow
   (nodes : Slice lookup.Node) (len : Std.Usize)
   («prefix» : fictionet_core.addresses.Prefix) (port : Std.Usize) :

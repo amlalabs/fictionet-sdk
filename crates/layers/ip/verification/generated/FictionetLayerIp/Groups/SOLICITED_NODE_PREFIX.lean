@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::SOLICITED_NODE_PREFIX]
-    Source: 'layers/ip/src/lib.rs' -/
+    Source: 'crates/layers/ip/src/lib.rs' -/
 @[global_simps, irreducible]
 def SOLICITED_NODE_PREFIX : Std.U128 := 20203800411157048776491156898303#u128
 

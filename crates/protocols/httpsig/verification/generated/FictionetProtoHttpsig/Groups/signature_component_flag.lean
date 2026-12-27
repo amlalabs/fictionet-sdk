@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::component_flag]:
-    Source: 'protocols/httpsig/src/signature.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature.rs' -/
 def signature.component_flag (key : Slice Std.U8) : Result Std.U8 := do
   let s ←
     lift (Array.to_slice (Array.make 3#usize [ 114#u8, 101#u8, 113#u8 ]))

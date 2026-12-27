@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::ALL_ROUTERS6]
-    Source: 'layers/ip/src/lib.rs' -/
+    Source: 'crates/layers/ip/src/lib.rs' -/
 @[global_simps, irreducible]
 def ALL_ROUTERS6 : Std.U128 := 338963523518870617245727861364146307074#u128
 

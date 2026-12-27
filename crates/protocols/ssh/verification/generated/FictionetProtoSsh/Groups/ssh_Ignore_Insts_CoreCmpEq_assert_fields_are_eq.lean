@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::Ignore}::assert_fields_are_eq]:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.Ignore.Insts.CoreCmpEq.assert_fields_are_eq
   (self : ssh.Ignore) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::Ignore}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[expose, reducible]
 def ssh.Ignore.Insts.CoreCmpEq : core.cmp.Eq ssh.Ignore := {
   partialEqInst := ssh.Ignore.Insts.CoreCmpPartialEqIgnore

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::facade::{impl core::cmp::PartialEq<fictionet_stack::facade::ClampedTime> for fictionet_stack::facade::ClampedTime}::eq]:
-    Source: 'stack/src/facade.rs'
+    Source: 'crates/stack/src/facade.rs'
     Visibility: public -/
 def facade.ClampedTime.Insts.CoreCmpPartialEqClampedTime.eq
   (self : facade.ClampedTime) (other : facade.ClampedTime) : Result Bool := do
@@ -32,7 +32,7 @@ def facade.ClampedTime.Insts.CoreCmpPartialEqClampedTime.eq
   else ok false
 
 /-- Trait implementation: [fictionet_stack::facade::{impl core::cmp::PartialEq<fictionet_stack::facade::ClampedTime> for fictionet_stack::facade::ClampedTime}]
-    Source: 'stack/src/facade.rs' -/
+    Source: 'crates/stack/src/facade.rs' -/
 @[reducible]
 impl_def facade.ClampedTime.Insts.CoreCmpPartialEqClampedTime :
   core.cmp.PartialEq facade.ClampedTime facade.ClampedTime := {

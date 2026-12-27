@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::wire::{impl fictionet_proto_quic::quic::wire::Wire for fictionet_proto_quic::quic::varint::VarInt}::write_to]:
-    Source: 'protocols/quic/src/quic/wire.rs'
+    Source: 'crates/protocols/quic/src/quic/wire.rs'
     Visibility: public -/
 def quic.varint.VarInt.Insts.Fictionet_proto_quicQuicWireWire.write_to
   (self : quic.varint.VarInt) (s : Slice Std.U8) (writer : quic.wire.Writer) :

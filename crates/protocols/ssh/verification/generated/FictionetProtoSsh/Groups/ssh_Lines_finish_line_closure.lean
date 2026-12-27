@@ -21,12 +21,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::finish_line::{closure}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[expose, reducible]
 def ssh.Lines.finish_line.closure := Std.Usize
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::finish_line::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Span,), fictionet_codec::parse::Span> for fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::finish_line::{closure}<'_0>}::call_once]:
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 def
   ssh.Lines.finish_line.closure.Insts.CoreOpsFunctionFnOnceTupleSpanSpan.call_once
   (c : ssh.Lines.finish_line.closure)
@@ -36,7 +36,7 @@ def
   ok { tupled_args with «end» := c }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::finish_line::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Span,), fictionet_codec::parse::Span> for fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::finish_line::{closure}<'_0>}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[expose, reducible]
 def ssh.Lines.finish_line.closure.Insts.CoreOpsFunctionFnOnceTupleSpanSpan :
   core.ops.function.FnOnce ssh.Lines.finish_line.closure

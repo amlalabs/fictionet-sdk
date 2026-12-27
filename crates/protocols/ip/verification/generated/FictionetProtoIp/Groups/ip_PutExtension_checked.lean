@@ -32,7 +32,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutExtension<'a>}::checked]:
-    Source: 'protocols/ip/src/ip.rs' -/
+    Source: 'crates/protocols/ip/src/ip.rs' -/
 def ip.PutExtension.checked
   (fixed : Array Std.U8 12#usize) (kind : ip.ExtensionKind)
   (length : Std.Usize) (data : Slice Std.U8) (family : icmp.Family) :

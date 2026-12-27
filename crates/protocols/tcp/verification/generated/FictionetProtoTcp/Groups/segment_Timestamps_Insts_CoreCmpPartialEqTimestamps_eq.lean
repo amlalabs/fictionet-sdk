@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::segment::{impl core::cmp::PartialEq<fictionet_proto_tcp::segment::Timestamps> for fictionet_proto_tcp::segment::Timestamps}::eq]:
-    Source: 'protocols/tcp/src/segment.rs'
+    Source: 'crates/protocols/tcp/src/segment.rs'
     Visibility: public -/
 def segment.Timestamps.Insts.CoreCmpPartialEqTimestamps.eq
   (self : segment.Timestamps) (other : segment.Timestamps) : Result Bool := do
@@ -29,7 +29,7 @@ def segment.Timestamps.Insts.CoreCmpPartialEqTimestamps.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::cmp::PartialEq<fictionet_proto_tcp::segment::Timestamps> for fictionet_proto_tcp::segment::Timestamps}]
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[expose, reducible]
 def segment.Timestamps.Insts.CoreCmpPartialEqTimestamps : core.cmp.PartialEq
   segment.Timestamps segment.Timestamps := {

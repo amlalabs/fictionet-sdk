@@ -21,11 +21,11 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::ndwire::DESTINATION]
-    Source: 'layers/link/src/ndwire.rs' -/
+    Source: 'crates/layers/link/src/ndwire.rs' -/
 @[global_simps, irreducible] def ndwire.DESTINATION : Std.U8 := 60#u8
 
 /-- [fictionet_layer_link::ndwire::passed]:
-    Source: 'layers/link/src/ndwire.rs' -/
+    Source: 'crates/layers/link/src/ndwire.rs' -/
 def ndwire.passed (next : Std.U8) : Result Bool := do
   ok (((next = ndwire.HOP_BY_HOP) || (next = ndwire.DESTINATION)) || (next =
     ndwire.ROUTING))

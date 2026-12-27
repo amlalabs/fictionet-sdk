@@ -20,13 +20,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::CertificateCompressionAlgorithms]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.CertificateCompressionAlgorithms where
   algorithms : tls.wire.List Std.U16
 
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::CertificateCompressionAlgorithms}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.CertificateCompressionAlgorithms.Insts.CoreCloneClone.clone
   (self : tls.CertificateCompressionAlgorithms) :
@@ -35,7 +35,7 @@ def tls.CertificateCompressionAlgorithms.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::CertificateCompressionAlgorithms}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.CertificateCompressionAlgorithms.Insts.CoreCloneClone :
   core.clone.Clone tls.CertificateCompressionAlgorithms := {
@@ -43,7 +43,7 @@ def tls.CertificateCompressionAlgorithms.Insts.CoreCloneClone :
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::CertificateCompressionAlgorithms}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.CertificateCompressionAlgorithms.Insts.CoreMarkerCopy :
   core.marker.Copy tls.CertificateCompressionAlgorithms := {
@@ -51,7 +51,7 @@ def tls.CertificateCompressionAlgorithms.Insts.CoreMarkerCopy :
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::CertificateCompressionAlgorithms}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.CertificateCompressionAlgorithms.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.CertificateCompressionAlgorithms := {

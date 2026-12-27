@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::multicast::IGMP_IPV4_HEADER]
-    Source: 'layers/ip/src/multicast.rs' -/
+    Source: 'crates/layers/ip/src/multicast.rs' -/
 @[global_simps, irreducible]
 def multicast.IGMP_IPV4_HEADER : Std.Usize := 24#usize
 

@@ -25,7 +25,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::{impl fictionet_core::layer::Holds<()> for fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::release]:
-    Source: 'layers/udp/src/lib.rs'
+    Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
 def Udp.Insts.Fictionet_coreLayerHoldsTuple.release
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
@@ -38,7 +38,7 @@ def Udp.Insts.Fictionet_coreLayerHoldsTuple.release
   ok self
 
 /-- Trait implementation: [fictionet_layer_udp::{impl fictionet_core::layer::Holds<()> for fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}]
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 @[expose, reducible]
 def Udp.Insts.Fictionet_coreLayerHoldsTuple {M : Type _} {Clause0_Meta :
   Type _} {Clause0_Payload : Type _} {Clause0_Rows : Type _} {Clause0_Addresses

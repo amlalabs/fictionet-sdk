@@ -20,20 +20,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::{impl core::clone::Clone for fictionet_proto_domain_names::Class}::clone]:
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 def Class.Insts.CoreCloneClone.clone (self : Class) : Result Class := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_domain_names::{impl core::clone::Clone for fictionet_proto_domain_names::Class}]
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[expose, reducible]
 def Class.Insts.CoreCloneClone : core.clone.Clone Class := {
   clone := Class.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_domain_names::{impl core::marker::Copy for fictionet_proto_domain_names::Class}]
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[expose, reducible]
 def Class.Insts.CoreMarkerCopy : core.marker.Copy Class := {
   cloneInst := Class.Insts.CoreCloneClone

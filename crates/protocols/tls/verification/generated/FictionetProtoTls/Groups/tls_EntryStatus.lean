@@ -22,14 +22,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::EntryStatus]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive tls.EntryStatus where
 | Ocsp : tls.StapledOcsp → tls.EntryStatus
 
 /-- [fictionet_proto_tls::tls::{impl fictionet_pz::Choice<'a, u8, fictionet_proto_tls::tls::Error, 1usize> for fictionet_proto_tls::tls::EntryStatus<'a>}::arm]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.EntryStatus.Insts.Fictionet_pzChoiceAU8Error1.arm
   (tag : Std.U8) (rest : Slice Std.U8) :

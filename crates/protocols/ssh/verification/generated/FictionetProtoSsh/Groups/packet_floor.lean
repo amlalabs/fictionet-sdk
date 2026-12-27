@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::packet::floor]:
-    Source: 'protocols/ssh/src/packet.rs' -/
+    Source: 'crates/protocols/ssh/src/packet.rs' -/
 def packet.floor
   (framing : packet.Framing) (payload : Std.U64) : Result Std.U64 := do
   let i ← lift (UScalar.cast .U64 packet.HEADER_LEN)

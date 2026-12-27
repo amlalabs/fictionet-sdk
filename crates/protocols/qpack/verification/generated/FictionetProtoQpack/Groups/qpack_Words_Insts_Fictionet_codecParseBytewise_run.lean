@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_qpack::qpack::Words}::run]:
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Words.Insts.Fictionet_codecParseBytewise.run
   (self : qpack.Words) (bytes : Slice Std.U8) :
@@ -63,7 +63,7 @@ def qpack.Words.Insts.Fictionet_codecParseBytewise.run
     else ok (0#usize, self)
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_qpack::qpack::Words}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[expose, reducible]
 def qpack.Words.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise qpack.Words := {

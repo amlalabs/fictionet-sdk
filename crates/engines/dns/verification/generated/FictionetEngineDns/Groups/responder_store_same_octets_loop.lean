@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::store::same_octets]: loop 0:
-    Source: 'engines/dns/src/responder/store.rs' -/
+    Source: 'crates/engines/dns/src/responder/store.rs' -/
 @[rust_loop]
 def responder.store.same_octets_loop
   (x : Slice Std.U8) (a : Std.Usize) (alen : Std.Usize) (y : Slice Std.U8)
@@ -42,7 +42,7 @@ def responder.store.same_octets_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::responder::store::same_octets]:
-    Source: 'engines/dns/src/responder/store.rs' -/
+    Source: 'crates/engines/dns/src/responder/store.rs' -/
 def responder.store.same_octets
   (x : Slice Std.U8) (a : Std.Usize) (alen : Std.Usize) (y : Slice Std.U8)
   (b : Std.Usize) (blen : Std.Usize) :

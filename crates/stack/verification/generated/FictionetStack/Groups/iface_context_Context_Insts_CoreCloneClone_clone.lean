@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::iface::context::{impl core::clone::Clone for fictionet_stack::iface::context::Context}::clone]:
-    Source: 'stack/src/iface/context.rs'
+    Source: 'crates/stack/src/iface/context.rs'
     Visibility: public -/
 def iface.context.Context.Insts.CoreCloneClone.clone
   (self : iface.context.Context) : Result iface.context.Context := do
@@ -50,7 +50,7 @@ def iface.context.Context.Insts.CoreCloneClone.clone
     }
 
 /-- Trait implementation: [fictionet_stack::iface::context::{impl core::clone::Clone for fictionet_stack::iface::context::Context}]
-    Source: 'stack/src/iface/context.rs' -/
+    Source: 'crates/stack/src/iface/context.rs' -/
 @[expose, reducible]
 def iface.context.Context.Insts.CoreCloneClone : core.clone.Clone
   iface.context.Context := {

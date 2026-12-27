@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::igmp::{impl core::cmp::PartialEq<fictionet_layer_ip::igmp::Kind> for fictionet_layer_ip::igmp::Kind}::eq]:
-    Source: 'layers/ip/src/igmp.rs'
+    Source: 'crates/layers/ip/src/igmp.rs'
     Visibility: public -/
 def igmp.Kind.Insts.CoreCmpPartialEqKind.eq
   (self : igmp.Kind) (other : igmp.Kind) : Result Bool := do
@@ -32,7 +32,7 @@ def igmp.Kind.Insts.CoreCmpPartialEqKind.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_ip::igmp::{impl core::cmp::PartialEq<fictionet_layer_ip::igmp::Kind> for fictionet_layer_ip::igmp::Kind}]
-    Source: 'layers/ip/src/igmp.rs' -/
+    Source: 'crates/layers/ip/src/igmp.rs' -/
 @[expose, reducible]
 def igmp.Kind.Insts.CoreCmpPartialEqKind : core.cmp.PartialEq igmp.Kind
   igmp.Kind := {
@@ -40,7 +40,7 @@ def igmp.Kind.Insts.CoreCmpPartialEqKind : core.cmp.PartialEq igmp.Kind
 }
 
 /-- Trait implementation: [fictionet_layer_ip::igmp::{impl core::cmp::Eq for fictionet_layer_ip::igmp::Kind}]
-    Source: 'layers/ip/src/igmp.rs' -/
+    Source: 'crates/layers/ip/src/igmp.rs' -/
 @[reducible]
 impl_def igmp.Kind.Insts.CoreCmpEq : core.cmp.Eq igmp.Kind := {
   partialEqInst := igmp.Kind.Insts.CoreCmpPartialEqKind

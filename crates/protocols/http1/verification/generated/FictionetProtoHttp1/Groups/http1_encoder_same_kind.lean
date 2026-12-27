@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::encoder::same_kind]:
-    Source: 'protocols/http1/src/http1/encoder.rs' -/
+    Source: 'crates/protocols/http1/src/http1/encoder.rs' -/
 def http1.encoder.same_kind
   (a : http1.head.BodyKind) (b : http1.head.BodyKind) : Result Bool := do
   match a with

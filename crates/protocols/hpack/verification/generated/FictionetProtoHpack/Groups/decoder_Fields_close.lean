@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::decoder::{fictionet_proto_hpack::decoder::Fields}::close]:
-    Source: 'protocols/hpack/src/decoder.rs' -/
+    Source: 'crates/protocols/hpack/src/decoder.rs' -/
 def decoder.Fields.close
   (self : decoder.Fields) (start : Std.Usize) («name» : Std.Usize)
   (never : Bool) :

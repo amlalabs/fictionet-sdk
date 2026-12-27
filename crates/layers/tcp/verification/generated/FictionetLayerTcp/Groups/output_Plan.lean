@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::output::Plan]
-    Source: 'layers/tcp/src/output.rs'
+    Source: 'crates/layers/tcp/src/output.rs'
     Visibility: public -/
 structure output.Plan where
   seq : Std.U64

@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::ndwire::Gathered]
-    Source: 'layers/link/src/ndwire.rs' -/
+    Source: 'crates/layers/link/src/ndwire.rs' -/
 structure ndwire.Gathered where
   header : Option fictionet_proto_link.ndp.Header
   slla : Option (Array Std.U8 6#usize)
@@ -33,7 +33,7 @@ structure ndwire.Gathered where
   nonce_end : Std.Usize
 
 /-- [fictionet_layer_link::ndwire::gather]:
-    Source: 'layers/link/src/ndwire.rs' -/
+    Source: 'crates/layers/link/src/ndwire.rs' -/
 def ndwire.gather
   (got : ndwire.Gathered) (event : fictionet_proto_link.ndp.Event) :
   Result ndwire.Gathered

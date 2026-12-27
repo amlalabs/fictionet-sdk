@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::fields::Quoting]
-    Source: 'engines/http1/src/fields.rs' -/
+    Source: 'crates/engines/http1/src/fields.rs' -/
 @[discriminant isize]
 inductive fields.Quoting where
 | Outside : fields.Quoting
@@ -30,7 +30,7 @@ inductive fields.Quoting where
 | Escaped : fields.Quoting
 
 /-- [fictionet_engine_http1::fields::member]: loop 0:
-    Source: 'engines/http1/src/fields.rs'
+    Source: 'crates/engines/http1/src/fields.rs'
     Visibility: public -/
 @[rust_loop]
 def fields.member_loop0
@@ -64,7 +64,7 @@ def fields.member_loop0
 partial_fixpoint
 
 /-- [fictionet_engine_http1::fields::member]: loop 1:
-    Source: 'engines/http1/src/fields.rs'
+    Source: 'crates/engines/http1/src/fields.rs'
     Visibility: public -/
 @[rust_loop]
 def fields.member_loop1
@@ -79,7 +79,7 @@ def fields.member_loop1
 partial_fixpoint
 
 /-- [fictionet_engine_http1::fields::member]: loop 2:
-    Source: 'engines/http1/src/fields.rs'
+    Source: 'crates/engines/http1/src/fields.rs'
     Visibility: public -/
 @[rust_loop]
 def fields.member_loop2
@@ -97,7 +97,7 @@ def fields.member_loop2
 partial_fixpoint
 
 /-- [fictionet_engine_http1::fields::member]:
-    Source: 'engines/http1/src/fields.rs'
+    Source: 'crates/engines/http1/src/fields.rs'
     Visibility: public -/
 def fields.member
   (value : Slice Std.U8) («from» : Std.Usize) : Result fields.Member := do

@@ -31,7 +31,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Pieces}::advance]:
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 def dns_message.Pieces.advance
   (self : dns_message.Pieces) (questions : Slice dns_message.Question)
   (answers : Slice dns_message.Record) (authorities : Slice dns_message.Record)

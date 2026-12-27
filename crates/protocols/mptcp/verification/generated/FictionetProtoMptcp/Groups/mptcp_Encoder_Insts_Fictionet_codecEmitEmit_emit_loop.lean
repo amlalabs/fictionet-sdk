@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::{impl fictionet_codec::emit::Emit for fictionet_proto_mptcp::mptcp::Encoder}::emit]: loop 0:
-    Source: 'protocols/mptcp/src/mptcp.rs'
+    Source: 'crates/protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[rust_loop]
 def mptcp.Encoder.Insts.Fictionet_codecEmitEmit.emit_loop
@@ -51,7 +51,7 @@ def mptcp.Encoder.Insts.Fictionet_codecEmitEmit.emit_loop
 partial_fixpoint
 
 /-- [fictionet_proto_mptcp::mptcp::{impl fictionet_codec::emit::Emit for fictionet_proto_mptcp::mptcp::Encoder}::emit]:
-    Source: 'protocols/mptcp/src/mptcp.rs'
+    Source: 'crates/protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Encoder.Insts.Fictionet_codecEmitEmit.emit
   (self : mptcp.Encoder) (out : Slice Std.U8) :
@@ -77,7 +77,7 @@ def mptcp.Encoder.Insts.Fictionet_codecEmitEmit.emit
     ok ((count, i5 = self.length), { self with «at» := i5 }, out1)
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl fictionet_codec::emit::Emit for fictionet_proto_mptcp::mptcp::Encoder}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 @[expose, reducible]
 def mptcp.Encoder.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   mptcp.Encoder := {

@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::endpoints::{impl core::cmp::Eq for fictionet_core::endpoints::Advice}::assert_fields_are_eq]:
-    Source: 'base/core/src/endpoints.rs'
+    Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
 def endpoints.Advice.Insts.CoreCmpEq.assert_fields_are_eq
   (self : endpoints.Advice) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_core::endpoints::{impl core::cmp::Eq for fictionet_core::endpoints::Advice}]
-    Source: 'base/core/src/endpoints.rs' -/
+    Source: 'crates/base/core/src/endpoints.rs' -/
 @[expose, reducible]
 def endpoints.Advice.Insts.CoreCmpEq : core.cmp.Eq endpoints.Advice := {
   partialEqInst := endpoints.Advice.Insts.CoreCmpPartialEqAdvice

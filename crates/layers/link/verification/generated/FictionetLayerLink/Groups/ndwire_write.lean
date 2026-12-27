@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::ndwire::write]:
-    Source: 'layers/link/src/ndwire.rs'
+    Source: 'crates/layers/link/src/ndwire.rs'
     Visibility: public -/
 def ndwire.write
   (out : ndwire.NdOut) (data : Array Std.U8 6#usize) (p : Slice Std.U8) :

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::head::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::head::Asked> for fictionet_proto_http1::http1::head::Asked}::eq]:
-    Source: 'protocols/http1/src/http1/head.rs'
+    Source: 'crates/protocols/http1/src/http1/head.rs'
     Visibility: public -/
 def http1.head.Asked.Insts.CoreCmpPartialEqAsked.eq
   (self : http1.head.Asked) (other : http1.head.Asked) : Result Bool := do
@@ -29,7 +29,7 @@ def http1.head.Asked.Insts.CoreCmpPartialEqAsked.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_http1::http1::head::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::head::Asked> for fictionet_proto_http1::http1::head::Asked}]
-    Source: 'protocols/http1/src/http1/head.rs' -/
+    Source: 'crates/protocols/http1/src/http1/head.rs' -/
 @[expose, reducible]
 def http1.head.Asked.Insts.CoreCmpPartialEqAsked : core.cmp.PartialEq
   http1.head.Asked http1.head.Asked := {
@@ -37,7 +37,7 @@ def http1.head.Asked.Insts.CoreCmpPartialEqAsked : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::head::{impl core::cmp::Eq for fictionet_proto_http1::http1::head::Asked}]
-    Source: 'protocols/http1/src/http1/head.rs' -/
+    Source: 'crates/protocols/http1/src/http1/head.rs' -/
 @[reducible]
 impl_def http1.head.Asked.Insts.CoreCmpEq : core.cmp.Eq http1.head.Asked := {
   partialEqInst := http1.head.Asked.Insts.CoreCmpPartialEqAsked

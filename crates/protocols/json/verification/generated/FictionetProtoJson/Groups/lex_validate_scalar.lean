@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::lex::validate_scalar]:
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 def lex.validate_scalar
   (scalar : Std.U32) : Result (core.result.Result Unit Error) := do
   if scalar > 1114111#u32

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::checksum::internet_long]:
-    Source: 'base/codec/src/checksum.rs' -/
+    Source: 'crates/base/codec/src/checksum.rs' -/
 def checksum.internet_long (bytes : Slice Std.U8) : Result Std.U16 := do
   let i ← checksum.total_blocks bytes
   checksum.complement bytes i

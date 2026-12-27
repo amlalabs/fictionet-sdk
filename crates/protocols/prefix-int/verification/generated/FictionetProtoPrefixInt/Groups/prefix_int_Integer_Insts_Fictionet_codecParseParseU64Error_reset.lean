@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_prefix_int
 /-- [fictionet_proto_prefix_int::prefix_int::{impl fictionet_codec::parse::Parse<u64, fictionet_proto_prefix_int::prefix_int::Error> for fictionet_proto_prefix_int::prefix_int::Integer}::reset]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs'
+    Source: 'crates/protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 def prefix_int.Integer.Insts.Fictionet_codecParseParseU64Error.reset
   (self : prefix_int.Integer) : Result prefix_int.Integer := do

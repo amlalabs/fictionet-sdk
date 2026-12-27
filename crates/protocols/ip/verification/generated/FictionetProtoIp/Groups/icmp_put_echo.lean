@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::icmp::put_echo]:
-    Source: 'protocols/ip/src/icmp.rs' -/
+    Source: 'crates/protocols/ip/src/icmp.rs' -/
 def icmp.put_echo
   (out : Slice Std.U8) (echo : icmp.Echo) : Result (Slice Std.U8) := do
   let out1 ← icmp.put16 out 4#usize echo.identifier

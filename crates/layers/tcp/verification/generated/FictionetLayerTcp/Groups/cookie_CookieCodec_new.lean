@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::cookie::{fictionet_layer_tcp::cookie::CookieCodec}::new]:
-    Source: 'layers/tcp/src/cookie.rs'
+    Source: 'crates/layers/tcp/src/cookie.rs'
     Visibility: public -/
 def cookie.CookieCodec.new
   (key : fictionet_core.entropy.CookieKey) : Result cookie.CookieCodec := do

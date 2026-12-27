@@ -22,12 +22,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::finish_tag::{closure}]
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 @[expose, reducible]
 def keys.Frame.finish_tag.closure := fictionet_proto_asn1.asn1.Tag
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::finish_tag::{impl core::ops::function::FnOnce<(fictionet_proto_asn1::asn1::Tag,), bool> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::finish_tag::{closure}<'_0>}::call_once]:
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 def
   keys.Frame.finish_tag.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool.call_once
   (c : keys.Frame.finish_tag.closure)
@@ -38,7 +38,7 @@ def
     fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag tupled_args c
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::finish_tag::{impl core::ops::function::FnOnce<(fictionet_proto_asn1::asn1::Tag,), bool> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::finish_tag::{closure}<'_0>}]
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 @[expose, reducible]
 def keys.Frame.finish_tag.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool :
   core.ops.function.FnOnce keys.Frame.finish_tag.closure

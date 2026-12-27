@@ -23,14 +23,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::IpListenEndpoint]
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 structure wire.IpListenEndpoint where
   addr : Option wire.IpAddress
   port : Std.U16
 
 /-- [fictionet_net::socket::{impl core::convert::From<fictionet_net::wire::IpListenEndpoint> for fictionet_stack::sockets::ListenEndpoint}::from]:
-    Source: 'net/src/socket.rs'
+    Source: 'crates/net/src/socket.rs'
     Visibility: public -/
 def
   fictionet_stack.sockets.ListenEndpoint.Insts.CoreConvertFromIpListenEndpoint.from
@@ -43,7 +43,7 @@ def
   ok { address := o, port := e.port }
 
 /-- Trait implementation: [fictionet_net::socket::{impl core::convert::From<fictionet_net::wire::IpListenEndpoint> for fictionet_stack::sockets::ListenEndpoint}]
-    Source: 'net/src/socket.rs' -/
+    Source: 'crates/net/src/socket.rs' -/
 @[expose, reducible]
 def
   fictionet_stack.sockets.ListenEndpoint.Insts.CoreConvertFromIpListenEndpoint

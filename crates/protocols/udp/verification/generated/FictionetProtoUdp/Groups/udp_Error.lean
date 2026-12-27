@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::udp::Error]
-    Source: 'protocols/udp/src/udp.rs'
+    Source: 'crates/protocols/udp/src/udp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive udp.Error where
@@ -29,7 +29,7 @@ inductive udp.Error where
 | Length : udp.Error
 
 /-- [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::validate]:
-    Source: 'protocols/udp/src/udp.rs'
+    Source: 'crates/protocols/udp/src/udp.rs'
     Visibility: public -/
 def udp.Header.validate
   (self : udp.Header) : Result (core.result.Result Unit udp.Error) := do

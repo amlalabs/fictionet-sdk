@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::option_fixed::{impl core::clone::Clone for fictionet_proto_link::ndp::option_fixed::PrefixBody}::clone]:
-    Source: 'protocols/link/src/ndp/option_fixed.rs'
+    Source: 'crates/protocols/link/src/ndp/option_fixed.rs'
     Visibility: public -/
 def ndp.option_fixed.PrefixBody.Insts.CoreCloneClone.clone
   (self : ndp.option_fixed.PrefixBody) :
@@ -29,7 +29,7 @@ def ndp.option_fixed.PrefixBody.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_proto_link::ndp::option_fixed::{impl core::clone::Clone for fictionet_proto_link::ndp::option_fixed::PrefixBody}]
-    Source: 'protocols/link/src/ndp/option_fixed.rs' -/
+    Source: 'crates/protocols/link/src/ndp/option_fixed.rs' -/
 @[expose, reducible]
 def ndp.option_fixed.PrefixBody.Insts.CoreCloneClone : core.clone.Clone
   ndp.option_fixed.PrefixBody := {
@@ -37,7 +37,7 @@ def ndp.option_fixed.PrefixBody.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_link::ndp::option_fixed::{impl core::marker::Copy for fictionet_proto_link::ndp::option_fixed::PrefixBody}]
-    Source: 'protocols/link/src/ndp/option_fixed.rs' -/
+    Source: 'crates/protocols/link/src/ndp/option_fixed.rs' -/
 @[expose, reducible]
 def ndp.option_fixed.PrefixBody.Insts.CoreMarkerCopy : core.marker.Copy
   ndp.option_fixed.PrefixBody := {

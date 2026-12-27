@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::memory::Memory::IS_ROUTER]
-    Source: 'layers/link/src/memory.rs'
+    Source: 'crates/layers/link/src/memory.rs'
     Visibility: public -/
 @[global_simps, irreducible, trait_default]
 def memory.Memory.IS_ROUTER.default (Self : Type _) (Clause0_Addresses :

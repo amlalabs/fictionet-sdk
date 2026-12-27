@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::request_list_sound]: loop 0:
-    Source: 'engines/dhcp/src/lib.rs'
+    Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def request_list_sound_loop
@@ -37,7 +37,7 @@ def request_list_sound_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::request_list_sound]:
-    Source: 'engines/dhcp/src/lib.rs'
+    Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 def request_list_sound (codes : Slice Std.U8) : Result Bool := do
   let (framing, kept) ← request_list_sound_loop codes false false 0#usize

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::Refusal> for fictionet_core::byte_stream::Refusal}::eq]:
-    Source: 'base/core/src/byte_stream.rs'
+    Source: 'crates/base/core/src/byte_stream.rs'
     Visibility: public -/
 def byte_stream.Refusal.Insts.CoreCmpPartialEqRefusal.eq
   (self : byte_stream.Refusal) (other : byte_stream.Refusal) :
@@ -31,7 +31,7 @@ def byte_stream.Refusal.Insts.CoreCmpPartialEqRefusal.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::Refusal> for fictionet_core::byte_stream::Refusal}]
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 @[expose, reducible]
 def byte_stream.Refusal.Insts.CoreCmpPartialEqRefusal : core.cmp.PartialEq
   byte_stream.Refusal byte_stream.Refusal := {
@@ -39,7 +39,7 @@ def byte_stream.Refusal.Insts.CoreCmpPartialEqRefusal : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::Eq for fictionet_core::byte_stream::Refusal}]
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 @[reducible]
 impl_def byte_stream.Refusal.Insts.CoreCmpEq : core.cmp.Eq byte_stream.Refusal
   := {

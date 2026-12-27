@@ -21,21 +21,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::ApplicationClose]
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 structure quic.ApplicationClose where
   error_code : quic.varint.VarInt
   reason : quic.wire.Octets
 
 /-- [fictionet_proto_quic::quic::{impl core::clone::Clone for fictionet_proto_quic::quic::ApplicationClose}::clone]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.ApplicationClose.Insts.CoreCloneClone.clone
   (self : quic.ApplicationClose) : Result quic.ApplicationClose := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::clone::Clone for fictionet_proto_quic::quic::ApplicationClose}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.ApplicationClose.Insts.CoreCloneClone : core.clone.Clone
   quic.ApplicationClose := {
@@ -43,7 +43,7 @@ def quic.ApplicationClose.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::Copy for fictionet_proto_quic::quic::ApplicationClose}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.ApplicationClose.Insts.CoreMarkerCopy : core.marker.Copy
   quic.ApplicationClose := {
@@ -51,7 +51,7 @@ def quic.ApplicationClose.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::ApplicationClose}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.ApplicationClose.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq quic.ApplicationClose := {

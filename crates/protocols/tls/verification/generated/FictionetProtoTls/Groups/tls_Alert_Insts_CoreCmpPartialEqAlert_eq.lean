@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::Alert> for fictionet_proto_tls::tls::Alert}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.Alert.Insts.CoreCmpPartialEqAlert.eq
   (self : tls.Alert) (other : tls.Alert) : Result Bool := do
@@ -29,7 +29,7 @@ def tls.Alert.Insts.CoreCmpPartialEqAlert.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::Alert> for fictionet_proto_tls::tls::Alert}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.Alert.Insts.CoreCmpPartialEqAlert : core.cmp.PartialEq tls.Alert
   tls.Alert := {

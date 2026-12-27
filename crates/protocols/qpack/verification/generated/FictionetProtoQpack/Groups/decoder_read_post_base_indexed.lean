@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::read_post_base_indexed]:
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 def decoder.read_post_base_indexed
   (block : Slice Std.U8) («at» : Std.Usize) (limits : decoder.Limits) :
   Result (core.result.Result (decoder.Representation × Std.Usize)

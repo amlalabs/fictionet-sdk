@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::{impl core::cmp::PartialEq<fictionet_net::wire::EthernetAddress> for fictionet_net::wire::EthernetAddress}::eq]:
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 def wire.EthernetAddress.Insts.CoreCmpPartialEqEthernetAddress.eq
   (self : wire.EthernetAddress) (other : wire.EthernetAddress) :
@@ -29,7 +29,7 @@ def wire.EthernetAddress.Insts.CoreCmpPartialEqEthernetAddress.eq
   core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 self other
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::cmp::PartialEq<fictionet_net::wire::EthernetAddress> for fictionet_net::wire::EthernetAddress}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[reducible]
 impl_def wire.EthernetAddress.Insts.CoreCmpPartialEqEthernetAddress :
   core.cmp.PartialEq wire.EthernetAddress wire.EthernetAddress := {

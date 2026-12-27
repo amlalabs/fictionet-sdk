@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::{impl core::cmp::Eq for fictionet_proto_asn1::asn1::Tag}::assert_fields_are_eq]:
-    Source: 'protocols/asn1/src/asn1.rs'
+    Source: 'crates/protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Tag.Insts.CoreCmpEq.assert_fields_are_eq
   (self : asn1.Tag) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::cmp::Eq for fictionet_proto_asn1::asn1::Tag}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 @[expose, reducible]
 def asn1.Tag.Insts.CoreCmpEq : core.cmp.Eq asn1.Tag := {
   partialEqInst := asn1.Tag.Insts.CoreCmpPartialEqTag

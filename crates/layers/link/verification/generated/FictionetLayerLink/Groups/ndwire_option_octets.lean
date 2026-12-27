@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::ndwire::option_octets]:
-    Source: 'layers/link/src/ndwire.rs' -/
+    Source: 'crates/layers/link/src/ndwire.rs' -/
 def ndwire.option_octets
   (out : ndwire.NdOut) (data : Array Std.U8 6#usize) :
   Result ((Array Std.U8 8#usize) × Std.Usize)

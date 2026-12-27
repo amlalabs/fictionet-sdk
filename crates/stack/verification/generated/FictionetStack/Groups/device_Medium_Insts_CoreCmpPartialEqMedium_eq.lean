@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::device::{impl core::cmp::PartialEq<fictionet_stack::device::Medium> for fictionet_stack::device::Medium}::eq]:
-    Source: 'stack/src/device.rs'
+    Source: 'crates/stack/src/device.rs'
     Visibility: public -/
 def device.Medium.Insts.CoreCmpPartialEqMedium.eq
   (self : device.Medium) (other : device.Medium) : Result Bool := do
@@ -29,7 +29,7 @@ def device.Medium.Insts.CoreCmpPartialEqMedium.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_stack::device::{impl core::cmp::PartialEq<fictionet_stack::device::Medium> for fictionet_stack::device::Medium}]
-    Source: 'stack/src/device.rs' -/
+    Source: 'crates/stack/src/device.rs' -/
 @[reducible]
 impl_def device.Medium.Insts.CoreCmpPartialEqMedium : core.cmp.PartialEq
   device.Medium device.Medium := {
@@ -39,7 +39,7 @@ impl_def device.Medium.Insts.CoreCmpPartialEqMedium : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_stack::device::{impl core::cmp::Eq for fictionet_stack::device::Medium}]
-    Source: 'stack/src/device.rs' -/
+    Source: 'crates/stack/src/device.rs' -/
 @[reducible]
 impl_def device.Medium.Insts.CoreCmpEq : core.cmp.Eq device.Medium := {
   partialEqInst := device.Medium.Insts.CoreCmpPartialEqMedium

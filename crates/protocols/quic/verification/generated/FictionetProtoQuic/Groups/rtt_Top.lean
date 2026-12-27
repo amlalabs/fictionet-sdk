@@ -19,14 +19,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::rtt::Top]
-    Source: 'protocols/quic/src/rtt.rs' -/
+    Source: 'crates/protocols/quic/src/rtt.rs' -/
 structure rtt.Top where
   number : Std.U64
   path : Std.U64
   sent_at : Std.U64
 
 /-- [fictionet_proto_quic::rtt::Acknowledged]
-    Source: 'protocols/quic/src/rtt.rs' -/
+    Source: 'crates/protocols/quic/src/rtt.rs' -/
 structure rtt.Acknowledged where
   eliciting : Bool
   top : Option rtt.Top

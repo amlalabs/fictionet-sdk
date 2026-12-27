@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::cmp::Eq for fictionet_proto_dns::dns_message::OptFault}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[reducible]
 impl_def dns_message.OptFault.Insts.CoreCmpEq : core.cmp.Eq
   dns_message.OptFault := {

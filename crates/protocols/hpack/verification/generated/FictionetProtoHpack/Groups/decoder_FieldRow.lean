@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::decoder::FieldRow]
-    Source: 'protocols/hpack/src/decoder.rs'
+    Source: 'crates/protocols/hpack/src/decoder.rs'
     Visibility: public -/
 structure decoder.FieldRow where
   start : Std.Usize
@@ -28,14 +28,14 @@ structure decoder.FieldRow where
   never : Bool
 
 /-- [fictionet_proto_hpack::decoder::{impl core::clone::Clone for fictionet_proto_hpack::decoder::FieldRow}::clone]:
-    Source: 'protocols/hpack/src/decoder.rs'
+    Source: 'crates/protocols/hpack/src/decoder.rs'
     Visibility: public -/
 def decoder.FieldRow.Insts.CoreCloneClone.clone
   (self : decoder.FieldRow) : Result decoder.FieldRow := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_hpack::decoder::{impl core::clone::Clone for fictionet_proto_hpack::decoder::FieldRow}]
-    Source: 'protocols/hpack/src/decoder.rs' -/
+    Source: 'crates/protocols/hpack/src/decoder.rs' -/
 @[expose, reducible]
 def decoder.FieldRow.Insts.CoreCloneClone : core.clone.Clone decoder.FieldRow
   := {
@@ -43,7 +43,7 @@ def decoder.FieldRow.Insts.CoreCloneClone : core.clone.Clone decoder.FieldRow
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::decoder::{impl core::marker::Copy for fictionet_proto_hpack::decoder::FieldRow}]
-    Source: 'protocols/hpack/src/decoder.rs' -/
+    Source: 'crates/protocols/hpack/src/decoder.rs' -/
 @[expose, reducible]
 def decoder.FieldRow.Insts.CoreMarkerCopy : core.marker.Copy decoder.FieldRow
   := {
@@ -51,7 +51,7 @@ def decoder.FieldRow.Insts.CoreMarkerCopy : core.marker.Copy decoder.FieldRow
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::decoder::{impl core::marker::StructuralPartialEq for fictionet_proto_hpack::decoder::FieldRow}]
-    Source: 'protocols/hpack/src/decoder.rs' -/
+    Source: 'crates/protocols/hpack/src/decoder.rs' -/
 @[expose, reducible]
 def decoder.FieldRow.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq decoder.FieldRow := {

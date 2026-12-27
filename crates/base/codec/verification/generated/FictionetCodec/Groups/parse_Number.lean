@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- Trait declaration: [fictionet_codec::parse::Number]
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 structure parse.Number (Self : Type _) where
   MAX : Result Std.U64

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::write::TCP_LIMIT]
-    Source: 'engines/dns/src/responder/write.rs' -/
+    Source: 'crates/engines/dns/src/responder/write.rs' -/
 @[global_simps, irreducible]
 def responder.write.TCP_LIMIT : Std.Usize := 65535#usize
 

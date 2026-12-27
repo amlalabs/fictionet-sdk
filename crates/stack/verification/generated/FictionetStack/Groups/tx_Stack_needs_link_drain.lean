@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::needs_link_drain]:
-    Source: 'stack/src/tx.rs'
+    Source: 'crates/stack/src/tx.rs'
     Visibility: public -/
 def tx.Stack.needs_link_drain
   {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) : Result Bool := do

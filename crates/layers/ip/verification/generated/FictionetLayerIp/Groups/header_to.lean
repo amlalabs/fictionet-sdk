@@ -28,7 +28,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::header_to]:
-    Source: 'layers/ip/src/lib.rs' -/
+    Source: 'crates/layers/ip/src/lib.rs' -/
 def header_to
   (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) (len : Std.Usize)
   (most : Std.U32) (hop : Option fictionet_core.addresses.Address) :

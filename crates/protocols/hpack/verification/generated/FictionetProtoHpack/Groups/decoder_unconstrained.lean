@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::decoder::unconstrained]:
-    Source: 'protocols/hpack/src/decoder.rs' -/
+    Source: 'crates/protocols/hpack/src/decoder.rs' -/
 def decoder.unconstrained (pending : Option Std.Usize) : Result Bool := do
   ok (core.option.Option.is_none pending)
 

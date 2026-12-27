@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::chunk_line::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http1::http1::chunk_line::ChunkLine}::byte]:
-    Source: 'protocols/http1/src/http1/chunk_line.rs'
+    Source: 'crates/protocols/http1/src/http1/chunk_line.rs'
     Visibility: public -/
 def http1.chunk_line.ChunkLine.Insts.Fictionet_codecParseBytewise.byte
   (self : http1.chunk_line.ChunkLine) (byte : Std.U8) :

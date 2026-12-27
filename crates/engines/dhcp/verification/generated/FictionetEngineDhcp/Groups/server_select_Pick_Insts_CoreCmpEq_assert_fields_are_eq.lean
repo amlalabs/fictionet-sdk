@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::select::{impl core::cmp::Eq for fictionet_engine_dhcp::server::select::Pick}::assert_fields_are_eq]:
-    Source: 'engines/dhcp/src/server/select.rs'
+    Source: 'crates/engines/dhcp/src/server/select.rs'
     Visibility: public -/
 def server.select.Pick.Insts.CoreCmpEq.assert_fields_are_eq
   (self : server.select.Pick) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::select::{impl core::cmp::Eq for fictionet_engine_dhcp::server::select::Pick}]
-    Source: 'engines/dhcp/src/server/select.rs' -/
+    Source: 'crates/engines/dhcp/src/server/select.rs' -/
 @[expose, reducible]
 def server.select.Pick.Insts.CoreCmpEq : core.cmp.Eq server.select.Pick := {
   partialEqInst := server.select.Pick.Insts.CoreCmpPartialEqPick

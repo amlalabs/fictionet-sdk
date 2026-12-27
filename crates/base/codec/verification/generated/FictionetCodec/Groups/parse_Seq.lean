@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::Seq]
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 structure parse.Seq (A : Type _) (B : Type _) where
   first : A
@@ -31,7 +31,7 @@ structure parse.Seq (A : Type _) (B : Type _) where
   ended : Bool
 
 /-- [fictionet_codec::emit::{impl fictionet_codec::emit::Emit for fictionet_codec::parse::Seq<A, B>}::emit]:
-    Source: 'base/codec/src/emit.rs'
+    Source: 'crates/base/codec/src/emit.rs'
     Visibility: public -/
 def parse.Seq.Insts.Fictionet_codecEmitEmit.emit
   {A : Type _} {B : Type _} (EmitInst : emit.Emit A) (EmitInst1 : emit.Emit B)
@@ -58,7 +58,7 @@ def parse.Seq.Insts.Fictionet_codecEmitEmit.emit
     else ok ((count, false), { self with first := t }, out1)
 
 /-- Trait implementation: [fictionet_codec::emit::{impl fictionet_codec::emit::Emit for fictionet_codec::parse::Seq<A, B>}]
-    Source: 'base/codec/src/emit.rs' -/
+    Source: 'crates/base/codec/src/emit.rs' -/
 @[expose, reducible]
 def parse.Seq.Insts.Fictionet_codecEmitEmit {A : Type _} {B : Type _} (EmitInst
   : emit.Emit A) (EmitInst1 : emit.Emit B) : emit.Emit (parse.Seq A B) := {

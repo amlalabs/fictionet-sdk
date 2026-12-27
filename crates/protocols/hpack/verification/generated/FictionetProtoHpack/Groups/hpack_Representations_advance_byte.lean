@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::Representations}::advance_byte]:
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 def hpack.Representations.advance_byte
   (self : hpack.Representations) (byte : Std.U8) :
   Result ((core.result.Result Unit hpack.Error) × hpack.Representations)

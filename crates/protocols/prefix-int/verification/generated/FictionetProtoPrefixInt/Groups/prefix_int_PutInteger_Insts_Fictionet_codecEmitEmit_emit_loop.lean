@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_prefix_int
 /-- [fictionet_proto_prefix_int::prefix_int::{impl fictionet_codec::emit::Emit for fictionet_proto_prefix_int::prefix_int::PutInteger}::emit]: loop 0:
-    Source: 'protocols/prefix-int/src/prefix_int.rs'
+    Source: 'crates/protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 @[rust_loop]
 def prefix_int.PutInteger.Insts.Fictionet_codecEmitEmit.emit_loop
@@ -43,7 +43,7 @@ def prefix_int.PutInteger.Insts.Fictionet_codecEmitEmit.emit_loop
 partial_fixpoint
 
 /-- [fictionet_proto_prefix_int::prefix_int::{impl fictionet_codec::emit::Emit for fictionet_proto_prefix_int::prefix_int::PutInteger}::emit]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs'
+    Source: 'crates/protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 def prefix_int.PutInteger.Insts.Fictionet_codecEmitEmit.emit
   (self : prefix_int.PutInteger) (out : Slice Std.U8) :

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::sections::{fictionet_proto_httpsig::signature::sections::MessageSignatures<'a>}::signature]:
-    Source: 'protocols/httpsig/src/signature/sections.rs'
+    Source: 'crates/protocols/httpsig/src/signature/sections.rs'
     Visibility: public -/
 def signature.sections.MessageSignatures.signature
   (self : signature.sections.MessageSignatures) (label : Slice Std.U8)

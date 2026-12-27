@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::TransportParameter]
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 structure quic.TransportParameter where
   id : quic.varint.VarInt
@@ -29,14 +29,14 @@ structure quic.TransportParameter where
   value : quic.ParameterValue
 
 /-- [fictionet_proto_quic::quic::{impl core::clone::Clone for fictionet_proto_quic::quic::TransportParameter}::clone]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.TransportParameter.Insts.CoreCloneClone.clone
   (self : quic.TransportParameter) : Result quic.TransportParameter := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::clone::Clone for fictionet_proto_quic::quic::TransportParameter}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.TransportParameter.Insts.CoreCloneClone : core.clone.Clone
   quic.TransportParameter := {
@@ -44,7 +44,7 @@ def quic.TransportParameter.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::Copy for fictionet_proto_quic::quic::TransportParameter}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.TransportParameter.Insts.CoreMarkerCopy : core.marker.Copy
   quic.TransportParameter := {
@@ -52,7 +52,7 @@ def quic.TransportParameter.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::TransportParameter}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.TransportParameter.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq quic.TransportParameter := {

@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::{impl core::cmp::Eq for fictionet_proto_link::ndp::PrefixInformation}::assert_fields_are_eq]:
-    Source: 'protocols/link/src/ndp.rs'
+    Source: 'crates/protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.PrefixInformation.Insts.CoreCmpEq.assert_fields_are_eq
   (self : ndp.PrefixInformation) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::Eq for fictionet_proto_link::ndp::PrefixInformation}]
-    Source: 'protocols/link/src/ndp.rs' -/
+    Source: 'crates/protocols/link/src/ndp.rs' -/
 @[expose, reducible]
 def ndp.PrefixInformation.Insts.CoreCmpEq : core.cmp.Eq ndp.PrefixInformation
   := {

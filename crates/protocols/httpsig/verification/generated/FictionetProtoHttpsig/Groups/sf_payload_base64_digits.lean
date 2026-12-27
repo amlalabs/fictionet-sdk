@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::payload::base64_digits]:
-    Source: 'protocols/httpsig/src/sf/payload.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf/payload.rs' -/
 def sf.payload.base64_digits
   (bytes : Slice Std.U8) : Result (core.result.Result Std.Usize sf.Error) := do
   let («end», «at») ← sf.payload.scan_base64 bytes 0#usize

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::configuration_codes]: loop 0:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[rust_loop]
 def configuration_codes_loop
   (parameters : Slice Parameter) (all : Bool) (i : Std.Usize) :
@@ -38,7 +38,7 @@ def configuration_codes_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::configuration_codes]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def configuration_codes (parameters : Slice Parameter) : Result Bool := do
   configuration_codes_loop parameters true 0#usize

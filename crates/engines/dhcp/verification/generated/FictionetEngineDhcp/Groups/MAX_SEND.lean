@@ -24,12 +24,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::MAX_SEND]
-    Source: 'engines/dhcp/src/lib.rs'
+    Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 @[global_simps, irreducible] def MAX_SEND : Std.Usize := 548#usize
 
 /-- [fictionet_engine_dhcp::sends_fit]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 def sends_fit (config : ClientConfig) : Result Bool := do
   let id ←
     match config.client_id with

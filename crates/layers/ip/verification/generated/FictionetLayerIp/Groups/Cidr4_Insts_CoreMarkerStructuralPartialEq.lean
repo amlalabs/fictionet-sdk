@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- Trait implementation: [fictionet_layer_ip::{impl core::marker::StructuralPartialEq for fictionet_layer_ip::Cidr4}]
-    Source: 'layers/ip/src/lib.rs' -/
+    Source: 'crates/layers/ip/src/lib.rs' -/
 @[expose, reducible]
 def Cidr4.Insts.CoreMarkerStructuralPartialEq : core.marker.StructuralPartialEq
   Cidr4 := {

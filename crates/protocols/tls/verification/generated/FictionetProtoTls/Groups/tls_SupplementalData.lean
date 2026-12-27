@@ -21,20 +21,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::SupplementalData]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.SupplementalData where
   entries : tls.wire.List tls.SupplementalDataEntry
 
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::SupplementalData}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.SupplementalData.Insts.CoreCloneClone.clone
   (self : tls.SupplementalData) : Result tls.SupplementalData := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::SupplementalData}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.SupplementalData.Insts.CoreCloneClone : core.clone.Clone
   tls.SupplementalData := {
@@ -42,7 +42,7 @@ def tls.SupplementalData.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::SupplementalData}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.SupplementalData.Insts.CoreMarkerCopy : core.marker.Copy
   tls.SupplementalData := {
@@ -50,7 +50,7 @@ def tls.SupplementalData.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::SupplementalData}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.SupplementalData.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.SupplementalData := {

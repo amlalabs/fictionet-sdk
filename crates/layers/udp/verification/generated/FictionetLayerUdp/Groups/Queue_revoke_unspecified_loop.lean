@@ -25,7 +25,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Queue<M, P>}::revoke_unspecified]: loop 0:
-    Source: 'layers/udp/src/lib.rs'
+    Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def Queue.revoke_unspecified_loop
@@ -94,7 +94,7 @@ def Queue.revoke_unspecified_loop
 partial_fixpoint
 
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Queue<M, P>}::revoke_unspecified]:
-    Source: 'layers/udp/src/lib.rs'
+    Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
 def Queue.revoke_unspecified
   {M : Type _} {P : Type _} (coreconvertAsRefMSliceMetaInst :

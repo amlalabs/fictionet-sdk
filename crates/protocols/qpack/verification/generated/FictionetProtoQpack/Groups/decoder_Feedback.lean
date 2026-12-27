@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::Feedback]
-    Source: 'protocols/qpack/src/decoder.rs'
+    Source: 'crates/protocols/qpack/src/decoder.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive decoder.Feedback where
@@ -28,14 +28,14 @@ inductive decoder.Feedback where
 | Increment : Std.U64 → decoder.Feedback
 
 /-- [fictionet_proto_qpack::decoder::{impl core::clone::Clone for fictionet_proto_qpack::decoder::Feedback}::clone]:
-    Source: 'protocols/qpack/src/decoder.rs'
+    Source: 'crates/protocols/qpack/src/decoder.rs'
     Visibility: public -/
 def decoder.Feedback.Insts.CoreCloneClone.clone
   (self : decoder.Feedback) : Result decoder.Feedback := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::clone::Clone for fictionet_proto_qpack::decoder::Feedback}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[expose, reducible]
 def decoder.Feedback.Insts.CoreCloneClone : core.clone.Clone decoder.Feedback
   := {
@@ -43,7 +43,7 @@ def decoder.Feedback.Insts.CoreCloneClone : core.clone.Clone decoder.Feedback
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::marker::Copy for fictionet_proto_qpack::decoder::Feedback}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[expose, reducible]
 def decoder.Feedback.Insts.CoreMarkerCopy : core.marker.Copy decoder.Feedback
   := {
@@ -51,7 +51,7 @@ def decoder.Feedback.Insts.CoreMarkerCopy : core.marker.Copy decoder.Feedback
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::marker::StructuralPartialEq for fictionet_proto_qpack::decoder::Feedback}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[expose, reducible]
 def decoder.Feedback.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq decoder.Feedback := {

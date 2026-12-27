@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::{impl fictionet_codec::parse::Parse<T, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::ReadPair<T>}::next]:
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 def http3.ReadPair.Insts.Fictionet_codecParseParseTError.next
   {T : Type _} (PairInst : http3.Pair T) (self : http3.ReadPair T) :
@@ -39,7 +39,7 @@ def http3.ReadPair.Insts.Fictionet_codecParseParseTError.next
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl fictionet_codec::parse::Parse<T, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::ReadPair<T>}]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[expose, reducible]
 def http3.ReadPair.Insts.Fictionet_codecParseParseTError {T : Type _} (PairInst
   : http3.Pair T) : fictionet_codec.parse.Parse (http3.ReadPair T) T

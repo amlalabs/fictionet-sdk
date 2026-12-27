@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::NewSessionTicket12> for fictionet_proto_tls::tls::NewSessionTicket12}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.NewSessionTicket12.Insts.CoreCmpPartialEqNewSessionTicket12.eq
   (self : tls.NewSessionTicket12) (other : tls.NewSessionTicket12) :
@@ -34,7 +34,7 @@ def tls.NewSessionTicket12.Insts.CoreCmpPartialEqNewSessionTicket12.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::NewSessionTicket12> for fictionet_proto_tls::tls::NewSessionTicket12}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.NewSessionTicket12.Insts.CoreCmpPartialEqNewSessionTicket12 :
   core.cmp.PartialEq tls.NewSessionTicket12 tls.NewSessionTicket12 := {

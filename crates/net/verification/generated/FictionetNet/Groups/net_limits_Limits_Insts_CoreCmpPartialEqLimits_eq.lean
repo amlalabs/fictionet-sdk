@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::limits::{impl core::cmp::PartialEq<fictionet_net::net::limits::Limits> for fictionet_net::net::limits::Limits}::eq]:
-    Source: 'net/src/net/limits.rs'
+    Source: 'crates/net/src/net/limits.rs'
     Visibility: public -/
 def net.limits.Limits.Insts.CoreCmpPartialEqLimits.eq
   (self : net.limits.Limits) (other : net.limits.Limits) : Result Bool := do
@@ -36,7 +36,7 @@ def net.limits.Limits.Insts.CoreCmpPartialEqLimits.eq
   else ok false
 
 /-- Trait implementation: [fictionet_net::net::limits::{impl core::cmp::PartialEq<fictionet_net::net::limits::Limits> for fictionet_net::net::limits::Limits}]
-    Source: 'net/src/net/limits.rs' -/
+    Source: 'crates/net/src/net/limits.rs' -/
 @[reducible]
 impl_def net.limits.Limits.Insts.CoreCmpPartialEqLimits : core.cmp.PartialEq
   net.limits.Limits net.limits.Limits := {

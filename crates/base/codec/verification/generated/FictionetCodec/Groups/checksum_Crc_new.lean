@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::checksum::{fictionet_codec::checksum::Crc<POLY>}::new]:
-    Source: 'base/codec/src/checksum.rs'
+    Source: 'crates/base/codec/src/checksum.rs'
     Visibility: public -/
 def checksum.Crc.new (POLY : Std.U32) : Result (checksum.Crc POLY) := do
   let i ← lift (~~~ 0#u32)

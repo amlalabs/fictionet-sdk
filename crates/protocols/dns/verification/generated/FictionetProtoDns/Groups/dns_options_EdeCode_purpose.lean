@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::EdeCode}::purpose]:
-    Source: 'protocols/dns/src/dns/options.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/options.rs'
+    Source: 'crates/protocols/dns/src/dns/options.rs'; this code is generated from a macro invocation in: 'crates/protocols/dns/src/dns/options.rs'
     Visibility: public -/
 def dns_options.EdeCode.purpose
   (self : dns_options.EdeCode) : Result (Option Str) := do

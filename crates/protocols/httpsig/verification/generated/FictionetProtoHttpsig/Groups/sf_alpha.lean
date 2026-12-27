@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::alpha]:
-    Source: 'protocols/httpsig/src/sf.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf.rs' -/
 def sf.alpha (c : Std.U8) : Result Bool := do
   let b ← sf.lower c
   ok (b || ((c >= 65#u8) && (c <= 90#u8)))

@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::DhReply}::parse]:
-    Source: 'protocols/ssh/src/ssh/transport.rs'
+    Source: 'crates/protocols/ssh/src/ssh/transport.rs'
     Visibility: public -/
 def ssh_transport.DhReply.parse
   (source : Slice Std.U8) («at» : Std.Usize) :

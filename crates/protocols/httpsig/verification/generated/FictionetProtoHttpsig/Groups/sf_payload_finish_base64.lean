@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::payload::finish_base64]:
-    Source: 'protocols/httpsig/src/sf/payload.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf/payload.rs' -/
 def sf.payload.finish_base64
   (writer : sf.payload.Writer) (out : Slice Std.U8) (rest : Std.Usize) :
   Result ((core.result.Result Unit sf.Error) × sf.payload.Writer × (Slice

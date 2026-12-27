@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::EchOuter> for fictionet_proto_tls::tls::EchOuter}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.EchOuter.Insts.CoreCmpPartialEqEchOuter.eq
   (self : tls.EchOuter) (other : tls.EchOuter) : Result Bool := do
@@ -44,7 +44,7 @@ def tls.EchOuter.Insts.CoreCmpPartialEqEchOuter.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::EchOuter> for fictionet_proto_tls::tls::EchOuter}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.EchOuter.Insts.CoreCmpPartialEqEchOuter : core.cmp.PartialEq
   tls.EchOuter tls.EchOuter := {

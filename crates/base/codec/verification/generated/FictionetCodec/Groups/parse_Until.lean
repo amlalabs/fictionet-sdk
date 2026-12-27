@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::Until]
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 structure parse.Until (DELIM : Std.U8) where
   len : Std.Usize
@@ -30,7 +30,7 @@ structure parse.Until (DELIM : Std.U8) where
   out : Option (core.result.Result (parse.Fed parse.Span) parse.LineError)
 
 /-- [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Until<DELIM>}::clone]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.Until.Insts.CoreCloneClone.clone
   {DELIM : Std.U8} (self : parse.Until DELIM) :
@@ -39,7 +39,7 @@ def parse.Until.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Until<DELIM>}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.Until.Insts.CoreCloneClone (DELIM : Std.U8) : core.clone.Clone
   (parse.Until DELIM) := {
@@ -47,7 +47,7 @@ def parse.Until.Insts.CoreCloneClone (DELIM : Std.U8) : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::marker::Copy for fictionet_codec::parse::Until<DELIM>}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.Until.Insts.CoreMarkerCopy (DELIM : Std.U8) : core.marker.Copy
   (parse.Until DELIM) := {

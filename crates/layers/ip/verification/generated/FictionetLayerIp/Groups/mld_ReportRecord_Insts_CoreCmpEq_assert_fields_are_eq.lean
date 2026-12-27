@@ -24,14 +24,14 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::mld::{impl core::cmp::Eq for fictionet_layer_ip::mld::ReportRecord}::assert_fields_are_eq]:
-    Source: 'layers/ip/src/mld.rs'
+    Source: 'crates/layers/ip/src/mld.rs'
     Visibility: public -/
 def mld.ReportRecord.Insts.CoreCmpEq.assert_fields_are_eq
   (self : mld.ReportRecord) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_layer_ip::mld::{impl core::cmp::Eq for fictionet_layer_ip::mld::ReportRecord}]
-    Source: 'layers/ip/src/mld.rs' -/
+    Source: 'crates/layers/ip/src/mld.rs' -/
 @[expose, reducible]
 def mld.ReportRecord.Insts.CoreCmpEq : core.cmp.Eq mld.ReportRecord := {
   partialEqInst := mld.ReportRecord.Insts.CoreCmpPartialEqReportRecord

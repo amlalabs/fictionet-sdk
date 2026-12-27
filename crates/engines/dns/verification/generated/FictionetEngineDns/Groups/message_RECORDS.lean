@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::message::RECORDS]
-    Source: 'engines/dns/src/message.rs'
+    Source: 'crates/engines/dns/src/message.rs'
     Visibility: public -/
 @[global_simps, irreducible] def message.RECORDS : Std.Usize := 5956#usize
 

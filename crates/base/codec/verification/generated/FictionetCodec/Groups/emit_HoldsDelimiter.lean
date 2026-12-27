@@ -19,20 +19,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::emit::HoldsDelimiter]
-    Source: 'base/codec/src/emit.rs'
+    Source: 'crates/base/codec/src/emit.rs'
     Visibility: public -/
 @[expose, reducible]
 def emit.HoldsDelimiter := Unit
 
 /-- [fictionet_codec::emit::{impl core::clone::Clone for fictionet_codec::emit::HoldsDelimiter}::clone]:
-    Source: 'base/codec/src/emit.rs'
+    Source: 'crates/base/codec/src/emit.rs'
     Visibility: public -/
 def emit.HoldsDelimiter.Insts.CoreCloneClone.clone
   (self : emit.HoldsDelimiter) : Result emit.HoldsDelimiter := do
   ok self
 
 /-- Trait implementation: [fictionet_codec::emit::{impl core::clone::Clone for fictionet_codec::emit::HoldsDelimiter}]
-    Source: 'base/codec/src/emit.rs' -/
+    Source: 'crates/base/codec/src/emit.rs' -/
 @[expose, reducible]
 def emit.HoldsDelimiter.Insts.CoreCloneClone : core.clone.Clone
   emit.HoldsDelimiter := {
@@ -40,7 +40,7 @@ def emit.HoldsDelimiter.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_codec::emit::{impl core::marker::Copy for fictionet_codec::emit::HoldsDelimiter}]
-    Source: 'base/codec/src/emit.rs' -/
+    Source: 'crates/base/codec/src/emit.rs' -/
 @[expose, reducible]
 def emit.HoldsDelimiter.Insts.CoreMarkerCopy : core.marker.Copy
   emit.HoldsDelimiter := {
@@ -48,7 +48,7 @@ def emit.HoldsDelimiter.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_codec::emit::{impl core::marker::StructuralPartialEq for fictionet_codec::emit::HoldsDelimiter}]
-    Source: 'base/codec/src/emit.rs' -/
+    Source: 'crates/base/codec/src/emit.rs' -/
 @[expose, reducible]
 def emit.HoldsDelimiter.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq emit.HoldsDelimiter := {

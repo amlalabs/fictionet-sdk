@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::NOCOOKIE_UDP_BYTES_MAX_DEFAULT]
-    Source: 'engines/dns/src/responder.rs'
+    Source: 'crates/engines/dns/src/responder.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def responder.NOCOOKIE_UDP_BYTES_MAX_DEFAULT : Std.U16 := 1232#u16

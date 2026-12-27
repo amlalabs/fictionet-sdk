@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- Trait implementation: [fictionet_proto_json::{impl core::marker::StructuralPartialEq for fictionet_proto_json::Error}]
-    Source: 'protocols/json/src/lib.rs' -/
+    Source: 'crates/protocols/json/src/lib.rs' -/
 @[expose, reducible]
 def Error.Insts.CoreMarkerStructuralPartialEq : core.marker.StructuralPartialEq
   Error := {

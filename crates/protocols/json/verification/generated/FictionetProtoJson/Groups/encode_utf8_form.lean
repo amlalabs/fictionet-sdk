@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::encode::utf8_form]:
-    Source: 'protocols/json/src/encode.rs' -/
+    Source: 'crates/protocols/json/src/encode.rs' -/
 def encode.utf8_form (scalar : Std.U32) : Result (Std.U32 × Std.U8) := do
   if 0#u32 <= scalar
   then

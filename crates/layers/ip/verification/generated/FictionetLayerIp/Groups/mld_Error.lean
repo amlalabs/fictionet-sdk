@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::mld::Error]
-    Source: 'layers/ip/src/mld.rs'
+    Source: 'crates/layers/ip/src/mld.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive mld.Error where
@@ -33,28 +33,28 @@ inductive mld.Error where
 | BadRecordType : mld.Error
 
 /-- [fictionet_layer_ip::mld::{impl core::clone::Clone for fictionet_layer_ip::mld::Error}::clone]:
-    Source: 'layers/ip/src/mld.rs'
+    Source: 'crates/layers/ip/src/mld.rs'
     Visibility: public -/
 def mld.Error.Insts.CoreCloneClone.clone
   (self : mld.Error) : Result mld.Error := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_ip::mld::{impl core::clone::Clone for fictionet_layer_ip::mld::Error}]
-    Source: 'layers/ip/src/mld.rs' -/
+    Source: 'crates/layers/ip/src/mld.rs' -/
 @[expose, reducible]
 def mld.Error.Insts.CoreCloneClone : core.clone.Clone mld.Error := {
   clone := mld.Error.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_ip::mld::{impl core::marker::Copy for fictionet_layer_ip::mld::Error}]
-    Source: 'layers/ip/src/mld.rs' -/
+    Source: 'crates/layers/ip/src/mld.rs' -/
 @[expose, reducible]
 def mld.Error.Insts.CoreMarkerCopy : core.marker.Copy mld.Error := {
   cloneInst := mld.Error.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_layer_ip::mld::{impl core::marker::StructuralPartialEq for fictionet_layer_ip::mld::Error}]
-    Source: 'layers/ip/src/mld.rs' -/
+    Source: 'crates/layers/ip/src/mld.rs' -/
 @[expose, reducible]
 def mld.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq mld.Error := {

@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Lines}::advance_byte]:
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 def ssh.Lines.advance_byte
   (self : ssh.Lines) (byte : Std.U8) :
   Result ((core.result.Result Unit ssh.Error) × ssh.Lines)

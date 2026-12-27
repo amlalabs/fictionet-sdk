@@ -20,20 +20,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::lex::{impl core::clone::Clone for fictionet_proto_json::lex::Exp}::clone]:
-    Source: 'protocols/json/src/lex.rs'
+    Source: 'crates/protocols/json/src/lex.rs'
     Visibility: public -/
 def lex.Exp.Insts.CoreCloneClone.clone (self : lex.Exp) : Result lex.Exp := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_json::lex::{impl core::clone::Clone for fictionet_proto_json::lex::Exp}]
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 @[expose, reducible]
 def lex.Exp.Insts.CoreCloneClone : core.clone.Clone lex.Exp := {
   clone := lex.Exp.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_json::lex::{impl core::marker::Copy for fictionet_proto_json::lex::Exp}]
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 @[expose, reducible]
 def lex.Exp.Insts.CoreMarkerCopy : core.marker.Copy lex.Exp := {
   cloneInst := lex.Exp.Insts.CoreCloneClone

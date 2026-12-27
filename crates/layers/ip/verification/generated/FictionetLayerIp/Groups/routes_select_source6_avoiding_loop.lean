@@ -25,7 +25,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::routes::select_source6_avoiding]: loop 0:
-    Source: 'layers/ip/src/routes.rs'
+    Source: 'crates/layers/ip/src/routes.rs'
     Visibility: public -/
 @[rust_loop]
 def routes.select_source6_avoiding_loop
@@ -62,7 +62,7 @@ def routes.select_source6_avoiding_loop
 partial_fixpoint
 
 /-- [fictionet_layer_ip::routes::select_source6_avoiding]:
-    Source: 'layers/ip/src/routes.rs'
+    Source: 'crates/layers/ip/src/routes.rs'
     Visibility: public -/
 def routes.select_source6_avoiding
   (addresses : Slice Cidr6) (len : Std.Usize) (deprecated : Slice Std.U128)

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::{fictionet_net::wire::DnsQueryType}::to_u16]:
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 def wire.DnsQueryType.to_u16 (self : wire.DnsQueryType) : Result Std.U16 := do
   let self1 := read_discriminant self

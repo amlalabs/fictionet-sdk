@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::{impl core::cmp::Eq for fictionet_engine_dns::responder::Outcome}::assert_fields_are_eq]:
-    Source: 'engines/dns/src/responder.rs'
+    Source: 'crates/engines/dns/src/responder.rs'
     Visibility: public -/
 def responder.Outcome.Insts.CoreCmpEq.assert_fields_are_eq
   (self : responder.Outcome) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_engine_dns::responder::{impl core::cmp::Eq for fictionet_engine_dns::responder::Outcome}]
-    Source: 'engines/dns/src/responder.rs' -/
+    Source: 'crates/engines/dns/src/responder.rs' -/
 @[expose, reducible]
 def responder.Outcome.Insts.CoreCmpEq : core.cmp.Eq responder.Outcome := {
   partialEqInst := responder.Outcome.Insts.CoreCmpPartialEqOutcome

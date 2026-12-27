@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::ServerEcdhePskKeyExchange]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.ServerEcdhePskKeyExchange where
   identity_hint : fictionet_codec.parse.Span
   parameters : tls.ServerEcdhParameters
 
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::ServerEcdhePskKeyExchange}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.ServerEcdhePskKeyExchange.Insts.CoreCloneClone.clone
   (self : tls.ServerEcdhePskKeyExchange) :
@@ -37,7 +37,7 @@ def tls.ServerEcdhePskKeyExchange.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::ServerEcdhePskKeyExchange}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.ServerEcdhePskKeyExchange.Insts.CoreCloneClone : core.clone.Clone
   tls.ServerEcdhePskKeyExchange := {
@@ -45,7 +45,7 @@ def tls.ServerEcdhePskKeyExchange.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::ServerEcdhePskKeyExchange}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.ServerEcdhePskKeyExchange.Insts.CoreMarkerCopy : core.marker.Copy
   tls.ServerEcdhePskKeyExchange := {
@@ -53,7 +53,7 @@ def tls.ServerEcdhePskKeyExchange.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::ServerEcdhePskKeyExchange}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.ServerEcdhePskKeyExchange.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.ServerEcdhePskKeyExchange := {

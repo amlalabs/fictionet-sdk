@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::{impl core::cmp::PartialEq<fictionet_stack::sockets::NewError> for fictionet_stack::sockets::NewError}::eq]:
-    Source: 'stack/src/sockets/mod.rs'
+    Source: 'crates/stack/src/sockets/mod.rs'
     Visibility: public -/
 def sockets.NewError.Insts.CoreCmpPartialEqNewError.eq
   (self : sockets.NewError) (other : sockets.NewError) : Result Bool := do
@@ -29,7 +29,7 @@ def sockets.NewError.Insts.CoreCmpPartialEqNewError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_stack::sockets::{impl core::cmp::PartialEq<fictionet_stack::sockets::NewError> for fictionet_stack::sockets::NewError}]
-    Source: 'stack/src/sockets/mod.rs' -/
+    Source: 'crates/stack/src/sockets/mod.rs' -/
 @[reducible]
 impl_def sockets.NewError.Insts.CoreCmpPartialEqNewError : core.cmp.PartialEq
   sockets.NewError sockets.NewError := {
@@ -39,7 +39,7 @@ impl_def sockets.NewError.Insts.CoreCmpPartialEqNewError : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::{impl core::cmp::Eq for fictionet_stack::sockets::NewError}]
-    Source: 'stack/src/sockets/mod.rs' -/
+    Source: 'crates/stack/src/sockets/mod.rs' -/
 @[reducible]
 impl_def sockets.NewError.Insts.CoreCmpEq : core.cmp.Eq sockets.NewError := {
   partialEqInst := sockets.NewError.Insts.CoreCmpPartialEqNewError

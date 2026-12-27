@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::select::default_pick]:
-    Source: 'engines/dhcp/src/server/select.rs' -/
+    Source: 'crates/engines/dhcp/src/server/select.rs' -/
 def server.select.default_pick
   (config : server.config.Config) (pool : Std.Usize) (code : Std.U8) :
   Result server.select.Pick

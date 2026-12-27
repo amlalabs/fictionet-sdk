@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::IpAddress> for fictionet_proto_udp::datagram::IpAddress}::eq]:
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 def datagram.IpAddress.Insts.CoreCmpPartialEqIpAddress.eq
   (self : datagram.IpAddress) (other : datagram.IpAddress) : Result Bool := do
@@ -44,7 +44,7 @@ def datagram.IpAddress.Insts.CoreCmpPartialEqIpAddress.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::IpAddress> for fictionet_proto_udp::datagram::IpAddress}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.IpAddress.Insts.CoreCmpPartialEqIpAddress : core.cmp.PartialEq
   datagram.IpAddress datagram.IpAddress := {

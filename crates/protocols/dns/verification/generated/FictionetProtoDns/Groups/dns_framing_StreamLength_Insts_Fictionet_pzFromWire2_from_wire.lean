@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_framing::{impl fictionet_pz::FromWire<2usize> for fictionet_proto_dns::dns_framing::StreamLength}::from_wire]:
-    Source: 'protocols/dns/src/dns/framing.rs'
+    Source: 'crates/protocols/dns/src/dns/framing.rs'
     Visibility: public -/
 def dns_framing.StreamLength.Insts.Fictionet_pzFromWire2.from_wire
   (octets : Array Std.U8 2#usize) : Result dns_framing.StreamLength := do
   dns_framing.StreamLength.pz_read octets
 
 /-- Trait implementation: [fictionet_proto_dns::dns_framing::{impl fictionet_pz::FromWire<2usize> for fictionet_proto_dns::dns_framing::StreamLength}]
-    Source: 'protocols/dns/src/dns/framing.rs' -/
+    Source: 'crates/protocols/dns/src/dns/framing.rs' -/
 @[expose, reducible]
 def dns_framing.StreamLength.Insts.Fictionet_pzFromWire2 :
   fictionet_pz.FromWire dns_framing.StreamLength 2#usize := {

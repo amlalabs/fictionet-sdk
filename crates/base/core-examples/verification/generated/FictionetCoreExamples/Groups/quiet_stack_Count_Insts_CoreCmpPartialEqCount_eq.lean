@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core_examples
 /-- [fictionet_core_examples::quiet_stack::{impl core::cmp::PartialEq<fictionet_core_examples::quiet_stack::Count> for fictionet_core_examples::quiet_stack::Count}::eq]:
-    Source: 'base/core-examples/src/quiet_stack.rs'
+    Source: 'crates/base/core-examples/src/quiet_stack.rs'
     Visibility: public -/
 def quiet_stack.Count.Insts.CoreCmpPartialEqCount.eq
   (self : quiet_stack.Count) (other : quiet_stack.Count) : Result Bool := do
   ok true
 
 /-- Trait implementation: [fictionet_core_examples::quiet_stack::{impl core::cmp::PartialEq<fictionet_core_examples::quiet_stack::Count> for fictionet_core_examples::quiet_stack::Count}]
-    Source: 'base/core-examples/src/quiet_stack.rs' -/
+    Source: 'crates/base/core-examples/src/quiet_stack.rs' -/
 @[expose, reducible]
 def quiet_stack.Count.Insts.CoreCmpPartialEqCount : core.cmp.PartialEq
   quiet_stack.Count quiet_stack.Count := {
@@ -35,7 +35,7 @@ def quiet_stack.Count.Insts.CoreCmpPartialEqCount : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_core_examples::quiet_stack::{impl core::cmp::Eq for fictionet_core_examples::quiet_stack::Count}]
-    Source: 'base/core-examples/src/quiet_stack.rs' -/
+    Source: 'crates/base/core-examples/src/quiet_stack.rs' -/
 @[reducible]
 impl_def quiet_stack.Count.Insts.CoreCmpEq : core.cmp.Eq quiet_stack.Count := {
   partialEqInst := quiet_stack.Count.Insts.CoreCmpPartialEqCount

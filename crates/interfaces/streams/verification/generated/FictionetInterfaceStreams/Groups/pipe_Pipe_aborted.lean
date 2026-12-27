@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::pipe::{fictionet_interface_streams::pipe::Pipe<N>}::aborted]:
-    Source: 'interfaces/streams/src/pipe.rs' -/
+    Source: 'crates/interfaces/streams/src/pipe.rs' -/
 def pipe.Pipe.aborted {N : Std.Usize} (self : pipe.Pipe N) : Result Bool := do
   match self.life with
   | pipe.Life.Open => ok false

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::signal_byte]:
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 def ssh_connection.signal_byte
   (index : Std.U32) (offset : Std.Usize) : Result (Option Std.U8) := do
   match index with

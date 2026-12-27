@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::{impl core::default::Default for fictionet_proto_http3::http3::Priority}::default]:
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 def http3.Priority.Insts.CoreDefaultDefault.default
   : Result http3.Priority := do
   ok http3.Priority.EMPTY
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::default::Default for fictionet_proto_http3::http3::Priority}]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[expose, reducible]
 def http3.Priority.Insts.CoreDefaultDefault : core.default.Default
   http3.Priority := {

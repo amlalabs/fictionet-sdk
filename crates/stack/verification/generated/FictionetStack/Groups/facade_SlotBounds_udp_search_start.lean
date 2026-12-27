@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::facade::{fictionet_stack::facade::SlotBounds}::udp_search_start]:
-    Source: 'stack/src/facade.rs'
+    Source: 'crates/stack/src/facade.rs'
     Visibility: public -/
 def facade.SlotBounds.udp_search_start
   (self : facade.SlotBounds) (has_send_error : Bool) : Result Std.Usize := do

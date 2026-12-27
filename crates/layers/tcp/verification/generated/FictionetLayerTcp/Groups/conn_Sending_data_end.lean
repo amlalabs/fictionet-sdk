@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Sending}::data_end]:
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 def conn.Sending.data_end (self : conn.Sending) : Result Std.U64 := do
   let b ←
     match self.fin with

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::Timer]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[discriminant isize]
 inductive Timer where
 | Expire : Timer
@@ -32,27 +32,27 @@ inductive Timer where
 | GiveUp : Timer
 
 /-- [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Timer}::clone]:
-    Source: 'engines/dhcp/src/lib.rs'
+    Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 def Timer.Insts.CoreCloneClone.clone (self : Timer) : Result Timer := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Timer}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def Timer.Insts.CoreCloneClone : core.clone.Clone Timer := {
   clone := Timer.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::marker::Copy for fictionet_engine_dhcp::Timer}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def Timer.Insts.CoreMarkerCopy : core.marker.Copy Timer := {
   cloneInst := Timer.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::marker::StructuralPartialEq for fictionet_engine_dhcp::Timer}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def Timer.Insts.CoreMarkerStructuralPartialEq : core.marker.StructuralPartialEq
   Timer := {

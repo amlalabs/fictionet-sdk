@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::receive::key_word]: loop 0:
-    Source: 'engines/dhcp/src/server/receive.rs' -/
+    Source: 'crates/engines/dhcp/src/server/receive.rs' -/
 @[rust_loop]
 def server.receive.key_word_loop
   (key : server.Key) (h : Std.U64) (i : Std.Usize) : Result Std.U64 := do
@@ -37,7 +37,7 @@ def server.receive.key_word_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::receive::key_word]:
-    Source: 'engines/dhcp/src/server/receive.rs' -/
+    Source: 'crates/engines/dhcp/src/server/receive.rs' -/
 def server.receive.key_word (key : server.Key) : Result Std.U32 := do
   let h ← server.receive.key_word_loop key 0#u64 0#usize
   ok (UScalar.cast .U32 h)

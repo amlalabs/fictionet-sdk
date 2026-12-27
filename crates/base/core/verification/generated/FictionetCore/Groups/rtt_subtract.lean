@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::rtt::subtract]:
-    Source: 'base/core/src/rtt.rs' -/
+    Source: 'crates/base/core/src/rtt.rs' -/
 def rtt.subtract (a : Std.U128) (b : Std.U128) : Result Std.U128 := do
   ok (core.num.U128.saturating_sub a b)
 

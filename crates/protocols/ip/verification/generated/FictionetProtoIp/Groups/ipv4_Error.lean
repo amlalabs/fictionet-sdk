@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv4::Error]
-    Source: 'protocols/ip/src/ipv4.rs'
+    Source: 'crates/protocols/ip/src/ipv4.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive ipv4.Error where
@@ -31,28 +31,28 @@ inductive ipv4.Error where
 | Option : ipv4.Error
 
 /-- [fictionet_proto_ip::ipv4::{impl core::clone::Clone for fictionet_proto_ip::ipv4::Error}::clone]:
-    Source: 'protocols/ip/src/ipv4.rs'
+    Source: 'crates/protocols/ip/src/ipv4.rs'
     Visibility: public -/
 def ipv4.Error.Insts.CoreCloneClone.clone
   (self : ipv4.Error) : Result ipv4.Error := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ip::ipv4::{impl core::clone::Clone for fictionet_proto_ip::ipv4::Error}]
-    Source: 'protocols/ip/src/ipv4.rs' -/
+    Source: 'crates/protocols/ip/src/ipv4.rs' -/
 @[expose, reducible]
 def ipv4.Error.Insts.CoreCloneClone : core.clone.Clone ipv4.Error := {
   clone := ipv4.Error.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ipv4::{impl core::marker::Copy for fictionet_proto_ip::ipv4::Error}]
-    Source: 'protocols/ip/src/ipv4.rs' -/
+    Source: 'crates/protocols/ip/src/ipv4.rs' -/
 @[expose, reducible]
 def ipv4.Error.Insts.CoreMarkerCopy : core.marker.Copy ipv4.Error := {
   cloneInst := ipv4.Error.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ipv4::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::ipv4::Error}]
-    Source: 'protocols/ip/src/ipv4.rs' -/
+    Source: 'crates/protocols/ip/src/ipv4.rs' -/
 @[expose, reducible]
 def ipv4.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ipv4.Error := {

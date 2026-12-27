@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::lines::Row]
-    Source: 'protocols/http1/src/http1/lines.rs'
+    Source: 'crates/protocols/http1/src/http1/lines.rs'
     Visibility: public -/
 structure http1.lines.Row where
   start : Std.U32
@@ -34,7 +34,7 @@ structure http1.lines.Row where
   known : Std.U8
 
 /-- [fictionet_proto_http1::http1::lines::Scanner]
-    Source: 'protocols/http1/src/http1/lines.rs' -/
+    Source: 'crates/protocols/http1/src/http1/lines.rs' -/
 structure http1.lines.Scanner where
   «at» : Std.Usize
   line : Std.Usize

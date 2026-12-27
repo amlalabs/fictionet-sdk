@@ -37,7 +37,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- Trait implementation: [fictionet_stack::{impl fictionet_layer_ip::memory::Memory<[fictionet_layer_ip::Cidr4; 4usize], [fictionet_layer_ip::Cidr6; 4usize], [fictionet_layer_ip::routes::Route4; 8usize], [fictionet_layer_ip::routes::Route6; 8usize], [fictionet_layer_ip::reasm::Slot; 4usize], [u8; R], [fictionet_layer_ip::icmp::Message; 4usize], [u8; MB], [fictionet_layer_ip::PathMtu4; 61usize], [fictionet_layer_ip::Pmtu6; 61usize]> for fictionet_stack::IpArena<R, MB>}]
-    Source: 'stack/src/lib.rs' -/
+    Source: 'crates/stack/src/lib.rs' -/
 @[expose, reducible]
 def
   IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
@@ -92,7 +92,7 @@ def
 }
 
 /-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::prepare_ip]:
-    Source: 'stack/src/tx.rs' -/
+    Source: 'crates/stack/src/tx.rs' -/
 def tx.Stack.prepare_ip
   {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) :
   Result ((Option tx.IpStep) × (Stack R MB))

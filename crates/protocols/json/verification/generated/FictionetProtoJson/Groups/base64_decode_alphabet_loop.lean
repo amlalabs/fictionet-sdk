@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::base64::decode_alphabet]: loop 0:
-    Source: 'protocols/json/src/base64.rs' -/
+    Source: 'crates/protocols/json/src/base64.rs' -/
 @[rust_loop]
 def base64.decode_alphabet_loop
   (table : Array Std.U8 256#usize) (digit : Std.Usize) :
@@ -41,7 +41,7 @@ def base64.decode_alphabet_loop
 partial_fixpoint
 
 /-- [fictionet_proto_json::base64::decode_alphabet]:
-    Source: 'protocols/json/src/base64.rs' -/
+    Source: 'crates/protocols/json/src/base64.rs' -/
 def base64.decode_alphabet : Result (Array Std.U8 256#usize) := do
   let table := Array.repeat 256#usize base64.INVALID_SEXTET
   base64.decode_alphabet_loop table 0#usize

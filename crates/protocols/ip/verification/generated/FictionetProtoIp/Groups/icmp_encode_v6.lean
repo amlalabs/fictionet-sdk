@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::icmp::encode_v6]:
-    Source: 'protocols/ip/src/icmp.rs'
+    Source: 'crates/protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.encode_v6
   (source : Std.U128) (destination : Std.U128) (message : icmp.Message)

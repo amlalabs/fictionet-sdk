@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::FileReadScan]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 structure modbus.FileReadScan where
   response_left : Std.U16
   response_too_long : Bool
   address_ok : Bool
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadScan}::account]:
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 def modbus.FileReadScan.account
   (self : modbus.FileReadScan) (sub : modbus.FileReadSub) :
   Result modbus.FileReadScan

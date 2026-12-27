@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::rtt::{impl core::cmp::PartialEq<fictionet_proto_quic::rtt::PeerValidation> for fictionet_proto_quic::rtt::PeerValidation}::eq]:
-    Source: 'protocols/quic/src/rtt.rs'
+    Source: 'crates/protocols/quic/src/rtt.rs'
     Visibility: public -/
 def rtt.PeerValidation.Insts.CoreCmpPartialEqPeerValidation.eq
   (self : rtt.PeerValidation) (other : rtt.PeerValidation) : Result Bool := do
@@ -29,7 +29,7 @@ def rtt.PeerValidation.Insts.CoreCmpPartialEqPeerValidation.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_quic::rtt::{impl core::cmp::PartialEq<fictionet_proto_quic::rtt::PeerValidation> for fictionet_proto_quic::rtt::PeerValidation}]
-    Source: 'protocols/quic/src/rtt.rs' -/
+    Source: 'crates/protocols/quic/src/rtt.rs' -/
 @[expose, reducible]
 def rtt.PeerValidation.Insts.CoreCmpPartialEqPeerValidation :
   core.cmp.PartialEq rtt.PeerValidation rtt.PeerValidation := {
@@ -37,7 +37,7 @@ def rtt.PeerValidation.Insts.CoreCmpPartialEqPeerValidation :
 }
 
 /-- Trait implementation: [fictionet_proto_quic::rtt::{impl core::cmp::Eq for fictionet_proto_quic::rtt::PeerValidation}]
-    Source: 'protocols/quic/src/rtt.rs' -/
+    Source: 'crates/protocols/quic/src/rtt.rs' -/
 @[reducible]
 impl_def rtt.PeerValidation.Insts.CoreCmpEq : core.cmp.Eq rtt.PeerValidation
   := {

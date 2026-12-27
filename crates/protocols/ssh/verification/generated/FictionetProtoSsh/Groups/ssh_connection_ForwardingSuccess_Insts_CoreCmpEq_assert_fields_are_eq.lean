@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::Eq for fictionet_proto_ssh::ssh_connection::ForwardingSuccess}::assert_fields_are_eq]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 def ssh_connection.ForwardingSuccess.Insts.CoreCmpEq.assert_fields_are_eq
   (self : ssh_connection.ForwardingSuccess) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::Eq for fictionet_proto_ssh::ssh_connection::ForwardingSuccess}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[expose, reducible]
 def ssh_connection.ForwardingSuccess.Insts.CoreCmpEq : core.cmp.Eq
   ssh_connection.ForwardingSuccess := {

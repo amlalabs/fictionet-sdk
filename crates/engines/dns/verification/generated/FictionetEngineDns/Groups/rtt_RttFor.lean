@@ -23,20 +23,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::rtt::RttFor]
-    Source: 'engines/dns/src/rtt.rs' -/
+    Source: 'crates/engines/dns/src/rtt.rs' -/
 structure rtt.RttFor where
   «local» : Endpoint
   remote : Endpoint
 
 /-- [fictionet_engine_dns::rtt::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Rtt> for fictionet_engine_dns::rtt::RttFor}::test]:
-    Source: 'engines/dns/src/rtt.rs'
+    Source: 'crates/engines/dns/src/rtt.rs'
     Visibility: public -/
 def rtt.RttFor.Insts.Fictionet_engine_dnsTableTestRtt.test
   (self : rtt.RttFor) (row : Rtt) : Result Bool := do
   Rtt.is_for row self.local self.remote
 
 /-- Trait implementation: [fictionet_engine_dns::rtt::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Rtt> for fictionet_engine_dns::rtt::RttFor}]
-    Source: 'engines/dns/src/rtt.rs' -/
+    Source: 'crates/engines/dns/src/rtt.rs' -/
 @[expose, reducible]
 def rtt.RttFor.Insts.Fictionet_engine_dnsTableTestRtt : table.Test rtt.RttFor
   Rtt := {

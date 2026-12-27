@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::Finished> for fictionet_proto_tls::tls::Finished}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.Finished.Insts.CoreCmpPartialEqFinished.eq
   (self : tls.Finished) (other : tls.Finished) : Result Bool := do
@@ -29,7 +29,7 @@ def tls.Finished.Insts.CoreCmpPartialEqFinished.eq
     other.verify_data
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::Finished> for fictionet_proto_tls::tls::Finished}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.Finished.Insts.CoreCmpPartialEqFinished : core.cmp.PartialEq
   tls.Finished tls.Finished := {

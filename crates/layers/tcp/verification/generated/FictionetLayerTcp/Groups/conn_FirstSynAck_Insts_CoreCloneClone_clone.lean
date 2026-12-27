@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{impl core::clone::Clone for fictionet_layer_tcp::conn::FirstSynAck}::clone]:
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 def conn.FirstSynAck.Insts.CoreCloneClone.clone
   (self : conn.FirstSynAck) : Result conn.FirstSynAck := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::clone::Clone for fictionet_layer_tcp::conn::FirstSynAck}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[expose, reducible]
 def conn.FirstSynAck.Insts.CoreCloneClone : core.clone.Clone conn.FirstSynAck
   := {
@@ -35,7 +35,7 @@ def conn.FirstSynAck.Insts.CoreCloneClone : core.clone.Clone conn.FirstSynAck
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::marker::Copy for fictionet_layer_tcp::conn::FirstSynAck}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[expose, reducible]
 def conn.FirstSynAck.Insts.CoreMarkerCopy : core.marker.Copy conn.FirstSynAck
   := {

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::compare_number]:
-    Source: 'protocols/json/src/lib.rs'
+    Source: 'crates/protocols/json/src/lib.rs'
     Visibility: public -/
 def compare_number
   (source : Slice Std.U8) (start : Std.Usize) (integer : Std.U64) :

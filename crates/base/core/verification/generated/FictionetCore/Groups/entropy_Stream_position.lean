@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::position]:
-    Source: 'base/core/src/entropy.rs' -/
+    Source: 'crates/base/core/src/entropy.rs' -/
 def entropy.Stream.position
   {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
   :

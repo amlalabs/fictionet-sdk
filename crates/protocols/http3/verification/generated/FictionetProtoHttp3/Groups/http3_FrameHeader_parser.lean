@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::parser]:
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 def http3.FrameHeader.parser : Result (http3.ReadPair http3.FrameHeader) := do
   http3.ReadPair.new http3.FrameHeader.Insts.Fictionet_proto_http3Http3Pair

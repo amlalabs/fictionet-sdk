@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::rtt::{impl core::cmp::PartialEq<fictionet_proto_quic::rtt::Role> for fictionet_proto_quic::rtt::Role}::eq]:
-    Source: 'protocols/quic/src/rtt.rs'
+    Source: 'crates/protocols/quic/src/rtt.rs'
     Visibility: public -/
 def rtt.Role.Insts.CoreCmpPartialEqRole.eq
   (self : rtt.Role) (other : rtt.Role) : Result Bool := do
@@ -29,7 +29,7 @@ def rtt.Role.Insts.CoreCmpPartialEqRole.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_quic::rtt::{impl core::cmp::PartialEq<fictionet_proto_quic::rtt::Role> for fictionet_proto_quic::rtt::Role}]
-    Source: 'protocols/quic/src/rtt.rs' -/
+    Source: 'crates/protocols/quic/src/rtt.rs' -/
 @[expose, reducible]
 def rtt.Role.Insts.CoreCmpPartialEqRole : core.cmp.PartialEq rtt.Role rtt.Role
   := {
@@ -37,7 +37,7 @@ def rtt.Role.Insts.CoreCmpPartialEqRole : core.cmp.PartialEq rtt.Role rtt.Role
 }
 
 /-- Trait implementation: [fictionet_proto_quic::rtt::{impl core::cmp::Eq for fictionet_proto_quic::rtt::Role}]
-    Source: 'protocols/quic/src/rtt.rs' -/
+    Source: 'crates/protocols/quic/src/rtt.rs' -/
 @[reducible]
 impl_def rtt.Role.Insts.CoreCmpEq : core.cmp.Eq rtt.Role := {
   partialEqInst := rtt.Role.Insts.CoreCmpPartialEqRole

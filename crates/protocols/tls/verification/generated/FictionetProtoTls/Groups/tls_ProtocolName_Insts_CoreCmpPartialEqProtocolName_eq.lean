@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::ProtocolName> for fictionet_proto_tls::tls::ProtocolName}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.ProtocolName.Insts.CoreCmpPartialEqProtocolName.eq
   (self : tls.ProtocolName) (other : tls.ProtocolName) : Result Bool := do
   fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.name other.name
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::ProtocolName> for fictionet_proto_tls::tls::ProtocolName}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.ProtocolName.Insts.CoreCmpPartialEqProtocolName : core.cmp.PartialEq
   tls.ProtocolName tls.ProtocolName := {

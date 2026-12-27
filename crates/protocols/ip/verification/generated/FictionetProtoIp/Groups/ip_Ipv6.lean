@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::Ipv6]
-    Source: 'protocols/ip/src/ip.rs'
+    Source: 'crates/protocols/ip/src/ip.rs'
     Visibility: public -/
 structure ip.Ipv6 where
   «prefix» : fictionet_pz.byteorder.U32
@@ -32,7 +32,7 @@ structure ip.Ipv6 where
   destination : Array Std.U8 16#usize
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::pz_read]:
-    Source: 'protocols/ip/src/ip.rs'
+    Source: 'crates/protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Ipv6.pz_read (a : Array Std.U8 40#usize) : Result ip.Ipv6 := do
   let i ← Array.index_usize a 0#usize

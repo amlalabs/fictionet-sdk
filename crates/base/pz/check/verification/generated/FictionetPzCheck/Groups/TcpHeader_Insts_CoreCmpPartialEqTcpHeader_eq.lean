@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::{impl core::cmp::PartialEq<fictionet_pz_check::TcpHeader> for fictionet_pz_check::TcpHeader}::eq]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def TcpHeader.Insts.CoreCmpPartialEqTcpHeader.eq
   (self : TcpHeader) (other : TcpHeader) : Result Bool := do
@@ -72,7 +72,7 @@ def TcpHeader.Insts.CoreCmpPartialEqTcpHeader.eq
   else ok false
 
 /-- Trait implementation: [fictionet_pz_check::{impl core::cmp::PartialEq<fictionet_pz_check::TcpHeader> for fictionet_pz_check::TcpHeader}]
-    Source: 'base/pz/check/src/lib.rs' -/
+    Source: 'crates/base/pz/check/src/lib.rs' -/
 @[expose, reducible]
 def TcpHeader.Insts.CoreCmpPartialEqTcpHeader : core.cmp.PartialEq TcpHeader
   TcpHeader := {

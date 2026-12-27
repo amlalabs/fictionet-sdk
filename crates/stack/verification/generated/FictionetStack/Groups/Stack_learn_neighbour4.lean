@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::learn_neighbour4]:
-    Source: 'stack/src/lib.rs'
+    Source: 'crates/stack/src/lib.rs'
     Visibility: public -/
 def Stack.learn_neighbour4
   {U : Type _} {R : Std.Usize} {MB : Std.Usize} (UpperInst : Upper U)

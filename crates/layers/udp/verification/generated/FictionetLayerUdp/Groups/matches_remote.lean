@@ -24,7 +24,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::matches_remote]:
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 def matches_remote
   (remote : Option (fictionet_core.addresses.Address × Std.U16))
   (dest : fictionet_core.addresses.Address) (dst_port : Std.U16) :

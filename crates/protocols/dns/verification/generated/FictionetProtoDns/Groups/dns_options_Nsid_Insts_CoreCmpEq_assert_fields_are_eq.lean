@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_options::{impl core::cmp::Eq for fictionet_proto_dns::dns_options::Nsid<'a>}::assert_fields_are_eq]:
-    Source: 'protocols/dns/src/dns/options.rs'
+    Source: 'crates/protocols/dns/src/dns/options.rs'
     Visibility: public -/
 def dns_options.Nsid.Insts.CoreCmpEq.assert_fields_are_eq
   (self : dns_options.Nsid) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_dns::dns_options::{impl core::cmp::Eq for fictionet_proto_dns::dns_options::Nsid<'a>}]
-    Source: 'protocols/dns/src/dns/options.rs' -/
+    Source: 'crates/protocols/dns/src/dns/options.rs' -/
 @[expose, reducible]
 def dns_options.Nsid.Insts.CoreCmpEq : core.cmp.Eq dns_options.Nsid := {
   partialEqInst := dns_options.Nsid.Insts.CoreCmpPartialEqNsid

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::values::stripped]: loop 0:
-    Source: 'engines/dhcp/src/values.rs' -/
+    Source: 'crates/engines/dhcp/src/values.rs' -/
 @[rust_loop]
 def values.stripped_loop
   (value : Slice Std.U8) (n : Std.Usize) (i : Std.Usize) :
@@ -38,7 +38,7 @@ def values.stripped_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::values::stripped]:
-    Source: 'engines/dhcp/src/values.rs' -/
+    Source: 'crates/engines/dhcp/src/values.rs' -/
 @[expose, reducible]
 def values.stripped (value : Slice Std.U8) : Result Std.Usize := do
   values.stripped_loop value 0#usize 0#usize

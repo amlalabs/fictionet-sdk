@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::types::IPV6_DEFAULT]
-    Source: 'net/src/iface/types.rs' -/
+    Source: 'crates/net/src/iface/types.rs' -/
 @[global_simps, irreducible]
 def iface.types.IPV6_DEFAULT : Result wire.IpCidr := wire.IpCidr.IPV6_DEFAULT
 

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::tcp::hop_limit_setting]:
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 def sockets.tcp.hop_limit_setting
   (hop_limit : Option Std.U8) :
   Result fictionet_interface_streams.tcp.TcpSetting

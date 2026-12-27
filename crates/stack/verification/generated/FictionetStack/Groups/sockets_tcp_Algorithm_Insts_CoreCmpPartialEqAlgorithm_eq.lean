@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::tcp::{impl core::cmp::PartialEq<fictionet_stack::sockets::tcp::Algorithm> for fictionet_stack::sockets::tcp::Algorithm}::eq]:
-    Source: 'stack/src/sockets/tcp.rs'
+    Source: 'crates/stack/src/sockets/tcp.rs'
     Visibility: public -/
 def sockets.tcp.Algorithm.Insts.CoreCmpPartialEqAlgorithm.eq
   (self : sockets.tcp.Algorithm) (other : sockets.tcp.Algorithm) :
@@ -31,7 +31,7 @@ def sockets.tcp.Algorithm.Insts.CoreCmpPartialEqAlgorithm.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_stack::sockets::tcp::{impl core::cmp::PartialEq<fictionet_stack::sockets::tcp::Algorithm> for fictionet_stack::sockets::tcp::Algorithm}]
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 @[reducible]
 impl_def sockets.tcp.Algorithm.Insts.CoreCmpPartialEqAlgorithm :
   core.cmp.PartialEq sockets.tcp.Algorithm sockets.tcp.Algorithm := {
@@ -41,7 +41,7 @@ impl_def sockets.tcp.Algorithm.Insts.CoreCmpPartialEqAlgorithm :
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::tcp::{impl core::cmp::Eq for fictionet_stack::sockets::tcp::Algorithm}]
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 @[reducible]
 impl_def sockets.tcp.Algorithm.Insts.CoreCmpEq : core.cmp.Eq
   sockets.tcp.Algorithm := {

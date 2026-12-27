@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::places::clear]:
-    Source: 'engines/dhcp/src/server/places.rs' -/
+    Source: 'crates/engines/dhcp/src/server/places.rs' -/
 def server.places.clear
   (places : Slice server.places.Place) (i : Std.Usize) (address : Std.U32) :
   Result (Slice server.places.Place)

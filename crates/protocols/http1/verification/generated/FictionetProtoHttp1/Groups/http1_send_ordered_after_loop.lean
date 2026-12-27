@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::send::ordered_after]: loop 0:
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 @[rust_loop]
 def http1.send.ordered_after_loop
   {K : Type _} (KnowledgeInst : http1.send.Knowledge K) (k : K)
@@ -53,7 +53,7 @@ def http1.send.ordered_after_loop
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::send::ordered_after]:
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 def http1.send.ordered_after
   {K : Type _} (KnowledgeInst : http1.send.Knowledge K) (k : K)
   (bytes : Slice Std.U8) (protocols : Slice http1.send.Range) (i : Std.Usize)

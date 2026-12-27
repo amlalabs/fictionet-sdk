@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::config::overlaps_later]: loop 0:
-    Source: 'engines/dhcp/src/server/config.rs' -/
+    Source: 'crates/engines/dhcp/src/server/config.rs' -/
 @[rust_loop]
 def server.config.overlaps_later_loop
   (pools : Slice server.config.Pool) (i : Std.Usize) (j : Std.Usize) :
@@ -41,7 +41,7 @@ def server.config.overlaps_later_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::config::overlaps_later]:
-    Source: 'engines/dhcp/src/server/config.rs' -/
+    Source: 'crates/engines/dhcp/src/server/config.rs' -/
 def server.config.overlaps_later
   (pools : Slice server.config.Pool) (i : Std.Usize) : Result Bool := do
   let j ← i + 1#usize

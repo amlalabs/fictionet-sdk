@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::lex::emit_exponent]: loop 0:
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 @[rust_loop]
 def lex.emit_exponent_loop0
   (writer : encode.Writer) (writer1 : encode.Writer)
@@ -83,7 +83,7 @@ def lex.emit_exponent_loop0
 partial_fixpoint
 
 /-- [fictionet_proto_json::lex::emit_exponent]: loop 1:
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 @[rust_loop]
 def lex.emit_exponent_loop1
   (writer : encode.Writer) (writer1 : encode.Writer)
@@ -139,7 +139,7 @@ def lex.emit_exponent_loop1
 partial_fixpoint
 
 /-- [fictionet_proto_json::lex::emit_exponent]:
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 def lex.emit_exponent
   (exponent : Std.I16) (writer : encode.Writer) :
   Result ((core.result.Result Unit Error) × encode.Writer × (encode.Writer

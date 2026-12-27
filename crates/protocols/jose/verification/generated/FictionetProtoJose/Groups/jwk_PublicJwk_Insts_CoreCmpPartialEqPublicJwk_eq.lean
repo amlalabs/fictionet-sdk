@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::jwk::{impl core::cmp::PartialEq<fictionet_proto_jose::jwk::PublicJwk> for fictionet_proto_jose::jwk::PublicJwk}::eq]:
-    Source: 'protocols/jose/src/jwk.rs'
+    Source: 'crates/protocols/jose/src/jwk.rs'
     Visibility: public -/
 def jwk.PublicJwk.Insts.CoreCmpPartialEqPublicJwk.eq
   (self : jwk.PublicJwk) (other : jwk.PublicJwk) : Result Bool := do
   core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 self.x other.x
 
 /-- Trait implementation: [fictionet_proto_jose::jwk::{impl core::cmp::PartialEq<fictionet_proto_jose::jwk::PublicJwk> for fictionet_proto_jose::jwk::PublicJwk}]
-    Source: 'protocols/jose/src/jwk.rs' -/
+    Source: 'crates/protocols/jose/src/jwk.rs' -/
 @[expose, reducible]
 def jwk.PublicJwk.Insts.CoreCmpPartialEqPublicJwk : core.cmp.PartialEq
   jwk.PublicJwk jwk.PublicJwk := {

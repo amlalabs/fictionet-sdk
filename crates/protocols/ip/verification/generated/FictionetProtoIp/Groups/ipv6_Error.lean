@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv6::Error]
-    Source: 'protocols/ip/src/ipv6.rs'
+    Source: 'crates/protocols/ip/src/ipv6.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive ipv6.Error where
@@ -39,28 +39,28 @@ inductive ipv6.Error where
 | JumboMalformed : Std.Usize → ipv6.Error
 
 /-- [fictionet_proto_ip::ipv6::{impl core::clone::Clone for fictionet_proto_ip::ipv6::Error}::clone]:
-    Source: 'protocols/ip/src/ipv6.rs'
+    Source: 'crates/protocols/ip/src/ipv6.rs'
     Visibility: public -/
 def ipv6.Error.Insts.CoreCloneClone.clone
   (self : ipv6.Error) : Result ipv6.Error := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ip::ipv6::{impl core::clone::Clone for fictionet_proto_ip::ipv6::Error}]
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 @[expose, reducible]
 def ipv6.Error.Insts.CoreCloneClone : core.clone.Clone ipv6.Error := {
   clone := ipv6.Error.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ipv6::{impl core::marker::Copy for fictionet_proto_ip::ipv6::Error}]
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 @[expose, reducible]
 def ipv6.Error.Insts.CoreMarkerCopy : core.marker.Copy ipv6.Error := {
   cloneInst := ipv6.Error.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ipv6::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::ipv6::Error}]
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 @[expose, reducible]
 def ipv6.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ipv6.Error := {

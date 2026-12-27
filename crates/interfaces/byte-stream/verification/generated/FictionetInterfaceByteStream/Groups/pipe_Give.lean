@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_byte_stream
 /-- [fictionet_interface_byte_stream::pipe::Give]
-    Source: 'interfaces/byte-stream/src/pipe.rs' -/
+    Source: 'crates/interfaces/byte-stream/src/pipe.rs' -/
 @[discriminant isize]
 inductive pipe.Give where
 | Nothing : pipe.Give
@@ -31,21 +31,21 @@ inductive pipe.Give where
 | End : pipe.Give
 
 /-- [fictionet_interface_byte_stream::pipe::{impl core::clone::Clone for fictionet_interface_byte_stream::pipe::Give}::clone]:
-    Source: 'interfaces/byte-stream/src/pipe.rs'
+    Source: 'crates/interfaces/byte-stream/src/pipe.rs'
     Visibility: public -/
 def pipe.Give.Insts.CoreCloneClone.clone
   (self : pipe.Give) : Result pipe.Give := do
   ok self
 
 /-- Trait implementation: [fictionet_interface_byte_stream::pipe::{impl core::clone::Clone for fictionet_interface_byte_stream::pipe::Give}]
-    Source: 'interfaces/byte-stream/src/pipe.rs' -/
+    Source: 'crates/interfaces/byte-stream/src/pipe.rs' -/
 @[expose, reducible]
 def pipe.Give.Insts.CoreCloneClone : core.clone.Clone pipe.Give := {
   clone := pipe.Give.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_interface_byte_stream::pipe::{impl core::marker::Copy for fictionet_interface_byte_stream::pipe::Give}]
-    Source: 'interfaces/byte-stream/src/pipe.rs' -/
+    Source: 'crates/interfaces/byte-stream/src/pipe.rs' -/
 @[expose, reducible]
 def pipe.Give.Insts.CoreMarkerCopy : core.marker.Copy pipe.Give := {
   cloneInst := pipe.Give.Insts.CoreCloneClone

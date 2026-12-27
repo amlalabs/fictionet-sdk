@@ -21,21 +21,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::PushPromise]
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 structure http3.PushPromise where
   push_id : fictionet_proto_quic.quic.varint.VarInt
   field_section : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_http3::http3::{impl core::clone::Clone for fictionet_proto_http3::http3::PushPromise}::clone]:
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 def http3.PushPromise.Insts.CoreCloneClone.clone
   (self : http3.PushPromise) : Result http3.PushPromise := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::clone::Clone for fictionet_proto_http3::http3::PushPromise}]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[expose, reducible]
 def http3.PushPromise.Insts.CoreCloneClone : core.clone.Clone http3.PushPromise
   := {
@@ -43,7 +43,7 @@ def http3.PushPromise.Insts.CoreCloneClone : core.clone.Clone http3.PushPromise
 }
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::Copy for fictionet_proto_http3::http3::PushPromise}]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[expose, reducible]
 def http3.PushPromise.Insts.CoreMarkerCopy : core.marker.Copy http3.PushPromise
   := {
@@ -51,7 +51,7 @@ def http3.PushPromise.Insts.CoreMarkerCopy : core.marker.Copy http3.PushPromise
 }
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::StructuralPartialEq for fictionet_proto_http3::http3::PushPromise}]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[expose, reducible]
 def http3.PushPromise.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http3.PushPromise := {

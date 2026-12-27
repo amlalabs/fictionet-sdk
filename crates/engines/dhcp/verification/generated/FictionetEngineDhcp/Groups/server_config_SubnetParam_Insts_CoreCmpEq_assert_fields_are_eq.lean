@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::config::{impl core::cmp::Eq for fictionet_engine_dhcp::server::config::SubnetParam}::assert_fields_are_eq]:
-    Source: 'engines/dhcp/src/server/config.rs'
+    Source: 'crates/engines/dhcp/src/server/config.rs'
     Visibility: public -/
 def server.config.SubnetParam.Insts.CoreCmpEq.assert_fields_are_eq
   (self : server.config.SubnetParam) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::config::{impl core::cmp::Eq for fictionet_engine_dhcp::server::config::SubnetParam}]
-    Source: 'engines/dhcp/src/server/config.rs' -/
+    Source: 'crates/engines/dhcp/src/server/config.rs' -/
 @[expose, reducible]
 def server.config.SubnetParam.Insts.CoreCmpEq : core.cmp.Eq
   server.config.SubnetParam := {

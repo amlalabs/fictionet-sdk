@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::iface::context::{fictionet_stack::iface::context::Context}::directed_broadcast]: loop 0:
-    Source: 'stack/src/iface/context.rs'
+    Source: 'crates/stack/src/iface/context.rs'
     Visibility: public -/
 @[rust_loop]
 def iface.context.Context.directed_broadcast_loop
@@ -50,7 +50,7 @@ def iface.context.Context.directed_broadcast_loop
 partial_fixpoint
 
 /-- [fictionet_stack::iface::context::{fictionet_stack::iface::context::Context}::directed_broadcast]:
-    Source: 'stack/src/iface/context.rs'
+    Source: 'crates/stack/src/iface/context.rs'
     Visibility: public -/
 def iface.context.Context.directed_broadcast
   (self : iface.context.Context) (remote : Std.U32) : Result Bool := do

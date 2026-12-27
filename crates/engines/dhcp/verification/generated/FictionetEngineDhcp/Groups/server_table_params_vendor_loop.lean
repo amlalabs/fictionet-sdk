@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::table::params_vendor]: loop 0:
-    Source: 'engines/dhcp/src/server/table.rs' -/
+    Source: 'crates/engines/dhcp/src/server/table.rs' -/
 @[rust_loop]
 def server.table.params_vendor_loop
   (items : server.config.VendorItems) (params : server.Params) (i : Std.Usize)
@@ -48,7 +48,7 @@ def server.table.params_vendor_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::table::params_vendor]:
-    Source: 'engines/dhcp/src/server/table.rs' -/
+    Source: 'crates/engines/dhcp/src/server/table.rs' -/
 @[expose, reducible]
 def server.table.params_vendor
   (items : server.config.VendorItems) (params : server.Params) :

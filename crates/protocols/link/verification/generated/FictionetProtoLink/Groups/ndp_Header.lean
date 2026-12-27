@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::Header]
-    Source: 'protocols/link/src/ndp.rs'
+    Source: 'crates/protocols/link/src/ndp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive ndp.Header where
@@ -38,7 +38,7 @@ inductive ndp.Header where
 | Redirect : Std.U128 → Std.U128 → ndp.Header
 
 /-- [fictionet_proto_link::ndp::fixed::finish]:
-    Source: 'protocols/link/src/ndp/fixed.rs' -/
+    Source: 'crates/protocols/link/src/ndp/fixed.rs' -/
 def ndp.fixed.finish
   (code : Std.U8) (header : ndp.Header) :
   Result (core.result.Result (Option ndp.Header) ndp.Error)

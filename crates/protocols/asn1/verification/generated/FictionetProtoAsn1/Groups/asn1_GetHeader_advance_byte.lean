@@ -35,7 +35,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::GetHeader}::advance_byte]:
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 def asn1.GetHeader.advance_byte
   (self : asn1.GetHeader) (byte : Std.U8) :
   Result ((core.result.Result (Option asn1.Header) asn1.Error) ×

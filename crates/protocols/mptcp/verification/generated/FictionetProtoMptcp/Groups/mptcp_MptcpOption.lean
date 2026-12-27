@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::MptcpOption]
-    Source: 'protocols/mptcp/src/mptcp.rs'
+    Source: 'crates/protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive mptcp.MptcpOption where
@@ -40,14 +40,14 @@ inductive mptcp.MptcpOption where
 | Experimental : Std.U8 → fictionet_codec.parse.Span → mptcp.MptcpOption
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::MptcpOption}::clone]:
-    Source: 'protocols/mptcp/src/mptcp.rs'
+    Source: 'crates/protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.MptcpOption.Insts.CoreCloneClone.clone
   (self : mptcp.MptcpOption) : Result mptcp.MptcpOption := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::MptcpOption}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 @[expose, reducible]
 def mptcp.MptcpOption.Insts.CoreCloneClone : core.clone.Clone mptcp.MptcpOption
   := {
@@ -55,7 +55,7 @@ def mptcp.MptcpOption.Insts.CoreCloneClone : core.clone.Clone mptcp.MptcpOption
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::Copy for fictionet_proto_mptcp::mptcp::MptcpOption}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 @[expose, reducible]
 def mptcp.MptcpOption.Insts.CoreMarkerCopy : core.marker.Copy mptcp.MptcpOption
   := {
@@ -63,7 +63,7 @@ def mptcp.MptcpOption.Insts.CoreMarkerCopy : core.marker.Copy mptcp.MptcpOption
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::StructuralPartialEq for fictionet_proto_mptcp::mptcp::MptcpOption}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 @[expose, reducible]
 def mptcp.MptcpOption.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq mptcp.MptcpOption := {

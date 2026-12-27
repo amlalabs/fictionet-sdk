@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::{impl core::cmp::PartialEq<fictionet_proto_http3::http3::Settings> for fictionet_proto_http3::http3::Settings}::eq]:
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 def http3.Settings.Insts.CoreCmpPartialEqSettings.eq
   (self : http3.Settings) (other : http3.Settings) : Result Bool := do
@@ -29,7 +29,7 @@ def http3.Settings.Insts.CoreCmpPartialEqSettings.eq
     other.entries
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::cmp::PartialEq<fictionet_proto_http3::http3::Settings> for fictionet_proto_http3::http3::Settings}]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[reducible]
 impl_def http3.Settings.Insts.CoreCmpPartialEqSettings : core.cmp.PartialEq
   http3.Settings http3.Settings := {

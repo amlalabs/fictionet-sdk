@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::seq::in_window]:
-    Source: 'layers/tcp/src/seq.rs'
+    Source: 'crates/layers/tcp/src/seq.rs'
     Visibility: public -/
 def seq.in_window
   (next : Std.U64) (window : Std.U64) (position : Std.U64) : Result Bool := do

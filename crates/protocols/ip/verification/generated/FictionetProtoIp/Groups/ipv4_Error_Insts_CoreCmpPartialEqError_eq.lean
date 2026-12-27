@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv4::{impl core::cmp::PartialEq<fictionet_proto_ip::ipv4::Error> for fictionet_proto_ip::ipv4::Error}::eq]:
-    Source: 'protocols/ip/src/ipv4.rs'
+    Source: 'crates/protocols/ip/src/ipv4.rs'
     Visibility: public -/
 def ipv4.Error.Insts.CoreCmpPartialEqError.eq
   (self : ipv4.Error) (other : ipv4.Error) : Result Bool := do
@@ -29,7 +29,7 @@ def ipv4.Error.Insts.CoreCmpPartialEqError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_ip::ipv4::{impl core::cmp::PartialEq<fictionet_proto_ip::ipv4::Error> for fictionet_proto_ip::ipv4::Error}]
-    Source: 'protocols/ip/src/ipv4.rs' -/
+    Source: 'crates/protocols/ip/src/ipv4.rs' -/
 @[expose, reducible]
 def ipv4.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq ipv4.Error
   ipv4.Error := {
@@ -37,7 +37,7 @@ def ipv4.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq ipv4.Error
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ipv4::{impl core::cmp::Eq for fictionet_proto_ip::ipv4::Error}]
-    Source: 'protocols/ip/src/ipv4.rs' -/
+    Source: 'crates/protocols/ip/src/ipv4.rs' -/
 @[reducible]
 impl_def ipv4.Error.Insts.CoreCmpEq : core.cmp.Eq ipv4.Error := {
   partialEqInst := ipv4.Error.Insts.CoreCmpPartialEqError

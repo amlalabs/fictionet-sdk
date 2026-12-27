@@ -30,7 +30,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv6::encode]:
-    Source: 'protocols/ip/src/ipv6.rs'
+    Source: 'crates/protocols/ip/src/ipv6.rs'
     Visibility: public -/
 def ipv6.encode
   {R : Type _} (RecognizesInst : ipv6.Recognizes R) (out : Slice Std.U8)

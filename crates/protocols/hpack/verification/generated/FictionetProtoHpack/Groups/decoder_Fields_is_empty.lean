@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::decoder::{fictionet_proto_hpack::decoder::Fields}::is_empty]:
-    Source: 'protocols/hpack/src/decoder.rs'
+    Source: 'crates/protocols/hpack/src/decoder.rs'
     Visibility: public -/
 def decoder.Fields.is_empty (self : decoder.Fields) : Result Bool := do
   ok (self.count = 0#usize)

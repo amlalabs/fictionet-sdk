@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::lines::{impl core::clone::Clone for fictionet_proto_http1::http1::lines::Row}::clone]:
-    Source: 'protocols/http1/src/http1/lines.rs'
+    Source: 'crates/protocols/http1/src/http1/lines.rs'
     Visibility: public -/
 def http1.lines.Row.Insts.CoreCloneClone.clone
   (self : http1.lines.Row) : Result http1.lines.Row := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http1::http1::lines::{impl core::clone::Clone for fictionet_proto_http1::http1::lines::Row}]
-    Source: 'protocols/http1/src/http1/lines.rs' -/
+    Source: 'crates/protocols/http1/src/http1/lines.rs' -/
 @[expose, reducible]
 def http1.lines.Row.Insts.CoreCloneClone : core.clone.Clone http1.lines.Row
   := {

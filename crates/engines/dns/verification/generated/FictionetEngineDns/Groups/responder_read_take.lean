@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::read::take]:
-    Source: 'engines/dns/src/responder/read.rs' -/
+    Source: 'crates/engines/dns/src/responder/read.rs' -/
 def responder.read.take
   (query : responder.read.Query)
   (event : fictionet_proto_dns.dns_message.Event) :

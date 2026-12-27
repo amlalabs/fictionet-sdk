@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::input_of]:
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 def input_of
   (kind : Std.U16) (cast : fictionet_interface_packets.LinkCast)
   (bytes : Slice Std.U8) :

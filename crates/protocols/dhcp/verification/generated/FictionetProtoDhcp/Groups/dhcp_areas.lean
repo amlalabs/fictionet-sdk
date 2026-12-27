@@ -33,7 +33,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::areas]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 def dhcp.areas
   (bytes : Slice Std.U8) :
   Result (core.result.Result (dhcp.Overload × dhcp.Joined) dhcp.Reject)

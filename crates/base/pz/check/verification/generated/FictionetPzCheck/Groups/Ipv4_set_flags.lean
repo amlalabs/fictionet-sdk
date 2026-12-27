@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::{fictionet_pz_check::Ipv4}::set_flags]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def Ipv4.set_flags (self : Ipv4) (v : Std.U8) : Result Ipv4 := do
   let i ← lift (UScalar.cast .U16 v)

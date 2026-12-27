@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_huffman
 /-- [fictionet_proto_huffman::huffman::{impl fictionet_codec::parse::Bytewise for fictionet_proto_huffman::huffman::Decode}::full]:
-    Source: 'protocols/huffman/src/huffman.rs'
+    Source: 'crates/protocols/huffman/src/huffman.rs'
     Visibility: public -/
 def huffman.Decode.Insts.Fictionet_codecParseBytewise.full
   (self : huffman.Decode) : Result Bool := do

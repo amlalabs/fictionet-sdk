@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ber::Base128Error]
-    Source: 'base/codec/src/ber.rs'
+    Source: 'crates/base/codec/src/ber.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive ber.Base128Error where
@@ -28,14 +28,14 @@ inductive ber.Base128Error where
 | Cut : ber.Base128Error
 
 /-- [fictionet_codec::ber::{impl core::clone::Clone for fictionet_codec::ber::Base128Error}::clone]:
-    Source: 'base/codec/src/ber.rs'
+    Source: 'crates/base/codec/src/ber.rs'
     Visibility: public -/
 def ber.Base128Error.Insts.CoreCloneClone.clone
   (self : ber.Base128Error) : Result ber.Base128Error := do
   ok self
 
 /-- Trait implementation: [fictionet_codec::ber::{impl core::clone::Clone for fictionet_codec::ber::Base128Error}]
-    Source: 'base/codec/src/ber.rs' -/
+    Source: 'crates/base/codec/src/ber.rs' -/
 @[expose, reducible]
 def ber.Base128Error.Insts.CoreCloneClone : core.clone.Clone ber.Base128Error
   := {
@@ -43,7 +43,7 @@ def ber.Base128Error.Insts.CoreCloneClone : core.clone.Clone ber.Base128Error
 }
 
 /-- Trait implementation: [fictionet_codec::ber::{impl core::marker::Copy for fictionet_codec::ber::Base128Error}]
-    Source: 'base/codec/src/ber.rs' -/
+    Source: 'crates/base/codec/src/ber.rs' -/
 @[expose, reducible]
 def ber.Base128Error.Insts.CoreMarkerCopy : core.marker.Copy ber.Base128Error
   := {
@@ -51,7 +51,7 @@ def ber.Base128Error.Insts.CoreMarkerCopy : core.marker.Copy ber.Base128Error
 }
 
 /-- Trait implementation: [fictionet_codec::ber::{impl core::marker::StructuralPartialEq for fictionet_codec::ber::Base128Error}]
-    Source: 'base/codec/src/ber.rs' -/
+    Source: 'crates/base/codec/src/ber.rs' -/
 @[expose, reducible]
 def ber.Base128Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ber.Base128Error := {

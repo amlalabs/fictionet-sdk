@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::time::{impl core::cmp::Ord for fictionet_stack::time::Duration}::cmp]:
-    Source: 'stack/src/time.rs'
+    Source: 'crates/stack/src/time.rs'
     Visibility: public -/
 def time.Duration.Insts.CoreCmpOrd.cmp
   (self : time.Duration) (other : time.Duration) : Result Ordering := do

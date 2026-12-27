@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- Trait implementation: [fictionet_layer_udp::{impl core::marker::StructuralPartialEq for fictionet_layer_udp::SourceCheck}]
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 @[expose, reducible]
 def SourceCheck.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq SourceCheck := {

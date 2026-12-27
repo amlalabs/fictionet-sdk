@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::mld::ALL_MLDV2_ROUTERS]
-    Source: 'layers/ip/src/mld.rs'
+    Source: 'crates/layers/ip/src/mld.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def mld.ALL_MLDV2_ROUTERS : Std.U128 :=

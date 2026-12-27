@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::static_find]: loop 0:
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 @[rust_loop]
 def qpack.static_find_loop
@@ -40,7 +40,7 @@ def qpack.static_find_loop
 partial_fixpoint
 
 /-- [fictionet_proto_qpack::qpack::static_find]:
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.static_find
   («name» : Slice Std.U8) (value : Slice Std.U8) :

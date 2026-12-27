@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::lookup::{fictionet_network::lookup::Node}::LEAF]
-    Source: 'wire/src/lookup.rs'
+    Source: 'crates/wire/src/lookup.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def lookup.Node.LEAF : lookup.Node :=

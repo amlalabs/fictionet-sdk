@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::tcp_first]:
-    Source: 'stack/src/tx.rs'
+    Source: 'crates/stack/src/tx.rs'
     Visibility: public -/
 def tx.Stack.tcp_first
   {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) : Result Bool := do

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_kdf
 /-- Trait implementation: [fictionet_kdf::sha1::{impl core::cmp::PartialEq<fictionet_kdf::sha1::Sha1> for fictionet_kdf::sha1::Sha1}]
-    Source: 'base/crypto/kdf/src/sha1.rs' -/
+    Source: 'crates/base/crypto/kdf/src/sha1.rs' -/
 @[expose, reducible]
 def sha1.Sha1.Insts.CoreCmpPartialEqSha1 : core.cmp.PartialEq sha1.Sha1
   sha1.Sha1 := {

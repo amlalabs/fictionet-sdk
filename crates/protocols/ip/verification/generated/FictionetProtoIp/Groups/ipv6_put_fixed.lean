@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv6::put_fixed]:
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 def ipv6.put_fixed
   (out : Slice Std.U8) (header : ipv6.Outgoing) (payload : Std.U16) :
   Result (Slice Std.U8)

@@ -19,33 +19,33 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::Time]
-    Source: 'base/core/src/lib.rs'
+    Source: 'crates/base/core/src/lib.rs'
     Visibility: public -/
 @[expose, reducible]
 def Time := Std.U64
 
 /-- [fictionet_core::{impl core::clone::Clone for fictionet_core::Time}::clone]:
-    Source: 'base/core/src/lib.rs'
+    Source: 'crates/base/core/src/lib.rs'
     Visibility: public -/
 def Time.Insts.CoreCloneClone.clone (self : Time) : Result Time := do
   ok self
 
 /-- Trait implementation: [fictionet_core::{impl core::clone::Clone for fictionet_core::Time}]
-    Source: 'base/core/src/lib.rs' -/
+    Source: 'crates/base/core/src/lib.rs' -/
 @[expose, reducible]
 def Time.Insts.CoreCloneClone : core.clone.Clone Time := {
   clone := Time.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_core::{impl core::marker::Copy for fictionet_core::Time}]
-    Source: 'base/core/src/lib.rs' -/
+    Source: 'crates/base/core/src/lib.rs' -/
 @[expose, reducible]
 def Time.Insts.CoreMarkerCopy : core.marker.Copy Time := {
   cloneInst := Time.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_core::{impl core::marker::StructuralPartialEq for fictionet_core::Time}]
-    Source: 'base/core/src/lib.rs' -/
+    Source: 'crates/base/core/src/lib.rs' -/
 @[expose, reducible]
 def Time.Insts.CoreMarkerStructuralPartialEq : core.marker.StructuralPartialEq
   Time := {

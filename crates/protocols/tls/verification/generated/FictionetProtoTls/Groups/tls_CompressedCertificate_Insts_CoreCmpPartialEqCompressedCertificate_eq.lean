@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::CompressedCertificate> for fictionet_proto_tls::tls::CompressedCertificate}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.CompressedCertificate.Insts.CoreCmpPartialEqCompressedCertificate.eq
   (self : tls.CompressedCertificate) (other : tls.CompressedCertificate) :
@@ -37,7 +37,7 @@ def tls.CompressedCertificate.Insts.CoreCmpPartialEqCompressedCertificate.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::CompressedCertificate> for fictionet_proto_tls::tls::CompressedCertificate}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.CompressedCertificate.Insts.CoreCmpPartialEqCompressedCertificate :
   core.cmp.PartialEq tls.CompressedCertificate tls.CompressedCertificate := {

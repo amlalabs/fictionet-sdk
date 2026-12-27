@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::ndwire::nonce_at]:
-    Source: 'layers/link/src/ndwire.rs' -/
+    Source: 'crates/layers/link/src/ndwire.rs' -/
 def ndwire.nonce_at
   (message : Slice Std.U8) (start : Std.Usize) («end» : Std.Usize) :
   Result Std.U64

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::fresh_identifiers]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 def fresh_identifiers (policy : XidPolicy) : Result Bool := do
   match policy with
   | XidPolicy.Random => ok true

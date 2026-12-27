@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::Words]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 structure qpack.Words where
   length : fictionet_proto_prefix_int.prefix_int.Integer
   decode : fictionet_proto_huffman.huffman.Decode
@@ -39,21 +39,21 @@ structure qpack.Words where
     fictionet_proto_hpack.hpack.Literal) qpack.Error)
 
 /-- [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::Words}::clone]:
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Words.Insts.CoreCloneClone.clone
   (self : qpack.Words) : Result qpack.Words := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::Words}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[expose, reducible]
 def qpack.Words.Insts.CoreCloneClone : core.clone.Clone qpack.Words := {
   clone := qpack.Words.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::Copy for fictionet_proto_qpack::qpack::Words}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[expose, reducible]
 def qpack.Words.Insts.CoreMarkerCopy : core.marker.Copy qpack.Words := {
   cloneInst := qpack.Words.Insts.CoreCloneClone

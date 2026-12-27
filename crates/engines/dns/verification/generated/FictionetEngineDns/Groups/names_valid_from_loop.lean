@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::names::valid_from]: loop 0:
-    Source: 'engines/dns/src/names.rs' -/
+    Source: 'crates/engines/dns/src/names.rs' -/
 @[rust_loop]
 def names.valid_from_loop
   (wire : Array Std.U8 255#usize) (len : Std.Usize) («at» : Std.Usize) :
@@ -43,7 +43,7 @@ def names.valid_from_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::names::valid_from]:
-    Source: 'engines/dns/src/names.rs' -/
+    Source: 'crates/engines/dns/src/names.rs' -/
 @[expose, reducible]
 def names.valid_from
   (wire : Array Std.U8 255#usize) (len : Std.Usize) (start : Std.Usize) :

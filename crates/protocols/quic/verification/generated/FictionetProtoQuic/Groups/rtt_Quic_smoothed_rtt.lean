@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::rtt::{fictionet_proto_quic::rtt::Quic}::smoothed_rtt]:
-    Source: 'protocols/quic/src/rtt.rs'
+    Source: 'crates/protocols/quic/src/rtt.rs'
     Visibility: public -/
 def rtt.Quic.smoothed_rtt (self : rtt.Quic) : Result Std.U64 := do
   ok self.smoothed

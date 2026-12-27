@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::uri::{impl core::clone::Clone for fictionet_proto_jose::uri::Class}::clone]:
-    Source: 'protocols/jose/src/uri.rs'
+    Source: 'crates/protocols/jose/src/uri.rs'
     Visibility: public -/
 def uri.Class.Insts.CoreCloneClone.clone
   (self : uri.Class) : Result uri.Class := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_jose::uri::{impl core::clone::Clone for fictionet_proto_jose::uri::Class}]
-    Source: 'protocols/jose/src/uri.rs' -/
+    Source: 'crates/protocols/jose/src/uri.rs' -/
 @[expose, reducible]
 def uri.Class.Insts.CoreCloneClone : core.clone.Clone uri.Class := {
   clone := uri.Class.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_jose::uri::{impl core::marker::Copy for fictionet_proto_jose::uri::Class}]
-    Source: 'protocols/jose/src/uri.rs' -/
+    Source: 'crates/protocols/jose/src/uri.rs' -/
 @[expose, reducible]
 def uri.Class.Insts.CoreMarkerCopy : core.marker.Copy uri.Class := {
   cloneInst := uri.Class.Insts.CoreCloneClone

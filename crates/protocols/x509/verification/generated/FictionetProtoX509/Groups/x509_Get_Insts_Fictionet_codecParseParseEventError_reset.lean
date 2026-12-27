@@ -28,14 +28,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{impl fictionet_codec::parse::Parse<fictionet_proto_x509::x509::Event, fictionet_proto_x509::x509::Error> for fictionet_proto_x509::x509::Get}::reset]:
-    Source: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Get.Insts.Fictionet_codecParseParseEventError.reset
   (self : x509.Get) : Result x509.Get := do
   x509.Get.new self.root
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl fictionet_codec::parse::Parse<fictionet_proto_x509::x509::Event, fictionet_proto_x509::x509::Error> for fictionet_proto_x509::x509::Get}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.Get.Insts.Fictionet_codecParseParseEventError :
   fictionet_codec.parse.Parse x509.Get x509.Event x509.Error := {

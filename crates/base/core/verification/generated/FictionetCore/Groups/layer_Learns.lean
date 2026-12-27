@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- Trait declaration: [fictionet_core::layer::Learns]
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 structure layer.Learns (Self : Type _) (Self_Lesson : Type _) where
   learned : Self → Result ((Option Self_Lesson) × Self)

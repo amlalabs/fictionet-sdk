@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::config::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::config::KeySpan> for fictionet_engine_dhcp::server::config::KeySpan}::eq]:
-    Source: 'engines/dhcp/src/server/config.rs'
+    Source: 'crates/engines/dhcp/src/server/config.rs'
     Visibility: public -/
 def server.config.KeySpan.Insts.CoreCmpPartialEqKeySpan.eq
   (self : server.config.KeySpan) (other : server.config.KeySpan) :
@@ -40,7 +40,7 @@ def server.config.KeySpan.Insts.CoreCmpPartialEqKeySpan.eq
   else ok false
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::config::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::config::KeySpan> for fictionet_engine_dhcp::server::config::KeySpan}]
-    Source: 'engines/dhcp/src/server/config.rs' -/
+    Source: 'crates/engines/dhcp/src/server/config.rs' -/
 @[expose, reducible]
 def server.config.KeySpan.Insts.CoreCmpPartialEqKeySpan : core.cmp.PartialEq
   server.config.KeySpan server.config.KeySpan := {

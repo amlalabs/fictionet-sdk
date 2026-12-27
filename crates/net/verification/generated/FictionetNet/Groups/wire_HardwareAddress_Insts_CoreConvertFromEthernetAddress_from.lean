@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::{impl core::convert::From<fictionet_net::wire::EthernetAddress> for fictionet_net::wire::HardwareAddress}::from]:
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 def wire.HardwareAddress.Insts.CoreConvertFromEthernetAddress.from
   (address : wire.EthernetAddress) : Result wire.HardwareAddress := do
   ok (wire.HardwareAddress.Ethernet address)
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::convert::From<fictionet_net::wire::EthernetAddress> for fictionet_net::wire::HardwareAddress}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[expose, reducible]
 def wire.HardwareAddress.Insts.CoreConvertFromEthernetAddress :
   core.convert.From wire.HardwareAddress wire.EthernetAddress := {

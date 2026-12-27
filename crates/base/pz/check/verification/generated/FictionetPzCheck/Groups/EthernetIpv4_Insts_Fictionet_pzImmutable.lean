@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- Trait implementation: [fictionet_pz_check::{impl fictionet_pz::Immutable for fictionet_pz_check::EthernetIpv4}]
-    Source: 'base/pz/check/src/lib.rs' -/
+    Source: 'crates/base/pz/check/src/lib.rs' -/
 @[expose, reducible]
 def EthernetIpv4.Insts.Fictionet_pzImmutable : fictionet_pz.Immutable
   EthernetIpv4 := {

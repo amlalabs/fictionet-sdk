@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::sections::{fictionet_proto_httpsig::signature::sections::Sections<'_0>}::require_labels_in]:
-    Source: 'protocols/httpsig/src/signature/sections.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/sections.rs' -/
 def signature.sections.Sections.require_labels_in
   (self : signature.sections.Sections) (other : signature.sections.Sections) :
   Result (core.result.Result Unit signature.Error)

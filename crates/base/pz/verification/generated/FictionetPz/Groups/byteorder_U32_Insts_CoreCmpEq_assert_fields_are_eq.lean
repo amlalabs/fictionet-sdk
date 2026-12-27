@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz
 /-- [fictionet_pz::byteorder::{impl core::cmp::Eq for fictionet_pz::byteorder::U32}::assert_fields_are_eq]:
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 def byteorder.U32.Insts.CoreCmpEq.assert_fields_are_eq
   (self : byteorder.U32) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_pz::byteorder::{impl core::cmp::Eq for fictionet_pz::byteorder::U32}]
-    Source: 'base/pz/src/lib.rs' -/
+    Source: 'crates/base/pz/src/lib.rs' -/
 @[expose, reducible]
 def byteorder.U32.Insts.CoreCmpEq : core.cmp.Eq byteorder.U32 := {
   partialEqInst := byteorder.U32.Insts.CoreCmpPartialEqU32

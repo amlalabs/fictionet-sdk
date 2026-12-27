@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::chunk_line::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::chunk_line::ChunkLineError> for fictionet_proto_http1::http1::chunk_line::ChunkLineError}::eq]:
-    Source: 'protocols/http1/src/http1/chunk_line.rs'
+    Source: 'crates/protocols/http1/src/http1/chunk_line.rs'
     Visibility: public -/
 def http1.chunk_line.ChunkLineError.Insts.CoreCmpPartialEqChunkLineError.eq
   (self : http1.chunk_line.ChunkLineError)
@@ -32,7 +32,7 @@ def http1.chunk_line.ChunkLineError.Insts.CoreCmpPartialEqChunkLineError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_http1::http1::chunk_line::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::chunk_line::ChunkLineError> for fictionet_proto_http1::http1::chunk_line::ChunkLineError}]
-    Source: 'protocols/http1/src/http1/chunk_line.rs' -/
+    Source: 'crates/protocols/http1/src/http1/chunk_line.rs' -/
 @[expose, reducible]
 def http1.chunk_line.ChunkLineError.Insts.CoreCmpPartialEqChunkLineError :
   core.cmp.PartialEq http1.chunk_line.ChunkLineError
@@ -41,7 +41,7 @@ def http1.chunk_line.ChunkLineError.Insts.CoreCmpPartialEqChunkLineError :
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::chunk_line::{impl core::cmp::Eq for fictionet_proto_http1::http1::chunk_line::ChunkLineError}]
-    Source: 'protocols/http1/src/http1/chunk_line.rs' -/
+    Source: 'crates/protocols/http1/src/http1/chunk_line.rs' -/
 @[reducible]
 impl_def http1.chunk_line.ChunkLineError.Insts.CoreCmpEq : core.cmp.Eq
   http1.chunk_line.ChunkLineError := {

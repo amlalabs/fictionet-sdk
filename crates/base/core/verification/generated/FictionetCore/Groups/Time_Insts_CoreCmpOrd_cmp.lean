@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::{impl core::cmp::Ord for fictionet_core::Time}::cmp]:
-    Source: 'base/core/src/lib.rs'
+    Source: 'crates/base/core/src/lib.rs'
     Visibility: public -/
 def Time.Insts.CoreCmpOrd.cmp
   (self : Time) (other : Time) : Result Ordering := do

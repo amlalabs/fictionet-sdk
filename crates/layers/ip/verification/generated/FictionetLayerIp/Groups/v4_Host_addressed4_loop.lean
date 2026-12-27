@@ -36,7 +36,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v4::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::addressed4]: loop 0:
-    Source: 'layers/ip/src/v4.rs'
+    Source: 'crates/layers/ip/src/v4.rs'
     Visibility: public -/
 @[rust_loop]
 def v4.Host.addressed4_loop
@@ -363,7 +363,7 @@ def v4.Host.addressed4_loop
 partial_fixpoint
 
 /-- [fictionet_layer_ip::v4::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::addressed4]:
-    Source: 'layers/ip/src/v4.rs'
+    Source: 'crates/layers/ip/src/v4.rs'
     Visibility: public -/
 def v4.Host.addressed4
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_frames
 /-- [fictionet_interface_frames::{impl core::clone::Clone for fictionet_interface_frames::Tci}::clone]:
-    Source: 'interfaces/frames/src/lib.rs'
+    Source: 'crates/interfaces/frames/src/lib.rs'
     Visibility: public -/
 def Tci.Insts.CoreCloneClone.clone (self : Tci) : Result Tci := do
   ok self

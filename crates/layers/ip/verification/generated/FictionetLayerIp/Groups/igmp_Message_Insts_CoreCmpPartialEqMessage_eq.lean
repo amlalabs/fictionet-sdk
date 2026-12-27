@@ -24,7 +24,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::igmp::{impl core::cmp::PartialEq<fictionet_layer_ip::igmp::Message> for fictionet_layer_ip::igmp::Message}::eq]:
-    Source: 'layers/ip/src/igmp.rs'
+    Source: 'crates/layers/ip/src/igmp.rs'
     Visibility: public -/
 def igmp.Message.Insts.CoreCmpPartialEqMessage.eq
   (self : igmp.Message) (other : igmp.Message) : Result Bool := do
@@ -36,7 +36,7 @@ def igmp.Message.Insts.CoreCmpPartialEqMessage.eq
   else ok false
 
 /-- Trait implementation: [fictionet_layer_ip::igmp::{impl core::cmp::PartialEq<fictionet_layer_ip::igmp::Message> for fictionet_layer_ip::igmp::Message}]
-    Source: 'layers/ip/src/igmp.rs' -/
+    Source: 'crates/layers/ip/src/igmp.rs' -/
 @[expose, reducible]
 def igmp.Message.Insts.CoreCmpPartialEqMessage : core.cmp.PartialEq
   igmp.Message igmp.Message := {

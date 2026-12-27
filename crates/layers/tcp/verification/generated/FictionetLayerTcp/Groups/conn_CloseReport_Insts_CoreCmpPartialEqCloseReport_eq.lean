@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::CloseReport> for fictionet_layer_tcp::conn::CloseReport}::eq]:
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 def conn.CloseReport.Insts.CoreCmpPartialEqCloseReport.eq
   (self : conn.CloseReport) (other : conn.CloseReport) : Result Bool := do
@@ -29,7 +29,7 @@ def conn.CloseReport.Insts.CoreCmpPartialEqCloseReport.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::CloseReport> for fictionet_layer_tcp::conn::CloseReport}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[expose, reducible]
 def conn.CloseReport.Insts.CoreCmpPartialEqCloseReport : core.cmp.PartialEq
   conn.CloseReport conn.CloseReport := {
@@ -37,7 +37,7 @@ def conn.CloseReport.Insts.CoreCmpPartialEqCloseReport : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::Eq for fictionet_layer_tcp::conn::CloseReport}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[reducible]
 impl_def conn.CloseReport.Insts.CoreCmpEq : core.cmp.Eq conn.CloseReport := {
   partialEqInst := conn.CloseReport.Insts.CoreCmpPartialEqCloseReport

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::protocol::DEST_OPTIONS]
-    Source: 'protocols/ip/src/ip.rs'
+    Source: 'crates/protocols/ip/src/ip.rs'
     Visibility: public -/
 @[global_simps, irreducible] def ip.protocol.DEST_OPTIONS : Std.U8 := 60#u8
 

@@ -26,7 +26,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v4::broadcast4]: loop 0:
-    Source: 'layers/ip/src/v4.rs'
+    Source: 'crates/layers/ip/src/v4.rs'
     Visibility: public -/
 @[rust_loop]
 def v4.broadcast4_loop
@@ -50,7 +50,7 @@ def v4.broadcast4_loop
 partial_fixpoint
 
 /-- [fictionet_layer_ip::v4::broadcast4]:
-    Source: 'layers/ip/src/v4.rs'
+    Source: 'crates/layers/ip/src/v4.rs'
     Visibility: public -/
 def v4.broadcast4
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

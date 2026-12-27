@@ -30,7 +30,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::Kept]
-    Source: 'layers/link/src/lib.rs'
+    Source: 'crates/layers/link/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive Kept where
@@ -40,7 +40,7 @@ inductive Kept where
 | Resolved : Kept
 
 /-- [fictionet_layer_link::Neighbour]
-    Source: 'layers/link/src/lib.rs'
+    Source: 'crates/layers/link/src/lib.rs'
     Visibility: public -/
 structure Neighbour where
   kept : Kept
@@ -55,7 +55,7 @@ structure Neighbour where
   failed : Failure
 
 /-- Trait declaration: [fictionet_layer_link::memory::Memory]
-    Source: 'layers/link/src/memory.rs'
+    Source: 'crates/layers/link/src/memory.rs'
     Visibility: public -/
 structure memory.Memory (Self : Type _) (Self_Addresses : Type _)
   (Self_Neighbours : Type _) (Self_Own : Type _) (Self_Neighbours6 : Type _)
@@ -96,7 +96,7 @@ structure memory.Memory (Self : Type _) (Self_Addresses : Type _)
     (Slice OwedUp)
 
 /-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::owned]:
-    Source: 'layers/link/src/nd.rs'
+    Source: 'crates/layers/link/src/nd.rs'
     Visibility: public -/
 def nd.Nd.owned
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}

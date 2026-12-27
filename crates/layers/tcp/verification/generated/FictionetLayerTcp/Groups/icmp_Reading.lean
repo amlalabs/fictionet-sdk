@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::icmp::Reading]
-    Source: 'layers/tcp/src/icmp.rs' -/
+    Source: 'crates/layers/tcp/src/icmp.rs' -/
 @[discriminant isize]
 inductive icmp.Reading where
 | Quench : icmp.Reading
@@ -28,28 +28,28 @@ inductive icmp.Reading where
 | Soft : icmp.Reading
 
 /-- [fictionet_layer_tcp::icmp::{impl core::clone::Clone for fictionet_layer_tcp::icmp::Reading}::clone]:
-    Source: 'layers/tcp/src/icmp.rs'
+    Source: 'crates/layers/tcp/src/icmp.rs'
     Visibility: public -/
 def icmp.Reading.Insts.CoreCloneClone.clone
   (self : icmp.Reading) : Result icmp.Reading := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_tcp::icmp::{impl core::clone::Clone for fictionet_layer_tcp::icmp::Reading}]
-    Source: 'layers/tcp/src/icmp.rs' -/
+    Source: 'crates/layers/tcp/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.Reading.Insts.CoreCloneClone : core.clone.Clone icmp.Reading := {
   clone := icmp.Reading.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::icmp::{impl core::marker::Copy for fictionet_layer_tcp::icmp::Reading}]
-    Source: 'layers/tcp/src/icmp.rs' -/
+    Source: 'crates/layers/tcp/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.Reading.Insts.CoreMarkerCopy : core.marker.Copy icmp.Reading := {
   cloneInst := icmp.Reading.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::icmp::{impl core::marker::StructuralPartialEq for fictionet_layer_tcp::icmp::Reading}]
-    Source: 'layers/tcp/src/icmp.rs' -/
+    Source: 'crates/layers/tcp/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.Reading.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq icmp.Reading := {

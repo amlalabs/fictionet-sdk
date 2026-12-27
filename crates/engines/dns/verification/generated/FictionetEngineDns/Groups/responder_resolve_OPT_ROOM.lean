@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::resolve::OPT_ROOM]
-    Source: 'engines/dns/src/responder/resolve.rs' -/
+    Source: 'crates/engines/dns/src/responder/resolve.rs' -/
 @[global_simps, irreducible]
 def responder.resolve.OPT_ROOM : Std.Usize := 7#usize
 

@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Span, fictionet_codec::parse::LineError> for fictionet_codec::parse::Until<DELIM>}::next]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.Until.Insts.Fictionet_codecParseParseSpanLineError.next
   {DELIM : Std.U8} (self : parse.Until DELIM) :
@@ -38,7 +38,7 @@ def parse.Until.Insts.Fictionet_codecParseParseSpanLineError.next
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Span, fictionet_codec::parse::LineError> for fictionet_codec::parse::Until<DELIM>}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.Until.Insts.Fictionet_codecParseParseSpanLineError (DELIM : Std.U8) :
   parse.Parse (parse.Until DELIM) parse.Span parse.LineError := {

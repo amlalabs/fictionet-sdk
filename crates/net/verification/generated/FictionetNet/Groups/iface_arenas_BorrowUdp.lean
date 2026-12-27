@@ -27,13 +27,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::arenas::BorrowUdp]
-    Source: 'net/src/iface/arenas.rs'
+    Source: 'crates/net/src/iface/arenas.rs'
     Visibility: public -/
 @[expose, reducible]
 def iface.arenas.BorrowUdp (ACQUIRE : Bool) := core.marker.PhantomData Unit
 
 /-- [fictionet_net::iface::arenas::{impl fictionet_layer_udp::memory::Memory<&'a mut [fictionet_layer_udp::Meta], &'a mut [u8], &'a mut [fictionet_layer_udp::Socket<&'a mut [fictionet_layer_udp::Meta], &'a mut [u8]>], fictionet_layer_udp::memory::Addresses<[u32; 4usize], [u128; 4usize]>> for fictionet_net::iface::arenas::BorrowUdp<'a, ACQUIRE>}::BOOTSTRAP]
-    Source: 'net/src/iface/arenas.rs'
+    Source: 'crates/net/src/iface/arenas.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -44,7 +44,7 @@ def
   else fictionet_layer_udp.Bootstrap.Off
 
 /-- Trait implementation: [fictionet_net::iface::arenas::{impl fictionet_layer_udp::memory::Memory<&'a mut [fictionet_layer_udp::Meta], &'a mut [u8], &'a mut [fictionet_layer_udp::Socket<&'a mut [fictionet_layer_udp::Meta], &'a mut [u8]>], fictionet_layer_udp::memory::Addresses<[u32; 4usize], [u128; 4usize]>> for fictionet_net::iface::arenas::BorrowUdp<'a, ACQUIRE>}]
-    Source: 'net/src/iface/arenas.rs' -/
+    Source: 'crates/net/src/iface/arenas.rs' -/
 @[expose, reducible]
 def
   iface.arenas.BorrowUdp.Insts.Fictionet_layer_udpMemoryMemoryMutASliceMetaMutASliceU8MutASliceSocketMutASliceMetaMutASliceU8AddressesArrayU324ArrayU1284

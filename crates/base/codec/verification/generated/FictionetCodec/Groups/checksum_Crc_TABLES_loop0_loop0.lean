@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::checksum::{fictionet_codec::checksum::Crc<POLY>}::TABLES]: loop 1:
-    Source: 'base/codec/src/checksum.rs' -/
+    Source: 'crates/base/codec/src/checksum.rs' -/
 @[rust_loop]
 def checksum.Crc.TABLES_loop0_loop0
   (POLY : Std.U32) (check : Std.U32) (bit : Std.I32) : Result Std.U32 := do
@@ -39,7 +39,7 @@ def checksum.Crc.TABLES_loop0_loop0
 partial_fixpoint
 
 /-- [fictionet_codec::checksum::{fictionet_codec::checksum::Crc<POLY>}::TABLES]: loop 0:
-    Source: 'base/codec/src/checksum.rs' -/
+    Source: 'crates/base/codec/src/checksum.rs' -/
 @[rust_loop]
 def checksum.Crc.TABLES_loop0
   (POLY : Std.U32) (tables : Array (Array Std.U32 256#usize) 8#usize)
@@ -59,7 +59,7 @@ def checksum.Crc.TABLES_loop0
 partial_fixpoint
 
 /-- [fictionet_codec::checksum::{fictionet_codec::checksum::Crc<POLY>}::TABLES]: loop 3:
-    Source: 'base/codec/src/checksum.rs' -/
+    Source: 'crates/base/codec/src/checksum.rs' -/
 @[rust_loop]
 def checksum.Crc.TABLES_loop1_loop0
   (tables : Array (Array Std.U32 256#usize) 8#usize) (table : Std.Usize)
@@ -86,7 +86,7 @@ def checksum.Crc.TABLES_loop1_loop0
 partial_fixpoint
 
 /-- [fictionet_codec::checksum::{fictionet_codec::checksum::Crc<POLY>}::TABLES]: loop 2:
-    Source: 'base/codec/src/checksum.rs' -/
+    Source: 'crates/base/codec/src/checksum.rs' -/
 @[rust_loop]
 def checksum.Crc.TABLES_loop1
   (tables : Array (Array Std.U32 256#usize) 8#usize) (table : Std.Usize) :

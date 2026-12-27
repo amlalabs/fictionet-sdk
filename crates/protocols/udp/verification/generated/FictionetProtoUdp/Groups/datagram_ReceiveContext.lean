@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::ReceiveContext]
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 structure datagram.ReceiveContext where
   addresses : datagram.Addresses
@@ -32,14 +32,14 @@ structure datagram.ReceiveContext where
   specific_destination : datagram.SpecificDestination
 
 /-- [fictionet_proto_udp::datagram::{impl core::clone::Clone for fictionet_proto_udp::datagram::ReceiveContext}::clone]:
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 def datagram.ReceiveContext.Insts.CoreCloneClone.clone
   (self : datagram.ReceiveContext) : Result datagram.ReceiveContext := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::clone::Clone for fictionet_proto_udp::datagram::ReceiveContext}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.ReceiveContext.Insts.CoreCloneClone : core.clone.Clone
   datagram.ReceiveContext := {
@@ -47,7 +47,7 @@ def datagram.ReceiveContext.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::marker::Copy for fictionet_proto_udp::datagram::ReceiveContext}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.ReceiveContext.Insts.CoreMarkerCopy : core.marker.Copy
   datagram.ReceiveContext := {
@@ -55,7 +55,7 @@ def datagram.ReceiveContext.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::marker::StructuralPartialEq for fictionet_proto_udp::datagram::ReceiveContext}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.ReceiveContext.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq datagram.ReceiveContext := {

@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::TcpHandle]
-    Source: 'stack/src/sockets/mod.rs'
+    Source: 'crates/stack/src/sockets/mod.rs'
     Visibility: public -/
 structure sockets.TcpHandle where
   tag : Std.U64
   row : Std.U32
 
 /-- [fictionet_stack::sockets::listener::Listening]
-    Source: 'stack/src/sockets/listener.rs'
+    Source: 'crates/stack/src/sockets/listener.rs'
     Visibility: public -/
 structure sockets.listener.Listening where
   row : Option sockets.TcpHandle
@@ -36,14 +36,14 @@ structure sockets.listener.Listening where
   options : sockets.tcp.TcpOptions
 
 /-- [fictionet_stack::sockets::listener::{impl core::clone::Clone for fictionet_stack::sockets::listener::Listening}::clone]:
-    Source: 'stack/src/sockets/listener.rs'
+    Source: 'crates/stack/src/sockets/listener.rs'
     Visibility: public -/
 def sockets.listener.Listening.Insts.CoreCloneClone.clone
   (self : sockets.listener.Listening) : Result sockets.listener.Listening := do
   ok self
 
 /-- Trait implementation: [fictionet_stack::sockets::listener::{impl core::clone::Clone for fictionet_stack::sockets::listener::Listening}]
-    Source: 'stack/src/sockets/listener.rs' -/
+    Source: 'crates/stack/src/sockets/listener.rs' -/
 @[expose, reducible]
 def sockets.listener.Listening.Insts.CoreCloneClone : core.clone.Clone
   sockets.listener.Listening := {
@@ -51,7 +51,7 @@ def sockets.listener.Listening.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::listener::{impl core::marker::Copy for fictionet_stack::sockets::listener::Listening}]
-    Source: 'stack/src/sockets/listener.rs' -/
+    Source: 'crates/stack/src/sockets/listener.rs' -/
 @[expose, reducible]
 def sockets.listener.Listening.Insts.CoreMarkerCopy : core.marker.Copy
   sockets.listener.Listening := {

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::{impl fictionet_pz::IntoBytes<[u8; 2usize]> for fictionet_pz_check::OffsetWord}::write_to_prefix]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def OffsetWord.Insts.Fictionet_pzIntoBytesArrayU82.write_to_prefix
   (self : OffsetWord) (dst : Slice Std.U8) :

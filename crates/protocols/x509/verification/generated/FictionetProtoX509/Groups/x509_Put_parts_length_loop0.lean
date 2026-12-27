@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::parts_length]: loop 0:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[rust_loop]
 def x509.Put.parts_length_loop0
   (source_len : Std.Usize) (parts : Array fictionet_codec.parse.Span 10#usize)
@@ -49,7 +49,7 @@ def x509.Put.parts_length_loop0
 partial_fixpoint
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::parts_length]: loop 1:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[rust_loop]
 def x509.Put.parts_length_loop1
   (parts : Array fictionet_codec.parse.Span 10#usize) (count : Std.Usize)
@@ -79,7 +79,7 @@ def x509.Put.parts_length_loop1
 partial_fixpoint
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::parts_length]:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 def x509.Put.parts_length
   (source_len : Std.Usize) (parts : Array fictionet_codec.parse.Span 10#usize)
   (count : Std.Usize) :

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::icmp::{impl core::cmp::PartialEq<fictionet_proto_ip::icmp::Timestamp> for fictionet_proto_ip::icmp::Timestamp}::eq]:
-    Source: 'protocols/ip/src/icmp.rs'
+    Source: 'crates/protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Timestamp.Insts.CoreCmpPartialEqTimestamp.eq
   (self : icmp.Timestamp) (other : icmp.Timestamp) : Result Bool := do
@@ -36,7 +36,7 @@ def icmp.Timestamp.Insts.CoreCmpPartialEqTimestamp.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::cmp::PartialEq<fictionet_proto_ip::icmp::Timestamp> for fictionet_proto_ip::icmp::Timestamp}]
-    Source: 'protocols/ip/src/icmp.rs' -/
+    Source: 'crates/protocols/ip/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.Timestamp.Insts.CoreCmpPartialEqTimestamp : core.cmp.PartialEq
   icmp.Timestamp icmp.Timestamp := {

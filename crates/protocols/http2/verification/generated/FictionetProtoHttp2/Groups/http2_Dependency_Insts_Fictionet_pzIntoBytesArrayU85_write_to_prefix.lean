@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::{impl fictionet_pz::IntoBytes<[u8; 5usize]> for fictionet_proto_http2::http2::Dependency}::write_to_prefix]:
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Dependency.Insts.Fictionet_pzIntoBytesArrayU85.write_to_prefix
   (self : http2.Dependency) (dst : Slice Std.U8) :

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::timestamp_breaks]:
-    Source: 'protocols/ip/src/ip.rs' -/
+    Source: 'crates/protocols/ip/src/ip.rs' -/
 def ip.timestamp_breaks
   (size : Std.U8) (pointer : Std.U8) (flags : Std.U8)
   (direction : ip.Direction) :

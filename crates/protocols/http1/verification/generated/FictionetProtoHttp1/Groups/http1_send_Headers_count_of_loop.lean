@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::send::{fictionet_proto_http1::http1::send::Headers<'a>}::count_of]: loop 0:
-    Source: 'protocols/http1/src/http1/send.rs'
+    Source: 'crates/protocols/http1/src/http1/send.rs'
     Visibility: public -/
 @[rust_loop]
 def http1.send.Headers.count_of_loop
@@ -47,7 +47,7 @@ def http1.send.Headers.count_of_loop
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::send::{fictionet_proto_http1::http1::send::Headers<'a>}::count_of]:
-    Source: 'protocols/http1/src/http1/send.rs'
+    Source: 'crates/protocols/http1/src/http1/send.rs'
     Visibility: public -/
 @[expose, reducible]
 def http1.send.Headers.count_of

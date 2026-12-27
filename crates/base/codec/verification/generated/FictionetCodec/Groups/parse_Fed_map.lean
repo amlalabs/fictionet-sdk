@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::{fictionet_codec::parse::Fed<T>}::map]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.Fed.map
   {T : Type _} {U : Type _} {T2 : Type _} (coreopsfunctionFnOnceT2TupleTUInst :

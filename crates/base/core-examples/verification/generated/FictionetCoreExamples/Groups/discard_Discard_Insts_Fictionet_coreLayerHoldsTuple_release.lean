@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core_examples
 /-- [fictionet_core_examples::discard::{impl fictionet_core::layer::Holds<()> for fictionet_core_examples::discard::Discard}::release]:
-    Source: 'base/core-examples/src/discard.rs'
+    Source: 'crates/base/core-examples/src/discard.rs'
     Visibility: public -/
 def discard.Discard.Insts.Fictionet_coreLayerHoldsTuple.release
   (self : discard.Discard) (_now : Std.U64) (_refused : Option Unit) :
@@ -30,7 +30,7 @@ def discard.Discard.Insts.Fictionet_coreLayerHoldsTuple.release
   ok self
 
 /-- Trait implementation: [fictionet_core_examples::discard::{impl fictionet_core::layer::Holds<()> for fictionet_core_examples::discard::Discard}]
-    Source: 'base/core-examples/src/discard.rs' -/
+    Source: 'crates/base/core-examples/src/discard.rs' -/
 @[expose, reducible]
 def discard.Discard.Insts.Fictionet_coreLayerHoldsTuple :
   fictionet_core.layer.Holds discard.Discard Unit := {

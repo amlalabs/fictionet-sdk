@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::uri::HostPort]
-    Source: 'protocols/http1/src/http1/uri.rs' -/
+    Source: 'crates/protocols/http1/src/http1/uri.rs' -/
 structure http1.uri.HostPort where
   host_end : Std.Usize
   port : Std.Usize

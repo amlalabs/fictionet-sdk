@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::send::upgrade_other]:
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 def http1.send.upgrade_other
   (ctx : http1.send.ServerSendCtx) (status : Std.U16) :
   Result (Option (Slice Std.U8))

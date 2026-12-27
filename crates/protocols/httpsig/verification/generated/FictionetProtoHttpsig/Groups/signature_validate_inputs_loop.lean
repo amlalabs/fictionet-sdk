@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::validate_inputs]: loop 0:
-    Source: 'protocols/httpsig/src/signature.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature.rs' -/
 @[rust_loop]
 def signature.validate_inputs_loop
   (input : Slice Std.U8) (nodes : Slice sf.Node) (member : Std.Usize) :
@@ -61,7 +61,7 @@ def signature.validate_inputs_loop
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::signature::validate_inputs]:
-    Source: 'protocols/httpsig/src/signature.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature.rs' -/
 @[expose, reducible]
 def signature.validate_inputs
   (input : Slice Std.U8) (nodes : Slice sf.Node) (member : Std.Usize) :

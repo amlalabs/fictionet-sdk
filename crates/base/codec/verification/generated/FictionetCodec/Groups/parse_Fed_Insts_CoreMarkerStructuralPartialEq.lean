@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- Trait implementation: [fictionet_codec::parse::{impl core::marker::StructuralPartialEq for fictionet_codec::parse::Fed<T>}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.Fed.Insts.CoreMarkerStructuralPartialEq {T : Type _}
   (corecmpPartialEqInst : core.cmp.PartialEq T T) :

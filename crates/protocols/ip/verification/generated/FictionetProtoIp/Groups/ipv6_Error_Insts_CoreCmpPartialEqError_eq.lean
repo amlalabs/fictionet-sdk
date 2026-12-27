@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv6::{impl core::cmp::PartialEq<fictionet_proto_ip::ipv6::Error> for fictionet_proto_ip::ipv6::Error}::eq]:
-    Source: 'protocols/ip/src/ipv6.rs'
+    Source: 'crates/protocols/ip/src/ipv6.rs'
     Visibility: public -/
 def ipv6.Error.Insts.CoreCmpPartialEqError.eq
   (self : ipv6.Error) (other : ipv6.Error) : Result Bool := do
@@ -212,7 +212,7 @@ def ipv6.Error.Insts.CoreCmpPartialEqError.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ip::ipv6::{impl core::cmp::PartialEq<fictionet_proto_ip::ipv6::Error> for fictionet_proto_ip::ipv6::Error}]
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 @[expose, reducible]
 def ipv6.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq ipv6.Error
   ipv6.Error := {

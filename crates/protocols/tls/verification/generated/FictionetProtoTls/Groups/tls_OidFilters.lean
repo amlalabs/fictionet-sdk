@@ -21,34 +21,34 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::OidFilters]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.OidFilters where
   filters : tls.wire.List tls.OidFilter
 
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::OidFilters}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.OidFilters.Insts.CoreCloneClone.clone
   (self : tls.OidFilters) : Result tls.OidFilters := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::OidFilters}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.OidFilters.Insts.CoreCloneClone : core.clone.Clone tls.OidFilters := {
   clone := tls.OidFilters.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::OidFilters}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.OidFilters.Insts.CoreMarkerCopy : core.marker.Copy tls.OidFilters := {
   cloneInst := tls.OidFilters.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::OidFilters}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.OidFilters.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.OidFilters := {

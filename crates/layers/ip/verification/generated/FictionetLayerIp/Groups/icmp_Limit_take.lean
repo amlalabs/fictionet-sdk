@@ -24,7 +24,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::icmp::{fictionet_layer_ip::icmp::Limit}::take]:
-    Source: 'layers/ip/src/icmp.rs'
+    Source: 'crates/layers/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Limit.take
   (self : icmp.Limit) (now : Std.U64) : Result (Bool × icmp.Limit) := do

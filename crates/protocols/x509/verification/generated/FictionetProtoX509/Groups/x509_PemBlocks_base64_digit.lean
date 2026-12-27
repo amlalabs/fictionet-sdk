@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::base64_digit]:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 def x509.PemBlocks.base64_digit
   (self : x509.PemBlocks) (byte : Std.U8) :
   Result ((core.result.Result Std.U8 x509.Error) × x509.PemBlocks)

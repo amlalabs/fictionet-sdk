@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::socket::udp_to]:
-    Source: 'net/src/socket.rs'
+    Source: 'crates/net/src/socket.rs'
     Visibility: public -/
 def socket.udp_to
   (remote : wire.IpEndpoint) («local» : Option wire.IpAddress) :

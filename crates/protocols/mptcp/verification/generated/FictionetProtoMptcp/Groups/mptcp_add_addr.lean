@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::add_addr]:
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 def mptcp.add_addr
   (bytes : Array Std.U8 40#usize) (length : Std.U8) (echo : Bool)
   (address_id : Std.U8) :

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::emit::{impl core::cmp::PartialEq<fictionet_codec::emit::HoldsDelimiter> for fictionet_codec::emit::HoldsDelimiter}::eq]:
-    Source: 'base/codec/src/emit.rs'
+    Source: 'crates/base/codec/src/emit.rs'
     Visibility: public -/
 def emit.HoldsDelimiter.Insts.CoreCmpPartialEqHoldsDelimiter.eq
   (self : emit.HoldsDelimiter) (other : emit.HoldsDelimiter) :
@@ -29,7 +29,7 @@ def emit.HoldsDelimiter.Insts.CoreCmpPartialEqHoldsDelimiter.eq
   ok true
 
 /-- Trait implementation: [fictionet_codec::emit::{impl core::cmp::PartialEq<fictionet_codec::emit::HoldsDelimiter> for fictionet_codec::emit::HoldsDelimiter}]
-    Source: 'base/codec/src/emit.rs' -/
+    Source: 'crates/base/codec/src/emit.rs' -/
 @[reducible]
 impl_def emit.HoldsDelimiter.Insts.CoreCmpPartialEqHoldsDelimiter :
   core.cmp.PartialEq emit.HoldsDelimiter emit.HoldsDelimiter := {

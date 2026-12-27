@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::jwt::VerifiedJwt]
-    Source: 'protocols/jose/src/jwt.rs'
+    Source: 'crates/protocols/jose/src/jwt.rs'
     Visibility: public -/
 structure jwt.VerifiedJwt where
   payload_bytes : Std.Usize
   claims : jwt.RegisteredClaims
 
 /-- [fictionet_proto_jose::jwt::{impl core::clone::Clone for fictionet_proto_jose::jwt::VerifiedJwt}::clone]:
-    Source: 'protocols/jose/src/jwt.rs'
+    Source: 'crates/protocols/jose/src/jwt.rs'
     Visibility: public -/
 def jwt.VerifiedJwt.Insts.CoreCloneClone.clone
   (self : jwt.VerifiedJwt) : Result jwt.VerifiedJwt := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_jose::jwt::{impl core::clone::Clone for fictionet_proto_jose::jwt::VerifiedJwt}]
-    Source: 'protocols/jose/src/jwt.rs' -/
+    Source: 'crates/protocols/jose/src/jwt.rs' -/
 @[expose, reducible]
 def jwt.VerifiedJwt.Insts.CoreCloneClone : core.clone.Clone jwt.VerifiedJwt
   := {
@@ -42,7 +42,7 @@ def jwt.VerifiedJwt.Insts.CoreCloneClone : core.clone.Clone jwt.VerifiedJwt
 }
 
 /-- Trait implementation: [fictionet_proto_jose::jwt::{impl core::marker::Copy for fictionet_proto_jose::jwt::VerifiedJwt}]
-    Source: 'protocols/jose/src/jwt.rs' -/
+    Source: 'crates/protocols/jose/src/jwt.rs' -/
 @[expose, reducible]
 def jwt.VerifiedJwt.Insts.CoreMarkerCopy : core.marker.Copy jwt.VerifiedJwt
   := {

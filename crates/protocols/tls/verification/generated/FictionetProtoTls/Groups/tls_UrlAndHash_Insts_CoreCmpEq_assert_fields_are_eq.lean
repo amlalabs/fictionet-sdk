@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::UrlAndHash}::assert_fields_are_eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.UrlAndHash.Insts.CoreCmpEq.assert_fields_are_eq
   (self : tls.UrlAndHash) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::UrlAndHash}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.UrlAndHash.Insts.CoreCmpEq : core.cmp.Eq tls.UrlAndHash := {
   partialEqInst := tls.UrlAndHash.Insts.CoreCmpPartialEqUrlAndHash

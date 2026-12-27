@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::set_traffic_class]:
-    Source: 'protocols/ip/src/ip.rs'
+    Source: 'crates/protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Ipv6.set_traffic_class
   (self : ip.Ipv6) (v : Std.U8) : Result ip.Ipv6 := do

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv6::Tail]
-    Source: 'protocols/ip/src/ipv6.rs'
+    Source: 'crates/protocols/ip/src/ipv6.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive ipv6.Tail where
@@ -29,28 +29,28 @@ inductive ipv6.Tail where
 | Fragment : Std.Usize → ipv6.Tail
 
 /-- [fictionet_proto_ip::ipv6::{impl core::clone::Clone for fictionet_proto_ip::ipv6::Tail}::clone]:
-    Source: 'protocols/ip/src/ipv6.rs'
+    Source: 'crates/protocols/ip/src/ipv6.rs'
     Visibility: public -/
 def ipv6.Tail.Insts.CoreCloneClone.clone
   (self : ipv6.Tail) : Result ipv6.Tail := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ip::ipv6::{impl core::clone::Clone for fictionet_proto_ip::ipv6::Tail}]
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 @[expose, reducible]
 def ipv6.Tail.Insts.CoreCloneClone : core.clone.Clone ipv6.Tail := {
   clone := ipv6.Tail.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ipv6::{impl core::marker::Copy for fictionet_proto_ip::ipv6::Tail}]
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 @[expose, reducible]
 def ipv6.Tail.Insts.CoreMarkerCopy : core.marker.Copy ipv6.Tail := {
   cloneInst := ipv6.Tail.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ipv6::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::ipv6::Tail}]
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 @[expose, reducible]
 def ipv6.Tail.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ipv6.Tail := {

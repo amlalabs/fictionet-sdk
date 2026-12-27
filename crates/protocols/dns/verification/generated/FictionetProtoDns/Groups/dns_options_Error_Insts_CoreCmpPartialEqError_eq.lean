@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_options::{impl core::cmp::PartialEq<fictionet_proto_dns::dns_options::Error> for fictionet_proto_dns::dns_options::Error}::eq]:
-    Source: 'protocols/dns/src/dns/options.rs'
+    Source: 'crates/protocols/dns/src/dns/options.rs'
     Visibility: public -/
 def dns_options.Error.Insts.CoreCmpPartialEqError.eq
   (self : dns_options.Error) (other : dns_options.Error) : Result Bool := do
@@ -42,7 +42,7 @@ def dns_options.Error.Insts.CoreCmpPartialEqError.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_dns::dns_options::{impl core::cmp::PartialEq<fictionet_proto_dns::dns_options::Error> for fictionet_proto_dns::dns_options::Error}]
-    Source: 'protocols/dns/src/dns/options.rs' -/
+    Source: 'crates/protocols/dns/src/dns/options.rs' -/
 @[expose, reducible]
 def dns_options.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq
   dns_options.Error dns_options.Error := {

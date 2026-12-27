@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::select::class_pick]: loop 0:
-    Source: 'engines/dhcp/src/server/select.rs' -/
+    Source: 'crates/engines/dhcp/src/server/select.rs' -/
 @[rust_loop]
 def server.select.class_pick_loop
   (s : Slice Std.U8) (s1 : Slice server.config.ClassParam) (code : Std.U8)
@@ -53,7 +53,7 @@ def server.select.class_pick_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::select::class_pick]:
-    Source: 'engines/dhcp/src/server/select.rs' -/
+    Source: 'crates/engines/dhcp/src/server/select.rs' -/
 def server.select.class_pick
   (config : server.config.Config) (request : server.request.Request)
   (joined : Slice Std.U8) (code : Std.U8) :

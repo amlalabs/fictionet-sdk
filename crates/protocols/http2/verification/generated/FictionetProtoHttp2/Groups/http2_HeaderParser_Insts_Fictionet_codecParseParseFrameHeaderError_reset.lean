@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::{impl fictionet_codec::parse::Parse<fictionet_proto_http2::http2::FrameHeader, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::HeaderParser}::reset]:
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.HeaderParser.Insts.Fictionet_codecParseParseFrameHeaderError.reset
   (self : http2.HeaderParser) : Result http2.HeaderParser := do

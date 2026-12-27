@@ -40,7 +40,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::MptcpOption}::emitter]:
-    Source: 'protocols/mptcp/src/mptcp.rs'
+    Source: 'crates/protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.MptcpOption.emitter
   (self : mptcp.MptcpOption) (bytes : Slice Std.U8) :

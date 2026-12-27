@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::RsaPublic}::length_done]:
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 def keys.RsaPublic.length_done
   (self : keys.RsaPublic) (length : Std.Usize) :
   Result ((core.result.Result Unit keys.Error) × keys.RsaPublic)

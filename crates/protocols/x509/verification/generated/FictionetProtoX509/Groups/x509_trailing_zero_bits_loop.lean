@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::trailing_zero_bits]: loop 0:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[rust_loop]
 def x509.trailing_zero_bits_loop
   (byte : Std.U8) (count : Std.U32) : Result Std.U32 := do
@@ -35,7 +35,7 @@ def x509.trailing_zero_bits_loop
 partial_fixpoint
 
 /-- [fictionet_proto_x509::x509::trailing_zero_bits]:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.trailing_zero_bits (byte : Std.U8) : Result Std.U32 := do
   x509.trailing_zero_bits_loop byte 0#u32

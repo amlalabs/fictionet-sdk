@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::facade::{impl core::cmp::PartialEq<fictionet_stack::facade::UdpLayout> for fictionet_stack::facade::UdpLayout}::eq]:
-    Source: 'stack/src/facade.rs'
+    Source: 'crates/stack/src/facade.rs'
     Visibility: public -/
 def facade.UdpLayout.Insts.CoreCmpPartialEqUdpLayout.eq
   (self : facade.UdpLayout) (other : facade.UdpLayout) : Result Bool := do
@@ -29,7 +29,7 @@ def facade.UdpLayout.Insts.CoreCmpPartialEqUdpLayout.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_stack::facade::{impl core::cmp::PartialEq<fictionet_stack::facade::UdpLayout> for fictionet_stack::facade::UdpLayout}]
-    Source: 'stack/src/facade.rs' -/
+    Source: 'crates/stack/src/facade.rs' -/
 @[reducible]
 impl_def facade.UdpLayout.Insts.CoreCmpPartialEqUdpLayout : core.cmp.PartialEq
   facade.UdpLayout facade.UdpLayout := {
@@ -39,7 +39,7 @@ impl_def facade.UdpLayout.Insts.CoreCmpPartialEqUdpLayout : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_stack::facade::{impl core::cmp::Eq for fictionet_stack::facade::UdpLayout}]
-    Source: 'stack/src/facade.rs' -/
+    Source: 'crates/stack/src/facade.rs' -/
 @[reducible]
 impl_def facade.UdpLayout.Insts.CoreCmpEq : core.cmp.Eq facade.UdpLayout := {
   partialEqInst := facade.UdpLayout.Insts.CoreCmpPartialEqUdpLayout

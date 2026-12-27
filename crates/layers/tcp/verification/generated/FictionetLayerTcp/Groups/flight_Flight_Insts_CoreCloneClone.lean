@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- Trait implementation: [fictionet_layer_tcp::flight::{impl core::clone::Clone for fictionet_layer_tcp::flight::Flight<E>}]
-    Source: 'layers/tcp/src/flight.rs' -/
+    Source: 'crates/layers/tcp/src/flight.rs' -/
 @[expose, reducible]
 def flight.Flight.Insts.CoreCloneClone {E : Type _} (corecloneCloneInst :
   core.clone.Clone E) : core.clone.Clone (flight.Flight E) := {

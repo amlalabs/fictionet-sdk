@@ -22,14 +22,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::{impl fictionet_pz::IntoWire<12usize> for fictionet_proto_dns::dns_message::Header}::to_wire]:
-    Source: 'protocols/dns/src/dns/message.rs'
+    Source: 'crates/protocols/dns/src/dns/message.rs'
     Visibility: public -/
 def dns_message.Header.Insts.Fictionet_pzIntoWire12.to_wire
   (self : dns_message.Header) : Result (Array Std.U8 12#usize) := do
   dns_message.Header.pz_write self
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl fictionet_pz::IntoWire<12usize> for fictionet_proto_dns::dns_message::Header}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[expose, reducible]
 def dns_message.Header.Insts.Fictionet_pzIntoWire12 : fictionet_pz.IntoWire
   dns_message.Header 12#usize := {

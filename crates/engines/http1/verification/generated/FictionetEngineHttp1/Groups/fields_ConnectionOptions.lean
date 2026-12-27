@@ -19,14 +19,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::fields::ConnectionOptions]
-    Source: 'engines/http1/src/fields.rs'
+    Source: 'crates/engines/http1/src/fields.rs'
     Visibility: public -/
 structure fields.ConnectionOptions where
   close : Bool
   upgrade : Bool
 
 /-- [fictionet_engine_http1::fields::Facts]
-    Source: 'engines/http1/src/fields.rs'
+    Source: 'crates/engines/http1/src/fields.rs'
     Visibility: public -/
 structure fields.Facts where
   expects : Bool
@@ -35,21 +35,21 @@ structure fields.Facts where
   connection : fields.ConnectionOptions
 
 /-- [fictionet_engine_http1::fields::{impl core::clone::Clone for fictionet_engine_http1::fields::Facts}::clone]:
-    Source: 'engines/http1/src/fields.rs'
+    Source: 'crates/engines/http1/src/fields.rs'
     Visibility: public -/
 def fields.Facts.Insts.CoreCloneClone.clone
   (self : fields.Facts) : Result fields.Facts := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_http1::fields::{impl core::clone::Clone for fictionet_engine_http1::fields::Facts}]
-    Source: 'engines/http1/src/fields.rs' -/
+    Source: 'crates/engines/http1/src/fields.rs' -/
 @[expose, reducible]
 def fields.Facts.Insts.CoreCloneClone : core.clone.Clone fields.Facts := {
   clone := fields.Facts.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_http1::fields::{impl core::marker::Copy for fictionet_engine_http1::fields::Facts}]
-    Source: 'engines/http1/src/fields.rs' -/
+    Source: 'crates/engines/http1/src/fields.rs' -/
 @[expose, reducible]
 def fields.Facts.Insts.CoreMarkerCopy : core.marker.Copy fields.Facts := {
   cloneInst := fields.Facts.Insts.CoreCloneClone

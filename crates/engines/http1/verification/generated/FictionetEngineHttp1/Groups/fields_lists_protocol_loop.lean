@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::fields::lists_protocol]: loop 0:
-    Source: 'engines/http1/src/fields.rs'
+    Source: 'crates/engines/http1/src/fields.rs'
     Visibility: public -/
 @[rust_loop]
 def fields.lists_protocol_loop
@@ -41,7 +41,7 @@ def fields.lists_protocol_loop
 partial_fixpoint
 
 /-- [fictionet_engine_http1::fields::lists_protocol]:
-    Source: 'engines/http1/src/fields.rs'
+    Source: 'crates/engines/http1/src/fields.rs'
     Visibility: public -/
 @[expose, reducible]
 def fields.lists_protocol

@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::TooBig]
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 structure TooBig where
   destination : fictionet_core.addresses.Address
@@ -32,7 +32,7 @@ structure TooBig where
   quoted : (Std.U16 × Std.U16)
 
 /-- [fictionet_interface_datagrams::{fictionet_interface_datagrams::Errored<&'a [u8]>}::too_big]:
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 def ErroredSharedASliceU8.too_big
   (self : Errored (Slice Std.U8)) : Result (Option TooBig) := do

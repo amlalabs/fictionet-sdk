@@ -22,14 +22,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::{impl fictionet_pz::IntoWire<2usize> for fictionet_pz_check::OptionHead}::to_wire]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def OptionHead.Insts.Fictionet_pzIntoWire2.to_wire
   (self : OptionHead) : Result (Array Std.U8 2#usize) := do
   OptionHead.pz_write self
 
 /-- Trait implementation: [fictionet_pz_check::{impl fictionet_pz::IntoWire<2usize> for fictionet_pz_check::OptionHead}]
-    Source: 'base/pz/check/src/lib.rs' -/
+    Source: 'crates/base/pz/check/src/lib.rs' -/
 @[expose, reducible]
 def OptionHead.Insts.Fictionet_pzIntoWire2 : fictionet_pz.IntoWire OptionHead
   2#usize := {

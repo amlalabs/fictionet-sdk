@@ -29,7 +29,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::{fictionet_proto_httpsig::sf::Reader}::collection]: loop 0:
-    Source: 'protocols/httpsig/src/sf.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf.rs' -/
 @[rust_loop]
 def sf.Reader.collection_loop0
   (self : sf.Reader) (input : Slice Std.U8) (nodes : Slice sf.Node)
@@ -79,7 +79,7 @@ def sf.Reader.collection_loop0
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::sf::{fictionet_proto_httpsig::sf::Reader}::collection]: loop 1:
-    Source: 'protocols/httpsig/src/sf.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf.rs' -/
 @[rust_loop]
 def sf.Reader.collection_loop1
   (self : sf.Reader) (input : Slice Std.U8) (nodes : Slice sf.Node)
@@ -129,7 +129,7 @@ def sf.Reader.collection_loop1
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::sf::{fictionet_proto_httpsig::sf::Reader}::collection]:
-    Source: 'protocols/httpsig/src/sf.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf.rs' -/
 def sf.Reader.collection
   (self : sf.Reader) (input : Slice Std.U8) (nodes : Slice sf.Node)
   (kind : sf.FieldKind) (duplicates : sf.Duplicates) :

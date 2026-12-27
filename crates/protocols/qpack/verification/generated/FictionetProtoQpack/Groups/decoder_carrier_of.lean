@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::carrier_of]:
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 def decoder.carrier_of (stream : Std.U64) : Result decoder.Carrier := do
   let b ← core.num.U64.is_multiple_of stream 4#u64
   if b

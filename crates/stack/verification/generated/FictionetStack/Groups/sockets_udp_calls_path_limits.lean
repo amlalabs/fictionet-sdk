@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::udp_calls::path_limits]:
-    Source: 'stack/src/sockets/udp_calls.rs' -/
+    Source: 'crates/stack/src/sockets/udp_calls.rs' -/
 def sockets.udp_calls.path_limits
   {R : Std.Usize} {MB : Std.Usize} (stack : Stack R MB)
   (remote : fictionet_core.addresses.Address)

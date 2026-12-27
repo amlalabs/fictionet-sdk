@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::DELAY_FIRST_PROBE_TIME_MS]
-    Source: 'layers/link/src/nd.rs'
+    Source: 'crates/layers/link/src/nd.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def nd.DELAY_FIRST_PROBE_TIME_MS : Std.U64 := 5000#u64

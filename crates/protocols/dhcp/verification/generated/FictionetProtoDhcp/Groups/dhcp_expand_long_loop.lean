@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::expand_long]: loop 0:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[rust_loop]
 def dhcp.expand_long_loop
   (options : Slice dhcp.OptionEntry) (rem_f : Std.Usize) (rem_s : Std.Usize)
@@ -73,7 +73,7 @@ def dhcp.expand_long_loop
 partial_fixpoint
 
 /-- [fictionet_proto_dhcp::dhcp::expand_long]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.expand_long
   (options : Slice dhcp.OptionEntry) (rem_f : Std.Usize) (rem_s : Std.Usize)

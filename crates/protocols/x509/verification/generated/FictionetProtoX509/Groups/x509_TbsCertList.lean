@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::TbsCertList]
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.TbsCertList where
   version : fictionet_codec.parse.Span
@@ -32,14 +32,14 @@ structure x509.TbsCertList where
   extensions : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::TbsCertList}::clone]:
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.TbsCertList.Insts.CoreCloneClone.clone
   (self : x509.TbsCertList) : Result x509.TbsCertList := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::TbsCertList}]
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.TbsCertList.Insts.CoreCloneClone : core.clone.Clone x509.TbsCertList
   := {
@@ -47,7 +47,7 @@ def x509.TbsCertList.Insts.CoreCloneClone : core.clone.Clone x509.TbsCertList
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::TbsCertList}]
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.TbsCertList.Insts.CoreMarkerCopy : core.marker.Copy x509.TbsCertList
   := {
@@ -55,7 +55,7 @@ def x509.TbsCertList.Insts.CoreMarkerCopy : core.marker.Copy x509.TbsCertList
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::StructuralPartialEq for fictionet_proto_x509::x509::TbsCertList}]
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.TbsCertList.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq x509.TbsCertList := {

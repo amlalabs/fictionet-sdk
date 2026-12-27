@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::fits]:
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 def fits
   (len : Std.Usize) (length_max : Std.Usize) (size_max : Std.Usize) :
   Result Bool

@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::emit::{impl fictionet_codec::emit::Emit for fictionet_codec::emit::PutLine<'_0, DELIM>}::emit]:
-    Source: 'base/codec/src/emit.rs'
+    Source: 'crates/base/codec/src/emit.rs'
     Visibility: public -/
 def emit.PutLine.Insts.Fictionet_codecEmitEmit.emit
   {DELIM : Std.U8} (self : emit.PutLine DELIM) (out : Slice Std.U8) :
@@ -53,7 +53,7 @@ def emit.PutLine.Insts.Fictionet_codecEmitEmit.emit
   else ok ((written, self.ended), { self with line := pb }, out1)
 
 /-- Trait implementation: [fictionet_codec::emit::{impl fictionet_codec::emit::Emit for fictionet_codec::emit::PutLine<'_0, DELIM>}]
-    Source: 'base/codec/src/emit.rs' -/
+    Source: 'crates/base/codec/src/emit.rs' -/
 @[expose, reducible]
 def emit.PutLine.Insts.Fictionet_codecEmitEmit (DELIM : Std.U8) : emit.Emit
   (emit.PutLine DELIM) := {

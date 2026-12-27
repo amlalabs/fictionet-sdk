@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::error::{impl core::convert::From<fictionet_stack::sockets::tcp::ListenError> for fictionet_net::net::error::Error}::from]:
-    Source: 'net/src/net/error.rs'; this code is generated from a macro invocation in: 'net/src/net/error.rs'
+    Source: 'crates/net/src/net/error.rs'; this code is generated from a macro invocation in: 'crates/net/src/net/error.rs'
     Visibility: public -/
 def net.error.Error.Insts.CoreConvertFromListenError.from
   (e : fictionet_stack.sockets.tcp.ListenError) : Result net.error.Error := do
@@ -34,7 +34,7 @@ def net.error.Error.Insts.CoreConvertFromListenError.from
     ok net.error.Error.Unaddressable
 
 /-- Trait implementation: [fictionet_net::net::error::{impl core::convert::From<fictionet_stack::sockets::tcp::ListenError> for fictionet_net::net::error::Error}]
-    Source: 'net/src/net/error.rs'; this code is generated from a macro invocation in: 'net/src/net/error.rs' -/
+    Source: 'crates/net/src/net/error.rs'; this code is generated from a macro invocation in: 'crates/net/src/net/error.rs' -/
 @[expose, reducible]
 def net.error.Error.Insts.CoreConvertFromListenError : core.convert.From
   net.error.Error fictionet_stack.sockets.tcp.ListenError := {

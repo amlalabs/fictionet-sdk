@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core_examples
 /-- [fictionet_core_examples::discard::{fictionet_core_examples::discard::Discard}::call]:
-    Source: 'base/core-examples/src/discard.rs'
+    Source: 'crates/base/core-examples/src/discard.rs'
     Visibility: public -/
 def discard.Discard.call
   (self : discard.Discard) (_now : Std.U64) (call : discard.Call) :

@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::{impl core::cmp::PartialEq<fictionet_layer_ip::Pmtu6> for fictionet_layer_ip::Pmtu6}::eq]:
-    Source: 'layers/ip/src/lib.rs'
+    Source: 'crates/layers/ip/src/lib.rs'
     Visibility: public -/
 def Pmtu6.Insts.CoreCmpPartialEqPmtu6.eq
   (self : Pmtu6) (other : Pmtu6) : Result Bool := do
@@ -32,7 +32,7 @@ def Pmtu6.Insts.CoreCmpPartialEqPmtu6.eq
   else ok false
 
 /-- Trait implementation: [fictionet_layer_ip::{impl core::cmp::PartialEq<fictionet_layer_ip::Pmtu6> for fictionet_layer_ip::Pmtu6}]
-    Source: 'layers/ip/src/lib.rs' -/
+    Source: 'crates/layers/ip/src/lib.rs' -/
 @[expose, reducible]
 def Pmtu6.Insts.CoreCmpPartialEqPmtu6 : core.cmp.PartialEq Pmtu6 Pmtu6 := {
   eq := Pmtu6.Insts.CoreCmpPartialEqPmtu6.eq

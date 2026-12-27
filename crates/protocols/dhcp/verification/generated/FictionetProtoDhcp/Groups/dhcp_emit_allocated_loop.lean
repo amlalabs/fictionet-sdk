@@ -33,7 +33,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::emit_allocated]: loop 0:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[rust_loop]
 def dhcp.emit_allocated_loop
   (options : Slice dhcp.OptionEntry) (values : Slice Std.U8)
@@ -108,7 +108,7 @@ def dhcp.emit_allocated_loop
 partial_fixpoint
 
 /-- [fictionet_proto_dhcp::dhcp::emit_allocated]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 def dhcp.emit_allocated
   (fixed : dhcp.Fixed) (options : Slice dhcp.OptionEntry)
   (values : Slice Std.U8) (alloc_f : Array Std.U8 256#usize)

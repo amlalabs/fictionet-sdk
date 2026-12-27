@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::addresses::{fictionet_core::addresses::Prefix}::new]:
-    Source: 'base/core/src/addresses.rs'
+    Source: 'crates/base/core/src/addresses.rs'
     Visibility: public -/
 def addresses.Prefix.new
   (address : addresses.Address) (length : Std.U8) :

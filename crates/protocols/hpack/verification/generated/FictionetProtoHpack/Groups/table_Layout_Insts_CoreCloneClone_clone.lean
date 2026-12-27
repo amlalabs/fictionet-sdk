@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::table::{impl core::clone::Clone for fictionet_proto_hpack::table::Layout}::clone]:
-    Source: 'protocols/hpack/src/table.rs'
+    Source: 'crates/protocols/hpack/src/table.rs'
     Visibility: public -/
 def table.Layout.Insts.CoreCloneClone.clone
   (self : table.Layout) : Result table.Layout := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_hpack::table::{impl core::clone::Clone for fictionet_proto_hpack::table::Layout}]
-    Source: 'protocols/hpack/src/table.rs' -/
+    Source: 'crates/protocols/hpack/src/table.rs' -/
 @[expose, reducible]
 def table.Layout.Insts.CoreCloneClone : core.clone.Clone table.Layout := {
   clone := table.Layout.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::table::{impl core::marker::Copy for fictionet_proto_hpack::table::Layout}]
-    Source: 'protocols/hpack/src/table.rs' -/
+    Source: 'crates/protocols/hpack/src/table.rs' -/
 @[expose, reducible]
 def table.Layout.Insts.CoreMarkerCopy : core.marker.Copy table.Layout := {
   cloneInst := table.Layout.Insts.CoreCloneClone

@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_codec::emit::Emit for fictionet_proto_tcp::tcp::OptionEncoder<'_0>}::emit]:
-    Source: 'protocols/tcp/src/tcp.rs'
+    Source: 'crates/protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.OptionEncoder.Insts.Fictionet_codecEmitEmit.emit
   (self : tcp.OptionEncoder) (out : Slice Std.U8) :
@@ -55,7 +55,7 @@ def tcp.OptionEncoder.Insts.Fictionet_codecEmitEmit.emit
     ok (p, tcp.OptionEncoder.Other s1, out1)
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl fictionet_codec::emit::Emit for fictionet_proto_tcp::tcp::OptionEncoder<'_0>}]
-    Source: 'protocols/tcp/src/tcp.rs' -/
+    Source: 'crates/protocols/tcp/src/tcp.rs' -/
 @[expose, reducible]
 def tcp.OptionEncoder.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   tcp.OptionEncoder := {

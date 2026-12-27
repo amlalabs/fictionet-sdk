@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::{impl core::cmp::PartialEq<fictionet_net::iface::AddressRefused> for fictionet_net::iface::AddressRefused}::eq]:
-    Source: 'net/src/iface.rs'
+    Source: 'crates/net/src/iface.rs'
     Visibility: public -/
 def iface.AddressRefused.Insts.CoreCmpPartialEqAddressRefused.eq
   (self : iface.AddressRefused) (other : iface.AddressRefused) :
@@ -29,7 +29,7 @@ def iface.AddressRefused.Insts.CoreCmpPartialEqAddressRefused.eq
   ok true
 
 /-- Trait implementation: [fictionet_net::iface::{impl core::cmp::PartialEq<fictionet_net::iface::AddressRefused> for fictionet_net::iface::AddressRefused}]
-    Source: 'net/src/iface.rs' -/
+    Source: 'crates/net/src/iface.rs' -/
 @[reducible]
 impl_def iface.AddressRefused.Insts.CoreCmpPartialEqAddressRefused :
   core.cmp.PartialEq iface.AddressRefused iface.AddressRefused := {

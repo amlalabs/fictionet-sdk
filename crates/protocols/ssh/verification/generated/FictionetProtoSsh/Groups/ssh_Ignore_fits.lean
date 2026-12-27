@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Ignore}::fits]:
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 def ssh.Ignore.fits
   (self : ssh.Ignore) : Result (core.result.Result Unit ssh.Error) := do
   let i ← fictionet_codec.parse.Span.len self.data

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::PutHeader}::clone]:
-    Source: 'protocols/asn1/src/asn1.rs'
+    Source: 'crates/protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.PutHeader.Insts.CoreCloneClone.clone
   (self : asn1.PutHeader) : Result asn1.PutHeader := do
@@ -30,7 +30,7 @@ def asn1.PutHeader.Insts.CoreCloneClone.clone
   ok { bytes := a, len := i, «at» := i1 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::PutHeader}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 @[expose, reducible]
 def asn1.PutHeader.Insts.CoreCloneClone : core.clone.Clone asn1.PutHeader := {
   clone := asn1.PutHeader.Insts.CoreCloneClone.clone

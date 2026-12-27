@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::payload::{fictionet_proto_httpsig::sf::payload::Utf8}::set_leading]:
-    Source: 'protocols/httpsig/src/sf/payload.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf/payload.rs' -/
 def sf.payload.Utf8.set_leading
   (self : sf.payload.Utf8) (c : Std.U8) : Result sf.payload.Utf8 := do
   match c with

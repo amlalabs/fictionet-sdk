@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::flight::flight_runs_for]:
-    Source: 'layers/tcp/src/flight.rs'
+    Source: 'crates/layers/tcp/src/flight.rs'
     Visibility: public -/
 def flight.flight_runs_for (bytes : Std.Usize) : Result Std.Usize := do
   let i ← flight.SMALLEST_MSS

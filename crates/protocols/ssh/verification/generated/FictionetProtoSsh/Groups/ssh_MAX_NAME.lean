@@ -22,12 +22,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::MAX_NAME]
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 @[global_simps, irreducible] def ssh.MAX_NAME : Std.Usize := 64#usize
 
 /-- [fictionet_proto_ssh::ssh::name_octet]:
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 def ssh.name_octet
   (state : ssh.NameState) (octet : Std.U8) :
   Result (core.result.Result ssh.NameState ssh.Error)

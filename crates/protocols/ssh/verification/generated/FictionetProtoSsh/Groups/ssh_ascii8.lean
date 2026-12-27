@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::ascii8]:
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 def ssh.ascii8 (data : Slice Std.U8) («at» : Std.Usize) : Result Bool := do
   let i := Slice.len data
   let i1 ← i - «at»

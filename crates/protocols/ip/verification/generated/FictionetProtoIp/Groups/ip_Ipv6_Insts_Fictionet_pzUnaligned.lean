@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl fictionet_pz::Unaligned for fictionet_proto_ip::ip::Ipv6}]
-    Source: 'protocols/ip/src/ip.rs' -/
+    Source: 'crates/protocols/ip/src/ip.rs' -/
 @[expose, reducible]
 def ip.Ipv6.Insts.Fictionet_pzUnaligned : fictionet_pz.Unaligned ip.Ipv6 := {
 }

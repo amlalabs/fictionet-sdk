@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::IcmpQuote> for fictionet_proto_udp::datagram::IcmpQuote}::eq]:
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 def datagram.IcmpQuote.Insts.CoreCmpPartialEqIcmpQuote.eq
   (self : datagram.IcmpQuote) (other : datagram.IcmpQuote) : Result Bool := do
@@ -35,7 +35,7 @@ def datagram.IcmpQuote.Insts.CoreCmpPartialEqIcmpQuote.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::IcmpQuote> for fictionet_proto_udp::datagram::IcmpQuote}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.IcmpQuote.Insts.CoreCmpPartialEqIcmpQuote : core.cmp.PartialEq
   datagram.IcmpQuote datagram.IcmpQuote := {

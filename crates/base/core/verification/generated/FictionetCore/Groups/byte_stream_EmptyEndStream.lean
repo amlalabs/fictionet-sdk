@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::byte_stream::EmptyEndStream]
-    Source: 'base/core/src/byte_stream.rs'
+    Source: 'crates/base/core/src/byte_stream.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive byte_stream.EmptyEndStream where
@@ -27,14 +27,14 @@ inductive byte_stream.EmptyEndStream where
 | Blocked : byte_stream.EmptyEndStream
 
 /-- [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::EmptyEndStream}::clone]:
-    Source: 'base/core/src/byte_stream.rs'
+    Source: 'crates/base/core/src/byte_stream.rs'
     Visibility: public -/
 def byte_stream.EmptyEndStream.Insts.CoreCloneClone.clone
   (self : byte_stream.EmptyEndStream) : Result byte_stream.EmptyEndStream := do
   ok self
 
 /-- Trait implementation: [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::EmptyEndStream}]
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 @[expose, reducible]
 def byte_stream.EmptyEndStream.Insts.CoreCloneClone : core.clone.Clone
   byte_stream.EmptyEndStream := {
@@ -42,7 +42,7 @@ def byte_stream.EmptyEndStream.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::Copy for fictionet_core::byte_stream::EmptyEndStream}]
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 @[expose, reducible]
 def byte_stream.EmptyEndStream.Insts.CoreMarkerCopy : core.marker.Copy
   byte_stream.EmptyEndStream := {
@@ -50,7 +50,7 @@ def byte_stream.EmptyEndStream.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::StructuralPartialEq for fictionet_core::byte_stream::EmptyEndStream}]
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 @[expose, reducible]
 def byte_stream.EmptyEndStream.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq byte_stream.EmptyEndStream := {

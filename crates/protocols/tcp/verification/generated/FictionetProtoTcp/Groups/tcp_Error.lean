@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::tcp::Error]
-    Source: 'protocols/tcp/src/tcp.rs'
+    Source: 'crates/protocols/tcp/src/tcp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive tcp.Error where
@@ -28,28 +28,28 @@ inductive tcp.Error where
 | Span : tcp.Error
 
 /-- [fictionet_proto_tcp::tcp::{impl core::clone::Clone for fictionet_proto_tcp::tcp::Error}::clone]:
-    Source: 'protocols/tcp/src/tcp.rs'
+    Source: 'crates/protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.Error.Insts.CoreCloneClone.clone
   (self : tcp.Error) : Result tcp.Error := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::clone::Clone for fictionet_proto_tcp::tcp::Error}]
-    Source: 'protocols/tcp/src/tcp.rs' -/
+    Source: 'crates/protocols/tcp/src/tcp.rs' -/
 @[expose, reducible]
 def tcp.Error.Insts.CoreCloneClone : core.clone.Clone tcp.Error := {
   clone := tcp.Error.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::marker::Copy for fictionet_proto_tcp::tcp::Error}]
-    Source: 'protocols/tcp/src/tcp.rs' -/
+    Source: 'crates/protocols/tcp/src/tcp.rs' -/
 @[expose, reducible]
 def tcp.Error.Insts.CoreMarkerCopy : core.marker.Copy tcp.Error := {
   cloneInst := tcp.Error.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::marker::StructuralPartialEq for fictionet_proto_tcp::tcp::Error}]
-    Source: 'protocols/tcp/src/tcp.rs' -/
+    Source: 'crates/protocols/tcp/src/tcp.rs' -/
 @[expose, reducible]
 def tcp.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tcp.Error := {

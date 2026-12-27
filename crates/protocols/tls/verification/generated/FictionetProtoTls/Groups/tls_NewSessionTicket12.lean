@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::NewSessionTicket12]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.NewSessionTicket12 where
   lifetime_hint : Std.U32
   ticket : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::NewSessionTicket12}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.NewSessionTicket12.Insts.CoreCloneClone.clone
   (self : tls.NewSessionTicket12) : Result tls.NewSessionTicket12 := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::NewSessionTicket12}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.NewSessionTicket12.Insts.CoreCloneClone : core.clone.Clone
   tls.NewSessionTicket12 := {
@@ -42,7 +42,7 @@ def tls.NewSessionTicket12.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::NewSessionTicket12}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.NewSessionTicket12.Insts.CoreMarkerCopy : core.marker.Copy
   tls.NewSessionTicket12 := {
@@ -50,7 +50,7 @@ def tls.NewSessionTicket12.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::NewSessionTicket12}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.NewSessionTicket12.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.NewSessionTicket12 := {

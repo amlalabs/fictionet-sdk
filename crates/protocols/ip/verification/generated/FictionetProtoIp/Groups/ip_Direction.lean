@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::Direction]
-    Source: 'protocols/ip/src/ip.rs'
+    Source: 'crates/protocols/ip/src/ip.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive ip.Direction where
@@ -28,21 +28,21 @@ inductive ip.Direction where
 | Send : ip.Direction
 
 /-- [fictionet_proto_ip::ip::{impl core::clone::Clone for fictionet_proto_ip::ip::Direction}::clone]:
-    Source: 'protocols/ip/src/ip.rs'
+    Source: 'crates/protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Direction.Insts.CoreCloneClone.clone
   (self : ip.Direction) : Result ip.Direction := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::clone::Clone for fictionet_proto_ip::ip::Direction}]
-    Source: 'protocols/ip/src/ip.rs' -/
+    Source: 'crates/protocols/ip/src/ip.rs' -/
 @[expose, reducible]
 def ip.Direction.Insts.CoreCloneClone : core.clone.Clone ip.Direction := {
   clone := ip.Direction.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::marker::Copy for fictionet_proto_ip::ip::Direction}]
-    Source: 'protocols/ip/src/ip.rs' -/
+    Source: 'crates/protocols/ip/src/ip.rs' -/
 @[expose, reducible]
 def ip.Direction.Insts.CoreMarkerCopy : core.marker.Copy ip.Direction := {
   cloneInst := ip.Direction.Insts.CoreCloneClone

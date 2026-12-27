@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::message::be16]:
-    Source: 'engines/dns/src/message.rs' -/
+    Source: 'crates/engines/dns/src/message.rs' -/
 def message.be16
   (bytes : Slice Std.U8) («at» : Std.Usize) : Result Std.U16 := do
   let i ← message.octet bytes «at»

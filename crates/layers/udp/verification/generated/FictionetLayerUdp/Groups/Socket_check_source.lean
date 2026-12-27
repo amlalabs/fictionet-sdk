@@ -28,7 +28,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Socket<M, P>}::check_source]:
-    Source: 'layers/udp/src/lib.rs'
+    Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
 def Socket.check_source
   {M : Type _} {P : Type _} {T2 : Type _} (coreconvertAsRefMSliceMetaInst :

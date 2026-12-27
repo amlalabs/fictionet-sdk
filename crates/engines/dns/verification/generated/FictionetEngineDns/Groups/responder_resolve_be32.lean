@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::resolve::be32]:
-    Source: 'engines/dns/src/responder/resolve.rs' -/
+    Source: 'crates/engines/dns/src/responder/resolve.rs' -/
 def responder.resolve.be32
   (x : Slice Std.U8) («at» : Std.Usize) : Result Std.U32 := do
   let i ← responder.names.octet x «at»

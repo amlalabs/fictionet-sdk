@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::end_fits]:
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 def quic.end_fits (offset : Std.U64) (length : Std.Usize) : Result Bool := do
   let i ← lift (UScalar.cast .U64 length)
   let o ← lift (U64.checked_add offset i)

@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv6::put_chain]: loop 0:
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 @[rust_loop]
 def ipv6.put_chain_loop
   (out : Slice Std.U8) (headers : Slice ip.Extension) (backing : Slice Std.U8)
@@ -61,7 +61,7 @@ def ipv6.put_chain_loop
 partial_fixpoint
 
 /-- [fictionet_proto_ip::ipv6::put_chain]:
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 @[expose, reducible]
 def ipv6.put_chain
   (out : Slice Std.U8) (headers : Slice ip.Extension) (backing : Slice Std.U8)

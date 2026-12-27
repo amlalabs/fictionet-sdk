@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::endpoints::put_port]:
-    Source: 'base/core/src/endpoints.rs' -/
+    Source: 'crates/base/core/src/endpoints.rs' -/
 def endpoints.put_port
   (out : Array Std.U8 40#usize) («at» : Std.Usize) (port : Std.U16) :
   Result (Std.Usize × (Array Std.U8 40#usize))

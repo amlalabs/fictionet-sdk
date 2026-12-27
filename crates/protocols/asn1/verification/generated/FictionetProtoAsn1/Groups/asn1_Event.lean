@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::Event]
-    Source: 'protocols/asn1/src/asn1.rs'
+    Source: 'crates/protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive asn1.Event where
@@ -35,28 +35,28 @@ inductive asn1.Event where
 | End : asn1.Tag → fictionet_codec.parse.Span → Std.Usize → asn1.Event
 
 /-- [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::Event}::clone]:
-    Source: 'protocols/asn1/src/asn1.rs'
+    Source: 'crates/protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Event.Insts.CoreCloneClone.clone
   (self : asn1.Event) : Result asn1.Event := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::Event}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 @[expose, reducible]
 def asn1.Event.Insts.CoreCloneClone : core.clone.Clone asn1.Event := {
   clone := asn1.Event.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::marker::Copy for fictionet_proto_asn1::asn1::Event}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 @[expose, reducible]
 def asn1.Event.Insts.CoreMarkerCopy : core.marker.Copy asn1.Event := {
   cloneInst := asn1.Event.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::marker::StructuralPartialEq for fictionet_proto_asn1::asn1::Event}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 @[expose, reducible]
 def asn1.Event.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq asn1.Event := {

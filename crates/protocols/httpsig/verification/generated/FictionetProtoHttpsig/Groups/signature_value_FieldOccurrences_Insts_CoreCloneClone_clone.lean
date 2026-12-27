@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::value::{impl core::clone::Clone for fictionet_proto_httpsig::signature::value::FieldOccurrences}::clone]:
-    Source: 'protocols/httpsig/src/signature/value.rs'
+    Source: 'crates/protocols/httpsig/src/signature/value.rs'
     Visibility: public -/
 def signature.value.FieldOccurrences.Insts.CoreCloneClone.clone
   (self : signature.value.FieldOccurrences) :
@@ -29,7 +29,7 @@ def signature.value.FieldOccurrences.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_proto_httpsig::signature::value::{impl core::clone::Clone for fictionet_proto_httpsig::signature::value::FieldOccurrences}]
-    Source: 'protocols/httpsig/src/signature/value.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/value.rs' -/
 @[expose, reducible]
 def signature.value.FieldOccurrences.Insts.CoreCloneClone : core.clone.Clone
   signature.value.FieldOccurrences := {
@@ -37,7 +37,7 @@ def signature.value.FieldOccurrences.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_httpsig::signature::value::{impl core::marker::Copy for fictionet_proto_httpsig::signature::value::FieldOccurrences}]
-    Source: 'protocols/httpsig/src/signature/value.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/value.rs' -/
 @[expose, reducible]
 def signature.value.FieldOccurrences.Insts.CoreMarkerCopy : core.marker.Copy
   signature.value.FieldOccurrences := {

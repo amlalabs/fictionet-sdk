@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::Rejection> for fictionet_proto_udp::datagram::Rejection}::eq]:
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 def datagram.Rejection.Insts.CoreCmpPartialEqRejection.eq
   (self : datagram.Rejection) (other : datagram.Rejection) : Result Bool := do
@@ -35,7 +35,7 @@ def datagram.Rejection.Insts.CoreCmpPartialEqRejection.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::Rejection> for fictionet_proto_udp::datagram::Rejection}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.Rejection.Insts.CoreCmpPartialEqRejection : core.cmp.PartialEq
   datagram.Rejection datagram.Rejection := {

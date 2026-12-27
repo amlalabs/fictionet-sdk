@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::{impl core::cmp::PartialEq<fictionet_proto_json::Error> for fictionet_proto_json::Error}::eq]:
-    Source: 'protocols/json/src/lib.rs'
+    Source: 'crates/protocols/json/src/lib.rs'
     Visibility: public -/
 def Error.Insts.CoreCmpPartialEqError.eq
   (self : Error) (other : Error) : Result Bool := do
@@ -29,14 +29,14 @@ def Error.Insts.CoreCmpPartialEqError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_json::{impl core::cmp::PartialEq<fictionet_proto_json::Error> for fictionet_proto_json::Error}]
-    Source: 'protocols/json/src/lib.rs' -/
+    Source: 'crates/protocols/json/src/lib.rs' -/
 @[expose, reducible]
 def Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq Error Error := {
   eq := Error.Insts.CoreCmpPartialEqError.eq
 }
 
 /-- Trait implementation: [fictionet_proto_json::{impl core::cmp::Eq for fictionet_proto_json::Error}]
-    Source: 'protocols/json/src/lib.rs' -/
+    Source: 'crates/protocols/json/src/lib.rs' -/
 @[reducible]
 impl_def Error.Insts.CoreCmpEq : core.cmp.Eq Error := {
   partialEqInst := Error.Insts.CoreCmpPartialEqError

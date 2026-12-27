@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_prefix_int
 /-- [fictionet_proto_prefix_int::prefix_int::{impl core::clone::Clone for fictionet_proto_prefix_int::prefix_int::Phase}::clone]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs'
+    Source: 'crates/protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 def prefix_int.Phase.Insts.CoreCloneClone.clone
   (self : prefix_int.Phase) : Result prefix_int.Phase := do

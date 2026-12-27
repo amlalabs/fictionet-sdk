@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::{fictionet_engine_dns::Address}::is_of]:
-    Source: 'engines/dns/src/lib.rs'
+    Source: 'crates/engines/dns/src/lib.rs'
     Visibility: public -/
 def Address.is_of (self : Address) (endpoint : Endpoint) : Result Bool := do
   Endpoint.same_addr { addr := self.addr, wide := self.wide, port := 0#u16 }

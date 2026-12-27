@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::Unimplemented> for fictionet_proto_ssh::ssh::Unimplemented}::eq]:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.Unimplemented.Insts.CoreCmpPartialEqUnimplemented.eq
   (self : ssh.Unimplemented) (other : ssh.Unimplemented) : Result Bool := do
@@ -29,7 +29,7 @@ def ssh.Unimplemented.Insts.CoreCmpPartialEqUnimplemented.eq
     other.sequence
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::Unimplemented> for fictionet_proto_ssh::ssh::Unimplemented}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[reducible]
 impl_def ssh.Unimplemented.Insts.CoreCmpPartialEqUnimplemented :
   core.cmp.PartialEq ssh.Unimplemented ssh.Unimplemented := {

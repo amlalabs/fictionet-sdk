@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::quad_part]:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 def quad_part (bytes : Slice Std.U8) (quad : Quad) : Result Bool := do
   match quad with
   | Quad.Form => digits bytes

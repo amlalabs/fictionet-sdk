@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::rtt::adjusted_value]:
-    Source: 'protocols/quic/src/rtt.rs' -/
+    Source: 'crates/protocols/quic/src/rtt.rs' -/
 def rtt.adjusted_value
   (sample : Std.U64) (gap : Std.U64) (delay : Std.U128) : Result Std.U64 := do
   let i ← lift (UScalar.cast .U128 gap)

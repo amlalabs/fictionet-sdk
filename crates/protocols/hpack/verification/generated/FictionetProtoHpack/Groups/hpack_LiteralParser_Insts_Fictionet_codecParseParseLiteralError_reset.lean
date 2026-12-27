@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::hpack::{impl fictionet_codec::parse::Parse<fictionet_proto_hpack::hpack::Literal, fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::LiteralParser}::reset]:
-    Source: 'protocols/hpack/src/hpack.rs'
+    Source: 'crates/protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.LiteralParser.Insts.Fictionet_codecParseParseLiteralError.reset
   (self : hpack.LiteralParser) : Result hpack.LiteralParser := do

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::{impl core::cmp::PartialEq<fictionet_proto_httpsig::sf::Error> for fictionet_proto_httpsig::sf::Error}::eq]:
-    Source: 'protocols/httpsig/src/sf.rs'
+    Source: 'crates/protocols/httpsig/src/sf.rs'
     Visibility: public -/
 def sf.Error.Insts.CoreCmpPartialEqError.eq
   (self : sf.Error) (other : sf.Error) : Result Bool := do
@@ -29,7 +29,7 @@ def sf.Error.Insts.CoreCmpPartialEqError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_httpsig::sf::{impl core::cmp::PartialEq<fictionet_proto_httpsig::sf::Error> for fictionet_proto_httpsig::sf::Error}]
-    Source: 'protocols/httpsig/src/sf.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf.rs' -/
 @[expose, reducible]
 def sf.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq sf.Error sf.Error
   := {
@@ -37,7 +37,7 @@ def sf.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq sf.Error sf.Error
 }
 
 /-- Trait implementation: [fictionet_proto_httpsig::sf::{impl core::cmp::Eq for fictionet_proto_httpsig::sf::Error}]
-    Source: 'protocols/httpsig/src/sf.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf.rs' -/
 @[reducible]
 impl_def sf.Error.Insts.CoreCmpEq : core.cmp.Eq sf.Error := {
   partialEqInst := sf.Error.Insts.CoreCmpPartialEqError

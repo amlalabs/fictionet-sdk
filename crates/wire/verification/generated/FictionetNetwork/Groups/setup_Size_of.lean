@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::setup::{fictionet_network::setup::Size}::of]:
-    Source: 'wire/src/setup.rs'
+    Source: 'crates/wire/src/setup.rs'
     Visibility: public -/
 def setup.Size.of
   (ports : Std.Usize) (v4 : Std.Usize) (v6 : Std.Usize) :

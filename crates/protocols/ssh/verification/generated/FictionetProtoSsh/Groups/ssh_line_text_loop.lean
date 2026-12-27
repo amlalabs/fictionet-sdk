@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::line_text]: loop 0:
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[rust_loop]
 def ssh.line_text_loop
   («at» : Std.Usize) (bytes : Slice Std.U8) : Result Bool := do
@@ -37,7 +37,7 @@ def ssh.line_text_loop
 partial_fixpoint
 
 /-- [fictionet_proto_ssh::ssh::line_text]:
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[expose, reducible]
 def ssh.line_text (bytes : Slice Std.U8) : Result Bool := do
   ssh.line_text_loop 0#usize bytes

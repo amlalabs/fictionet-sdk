@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::broadcast]:
-    Source: 'net/src/net.rs' -/
+    Source: 'crates/net/src/net.rs' -/
 def net.broadcast
   (port : Std.U16) : Result fictionet_stack.sockets.udp.UdpTo := do
   let a := Array.repeat 4#usize 255#u8

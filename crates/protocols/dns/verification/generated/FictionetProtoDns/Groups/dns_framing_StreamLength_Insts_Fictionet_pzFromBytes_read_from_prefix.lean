@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_framing::{impl fictionet_pz::FromBytes for fictionet_proto_dns::dns_framing::StreamLength}::read_from_prefix]:
-    Source: 'protocols/dns/src/dns/framing.rs'
+    Source: 'crates/protocols/dns/src/dns/framing.rs'
     Visibility: public -/
 def dns_framing.StreamLength.Insts.Fictionet_pzFromBytes.read_from_prefix
   (source : Slice Std.U8) :

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::resolution_failed::{closure}]
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 @[expose, reducible]
 def Link.resolution_failed.closure (M : Type _) (Clause0_Addresses : Type _)
   (Clause0_Neighbours : Type _) (Clause0_Own : Type _) (Clause0_Neighbours6 :
@@ -32,7 +32,7 @@ def Link.resolution_failed.closure (M : Type _) (Clause0_Addresses : Type _)
   Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp
 
 /-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::resolution_failed::{impl core::ops::function::FnOnce<(&'_0 fictionet_layer_link::nd::Neighbour6,), bool> for fictionet_layer_link::{fictionet_layer_link::Link<M>[TraitClause0]}::resolution_failed::{closure}<'_0, '_1, M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::call_once]:
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 def
   Link.resolution_failed.closure.Insts.CoreOpsFunctionFnOnceTupleShared0Neighbour6Bool.call_once
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
@@ -51,7 +51,7 @@ def
   else ok false
 
 /-- Trait implementation: [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::resolution_failed::{impl core::ops::function::FnOnce<(&'_0 fictionet_layer_link::nd::Neighbour6,), bool> for fictionet_layer_link::{fictionet_layer_link::Link<M>[TraitClause0]}::resolution_failed::{closure}<'_0, '_1, M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}]
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 @[expose, reducible]
 def
   Link.resolution_failed.closure.Insts.CoreOpsFunctionFnOnceTupleShared0Neighbour6Bool

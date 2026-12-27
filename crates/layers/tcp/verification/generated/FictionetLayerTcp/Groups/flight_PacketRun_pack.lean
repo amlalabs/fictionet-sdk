@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::flight::{fictionet_layer_tcp::flight::PacketRun}::pack]:
-    Source: 'layers/tcp/src/flight.rs' -/
+    Source: 'crates/layers/tcp/src/flight.rs' -/
 def flight.PacketRun.pack
   (self : flight.PacketRun) (una : Std.U64) : Result assemble.Run := do
   let i ← self.end - self.start

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::lex::first_special]: loop 0:
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 @[rust_loop]
 def lex.first_special_loop
   («at» : Std.Usize) (bytes : Slice Std.U8) : Result Std.Usize := do
@@ -41,7 +41,7 @@ def lex.first_special_loop
 partial_fixpoint
 
 /-- [fictionet_proto_json::lex::first_special]:
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 @[expose, reducible]
 def lex.first_special
   (bytes : Slice Std.U8) («at» : Std.Usize) : Result Std.Usize := do

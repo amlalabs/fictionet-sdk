@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::pseudo_sum]:
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 def datagram.pseudo_sum
   (addresses : datagram.Addresses) (length : Std.Usize) : Result Std.U64 := do
   match addresses with

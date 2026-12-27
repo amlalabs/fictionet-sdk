@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::{impl fictionet_pz::FromBytes for fictionet_proto_dns::dns_message::A}::SIZE]
-    Source: 'protocols/dns/src/dns/message.rs'
+    Source: 'crates/protocols/dns/src/dns/message.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def dns_message.A.Insts.Fictionet_pzFromBytes.SIZE : Std.Usize := 4#usize

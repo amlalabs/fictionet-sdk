@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_kdf
 /-- [fictionet_kdf::sha1::{impl core::default::Default for fictionet_kdf::sha1::Sha1}::default]:
-    Source: 'base/crypto/kdf/src/sha1.rs'
+    Source: 'crates/base/crypto/kdf/src/sha1.rs'
     Visibility: public -/
 def sha1.Sha1.Insts.CoreDefaultDefault.default : Result sha1.Sha1 := do
   ok ()

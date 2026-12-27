@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Tag}::UNIVERSAL_STRING]
-    Source: 'protocols/asn1/src/asn1.rs'
+    Source: 'crates/protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def asn1.Tag.UNIVERSAL_STRING : Result asn1.Tag := asn1.Tag.universal 28#u32

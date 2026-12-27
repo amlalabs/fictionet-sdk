@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::hpack::{impl core::cmp::PartialEq<fictionet_proto_hpack::hpack::Representation> for fictionet_proto_hpack::hpack::Representation}::eq]:
-    Source: 'protocols/hpack/src/hpack.rs'
+    Source: 'crates/protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Representation.Insts.CoreCmpPartialEqRepresentation.eq
   (self : hpack.Representation) (other : hpack.Representation) :
@@ -68,7 +68,7 @@ def hpack.Representation.Insts.CoreCmpPartialEqRepresentation.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::cmp::PartialEq<fictionet_proto_hpack::hpack::Representation> for fictionet_proto_hpack::hpack::Representation}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[reducible]
 impl_def hpack.Representation.Insts.CoreCmpPartialEqRepresentation :
   core.cmp.PartialEq hpack.Representation hpack.Representation := {

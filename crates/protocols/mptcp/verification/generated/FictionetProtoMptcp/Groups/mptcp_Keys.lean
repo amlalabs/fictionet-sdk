@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::Keys]
-    Source: 'protocols/mptcp/src/mptcp.rs'
+    Source: 'crates/protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive mptcp.Keys where
@@ -29,21 +29,21 @@ inductive mptcp.Keys where
 | Data : Std.U64 → Std.U64 → Std.U16 → Option Std.U16 → mptcp.Keys
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::Keys}::clone]:
-    Source: 'protocols/mptcp/src/mptcp.rs'
+    Source: 'crates/protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Keys.Insts.CoreCloneClone.clone
   (self : mptcp.Keys) : Result mptcp.Keys := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::Keys}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 @[expose, reducible]
 def mptcp.Keys.Insts.CoreCloneClone : core.clone.Clone mptcp.Keys := {
   clone := mptcp.Keys.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::Copy for fictionet_proto_mptcp::mptcp::Keys}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 @[expose, reducible]
 def mptcp.Keys.Insts.CoreMarkerCopy : core.marker.Copy mptcp.Keys := {
   cloneInst := mptcp.Keys.Insts.CoreCloneClone

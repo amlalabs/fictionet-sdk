@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::flight::index]:
-    Source: 'layers/tcp/src/flight.rs' -/
+    Source: 'crates/layers/tcp/src/flight.rs' -/
 def flight.index
   (head : Std.Usize) (capacity : Std.Usize) (offset : Std.Usize) :
   Result Std.Usize

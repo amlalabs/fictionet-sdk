@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::hpack::Put]
-    Source: 'protocols/hpack/src/hpack.rs'
+    Source: 'crates/protocols/hpack/src/hpack.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive hpack.Put where
@@ -44,7 +44,7 @@ inductive hpack.Put where
 | End : hpack.Put
 
 /-- [fictionet_proto_hpack::hpack::{impl fictionet_codec::emit::Emit for fictionet_proto_hpack::hpack::Put<'_0>}::emit]:
-    Source: 'protocols/hpack/src/hpack.rs'
+    Source: 'crates/protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Put.Insts.Fictionet_codecEmitEmit.emit
   (self : hpack.Put) (out : Slice Std.U8) :
@@ -105,7 +105,7 @@ def hpack.Put.Insts.Fictionet_codecEmitEmit.emit
   | hpack.Put.End => ok ((0#usize, true), hpack.Put.End, out)
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl fictionet_codec::emit::Emit for fictionet_proto_hpack::hpack::Put<'_0>}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[expose, reducible]
 def hpack.Put.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   hpack.Put := {

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::reply::Taken]
-    Source: 'engines/dns/src/reply.rs'
+    Source: 'crates/engines/dns/src/reply.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive reply.Taken where
@@ -28,28 +28,28 @@ inductive reply.Taken where
 | Ended : reply.Taken
 
 /-- [fictionet_engine_dns::reply::{impl core::clone::Clone for fictionet_engine_dns::reply::Taken}::clone]:
-    Source: 'engines/dns/src/reply.rs'
+    Source: 'crates/engines/dns/src/reply.rs'
     Visibility: public -/
 def reply.Taken.Insts.CoreCloneClone.clone
   (self : reply.Taken) : Result reply.Taken := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dns::reply::{impl core::clone::Clone for fictionet_engine_dns::reply::Taken}]
-    Source: 'engines/dns/src/reply.rs' -/
+    Source: 'crates/engines/dns/src/reply.rs' -/
 @[expose, reducible]
 def reply.Taken.Insts.CoreCloneClone : core.clone.Clone reply.Taken := {
   clone := reply.Taken.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_dns::reply::{impl core::marker::Copy for fictionet_engine_dns::reply::Taken}]
-    Source: 'engines/dns/src/reply.rs' -/
+    Source: 'crates/engines/dns/src/reply.rs' -/
 @[expose, reducible]
 def reply.Taken.Insts.CoreMarkerCopy : core.marker.Copy reply.Taken := {
   cloneInst := reply.Taken.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_engine_dns::reply::{impl core::marker::StructuralPartialEq for fictionet_engine_dns::reply::Taken}]
-    Source: 'engines/dns/src/reply.rs' -/
+    Source: 'crates/engines/dns/src/reply.rs' -/
 @[expose, reducible]
 def reply.Taken.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq reply.Taken := {

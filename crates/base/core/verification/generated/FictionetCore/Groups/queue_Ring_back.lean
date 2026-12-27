@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::queue::{fictionet_core::queue::Ring<T, S>}::back]:
-    Source: 'base/core/src/queue.rs'
+    Source: 'crates/base/core/src/queue.rs'
     Visibility: public -/
 def queue.Ring.back
   {T : Type _} {S : Type _} (coreconvertAsRefSSliceOptionInst :

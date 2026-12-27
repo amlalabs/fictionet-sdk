@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::table::{impl core::clone::Clone for fictionet_proto_hpack::table::Table<O, R>}::clone]:
-    Source: 'protocols/hpack/src/table.rs'
+    Source: 'crates/protocols/hpack/src/table.rs'
     Visibility: public -/
 def table.Table.Insts.CoreCloneClone.clone
   {O : Type _} {R : Type _} (corecloneCloneInst : core.clone.Clone O)
@@ -35,7 +35,7 @@ def table.Table.Insts.CoreCloneClone.clone
   ok { octets := t, rows := t1, oldest := i, count := i1, size := i2 }
 
 /-- Trait implementation: [fictionet_proto_hpack::table::{impl core::clone::Clone for fictionet_proto_hpack::table::Table<O, R>}]
-    Source: 'protocols/hpack/src/table.rs' -/
+    Source: 'crates/protocols/hpack/src/table.rs' -/
 @[expose, reducible]
 def table.Table.Insts.CoreCloneClone {O : Type _} {R : Type _}
   (corecloneCloneInst : core.clone.Clone O) (corecloneCloneInst1 :

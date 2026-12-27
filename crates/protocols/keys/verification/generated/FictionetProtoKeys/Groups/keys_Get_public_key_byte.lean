@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::public_key_byte]:
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 def keys.Get.public_key_byte
   (self : keys.Get) (byte : Std.U8) :
   Result ((core.result.Result Unit keys.Error) × keys.Get)

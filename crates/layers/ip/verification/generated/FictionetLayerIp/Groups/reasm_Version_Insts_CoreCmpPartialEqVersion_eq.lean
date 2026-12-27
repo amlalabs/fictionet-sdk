@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::reasm::{impl core::cmp::PartialEq<fictionet_layer_ip::reasm::Version> for fictionet_layer_ip::reasm::Version}::eq]:
-    Source: 'layers/ip/src/reasm.rs'
+    Source: 'crates/layers/ip/src/reasm.rs'
     Visibility: public -/
 def reasm.Version.Insts.CoreCmpPartialEqVersion.eq
   (self : reasm.Version) (other : reasm.Version) : Result Bool := do
@@ -32,7 +32,7 @@ def reasm.Version.Insts.CoreCmpPartialEqVersion.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_ip::reasm::{impl core::cmp::PartialEq<fictionet_layer_ip::reasm::Version> for fictionet_layer_ip::reasm::Version}]
-    Source: 'layers/ip/src/reasm.rs' -/
+    Source: 'crates/layers/ip/src/reasm.rs' -/
 @[expose, reducible]
 def reasm.Version.Insts.CoreCmpPartialEqVersion : core.cmp.PartialEq
   reasm.Version reasm.Version := {
@@ -40,7 +40,7 @@ def reasm.Version.Insts.CoreCmpPartialEqVersion : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_layer_ip::reasm::{impl core::cmp::Eq for fictionet_layer_ip::reasm::Version}]
-    Source: 'layers/ip/src/reasm.rs' -/
+    Source: 'crates/layers/ip/src/reasm.rs' -/
 @[reducible]
 impl_def reasm.Version.Insts.CoreCmpEq : core.cmp.Eq reasm.Version := {
   partialEqInst := reasm.Version.Insts.CoreCmpPartialEqVersion

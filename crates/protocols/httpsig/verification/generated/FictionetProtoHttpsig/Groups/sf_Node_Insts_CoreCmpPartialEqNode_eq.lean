@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::{impl core::cmp::PartialEq<fictionet_proto_httpsig::sf::Node> for fictionet_proto_httpsig::sf::Node}::eq]:
-    Source: 'protocols/httpsig/src/sf.rs'
+    Source: 'crates/protocols/httpsig/src/sf.rs'
     Visibility: public -/
 def sf.Node.Insts.CoreCmpPartialEqNode.eq
   (self : sf.Node) (other : sf.Node) : Result Bool := do
@@ -42,7 +42,7 @@ def sf.Node.Insts.CoreCmpPartialEqNode.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_httpsig::sf::{impl core::cmp::PartialEq<fictionet_proto_httpsig::sf::Node> for fictionet_proto_httpsig::sf::Node}]
-    Source: 'protocols/httpsig/src/sf.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf.rs' -/
 @[expose, reducible]
 def sf.Node.Insts.CoreCmpPartialEqNode : core.cmp.PartialEq sf.Node sf.Node
   := {

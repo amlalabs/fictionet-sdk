@@ -49,7 +49,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Incarnation}::EMPTY]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[global_simps, irreducible]
 def conn.Incarnation.EMPTY : Result conn.Incarnation := do
   let c ← congestion.Congestion.new conn.DEFAULT_MSS_V4

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::ClientHello12]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.ClientHello12 where
   version : Std.U16
@@ -33,14 +33,14 @@ structure tls.ClientHello12 where
   extensions : tls.wire.List tls.Extensions
 
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::ClientHello12}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.ClientHello12.Insts.CoreCloneClone.clone
   (self : tls.ClientHello12) : Result tls.ClientHello12 := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::ClientHello12}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.ClientHello12.Insts.CoreCloneClone : core.clone.Clone tls.ClientHello12
   := {
@@ -48,7 +48,7 @@ def tls.ClientHello12.Insts.CoreCloneClone : core.clone.Clone tls.ClientHello12
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::ClientHello12}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.ClientHello12.Insts.CoreMarkerCopy : core.marker.Copy tls.ClientHello12
   := {
@@ -56,7 +56,7 @@ def tls.ClientHello12.Insts.CoreMarkerCopy : core.marker.Copy tls.ClientHello12
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::ClientHello12}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.ClientHello12.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.ClientHello12 := {

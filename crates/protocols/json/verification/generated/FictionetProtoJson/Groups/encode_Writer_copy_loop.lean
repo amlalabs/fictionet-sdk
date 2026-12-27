@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::encode::{fictionet_proto_json::encode::Writer<'_0>}::copy]: loop 0:
-    Source: 'protocols/json/src/encode.rs' -/
+    Source: 'crates/protocols/json/src/encode.rs' -/
 @[rust_loop]
 def encode.Writer.copy_loop
   (self : encode.Writer) (back : encode.Writer → Slice Std.U8)
@@ -69,7 +69,7 @@ def encode.Writer.copy_loop
 partial_fixpoint
 
 /-- [fictionet_proto_json::encode::{fictionet_proto_json::encode::Writer<'_0>}::copy]:
-    Source: 'protocols/json/src/encode.rs' -/
+    Source: 'crates/protocols/json/src/encode.rs' -/
 @[expose, reducible]
 def encode.Writer.copy
   (self : encode.Writer) (bytes : Slice Std.U8) (span : Span) :

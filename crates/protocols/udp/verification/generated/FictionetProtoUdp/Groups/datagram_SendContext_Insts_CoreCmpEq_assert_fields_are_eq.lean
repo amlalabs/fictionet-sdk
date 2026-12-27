@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::{impl core::cmp::Eq for fictionet_proto_udp::datagram::SendContext}::assert_fields_are_eq]:
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 def datagram.SendContext.Insts.CoreCmpEq.assert_fields_are_eq
   (self : datagram.SendContext) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::Eq for fictionet_proto_udp::datagram::SendContext}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.SendContext.Insts.CoreCmpEq : core.cmp.Eq datagram.SendContext
   := {

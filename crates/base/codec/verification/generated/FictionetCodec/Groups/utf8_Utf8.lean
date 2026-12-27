@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::utf8::Utf8]
-    Source: 'base/codec/src/utf8.rs'
+    Source: 'crates/base/codec/src/utf8.rs'
     Visibility: public -/
 structure utf8.Utf8 where
   left : Std.U8
@@ -27,28 +27,28 @@ structure utf8.Utf8 where
   high : Std.U8
 
 /-- [fictionet_codec::utf8::{impl core::clone::Clone for fictionet_codec::utf8::Utf8}::clone]:
-    Source: 'base/codec/src/utf8.rs'
+    Source: 'crates/base/codec/src/utf8.rs'
     Visibility: public -/
 def utf8.Utf8.Insts.CoreCloneClone.clone
   (self : utf8.Utf8) : Result utf8.Utf8 := do
   ok self
 
 /-- Trait implementation: [fictionet_codec::utf8::{impl core::clone::Clone for fictionet_codec::utf8::Utf8}]
-    Source: 'base/codec/src/utf8.rs' -/
+    Source: 'crates/base/codec/src/utf8.rs' -/
 @[expose, reducible]
 def utf8.Utf8.Insts.CoreCloneClone : core.clone.Clone utf8.Utf8 := {
   clone := utf8.Utf8.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_codec::utf8::{impl core::marker::Copy for fictionet_codec::utf8::Utf8}]
-    Source: 'base/codec/src/utf8.rs' -/
+    Source: 'crates/base/codec/src/utf8.rs' -/
 @[expose, reducible]
 def utf8.Utf8.Insts.CoreMarkerCopy : core.marker.Copy utf8.Utf8 := {
   cloneInst := utf8.Utf8.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_codec::utf8::{impl core::marker::StructuralPartialEq for fictionet_codec::utf8::Utf8}]
-    Source: 'base/codec/src/utf8.rs' -/
+    Source: 'crates/base/codec/src/utf8.rs' -/
 @[expose, reducible]
 def utf8.Utf8.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq utf8.Utf8 := {

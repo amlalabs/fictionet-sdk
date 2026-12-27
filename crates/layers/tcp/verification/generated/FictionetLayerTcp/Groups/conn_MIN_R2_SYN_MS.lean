@@ -21,12 +21,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::MIN_R2_SYN_MS]
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 @[global_simps, irreducible] def conn.MIN_R2_SYN_MS : Std.U64 := 180001#u64
 
 /-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::RetransLimits}::DEFAULT]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[global_simps, irreducible]
 def conn.RetransLimits.DEFAULT : conn.RetransLimits :=
   {

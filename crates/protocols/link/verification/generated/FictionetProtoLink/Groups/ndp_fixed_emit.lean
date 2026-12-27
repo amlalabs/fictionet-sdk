@@ -34,7 +34,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::fixed::emit]:
-    Source: 'protocols/link/src/ndp/fixed.rs' -/
+    Source: 'crates/protocols/link/src/ndp/fixed.rs' -/
 def ndp.fixed.emit
   (header : ndp.Header) (checksum : Std.U16) (room : Slice Std.U8) :
   Result ((core.result.Result Std.Usize ndp.Error) × (Slice Std.U8))

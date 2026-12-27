@@ -28,7 +28,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::memory::{fictionet_layer_ip::memory::Limits}::new]:
-    Source: 'layers/ip/src/memory.rs'
+    Source: 'crates/layers/ip/src/memory.rs'
     Visibility: public -/
 def memory.Limits.new
   (mtu : Std.Usize) (data_max : Std.Usize) : Result memory.Limits := do

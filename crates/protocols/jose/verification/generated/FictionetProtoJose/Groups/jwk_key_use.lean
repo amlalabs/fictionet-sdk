@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::jwk::key_use]:
-    Source: 'protocols/jose/src/jwk.rs' -/
+    Source: 'crates/protocols/jose/src/jwk.rs' -/
 def jwk.key_use
   {J : Type _} (jsonJsonObjectInst : json.JsonObject J) (doc : J)
   (source : Slice Std.U8) :

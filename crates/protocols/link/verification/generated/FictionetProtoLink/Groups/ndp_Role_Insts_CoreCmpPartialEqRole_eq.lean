@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::Role> for fictionet_proto_link::ndp::Role}::eq]:
-    Source: 'protocols/link/src/ndp.rs'
+    Source: 'crates/protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.Role.Insts.CoreCmpPartialEqRole.eq
   (self : ndp.Role) (other : ndp.Role) : Result Bool := do
@@ -29,7 +29,7 @@ def ndp.Role.Insts.CoreCmpPartialEqRole.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::Role> for fictionet_proto_link::ndp::Role}]
-    Source: 'protocols/link/src/ndp.rs' -/
+    Source: 'crates/protocols/link/src/ndp.rs' -/
 @[expose, reducible]
 def ndp.Role.Insts.CoreCmpPartialEqRole : core.cmp.PartialEq ndp.Role ndp.Role
   := {
@@ -37,7 +37,7 @@ def ndp.Role.Insts.CoreCmpPartialEqRole : core.cmp.PartialEq ndp.Role ndp.Role
 }
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::Eq for fictionet_proto_link::ndp::Role}]
-    Source: 'protocols/link/src/ndp.rs' -/
+    Source: 'crates/protocols/link/src/ndp.rs' -/
 @[reducible]
 impl_def ndp.Role.Insts.CoreCmpEq : core.cmp.Eq ndp.Role := {
   partialEqInst := ndp.Role.Insts.CoreCmpPartialEqRole

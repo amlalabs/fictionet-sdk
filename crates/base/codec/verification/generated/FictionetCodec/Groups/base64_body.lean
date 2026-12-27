@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::base64::body]:
-    Source: 'base/codec/src/base64.rs' -/
+    Source: 'crates/base/codec/src/base64.rs' -/
 def base64.body (text : Slice Std.U8) : Result (Slice Std.U8) := do
   let «end» := Slice.len text
   let o ← parse.last_byte text

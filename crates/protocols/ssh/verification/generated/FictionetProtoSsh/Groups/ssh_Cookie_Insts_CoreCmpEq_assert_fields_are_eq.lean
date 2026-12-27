@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::Cookie}::assert_fields_are_eq]:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.Cookie.Insts.CoreCmpEq.assert_fields_are_eq
   (self : ssh.Cookie) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::Cookie}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[expose, reducible]
 def ssh.Cookie.Insts.CoreCmpEq : core.cmp.Eq ssh.Cookie := {
   partialEqInst := ssh.Cookie.Insts.CoreCmpPartialEqCookie

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::NameScan}::finish_name]: loop 0:
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[rust_loop]
 def dns_message.NameScan.finish_name_loop
   (iter : core.slice.iter.Iter (Std.U16 × Std.U8))
@@ -65,7 +65,7 @@ def dns_message.NameScan.finish_name_loop
 partial_fixpoint
 
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::NameScan}::finish_name]:
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 def dns_message.NameScan.finish_name
   (self : dns_message.NameScan) (suffix : Std.U8)
   (lengths : Array Std.U8 16384#usize)

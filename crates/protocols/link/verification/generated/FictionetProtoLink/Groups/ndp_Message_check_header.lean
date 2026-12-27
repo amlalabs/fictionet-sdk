@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message<R>}::check_header]:
-    Source: 'protocols/link/src/ndp.rs' -/
+    Source: 'crates/protocols/link/src/ndp.rs' -/
 def ndp.Message.check_header
   {R : Type _} (ReceiverViewInst : ndp.ReceiverView R) (self : ndp.Message R)
   (header : ndp.Header) :

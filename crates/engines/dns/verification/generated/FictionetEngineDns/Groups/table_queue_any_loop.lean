@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::table::queue_any]: loop 0:
-    Source: 'engines/dns/src/table.rs'
+    Source: 'crates/engines/dns/src/table.rs'
     Visibility: public -/
 @[rust_loop]
 def table.queue_any_loop
@@ -50,7 +50,7 @@ def table.queue_any_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::table::queue_any]:
-    Source: 'engines/dns/src/table.rs'
+    Source: 'crates/engines/dns/src/table.rs'
     Visibility: public -/
 def table.queue_any
   {T : Type _} {K : Type _} {N : Std.Usize} (TestInst : table.Test K T)

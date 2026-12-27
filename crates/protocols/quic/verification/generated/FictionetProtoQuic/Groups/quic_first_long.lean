@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::first_long]:
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 def quic.first_long
   (header : quic.LongFields) (kind : quic.PacketKind) (low : Std.U8) :
   Result (core.result.Result Std.U8 quic.Error)

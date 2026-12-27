@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::{fictionet_proto_json::Document<'input, VALUES>}::encode]:
-    Source: 'protocols/json/src/lib.rs'
+    Source: 'crates/protocols/json/src/lib.rs'
     Visibility: public -/
 def Document.encode
   {VALUES : Std.Usize} (self : Document VALUES) (output : Slice Std.U8) :

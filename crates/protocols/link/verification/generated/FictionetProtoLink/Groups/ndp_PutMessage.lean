@@ -36,7 +36,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::PutMessage]
-    Source: 'protocols/link/src/ndp.rs'
+    Source: 'crates/protocols/link/src/ndp.rs'
     Visibility: public -/
 structure ndp.PutMessage where
   header : Array Std.U8 40#usize
@@ -45,7 +45,7 @@ structure ndp.PutMessage where
   options : fictionet_codec.emit.PutBytes
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutMessage<'a>}::new]:
-    Source: 'protocols/link/src/ndp.rs'
+    Source: 'crates/protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.PutMessage.new
   (envelope : ndp.Envelope) (header : ndp.Header) (options : Slice Std.U8) :

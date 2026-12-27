@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::wire::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::wire::Octets> for fictionet_proto_quic::quic::wire::Octets}::eq]:
-    Source: 'protocols/quic/src/quic/wire.rs'
+    Source: 'crates/protocols/quic/src/quic/wire.rs'
     Visibility: public -/
 def quic.wire.Octets.Insts.CoreCmpPartialEqOctets.eq
   (self : quic.wire.Octets) (other : quic.wire.Octets) : Result Bool := do
@@ -32,7 +32,7 @@ def quic.wire.Octets.Insts.CoreCmpPartialEqOctets.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_quic::quic::wire::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::wire::Octets> for fictionet_proto_quic::quic::wire::Octets}]
-    Source: 'protocols/quic/src/quic/wire.rs' -/
+    Source: 'crates/protocols/quic/src/quic/wire.rs' -/
 @[expose, reducible]
 def quic.wire.Octets.Insts.CoreCmpPartialEqOctets : core.cmp.PartialEq
   quic.wire.Octets quic.wire.Octets := {

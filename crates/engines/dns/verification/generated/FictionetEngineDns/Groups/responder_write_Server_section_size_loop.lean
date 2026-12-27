@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::write::{fictionet_engine_dns::responder::Server<M, Clause0_Zones, Clause0_Records, Clause0_Blocked, Clause0_Octets, Clause0_Stage, Clause0_Sections>}::section_size]: loop 0:
-    Source: 'engines/dns/src/responder/write.rs' -/
+    Source: 'crates/engines/dns/src/responder/write.rs' -/
 @[rust_loop]
 def responder.write.Server.section_size_loop
   {M : Type _} {Clause0_Zones : Type _} {Clause0_Records : Type _}
@@ -48,7 +48,7 @@ def responder.write.Server.section_size_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::responder::write::{fictionet_engine_dns::responder::Server<M, Clause0_Zones, Clause0_Records, Clause0_Blocked, Clause0_Octets, Clause0_Stage, Clause0_Sections>}::section_size]:
-    Source: 'engines/dns/src/responder/write.rs' -/
+    Source: 'crates/engines/dns/src/responder/write.rs' -/
 @[expose, reducible]
 def responder.write.Server.section_size
   {M : Type _} {Clause0_Zones : Type _} {Clause0_Records : Type _}

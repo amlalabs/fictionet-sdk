@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::handles::{impl core::cmp::Eq for fictionet_net::net::handles::BootstrapSocket}::assert_fields_are_eq]:
-    Source: 'net/src/net/handles.rs'
+    Source: 'crates/net/src/net/handles.rs'
     Visibility: public -/
 def net.handles.BootstrapSocket.Insts.CoreCmpEq.assert_fields_are_eq
   (self : net.handles.BootstrapSocket) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_net::net::handles::{impl core::cmp::Eq for fictionet_net::net::handles::BootstrapSocket}]
-    Source: 'net/src/net/handles.rs' -/
+    Source: 'crates/net/src/net/handles.rs' -/
 @[expose, reducible]
 def net.handles.BootstrapSocket.Insts.CoreCmpEq : core.cmp.Eq
   net.handles.BootstrapSocket := {

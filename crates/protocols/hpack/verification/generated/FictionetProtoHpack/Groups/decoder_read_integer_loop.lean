@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::decoder::read_integer]: loop 0:
-    Source: 'protocols/hpack/src/decoder.rs' -/
+    Source: 'crates/protocols/hpack/src/decoder.rs' -/
 @[rust_loop]
 def decoder.read_integer_loop
   (block : Slice Std.U8)
@@ -54,7 +54,7 @@ def decoder.read_integer_loop
 partial_fixpoint
 
 /-- [fictionet_proto_hpack::decoder::read_integer]:
-    Source: 'protocols/hpack/src/decoder.rs' -/
+    Source: 'crates/protocols/hpack/src/decoder.rs' -/
 def decoder.read_integer
   (block : Slice Std.U8) («at» : Std.Usize) («prefix» : Std.U8)
   (bound : decoder.Bound) :

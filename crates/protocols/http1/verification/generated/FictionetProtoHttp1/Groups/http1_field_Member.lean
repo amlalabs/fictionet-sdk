@@ -23,13 +23,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- Trait declaration: [fictionet_proto_http1::http1::field::Member]
-    Source: 'protocols/http1/src/http1/field.rs' -/
+    Source: 'crates/protocols/http1/src/http1/field.rs' -/
 structure http1.field.Member (Self : Type _) where
   member : Self → Slice Std.U8 → Slice http1.lines.Row →
     http1.field.Cursor → Result (Bool × Self × http1.field.Cursor)
 
 /-- Trait implementation: [fictionet_proto_http1::http1::field::{impl fictionet_proto_http1::http1::field::Member for fictionet_proto_http1::http1::field::Expectations}]
-    Source: 'protocols/http1/src/http1/field.rs' -/
+    Source: 'crates/protocols/http1/src/http1/field.rs' -/
 @[expose, reducible]
 def http1.field.Expectations.Insts.Fictionet_proto_http1Http1FieldMember :
   http1.field.Member http1.field.Expectations := {

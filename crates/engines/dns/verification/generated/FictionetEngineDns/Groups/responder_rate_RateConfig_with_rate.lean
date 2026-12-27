@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::rate::{fictionet_engine_dns::responder::rate::RateConfig}::with_rate]:
-    Source: 'engines/dns/src/responder/rate.rs'
+    Source: 'crates/engines/dns/src/responder/rate.rs'
     Visibility: public -/
 def responder.rate.RateConfig.with_rate
   (responses_per_second : Std.U32) : Result responder.rate.RateConfig := do

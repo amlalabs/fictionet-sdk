@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::Frame]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 structure x509.Frame where
   kind : x509.Kind
   tag : fictionet_proto_asn1.asn1.Tag
@@ -37,7 +37,7 @@ structure x509.Frame where
   flags : Std.U8
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::EMPTY]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[global_simps, irreducible]
 def x509.Frame.EMPTY : Result x509.Frame :=
   do

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::eq_v4]:
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 def datagram.eq_v4
   (a : Array Std.U8 4#usize) (b : Array Std.U8 4#usize) : Result Bool := do
   let i ← lift (core.num.U32.from_be_bytes a)

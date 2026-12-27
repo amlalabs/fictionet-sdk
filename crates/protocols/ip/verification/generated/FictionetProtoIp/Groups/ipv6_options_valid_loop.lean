@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv6::options_valid]: loop 0:
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 @[rust_loop]
 def ipv6.options_valid_loop
   {R : Type _} (RecognizesInst : ipv6.Recognizes R) (p : Slice Std.U8)
@@ -66,7 +66,7 @@ def ipv6.options_valid_loop
 partial_fixpoint
 
 /-- [fictionet_proto_ip::ipv6::options_valid]:
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 def ipv6.options_valid
   {R : Type _} (RecognizesInst : ipv6.Recognizes R) (p : Slice Std.U8)
   (start : Std.Usize) («end» : Std.Usize) (hop_by_hop : Bool)

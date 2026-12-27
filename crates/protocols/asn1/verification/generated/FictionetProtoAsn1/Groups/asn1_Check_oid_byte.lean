@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::oid_byte]:
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 def asn1.Check.oid_byte
   (self : asn1.Check) (byte : Std.U8) :
   Result ((core.result.Result Unit asn1.Error) × asn1.Check)

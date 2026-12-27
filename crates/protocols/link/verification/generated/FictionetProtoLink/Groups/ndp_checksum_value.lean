@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::checksum_value]:
-    Source: 'protocols/link/src/ndp.rs' -/
+    Source: 'crates/protocols/link/src/ndp.rs' -/
 def ndp.checksum_value
   (sum : fictionet_codec.checksum.Internet) (length : Std.Usize) :
   Result (core.result.Result Std.U16 ndp.Error)

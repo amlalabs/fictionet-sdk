@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::Index]
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 structure dhcp.Index where
   count : Array Std.U8 256#usize
@@ -27,7 +27,7 @@ structure dhcp.Index where
   len : Array Std.U8 256#usize
 
 /-- [fictionet_proto_dhcp::dhcp::{impl core::clone::Clone for fictionet_proto_dhcp::dhcp::Index}::clone]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 def dhcp.Index.Insts.CoreCloneClone.clone
   (self : dhcp.Index) : Result dhcp.Index := do
@@ -37,7 +37,7 @@ def dhcp.Index.Insts.CoreCloneClone.clone
   ok { count := a, «at» := a1, len := a2 }
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::clone::Clone for fictionet_proto_dhcp::dhcp::Index}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.Index.Insts.CoreCloneClone : core.clone.Clone dhcp.Index := {
   clone := dhcp.Index.Insts.CoreCloneClone.clone

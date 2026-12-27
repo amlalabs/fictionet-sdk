@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::select_source4]: loop 0:
-    Source: 'stack/src/lib.rs'
+    Source: 'crates/stack/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def select_source4_loop
@@ -55,7 +55,7 @@ def select_source4_loop
 partial_fixpoint
 
 /-- [fictionet_stack::select_source4]:
-    Source: 'stack/src/lib.rs'
+    Source: 'crates/stack/src/lib.rs'
     Visibility: public -/
 def select_source4
   (addrs : Slice fictionet_layer_ip.Cidr4) (len : Std.Usize)

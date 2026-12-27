@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::decoder::put_huffman]: loop 0:
-    Source: 'protocols/hpack/src/decoder.rs' -/
+    Source: 'crates/protocols/hpack/src/decoder.rs' -/
 @[rust_loop]
 def decoder.put_huffman_loop
   (block : Slice Std.U8) («end» : Std.Usize) (out : decoder.Fields)
@@ -54,7 +54,7 @@ def decoder.put_huffman_loop
 partial_fixpoint
 
 /-- [fictionet_proto_hpack::decoder::put_huffman]:
-    Source: 'protocols/hpack/src/decoder.rs' -/
+    Source: 'crates/protocols/hpack/src/decoder.rs' -/
 def decoder.put_huffman
   (block : Slice Std.U8) (start : Std.Usize) («end» : Std.Usize)
   (out : decoder.Fields) :

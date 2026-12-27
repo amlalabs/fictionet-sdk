@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- Trait implementation: [fictionet_layer_ip::v4::{impl core::marker::StructuralPartialEq for fictionet_layer_ip::v4::Cast4}]
-    Source: 'layers/ip/src/v4.rs' -/
+    Source: 'crates/layers/ip/src/v4.rs' -/
 @[expose, reducible]
 def v4.Cast4.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq v4.Cast4 := {

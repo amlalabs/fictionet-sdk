@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::RetryKeyShare}::read_from]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.RetryKeyShare.Insts.Fictionet_proto_tlsTlsWireWire.read_from
   (reader : tls.wire.Reader) :
@@ -36,7 +36,7 @@ def tls.RetryKeyShare.Insts.Fictionet_proto_tlsTlsWireWire.read_from
   tls.wire.Reader.read tls.RetryKeyShare.Insts.Fictionet_pzFromBytes reader
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::RetryKeyShare}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.RetryKeyShare.Insts.Fictionet_proto_tlsTlsWireWire : tls.wire.Wire
   tls.RetryKeyShare := {

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::certificate_label_match]:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 def certificate_label_match
   (presented : Slice Std.U8) (reference : Slice Std.U8)
   (pattern_start : Std.Usize) (pattern_end : Std.Usize)

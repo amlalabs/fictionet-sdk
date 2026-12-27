@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::{impl core::cmp::PartialEq<fictionet_pz_check::OffsetWord> for fictionet_pz_check::OffsetWord}::eq]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def OffsetWord.Insts.CoreCmpPartialEqOffsetWord.eq
   (self : OffsetWord) (other : OffsetWord) : Result Bool := do
   fictionet_pz.byteorder.U16.Insts.CoreCmpPartialEqU16.eq self.word other.word
 
 /-- Trait implementation: [fictionet_pz_check::{impl core::cmp::PartialEq<fictionet_pz_check::OffsetWord> for fictionet_pz_check::OffsetWord}]
-    Source: 'base/pz/check/src/lib.rs' -/
+    Source: 'crates/base/pz/check/src/lib.rs' -/
 @[expose, reducible]
 def OffsetWord.Insts.CoreCmpPartialEqOffsetWord : core.cmp.PartialEq OffsetWord
   OffsetWord := {

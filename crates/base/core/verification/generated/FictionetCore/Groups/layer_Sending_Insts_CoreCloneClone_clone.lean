@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::layer::{impl core::clone::Clone for fictionet_core::layer::Sending<R, F>}::clone]:
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 def layer.Sending.Insts.CoreCloneClone.clone
   {R : Type _} {F : Type _} (corecloneCloneInst : core.clone.Clone R)
@@ -39,7 +39,7 @@ def layer.Sending.Insts.CoreCloneClone.clone
     ok (layer.Sending.Never t)
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::clone::Clone for fictionet_core::layer::Sending<R, F>}]
-    Source: 'base/core/src/layer.rs' -/
+    Source: 'crates/base/core/src/layer.rs' -/
 @[expose, reducible]
 def layer.Sending.Insts.CoreCloneClone {R : Type _} {F : Type _}
   (corecloneCloneInst : core.clone.Clone R) (corecloneCloneInst1 :
@@ -49,7 +49,7 @@ def layer.Sending.Insts.CoreCloneClone {R : Type _} {F : Type _}
 }
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::marker::Copy for fictionet_core::layer::Sending<R, F>}]
-    Source: 'base/core/src/layer.rs' -/
+    Source: 'crates/base/core/src/layer.rs' -/
 @[expose, reducible]
 def layer.Sending.Insts.CoreMarkerCopy {R : Type _} {F : Type _}
   (coremarkerCopyInst : core.marker.Copy R) (coremarkerCopyInst1 :

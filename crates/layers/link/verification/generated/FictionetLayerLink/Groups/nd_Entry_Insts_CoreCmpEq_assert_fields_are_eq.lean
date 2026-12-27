@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::{impl core::cmp::Eq for fictionet_layer_link::nd::Entry}::assert_fields_are_eq]:
-    Source: 'layers/link/src/nd.rs'
+    Source: 'crates/layers/link/src/nd.rs'
     Visibility: public -/
 def nd.Entry.Insts.CoreCmpEq.assert_fields_are_eq
   (self : nd.Entry) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_layer_link::nd::{impl core::cmp::Eq for fictionet_layer_link::nd::Entry}]
-    Source: 'layers/link/src/nd.rs' -/
+    Source: 'crates/layers/link/src/nd.rs' -/
 @[expose, reducible]
 def nd.Entry.Insts.CoreCmpEq : core.cmp.Eq nd.Entry := {
   partialEqInst := nd.Entry.Insts.CoreCmpPartialEqEntry

@@ -21,13 +21,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::Uint64]
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 structure ssh.Uint64 where
   value : fictionet_pz.byteorder.U64
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Uint64}::pz_read]:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.Uint64.pz_read (a : Array Std.U8 8#usize) : Result ssh.Uint64 := do
   let i ← Array.index_usize a 0#usize

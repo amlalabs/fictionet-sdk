@@ -19,11 +19,11 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ethernet::DEI]
-    Source: 'protocols/link/src/ethernet.rs' -/
+    Source: 'crates/protocols/link/src/ethernet.rs' -/
 @[global_simps, irreducible] def ethernet.DEI : Std.U16 := 4096#u16
 
 /-- [fictionet_proto_link::ethernet::with_dei]:
-    Source: 'protocols/link/src/ethernet.rs' -/
+    Source: 'crates/protocols/link/src/ethernet.rs' -/
 def ethernet.with_dei (control : Std.U16) (dei : Bool) : Result Std.U16 := do
   if dei
   then ok (control ||| ethernet.DEI)

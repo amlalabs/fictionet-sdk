@@ -52,7 +52,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::hold_fin]: loop 0:
-    Source: 'layers/tcp/src/arrive.rs' -/
+    Source: 'crates/layers/tcp/src/arrive.rs' -/
 @[rust_loop]
 def arrive.Conn.hold_fin_loop
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
@@ -366,7 +366,7 @@ def arrive.Conn.hold_fin_loop
 partial_fixpoint
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::hold_fin]:
-    Source: 'layers/tcp/src/arrive.rs' -/
+    Source: 'crates/layers/tcp/src/arrive.rs' -/
 def arrive.Conn.hold_fin
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice

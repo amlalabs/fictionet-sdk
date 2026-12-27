@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::assemble::pipe]: loop 0:
-    Source: 'layers/tcp/src/assemble.rs' -/
+    Source: 'crates/layers/tcp/src/assemble.rs' -/
 @[rust_loop]
 def assemble.pipe_loop
   (rows : Slice assemble.Run) (len : Std.Usize) (edge : Std.U64)
@@ -39,7 +39,7 @@ def assemble.pipe_loop
 partial_fixpoint
 
 /-- [fictionet_layer_tcp::assemble::pipe]:
-    Source: 'layers/tcp/src/assemble.rs' -/
+    Source: 'crates/layers/tcp/src/assemble.rs' -/
 def assemble.pipe
   (rows : Slice assemble.Run) (len : Std.Usize) (una : Std.U64) (max : Std.U64)
   (edge : Std.U64) (rxt : Std.U64) :

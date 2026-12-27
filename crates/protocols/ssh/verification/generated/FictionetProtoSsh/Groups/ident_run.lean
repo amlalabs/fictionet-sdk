@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ident::run]:
-    Source: 'protocols/ssh/src/ident.rs' -/
+    Source: 'crates/protocols/ssh/src/ident.rs' -/
 def ident.run
   {C : Type _} (fictionet_codecasciiClassInst : fictionet_codec.ascii.Class C)
   (bytes : Slice Std.U8) :

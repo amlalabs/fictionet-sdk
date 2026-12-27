@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::decode]:
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 def mptcp.decode
   (bytes : Array Std.U8 40#usize) (length : Std.U8) :
   Result (core.result.Result mptcp.MptcpOption mptcp.Error)

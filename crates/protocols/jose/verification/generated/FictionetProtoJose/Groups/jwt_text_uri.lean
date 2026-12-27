@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::jwt::text_uri]:
-    Source: 'protocols/jose/src/jwt.rs' -/
+    Source: 'crates/protocols/jose/src/jwt.rs' -/
 def jwt.text_uri
   {J : Type _} (jsonJsonObjectInst : json.JsonObject J) (doc : J)
   (source : Slice Std.U8) (value : Std.Usize) (text : Slice Std.U8) :

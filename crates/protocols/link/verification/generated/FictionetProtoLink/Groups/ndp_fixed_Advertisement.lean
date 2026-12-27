@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::fixed::Advertisement]
-    Source: 'protocols/link/src/ndp/fixed.rs'
+    Source: 'crates/protocols/link/src/ndp/fixed.rs'
     Visibility: public -/
 structure ndp.fixed.Advertisement where
   kind : Std.U8
@@ -34,7 +34,7 @@ structure ndp.fixed.Advertisement where
   retrans : fictionet_pz.byteorder.U32
 
 /-- [fictionet_proto_link::ndp::fixed::{fictionet_proto_link::ndp::fixed::Advertisement}::pz_read]:
-    Source: 'protocols/link/src/ndp/fixed.rs'
+    Source: 'crates/protocols/link/src/ndp/fixed.rs'
     Visibility: public -/
 def ndp.fixed.Advertisement.pz_read
   (a : Array Std.U8 16#usize) : Result ndp.fixed.Advertisement := do

@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ber::{impl fictionet_codec::parse::Parse<fictionet_codec::ber::Extent, fictionet_codec::ber::LengthError> for fictionet_codec::ber::Length}::next]:
-    Source: 'base/codec/src/ber.rs'
+    Source: 'crates/base/codec/src/ber.rs'
     Visibility: public -/
 def ber.Length.Insts.Fictionet_codecParseParseExtentLengthError.next
   (self : ber.Length) :
@@ -37,7 +37,7 @@ def ber.Length.Insts.Fictionet_codecParseParseExtentLengthError.next
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_codec::ber::{impl fictionet_codec::parse::Parse<fictionet_codec::ber::Extent, fictionet_codec::ber::LengthError> for fictionet_codec::ber::Length}]
-    Source: 'base/codec/src/ber.rs' -/
+    Source: 'crates/base/codec/src/ber.rs' -/
 @[expose, reducible]
 def ber.Length.Insts.Fictionet_codecParseParseExtentLengthError : parse.Parse
   ber.Length ber.Extent ber.LengthError := {

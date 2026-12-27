@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::Mapping]
-    Source: 'protocols/mptcp/src/mptcp.rs'
+    Source: 'crates/protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 structure mptcp.Mapping where
   data_sequence_number : mptcp.Sequence
@@ -29,21 +29,21 @@ structure mptcp.Mapping where
   checksum : Option Std.U16
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::Mapping}::clone]:
-    Source: 'protocols/mptcp/src/mptcp.rs'
+    Source: 'crates/protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Mapping.Insts.CoreCloneClone.clone
   (self : mptcp.Mapping) : Result mptcp.Mapping := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::Mapping}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 @[expose, reducible]
 def mptcp.Mapping.Insts.CoreCloneClone : core.clone.Clone mptcp.Mapping := {
   clone := mptcp.Mapping.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::Copy for fictionet_proto_mptcp::mptcp::Mapping}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 @[expose, reducible]
 def mptcp.Mapping.Insts.CoreMarkerCopy : core.marker.Copy mptcp.Mapping := {
   cloneInst := mptcp.Mapping.Insts.CoreCloneClone

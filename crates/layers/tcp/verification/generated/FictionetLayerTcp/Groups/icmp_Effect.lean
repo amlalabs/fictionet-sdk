@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::icmp::Effect]
-    Source: 'layers/tcp/src/icmp.rs'
+    Source: 'crates/layers/tcp/src/icmp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive icmp.Effect where
@@ -27,28 +27,28 @@ inductive icmp.Effect where
 | Abort : icmp.Effect
 
 /-- [fictionet_layer_tcp::icmp::{impl core::clone::Clone for fictionet_layer_tcp::icmp::Effect}::clone]:
-    Source: 'layers/tcp/src/icmp.rs'
+    Source: 'crates/layers/tcp/src/icmp.rs'
     Visibility: public -/
 def icmp.Effect.Insts.CoreCloneClone.clone
   (self : icmp.Effect) : Result icmp.Effect := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_tcp::icmp::{impl core::clone::Clone for fictionet_layer_tcp::icmp::Effect}]
-    Source: 'layers/tcp/src/icmp.rs' -/
+    Source: 'crates/layers/tcp/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.Effect.Insts.CoreCloneClone : core.clone.Clone icmp.Effect := {
   clone := icmp.Effect.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::icmp::{impl core::marker::Copy for fictionet_layer_tcp::icmp::Effect}]
-    Source: 'layers/tcp/src/icmp.rs' -/
+    Source: 'crates/layers/tcp/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.Effect.Insts.CoreMarkerCopy : core.marker.Copy icmp.Effect := {
   cloneInst := icmp.Effect.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::icmp::{impl core::marker::StructuralPartialEq for fictionet_layer_tcp::icmp::Effect}]
-    Source: 'layers/tcp/src/icmp.rs' -/
+    Source: 'crates/layers/tcp/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.Effect.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq icmp.Effect := {

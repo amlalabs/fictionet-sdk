@@ -26,7 +26,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::held6]: loop 0:
-    Source: 'layers/ip/src/lib.rs' -/
+    Source: 'crates/layers/ip/src/lib.rs' -/
 @[rust_loop]
 def held6_loop
   (addresses : Slice Cidr6) (six : Configured6) («at» : Std.Usize) :
@@ -45,7 +45,7 @@ def held6_loop
 partial_fixpoint
 
 /-- [fictionet_layer_ip::held6]:
-    Source: 'layers/ip/src/lib.rs' -/
+    Source: 'crates/layers/ip/src/lib.rs' -/
 def held6
   (addresses : Slice Cidr6) (gateway : Std.U128) : Result Configured6 := do
   let (six, «at») ← held6_loop addresses NO_CONFIGURED6 0#usize

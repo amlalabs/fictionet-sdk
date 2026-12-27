@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ident::Ident]
-    Source: 'protocols/ssh/src/ident.rs'
+    Source: 'crates/protocols/ssh/src/ident.rs'
     Visibility: public -/
 structure ident.Ident where
   proto : fictionet_codec.parse.Span
@@ -28,21 +28,21 @@ structure ident.Ident where
   comments : Option fictionet_codec.parse.Span
 
 /-- [fictionet_proto_ssh::ident::{impl core::clone::Clone for fictionet_proto_ssh::ident::Ident}::clone]:
-    Source: 'protocols/ssh/src/ident.rs'
+    Source: 'crates/protocols/ssh/src/ident.rs'
     Visibility: public -/
 def ident.Ident.Insts.CoreCloneClone.clone
   (self : ident.Ident) : Result ident.Ident := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ssh::ident::{impl core::clone::Clone for fictionet_proto_ssh::ident::Ident}]
-    Source: 'protocols/ssh/src/ident.rs' -/
+    Source: 'crates/protocols/ssh/src/ident.rs' -/
 @[expose, reducible]
 def ident.Ident.Insts.CoreCloneClone : core.clone.Clone ident.Ident := {
   clone := ident.Ident.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ident::{impl core::marker::Copy for fictionet_proto_ssh::ident::Ident}]
-    Source: 'protocols/ssh/src/ident.rs' -/
+    Source: 'crates/protocols/ssh/src/ident.rs' -/
 @[expose, reducible]
 def ident.Ident.Insts.CoreMarkerCopy : core.marker.Copy ident.Ident := {
   cloneInst := ident.Ident.Insts.CoreCloneClone

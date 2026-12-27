@@ -20,20 +20,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::StreamCount]
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 structure quic.StreamCount where
   value : quic.varint.VarInt
 
 /-- [fictionet_proto_quic::quic::{impl core::clone::Clone for fictionet_proto_quic::quic::StreamCount}::clone]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.StreamCount.Insts.CoreCloneClone.clone
   (self : quic.StreamCount) : Result quic.StreamCount := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::clone::Clone for fictionet_proto_quic::quic::StreamCount}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.StreamCount.Insts.CoreCloneClone : core.clone.Clone quic.StreamCount
   := {
@@ -41,7 +41,7 @@ def quic.StreamCount.Insts.CoreCloneClone : core.clone.Clone quic.StreamCount
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::Copy for fictionet_proto_quic::quic::StreamCount}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.StreamCount.Insts.CoreMarkerCopy : core.marker.Copy quic.StreamCount
   := {
@@ -49,7 +49,7 @@ def quic.StreamCount.Insts.CoreMarkerCopy : core.marker.Copy quic.StreamCount
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::StreamCount}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.StreamCount.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq quic.StreamCount := {

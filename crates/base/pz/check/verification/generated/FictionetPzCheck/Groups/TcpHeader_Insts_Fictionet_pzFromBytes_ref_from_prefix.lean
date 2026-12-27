@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::{impl fictionet_pz::FromBytes for fictionet_pz_check::TcpHeader}::ref_from_prefix]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def TcpHeader.Insts.Fictionet_pzFromBytes.ref_from_prefix
   (source : Slice Std.U8) :
@@ -45,7 +45,7 @@ def TcpHeader.Insts.Fictionet_pzFromBytes.ref_from_prefix
   | core.result.Result.Err e => ok (core.result.Result.Err e)
 
 /-- Trait implementation: [fictionet_pz_check::{impl fictionet_pz::FromBytes for fictionet_pz_check::TcpHeader}]
-    Source: 'base/pz/check/src/lib.rs' -/
+    Source: 'crates/base/pz/check/src/lib.rs' -/
 @[expose, reducible]
 def TcpHeader.Insts.Fictionet_pzFromBytes : fictionet_pz.FromBytes TcpHeader
   := {

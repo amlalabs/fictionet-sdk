@@ -29,7 +29,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::tick::udp_wait]: loop 0:
-    Source: 'engines/dns/src/tick.rs' -/
+    Source: 'crates/engines/dns/src/tick.rs' -/
 @[rust_loop]
 def tick.udp_wait_loop
   {S : Std.Usize} {A : Std.Usize} {P : Std.Usize} {X : Std.Usize}
@@ -120,7 +120,7 @@ def tick.udp_wait_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::tick::udp_wait]:
-    Source: 'engines/dns/src/tick.rs' -/
+    Source: 'crates/engines/dns/src/tick.rs' -/
 def tick.udp_wait
   {S : Std.Usize} {A : Std.Usize} {P : Std.Usize} {X : Std.Usize}
   (pending : Pending S A) (config : Config P X) (all_in : Bool) :

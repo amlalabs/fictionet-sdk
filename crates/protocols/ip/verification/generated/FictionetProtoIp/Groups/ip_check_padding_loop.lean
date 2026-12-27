@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::check_padding]: loop 0:
-    Source: 'protocols/ip/src/ip.rs' -/
+    Source: 'crates/protocols/ip/src/ip.rs' -/
 @[rust_loop]
 def ip.check_padding_loop
   (data : Slice Std.U8) (tag : Std.U8) (left : Std.Usize) (need_length : Bool)
@@ -67,7 +67,7 @@ def ip.check_padding_loop
 partial_fixpoint
 
 /-- [fictionet_proto_ip::ip::check_padding]:
-    Source: 'protocols/ip/src/ip.rs' -/
+    Source: 'crates/protocols/ip/src/ip.rs' -/
 def ip.check_padding
   (data : Slice Std.U8) : Result (core.result.Result Unit ip.Error) := do
   let reserved ← ip.check_padding_loop data 0#u8 0#usize false false 0#usize

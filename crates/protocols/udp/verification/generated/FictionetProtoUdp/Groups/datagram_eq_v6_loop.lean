@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::eq_v6]: loop 0:
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[rust_loop]
 def datagram.eq_v6_loop
   (a : Array Std.U8 16#usize) (b : Array Std.U8 16#usize) (i : Std.Usize) :
@@ -37,7 +37,7 @@ def datagram.eq_v6_loop
 partial_fixpoint
 
 /-- [fictionet_proto_udp::datagram::eq_v6]:
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.eq_v6
   (a : Array Std.U8 16#usize) (b : Array Std.U8 16#usize) : Result Bool := do

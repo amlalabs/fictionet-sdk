@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::serial::Comparison]
-    Source: 'base/core/src/serial.rs'
+    Source: 'crates/base/core/src/serial.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive serial.Comparison where

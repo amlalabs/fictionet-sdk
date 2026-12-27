@@ -23,14 +23,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::{impl fictionet_pz::IntoBytes<[u8; 7usize]> for fictionet_proto_modbus::modbus::FileReadSub}::as_bytes]:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.FileReadSub.Insts.Fictionet_pzIntoBytesArrayU87.as_bytes
   (self : modbus.FileReadSub) : Result (Array Std.U8 7#usize) := do
   modbus.FileReadSub.pz_write self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl fictionet_pz::IntoBytes<[u8; 7usize]> for fictionet_proto_modbus::modbus::FileReadSub}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[expose, reducible]
 def modbus.FileReadSub.Insts.Fictionet_pzIntoBytesArrayU87 :
   fictionet_pz.IntoBytes modbus.FileReadSub (Array Std.U8 7#usize) := {

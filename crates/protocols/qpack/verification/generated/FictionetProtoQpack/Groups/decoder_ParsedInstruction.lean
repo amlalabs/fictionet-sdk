@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::ParsedInstruction]
-    Source: 'protocols/qpack/src/decoder.rs'
+    Source: 'crates/protocols/qpack/src/decoder.rs'
     Visibility: public -/
 structure decoder.ParsedInstruction where
   bytes : Slice Std.U8
   instruction : decoder.Instruction
 
 /-- [fictionet_proto_qpack::decoder::{impl core::clone::Clone for fictionet_proto_qpack::decoder::ParsedInstruction<'a>}::clone]:
-    Source: 'protocols/qpack/src/decoder.rs'
+    Source: 'crates/protocols/qpack/src/decoder.rs'
     Visibility: public -/
 def decoder.ParsedInstruction.Insts.CoreCloneClone.clone
   (self : decoder.ParsedInstruction) : Result decoder.ParsedInstruction := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::clone::Clone for fictionet_proto_qpack::decoder::ParsedInstruction<'a>}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[expose, reducible]
 def decoder.ParsedInstruction.Insts.CoreCloneClone : core.clone.Clone
   decoder.ParsedInstruction := {
@@ -42,7 +42,7 @@ def decoder.ParsedInstruction.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::marker::Copy for fictionet_proto_qpack::decoder::ParsedInstruction<'a>}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[expose, reducible]
 def decoder.ParsedInstruction.Insts.CoreMarkerCopy : core.marker.Copy
   decoder.ParsedInstruction := {

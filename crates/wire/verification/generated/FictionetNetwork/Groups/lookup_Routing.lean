@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::lookup::Routing]
-    Source: 'wire/src/lookup.rs'
+    Source: 'crates/wire/src/lookup.rs'
     Visibility: public -/
 structure lookup.Routing (R : Type _) (N : Type _) where
   routes : R
@@ -34,7 +34,7 @@ structure lookup.Routing (R : Type _) (N : Type _) where
   v6_len : Std.Usize
 
 /-- [fictionet_network::setup::Config]
-    Source: 'wire/src/setup.rs'
+    Source: 'crates/wire/src/setup.rs'
     Visibility: public -/
 structure setup.Config (M : Type _) (Clause0_Packet : Type _) (Clause0_Links :
   Type _) (Clause0_Gateways : Type _) (Clause0_Routes : Type _) (Clause0_Nodes
@@ -46,7 +46,7 @@ structure setup.Config (M : Type _) (Clause0_Packet : Type _) (Clause0_Links :
   routing : lookup.Routing Clause0_Routes Clause0_Nodes
 
 /-- [fictionet_network::Network]
-    Source: 'wire/src/lib.rs'
+    Source: 'crates/wire/src/lib.rs'
     Visibility: public -/
 structure Network (M : Type _) (Clause0_Packet : Type _) (Clause0_Links :
   Type _) (Clause0_Gateways : Type _) (Clause0_Routes : Type _) (Clause0_Nodes
@@ -65,7 +65,7 @@ structure Network (M : Type _) (Clause0_Packet : Type _) (Clause0_Links :
   drops : Counts
 
 /-- [fictionet_network::{impl core::clone::Clone for fictionet_network::Network<M, Clause0_Packet, Clause0_Links, Clause0_Gateways, Clause0_Routes, Clause0_Nodes, Clause0_Rows, Clause0_Lanes, Clause0_Order, Clause0_Places, Clause0_Times>}::clone]:
-    Source: 'wire/src/lib.rs'
+    Source: 'crates/wire/src/lib.rs'
     Visibility: public -/
 def Network.Insts.CoreCloneClone.clone
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Links : Type _}
@@ -95,7 +95,7 @@ def Network.Insts.CoreCloneClone.clone
   ok { self with config := c, lanes := t, firsts := r }
 
 /-- Trait implementation: [fictionet_network::{impl core::clone::Clone for fictionet_network::Network<M, Clause0_Packet, Clause0_Links, Clause0_Gateways, Clause0_Routes, Clause0_Nodes, Clause0_Rows, Clause0_Lanes, Clause0_Order, Clause0_Places, Clause0_Times>}]
-    Source: 'wire/src/lib.rs' -/
+    Source: 'crates/wire/src/lib.rs' -/
 @[expose, reducible]
 def Network.Insts.CoreCloneClone {M : Type _} {Clause0_Packet : Type _}
   {Clause0_Links : Type _} {Clause0_Gateways : Type _} {Clause0_Routes :

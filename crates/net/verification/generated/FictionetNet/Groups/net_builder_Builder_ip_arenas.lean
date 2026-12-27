@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<ACQUIRE, R, MB>}::ip_arenas]:
-    Source: 'net/src/net/builder.rs'
+    Source: 'crates/net/src/net/builder.rs'
     Visibility: public -/
 def net.builder.Builder.ip_arenas
   {ACQUIRE : Bool} {R : Std.Usize} {MB : Std.Usize} (R2 : Std.Usize) (MB2 :

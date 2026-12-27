@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::parse::{fictionet_proto_json::parse::Index<VALUES>}::push_parts]:
-    Source: 'protocols/json/src/parse.rs' -/
+    Source: 'crates/protocols/json/src/parse.rs' -/
 def parse.Index.push_parts
   {VALUES : Std.Usize} (self : parse.Index VALUES) (kind : Kind) (span : Span)
   («name» : Span) (parent : Std.Usize) :

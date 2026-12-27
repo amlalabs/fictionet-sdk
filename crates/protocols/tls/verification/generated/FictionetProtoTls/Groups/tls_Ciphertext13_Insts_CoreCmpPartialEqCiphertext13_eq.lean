@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::Ciphertext13> for fictionet_proto_tls::tls::Ciphertext13}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.Ciphertext13.Insts.CoreCmpPartialEqCiphertext13.eq
   (self : tls.Ciphertext13) (other : tls.Ciphertext13) : Result Bool := do
@@ -35,7 +35,7 @@ def tls.Ciphertext13.Insts.CoreCmpPartialEqCiphertext13.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::Ciphertext13> for fictionet_proto_tls::tls::Ciphertext13}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.Ciphertext13.Insts.CoreCmpPartialEqCiphertext13 : core.cmp.PartialEq
   tls.Ciphertext13 tls.Ciphertext13 := {

@@ -22,12 +22,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Parse<fictionet_proto_qpack::qpack::Section, fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::FieldSection}::show::{closure}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[expose, reducible]
 def qpack.ParseFieldSectionSectionError.show.closure (V : Type _) := Std.Usize
 
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Parse<fictionet_proto_qpack::qpack::Section, fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::FieldSection}::show::{impl core::ops::function::Fn<(bool, &'_1 mut V), ()> for fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Parse<fictionet_proto_qpack::qpack::Section, fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::FieldSection}::show::{closure}<'_0, V>}::call]:
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 def
   qpack.ParseFieldSectionSectionError.show.closure.Insts.CoreOpsFunctionFnPairBoolMut1VTuple.call
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)

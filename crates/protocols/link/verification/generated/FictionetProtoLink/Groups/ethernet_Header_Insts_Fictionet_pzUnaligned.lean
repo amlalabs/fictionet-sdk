@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- Trait implementation: [fictionet_proto_link::ethernet::{impl fictionet_pz::Unaligned for fictionet_proto_link::ethernet::Header}]
-    Source: 'protocols/link/src/ethernet.rs' -/
+    Source: 'crates/protocols/link/src/ethernet.rs' -/
 @[expose, reducible]
 def ethernet.Header.Insts.Fictionet_pzUnaligned : fictionet_pz.Unaligned
   ethernet.Header := {

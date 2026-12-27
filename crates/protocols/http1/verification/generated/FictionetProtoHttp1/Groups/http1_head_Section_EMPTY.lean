@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::head::{fictionet_proto_http1::http1::head::Section}::EMPTY]
-    Source: 'protocols/http1/src/http1/head.rs' -/
+    Source: 'crates/protocols/http1/src/http1/head.rs' -/
 @[global_simps, irreducible]
 def http1.head.Section.EMPTY : http1.head.Section :=
   let a := Array.repeat 8#usize 0#u32

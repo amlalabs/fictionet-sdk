@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::{impl core::cmp::Eq for fictionet_layer_link::ArpOut}::assert_fields_are_eq]:
-    Source: 'layers/link/src/lib.rs'
+    Source: 'crates/layers/link/src/lib.rs'
     Visibility: public -/
 def ArpOut.Insts.CoreCmpEq.assert_fields_are_eq
   (self : ArpOut) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_layer_link::{impl core::cmp::Eq for fictionet_layer_link::ArpOut}]
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 @[expose, reducible]
 def ArpOut.Insts.CoreCmpEq : core.cmp.Eq ArpOut := {
   partialEqInst := ArpOut.Insts.CoreCmpPartialEqArpOut

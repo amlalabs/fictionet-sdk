@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{impl core::clone::Clone for fictionet_proto_ssh::ssh_connection::Dimensions}::clone]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 def ssh_connection.Dimensions.Insts.CoreCloneClone.clone
   (self : ssh_connection.Dimensions) : Result ssh_connection.Dimensions := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::clone::Clone for fictionet_proto_ssh::ssh_connection::Dimensions}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[expose, reducible]
 def ssh_connection.Dimensions.Insts.CoreCloneClone : core.clone.Clone
   ssh_connection.Dimensions := {
@@ -35,7 +35,7 @@ def ssh_connection.Dimensions.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::Copy for fictionet_proto_ssh::ssh_connection::Dimensions}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[expose, reducible]
 def ssh_connection.Dimensions.Insts.CoreMarkerCopy : core.marker.Copy
   ssh_connection.Dimensions := {

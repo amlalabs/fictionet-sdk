@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::emit::{fictionet_codec::emit::Each<I, Clause0_Item>}::new]:
-    Source: 'base/codec/src/emit.rs'
+    Source: 'crates/base/codec/src/emit.rs'
     Visibility: public -/
 def emit.Each.new
   {I : Type _} {Clause0_Item : Type _} (coreitertraitsiteratorIteratorInst :

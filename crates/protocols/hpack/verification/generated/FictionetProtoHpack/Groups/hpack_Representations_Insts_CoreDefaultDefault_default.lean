@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::hpack::{impl core::default::Default for fictionet_proto_hpack::hpack::Representations}::default]:
-    Source: 'protocols/hpack/src/hpack.rs'
+    Source: 'crates/protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Representations.Insts.CoreDefaultDefault.default
   : Result hpack.Representations := do
   hpack.Representations.new
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::default::Default for fictionet_proto_hpack::hpack::Representations}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[expose, reducible]
 def hpack.Representations.Insts.CoreDefaultDefault : core.default.Default
   hpack.Representations := {

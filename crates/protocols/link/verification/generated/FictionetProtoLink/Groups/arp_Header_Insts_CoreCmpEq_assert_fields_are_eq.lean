@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::arp::{impl core::cmp::Eq for fictionet_proto_link::arp::Header}::assert_fields_are_eq]:
-    Source: 'protocols/link/src/arp.rs'
+    Source: 'crates/protocols/link/src/arp.rs'
     Visibility: public -/
 def arp.Header.Insts.CoreCmpEq.assert_fields_are_eq
   (self : arp.Header) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_link::arp::{impl core::cmp::Eq for fictionet_proto_link::arp::Header}]
-    Source: 'protocols/link/src/arp.rs' -/
+    Source: 'crates/protocols/link/src/arp.rs' -/
 @[expose, reducible]
 def arp.Header.Insts.CoreCmpEq : core.cmp.Eq arp.Header := {
   partialEqInst := arp.Header.Insts.CoreCmpPartialEqHeader

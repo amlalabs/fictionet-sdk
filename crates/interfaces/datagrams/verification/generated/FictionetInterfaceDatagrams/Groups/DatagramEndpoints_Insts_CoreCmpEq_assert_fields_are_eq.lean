@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::{impl core::cmp::Eq for fictionet_interface_datagrams::DatagramEndpoints}::assert_fields_are_eq]:
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 def DatagramEndpoints.Insts.CoreCmpEq.assert_fields_are_eq
   (self : DatagramEndpoints) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::cmp::Eq for fictionet_interface_datagrams::DatagramEndpoints}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def DatagramEndpoints.Insts.CoreCmpEq : core.cmp.Eq DatagramEndpoints := {
   partialEqInst := DatagramEndpoints.Insts.CoreCmpPartialEqDatagramEndpoints

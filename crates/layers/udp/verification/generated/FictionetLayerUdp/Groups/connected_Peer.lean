@@ -23,28 +23,28 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::connected::Peer]
-    Source: 'layers/udp/src/connected.rs'
+    Source: 'crates/layers/udp/src/connected.rs'
     Visibility: public -/
 structure connected.Peer where
   address : fictionet_core.addresses.Address
   port : Std.U16
 
 /-- [fictionet_layer_udp::connected::{impl core::clone::Clone for fictionet_layer_udp::connected::Peer}::clone]:
-    Source: 'layers/udp/src/connected.rs'
+    Source: 'crates/layers/udp/src/connected.rs'
     Visibility: public -/
 def connected.Peer.Insts.CoreCloneClone.clone
   (self : connected.Peer) : Result connected.Peer := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_udp::connected::{impl core::clone::Clone for fictionet_layer_udp::connected::Peer}]
-    Source: 'layers/udp/src/connected.rs' -/
+    Source: 'crates/layers/udp/src/connected.rs' -/
 @[expose, reducible]
 def connected.Peer.Insts.CoreCloneClone : core.clone.Clone connected.Peer := {
   clone := connected.Peer.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_udp::connected::{impl core::marker::Copy for fictionet_layer_udp::connected::Peer}]
-    Source: 'layers/udp/src/connected.rs' -/
+    Source: 'crates/layers/udp/src/connected.rs' -/
 @[expose, reducible]
 def connected.Peer.Insts.CoreMarkerCopy : core.marker.Copy connected.Peer := {
   cloneInst := connected.Peer.Insts.CoreCloneClone

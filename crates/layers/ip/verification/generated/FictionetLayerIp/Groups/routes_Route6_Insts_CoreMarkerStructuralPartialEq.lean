@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- Trait implementation: [fictionet_layer_ip::routes::{impl core::marker::StructuralPartialEq for fictionet_layer_ip::routes::Route6}]
-    Source: 'layers/ip/src/routes.rs' -/
+    Source: 'crates/layers/ip/src/routes.rs' -/
 @[expose, reducible]
 def routes.Route6.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq routes.Route6 := {

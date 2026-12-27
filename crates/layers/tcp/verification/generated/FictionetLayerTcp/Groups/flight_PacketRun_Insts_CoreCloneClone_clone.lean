@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::flight::{impl core::clone::Clone for fictionet_layer_tcp::flight::PacketRun}::clone]:
-    Source: 'layers/tcp/src/flight.rs'
+    Source: 'crates/layers/tcp/src/flight.rs'
     Visibility: public -/
 def flight.PacketRun.Insts.CoreCloneClone.clone
   (self : flight.PacketRun) : Result flight.PacketRun := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_tcp::flight::{impl core::clone::Clone for fictionet_layer_tcp::flight::PacketRun}]
-    Source: 'layers/tcp/src/flight.rs' -/
+    Source: 'crates/layers/tcp/src/flight.rs' -/
 @[expose, reducible]
 def flight.PacketRun.Insts.CoreCloneClone : core.clone.Clone flight.PacketRun
   := {
@@ -35,7 +35,7 @@ def flight.PacketRun.Insts.CoreCloneClone : core.clone.Clone flight.PacketRun
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::flight::{impl core::marker::Copy for fictionet_layer_tcp::flight::PacketRun}]
-    Source: 'layers/tcp/src/flight.rs' -/
+    Source: 'crates/layers/tcp/src/flight.rs' -/
 @[expose, reducible]
 def flight.PacketRun.Insts.CoreMarkerCopy : core.marker.Copy flight.PacketRun
   := {

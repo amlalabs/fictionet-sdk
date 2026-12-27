@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::wire::{fictionet_proto_tls::tls::wire::List<T>}::check]:
-    Source: 'protocols/tls/src/tls/wire.rs'
+    Source: 'crates/protocols/tls/src/tls/wire.rs'
     Visibility: public -/
 def tls.wire.List.check
   {T : Type _} (WireInst : tls.wire.Wire T) (self : tls.wire.List T)

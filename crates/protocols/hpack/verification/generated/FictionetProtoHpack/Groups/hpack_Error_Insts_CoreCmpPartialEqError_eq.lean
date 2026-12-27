@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::hpack::{impl core::cmp::PartialEq<fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::Error}::eq]:
-    Source: 'protocols/hpack/src/hpack.rs'
+    Source: 'crates/protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Error.Insts.CoreCmpPartialEqError.eq
   (self : hpack.Error) (other : hpack.Error) : Result Bool := do
@@ -29,7 +29,7 @@ def hpack.Error.Insts.CoreCmpPartialEqError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::cmp::PartialEq<fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::Error}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[reducible]
 impl_def hpack.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq
   hpack.Error hpack.Error := {
@@ -39,7 +39,7 @@ impl_def hpack.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::cmp::Eq for fictionet_proto_hpack::hpack::Error}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[reducible]
 impl_def hpack.Error.Insts.CoreCmpEq : core.cmp.Eq hpack.Error := {
   partialEqInst := hpack.Error.Insts.CoreCmpPartialEqError

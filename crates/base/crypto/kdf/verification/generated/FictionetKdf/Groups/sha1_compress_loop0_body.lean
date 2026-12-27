@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_kdf
 /-- [fictionet_kdf::sha1::compress]: loop body 0:
-    Source: 'base/crypto/kdf/src/sha1.rs' -/
+    Source: 'crates/base/crypto/kdf/src/sha1.rs' -/
 @[rust_loop_body]
 def sha1.compress_loop0.body
   (block : Array Std.U8 64#usize) (w : Array Std.U32 80#usize) (t : Std.Usize)
@@ -54,7 +54,7 @@ def sha1.compress_loop0.body
   else ok (done (w, t))
 
 /-- [fictionet_kdf::sha1::compress]: loop 0:
-    Source: 'base/crypto/kdf/src/sha1.rs' -/
+    Source: 'crates/base/crypto/kdf/src/sha1.rs' -/
 @[rust_loop]
 def sha1.compress_loop0
   (block : Array Std.U8 64#usize) (w : Array Std.U32 80#usize) (t : Std.Usize)
@@ -66,7 +66,7 @@ def sha1.compress_loop0
     (w, t)
 
 /-- [fictionet_kdf::sha1::compress]: loop body 1:
-    Source: 'base/crypto/kdf/src/sha1.rs' -/
+    Source: 'crates/base/crypto/kdf/src/sha1.rs' -/
 @[rust_loop_body]
 def sha1.compress_loop1.body
   (w : Array Std.U32 80#usize) (t : Std.Usize) :
@@ -93,7 +93,7 @@ def sha1.compress_loop1.body
   else ok (done w)
 
 /-- [fictionet_kdf::sha1::compress]: loop 1:
-    Source: 'base/crypto/kdf/src/sha1.rs' -/
+    Source: 'crates/base/crypto/kdf/src/sha1.rs' -/
 @[rust_loop]
 def sha1.compress_loop1
   (w : Array Std.U32 80#usize) (t : Std.Usize) :
@@ -104,7 +104,7 @@ def sha1.compress_loop1
     (w, t)
 
 /-- [fictionet_kdf::sha1::compress]: loop body 2:
-    Source: 'base/crypto/kdf/src/sha1.rs' -/
+    Source: 'crates/base/crypto/kdf/src/sha1.rs' -/
 @[rust_loop_body]
 def sha1.compress_loop2.body
   (w : Array Std.U32 80#usize) (a : Std.U32) (b : Std.U32) (c : Std.U32)
@@ -126,7 +126,7 @@ def sha1.compress_loop2.body
   else ok (done (a, b, c, d, e))
 
 /-- [fictionet_kdf::sha1::compress]: loop 2:
-    Source: 'base/crypto/kdf/src/sha1.rs' -/
+    Source: 'crates/base/crypto/kdf/src/sha1.rs' -/
 @[rust_loop]
 def sha1.compress_loop2
   (w : Array Std.U32 80#usize) (a : Std.U32) (b : Std.U32) (c : Std.U32)
@@ -139,7 +139,7 @@ def sha1.compress_loop2
     (a, b, c, d, e, t)
 
 /-- [fictionet_kdf::sha1::compress]:
-    Source: 'base/crypto/kdf/src/sha1.rs' -/
+    Source: 'crates/base/crypto/kdf/src/sha1.rs' -/
 def sha1.compress
   (h : Array Std.U32 5#usize) (block : Array Std.U8 64#usize) :
   Result (Array Std.U32 5#usize)

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::retry_center]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 def retry_center (attempt : Std.U64) : Result Std.U64 := do
   match attempt with
   | 0#uscalar => ok 4000#u64

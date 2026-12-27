@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::chunk_line::is]:
-    Source: 'protocols/http1/src/http1/chunk_line.rs' -/
+    Source: 'crates/protocols/http1/src/http1/chunk_line.rs' -/
 def http1.chunk_line.is
   (byte : Option Std.U8) (want : Std.U8) : Result Bool := do
   match byte with

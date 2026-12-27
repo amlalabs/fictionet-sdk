@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::udp::{impl core::cmp::Eq for fictionet_stack::sockets::udp::BootstrapError}::assert_fields_are_eq]:
-    Source: 'stack/src/sockets/udp.rs'
+    Source: 'crates/stack/src/sockets/udp.rs'
     Visibility: public -/
 def sockets.udp.BootstrapError.Insts.CoreCmpEq.assert_fields_are_eq
   (self : sockets.udp.BootstrapError) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_stack::sockets::udp::{impl core::cmp::Eq for fictionet_stack::sockets::udp::BootstrapError}]
-    Source: 'stack/src/sockets/udp.rs' -/
+    Source: 'crates/stack/src/sockets/udp.rs' -/
 @[expose, reducible]
 def sockets.udp.BootstrapError.Insts.CoreCmpEq : core.cmp.Eq
   sockets.udp.BootstrapError := {

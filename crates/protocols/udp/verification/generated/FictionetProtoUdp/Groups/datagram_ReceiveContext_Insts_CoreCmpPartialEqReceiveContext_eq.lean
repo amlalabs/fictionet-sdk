@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::ReceiveContext> for fictionet_proto_udp::datagram::ReceiveContext}::eq]:
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 def datagram.ReceiveContext.Insts.CoreCmpPartialEqReceiveContext.eq
   (self : datagram.ReceiveContext) (other : datagram.ReceiveContext) :
@@ -52,7 +52,7 @@ def datagram.ReceiveContext.Insts.CoreCmpPartialEqReceiveContext.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::ReceiveContext> for fictionet_proto_udp::datagram::ReceiveContext}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.ReceiveContext.Insts.CoreCmpPartialEqReceiveContext :
   core.cmp.PartialEq datagram.ReceiveContext datagram.ReceiveContext := {

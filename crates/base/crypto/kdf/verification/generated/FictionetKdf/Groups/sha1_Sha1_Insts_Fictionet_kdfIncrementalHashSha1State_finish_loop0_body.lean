@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_kdf
 /-- [fictionet_kdf::sha1::{impl fictionet_kdf::IncrementalHash<fictionet_kdf::sha1::Sha1State> for fictionet_kdf::sha1::Sha1}::finish]: loop body 0:
-    Source: 'base/crypto/kdf/src/sha1.rs'
+    Source: 'crates/base/crypto/kdf/src/sha1.rs'
     Visibility: public -/
 @[rust_loop_body]
 def sha1.Sha1.Insts.Fictionet_kdfIncrementalHashSha1State.finish_loop0.body
@@ -38,7 +38,7 @@ def sha1.Sha1.Insts.Fictionet_kdfIncrementalHashSha1State.finish_loop0.body
   else ok (done block)
 
 /-- [fictionet_kdf::sha1::{impl fictionet_kdf::IncrementalHash<fictionet_kdf::sha1::Sha1State> for fictionet_kdf::sha1::Sha1}::finish]: loop 0:
-    Source: 'base/crypto/kdf/src/sha1.rs'
+    Source: 'crates/base/crypto/kdf/src/sha1.rs'
     Visibility: public -/
 @[rust_loop]
 def sha1.Sha1.Insts.Fictionet_kdfIncrementalHashSha1State.finish_loop0
@@ -52,7 +52,7 @@ def sha1.Sha1.Insts.Fictionet_kdfIncrementalHashSha1State.finish_loop0
     (block, i)
 
 /-- [fictionet_kdf::sha1::{impl fictionet_kdf::IncrementalHash<fictionet_kdf::sha1::Sha1State> for fictionet_kdf::sha1::Sha1}::finish]: loop body 1:
-    Source: 'base/crypto/kdf/src/sha1.rs'
+    Source: 'crates/base/crypto/kdf/src/sha1.rs'
     Visibility: public -/
 @[rust_loop_body]
 def sha1.Sha1.Insts.Fictionet_kdfIncrementalHashSha1State.finish_loop1.body
@@ -73,7 +73,7 @@ def sha1.Sha1.Insts.Fictionet_kdfIncrementalHashSha1State.finish_loop1.body
   else ok (done block)
 
 /-- [fictionet_kdf::sha1::{impl fictionet_kdf::IncrementalHash<fictionet_kdf::sha1::Sha1State> for fictionet_kdf::sha1::Sha1}::finish]: loop 1:
-    Source: 'base/crypto/kdf/src/sha1.rs'
+    Source: 'crates/base/crypto/kdf/src/sha1.rs'
     Visibility: public -/
 @[rust_loop]
 def sha1.Sha1.Insts.Fictionet_kdfIncrementalHashSha1State.finish_loop1
@@ -87,7 +87,7 @@ def sha1.Sha1.Insts.Fictionet_kdfIncrementalHashSha1State.finish_loop1
     (block, i)
 
 /-- [fictionet_kdf::sha1::{impl fictionet_kdf::IncrementalHash<fictionet_kdf::sha1::Sha1State> for fictionet_kdf::sha1::Sha1}::finish]: loop body 2:
-    Source: 'base/crypto/kdf/src/sha1.rs'
+    Source: 'crates/base/crypto/kdf/src/sha1.rs'
     Visibility: public -/
 @[rust_loop_body]
 def sha1.Sha1.Insts.Fictionet_kdfIncrementalHashSha1State.finish_loop2.body
@@ -117,7 +117,7 @@ def sha1.Sha1.Insts.Fictionet_kdfIncrementalHashSha1State.finish_loop2.body
   else ok (done out)
 
 /-- [fictionet_kdf::sha1::{impl fictionet_kdf::IncrementalHash<fictionet_kdf::sha1::Sha1State> for fictionet_kdf::sha1::Sha1}::finish]: loop 2:
-    Source: 'base/crypto/kdf/src/sha1.rs'
+    Source: 'crates/base/crypto/kdf/src/sha1.rs'
     Visibility: public -/
 @[rust_loop]
 def sha1.Sha1.Insts.Fictionet_kdfIncrementalHashSha1State.finish_loop2
@@ -131,7 +131,7 @@ def sha1.Sha1.Insts.Fictionet_kdfIncrementalHashSha1State.finish_loop2
     (out, i)
 
 /-- [fictionet_kdf::sha1::{impl fictionet_kdf::IncrementalHash<fictionet_kdf::sha1::Sha1State> for fictionet_kdf::sha1::Sha1}::finish]:
-    Source: 'base/crypto/kdf/src/sha1.rs'
+    Source: 'crates/base/crypto/kdf/src/sha1.rs'
     Visibility: public -/
 def sha1.Sha1.Insts.Fictionet_kdfIncrementalHashSha1State.finish
   (state : sha1.Sha1State) (out : Slice Std.U8) : Result (Slice Std.U8) := do

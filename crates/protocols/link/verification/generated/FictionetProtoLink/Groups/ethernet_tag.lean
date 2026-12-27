@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ethernet::tag]:
-    Source: 'protocols/link/src/ethernet.rs' -/
+    Source: 'crates/protocols/link/src/ethernet.rs' -/
 def ethernet.tag
   (bytes : Slice Std.U8) :
   Result (core.result.Result ethernet.Tag ethernet.Error)

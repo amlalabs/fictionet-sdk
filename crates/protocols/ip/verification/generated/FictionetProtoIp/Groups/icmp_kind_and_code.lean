@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::icmp::kind_and_code]:
-    Source: 'protocols/ip/src/icmp.rs' -/
+    Source: 'crates/protocols/ip/src/icmp.rs' -/
 def icmp.kind_and_code
   (message : icmp.Message) : Result (icmp.Family × Std.U8 × Std.U8) := do
   match message with

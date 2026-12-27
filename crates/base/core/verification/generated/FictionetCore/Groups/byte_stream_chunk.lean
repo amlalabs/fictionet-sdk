@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::byte_stream::chunk]:
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 def byte_stream.chunk
   («at» : Std.Usize) (left : Std.Usize) : Result Std.Usize := do
   let i ← «at» % byte_stream.WORD_BITS

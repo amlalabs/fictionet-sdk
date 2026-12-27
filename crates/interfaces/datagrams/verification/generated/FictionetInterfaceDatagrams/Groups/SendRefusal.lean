@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::SendRefusal]
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive SendRefusal where
@@ -30,28 +30,28 @@ inductive SendRefusal where
 | AddressUnreachable6 : SendRefusal
 
 /-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::SendRefusal}::clone]:
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 def SendRefusal.Insts.CoreCloneClone.clone
   (self : SendRefusal) : Result SendRefusal := do
   ok self
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::SendRefusal}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def SendRefusal.Insts.CoreCloneClone : core.clone.Clone SendRefusal := {
   clone := SendRefusal.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::SendRefusal}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def SendRefusal.Insts.CoreMarkerCopy : core.marker.Copy SendRefusal := {
   cloneInst := SendRefusal.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::StructuralPartialEq for fictionet_interface_datagrams::SendRefusal}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def SendRefusal.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq SendRefusal := {

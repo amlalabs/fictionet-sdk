@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::convert::From<fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::Error}::from]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.Error.Insts.CoreConvertFromFlaw.from
   (value : fictionet_codec.error.Flaw) : Result tls.Error := do
   ok (tls.Error.Shape value)
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::convert::From<fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::Error}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.Error.Insts.CoreConvertFromFlaw : core.convert.From tls.Error
   fictionet_codec.error.Flaw := {

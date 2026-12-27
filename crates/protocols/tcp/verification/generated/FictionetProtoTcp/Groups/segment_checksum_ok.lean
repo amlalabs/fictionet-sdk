@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::segment::checksum_ok]:
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 def segment.checksum_ok
   (network : segment.Network) (bytes : Slice Std.U8) : Result Bool := do
   let i := Slice.len bytes

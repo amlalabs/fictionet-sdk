@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::no_nul]: loop 0:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[rust_loop]
 def dhcp.no_nul_loop (bytes : Slice Std.U8) (i : Std.Usize) : Result Bool := do
   let i1 := Slice.len bytes
@@ -34,7 +34,7 @@ def dhcp.no_nul_loop (bytes : Slice Std.U8) (i : Std.Usize) : Result Bool := do
 partial_fixpoint
 
 /-- [fictionet_proto_dhcp::dhcp::no_nul]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.no_nul (bytes : Slice Std.U8) : Result Bool := do
   dhcp.no_nul_loop bytes 0#usize

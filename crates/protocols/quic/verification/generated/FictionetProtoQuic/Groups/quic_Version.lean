@@ -20,13 +20,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::Version]
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 structure quic.Version where
   value : fictionet_pz.byteorder.U32
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Version}::pz_read]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.Version.pz_read (a : Array Std.U8 4#usize) : Result quic.Version := do
   let i ← Array.index_usize a 0#usize

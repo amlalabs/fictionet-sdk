@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::Lines]
-    Source: 'protocols/qpack/src/decoder.rs'
+    Source: 'crates/protocols/qpack/src/decoder.rs'
     Visibility: public -/
 structure decoder.Lines (O : Type _) (L : Type _) where
   octets : O
@@ -30,7 +30,7 @@ structure decoder.Lines (O : Type _) (L : Type _) where
   budget : Std.Usize
 
 /-- [fictionet_proto_qpack::decoder::{impl core::clone::Clone for fictionet_proto_qpack::decoder::Lines<O, L>}::clone]:
-    Source: 'protocols/qpack/src/decoder.rs'
+    Source: 'crates/protocols/qpack/src/decoder.rs'
     Visibility: public -/
 def decoder.Lines.Insts.CoreCloneClone.clone
   {O : Type _} {L : Type _} (corecloneCloneInst : core.clone.Clone O)
@@ -54,7 +54,7 @@ def decoder.Lines.Insts.CoreCloneClone.clone
     }
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::clone::Clone for fictionet_proto_qpack::decoder::Lines<O, L>}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[expose, reducible]
 def decoder.Lines.Insts.CoreCloneClone {O : Type _} {L : Type _}
   (corecloneCloneInst : core.clone.Clone O) (corecloneCloneInst1 :

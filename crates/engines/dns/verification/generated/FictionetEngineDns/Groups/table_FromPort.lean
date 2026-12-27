@@ -22,13 +22,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::table::FromPort]
-    Source: 'engines/dns/src/table.rs'
+    Source: 'crates/engines/dns/src/table.rs'
     Visibility: public -/
 @[expose, reducible]
 def table.FromPort := Std.U16
 
 /-- [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Attempt> for fictionet_engine_dns::table::FromPort}::test]:
-    Source: 'engines/dns/src/table.rs'
+    Source: 'crates/engines/dns/src/table.rs'
     Visibility: public -/
 def table.FromPort.Insts.Fictionet_engine_dnsTableTestAttempt.test
   (self : table.FromPort) (row : Attempt) : Result Bool := do
@@ -37,7 +37,7 @@ def table.FromPort.Insts.Fictionet_engine_dnsTableTestAttempt.test
   | Route.Tcp _ => ok false
 
 /-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Attempt> for fictionet_engine_dns::table::FromPort}]
-    Source: 'engines/dns/src/table.rs' -/
+    Source: 'crates/engines/dns/src/table.rs' -/
 @[expose, reducible]
 def table.FromPort.Insts.Fictionet_engine_dnsTableTestAttempt : table.Test
   table.FromPort Attempt := {

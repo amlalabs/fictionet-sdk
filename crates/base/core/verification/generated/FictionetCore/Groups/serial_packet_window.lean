@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::serial::packet_window]:
-    Source: 'base/core/src/serial.rs' -/
+    Source: 'crates/base/core/src/serial.rs' -/
 def serial.packet_window (octets : Std.U64) : Result (Option Std.U64) := do
   if octets = 0#u64
   then ok none

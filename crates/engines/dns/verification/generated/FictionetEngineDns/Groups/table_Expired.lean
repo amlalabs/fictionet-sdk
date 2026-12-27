@@ -21,20 +21,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::table::Expired]
-    Source: 'engines/dns/src/table.rs'
+    Source: 'crates/engines/dns/src/table.rs'
     Visibility: public -/
 @[expose, reducible]
 def table.Expired := Std.U64
 
 /-- [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Open> for fictionet_engine_dns::table::Expired}::test]:
-    Source: 'engines/dns/src/table.rs'
+    Source: 'crates/engines/dns/src/table.rs'
     Visibility: public -/
 def table.Expired.Insts.Fictionet_engine_dnsTableTestOpen.test
   (self : table.Expired) (row : Open) : Result Bool := do
   ok (row.deadline <= self)
 
 /-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Open> for fictionet_engine_dns::table::Expired}]
-    Source: 'engines/dns/src/table.rs' -/
+    Source: 'crates/engines/dns/src/table.rs' -/
 @[expose, reducible]
 def table.Expired.Insts.Fictionet_engine_dnsTableTestOpen : table.Test
   table.Expired Open := {

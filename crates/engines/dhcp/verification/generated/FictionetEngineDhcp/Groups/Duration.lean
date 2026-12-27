@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::Duration]
-    Source: 'engines/dhcp/src/lib.rs'
+    Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive Duration where
@@ -27,28 +27,28 @@ inductive Duration where
 | Infinity : Duration
 
 /-- [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Duration}::clone]:
-    Source: 'engines/dhcp/src/lib.rs'
+    Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 def Duration.Insts.CoreCloneClone.clone
   (self : Duration) : Result Duration := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Duration}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def Duration.Insts.CoreCloneClone : core.clone.Clone Duration := {
   clone := Duration.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::marker::Copy for fictionet_engine_dhcp::Duration}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def Duration.Insts.CoreMarkerCopy : core.marker.Copy Duration := {
   cloneInst := Duration.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::marker::StructuralPartialEq for fictionet_engine_dhcp::Duration}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def Duration.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq Duration := {

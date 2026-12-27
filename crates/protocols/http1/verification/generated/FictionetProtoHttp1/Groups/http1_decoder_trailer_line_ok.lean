@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::decoder::trailer_line_ok]:
-    Source: 'protocols/http1/src/http1/decoder.rs' -/
+    Source: 'crates/protocols/http1/src/http1/decoder.rs' -/
 def http1.decoder.trailer_line_ok
   (bytes : Slice Std.U8) (rows : Slice http1.lines.Row) (index : Std.Usize) :
   Result Bool

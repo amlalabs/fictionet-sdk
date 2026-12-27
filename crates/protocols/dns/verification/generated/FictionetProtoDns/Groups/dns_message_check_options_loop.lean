@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::check_options]: loop 0:
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[rust_loop]
 def dns_message.check_options_loop
   (bytes : Slice Std.U8) (i : Std.Usize) («at» : Std.Usize) :
@@ -75,7 +75,7 @@ def dns_message.check_options_loop
 partial_fixpoint
 
 /-- [fictionet_proto_dns::dns_message::check_options]:
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[expose, reducible]
 def dns_message.check_options
   (bytes : Slice Std.U8) (data : fictionet_codec.parse.Span) :

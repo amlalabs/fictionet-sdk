@@ -20,19 +20,19 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::Is]
-    Source: 'engines/http1/src/lib.rs' -/
+    Source: 'crates/engines/http1/src/lib.rs' -/
 @[expose, reducible]
 def Is := Std.U64
 
 /-- [fictionet_engine_http1::{impl fictionet_core::table::Matches<u64> for fictionet_engine_http1::Is}::matches]:
-    Source: 'engines/http1/src/lib.rs'
+    Source: 'crates/engines/http1/src/lib.rs'
     Visibility: public -/
 def Is.Insts.Fictionet_coreTableMatchesU64.matches
   (self : Is) (key : Std.U64) : Result Bool := do
   ok (key = self)
 
 /-- Trait implementation: [fictionet_engine_http1::{impl fictionet_core::table::Matches<u64> for fictionet_engine_http1::Is}]
-    Source: 'engines/http1/src/lib.rs' -/
+    Source: 'crates/engines/http1/src/lib.rs' -/
 @[expose, reducible]
 def Is.Insts.Fictionet_coreTableMatchesU64 : fictionet_core.table.Matches Is
   Std.U64 := {

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::EncodedTimestamp> for fictionet_proto_tls::tls::EncodedTimestamp}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.EncodedTimestamp.Insts.CoreCmpPartialEqEncodedTimestamp.eq
   (self : tls.EncodedTimestamp) (other : tls.EncodedTimestamp) :
@@ -31,7 +31,7 @@ def tls.EncodedTimestamp.Insts.CoreCmpPartialEqEncodedTimestamp.eq
     other.timestamp
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::EncodedTimestamp> for fictionet_proto_tls::tls::EncodedTimestamp}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.EncodedTimestamp.Insts.CoreCmpPartialEqEncodedTimestamp :
   core.cmp.PartialEq tls.EncodedTimestamp tls.EncodedTimestamp := {

@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::{fictionet_proto_qpack::decoder::Decoder<O, R, S, H>}::drop_held]: loop 0:
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[rust_loop]
 def decoder.Decoder.drop_held_loop
   {O : Type _} {R : Type _} {S : Type _} {H : Type _}
@@ -53,7 +53,7 @@ def decoder.Decoder.drop_held_loop
 partial_fixpoint
 
 /-- [fictionet_proto_qpack::decoder::{fictionet_proto_qpack::decoder::Decoder<O, R, S, H>}::drop_held]:
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 def decoder.Decoder.drop_held
   {O : Type _} {R : Type _} {S : Type _} {H : Type _}
   (coreconvertAsRefOSliceU8Inst : core.convert.AsRef O (Slice Std.U8))

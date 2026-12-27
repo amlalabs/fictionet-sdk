@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::Fate]
-    Source: 'wire/src/lib.rs' -/
+    Source: 'crates/wire/src/lib.rs' -/
 @[discriminant isize]
 inductive Fate where
 | Drop : Reason → Fate

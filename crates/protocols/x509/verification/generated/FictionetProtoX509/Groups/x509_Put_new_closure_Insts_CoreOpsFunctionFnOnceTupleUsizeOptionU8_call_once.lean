@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure}<'a, '_1, '_2, '_3>}::call_once]:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 def
   x509.Put.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionU8.call_once
   (c : x509.Put.new.closure) (i : Std.Usize) : Result (Option Std.U8) := do
@@ -32,7 +32,7 @@ def
   ok o
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure}<'a, '_1, '_2, '_3>}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.Put.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionU8 :
   core.ops.function.FnOnce x509.Put.new.closure Std.Usize (Option Std.U8) := {
@@ -41,7 +41,7 @@ def x509.Put.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionU8 :
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure}<'a, '_1, '_2, '_3>}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.Put.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionU8 :
   core.ops.function.FnMut x509.Put.new.closure Std.Usize (Option Std.U8) := {
@@ -52,7 +52,7 @@ def x509.Put.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionU8 :
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{impl core::ops::function::Fn<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure}<'a, '_1, '_2, '_3>}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.Put.new.closure.Insts.CoreOpsFunctionFnTupleUsizeOptionU8 :
   core.ops.function.Fn x509.Put.new.closure Std.Usize (Option Std.U8) := {

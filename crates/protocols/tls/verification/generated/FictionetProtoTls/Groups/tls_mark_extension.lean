@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::mark_extension]:
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 def tls.mark_extension
   (seen : Array Std.U64 1024#usize) (kind : Std.U16) :
   Result ((core.result.Result Unit tls.Error) × (Array Std.U64 1024#usize))

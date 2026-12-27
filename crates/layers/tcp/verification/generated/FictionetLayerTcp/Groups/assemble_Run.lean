@@ -23,14 +23,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::assemble::Run]
-    Source: 'layers/tcp/src/assemble.rs'
+    Source: 'crates/layers/tcp/src/assemble.rs'
     Visibility: public -/
 structure assemble.Run where
   start : Std.U64
   «end» : Std.U64
 
 /-- [fictionet_layer_tcp::conn::SendCold]
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 structure conn.SendCold where
   urgent : Std.U64

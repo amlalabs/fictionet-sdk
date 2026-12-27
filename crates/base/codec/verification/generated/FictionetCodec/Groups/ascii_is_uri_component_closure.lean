@@ -20,12 +20,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ascii::is_uri_component::{closure}]
-    Source: 'base/codec/src/ascii.rs' -/
+    Source: 'crates/base/codec/src/ascii.rs' -/
 @[expose, reducible]
 def ascii.is_uri_component.closure := Slice Std.U8
 
 /-- [fictionet_codec::ascii::is_uri_component::{impl core::ops::function::Fn<(u8,), bool> for fictionet_codec::ascii::is_uri_component::{closure}<'_0>}::call]:
-    Source: 'base/codec/src/ascii.rs' -/
+    Source: 'crates/base/codec/src/ascii.rs' -/
 def ascii.is_uri_component.closure.Insts.CoreOpsFunctionFnTupleU8Bool.call
   (c : ascii.is_uri_component.closure) (tupled_args : Std.U8) :
   Result Bool

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::pipe::incoming]:
-    Source: 'interfaces/streams/src/pipe.rs' -/
+    Source: 'crates/interfaces/streams/src/pipe.rs' -/
 def pipe.incoming («end» : pipe.End) : Result Std.Usize := do
   match «end» with
   | pipe.End.A => ok 1#usize

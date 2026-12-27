@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::{impl fictionet_codec::parse::Number for u16}::wide]:
-    Source: 'base/codec/src/parse.rs'; this code is generated from a macro invocation in: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'; this code is generated from a macro invocation in: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def U16.Insts.Fictionet_codecParseNumber.wide
   (self : Std.U16) : Result Std.U64 := do

@@ -19,11 +19,11 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::cookie::MSS_BITS]
-    Source: 'layers/tcp/src/cookie.rs' -/
+    Source: 'crates/layers/tcp/src/cookie.rs' -/
 @[global_simps, irreducible] def cookie.MSS_BITS : Std.U32 := 2#u32
 
 /-- [fictionet_layer_tcp::cookie::MSS_MASK]
-    Source: 'layers/tcp/src/cookie.rs' -/
+    Source: 'crates/layers/tcp/src/cookie.rs' -/
 @[global_simps, irreducible]
 def cookie.MSS_MASK : Result Std.U32 := do
   let i ← 1#u32 <<< cookie.MSS_BITS

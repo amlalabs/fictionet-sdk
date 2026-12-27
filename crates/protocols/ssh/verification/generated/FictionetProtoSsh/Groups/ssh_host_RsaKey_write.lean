@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaKey}::write]:
-    Source: 'protocols/ssh/src/ssh/transport/host.rs'
+    Source: 'crates/protocols/ssh/src/ssh/transport/host.rs'
     Visibility: public -/
 def ssh_host.RsaKey.write
   (self : ssh_host.RsaKey) (input : Slice Std.U8) (out : Slice Std.U8)

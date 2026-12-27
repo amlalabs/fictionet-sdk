@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::IpDelivery]
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 structure IpDelivery (B : Type _) where
   source : fictionet_core.addresses.Address
@@ -33,7 +33,7 @@ structure IpDelivery (B : Type _) where
   reportable : Bool
 
 /-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::IpDelivery<B>}::clone]:
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 def IpDelivery.Insts.CoreCloneClone.clone
   {B : Type _} (coremarkerCopyInst : core.marker.Copy B) (self : IpDelivery B)
@@ -43,7 +43,7 @@ def IpDelivery.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::IpDelivery<B>}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def IpDelivery.Insts.CoreCloneClone {B : Type _} (coremarkerCopyInst :
   core.marker.Copy B) : core.clone.Clone (IpDelivery B) := {
@@ -51,7 +51,7 @@ def IpDelivery.Insts.CoreCloneClone {B : Type _} (coremarkerCopyInst :
 }
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::IpDelivery<B>}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def IpDelivery.Insts.CoreMarkerCopy {B : Type _} (coremarkerCopyInst :
   core.marker.Copy B) : core.marker.Copy (IpDelivery B) := {

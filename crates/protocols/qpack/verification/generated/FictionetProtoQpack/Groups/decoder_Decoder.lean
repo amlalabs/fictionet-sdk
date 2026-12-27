@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::Decoder]
-    Source: 'protocols/qpack/src/decoder.rs'
+    Source: 'crates/protocols/qpack/src/decoder.rs'
     Visibility: public -/
 structure decoder.Decoder (O : Type _) (R : Type _) (S : Type _) (H : Type _)
   where
@@ -39,7 +39,7 @@ structure decoder.Decoder (O : Type _) (R : Type _) (S : Type _) (H : Type _)
   excess : decoder.Excess
 
 /-- [fictionet_proto_qpack::decoder::{impl core::clone::Clone for fictionet_proto_qpack::decoder::Decoder<O, R, S, H>}::clone]:
-    Source: 'protocols/qpack/src/decoder.rs'
+    Source: 'crates/protocols/qpack/src/decoder.rs'
     Visibility: public -/
 def decoder.Decoder.Insts.CoreCloneClone.clone
   {O : Type _} {R : Type _} {S : Type _} {H : Type _} (corecloneCloneInst :
@@ -75,7 +75,7 @@ def decoder.Decoder.Insts.CoreCloneClone.clone
     }
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::clone::Clone for fictionet_proto_qpack::decoder::Decoder<O, R, S, H>}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[expose, reducible]
 def decoder.Decoder.Insts.CoreCloneClone {O : Type _} {R : Type _} {S : Type _}
   {H : Type _} (corecloneCloneInst : core.clone.Clone O) (corecloneCloneInst1 :

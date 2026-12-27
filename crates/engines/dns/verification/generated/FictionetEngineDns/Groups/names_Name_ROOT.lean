@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::names::{fictionet_engine_dns::names::Name}::ROOT]
-    Source: 'engines/dns/src/names.rs'
+    Source: 'crates/engines/dns/src/names.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def names.Name.ROOT : names.Name :=

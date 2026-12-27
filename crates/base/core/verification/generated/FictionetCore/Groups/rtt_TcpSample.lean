@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::rtt::TcpSample]
-    Source: 'base/core/src/rtt.rs'
+    Source: 'crates/base/core/src/rtt.rs'
     Visibility: public -/
 structure rtt.TcpSample where
   sent_at : Std.U64
@@ -28,7 +28,7 @@ structure rtt.TcpSample where
   timestamp_disambiguated : Bool
 
 /-- [fictionet_core::rtt::eligible]:
-    Source: 'base/core/src/rtt.rs' -/
+    Source: 'crates/base/core/src/rtt.rs' -/
 def rtt.eligible (observation : rtt.TcpSample) : Result Bool := do
   if observation.acknowledged_at < observation.sent_at
   then ok false

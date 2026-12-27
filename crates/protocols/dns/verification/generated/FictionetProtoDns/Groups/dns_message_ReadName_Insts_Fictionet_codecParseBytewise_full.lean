@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::{impl fictionet_codec::parse::Bytewise for fictionet_proto_dns::dns_message::ReadName<'_0>}::full]:
-    Source: 'protocols/dns/src/dns/message.rs'
+    Source: 'crates/protocols/dns/src/dns/message.rs'
     Visibility: public -/
 def dns_message.ReadName.Insts.Fictionet_codecParseBytewise.full
   (self : dns_message.ReadName) : Result Bool := do

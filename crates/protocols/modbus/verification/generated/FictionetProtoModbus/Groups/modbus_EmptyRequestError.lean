@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::EmptyRequestError]
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive modbus.EmptyRequestError where
@@ -27,14 +27,14 @@ inductive modbus.EmptyRequestError where
 | LengthMismatch : modbus.EmptyRequestError
 
 /-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::EmptyRequestError}::clone]:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.EmptyRequestError.Insts.CoreCloneClone.clone
   (self : modbus.EmptyRequestError) : Result modbus.EmptyRequestError := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::EmptyRequestError}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[expose, reducible]
 def modbus.EmptyRequestError.Insts.CoreCloneClone : core.clone.Clone
   modbus.EmptyRequestError := {
@@ -42,7 +42,7 @@ def modbus.EmptyRequestError.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::EmptyRequestError}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[expose, reducible]
 def modbus.EmptyRequestError.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.EmptyRequestError := {

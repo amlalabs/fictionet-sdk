@@ -25,12 +25,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::MAX_MULTICAST_SOLICIT]
-    Source: 'layers/link/src/nd.rs'
+    Source: 'crates/layers/link/src/nd.rs'
     Visibility: public -/
 @[global_simps, irreducible] def nd.MAX_MULTICAST_SOLICIT : Std.U8 := 3#u8
 
 /-- [fictionet_layer_link::nd::retrans_timeout]:
-    Source: 'layers/link/src/nd.rs' -/
+    Source: 'crates/layers/link/src/nd.rs' -/
 def nd.retrans_timeout
   (en : nd.Entry) (sent : Std.U8) :
   Result ((Option nd.Entry) × nd.Actions)

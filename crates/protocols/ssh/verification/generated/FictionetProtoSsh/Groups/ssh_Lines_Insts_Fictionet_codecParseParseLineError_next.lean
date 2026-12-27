@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh::Line, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::Lines}::next]:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.Lines.Insts.Fictionet_codecParseParseLineError.next
   (self : ssh.Lines) :
@@ -39,7 +39,7 @@ def ssh.Lines.Insts.Fictionet_codecParseParseLineError.next
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh::Line, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::Lines}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[expose, reducible]
 def ssh.Lines.Insts.Fictionet_codecParseParseLineError :
   fictionet_codec.parse.Parse ssh.Lines ssh.Line ssh.Error := {

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::SingleWriteRequest]
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive modbus.SingleWriteRequest where
@@ -27,14 +27,14 @@ inductive modbus.SingleWriteRequest where
 | Register : Std.U16 → Std.U16 → modbus.SingleWriteRequest
 
 /-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::SingleWriteRequest}::clone]:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.SingleWriteRequest.Insts.CoreCloneClone.clone
   (self : modbus.SingleWriteRequest) : Result modbus.SingleWriteRequest := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::SingleWriteRequest}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[expose, reducible]
 def modbus.SingleWriteRequest.Insts.CoreCloneClone : core.clone.Clone
   modbus.SingleWriteRequest := {
@@ -42,7 +42,7 @@ def modbus.SingleWriteRequest.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::SingleWriteRequest}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[expose, reducible]
 def modbus.SingleWriteRequest.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.SingleWriteRequest := {

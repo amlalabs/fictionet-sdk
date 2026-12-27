@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::request::{impl core::clone::Clone for fictionet_engine_dhcp::server::request::Address}::clone]:
-    Source: 'engines/dhcp/src/server/request.rs'
+    Source: 'crates/engines/dhcp/src/server/request.rs'
     Visibility: public -/
 def server.request.Address.Insts.CoreCloneClone.clone
   (self : server.request.Address) : Result server.request.Address := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::request::{impl core::clone::Clone for fictionet_engine_dhcp::server::request::Address}]
-    Source: 'engines/dhcp/src/server/request.rs' -/
+    Source: 'crates/engines/dhcp/src/server/request.rs' -/
 @[expose, reducible]
 def server.request.Address.Insts.CoreCloneClone : core.clone.Clone
   server.request.Address := {
@@ -35,7 +35,7 @@ def server.request.Address.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::request::{impl core::marker::Copy for fictionet_engine_dhcp::server::request::Address}]
-    Source: 'engines/dhcp/src/server/request.rs' -/
+    Source: 'crates/engines/dhcp/src/server/request.rs' -/
 @[expose, reducible]
 def server.request.Address.Insts.CoreMarkerCopy : core.marker.Copy
   server.request.Address := {

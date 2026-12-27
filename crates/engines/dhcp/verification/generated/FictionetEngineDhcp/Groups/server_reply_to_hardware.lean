@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::reply::to_hardware]:
-    Source: 'engines/dhcp/src/server/reply.rs' -/
+    Source: 'crates/engines/dhcp/src/server/reply.rs' -/
 def server.reply.to_hardware
   (own : Std.U32) (request : server.request.Request) (yiaddr : Std.U32) :
   Result server.Dest

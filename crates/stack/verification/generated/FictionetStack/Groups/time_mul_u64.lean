@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::time::mul_u64]:
-    Source: 'stack/src/time.rs' -/
+    Source: 'crates/stack/src/time.rs' -/
 def time.mul_u64 (a : Std.U64) (b : Std.U64) : Result Std.U64 := do
   if b != 0#u64
   then

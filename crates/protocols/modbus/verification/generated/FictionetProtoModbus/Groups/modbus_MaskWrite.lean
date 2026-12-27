@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::MaskWrite]
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 structure modbus.MaskWrite where
   address : fictionet_pz.byteorder.U16
@@ -28,7 +28,7 @@ structure modbus.MaskWrite where
   or_mask : fictionet_pz.byteorder.U16
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::MaskWrite}::pz_read]:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.MaskWrite.pz_read
   (a : Array Std.U8 6#usize) : Result modbus.MaskWrite := do

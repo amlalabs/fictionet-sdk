@@ -31,7 +31,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::tx::TcpIpStep]
-    Source: 'stack/src/tx.rs'
+    Source: 'crates/stack/src/tx.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive tx.TcpIpStep where
@@ -40,7 +40,7 @@ inductive tx.TcpIpStep where
 | Emit : tx.IpPlan → tx.TcpIpStep
 
 /-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::prepare_tcp_ip]:
-    Source: 'stack/src/tx.rs'
+    Source: 'crates/stack/src/tx.rs'
     Visibility: public -/
 def tx.Stack.prepare_tcp_ip
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows

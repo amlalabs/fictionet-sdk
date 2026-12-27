@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::random_u64]:
-    Source: 'base/core/src/entropy.rs'
+    Source: 'crates/base/core/src/entropy.rs'
     Visibility: public -/
 def entropy.Stream.random_u64
   {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)

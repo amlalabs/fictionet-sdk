@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::slots::{fictionet_engine_dns::slots::Slots<T, N>}::take_free]:
-    Source: 'engines/dns/src/slots.rs'
+    Source: 'crates/engines/dns/src/slots.rs'
     Visibility: public -/
 def slots.Slots.take_free
   {T : Type _} {N : Std.Usize} (coremarkerCopyInst : core.marker.Copy T)

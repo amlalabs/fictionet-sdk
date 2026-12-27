@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::reply::flags]:
-    Source: 'engines/dhcp/src/server/reply.rs' -/
+    Source: 'crates/engines/dhcp/src/server/reply.rs' -/
 def server.reply.flags
   (request : server.request.Request) (answer : server.reply.Answer) :
   Result Std.U16

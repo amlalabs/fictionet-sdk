@@ -29,7 +29,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::{fictionet_proto_qpack::decoder::Decoder<O, R, S, H>}::decode_lines]: loop 0:
-    Source: 'protocols/qpack/src/decoder.rs'
+    Source: 'crates/protocols/qpack/src/decoder.rs'
     Visibility: public -/
 @[rust_loop]
 def decoder.Decoder.decode_lines_loop
@@ -90,7 +90,7 @@ def decoder.Decoder.decode_lines_loop
 partial_fixpoint
 
 /-- [fictionet_proto_qpack::decoder::{fictionet_proto_qpack::decoder::Decoder<O, R, S, H>}::decode_lines]:
-    Source: 'protocols/qpack/src/decoder.rs'
+    Source: 'crates/protocols/qpack/src/decoder.rs'
     Visibility: public -/
 def decoder.Decoder.decode_lines
   {O : Type _} {R : Type _} {S : Type _} {H : Type _} {LO : Type _} {LL :

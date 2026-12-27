@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Open}::admit]:
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 def asn1.Open.admit
   (self : asn1.Open) (tag : asn1.Tag) (rules : asn1.Rules) :
   Result ((core.result.Result Unit asn1.Error) × asn1.Open)

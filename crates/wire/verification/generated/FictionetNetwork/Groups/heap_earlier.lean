@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::heap::earlier]:
-    Source: 'wire/src/heap.rs' -/
+    Source: 'crates/wire/src/heap.rs' -/
 def heap.earlier
   {T : Type _} (BeforeInst : heap.Before T) (rows : Slice (Option T))
   (a : Std.Usize) (b : Std.Usize) :

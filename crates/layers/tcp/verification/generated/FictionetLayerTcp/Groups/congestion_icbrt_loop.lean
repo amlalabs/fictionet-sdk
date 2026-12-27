@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::congestion::icbrt]: loop 0:
-    Source: 'layers/tcp/src/congestion.rs'
+    Source: 'crates/layers/tcp/src/congestion.rs'
     Visibility: public -/
 @[rust_loop]
 def congestion.icbrt_loop
@@ -39,7 +39,7 @@ def congestion.icbrt_loop
 partial_fixpoint
 
 /-- [fictionet_layer_tcp::congestion::icbrt]:
-    Source: 'layers/tcp/src/congestion.rs'
+    Source: 'crates/layers/tcp/src/congestion.rs'
     Visibility: public -/
 @[expose, reducible]
 def congestion.icbrt (n : Std.U64) : Result Std.U64 := do

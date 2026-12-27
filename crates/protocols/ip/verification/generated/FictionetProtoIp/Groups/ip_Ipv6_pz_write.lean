@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::pz_write]:
-    Source: 'protocols/ip/src/ip.rs'
+    Source: 'crates/protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Ipv6.pz_write (self : ip.Ipv6) : Result (Array Std.U8 40#usize) := do
   let pz_prefix ←

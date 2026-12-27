@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::reply::HeaderAction]
-    Source: 'engines/dns/src/reply.rs'
+    Source: 'crates/engines/dns/src/reply.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive reply.HeaderAction where
@@ -30,14 +30,14 @@ inductive reply.HeaderAction where
 | Answer : reply.HeaderAction
 
 /-- [fictionet_engine_dns::reply::{impl core::clone::Clone for fictionet_engine_dns::reply::HeaderAction}::clone]:
-    Source: 'engines/dns/src/reply.rs'
+    Source: 'crates/engines/dns/src/reply.rs'
     Visibility: public -/
 def reply.HeaderAction.Insts.CoreCloneClone.clone
   (self : reply.HeaderAction) : Result reply.HeaderAction := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dns::reply::{impl core::clone::Clone for fictionet_engine_dns::reply::HeaderAction}]
-    Source: 'engines/dns/src/reply.rs' -/
+    Source: 'crates/engines/dns/src/reply.rs' -/
 @[expose, reducible]
 def reply.HeaderAction.Insts.CoreCloneClone : core.clone.Clone
   reply.HeaderAction := {
@@ -45,7 +45,7 @@ def reply.HeaderAction.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_engine_dns::reply::{impl core::marker::Copy for fictionet_engine_dns::reply::HeaderAction}]
-    Source: 'engines/dns/src/reply.rs' -/
+    Source: 'crates/engines/dns/src/reply.rs' -/
 @[expose, reducible]
 def reply.HeaderAction.Insts.CoreMarkerCopy : core.marker.Copy
   reply.HeaderAction := {

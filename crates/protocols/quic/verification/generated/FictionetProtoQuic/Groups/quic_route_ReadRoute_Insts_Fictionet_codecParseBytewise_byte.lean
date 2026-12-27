@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::route::{impl fictionet_codec::parse::Bytewise for fictionet_proto_quic::quic::route::ReadRoute}::byte]:
-    Source: 'protocols/quic/src/quic/route.rs'
+    Source: 'crates/protocols/quic/src/quic/route.rs'
     Visibility: public -/
 def quic.route.ReadRoute.Insts.Fictionet_codecParseBytewise.byte
   (self : quic.route.ReadRoute) (byte : Std.U8) :
@@ -47,7 +47,7 @@ def quic.route.ReadRoute.Insts.Fictionet_codecParseBytewise.byte
         }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::route::{impl fictionet_codec::parse::Bytewise for fictionet_proto_quic::quic::route::ReadRoute}]
-    Source: 'protocols/quic/src/quic/route.rs' -/
+    Source: 'crates/protocols/quic/src/quic/route.rs' -/
 @[expose, reducible]
 def quic.route.ReadRoute.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise quic.route.ReadRoute := {

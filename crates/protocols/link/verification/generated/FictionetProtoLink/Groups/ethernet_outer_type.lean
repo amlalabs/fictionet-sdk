@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ethernet::outer_type]:
-    Source: 'protocols/link/src/ethernet.rs' -/
+    Source: 'crates/protocols/link/src/ethernet.rs' -/
 def ethernet.outer_type
   (tagged : Bool) (length_type : Std.U16) : Result Std.U16 := do
   if tagged

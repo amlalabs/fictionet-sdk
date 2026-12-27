@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::class::is_field_byte]:
-    Source: 'protocols/http1/src/http1/class.rs' -/
+    Source: 'crates/protocols/http1/src/http1/class.rs' -/
 def http1.class.is_field_byte (byte : Std.U8) : Result Bool := do
   ok ((byte = 9#u8) || ((byte >= 32#u8) && (byte != 127#u8)))
 

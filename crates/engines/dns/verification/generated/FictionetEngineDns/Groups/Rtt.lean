@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::Rtt]
-    Source: 'engines/dns/src/lib.rs'
+    Source: 'crates/engines/dns/src/lib.rs'
     Visibility: public -/
 structure Rtt where
   «local» : Endpoint
@@ -28,20 +28,20 @@ structure Rtt where
   value : Std.U64
 
 /-- [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Rtt}::clone]:
-    Source: 'engines/dns/src/lib.rs'
+    Source: 'crates/engines/dns/src/lib.rs'
     Visibility: public -/
 def Rtt.Insts.CoreCloneClone.clone (self : Rtt) : Result Rtt := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Rtt}]
-    Source: 'engines/dns/src/lib.rs' -/
+    Source: 'crates/engines/dns/src/lib.rs' -/
 @[expose, reducible]
 def Rtt.Insts.CoreCloneClone : core.clone.Clone Rtt := {
   clone := Rtt.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_dns::{impl core::marker::Copy for fictionet_engine_dns::Rtt}]
-    Source: 'engines/dns/src/lib.rs' -/
+    Source: 'crates/engines/dns/src/lib.rs' -/
 @[expose, reducible]
 def Rtt.Insts.CoreMarkerCopy : core.marker.Copy Rtt := {
   cloneInst := Rtt.Insts.CoreCloneClone

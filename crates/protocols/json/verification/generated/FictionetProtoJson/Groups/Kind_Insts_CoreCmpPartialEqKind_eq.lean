@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::{impl core::cmp::PartialEq<fictionet_proto_json::Kind> for fictionet_proto_json::Kind}::eq]:
-    Source: 'protocols/json/src/lib.rs'
+    Source: 'crates/protocols/json/src/lib.rs'
     Visibility: public -/
 def Kind.Insts.CoreCmpPartialEqKind.eq
   (self : Kind) (other : Kind) : Result Bool := do
@@ -29,14 +29,14 @@ def Kind.Insts.CoreCmpPartialEqKind.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_json::{impl core::cmp::PartialEq<fictionet_proto_json::Kind> for fictionet_proto_json::Kind}]
-    Source: 'protocols/json/src/lib.rs' -/
+    Source: 'crates/protocols/json/src/lib.rs' -/
 @[expose, reducible]
 def Kind.Insts.CoreCmpPartialEqKind : core.cmp.PartialEq Kind Kind := {
   eq := Kind.Insts.CoreCmpPartialEqKind.eq
 }
 
 /-- Trait implementation: [fictionet_proto_json::{impl core::cmp::Eq for fictionet_proto_json::Kind}]
-    Source: 'protocols/json/src/lib.rs' -/
+    Source: 'crates/protocols/json/src/lib.rs' -/
 @[reducible]
 impl_def Kind.Insts.CoreCmpEq : core.cmp.Eq Kind := {
   partialEqInst := Kind.Insts.CoreCmpPartialEqKind

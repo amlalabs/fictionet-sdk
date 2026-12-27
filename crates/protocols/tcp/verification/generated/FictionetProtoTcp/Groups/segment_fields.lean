@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::segment::fields]:
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 def segment.fields (bytes : Slice Std.U8) : Result segment.Fields := do
   let offset ← Slice.index_usize bytes 12#usize
   let i ← segment.be16 bytes 0#usize

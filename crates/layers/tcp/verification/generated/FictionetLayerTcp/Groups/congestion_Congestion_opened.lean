@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::congestion::{fictionet_layer_tcp::congestion::Congestion}::opened]:
-    Source: 'layers/tcp/src/congestion.rs' -/
+    Source: 'crates/layers/tcp/src/congestion.rs' -/
 def congestion.Congestion.opened
   (mss : Std.U64) (iss : Std.U64) (repair : congestion.Repair) :
   Result congestion.Congestion

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::EchConfig> for fictionet_proto_tls::tls::EchConfig}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.EchConfig.Insts.CoreCmpPartialEqEchConfig.eq
   (self : tls.EchConfig) (other : tls.EchConfig) : Result Bool := do
@@ -32,7 +32,7 @@ def tls.EchConfig.Insts.CoreCmpPartialEqEchConfig.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::EchConfig> for fictionet_proto_tls::tls::EchConfig}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.EchConfig.Insts.CoreCmpPartialEqEchConfig : core.cmp.PartialEq
   tls.EchConfig tls.EchConfig := {

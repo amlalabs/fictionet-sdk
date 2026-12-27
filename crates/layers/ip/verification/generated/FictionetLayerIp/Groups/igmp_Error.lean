@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::igmp::Error]
-    Source: 'layers/ip/src/igmp.rs'
+    Source: 'crates/layers/ip/src/igmp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive igmp.Error where
@@ -31,28 +31,28 @@ inductive igmp.Error where
 | UnknownType : igmp.Error
 
 /-- [fictionet_layer_ip::igmp::{impl core::clone::Clone for fictionet_layer_ip::igmp::Error}::clone]:
-    Source: 'layers/ip/src/igmp.rs'
+    Source: 'crates/layers/ip/src/igmp.rs'
     Visibility: public -/
 def igmp.Error.Insts.CoreCloneClone.clone
   (self : igmp.Error) : Result igmp.Error := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_ip::igmp::{impl core::clone::Clone for fictionet_layer_ip::igmp::Error}]
-    Source: 'layers/ip/src/igmp.rs' -/
+    Source: 'crates/layers/ip/src/igmp.rs' -/
 @[expose, reducible]
 def igmp.Error.Insts.CoreCloneClone : core.clone.Clone igmp.Error := {
   clone := igmp.Error.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_ip::igmp::{impl core::marker::Copy for fictionet_layer_ip::igmp::Error}]
-    Source: 'layers/ip/src/igmp.rs' -/
+    Source: 'crates/layers/ip/src/igmp.rs' -/
 @[expose, reducible]
 def igmp.Error.Insts.CoreMarkerCopy : core.marker.Copy igmp.Error := {
   cloneInst := igmp.Error.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_layer_ip::igmp::{impl core::marker::StructuralPartialEq for fictionet_layer_ip::igmp::Error}]
-    Source: 'layers/ip/src/igmp.rs' -/
+    Source: 'crates/layers/ip/src/igmp.rs' -/
 @[expose, reducible]
 def igmp.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq igmp.Error := {

@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::Order]
-    Source: 'protocols/json/src/lib.rs'
+    Source: 'crates/protocols/json/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive Order where
@@ -33,7 +33,7 @@ inductive Order where
 | Greater : Order
 
 /-- [fictionet_proto_json::lex::compare_integer]:
-    Source: 'protocols/json/src/lex.rs'
+    Source: 'crates/protocols/json/src/lex.rs'
     Visibility: public -/
 def lex.compare_integer
   (number : lex.Number) (bytes : Slice Std.U8) (integer : Std.U64) :

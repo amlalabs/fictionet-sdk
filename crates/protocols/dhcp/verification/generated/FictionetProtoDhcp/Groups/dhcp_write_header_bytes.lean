@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::write_header_bytes]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 def dhcp.write_header_bytes
   (fixed : dhcp.Fixed) (sname : Slice Std.U8) (file : Slice Std.U8)
   (out : Slice Std.U8) :

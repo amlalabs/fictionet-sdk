@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::FieldKind]
-    Source: 'protocols/httpsig/src/sf.rs'
+    Source: 'crates/protocols/httpsig/src/sf.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive sf.FieldKind where
@@ -28,21 +28,21 @@ inductive sf.FieldKind where
 | Dictionary : sf.FieldKind
 
 /-- [fictionet_proto_httpsig::sf::{impl core::clone::Clone for fictionet_proto_httpsig::sf::FieldKind}::clone]:
-    Source: 'protocols/httpsig/src/sf.rs'
+    Source: 'crates/protocols/httpsig/src/sf.rs'
     Visibility: public -/
 def sf.FieldKind.Insts.CoreCloneClone.clone
   (self : sf.FieldKind) : Result sf.FieldKind := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_httpsig::sf::{impl core::clone::Clone for fictionet_proto_httpsig::sf::FieldKind}]
-    Source: 'protocols/httpsig/src/sf.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf.rs' -/
 @[expose, reducible]
 def sf.FieldKind.Insts.CoreCloneClone : core.clone.Clone sf.FieldKind := {
   clone := sf.FieldKind.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_httpsig::sf::{impl core::marker::Copy for fictionet_proto_httpsig::sf::FieldKind}]
-    Source: 'protocols/httpsig/src/sf.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf.rs' -/
 @[expose, reducible]
 def sf.FieldKind.Insts.CoreMarkerCopy : core.marker.Copy sf.FieldKind := {
   cloneInst := sf.FieldKind.Insts.CoreCloneClone

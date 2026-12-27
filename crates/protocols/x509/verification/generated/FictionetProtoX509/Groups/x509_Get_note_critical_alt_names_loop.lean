@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::note_critical_alt_names]: loop 0:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[rust_loop]
 def x509.Get.note_critical_alt_names_loop
   (self : x509.Get) (depth : Std.Usize) (index : Std.Usize)
@@ -69,7 +69,7 @@ def x509.Get.note_critical_alt_names_loop
 partial_fixpoint
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::note_critical_alt_names]:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 def x509.Get.note_critical_alt_names
   (self : x509.Get) (frame : x509.Frame) (depth : Std.Usize) :
   Result ((core.result.Result Unit x509.Error) × x509.Get)

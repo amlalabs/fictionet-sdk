@@ -30,7 +30,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::Message> for fictionet_proto_ssh::ssh_connection::Message}::eq]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 def ssh_connection.Message.Insts.CoreCmpPartialEqMessage.eq
   (self : ssh_connection.Message) (other : ssh_connection.Message) :
@@ -277,7 +277,7 @@ def ssh_connection.Message.Insts.CoreCmpPartialEqMessage.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::Message> for fictionet_proto_ssh::ssh_connection::Message}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[reducible]
 impl_def ssh_connection.Message.Insts.CoreCmpPartialEqMessage :
   core.cmp.PartialEq ssh_connection.Message ssh_connection.Message := {

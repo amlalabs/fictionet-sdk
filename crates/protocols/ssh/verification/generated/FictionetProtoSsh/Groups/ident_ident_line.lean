@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ident::ident_line]:
-    Source: 'protocols/ssh/src/ident.rs'
+    Source: 'crates/protocols/ssh/src/ident.rs'
     Visibility: public -/
 def ident.ident_line
   (proto : Slice Std.U8) (software : Slice Std.U8)

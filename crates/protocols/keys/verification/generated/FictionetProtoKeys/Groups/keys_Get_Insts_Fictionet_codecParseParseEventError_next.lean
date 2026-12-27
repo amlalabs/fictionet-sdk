@@ -36,7 +36,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{impl fictionet_codec::parse::Parse<fictionet_proto_keys::keys::Event, fictionet_proto_keys::keys::Error> for fictionet_proto_keys::keys::Get}::next]:
-    Source: 'protocols/keys/src/keys.rs'
+    Source: 'crates/protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Get.Insts.Fictionet_codecParseParseEventError.next
   (self : keys.Get) :
@@ -164,7 +164,7 @@ def keys.Get.Insts.Fictionet_codecParseParseEventError.next
       ok (some (core.result.Result.Err error), self1)
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl fictionet_codec::parse::Parse<fictionet_proto_keys::keys::Event, fictionet_proto_keys::keys::Error> for fictionet_proto_keys::keys::Get}]
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 @[expose, reducible]
 def keys.Get.Insts.Fictionet_codecParseParseEventError :
   fictionet_codec.parse.Parse keys.Get keys.Event keys.Error := {

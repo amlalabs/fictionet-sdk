@@ -20,20 +20,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_host::RsaSignature]
-    Source: 'protocols/ssh/src/ssh/transport/host.rs'
+    Source: 'crates/protocols/ssh/src/ssh/transport/host.rs'
     Visibility: public -/
 structure ssh_host.RsaSignature where
   signature : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_ssh::ssh_host::{impl core::clone::Clone for fictionet_proto_ssh::ssh_host::RsaSignature}::clone]:
-    Source: 'protocols/ssh/src/ssh/transport/host.rs'
+    Source: 'crates/protocols/ssh/src/ssh/transport/host.rs'
     Visibility: public -/
 def ssh_host.RsaSignature.Insts.CoreCloneClone.clone
   (self : ssh_host.RsaSignature) : Result ssh_host.RsaSignature := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_host::{impl core::clone::Clone for fictionet_proto_ssh::ssh_host::RsaSignature}]
-    Source: 'protocols/ssh/src/ssh/transport/host.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/transport/host.rs' -/
 @[expose, reducible]
 def ssh_host.RsaSignature.Insts.CoreCloneClone : core.clone.Clone
   ssh_host.RsaSignature := {
@@ -41,7 +41,7 @@ def ssh_host.RsaSignature.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_host::{impl core::marker::Copy for fictionet_proto_ssh::ssh_host::RsaSignature}]
-    Source: 'protocols/ssh/src/ssh/transport/host.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/transport/host.rs' -/
 @[expose, reducible]
 def ssh_host.RsaSignature.Insts.CoreMarkerCopy : core.marker.Copy
   ssh_host.RsaSignature := {
@@ -49,7 +49,7 @@ def ssh_host.RsaSignature.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_host::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_host::RsaSignature}]
-    Source: 'protocols/ssh/src/ssh/transport/host.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/transport/host.rs' -/
 @[expose, reducible]
 def ssh_host.RsaSignature.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ssh_host.RsaSignature := {

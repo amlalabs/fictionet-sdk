@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::field::TransferEncoding]
-    Source: 'protocols/http1/src/http1/field.rs' -/
+    Source: 'crates/protocols/http1/src/http1/field.rs' -/
 structure http1.field.TransferEncoding where
   valid : Bool
   chunked_final : Bool
@@ -32,7 +32,7 @@ structure http1.field.TransferEncoding where
   compression_params : Bool
 
 /-- [fictionet_proto_http1::http1::field::transfer_encoding]:
-    Source: 'protocols/http1/src/http1/field.rs' -/
+    Source: 'crates/protocols/http1/src/http1/field.rs' -/
 def http1.field.transfer_encoding
   («section» : Slice Std.U8) (rows : Slice http1.lines.Row)
   (first : Std.Usize) (sender : Bool) :

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::icmp::{impl core::cmp::PartialEq<fictionet_proto_ip::icmp::NextHopMtu> for fictionet_proto_ip::icmp::NextHopMtu}::eq]:
-    Source: 'protocols/ip/src/icmp.rs'
+    Source: 'crates/protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.NextHopMtu.Insts.CoreCmpPartialEqNextHopMtu.eq
   (self : icmp.NextHopMtu) (other : icmp.NextHopMtu) : Result Bool := do
@@ -38,7 +38,7 @@ def icmp.NextHopMtu.Insts.CoreCmpPartialEqNextHopMtu.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::cmp::PartialEq<fictionet_proto_ip::icmp::NextHopMtu> for fictionet_proto_ip::icmp::NextHopMtu}]
-    Source: 'protocols/ip/src/icmp.rs' -/
+    Source: 'crates/protocols/ip/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.NextHopMtu.Insts.CoreCmpPartialEqNextHopMtu : core.cmp.PartialEq
   icmp.NextHopMtu icmp.NextHopMtu := {

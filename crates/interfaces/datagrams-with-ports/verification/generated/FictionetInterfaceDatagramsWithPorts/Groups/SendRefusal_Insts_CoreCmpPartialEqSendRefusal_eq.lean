@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams_with_ports
 /-- [fictionet_interface_datagrams_with_ports::{impl core::cmp::PartialEq<fictionet_interface_datagrams_with_ports::SendRefusal> for fictionet_interface_datagrams_with_ports::SendRefusal}::eq]:
-    Source: 'interfaces/datagrams-with-ports/src/lib.rs'
+    Source: 'crates/interfaces/datagrams-with-ports/src/lib.rs'
     Visibility: public -/
 def SendRefusal.Insts.CoreCmpPartialEqSendRefusal.eq
   (self : SendRefusal) (other : SendRefusal) : Result Bool := do

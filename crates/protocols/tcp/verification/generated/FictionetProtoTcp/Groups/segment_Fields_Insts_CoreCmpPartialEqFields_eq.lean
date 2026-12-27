@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::segment::{impl core::cmp::PartialEq<fictionet_proto_tcp::segment::Fields> for fictionet_proto_tcp::segment::Fields}::eq]:
-    Source: 'protocols/tcp/src/segment.rs'
+    Source: 'crates/protocols/tcp/src/segment.rs'
     Visibility: public -/
 def segment.Fields.Insts.CoreCmpPartialEqFields.eq
   (self : segment.Fields) (other : segment.Fields) : Result Bool := do
@@ -53,7 +53,7 @@ def segment.Fields.Insts.CoreCmpPartialEqFields.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::cmp::PartialEq<fictionet_proto_tcp::segment::Fields> for fictionet_proto_tcp::segment::Fields}]
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[expose, reducible]
 def segment.Fields.Insts.CoreCmpPartialEqFields : core.cmp.PartialEq
   segment.Fields segment.Fields := {

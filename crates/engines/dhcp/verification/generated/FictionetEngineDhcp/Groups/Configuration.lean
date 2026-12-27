@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::Configuration]
-    Source: 'engines/dhcp/src/lib.rs'
+    Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 structure Configuration (B : Type _) where
   address : Std.U32
@@ -31,7 +31,7 @@ structure Configuration (B : Type _) where
   broadcast : Option Std.U32
 
 /-- [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Configuration<B>}::clone]:
-    Source: 'engines/dhcp/src/lib.rs'
+    Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 def Configuration.Insts.CoreCloneClone.clone
   {B : Type _} (corecloneCloneInst : core.clone.Clone B)
@@ -45,7 +45,7 @@ def Configuration.Insts.CoreCloneClone.clone
     ok { self with source := (some r) }
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Configuration<B>}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def Configuration.Insts.CoreCloneClone {B : Type _} (corecloneCloneInst :
   core.clone.Clone B) : core.clone.Clone (Configuration B) := {
@@ -53,7 +53,7 @@ def Configuration.Insts.CoreCloneClone {B : Type _} (corecloneCloneInst :
 }
 
 /-- [fictionet_engine_dhcp::Lease]
-    Source: 'engines/dhcp/src/lib.rs'
+    Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 structure Lease (B : Type _) where
   configuration : Configuration B

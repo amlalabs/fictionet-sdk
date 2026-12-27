@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::ServerEcdhParameters> for fictionet_proto_tls::tls::ServerEcdhParameters}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.ServerEcdhParameters.Insts.CoreCmpPartialEqServerEcdhParameters.eq
   (self : tls.ServerEcdhParameters) (other : tls.ServerEcdhParameters) :
@@ -37,7 +37,7 @@ def tls.ServerEcdhParameters.Insts.CoreCmpPartialEqServerEcdhParameters.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::ServerEcdhParameters> for fictionet_proto_tls::tls::ServerEcdhParameters}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.ServerEcdhParameters.Insts.CoreCmpPartialEqServerEcdhParameters :
   core.cmp.PartialEq tls.ServerEcdhParameters tls.ServerEcdhParameters := {

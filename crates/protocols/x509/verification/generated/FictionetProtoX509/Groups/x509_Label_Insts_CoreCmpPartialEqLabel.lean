@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Label> for fictionet_proto_x509::x509::Label}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.Label.Insts.CoreCmpPartialEqLabel : core.cmp.PartialEq x509.Label
   x509.Label := {

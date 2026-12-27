@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::utf8::valid]: loop 0:
-    Source: 'base/codec/src/utf8.rs'
+    Source: 'crates/base/codec/src/utf8.rs'
     Visibility: public -/
 @[rust_loop]
 def utf8.valid_loop
@@ -44,7 +44,7 @@ def utf8.valid_loop
 partial_fixpoint
 
 /-- [fictionet_codec::utf8::valid]:
-    Source: 'base/codec/src/utf8.rs'
+    Source: 'crates/base/codec/src/utf8.rs'
     Visibility: public -/
 def utf8.valid (bytes : Slice Std.U8) : Result Bool := do
   let check ← utf8.Utf8.new

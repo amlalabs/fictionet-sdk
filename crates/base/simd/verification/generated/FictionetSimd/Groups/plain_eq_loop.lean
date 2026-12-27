@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_simd
 /-- [fictionet_simd::plain::eq]: loop 0:
-    Source: 'base/simd/src/plain.rs'
+    Source: 'crates/base/simd/src/plain.rs'
     Visibility: public -/
 @[rust_loop]
 def plain.eq_loop
@@ -42,7 +42,7 @@ def plain.eq_loop
 partial_fixpoint
 
 /-- [fictionet_simd::plain::eq]:
-    Source: 'base/simd/src/plain.rs'; this code is generated from a macro invocation in: 'base/simd/src/plain.rs'
+    Source: 'crates/base/simd/src/plain.rs'; this code is generated from a macro invocation in: 'crates/base/simd/src/plain.rs'
     Visibility: public -/
 def plain.eq
   {N : Std.Usize} (left : plain.Bytes N) (right : plain.Bytes N) :

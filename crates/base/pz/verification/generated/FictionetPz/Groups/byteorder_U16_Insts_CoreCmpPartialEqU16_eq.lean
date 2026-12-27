@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz
 /-- [fictionet_pz::byteorder::{impl core::cmp::PartialEq<fictionet_pz::byteorder::U16> for fictionet_pz::byteorder::U16}::eq]:
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 def byteorder.U16.Insts.CoreCmpPartialEqU16.eq
   (self : byteorder.U16) (other : byteorder.U16) : Result Bool := do
   core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 self other
 
 /-- Trait implementation: [fictionet_pz::byteorder::{impl core::cmp::PartialEq<fictionet_pz::byteorder::U16> for fictionet_pz::byteorder::U16}]
-    Source: 'base/pz/src/lib.rs' -/
+    Source: 'crates/base/pz/src/lib.rs' -/
 @[expose, reducible]
 def byteorder.U16.Insts.CoreCmpPartialEqU16 : core.cmp.PartialEq byteorder.U16
   byteorder.U16 := {

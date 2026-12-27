@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::base64::encode]: loop 0:
-    Source: 'protocols/json/src/base64.rs'
+    Source: 'crates/protocols/json/src/base64.rs'
     Visibility: public -/
 @[rust_loop]
 def base64.encode_loop
@@ -70,7 +70,7 @@ def base64.encode_loop
 partial_fixpoint
 
 /-- [fictionet_proto_json::base64::encode]:
-    Source: 'protocols/json/src/base64.rs'
+    Source: 'crates/protocols/json/src/base64.rs'
     Visibility: public -/
 def base64.encode
   (input : Slice Std.U8) (output : Slice Std.U8) :

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::sixteen]: loop 0:
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[rust_loop]
 def sixteen_loop
   (p : Slice Std.U8) («at» : Std.Usize) (out : Array Std.U8 16#usize)
@@ -37,7 +37,7 @@ def sixteen_loop
 partial_fixpoint
 
 /-- [fictionet_interface_datagrams::sixteen]:
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 def sixteen
   (p : Slice Std.U8) («at» : Std.Usize) :
   Result (Array Std.U8 16#usize)

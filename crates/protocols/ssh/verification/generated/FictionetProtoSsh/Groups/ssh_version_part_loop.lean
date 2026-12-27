@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::version_part]: loop 0:
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[rust_loop]
 def ssh.version_part_loop
   («at» : Std.Usize) (bytes : Slice Std.U8) : Result Bool := do
@@ -39,7 +39,7 @@ def ssh.version_part_loop
 partial_fixpoint
 
 /-- [fictionet_proto_ssh::ssh::version_part]:
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 def ssh.version_part (bytes : Slice Std.U8) : Result Bool := do
   let b ← core.slice.Slice.is_empty bytes
   if b

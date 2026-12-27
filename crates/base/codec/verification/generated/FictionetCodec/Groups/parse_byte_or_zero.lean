@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::byte_or_zero]:
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 def parse.byte_or_zero
   (bytes : Slice Std.U8) («at» : Std.Usize) : Result Std.U8 := do
   let o ←

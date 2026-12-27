@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::{fictionet_interface_datagrams::DatagramEndpoints}::source_class]:
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 def DatagramEndpoints.source_class
   (self : DatagramEndpoints) (directed_broadcast : Bool) (anycast : Bool) :

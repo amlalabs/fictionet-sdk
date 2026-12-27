@@ -29,14 +29,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::ListenEndpoint]
-    Source: 'stack/src/sockets/mod.rs'
+    Source: 'crates/stack/src/sockets/mod.rs'
     Visibility: public -/
 structure sockets.ListenEndpoint where
   address : Option fictionet_core.addresses.Address
   port : Std.U16
 
 /-- [fictionet_stack::sockets::TcpEntry]
-    Source: 'stack/src/sockets/mod.rs'
+    Source: 'crates/stack/src/sockets/mod.rs'
     Visibility: public -/
 structure sockets.TcpEntry where
   tag : Std.U64
@@ -52,7 +52,7 @@ structure sockets.TcpEntry where
   shown : Std.Usize
 
 /-- Trait declaration: [fictionet_stack::sockets::TcpMemory]
-    Source: 'stack/src/sockets/mod.rs'
+    Source: 'crates/stack/src/sockets/mod.rs'
     Visibility: public -/
 structure sockets.TcpMemory (Self : Type _) (Self_Entries : Type _)
   (Self_Clause0_Buffer : Type _) (Self_Clause0_Runs : Type _)
@@ -65,7 +65,7 @@ structure sockets.TcpMemory (Self : Type _) (Self_Entries : Type _)
     Self_Entries (Slice sockets.TcpEntry)
 
 /-- [fictionet_stack::iface::egress::{fictionet_stack::iface::InterfaceOf<R, MB>}::send_tcp_ip]:
-    Source: 'stack/src/iface/egress.rs' -/
+    Source: 'crates/stack/src/iface/egress.rs' -/
 def iface.egress.InterfaceOf.send_tcp_ip
   {D : Type _} {TM : Type _} {UM : Type _} {Clause1_Entries : Type _}
   {Clause1_Clause0_Buffer : Type _} {Clause1_Clause0_Runs : Type _}

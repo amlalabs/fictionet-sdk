@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::{impl core::clone::Clone for fictionet_proto_http2::http2::Frame}::clone]:
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Frame.Insts.CoreCloneClone.clone
   (self : http2.Frame) : Result http2.Frame := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::clone::Clone for fictionet_proto_http2::http2::Frame}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[expose, reducible]
 def http2.Frame.Insts.CoreCloneClone : core.clone.Clone http2.Frame := {
   clone := http2.Frame.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::Copy for fictionet_proto_http2::http2::Frame}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[expose, reducible]
 def http2.Frame.Insts.CoreMarkerCopy : core.marker.Copy http2.Frame := {
   cloneInst := http2.Frame.Insts.CoreCloneClone

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::MptcpOption}::parser]:
-    Source: 'protocols/mptcp/src/mptcp.rs'
+    Source: 'crates/protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.MptcpOption.parser : Result mptcp.Parser := do
   let a := Array.repeat 40#usize 0#u8

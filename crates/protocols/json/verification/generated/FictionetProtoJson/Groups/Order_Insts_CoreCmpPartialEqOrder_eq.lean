@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::{impl core::cmp::PartialEq<fictionet_proto_json::Order> for fictionet_proto_json::Order}::eq]:
-    Source: 'protocols/json/src/lib.rs'
+    Source: 'crates/protocols/json/src/lib.rs'
     Visibility: public -/
 def Order.Insts.CoreCmpPartialEqOrder.eq
   (self : Order) (other : Order) : Result Bool := do
@@ -29,14 +29,14 @@ def Order.Insts.CoreCmpPartialEqOrder.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_json::{impl core::cmp::PartialEq<fictionet_proto_json::Order> for fictionet_proto_json::Order}]
-    Source: 'protocols/json/src/lib.rs' -/
+    Source: 'crates/protocols/json/src/lib.rs' -/
 @[expose, reducible]
 def Order.Insts.CoreCmpPartialEqOrder : core.cmp.PartialEq Order Order := {
   eq := Order.Insts.CoreCmpPartialEqOrder.eq
 }
 
 /-- Trait implementation: [fictionet_proto_json::{impl core::cmp::Eq for fictionet_proto_json::Order}]
-    Source: 'protocols/json/src/lib.rs' -/
+    Source: 'crates/protocols/json/src/lib.rs' -/
 @[reducible]
 impl_def Order.Insts.CoreCmpEq : core.cmp.Eq Order := {
   partialEqInst := Order.Insts.CoreCmpPartialEqOrder

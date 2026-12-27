@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::{impl core::cmp::PartialEq<fictionet_proto_qpack::qpack::Base> for fictionet_proto_qpack::qpack::Base}::eq]:
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Base.Insts.CoreCmpPartialEqBase.eq
   (self : qpack.Base) (other : qpack.Base) : Result Bool := do
@@ -29,7 +29,7 @@ def qpack.Base.Insts.CoreCmpPartialEqBase.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::cmp::PartialEq<fictionet_proto_qpack::qpack::Base> for fictionet_proto_qpack::qpack::Base}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[reducible]
 impl_def qpack.Base.Insts.CoreCmpPartialEqBase : core.cmp.PartialEq qpack.Base
   qpack.Base := {

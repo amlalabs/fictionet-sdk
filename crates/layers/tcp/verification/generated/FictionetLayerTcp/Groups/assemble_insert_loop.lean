@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::assemble::insert]: loop 0:
-    Source: 'layers/tcp/src/assemble.rs' -/
+    Source: 'crates/layers/tcp/src/assemble.rs' -/
 @[rust_loop]
 def assemble.insert_loop
   (rows : Slice assemble.Run) (i : Std.Usize) (j : Std.Usize) :
@@ -36,7 +36,7 @@ def assemble.insert_loop
 partial_fixpoint
 
 /-- [fictionet_layer_tcp::assemble::insert]:
-    Source: 'layers/tcp/src/assemble.rs' -/
+    Source: 'crates/layers/tcp/src/assemble.rs' -/
 def assemble.insert
   (rows : Slice assemble.Run) (len : Std.Usize) (i : Std.Usize)
   (start : Std.U64) («end» : Std.U64) :

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::ndwire::{impl core::cmp::PartialEq<fictionet_layer_link::ndwire::LinkOption> for fictionet_layer_link::ndwire::LinkOption}::eq]:
-    Source: 'layers/link/src/ndwire.rs'
+    Source: 'crates/layers/link/src/ndwire.rs'
     Visibility: public -/
 def ndwire.LinkOption.Insts.CoreCmpPartialEqLinkOption.eq
   (self : ndwire.LinkOption) (other : ndwire.LinkOption) : Result Bool := do
@@ -29,7 +29,7 @@ def ndwire.LinkOption.Insts.CoreCmpPartialEqLinkOption.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_link::ndwire::{impl core::cmp::PartialEq<fictionet_layer_link::ndwire::LinkOption> for fictionet_layer_link::ndwire::LinkOption}]
-    Source: 'layers/link/src/ndwire.rs' -/
+    Source: 'crates/layers/link/src/ndwire.rs' -/
 @[reducible]
 impl_def ndwire.LinkOption.Insts.CoreCmpPartialEqLinkOption :
   core.cmp.PartialEq ndwire.LinkOption ndwire.LinkOption := {
@@ -39,7 +39,7 @@ impl_def ndwire.LinkOption.Insts.CoreCmpPartialEqLinkOption :
 }
 
 /-- Trait implementation: [fictionet_layer_link::ndwire::{impl core::cmp::Eq for fictionet_layer_link::ndwire::LinkOption}]
-    Source: 'layers/link/src/ndwire.rs' -/
+    Source: 'crates/layers/link/src/ndwire.rs' -/
 @[reducible]
 impl_def ndwire.LinkOption.Insts.CoreCmpEq : core.cmp.Eq ndwire.LinkOption := {
   partialEqInst := ndwire.LinkOption.Insts.CoreCmpPartialEqLinkOption

@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::request_field_values]: loop 1:
-    Source: 'engines/http1/src/rules.rs' -/
+    Source: 'crates/engines/http1/src/rules.rs' -/
 @[rust_loop]
 def rules.Http1.request_field_values_loop0_loop0
   (values : alloc.vec.Vec Std.U8) (value : Slice Std.U8) (j : Std.Usize) :
@@ -50,7 +50,7 @@ def rules.Http1.request_field_values_loop0_loop0
 partial_fixpoint
 
 /-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::request_field_values]: loop 0:
-    Source: 'engines/http1/src/rules.rs' -/
+    Source: 'crates/engines/http1/src/rules.rs' -/
 @[rust_loop]
 def rules.Http1.request_field_values_loop0
   {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
@@ -107,7 +107,7 @@ def rules.Http1.request_field_values_loop0
 partial_fixpoint
 
 /-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::request_field_values]:
-    Source: 'engines/http1/src/rules.rs' -/
+    Source: 'crates/engines/http1/src/rules.rs' -/
 def rules.Http1.request_field_values
   {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
   : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}

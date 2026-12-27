@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::RsaPrivateKey> for fictionet_proto_keys::keys::RsaPrivateKey}::eq]:
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
+    Source: 'crates/protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'crates/protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.RsaPrivateKey.Insts.CoreCmpPartialEqRsaPrivateKey.eq
   (self : keys.RsaPrivateKey) (other : keys.RsaPrivateKey) : Result Bool := do
@@ -83,7 +83,7 @@ def keys.RsaPrivateKey.Insts.CoreCmpPartialEqRsaPrivateKey.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::RsaPrivateKey> for fictionet_proto_keys::keys::RsaPrivateKey}]
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'crates/protocols/keys/src/keys.rs' -/
 @[reducible]
 impl_def keys.RsaPrivateKey.Insts.CoreCmpPartialEqRsaPrivateKey :
   core.cmp.PartialEq keys.RsaPrivateKey keys.RsaPrivateKey := {

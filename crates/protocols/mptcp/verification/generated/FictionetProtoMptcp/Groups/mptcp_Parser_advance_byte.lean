@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Parser}::advance_byte]:
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 def mptcp.Parser.advance_byte
   (self : mptcp.Parser) (byte : Std.U8) :
   Result ((core.result.Result Unit mptcp.Error) × mptcp.Parser)

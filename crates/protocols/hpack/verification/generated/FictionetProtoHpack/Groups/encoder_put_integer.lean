@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::encoder::put_integer]:
-    Source: 'protocols/hpack/src/encoder.rs' -/
+    Source: 'crates/protocols/hpack/src/encoder.rs' -/
 def encoder.put_integer
   (out : Slice Std.U8) («at» : Std.Usize) («prefix» : Std.U8)
   (flags : Std.U8) (value : Std.U64) :

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::ClientEcdhKeyExchange> for fictionet_proto_tls::tls::ClientEcdhKeyExchange}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.ClientEcdhKeyExchange.Insts.CoreCmpPartialEqClientEcdhKeyExchange.eq
   (self : tls.ClientEcdhKeyExchange) (other : tls.ClientEcdhKeyExchange) :
@@ -31,7 +31,7 @@ def tls.ClientEcdhKeyExchange.Insts.CoreCmpPartialEqClientEcdhKeyExchange.eq
     other.public_key
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::ClientEcdhKeyExchange> for fictionet_proto_tls::tls::ClientEcdhKeyExchange}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.ClientEcdhKeyExchange.Insts.CoreCmpPartialEqClientEcdhKeyExchange :
   core.cmp.PartialEq tls.ClientEcdhKeyExchange tls.ClientEcdhKeyExchange := {

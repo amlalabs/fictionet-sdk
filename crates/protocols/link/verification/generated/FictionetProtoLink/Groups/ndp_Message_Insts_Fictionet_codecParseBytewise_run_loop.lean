@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_link::ndp::Message<R>}::run]: loop 0:
-    Source: 'protocols/link/src/ndp.rs'
+    Source: 'crates/protocols/link/src/ndp.rs'
     Visibility: public -/
 @[rust_loop]
 def ndp.Message.Insts.Fictionet_codecParseBytewise.run_loop
@@ -72,7 +72,7 @@ def ndp.Message.Insts.Fictionet_codecParseBytewise.run_loop
 partial_fixpoint
 
 /-- [fictionet_proto_link::ndp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_link::ndp::Message<R>}::run]:
-    Source: 'protocols/link/src/ndp.rs'
+    Source: 'crates/protocols/link/src/ndp.rs'
     Visibility: public -/
 @[expose, reducible]
 def ndp.Message.Insts.Fictionet_codecParseBytewise.run

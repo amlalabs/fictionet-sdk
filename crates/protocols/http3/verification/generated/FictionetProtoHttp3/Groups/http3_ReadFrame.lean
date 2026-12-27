@@ -30,7 +30,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::ReadFrame]
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 structure http3.ReadFrame where
   head : http3.ReadPair http3.FrameHeader
@@ -47,7 +47,7 @@ structure http3.ReadFrame where
     http3.Error)
 
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::ReadFrame}::finish_frame]:
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 def http3.ReadFrame.finish_frame
   (self : http3.ReadFrame) (payload : http3.Payload) :
   Result ((core.result.Result http3.Frame http3.Error) × http3.ReadFrame)

@@ -29,7 +29,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<T, fictionet_codec::parse::UintError> for fictionet_codec::parse::Uint<E, T, N>}::next]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.Uint.Insts.Fictionet_codecParseParseTUintError.next
   {E : Type _} {T : Type _} {N : Std.Usize} (EndianInst : parse.Endian E)
@@ -56,7 +56,7 @@ def parse.Uint.Insts.Fictionet_codecParseParseTUintError.next
         ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<T, fictionet_codec::parse::UintError> for fictionet_codec::parse::Uint<E, T, N>}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.Uint.Insts.Fictionet_codecParseParseTUintError {E : Type _} {T :
   Type _} (N : Std.Usize) (EndianInst : parse.Endian E) (NumberInst :

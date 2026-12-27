@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_dhcp
 
 /-- [fictionet_proto_dhcp::dhcp::SERVER_PORT]
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def dhcp.SERVER_PORT : Std.U16 := 67#u16
 

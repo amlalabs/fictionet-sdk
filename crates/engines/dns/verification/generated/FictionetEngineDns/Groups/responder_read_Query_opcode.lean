@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::read::{fictionet_engine_dns::responder::read::Query}::opcode]:
-    Source: 'engines/dns/src/responder/read.rs' -/
+    Source: 'crates/engines/dns/src/responder/read.rs' -/
 def responder.read.Query.opcode
   (self : responder.read.Query) : Result Std.U16 := do
   let i ← self.flags >>> 11#i32

@@ -25,14 +25,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::lex::Exp]
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 structure lex.Exp where
   «end» : Std.Usize
   value : Std.I128
   spelling : Spelling
 
 /-- [fictionet_proto_json::lex::finish_nonzero]:
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 def lex.finish_nonzero
   (bytes : Slice Std.U8) (integer : Std.Usize) (mantissa : lex.Mantissa)
   (exp : lex.Exp) (sign : lex.Sign) :

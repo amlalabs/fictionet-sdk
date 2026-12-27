@@ -22,12 +22,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::validate::{closure}]
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 @[expose, reducible]
 def keys.Get.validate.closure := Unit
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::validate::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Fed<fictionet_proto_asn1::asn1::Event>,), ()> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::validate::{closure}}::call_once]:
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 def
   keys.Get.validate.closure.Insts.CoreOpsFunctionFnOnceTupleFedEventTuple.call_once
   (c : keys.Get.validate.closure)
@@ -37,7 +37,7 @@ def
   ok ()
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::validate::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Fed<fictionet_proto_asn1::asn1::Event>,), ()> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::validate::{closure}}]
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 @[expose, reducible]
 def keys.Get.validate.closure.Insts.CoreOpsFunctionFnOnceTupleFedEventTuple :
   core.ops.function.FnOnce keys.Get.validate.closure (fictionet_codec.parse.Fed

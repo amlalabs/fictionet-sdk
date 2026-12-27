@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::jwt::verify_jws]:
-    Source: 'protocols/jose/src/jwt.rs'
+    Source: 'crates/protocols/jose/src/jwt.rs'
     Visibility: public -/
 def jwt.verify_jws
   {V : Type _} (VALUES : Std.Usize) (VerifyEd25519Inst : jwt.VerifyEd25519 V)

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::layer::Pending]
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive layer.Pending (R : Type _) where
@@ -28,7 +28,7 @@ inductive layer.Pending (R : Type _) where
 | Upper : Std.Usize → R → Std.Usize → layer.Pending R
 
 /-- [fictionet_core::layer::{impl core::clone::Clone for fictionet_core::layer::Pending<R>}::clone]:
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 def layer.Pending.Insts.CoreCloneClone.clone
   {R : Type _} (corecloneCloneInst : core.clone.Clone R)
@@ -45,7 +45,7 @@ def layer.Pending.Insts.CoreCloneClone.clone
     ok (layer.Pending.Upper i t i1)
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::clone::Clone for fictionet_core::layer::Pending<R>}]
-    Source: 'base/core/src/layer.rs' -/
+    Source: 'crates/base/core/src/layer.rs' -/
 @[expose, reducible]
 def layer.Pending.Insts.CoreCloneClone {R : Type _} (corecloneCloneInst :
   core.clone.Clone R) : core.clone.Clone (layer.Pending R) := {
@@ -53,7 +53,7 @@ def layer.Pending.Insts.CoreCloneClone {R : Type _} (corecloneCloneInst :
 }
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::marker::Copy for fictionet_core::layer::Pending<R>}]
-    Source: 'base/core/src/layer.rs' -/
+    Source: 'crates/base/core/src/layer.rs' -/
 @[expose, reducible]
 def layer.Pending.Insts.CoreMarkerCopy {R : Type _} (coremarkerCopyInst :
   core.marker.Copy R) : core.marker.Copy (layer.Pending R) := {
@@ -61,7 +61,7 @@ def layer.Pending.Insts.CoreMarkerCopy {R : Type _} (coremarkerCopyInst :
 }
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::marker::StructuralPartialEq for fictionet_core::layer::Pending<R>}]
-    Source: 'base/core/src/layer.rs' -/
+    Source: 'crates/base/core/src/layer.rs' -/
 @[expose, reducible]
 def layer.Pending.Insts.CoreMarkerStructuralPartialEq {R : Type _}
   (corecmpPartialEqInst : core.cmp.PartialEq R R) :

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::CAPABLE_A]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 @[global_simps, irreducible] def mptcp.CAPABLE_A : Std.U8 := 128#u8
 
 end fictionet_proto_mptcp

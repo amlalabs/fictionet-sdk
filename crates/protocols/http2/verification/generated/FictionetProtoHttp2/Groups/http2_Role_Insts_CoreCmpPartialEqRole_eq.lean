@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::{impl core::cmp::PartialEq<fictionet_proto_http2::http2::Role> for fictionet_proto_http2::http2::Role}::eq]:
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Role.Insts.CoreCmpPartialEqRole.eq
   (self : http2.Role) (other : http2.Role) : Result Bool := do
@@ -29,7 +29,7 @@ def http2.Role.Insts.CoreCmpPartialEqRole.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::cmp::PartialEq<fictionet_proto_http2::http2::Role> for fictionet_proto_http2::http2::Role}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[reducible]
 impl_def http2.Role.Insts.CoreCmpPartialEqRole : core.cmp.PartialEq http2.Role
   http2.Role := {
@@ -39,7 +39,7 @@ impl_def http2.Role.Insts.CoreCmpPartialEqRole : core.cmp.PartialEq http2.Role
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::cmp::Eq for fictionet_proto_http2::http2::Role}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[reducible]
 impl_def http2.Role.Insts.CoreCmpEq : core.cmp.Eq http2.Role := {
   partialEqInst := http2.Role.Insts.CoreCmpPartialEqRole

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::EncoderInstruction]
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive qpack.EncoderInstruction where
@@ -37,14 +37,14 @@ inductive qpack.EncoderInstruction where
 | Duplicate : Std.U64 → qpack.EncoderInstruction
 
 /-- [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::EncoderInstruction}::clone]:
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.EncoderInstruction.Insts.CoreCloneClone.clone
   (self : qpack.EncoderInstruction) : Result qpack.EncoderInstruction := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::EncoderInstruction}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[expose, reducible]
 def qpack.EncoderInstruction.Insts.CoreCloneClone : core.clone.Clone
   qpack.EncoderInstruction := {
@@ -52,7 +52,7 @@ def qpack.EncoderInstruction.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::Copy for fictionet_proto_qpack::qpack::EncoderInstruction}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[expose, reducible]
 def qpack.EncoderInstruction.Insts.CoreMarkerCopy : core.marker.Copy
   qpack.EncoderInstruction := {

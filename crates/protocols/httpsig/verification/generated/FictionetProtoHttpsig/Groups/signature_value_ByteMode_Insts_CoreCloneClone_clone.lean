@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::value::{impl core::clone::Clone for fictionet_proto_httpsig::signature::value::ByteMode}::clone]:
-    Source: 'protocols/httpsig/src/signature/value.rs'
+    Source: 'crates/protocols/httpsig/src/signature/value.rs'
     Visibility: public -/
 def signature.value.ByteMode.Insts.CoreCloneClone.clone
   (self : signature.value.ByteMode) : Result signature.value.ByteMode := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_httpsig::signature::value::{impl core::clone::Clone for fictionet_proto_httpsig::signature::value::ByteMode}]
-    Source: 'protocols/httpsig/src/signature/value.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/value.rs' -/
 @[expose, reducible]
 def signature.value.ByteMode.Insts.CoreCloneClone : core.clone.Clone
   signature.value.ByteMode := {
@@ -35,7 +35,7 @@ def signature.value.ByteMode.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_httpsig::signature::value::{impl core::marker::Copy for fictionet_proto_httpsig::signature::value::ByteMode}]
-    Source: 'protocols/httpsig/src/signature/value.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/value.rs' -/
 @[expose, reducible]
 def signature.value.ByteMode.Insts.CoreMarkerCopy : core.marker.Copy
   signature.value.ByteMode := {

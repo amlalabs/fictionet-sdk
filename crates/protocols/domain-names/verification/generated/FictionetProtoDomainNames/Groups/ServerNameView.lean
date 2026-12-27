@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- Trait declaration: [fictionet_proto_domain_names::ServerNameView]
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 structure ServerNameView (Self : Type _) where
   name_type : Self → Result Std.U8

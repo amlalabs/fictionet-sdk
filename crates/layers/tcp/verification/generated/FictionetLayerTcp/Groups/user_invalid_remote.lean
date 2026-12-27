@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::user::invalid_remote]:
-    Source: 'layers/tcp/src/user.rs'
+    Source: 'crates/layers/tcp/src/user.rs'
     Visibility: public -/
 def user.invalid_remote
   (network : fictionet_proto_tcp.segment.Network) : Result Bool := do

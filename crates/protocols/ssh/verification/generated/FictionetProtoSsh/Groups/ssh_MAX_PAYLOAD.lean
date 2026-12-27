@@ -21,12 +21,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::MAX_PAYLOAD]
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 @[global_simps, irreducible] def ssh.MAX_PAYLOAD : Std.Usize := 32768#usize
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Content}::limit]:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.Content.limit (self : ssh.Content) : Result Std.Usize := do
   match self with

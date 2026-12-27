@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::{impl core::clone::Clone for fictionet_network::Due<P>}::clone]:
-    Source: 'wire/src/lib.rs'
+    Source: 'crates/wire/src/lib.rs'
     Visibility: public -/
 def Due.Insts.CoreCloneClone.clone
   {P : Type _} (corecloneCloneInst : core.clone.Clone P) (self : Due P) :
@@ -33,7 +33,7 @@ def Due.Insts.CoreCloneClone.clone
   ok { packet := t, source := i, ordinal := i1, deadline := i2 }
 
 /-- Trait implementation: [fictionet_network::{impl core::clone::Clone for fictionet_network::Due<P>}]
-    Source: 'wire/src/lib.rs' -/
+    Source: 'crates/wire/src/lib.rs' -/
 @[expose, reducible]
 def Due.Insts.CoreCloneClone {P : Type _} (corecloneCloneInst :
   core.clone.Clone P) : core.clone.Clone (Due P) := {

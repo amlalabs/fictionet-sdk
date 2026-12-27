@@ -24,12 +24,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::udp::HEADER_LEN]
-    Source: 'protocols/udp/src/udp.rs'
+    Source: 'crates/protocols/udp/src/udp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def udp.HEADER_LEN : Std.Usize := 8#usize
 
 /-- [fictionet_proto_udp::datagram::read]:
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 def datagram.read
   (bytes : Slice Std.U8) :

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::is_oid]: loop 0:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[rust_loop]
 def x509.Get.is_oid_loop
   {N : Std.Usize} (bytes : Array Std.U8 N) (number : Option Std.U128)
@@ -38,7 +38,7 @@ def x509.Get.is_oid_loop
 partial_fixpoint
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::is_oid]:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 def x509.Get.is_oid
   {N : Std.Usize} (length : Std.Usize) (value : Option Std.U128)
   (bytes : Array Std.U8 N) :

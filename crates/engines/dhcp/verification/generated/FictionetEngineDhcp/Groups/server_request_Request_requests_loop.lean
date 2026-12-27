@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::request::{fictionet_engine_dhcp::server::request::Request}::requests]: loop 0:
-    Source: 'engines/dhcp/src/server/request.rs'
+    Source: 'crates/engines/dhcp/src/server/request.rs'
     Visibility: public -/
 @[rust_loop]
 def server.request.Request.requests_loop
@@ -39,7 +39,7 @@ def server.request.Request.requests_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::request::{fictionet_engine_dhcp::server::request::Request}::requests]:
-    Source: 'engines/dhcp/src/server/request.rs'
+    Source: 'crates/engines/dhcp/src/server/request.rs'
     Visibility: public -/
 def server.request.Request.requests
   (self : server.request.Request) (joined : Slice Std.U8) (code : Std.U8) :

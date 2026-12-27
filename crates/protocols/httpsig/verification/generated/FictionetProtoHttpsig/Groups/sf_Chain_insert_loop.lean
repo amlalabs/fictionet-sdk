@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::{fictionet_proto_httpsig::sf::Chain}::insert]: loop 0:
-    Source: 'protocols/httpsig/src/sf.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf.rs' -/
 @[rust_loop]
 def sf.Chain.insert_loop
   («at» : Std.Usize) (i : Std.Usize) (input : Slice Std.U8)
@@ -58,7 +58,7 @@ def sf.Chain.insert_loop
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::sf::{fictionet_proto_httpsig::sf::Chain}::insert]:
-    Source: 'protocols/httpsig/src/sf.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf.rs' -/
 def sf.Chain.insert
   (self : sf.Chain) (input : Slice Std.U8) (nodes : Slice sf.Node)
   (index : Std.Usize) (duplicates : sf.Duplicates) :

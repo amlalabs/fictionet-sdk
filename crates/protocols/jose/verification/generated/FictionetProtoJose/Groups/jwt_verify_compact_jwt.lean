@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::jwt::verify_compact_jwt]:
-    Source: 'protocols/jose/src/jwt.rs' -/
+    Source: 'crates/protocols/jose/src/jwt.rs' -/
 def jwt.verify_compact_jwt
   {B : Type _} {P : Type _} {V : Type _} {Clause1_Object : Type _}
   (compactBase64UrlInst : compact.Base64Url B) (jsonParseObjectInst :

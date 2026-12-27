@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- Trait implementation: [fictionet_layer_link::{impl core::marker::StructuralPartialEq for fictionet_layer_link::Announced}]
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 @[expose, reducible]
 def Announced.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq Announced := {

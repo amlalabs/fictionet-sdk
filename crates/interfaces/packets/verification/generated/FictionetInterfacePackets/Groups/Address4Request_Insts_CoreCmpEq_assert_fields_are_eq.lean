@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_packets
 /-- [fictionet_interface_packets::{impl core::cmp::Eq for fictionet_interface_packets::Address4Request}::assert_fields_are_eq]:
-    Source: 'interfaces/packets/src/lib.rs'
+    Source: 'crates/interfaces/packets/src/lib.rs'
     Visibility: public -/
 def Address4Request.Insts.CoreCmpEq.assert_fields_are_eq
   (self : Address4Request) : Result Unit := do

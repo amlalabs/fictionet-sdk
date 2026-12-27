@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::pz_read]:
-    Source: 'protocols/udp/src/udp.rs'
+    Source: 'crates/protocols/udp/src/udp.rs'
     Visibility: public -/
 def udp.Header.pz_read (a : Array Std.U8 8#usize) : Result udp.Header := do
   let i ← Array.index_usize a 0#usize

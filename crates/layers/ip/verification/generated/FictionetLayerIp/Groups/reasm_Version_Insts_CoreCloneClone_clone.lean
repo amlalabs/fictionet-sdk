@@ -23,21 +23,21 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::reasm::{impl core::clone::Clone for fictionet_layer_ip::reasm::Version}::clone]:
-    Source: 'layers/ip/src/reasm.rs'
+    Source: 'crates/layers/ip/src/reasm.rs'
     Visibility: public -/
 def reasm.Version.Insts.CoreCloneClone.clone
   (self : reasm.Version) : Result reasm.Version := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_ip::reasm::{impl core::clone::Clone for fictionet_layer_ip::reasm::Version}]
-    Source: 'layers/ip/src/reasm.rs' -/
+    Source: 'crates/layers/ip/src/reasm.rs' -/
 @[expose, reducible]
 def reasm.Version.Insts.CoreCloneClone : core.clone.Clone reasm.Version := {
   clone := reasm.Version.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_ip::reasm::{impl core::marker::Copy for fictionet_layer_ip::reasm::Version}]
-    Source: 'layers/ip/src/reasm.rs' -/
+    Source: 'crates/layers/ip/src/reasm.rs' -/
 @[expose, reducible]
 def reasm.Version.Insts.CoreMarkerCopy : core.marker.Copy reasm.Version := {
   cloneInst := reasm.Version.Insts.CoreCloneClone

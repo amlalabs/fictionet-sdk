@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::{impl core::cmp::Eq for fictionet_proto_qpack::decoder::Prefix}::assert_fields_are_eq]:
-    Source: 'protocols/qpack/src/decoder.rs'
+    Source: 'crates/protocols/qpack/src/decoder.rs'
     Visibility: public -/
 def decoder.Prefix.Insts.CoreCmpEq.assert_fields_are_eq
   (self : decoder.Prefix) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::cmp::Eq for fictionet_proto_qpack::decoder::Prefix}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[expose, reducible]
 def decoder.Prefix.Insts.CoreCmpEq : core.cmp.Eq decoder.Prefix := {
   partialEqInst := decoder.Prefix.Insts.CoreCmpPartialEqPrefix

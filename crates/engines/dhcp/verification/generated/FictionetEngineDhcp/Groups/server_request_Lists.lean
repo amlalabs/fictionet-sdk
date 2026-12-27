@@ -24,14 +24,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::request::Lists]
-    Source: 'engines/dhcp/src/server/request.rs' -/
+    Source: 'crates/engines/dhcp/src/server/request.rs' -/
 structure server.request.Lists where
   prl : server.request.Octets
   «class» : server.request.Octets
   client_id : server.request.Octets
 
 /-- [fictionet_engine_dhcp::server::request::lists]:
-    Source: 'engines/dhcp/src/server/request.rs' -/
+    Source: 'crates/engines/dhcp/src/server/request.rs' -/
 def server.request.lists
   (payload : Slice Std.U8) (overload : fictionet_proto_dhcp.dhcp.Overload)
   (arena : Slice Std.U8) :

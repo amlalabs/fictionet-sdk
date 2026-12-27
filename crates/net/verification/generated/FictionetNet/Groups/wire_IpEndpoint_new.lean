@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::{fictionet_net::wire::IpEndpoint}::new]:
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 def wire.IpEndpoint.new
   (addr : wire.IpAddress) (port : Std.U16) : Result wire.IpEndpoint := do

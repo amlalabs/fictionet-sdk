@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::random_below]: loop body 0:
-    Source: 'base/core/src/entropy.rs'
+    Source: 'crates/base/core/src/entropy.rs'
     Visibility: public -/
 @[rust_loop_body]
 def entropy.Stream.random_below_loop.body
@@ -37,7 +37,7 @@ def entropy.Stream.random_below_loop.body
   else ok (cont self1)
 
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::random_below]: loop 0:
-    Source: 'base/core/src/entropy.rs'
+    Source: 'crates/base/core/src/entropy.rs'
     Visibility: public -/
 @[rust_loop]
 def entropy.Stream.random_below_loop
@@ -51,7 +51,7 @@ def entropy.Stream.random_below_loop
     self
 
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::random_below]:
-    Source: 'base/core/src/entropy.rs'
+    Source: 'crates/base/core/src/entropy.rs'
     Visibility: public -/
 def entropy.Stream.random_below
   {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)

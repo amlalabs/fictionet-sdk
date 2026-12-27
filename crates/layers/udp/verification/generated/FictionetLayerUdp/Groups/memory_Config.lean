@@ -26,7 +26,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::memory::Config]
-    Source: 'layers/udp/src/memory.rs'
+    Source: 'crates/layers/udp/src/memory.rs'
     Visibility: public -/
 structure memory.Config where
   sockets : Std.Usize
@@ -34,7 +34,7 @@ structure memory.Config where
   payload_bytes : Std.Usize
 
 /-- [fictionet_layer_udp::Udp]
-    Source: 'layers/udp/src/lib.rs'
+    Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
 structure Udp (M : Type _) (Clause0_Meta : Type _) (Clause0_Payload : Type _)
   (Clause0_Rows : Type _) (Clause0_Addresses : Type _) where
@@ -56,7 +56,7 @@ structure Udp (M : Type _) (Clause0_Meta : Type _) (Clause0_Payload : Type _)
   config : memory.Config
 
 /-- [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::clone]:
-    Source: 'layers/udp/src/lib.rs'
+    Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
 def Udp.Insts.CoreCloneClone.clone
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
@@ -73,7 +73,7 @@ def Udp.Insts.CoreCloneClone.clone
   ok { self with rows := t, addresses := t1, bootstrap := bm }
 
 /-- Trait implementation: [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}]
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 @[expose, reducible]
 def Udp.Insts.CoreCloneClone {M : Type _} {Clause0_Meta : Type _}
   {Clause0_Payload : Type _} {Clause0_Rows : Type _} {Clause0_Addresses :

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::BROADCAST]
-    Source: 'layers/link/src/lib.rs'
+    Source: 'crates/layers/link/src/lib.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def BROADCAST : Array Std.U8 6#usize := Array.repeat 6#usize 255#u8

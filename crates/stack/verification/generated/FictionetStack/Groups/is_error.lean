@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::is_error]:
-    Source: 'stack/src/lib.rs' -/
+    Source: 'crates/stack/src/lib.rs' -/
 def is_error
   (record : fictionet_interface_datagrams.Up
   (fictionet_interface_datagrams.Datagram (Slice Std.U8))

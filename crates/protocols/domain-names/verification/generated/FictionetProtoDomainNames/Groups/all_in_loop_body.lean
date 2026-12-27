@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::all_in]: loop body 0:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[rust_loop_body]
 def all_in_loop.body
   (bytes : Slice Std.U8) («class» : Class) (position : Std.Usize) :
@@ -39,7 +39,7 @@ def all_in_loop.body
   else ok (done true)
 
 /-- [fictionet_proto_domain_names::all_in]: loop 0:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[rust_loop]
 def all_in_loop
   (bytes : Slice Std.U8) («class» : Class) (position : Std.Usize) :
@@ -50,7 +50,7 @@ def all_in_loop
     position
 
 /-- [fictionet_proto_domain_names::all_in]:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[expose, reducible]
 def all_in (bytes : Slice Std.U8) («class» : Class) : Result Bool := do
   all_in_loop bytes «class» 0#usize

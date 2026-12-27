@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::tcp::{impl core::cmp::PartialEq<fictionet_interface_streams::tcp::TcpReport> for fictionet_interface_streams::tcp::TcpReport}::eq]:
-    Source: 'interfaces/streams/src/tcp.rs'
+    Source: 'crates/interfaces/streams/src/tcp.rs'
     Visibility: public -/
 def tcp.TcpReport.Insts.CoreCmpPartialEqTcpReport.eq
   (self : tcp.TcpReport) (other : tcp.TcpReport) : Result Bool := do
@@ -81,7 +81,7 @@ def tcp.TcpReport.Insts.CoreCmpPartialEqTcpReport.eq
   else ok false
 
 /-- Trait implementation: [fictionet_interface_streams::tcp::{impl core::cmp::PartialEq<fictionet_interface_streams::tcp::TcpReport> for fictionet_interface_streams::tcp::TcpReport}]
-    Source: 'interfaces/streams/src/tcp.rs' -/
+    Source: 'crates/interfaces/streams/src/tcp.rs' -/
 @[expose, reducible]
 def tcp.TcpReport.Insts.CoreCmpPartialEqTcpReport : core.cmp.PartialEq
   tcp.TcpReport tcp.TcpReport := {

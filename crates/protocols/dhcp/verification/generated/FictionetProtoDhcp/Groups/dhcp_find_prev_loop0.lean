@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::find_prev]: loop 0:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[rust_loop]
 def dhcp.find_prev_loop0
   (dp : Array Std.U8 32768#usize) (i : Std.Usize) (i1 : Std.Usize)
@@ -50,7 +50,7 @@ def dhcp.find_prev_loop0
 partial_fixpoint
 
 /-- [fictionet_proto_dhcp::dhcp::find_prev]: loop 1:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[rust_loop]
 def dhcp.find_prev_loop1
   (dp : Array Std.U8 32768#usize) (i : Std.Usize) (i1 : Std.Usize)
@@ -78,7 +78,7 @@ def dhcp.find_prev_loop1
 partial_fixpoint
 
 /-- [fictionet_proto_dhcp::dhcp::find_prev]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 def dhcp.find_prev
   (dp : Array Std.U8 32768#usize) (win : dhcp.DpWin) (len : Std.Usize)
   (in_file : Bool) :

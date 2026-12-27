@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::parse::skip]: loop 0:
-    Source: 'protocols/json/src/parse.rs' -/
+    Source: 'crates/protocols/json/src/parse.rs' -/
 @[rust_loop]
 def parse.skip_loop
   (input : Slice Std.U8) (spelling : Spelling) (position : Std.Usize) :
@@ -51,7 +51,7 @@ def parse.skip_loop
 partial_fixpoint
 
 /-- [fictionet_proto_json::parse::skip]:
-    Source: 'protocols/json/src/parse.rs' -/
+    Source: 'crates/protocols/json/src/parse.rs' -/
 @[expose, reducible]
 def parse.skip
   (input : Slice Std.U8) (start : Std.Usize) (spelling : Spelling) :

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::head::bodiless]:
-    Source: 'protocols/http1/src/http1/head.rs' -/
+    Source: 'crates/protocols/http1/src/http1/head.rs' -/
 def http1.head.bodiless
   (asked : http1.head.Asked) (status : Std.U16) :
   Result (Option http1.head.BodyKind)

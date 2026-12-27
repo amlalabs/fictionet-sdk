@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::receive::RequestKind]
-    Source: 'engines/dhcp/src/server/receive.rs' -/
+    Source: 'crates/engines/dhcp/src/server/receive.rs' -/
 @[discriminant isize]
 inductive server.receive.RequestKind where
 | Selecting : Std.U32 → Std.U32 → server.receive.RequestKind
@@ -29,7 +29,7 @@ inductive server.receive.RequestKind where
 | Extending : Std.U32 → server.receive.RequestKind
 
 /-- [fictionet_engine_dhcp::server::receive::request_kind]:
-    Source: 'engines/dhcp/src/server/receive.rs' -/
+    Source: 'crates/engines/dhcp/src/server/receive.rs' -/
 def server.receive.request_kind
   (request : server.request.Request) :
   Result (Option server.receive.RequestKind)

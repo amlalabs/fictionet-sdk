@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::request::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::request::Address> for fictionet_engine_dhcp::server::request::Address}::eq]:
-    Source: 'engines/dhcp/src/server/request.rs'
+    Source: 'crates/engines/dhcp/src/server/request.rs'
     Visibility: public -/
 def server.request.Address.Insts.CoreCmpPartialEqAddress.eq
   (self : server.request.Address) (other : server.request.Address) :
@@ -42,7 +42,7 @@ def server.request.Address.Insts.CoreCmpPartialEqAddress.eq
   else ok false
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::request::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::request::Address> for fictionet_engine_dhcp::server::request::Address}]
-    Source: 'engines/dhcp/src/server/request.rs' -/
+    Source: 'crates/engines/dhcp/src/server/request.rs' -/
 @[expose, reducible]
 def server.request.Address.Insts.CoreCmpPartialEqAddress : core.cmp.PartialEq
   server.request.Address server.request.Address := {

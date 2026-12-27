@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- Trait implementation: [fictionet_pz_check::{impl core::marker::StructuralPartialEq for fictionet_pz_check::OffsetWord}]
-    Source: 'base/pz/check/src/lib.rs' -/
+    Source: 'crates/base/pz/check/src/lib.rs' -/
 @[expose, reducible]
 def OffsetWord.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq OffsetWord := {

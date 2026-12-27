@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::FieldSection}::line]:
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 def qpack.FieldSection.line
   (self : qpack.FieldSection) (value : fictionet_proto_hpack.hpack.Literal) :
   Result qpack.Section

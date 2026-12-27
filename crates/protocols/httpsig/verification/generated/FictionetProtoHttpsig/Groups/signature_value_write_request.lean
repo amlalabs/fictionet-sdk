@@ -33,7 +33,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::value::write_request]:
-    Source: 'protocols/httpsig/src/signature/value.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/value.rs' -/
 def signature.value.write_request
   («name» : Slice Std.U8) (argument : Slice Std.U8) (flags : Std.U8)
   (request : signature.Request) (context : signature.Context)

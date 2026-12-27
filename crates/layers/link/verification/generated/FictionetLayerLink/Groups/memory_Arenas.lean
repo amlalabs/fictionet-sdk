@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::memory::Arenas]
-    Source: 'layers/link/src/memory.rs'
+    Source: 'crates/layers/link/src/memory.rs'
     Visibility: public -/
 structure memory.Arenas (M : Type _) (Clause0_Addresses : Type _)
   (Clause0_Neighbours : Type _) (Clause0_Own : Type _) (Clause0_Neighbours6 :

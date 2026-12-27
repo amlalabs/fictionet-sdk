@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::{impl fictionet_pz::IntoBytes<[u8; 2usize]> for fictionet_proto_modbus::modbus::ExceptionPdu}::write_to_prefix]:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ExceptionPdu.Insts.Fictionet_pzIntoBytesArrayU82.write_to_prefix
   (self : modbus.ExceptionPdu) (dst : Slice Std.U8) :

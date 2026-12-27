@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::FrameHeader]
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 structure http3.FrameHeader where
   kind : fictionet_proto_quic.quic.varint.VarInt
   length : fictionet_proto_quic.quic.varint.VarInt
 
 /-- [fictionet_proto_http3::http3::{impl core::clone::Clone for fictionet_proto_http3::http3::FrameHeader}::clone]:
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 def http3.FrameHeader.Insts.CoreCloneClone.clone
   (self : http3.FrameHeader) : Result http3.FrameHeader := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::clone::Clone for fictionet_proto_http3::http3::FrameHeader}]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[expose, reducible]
 def http3.FrameHeader.Insts.CoreCloneClone : core.clone.Clone http3.FrameHeader
   := {
@@ -42,7 +42,7 @@ def http3.FrameHeader.Insts.CoreCloneClone : core.clone.Clone http3.FrameHeader
 }
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::Copy for fictionet_proto_http3::http3::FrameHeader}]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[expose, reducible]
 def http3.FrameHeader.Insts.CoreMarkerCopy : core.marker.Copy http3.FrameHeader
   := {
@@ -50,7 +50,7 @@ def http3.FrameHeader.Insts.CoreMarkerCopy : core.marker.Copy http3.FrameHeader
 }
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::StructuralPartialEq for fictionet_proto_http3::http3::FrameHeader}]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[expose, reducible]
 def http3.FrameHeader.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http3.FrameHeader := {

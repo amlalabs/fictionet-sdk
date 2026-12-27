@@ -21,19 +21,19 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::chunk_line::Qdtext]
-    Source: 'protocols/http1/src/http1/chunk_line.rs' -/
+    Source: 'crates/protocols/http1/src/http1/chunk_line.rs' -/
 @[expose, reducible]
 def http1.chunk_line.Qdtext := Unit
 
 /-- [fictionet_proto_http1::http1::chunk_line::{impl fictionet_codec::ascii::Class for fictionet_proto_http1::http1::chunk_line::Qdtext}::has]:
-    Source: 'protocols/http1/src/http1/chunk_line.rs'
+    Source: 'crates/protocols/http1/src/http1/chunk_line.rs'
     Visibility: public -/
 def http1.chunk_line.Qdtext.Insts.Fictionet_codecAsciiClass.has
   (byte : Std.U8) : Result Bool := do
   http1.chunk_line.is_qdtext byte
 
 /-- Trait implementation: [fictionet_proto_http1::http1::chunk_line::{impl fictionet_codec::ascii::Class for fictionet_proto_http1::http1::chunk_line::Qdtext}]
-    Source: 'protocols/http1/src/http1/chunk_line.rs' -/
+    Source: 'crates/protocols/http1/src/http1/chunk_line.rs' -/
 @[expose, reducible]
 def http1.chunk_line.Qdtext.Insts.Fictionet_codecAsciiClass :
   fictionet_codec.ascii.Class http1.chunk_line.Qdtext := {

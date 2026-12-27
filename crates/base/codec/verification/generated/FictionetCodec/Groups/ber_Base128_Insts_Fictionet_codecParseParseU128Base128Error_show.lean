@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ber::{impl fictionet_codec::parse::Parse<u128, fictionet_codec::ber::Base128Error> for fictionet_codec::ber::Base128}::show]:
-    Source: 'base/codec/src/ber.rs'
+    Source: 'crates/base/codec/src/ber.rs'
     Visibility: public -/
 def ber.Base128.Insts.Fictionet_codecParseParseU128Base128Error.show
   {V : Type _} (viewViewInst : view.View V) (self : ber.Base128)

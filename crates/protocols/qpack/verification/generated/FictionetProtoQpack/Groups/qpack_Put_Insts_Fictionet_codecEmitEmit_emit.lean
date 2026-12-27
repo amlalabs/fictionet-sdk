@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::emit::Emit for fictionet_proto_qpack::qpack::Put<'_0>}::emit]:
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Put.Insts.Fictionet_codecEmitEmit.emit
   (self : qpack.Put) (out : Slice Std.U8) :
@@ -67,7 +67,7 @@ def qpack.Put.Insts.Fictionet_codecEmitEmit.emit
     ok (p, qpack.Put.Literal s1, out1)
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl fictionet_codec::emit::Emit for fictionet_proto_qpack::qpack::Put<'_0>}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[expose, reducible]
 def qpack.Put.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   qpack.Put := {

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::double_colon]: loop body 0:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[rust_loop_body]
 def double_colon_loop.body
   (bytes : Slice Std.U8) (position : Std.Usize) :
@@ -41,7 +41,7 @@ def double_colon_loop.body
        ok (done position1)
 
 /-- [fictionet_proto_domain_names::double_colon]: loop 0:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[rust_loop]
 def double_colon_loop
   (bytes : Slice Std.U8) (position : Std.Usize) : Result Std.Usize := do
@@ -50,7 +50,7 @@ def double_colon_loop
     position
 
 /-- [fictionet_proto_domain_names::double_colon]:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[expose, reducible]
 def double_colon (bytes : Slice Std.U8) : Result Std.Usize := do
   double_colon_loop bytes 0#usize

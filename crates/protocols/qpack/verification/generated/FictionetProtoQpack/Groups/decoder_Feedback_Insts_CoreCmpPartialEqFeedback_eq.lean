@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::{impl core::cmp::PartialEq<fictionet_proto_qpack::decoder::Feedback> for fictionet_proto_qpack::decoder::Feedback}::eq]:
-    Source: 'protocols/qpack/src/decoder.rs'
+    Source: 'crates/protocols/qpack/src/decoder.rs'
     Visibility: public -/
 def decoder.Feedback.Insts.CoreCmpPartialEqFeedback.eq
   (self : decoder.Feedback) (other : decoder.Feedback) : Result Bool := do
@@ -50,7 +50,7 @@ def decoder.Feedback.Insts.CoreCmpPartialEqFeedback.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::cmp::PartialEq<fictionet_proto_qpack::decoder::Feedback> for fictionet_proto_qpack::decoder::Feedback}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[reducible]
 impl_def decoder.Feedback.Insts.CoreCmpPartialEqFeedback : core.cmp.PartialEq
   decoder.Feedback decoder.Feedback := {

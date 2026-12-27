@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::Ipv4]
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 structure Ipv4 where
   version_ihl : Std.U8
@@ -35,7 +35,7 @@ structure Ipv4 where
   destination : Array Std.U8 4#usize
 
 /-- [fictionet_pz_check::{fictionet_pz_check::Ipv4}::pz_read]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def Ipv4.pz_read (a : Array Std.U8 20#usize) : Result Ipv4 := do
   let i ← Array.index_usize a 0#usize

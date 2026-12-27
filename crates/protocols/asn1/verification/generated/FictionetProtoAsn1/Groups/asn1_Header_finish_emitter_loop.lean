@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Header}::finish_emitter]: loop 0:
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 @[rust_loop]
 def asn1.Header.finish_emitter_loop
   (bytes : Array Std.U8 16#usize) (used : Std.Usize) (n : Std.Usize)
@@ -51,7 +51,7 @@ def asn1.Header.finish_emitter_loop
 partial_fixpoint
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Header}::finish_emitter]:
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 def asn1.Header.finish_emitter
   (self : asn1.Header) (bytes : Array Std.U8 16#usize) (used : Std.Usize) :
   Result (core.result.Result asn1.PutHeader asn1.Error)

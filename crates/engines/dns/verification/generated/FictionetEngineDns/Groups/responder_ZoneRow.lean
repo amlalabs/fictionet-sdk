@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::ZoneRow]
-    Source: 'engines/dns/src/responder.rs'
+    Source: 'crates/engines/dns/src/responder.rs'
     Visibility: public -/
 structure responder.ZoneRow where
   origin : Std.Usize
@@ -33,7 +33,7 @@ structure responder.ZoneRow where
   soa : Std.Usize
 
 /-- Trait declaration: [fictionet_engine_dns::responder::Memory]
-    Source: 'engines/dns/src/responder.rs'
+    Source: 'crates/engines/dns/src/responder.rs'
     Visibility: public -/
 structure responder.Memory (Self : Type _) (Self_Zones : Type _) (Self_Records
   : Type _) (Self_Blocked : Type _) (Self_Octets : Type _) (Self_Stage :
@@ -64,7 +64,7 @@ structure responder.Memory (Self : Type _) (Self_Zones : Type _) (Self_Records
     Self_Sections (Slice fictionet_proto_dns.dns_message.Record)
 
 /-- [fictionet_engine_dns::responder::write::{fictionet_engine_dns::responder::Server<M, Clause0_Zones, Clause0_Records, Clause0_Blocked, Clause0_Octets, Clause0_Stage, Clause0_Sections>}::flags]:
-    Source: 'engines/dns/src/responder/write.rs' -/
+    Source: 'crates/engines/dns/src/responder/write.rs' -/
 def responder.write.Server.flags
   {M : Type _} {Clause0_Zones : Type _} {Clause0_Records : Type _}
   {Clause0_Blocked : Type _} {Clause0_Octets : Type _} {Clause0_Stage : Type _}

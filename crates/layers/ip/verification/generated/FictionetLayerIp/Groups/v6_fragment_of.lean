@@ -27,7 +27,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v6::fragment_of]:
-    Source: 'layers/ip/src/v6.rs' -/
+    Source: 'crates/layers/ip/src/v6.rs' -/
 def v6.fragment_of
   (p : Slice Std.U8) (h : fictionet_proto_ip.ipv6.Packet) (at_f : Std.Usize)
   (data_max : Std.Usize) :

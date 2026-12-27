@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::packet::{impl core::cmp::Eq for fictionet_proto_ssh::packet::NoMac}::assert_fields_are_eq]:
-    Source: 'protocols/ssh/src/packet.rs'
+    Source: 'crates/protocols/ssh/src/packet.rs'
     Visibility: public -/
 def packet.NoMac.Insts.CoreCmpEq.assert_fields_are_eq
   (self : packet.NoMac) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_ssh::packet::{impl core::cmp::Eq for fictionet_proto_ssh::packet::NoMac}]
-    Source: 'protocols/ssh/src/packet.rs' -/
+    Source: 'crates/protocols/ssh/src/packet.rs' -/
 @[expose, reducible]
 def packet.NoMac.Insts.CoreCmpEq : core.cmp.Eq packet.NoMac := {
   partialEqInst := packet.NoMac.Insts.CoreCmpPartialEqNoMac

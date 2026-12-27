@@ -30,7 +30,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::{fictionet_proto_httpsig::sf::Reader}::bare]:
-    Source: 'protocols/httpsig/src/sf.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf.rs' -/
 def sf.Reader.bare
   (self : sf.Reader) (input : Slice Std.U8) :
   Result ((core.result.Result sf.Bare sf.Error) × sf.Reader)

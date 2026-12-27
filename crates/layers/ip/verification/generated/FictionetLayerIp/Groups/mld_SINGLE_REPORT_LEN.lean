@@ -23,12 +23,12 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::mld::SINGLE_REPORT_LEN]
-    Source: 'layers/ip/src/mld.rs'
+    Source: 'crates/layers/ip/src/mld.rs'
     Visibility: public -/
 @[global_simps, irreducible] def mld.SINGLE_REPORT_LEN : Std.Usize := 28#usize
 
 /-- [fictionet_layer_ip::multicast::MLD_REPORT_PACKET_LEN]
-    Source: 'layers/ip/src/multicast.rs'
+    Source: 'crates/layers/ip/src/multicast.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def multicast.MLD_REPORT_PACKET_LEN : Result Std.Usize := do

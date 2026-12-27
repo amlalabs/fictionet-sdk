@@ -26,7 +26,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::multicast::write_igmp_header]:
-    Source: 'layers/ip/src/multicast.rs' -/
+    Source: 'crates/layers/ip/src/multicast.rs' -/
 def multicast.write_igmp_header
   (src : Std.U32) (destination : Std.U32) (h : Slice Std.U8) :
   Result (Slice Std.U8)

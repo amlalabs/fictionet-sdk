@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::ArpOut]
-    Source: 'layers/link/src/lib.rs'
+    Source: 'crates/layers/link/src/lib.rs'
     Visibility: public -/
 structure ArpOut where
   operation : Std.U16
@@ -29,7 +29,7 @@ structure ArpOut where
   sender : Std.U32
 
 /-- [fictionet_layer_link::Owed]
-    Source: 'layers/link/src/lib.rs'
+    Source: 'crates/layers/link/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive Owed where

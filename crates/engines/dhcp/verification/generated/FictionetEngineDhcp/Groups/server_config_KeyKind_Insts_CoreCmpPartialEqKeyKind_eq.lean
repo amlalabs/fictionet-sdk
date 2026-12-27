@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::config::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::config::KeyKind> for fictionet_engine_dhcp::server::config::KeyKind}::eq]:
-    Source: 'engines/dhcp/src/server/config.rs'
+    Source: 'crates/engines/dhcp/src/server/config.rs'
     Visibility: public -/
 def server.config.KeyKind.Insts.CoreCmpPartialEqKeyKind.eq
   (self : server.config.KeyKind) (other : server.config.KeyKind) :
@@ -31,7 +31,7 @@ def server.config.KeyKind.Insts.CoreCmpPartialEqKeyKind.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::config::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::config::KeyKind> for fictionet_engine_dhcp::server::config::KeyKind}]
-    Source: 'engines/dhcp/src/server/config.rs' -/
+    Source: 'crates/engines/dhcp/src/server/config.rs' -/
 @[expose, reducible]
 def server.config.KeyKind.Insts.CoreCmpPartialEqKeyKind : core.cmp.PartialEq
   server.config.KeyKind server.config.KeyKind := {
@@ -39,7 +39,7 @@ def server.config.KeyKind.Insts.CoreCmpPartialEqKeyKind : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::config::{impl core::cmp::Eq for fictionet_engine_dhcp::server::config::KeyKind}]
-    Source: 'engines/dhcp/src/server/config.rs' -/
+    Source: 'crates/engines/dhcp/src/server/config.rs' -/
 @[reducible]
 impl_def server.config.KeyKind.Insts.CoreCmpEq : core.cmp.Eq
   server.config.KeyKind := {

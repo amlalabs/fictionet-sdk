@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::rtt::{impl core::cmp::PartialEq<fictionet_proto_quic::rtt::Confirmation> for fictionet_proto_quic::rtt::Confirmation}::eq]:
-    Source: 'protocols/quic/src/rtt.rs'
+    Source: 'crates/protocols/quic/src/rtt.rs'
     Visibility: public -/
 def rtt.Confirmation.Insts.CoreCmpPartialEqConfirmation.eq
   (self : rtt.Confirmation) (other : rtt.Confirmation) : Result Bool := do
@@ -29,7 +29,7 @@ def rtt.Confirmation.Insts.CoreCmpPartialEqConfirmation.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_quic::rtt::{impl core::cmp::PartialEq<fictionet_proto_quic::rtt::Confirmation> for fictionet_proto_quic::rtt::Confirmation}]
-    Source: 'protocols/quic/src/rtt.rs' -/
+    Source: 'crates/protocols/quic/src/rtt.rs' -/
 @[expose, reducible]
 def rtt.Confirmation.Insts.CoreCmpPartialEqConfirmation : core.cmp.PartialEq
   rtt.Confirmation rtt.Confirmation := {
@@ -37,7 +37,7 @@ def rtt.Confirmation.Insts.CoreCmpPartialEqConfirmation : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_quic::rtt::{impl core::cmp::Eq for fictionet_proto_quic::rtt::Confirmation}]
-    Source: 'protocols/quic/src/rtt.rs' -/
+    Source: 'crates/protocols/quic/src/rtt.rs' -/
 @[reducible]
 impl_def rtt.Confirmation.Insts.CoreCmpEq : core.cmp.Eq rtt.Confirmation := {
   partialEqInst := rtt.Confirmation.Insts.CoreCmpPartialEqConfirmation

@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::ReadExtension]
-    Source: 'protocols/ip/src/ip.rs'
+    Source: 'crates/protocols/ip/src/ip.rs'
     Visibility: public -/
 structure ip.ReadExtension where
   kind : ip.ExtensionKind
@@ -39,7 +39,7 @@ structure ip.ReadExtension where
     ip.Error)
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadExtension}::new]:
-    Source: 'protocols/ip/src/ip.rs'
+    Source: 'crates/protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.ReadExtension.new
   (kind : ip.ExtensionKind) (family : icmp.Family) :

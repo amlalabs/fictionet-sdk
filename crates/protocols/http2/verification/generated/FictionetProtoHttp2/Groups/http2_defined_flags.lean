@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::defined_flags]:
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 def http2.defined_flags (kind : Std.U8) : Result Std.U8 := do
   match kind with
   | 0#uscalar => ok 9#u8

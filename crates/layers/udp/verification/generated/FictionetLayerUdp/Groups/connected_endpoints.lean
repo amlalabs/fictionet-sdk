@@ -24,7 +24,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::connected::endpoints]:
-    Source: 'layers/udp/src/connected.rs' -/
+    Source: 'crates/layers/udp/src/connected.rs' -/
 def connected.endpoints
   (source : fictionet_core.addresses.Address)
   (destination : fictionet_core.addresses.Address) :

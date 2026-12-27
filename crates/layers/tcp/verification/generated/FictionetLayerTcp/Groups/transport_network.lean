@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::transport_network]:
-    Source: 'layers/tcp/src/lib.rs' -/
+    Source: 'crates/layers/tcp/src/lib.rs' -/
 def transport_network
   (endpoints : fictionet_interface_datagrams.DatagramEndpoints) :
   Result fictionet_proto_tcp.segment.Network

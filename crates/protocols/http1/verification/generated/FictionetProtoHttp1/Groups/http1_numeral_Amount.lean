@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::numeral::Amount]
-    Source: 'protocols/http1/src/http1/numeral.rs'
+    Source: 'crates/protocols/http1/src/http1/numeral.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive http1.numeral.Amount where
@@ -29,7 +29,7 @@ inductive http1.numeral.Amount where
 | Exceeds : http1.numeral.Amount
 
 /-- [fictionet_proto_http1::http1::numeral::{fictionet_proto_http1::http1::numeral::Numeral}::amount]:
-    Source: 'protocols/http1/src/http1/numeral.rs'
+    Source: 'crates/protocols/http1/src/http1/numeral.rs'
     Visibility: public -/
 def http1.numeral.Numeral.amount
   (self : http1.numeral.Numeral) : Result http1.numeral.Amount := do

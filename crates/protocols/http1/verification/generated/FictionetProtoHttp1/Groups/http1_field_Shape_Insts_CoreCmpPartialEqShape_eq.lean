@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::field::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::field::Shape> for fictionet_proto_http1::http1::field::Shape}::eq]:
-    Source: 'protocols/http1/src/http1/field.rs'
+    Source: 'crates/protocols/http1/src/http1/field.rs'
     Visibility: public -/
 def http1.field.Shape.Insts.CoreCmpPartialEqShape.eq
   (self : http1.field.Shape) (other : http1.field.Shape) : Result Bool := do
@@ -29,7 +29,7 @@ def http1.field.Shape.Insts.CoreCmpPartialEqShape.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_http1::http1::field::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::field::Shape> for fictionet_proto_http1::http1::field::Shape}]
-    Source: 'protocols/http1/src/http1/field.rs' -/
+    Source: 'crates/protocols/http1/src/http1/field.rs' -/
 @[expose, reducible]
 def http1.field.Shape.Insts.CoreCmpPartialEqShape : core.cmp.PartialEq
   http1.field.Shape http1.field.Shape := {
@@ -37,7 +37,7 @@ def http1.field.Shape.Insts.CoreCmpPartialEqShape : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::field::{impl core::cmp::Eq for fictionet_proto_http1::http1::field::Shape}]
-    Source: 'protocols/http1/src/http1/field.rs' -/
+    Source: 'crates/protocols/http1/src/http1/field.rs' -/
 @[reducible]
 impl_def http1.field.Shape.Insts.CoreCmpEq : core.cmp.Eq http1.field.Shape := {
   partialEqInst := http1.field.Shape.Insts.CoreCmpPartialEqShape

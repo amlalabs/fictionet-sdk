@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::{impl core::default::Default for fictionet_stack::sockets::ListenEndpoint}::default]:
-    Source: 'stack/src/sockets/mod.rs'
+    Source: 'crates/stack/src/sockets/mod.rs'
     Visibility: public -/
 def sockets.ListenEndpoint.Insts.CoreDefaultDefault.default
   : Result sockets.ListenEndpoint := do

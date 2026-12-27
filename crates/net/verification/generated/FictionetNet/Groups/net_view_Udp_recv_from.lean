@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::view::{fictionet_net::net::view::Udp<T>}::recv_from]:
-    Source: 'net/src/net/view.rs'
+    Source: 'crates/net/src/net/view.rs'
     Visibility: public -/
 def net.view.Udp.recv_from
   {UM : Type _} {T : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Meta :

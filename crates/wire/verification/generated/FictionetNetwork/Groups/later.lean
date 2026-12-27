@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::later]:
-    Source: 'wire/src/lib.rs' -/
+    Source: 'crates/wire/src/lib.rs' -/
 def later (due : Std.U128) (now : fictionet_core.Time) : Result Std.U128 := do
   let now1 ← lift (UScalar.cast .U128 now)
   if due < now1

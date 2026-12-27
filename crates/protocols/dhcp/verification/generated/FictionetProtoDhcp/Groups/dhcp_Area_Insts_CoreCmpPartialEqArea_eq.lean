@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::Area> for fictionet_proto_dhcp::dhcp::Area}::eq]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 def dhcp.Area.Insts.CoreCmpPartialEqArea.eq
   (self : dhcp.Area) (other : dhcp.Area) : Result Bool := do
@@ -44,7 +44,7 @@ def dhcp.Area.Insts.CoreCmpPartialEqArea.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::Area> for fictionet_proto_dhcp::dhcp::Area}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.Area.Insts.CoreCmpPartialEqArea : core.cmp.PartialEq dhcp.Area
   dhcp.Area := {

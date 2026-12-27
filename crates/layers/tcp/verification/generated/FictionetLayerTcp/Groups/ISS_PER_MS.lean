@@ -22,11 +22,11 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::ISS_PER_MS]
-    Source: 'layers/tcp/src/lib.rs' -/
+    Source: 'crates/layers/tcp/src/lib.rs' -/
 @[global_simps, irreducible] def ISS_PER_MS : Std.U32 := 250#u32
 
 /-- [fictionet_layer_tcp::isn]:
-    Source: 'layers/tcp/src/lib.rs' -/
+    Source: 'crates/layers/tcp/src/lib.rs' -/
 def isn
   (key : Array Std.U8 32#usize) (ends : conn.Ends) (now : Std.U64) :
   Result Std.U32

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::view::{fictionet_codec::view::Moved<V>}::moved]:
-    Source: 'base/codec/src/view.rs' -/
+    Source: 'crates/base/codec/src/view.rs' -/
 def view.Moved.moved
   {V : Type _} (ViewInst : view.View V) (self : view.Moved V)
   (span : parse.Span) :

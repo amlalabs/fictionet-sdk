@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_host::put_positive]:
-    Source: 'protocols/ssh/src/ssh/transport/host.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/transport/host.rs' -/
 def ssh_host.put_positive
   (input : Slice Std.U8) (span : fictionet_codec.parse.Span)
   (out : Slice Std.U8) («at» : Std.Usize) :

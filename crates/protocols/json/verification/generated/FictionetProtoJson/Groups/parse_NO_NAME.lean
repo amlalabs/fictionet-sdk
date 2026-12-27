@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::parse::NO_NAME]
-    Source: 'protocols/json/src/parse.rs' -/
+    Source: 'crates/protocols/json/src/parse.rs' -/
 @[global_simps, irreducible]
 def parse.NO_NAME : Span := { start := 0#usize, «end» := 0#usize }
 

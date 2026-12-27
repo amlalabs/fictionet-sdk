@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::table::{impl core::default::Default for fictionet_core::table::Table<K, V, N>}::default]:
-    Source: 'base/core/src/table.rs'
+    Source: 'crates/base/core/src/table.rs'
     Visibility: public -/
 def table.Table.Insts.CoreDefaultDefault.default
   (K : Type _) (V : Type _) (N : Std.Usize) : Result (table.Table K V N) := do
   table.Table.new K V N
 
 /-- Trait implementation: [fictionet_core::table::{impl core::default::Default for fictionet_core::table::Table<K, V, N>}]
-    Source: 'base/core/src/table.rs' -/
+    Source: 'crates/base/core/src/table.rs' -/
 @[expose, reducible]
 def table.Table.Insts.CoreDefaultDefault (K : Type _) (V : Type _) (N :
   Std.Usize) : core.default.Default (table.Table K V N) := {

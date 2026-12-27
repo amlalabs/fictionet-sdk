@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::MIN_RECEIVE_BUFFER]
-    Source: 'layers/udp/src/lib.rs'
+    Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
 @[global_simps, irreducible] def MIN_RECEIVE_BUFFER : Std.Usize := 1452#usize
 

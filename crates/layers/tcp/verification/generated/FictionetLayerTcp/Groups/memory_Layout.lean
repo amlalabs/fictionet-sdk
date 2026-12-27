@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::memory::Layout]
-    Source: 'layers/tcp/src/memory.rs'
+    Source: 'crates/layers/tcp/src/memory.rs'
     Visibility: public -/
 structure memory.Layout where
   rows : Std.Usize
@@ -36,7 +36,7 @@ structure memory.Layout where
   owed : Std.Usize
 
 /-- [fictionet_layer_tcp::memory::row_fits]:
-    Source: 'layers/tcp/src/memory.rs'
+    Source: 'crates/layers/tcp/src/memory.rs'
     Visibility: public -/
 def memory.row_fits
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef

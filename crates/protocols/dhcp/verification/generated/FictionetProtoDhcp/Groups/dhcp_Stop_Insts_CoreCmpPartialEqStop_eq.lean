@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::Stop> for fictionet_proto_dhcp::dhcp::Stop}::eq]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 def dhcp.Stop.Insts.CoreCmpPartialEqStop.eq
   (self : dhcp.Stop) (other : dhcp.Stop) : Result Bool := do
@@ -29,7 +29,7 @@ def dhcp.Stop.Insts.CoreCmpPartialEqStop.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::Stop> for fictionet_proto_dhcp::dhcp::Stop}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.Stop.Insts.CoreCmpPartialEqStop : core.cmp.PartialEq dhcp.Stop
   dhcp.Stop := {
@@ -37,7 +37,7 @@ def dhcp.Stop.Insts.CoreCmpPartialEqStop : core.cmp.PartialEq dhcp.Stop
 }
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::cmp::Eq for fictionet_proto_dhcp::dhcp::Stop}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[reducible]
 impl_def dhcp.Stop.Insts.CoreCmpEq : core.cmp.Eq dhcp.Stop := {
   partialEqInst := dhcp.Stop.Insts.CoreCmpPartialEqStop

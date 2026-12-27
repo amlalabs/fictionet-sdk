@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::PacketKind]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[discriminant isize]
 inductive quic.PacketKind where
 | Initial : quic.PacketKind
@@ -30,14 +30,14 @@ inductive quic.PacketKind where
 | Other : quic.PacketKind
 
 /-- [fictionet_proto_quic::quic::{impl core::clone::Clone for fictionet_proto_quic::quic::PacketKind}::clone]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.PacketKind.Insts.CoreCloneClone.clone
   (self : quic.PacketKind) : Result quic.PacketKind := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::clone::Clone for fictionet_proto_quic::quic::PacketKind}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.PacketKind.Insts.CoreCloneClone : core.clone.Clone quic.PacketKind
   := {
@@ -45,7 +45,7 @@ def quic.PacketKind.Insts.CoreCloneClone : core.clone.Clone quic.PacketKind
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::Copy for fictionet_proto_quic::quic::PacketKind}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.PacketKind.Insts.CoreMarkerCopy : core.marker.Copy quic.PacketKind
   := {
@@ -53,7 +53,7 @@ def quic.PacketKind.Insts.CoreMarkerCopy : core.marker.Copy quic.PacketKind
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::PacketKind}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.PacketKind.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq quic.PacketKind := {

@@ -30,7 +30,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::OpenKind}::parse]:
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 def ssh_connection.OpenKind.parse
   (source : Slice Std.U8) («name» : Slice Std.U8)
   (span : fictionet_codec.parse.Span) («at» : Std.Usize) :

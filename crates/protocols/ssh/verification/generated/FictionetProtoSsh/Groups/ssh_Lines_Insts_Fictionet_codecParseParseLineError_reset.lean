@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh::Line, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::Lines}::reset]:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.Lines.Insts.Fictionet_codecParseParseLineError.reset
   (self : ssh.Lines) : Result ssh.Lines := do

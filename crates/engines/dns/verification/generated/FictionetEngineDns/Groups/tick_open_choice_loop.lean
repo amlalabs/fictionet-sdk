@@ -33,7 +33,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::tick::open_choice]: loop 0:
-    Source: 'engines/dns/src/tick.rs' -/
+    Source: 'crates/engines/dns/src/tick.rs' -/
 @[rust_loop]
 def tick.open_choice_loop
   {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {P : Std.Usize} {X :
@@ -136,7 +136,7 @@ def tick.open_choice_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::tick::open_choice]:
-    Source: 'engines/dns/src/tick.rs' -/
+    Source: 'crates/engines/dns/src/tick.rs' -/
 def tick.open_choice
   {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {P : Std.Usize} {X :
   Std.Usize} (pending : Pending S A) (config : Config P X)

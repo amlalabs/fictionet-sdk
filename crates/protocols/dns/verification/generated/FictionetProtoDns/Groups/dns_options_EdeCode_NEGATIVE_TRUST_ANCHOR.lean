@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::EdeCode}::NEGATIVE_TRUST_ANCHOR]
-    Source: 'protocols/dns/src/dns/options.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/options.rs'
+    Source: 'crates/protocols/dns/src/dns/options.rs'; this code is generated from a macro invocation in: 'crates/protocols/dns/src/dns/options.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def dns_options.EdeCode.NEGATIVE_TRUST_ANCHOR : dns_options.EdeCode := 33#u16

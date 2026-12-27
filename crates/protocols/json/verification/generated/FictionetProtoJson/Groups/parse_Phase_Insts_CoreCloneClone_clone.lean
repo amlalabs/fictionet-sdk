@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::parse::{impl core::clone::Clone for fictionet_proto_json::parse::Phase}::clone]:
-    Source: 'protocols/json/src/parse.rs'
+    Source: 'crates/protocols/json/src/parse.rs'
     Visibility: public -/
 def parse.Phase.Insts.CoreCloneClone.clone
   (self : parse.Phase) : Result parse.Phase := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_json::parse::{impl core::clone::Clone for fictionet_proto_json::parse::Phase}]
-    Source: 'protocols/json/src/parse.rs' -/
+    Source: 'crates/protocols/json/src/parse.rs' -/
 @[expose, reducible]
 def parse.Phase.Insts.CoreCloneClone : core.clone.Clone parse.Phase := {
   clone := parse.Phase.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_json::parse::{impl core::marker::Copy for fictionet_proto_json::parse::Phase}]
-    Source: 'protocols/json/src/parse.rs' -/
+    Source: 'crates/protocols/json/src/parse.rs' -/
 @[expose, reducible]
 def parse.Phase.Insts.CoreMarkerCopy : core.marker.Copy parse.Phase := {
   cloneInst := parse.Phase.Insts.CoreCloneClone

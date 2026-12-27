@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::read_ranges]: loop 0:
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[rust_loop]
 def quic.read_ranges_loop
   (reader : quic.wire.Reader) (low : Std.U64) (left : Std.U64)
@@ -49,7 +49,7 @@ def quic.read_ranges_loop
 partial_fixpoint
 
 /-- [fictionet_proto_quic::quic::read_ranges]:
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 def quic.read_ranges
   (reader : quic.wire.Reader) (count : Std.U64) (low : Std.U64) :
   Result ((core.result.Result Unit quic.Error) × quic.wire.Reader)

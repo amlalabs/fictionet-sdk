@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::decoder::client_head]:
-    Source: 'protocols/http1/src/http1/decoder.rs' -/
+    Source: 'crates/protocols/http1/src/http1/decoder.rs' -/
 def http1.decoder.client_head
   (limits : http1.head.Limits) : Result (Option Std.Usize) := do
   let o ← lift (Usize.checked_add limits.max_status_line limits.max_header)

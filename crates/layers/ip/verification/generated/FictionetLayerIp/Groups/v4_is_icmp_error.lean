@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v4::is_icmp_error]:
-    Source: 'layers/ip/src/v4.rs' -/
+    Source: 'crates/layers/ip/src/v4.rs' -/
 def v4.is_icmp_error (message : Slice Std.U8) : Result Bool := do
   let b ← core.slice.Slice.is_empty message
   if b

@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::cidr_of]:
-    Source: 'net/src/iface.rs' -/
+    Source: 'crates/net/src/iface.rs' -/
 def iface.cidr_of
   (cidr : fictionet_layer_ip.given.GivenCidr) : Result wire.IpCidr := do
   let ia ← iface.ip_of cidr.address

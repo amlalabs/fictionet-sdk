@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::base64::{fictionet_codec::base64::Decode<'a>}::new]:
-    Source: 'base/codec/src/base64.rs'
+    Source: 'crates/base/codec/src/base64.rs'
     Visibility: public -/
 def base64.Decode.new
   (text : Slice Std.U8) (padding : base64.Padding) :

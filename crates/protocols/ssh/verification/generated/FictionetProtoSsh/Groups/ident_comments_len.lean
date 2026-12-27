@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ident::comments_len]:
-    Source: 'protocols/ssh/src/ident.rs' -/
+    Source: 'crates/protocols/ssh/src/ident.rs' -/
 def ident.comments_len
   (comments : Option (Slice Std.U8)) : Result (Option Std.Usize) := do
   match comments with

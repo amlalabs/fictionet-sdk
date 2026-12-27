@@ -20,35 +20,35 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::icmp::Header]
-    Source: 'protocols/ip/src/icmp.rs'
+    Source: 'crates/protocols/ip/src/icmp.rs'
     Visibility: public -/
 structure icmp.Header where
   checksum : Std.U16
   message : icmp.Message
 
 /-- [fictionet_proto_ip::icmp::{impl core::clone::Clone for fictionet_proto_ip::icmp::Header}::clone]:
-    Source: 'protocols/ip/src/icmp.rs'
+    Source: 'crates/protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Header.Insts.CoreCloneClone.clone
   (self : icmp.Header) : Result icmp.Header := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::clone::Clone for fictionet_proto_ip::icmp::Header}]
-    Source: 'protocols/ip/src/icmp.rs' -/
+    Source: 'crates/protocols/ip/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.Header.Insts.CoreCloneClone : core.clone.Clone icmp.Header := {
   clone := icmp.Header.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::marker::Copy for fictionet_proto_ip::icmp::Header}]
-    Source: 'protocols/ip/src/icmp.rs' -/
+    Source: 'crates/protocols/ip/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.Header.Insts.CoreMarkerCopy : core.marker.Copy icmp.Header := {
   cloneInst := icmp.Header.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::icmp::Header}]
-    Source: 'protocols/ip/src/icmp.rs' -/
+    Source: 'crates/protocols/ip/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.Header.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq icmp.Header := {

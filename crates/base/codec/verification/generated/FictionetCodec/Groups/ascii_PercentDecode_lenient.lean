@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ascii::{fictionet_codec::ascii::PercentDecode<'a>}::lenient]:
-    Source: 'base/codec/src/ascii.rs'
+    Source: 'crates/base/codec/src/ascii.rs'
     Visibility: public -/
 def ascii.PercentDecode.lenient
   (bytes : Slice Std.U8) (plus_is_space : Bool) :

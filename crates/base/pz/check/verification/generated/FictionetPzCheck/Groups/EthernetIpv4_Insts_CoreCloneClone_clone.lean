@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::{impl core::clone::Clone for fictionet_pz_check::EthernetIpv4}::clone]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def EthernetIpv4.Insts.CoreCloneClone.clone
   (self : EthernetIpv4) : Result EthernetIpv4 := do
   ok self
 
 /-- Trait implementation: [fictionet_pz_check::{impl core::clone::Clone for fictionet_pz_check::EthernetIpv4}]
-    Source: 'base/pz/check/src/lib.rs' -/
+    Source: 'crates/base/pz/check/src/lib.rs' -/
 @[expose, reducible]
 def EthernetIpv4.Insts.CoreCloneClone : core.clone.Clone EthernetIpv4 := {
   clone := EthernetIpv4.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_pz_check::{impl core::marker::Copy for fictionet_pz_check::EthernetIpv4}]
-    Source: 'base/pz/check/src/lib.rs' -/
+    Source: 'crates/base/pz/check/src/lib.rs' -/
 @[expose, reducible]
 def EthernetIpv4.Insts.CoreMarkerCopy : core.marker.Copy EthernetIpv4 := {
   cloneInst := EthernetIpv4.Insts.CoreCloneClone

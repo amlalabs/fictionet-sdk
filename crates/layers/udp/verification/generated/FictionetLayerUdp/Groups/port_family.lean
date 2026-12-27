@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::port_family]:
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 def port_family
   (address : Option fictionet_core.addresses.Address)
   (remote : Option (fictionet_core.addresses.Address × Std.U16)) :

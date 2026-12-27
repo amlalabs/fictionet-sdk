@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::memory::runs_for]:
-    Source: 'layers/tcp/src/memory.rs'
+    Source: 'crates/layers/tcp/src/memory.rs'
     Visibility: public -/
 def memory.runs_for (bytes : Std.Usize) : Result Std.Usize := do
   let i ← 2#usize * 536#usize

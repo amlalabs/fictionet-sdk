@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::owned::room]:
-    Source: 'net/src/iface/owned.rs' -/
+    Source: 'crates/net/src/iface/owned.rs' -/
 def iface.owned.room
   (T : Type _) (n : Std.Usize) : Result (Option (alloc.vec.Vec T)) := do
   let (r, v) ←

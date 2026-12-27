@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::encode::document]: loop 0:
-    Source: 'protocols/json/src/encode.rs'
+    Source: 'crates/protocols/json/src/encode.rs'
     Visibility: public -/
 @[rust_loop]
 def encode.document_loop
@@ -103,7 +103,7 @@ def encode.document_loop
 partial_fixpoint
 
 /-- [fictionet_proto_json::encode::document]:
-    Source: 'protocols/json/src/encode.rs'
+    Source: 'crates/protocols/json/src/encode.rs'
     Visibility: public -/
 @[expose, reducible]
 def encode.document

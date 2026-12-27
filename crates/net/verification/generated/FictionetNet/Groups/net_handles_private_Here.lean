@@ -24,20 +24,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::handles::private::Here]
-    Source: 'net/src/net/handles.rs'
+    Source: 'crates/net/src/net/handles.rs'
     Visibility: public -/
 @[expose, reducible]
 def net.handles.private.Here := Unit
 
 /-- [fictionet_net::net::handles::private::{impl core::clone::Clone for fictionet_net::net::handles::private::Here}::clone]:
-    Source: 'net/src/net/handles.rs'
+    Source: 'crates/net/src/net/handles.rs'
     Visibility: public -/
 def net.handles.private.Here.Insts.CoreCloneClone.clone
   (self : net.handles.private.Here) : Result net.handles.private.Here := do
   ok self
 
 /-- Trait implementation: [fictionet_net::net::handles::private::{impl core::clone::Clone for fictionet_net::net::handles::private::Here}]
-    Source: 'net/src/net/handles.rs' -/
+    Source: 'crates/net/src/net/handles.rs' -/
 @[expose, reducible]
 def net.handles.private.Here.Insts.CoreCloneClone : core.clone.Clone
   net.handles.private.Here := {
@@ -45,7 +45,7 @@ def net.handles.private.Here.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_net::net::handles::private::{impl core::marker::Copy for fictionet_net::net::handles::private::Here}]
-    Source: 'net/src/net/handles.rs' -/
+    Source: 'crates/net/src/net/handles.rs' -/
 @[expose, reducible]
 def net.handles.private.Here.Insts.CoreMarkerCopy : core.marker.Copy
   net.handles.private.Here := {
@@ -53,7 +53,7 @@ def net.handles.private.Here.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait declaration: [fictionet_net::net::handles::private::Sealed]
-    Source: 'net/src/net/handles.rs'
+    Source: 'crates/net/src/net/handles.rs'
     Visibility: public -/
 structure net.handles.private.Sealed (Self : Type _) where
   give_up : forall {TM : Type} {UM : Type} {Clause0_Entries : Type}
@@ -79,7 +79,7 @@ structure net.handles.private.Sealed (Self : Type _) where
     Clause1_Clause0_Addresses))
 
 /-- Trait declaration: [fictionet_net::net::handles::private::Reset]
-    Source: 'net/src/net/handles.rs'
+    Source: 'crates/net/src/net/handles.rs'
     Visibility: public -/
 structure net.handles.private.Reset (Self : Type _) where
   reset : forall {TM : Type} {UM : Type} {Clause0_Entries : Type}
@@ -105,27 +105,27 @@ structure net.handles.private.Reset (Self : Type _) where
     Clause1_Clause0_Addresses))
 
 /-- Trait declaration: [fictionet_net::net::handles::private::Udp]
-    Source: 'net/src/net/handles.rs'
+    Source: 'crates/net/src/net/handles.rs'
     Visibility: public -/
 structure net.handles.private.Udp (Self : Type _) where
   handle : Self → net.handles.private.Here → Result
     fictionet_stack.sockets.UdpHandle
 
 /-- Trait declaration: [fictionet_net::net::handles::Socket]
-    Source: 'net/src/net/handles.rs'
+    Source: 'crates/net/src/net/handles.rs'
     Visibility: public -/
 structure net.handles.Socket (Self : Type _) where
   privateSealedInst : net.handles.private.Sealed Self
 
 /-- Trait declaration: [fictionet_net::net::handles::TcpSocket]
-    Source: 'net/src/net/handles.rs'
+    Source: 'crates/net/src/net/handles.rs'
     Visibility: public -/
 structure net.handles.TcpSocket (Self : Type _) where
   SocketInst : net.handles.Socket Self
   privateResetInst : net.handles.private.Reset Self
 
 /-- Trait declaration: [fictionet_net::net::handles::BoundUdp]
-    Source: 'net/src/net/handles.rs'
+    Source: 'crates/net/src/net/handles.rs'
     Visibility: public -/
 structure net.handles.BoundUdp (Self : Type _) where
   SocketInst : net.handles.Socket Self

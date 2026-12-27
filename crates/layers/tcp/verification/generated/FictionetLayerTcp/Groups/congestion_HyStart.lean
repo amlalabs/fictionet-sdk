@@ -44,7 +44,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::congestion::HyStart]
-    Source: 'layers/tcp/src/congestion.rs'
+    Source: 'crates/layers/tcp/src/congestion.rs'
     Visibility: public -/
 structure congestion.HyStart where
   window_end : Std.U64
@@ -55,7 +55,7 @@ structure congestion.HyStart where
   css_rounds : Std.U64
 
 /-- [fictionet_layer_tcp::congestion::Congestion]
-    Source: 'layers/tcp/src/congestion.rs'
+    Source: 'crates/layers/tcp/src/congestion.rs'
     Visibility: public -/
 structure congestion.Congestion where
   cwnd : Std.U64
@@ -69,7 +69,7 @@ structure congestion.Congestion where
   hystart : congestion.HyStart
 
 /-- [fictionet_layer_tcp::conn::Incarnation]
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 structure conn.Incarnation where
   state : conn.State

@@ -22,14 +22,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ident::{impl fictionet_codec::ascii::Class for fictionet_proto_ssh::ident::VersionChar}::has]:
-    Source: 'protocols/ssh/src/ident.rs'
+    Source: 'crates/protocols/ssh/src/ident.rs'
     Visibility: public -/
 def ident.VersionChar.Insts.Fictionet_codecAsciiClass.has
   (byte : Std.U8) : Result Bool := do
   ident.version_character byte
 
 /-- Trait implementation: [fictionet_proto_ssh::ident::{impl fictionet_codec::ascii::Class for fictionet_proto_ssh::ident::VersionChar}]
-    Source: 'protocols/ssh/src/ident.rs' -/
+    Source: 'crates/protocols/ssh/src/ident.rs' -/
 @[expose, reducible]
 def ident.VersionChar.Insts.Fictionet_codecAsciiClass :
   fictionet_codec.ascii.Class ident.VersionChar := {

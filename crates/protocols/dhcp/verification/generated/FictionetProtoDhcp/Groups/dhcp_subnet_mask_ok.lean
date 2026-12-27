@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::subnet_mask_ok]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 def dhcp.subnet_mask_ok (value : Slice Std.U8) : Result Bool := do
   let w ← dhcp.be32 value 0#usize
   if w = 0#u32

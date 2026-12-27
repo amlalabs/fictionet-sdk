@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::StreamHeader]
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 structure http3.StreamHeader where
   kind : fictionet_proto_quic.quic.varint.VarInt
   push_id : Option fictionet_proto_quic.quic.varint.VarInt
 
 /-- [fictionet_proto_http3::http3::{impl core::clone::Clone for fictionet_proto_http3::http3::StreamHeader}::clone]:
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 def http3.StreamHeader.Insts.CoreCloneClone.clone
   (self : http3.StreamHeader) : Result http3.StreamHeader := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::clone::Clone for fictionet_proto_http3::http3::StreamHeader}]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[expose, reducible]
 def http3.StreamHeader.Insts.CoreCloneClone : core.clone.Clone
   http3.StreamHeader := {
@@ -42,7 +42,7 @@ def http3.StreamHeader.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::Copy for fictionet_proto_http3::http3::StreamHeader}]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[expose, reducible]
 def http3.StreamHeader.Insts.CoreMarkerCopy : core.marker.Copy
   http3.StreamHeader := {

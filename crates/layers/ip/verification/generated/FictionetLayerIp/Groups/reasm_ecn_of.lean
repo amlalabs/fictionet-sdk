@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::reasm::ecn_of]:
-    Source: 'layers/ip/src/reasm.rs'
+    Source: 'crates/layers/ip/src/reasm.rs'
     Visibility: public -/
 def reasm.ecn_of (seen : Std.U8) (first : Std.U8) : Result Std.U8 := do
   let i ← lift (seen &&& 8#u8)

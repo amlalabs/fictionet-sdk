@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::FirstHandoff> for fictionet_layer_tcp::conn::FirstHandoff}::eq]:
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 def conn.FirstHandoff.Insts.CoreCmpPartialEqFirstHandoff.eq
   (self : conn.FirstHandoff) (other : conn.FirstHandoff) : Result Bool := do
@@ -29,7 +29,7 @@ def conn.FirstHandoff.Insts.CoreCmpPartialEqFirstHandoff.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::FirstHandoff> for fictionet_layer_tcp::conn::FirstHandoff}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[expose, reducible]
 def conn.FirstHandoff.Insts.CoreCmpPartialEqFirstHandoff : core.cmp.PartialEq
   conn.FirstHandoff conn.FirstHandoff := {
@@ -37,7 +37,7 @@ def conn.FirstHandoff.Insts.CoreCmpPartialEqFirstHandoff : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::Eq for fictionet_layer_tcp::conn::FirstHandoff}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[reducible]
 impl_def conn.FirstHandoff.Insts.CoreCmpEq : core.cmp.Eq conn.FirstHandoff := {
   partialEqInst := conn.FirstHandoff.Insts.CoreCmpPartialEqFirstHandoff

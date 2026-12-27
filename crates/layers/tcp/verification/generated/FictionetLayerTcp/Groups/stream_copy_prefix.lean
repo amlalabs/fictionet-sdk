@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::stream::copy_prefix]:
-    Source: 'layers/tcp/src/stream.rs' -/
+    Source: 'crates/layers/tcp/src/stream.rs' -/
 def stream.copy_prefix
   (dst : Slice Std.U8) (src : Slice Std.U8) :
   Result (Std.Usize × (Slice Std.U8))

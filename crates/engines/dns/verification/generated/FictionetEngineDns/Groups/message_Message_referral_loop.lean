@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::message::{fictionet_engine_dns::message::Message<B, R>}::referral]: loop 0:
-    Source: 'engines/dns/src/message.rs'
+    Source: 'crates/engines/dns/src/message.rs'
     Visibility: public -/
 @[rust_loop]
 def message.Message.referral_loop
@@ -46,7 +46,7 @@ def message.Message.referral_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::message::{fictionet_engine_dns::message::Message<B, R>}::referral]:
-    Source: 'engines/dns/src/message.rs'
+    Source: 'crates/engines/dns/src/message.rs'
     Visibility: public -/
 def message.Message.referral
   {B : Type _} {R : Std.Usize} (OctetsInst : message.Octets B)

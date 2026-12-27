@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::Reach]
-    Source: 'layers/link/src/nd.rs'
+    Source: 'crates/layers/link/src/nd.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive nd.Reach where
@@ -36,7 +36,7 @@ inductive nd.Reach where
 | Probe : nd.Reach
 
 /-- [fictionet_layer_link::nd::Entry]
-    Source: 'layers/link/src/nd.rs'
+    Source: 'crates/layers/link/src/nd.rs'
     Visibility: public -/
 structure nd.Entry where
   reach : nd.Reach
@@ -44,7 +44,7 @@ structure nd.Entry where
   router : nd.IsRouter
 
 /-- [fictionet_layer_link::nd::Neighbour6]
-    Source: 'layers/link/src/nd.rs'
+    Source: 'crates/layers/link/src/nd.rs'
     Visibility: public -/
 structure nd.Neighbour6 where
   address : Std.U128
@@ -58,7 +58,7 @@ structure nd.Neighbour6 where
   confirmed : When
 
 /-- [fictionet_layer_link::ndwire::View]
-    Source: 'layers/link/src/ndwire.rs'
+    Source: 'crates/layers/link/src/ndwire.rs'
     Visibility: public -/
 structure ndwire.View where
   max_mtu : Std.U32
@@ -68,7 +68,7 @@ structure ndwire.View where
   routers : Slice nd.Router6
 
 /-- [fictionet_layer_link::ndwire::{impl fictionet_proto_link::ndp::ReceiverView for fictionet_layer_link::ndwire::View<'_0>}::configured_mtu]:
-    Source: 'layers/link/src/ndwire.rs'
+    Source: 'crates/layers/link/src/ndwire.rs'
     Visibility: public -/
 def ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView.configured_mtu
   (self : ndwire.View) : Result (Option Std.U32) := do

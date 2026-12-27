@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::{impl core::cmp::PartialEq<fictionet_engine_dns::responder::Layout> for fictionet_engine_dns::responder::Layout}::eq]:
-    Source: 'engines/dns/src/responder.rs'
+    Source: 'crates/engines/dns/src/responder.rs'
     Visibility: public -/
 def responder.Layout.Insts.CoreCmpPartialEqLayout.eq
   (self : responder.Layout) (other : responder.Layout) : Result Bool := do
@@ -41,7 +41,7 @@ def responder.Layout.Insts.CoreCmpPartialEqLayout.eq
   else ok false
 
 /-- Trait implementation: [fictionet_engine_dns::responder::{impl core::cmp::PartialEq<fictionet_engine_dns::responder::Layout> for fictionet_engine_dns::responder::Layout}]
-    Source: 'engines/dns/src/responder.rs' -/
+    Source: 'crates/engines/dns/src/responder.rs' -/
 @[expose, reducible]
 def responder.Layout.Insts.CoreCmpPartialEqLayout : core.cmp.PartialEq
   responder.Layout responder.Layout := {

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::Draw]
-    Source: 'engines/dns/src/lib.rs'
+    Source: 'crates/engines/dns/src/lib.rs'
     Visibility: public -/
 structure Draw where
   id : Std.U16
@@ -27,20 +27,20 @@ structure Draw where
   case : Array Std.U8 32#usize
 
 /-- [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Draw}::clone]:
-    Source: 'engines/dns/src/lib.rs'
+    Source: 'crates/engines/dns/src/lib.rs'
     Visibility: public -/
 def Draw.Insts.CoreCloneClone.clone (self : Draw) : Result Draw := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Draw}]
-    Source: 'engines/dns/src/lib.rs' -/
+    Source: 'crates/engines/dns/src/lib.rs' -/
 @[expose, reducible]
 def Draw.Insts.CoreCloneClone : core.clone.Clone Draw := {
   clone := Draw.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_dns::{impl core::marker::Copy for fictionet_engine_dns::Draw}]
-    Source: 'engines/dns/src/lib.rs' -/
+    Source: 'crates/engines/dns/src/lib.rs' -/
 @[expose, reducible]
 def Draw.Insts.CoreMarkerCopy : core.marker.Copy Draw := {
   cloneInst := Draw.Insts.CoreCloneClone

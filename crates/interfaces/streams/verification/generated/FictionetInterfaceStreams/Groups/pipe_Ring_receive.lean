@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::pipe::{fictionet_interface_streams::pipe::Ring<N>}::receive]:
-    Source: 'interfaces/streams/src/pipe.rs' -/
+    Source: 'crates/interfaces/streams/src/pipe.rs' -/
 def pipe.Ring.receive
   {N : Std.Usize} (self : pipe.Ring N) (count : Std.U64) :
   Result ((Option pipe.Error) × (pipe.Ring N))

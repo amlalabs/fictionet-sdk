@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::option_octets]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 def option_octets (length : Std.Usize) : Result Std.Usize := do
   if length > fictionet_proto_dhcp.dhcp.MAX_MESSAGE
   then fictionet_proto_dhcp.dhcp.MAX_MESSAGE + 1#usize

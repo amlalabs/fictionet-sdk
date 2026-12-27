@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::receive::{impl core::clone::Clone for fictionet_engine_dhcp::server::receive::Timers}::clone]:
-    Source: 'engines/dhcp/src/server/receive.rs'
+    Source: 'crates/engines/dhcp/src/server/receive.rs'
     Visibility: public -/
 def server.receive.Timers.Insts.CoreCloneClone.clone
   (self : server.receive.Timers) : Result server.receive.Timers := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::receive::{impl core::clone::Clone for fictionet_engine_dhcp::server::receive::Timers}]
-    Source: 'engines/dhcp/src/server/receive.rs' -/
+    Source: 'crates/engines/dhcp/src/server/receive.rs' -/
 @[expose, reducible]
 def server.receive.Timers.Insts.CoreCloneClone : core.clone.Clone
   server.receive.Timers := {
@@ -35,7 +35,7 @@ def server.receive.Timers.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::receive::{impl core::marker::Copy for fictionet_engine_dhcp::server::receive::Timers}]
-    Source: 'engines/dhcp/src/server/receive.rs' -/
+    Source: 'crates/engines/dhcp/src/server/receive.rs' -/
 @[expose, reducible]
 def server.receive.Timers.Insts.CoreMarkerCopy : core.marker.Copy
   server.receive.Timers := {

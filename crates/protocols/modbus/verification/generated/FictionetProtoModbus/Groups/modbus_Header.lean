@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::Header]
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 structure modbus.Header where
   transaction : fictionet_pz.byteorder.U16
@@ -29,7 +29,7 @@ structure modbus.Header where
   unit : Std.U8
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Header}::pz_read]:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Header.pz_read
   (a : Array Std.U8 7#usize) : Result modbus.Header := do

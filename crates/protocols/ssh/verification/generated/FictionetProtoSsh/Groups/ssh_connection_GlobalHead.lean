@@ -20,20 +20,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::GlobalHead]
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 structure ssh_connection.GlobalHead where
   want_reply : ssh.Boolean
 
 /-- [fictionet_proto_ssh::ssh_connection::{impl core::clone::Clone for fictionet_proto_ssh::ssh_connection::GlobalHead}::clone]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 def ssh_connection.GlobalHead.Insts.CoreCloneClone.clone
   (self : ssh_connection.GlobalHead) : Result ssh_connection.GlobalHead := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::clone::Clone for fictionet_proto_ssh::ssh_connection::GlobalHead}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[expose, reducible]
 def ssh_connection.GlobalHead.Insts.CoreCloneClone : core.clone.Clone
   ssh_connection.GlobalHead := {
@@ -41,7 +41,7 @@ def ssh_connection.GlobalHead.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::Copy for fictionet_proto_ssh::ssh_connection::GlobalHead}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[expose, reducible]
 def ssh_connection.GlobalHead.Insts.CoreMarkerCopy : core.marker.Copy
   ssh_connection.GlobalHead := {
@@ -49,7 +49,7 @@ def ssh_connection.GlobalHead.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::GlobalHead}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[expose, reducible]
 def ssh_connection.GlobalHead.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ssh_connection.GlobalHead := {

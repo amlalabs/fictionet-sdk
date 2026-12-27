@@ -24,7 +24,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::initialization4]:
-    Source: 'layers/ip/src/lib.rs' -/
+    Source: 'crates/layers/ip/src/lib.rs' -/
 def initialization4
   (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) (source : Std.U32)
   (destination : Std.U32) :

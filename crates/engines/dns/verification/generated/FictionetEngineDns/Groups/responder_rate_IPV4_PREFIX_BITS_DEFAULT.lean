@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::rate::IPV4_PREFIX_BITS_DEFAULT]
-    Source: 'engines/dns/src/responder/rate.rs'
+    Source: 'crates/engines/dns/src/responder/rate.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def responder.rate.IPV4_PREFIX_BITS_DEFAULT : Std.U8 := 24#u8

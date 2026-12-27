@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::gather]: loop 0:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[rust_loop]
 def dhcp.gather_loop
   (bytes : Slice Std.U8) («end» : Std.Usize) (code : Std.U8)
@@ -54,7 +54,7 @@ def dhcp.gather_loop
 partial_fixpoint
 
 /-- [fictionet_proto_dhcp::dhcp::gather]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.gather
   (bytes : Slice Std.U8) (start : Std.Usize) («end» : Std.Usize)

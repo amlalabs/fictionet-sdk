@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::receive_option]:
-    Source: 'protocols/link/src/ndp.rs' -/
+    Source: 'crates/protocols/link/src/ndp.rs' -/
 def ndp.receive_option
   (header : ndp.Header) (kind : Std.U8) (units : Std.U8) :
   Result (core.result.Result Bool ndp.Error)

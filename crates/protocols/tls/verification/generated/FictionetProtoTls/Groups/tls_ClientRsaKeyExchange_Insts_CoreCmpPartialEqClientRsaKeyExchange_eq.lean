@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::ClientRsaKeyExchange> for fictionet_proto_tls::tls::ClientRsaKeyExchange}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.ClientRsaKeyExchange.Insts.CoreCmpPartialEqClientRsaKeyExchange.eq
   (self : tls.ClientRsaKeyExchange) (other : tls.ClientRsaKeyExchange) :
@@ -31,7 +31,7 @@ def tls.ClientRsaKeyExchange.Insts.CoreCmpPartialEqClientRsaKeyExchange.eq
     self.encrypted_premaster_secret other.encrypted_premaster_secret
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::ClientRsaKeyExchange> for fictionet_proto_tls::tls::ClientRsaKeyExchange}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.ClientRsaKeyExchange.Insts.CoreCmpPartialEqClientRsaKeyExchange :
   core.cmp.PartialEq tls.ClientRsaKeyExchange tls.ClientRsaKeyExchange := {

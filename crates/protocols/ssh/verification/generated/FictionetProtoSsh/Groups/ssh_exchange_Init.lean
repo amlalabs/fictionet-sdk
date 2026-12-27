@@ -20,20 +20,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::exchange::Init]
-    Source: 'protocols/ssh/src/ssh/exchange.rs'
+    Source: 'crates/protocols/ssh/src/ssh/exchange.rs'
     Visibility: public -/
 structure ssh.exchange.Init where
   «public» : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_ssh::ssh::exchange::{impl core::clone::Clone for fictionet_proto_ssh::ssh::exchange::Init}::clone]:
-    Source: 'protocols/ssh/src/ssh/exchange.rs'
+    Source: 'crates/protocols/ssh/src/ssh/exchange.rs'
     Visibility: public -/
 def ssh.exchange.Init.Insts.CoreCloneClone.clone
   (self : ssh.exchange.Init) : Result ssh.exchange.Init := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::exchange::{impl core::clone::Clone for fictionet_proto_ssh::ssh::exchange::Init}]
-    Source: 'protocols/ssh/src/ssh/exchange.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/exchange.rs' -/
 @[expose, reducible]
 def ssh.exchange.Init.Insts.CoreCloneClone : core.clone.Clone ssh.exchange.Init
   := {
@@ -41,7 +41,7 @@ def ssh.exchange.Init.Insts.CoreCloneClone : core.clone.Clone ssh.exchange.Init
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::exchange::{impl core::marker::Copy for fictionet_proto_ssh::ssh::exchange::Init}]
-    Source: 'protocols/ssh/src/ssh/exchange.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/exchange.rs' -/
 @[expose, reducible]
 def ssh.exchange.Init.Insts.CoreMarkerCopy : core.marker.Copy ssh.exchange.Init
   := {
@@ -49,7 +49,7 @@ def ssh.exchange.Init.Insts.CoreMarkerCopy : core.marker.Copy ssh.exchange.Init
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::exchange::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::exchange::Init}]
-    Source: 'protocols/ssh/src/ssh/exchange.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/exchange.rs' -/
 @[expose, reducible]
 def ssh.exchange.Init.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ssh.exchange.Init := {

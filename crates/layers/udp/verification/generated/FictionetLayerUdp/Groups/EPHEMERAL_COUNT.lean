@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::EPHEMERAL_COUNT]
-    Source: 'layers/udp/src/lib.rs'
+    Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
 @[global_simps, irreducible] def EPHEMERAL_COUNT : Std.U32 := 64512#u32
 

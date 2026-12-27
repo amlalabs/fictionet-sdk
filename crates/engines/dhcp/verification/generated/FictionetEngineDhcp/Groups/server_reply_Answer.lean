@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::reply::Answer]
-    Source: 'engines/dhcp/src/server/reply.rs' -/
+    Source: 'crates/engines/dhcp/src/server/reply.rs' -/
 @[discriminant isize]
 inductive server.reply.Answer where
 | Offer : server.reply.Answer
@@ -37,7 +37,7 @@ inductive server.reply.Answer where
 | Nak : server.reply.Answer
 
 /-- [fictionet_engine_dhcp::server::reply::destination]:
-    Source: 'engines/dhcp/src/server/reply.rs' -/
+    Source: 'crates/engines/dhcp/src/server/reply.rs' -/
 def server.reply.destination
   (config : server.config.Config) (request : server.request.Request)
   (answer : server.reply.Answer) (yiaddr : Std.U32) (own : Std.U32) :

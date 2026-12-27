@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_host::SSH_RSA]
-    Source: 'protocols/ssh/src/ssh/transport/host.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/transport/host.rs' -/
 @[global_simps, irreducible]
 def ssh_host.SSH_RSA : Slice Std.U8 :=
   Array.to_slice

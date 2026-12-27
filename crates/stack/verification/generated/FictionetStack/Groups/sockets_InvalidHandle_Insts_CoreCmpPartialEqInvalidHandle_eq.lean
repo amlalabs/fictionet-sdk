@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::{impl core::cmp::PartialEq<fictionet_stack::sockets::InvalidHandle> for fictionet_stack::sockets::InvalidHandle}::eq]:
-    Source: 'stack/src/sockets/mod.rs'
+    Source: 'crates/stack/src/sockets/mod.rs'
     Visibility: public -/
 def sockets.InvalidHandle.Insts.CoreCmpPartialEqInvalidHandle.eq
   (self : sockets.InvalidHandle) (other : sockets.InvalidHandle) :
@@ -29,7 +29,7 @@ def sockets.InvalidHandle.Insts.CoreCmpPartialEqInvalidHandle.eq
   ok true
 
 /-- Trait implementation: [fictionet_stack::sockets::{impl core::cmp::PartialEq<fictionet_stack::sockets::InvalidHandle> for fictionet_stack::sockets::InvalidHandle}]
-    Source: 'stack/src/sockets/mod.rs' -/
+    Source: 'crates/stack/src/sockets/mod.rs' -/
 @[reducible]
 impl_def sockets.InvalidHandle.Insts.CoreCmpPartialEqInvalidHandle :
   core.cmp.PartialEq sockets.InvalidHandle sockets.InvalidHandle := {

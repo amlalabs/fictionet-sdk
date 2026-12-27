@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::authentication::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::authentication::Request> for fictionet_proto_ssh::ssh::authentication::Request}::eq]:
-    Source: 'protocols/ssh/src/ssh/authentication.rs'
+    Source: 'crates/protocols/ssh/src/ssh/authentication.rs'
     Visibility: public -/
 def ssh.authentication.Request.Insts.CoreCmpPartialEqRequest.eq
   (self : ssh.authentication.Request) (other : ssh.authentication.Request) :
@@ -49,7 +49,7 @@ def ssh.authentication.Request.Insts.CoreCmpPartialEqRequest.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::authentication::Request> for fictionet_proto_ssh::ssh::authentication::Request}]
-    Source: 'protocols/ssh/src/ssh/authentication.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/authentication.rs' -/
 @[reducible]
 impl_def ssh.authentication.Request.Insts.CoreCmpPartialEqRequest :
   core.cmp.PartialEq ssh.authentication.Request ssh.authentication.Request := {

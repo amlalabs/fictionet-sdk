@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::Item]
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive parse.Item (X : Type _) where
@@ -27,7 +27,7 @@ inductive parse.Item (X : Type _) where
 | End : parse.Item X
 
 /-- [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Item<X>}::clone]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.Item.Insts.CoreCloneClone.clone
   {X : Type _} (corecloneCloneInst : core.clone.Clone X) (self : parse.Item X)
@@ -42,7 +42,7 @@ def parse.Item.Insts.CoreCloneClone.clone
   | parse.Item.End => ok parse.Item.End
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Item<X>}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.Item.Insts.CoreCloneClone {X : Type _} (corecloneCloneInst :
   core.clone.Clone X) : core.clone.Clone (parse.Item X) := {
@@ -50,7 +50,7 @@ def parse.Item.Insts.CoreCloneClone {X : Type _} (corecloneCloneInst :
 }
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::marker::Copy for fictionet_codec::parse::Item<X>}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.Item.Insts.CoreMarkerCopy {X : Type _} (coremarkerCopyInst :
   core.marker.Copy X) : core.marker.Copy (parse.Item X) := {
@@ -58,7 +58,7 @@ def parse.Item.Insts.CoreMarkerCopy {X : Type _} (coremarkerCopyInst :
 }
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::marker::StructuralPartialEq for fictionet_codec::parse::Item<X>}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.Item.Insts.CoreMarkerStructuralPartialEq {X : Type _}
   (corecmpPartialEqInst : core.cmp.PartialEq X X) :

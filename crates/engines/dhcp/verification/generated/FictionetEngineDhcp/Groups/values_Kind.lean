@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::values::Kind]
-    Source: 'engines/dhcp/src/values.rs' -/
+    Source: 'crates/engines/dhcp/src/values.rs' -/
 @[discriminant isize]
 inductive values.Kind where
 | Undefined : values.Kind
@@ -40,7 +40,7 @@ inductive values.Kind where
 | Netbios : values.Kind
 
 /-- [fictionet_engine_dhcp::values::kind]:
-    Source: 'engines/dhcp/src/values.rs' -/
+    Source: 'crates/engines/dhcp/src/values.rs' -/
 def values.kind (code : Std.U8) : Result values.Kind := do
   match code with
   | 1#uscalar => ok values.Kind.SubnetMask

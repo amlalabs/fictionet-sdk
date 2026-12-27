@@ -33,7 +33,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::EncoderStream}::advance_byte]:
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 def qpack.EncoderStream.advance_byte
   (self : qpack.EncoderStream) (byte : Std.U8) :
   Result ((core.result.Result (Option qpack.EncoderInstruction) qpack.Error) ×

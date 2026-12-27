@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::lex::exponent_digits]: loop 0:
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 @[rust_loop]
 def lex.exponent_digits_loop
   (bytes : Slice Std.U8) («at» : Std.Usize) (cap : Std.I128)
@@ -50,7 +50,7 @@ def lex.exponent_digits_loop
 partial_fixpoint
 
 /-- [fictionet_proto_json::lex::exponent_digits]:
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 def lex.exponent_digits
   (bytes : Slice Std.U8) («at» : Std.Usize) (marker : Std.U8) :
   Result (core.result.Result lex.Exp Error)

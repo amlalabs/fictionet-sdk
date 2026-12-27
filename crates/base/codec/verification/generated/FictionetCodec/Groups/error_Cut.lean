@@ -19,34 +19,34 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::error::Cut]
-    Source: 'base/codec/src/error.rs'
+    Source: 'crates/base/codec/src/error.rs'
     Visibility: public -/
 @[expose, reducible]
 def error.Cut := Unit
 
 /-- [fictionet_codec::error::{impl core::clone::Clone for fictionet_codec::error::Cut}::clone]:
-    Source: 'base/codec/src/error.rs'
+    Source: 'crates/base/codec/src/error.rs'
     Visibility: public -/
 def error.Cut.Insts.CoreCloneClone.clone
   (self : error.Cut) : Result error.Cut := do
   ok self
 
 /-- Trait implementation: [fictionet_codec::error::{impl core::clone::Clone for fictionet_codec::error::Cut}]
-    Source: 'base/codec/src/error.rs' -/
+    Source: 'crates/base/codec/src/error.rs' -/
 @[expose, reducible]
 def error.Cut.Insts.CoreCloneClone : core.clone.Clone error.Cut := {
   clone := error.Cut.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_codec::error::{impl core::marker::Copy for fictionet_codec::error::Cut}]
-    Source: 'base/codec/src/error.rs' -/
+    Source: 'crates/base/codec/src/error.rs' -/
 @[expose, reducible]
 def error.Cut.Insts.CoreMarkerCopy : core.marker.Copy error.Cut := {
   cloneInst := error.Cut.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_codec::error::{impl core::marker::StructuralPartialEq for fictionet_codec::error::Cut}]
-    Source: 'base/codec/src/error.rs' -/
+    Source: 'crates/base/codec/src/error.rs' -/
 @[expose, reducible]
 def error.Cut.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq error.Cut := {

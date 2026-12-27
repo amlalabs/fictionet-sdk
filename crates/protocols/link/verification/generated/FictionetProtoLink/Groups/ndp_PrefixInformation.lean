@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::PrefixInformation]
-    Source: 'protocols/link/src/ndp.rs'
+    Source: 'crates/protocols/link/src/ndp.rs'
     Visibility: public -/
 structure ndp.PrefixInformation where
   prefix_len : Std.U8
@@ -32,7 +32,7 @@ structure ndp.PrefixInformation where
   «prefix» : Std.U128
 
 /-- [fictionet_proto_link::ndp::NdOption]
-    Source: 'protocols/link/src/ndp.rs'
+    Source: 'crates/protocols/link/src/ndp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive ndp.NdOption where
@@ -44,7 +44,7 @@ inductive ndp.NdOption where
 | Unknown : Std.U8 → fictionet_codec.parse.Span → ndp.NdOption
 
 /-- [fictionet_proto_link::ndp::option_fixed::fixed_len]:
-    Source: 'protocols/link/src/ndp/option_fixed.rs' -/
+    Source: 'crates/protocols/link/src/ndp/option_fixed.rs' -/
 def ndp.option_fixed.fixed_len (option : ndp.NdOption) : Result Std.Usize := do
   match option with
   | ndp.NdOption.SourceLinkLayer _ => ok 6#usize

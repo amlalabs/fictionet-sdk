@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_charsets
 /-- [fictionet_proto_charsets::repertoire::is_bmp]:
-    Source: 'protocols/charsets/src/repertoire.rs'
+    Source: 'crates/protocols/charsets/src/repertoire.rs'
     Visibility: public -/
 def repertoire.is_bmp (code : Std.U32) : Result Bool := do
   let b ← repertoire.is_ucs code

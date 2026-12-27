@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Connection> for fictionet_engine_dns::table::ClientTo}]
-    Source: 'engines/dns/src/table.rs' -/
+    Source: 'crates/engines/dns/src/table.rs' -/
 @[expose, reducible]
 def table.ClientTo.Insts.Fictionet_engine_dnsTableTestConnection : table.Test
   table.ClientTo Connection := {
@@ -35,7 +35,7 @@ def table.ClientTo.Insts.Fictionet_engine_dnsTableTestConnection : table.Test
 }
 
 /-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::tcp_server]: loop 0:
-    Source: 'engines/dns/src/tick.rs' -/
+    Source: 'crates/engines/dns/src/tick.rs' -/
 @[rust_loop]
 def tick.Dns.tcp_server_loop
   {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
@@ -72,7 +72,7 @@ def tick.Dns.tcp_server_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::tcp_server]:
-    Source: 'engines/dns/src/tick.rs' -/
+    Source: 'crates/engines/dns/src/tick.rs' -/
 def tick.Dns.tcp_server
   {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
   Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)

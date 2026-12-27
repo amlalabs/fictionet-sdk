@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::types::{impl core::ops::deref::Deref<[fictionet_net::wire::IpCidr]> for fictionet_net::iface::types::IpAddrs}::deref]:
-    Source: 'net/src/iface/types.rs'
+    Source: 'crates/net/src/iface/types.rs'
     Visibility: public -/
 def iface.types.IpAddrs.Insts.CoreOpsDerefDerefSliceIpCidr.deref
   (self : iface.types.IpAddrs) : Result (Slice wire.IpCidr) := do
@@ -35,7 +35,7 @@ def iface.types.IpAddrs.Insts.CoreOpsDerefDerefSliceIpCidr.deref
   ok (core.option.Option.unwrap_or o s2)
 
 /-- Trait implementation: [fictionet_net::iface::types::{impl core::ops::deref::Deref<[fictionet_net::wire::IpCidr]> for fictionet_net::iface::types::IpAddrs}]
-    Source: 'net/src/iface/types.rs' -/
+    Source: 'crates/net/src/iface/types.rs' -/
 @[expose, reducible]
 def iface.types.IpAddrs.Insts.CoreOpsDerefDerefSliceIpCidr :
   core.ops.deref.Deref iface.types.IpAddrs (Slice wire.IpCidr) := {

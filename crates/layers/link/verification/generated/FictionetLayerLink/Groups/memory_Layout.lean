@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::memory::Layout]
-    Source: 'layers/link/src/memory.rs'
+    Source: 'crates/layers/link/src/memory.rs'
     Visibility: public -/
 structure memory.Layout where
   addresses : Std.Usize
@@ -36,7 +36,7 @@ structure memory.Layout where
   owed_up : Std.Usize
 
 /-- [fictionet_layer_link::memory::{fictionet_layer_link::memory::Arenas<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::fit]:
-    Source: 'layers/link/src/memory.rs'
+    Source: 'crates/layers/link/src/memory.rs'
     Visibility: public -/
 def memory.Arenas.fit
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}

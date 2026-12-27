@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::rate::SLIP_DEFAULT]
-    Source: 'engines/dns/src/responder/rate.rs'
+    Source: 'crates/engines/dns/src/responder/rate.rs'
     Visibility: public -/
 @[global_simps, irreducible] def responder.rate.SLIP_DEFAULT : Std.U32 := 2#u32
 

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::{fictionet_interface_datagrams::Datagram<&'a [u8]>}::ipv6_endpoints]:
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 def DatagramSharedASliceU8.ipv6_endpoints
   (self : Datagram (Slice Std.U8)) : Result (Std.U128 × Std.U128) := do

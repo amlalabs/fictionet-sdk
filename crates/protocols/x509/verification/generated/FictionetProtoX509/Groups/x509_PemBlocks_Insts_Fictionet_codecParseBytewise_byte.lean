@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{impl fictionet_codec::parse::Bytewise for fictionet_proto_x509::x509::PemBlocks}::byte]:
-    Source: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PemBlocks.Insts.Fictionet_codecParseBytewise.byte
   (self : x509.PemBlocks) (byte : Std.U8) : Result x509.PemBlocks := do
@@ -42,7 +42,7 @@ def x509.PemBlocks.Insts.Fictionet_codecParseBytewise.byte
       ok { self1 with state := 3#u8, out := (some (core.result.Result.Err e)) }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl fictionet_codec::parse::Bytewise for fictionet_proto_x509::x509::PemBlocks}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.PemBlocks.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise x509.PemBlocks := {

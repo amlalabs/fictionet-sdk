@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::lookup::lose_all]: loop 0:
-    Source: 'engines/dns/src/lookup.rs'
+    Source: 'crates/engines/dns/src/lookup.rs'
     Visibility: public -/
 @[rust_loop]
 def lookup.lose_all_loop
@@ -52,7 +52,7 @@ def lookup.lose_all_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::lookup::lose_all]:
-    Source: 'engines/dns/src/lookup.rs'
+    Source: 'crates/engines/dns/src/lookup.rs'
     Visibility: public -/
 def lookup.lose_all
   {L : Std.Usize} {S : Std.Usize} {A : Std.Usize}

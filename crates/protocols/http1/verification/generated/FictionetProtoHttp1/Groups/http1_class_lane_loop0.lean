@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::class::lane]: loop 0:
-    Source: 'protocols/http1/src/http1/class.rs' -/
+    Source: 'crates/protocols/http1/src/http1/class.rs' -/
 @[rust_loop]
 def http1.class.lane_loop0
   {C : Type _} (fictionet_codecasciiClassInst : fictionet_codec.ascii.Class C)
@@ -43,7 +43,7 @@ def http1.class.lane_loop0
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::class::lane]: loop 1:
-    Source: 'protocols/http1/src/http1/class.rs' -/
+    Source: 'crates/protocols/http1/src/http1/class.rs' -/
 @[rust_loop]
 def http1.class.lane_loop1
   {C : Type _} (fictionet_codecasciiClassInst : fictionet_codec.ascii.Class C)
@@ -59,7 +59,7 @@ def http1.class.lane_loop1
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::class::lane]:
-    Source: 'protocols/http1/src/http1/class.rs' -/
+    Source: 'crates/protocols/http1/src/http1/class.rs' -/
 def http1.class.lane
   {C : Type _} (fictionet_codecasciiClassInst : fictionet_codec.ascii.Class C)
   (bytes : Slice Std.U8) («from» : Std.Usize) (lanes : http1.class.Lanes) :

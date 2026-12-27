@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{impl core::cmp::Eq for fictionet_proto_quic::quic::PacketNumber}::assert_fields_are_eq]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.PacketNumber.Insts.CoreCmpEq.assert_fields_are_eq
   (self : quic.PacketNumber) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::cmp::Eq for fictionet_proto_quic::quic::PacketNumber}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.PacketNumber.Insts.CoreCmpEq : core.cmp.Eq quic.PacketNumber := {
   partialEqInst := quic.PacketNumber.Insts.CoreCmpPartialEqPacketNumber

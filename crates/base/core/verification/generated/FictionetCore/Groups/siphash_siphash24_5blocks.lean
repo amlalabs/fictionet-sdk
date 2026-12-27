@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::siphash::siphash24_5blocks]:
-    Source: 'base/core/src/siphash.rs' -/
+    Source: 'crates/base/core/src/siphash.rs' -/
 def siphash.siphash24_5blocks
   (k0 : Std.U64) (k1 : Std.U64) (m0 : Std.U64) (m1 : Std.U64) (m2 : Std.U64)
   (m3 : Std.U64) (m4 : Std.U64) :

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- Trait declaration: [fictionet_proto_domain_names::LabelBytes]
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 structure LabelBytes (Self : Type _) where
   bytes : Self → Result (Slice Std.U8)

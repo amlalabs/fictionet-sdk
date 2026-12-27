@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::unheld::{fictionet_layer_link::unheld::Unheld}::oldest]: loop 0:
-    Source: 'layers/link/src/unheld.rs' -/
+    Source: 'crates/layers/link/src/unheld.rs' -/
 @[rust_loop]
 def unheld.Unheld.oldest_loop
   (self : unheld.Unheld) (oldest : Std.Usize) («at» : Std.Usize) :
@@ -42,7 +42,7 @@ def unheld.Unheld.oldest_loop
 partial_fixpoint
 
 /-- [fictionet_layer_link::unheld::{fictionet_layer_link::unheld::Unheld}::oldest]:
-    Source: 'layers/link/src/unheld.rs' -/
+    Source: 'crates/layers/link/src/unheld.rs' -/
 @[expose, reducible]
 def unheld.Unheld.oldest (self : unheld.Unheld) : Result Std.Usize := do
   unheld.Unheld.oldest_loop self 0#usize 1#usize

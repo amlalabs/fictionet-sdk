@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::serial::add]:
-    Source: 'base/core/src/serial.rs'
+    Source: 'crates/base/core/src/serial.rs'
     Visibility: public -/
 def serial.add
   (BITS : Std.U32) (value : Std.U64) (increment : Std.U64) :

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::tcp::{impl core::cmp::PartialEq<fictionet_interface_streams::tcp::TcpError> for fictionet_interface_streams::tcp::TcpError}::eq]:
-    Source: 'interfaces/streams/src/tcp.rs'
+    Source: 'crates/interfaces/streams/src/tcp.rs'
     Visibility: public -/
 def tcp.TcpError.Insts.CoreCmpPartialEqTcpError.eq
   (self : tcp.TcpError) (other : tcp.TcpError) : Result Bool := do
@@ -29,7 +29,7 @@ def tcp.TcpError.Insts.CoreCmpPartialEqTcpError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_interface_streams::tcp::{impl core::cmp::PartialEq<fictionet_interface_streams::tcp::TcpError> for fictionet_interface_streams::tcp::TcpError}]
-    Source: 'interfaces/streams/src/tcp.rs' -/
+    Source: 'crates/interfaces/streams/src/tcp.rs' -/
 @[expose, reducible]
 def tcp.TcpError.Insts.CoreCmpPartialEqTcpError : core.cmp.PartialEq
   tcp.TcpError tcp.TcpError := {
@@ -37,7 +37,7 @@ def tcp.TcpError.Insts.CoreCmpPartialEqTcpError : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_interface_streams::tcp::{impl core::cmp::Eq for fictionet_interface_streams::tcp::TcpError}]
-    Source: 'interfaces/streams/src/tcp.rs' -/
+    Source: 'crates/interfaces/streams/src/tcp.rs' -/
 @[reducible]
 impl_def tcp.TcpError.Insts.CoreCmpEq : core.cmp.Eq tcp.TcpError := {
   partialEqInst := tcp.TcpError.Insts.CoreCmpPartialEqTcpError

@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::exchange::{fictionet_proto_ssh::ssh::exchange::Reply}::fits]:
-    Source: 'protocols/ssh/src/ssh/exchange.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/exchange.rs' -/
 def ssh.exchange.Reply.fits
   (self : ssh.exchange.Reply) :
   Result (core.result.Result Unit ssh.Error)

@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::socket::{impl core::convert::From<fictionet_stack::sockets::Endpoint> for fictionet_net::wire::IpEndpoint}::from]:
-    Source: 'net/src/socket.rs'
+    Source: 'crates/net/src/socket.rs'
     Visibility: public -/
 def wire.IpEndpoint.Insts.CoreConvertFromEndpoint.from
   (e : fictionet_stack.sockets.Endpoint) : Result wire.IpEndpoint := do
@@ -31,7 +31,7 @@ def wire.IpEndpoint.Insts.CoreConvertFromEndpoint.from
   wire.IpEndpoint.new ia e.port
 
 /-- Trait implementation: [fictionet_net::socket::{impl core::convert::From<fictionet_stack::sockets::Endpoint> for fictionet_net::wire::IpEndpoint}]
-    Source: 'net/src/socket.rs' -/
+    Source: 'crates/net/src/socket.rs' -/
 @[expose, reducible]
 def wire.IpEndpoint.Insts.CoreConvertFromEndpoint : core.convert.From
   wire.IpEndpoint fictionet_stack.sockets.Endpoint := {

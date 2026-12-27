@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::Header> for fictionet_proto_modbus::modbus::Header}::eq]:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.Header.Insts.CoreCmpPartialEqHeader.eq
   (self : modbus.Header) (other : modbus.Header) : Result Bool := do
@@ -44,7 +44,7 @@ def modbus.Header.Insts.CoreCmpPartialEqHeader.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::Header> for fictionet_proto_modbus::modbus::Header}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[expose, reducible]
 def modbus.Header.Insts.CoreCmpPartialEqHeader : core.cmp.PartialEq
   modbus.Header modbus.Header := {

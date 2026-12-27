@@ -20,12 +20,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ascii::{fictionet_codec::ascii::PercentDecode<'a>}::strict::{closure}]
-    Source: 'base/codec/src/ascii.rs' -/
+    Source: 'crates/base/codec/src/ascii.rs' -/
 @[expose, reducible]
 def ascii.PercentDecode.strict.closure := Unit
 
 /-- [fictionet_codec::ascii::{fictionet_codec::ascii::PercentDecode<'a>}::strict::{impl core::ops::function::Fn<(u8,), bool> for fictionet_codec::ascii::{fictionet_codec::ascii::PercentDecode<'a>}::strict::{closure}<'a, '_1>}::call]:
-    Source: 'base/codec/src/ascii.rs' -/
+    Source: 'crates/base/codec/src/ascii.rs' -/
 def ascii.PercentDecode.strict.closure.Insts.CoreOpsFunctionFnTupleU8Bool.call
   (c : ascii.PercentDecode.strict.closure) (tupled_args : Std.U8) :
   Result Bool

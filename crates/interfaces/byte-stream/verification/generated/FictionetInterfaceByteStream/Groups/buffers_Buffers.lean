@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 namespace fictionet_interface_byte_stream
 
 /-- [fictionet_interface_byte_stream::buffers::Buffers]
-    Source: 'interfaces/byte-stream/src/buffers.rs'
+    Source: 'crates/interfaces/byte-stream/src/buffers.rs'
     Visibility: public -/
 structure buffers.Buffers (B : Type _) (SLOTS : Std.Usize) where
   queue : fictionet_core.queue.Queue (fictionet_core.byte_stream.octets.Octets
@@ -34,7 +34,7 @@ structure buffers.Buffers (B : Type _) (SLOTS : Std.Usize) where
   charged : Std.Usize
 
 /-- [fictionet_interface_byte_stream::buffers::{fictionet_interface_byte_stream::buffers::Buffers<B, SLOTS>}::new]:
-    Source: 'interfaces/byte-stream/src/buffers.rs'
+    Source: 'crates/interfaces/byte-stream/src/buffers.rs'
     Visibility: public -/
 def buffers.Buffers.new
   {B : Type _} (SLOTS : Std.Usize) (coreconvertAsRefBSliceU8Inst :

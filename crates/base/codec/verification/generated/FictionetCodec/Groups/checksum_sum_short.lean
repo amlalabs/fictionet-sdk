@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::checksum::sum_short]:
-    Source: 'base/codec/src/checksum.rs' -/
+    Source: 'crates/base/codec/src/checksum.rs' -/
 def checksum.sum_short (bytes : Slice Std.U8) : Result Std.U64 := do
   let o ← checksum.span_at bytes 0#usize 64#usize
   match o with

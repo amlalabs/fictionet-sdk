@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::group4]:
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 def group4 (a : Std.U32) : Result Bool := do
   let i ← a >>> 28#i32
   ok ((i = 14#u32) || (a = core.num.U32.MAX))

@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::lex::check_range]:
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 def lex.check_range
   (bytes : Slice Std.U8) (mantissa : lex.Mantissa) (exponent : Std.I128) :
   Result (core.result.Result Unit Error)

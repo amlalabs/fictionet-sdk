@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core_examples
 /-- [fictionet_core_examples::quiet_stack::{impl fictionet_core::layer::Told<fictionet_core::layer::NoLesson> for fictionet_core_examples::quiet_stack::Middle}::told]:
-    Source: 'base/core-examples/src/quiet_stack.rs'
+    Source: 'crates/base/core-examples/src/quiet_stack.rs'
     Visibility: public -/
 def quiet_stack.Middle.Insts.Fictionet_coreLayerToldNoLesson.told
   (self : quiet_stack.Middle) (_now : Std.U64)
@@ -32,7 +32,7 @@ def quiet_stack.Middle.Insts.Fictionet_coreLayerToldNoLesson.told
   fail panic
 
 /-- Trait implementation: [fictionet_core_examples::quiet_stack::{impl fictionet_core::layer::Told<fictionet_core::layer::NoLesson> for fictionet_core_examples::quiet_stack::Middle}]
-    Source: 'base/core-examples/src/quiet_stack.rs' -/
+    Source: 'crates/base/core-examples/src/quiet_stack.rs' -/
 @[expose, reducible]
 def quiet_stack.Middle.Insts.Fictionet_coreLayerToldNoLesson :
   fictionet_core.layer.Told quiet_stack.Middle fictionet_core.layer.NoLesson

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::ndwire::six_octet_option]:
-    Source: 'layers/link/src/ndwire.rs' -/
+    Source: 'crates/layers/link/src/ndwire.rs' -/
 def ndwire.six_octet_option
   (kind : Std.U8) (data : Array Std.U8 6#usize) :
   Result (Array Std.U8 8#usize)

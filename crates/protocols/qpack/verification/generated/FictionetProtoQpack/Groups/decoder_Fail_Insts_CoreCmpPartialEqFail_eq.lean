@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::{impl core::cmp::PartialEq<fictionet_proto_qpack::decoder::Fail> for fictionet_proto_qpack::decoder::Fail}::eq]:
-    Source: 'protocols/qpack/src/decoder.rs'
+    Source: 'crates/protocols/qpack/src/decoder.rs'
     Visibility: public -/
 def decoder.Fail.Insts.CoreCmpPartialEqFail.eq
   (self : decoder.Fail) (other : decoder.Fail) : Result Bool := do
@@ -29,7 +29,7 @@ def decoder.Fail.Insts.CoreCmpPartialEqFail.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::cmp::PartialEq<fictionet_proto_qpack::decoder::Fail> for fictionet_proto_qpack::decoder::Fail}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[reducible]
 impl_def decoder.Fail.Insts.CoreCmpPartialEqFail : core.cmp.PartialEq
   decoder.Fail decoder.Fail := {
@@ -39,7 +39,7 @@ impl_def decoder.Fail.Insts.CoreCmpPartialEqFail : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::cmp::Eq for fictionet_proto_qpack::decoder::Fail}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[reducible]
 impl_def decoder.Fail.Insts.CoreCmpEq : core.cmp.Eq decoder.Fail := {
   partialEqInst := decoder.Fail.Insts.CoreCmpPartialEqFail

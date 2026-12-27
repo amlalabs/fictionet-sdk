@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::field::{impl core::clone::Clone for fictionet_proto_http1::http1::field::Expect}::clone]:
-    Source: 'protocols/http1/src/http1/field.rs'
+    Source: 'crates/protocols/http1/src/http1/field.rs'
     Visibility: public -/
 def http1.field.Expect.Insts.CoreCloneClone.clone
   (self : http1.field.Expect) : Result http1.field.Expect := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http1::http1::field::{impl core::clone::Clone for fictionet_proto_http1::http1::field::Expect}]
-    Source: 'protocols/http1/src/http1/field.rs' -/
+    Source: 'crates/protocols/http1/src/http1/field.rs' -/
 @[expose, reducible]
 def http1.field.Expect.Insts.CoreCloneClone : core.clone.Clone
   http1.field.Expect := {
@@ -35,7 +35,7 @@ def http1.field.Expect.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::field::{impl core::marker::Copy for fictionet_proto_http1::http1::field::Expect}]
-    Source: 'protocols/http1/src/http1/field.rs' -/
+    Source: 'crates/protocols/http1/src/http1/field.rs' -/
 @[expose, reducible]
 def http1.field.Expect.Insts.CoreMarkerCopy : core.marker.Copy
   http1.field.Expect := {

@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_huffman
 /-- Trait implementation: [fictionet_proto_huffman::huffman::{impl fictionet_codec::parse::Bytewise for fictionet_proto_huffman::huffman::Decode}]
-    Source: 'protocols/huffman/src/huffman.rs' -/
+    Source: 'crates/protocols/huffman/src/huffman.rs' -/
 @[expose, reducible]
 def huffman.Decode.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise huffman.Decode := {

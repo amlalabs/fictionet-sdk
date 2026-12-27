@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::tcp::SendError]
-    Source: 'stack/src/sockets/tcp.rs'
+    Source: 'crates/stack/src/sockets/tcp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive sockets.tcp.SendError where
@@ -29,14 +29,14 @@ inductive sockets.tcp.SendError where
 | InvalidCount : sockets.tcp.SendError
 
 /-- [fictionet_stack::sockets::tcp::{impl core::clone::Clone for fictionet_stack::sockets::tcp::SendError}::clone]:
-    Source: 'stack/src/sockets/tcp.rs'
+    Source: 'crates/stack/src/sockets/tcp.rs'
     Visibility: public -/
 def sockets.tcp.SendError.Insts.CoreCloneClone.clone
   (self : sockets.tcp.SendError) : Result sockets.tcp.SendError := do
   ok self
 
 /-- Trait implementation: [fictionet_stack::sockets::tcp::{impl core::clone::Clone for fictionet_stack::sockets::tcp::SendError}]
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 @[expose, reducible]
 def sockets.tcp.SendError.Insts.CoreCloneClone : core.clone.Clone
   sockets.tcp.SendError := {
@@ -44,7 +44,7 @@ def sockets.tcp.SendError.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::tcp::{impl core::marker::Copy for fictionet_stack::sockets::tcp::SendError}]
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 @[expose, reducible]
 def sockets.tcp.SendError.Insts.CoreMarkerCopy : core.marker.Copy
   sockets.tcp.SendError := {
@@ -52,7 +52,7 @@ def sockets.tcp.SendError.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::tcp::{impl core::marker::StructuralPartialEq for fictionet_stack::sockets::tcp::SendError}]
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 @[expose, reducible]
 def sockets.tcp.SendError.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq sockets.tcp.SendError := {

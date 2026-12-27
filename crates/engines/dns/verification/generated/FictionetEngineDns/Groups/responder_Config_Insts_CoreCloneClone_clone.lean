@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::{impl core::clone::Clone for fictionet_engine_dns::responder::Config}::clone]:
-    Source: 'engines/dns/src/responder.rs'
+    Source: 'crates/engines/dns/src/responder.rs'
     Visibility: public -/
 def responder.Config.Insts.CoreCloneClone.clone
   (self : responder.Config) : Result responder.Config := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dns::responder::{impl core::clone::Clone for fictionet_engine_dns::responder::Config}]
-    Source: 'engines/dns/src/responder.rs' -/
+    Source: 'crates/engines/dns/src/responder.rs' -/
 @[expose, reducible]
 def responder.Config.Insts.CoreCloneClone : core.clone.Clone responder.Config
   := {
@@ -35,7 +35,7 @@ def responder.Config.Insts.CoreCloneClone : core.clone.Clone responder.Config
 }
 
 /-- Trait implementation: [fictionet_engine_dns::responder::{impl core::marker::Copy for fictionet_engine_dns::responder::Config}]
-    Source: 'engines/dns/src/responder.rs' -/
+    Source: 'crates/engines/dns/src/responder.rs' -/
 @[expose, reducible]
 def responder.Config.Insts.CoreMarkerCopy : core.marker.Copy responder.Config
   := {

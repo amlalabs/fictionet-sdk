@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::size]:
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 def http3.Setting.size (value : http3.Setting) : Result Std.Usize := do
   http3.pair_size http3.Setting.Insts.Fictionet_proto_http3Http3Pair value

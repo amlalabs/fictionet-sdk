@@ -20,13 +20,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::time::Instant]
-    Source: 'stack/src/time.rs'
+    Source: 'crates/stack/src/time.rs'
     Visibility: public -/
 structure time.Instant where
   micros : Std.I64
 
 /-- Trait declaration: [fictionet_stack::device::Device]
-    Source: 'stack/src/device.rs'
+    Source: 'crates/stack/src/device.rs'
     Visibility: public -/
 structure device.Device (Self : Type _) where
   capabilities : Self → Result device.DeviceCapabilities

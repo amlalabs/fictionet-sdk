@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::FirstHandoff]
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive conn.FirstHandoff where
@@ -27,7 +27,7 @@ inductive conn.FirstHandoff where
 | Deferred : conn.FirstHandoff
 
 /-- [fictionet_layer_tcp::conn::RetransLimits]
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 structure conn.RetransLimits where
   r2_syn_ms : Std.U64

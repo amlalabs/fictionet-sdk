@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_kdf
 /-- Trait implementation: [fictionet_kdf::{impl core::cmp::Eq for fictionet_kdf::SshKeyUse}]
-    Source: 'base/crypto/kdf/src/lib.rs' -/
+    Source: 'crates/base/crypto/kdf/src/lib.rs' -/
 @[reducible]
 impl_def SshKeyUse.Insts.CoreCmpEq : core.cmp.Eq SshKeyUse := {
   partialEqInst := SshKeyUse.Insts.CoreCmpPartialEqSshKeyUse

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::{impl fictionet_engine_dhcp::Same for (u32, u32)}::same]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 def PairU32U32.Insts.Fictionet_engine_dhcpSame.same
   (self : (Std.U32 × Std.U32)) (other : (Std.U32 × Std.U32)) :
   Result Bool
@@ -30,7 +30,7 @@ def PairU32U32.Insts.Fictionet_engine_dhcpSame.same
   ok ((i = i2) && (i1 = i3))
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl fictionet_engine_dhcp::Same for (u32, u32)}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def PairU32U32.Insts.Fictionet_engine_dhcpSame : Same (Std.U32 × Std.U32) := {
   same := PairU32U32.Insts.Fictionet_engine_dhcpSame.same

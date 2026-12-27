@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::resolve::Step]
-    Source: 'engines/dns/src/responder/resolve.rs' -/
+    Source: 'crates/engines/dns/src/responder/resolve.rs' -/
 @[discriminant isize]
 inductive responder.resolve.Step where
 | Next : Std.Usize → Std.Usize → responder.resolve.Step

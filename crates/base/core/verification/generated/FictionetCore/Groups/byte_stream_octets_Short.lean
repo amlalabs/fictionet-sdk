@@ -19,21 +19,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::byte_stream::octets::Short]
-    Source: 'base/core/src/byte_stream/octets.rs'
+    Source: 'crates/base/core/src/byte_stream/octets.rs'
     Visibility: public -/
 structure byte_stream.octets.Short where
   len : Std.Usize
   octets : Array Std.U8 64#usize
 
 /-- [fictionet_core::byte_stream::octets::{impl core::clone::Clone for fictionet_core::byte_stream::octets::Short}::clone]:
-    Source: 'base/core/src/byte_stream/octets.rs'
+    Source: 'crates/base/core/src/byte_stream/octets.rs'
     Visibility: public -/
 def byte_stream.octets.Short.Insts.CoreCloneClone.clone
   (self : byte_stream.octets.Short) : Result byte_stream.octets.Short := do
   ok self
 
 /-- Trait implementation: [fictionet_core::byte_stream::octets::{impl core::clone::Clone for fictionet_core::byte_stream::octets::Short}]
-    Source: 'base/core/src/byte_stream/octets.rs' -/
+    Source: 'crates/base/core/src/byte_stream/octets.rs' -/
 @[expose, reducible]
 def byte_stream.octets.Short.Insts.CoreCloneClone : core.clone.Clone
   byte_stream.octets.Short := {
@@ -41,7 +41,7 @@ def byte_stream.octets.Short.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_core::byte_stream::octets::{impl core::marker::Copy for fictionet_core::byte_stream::octets::Short}]
-    Source: 'base/core/src/byte_stream/octets.rs' -/
+    Source: 'crates/base/core/src/byte_stream/octets.rs' -/
 @[expose, reducible]
 def byte_stream.octets.Short.Insts.CoreMarkerCopy : core.marker.Copy
   byte_stream.octets.Short := {

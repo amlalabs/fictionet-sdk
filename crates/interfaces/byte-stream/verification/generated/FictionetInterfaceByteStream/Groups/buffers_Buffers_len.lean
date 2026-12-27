@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_byte_stream
 /-- [fictionet_interface_byte_stream::buffers::{fictionet_interface_byte_stream::buffers::Buffers<B, SLOTS>}::len]:
-    Source: 'interfaces/byte-stream/src/buffers.rs'
+    Source: 'crates/interfaces/byte-stream/src/buffers.rs'
     Visibility: public -/
 def buffers.Buffers.len
   {B : Type _} {SLOTS : Std.Usize} (coreconvertAsRefBSliceU8Inst :

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::Limits> for fictionet_engine_dhcp::server::Limits}::eq]:
-    Source: 'engines/dhcp/src/server.rs'
+    Source: 'crates/engines/dhcp/src/server.rs'
     Visibility: public -/
 def server.Limits.Insts.CoreCmpPartialEqLimits.eq
   (self : server.Limits) (other : server.Limits) : Result Bool := do
@@ -32,7 +32,7 @@ def server.Limits.Insts.CoreCmpPartialEqLimits.eq
   else ok false
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::Limits> for fictionet_engine_dhcp::server::Limits}]
-    Source: 'engines/dhcp/src/server.rs' -/
+    Source: 'crates/engines/dhcp/src/server.rs' -/
 @[expose, reducible]
 def server.Limits.Insts.CoreCmpPartialEqLimits : core.cmp.PartialEq
   server.Limits server.Limits := {

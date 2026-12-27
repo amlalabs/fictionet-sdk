@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_prefix_int
 /-- Trait implementation: [fictionet_proto_prefix_int::prefix_int::{impl fictionet_codec::emit::Emit for fictionet_proto_prefix_int::prefix_int::PutInteger}]
-    Source: 'protocols/prefix-int/src/prefix_int.rs' -/
+    Source: 'crates/protocols/prefix-int/src/prefix_int.rs' -/
 @[expose, reducible]
 def prefix_int.PutInteger.Insts.Fictionet_codecEmitEmit :
   fictionet_codec.emit.Emit prefix_int.PutInteger := {

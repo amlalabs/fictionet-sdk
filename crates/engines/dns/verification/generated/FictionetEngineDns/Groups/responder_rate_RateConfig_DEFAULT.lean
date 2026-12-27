@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::rate::{fictionet_engine_dns::responder::rate::RateConfig}::DEFAULT]
-    Source: 'engines/dns/src/responder/rate.rs'
+    Source: 'crates/engines/dns/src/responder/rate.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def responder.rate.RateConfig.DEFAULT : responder.rate.RateConfig :=

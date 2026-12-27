@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::select::address_octets]:
-    Source: 'engines/dhcp/src/server/select.rs' -/
+    Source: 'crates/engines/dhcp/src/server/select.rs' -/
 def server.select.address_octets
   (a : Std.U32) : Result (Array Std.U8 4#usize) := do
   let i ← a >>> 24#i32

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::frame_type::PRIORITY_UPDATE_REQUEST]
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def http3.frame_type.PRIORITY_UPDATE_REQUEST : Std.U64 := 984832#u64

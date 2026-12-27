@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::listed]: loop 0:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[rust_loop]
 def listed_loop
   (values : Slice Std.U8) (list : Slice server.config.Span) (x : Slice Std.U8)
@@ -42,7 +42,7 @@ def listed_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::listed]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def listed
   (values : Slice Std.U8) (list : Slice server.config.Span) (x : Slice Std.U8)

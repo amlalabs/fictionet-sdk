@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::Prefix]
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 structure qpack.Prefix where
   insert_count : Std.U64
@@ -27,28 +27,28 @@ structure qpack.Prefix where
   delta_base : Std.U64
 
 /-- [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::Prefix}::clone]:
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Prefix.Insts.CoreCloneClone.clone
   (self : qpack.Prefix) : Result qpack.Prefix := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::Prefix}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[expose, reducible]
 def qpack.Prefix.Insts.CoreCloneClone : core.clone.Clone qpack.Prefix := {
   clone := qpack.Prefix.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::Copy for fictionet_proto_qpack::qpack::Prefix}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[expose, reducible]
 def qpack.Prefix.Insts.CoreMarkerCopy : core.marker.Copy qpack.Prefix := {
   cloneInst := qpack.Prefix.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::StructuralPartialEq for fictionet_proto_qpack::qpack::Prefix}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[expose, reducible]
 def qpack.Prefix.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq qpack.Prefix := {

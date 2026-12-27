@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::icmp::quads]:
-    Source: 'protocols/ip/src/icmp.rs' -/
+    Source: 'crates/protocols/ip/src/icmp.rs' -/
 def icmp.quads (address : Std.U128) : Result Std.U64 := do
   let i ← address >>> 96#i32
   let i1 ← lift (UScalar.cast .U32 i)

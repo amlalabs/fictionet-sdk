@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::jwk::{impl core::cmp::Eq for fictionet_proto_jose::jwk::PublicJwk}::assert_fields_are_eq]:
-    Source: 'protocols/jose/src/jwk.rs'
+    Source: 'crates/protocols/jose/src/jwk.rs'
     Visibility: public -/
 def jwk.PublicJwk.Insts.CoreCmpEq.assert_fields_are_eq
   (self : jwk.PublicJwk) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_jose::jwk::{impl core::cmp::Eq for fictionet_proto_jose::jwk::PublicJwk}]
-    Source: 'protocols/jose/src/jwk.rs' -/
+    Source: 'crates/protocols/jose/src/jwk.rs' -/
 @[expose, reducible]
 def jwk.PublicJwk.Insts.CoreCmpEq : core.cmp.Eq jwk.PublicJwk := {
   partialEqInst := jwk.PublicJwk.Insts.CoreCmpPartialEqPublicJwk

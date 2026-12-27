@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::option_shape]:
-    Source: 'protocols/link/src/ndp.rs' -/
+    Source: 'crates/protocols/link/src/ndp.rs' -/
 def ndp.option_shape (kind : Std.U8) (units : Std.U8) : Result Bool := do
   match kind with
   | 1#uscalar => ok (units = 1#u8)

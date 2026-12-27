@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::MAX_CERT]
-    Source: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.MAX_CERT : Result Std.Usize := 64#usize * 1024#usize

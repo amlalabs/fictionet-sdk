@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::memory::{impl core::clone::Clone for fictionet_layer_tcp::memory::BufferSizes}::clone]:
-    Source: 'layers/tcp/src/memory.rs'
+    Source: 'crates/layers/tcp/src/memory.rs'
     Visibility: public -/
 def memory.BufferSizes.Insts.CoreCloneClone.clone
   (self : memory.BufferSizes) : Result memory.BufferSizes := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_tcp::memory::{impl core::clone::Clone for fictionet_layer_tcp::memory::BufferSizes}]
-    Source: 'layers/tcp/src/memory.rs' -/
+    Source: 'crates/layers/tcp/src/memory.rs' -/
 @[expose, reducible]
 def memory.BufferSizes.Insts.CoreCloneClone : core.clone.Clone
   memory.BufferSizes := {
@@ -35,7 +35,7 @@ def memory.BufferSizes.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::memory::{impl core::marker::Copy for fictionet_layer_tcp::memory::BufferSizes}]
-    Source: 'layers/tcp/src/memory.rs' -/
+    Source: 'crates/layers/tcp/src/memory.rs' -/
 @[expose, reducible]
 def memory.BufferSizes.Insts.CoreMarkerCopy : core.marker.Copy
   memory.BufferSizes := {

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::hpack::{impl core::cmp::PartialEq<fictionet_proto_hpack::hpack::Name> for fictionet_proto_hpack::hpack::Name}::eq]:
-    Source: 'protocols/hpack/src/hpack.rs'
+    Source: 'crates/protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Name.Insts.CoreCmpPartialEqName.eq
   (self : hpack.Name) (other : hpack.Name) : Result Bool := do
@@ -43,7 +43,7 @@ def hpack.Name.Insts.CoreCmpPartialEqName.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::cmp::PartialEq<fictionet_proto_hpack::hpack::Name> for fictionet_proto_hpack::hpack::Name}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[reducible]
 impl_def hpack.Name.Insts.CoreCmpPartialEqName : core.cmp.PartialEq hpack.Name
   hpack.Name := {

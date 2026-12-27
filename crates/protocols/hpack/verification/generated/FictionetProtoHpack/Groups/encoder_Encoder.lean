@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::encoder::Encoder]
-    Source: 'protocols/hpack/src/encoder.rs'
+    Source: 'crates/protocols/hpack/src/encoder.rs'
     Visibility: public -/
 structure encoder.Encoder where
   max_size : Std.Usize
@@ -27,14 +27,14 @@ structure encoder.Encoder where
   pending_min : Option Std.Usize
 
 /-- [fictionet_proto_hpack::encoder::{impl core::clone::Clone for fictionet_proto_hpack::encoder::Encoder}::clone]:
-    Source: 'protocols/hpack/src/encoder.rs'
+    Source: 'crates/protocols/hpack/src/encoder.rs'
     Visibility: public -/
 def encoder.Encoder.Insts.CoreCloneClone.clone
   (self : encoder.Encoder) : Result encoder.Encoder := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_hpack::encoder::{impl core::clone::Clone for fictionet_proto_hpack::encoder::Encoder}]
-    Source: 'protocols/hpack/src/encoder.rs' -/
+    Source: 'crates/protocols/hpack/src/encoder.rs' -/
 @[expose, reducible]
 def encoder.Encoder.Insts.CoreCloneClone : core.clone.Clone encoder.Encoder
   := {
@@ -42,7 +42,7 @@ def encoder.Encoder.Insts.CoreCloneClone : core.clone.Clone encoder.Encoder
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::encoder::{impl core::marker::Copy for fictionet_proto_hpack::encoder::Encoder}]
-    Source: 'protocols/hpack/src/encoder.rs' -/
+    Source: 'crates/protocols/hpack/src/encoder.rs' -/
 @[expose, reducible]
 def encoder.Encoder.Insts.CoreMarkerCopy : core.marker.Copy encoder.Encoder
   := {

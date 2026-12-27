@@ -24,12 +24,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::PROTOCOL]
-    Source: 'layers/tcp/src/lib.rs'
+    Source: 'crates/layers/tcp/src/lib.rs'
     Visibility: public -/
 @[global_simps, irreducible] def PROTOCOL : Std.U8 := 6#u8
 
 /-- [fictionet_layer_tcp::send_of_with]:
-    Source: 'layers/tcp/src/lib.rs' -/
+    Source: 'crates/layers/tcp/src/lib.rs' -/
 def send_of_with
   (network : fictionet_proto_tcp.segment.Network) (len : Std.Usize)
   (tos : Std.U8) (hop_limit : Option Std.U8) :

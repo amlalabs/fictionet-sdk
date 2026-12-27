@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::advance_tag]:
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 def keys.Frame.advance_tag
   (self : keys.Frame) (tag : fictionet_proto_asn1.asn1.Tag) :
   Result ((core.result.Result (keys.Kind × Std.Usize) keys.Error) ×

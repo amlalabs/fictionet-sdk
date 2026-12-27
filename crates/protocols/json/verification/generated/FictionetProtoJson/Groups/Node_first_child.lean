@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::{fictionet_proto_json::Node}::first_child]:
-    Source: 'protocols/json/src/lib.rs'
+    Source: 'crates/protocols/json/src/lib.rs'
     Visibility: public -/
 def Node.first_child (self : Node) : Result (Option Std.Usize) := do
   if self.first = NO_NODE

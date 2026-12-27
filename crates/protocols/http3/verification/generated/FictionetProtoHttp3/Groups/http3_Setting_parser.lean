@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::parser]:
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 def http3.Setting.parser : Result (http3.ReadPair http3.Setting) := do
   http3.ReadPair.new http3.Setting.Insts.Fictionet_proto_http3Http3Pair

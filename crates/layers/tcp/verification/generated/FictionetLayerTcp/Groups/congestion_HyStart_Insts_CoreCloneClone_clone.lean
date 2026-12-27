@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::congestion::{impl core::clone::Clone for fictionet_layer_tcp::congestion::HyStart}::clone]:
-    Source: 'layers/tcp/src/congestion.rs'
+    Source: 'crates/layers/tcp/src/congestion.rs'
     Visibility: public -/
 def congestion.HyStart.Insts.CoreCloneClone.clone
   (self : congestion.HyStart) : Result congestion.HyStart := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_tcp::congestion::{impl core::clone::Clone for fictionet_layer_tcp::congestion::HyStart}]
-    Source: 'layers/tcp/src/congestion.rs' -/
+    Source: 'crates/layers/tcp/src/congestion.rs' -/
 @[expose, reducible]
 def congestion.HyStart.Insts.CoreCloneClone : core.clone.Clone
   congestion.HyStart := {
@@ -35,7 +35,7 @@ def congestion.HyStart.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::congestion::{impl core::marker::Copy for fictionet_layer_tcp::congestion::HyStart}]
-    Source: 'layers/tcp/src/congestion.rs' -/
+    Source: 'crates/layers/tcp/src/congestion.rs' -/
 @[expose, reducible]
 def congestion.HyStart.Insts.CoreMarkerCopy : core.marker.Copy
   congestion.HyStart := {

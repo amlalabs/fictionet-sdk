@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::{impl core::default::Default for fictionet_net::wire::IpListenEndpoint}::default]:
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 def wire.IpListenEndpoint.Insts.CoreDefaultDefault.default
   : Result wire.IpListenEndpoint := do
   ok { addr := none, port := 0#u16 }
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::default::Default for fictionet_net::wire::IpListenEndpoint}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[expose, reducible]
 def wire.IpListenEndpoint.Insts.CoreDefaultDefault : core.default.Default
   wire.IpListenEndpoint := {

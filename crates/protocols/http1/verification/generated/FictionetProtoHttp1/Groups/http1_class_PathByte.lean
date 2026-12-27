@@ -21,19 +21,19 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::class::PathByte]
-    Source: 'protocols/http1/src/http1/class.rs' -/
+    Source: 'crates/protocols/http1/src/http1/class.rs' -/
 @[expose, reducible]
 def http1.class.PathByte := Unit
 
 /-- [fictionet_proto_http1::http1::class::{impl fictionet_codec::ascii::Class for fictionet_proto_http1::http1::class::PathByte}::has]:
-    Source: 'protocols/http1/src/http1/class.rs'
+    Source: 'crates/protocols/http1/src/http1/class.rs'
     Visibility: public -/
 def http1.class.PathByte.Insts.Fictionet_codecAsciiClass.has
   (byte : Std.U8) : Result Bool := do
   http1.class.is_path_byte byte
 
 /-- Trait implementation: [fictionet_proto_http1::http1::class::{impl fictionet_codec::ascii::Class for fictionet_proto_http1::http1::class::PathByte}]
-    Source: 'protocols/http1/src/http1/class.rs' -/
+    Source: 'crates/protocols/http1/src/http1/class.rs' -/
 @[expose, reducible]
 def http1.class.PathByte.Insts.Fictionet_codecAsciiClass :
   fictionet_codec.ascii.Class http1.class.PathByte := {

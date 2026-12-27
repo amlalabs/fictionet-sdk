@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::udp::{impl core::cmp::PartialEq<fictionet_proto_udp::udp::Header> for fictionet_proto_udp::udp::Header}::eq]:
-    Source: 'protocols/udp/src/udp.rs'
+    Source: 'crates/protocols/udp/src/udp.rs'
     Visibility: public -/
 def udp.Header.Insts.CoreCmpPartialEqHeader.eq
   (self : udp.Header) (other : udp.Header) : Result Bool := do
@@ -47,7 +47,7 @@ def udp.Header.Insts.CoreCmpPartialEqHeader.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl core::cmp::PartialEq<fictionet_proto_udp::udp::Header> for fictionet_proto_udp::udp::Header}]
-    Source: 'protocols/udp/src/udp.rs' -/
+    Source: 'crates/protocols/udp/src/udp.rs' -/
 @[expose, reducible]
 def udp.Header.Insts.CoreCmpPartialEqHeader : core.cmp.PartialEq udp.Header
   udp.Header := {

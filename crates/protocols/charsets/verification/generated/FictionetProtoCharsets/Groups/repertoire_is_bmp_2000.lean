@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_charsets
 /-- [fictionet_proto_charsets::repertoire::is_bmp_2000]:
-    Source: 'protocols/charsets/src/repertoire.rs'
+    Source: 'crates/protocols/charsets/src/repertoire.rs'
     Visibility: public -/
 def repertoire.is_bmp_2000 (code : Std.U32) : Result Bool := do
   let s ← lift (Array.to_slice repertoire.ASSIGNED_2000)

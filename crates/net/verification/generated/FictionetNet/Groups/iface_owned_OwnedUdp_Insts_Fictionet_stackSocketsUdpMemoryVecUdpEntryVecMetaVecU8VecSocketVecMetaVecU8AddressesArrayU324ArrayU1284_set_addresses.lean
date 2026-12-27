@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::owned::{impl fictionet_stack::sockets::UdpMemory<alloc::vec::Vec<fictionet_stack::sockets::UdpEntry>, alloc::vec::Vec<fictionet_layer_udp::Meta>, alloc::vec::Vec<u8>, alloc::vec::Vec<fictionet_layer_udp::Socket<alloc::vec::Vec<fictionet_layer_udp::Meta>, alloc::vec::Vec<u8>>>, fictionet_layer_udp::memory::Addresses<[u32; 4usize], [u128; 4usize]>> for fictionet_net::iface::owned::OwnedUdp<ACQUIRE>}::set_addresses]:
-    Source: 'net/src/iface/owned.rs'
+    Source: 'crates/net/src/iface/owned.rs'
     Visibility: public -/
 def
   iface.owned.OwnedUdp.Insts.Fictionet_stackSocketsUdpMemoryVecUdpEntryVecMetaVecU8VecSocketVecMetaVecU8AddressesArrayU324ArrayU1284.set_addresses
@@ -39,7 +39,7 @@ def
   ok addresses
 
 /-- Trait implementation: [fictionet_net::iface::owned::{impl fictionet_stack::sockets::UdpMemory<alloc::vec::Vec<fictionet_stack::sockets::UdpEntry>, alloc::vec::Vec<fictionet_layer_udp::Meta>, alloc::vec::Vec<u8>, alloc::vec::Vec<fictionet_layer_udp::Socket<alloc::vec::Vec<fictionet_layer_udp::Meta>, alloc::vec::Vec<u8>>>, fictionet_layer_udp::memory::Addresses<[u32; 4usize], [u128; 4usize]>> for fictionet_net::iface::owned::OwnedUdp<ACQUIRE>}]
-    Source: 'net/src/iface/owned.rs' -/
+    Source: 'crates/net/src/iface/owned.rs' -/
 @[expose, reducible]
 def
   iface.owned.OwnedUdp.Insts.Fictionet_stackSocketsUdpMemoryVecUdpEntryVecMetaVecU8VecSocketVecMetaVecU8AddressesArrayU324ArrayU1284

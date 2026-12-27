@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::leb128::{impl fictionet_codec::parse::Parse<u64, fictionet_codec::leb128::Leb128Error> for fictionet_codec::leb128::Leb128}::next]:
-    Source: 'base/codec/src/leb128.rs'
+    Source: 'crates/base/codec/src/leb128.rs'
     Visibility: public -/
 def leb128.Leb128.Insts.Fictionet_codecParseParseU64Leb128Error.next
   (self : leb128.Leb128) :
@@ -38,7 +38,7 @@ def leb128.Leb128.Insts.Fictionet_codecParseParseU64Leb128Error.next
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_codec::leb128::{impl fictionet_codec::parse::Parse<u64, fictionet_codec::leb128::Leb128Error> for fictionet_codec::leb128::Leb128}]
-    Source: 'base/codec/src/leb128.rs' -/
+    Source: 'crates/base/codec/src/leb128.rs' -/
 @[expose, reducible]
 def leb128.Leb128.Insts.Fictionet_codecParseParseU64Leb128Error : parse.Parse
   leb128.Leb128 Std.U64 leb128.Leb128Error := {

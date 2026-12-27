@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::lookup::Node]
-    Source: 'wire/src/lookup.rs'
+    Source: 'crates/wire/src/lookup.rs'
     Visibility: public -/
 structure lookup.Node where
   next : Array Std.Usize 2#usize

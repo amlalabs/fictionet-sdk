@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_simd
 /-- [fictionet_simd::dispatch::shuffle]:
-    Source: 'base/simd/src/dispatch.rs'
+    Source: 'crates/base/simd/src/dispatch.rs'
     Visibility: public -/
 def dispatch.shuffle
   (table : plain.Bytes 16#usize) (index : plain.Bytes 16#usize) :

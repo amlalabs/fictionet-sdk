@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::{impl core::cmp::PartialEq<fictionet_proto_mptcp::mptcp::Keys> for fictionet_proto_mptcp::mptcp::Keys}::eq]:
-    Source: 'protocols/mptcp/src/mptcp.rs'
+    Source: 'crates/protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Keys.Insts.CoreCmpPartialEqKeys.eq
   (self : mptcp.Keys) (other : mptcp.Keys) : Result Bool := do
@@ -64,7 +64,7 @@ def mptcp.Keys.Insts.CoreCmpPartialEqKeys.eq
       else ok false
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::cmp::PartialEq<fictionet_proto_mptcp::mptcp::Keys> for fictionet_proto_mptcp::mptcp::Keys}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 @[expose, reducible]
 def mptcp.Keys.Insts.CoreCmpPartialEqKeys : core.cmp.PartialEq mptcp.Keys
   mptcp.Keys := {

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::SignedCertificateTimestamp]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.SignedCertificateTimestamp where
   version : Std.U8
@@ -31,7 +31,7 @@ structure tls.SignedCertificateTimestamp where
   signed : tls.CertificateVerify
 
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::SignedCertificateTimestamp}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.SignedCertificateTimestamp.Insts.CoreCloneClone.clone
   (self : tls.SignedCertificateTimestamp) :
@@ -40,7 +40,7 @@ def tls.SignedCertificateTimestamp.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::SignedCertificateTimestamp}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.SignedCertificateTimestamp.Insts.CoreCloneClone : core.clone.Clone
   tls.SignedCertificateTimestamp := {
@@ -48,7 +48,7 @@ def tls.SignedCertificateTimestamp.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::SignedCertificateTimestamp}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.SignedCertificateTimestamp.Insts.CoreMarkerCopy : core.marker.Copy
   tls.SignedCertificateTimestamp := {
@@ -56,7 +56,7 @@ def tls.SignedCertificateTimestamp.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::SignedCertificateTimestamp}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.SignedCertificateTimestamp.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.SignedCertificateTimestamp := {

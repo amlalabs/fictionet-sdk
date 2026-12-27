@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::root_dot_start]:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 def root_dot_start (bytes : Slice Std.U8) : Result Std.Usize := do
   let b ← core.slice.Slice.is_empty bytes
   if b

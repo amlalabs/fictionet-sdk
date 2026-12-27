@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::wake::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::wake]:
-    Source: 'engines/dns/src/wake.rs'
+    Source: 'crates/engines/dns/src/wake.rs'
     Visibility: public -/
 def wake.Dns.wake
   {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :

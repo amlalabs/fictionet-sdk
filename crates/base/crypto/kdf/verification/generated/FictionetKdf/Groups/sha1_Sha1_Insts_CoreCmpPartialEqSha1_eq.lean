@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_kdf
 /-- [fictionet_kdf::sha1::{impl core::cmp::PartialEq<fictionet_kdf::sha1::Sha1> for fictionet_kdf::sha1::Sha1}::eq]:
-    Source: 'base/crypto/kdf/src/sha1.rs'
+    Source: 'crates/base/crypto/kdf/src/sha1.rs'
     Visibility: public -/
 def sha1.Sha1.Insts.CoreCmpPartialEqSha1.eq
   (self : sha1.Sha1) (other : sha1.Sha1) : Result Bool := do

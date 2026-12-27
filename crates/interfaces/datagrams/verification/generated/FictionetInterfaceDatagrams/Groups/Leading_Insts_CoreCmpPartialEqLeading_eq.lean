@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::{impl core::cmp::PartialEq<fictionet_interface_datagrams::Leading> for fictionet_interface_datagrams::Leading}::eq]:
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 def Leading.Insts.CoreCmpPartialEqLeading.eq
   (self : Leading) (other : Leading) : Result Bool := do
   ok (self.len = other.len)
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::cmp::PartialEq<fictionet_interface_datagrams::Leading> for fictionet_interface_datagrams::Leading}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def Leading.Insts.CoreCmpPartialEqLeading : core.cmp.PartialEq Leading Leading
   := {

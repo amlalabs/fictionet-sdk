@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- Trait implementation: [fictionet_engine_dns::responder::write::{impl core::marker::StructuralPartialEq for fictionet_engine_dns::responder::write::AnyAnswer}]
-    Source: 'engines/dns/src/responder/write.rs' -/
+    Source: 'crates/engines/dns/src/responder/write.rs' -/
 @[expose, reducible]
 def responder.write.AnyAnswer.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq responder.write.AnyAnswer := {

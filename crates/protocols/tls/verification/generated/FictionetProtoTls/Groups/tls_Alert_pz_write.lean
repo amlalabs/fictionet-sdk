@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Alert}::pz_write]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.Alert.pz_write (self : tls.Alert) : Result (Array Std.U8 2#usize) := do
   ok (Array.make 2#usize [ self.level, self.description ])

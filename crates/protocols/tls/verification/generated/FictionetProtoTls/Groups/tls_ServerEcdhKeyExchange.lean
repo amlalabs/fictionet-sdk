@@ -21,21 +21,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::ServerEcdhKeyExchange]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.ServerEcdhKeyExchange where
   parameters : tls.ServerEcdhParameters
   signed : tls.CertificateVerify
 
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::ServerEcdhKeyExchange}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.ServerEcdhKeyExchange.Insts.CoreCloneClone.clone
   (self : tls.ServerEcdhKeyExchange) : Result tls.ServerEcdhKeyExchange := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::ServerEcdhKeyExchange}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.ServerEcdhKeyExchange.Insts.CoreCloneClone : core.clone.Clone
   tls.ServerEcdhKeyExchange := {
@@ -43,7 +43,7 @@ def tls.ServerEcdhKeyExchange.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::ServerEcdhKeyExchange}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.ServerEcdhKeyExchange.Insts.CoreMarkerCopy : core.marker.Copy
   tls.ServerEcdhKeyExchange := {
@@ -51,7 +51,7 @@ def tls.ServerEcdhKeyExchange.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::ServerEcdhKeyExchange}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.ServerEcdhKeyExchange.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.ServerEcdhKeyExchange := {

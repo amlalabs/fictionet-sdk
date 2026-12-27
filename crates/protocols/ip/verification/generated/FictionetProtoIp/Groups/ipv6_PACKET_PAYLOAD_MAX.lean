@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv6::PACKET_PAYLOAD_MAX]
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 @[global_simps, irreducible]
 def ipv6.PACKET_PAYLOAD_MAX : Std.Usize := 4294967295#usize
 

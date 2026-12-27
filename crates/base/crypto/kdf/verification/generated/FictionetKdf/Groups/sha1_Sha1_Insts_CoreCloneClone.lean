@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_kdf
 /-- Trait implementation: [fictionet_kdf::sha1::{impl core::clone::Clone for fictionet_kdf::sha1::Sha1}]
-    Source: 'base/crypto/kdf/src/sha1.rs' -/
+    Source: 'crates/base/crypto/kdf/src/sha1.rs' -/
 @[expose, reducible]
 def sha1.Sha1.Insts.CoreCloneClone : core.clone.Clone sha1.Sha1 := {
   clone := sha1.Sha1.Insts.CoreCloneClone.clone

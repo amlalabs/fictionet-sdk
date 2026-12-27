@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::start::{impl core::cmp::Eq for fictionet_proto_http1::http1::start::Version}::assert_fields_are_eq]:
-    Source: 'protocols/http1/src/http1/start.rs'
+    Source: 'crates/protocols/http1/src/http1/start.rs'
     Visibility: public -/
 def http1.start.Version.Insts.CoreCmpEq.assert_fields_are_eq
   (self : http1.start.Version) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_http1::http1::start::{impl core::cmp::Eq for fictionet_proto_http1::http1::start::Version}]
-    Source: 'protocols/http1/src/http1/start.rs' -/
+    Source: 'crates/protocols/http1/src/http1/start.rs' -/
 @[expose, reducible]
 def http1.start.Version.Insts.CoreCmpEq : core.cmp.Eq http1.start.Version := {
   partialEqInst := http1.start.Version.Insts.CoreCmpPartialEqVersion

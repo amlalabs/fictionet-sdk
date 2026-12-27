@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::field::{fictionet_proto_http1::http1::field::Cursor}::bump]:
-    Source: 'protocols/http1/src/http1/field.rs' -/
+    Source: 'crates/protocols/http1/src/http1/field.rs' -/
 def http1.field.Cursor.bump
   (self : http1.field.Cursor) (rows : Slice http1.lines.Row) :
   Result http1.field.Cursor

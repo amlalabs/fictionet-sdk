@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_charsets
 /-- [fictionet_proto_charsets::repertoire::in_ranges]: loop 0:
-    Source: 'protocols/charsets/src/repertoire.rs'
+    Source: 'crates/protocols/charsets/src/repertoire.rs'
     Visibility: public -/
 @[rust_loop]
 def repertoire.in_ranges_loop
@@ -47,7 +47,7 @@ def repertoire.in_ranges_loop
 partial_fixpoint
 
 /-- [fictionet_proto_charsets::repertoire::in_ranges]:
-    Source: 'protocols/charsets/src/repertoire.rs'
+    Source: 'crates/protocols/charsets/src/repertoire.rs'
     Visibility: public -/
 def repertoire.in_ranges
   (table : Slice (Std.U32 × Std.U32)) (code : Std.U32) : Result Bool := do

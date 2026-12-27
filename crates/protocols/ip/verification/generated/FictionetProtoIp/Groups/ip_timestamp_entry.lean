@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::timestamp_entry]:
-    Source: 'protocols/ip/src/ip.rs' -/
+    Source: 'crates/protocols/ip/src/ip.rs' -/
 def ip.timestamp_entry (flags : Std.U8) : Result Std.U16 := do
   let i ← lift (flags &&& 15#u8)
   match i with

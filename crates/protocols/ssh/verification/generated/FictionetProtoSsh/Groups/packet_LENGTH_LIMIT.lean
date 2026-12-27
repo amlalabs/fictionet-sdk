@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::packet::LENGTH_LIMIT]
-    Source: 'protocols/ssh/src/packet.rs' -/
+    Source: 'crates/protocols/ssh/src/packet.rs' -/
 @[global_simps, irreducible]
 def packet.LENGTH_LIMIT : Std.U64 := 4294967296#u64
 

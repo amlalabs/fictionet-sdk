@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::ReadEde}::advance_byte]:
-    Source: 'protocols/dns/src/dns/options.rs' -/
+    Source: 'crates/protocols/dns/src/dns/options.rs' -/
 def dns_options.ReadEde.advance_byte
   (self : dns_options.ReadEde) (byte : Std.U8) :
   Result ((core.result.Result Unit dns_options.Error) × dns_options.ReadEde)

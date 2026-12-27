@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::layer::{impl core::cmp::PartialEq<fictionet_core::layer::Sending<R, F>> for fictionet_core::layer::Sending<R, F>}::eq]:
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 def layer.Sending.Insts.CoreCmpPartialEqSending.eq
   {R : Type _} {F : Type _} (corecmpPartialEqInst : core.cmp.PartialEq R R)
@@ -52,7 +52,7 @@ def layer.Sending.Insts.CoreCmpPartialEqSending.eq
   else ok false
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::cmp::PartialEq<fictionet_core::layer::Sending<R, F>> for fictionet_core::layer::Sending<R, F>}]
-    Source: 'base/core/src/layer.rs' -/
+    Source: 'crates/base/core/src/layer.rs' -/
 @[expose, reducible]
 def layer.Sending.Insts.CoreCmpPartialEqSending {R : Type _} {F : Type _}
   (corecmpPartialEqInst : core.cmp.PartialEq R R) (corecmpPartialEqInst1 :

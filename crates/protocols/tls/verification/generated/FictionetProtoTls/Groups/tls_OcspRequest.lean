@@ -22,21 +22,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::OcspRequest]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.OcspRequest where
   responders : tls.wire.List tls.ResponderId
   request_extensions : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::OcspRequest}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.OcspRequest.Insts.CoreCloneClone.clone
   (self : tls.OcspRequest) : Result tls.OcspRequest := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::OcspRequest}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.OcspRequest.Insts.CoreCloneClone : core.clone.Clone tls.OcspRequest
   := {
@@ -44,7 +44,7 @@ def tls.OcspRequest.Insts.CoreCloneClone : core.clone.Clone tls.OcspRequest
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::OcspRequest}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.OcspRequest.Insts.CoreMarkerCopy : core.marker.Copy tls.OcspRequest
   := {
@@ -52,7 +52,7 @@ def tls.OcspRequest.Insts.CoreMarkerCopy : core.marker.Copy tls.OcspRequest
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::OcspRequest}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.OcspRequest.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.OcspRequest := {

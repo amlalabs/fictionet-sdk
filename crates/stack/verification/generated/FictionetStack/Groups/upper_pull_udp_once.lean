@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::upper::pull_udp_once]:
-    Source: 'stack/src/upper.rs' -/
+    Source: 'crates/stack/src/upper.rs' -/
 def upper.pull_udp_once
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
   : Type _} {Clause0_Addresses : Type _} (fictionet_layer_udpmemoryMemoryInst :

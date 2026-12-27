@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::within]:
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 def within
   (p : Slice Std.U8) (start : Std.Usize) («end» : Std.Usize) :
   Result (Slice Std.U8)

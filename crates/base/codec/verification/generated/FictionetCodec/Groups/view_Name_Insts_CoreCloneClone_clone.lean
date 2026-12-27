@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::view::{impl core::clone::Clone for fictionet_codec::view::Name}::clone]:
-    Source: 'base/codec/src/view.rs'
+    Source: 'crates/base/codec/src/view.rs'
     Visibility: public -/
 def view.Name.Insts.CoreCloneClone.clone
   (self : view.Name) : Result view.Name := do
   ok self
 
 /-- Trait implementation: [fictionet_codec::view::{impl core::clone::Clone for fictionet_codec::view::Name}]
-    Source: 'base/codec/src/view.rs' -/
+    Source: 'crates/base/codec/src/view.rs' -/
 @[expose, reducible]
 def view.Name.Insts.CoreCloneClone : core.clone.Clone view.Name := {
   clone := view.Name.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_codec::view::{impl core::marker::Copy for fictionet_codec::view::Name}]
-    Source: 'base/codec/src/view.rs' -/
+    Source: 'crates/base/codec/src/view.rs' -/
 @[expose, reducible]
 def view.Name.Insts.CoreMarkerCopy : core.marker.Copy view.Name := {
   cloneInst := view.Name.Insts.CoreCloneClone

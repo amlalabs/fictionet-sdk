@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::output::shift_for]: loop 0:
-    Source: 'layers/tcp/src/output.rs'
+    Source: 'crates/layers/tcp/src/output.rs'
     Visibility: public -/
 @[rust_loop]
 def output.shift_for_loop
@@ -32,7 +32,7 @@ def output.shift_for_loop
 partial_fixpoint
 
 /-- [fictionet_layer_tcp::output::shift_for]:
-    Source: 'layers/tcp/src/output.rs'
+    Source: 'crates/layers/tcp/src/output.rs'
     Visibility: public -/
 @[expose, reducible]
 def output.shift_for (capacity : Std.Usize) : Result Std.U8 := do

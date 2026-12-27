@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::TbsCertList> for fictionet_proto_x509::x509::TbsCertList}::eq]:
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.TbsCertList.Insts.CoreCmpPartialEqTbsCertList.eq
   (self : x509.TbsCertList) (other : x509.TbsCertList) : Result Bool := do
@@ -65,7 +65,7 @@ def x509.TbsCertList.Insts.CoreCmpPartialEqTbsCertList.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::TbsCertList> for fictionet_proto_x509::x509::TbsCertList}]
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'crates/protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.TbsCertList.Insts.CoreCmpPartialEqTbsCertList :
   core.cmp.PartialEq x509.TbsCertList x509.TbsCertList := {

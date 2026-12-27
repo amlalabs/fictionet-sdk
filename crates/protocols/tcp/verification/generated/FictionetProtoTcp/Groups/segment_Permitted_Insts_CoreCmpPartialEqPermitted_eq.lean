@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::segment::{impl core::cmp::PartialEq<fictionet_proto_tcp::segment::Permitted> for fictionet_proto_tcp::segment::Permitted}::eq]:
-    Source: 'protocols/tcp/src/segment.rs'
+    Source: 'crates/protocols/tcp/src/segment.rs'
     Visibility: public -/
 def segment.Permitted.Insts.CoreCmpPartialEqPermitted.eq
   (self : segment.Permitted) (other : segment.Permitted) : Result Bool := do
@@ -29,7 +29,7 @@ def segment.Permitted.Insts.CoreCmpPartialEqPermitted.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::cmp::PartialEq<fictionet_proto_tcp::segment::Permitted> for fictionet_proto_tcp::segment::Permitted}]
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[expose, reducible]
 def segment.Permitted.Insts.CoreCmpPartialEqPermitted : core.cmp.PartialEq
   segment.Permitted segment.Permitted := {
@@ -37,7 +37,7 @@ def segment.Permitted.Insts.CoreCmpPartialEqPermitted : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::cmp::Eq for fictionet_proto_tcp::segment::Permitted}]
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[reducible]
 impl_def segment.Permitted.Insts.CoreCmpEq : core.cmp.Eq segment.Permitted := {
   partialEqInst := segment.Permitted.Insts.CoreCmpPartialEqPermitted

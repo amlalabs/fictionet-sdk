@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::checksum::with_carry]:
-    Source: 'base/codec/src/checksum.rs' -/
+    Source: 'crates/base/codec/src/checksum.rs' -/
 def checksum.with_carry (sum : Std.U64) (carry : Bool) : Result Std.U64 := do
   let i ← if carry
             then ok 1#u64

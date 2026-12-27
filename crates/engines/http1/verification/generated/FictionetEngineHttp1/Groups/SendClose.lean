@@ -19,13 +19,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::SendClose]
-    Source: 'engines/http1/src/lib.rs' -/
+    Source: 'crates/engines/http1/src/lib.rs' -/
 structure SendClose where
   to_close : Bool
   closing : Bool
 
 /-- [fictionet_engine_http1::Sending]
-    Source: 'engines/http1/src/lib.rs' -/
+    Source: 'crates/engines/http1/src/lib.rs' -/
 structure Sending where
   number : Std.U64
   left : Option Std.U64
@@ -36,20 +36,20 @@ structure Sending where
   close : SendClose
 
 /-- [fictionet_engine_http1::{impl core::clone::Clone for fictionet_engine_http1::Sending}::clone]:
-    Source: 'engines/http1/src/lib.rs'
+    Source: 'crates/engines/http1/src/lib.rs'
     Visibility: public -/
 def Sending.Insts.CoreCloneClone.clone (self : Sending) : Result Sending := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_http1::{impl core::clone::Clone for fictionet_engine_http1::Sending}]
-    Source: 'engines/http1/src/lib.rs' -/
+    Source: 'crates/engines/http1/src/lib.rs' -/
 @[expose, reducible]
 def Sending.Insts.CoreCloneClone : core.clone.Clone Sending := {
   clone := Sending.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_http1::{impl core::marker::Copy for fictionet_engine_http1::Sending}]
-    Source: 'engines/http1/src/lib.rs' -/
+    Source: 'crates/engines/http1/src/lib.rs' -/
 @[expose, reducible]
 def Sending.Insts.CoreMarkerCopy : core.marker.Copy Sending := {
   cloneInst := Sending.Insts.CoreCloneClone

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::{impl core::cmp::PartialEq<fictionet_engine_dns::responder::Limits> for fictionet_engine_dns::responder::Limits}::eq]:
-    Source: 'engines/dns/src/responder.rs'
+    Source: 'crates/engines/dns/src/responder.rs'
     Visibility: public -/
 def responder.Limits.Insts.CoreCmpPartialEqLimits.eq
   (self : responder.Limits) (other : responder.Limits) : Result Bool := do
@@ -38,7 +38,7 @@ def responder.Limits.Insts.CoreCmpPartialEqLimits.eq
   else ok false
 
 /-- Trait implementation: [fictionet_engine_dns::responder::{impl core::cmp::PartialEq<fictionet_engine_dns::responder::Limits> for fictionet_engine_dns::responder::Limits}]
-    Source: 'engines/dns/src/responder.rs' -/
+    Source: 'crates/engines/dns/src/responder.rs' -/
 @[expose, reducible]
 def responder.Limits.Insts.CoreCmpPartialEqLimits : core.cmp.PartialEq
   responder.Limits responder.Limits := {

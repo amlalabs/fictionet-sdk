@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::time::{impl core::ops::arith::Div<u32, fictionet_stack::time::Duration> for fictionet_stack::time::Duration}::div]:
-    Source: 'stack/src/time.rs'
+    Source: 'crates/stack/src/time.rs'
     Visibility: public -/
 def time.Duration.Insts.CoreOpsArithDivU32Duration.div
   (self : time.Duration) (rhs : Std.U32) : Result time.Duration := do
@@ -34,7 +34,7 @@ def time.Duration.Insts.CoreOpsArithDivU32Duration.div
     time.Duration.from_micros i1
 
 /-- Trait implementation: [fictionet_stack::time::{impl core::ops::arith::Div<u32, fictionet_stack::time::Duration> for fictionet_stack::time::Duration}]
-    Source: 'stack/src/time.rs' -/
+    Source: 'crates/stack/src/time.rs' -/
 @[expose, reducible]
 def time.Duration.Insts.CoreOpsArithDivU32Duration : core.ops.arith.Div
   time.Duration Std.U32 time.Duration := {

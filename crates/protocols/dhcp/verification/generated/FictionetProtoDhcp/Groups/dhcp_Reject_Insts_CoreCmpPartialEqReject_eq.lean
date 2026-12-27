@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::Reject> for fictionet_proto_dhcp::dhcp::Reject}::eq]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 def dhcp.Reject.Insts.CoreCmpPartialEqReject.eq
   (self : dhcp.Reject) (other : dhcp.Reject) : Result Bool := do
@@ -29,7 +29,7 @@ def dhcp.Reject.Insts.CoreCmpPartialEqReject.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::Reject> for fictionet_proto_dhcp::dhcp::Reject}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.Reject.Insts.CoreCmpPartialEqReject : core.cmp.PartialEq dhcp.Reject
   dhcp.Reject := {
@@ -37,7 +37,7 @@ def dhcp.Reject.Insts.CoreCmpPartialEqReject : core.cmp.PartialEq dhcp.Reject
 }
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::cmp::Eq for fictionet_proto_dhcp::dhcp::Reject}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[reducible]
 impl_def dhcp.Reject.Insts.CoreCmpEq : core.cmp.Eq dhcp.Reject := {
   partialEqInst := dhcp.Reject.Insts.CoreCmpPartialEqReject

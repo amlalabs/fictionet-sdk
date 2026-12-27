@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::show_payload]:
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 def http2.show_payload
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   (payload : http2.Payload) (bytes : Slice Std.U8) (fed : Std.Usize)

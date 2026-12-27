@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::send::protocol_lists]: loop 0:
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 @[rust_loop]
 def http1.send.protocol_lists_loop0
   {K : Type _} (KnowledgeInst : http1.send.Knowledge K) (k : K)
@@ -61,7 +61,7 @@ def http1.send.protocol_lists_loop0
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::send::protocol_lists]: loop 1:
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 @[rust_loop]
 def http1.send.protocol_lists_loop1
   (v : Slice Std.U8) (ps : Slice http1.send.Range) (other : Slice Std.U8)
@@ -88,7 +88,7 @@ def http1.send.protocol_lists_loop1
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::send::protocol_lists]:
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 def http1.send.protocol_lists
   {K : Type _} (KnowledgeInst : http1.send.Knowledge K) (k : K)
   (v : Slice Std.U8) (ps : Slice http1.send.Range) (other : Slice Std.U8)

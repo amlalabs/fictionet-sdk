@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::{impl fictionet_pz::FromBytes for fictionet_proto_ssh::ssh::Uint32}::read_from_prefix]:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.Uint32.Insts.Fictionet_pzFromBytes.read_from_prefix
   (source : Slice Std.U8) :

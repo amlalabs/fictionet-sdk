@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::PskModes> for fictionet_proto_tls::tls::PskModes}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.PskModes.Insts.CoreCmpPartialEqPskModes.eq
   (self : tls.PskModes) (other : tls.PskModes) : Result Bool := do
   tls.wire.List.Insts.CoreCmpPartialEqList.eq self.modes other.modes
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::PskModes> for fictionet_proto_tls::tls::PskModes}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.PskModes.Insts.CoreCmpPartialEqPskModes : core.cmp.PartialEq
   tls.PskModes tls.PskModes := {

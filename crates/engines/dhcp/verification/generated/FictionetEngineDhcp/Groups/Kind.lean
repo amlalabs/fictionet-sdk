@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::Kind]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[discriminant isize]
 inductive Kind where
 | Discover : Kind
@@ -32,27 +32,27 @@ inductive Kind where
 | Release : Std.U32 → Std.U32 → Kind
 
 /-- [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Kind}::clone]:
-    Source: 'engines/dhcp/src/lib.rs'
+    Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 def Kind.Insts.CoreCloneClone.clone (self : Kind) : Result Kind := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Kind}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def Kind.Insts.CoreCloneClone : core.clone.Clone Kind := {
   clone := Kind.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::marker::Copy for fictionet_engine_dhcp::Kind}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def Kind.Insts.CoreMarkerCopy : core.marker.Copy Kind := {
   cloneInst := Kind.Insts.CoreCloneClone
 }
 
 /-- [fictionet_engine_dhcp::Resend]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[discriminant isize]
 inductive Resend where
 | Backoff : Kind → Resend

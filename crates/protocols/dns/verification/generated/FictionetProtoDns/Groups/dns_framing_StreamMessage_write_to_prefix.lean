@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_framing::{fictionet_proto_dns::dns_framing::StreamMessage<'a>}::write_to_prefix]:
-    Source: 'protocols/dns/src/dns/framing.rs'
+    Source: 'crates/protocols/dns/src/dns/framing.rs'
     Visibility: public -/
 def dns_framing.StreamMessage.write_to_prefix
   (self : dns_framing.StreamMessage) (out : Slice Std.U8) :

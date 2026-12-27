@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::zones::same_label]:
-    Source: 'engines/dns/src/zones.rs' -/
+    Source: 'crates/engines/dns/src/zones.rs' -/
 def zones.same_label
   (x : Slice Std.U8) (here : Std.Usize) (y : Slice Std.U8) (there : Std.Usize)
   :

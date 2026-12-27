@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::sections::{fictionet_proto_httpsig::signature::sections::Dictionary<'a>}::lookup]:
-    Source: 'protocols/httpsig/src/signature/sections.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/sections.rs' -/
 def signature.sections.Dictionary.lookup
   (self : signature.sections.Dictionary) (label : Slice Std.U8) :
   Result (core.result.Result Std.Usize signature.Error)

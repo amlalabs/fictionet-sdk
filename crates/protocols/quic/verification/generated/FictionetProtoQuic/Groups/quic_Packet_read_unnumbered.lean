@@ -30,7 +30,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Packet}::read_unnumbered]:
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 def quic.Packet.read_unnumbered
   (first : Std.U8) (kind : quic.PacketKind) (header : quic.LongFields)
   (reader : quic.wire.Reader) :

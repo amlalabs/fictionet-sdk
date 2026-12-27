@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::tx::IpPlan]
-    Source: 'stack/src/tx.rs'
+    Source: 'crates/stack/src/tx.rs'
     Visibility: public -/
 structure tx.IpPlan where
   hdr_len : Std.Usize
@@ -35,7 +35,7 @@ structure tx.IpPlan where
   request : fictionet_interface_datagrams.IpSend Std.U32 Unit
 
 /-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::emit_tcp_ip]:
-    Source: 'stack/src/tx.rs'
+    Source: 'crates/stack/src/tx.rs'
     Visibility: public -/
 def tx.Stack.emit_tcp_ip
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows

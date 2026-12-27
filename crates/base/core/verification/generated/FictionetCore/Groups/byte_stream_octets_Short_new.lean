@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::byte_stream::octets::{fictionet_core::byte_stream::octets::Short}::new]:
-    Source: 'base/core/src/byte_stream/octets.rs'
+    Source: 'crates/base/core/src/byte_stream/octets.rs'
     Visibility: public -/
 def byte_stream.octets.Short.new : Result byte_stream.octets.Short := do
   let a := Array.repeat 64#usize 0#u8

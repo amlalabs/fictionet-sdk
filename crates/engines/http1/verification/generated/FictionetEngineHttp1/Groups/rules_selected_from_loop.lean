@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::rules::selected_from]: loop 0:
-    Source: 'engines/http1/src/rules.rs' -/
+    Source: 'crates/engines/http1/src/rules.rs' -/
 @[rust_loop]
 def rules.selected_from_loop
   (offered : Slice Std.U8) (selected : Slice Std.U8) (all : Bool)
@@ -40,7 +40,7 @@ def rules.selected_from_loop
 partial_fixpoint
 
 /-- [fictionet_engine_http1::rules::selected_from]:
-    Source: 'engines/http1/src/rules.rs' -/
+    Source: 'crates/engines/http1/src/rules.rs' -/
 @[expose, reducible]
 def rules.selected_from
   (offered : Slice Std.U8) (selected : Slice Std.U8) : Result Bool := do

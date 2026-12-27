@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::{impl core::clone::Clone for fictionet_layer_link::nd::Neighbour6}::clone]:
-    Source: 'layers/link/src/nd.rs'
+    Source: 'crates/layers/link/src/nd.rs'
     Visibility: public -/
 def nd.Neighbour6.Insts.CoreCloneClone.clone
   (self : nd.Neighbour6) : Result nd.Neighbour6 := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_link::nd::{impl core::clone::Clone for fictionet_layer_link::nd::Neighbour6}]
-    Source: 'layers/link/src/nd.rs' -/
+    Source: 'crates/layers/link/src/nd.rs' -/
 @[expose, reducible]
 def nd.Neighbour6.Insts.CoreCloneClone : core.clone.Clone nd.Neighbour6 := {
   clone := nd.Neighbour6.Insts.CoreCloneClone.clone

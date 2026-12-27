@@ -24,14 +24,14 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::connected::{impl core::cmp::Eq for fictionet_layer_udp::connected::Peer}::assert_fields_are_eq]:
-    Source: 'layers/udp/src/connected.rs'
+    Source: 'crates/layers/udp/src/connected.rs'
     Visibility: public -/
 def connected.Peer.Insts.CoreCmpEq.assert_fields_are_eq
   (self : connected.Peer) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_layer_udp::connected::{impl core::cmp::Eq for fictionet_layer_udp::connected::Peer}]
-    Source: 'layers/udp/src/connected.rs' -/
+    Source: 'crates/layers/udp/src/connected.rs' -/
 @[expose, reducible]
 def connected.Peer.Insts.CoreCmpEq : core.cmp.Eq connected.Peer := {
   partialEqInst := connected.Peer.Insts.CoreCmpPartialEqPeer

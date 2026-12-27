@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- Trait declaration: [fictionet_engine_dhcp::Same]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 structure Same (Self : Type _) where
   same : Self → Self → Result Bool
 

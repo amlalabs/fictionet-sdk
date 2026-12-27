@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::view::{fictionet_net::net::view::Tcp<T>}::recv_with]:
-    Source: 'net/src/net/view.rs'
+    Source: 'crates/net/src/net/view.rs'
     Visibility: public -/
 def net.view.Tcp.recv_with
   {TM : Type _} {T : Type _} {R : Type _} {T3 : Type _} {Clause0_Entries :

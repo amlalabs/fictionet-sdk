@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::Capable]
-    Source: 'protocols/mptcp/src/mptcp.rs'
+    Source: 'crates/protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 structure mptcp.Capable where
   version : Std.U8
@@ -30,28 +30,28 @@ structure mptcp.Capable where
   keys : mptcp.Keys
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::Capable}::clone]:
-    Source: 'protocols/mptcp/src/mptcp.rs'
+    Source: 'crates/protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Capable.Insts.CoreCloneClone.clone
   (self : mptcp.Capable) : Result mptcp.Capable := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::Capable}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 @[expose, reducible]
 def mptcp.Capable.Insts.CoreCloneClone : core.clone.Clone mptcp.Capable := {
   clone := mptcp.Capable.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::Copy for fictionet_proto_mptcp::mptcp::Capable}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 @[expose, reducible]
 def mptcp.Capable.Insts.CoreMarkerCopy : core.marker.Copy mptcp.Capable := {
   cloneInst := mptcp.Capable.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::StructuralPartialEq for fictionet_proto_mptcp::mptcp::Capable}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 @[expose, reducible]
 def mptcp.Capable.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq mptcp.Capable := {

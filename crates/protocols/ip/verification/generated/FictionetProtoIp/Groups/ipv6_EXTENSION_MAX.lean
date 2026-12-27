@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv6::EXTENSION_MAX]
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 @[global_simps, irreducible] def ipv6.EXTENSION_MAX : Std.Usize := 2048#usize
 
 end fictionet_proto_ip

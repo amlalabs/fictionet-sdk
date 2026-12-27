@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::Error]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive tls.Error where
@@ -36,7 +36,7 @@ inductive tls.Error where
 | Shape : fictionet_codec.error.Flaw → tls.Error
 
 /-- [fictionet_proto_tls::tls::wire::{fictionet_proto_tls::tls::wire::Reader<'a>}::over]:
-    Source: 'protocols/tls/src/tls/wire.rs'
+    Source: 'crates/protocols/tls/src/tls/wire.rs'
     Visibility: public -/
 def tls.wire.Reader.over
   (bytes : Slice Std.U8) (span : fictionet_codec.parse.Span) :

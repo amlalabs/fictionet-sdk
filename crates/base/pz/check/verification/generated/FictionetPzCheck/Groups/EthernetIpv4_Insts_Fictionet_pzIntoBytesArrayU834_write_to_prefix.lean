@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::{impl fictionet_pz::IntoBytes<[u8; 34usize]> for fictionet_pz_check::EthernetIpv4}::write_to_prefix]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def EthernetIpv4.Insts.Fictionet_pzIntoBytesArrayU834.write_to_prefix
   (self : EthernetIpv4) (dst : Slice Std.U8) :

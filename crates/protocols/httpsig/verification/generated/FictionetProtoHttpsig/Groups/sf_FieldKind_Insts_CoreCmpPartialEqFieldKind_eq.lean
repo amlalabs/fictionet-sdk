@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::{impl core::cmp::PartialEq<fictionet_proto_httpsig::sf::FieldKind> for fictionet_proto_httpsig::sf::FieldKind}::eq]:
-    Source: 'protocols/httpsig/src/sf.rs'
+    Source: 'crates/protocols/httpsig/src/sf.rs'
     Visibility: public -/
 def sf.FieldKind.Insts.CoreCmpPartialEqFieldKind.eq
   (self : sf.FieldKind) (other : sf.FieldKind) : Result Bool := do
@@ -29,7 +29,7 @@ def sf.FieldKind.Insts.CoreCmpPartialEqFieldKind.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_httpsig::sf::{impl core::cmp::PartialEq<fictionet_proto_httpsig::sf::FieldKind> for fictionet_proto_httpsig::sf::FieldKind}]
-    Source: 'protocols/httpsig/src/sf.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf.rs' -/
 @[expose, reducible]
 def sf.FieldKind.Insts.CoreCmpPartialEqFieldKind : core.cmp.PartialEq
   sf.FieldKind sf.FieldKind := {
@@ -37,7 +37,7 @@ def sf.FieldKind.Insts.CoreCmpPartialEqFieldKind : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_httpsig::sf::{impl core::cmp::Eq for fictionet_proto_httpsig::sf::FieldKind}]
-    Source: 'protocols/httpsig/src/sf.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf.rs' -/
 @[reducible]
 impl_def sf.FieldKind.Insts.CoreCmpEq : core.cmp.Eq sf.FieldKind := {
   partialEqInst := sf.FieldKind.Insts.CoreCmpPartialEqFieldKind

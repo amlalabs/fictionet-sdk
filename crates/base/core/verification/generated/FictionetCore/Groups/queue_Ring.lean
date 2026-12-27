@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::queue::Ring]
-    Source: 'base/core/src/queue.rs'
+    Source: 'crates/base/core/src/queue.rs'
     Visibility: public -/
 structure queue.Ring (T : Type _) (S : Type _) where
   slots : S
@@ -29,7 +29,7 @@ structure queue.Ring (T : Type _) (S : Type _) where
   marker : core.marker.PhantomData T
 
 /-- [fictionet_core::queue::{fictionet_core::queue::Ring<T, S>}::new]: loop body 0:
-    Source: 'base/core/src/queue.rs'
+    Source: 'crates/base/core/src/queue.rs'
     Visibility: public -/
 @[rust_loop_body]
 def queue.Ring.new_loop.body
@@ -47,7 +47,7 @@ def queue.Ring.new_loop.body
   else ok (done rows)
 
 /-- [fictionet_core::queue::{fictionet_core::queue::Ring<T, S>}::new]: loop 0:
-    Source: 'base/core/src/queue.rs'
+    Source: 'crates/base/core/src/queue.rs'
     Visibility: public -/
 @[rust_loop]
 def queue.Ring.new_loop
@@ -59,7 +59,7 @@ def queue.Ring.new_loop
     (rows, i)
 
 /-- [fictionet_core::queue::{fictionet_core::queue::Ring<T, S>}::new]:
-    Source: 'base/core/src/queue.rs'
+    Source: 'crates/base/core/src/queue.rs'
     Visibility: public -/
 def queue.Ring.new
   {T : Type _} {S : Type _} (coreconvertAsRefSSliceOptionInst :

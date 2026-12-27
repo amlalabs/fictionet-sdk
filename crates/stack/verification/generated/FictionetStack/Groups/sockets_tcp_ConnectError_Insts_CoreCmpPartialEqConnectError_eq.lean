@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::tcp::{impl core::cmp::PartialEq<fictionet_stack::sockets::tcp::ConnectError> for fictionet_stack::sockets::tcp::ConnectError}::eq]:
-    Source: 'stack/src/sockets/tcp.rs'
+    Source: 'crates/stack/src/sockets/tcp.rs'
     Visibility: public -/
 def sockets.tcp.ConnectError.Insts.CoreCmpPartialEqConnectError.eq
   (self : sockets.tcp.ConnectError) (other : sockets.tcp.ConnectError) :
@@ -31,7 +31,7 @@ def sockets.tcp.ConnectError.Insts.CoreCmpPartialEqConnectError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_stack::sockets::tcp::{impl core::cmp::PartialEq<fictionet_stack::sockets::tcp::ConnectError> for fictionet_stack::sockets::tcp::ConnectError}]
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 @[reducible]
 impl_def sockets.tcp.ConnectError.Insts.CoreCmpPartialEqConnectError :
   core.cmp.PartialEq sockets.tcp.ConnectError sockets.tcp.ConnectError := {
@@ -41,7 +41,7 @@ impl_def sockets.tcp.ConnectError.Insts.CoreCmpPartialEqConnectError :
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::tcp::{impl core::cmp::Eq for fictionet_stack::sockets::tcp::ConnectError}]
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 @[reducible]
 impl_def sockets.tcp.ConnectError.Insts.CoreCmpEq : core.cmp.Eq
   sockets.tcp.ConnectError := {

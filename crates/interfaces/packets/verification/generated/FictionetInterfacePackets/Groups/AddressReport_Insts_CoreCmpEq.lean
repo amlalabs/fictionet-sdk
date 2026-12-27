@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_packets
 /-- Trait implementation: [fictionet_interface_packets::{impl core::cmp::Eq for fictionet_interface_packets::AddressReport}]
-    Source: 'interfaces/packets/src/lib.rs' -/
+    Source: 'crates/interfaces/packets/src/lib.rs' -/
 @[expose, reducible]
 def AddressReport.Insts.CoreCmpEq : core.cmp.Eq AddressReport := {
   partialEqInst := AddressReport.Insts.CoreCmpPartialEqAddressReport

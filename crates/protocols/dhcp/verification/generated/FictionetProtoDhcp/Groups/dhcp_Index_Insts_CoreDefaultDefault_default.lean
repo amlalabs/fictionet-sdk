@@ -21,13 +21,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::{impl core::default::Default for fictionet_proto_dhcp::dhcp::Index}::default]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 def dhcp.Index.Insts.CoreDefaultDefault.default : Result dhcp.Index := do
   dhcp.Index.new
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::default::Default for fictionet_proto_dhcp::dhcp::Index}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.Index.Insts.CoreDefaultDefault : core.default.Default dhcp.Index := {
   default := dhcp.Index.Insts.CoreDefaultDefault.default

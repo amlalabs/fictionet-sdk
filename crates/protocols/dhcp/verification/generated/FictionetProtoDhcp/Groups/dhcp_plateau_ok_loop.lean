@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::plateau_ok]: loop 0:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[rust_loop]
 def dhcp.plateau_ok_loop
   (value : Slice Std.U8) (ok1 : Bool) (previous : Std.U16) («at» : Std.Usize)
@@ -38,7 +38,7 @@ def dhcp.plateau_ok_loop
 partial_fixpoint
 
 /-- [fictionet_proto_dhcp::dhcp::plateau_ok]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.plateau_ok (value : Slice Std.U8) : Result Bool := do
   dhcp.plateau_ok_loop value true 0#u16 0#usize

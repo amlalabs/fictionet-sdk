@@ -22,14 +22,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ethernet::{impl fictionet_pz::IntoWire<4usize> for fictionet_proto_link::ethernet::Tag}::to_wire]:
-    Source: 'protocols/link/src/ethernet.rs'
+    Source: 'crates/protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.Tag.Insts.Fictionet_pzIntoWire4.to_wire
   (self : ethernet.Tag) : Result (Array Std.U8 4#usize) := do
   ethernet.Tag.pz_write self
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{impl fictionet_pz::IntoWire<4usize> for fictionet_proto_link::ethernet::Tag}]
-    Source: 'protocols/link/src/ethernet.rs' -/
+    Source: 'crates/protocols/link/src/ethernet.rs' -/
 @[expose, reducible]
 def ethernet.Tag.Insts.Fictionet_pzIntoWire4 : fictionet_pz.IntoWire
   ethernet.Tag 4#usize := {

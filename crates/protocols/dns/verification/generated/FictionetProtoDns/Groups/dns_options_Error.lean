@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_options::Error]
-    Source: 'protocols/dns/src/dns/options.rs'
+    Source: 'crates/protocols/dns/src/dns/options.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive dns_options.Error where
@@ -29,14 +29,14 @@ inductive dns_options.Error where
 | Shape : fictionet_codec.error.Flaw → dns_options.Error
 
 /-- [fictionet_proto_dns::dns_options::{impl core::clone::Clone for fictionet_proto_dns::dns_options::Error}::clone]:
-    Source: 'protocols/dns/src/dns/options.rs'
+    Source: 'crates/protocols/dns/src/dns/options.rs'
     Visibility: public -/
 def dns_options.Error.Insts.CoreCloneClone.clone
   (self : dns_options.Error) : Result dns_options.Error := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_dns::dns_options::{impl core::clone::Clone for fictionet_proto_dns::dns_options::Error}]
-    Source: 'protocols/dns/src/dns/options.rs' -/
+    Source: 'crates/protocols/dns/src/dns/options.rs' -/
 @[expose, reducible]
 def dns_options.Error.Insts.CoreCloneClone : core.clone.Clone dns_options.Error
   := {
@@ -44,7 +44,7 @@ def dns_options.Error.Insts.CoreCloneClone : core.clone.Clone dns_options.Error
 }
 
 /-- Trait implementation: [fictionet_proto_dns::dns_options::{impl core::marker::Copy for fictionet_proto_dns::dns_options::Error}]
-    Source: 'protocols/dns/src/dns/options.rs' -/
+    Source: 'crates/protocols/dns/src/dns/options.rs' -/
 @[expose, reducible]
 def dns_options.Error.Insts.CoreMarkerCopy : core.marker.Copy dns_options.Error
   := {
@@ -52,7 +52,7 @@ def dns_options.Error.Insts.CoreMarkerCopy : core.marker.Copy dns_options.Error
 }
 
 /-- Trait implementation: [fictionet_proto_dns::dns_options::{impl core::marker::StructuralPartialEq for fictionet_proto_dns::dns_options::Error}]
-    Source: 'protocols/dns/src/dns/options.rs' -/
+    Source: 'crates/protocols/dns/src/dns/options.rs' -/
 @[expose, reducible]
 def dns_options.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq dns_options.Error := {

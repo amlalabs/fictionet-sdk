@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::base64::Error]
-    Source: 'protocols/json/src/base64.rs'
+    Source: 'crates/protocols/json/src/base64.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive base64.Error where
@@ -29,21 +29,21 @@ inductive base64.Error where
 | NonCanonicalTail : base64.Error
 
 /-- [fictionet_proto_json::base64::{impl core::clone::Clone for fictionet_proto_json::base64::Error}::clone]:
-    Source: 'protocols/json/src/base64.rs'
+    Source: 'crates/protocols/json/src/base64.rs'
     Visibility: public -/
 def base64.Error.Insts.CoreCloneClone.clone
   (self : base64.Error) : Result base64.Error := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_json::base64::{impl core::clone::Clone for fictionet_proto_json::base64::Error}]
-    Source: 'protocols/json/src/base64.rs' -/
+    Source: 'crates/protocols/json/src/base64.rs' -/
 @[expose, reducible]
 def base64.Error.Insts.CoreCloneClone : core.clone.Clone base64.Error := {
   clone := base64.Error.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_json::base64::{impl core::marker::Copy for fictionet_proto_json::base64::Error}]
-    Source: 'protocols/json/src/base64.rs' -/
+    Source: 'crates/protocols/json/src/base64.rs' -/
 @[expose, reducible]
 def base64.Error.Insts.CoreMarkerCopy : core.marker.Copy base64.Error := {
   cloneInst := base64.Error.Insts.CoreCloneClone

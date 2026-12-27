@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{impl fictionet_pz::FromWire<4usize> for fictionet_proto_quic::quic::Version}::from_wire]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.Version.Insts.Fictionet_pzFromWire4.from_wire
   (octets : Array Std.U8 4#usize) : Result quic.Version := do
   quic.Version.pz_read octets
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl fictionet_pz::FromWire<4usize> for fictionet_proto_quic::quic::Version}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.Version.Insts.Fictionet_pzFromWire4 : fictionet_pz.FromWire
   quic.Version 4#usize := {

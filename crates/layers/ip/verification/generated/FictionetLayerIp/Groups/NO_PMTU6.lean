@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::NO_PMTU6]
-    Source: 'layers/ip/src/lib.rs'
+    Source: 'crates/layers/ip/src/lib.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def NO_PMTU6 : Pmtu6 := { mtu := 0#u32, too_big_at := 0#u64 }

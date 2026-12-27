@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::relax]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 def dhcp.relax
   (table : Array Std.U8 32768#usize) (idx : Std.Usize) (val : Std.U8) :
   Result (Array Std.U8 32768#usize)

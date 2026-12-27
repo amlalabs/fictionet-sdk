@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::NoChecksumPolicy]
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive datagram.NoChecksumPolicy where
@@ -27,14 +27,14 @@ inductive datagram.NoChecksumPolicy where
 | Refuse : datagram.NoChecksumPolicy
 
 /-- [fictionet_proto_udp::datagram::{impl core::clone::Clone for fictionet_proto_udp::datagram::NoChecksumPolicy}::clone]:
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 def datagram.NoChecksumPolicy.Insts.CoreCloneClone.clone
   (self : datagram.NoChecksumPolicy) : Result datagram.NoChecksumPolicy := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::clone::Clone for fictionet_proto_udp::datagram::NoChecksumPolicy}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.NoChecksumPolicy.Insts.CoreCloneClone : core.clone.Clone
   datagram.NoChecksumPolicy := {
@@ -42,7 +42,7 @@ def datagram.NoChecksumPolicy.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::marker::Copy for fictionet_proto_udp::datagram::NoChecksumPolicy}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.NoChecksumPolicy.Insts.CoreMarkerCopy : core.marker.Copy
   datagram.NoChecksumPolicy := {
@@ -50,7 +50,7 @@ def datagram.NoChecksumPolicy.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::marker::StructuralPartialEq for fictionet_proto_udp::datagram::NoChecksumPolicy}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.NoChecksumPolicy.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq datagram.NoChecksumPolicy := {

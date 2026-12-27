@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::{impl fictionet_codec::parse::Feed for T}::feed]: loop 0:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 @[rust_loop]
 def parse.Feed.Blanket.feed_loop
@@ -75,7 +75,7 @@ def parse.Feed.Blanket.feed_loop
 partial_fixpoint
 
 /-- [fictionet_codec::parse::{impl fictionet_codec::parse::Feed for T}::feed]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.Feed.Blanket.feed
   {T : Type _} {B : Type _} (BytewiseInst : parse.Bytewise T)

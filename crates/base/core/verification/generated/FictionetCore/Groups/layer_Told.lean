@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- Trait declaration: [fictionet_core::layer::Told]
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 structure layer.Told (Self : Type _) (T : Type _) where
   told : Self → Std.U64 → T → Result Self

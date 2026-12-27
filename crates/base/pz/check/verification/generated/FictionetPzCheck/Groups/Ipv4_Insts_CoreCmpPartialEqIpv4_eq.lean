@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::{impl core::cmp::PartialEq<fictionet_pz_check::Ipv4> for fictionet_pz_check::Ipv4}::eq]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def Ipv4.Insts.CoreCmpPartialEqIpv4.eq
   (self : Ipv4) (other : Ipv4) : Result Bool := do
@@ -71,7 +71,7 @@ def Ipv4.Insts.CoreCmpPartialEqIpv4.eq
   else ok false
 
 /-- Trait implementation: [fictionet_pz_check::{impl core::cmp::PartialEq<fictionet_pz_check::Ipv4> for fictionet_pz_check::Ipv4}]
-    Source: 'base/pz/check/src/lib.rs' -/
+    Source: 'crates/base/pz/check/src/lib.rs' -/
 @[expose, reducible]
 def Ipv4.Insts.CoreCmpPartialEqIpv4 : core.cmp.PartialEq Ipv4 Ipv4 := {
   eq := Ipv4.Insts.CoreCmpPartialEqIpv4.eq

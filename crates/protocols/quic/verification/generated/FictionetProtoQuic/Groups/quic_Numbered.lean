@@ -28,14 +28,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::Numbered]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 structure quic.Numbered where
   length : quic.varint.VarInt
   number : quic.PacketNumber
   payload : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Numbered}::read]:
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 def quic.Numbered.read
   (first : Std.U8) (reader : quic.wire.Reader) :
   Result ((core.result.Result quic.Numbered quic.Error) × quic.wire.Reader)

@@ -19,28 +19,28 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::decoder::Cursor]
-    Source: 'protocols/hpack/src/decoder.rs' -/
+    Source: 'crates/protocols/hpack/src/decoder.rs' -/
 structure decoder.Cursor where
   «at» : Std.Usize
   started : Bool
   met : Bool
 
 /-- [fictionet_proto_hpack::decoder::{impl core::clone::Clone for fictionet_proto_hpack::decoder::Cursor}::clone]:
-    Source: 'protocols/hpack/src/decoder.rs'
+    Source: 'crates/protocols/hpack/src/decoder.rs'
     Visibility: public -/
 def decoder.Cursor.Insts.CoreCloneClone.clone
   (self : decoder.Cursor) : Result decoder.Cursor := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_hpack::decoder::{impl core::clone::Clone for fictionet_proto_hpack::decoder::Cursor}]
-    Source: 'protocols/hpack/src/decoder.rs' -/
+    Source: 'crates/protocols/hpack/src/decoder.rs' -/
 @[expose, reducible]
 def decoder.Cursor.Insts.CoreCloneClone : core.clone.Clone decoder.Cursor := {
   clone := decoder.Cursor.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::decoder::{impl core::marker::Copy for fictionet_proto_hpack::decoder::Cursor}]
-    Source: 'protocols/hpack/src/decoder.rs' -/
+    Source: 'crates/protocols/hpack/src/decoder.rs' -/
 @[expose, reducible]
 def decoder.Cursor.Insts.CoreMarkerCopy : core.marker.Copy decoder.Cursor := {
   cloneInst := decoder.Cursor.Insts.CoreCloneClone

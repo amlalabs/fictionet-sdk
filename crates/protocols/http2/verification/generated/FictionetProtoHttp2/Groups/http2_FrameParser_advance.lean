@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::FrameParser}::advance]:
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 def http2.FrameParser.advance
   (self : http2.FrameParser) :
   Result ((core.result.Result Unit http2.Error) × http2.FrameParser)

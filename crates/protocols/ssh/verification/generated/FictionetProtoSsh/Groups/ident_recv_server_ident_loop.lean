@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ident::recv_server_ident]: loop 0:
-    Source: 'protocols/ssh/src/ident.rs'
+    Source: 'crates/protocols/ssh/src/ident.rs'
     Visibility: public -/
 @[rust_loop]
 def ident.recv_server_ident_loop
@@ -81,7 +81,7 @@ def ident.recv_server_ident_loop
 partial_fixpoint
 
 /-- [fictionet_proto_ssh::ident::recv_server_ident]:
-    Source: 'protocols/ssh/src/ident.rs'
+    Source: 'crates/protocols/ssh/src/ident.rs'
     Visibility: public -/
 @[expose, reducible]
 def ident.recv_server_ident

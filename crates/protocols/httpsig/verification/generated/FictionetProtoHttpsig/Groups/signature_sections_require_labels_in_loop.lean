@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::sections::require_labels_in]: loop 0:
-    Source: 'protocols/httpsig/src/signature/sections.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/sections.rs' -/
 @[rust_loop]
 def signature.sections.require_labels_in_loop
   (bytes : Slice Std.U8) (nodes : Slice sf.Node) (header_bytes : Slice Std.U8)
@@ -52,7 +52,7 @@ def signature.sections.require_labels_in_loop
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::signature::sections::require_labels_in]:
-    Source: 'protocols/httpsig/src/signature/sections.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/sections.rs' -/
 def signature.sections.require_labels_in
   (bytes : Slice Std.U8) (nodes : Slice sf.Node) (header_bytes : Slice Std.U8)
   (header_nodes : Slice sf.Node) (trailer_bytes : Slice Std.U8)

@@ -33,7 +33,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::all_addresses]: loop 0:
-    Source: 'stack/src/lib.rs' -/
+    Source: 'crates/stack/src/lib.rs' -/
 @[rust_loop]
 def Stack.all_addresses_loop
   {R : Std.Usize} {MB : Std.Usize}
@@ -70,7 +70,7 @@ def Stack.all_addresses_loop
 partial_fixpoint
 
 /-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::all_addresses]:
-    Source: 'stack/src/lib.rs' -/
+    Source: 'crates/stack/src/lib.rs' -/
 def Stack.all_addresses
   {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) :
   Result (fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize) (Array

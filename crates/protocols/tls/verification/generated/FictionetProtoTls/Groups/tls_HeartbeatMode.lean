@@ -19,20 +19,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::HeartbeatMode]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.HeartbeatMode where
   mode : Std.U8
 
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::HeartbeatMode}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.HeartbeatMode.Insts.CoreCloneClone.clone
   (self : tls.HeartbeatMode) : Result tls.HeartbeatMode := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::HeartbeatMode}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.HeartbeatMode.Insts.CoreCloneClone : core.clone.Clone tls.HeartbeatMode
   := {
@@ -40,7 +40,7 @@ def tls.HeartbeatMode.Insts.CoreCloneClone : core.clone.Clone tls.HeartbeatMode
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::HeartbeatMode}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.HeartbeatMode.Insts.CoreMarkerCopy : core.marker.Copy tls.HeartbeatMode
   := {
@@ -48,7 +48,7 @@ def tls.HeartbeatMode.Insts.CoreMarkerCopy : core.marker.Copy tls.HeartbeatMode
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::HeartbeatMode}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.HeartbeatMode.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.HeartbeatMode := {

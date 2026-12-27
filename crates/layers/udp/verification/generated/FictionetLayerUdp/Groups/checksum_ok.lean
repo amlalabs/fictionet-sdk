@@ -25,7 +25,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::checksum_ok]:
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 def checksum_ok
   (source : fictionet_core.addresses.Address)
   (destination : fictionet_core.addresses.Address) (octets : Slice Std.U8) :

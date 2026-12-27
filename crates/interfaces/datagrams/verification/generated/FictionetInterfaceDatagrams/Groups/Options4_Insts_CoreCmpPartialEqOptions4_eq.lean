@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::{impl core::cmp::PartialEq<fictionet_interface_datagrams::Options4> for fictionet_interface_datagrams::Options4}::eq]:
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 def Options4.Insts.CoreCmpPartialEqOptions4.eq
   (self : Options4) (other : Options4) : Result Bool := do
@@ -31,7 +31,7 @@ def Options4.Insts.CoreCmpPartialEqOptions4.eq
   else ok false
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::cmp::PartialEq<fictionet_interface_datagrams::Options4> for fictionet_interface_datagrams::Options4}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def Options4.Insts.CoreCmpPartialEqOptions4 : core.cmp.PartialEq Options4
   Options4 := {

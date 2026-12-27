@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::arrive::{impl core::clone::Clone for fictionet_layer_tcp::arrive::Step}::clone]:
-    Source: 'layers/tcp/src/arrive.rs'
+    Source: 'crates/layers/tcp/src/arrive.rs'
     Visibility: public -/
 def arrive.Step.Insts.CoreCloneClone.clone
   (self : arrive.Step) : Result arrive.Step := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_tcp::arrive::{impl core::clone::Clone for fictionet_layer_tcp::arrive::Step}]
-    Source: 'layers/tcp/src/arrive.rs' -/
+    Source: 'crates/layers/tcp/src/arrive.rs' -/
 @[expose, reducible]
 def arrive.Step.Insts.CoreCloneClone : core.clone.Clone arrive.Step := {
   clone := arrive.Step.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::arrive::{impl core::marker::Copy for fictionet_layer_tcp::arrive::Step}]
-    Source: 'layers/tcp/src/arrive.rs' -/
+    Source: 'crates/layers/tcp/src/arrive.rs' -/
 @[expose, reducible]
 def arrive.Step.Insts.CoreMarkerCopy : core.marker.Copy arrive.Step := {
   cloneInst := arrive.Step.Insts.CoreCloneClone

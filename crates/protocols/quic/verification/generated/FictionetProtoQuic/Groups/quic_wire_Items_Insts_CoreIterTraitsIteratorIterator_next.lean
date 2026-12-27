@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::wire::{impl core::iter::traits::iterator::Iterator<T> for fictionet_proto_quic::quic::wire::Items<'_0, T>}::next]:
-    Source: 'protocols/quic/src/quic/wire.rs'
+    Source: 'crates/protocols/quic/src/quic/wire.rs'
     Visibility: public -/
 def quic.wire.Items.Insts.CoreIterTraitsIteratorIterator.next
   {T : Type _} (WireInst : quic.wire.Wire T) (self : quic.wire.Items T) :
@@ -39,7 +39,7 @@ def quic.wire.Items.Insts.CoreIterTraitsIteratorIterator.next
       ok (none, { self with reader := r1, left := 0#usize })
 
 /-- Trait implementation: [fictionet_proto_quic::quic::wire::{impl core::iter::traits::iterator::Iterator<T> for fictionet_proto_quic::quic::wire::Items<'_0, T>}]
-    Source: 'protocols/quic/src/quic/wire.rs' -/
+    Source: 'crates/protocols/quic/src/quic/wire.rs' -/
 @[expose, reducible]
 def quic.wire.Items.Insts.CoreIterTraitsIteratorIterator {T : Type _} (WireInst
   : quic.wire.Wire T) : core.iter.traits.iterator.Iterator (quic.wire.Items T)

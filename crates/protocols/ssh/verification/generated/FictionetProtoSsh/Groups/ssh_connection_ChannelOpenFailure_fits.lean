@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ChannelOpenFailure}::fits]:
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 def ssh_connection.ChannelOpenFailure.fits
   (self : ssh_connection.ChannelOpenFailure) :
   Result (core.result.Result Unit ssh.Error)

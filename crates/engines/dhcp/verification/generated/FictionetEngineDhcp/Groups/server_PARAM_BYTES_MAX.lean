@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::PARAM_BYTES_MAX]
-    Source: 'engines/dhcp/src/server.rs'
+    Source: 'crates/engines/dhcp/src/server.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def server.PARAM_BYTES_MAX : Std.Usize := 308#usize

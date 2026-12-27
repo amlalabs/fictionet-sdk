@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::rules::value_bytes]:
-    Source: 'engines/http1/src/rules.rs' -/
+    Source: 'crates/engines/http1/src/rules.rs' -/
 def rules.value_bytes
   (value : Option (alloc.vec.Vec Std.U8)) :
   Result (Option (Slice Std.U8))

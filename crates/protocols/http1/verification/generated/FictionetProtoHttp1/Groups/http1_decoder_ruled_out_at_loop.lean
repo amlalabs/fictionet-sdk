@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::decoder::ruled_out_at]: loop 0:
-    Source: 'protocols/http1/src/http1/decoder.rs' -/
+    Source: 'crates/protocols/http1/src/http1/decoder.rs' -/
 @[rust_loop]
 def http1.decoder.ruled_out_at_loop
   (scanner : http1.lines.Scanner) (rows : Slice http1.lines.Row)
@@ -51,7 +51,7 @@ def http1.decoder.ruled_out_at_loop
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::decoder::ruled_out_at]:
-    Source: 'protocols/http1/src/http1/decoder.rs' -/
+    Source: 'crates/protocols/http1/src/http1/decoder.rs' -/
 def http1.decoder.ruled_out_at
   (scanner : http1.lines.Scanner) (rows : Slice http1.lines.Row)
   (bytes : Slice Std.U8) :

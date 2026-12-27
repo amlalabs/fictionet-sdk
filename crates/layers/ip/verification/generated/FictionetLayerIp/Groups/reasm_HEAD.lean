@@ -22,12 +22,12 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::reasm::HEAD]
-    Source: 'layers/ip/src/reasm.rs'
+    Source: 'crates/layers/ip/src/reasm.rs'
     Visibility: public -/
 @[global_simps, irreducible] def reasm.HEAD : Std.Usize := 128#usize
 
 /-- [fictionet_layer_ip::reasm::slot_bytes]:
-    Source: 'layers/ip/src/reasm.rs'
+    Source: 'crates/layers/ip/src/reasm.rs'
     Visibility: public -/
 def reasm.slot_bytes (data_max : Std.Usize) : Result Std.Usize := do
   let i ← lift (core.num.Usize.saturating_add reasm.HEAD data_max)

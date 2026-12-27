@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::{impl core::cmp::Eq for fictionet_proto_dhcp::dhcp::Gathered}::assert_fields_are_eq]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 def dhcp.Gathered.Insts.CoreCmpEq.assert_fields_are_eq
   (self : dhcp.Gathered) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::cmp::Eq for fictionet_proto_dhcp::dhcp::Gathered}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.Gathered.Insts.CoreCmpEq : core.cmp.Eq dhcp.Gathered := {
   partialEqInst := dhcp.Gathered.Insts.CoreCmpPartialEqGathered

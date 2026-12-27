@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::discovery::{impl core::cmp::PartialEq<fictionet_layer_link::discovery::Confirmed> for fictionet_layer_link::discovery::Confirmed}::eq]:
-    Source: 'layers/link/src/discovery.rs'
+    Source: 'crates/layers/link/src/discovery.rs'
     Visibility: public -/
 def discovery.Confirmed.Insts.CoreCmpPartialEqConfirmed.eq
   (self : discovery.Confirmed) (other : discovery.Confirmed) :
@@ -31,7 +31,7 @@ def discovery.Confirmed.Insts.CoreCmpPartialEqConfirmed.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_link::discovery::{impl core::cmp::PartialEq<fictionet_layer_link::discovery::Confirmed> for fictionet_layer_link::discovery::Confirmed}]
-    Source: 'layers/link/src/discovery.rs' -/
+    Source: 'crates/layers/link/src/discovery.rs' -/
 @[reducible]
 impl_def discovery.Confirmed.Insts.CoreCmpPartialEqConfirmed :
   core.cmp.PartialEq discovery.Confirmed discovery.Confirmed := {
@@ -41,7 +41,7 @@ impl_def discovery.Confirmed.Insts.CoreCmpPartialEqConfirmed :
 }
 
 /-- Trait implementation: [fictionet_layer_link::discovery::{impl core::cmp::Eq for fictionet_layer_link::discovery::Confirmed}]
-    Source: 'layers/link/src/discovery.rs' -/
+    Source: 'crates/layers/link/src/discovery.rs' -/
 @[reducible]
 impl_def discovery.Confirmed.Insts.CoreCmpEq : core.cmp.Eq discovery.Confirmed
   := {

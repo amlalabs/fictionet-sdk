@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::EmptyExtension}::assert_fields_are_eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.EmptyExtension.Insts.CoreCmpEq.assert_fields_are_eq
   (self : tls.EmptyExtension) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::EmptyExtension}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.EmptyExtension.Insts.CoreCmpEq : core.cmp.Eq tls.EmptyExtension := {
   partialEqInst := tls.EmptyExtension.Insts.CoreCmpPartialEqEmptyExtension

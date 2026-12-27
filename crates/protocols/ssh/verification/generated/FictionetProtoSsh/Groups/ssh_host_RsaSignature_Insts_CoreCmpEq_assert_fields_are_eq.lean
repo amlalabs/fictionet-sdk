@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_host::{impl core::cmp::Eq for fictionet_proto_ssh::ssh_host::RsaSignature}::assert_fields_are_eq]:
-    Source: 'protocols/ssh/src/ssh/transport/host.rs'
+    Source: 'crates/protocols/ssh/src/ssh/transport/host.rs'
     Visibility: public -/
 def ssh_host.RsaSignature.Insts.CoreCmpEq.assert_fields_are_eq
   (self : ssh_host.RsaSignature) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_host::{impl core::cmp::Eq for fictionet_proto_ssh::ssh_host::RsaSignature}]
-    Source: 'protocols/ssh/src/ssh/transport/host.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/transport/host.rs' -/
 @[expose, reducible]
 def ssh_host.RsaSignature.Insts.CoreCmpEq : core.cmp.Eq ssh_host.RsaSignature
   := {

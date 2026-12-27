@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::json::{impl core::clone::Clone for fictionet_proto_jose::json::Span}::clone]:
-    Source: 'protocols/jose/src/json.rs'
+    Source: 'crates/protocols/jose/src/json.rs'
     Visibility: public -/
 def json.Span.Insts.CoreCloneClone.clone
   (self : json.Span) : Result json.Span := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_jose::json::{impl core::clone::Clone for fictionet_proto_jose::json::Span}]
-    Source: 'protocols/jose/src/json.rs' -/
+    Source: 'crates/protocols/jose/src/json.rs' -/
 @[expose, reducible]
 def json.Span.Insts.CoreCloneClone : core.clone.Clone json.Span := {
   clone := json.Span.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_jose::json::{impl core::marker::Copy for fictionet_proto_jose::json::Span}]
-    Source: 'protocols/jose/src/json.rs' -/
+    Source: 'crates/protocols/jose/src/json.rs' -/
 @[expose, reducible]
 def json.Span.Insts.CoreMarkerCopy : core.marker.Copy json.Span := {
   cloneInst := json.Span.Insts.CoreCloneClone

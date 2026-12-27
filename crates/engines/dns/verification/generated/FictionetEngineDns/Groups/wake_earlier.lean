@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::wake::earlier]:
-    Source: 'engines/dns/src/wake.rs' -/
+    Source: 'crates/engines/dns/src/wake.rs' -/
 def wake.earlier
   (best : Option Std.U64) (time : Std.U64) : Result (Option Std.U64) := do
   match best with

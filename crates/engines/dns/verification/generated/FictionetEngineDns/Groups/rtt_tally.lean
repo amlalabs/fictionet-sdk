@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::rtt::tally]:
-    Source: 'engines/dns/src/rtt.rs' -/
+    Source: 'crates/engines/dns/src/rtt.rs' -/
 def rtt.tally
   (found : Std.Usize) (sent : Std.U64) (row : Attempt) (route : Route) :
   Result (Std.Usize × Std.U64)

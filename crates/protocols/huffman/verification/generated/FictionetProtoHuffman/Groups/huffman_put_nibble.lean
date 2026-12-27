@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_huffman
 /-- [fictionet_proto_huffman::huffman::put_nibble]:
-    Source: 'protocols/huffman/src/huffman.rs' -/
+    Source: 'crates/protocols/huffman/src/huffman.rs' -/
 def huffman.put_nibble
   (state : Std.U8) (nibble : Std.U8) («to» : Slice Std.U8) (put : Std.Usize)
   :

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::siphash::{impl core::cmp::PartialEq<fictionet_core::siphash::State> for fictionet_core::siphash::State}::eq]:
-    Source: 'base/core/src/siphash.rs'
+    Source: 'crates/base/core/src/siphash.rs'
     Visibility: public -/
 def siphash.State.Insts.CoreCmpPartialEqState.eq
   (self : siphash.State) (other : siphash.State) : Result Bool := do
@@ -34,7 +34,7 @@ def siphash.State.Insts.CoreCmpPartialEqState.eq
   else ok false
 
 /-- Trait implementation: [fictionet_core::siphash::{impl core::cmp::PartialEq<fictionet_core::siphash::State> for fictionet_core::siphash::State}]
-    Source: 'base/core/src/siphash.rs' -/
+    Source: 'crates/base/core/src/siphash.rs' -/
 @[expose, reducible]
 def siphash.State.Insts.CoreCmpPartialEqState : core.cmp.PartialEq
   siphash.State siphash.State := {

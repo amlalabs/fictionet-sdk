@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::names::flip]:
-    Source: 'engines/dns/src/names.rs' -/
+    Source: 'crates/engines/dns/src/names.rs' -/
 def names.flip (octet : Std.U8) (bits : Std.U8) : Result Std.U8 := do
   let i ← lift (bits &&& 1#u8)
   if (((octet >= 97#u8) && (octet <= 122#u8)) || ((octet >= 65#u8) && (octet <=

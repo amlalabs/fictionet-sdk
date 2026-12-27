@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::memory::{impl core::cmp::Eq for fictionet_layer_tcp::memory::BufferSizes}::assert_fields_are_eq]:
-    Source: 'layers/tcp/src/memory.rs'
+    Source: 'crates/layers/tcp/src/memory.rs'
     Visibility: public -/
 def memory.BufferSizes.Insts.CoreCmpEq.assert_fields_are_eq
   (self : memory.BufferSizes) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_layer_tcp::memory::{impl core::cmp::Eq for fictionet_layer_tcp::memory::BufferSizes}]
-    Source: 'layers/tcp/src/memory.rs' -/
+    Source: 'crates/layers/tcp/src/memory.rs' -/
 @[expose, reducible]
 def memory.BufferSizes.Insts.CoreCmpEq : core.cmp.Eq memory.BufferSizes := {
   partialEqInst := memory.BufferSizes.Insts.CoreCmpPartialEqBufferSizes

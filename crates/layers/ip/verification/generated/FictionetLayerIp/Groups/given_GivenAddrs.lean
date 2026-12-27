@@ -23,21 +23,21 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::given::GivenAddrs]
-    Source: 'layers/ip/src/given.rs'
+    Source: 'crates/layers/ip/src/given.rs'
     Visibility: public -/
 structure given.GivenAddrs where
   len : Std.Usize
   view : Array given.GivenCidr 8#usize
 
 /-- [fictionet_layer_ip::given::{impl core::clone::Clone for fictionet_layer_ip::given::GivenAddrs}::clone]:
-    Source: 'layers/ip/src/given.rs'
+    Source: 'crates/layers/ip/src/given.rs'
     Visibility: public -/
 def given.GivenAddrs.Insts.CoreCloneClone.clone
   (self : given.GivenAddrs) : Result given.GivenAddrs := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_ip::given::{impl core::clone::Clone for fictionet_layer_ip::given::GivenAddrs}]
-    Source: 'layers/ip/src/given.rs' -/
+    Source: 'crates/layers/ip/src/given.rs' -/
 @[expose, reducible]
 def given.GivenAddrs.Insts.CoreCloneClone : core.clone.Clone given.GivenAddrs
   := {
@@ -45,7 +45,7 @@ def given.GivenAddrs.Insts.CoreCloneClone : core.clone.Clone given.GivenAddrs
 }
 
 /-- Trait implementation: [fictionet_layer_ip::given::{impl core::marker::Copy for fictionet_layer_ip::given::GivenAddrs}]
-    Source: 'layers/ip/src/given.rs' -/
+    Source: 'crates/layers/ip/src/given.rs' -/
 @[expose, reducible]
 def given.GivenAddrs.Insts.CoreMarkerCopy : core.marker.Copy given.GivenAddrs
   := {

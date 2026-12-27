@@ -24,7 +24,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v4::source_allowed_by_prefix4]:
-    Source: 'layers/ip/src/v4.rs' -/
+    Source: 'crates/layers/ip/src/v4.rs' -/
 def v4.source_allowed_by_prefix4
   (cidr : Cidr4) (source : Std.U32) (loopback : Bool) : Result Bool := do
   let o ← v4.broadcast_of cidr

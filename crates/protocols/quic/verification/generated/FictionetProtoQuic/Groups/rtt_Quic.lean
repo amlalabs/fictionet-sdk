@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::rtt::Quic]
-    Source: 'protocols/quic/src/rtt.rs'
+    Source: 'crates/protocols/quic/src/rtt.rs'
     Visibility: public -/
 structure rtt.Quic where
   sampled : Bool
@@ -30,21 +30,21 @@ structure rtt.Quic where
   count : Std.U8
 
 /-- [fictionet_proto_quic::rtt::{impl core::clone::Clone for fictionet_proto_quic::rtt::Quic}::clone]:
-    Source: 'protocols/quic/src/rtt.rs'
+    Source: 'crates/protocols/quic/src/rtt.rs'
     Visibility: public -/
 def rtt.Quic.Insts.CoreCloneClone.clone
   (self : rtt.Quic) : Result rtt.Quic := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_quic::rtt::{impl core::clone::Clone for fictionet_proto_quic::rtt::Quic}]
-    Source: 'protocols/quic/src/rtt.rs' -/
+    Source: 'crates/protocols/quic/src/rtt.rs' -/
 @[expose, reducible]
 def rtt.Quic.Insts.CoreCloneClone : core.clone.Clone rtt.Quic := {
   clone := rtt.Quic.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_quic::rtt::{impl core::marker::Copy for fictionet_proto_quic::rtt::Quic}]
-    Source: 'protocols/quic/src/rtt.rs' -/
+    Source: 'crates/protocols/quic/src/rtt.rs' -/
 @[expose, reducible]
 def rtt.Quic.Insts.CoreMarkerCopy : core.marker.Copy rtt.Quic := {
   cloneInst := rtt.Quic.Insts.CoreCloneClone

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::indexed::IndexedParser]
-    Source: 'protocols/jose/src/indexed.rs'
+    Source: 'crates/protocols/jose/src/indexed.rs'
     Visibility: public -/
 @[expose, reducible]
 def indexed.IndexedParser (VALUES : Std.Usize) := Unit

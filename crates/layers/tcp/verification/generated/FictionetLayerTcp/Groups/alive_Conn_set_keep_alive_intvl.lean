@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::set_keep_alive_intvl]:
-    Source: 'layers/tcp/src/alive.rs'
+    Source: 'crates/layers/tcp/src/alive.rs'
     Visibility: public -/
 def alive.Conn.set_keep_alive_intvl
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef

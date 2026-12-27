@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::Control]
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 structure Control (B : Type _) where
   source : fictionet_core.addresses.Address
@@ -32,7 +32,7 @@ structure Control (B : Type _) where
   bytes : B
 
 /-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Control<B>}::clone]:
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 def Control.Insts.CoreCloneClone.clone
   {B : Type _} (coremarkerCopyInst : core.marker.Copy B) (self : Control B) :
@@ -41,7 +41,7 @@ def Control.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Control<B>}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def Control.Insts.CoreCloneClone {B : Type _} (coremarkerCopyInst :
   core.marker.Copy B) : core.clone.Clone (Control B) := {
@@ -49,7 +49,7 @@ def Control.Insts.CoreCloneClone {B : Type _} (coremarkerCopyInst :
 }
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::Control<B>}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def Control.Insts.CoreMarkerCopy {B : Type _} (coremarkerCopyInst :
   core.marker.Copy B) : core.marker.Copy (Control B) := {
@@ -57,7 +57,7 @@ def Control.Insts.CoreMarkerCopy {B : Type _} (coremarkerCopyInst :
 }
 
 /-- [fictionet_interface_datagrams::TransportError]
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 structure TransportError (B : Type _) (M : Type _) where
   control : Control B

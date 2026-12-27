@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::device::{impl core::cmp::PartialEq<fictionet_stack::device::DeviceCapabilities> for fictionet_stack::device::DeviceCapabilities}::eq]:
-    Source: 'stack/src/device.rs'
+    Source: 'crates/stack/src/device.rs'
     Visibility: public -/
 def device.DeviceCapabilities.Insts.CoreCmpPartialEqDeviceCapabilities.eq
   (self : device.DeviceCapabilities) (other : device.DeviceCapabilities) :
@@ -37,7 +37,7 @@ def device.DeviceCapabilities.Insts.CoreCmpPartialEqDeviceCapabilities.eq
   else ok false
 
 /-- Trait implementation: [fictionet_stack::device::{impl core::cmp::PartialEq<fictionet_stack::device::DeviceCapabilities> for fictionet_stack::device::DeviceCapabilities}]
-    Source: 'stack/src/device.rs' -/
+    Source: 'crates/stack/src/device.rs' -/
 @[reducible]
 impl_def device.DeviceCapabilities.Insts.CoreCmpPartialEqDeviceCapabilities :
   core.cmp.PartialEq device.DeviceCapabilities device.DeviceCapabilities := {

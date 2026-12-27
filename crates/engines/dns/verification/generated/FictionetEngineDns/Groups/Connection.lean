@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::Connection]
-    Source: 'engines/dns/src/lib.rs'
+    Source: 'crates/engines/dns/src/lib.rs'
     Visibility: public -/
 structure Connection where
   key : Std.U64
@@ -30,21 +30,21 @@ structure Connection where
   activity : Std.U64
 
 /-- [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Connection}::clone]:
-    Source: 'engines/dns/src/lib.rs'
+    Source: 'crates/engines/dns/src/lib.rs'
     Visibility: public -/
 def Connection.Insts.CoreCloneClone.clone
   (self : Connection) : Result Connection := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Connection}]
-    Source: 'engines/dns/src/lib.rs' -/
+    Source: 'crates/engines/dns/src/lib.rs' -/
 @[expose, reducible]
 def Connection.Insts.CoreCloneClone : core.clone.Clone Connection := {
   clone := Connection.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_dns::{impl core::marker::Copy for fictionet_engine_dns::Connection}]
-    Source: 'engines/dns/src/lib.rs' -/
+    Source: 'crates/engines/dns/src/lib.rs' -/
 @[expose, reducible]
 def Connection.Insts.CoreMarkerCopy : core.marker.Copy Connection := {
   cloneInst := Connection.Insts.CoreCloneClone

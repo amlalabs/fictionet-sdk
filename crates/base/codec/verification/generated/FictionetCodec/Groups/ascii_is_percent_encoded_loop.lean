@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ascii::is_percent_encoded]: loop 0:
-    Source: 'base/codec/src/ascii.rs'
+    Source: 'crates/base/codec/src/ascii.rs'
     Visibility: public -/
 @[rust_loop]
 def ascii.is_percent_encoded_loop
@@ -77,7 +77,7 @@ def ascii.is_percent_encoded_loop
 partial_fixpoint
 
 /-- [fictionet_codec::ascii::is_percent_encoded]:
-    Source: 'base/codec/src/ascii.rs'
+    Source: 'crates/base/codec/src/ascii.rs'
     Visibility: public -/
 @[expose, reducible]
 def ascii.is_percent_encoded

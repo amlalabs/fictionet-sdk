@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_byte_stream
 /-- [fictionet_interface_byte_stream::pipe::Ends]
-    Source: 'interfaces/byte-stream/src/pipe.rs' -/
+    Source: 'crates/interfaces/byte-stream/src/pipe.rs' -/
 structure pipe.Ends (B : Type _) (N : Std.Usize) where
   ways : Array (pipe.Way B N) 2#usize
   failed : Bool
@@ -31,7 +31,7 @@ structure pipe.Ends (B : Type _) (N : Std.Usize) where
   invalid_input : Bool
 
 /-- [fictionet_interface_byte_stream::pipe::{fictionet_interface_byte_stream::pipe::Ends<B, N>}::new]:
-    Source: 'interfaces/byte-stream/src/pipe.rs' -/
+    Source: 'crates/interfaces/byte-stream/src/pipe.rs' -/
 def pipe.Ends.new
   {B : Type _} (N : Std.Usize) (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (capacity : Std.Usize)

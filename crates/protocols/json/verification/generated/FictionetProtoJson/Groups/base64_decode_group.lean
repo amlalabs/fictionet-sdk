@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::base64::decode_group]:
-    Source: 'protocols/json/src/base64.rs' -/
+    Source: 'crates/protocols/json/src/base64.rs' -/
 def base64.decode_group
   (input : Slice Std.U8) (output : Slice Std.U8) (read : Std.Usize)
   (write : Std.Usize) :

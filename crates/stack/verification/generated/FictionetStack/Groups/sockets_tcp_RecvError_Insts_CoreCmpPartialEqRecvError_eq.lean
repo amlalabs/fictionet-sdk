@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::tcp::{impl core::cmp::PartialEq<fictionet_stack::sockets::tcp::RecvError> for fictionet_stack::sockets::tcp::RecvError}::eq]:
-    Source: 'stack/src/sockets/tcp.rs'
+    Source: 'crates/stack/src/sockets/tcp.rs'
     Visibility: public -/
 def sockets.tcp.RecvError.Insts.CoreCmpPartialEqRecvError.eq
   (self : sockets.tcp.RecvError) (other : sockets.tcp.RecvError) :
@@ -31,7 +31,7 @@ def sockets.tcp.RecvError.Insts.CoreCmpPartialEqRecvError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_stack::sockets::tcp::{impl core::cmp::PartialEq<fictionet_stack::sockets::tcp::RecvError> for fictionet_stack::sockets::tcp::RecvError}]
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 @[reducible]
 impl_def sockets.tcp.RecvError.Insts.CoreCmpPartialEqRecvError :
   core.cmp.PartialEq sockets.tcp.RecvError sockets.tcp.RecvError := {
@@ -41,7 +41,7 @@ impl_def sockets.tcp.RecvError.Insts.CoreCmpPartialEqRecvError :
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::tcp::{impl core::cmp::Eq for fictionet_stack::sockets::tcp::RecvError}]
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 @[reducible]
 impl_def sockets.tcp.RecvError.Insts.CoreCmpEq : core.cmp.Eq
   sockets.tcp.RecvError := {

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::{impl core::cmp::PartialEq<fictionet_proto_ip::ip::Ipv4> for fictionet_proto_ip::ip::Ipv4}::eq]:
-    Source: 'protocols/ip/src/ip.rs'
+    Source: 'crates/protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Ipv4.Insts.CoreCmpPartialEqIpv4.eq
   (self : ip.Ipv4) (other : ip.Ipv4) : Result Bool := do
@@ -65,7 +65,7 @@ def ip.Ipv4.Insts.CoreCmpPartialEqIpv4.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::cmp::PartialEq<fictionet_proto_ip::ip::Ipv4> for fictionet_proto_ip::ip::Ipv4}]
-    Source: 'protocols/ip/src/ip.rs' -/
+    Source: 'crates/protocols/ip/src/ip.rs' -/
 @[expose, reducible]
 def ip.Ipv4.Insts.CoreCmpPartialEqIpv4 : core.cmp.PartialEq ip.Ipv4 ip.Ipv4
   := {

@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::option_sized]:
-    Source: 'protocols/link/src/ndp.rs' -/
+    Source: 'crates/protocols/link/src/ndp.rs' -/
 def ndp.option_sized
   (sending : Bool) (header : ndp.Header) (option : ndp.NdOption)
   (start : Std.Usize) (kind : Std.U8) (units : Std.U8) :

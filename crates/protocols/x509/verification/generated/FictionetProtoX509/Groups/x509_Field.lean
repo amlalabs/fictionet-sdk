@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::Field]
-    Source: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive x509.Field where
@@ -55,7 +55,7 @@ inductive x509.Field where
 | Location : x509.Field
 
 /-- [fictionet_proto_x509::x509::Label]
-    Source: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive x509.Label where
@@ -63,7 +63,7 @@ inductive x509.Label where
 | Kind : x509.Kind → x509.Label
 
 /-- [fictionet_proto_x509::x509::Event]
-    Source: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive x509.Event where
@@ -82,21 +82,21 @@ inductive x509.Event where
   x509.Event
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Event}::clone]:
-    Source: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Event.Insts.CoreCloneClone.clone
   (self : x509.Event) : Result x509.Event := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::Event}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.Event.Insts.CoreCloneClone : core.clone.Clone x509.Event := {
   clone := x509.Event.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::Event}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.Event.Insts.CoreMarkerCopy : core.marker.Copy x509.Event := {
   cloneInst := x509.Event.Insts.CoreCloneClone

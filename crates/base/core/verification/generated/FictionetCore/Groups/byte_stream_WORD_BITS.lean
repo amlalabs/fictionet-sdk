@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::byte_stream::WORD_BITS]
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 @[global_simps, irreducible] def byte_stream.WORD_BITS : Std.Usize := 64#usize
 
 end fictionet_core

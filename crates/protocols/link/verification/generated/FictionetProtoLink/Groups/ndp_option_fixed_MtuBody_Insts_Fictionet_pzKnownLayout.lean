@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- Trait implementation: [fictionet_proto_link::ndp::option_fixed::{impl fictionet_pz::KnownLayout for fictionet_proto_link::ndp::option_fixed::MtuBody}]
-    Source: 'protocols/link/src/ndp/option_fixed.rs' -/
+    Source: 'crates/protocols/link/src/ndp/option_fixed.rs' -/
 @[expose, reducible]
 def ndp.option_fixed.MtuBody.Insts.Fictionet_pzKnownLayout :
   fictionet_pz.KnownLayout ndp.option_fixed.MtuBody := {

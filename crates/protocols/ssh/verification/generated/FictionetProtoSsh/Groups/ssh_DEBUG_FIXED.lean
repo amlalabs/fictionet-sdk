@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::DEBUG_FIXED]
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[global_simps, irreducible]
 def ssh.DEBUG_FIXED : Result Std.Usize := do
   let i ← 1#usize + 1#usize

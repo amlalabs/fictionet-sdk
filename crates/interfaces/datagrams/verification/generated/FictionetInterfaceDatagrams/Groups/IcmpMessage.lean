@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::IcmpMessage]
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 structure IcmpMessage where
   kind : Std.U8
@@ -29,7 +29,7 @@ structure IcmpMessage where
   rest : Array Std.U8 4#usize
 
 /-- [fictionet_interface_datagrams::Errored]
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 structure Errored (P : Type _) where
   packet : P
@@ -47,7 +47,7 @@ structure Errored (P : Type _) where
   specific : Specific
 
 /-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Errored<P>}::clone]:
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 def Errored.Insts.CoreCloneClone.clone
   {P : Type _} (coremarkerCopyInst : core.marker.Copy P) (self : Errored P) :
@@ -56,7 +56,7 @@ def Errored.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Errored<P>}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def Errored.Insts.CoreCloneClone {P : Type _} (coremarkerCopyInst :
   core.marker.Copy P) : core.clone.Clone (Errored P) := {

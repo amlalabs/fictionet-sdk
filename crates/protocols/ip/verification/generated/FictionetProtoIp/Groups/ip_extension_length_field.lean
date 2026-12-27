@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::extension_length_field]:
-    Source: 'protocols/ip/src/ip.rs' -/
+    Source: 'crates/protocols/ip/src/ip.rs' -/
 def ip.extension_length_field
   (units : Std.Usize) (base : Std.Usize) :
   Result (core.result.Result Std.U8 ip.Error)

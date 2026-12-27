@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::PutPem]
-    Source: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 structure x509.PutPem where
   label : Slice Std.U8
@@ -30,7 +30,7 @@ structure x509.PutPem where
   column : Std.U8
 
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::PutPem<'a>}::clone]:
-    Source: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PutPem.Insts.CoreCloneClone.clone
   (self : x509.PutPem) : Result x509.PutPem := do
@@ -42,7 +42,7 @@ def x509.PutPem.Insts.CoreCloneClone.clone
   ok { label := s, data := e, state := i, offset := i1, column := i2 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::PutPem<'a>}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.PutPem.Insts.CoreCloneClone : core.clone.Clone x509.PutPem := {
   clone := x509.PutPem.Insts.CoreCloneClone.clone

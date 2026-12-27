@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::iface::{impl core::clone::Clone for fictionet_stack::iface::Went}::clone]:
-    Source: 'stack/src/iface.rs'
+    Source: 'crates/stack/src/iface.rs'
     Visibility: public -/
 def iface.Went.Insts.CoreCloneClone.clone
   (self : iface.Went) : Result iface.Went := do
   ok self
 
 /-- Trait implementation: [fictionet_stack::iface::{impl core::clone::Clone for fictionet_stack::iface::Went}]
-    Source: 'stack/src/iface.rs' -/
+    Source: 'crates/stack/src/iface.rs' -/
 @[expose, reducible]
 def iface.Went.Insts.CoreCloneClone : core.clone.Clone iface.Went := {
   clone := iface.Went.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_stack::iface::{impl core::marker::Copy for fictionet_stack::iface::Went}]
-    Source: 'stack/src/iface.rs' -/
+    Source: 'crates/stack/src/iface.rs' -/
 @[expose, reducible]
 def iface.Went.Insts.CoreMarkerCopy : core.marker.Copy iface.Went := {
   cloneInst := iface.Went.Insts.CoreCloneClone

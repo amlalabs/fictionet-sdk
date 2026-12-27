@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::checksum::{impl core::clone::Clone for fictionet_codec::checksum::Run}::clone]:
-    Source: 'base/codec/src/checksum.rs'
+    Source: 'crates/base/codec/src/checksum.rs'
     Visibility: public -/
 def checksum.Run.Insts.CoreCloneClone.clone
   (self : checksum.Run) : Result checksum.Run := do
   ok self
 
 /-- Trait implementation: [fictionet_codec::checksum::{impl core::clone::Clone for fictionet_codec::checksum::Run}]
-    Source: 'base/codec/src/checksum.rs' -/
+    Source: 'crates/base/codec/src/checksum.rs' -/
 @[expose, reducible]
 def checksum.Run.Insts.CoreCloneClone : core.clone.Clone checksum.Run := {
   clone := checksum.Run.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_codec::checksum::{impl core::marker::Copy for fictionet_codec::checksum::Run}]
-    Source: 'base/codec/src/checksum.rs' -/
+    Source: 'crates/base/codec/src/checksum.rs' -/
 @[expose, reducible]
 def checksum.Run.Insts.CoreMarkerCopy : core.marker.Copy checksum.Run := {
   cloneInst := checksum.Run.Insts.CoreCloneClone

@@ -19,21 +19,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::byte_stream::Credit]
-    Source: 'base/core/src/byte_stream.rs'
+    Source: 'crates/base/core/src/byte_stream.rs'
     Visibility: public -/
 structure byte_stream.Credit where
   limit : Std.I64
   used : Std.U64
 
 /-- [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::Credit}::clone]:
-    Source: 'base/core/src/byte_stream.rs'
+    Source: 'crates/base/core/src/byte_stream.rs'
     Visibility: public -/
 def byte_stream.Credit.Insts.CoreCloneClone.clone
   (self : byte_stream.Credit) : Result byte_stream.Credit := do
   ok self
 
 /-- Trait implementation: [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::Credit}]
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 @[expose, reducible]
 def byte_stream.Credit.Insts.CoreCloneClone : core.clone.Clone
   byte_stream.Credit := {
@@ -41,7 +41,7 @@ def byte_stream.Credit.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::Copy for fictionet_core::byte_stream::Credit}]
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 @[expose, reducible]
 def byte_stream.Credit.Insts.CoreMarkerCopy : core.marker.Copy
   byte_stream.Credit := {
@@ -49,7 +49,7 @@ def byte_stream.Credit.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::StructuralPartialEq for fictionet_core::byte_stream::Credit}]
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 @[expose, reducible]
 def byte_stream.Credit.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq byte_stream.Credit := {

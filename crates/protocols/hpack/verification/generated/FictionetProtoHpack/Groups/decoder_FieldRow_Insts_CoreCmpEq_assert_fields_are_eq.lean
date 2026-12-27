@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::decoder::{impl core::cmp::Eq for fictionet_proto_hpack::decoder::FieldRow}::assert_fields_are_eq]:
-    Source: 'protocols/hpack/src/decoder.rs'
+    Source: 'crates/protocols/hpack/src/decoder.rs'
     Visibility: public -/
 def decoder.FieldRow.Insts.CoreCmpEq.assert_fields_are_eq
   (self : decoder.FieldRow) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_hpack::decoder::{impl core::cmp::Eq for fictionet_proto_hpack::decoder::FieldRow}]
-    Source: 'protocols/hpack/src/decoder.rs' -/
+    Source: 'crates/protocols/hpack/src/decoder.rs' -/
 @[expose, reducible]
 def decoder.FieldRow.Insts.CoreCmpEq : core.cmp.Eq decoder.FieldRow := {
   partialEqInst := decoder.FieldRow.Insts.CoreCmpPartialEqFieldRow

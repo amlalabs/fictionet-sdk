@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::query::offered]:
-    Source: 'engines/dns/src/query.rs' -/
+    Source: 'crates/engines/dns/src/query.rs' -/
 def query.offered (opt : Option Std.U16) : Result Std.U16 := do
   match opt with
   | none => ok 512#u16

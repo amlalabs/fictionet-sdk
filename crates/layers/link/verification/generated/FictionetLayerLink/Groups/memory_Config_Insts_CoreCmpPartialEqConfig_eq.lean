@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::memory::{impl core::cmp::PartialEq<fictionet_layer_link::memory::Config> for fictionet_layer_link::memory::Config}::eq]:
-    Source: 'layers/link/src/memory.rs'
+    Source: 'crates/layers/link/src/memory.rs'
     Visibility: public -/
 def memory.Config.Insts.CoreCmpPartialEqConfig.eq
   (self : memory.Config) (other : memory.Config) : Result Bool := do
@@ -50,7 +50,7 @@ def memory.Config.Insts.CoreCmpPartialEqConfig.eq
   else ok false
 
 /-- Trait implementation: [fictionet_layer_link::memory::{impl core::cmp::PartialEq<fictionet_layer_link::memory::Config> for fictionet_layer_link::memory::Config}]
-    Source: 'layers/link/src/memory.rs' -/
+    Source: 'crates/layers/link/src/memory.rs' -/
 @[reducible]
 impl_def memory.Config.Insts.CoreCmpPartialEqConfig : core.cmp.PartialEq
   memory.Config memory.Config := {

@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz
 /-- [fictionet_pz::Items]
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 structure Items (T : Type _) where
   rest : Slice Std.U8
   item : core.marker.PhantomData T
 
 /-- [fictionet_pz::{fictionet_pz::Items<'a, T>}::new]:
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 def Items.new (T : Type _) (octets : Slice Std.U8) : Result (Items T) := do
   ok { rest := octets, item := () }

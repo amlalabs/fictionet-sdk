@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::set_acquiring4]:
-    Source: 'stack/src/lib.rs'
+    Source: 'crates/stack/src/lib.rs'
     Visibility: public -/
 def Stack.set_acquiring4
   {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) (acquiring : Bool) :

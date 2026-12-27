@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::varint::{impl core::default::Default for fictionet_proto_quic::quic::varint::Integer}::default]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.varint.Integer.Insts.CoreDefaultDefault.default
   : Result quic.varint.Integer := do
   ok quic.varint.Integer.EMPTY
 
 /-- Trait implementation: [fictionet_proto_quic::quic::varint::{impl core::default::Default for fictionet_proto_quic::quic::varint::Integer}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.varint.Integer.Insts.CoreDefaultDefault : core.default.Default
   quic.varint.Integer := {

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz
 /-- [fictionet_pz::byteorder::{fictionet_pz::byteorder::U24}::get]:
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 def byteorder.U24.get (self : byteorder.U24) : Result Std.U32 := do
   let i ← Array.index_usize self 0#usize

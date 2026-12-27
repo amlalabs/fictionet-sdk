@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::{impl core::cmp::PartialEq<fictionet_proto_qpack::decoder::Prefix> for fictionet_proto_qpack::decoder::Prefix}::eq]:
-    Source: 'protocols/qpack/src/decoder.rs'
+    Source: 'crates/protocols/qpack/src/decoder.rs'
     Visibility: public -/
 def decoder.Prefix.Insts.CoreCmpPartialEqPrefix.eq
   (self : decoder.Prefix) (other : decoder.Prefix) : Result Bool := do
@@ -29,7 +29,7 @@ def decoder.Prefix.Insts.CoreCmpPartialEqPrefix.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::cmp::PartialEq<fictionet_proto_qpack::decoder::Prefix> for fictionet_proto_qpack::decoder::Prefix}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[reducible]
 impl_def decoder.Prefix.Insts.CoreCmpPartialEqPrefix : core.cmp.PartialEq
   decoder.Prefix decoder.Prefix := {

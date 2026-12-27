@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::GlobalRequest]
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive ssh_connection.GlobalRequest where
@@ -33,7 +33,7 @@ inductive ssh_connection.GlobalRequest where
   ssh_connection.GlobalRequest
 
 /-- [fictionet_proto_ssh::ssh_connection::{impl core::clone::Clone for fictionet_proto_ssh::ssh_connection::GlobalRequest}::clone]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 def ssh_connection.GlobalRequest.Insts.CoreCloneClone.clone
   (self : ssh_connection.GlobalRequest) :
@@ -42,7 +42,7 @@ def ssh_connection.GlobalRequest.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::clone::Clone for fictionet_proto_ssh::ssh_connection::GlobalRequest}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[expose, reducible]
 def ssh_connection.GlobalRequest.Insts.CoreCloneClone : core.clone.Clone
   ssh_connection.GlobalRequest := {
@@ -50,7 +50,7 @@ def ssh_connection.GlobalRequest.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::Copy for fictionet_proto_ssh::ssh_connection::GlobalRequest}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[expose, reducible]
 def ssh_connection.GlobalRequest.Insts.CoreMarkerCopy : core.marker.Copy
   ssh_connection.GlobalRequest := {
@@ -58,7 +58,7 @@ def ssh_connection.GlobalRequest.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::GlobalRequest}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[expose, reducible]
 def ssh_connection.GlobalRequest.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ssh_connection.GlobalRequest := {

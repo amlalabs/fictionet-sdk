@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::reasm::put_last_in]: loop 0:
-    Source: 'layers/ip/src/reasm.rs' -/
+    Source: 'crates/layers/ip/src/reasm.rs' -/
 @[rust_loop]
 def reasm.put_last_in_loop
   (slots : Slice reasm.Slot) (count : Std.Usize) (turn : Std.Usize)
@@ -43,7 +43,7 @@ def reasm.put_last_in_loop
 partial_fixpoint
 
 /-- [fictionet_layer_ip::reasm::put_last_in]:
-    Source: 'layers/ip/src/reasm.rs' -/
+    Source: 'crates/layers/ip/src/reasm.rs' -/
 def reasm.put_last_in
   (slots : Slice reasm.Slot) (count : Std.Usize) («at» : Std.Usize)
   (turn : Std.Usize) :

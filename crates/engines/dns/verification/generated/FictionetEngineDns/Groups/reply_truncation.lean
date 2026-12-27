@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::reply::truncation]:
-    Source: 'engines/dns/src/reply.rs' -/
+    Source: 'crates/engines/dns/src/reply.rs' -/
 def reply.truncation (route : Route) : Result reply.HeaderAction := do
   match route with
   | Route.Udp _ _ => ok reply.HeaderAction.Tcp

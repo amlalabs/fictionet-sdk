@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::budget::default_longest]:
-    Source: 'engines/dhcp/src/server/budget.rs' -/
+    Source: 'crates/engines/dhcp/src/server/budget.rs' -/
 def server.budget.default_longest
   (config : server.config.Config) (code : Std.U8) : Result Std.Usize := do
   let b ← Codes.has config.recognized code

@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::deliver_option]:
-    Source: 'protocols/link/src/ndp.rs' -/
+    Source: 'crates/protocols/link/src/ndp.rs' -/
 def ndp.deliver_option
   (header : ndp.Header) (option : ndp.NdOption) (role : ndp.Role)
   (configured_mtu : Option Std.U32) :

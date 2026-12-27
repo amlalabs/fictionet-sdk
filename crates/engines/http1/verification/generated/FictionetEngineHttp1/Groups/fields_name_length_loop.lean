@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::fields::name_length]: loop 0:
-    Source: 'engines/http1/src/fields.rs' -/
+    Source: 'crates/engines/http1/src/fields.rs' -/
 @[rust_loop]
 def fields.name_length_loop
   (protocol : Slice Std.U8) (i : Std.Usize) : Result Std.Usize := do
@@ -34,7 +34,7 @@ def fields.name_length_loop
 partial_fixpoint
 
 /-- [fictionet_engine_http1::fields::name_length]:
-    Source: 'engines/http1/src/fields.rs' -/
+    Source: 'crates/engines/http1/src/fields.rs' -/
 @[expose, reducible]
 def fields.name_length (protocol : Slice Std.U8) : Result Std.Usize := do
   fields.name_length_loop protocol 0#usize

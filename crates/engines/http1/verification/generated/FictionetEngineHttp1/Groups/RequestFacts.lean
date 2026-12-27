@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::RequestFacts]
-    Source: 'engines/http1/src/lib.rs' -/
+    Source: 'crates/engines/http1/src/lib.rs' -/
 structure RequestFacts where
   method : alloc.vec.Vec Std.U8
   version : fictionet_proto_http1.http1.start.Version
@@ -28,7 +28,7 @@ structure RequestFacts where
   upgrade : Option (alloc.vec.Vec Std.U8)
 
 /-- [fictionet_engine_http1::Exchange]
-    Source: 'engines/http1/src/lib.rs' -/
+    Source: 'crates/engines/http1/src/lib.rs' -/
 structure Exchange (H : Type _) where
   head : Option H
   request : RequestFacts

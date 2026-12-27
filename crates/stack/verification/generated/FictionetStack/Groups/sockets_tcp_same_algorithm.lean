@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::tcp::same_algorithm]:
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 def sockets.tcp.same_algorithm
   (a : sockets.tcp.Algorithm) (b : sockets.tcp.Algorithm) : Result Bool := do
   let b1 ← sockets.tcp.is_cubic a

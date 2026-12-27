@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{impl core::cmp::Eq for fictionet_proto_quic::quic::ResetStream}::assert_fields_are_eq]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.ResetStream.Insts.CoreCmpEq.assert_fields_are_eq
   (self : quic.ResetStream) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::cmp::Eq for fictionet_proto_quic::quic::ResetStream}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.ResetStream.Insts.CoreCmpEq : core.cmp.Eq quic.ResetStream := {
   partialEqInst := quic.ResetStream.Insts.CoreCmpPartialEqResetStream

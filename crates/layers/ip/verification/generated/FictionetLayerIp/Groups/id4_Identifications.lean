@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::id4::Identifications]
-    Source: 'layers/ip/src/id4.rs'
+    Source: 'crates/layers/ip/src/id4.rs'
     Visibility: public -/
 structure id4.Identifications where
   key : (Std.U64 × Std.U64)
@@ -30,7 +30,7 @@ structure id4.Identifications where
   «until» : Array Std.U64 64#usize
 
 /-- [fictionet_layer_ip::id4::{impl core::clone::Clone for fictionet_layer_ip::id4::Identifications}::clone]:
-    Source: 'layers/ip/src/id4.rs'
+    Source: 'crates/layers/ip/src/id4.rs'
     Visibility: public -/
 def id4.Identifications.Insts.CoreCloneClone.clone
   (self : id4.Identifications) : Result id4.Identifications := do
@@ -40,7 +40,7 @@ def id4.Identifications.Insts.CoreCloneClone.clone
   ok { key := p, next := a, «until» := a1 }
 
 /-- Trait implementation: [fictionet_layer_ip::id4::{impl core::clone::Clone for fictionet_layer_ip::id4::Identifications}]
-    Source: 'layers/ip/src/id4.rs' -/
+    Source: 'crates/layers/ip/src/id4.rs' -/
 @[expose, reducible]
 def id4.Identifications.Insts.CoreCloneClone : core.clone.Clone
   id4.Identifications := {

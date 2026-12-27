@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::ResponderId> for fictionet_proto_tls::tls::ResponderId}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.ResponderId.Insts.CoreCmpPartialEqResponderId.eq
   (self : tls.ResponderId) (other : tls.ResponderId) : Result Bool := do
   fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.id other.id
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::ResponderId> for fictionet_proto_tls::tls::ResponderId}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.ResponderId.Insts.CoreCmpPartialEqResponderId : core.cmp.PartialEq
   tls.ResponderId tls.ResponderId := {

@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::quota::other_offer]:
-    Source: 'engines/dhcp/src/server/quota.rs' -/
+    Source: 'crates/engines/dhcp/src/server/quota.rs' -/
 def server.quota.other_offer
   (o : server.Offer) (now_ms : Std.U64) (pool : Std.Usize) (key : server.Key)
   (hw : server.Hardware) :

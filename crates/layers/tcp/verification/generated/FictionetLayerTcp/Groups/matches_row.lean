@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::matches_row]:
-    Source: 'layers/tcp/src/lib.rs' -/
+    Source: 'crates/layers/tcp/src/lib.rs' -/
 def matches_row
   {B : Type _} {E : Type _} (row : conn.Conn B E) (ends : conn.Ends) :
   Result Match

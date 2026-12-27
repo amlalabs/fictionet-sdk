@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::LINK_LOCAL_BROADCAST]
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 @[global_simps, irreducible]
 def LINK_LOCAL_BROADCAST : Std.U32 := 2852061183#u32
 

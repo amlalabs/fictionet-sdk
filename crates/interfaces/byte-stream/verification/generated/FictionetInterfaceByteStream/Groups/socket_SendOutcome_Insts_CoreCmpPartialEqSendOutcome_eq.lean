@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_byte_stream
 /-- [fictionet_interface_byte_stream::socket::{impl core::cmp::PartialEq<fictionet_interface_byte_stream::socket::SendOutcome> for fictionet_interface_byte_stream::socket::SendOutcome}::eq]:
-    Source: 'interfaces/byte-stream/src/socket.rs'
+    Source: 'crates/interfaces/byte-stream/src/socket.rs'
     Visibility: public -/
 def socket.SendOutcome.Insts.CoreCmpPartialEqSendOutcome.eq
   (self : socket.SendOutcome) (other : socket.SendOutcome) : Result Bool := do
@@ -40,7 +40,7 @@ def socket.SendOutcome.Insts.CoreCmpPartialEqSendOutcome.eq
   else ok false
 
 /-- Trait implementation: [fictionet_interface_byte_stream::socket::{impl core::cmp::PartialEq<fictionet_interface_byte_stream::socket::SendOutcome> for fictionet_interface_byte_stream::socket::SendOutcome}]
-    Source: 'interfaces/byte-stream/src/socket.rs' -/
+    Source: 'crates/interfaces/byte-stream/src/socket.rs' -/
 @[expose, reducible]
 def socket.SendOutcome.Insts.CoreCmpPartialEqSendOutcome : core.cmp.PartialEq
   socket.SendOutcome socket.SendOutcome := {

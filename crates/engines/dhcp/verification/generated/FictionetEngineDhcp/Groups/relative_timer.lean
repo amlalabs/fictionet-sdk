@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::relative_timer]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 def relative_timer
   (lease : Duration) (explicit : Option Duration) (numerator : Std.U64)
   (denominator : Std.U64) :

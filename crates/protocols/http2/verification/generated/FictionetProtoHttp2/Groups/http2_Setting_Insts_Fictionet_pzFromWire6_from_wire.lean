@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::{impl fictionet_pz::FromWire<6usize> for fictionet_proto_http2::http2::Setting}::from_wire]:
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Setting.Insts.Fictionet_pzFromWire6.from_wire
   (octets : Array Std.U8 6#usize) : Result http2.Setting := do
   http2.Setting.pz_read octets
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl fictionet_pz::FromWire<6usize> for fictionet_proto_http2::http2::Setting}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[expose, reducible]
 def http2.Setting.Insts.Fictionet_pzFromWire6 : fictionet_pz.FromWire
   http2.Setting 6#usize := {

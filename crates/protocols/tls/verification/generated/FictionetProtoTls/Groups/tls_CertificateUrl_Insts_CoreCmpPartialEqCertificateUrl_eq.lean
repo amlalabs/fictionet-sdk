@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::CertificateUrl> for fictionet_proto_tls::tls::CertificateUrl}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.CertificateUrl.Insts.CoreCmpPartialEqCertificateUrl.eq
   (self : tls.CertificateUrl) (other : tls.CertificateUrl) : Result Bool := do
@@ -30,7 +30,7 @@ def tls.CertificateUrl.Insts.CoreCmpPartialEqCertificateUrl.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::CertificateUrl> for fictionet_proto_tls::tls::CertificateUrl}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.CertificateUrl.Insts.CoreCmpPartialEqCertificateUrl :
   core.cmp.PartialEq tls.CertificateUrl tls.CertificateUrl := {

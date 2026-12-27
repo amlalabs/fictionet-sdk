@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::head::unfold]: loop 0:
-    Source: 'protocols/http1/src/http1/head.rs' -/
+    Source: 'crates/protocols/http1/src/http1/head.rs' -/
 @[rust_loop]
 def http1.head.unfold_loop
   (bytes : Slice Std.U8) (rows : Slice http1.lines.Row) (count : Std.Usize)
@@ -92,7 +92,7 @@ def http1.head.unfold_loop
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::head::unfold]:
-    Source: 'protocols/http1/src/http1/head.rs' -/
+    Source: 'crates/protocols/http1/src/http1/head.rs' -/
 def http1.head.unfold
   (bytes : Slice Std.U8) (rows : Slice http1.lines.Row) (count : Std.Usize) :
   Result (Std.Usize × (Slice Std.U8) × (Slice http1.lines.Row))

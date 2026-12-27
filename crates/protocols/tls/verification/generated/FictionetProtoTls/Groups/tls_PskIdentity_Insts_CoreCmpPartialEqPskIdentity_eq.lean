@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::PskIdentity> for fictionet_proto_tls::tls::PskIdentity}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.PskIdentity.Insts.CoreCmpPartialEqPskIdentity.eq
   (self : tls.PskIdentity) (other : tls.PskIdentity) : Result Bool := do
@@ -32,7 +32,7 @@ def tls.PskIdentity.Insts.CoreCmpPartialEqPskIdentity.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::PskIdentity> for fictionet_proto_tls::tls::PskIdentity}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.PskIdentity.Insts.CoreCmpPartialEqPskIdentity : core.cmp.PartialEq
   tls.PskIdentity tls.PskIdentity := {

@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::BootstrapRefusal]
-    Source: 'layers/udp/src/lib.rs'
+    Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive BootstrapRefusal where
@@ -32,14 +32,14 @@ inductive BootstrapRefusal where
 | NotHere : BootstrapRefusal
 
 /-- [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::BootstrapRefusal}::clone]:
-    Source: 'layers/udp/src/lib.rs'
+    Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
 def BootstrapRefusal.Insts.CoreCloneClone.clone
   (self : BootstrapRefusal) : Result BootstrapRefusal := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::BootstrapRefusal}]
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 @[expose, reducible]
 def BootstrapRefusal.Insts.CoreCloneClone : core.clone.Clone BootstrapRefusal
   := {
@@ -47,7 +47,7 @@ def BootstrapRefusal.Insts.CoreCloneClone : core.clone.Clone BootstrapRefusal
 }
 
 /-- Trait implementation: [fictionet_layer_udp::{impl core::marker::Copy for fictionet_layer_udp::BootstrapRefusal}]
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 @[expose, reducible]
 def BootstrapRefusal.Insts.CoreMarkerCopy : core.marker.Copy BootstrapRefusal
   := {
@@ -55,7 +55,7 @@ def BootstrapRefusal.Insts.CoreMarkerCopy : core.marker.Copy BootstrapRefusal
 }
 
 /-- Trait implementation: [fictionet_layer_udp::{impl core::marker::StructuralPartialEq for fictionet_layer_udp::BootstrapRefusal}]
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 @[expose, reducible]
 def BootstrapRefusal.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq BootstrapRefusal := {

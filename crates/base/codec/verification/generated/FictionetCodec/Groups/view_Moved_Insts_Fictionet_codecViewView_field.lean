@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::view::{impl fictionet_codec::view::View for fictionet_codec::view::Moved<V>}::field]:
-    Source: 'base/codec/src/view.rs'
+    Source: 'crates/base/codec/src/view.rs'
     Visibility: public -/
 def view.Moved.Insts.Fictionet_codecViewView.field
   {V : Type _} (ViewInst : view.View V) (self : view.Moved V)

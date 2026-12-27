@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::KeyUpdate> for fictionet_proto_tls::tls::KeyUpdate}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.KeyUpdate.Insts.CoreCmpPartialEqKeyUpdate.eq
   (self : tls.KeyUpdate) (other : tls.KeyUpdate) : Result Bool := do
   ok (self.request_update = other.request_update)
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::KeyUpdate> for fictionet_proto_tls::tls::KeyUpdate}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.KeyUpdate.Insts.CoreCmpPartialEqKeyUpdate : core.cmp.PartialEq
   tls.KeyUpdate tls.KeyUpdate := {

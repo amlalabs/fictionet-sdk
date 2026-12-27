@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::AckHead]
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 structure quic.AckHead where
   largest : quic.varint.VarInt
@@ -29,28 +29,28 @@ structure quic.AckHead where
   first_range : quic.varint.VarInt
 
 /-- [fictionet_proto_quic::quic::{impl core::clone::Clone for fictionet_proto_quic::quic::AckHead}::clone]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.AckHead.Insts.CoreCloneClone.clone
   (self : quic.AckHead) : Result quic.AckHead := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::clone::Clone for fictionet_proto_quic::quic::AckHead}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.AckHead.Insts.CoreCloneClone : core.clone.Clone quic.AckHead := {
   clone := quic.AckHead.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::Copy for fictionet_proto_quic::quic::AckHead}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.AckHead.Insts.CoreMarkerCopy : core.marker.Copy quic.AckHead := {
   cloneInst := quic.AckHead.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::AckHead}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.AckHead.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq quic.AckHead := {

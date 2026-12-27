@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ethernet::minimum_padding]:
-    Source: 'protocols/link/src/ethernet.rs' -/
+    Source: 'crates/protocols/link/src/ethernet.rs' -/
 def ethernet.minimum_padding (frame_end : Std.Usize) : Result Std.Usize := do
   if frame_end < 60#usize
   then 60#usize - frame_end

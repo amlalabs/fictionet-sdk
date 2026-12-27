@@ -22,20 +22,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::table::OnTcp]
-    Source: 'engines/dns/src/table.rs'
+    Source: 'crates/engines/dns/src/table.rs'
     Visibility: public -/
 @[expose, reducible]
 def table.OnTcp := Std.U64
 
 /-- [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Attempt> for fictionet_engine_dns::table::OnTcp}::test]:
-    Source: 'engines/dns/src/table.rs'
+    Source: 'crates/engines/dns/src/table.rs'
     Visibility: public -/
 def table.OnTcp.Insts.Fictionet_engine_dnsTableTestAttempt.test
   (self : table.OnTcp) (row : Attempt) : Result Bool := do
   Route.is_tcp row.route self
 
 /-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Attempt> for fictionet_engine_dns::table::OnTcp}]
-    Source: 'engines/dns/src/table.rs' -/
+    Source: 'crates/engines/dns/src/table.rs' -/
 @[expose, reducible]
 def table.OnTcp.Insts.Fictionet_engine_dnsTableTestAttempt : table.Test
   table.OnTcp Attempt := {

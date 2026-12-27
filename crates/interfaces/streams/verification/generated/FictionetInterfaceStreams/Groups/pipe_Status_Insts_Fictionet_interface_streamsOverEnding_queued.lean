@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::pipe::{impl fictionet_interface_streams::over::Ending for fictionet_interface_streams::pipe::Status}::queued]:
-    Source: 'interfaces/streams/src/pipe.rs'
+    Source: 'crates/interfaces/streams/src/pipe.rs'
     Visibility: public -/
 def pipe.Status.Insts.Fictionet_interface_streamsOverEnding.queued
   (self : pipe.Status) : Result Std.U64 := do

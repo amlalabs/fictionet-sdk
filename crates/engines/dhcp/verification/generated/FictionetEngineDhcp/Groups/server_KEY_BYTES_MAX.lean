@@ -26,12 +26,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::KEY_BYTES_MAX]
-    Source: 'engines/dhcp/src/server.rs'
+    Source: 'crates/engines/dhcp/src/server.rs'
     Visibility: public -/
 @[global_simps, irreducible] def server.KEY_BYTES_MAX : Std.Usize := 255#usize
 
 /-- [fictionet_engine_dhcp::server::notice::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Places, Clause0_Joined>}::client_row]:
-    Source: 'engines/dhcp/src/server/notice.rs' -/
+    Source: 'crates/engines/dhcp/src/server/notice.rs' -/
 def server.notice.Server.client_row
   {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
   {Clause0_Declined : Type _} {Clause0_Places : Type _} {Clause0_Joined :

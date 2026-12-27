@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::{impl core::clone::Clone for fictionet_engine_dhcp::server::Hardware}::clone]:
-    Source: 'engines/dhcp/src/server.rs'
+    Source: 'crates/engines/dhcp/src/server.rs'
     Visibility: public -/
 def server.Hardware.Insts.CoreCloneClone.clone
   (self : server.Hardware) : Result server.Hardware := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::clone::Clone for fictionet_engine_dhcp::server::Hardware}]
-    Source: 'engines/dhcp/src/server.rs' -/
+    Source: 'crates/engines/dhcp/src/server.rs' -/
 @[expose, reducible]
 def server.Hardware.Insts.CoreCloneClone : core.clone.Clone server.Hardware
   := {
@@ -35,7 +35,7 @@ def server.Hardware.Insts.CoreCloneClone : core.clone.Clone server.Hardware
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::marker::Copy for fictionet_engine_dhcp::server::Hardware}]
-    Source: 'engines/dhcp/src/server.rs' -/
+    Source: 'crates/engines/dhcp/src/server.rs' -/
 @[expose, reducible]
 def server.Hardware.Insts.CoreMarkerCopy : core.marker.Copy server.Hardware
   := {

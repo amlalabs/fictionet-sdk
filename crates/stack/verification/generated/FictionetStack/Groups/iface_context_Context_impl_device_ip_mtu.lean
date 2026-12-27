@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::iface::context::{fictionet_stack::iface::context::Context}::device_ip_mtu]:
-    Source: 'stack/src/iface/context.rs'
+    Source: 'crates/stack/src/iface/context.rs'
     Visibility: public -/
 def iface.context.Context.impl.device_ip_mtu
   (self : iface.context.Context) : Result Std.U32 := do

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::{fictionet_net::wire::Ipv6Cidr}::contains_subnet]:
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 def wire.Ipv6Cidr.contains_subnet
   (self : wire.Ipv6Cidr) (subnet : wire.Ipv6Cidr) : Result Bool := do

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::addresses::{fictionet_core::addresses::Address}::v4]:
-    Source: 'base/core/src/addresses.rs'
+    Source: 'crates/base/core/src/addresses.rs'
     Visibility: public -/
 def addresses.Address.v4 (number : Std.U32) : Result addresses.Address := do
   let a ← lift (core.num.U32.to_be_bytes number)

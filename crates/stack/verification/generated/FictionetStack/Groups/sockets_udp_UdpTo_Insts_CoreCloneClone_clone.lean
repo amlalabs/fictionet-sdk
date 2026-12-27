@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::udp::{impl core::clone::Clone for fictionet_stack::sockets::udp::UdpTo}::clone]:
-    Source: 'stack/src/sockets/udp.rs'
+    Source: 'crates/stack/src/sockets/udp.rs'
     Visibility: public -/
 def sockets.udp.UdpTo.Insts.CoreCloneClone.clone
   (self : sockets.udp.UdpTo) : Result sockets.udp.UdpTo := do
   ok self
 
 /-- Trait implementation: [fictionet_stack::sockets::udp::{impl core::clone::Clone for fictionet_stack::sockets::udp::UdpTo}]
-    Source: 'stack/src/sockets/udp.rs' -/
+    Source: 'crates/stack/src/sockets/udp.rs' -/
 @[expose, reducible]
 def sockets.udp.UdpTo.Insts.CoreCloneClone : core.clone.Clone sockets.udp.UdpTo
   := {
@@ -35,7 +35,7 @@ def sockets.udp.UdpTo.Insts.CoreCloneClone : core.clone.Clone sockets.udp.UdpTo
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::udp::{impl core::marker::Copy for fictionet_stack::sockets::udp::UdpTo}]
-    Source: 'stack/src/sockets/udp.rs' -/
+    Source: 'crates/stack/src/sockets/udp.rs' -/
 @[expose, reducible]
 def sockets.udp.UdpTo.Insts.CoreMarkerCopy : core.marker.Copy sockets.udp.UdpTo
   := {

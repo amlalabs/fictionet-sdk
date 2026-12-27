@@ -24,7 +24,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::multicast::leave_group4]: loop 0:
-    Source: 'layers/ip/src/multicast.rs'
+    Source: 'crates/layers/ip/src/multicast.rs'
     Visibility: public -/
 @[rust_loop]
 def multicast.leave_group4_loop
@@ -49,7 +49,7 @@ def multicast.leave_group4_loop
 partial_fixpoint
 
 /-- [fictionet_layer_ip::multicast::leave_group4]:
-    Source: 'layers/ip/src/multicast.rs'
+    Source: 'crates/layers/ip/src/multicast.rs'
     Visibility: public -/
 def multicast.leave_group4
   (groups : Slice Std.U32) (len : Std.Usize) (group : Std.U32) :

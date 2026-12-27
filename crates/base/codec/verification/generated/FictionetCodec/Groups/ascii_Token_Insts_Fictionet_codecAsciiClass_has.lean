@@ -22,14 +22,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ascii::{impl fictionet_codec::ascii::Class for fictionet_codec::ascii::Token}::has]:
-    Source: 'base/codec/src/ascii.rs'
+    Source: 'crates/base/codec/src/ascii.rs'
     Visibility: public -/
 def ascii.Token.Insts.Fictionet_codecAsciiClass.has
   (byte : Std.U8) : Result Bool := do
   ascii.is_tchar byte
 
 /-- Trait implementation: [fictionet_codec::ascii::{impl fictionet_codec::ascii::Class for fictionet_codec::ascii::Token}]
-    Source: 'base/codec/src/ascii.rs' -/
+    Source: 'crates/base/codec/src/ascii.rs' -/
 @[expose, reducible]
 def ascii.Token.Insts.Fictionet_codecAsciiClass : ascii.Class ascii.Token := {
   has := ascii.Token.Insts.Fictionet_codecAsciiClass.has

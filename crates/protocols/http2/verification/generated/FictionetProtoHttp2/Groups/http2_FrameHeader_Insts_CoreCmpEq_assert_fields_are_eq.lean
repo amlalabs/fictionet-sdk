@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::{impl core::cmp::Eq for fictionet_proto_http2::http2::FrameHeader}::assert_fields_are_eq]:
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.FrameHeader.Insts.CoreCmpEq.assert_fields_are_eq
   (self : http2.FrameHeader) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::cmp::Eq for fictionet_proto_http2::http2::FrameHeader}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[expose, reducible]
 def http2.FrameHeader.Insts.CoreCmpEq : core.cmp.Eq http2.FrameHeader := {
   partialEqInst := http2.FrameHeader.Insts.CoreCmpPartialEqFrameHeader

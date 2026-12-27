@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::exchange::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::exchange::Reply> for fictionet_proto_ssh::ssh::exchange::Reply}::eq]:
-    Source: 'protocols/ssh/src/ssh/exchange.rs'
+    Source: 'crates/protocols/ssh/src/ssh/exchange.rs'
     Visibility: public -/
 def ssh.exchange.Reply.Insts.CoreCmpPartialEqReply.eq
   (self : ssh.exchange.Reply) (other : ssh.exchange.Reply) : Result Bool := do
@@ -41,7 +41,7 @@ def ssh.exchange.Reply.Insts.CoreCmpPartialEqReply.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::exchange::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::exchange::Reply> for fictionet_proto_ssh::ssh::exchange::Reply}]
-    Source: 'protocols/ssh/src/ssh/exchange.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/exchange.rs' -/
 @[reducible]
 impl_def ssh.exchange.Reply.Insts.CoreCmpPartialEqReply : core.cmp.PartialEq
   ssh.exchange.Reply ssh.exchange.Reply := {

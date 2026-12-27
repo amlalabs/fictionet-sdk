@@ -20,20 +20,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::PrefixTooLong]
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 @[expose, reducible]
 def wire.PrefixTooLong := Unit
 
 /-- [fictionet_net::net::error::{impl core::convert::From<fictionet_net::wire::PrefixTooLong> for fictionet_net::net::error::Error}::from]:
-    Source: 'net/src/net/error.rs'; this code is generated from a macro invocation in: 'net/src/net/error.rs'
+    Source: 'crates/net/src/net/error.rs'; this code is generated from a macro invocation in: 'crates/net/src/net/error.rs'
     Visibility: public -/
 def net.error.Error.Insts.CoreConvertFromPrefixTooLong.from
   (ptl : wire.PrefixTooLong) : Result net.error.Error := do
   ok net.error.Error.PrefixTooLong
 
 /-- Trait implementation: [fictionet_net::net::error::{impl core::convert::From<fictionet_net::wire::PrefixTooLong> for fictionet_net::net::error::Error}]
-    Source: 'net/src/net/error.rs'; this code is generated from a macro invocation in: 'net/src/net/error.rs' -/
+    Source: 'crates/net/src/net/error.rs'; this code is generated from a macro invocation in: 'crates/net/src/net/error.rs' -/
 @[expose, reducible]
 def net.error.Error.Insts.CoreConvertFromPrefixTooLong : core.convert.From
   net.error.Error wire.PrefixTooLong := {

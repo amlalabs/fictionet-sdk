@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::write_lease]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 def write_lease
   (w : fictionet_proto_dhcp.dhcp.Writer) (lease : Option Duration)
   (out : Slice Std.U8) :

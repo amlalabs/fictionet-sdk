@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- Trait declaration: [fictionet_layer_udp::memory::AddressList]
-    Source: 'layers/udp/src/memory.rs'
+    Source: 'crates/layers/udp/src/memory.rs'
     Visibility: public -/
 structure memory.AddressList (Self : Type _) where
   ipv4 : Self → Result (Slice Std.U32)

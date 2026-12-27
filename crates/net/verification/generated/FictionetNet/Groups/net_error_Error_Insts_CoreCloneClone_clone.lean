@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::error::{impl core::clone::Clone for fictionet_net::net::error::Error}::clone]:
-    Source: 'net/src/net/error.rs'
+    Source: 'crates/net/src/net/error.rs'
     Visibility: public -/
 def net.error.Error.Insts.CoreCloneClone.clone
   (self : net.error.Error) : Result net.error.Error := do
   ok self
 
 /-- Trait implementation: [fictionet_net::net::error::{impl core::clone::Clone for fictionet_net::net::error::Error}]
-    Source: 'net/src/net/error.rs' -/
+    Source: 'crates/net/src/net/error.rs' -/
 @[expose, reducible]
 def net.error.Error.Insts.CoreCloneClone : core.clone.Clone net.error.Error
   := {
@@ -35,7 +35,7 @@ def net.error.Error.Insts.CoreCloneClone : core.clone.Clone net.error.Error
 }
 
 /-- Trait implementation: [fictionet_net::net::error::{impl core::marker::Copy for fictionet_net::net::error::Error}]
-    Source: 'net/src/net/error.rs' -/
+    Source: 'crates/net/src/net/error.rs' -/
 @[expose, reducible]
 def net.error.Error.Insts.CoreMarkerCopy : core.marker.Copy net.error.Error
   := {

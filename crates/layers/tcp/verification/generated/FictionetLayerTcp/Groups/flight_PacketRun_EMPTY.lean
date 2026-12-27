@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::flight::{fictionet_layer_tcp::flight::PacketRun}::EMPTY]
-    Source: 'layers/tcp/src/flight.rs' -/
+    Source: 'crates/layers/tcp/src/flight.rs' -/
 @[global_simps, irreducible]
 def flight.PacketRun.EMPTY : flight.PacketRun :=
   { start := 0#u64, «end» := 0#u64, packet_len := 0#u64 }

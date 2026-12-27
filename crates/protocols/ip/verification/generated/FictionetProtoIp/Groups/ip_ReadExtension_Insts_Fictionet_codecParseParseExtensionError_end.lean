@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::{impl fictionet_codec::parse::Parse<fictionet_proto_ip::ip::Extension, fictionet_proto_ip::ip::Error> for fictionet_proto_ip::ip::ReadExtension}::end]:
-    Source: 'protocols/ip/src/ip.rs'
+    Source: 'crates/protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.ReadExtension.Insts.Fictionet_codecParseParseExtensionError.end
   (self : ip.ReadExtension) :

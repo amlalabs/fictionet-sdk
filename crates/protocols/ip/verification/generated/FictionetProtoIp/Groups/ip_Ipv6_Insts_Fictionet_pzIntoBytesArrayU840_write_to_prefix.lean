@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::{impl fictionet_pz::IntoBytes<[u8; 40usize]> for fictionet_proto_ip::ip::Ipv6}::write_to_prefix]:
-    Source: 'protocols/ip/src/ip.rs'
+    Source: 'crates/protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Ipv6.Insts.Fictionet_pzIntoBytesArrayU840.write_to_prefix
   (self : ip.Ipv6) (dst : Slice Std.U8) :

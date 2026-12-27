@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::utf8::{fictionet_codec::utf8::Utf8}::complete]:
-    Source: 'base/codec/src/utf8.rs'
+    Source: 'crates/base/codec/src/utf8.rs'
     Visibility: public -/
 def utf8.Utf8.complete (self : utf8.Utf8) : Result Bool := do
   ok (self.left = 0#u8)

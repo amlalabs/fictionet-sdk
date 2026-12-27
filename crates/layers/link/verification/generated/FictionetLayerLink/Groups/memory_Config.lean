@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::memory::Config]
-    Source: 'layers/link/src/memory.rs'
+    Source: 'crates/layers/link/src/memory.rs'
     Visibility: public -/
 structure memory.Config where
   addresses : Std.Usize
@@ -37,7 +37,7 @@ structure memory.Config where
   upward_notices : Std.Usize
 
 /-- [fictionet_layer_link::memory::layout]:
-    Source: 'layers/link/src/memory.rs'
+    Source: 'crates/layers/link/src/memory.rs'
     Visibility: public -/
 def memory.layout (config : memory.Config) : Result memory.Layout := do
   let i ← memory.at_least_one config.neighbours

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz
 /-- Trait declaration: [fictionet_pz::Read]
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 structure Read (Self : Type _) (Self_Error : Type _) where
   read : Slice Std.U8 → Result (core.result.Result (Self × (Slice Std.U8))

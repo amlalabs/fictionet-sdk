@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<T, fictionet_codec::parse::UintError> for fictionet_codec::parse::Uint<E, T, N>}::show]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.Uint.Insts.Fictionet_codecParseParseTUintError.show
   {E : Type _} {T : Type _} {V : Type _} {N : Std.Usize} (EndianInst :

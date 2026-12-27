@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::{fictionet_proto_qpack::decoder::Decoder<O, R, S, H>}::first_blocked]: loop 0:
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[rust_loop]
 def decoder.Decoder.first_blocked_loop
   {H : Type _} (coreconvertAsRefHSliceHeldInst : core.convert.AsRef H (Slice
@@ -50,7 +50,7 @@ def decoder.Decoder.first_blocked_loop
 partial_fixpoint
 
 /-- [fictionet_proto_qpack::decoder::{fictionet_proto_qpack::decoder::Decoder<O, R, S, H>}::first_blocked]:
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 def decoder.Decoder.first_blocked
   {O : Type _} {R : Type _} {S : Type _} {H : Type _}
   (coreconvertAsRefOSliceU8Inst : core.convert.AsRef O (Slice Std.U8))

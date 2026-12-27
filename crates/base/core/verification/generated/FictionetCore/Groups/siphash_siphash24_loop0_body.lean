@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::siphash::siphash24]: loop body 0:
-    Source: 'base/core/src/siphash.rs'
+    Source: 'crates/base/core/src/siphash.rs'
     Visibility: public -/
 @[rust_loop_body]
 def siphash.siphash24_loop0.body
@@ -58,7 +58,7 @@ def siphash.siphash24_loop0.body
   else ok (done (state, «at»))
 
 /-- [fictionet_core::siphash::siphash24]: loop 0:
-    Source: 'base/core/src/siphash.rs'
+    Source: 'crates/base/core/src/siphash.rs'
     Visibility: public -/
 @[rust_loop]
 def siphash.siphash24_loop0
@@ -71,7 +71,7 @@ def siphash.siphash24_loop0
     (state, «at»)
 
 /-- [fictionet_core::siphash::siphash24]: loop body 1:
-    Source: 'base/core/src/siphash.rs'
+    Source: 'crates/base/core/src/siphash.rs'
     Visibility: public -/
 @[rust_loop_body]
 def siphash.siphash24_loop1.body
@@ -92,7 +92,7 @@ def siphash.siphash24_loop1.body
   else ok (done last)
 
 /-- [fictionet_core::siphash::siphash24]: loop 1:
-    Source: 'base/core/src/siphash.rs'
+    Source: 'crates/base/core/src/siphash.rs'
     Visibility: public -/
 @[rust_loop]
 def siphash.siphash24_loop1
@@ -106,7 +106,7 @@ def siphash.siphash24_loop1
     (last, rem)
 
 /-- [fictionet_core::siphash::siphash24]:
-    Source: 'base/core/src/siphash.rs'
+    Source: 'crates/base/core/src/siphash.rs'
     Visibility: public -/
 def siphash.siphash24
   (k0 : Std.U64) (k1 : Std.U64) (message : Slice Std.U8) : Result Std.U64 := do

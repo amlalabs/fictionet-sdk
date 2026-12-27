@@ -22,12 +22,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::validate::{closure}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 @[expose, reducible]
 def asn1.Value.validate.closure (UNIVERSAL : Std.U32) (ORDERED : Bool) := Unit
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::validate::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Fed<fictionet_proto_asn1::asn1::Event>,), ()> for fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::validate::{closure}<UNIVERSAL, ORDERED>}::call_once]:
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 def
   asn1.Value.validate.closure.Insts.CoreOpsFunctionFnOnceTupleFedEventTuple.call_once
   {UNIVERSAL : Std.U32} {ORDERED : Bool}
@@ -38,7 +38,7 @@ def
   ok ()
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::validate::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Fed<fictionet_proto_asn1::asn1::Event>,), ()> for fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::validate::{closure}<UNIVERSAL, ORDERED>}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 @[expose, reducible]
 def asn1.Value.validate.closure.Insts.CoreOpsFunctionFnOnceTupleFedEventTuple
   (UNIVERSAL : Std.U32) (ORDERED : Bool) : core.ops.function.FnOnce

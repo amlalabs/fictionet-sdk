@@ -30,7 +30,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::config::Authority]
-    Source: 'engines/dhcp/src/server/config.rs'
+    Source: 'crates/engines/dhcp/src/server/config.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive server.config.Authority where
@@ -38,7 +38,7 @@ inductive server.config.Authority where
 | Defers : server.config.Authority
 
 /-- [fictionet_engine_dhcp::server::config::Pool]
-    Source: 'engines/dhcp/src/server/config.rs'
+    Source: 'crates/engines/dhcp/src/server/config.rs'
     Visibility: public -/
 structure server.config.Pool where
   network : Std.U32
@@ -51,7 +51,7 @@ structure server.config.Pool where
   rebinding_time : Option Duration
 
 /-- [fictionet_engine_dhcp::server::config::Config]
-    Source: 'engines/dhcp/src/server/config.rs'
+    Source: 'crates/engines/dhcp/src/server/config.rs'
     Visibility: public -/
 structure server.config.Config where
   pools : Slice server.config.Pool
@@ -76,7 +76,7 @@ structure server.config.Config where
   hardware_clients_max : Std.Usize
 
 /-- [fictionet_engine_dhcp::server::Server]
-    Source: 'engines/dhcp/src/server.rs'
+    Source: 'crates/engines/dhcp/src/server.rs'
     Visibility: public -/
 structure server.Server (M : Type _) (Clause0_Bindings : Type _)
   (Clause0_Offers : Type _) (Clause0_Declined : Type _) (Clause0_Places :

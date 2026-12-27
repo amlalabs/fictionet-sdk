@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::{fictionet_net::wire::Ipv4Cidr}::prefix_len]:
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 def wire.Ipv4Cidr.impl.prefix_len (self : wire.Ipv4Cidr) : Result Std.U8 := do
   ok self.prefix_len

@@ -19,20 +19,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::base64::NotBase64]
-    Source: 'base/codec/src/base64.rs'
+    Source: 'crates/base/codec/src/base64.rs'
     Visibility: public -/
 @[expose, reducible]
 def base64.NotBase64 := Unit
 
 /-- [fictionet_codec::base64::{impl core::clone::Clone for fictionet_codec::base64::NotBase64}::clone]:
-    Source: 'base/codec/src/base64.rs'
+    Source: 'crates/base/codec/src/base64.rs'
     Visibility: public -/
 def base64.NotBase64.Insts.CoreCloneClone.clone
   (self : base64.NotBase64) : Result base64.NotBase64 := do
   ok self
 
 /-- Trait implementation: [fictionet_codec::base64::{impl core::clone::Clone for fictionet_codec::base64::NotBase64}]
-    Source: 'base/codec/src/base64.rs' -/
+    Source: 'crates/base/codec/src/base64.rs' -/
 @[expose, reducible]
 def base64.NotBase64.Insts.CoreCloneClone : core.clone.Clone base64.NotBase64
   := {
@@ -40,7 +40,7 @@ def base64.NotBase64.Insts.CoreCloneClone : core.clone.Clone base64.NotBase64
 }
 
 /-- Trait implementation: [fictionet_codec::base64::{impl core::marker::Copy for fictionet_codec::base64::NotBase64}]
-    Source: 'base/codec/src/base64.rs' -/
+    Source: 'crates/base/codec/src/base64.rs' -/
 @[expose, reducible]
 def base64.NotBase64.Insts.CoreMarkerCopy : core.marker.Copy base64.NotBase64
   := {
@@ -48,7 +48,7 @@ def base64.NotBase64.Insts.CoreMarkerCopy : core.marker.Copy base64.NotBase64
 }
 
 /-- Trait implementation: [fictionet_codec::base64::{impl core::marker::StructuralPartialEq for fictionet_codec::base64::NotBase64}]
-    Source: 'base/codec/src/base64.rs' -/
+    Source: 'crates/base/codec/src/base64.rs' -/
 @[expose, reducible]
 def base64.NotBase64.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq base64.NotBase64 := {

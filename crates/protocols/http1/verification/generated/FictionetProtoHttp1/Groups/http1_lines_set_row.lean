@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::lines::set_row]:
-    Source: 'protocols/http1/src/http1/lines.rs' -/
+    Source: 'crates/protocols/http1/src/http1/lines.rs' -/
 def http1.lines.set_row
   (rows : Slice http1.lines.Row) (index : Std.Usize) (row : http1.lines.Row) :
   Result (Slice http1.lines.Row)

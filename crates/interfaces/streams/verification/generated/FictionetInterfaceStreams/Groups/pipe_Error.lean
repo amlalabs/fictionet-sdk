@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::pipe::Error]
-    Source: 'interfaces/streams/src/pipe.rs'
+    Source: 'crates/interfaces/streams/src/pipe.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive pipe.Error where
@@ -29,21 +29,21 @@ inductive pipe.Error where
 | Ready : pipe.Error
 
 /-- [fictionet_interface_streams::pipe::{impl core::clone::Clone for fictionet_interface_streams::pipe::Error}::clone]:
-    Source: 'interfaces/streams/src/pipe.rs'
+    Source: 'crates/interfaces/streams/src/pipe.rs'
     Visibility: public -/
 def pipe.Error.Insts.CoreCloneClone.clone
   (self : pipe.Error) : Result pipe.Error := do
   ok self
 
 /-- Trait implementation: [fictionet_interface_streams::pipe::{impl core::clone::Clone for fictionet_interface_streams::pipe::Error}]
-    Source: 'interfaces/streams/src/pipe.rs' -/
+    Source: 'crates/interfaces/streams/src/pipe.rs' -/
 @[expose, reducible]
 def pipe.Error.Insts.CoreCloneClone : core.clone.Clone pipe.Error := {
   clone := pipe.Error.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_interface_streams::pipe::{impl core::marker::Copy for fictionet_interface_streams::pipe::Error}]
-    Source: 'interfaces/streams/src/pipe.rs' -/
+    Source: 'crates/interfaces/streams/src/pipe.rs' -/
 @[expose, reducible]
 def pipe.Error.Insts.CoreMarkerCopy : core.marker.Copy pipe.Error := {
   cloneInst := pipe.Error.Insts.CoreCloneClone

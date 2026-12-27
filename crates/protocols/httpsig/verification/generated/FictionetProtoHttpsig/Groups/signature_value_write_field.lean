@@ -35,7 +35,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::value::write_field]:
-    Source: 'protocols/httpsig/src/signature/value.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/value.rs' -/
 def signature.value.write_field
   («name» : Slice Std.U8) (key : Slice Std.U8) (flags : Std.U8)
   (fields : signature.Fields) (context : signature.Context)

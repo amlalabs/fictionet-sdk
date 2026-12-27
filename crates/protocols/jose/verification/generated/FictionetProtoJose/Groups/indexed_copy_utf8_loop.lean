@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::indexed::copy_utf8]: loop 0:
-    Source: 'protocols/jose/src/indexed.rs' -/
+    Source: 'crates/protocols/jose/src/indexed.rs' -/
 @[rust_loop]
 def indexed.copy_utf8_loop
   (source : Slice Std.U8) (output : Slice Std.U8) («at» : Std.Usize)
@@ -56,7 +56,7 @@ def indexed.copy_utf8_loop
 partial_fixpoint
 
 /-- [fictionet_proto_jose::indexed::copy_utf8]:
-    Source: 'protocols/jose/src/indexed.rs' -/
+    Source: 'crates/protocols/jose/src/indexed.rs' -/
 @[expose, reducible]
 def indexed.copy_utf8
   (source : Slice Std.U8) (start : Std.Usize) (output : Slice Std.U8) :

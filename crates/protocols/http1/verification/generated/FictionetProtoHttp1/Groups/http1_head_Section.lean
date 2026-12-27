@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::head::Section]
-    Source: 'protocols/http1/src/http1/head.rs' -/
+    Source: 'crates/protocols/http1/src/http1/head.rs' -/
 structure http1.head.Section where
   bad : Bool
   ws_colon : Bool
@@ -33,7 +33,7 @@ structure http1.head.Section where
   lines : Array Std.U32 8#usize
 
 /-- [fictionet_proto_http1::http1::head::lines_of]:
-    Source: 'protocols/http1/src/http1/head.rs' -/
+    Source: 'crates/protocols/http1/src/http1/head.rs' -/
 def http1.head.lines_of
   («section» : http1.head.Section) (known : Std.U8) : Result Std.Usize := do
   let s ← lift (Array.to_slice «section».lines)

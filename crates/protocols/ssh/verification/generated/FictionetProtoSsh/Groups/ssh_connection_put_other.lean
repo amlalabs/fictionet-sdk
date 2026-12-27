@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::put_other]:
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 def ssh_connection.put_other
   (input : Slice Std.U8) (p : ((Slice Std.U8) × Bool))
   (data : fictionet_codec.parse.Span) (head : Slice Std.U8)

@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::key_start]:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 def key_start
   (bytes : Slice Std.U8) (position : Std.Usize) :
   Result (Option (Std.U8 × KeyCursor))

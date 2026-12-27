@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::view::{fictionet_codec::view::Moved<V>}::finish]:
-    Source: 'base/codec/src/view.rs'
+    Source: 'crates/base/codec/src/view.rs'
     Visibility: public -/
 def view.Moved.finish
   {V : Type _} (ViewInst : view.View V) (self : view.Moved V) : Result V := do

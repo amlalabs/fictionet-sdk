@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::address_count]:
-    Source: 'stack/src/lib.rs' -/
+    Source: 'crates/stack/src/lib.rs' -/
 def address_count (count : Std.Usize) : Result Std.Usize := do
   let i ← fictionet_layer_ip.given.IFACE_MAX_ADDR_COUNT
   if count < i

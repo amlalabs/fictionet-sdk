@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Numbered}::write]:
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 def quic.Numbered.write
   (self : quic.Numbered) (bytes : Slice Std.U8) (writer : quic.wire.Writer) :
   Result ((core.result.Result Unit quic.Error) × quic.wire.Writer ×

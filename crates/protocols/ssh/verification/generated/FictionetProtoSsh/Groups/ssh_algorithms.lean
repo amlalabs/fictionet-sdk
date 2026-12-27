@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::algorithms]:
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 def ssh.algorithms
   (source : Slice Std.U8) («at» : Std.Usize) :
   Result (core.result.Result (fictionet_codec.parse.Span × Std.Usize)

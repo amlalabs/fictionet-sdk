@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::{impl core::cmp::PartialEq<fictionet_engine_dhcp::Answer> for fictionet_engine_dhcp::Answer}::eq]:
-    Source: 'engines/dhcp/src/lib.rs'
+    Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 def Answer.Insts.CoreCmpPartialEqAnswer.eq
   (self : Answer) (other : Answer) : Result Bool := do
@@ -29,14 +29,14 @@ def Answer.Insts.CoreCmpPartialEqAnswer.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::cmp::PartialEq<fictionet_engine_dhcp::Answer> for fictionet_engine_dhcp::Answer}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def Answer.Insts.CoreCmpPartialEqAnswer : core.cmp.PartialEq Answer Answer := {
   eq := Answer.Insts.CoreCmpPartialEqAnswer.eq
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::cmp::Eq for fictionet_engine_dhcp::Answer}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[reducible]
 impl_def Answer.Insts.CoreCmpEq : core.cmp.Eq Answer := {
   partialEqInst := Answer.Insts.CoreCmpPartialEqAnswer

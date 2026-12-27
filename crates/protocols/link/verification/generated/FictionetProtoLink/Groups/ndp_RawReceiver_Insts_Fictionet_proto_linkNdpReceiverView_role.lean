@@ -26,14 +26,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::{impl fictionet_proto_link::ndp::ReceiverView for fictionet_proto_link::ndp::RawReceiver}::role]:
-    Source: 'protocols/link/src/ndp.rs'
+    Source: 'crates/protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.RawReceiver.Insts.Fictionet_proto_linkNdpReceiverView.role
   (self : ndp.RawReceiver) : Result ndp.Role := do
   ok ndp.Role.Host
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl fictionet_proto_link::ndp::ReceiverView for fictionet_proto_link::ndp::RawReceiver}]
-    Source: 'protocols/link/src/ndp.rs' -/
+    Source: 'crates/protocols/link/src/ndp.rs' -/
 @[expose, reducible]
 def ndp.RawReceiver.Insts.Fictionet_proto_linkNdpReceiverView :
   ndp.ReceiverView ndp.RawReceiver := {

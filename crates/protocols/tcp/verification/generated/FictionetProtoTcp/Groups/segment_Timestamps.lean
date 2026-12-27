@@ -19,21 +19,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::segment::Timestamps]
-    Source: 'protocols/tcp/src/segment.rs'
+    Source: 'crates/protocols/tcp/src/segment.rs'
     Visibility: public -/
 structure segment.Timestamps where
   value : Std.U32
   echo : Std.U32
 
 /-- [fictionet_proto_tcp::segment::{impl core::clone::Clone for fictionet_proto_tcp::segment::Timestamps}::clone]:
-    Source: 'protocols/tcp/src/segment.rs'
+    Source: 'crates/protocols/tcp/src/segment.rs'
     Visibility: public -/
 def segment.Timestamps.Insts.CoreCloneClone.clone
   (self : segment.Timestamps) : Result segment.Timestamps := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::clone::Clone for fictionet_proto_tcp::segment::Timestamps}]
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[expose, reducible]
 def segment.Timestamps.Insts.CoreCloneClone : core.clone.Clone
   segment.Timestamps := {
@@ -41,7 +41,7 @@ def segment.Timestamps.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::marker::Copy for fictionet_proto_tcp::segment::Timestamps}]
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[expose, reducible]
 def segment.Timestamps.Insts.CoreMarkerCopy : core.marker.Copy
   segment.Timestamps := {
@@ -49,7 +49,7 @@ def segment.Timestamps.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::marker::StructuralPartialEq for fictionet_proto_tcp::segment::Timestamps}]
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[expose, reducible]
 def segment.Timestamps.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq segment.Timestamps := {

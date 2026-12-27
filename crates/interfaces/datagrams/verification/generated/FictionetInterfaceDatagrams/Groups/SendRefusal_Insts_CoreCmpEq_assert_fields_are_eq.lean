@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::{impl core::cmp::Eq for fictionet_interface_datagrams::SendRefusal}::assert_fields_are_eq]:
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 def SendRefusal.Insts.CoreCmpEq.assert_fields_are_eq
   (self : SendRefusal) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::cmp::Eq for fictionet_interface_datagrams::SendRefusal}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def SendRefusal.Insts.CoreCmpEq : core.cmp.Eq SendRefusal := {
   partialEqInst := SendRefusal.Insts.CoreCmpPartialEqSendRefusal

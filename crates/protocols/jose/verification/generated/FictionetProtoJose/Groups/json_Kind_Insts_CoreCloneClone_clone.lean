@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::json::{impl core::clone::Clone for fictionet_proto_jose::json::Kind}::clone]:
-    Source: 'protocols/jose/src/json.rs'
+    Source: 'crates/protocols/jose/src/json.rs'
     Visibility: public -/
 def json.Kind.Insts.CoreCloneClone.clone
   (self : json.Kind) : Result json.Kind := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_jose::json::{impl core::clone::Clone for fictionet_proto_jose::json::Kind}]
-    Source: 'protocols/jose/src/json.rs' -/
+    Source: 'crates/protocols/jose/src/json.rs' -/
 @[expose, reducible]
 def json.Kind.Insts.CoreCloneClone : core.clone.Clone json.Kind := {
   clone := json.Kind.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_jose::json::{impl core::marker::Copy for fictionet_proto_jose::json::Kind}]
-    Source: 'protocols/jose/src/json.rs' -/
+    Source: 'crates/protocols/jose/src/json.rs' -/
 @[expose, reducible]
 def json.Kind.Insts.CoreMarkerCopy : core.marker.Copy json.Kind := {
   cloneInst := json.Kind.Insts.CoreCloneClone

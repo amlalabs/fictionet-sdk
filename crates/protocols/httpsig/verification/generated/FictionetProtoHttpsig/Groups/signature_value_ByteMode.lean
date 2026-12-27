@@ -19,14 +19,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::value::ByteMode]
-    Source: 'protocols/httpsig/src/signature/value.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/value.rs' -/
 @[discriminant isize]
 inductive signature.value.ByteMode where
 | Ascii : signature.value.ByteMode
 | Binary : signature.value.ByteMode
 
 /-- [fictionet_proto_httpsig::signature::value::field_byte]:
-    Source: 'protocols/httpsig/src/signature/value.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/value.rs' -/
 def signature.value.field_byte
   (byte : Std.U8) (mode : signature.value.ByteMode) : Result Bool := do
   match byte with

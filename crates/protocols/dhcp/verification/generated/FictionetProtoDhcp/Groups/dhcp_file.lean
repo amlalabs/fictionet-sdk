@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::file]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 def dhcp.file (bytes : Slice Std.U8) : Result (Slice Std.U8) := do
   dhcp.text bytes dhcp.FILE_AT dhcp.OPTIONS_AT

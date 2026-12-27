@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::lex::utf8_continuations]: loop 0:
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 @[rust_loop]
 def lex.utf8_continuations_loop
   (bytes : Slice Std.U8) (cursor : Std.Usize) («end» : Std.Usize)
@@ -46,7 +46,7 @@ def lex.utf8_continuations_loop
 partial_fixpoint
 
 /-- [fictionet_proto_json::lex::utf8_continuations]:
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 @[expose, reducible]
 def lex.utf8_continuations
   (bytes : Slice Std.U8) (cursor : Std.Usize) («end» : Std.Usize)

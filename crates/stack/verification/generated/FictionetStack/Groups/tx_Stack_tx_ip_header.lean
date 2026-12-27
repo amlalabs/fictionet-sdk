@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::tx_ip_header]:
-    Source: 'stack/src/tx.rs' -/
+    Source: 'crates/stack/src/tx.rs' -/
 def tx.Stack.tx_ip_header
   {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)
   (request : fictionet_interface_datagrams.IpSend Std.U32 Unit) :

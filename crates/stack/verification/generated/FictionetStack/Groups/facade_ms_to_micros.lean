@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::facade::ms_to_micros]:
-    Source: 'stack/src/facade.rs'
+    Source: 'crates/stack/src/facade.rs'
     Visibility: public -/
 def facade.ms_to_micros (ms : Std.U64) : Result Std.I64 := do
   if ms > facade.MAX_INSTANT_MS

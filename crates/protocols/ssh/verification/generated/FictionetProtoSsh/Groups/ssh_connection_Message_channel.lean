@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Message}::channel]:
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 def ssh_connection.Message.channel
   (source : Slice Std.U8) (number : Std.U8) («at» : Std.Usize) :
   Result (core.result.Result (ssh_connection.Message × Std.Usize) ssh.Error)

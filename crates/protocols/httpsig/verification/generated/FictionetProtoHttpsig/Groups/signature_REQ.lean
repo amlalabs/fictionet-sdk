@@ -28,11 +28,11 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::REQ]
-    Source: 'protocols/httpsig/src/signature.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature.rs' -/
 @[global_simps, irreducible] def signature.REQ : Std.U8 := 1#u8
 
 /-- [fictionet_proto_httpsig::signature::validate_component]:
-    Source: 'protocols/httpsig/src/signature.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature.rs' -/
 def signature.validate_component
   («name» : Slice Std.U8) (flags : Std.U8) :
   Result (core.result.Result Unit signature.Error)

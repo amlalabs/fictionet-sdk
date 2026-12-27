@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::error::{impl core::convert::From<fictionet_stack::sockets::udp::UdpSendError> for fictionet_net::net::error::Error}::{impl core::ops::function::FnOnce<(fictionet_stack::sockets::udp::UdpSendError,), fictionet_net::net::error::Error> for fictionet_net::net::error::{impl core::convert::From<fictionet_stack::sockets::udp::UdpSendError> for fictionet_net::net::error::Error}::from}::call_once]:
-    Source: 'net/src/net/error.rs'; this code is generated from a macro invocation in: 'net/src/net/error.rs'
+    Source: 'crates/net/src/net/error.rs'; this code is generated from a macro invocation in: 'crates/net/src/net/error.rs'
     Visibility: public -/
 def P.Insts.CoreOpsFunctionFnOnceTupleUdpSendErrorError.call_once
   (state : fictionet_stack.sockets.udp.UdpSendError → Result net.error.Error)
@@ -32,7 +32,7 @@ def P.Insts.CoreOpsFunctionFnOnceTupleUdpSendErrorError.call_once
   net.error.Error.Insts.CoreConvertFromUdpSendError.from args
 
 /-- Trait implementation: [fictionet_net::net::error::{impl core::convert::From<fictionet_stack::sockets::udp::UdpSendError> for fictionet_net::net::error::Error}::{impl core::ops::function::FnOnce<(fictionet_stack::sockets::udp::UdpSendError,), fictionet_net::net::error::Error> for fictionet_net::net::error::{impl core::convert::From<fictionet_stack::sockets::udp::UdpSendError> for fictionet_net::net::error::Error}::from}]
-    Source: 'net/src/net/error.rs'; this code is generated from a macro invocation in: 'net/src/net/error.rs' -/
+    Source: 'crates/net/src/net/error.rs'; this code is generated from a macro invocation in: 'crates/net/src/net/error.rs' -/
 @[expose, reducible]
 def P.Insts.CoreOpsFunctionFnOnceTupleUdpSendErrorError :
   core.ops.function.FnOnce (fictionet_stack.sockets.udp.UdpSendError → Result

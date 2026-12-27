@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::assemble::{impl core::clone::Clone for fictionet_layer_tcp::assemble::Runs<E>}::clone]:
-    Source: 'layers/tcp/src/assemble.rs'
+    Source: 'crates/layers/tcp/src/assemble.rs'
     Visibility: public -/
 def assemble.Runs.Insts.CoreCloneClone.clone
   {E : Type _} (corecloneCloneInst : core.clone.Clone E)
@@ -33,7 +33,7 @@ def assemble.Runs.Insts.CoreCloneClone.clone
   ok { rows := t, len := i, dropped := i1 }
 
 /-- Trait implementation: [fictionet_layer_tcp::assemble::{impl core::clone::Clone for fictionet_layer_tcp::assemble::Runs<E>}]
-    Source: 'layers/tcp/src/assemble.rs' -/
+    Source: 'crates/layers/tcp/src/assemble.rs' -/
 @[expose, reducible]
 def assemble.Runs.Insts.CoreCloneClone {E : Type _} (corecloneCloneInst :
   core.clone.Clone E) : core.clone.Clone (assemble.Runs E) := {

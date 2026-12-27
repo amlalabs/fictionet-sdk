@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::send::skip_zeros]: loop 0:
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 @[rust_loop]
 def http1.send.skip_zeros_loop
   (bytes : Slice Std.U8) («to» : Std.Usize) (i : Std.Usize) :
@@ -36,7 +36,7 @@ def http1.send.skip_zeros_loop
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::send::skip_zeros]:
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 @[expose, reducible]
 def http1.send.skip_zeros
   (bytes : Slice Std.U8) («from» : Std.Usize) («to» : Std.Usize) :

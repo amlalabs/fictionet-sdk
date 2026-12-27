@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ident::strip_cr]:
-    Source: 'protocols/ssh/src/ident.rs' -/
+    Source: 'crates/protocols/ssh/src/ident.rs' -/
 def ident.strip_cr
   (mode : ident.IdentMode) (bytes : Slice Std.U8) (lf : Std.Usize) :
   Result (core.result.Result Std.Usize ident.IdentError)

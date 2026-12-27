@@ -22,14 +22,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Item<Clause0_Out>, fictionet_codec::parse::RepeatError<Clause0_Error>> for fictionet_codec::parse::Repeat<P>}::end::{closure}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.ParseRepeatItemRepeatError.end.closure (P : Type _) (Clause0_Out :
   Type _) (Clause0_Error : Type _) :=
 Unit
 
 /-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Item<Clause0_Out>, fictionet_codec::parse::RepeatError<Clause0_Error>> for fictionet_codec::parse::Repeat<P>}::end::{impl core::ops::function::FnOnce<(Clause0_Error,), fictionet_codec::parse::RepeatError<Clause0_Error>> for fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Item<Clause0_Out>, fictionet_codec::parse::RepeatError<Clause0_Error>> for fictionet_codec::parse::Repeat<P>}::end::{closure}<P, Clause0_Out, Clause0_Error>}::call_once]:
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 def
   parse.ParseRepeatItemRepeatError.end.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_ErrorRepeatError.call_once
   {P : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _} (ParseInst :
@@ -41,7 +41,7 @@ def
   ok (parse.RepeatError.Item tupled_args)
 
 /-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Item<Clause0_Out>, fictionet_codec::parse::RepeatError<Clause0_Error>> for fictionet_codec::parse::Repeat<P>}::end::{impl core::ops::function::FnOnce<(Clause0_Error,), fictionet_codec::parse::RepeatError<Clause0_Error>> for fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Item<Clause0_Out>, fictionet_codec::parse::RepeatError<Clause0_Error>> for fictionet_codec::parse::Repeat<P>}::end::{closure}<P, Clause0_Out, Clause0_Error>}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def
   parse.ParseRepeatItemRepeatError.end.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_ErrorRepeatError

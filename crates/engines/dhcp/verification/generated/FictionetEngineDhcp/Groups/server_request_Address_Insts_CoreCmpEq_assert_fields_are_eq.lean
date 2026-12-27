@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::request::{impl core::cmp::Eq for fictionet_engine_dhcp::server::request::Address}::assert_fields_are_eq]:
-    Source: 'engines/dhcp/src/server/request.rs'
+    Source: 'crates/engines/dhcp/src/server/request.rs'
     Visibility: public -/
 def server.request.Address.Insts.CoreCmpEq.assert_fields_are_eq
   (self : server.request.Address) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::request::{impl core::cmp::Eq for fictionet_engine_dhcp::server::request::Address}]
-    Source: 'engines/dhcp/src/server/request.rs' -/
+    Source: 'crates/engines/dhcp/src/server/request.rs' -/
 @[expose, reducible]
 def server.request.Address.Insts.CoreCmpEq : core.cmp.Eq server.request.Address
   := {

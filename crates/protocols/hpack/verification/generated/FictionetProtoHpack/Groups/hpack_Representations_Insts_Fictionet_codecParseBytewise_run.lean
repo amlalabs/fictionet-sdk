@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::hpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_hpack::hpack::Representations}::run]:
-    Source: 'protocols/hpack/src/hpack.rs'
+    Source: 'crates/protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Representations.Insts.Fictionet_codecParseBytewise.run
   (self : hpack.Representations) (bytes : Slice Std.U8) :
@@ -74,7 +74,7 @@ def hpack.Representations.Insts.Fictionet_codecParseBytewise.run
     else ok (0#usize, { self with state := s })
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_hpack::hpack::Representations}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[expose, reducible]
 def hpack.Representations.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise hpack.Representations := {

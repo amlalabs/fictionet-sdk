@@ -19,20 +19,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::MaxFragmentLength]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.MaxFragmentLength where
   code : Std.U8
 
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::MaxFragmentLength}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.MaxFragmentLength.Insts.CoreCloneClone.clone
   (self : tls.MaxFragmentLength) : Result tls.MaxFragmentLength := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::MaxFragmentLength}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.MaxFragmentLength.Insts.CoreCloneClone : core.clone.Clone
   tls.MaxFragmentLength := {
@@ -40,7 +40,7 @@ def tls.MaxFragmentLength.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::MaxFragmentLength}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.MaxFragmentLength.Insts.CoreMarkerCopy : core.marker.Copy
   tls.MaxFragmentLength := {
@@ -48,7 +48,7 @@ def tls.MaxFragmentLength.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::MaxFragmentLength}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.MaxFragmentLength.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.MaxFragmentLength := {

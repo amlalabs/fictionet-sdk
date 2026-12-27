@@ -21,13 +21,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::{impl core::default::Default for fictionet_proto_ssh::ssh::Lines}::default]:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.Lines.Insts.CoreDefaultDefault.default : Result ssh.Lines := do
   ssh.Lines.new
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::default::Default for fictionet_proto_ssh::ssh::Lines}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[expose, reducible]
 def ssh.Lines.Insts.CoreDefaultDefault : core.default.Default ssh.Lines := {
   default := ssh.Lines.Insts.CoreDefaultDefault.default

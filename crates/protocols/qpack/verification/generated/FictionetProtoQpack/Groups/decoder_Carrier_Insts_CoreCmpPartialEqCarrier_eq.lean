@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::{impl core::cmp::PartialEq<fictionet_proto_qpack::decoder::Carrier> for fictionet_proto_qpack::decoder::Carrier}::eq]:
-    Source: 'protocols/qpack/src/decoder.rs'
+    Source: 'crates/protocols/qpack/src/decoder.rs'
     Visibility: public -/
 def decoder.Carrier.Insts.CoreCmpPartialEqCarrier.eq
   (self : decoder.Carrier) (other : decoder.Carrier) : Result Bool := do
@@ -29,7 +29,7 @@ def decoder.Carrier.Insts.CoreCmpPartialEqCarrier.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::cmp::PartialEq<fictionet_proto_qpack::decoder::Carrier> for fictionet_proto_qpack::decoder::Carrier}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[reducible]
 impl_def decoder.Carrier.Insts.CoreCmpPartialEqCarrier : core.cmp.PartialEq
   decoder.Carrier decoder.Carrier := {
@@ -39,7 +39,7 @@ impl_def decoder.Carrier.Insts.CoreCmpPartialEqCarrier : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::cmp::Eq for fictionet_proto_qpack::decoder::Carrier}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[reducible]
 impl_def decoder.Carrier.Insts.CoreCmpEq : core.cmp.Eq decoder.Carrier := {
   partialEqInst := decoder.Carrier.Insts.CoreCmpPartialEqCarrier

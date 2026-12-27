@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- Trait declaration: [fictionet_engine_dhcp::Memory]
-    Source: 'engines/dhcp/src/lib.rs'
+    Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 structure Memory (Self : Type _) (Self_Values : Type _) (Self_Defaults :
   Type _) (Self_Vendors : Type _) (Self_Scratch : Type _) where

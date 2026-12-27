@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::checksum::Run]
-    Source: 'base/codec/src/checksum.rs' -/
+    Source: 'crates/base/codec/src/checksum.rs' -/
 @[discriminant isize]
 inductive checksum.Run where
 | Short : checksum.Run
 | Blocks : checksum.Run
 
 /-- [fictionet_codec::checksum::total_le]:
-    Source: 'base/codec/src/checksum.rs' -/
+    Source: 'crates/base/codec/src/checksum.rs' -/
 def checksum.total_le
   (bytes : Slice Std.U8) (how : checksum.Run) : Result Std.U64 := do
   match how with

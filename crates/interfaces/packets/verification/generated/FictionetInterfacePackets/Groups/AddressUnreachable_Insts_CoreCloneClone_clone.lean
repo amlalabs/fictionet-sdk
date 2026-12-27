@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_packets
 /-- [fictionet_interface_packets::{impl core::clone::Clone for fictionet_interface_packets::AddressUnreachable<B>}::clone]:
-    Source: 'interfaces/packets/src/lib.rs'
+    Source: 'crates/interfaces/packets/src/lib.rs'
     Visibility: public -/
 def AddressUnreachable.Insts.CoreCloneClone.clone
   {B : Type _} (corecloneCloneInst : core.clone.Clone B)

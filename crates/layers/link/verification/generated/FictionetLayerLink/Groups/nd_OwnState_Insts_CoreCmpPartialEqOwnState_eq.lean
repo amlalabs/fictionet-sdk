@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::{impl core::cmp::PartialEq<fictionet_layer_link::nd::OwnState> for fictionet_layer_link::nd::OwnState}::eq]:
-    Source: 'layers/link/src/nd.rs'
+    Source: 'crates/layers/link/src/nd.rs'
     Visibility: public -/
 def nd.OwnState.Insts.CoreCmpPartialEqOwnState.eq
   (self : nd.OwnState) (other : nd.OwnState) : Result Bool := do
@@ -29,7 +29,7 @@ def nd.OwnState.Insts.CoreCmpPartialEqOwnState.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_link::nd::{impl core::cmp::PartialEq<fictionet_layer_link::nd::OwnState> for fictionet_layer_link::nd::OwnState}]
-    Source: 'layers/link/src/nd.rs' -/
+    Source: 'crates/layers/link/src/nd.rs' -/
 @[reducible]
 impl_def nd.OwnState.Insts.CoreCmpPartialEqOwnState : core.cmp.PartialEq
   nd.OwnState nd.OwnState := {
@@ -39,7 +39,7 @@ impl_def nd.OwnState.Insts.CoreCmpPartialEqOwnState : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_layer_link::nd::{impl core::cmp::Eq for fictionet_layer_link::nd::OwnState}]
-    Source: 'layers/link/src/nd.rs' -/
+    Source: 'crates/layers/link/src/nd.rs' -/
 @[reducible]
 impl_def nd.OwnState.Insts.CoreCmpEq : core.cmp.Eq nd.OwnState := {
   partialEqInst := nd.OwnState.Insts.CoreCmpPartialEqOwnState

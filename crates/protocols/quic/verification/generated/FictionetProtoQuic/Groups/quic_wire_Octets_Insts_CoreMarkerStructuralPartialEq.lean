@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- Trait implementation: [fictionet_proto_quic::quic::wire::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::wire::Octets}]
-    Source: 'protocols/quic/src/quic/wire.rs' -/
+    Source: 'crates/protocols/quic/src/quic/wire.rs' -/
 @[expose, reducible]
 def quic.wire.Octets.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq quic.wire.Octets := {

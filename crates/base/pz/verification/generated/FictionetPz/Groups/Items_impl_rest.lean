@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz
 /-- [fictionet_pz::{fictionet_pz::Items<'a, T>}::rest]:
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 def Items.impl.rest {T : Type _} (self : Items T) : Result (Slice Std.U8) := do
   ok self.rest

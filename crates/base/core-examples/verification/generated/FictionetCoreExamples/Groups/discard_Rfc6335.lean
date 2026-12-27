@@ -19,20 +19,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core_examples
 /-- [fictionet_core_examples::discard::Rfc6335]
-    Source: 'base/core-examples/src/discard.rs'
+    Source: 'crates/base/core-examples/src/discard.rs'
     Visibility: public -/
 @[expose, reducible]
 def discard.Rfc6335 := Unit
 
 /-- [fictionet_core_examples::discard::{impl core::clone::Clone for fictionet_core_examples::discard::Rfc6335}::clone]:
-    Source: 'base/core-examples/src/discard.rs'
+    Source: 'crates/base/core-examples/src/discard.rs'
     Visibility: public -/
 def discard.Rfc6335.Insts.CoreCloneClone.clone
   (self : discard.Rfc6335) : Result discard.Rfc6335 := do
   ok self
 
 /-- Trait implementation: [fictionet_core_examples::discard::{impl core::clone::Clone for fictionet_core_examples::discard::Rfc6335}]
-    Source: 'base/core-examples/src/discard.rs' -/
+    Source: 'crates/base/core-examples/src/discard.rs' -/
 @[expose, reducible]
 def discard.Rfc6335.Insts.CoreCloneClone : core.clone.Clone discard.Rfc6335
   := {
@@ -40,7 +40,7 @@ def discard.Rfc6335.Insts.CoreCloneClone : core.clone.Clone discard.Rfc6335
 }
 
 /-- Trait implementation: [fictionet_core_examples::discard::{impl core::marker::Copy for fictionet_core_examples::discard::Rfc6335}]
-    Source: 'base/core-examples/src/discard.rs' -/
+    Source: 'crates/base/core-examples/src/discard.rs' -/
 @[expose, reducible]
 def discard.Rfc6335.Insts.CoreMarkerCopy : core.marker.Copy discard.Rfc6335
   := {
@@ -48,7 +48,7 @@ def discard.Rfc6335.Insts.CoreMarkerCopy : core.marker.Copy discard.Rfc6335
 }
 
 /-- Trait implementation: [fictionet_core_examples::discard::{impl core::marker::StructuralPartialEq for fictionet_core_examples::discard::Rfc6335}]
-    Source: 'base/core-examples/src/discard.rs' -/
+    Source: 'crates/base/core-examples/src/discard.rs' -/
 @[expose, reducible]
 def discard.Rfc6335.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq discard.Rfc6335 := {

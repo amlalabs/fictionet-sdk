@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::{impl core::cmp::Eq for fictionet_proto_udp::datagram::IpAddress}::assert_fields_are_eq]:
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 def datagram.IpAddress.Insts.CoreCmpEq.assert_fields_are_eq
   (self : datagram.IpAddress) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::Eq for fictionet_proto_udp::datagram::IpAddress}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.IpAddress.Insts.CoreCmpEq : core.cmp.Eq datagram.IpAddress := {
   partialEqInst := datagram.IpAddress.Insts.CoreCmpPartialEqIpAddress

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::varint::{fictionet_proto_quic::quic::varint::PutInteger}::next]:
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 def quic.varint.PutInteger.next
   (self : quic.varint.PutInteger) :
   Result ((Option Std.U8) × quic.varint.PutInteger)

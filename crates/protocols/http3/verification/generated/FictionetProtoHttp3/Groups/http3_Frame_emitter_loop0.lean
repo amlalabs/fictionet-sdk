@@ -38,7 +38,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Frame}::emitter]: loop 0:
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 @[rust_loop]
 def http3.Frame.emitter_loop0
@@ -63,7 +63,7 @@ def http3.Frame.emitter_loop0
 partial_fixpoint
 
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Frame}::emitter]: loop 1:
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 @[rust_loop]
 def http3.Frame.emitter_loop1
@@ -88,7 +88,7 @@ def http3.Frame.emitter_loop1
 partial_fixpoint
 
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Frame}::emitter]:
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 def http3.Frame.emitter
   (value : http3.Frame) (bytes : Slice Std.U8) :

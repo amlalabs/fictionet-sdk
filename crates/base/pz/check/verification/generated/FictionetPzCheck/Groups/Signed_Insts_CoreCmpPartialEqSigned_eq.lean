@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::{impl core::cmp::PartialEq<fictionet_pz_check::Signed> for fictionet_pz_check::Signed}::eq]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def Signed.Insts.CoreCmpPartialEqSigned.eq
   (self : Signed) (other : Signed) : Result Bool := do
@@ -40,7 +40,7 @@ def Signed.Insts.CoreCmpPartialEqSigned.eq
   else ok false
 
 /-- Trait implementation: [fictionet_pz_check::{impl core::cmp::PartialEq<fictionet_pz_check::Signed> for fictionet_pz_check::Signed}]
-    Source: 'base/pz/check/src/lib.rs' -/
+    Source: 'crates/base/pz/check/src/lib.rs' -/
 @[expose, reducible]
 def Signed.Insts.CoreCmpPartialEqSigned : core.cmp.PartialEq Signed Signed := {
   eq := Signed.Insts.CoreCmpPartialEqSigned.eq

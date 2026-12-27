@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::PATH_MTU_EXPIRY_MIN6_MS]
-    Source: 'layers/ip/src/lib.rs'
+    Source: 'crates/layers/ip/src/lib.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def PATH_MTU_EXPIRY_MIN6_MS : Std.U64 := 300000#u64

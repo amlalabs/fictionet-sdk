@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_kdf
 /-- [fictionet_kdf::hkdf_expand]: loop body 0:
-    Source: 'base/crypto/kdf/src/lib.rs'
+    Source: 'crates/base/crypto/kdf/src/lib.rs'
     Visibility: public -/
 @[rust_loop_body]
 def hkdf_expand_loop.body
@@ -72,7 +72,7 @@ def hkdf_expand_loop.body
   else ok (done out)
 
 /-- [fictionet_kdf::hkdf_expand]: loop 0:
-    Source: 'base/crypto/kdf/src/lib.rs'
+    Source: 'crates/base/crypto/kdf/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def hkdf_expand_loop
@@ -88,7 +88,7 @@ def hkdf_expand_loop
     (out, t, previous, done1, block)
 
 /-- [fictionet_kdf::hkdf_expand]:
-    Source: 'base/crypto/kdf/src/lib.rs'
+    Source: 'crates/base/crypto/kdf/src/lib.rs'
     Visibility: public -/
 def hkdf_expand
   {H : Type _} {Clause0_State : Type _} (IncrementalHashInst : IncrementalHash

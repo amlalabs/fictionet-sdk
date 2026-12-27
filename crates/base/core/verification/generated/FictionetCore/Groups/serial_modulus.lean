@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::serial::modulus]:
-    Source: 'base/core/src/serial.rs' -/
+    Source: 'crates/base/core/src/serial.rs' -/
 def serial.modulus (BITS : Std.U32) : Result (Option Std.U128) := do
   if BITS = 0#u32
   then ok none

@@ -20,27 +20,27 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_options::EdeCode]
-    Source: 'protocols/dns/src/dns/options.rs'
+    Source: 'crates/protocols/dns/src/dns/options.rs'
     Visibility: public -/
 @[expose, reducible]
 def dns_options.EdeCode := Std.U16
 
 /-- [fictionet_proto_dns::dns_options::Ede]
-    Source: 'protocols/dns/src/dns/options.rs'
+    Source: 'crates/protocols/dns/src/dns/options.rs'
     Visibility: public -/
 structure dns_options.Ede where
   code : dns_options.EdeCode
   text : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_dns::dns_options::{impl core::clone::Clone for fictionet_proto_dns::dns_options::Ede}::clone]:
-    Source: 'protocols/dns/src/dns/options.rs'
+    Source: 'crates/protocols/dns/src/dns/options.rs'
     Visibility: public -/
 def dns_options.Ede.Insts.CoreCloneClone.clone
   (self : dns_options.Ede) : Result dns_options.Ede := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_dns::dns_options::{impl core::clone::Clone for fictionet_proto_dns::dns_options::Ede}]
-    Source: 'protocols/dns/src/dns/options.rs' -/
+    Source: 'crates/protocols/dns/src/dns/options.rs' -/
 @[expose, reducible]
 def dns_options.Ede.Insts.CoreCloneClone : core.clone.Clone dns_options.Ede
   := {
@@ -48,7 +48,7 @@ def dns_options.Ede.Insts.CoreCloneClone : core.clone.Clone dns_options.Ede
 }
 
 /-- Trait implementation: [fictionet_proto_dns::dns_options::{impl core::marker::Copy for fictionet_proto_dns::dns_options::Ede}]
-    Source: 'protocols/dns/src/dns/options.rs' -/
+    Source: 'crates/protocols/dns/src/dns/options.rs' -/
 @[expose, reducible]
 def dns_options.Ede.Insts.CoreMarkerCopy : core.marker.Copy dns_options.Ede
   := {
@@ -56,7 +56,7 @@ def dns_options.Ede.Insts.CoreMarkerCopy : core.marker.Copy dns_options.Ede
 }
 
 /-- Trait implementation: [fictionet_proto_dns::dns_options::{impl core::marker::StructuralPartialEq for fictionet_proto_dns::dns_options::Ede}]
-    Source: 'protocols/dns/src/dns/options.rs' -/
+    Source: 'crates/protocols/dns/src/dns/options.rs' -/
 @[expose, reducible]
 def dns_options.Ede.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq dns_options.Ede := {

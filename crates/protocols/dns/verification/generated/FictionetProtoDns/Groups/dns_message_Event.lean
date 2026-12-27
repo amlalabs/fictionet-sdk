@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::Event]
-    Source: 'protocols/dns/src/dns/message.rs'
+    Source: 'crates/protocols/dns/src/dns/message.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive dns_message.Event where
@@ -32,14 +32,14 @@ inductive dns_message.Event where
 | Record : dns_message.Section → dns_message.Record → dns_message.Event
 
 /-- [fictionet_proto_dns::dns_message::{impl core::clone::Clone for fictionet_proto_dns::dns_message::Event}::clone]:
-    Source: 'protocols/dns/src/dns/message.rs'
+    Source: 'crates/protocols/dns/src/dns/message.rs'
     Visibility: public -/
 def dns_message.Event.Insts.CoreCloneClone.clone
   (self : dns_message.Event) : Result dns_message.Event := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::clone::Clone for fictionet_proto_dns::dns_message::Event}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[expose, reducible]
 def dns_message.Event.Insts.CoreCloneClone : core.clone.Clone dns_message.Event
   := {
@@ -47,7 +47,7 @@ def dns_message.Event.Insts.CoreCloneClone : core.clone.Clone dns_message.Event
 }
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::marker::Copy for fictionet_proto_dns::dns_message::Event}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[expose, reducible]
 def dns_message.Event.Insts.CoreMarkerCopy : core.marker.Copy dns_message.Event
   := {
@@ -55,7 +55,7 @@ def dns_message.Event.Insts.CoreMarkerCopy : core.marker.Copy dns_message.Event
 }
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::marker::StructuralPartialEq for fictionet_proto_dns::dns_message::Event}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[expose, reducible]
 def dns_message.Event.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq dns_message.Event := {

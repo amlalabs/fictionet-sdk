@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::{fictionet_proto_json::Document<'input, VALUES>}::value_count]:
-    Source: 'protocols/json/src/lib.rs'
+    Source: 'crates/protocols/json/src/lib.rs'
     Visibility: public -/
 def Document.value_count
   {VALUES : Std.Usize} (self : Document VALUES) : Result Std.Usize := do

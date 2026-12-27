@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::wire::Items]
-    Source: 'protocols/tls/src/tls/wire.rs'
+    Source: 'crates/protocols/tls/src/tls/wire.rs'
     Visibility: public -/
 structure tls.wire.Items (T : Type _) where
   reader : tls.wire.Reader
@@ -31,7 +31,7 @@ structure tls.wire.Items (T : Type _) where
   item : core.marker.PhantomData T
 
 /-- [fictionet_proto_tls::tls::wire::{fictionet_proto_tls::tls::wire::List<T>}::items]:
-    Source: 'protocols/tls/src/tls/wire.rs'
+    Source: 'crates/protocols/tls/src/tls/wire.rs'
     Visibility: public -/
 def tls.wire.List.items
   {T : Type _} (WireInst : tls.wire.Wire T) (self : tls.wire.List T)

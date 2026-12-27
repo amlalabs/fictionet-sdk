@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::value::combine_signature_lines]:
-    Source: 'protocols/httpsig/src/signature/value.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/value.rs' -/
 def signature.value.combine_signature_lines
   («name» : Slice Std.U8) (fields : Slice signature.Field)
   (bytes : Slice Std.U8) (out : Slice Std.U8) :

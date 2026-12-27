@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::Presence]
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive Presence where
@@ -27,28 +27,28 @@ inductive Presence where
 | Present : Presence
 
 /-- [fictionet_proto_domain_names::{impl core::clone::Clone for fictionet_proto_domain_names::Presence}::clone]:
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 def Presence.Insts.CoreCloneClone.clone
   (self : Presence) : Result Presence := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_domain_names::{impl core::clone::Clone for fictionet_proto_domain_names::Presence}]
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[expose, reducible]
 def Presence.Insts.CoreCloneClone : core.clone.Clone Presence := {
   clone := Presence.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_domain_names::{impl core::marker::Copy for fictionet_proto_domain_names::Presence}]
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[expose, reducible]
 def Presence.Insts.CoreMarkerCopy : core.marker.Copy Presence := {
   cloneInst := Presence.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_domain_names::{impl core::marker::StructuralPartialEq for fictionet_proto_domain_names::Presence}]
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[expose, reducible]
 def Presence.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq Presence := {

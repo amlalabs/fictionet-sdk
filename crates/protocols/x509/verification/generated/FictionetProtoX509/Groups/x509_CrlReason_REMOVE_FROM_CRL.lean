@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::CrlReason}::REMOVE_FROM_CRL]
-    Source: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def x509.CrlReason.REMOVE_FROM_CRL : Std.U8 := 8#u8

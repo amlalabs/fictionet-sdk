@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::{impl core::cmp::PartialEq<fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::Error}::eq]:
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Error.Insts.CoreCmpPartialEqError.eq
   (self : http2.Error) (other : http2.Error) : Result Bool := do
@@ -62,7 +62,7 @@ def http2.Error.Insts.CoreCmpPartialEqError.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::cmp::PartialEq<fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::Error}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[reducible]
 impl_def http2.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq
   http2.Error http2.Error := {

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PlaintextRecord<'a>}::check_length]:
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 def tls.PlaintextRecord.check_length
   (content_type : Std.U8) (length : Std.U16) :
   Result (core.result.Result Unit tls.Error)

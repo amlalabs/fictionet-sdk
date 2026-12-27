@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::LongFields> for fictionet_proto_quic::quic::LongFields}::eq]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.LongFields.Insts.CoreCmpPartialEqLongFields.eq
   (self : quic.LongFields) (other : quic.LongFields) : Result Bool := do
@@ -38,7 +38,7 @@ def quic.LongFields.Insts.CoreCmpPartialEqLongFields.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::LongFields> for fictionet_proto_quic::quic::LongFields}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.LongFields.Insts.CoreCmpPartialEqLongFields : core.cmp.PartialEq
   quic.LongFields quic.LongFields := {

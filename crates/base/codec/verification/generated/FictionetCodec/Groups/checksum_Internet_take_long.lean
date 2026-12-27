@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::checksum::{fictionet_codec::checksum::Internet}::take_long]:
-    Source: 'base/codec/src/checksum.rs' -/
+    Source: 'crates/base/codec/src/checksum.rs' -/
 def checksum.Internet.take_long
   (self : checksum.Internet) (bytes : Slice Std.U8) :
   Result (Std.Usize × checksum.Internet)

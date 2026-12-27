@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::EmptyEndStream> for fictionet_core::byte_stream::EmptyEndStream}::eq]:
-    Source: 'base/core/src/byte_stream.rs'
+    Source: 'crates/base/core/src/byte_stream.rs'
     Visibility: public -/
 def byte_stream.EmptyEndStream.Insts.CoreCmpPartialEqEmptyEndStream.eq
   (self : byte_stream.EmptyEndStream) (other : byte_stream.EmptyEndStream) :
@@ -31,7 +31,7 @@ def byte_stream.EmptyEndStream.Insts.CoreCmpPartialEqEmptyEndStream.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::EmptyEndStream> for fictionet_core::byte_stream::EmptyEndStream}]
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 @[expose, reducible]
 def byte_stream.EmptyEndStream.Insts.CoreCmpPartialEqEmptyEndStream :
   core.cmp.PartialEq byte_stream.EmptyEndStream byte_stream.EmptyEndStream := {
@@ -39,7 +39,7 @@ def byte_stream.EmptyEndStream.Insts.CoreCmpPartialEqEmptyEndStream :
 }
 
 /-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::Eq for fictionet_core::byte_stream::EmptyEndStream}]
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 @[reducible]
 impl_def byte_stream.EmptyEndStream.Insts.CoreCmpEq : core.cmp.Eq
   byte_stream.EmptyEndStream := {

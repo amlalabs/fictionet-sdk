@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::send::{fictionet_proto_http1::http1::send::Names<LINES>}::has]: loop 0:
-    Source: 'protocols/http1/src/http1/send.rs'
+    Source: 'crates/protocols/http1/src/http1/send.rs'
     Visibility: public -/
 @[rust_loop]
 def http1.send.Names.has_loop
@@ -50,7 +50,7 @@ def http1.send.Names.has_loop
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::send::{fictionet_proto_http1::http1::send::Names<LINES>}::has]:
-    Source: 'protocols/http1/src/http1/send.rs'
+    Source: 'crates/protocols/http1/src/http1/send.rs'
     Visibility: public -/
 def http1.send.Names.has
   {LINES : Std.Usize} (self : http1.send.Names LINES) (h : http1.send.Headers)

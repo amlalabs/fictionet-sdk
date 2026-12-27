@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::{impl core::cmp::PartialEq<fictionet_proto_asn1::asn1::Class> for fictionet_proto_asn1::asn1::Class}::eq]:
-    Source: 'protocols/asn1/src/asn1.rs'
+    Source: 'crates/protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Class.Insts.CoreCmpPartialEqClass.eq
   (self : asn1.Class) (other : asn1.Class) : Result Bool := do
@@ -29,7 +29,7 @@ def asn1.Class.Insts.CoreCmpPartialEqClass.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::cmp::PartialEq<fictionet_proto_asn1::asn1::Class> for fictionet_proto_asn1::asn1::Class}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 @[reducible]
 impl_def asn1.Class.Insts.CoreCmpPartialEqClass : core.cmp.PartialEq asn1.Class
   asn1.Class := {
@@ -39,7 +39,7 @@ impl_def asn1.Class.Insts.CoreCmpPartialEqClass : core.cmp.PartialEq asn1.Class
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::cmp::Eq for fictionet_proto_asn1::asn1::Class}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 @[reducible]
 impl_def asn1.Class.Insts.CoreCmpEq : core.cmp.Eq asn1.Class := {
   partialEqInst := asn1.Class.Insts.CoreCmpPartialEqClass

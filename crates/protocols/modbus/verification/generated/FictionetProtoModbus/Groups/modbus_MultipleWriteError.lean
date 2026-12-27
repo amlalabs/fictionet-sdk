@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::MultipleWriteError]
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive modbus.MultipleWriteError where
@@ -30,14 +30,14 @@ inductive modbus.MultipleWriteError where
 | AddressOutOfRange : modbus.MultipleWriteError
 
 /-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::MultipleWriteError}::clone]:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.MultipleWriteError.Insts.CoreCloneClone.clone
   (self : modbus.MultipleWriteError) : Result modbus.MultipleWriteError := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::MultipleWriteError}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[expose, reducible]
 def modbus.MultipleWriteError.Insts.CoreCloneClone : core.clone.Clone
   modbus.MultipleWriteError := {
@@ -45,7 +45,7 @@ def modbus.MultipleWriteError.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::MultipleWriteError}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[expose, reducible]
 def modbus.MultipleWriteError.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.MultipleWriteError := {

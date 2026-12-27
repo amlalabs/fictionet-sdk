@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::Queue]
-    Source: 'layers/udp/src/lib.rs'
+    Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
 structure Queue (M : Type _) (P : Type _) where
   «meta» : M
@@ -32,7 +32,7 @@ structure Queue (M : Type _) (P : Type _) where
   tail : Std.Usize
 
 /-- [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::Queue<M, P>}::clone]:
-    Source: 'layers/udp/src/lib.rs'
+    Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
 def Queue.Insts.CoreCloneClone.clone
   {M : Type _} {P : Type _} (corecloneCloneInst : core.clone.Clone M)
@@ -47,7 +47,7 @@ def Queue.Insts.CoreCloneClone.clone
   ok { «meta» := t, payload := t1, start := i, len := i1, tail := i2 }
 
 /-- Trait implementation: [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::Queue<M, P>}]
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 @[expose, reducible]
 def Queue.Insts.CoreCloneClone {M : Type _} {P : Type _} (corecloneCloneInst :
   core.clone.Clone M) (corecloneCloneInst1 : core.clone.Clone P) :

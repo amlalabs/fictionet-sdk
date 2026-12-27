@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::fallback_sound]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 def fallback_sound
   (config : ClientConfig) (defaults : Slice Parameter) : Result Bool := do
   let i := Slice.len defaults

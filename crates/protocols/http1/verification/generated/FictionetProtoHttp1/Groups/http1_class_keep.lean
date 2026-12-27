@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::class::keep]:
-    Source: 'protocols/http1/src/http1/class.rs' -/
+    Source: 'crates/protocols/http1/src/http1/class.rs' -/
 def http1.class.keep
   (room : Slice Std.U8) («to» : Std.Usize) (bytes : Slice Std.U8) :
   Result (Slice Std.U8)

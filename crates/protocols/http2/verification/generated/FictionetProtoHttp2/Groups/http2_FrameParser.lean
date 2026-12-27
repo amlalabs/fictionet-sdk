@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::FrameParser]
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 structure http2.FrameParser where
   header : http2.HeaderParser
@@ -45,7 +45,7 @@ structure http2.FrameParser where
   payload_bytes_max : Std.U32
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::parser]:
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Frame.parser
   (payload_bytes_max : Std.U32) : Result http2.FrameParser := do

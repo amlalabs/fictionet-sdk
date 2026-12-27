@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::icmp::reportable_v4_bad_ihl]:
-    Source: 'protocols/ip/src/icmp.rs'
+    Source: 'crates/protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.reportable_v4_bad_ihl (quote : Slice Std.U8) : Result Bool := do
   let i := Slice.len quote

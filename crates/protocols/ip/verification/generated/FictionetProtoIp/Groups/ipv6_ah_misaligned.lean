@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv6::ah_misaligned]:
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 def ipv6.ah_misaligned (next : Std.U8) (size : Std.Usize) : Result Bool := do
   let b ← core.num.Usize.is_multiple_of size 8#usize
   ok ((next = ipv6.AH) && ((size < 12#usize) || (¬ b)))

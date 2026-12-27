@@ -30,7 +30,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::write_base]: loop 0:
-    Source: 'protocols/httpsig/src/signature.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature.rs' -/
 @[rust_loop]
 def signature.write_base_loop
   (back : signature.Scratch → ((Slice Std.U8) × (Slice sf.Node)))
@@ -172,7 +172,7 @@ def signature.write_base_loop
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::signature::write_base]:
-    Source: 'protocols/httpsig/src/signature.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature.rs' -/
 def signature.write_base
   (input : Slice Std.U8) (nodes : Slice sf.Node) (selected : Std.Usize)
   (context : signature.Context) (scratch : signature.Scratch)

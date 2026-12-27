@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::mld::{impl core::cmp::PartialEq<fictionet_layer_ip::mld::Query> for fictionet_layer_ip::mld::Query}::eq]:
-    Source: 'layers/ip/src/mld.rs'
+    Source: 'crates/layers/ip/src/mld.rs'
     Visibility: public -/
 def mld.Query.Insts.CoreCmpPartialEqQuery.eq
   (self : mld.Query) (other : mld.Query) : Result Bool := do
@@ -35,7 +35,7 @@ def mld.Query.Insts.CoreCmpPartialEqQuery.eq
   else ok false
 
 /-- Trait implementation: [fictionet_layer_ip::mld::{impl core::cmp::PartialEq<fictionet_layer_ip::mld::Query> for fictionet_layer_ip::mld::Query}]
-    Source: 'layers/ip/src/mld.rs' -/
+    Source: 'crates/layers/ip/src/mld.rs' -/
 @[expose, reducible]
 def mld.Query.Insts.CoreCmpPartialEqQuery : core.cmp.PartialEq mld.Query
   mld.Query := {

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::LeaseState> for fictionet_engine_dhcp::server::LeaseState}::eq]:
-    Source: 'engines/dhcp/src/server.rs'
+    Source: 'crates/engines/dhcp/src/server.rs'
     Visibility: public -/
 def server.LeaseState.Insts.CoreCmpPartialEqLeaseState.eq
   (self : server.LeaseState) (other : server.LeaseState) : Result Bool := do
@@ -29,7 +29,7 @@ def server.LeaseState.Insts.CoreCmpPartialEqLeaseState.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::LeaseState> for fictionet_engine_dhcp::server::LeaseState}]
-    Source: 'engines/dhcp/src/server.rs' -/
+    Source: 'crates/engines/dhcp/src/server.rs' -/
 @[expose, reducible]
 def server.LeaseState.Insts.CoreCmpPartialEqLeaseState : core.cmp.PartialEq
   server.LeaseState server.LeaseState := {
@@ -37,7 +37,7 @@ def server.LeaseState.Insts.CoreCmpPartialEqLeaseState : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::cmp::Eq for fictionet_engine_dhcp::server::LeaseState}]
-    Source: 'engines/dhcp/src/server.rs' -/
+    Source: 'crates/engines/dhcp/src/server.rs' -/
 @[reducible]
 impl_def server.LeaseState.Insts.CoreCmpEq : core.cmp.Eq server.LeaseState := {
   partialEqInst := server.LeaseState.Insts.CoreCmpPartialEqLeaseState

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::ExceptionPdu> for fictionet_proto_modbus::modbus::ExceptionPdu}::eq]:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ExceptionPdu.Insts.CoreCmpPartialEqExceptionPdu.eq
   (self : modbus.ExceptionPdu) (other : modbus.ExceptionPdu) :
@@ -31,7 +31,7 @@ def modbus.ExceptionPdu.Insts.CoreCmpPartialEqExceptionPdu.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::ExceptionPdu> for fictionet_proto_modbus::modbus::ExceptionPdu}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[expose, reducible]
 def modbus.ExceptionPdu.Insts.CoreCmpPartialEqExceptionPdu : core.cmp.PartialEq
   modbus.ExceptionPdu modbus.ExceptionPdu := {

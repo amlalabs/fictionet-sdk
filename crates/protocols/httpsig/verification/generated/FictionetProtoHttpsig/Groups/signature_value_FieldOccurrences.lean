@@ -19,14 +19,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::value::FieldOccurrences]
-    Source: 'protocols/httpsig/src/signature/value.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/value.rs' -/
 @[discriminant isize]
 inductive signature.value.FieldOccurrences where
 | Absent : signature.value.FieldOccurrences
 | Present : signature.value.FieldOccurrences
 
 /-- [fictionet_proto_httpsig::signature::value::{fictionet_proto_httpsig::signature::value::FieldOccurrences}::is_absent]:
-    Source: 'protocols/httpsig/src/signature/value.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/value.rs' -/
 def signature.value.FieldOccurrences.is_absent
   (self : signature.value.FieldOccurrences) : Result Bool := do
   match self with

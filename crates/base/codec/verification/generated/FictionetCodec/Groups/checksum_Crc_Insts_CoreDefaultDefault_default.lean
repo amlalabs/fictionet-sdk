@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::checksum::{impl core::default::Default for fictionet_codec::checksum::Crc<POLY>}::default]:
-    Source: 'base/codec/src/checksum.rs'
+    Source: 'crates/base/codec/src/checksum.rs'
     Visibility: public -/
 def checksum.Crc.Insts.CoreDefaultDefault.default
   (POLY : Std.U32) : Result (checksum.Crc POLY) := do
   checksum.Crc.new POLY
 
 /-- Trait implementation: [fictionet_codec::checksum::{impl core::default::Default for fictionet_codec::checksum::Crc<POLY>}]
-    Source: 'base/codec/src/checksum.rs' -/
+    Source: 'crates/base/codec/src/checksum.rs' -/
 @[expose, reducible]
 def checksum.Crc.Insts.CoreDefaultDefault (POLY : Std.U32) :
   core.default.Default (checksum.Crc POLY) := {

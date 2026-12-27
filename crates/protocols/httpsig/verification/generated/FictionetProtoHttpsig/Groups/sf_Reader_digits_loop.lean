@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::{fictionet_proto_httpsig::sf::Reader}::digits]: loop 0:
-    Source: 'protocols/httpsig/src/sf.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf.rs' -/
 @[rust_loop]
 def sf.Reader.digits_loop
   (start : Std.Usize) (i : Std.Usize) (input : Slice Std.U8)
@@ -50,7 +50,7 @@ def sf.Reader.digits_loop
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::sf::{fictionet_proto_httpsig::sf::Reader}::digits]:
-    Source: 'protocols/httpsig/src/sf.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf.rs' -/
 def sf.Reader.digits
   (self : sf.Reader) (input : Slice Std.U8) (limit : Std.Usize) :
   Result ((core.result.Result (Std.I64 × Std.Usize) sf.Error) × sf.Reader)

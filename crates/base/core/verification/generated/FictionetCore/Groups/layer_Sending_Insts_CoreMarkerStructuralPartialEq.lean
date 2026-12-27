@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- Trait implementation: [fictionet_core::layer::{impl core::marker::StructuralPartialEq for fictionet_core::layer::Sending<R, F>}]
-    Source: 'base/core/src/layer.rs' -/
+    Source: 'crates/base/core/src/layer.rs' -/
 @[expose, reducible]
 def layer.Sending.Insts.CoreMarkerStructuralPartialEq {R : Type _} {F : Type _}
   (corecmpPartialEqInst : core.cmp.PartialEq R R) (corecmpPartialEqInst1 :

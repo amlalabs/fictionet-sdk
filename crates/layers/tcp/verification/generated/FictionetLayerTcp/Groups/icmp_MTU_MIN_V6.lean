@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::icmp::MTU_MIN_V6]
-    Source: 'layers/tcp/src/icmp.rs'
+    Source: 'crates/layers/tcp/src/icmp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def icmp.MTU_MIN_V6 : Std.U32 := 1280#u32
 

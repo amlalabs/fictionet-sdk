@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::reserved_function]:
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 def modbus.reserved_function (function : Std.U8) : Result Bool := do
   ok (((((((((((function = 9#u8) || (function = 10#u8)) || (function = 13#u8))
     || (function = 14#u8)) || (function = 41#u8)) || (function = 42#u8)) ||

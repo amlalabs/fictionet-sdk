@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::multicast::MLD_HOP_BY_HOP]
-    Source: 'layers/ip/src/multicast.rs' -/
+    Source: 'crates/layers/ip/src/multicast.rs' -/
 @[global_simps, irreducible]
 def multicast.MLD_HOP_BY_HOP : Array Std.U8 8#usize :=
   Array.make 8#usize [

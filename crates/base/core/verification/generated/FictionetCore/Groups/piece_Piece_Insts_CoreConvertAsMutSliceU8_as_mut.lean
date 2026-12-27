@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::piece::{impl core::convert::AsMut<[u8]> for fictionet_core::piece::Piece<B>}::as_mut]:
-    Source: 'base/core/src/piece.rs'
+    Source: 'crates/base/core/src/piece.rs'
     Visibility: public -/
 def piece.Piece.Insts.CoreConvertAsMutSliceU8.as_mut
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
@@ -49,7 +49,7 @@ def piece.Piece.Insts.CoreConvertAsMutSliceU8.as_mut
   ok (s, back)
 
 /-- Trait implementation: [fictionet_core::piece::{impl core::convert::AsMut<[u8]> for fictionet_core::piece::Piece<B>}]
-    Source: 'base/core/src/piece.rs' -/
+    Source: 'crates/base/core/src/piece.rs' -/
 @[expose, reducible]
 def piece.Piece.Insts.CoreConvertAsMutSliceU8 {B : Type _}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::{fictionet_core::Time}::earliest]:
-    Source: 'base/core/src/lib.rs'
+    Source: 'crates/base/core/src/lib.rs'
     Visibility: public -/
 def Time.earliest
   (a : Option Time) (b : Option Time) : Result (Option Time) := do

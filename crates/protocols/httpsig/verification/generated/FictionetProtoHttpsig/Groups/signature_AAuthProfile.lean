@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::AAuthProfile]
-    Source: 'protocols/httpsig/src/signature.rs'
+    Source: 'crates/protocols/httpsig/src/signature.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive signature.AAuthProfile where
@@ -29,14 +29,14 @@ inductive signature.AAuthProfile where
 | ResourceWithAuthorization : signature.AAuthProfile
 
 /-- [fictionet_proto_httpsig::signature::{impl core::clone::Clone for fictionet_proto_httpsig::signature::AAuthProfile}::clone]:
-    Source: 'protocols/httpsig/src/signature.rs'
+    Source: 'crates/protocols/httpsig/src/signature.rs'
     Visibility: public -/
 def signature.AAuthProfile.Insts.CoreCloneClone.clone
   (self : signature.AAuthProfile) : Result signature.AAuthProfile := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_httpsig::signature::{impl core::clone::Clone for fictionet_proto_httpsig::signature::AAuthProfile}]
-    Source: 'protocols/httpsig/src/signature.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature.rs' -/
 @[expose, reducible]
 def signature.AAuthProfile.Insts.CoreCloneClone : core.clone.Clone
   signature.AAuthProfile := {
@@ -44,7 +44,7 @@ def signature.AAuthProfile.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_httpsig::signature::{impl core::marker::Copy for fictionet_proto_httpsig::signature::AAuthProfile}]
-    Source: 'protocols/httpsig/src/signature.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature.rs' -/
 @[expose, reducible]
 def signature.AAuthProfile.Insts.CoreMarkerCopy : core.marker.Copy
   signature.AAuthProfile := {

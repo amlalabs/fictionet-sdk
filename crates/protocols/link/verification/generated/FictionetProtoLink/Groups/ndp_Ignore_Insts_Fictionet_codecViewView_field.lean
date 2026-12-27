@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::{impl fictionet_codec::view::View for fictionet_proto_link::ndp::Ignore}::field]:
-    Source: 'protocols/link/src/ndp.rs'
+    Source: 'crates/protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.Ignore.Insts.Fictionet_codecViewView.field
   (self : ndp.Ignore) (n : fictionet_codec.view.Name)

@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::mld::be128]: loop 0:
-    Source: 'layers/ip/src/mld.rs' -/
+    Source: 'crates/layers/ip/src/mld.rs' -/
 @[rust_loop]
 def mld.be128_loop
   (p : Slice Std.U8) («at» : Std.Usize) (value : Std.U128) (i : Std.Usize) :
@@ -41,7 +41,7 @@ def mld.be128_loop
 partial_fixpoint
 
 /-- [fictionet_layer_ip::mld::be128]:
-    Source: 'layers/ip/src/mld.rs' -/
+    Source: 'crates/layers/ip/src/mld.rs' -/
 @[expose, reducible]
 def mld.be128 (p : Slice Std.U8) («at» : Std.Usize) : Result Std.U128 := do
   mld.be128_loop p «at» 0#u128 0#usize

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::CloseReport]
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive conn.CloseReport where
@@ -32,7 +32,7 @@ inductive conn.CloseReport where
 | Closing : conn.CloseReport
 
 /-- [fictionet_layer_tcp::conn::Reports]
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 structure conn.Reports where
   close : conn.CloseReport

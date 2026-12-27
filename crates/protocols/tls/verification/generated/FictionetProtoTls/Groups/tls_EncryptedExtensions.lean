@@ -20,20 +20,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::EncryptedExtensions]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.EncryptedExtensions where
   extensions : tls.Extensions
 
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::EncryptedExtensions}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.EncryptedExtensions.Insts.CoreCloneClone.clone
   (self : tls.EncryptedExtensions) : Result tls.EncryptedExtensions := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::EncryptedExtensions}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.EncryptedExtensions.Insts.CoreCloneClone : core.clone.Clone
   tls.EncryptedExtensions := {
@@ -41,7 +41,7 @@ def tls.EncryptedExtensions.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::EncryptedExtensions}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.EncryptedExtensions.Insts.CoreMarkerCopy : core.marker.Copy
   tls.EncryptedExtensions := {
@@ -49,7 +49,7 @@ def tls.EncryptedExtensions.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::EncryptedExtensions}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.EncryptedExtensions.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.EncryptedExtensions := {

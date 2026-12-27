@@ -36,7 +36,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v4::timed_out]:
-    Source: 'layers/ip/src/v4.rs'
+    Source: 'crates/layers/ip/src/v4.rs'
     Visibility: public -/
 def v4.timed_out
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

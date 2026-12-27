@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::MessageType]
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive dhcp.MessageType where
@@ -33,14 +33,14 @@ inductive dhcp.MessageType where
 | Inform : dhcp.MessageType
 
 /-- [fictionet_proto_dhcp::dhcp::{impl core::clone::Clone for fictionet_proto_dhcp::dhcp::MessageType}::clone]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 def dhcp.MessageType.Insts.CoreCloneClone.clone
   (self : dhcp.MessageType) : Result dhcp.MessageType := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::clone::Clone for fictionet_proto_dhcp::dhcp::MessageType}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.MessageType.Insts.CoreCloneClone : core.clone.Clone dhcp.MessageType
   := {
@@ -48,7 +48,7 @@ def dhcp.MessageType.Insts.CoreCloneClone : core.clone.Clone dhcp.MessageType
 }
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::marker::Copy for fictionet_proto_dhcp::dhcp::MessageType}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.MessageType.Insts.CoreMarkerCopy : core.marker.Copy dhcp.MessageType
   := {
@@ -56,7 +56,7 @@ def dhcp.MessageType.Insts.CoreMarkerCopy : core.marker.Copy dhcp.MessageType
 }
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::marker::StructuralPartialEq for fictionet_proto_dhcp::dhcp::MessageType}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.MessageType.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq dhcp.MessageType := {

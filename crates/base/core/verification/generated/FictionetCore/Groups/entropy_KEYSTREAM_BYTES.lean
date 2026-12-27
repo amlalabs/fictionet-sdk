@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::entropy::KEYSTREAM_BYTES]
-    Source: 'base/core/src/entropy.rs' -/
+    Source: 'crates/base/core/src/entropy.rs' -/
 @[global_simps, irreducible]
 def entropy.KEYSTREAM_BYTES : Result Std.U128 := 1#u128 <<< 70#i32
 

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::icmp::reading]:
-    Source: 'layers/tcp/src/icmp.rs' -/
+    Source: 'crates/layers/tcp/src/icmp.rs' -/
 def icmp.reading
   (message : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) :
   Result icmp.Reading

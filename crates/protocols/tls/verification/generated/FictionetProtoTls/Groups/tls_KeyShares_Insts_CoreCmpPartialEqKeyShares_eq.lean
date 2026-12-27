@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::KeyShares> for fictionet_proto_tls::tls::KeyShares}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.KeyShares.Insts.CoreCmpPartialEqKeyShares.eq
   (self : tls.KeyShares) (other : tls.KeyShares) : Result Bool := do
   tls.wire.List.Insts.CoreCmpPartialEqList.eq self.shares other.shares
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::KeyShares> for fictionet_proto_tls::tls::KeyShares}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.KeyShares.Insts.CoreCmpPartialEqKeyShares : core.cmp.PartialEq
   tls.KeyShares tls.KeyShares := {

@@ -26,7 +26,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::memory::{impl fictionet_layer_udp::memory::AddressList for fictionet_layer_udp::memory::Addresses<V4, V6>}::ipv4]:
-    Source: 'layers/udp/src/memory.rs'
+    Source: 'crates/layers/udp/src/memory.rs'
     Visibility: public -/
 def memory.Addresses.Insts.Fictionet_layer_udpMemoryAddressList.ipv4
   {V4 : Type _} {V6 : Type _} (coreconvertAsRefV4SliceU32Inst :
@@ -37,7 +37,7 @@ def memory.Addresses.Insts.Fictionet_layer_udpMemoryAddressList.ipv4
   coreconvertAsRefV4SliceU32Inst.as_ref self.v4
 
 /-- Trait implementation: [fictionet_layer_udp::memory::{impl fictionet_layer_udp::memory::AddressList for fictionet_layer_udp::memory::Addresses<V4, V6>}]
-    Source: 'layers/udp/src/memory.rs' -/
+    Source: 'crates/layers/udp/src/memory.rs' -/
 @[expose, reducible]
 def memory.Addresses.Insts.Fictionet_layer_udpMemoryAddressList {V4 : Type _}
   {V6 : Type _} (coreconvertAsRefV4SliceU32Inst : core.convert.AsRef V4 (Slice

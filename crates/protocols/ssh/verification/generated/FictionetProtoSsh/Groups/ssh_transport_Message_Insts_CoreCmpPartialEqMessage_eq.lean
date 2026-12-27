@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_transport::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_transport::Message> for fictionet_proto_ssh::ssh_transport::Message}::eq]:
-    Source: 'protocols/ssh/src/ssh/transport.rs'
+    Source: 'crates/protocols/ssh/src/ssh/transport.rs'
     Visibility: public -/
 def ssh_transport.Message.Insts.CoreCmpPartialEqMessage.eq
   (self : ssh_transport.Message) (other : ssh_transport.Message) :
@@ -47,7 +47,7 @@ def ssh_transport.Message.Insts.CoreCmpPartialEqMessage.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_transport::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_transport::Message> for fictionet_proto_ssh::ssh_transport::Message}]
-    Source: 'protocols/ssh/src/ssh/transport.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/transport.rs' -/
 @[reducible]
 impl_def ssh_transport.Message.Insts.CoreCmpPartialEqMessage :
   core.cmp.PartialEq ssh_transport.Message ssh_transport.Message := {

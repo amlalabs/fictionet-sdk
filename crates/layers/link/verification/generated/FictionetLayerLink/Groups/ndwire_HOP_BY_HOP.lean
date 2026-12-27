@@ -23,11 +23,11 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::ndwire::HOP_BY_HOP]
-    Source: 'layers/link/src/ndwire.rs' -/
+    Source: 'crates/layers/link/src/ndwire.rs' -/
 @[global_simps, irreducible] def ndwire.HOP_BY_HOP : Std.U8 := 0#u8
 
 /-- [fictionet_layer_link::ndwire::skip]:
-    Source: 'layers/link/src/ndwire.rs' -/
+    Source: 'crates/layers/link/src/ndwire.rs' -/
 def ndwire.skip
   (p : Slice Std.U8) («end» : Std.Usize) (next : Std.U8) («at» : Std.Usize)
   :

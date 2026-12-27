@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::config::{impl core::clone::Clone for fictionet_engine_dhcp::server::config::ClientParam}::clone]:
-    Source: 'engines/dhcp/src/server/config.rs'
+    Source: 'crates/engines/dhcp/src/server/config.rs'
     Visibility: public -/
 def server.config.ClientParam.Insts.CoreCloneClone.clone
   (self : server.config.ClientParam) : Result server.config.ClientParam := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::config::{impl core::clone::Clone for fictionet_engine_dhcp::server::config::ClientParam}]
-    Source: 'engines/dhcp/src/server/config.rs' -/
+    Source: 'crates/engines/dhcp/src/server/config.rs' -/
 @[expose, reducible]
 def server.config.ClientParam.Insts.CoreCloneClone : core.clone.Clone
   server.config.ClientParam := {
@@ -35,7 +35,7 @@ def server.config.ClientParam.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::config::{impl core::marker::Copy for fictionet_engine_dhcp::server::config::ClientParam}]
-    Source: 'engines/dhcp/src/server/config.rs' -/
+    Source: 'crates/engines/dhcp/src/server/config.rs' -/
 @[expose, reducible]
 def server.config.ClientParam.Insts.CoreMarkerCopy : core.marker.Copy
   server.config.ClientParam := {

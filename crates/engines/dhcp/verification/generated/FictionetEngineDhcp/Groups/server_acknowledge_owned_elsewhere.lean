@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::acknowledge::owned_elsewhere]:
-    Source: 'engines/dhcp/src/server/acknowledge.rs' -/
+    Source: 'crates/engines/dhcp/src/server/acknowledge.rs' -/
 def server.acknowledge.owned_elsewhere
   (config : server.config.Config) (b : server.Binding) (now_s : Std.U64) :
   Result Bool

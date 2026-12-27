@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::huffman_length]:
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 def decoder.huffman_length
   (block : Slice Std.U8) (start : Std.Usize) («end» : Std.Usize) :
   Result (core.result.Result Std.Usize decoder.Fail)

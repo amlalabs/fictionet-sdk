@@ -20,13 +20,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::RetryKeyShare]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.RetryKeyShare where
   selected_group : fictionet_pz.byteorder.U16
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::RetryKeyShare}::pz_read]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.RetryKeyShare.pz_read
   (a : Array Std.U8 2#usize) : Result tls.RetryKeyShare := do

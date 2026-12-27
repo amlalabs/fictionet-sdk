@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_kdf
 /-- [fictionet_kdf::{impl core::cmp::PartialEq<fictionet_kdf::Refused> for fictionet_kdf::Refused}::eq]:
-    Source: 'base/crypto/kdf/src/lib.rs'
+    Source: 'crates/base/crypto/kdf/src/lib.rs'
     Visibility: public -/
 def Refused.Insts.CoreCmpPartialEqRefused.eq
   (self : Refused) (other : Refused) : Result Bool := do

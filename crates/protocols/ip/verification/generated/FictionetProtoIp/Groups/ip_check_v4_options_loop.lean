@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::check_v4_options]: loop 0:
-    Source: 'protocols/ip/src/ip.rs' -/
+    Source: 'crates/protocols/ip/src/ip.rs' -/
 @[rust_loop]
 def ip.check_v4_options_loop
   (bytes : Slice Std.U8) («at» : Std.Usize) (left : Std.Usize)
@@ -73,7 +73,7 @@ def ip.check_v4_options_loop
 partial_fixpoint
 
 /-- [fictionet_proto_ip::ip::check_v4_options]:
-    Source: 'protocols/ip/src/ip.rs' -/
+    Source: 'crates/protocols/ip/src/ip.rs' -/
 def ip.check_v4_options
   (bytes : Slice Std.U8) : Result (core.result.Result Unit ip.Error) := do
   let (left, state) ← ip.check_v4_options_loop bytes 0#usize 0#usize 0#u8

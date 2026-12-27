@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::parse::{impl core::clone::Clone for fictionet_proto_json::parse::Cursor}::clone]:
-    Source: 'protocols/json/src/parse.rs'
+    Source: 'crates/protocols/json/src/parse.rs'
     Visibility: public -/
 def parse.Cursor.Insts.CoreCloneClone.clone
   (self : parse.Cursor) : Result parse.Cursor := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_json::parse::{impl core::clone::Clone for fictionet_proto_json::parse::Cursor}]
-    Source: 'protocols/json/src/parse.rs' -/
+    Source: 'crates/protocols/json/src/parse.rs' -/
 @[expose, reducible]
 def parse.Cursor.Insts.CoreCloneClone : core.clone.Clone parse.Cursor := {
   clone := parse.Cursor.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_json::parse::{impl core::marker::Copy for fictionet_proto_json::parse::Cursor}]
-    Source: 'protocols/json/src/parse.rs' -/
+    Source: 'crates/protocols/json/src/parse.rs' -/
 @[expose, reducible]
 def parse.Cursor.Insts.CoreMarkerCopy : core.marker.Copy parse.Cursor := {
   cloneInst := parse.Cursor.Insts.CoreCloneClone

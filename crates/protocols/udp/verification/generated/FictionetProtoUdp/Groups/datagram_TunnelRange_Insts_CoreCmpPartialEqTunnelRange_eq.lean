@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::TunnelRange> for fictionet_proto_udp::datagram::TunnelRange}::eq]:
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 def datagram.TunnelRange.Insts.CoreCmpPartialEqTunnelRange.eq
   (self : datagram.TunnelRange) (other : datagram.TunnelRange) :
@@ -34,7 +34,7 @@ def datagram.TunnelRange.Insts.CoreCmpPartialEqTunnelRange.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::TunnelRange> for fictionet_proto_udp::datagram::TunnelRange}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.TunnelRange.Insts.CoreCmpPartialEqTunnelRange : core.cmp.PartialEq
   datagram.TunnelRange datagram.TunnelRange := {

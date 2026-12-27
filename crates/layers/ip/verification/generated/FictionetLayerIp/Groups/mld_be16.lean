@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::mld::be16]:
-    Source: 'layers/ip/src/mld.rs' -/
+    Source: 'crates/layers/ip/src/mld.rs' -/
 def mld.be16 (p : Slice Std.U8) («at» : Std.Usize) : Result Std.U16 := do
   let i ← Slice.index_usize p «at»
   let i1 ← lift (UScalar.cast .U16 i)

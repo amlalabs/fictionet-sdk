@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::memory::{impl core::cmp::Eq for fictionet_layer_link::memory::Config}::assert_fields_are_eq]:
-    Source: 'layers/link/src/memory.rs'
+    Source: 'crates/layers/link/src/memory.rs'
     Visibility: public -/
 def memory.Config.Insts.CoreCmpEq.assert_fields_are_eq
   (self : memory.Config) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_layer_link::memory::{impl core::cmp::Eq for fictionet_layer_link::memory::Config}]
-    Source: 'layers/link/src/memory.rs' -/
+    Source: 'crates/layers/link/src/memory.rs' -/
 @[expose, reducible]
 def memory.Config.Insts.CoreCmpEq : core.cmp.Eq memory.Config := {
   partialEqInst := memory.Config.Insts.CoreCmpPartialEqConfig

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::checksum::{fictionet_codec::checksum::Crc<POLY>}::TABLES]
-    Source: 'base/codec/src/checksum.rs' -/
+    Source: 'crates/base/codec/src/checksum.rs' -/
 @[global_simps, irreducible]
 def checksum.Crc.TABLES (POLY : Std.U32)
   : Result (Array (Array Std.U32 256#usize) 8#usize) :=

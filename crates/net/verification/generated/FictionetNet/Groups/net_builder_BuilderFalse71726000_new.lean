@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<false, 7172usize, 6000usize>}::new]:
-    Source: 'net/src/net/builder.rs' -/
+    Source: 'crates/net/src/net/builder.rs' -/
 def net.builder.BuilderFalse71726000.new
   (config : net.config.Config) :
   Result (net.builder.Builder false 7172#usize 6000#usize)

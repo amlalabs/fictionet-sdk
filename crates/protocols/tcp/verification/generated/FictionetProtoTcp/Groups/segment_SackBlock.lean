@@ -19,21 +19,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::segment::SackBlock]
-    Source: 'protocols/tcp/src/segment.rs'
+    Source: 'crates/protocols/tcp/src/segment.rs'
     Visibility: public -/
 structure segment.SackBlock where
   left : Std.U32
   right : Std.U32
 
 /-- [fictionet_proto_tcp::segment::{impl core::clone::Clone for fictionet_proto_tcp::segment::SackBlock}::clone]:
-    Source: 'protocols/tcp/src/segment.rs'
+    Source: 'crates/protocols/tcp/src/segment.rs'
     Visibility: public -/
 def segment.SackBlock.Insts.CoreCloneClone.clone
   (self : segment.SackBlock) : Result segment.SackBlock := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::clone::Clone for fictionet_proto_tcp::segment::SackBlock}]
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[expose, reducible]
 def segment.SackBlock.Insts.CoreCloneClone : core.clone.Clone segment.SackBlock
   := {
@@ -41,7 +41,7 @@ def segment.SackBlock.Insts.CoreCloneClone : core.clone.Clone segment.SackBlock
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::marker::Copy for fictionet_proto_tcp::segment::SackBlock}]
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[expose, reducible]
 def segment.SackBlock.Insts.CoreMarkerCopy : core.marker.Copy segment.SackBlock
   := {
@@ -49,7 +49,7 @@ def segment.SackBlock.Insts.CoreMarkerCopy : core.marker.Copy segment.SackBlock
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::marker::StructuralPartialEq for fictionet_proto_tcp::segment::SackBlock}]
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[expose, reducible]
 def segment.SackBlock.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq segment.SackBlock := {

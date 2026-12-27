@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::tcp::ListenError]
-    Source: 'stack/src/sockets/tcp.rs'
+    Source: 'crates/stack/src/sockets/tcp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive sockets.tcp.ListenError where
@@ -29,7 +29,7 @@ inductive sockets.tcp.ListenError where
 | Unaddressable : sockets.tcp.ListenError
 
 /-- [fictionet_stack::sockets::listener::listen_refusal]:
-    Source: 'stack/src/sockets/listener.rs' -/
+    Source: 'crates/stack/src/sockets/listener.rs' -/
 def sockets.listener.listen_refusal
   (e : sockets.tcp.ListenError) : Result sockets.listener.AcceptError := do
   match e with

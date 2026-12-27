@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::arrive::acceptable]:
-    Source: 'layers/tcp/src/arrive.rs'
+    Source: 'crates/layers/tcp/src/arrive.rs'
     Visibility: public -/
 def arrive.acceptable
   (next : Std.U64) (window : Std.U64) (sequence : Std.U32) (length : Std.U64) :

@@ -21,13 +21,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::{impl core::cmp::Eq for fictionet_core::Time}::assert_fields_are_eq]:
-    Source: 'base/core/src/lib.rs'
+    Source: 'crates/base/core/src/lib.rs'
     Visibility: public -/
 def Time.Insts.CoreCmpEq.assert_fields_are_eq (self : Time) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_core::{impl core::cmp::Eq for fictionet_core::Time}]
-    Source: 'base/core/src/lib.rs' -/
+    Source: 'crates/base/core/src/lib.rs' -/
 @[expose, reducible]
 def Time.Insts.CoreCmpEq : core.cmp.Eq Time := {
   partialEqInst := Time.Insts.CoreCmpPartialEqTime

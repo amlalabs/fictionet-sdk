@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::reply::edns_refused]:
-    Source: 'engines/dns/src/reply.rs' -/
+    Source: 'crates/engines/dns/src/reply.rs' -/
 def reply.edns_refused
   {B : Type _} {R : Std.Usize} {S : Std.Usize} {A : Std.Usize}
   (messageOctetsInst : message.Octets B) (p : Pending S A)

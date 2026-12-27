@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::discovery::dad_probe]:
-    Source: 'layers/link/src/discovery.rs' -/
+    Source: 'crates/layers/link/src/discovery.rs' -/
 def discovery.dad_probe (own : nd.Own) : Result ndwire.NdOut := do
   let destination ← nd.solicited_node own.address
   let a ← nd.group_link destination

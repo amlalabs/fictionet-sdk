@@ -27,7 +27,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::not_single_host]:
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 def not_single_host
   (source : fictionet_core.addresses.Address)
   (d : fictionet_interface_datagrams.Datagram (Slice Std.U8)) :

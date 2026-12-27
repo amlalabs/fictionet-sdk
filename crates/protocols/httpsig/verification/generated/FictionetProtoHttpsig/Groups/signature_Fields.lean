@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::Fields]
-    Source: 'protocols/httpsig/src/signature.rs'
+    Source: 'crates/protocols/httpsig/src/signature.rs'
     Visibility: public -/
 structure signature.Fields where
   headers : sf.Span
   trailers : sf.Span
 
 /-- [fictionet_proto_httpsig::signature::Request]
-    Source: 'protocols/httpsig/src/signature.rs'
+    Source: 'crates/protocols/httpsig/src/signature.rs'
     Visibility: public -/
 structure signature.Request where
   method : sf.Span
@@ -40,7 +40,7 @@ structure signature.Request where
   fields : signature.Fields
 
 /-- [fictionet_proto_httpsig::signature::Response]
-    Source: 'protocols/httpsig/src/signature.rs'
+    Source: 'crates/protocols/httpsig/src/signature.rs'
     Visibility: public -/
 structure signature.Response where
   status : Std.U16
@@ -48,7 +48,7 @@ structure signature.Response where
   request : Option signature.Request
 
 /-- [fictionet_proto_httpsig::signature::Message]
-    Source: 'protocols/httpsig/src/signature.rs'
+    Source: 'crates/protocols/httpsig/src/signature.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive signature.Message where

@@ -24,12 +24,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::Pad]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.Pad := Unit
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl fictionet_codec::ascii::Class for fictionet_proto_dhcp::dhcp::Pad}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.Pad.Insts.Fictionet_codecAsciiClass : fictionet_codec.ascii.Class
   dhcp.Pad := {
@@ -37,7 +37,7 @@ def dhcp.Pad.Insts.Fictionet_codecAsciiClass : fictionet_codec.ascii.Class
 }
 
 /-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::Area}::pads]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 def dhcp.Area.pads
   (self : dhcp.Area) (bytes : Slice Std.U8) : Result Std.Usize := do
   match self.phase with

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::icmp::plateau_below]:
-    Source: 'layers/tcp/src/icmp.rs' -/
+    Source: 'crates/layers/tcp/src/icmp.rs' -/
 def icmp.plateau_below (mtu : Std.U64) : Result Std.U32 := do
   if mtu > 17914#u64
   then ok 17914#u32

@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::endpoints::endpoint_4tuple_hash]:
-    Source: 'base/core/src/endpoints.rs' -/
+    Source: 'crates/base/core/src/endpoints.rs' -/
 def endpoints.endpoint_4tuple_hash
   (key : Array Std.U8 32#usize) (domain : Std.U8)
   («local» : addresses.Address) (local_port : Std.U16)

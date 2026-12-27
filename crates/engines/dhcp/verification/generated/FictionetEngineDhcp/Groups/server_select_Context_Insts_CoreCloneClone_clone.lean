@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::select::{impl core::clone::Clone for fictionet_engine_dhcp::server::select::Context<'a>}::clone]:
-    Source: 'engines/dhcp/src/server/select.rs'
+    Source: 'crates/engines/dhcp/src/server/select.rs'
     Visibility: public -/
 def server.select.Context.Insts.CoreCloneClone.clone
   (self : server.select.Context) : Result server.select.Context := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::select::{impl core::clone::Clone for fictionet_engine_dhcp::server::select::Context<'a>}]
-    Source: 'engines/dhcp/src/server/select.rs' -/
+    Source: 'crates/engines/dhcp/src/server/select.rs' -/
 @[expose, reducible]
 def server.select.Context.Insts.CoreCloneClone : core.clone.Clone
   server.select.Context := {
@@ -35,7 +35,7 @@ def server.select.Context.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::select::{impl core::marker::Copy for fictionet_engine_dhcp::server::select::Context<'a>}]
-    Source: 'engines/dhcp/src/server/select.rs' -/
+    Source: 'crates/engines/dhcp/src/server/select.rs' -/
 @[expose, reducible]
 def server.select.Context.Insts.CoreMarkerCopy : core.marker.Copy
   server.select.Context := {

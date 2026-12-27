@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::encoder::{impl core::cmp::PartialEq<fictionet_proto_hpack::encoder::EncodeError> for fictionet_proto_hpack::encoder::EncodeError}::eq]:
-    Source: 'protocols/hpack/src/encoder.rs'
+    Source: 'crates/protocols/hpack/src/encoder.rs'
     Visibility: public -/
 def encoder.EncodeError.Insts.CoreCmpPartialEqEncodeError.eq
   (self : encoder.EncodeError) (other : encoder.EncodeError) :
@@ -29,7 +29,7 @@ def encoder.EncodeError.Insts.CoreCmpPartialEqEncodeError.eq
   ok true
 
 /-- Trait implementation: [fictionet_proto_hpack::encoder::{impl core::cmp::PartialEq<fictionet_proto_hpack::encoder::EncodeError> for fictionet_proto_hpack::encoder::EncodeError}]
-    Source: 'protocols/hpack/src/encoder.rs' -/
+    Source: 'crates/protocols/hpack/src/encoder.rs' -/
 @[reducible]
 impl_def encoder.EncodeError.Insts.CoreCmpPartialEqEncodeError :
   core.cmp.PartialEq encoder.EncodeError encoder.EncodeError := {
@@ -39,7 +39,7 @@ impl_def encoder.EncodeError.Insts.CoreCmpPartialEqEncodeError :
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::encoder::{impl core::cmp::Eq for fictionet_proto_hpack::encoder::EncodeError}]
-    Source: 'protocols/hpack/src/encoder.rs' -/
+    Source: 'crates/protocols/hpack/src/encoder.rs' -/
 @[reducible]
 impl_def encoder.EncodeError.Insts.CoreCmpEq : core.cmp.Eq encoder.EncodeError
   := {

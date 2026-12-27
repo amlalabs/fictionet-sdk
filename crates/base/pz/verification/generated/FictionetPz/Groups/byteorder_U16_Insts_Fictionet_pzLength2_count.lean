@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz
 /-- [fictionet_pz::{impl fictionet_pz::Length<2usize> for fictionet_pz::byteorder::U16}::count]:
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 def byteorder.U16.Insts.Fictionet_pzLength2.count
   (self : byteorder.U16) : Result Std.Usize := do
@@ -31,7 +31,7 @@ def byteorder.U16.Insts.Fictionet_pzLength2.count
   ok (core.convert.num.FromUsizeU16.from i)
 
 /-- Trait implementation: [fictionet_pz::{impl fictionet_pz::Length<2usize> for fictionet_pz::byteorder::U16}]
-    Source: 'base/pz/src/lib.rs' -/
+    Source: 'crates/base/pz/src/lib.rs' -/
 @[expose, reducible]
 def byteorder.U16.Insts.Fictionet_pzLength2 : Length byteorder.U16 2#usize := {
   FromWireInst := byteorder.U16.Insts.Fictionet_pzFromWire2

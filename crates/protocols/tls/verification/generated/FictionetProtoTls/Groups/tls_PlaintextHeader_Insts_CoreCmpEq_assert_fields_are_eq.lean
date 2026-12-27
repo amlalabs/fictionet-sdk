@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::PlaintextHeader}::assert_fields_are_eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.PlaintextHeader.Insts.CoreCmpEq.assert_fields_are_eq
   (self : tls.PlaintextHeader) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::PlaintextHeader}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.PlaintextHeader.Insts.CoreCmpEq : core.cmp.Eq tls.PlaintextHeader := {
   partialEqInst := tls.PlaintextHeader.Insts.CoreCmpPartialEqPlaintextHeader

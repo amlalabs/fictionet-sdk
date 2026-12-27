@@ -24,7 +24,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::source4_of]: loop 0:
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 @[rust_loop]
 def source4_of_loop
   (v4 : Slice Std.U32) («at» : Std.Usize) : Result Std.U32 := do
@@ -41,7 +41,7 @@ def source4_of_loop
 partial_fixpoint
 
 /-- [fictionet_layer_udp::source4_of]:
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 def source4_of
   {T0 : Type _} (memoryAddressListInst : memory.AddressList T0)
   (source4 : Std.U32) (addresses : T0) :

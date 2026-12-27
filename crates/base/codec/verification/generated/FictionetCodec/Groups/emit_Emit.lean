@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- Trait declaration: [fictionet_codec::emit::Emit]
-    Source: 'base/codec/src/emit.rs'
+    Source: 'crates/base/codec/src/emit.rs'
     Visibility: public -/
 structure emit.Emit (Self : Type _) where
   emit : Self → Slice Std.U8 → Result ((Std.Usize × Bool) × Self ×

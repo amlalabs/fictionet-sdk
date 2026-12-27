@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::flight::write_parts]: loop 0:
-    Source: 'layers/tcp/src/flight.rs' -/
+    Source: 'crates/layers/tcp/src/flight.rs' -/
 @[rust_loop]
 def flight.write_parts_loop
   (groups : Slice assemble.Run) (head : Std.Usize) (capacity : Std.Usize)
@@ -51,7 +51,7 @@ def flight.write_parts_loop
 partial_fixpoint
 
 /-- [fictionet_layer_tcp::flight::write_parts]:
-    Source: 'layers/tcp/src/flight.rs' -/
+    Source: 'crates/layers/tcp/src/flight.rs' -/
 @[expose, reducible]
 def flight.write_parts
   (groups : Slice assemble.Run) (head : Std.Usize) (capacity : Std.Usize)

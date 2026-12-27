@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::ephemeral_port]:
-    Source: 'stack/src/lib.rs'
+    Source: 'crates/stack/src/lib.rs'
     Visibility: public -/
 def ephemeral_port
   (random : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) :

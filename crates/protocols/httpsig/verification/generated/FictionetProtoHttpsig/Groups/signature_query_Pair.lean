@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::query::Pair]
-    Source: 'protocols/httpsig/src/signature/query.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/query.rs' -/
 structure signature.query.Pair where
   equals : Std.Usize
   value : Std.Usize

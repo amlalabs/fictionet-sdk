@@ -24,7 +24,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::icmp::{fictionet_layer_ip::icmp::Limit}::new]:
-    Source: 'layers/ip/src/icmp.rs'
+    Source: 'crates/layers/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Limit.new : Result icmp.Limit := do
   ok { tokens := icmp.BURST, last := 0#u64 }

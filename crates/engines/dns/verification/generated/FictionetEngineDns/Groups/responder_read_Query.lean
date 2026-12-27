@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::read::Query]
-    Source: 'engines/dns/src/responder/read.rs' -/
+    Source: 'crates/engines/dns/src/responder/read.rs' -/
 structure responder.read.Query where
   whole : Bool
   id : Std.U16
@@ -34,14 +34,14 @@ structure responder.read.Query where
   opt_present : Bool
 
 /-- [fictionet_engine_dns::responder::read::{impl core::clone::Clone for fictionet_engine_dns::responder::read::Query}::clone]:
-    Source: 'engines/dns/src/responder/read.rs'
+    Source: 'crates/engines/dns/src/responder/read.rs'
     Visibility: public -/
 def responder.read.Query.Insts.CoreCloneClone.clone
   (self : responder.read.Query) : Result responder.read.Query := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dns::responder::read::{impl core::clone::Clone for fictionet_engine_dns::responder::read::Query}]
-    Source: 'engines/dns/src/responder/read.rs' -/
+    Source: 'crates/engines/dns/src/responder/read.rs' -/
 @[expose, reducible]
 def responder.read.Query.Insts.CoreCloneClone : core.clone.Clone
   responder.read.Query := {
@@ -49,7 +49,7 @@ def responder.read.Query.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_engine_dns::responder::read::{impl core::marker::Copy for fictionet_engine_dns::responder::read::Query}]
-    Source: 'engines/dns/src/responder/read.rs' -/
+    Source: 'crates/engines/dns/src/responder/read.rs' -/
 @[expose, reducible]
 def responder.read.Query.Insts.CoreMarkerCopy : core.marker.Copy
   responder.read.Query := {

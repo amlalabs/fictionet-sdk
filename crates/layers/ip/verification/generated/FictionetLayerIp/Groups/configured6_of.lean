@@ -24,7 +24,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::configured6_of]:
-    Source: 'layers/ip/src/lib.rs' -/
+    Source: 'crates/layers/ip/src/lib.rs' -/
 def configured6_of (gateway : Std.U128) : Result Configured6 := do
   ok { NO_CONFIGURED6 with gateway }
 

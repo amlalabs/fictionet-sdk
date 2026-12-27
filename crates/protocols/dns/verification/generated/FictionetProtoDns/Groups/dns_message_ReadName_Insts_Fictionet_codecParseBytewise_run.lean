@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::{impl fictionet_codec::parse::Bytewise for fictionet_proto_dns::dns_message::ReadName<'_0>}::run]:
-    Source: 'protocols/dns/src/dns/message.rs'
+    Source: 'crates/protocols/dns/src/dns/message.rs'
     Visibility: public -/
 def dns_message.ReadName.Insts.Fictionet_codecParseBytewise.run
   (self : dns_message.ReadName) (bytes : Slice Std.U8) :
@@ -46,7 +46,7 @@ def dns_message.ReadName.Insts.Fictionet_codecParseBytewise.run
       { self with scan := { self.scan with left := i6 }, offset := i4 })
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl fictionet_codec::parse::Bytewise for fictionet_proto_dns::dns_message::ReadName<'_0>}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[expose, reducible]
 def dns_message.ReadName.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise dns_message.ReadName := {

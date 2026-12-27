@@ -24,12 +24,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::PARAMS_MAX]
-    Source: 'engines/dhcp/src/server.rs'
+    Source: 'crates/engines/dhcp/src/server.rs'
     Visibility: public -/
 @[global_simps, irreducible] def server.PARAMS_MAX : Std.Usize := 154#usize
 
 /-- [fictionet_engine_dhcp::server::receive::recorded]: loop 0:
-    Source: 'engines/dhcp/src/server/receive.rs' -/
+    Source: 'crates/engines/dhcp/src/server/receive.rs' -/
 @[rust_loop]
 def server.receive.recorded_loop
   (draft : server.select.Draft) (params : server.Params) (used : Std.Usize)
@@ -77,7 +77,7 @@ def server.receive.recorded_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::receive::recorded]:
-    Source: 'engines/dhcp/src/server/receive.rs' -/
+    Source: 'crates/engines/dhcp/src/server/receive.rs' -/
 @[expose, reducible]
 def server.receive.recorded
   (draft : server.select.Draft) : Result (Option server.Params) := do

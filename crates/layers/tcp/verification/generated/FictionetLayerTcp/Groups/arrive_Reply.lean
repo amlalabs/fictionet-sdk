@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::arrive::Reply]
-    Source: 'layers/tcp/src/arrive.rs'
+    Source: 'crates/layers/tcp/src/arrive.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive arrive.Reply where
@@ -29,28 +29,28 @@ inductive arrive.Reply where
 | ResetAck : Std.U32 → arrive.Reply
 
 /-- [fictionet_layer_tcp::arrive::{impl core::clone::Clone for fictionet_layer_tcp::arrive::Reply}::clone]:
-    Source: 'layers/tcp/src/arrive.rs'
+    Source: 'crates/layers/tcp/src/arrive.rs'
     Visibility: public -/
 def arrive.Reply.Insts.CoreCloneClone.clone
   (self : arrive.Reply) : Result arrive.Reply := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_tcp::arrive::{impl core::clone::Clone for fictionet_layer_tcp::arrive::Reply}]
-    Source: 'layers/tcp/src/arrive.rs' -/
+    Source: 'crates/layers/tcp/src/arrive.rs' -/
 @[expose, reducible]
 def arrive.Reply.Insts.CoreCloneClone : core.clone.Clone arrive.Reply := {
   clone := arrive.Reply.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::arrive::{impl core::marker::Copy for fictionet_layer_tcp::arrive::Reply}]
-    Source: 'layers/tcp/src/arrive.rs' -/
+    Source: 'crates/layers/tcp/src/arrive.rs' -/
 @[expose, reducible]
 def arrive.Reply.Insts.CoreMarkerCopy : core.marker.Copy arrive.Reply := {
   cloneInst := arrive.Reply.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::arrive::{impl core::marker::StructuralPartialEq for fictionet_layer_tcp::arrive::Reply}]
-    Source: 'layers/tcp/src/arrive.rs' -/
+    Source: 'crates/layers/tcp/src/arrive.rs' -/
 @[expose, reducible]
 def arrive.Reply.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq arrive.Reply := {

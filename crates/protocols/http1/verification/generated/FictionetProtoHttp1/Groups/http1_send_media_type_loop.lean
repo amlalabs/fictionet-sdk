@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::send::media_type]: loop 0:
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 @[rust_loop]
 def http1.send.media_type_loop
   (bytes : Slice Std.U8) (c : http1.send.Cursor) (valid : Bool) :
@@ -42,7 +42,7 @@ def http1.send.media_type_loop
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::send::media_type]:
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 def http1.send.media_type (bytes : Slice Std.U8) : Result Bool := do
   let (t, c) ← http1.send.Cursor.token { «at» := 0#usize } bytes
   if t.end = 0#usize

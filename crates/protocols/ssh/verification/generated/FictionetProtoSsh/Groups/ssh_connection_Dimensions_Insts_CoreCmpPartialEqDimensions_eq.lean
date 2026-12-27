@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::Dimensions> for fictionet_proto_ssh::ssh_connection::Dimensions}::eq]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 def ssh_connection.Dimensions.Insts.CoreCmpPartialEqDimensions.eq
   (self : ssh_connection.Dimensions) (other : ssh_connection.Dimensions) :
@@ -49,7 +49,7 @@ def ssh_connection.Dimensions.Insts.CoreCmpPartialEqDimensions.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::Dimensions> for fictionet_proto_ssh::ssh_connection::Dimensions}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[reducible]
 impl_def ssh_connection.Dimensions.Insts.CoreCmpPartialEqDimensions :
   core.cmp.PartialEq ssh_connection.Dimensions ssh_connection.Dimensions := {

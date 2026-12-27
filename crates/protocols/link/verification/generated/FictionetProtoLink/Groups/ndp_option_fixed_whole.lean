@@ -29,7 +29,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::option_fixed::whole]:
-    Source: 'protocols/link/src/ndp/option_fixed.rs' -/
+    Source: 'crates/protocols/link/src/ndp/option_fixed.rs' -/
 def ndp.option_fixed.whole
   (option : ndp.NdOption) (body : Slice Std.U8) (sending : Bool) :
   Result (Option (core.result.Result ndp.NdOption ndp.Error))

@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::byte_stream::{impl core::cmp::Eq for fictionet_core::byte_stream::Choice}::assert_fields_are_eq]:
-    Source: 'base/core/src/byte_stream.rs'
+    Source: 'crates/base/core/src/byte_stream.rs'
     Visibility: public -/
 def byte_stream.Choice.Insts.CoreCmpEq.assert_fields_are_eq
   (self : byte_stream.Choice) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::Eq for fictionet_core::byte_stream::Choice}]
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 @[expose, reducible]
 def byte_stream.Choice.Insts.CoreCmpEq : core.cmp.Eq byte_stream.Choice := {
   partialEqInst := byte_stream.Choice.Insts.CoreCmpPartialEqChoice

@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::hpack::{impl fictionet_codec::parse::Parse<fictionet_proto_hpack::hpack::Literal, fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::LiteralParser}::next]:
-    Source: 'protocols/hpack/src/hpack.rs'
+    Source: 'crates/protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.LiteralParser.Insts.Fictionet_codecParseParseLiteralError.next
   (self : hpack.LiteralParser) :
@@ -39,7 +39,7 @@ def hpack.LiteralParser.Insts.Fictionet_codecParseParseLiteralError.next
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl fictionet_codec::parse::Parse<fictionet_proto_hpack::hpack::Literal, fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::LiteralParser}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[expose, reducible]
 def hpack.LiteralParser.Insts.Fictionet_codecParseParseLiteralError :
   fictionet_codec.parse.Parse hpack.LiteralParser hpack.Literal hpack.Error

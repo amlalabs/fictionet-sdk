@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::limits::{impl core::cmp::Eq for fictionet_net::net::limits::Limits}::assert_fields_are_eq]:
-    Source: 'net/src/net/limits.rs'
+    Source: 'crates/net/src/net/limits.rs'
     Visibility: public -/
 def net.limits.Limits.Insts.CoreCmpEq.assert_fields_are_eq
   (self : net.limits.Limits) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_net::net::limits::{impl core::cmp::Eq for fictionet_net::net::limits::Limits}]
-    Source: 'net/src/net/limits.rs' -/
+    Source: 'crates/net/src/net/limits.rs' -/
 @[expose, reducible]
 def net.limits.Limits.Insts.CoreCmpEq : core.cmp.Eq net.limits.Limits := {
   partialEqInst := net.limits.Limits.Insts.CoreCmpPartialEqLimits

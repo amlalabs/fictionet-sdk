@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::sections::require_label_in]:
-    Source: 'protocols/httpsig/src/signature/sections.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/sections.rs' -/
 def signature.sections.require_label_in
   (label : Slice Std.U8) (header_bytes : Slice Std.U8)
   (header_nodes : Slice sf.Node) (trailer_bytes : Slice Std.U8)

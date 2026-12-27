@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- Trait implementation: [fictionet_layer_link::memory::{impl core::marker::StructuralPartialEq for fictionet_layer_link::memory::Layout}]
-    Source: 'layers/link/src/memory.rs' -/
+    Source: 'crates/layers/link/src/memory.rs' -/
 @[expose, reducible]
 def memory.Layout.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq memory.Layout := {

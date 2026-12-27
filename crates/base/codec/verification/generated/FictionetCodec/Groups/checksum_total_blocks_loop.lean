@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::checksum::total_blocks]: loop 0:
-    Source: 'base/codec/src/checksum.rs' -/
+    Source: 'crates/base/codec/src/checksum.rs' -/
 @[rust_loop]
 def checksum.total_blocks_loop
   (blocks : core.slice.iter.ChunksExact Std.U8) (total : Std.U64) :
@@ -40,7 +40,7 @@ def checksum.total_blocks_loop
 partial_fixpoint
 
 /-- [fictionet_codec::checksum::total_blocks]:
-    Source: 'base/codec/src/checksum.rs' -/
+    Source: 'crates/base/codec/src/checksum.rs' -/
 def checksum.total_blocks (bytes : Slice Std.U8) : Result Std.U64 := do
   let blocks ← core.slice.Slice.chunks_exact bytes checksum.BLOCK_BYTES
   let s ← core.slice.iter.ChunksExact.getRemainder blocks

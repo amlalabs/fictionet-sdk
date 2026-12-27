@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::parse::{fictionet_proto_json::parse::Index<VALUES>}::step]:
-    Source: 'protocols/json/src/parse.rs' -/
+    Source: 'crates/protocols/json/src/parse.rs' -/
 def parse.Index.step
   {VALUES : Std.Usize} (self : parse.Index VALUES) (input : Slice Std.U8)
   (cursor : parse.Cursor) (limits : Limits) (spelling : Spelling) :

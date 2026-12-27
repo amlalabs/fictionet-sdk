@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::append]:
-    Source: 'protocols/httpsig/src/signature.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature.rs' -/
 def signature.append
   (out : Slice Std.U8) (pos : Std.Usize) (bytes : Slice Std.U8) :
   Result ((core.result.Result Unit signature.Error) × (Slice Std.U8) ×

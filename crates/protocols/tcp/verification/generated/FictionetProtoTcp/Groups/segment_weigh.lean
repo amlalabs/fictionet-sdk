@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::segment::weigh]:
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 def segment.weigh (sum : Std.U64) («at» : Std.Usize) : Result Std.U64 := do
   let b ← core.num.Usize.is_multiple_of «at» 2#usize
   if b

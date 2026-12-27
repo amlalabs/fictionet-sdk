@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::static_name_matches]:
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 def qpack.static_name_matches
   (index : Std.U64) («name» : Slice Std.U8) : Result Bool := do
   let o ← qpack.static_entry index

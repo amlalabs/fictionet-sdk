@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_host::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_host::RsaKey> for fictionet_proto_ssh::ssh_host::RsaKey}::eq]:
-    Source: 'protocols/ssh/src/ssh/transport/host.rs'
+    Source: 'crates/protocols/ssh/src/ssh/transport/host.rs'
     Visibility: public -/
 def ssh_host.RsaKey.Insts.CoreCmpPartialEqRsaKey.eq
   (self : ssh_host.RsaKey) (other : ssh_host.RsaKey) : Result Bool := do
@@ -32,7 +32,7 @@ def ssh_host.RsaKey.Insts.CoreCmpPartialEqRsaKey.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_host::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_host::RsaKey> for fictionet_proto_ssh::ssh_host::RsaKey}]
-    Source: 'protocols/ssh/src/ssh/transport/host.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/transport/host.rs' -/
 @[reducible]
 impl_def ssh_host.RsaKey.Insts.CoreCmpPartialEqRsaKey : core.cmp.PartialEq
   ssh_host.RsaKey ssh_host.RsaKey := {

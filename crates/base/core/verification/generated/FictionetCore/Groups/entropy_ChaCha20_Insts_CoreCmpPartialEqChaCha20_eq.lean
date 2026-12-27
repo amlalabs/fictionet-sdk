@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::ChaCha20> for fictionet_core::entropy::ChaCha20}::eq]:
-    Source: 'base/core/src/entropy.rs'
+    Source: 'crates/base/core/src/entropy.rs'
     Visibility: public -/
 def entropy.ChaCha20.Insts.CoreCmpPartialEqChaCha20.eq
   (self : entropy.ChaCha20) (other : entropy.ChaCha20) : Result Bool := do
   ok true
 
 /-- Trait implementation: [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::ChaCha20> for fictionet_core::entropy::ChaCha20}]
-    Source: 'base/core/src/entropy.rs' -/
+    Source: 'crates/base/core/src/entropy.rs' -/
 @[expose, reducible]
 def entropy.ChaCha20.Insts.CoreCmpPartialEqChaCha20 : core.cmp.PartialEq
   entropy.ChaCha20 entropy.ChaCha20 := {

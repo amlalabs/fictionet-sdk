@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::rtt::{impl core::cmp::PartialEq<fictionet_proto_quic::rtt::Keys> for fictionet_proto_quic::rtt::Keys}::eq]:
-    Source: 'protocols/quic/src/rtt.rs'
+    Source: 'crates/protocols/quic/src/rtt.rs'
     Visibility: public -/
 def rtt.Keys.Insts.CoreCmpPartialEqKeys.eq
   (self : rtt.Keys) (other : rtt.Keys) : Result Bool := do
@@ -29,7 +29,7 @@ def rtt.Keys.Insts.CoreCmpPartialEqKeys.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_quic::rtt::{impl core::cmp::PartialEq<fictionet_proto_quic::rtt::Keys> for fictionet_proto_quic::rtt::Keys}]
-    Source: 'protocols/quic/src/rtt.rs' -/
+    Source: 'crates/protocols/quic/src/rtt.rs' -/
 @[expose, reducible]
 def rtt.Keys.Insts.CoreCmpPartialEqKeys : core.cmp.PartialEq rtt.Keys rtt.Keys
   := {
@@ -37,7 +37,7 @@ def rtt.Keys.Insts.CoreCmpPartialEqKeys : core.cmp.PartialEq rtt.Keys rtt.Keys
 }
 
 /-- Trait implementation: [fictionet_proto_quic::rtt::{impl core::cmp::Eq for fictionet_proto_quic::rtt::Keys}]
-    Source: 'protocols/quic/src/rtt.rs' -/
+    Source: 'crates/protocols/quic/src/rtt.rs' -/
 @[reducible]
 impl_def rtt.Keys.Insts.CoreCmpEq : core.cmp.Eq rtt.Keys := {
   partialEqInst := rtt.Keys.Insts.CoreCmpPartialEqKeys

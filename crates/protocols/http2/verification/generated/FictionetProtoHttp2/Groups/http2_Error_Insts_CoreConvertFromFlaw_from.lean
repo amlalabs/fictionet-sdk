@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::{impl core::convert::From<fictionet_codec::error::Flaw> for fictionet_proto_http2::http2::Error}::from]:
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Error.Insts.CoreConvertFromFlaw.from
   (error : fictionet_codec.error.Flaw) : Result http2.Error := do
@@ -43,7 +43,7 @@ def http2.Error.Insts.CoreConvertFromFlaw.from
     ok (http2.Error.Shape fictionet_codec.error.Flaw.Size)
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::convert::From<fictionet_codec::error::Flaw> for fictionet_proto_http2::http2::Error}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[expose, reducible]
 def http2.Error.Insts.CoreConvertFromFlaw : core.convert.From http2.Error
   fictionet_codec.error.Flaw := {

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::{impl fictionet_codec::ascii::Class for fictionet_proto_dhcp::dhcp::Pad}::has]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 def dhcp.Pad.Insts.Fictionet_codecAsciiClass.has
   (byte : Std.U8) : Result Bool := do

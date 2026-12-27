@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::SeqError]
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive parse.SeqError (A : Type _) (B : Type _) where
@@ -28,7 +28,7 @@ inductive parse.SeqError (A : Type _) (B : Type _) where
 | Cut : parse.SeqError A B
 
 /-- [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::SeqError<A, B>}::clone]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.SeqError.Insts.CoreCloneClone.clone
   {A : Type _} {B : Type _} (corecloneCloneInst : core.clone.Clone A)
@@ -45,7 +45,7 @@ def parse.SeqError.Insts.CoreCloneClone.clone
   | parse.SeqError.Cut => ok parse.SeqError.Cut
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::SeqError<A, B>}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.SeqError.Insts.CoreCloneClone {A : Type _} {B : Type _}
   (corecloneCloneInst : core.clone.Clone A) (corecloneCloneInst1 :
@@ -55,7 +55,7 @@ def parse.SeqError.Insts.CoreCloneClone {A : Type _} {B : Type _}
 }
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::marker::Copy for fictionet_codec::parse::SeqError<A, B>}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.SeqError.Insts.CoreMarkerCopy {A : Type _} {B : Type _}
   (coremarkerCopyInst : core.marker.Copy A) (coremarkerCopyInst1 :
@@ -65,7 +65,7 @@ def parse.SeqError.Insts.CoreMarkerCopy {A : Type _} {B : Type _}
 }
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::marker::StructuralPartialEq for fictionet_codec::parse::SeqError<A, B>}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.SeqError.Insts.CoreMarkerStructuralPartialEq {A : Type _} {B :
   Type _} (corecmpPartialEqInst : core.cmp.PartialEq A A)

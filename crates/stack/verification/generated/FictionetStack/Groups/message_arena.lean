@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::message_arena]:
-    Source: 'stack/src/lib.rs'
+    Source: 'crates/stack/src/lib.rs'
     Visibility: public -/
 def message_arena (mtu : Std.Usize) : Result Std.Usize := do
   fictionet_core.sizes.sat_mul_usize fictionet_layer_ip.icmp.QUEUE mtu

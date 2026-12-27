@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::id_fits]:
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 def quic.LongFields.id_fits
   (version : Std.U32) (id : fictionet_codec.parse.Span) : Result Bool := do
   let b ←

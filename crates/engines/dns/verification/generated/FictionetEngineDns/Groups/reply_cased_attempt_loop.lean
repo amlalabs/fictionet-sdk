@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::reply::cased_attempt]: loop 0:
-    Source: 'engines/dns/src/reply.rs' -/
+    Source: 'crates/engines/dns/src/reply.rs' -/
 @[rust_loop]
 def reply.cased_attempt_loop
   {B : Type _} {R : Std.Usize} {S : Std.Usize} {A : Std.Usize}
@@ -65,7 +65,7 @@ def reply.cased_attempt_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::reply::cased_attempt]:
-    Source: 'engines/dns/src/reply.rs' -/
+    Source: 'crates/engines/dns/src/reply.rs' -/
 def reply.cased_attempt
   {B : Type _} {R : Std.Usize} {S : Std.Usize} {A : Std.Usize}
   (messageOctetsInst : message.Octets B) (p : Pending S A)

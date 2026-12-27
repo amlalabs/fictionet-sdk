@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::UNREACHABLE_DEFAULT_MS]
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 @[global_simps, irreducible] def UNREACHABLE_DEFAULT_MS : Std.U64 := 3000#u64
 
 end fictionet_layer_link

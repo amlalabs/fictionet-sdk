@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::flow_label]:
-    Source: 'protocols/ip/src/ip.rs'
+    Source: 'crates/protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Ipv6.flow_label (self : ip.Ipv6) : Result Std.U32 := do
   fictionet_pz.byteorder.U32.bits self.prefix 0#u32 1048575#u32

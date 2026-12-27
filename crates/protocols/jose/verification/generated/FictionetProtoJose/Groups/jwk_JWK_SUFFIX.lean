@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::jwk::JWK_SUFFIX]
-    Source: 'protocols/jose/src/jwk.rs' -/
+    Source: 'crates/protocols/jose/src/jwk.rs' -/
 @[global_simps, irreducible]
 def jwk.JWK_SUFFIX : Array Std.U8 18#usize :=
   Array.make 18#usize [

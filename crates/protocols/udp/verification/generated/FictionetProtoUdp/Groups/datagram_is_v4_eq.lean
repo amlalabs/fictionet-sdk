@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::is_v4_eq]:
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 def datagram.is_v4_eq
   (entry : datagram.IpAddress) (target : Array Std.U8 4#usize) :
   Result Bool

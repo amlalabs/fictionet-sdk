@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::arrive::reset_for]:
-    Source: 'layers/tcp/src/arrive.rs'
+    Source: 'crates/layers/tcp/src/arrive.rs'
     Visibility: public -/
 def arrive.reset_for (seg : arrive.Seg) : Result arrive.Reply := do
   let b ← arrive.has seg.flags arrive.RST

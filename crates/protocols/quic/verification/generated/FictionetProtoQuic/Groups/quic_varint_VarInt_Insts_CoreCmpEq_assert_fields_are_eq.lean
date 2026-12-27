@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::varint::{impl core::cmp::Eq for fictionet_proto_quic::quic::varint::VarInt}::assert_fields_are_eq]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.varint.VarInt.Insts.CoreCmpEq.assert_fields_are_eq
   (self : quic.varint.VarInt) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_quic::quic::varint::{impl core::cmp::Eq for fictionet_proto_quic::quic::varint::VarInt}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.varint.VarInt.Insts.CoreCmpEq : core.cmp.Eq quic.varint.VarInt := {
   partialEqInst := quic.varint.VarInt.Insts.CoreCmpPartialEqVarInt

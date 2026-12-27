@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::covered_codes]: loop 0:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[rust_loop]
 def covered_codes_loop0
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
@@ -50,7 +50,7 @@ def covered_codes_loop0
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::covered_codes]: loop 1:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[rust_loop]
 def covered_codes_loop1
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
@@ -81,7 +81,7 @@ def covered_codes_loop1
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::covered_codes]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 def covered_codes
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (explicit : Slice Parameter) (host : Codes)

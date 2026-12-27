@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::read_str8]:
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 def decoder.read_str8
   (block : Slice Std.U8) («at» : Std.Usize) (limits : decoder.Limits) :
   Result (core.result.Result (decoder.Text × Std.Usize) decoder.Fail)

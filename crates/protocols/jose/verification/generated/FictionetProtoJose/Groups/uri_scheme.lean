@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::uri::scheme]:
-    Source: 'protocols/jose/src/uri.rs' -/
+    Source: 'crates/protocols/jose/src/uri.rs' -/
 def uri.scheme (text : Slice Std.U8) («end» : Std.Usize) : Result Bool := do
   if «end» = 0#usize
   then ok false

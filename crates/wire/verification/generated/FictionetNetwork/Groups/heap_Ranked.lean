@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::heap::Ranked]
-    Source: 'wire/src/heap.rs'
+    Source: 'crates/wire/src/heap.rs'
     Visibility: public -/
 structure heap.Ranked (O : Type _) (R : Type _) (S : Type _) where
   order : O
@@ -28,7 +28,7 @@ structure heap.Ranked (O : Type _) (R : Type _) (S : Type _) where
   times : S
 
 /-- [fictionet_network::heap::{impl core::clone::Clone for fictionet_network::heap::Ranked<O, R, S>}::clone]:
-    Source: 'wire/src/heap.rs'
+    Source: 'crates/wire/src/heap.rs'
     Visibility: public -/
 def heap.Ranked.Insts.CoreCloneClone.clone
   {O : Type _} {R : Type _} {S : Type _} (corecloneCloneInst : core.clone.Clone
@@ -43,7 +43,7 @@ def heap.Ranked.Insts.CoreCloneClone.clone
   ok { order := t, len := i, rows := t1, times := t2 }
 
 /-- Trait implementation: [fictionet_network::heap::{impl core::clone::Clone for fictionet_network::heap::Ranked<O, R, S>}]
-    Source: 'wire/src/heap.rs' -/
+    Source: 'crates/wire/src/heap.rs' -/
 @[expose, reducible]
 def heap.Ranked.Insts.CoreCloneClone {O : Type _} {R : Type _} {S : Type _}
   (corecloneCloneInst : core.clone.Clone O) (corecloneCloneInst1 :

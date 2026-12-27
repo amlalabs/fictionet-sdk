@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::rate::same_prefix]: loop 0:
-    Source: 'engines/dns/src/responder/rate.rs' -/
+    Source: 'crates/engines/dns/src/responder/rate.rs' -/
 @[rust_loop]
 def responder.rate.same_prefix_loop
   (a : Array Std.U8 16#usize) (b : Array Std.U8 16#usize) («at» : Std.Usize)
@@ -38,7 +38,7 @@ def responder.rate.same_prefix_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::responder::rate::same_prefix]:
-    Source: 'engines/dns/src/responder/rate.rs' -/
+    Source: 'crates/engines/dns/src/responder/rate.rs' -/
 @[expose, reducible]
 def responder.rate.same_prefix
   (a : Array Std.U8 16#usize) (b : Array Std.U8 16#usize) : Result Bool := do

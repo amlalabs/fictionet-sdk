@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::send::name_hash]:
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 def http1.send.name_hash («name» : Slice Std.U8) : Result Std.U32 := do
   let i ← http1.class.at «name» 0#usize
   let i1 ← lift (UScalar.cast .U8 i)

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::Uint]
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 structure parse.Uint (E : Type _) (T : Type _) (N : Std.Usize) where
   so_far : Std.U64
@@ -32,7 +32,7 @@ structure parse.Uint (E : Type _) (T : Type _) (N : Std.Usize) where
   kind : core.marker.PhantomData E
 
 /-- [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Uint<E, T, N>}::clone]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.Uint.Insts.CoreCloneClone.clone
   {E : Type _} {T : Type _} {N : Std.Usize} (coremarkerCopyInst :
@@ -42,7 +42,7 @@ def parse.Uint.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Uint<E, T, N>}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.Uint.Insts.CoreCloneClone (E : Type _) {T : Type _} (N : Std.Usize)
   (coremarkerCopyInst : core.marker.Copy T) : core.clone.Clone (parse.Uint E T
@@ -51,7 +51,7 @@ def parse.Uint.Insts.CoreCloneClone (E : Type _) {T : Type _} (N : Std.Usize)
 }
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::marker::Copy for fictionet_codec::parse::Uint<E, T, N>}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.Uint.Insts.CoreMarkerCopy (E : Type _) {T : Type _} (N : Std.Usize)
   (coremarkerCopyInst : core.marker.Copy T) : core.marker.Copy (parse.Uint E T

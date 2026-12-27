@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Time> for fictionet_proto_x509::x509::Time}::eq]:
-    Source: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Time.Insts.CoreCmpPartialEqTime.eq
   (self : x509.Time) (other : x509.Time) : Result Bool := do
@@ -36,7 +36,7 @@ def x509.Time.Insts.CoreCmpPartialEqTime.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Time> for fictionet_proto_x509::x509::Time}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.Time.Insts.CoreCmpPartialEqTime : core.cmp.PartialEq x509.Time
   x509.Time := {

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::wire::{fictionet_proto_quic::quic::wire::List<T>}::new]:
-    Source: 'protocols/quic/src/quic/wire.rs'
+    Source: 'crates/protocols/quic/src/quic/wire.rs'
     Visibility: public -/
 def quic.wire.List.new
   (T : Type _) (span : fictionet_codec.parse.Span) (count : Std.Usize) :

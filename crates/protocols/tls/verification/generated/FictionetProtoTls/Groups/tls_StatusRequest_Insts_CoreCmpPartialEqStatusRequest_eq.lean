@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::StatusRequest> for fictionet_proto_tls::tls::StatusRequest}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.StatusRequest.Insts.CoreCmpPartialEqStatusRequest.eq
   (self : tls.StatusRequest) (other : tls.StatusRequest) : Result Bool := do
@@ -49,7 +49,7 @@ def tls.StatusRequest.Insts.CoreCmpPartialEqStatusRequest.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::StatusRequest> for fictionet_proto_tls::tls::StatusRequest}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.StatusRequest.Insts.CoreCmpPartialEqStatusRequest : core.cmp.PartialEq
   tls.StatusRequest tls.StatusRequest := {

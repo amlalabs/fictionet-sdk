@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::ndwire::envelope]: loop 0:
-    Source: 'layers/link/src/ndwire.rs'
+    Source: 'crates/layers/link/src/ndwire.rs'
     Visibility: public -/
 @[rust_loop]
 def ndwire.envelope_loop
@@ -45,7 +45,7 @@ def ndwire.envelope_loop
 partial_fixpoint
 
 /-- [fictionet_layer_link::ndwire::envelope]:
-    Source: 'layers/link/src/ndwire.rs'
+    Source: 'crates/layers/link/src/ndwire.rs'
     Visibility: public -/
 def ndwire.envelope (p : Slice Std.U8) : Result (Option ndwire.Envelope) := do
   let i := Slice.len p

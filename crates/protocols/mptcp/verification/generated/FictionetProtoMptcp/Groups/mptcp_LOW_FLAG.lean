@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::LOW_FLAG]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 @[global_simps, irreducible] def mptcp.LOW_FLAG : Std.U8 := 1#u8
 
 end fictionet_proto_mptcp

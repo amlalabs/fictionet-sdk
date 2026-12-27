@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::congestion::{impl core::clone::Clone for fictionet_layer_tcp::congestion::Cubic}::clone]:
-    Source: 'layers/tcp/src/congestion.rs'
+    Source: 'crates/layers/tcp/src/congestion.rs'
     Visibility: public -/
 def congestion.Cubic.Insts.CoreCloneClone.clone
   (self : congestion.Cubic) : Result congestion.Cubic := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_tcp::congestion::{impl core::clone::Clone for fictionet_layer_tcp::congestion::Cubic}]
-    Source: 'layers/tcp/src/congestion.rs' -/
+    Source: 'crates/layers/tcp/src/congestion.rs' -/
 @[expose, reducible]
 def congestion.Cubic.Insts.CoreCloneClone : core.clone.Clone congestion.Cubic
   := {
@@ -35,7 +35,7 @@ def congestion.Cubic.Insts.CoreCloneClone : core.clone.Clone congestion.Cubic
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::congestion::{impl core::marker::Copy for fictionet_layer_tcp::congestion::Cubic}]
-    Source: 'layers/tcp/src/congestion.rs' -/
+    Source: 'crates/layers/tcp/src/congestion.rs' -/
 @[expose, reducible]
 def congestion.Cubic.Insts.CoreMarkerCopy : core.marker.Copy congestion.Cubic
   := {

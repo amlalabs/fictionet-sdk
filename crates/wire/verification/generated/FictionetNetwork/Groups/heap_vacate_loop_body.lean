@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::heap::vacate]: loop body 0:
-    Source: 'wire/src/heap.rs'
+    Source: 'crates/wire/src/heap.rs'
     Visibility: public -/
 @[rust_loop_body]
 def heap.vacate_loop.body
@@ -37,7 +37,7 @@ def heap.vacate_loop.body
   else ok (done rows)
 
 /-- [fictionet_network::heap::vacate]: loop 0:
-    Source: 'wire/src/heap.rs'
+    Source: 'crates/wire/src/heap.rs'
     Visibility: public -/
 @[rust_loop]
 def heap.vacate_loop
@@ -50,7 +50,7 @@ def heap.vacate_loop
     (rows, «at»)
 
 /-- [fictionet_network::heap::vacate]:
-    Source: 'wire/src/heap.rs'
+    Source: 'crates/wire/src/heap.rs'
     Visibility: public -/
 def heap.vacate
   {T : Type _} (rows : Slice (Option T)) (count : Std.Usize) :

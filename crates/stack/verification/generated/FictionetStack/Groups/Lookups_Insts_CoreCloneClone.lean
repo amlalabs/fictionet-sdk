@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- Trait implementation: [fictionet_stack::{impl core::clone::Clone for fictionet_stack::Lookups}]
-    Source: 'stack/src/lib.rs' -/
+    Source: 'crates/stack/src/lib.rs' -/
 @[expose, reducible]
 def Lookups.Insts.CoreCloneClone : core.clone.Clone Lookups := {
   clone := Lookups.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_stack::{impl core::marker::Copy for fictionet_stack::Lookups}]
-    Source: 'stack/src/lib.rs' -/
+    Source: 'crates/stack/src/lib.rs' -/
 @[expose, reducible]
 def Lookups.Insts.CoreMarkerCopy : core.marker.Copy Lookups := {
   cloneInst := Lookups.Insts.CoreCloneClone

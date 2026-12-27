@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::connection::{fictionet_engine_http1::connection::Rules<PENDING>}::process]: loop 0:
-    Source: 'engines/http1/src/connection.rs'
+    Source: 'crates/engines/http1/src/connection.rs'
     Visibility: public -/
 @[rust_loop]
 def connection.Rules.process_loop0
@@ -58,7 +58,7 @@ def connection.Rules.process_loop0
 partial_fixpoint
 
 /-- [fictionet_engine_http1::connection::{fictionet_engine_http1::connection::Rules<PENDING>}::process]: loop 1:
-    Source: 'engines/http1/src/connection.rs'
+    Source: 'crates/engines/http1/src/connection.rs'
     Visibility: public -/
 @[rust_loop]
 def connection.Rules.process_loop1
@@ -93,7 +93,7 @@ def connection.Rules.process_loop1
 partial_fixpoint
 
 /-- [fictionet_engine_http1::connection::{fictionet_engine_http1::connection::Rules<PENDING>}::process]:
-    Source: 'engines/http1/src/connection.rs'
+    Source: 'crates/engines/http1/src/connection.rs'
     Visibility: public -/
 def connection.Rules.process
   {PENDING : Std.Usize} (self : connection.Rules PENDING) (number : Std.U64) :

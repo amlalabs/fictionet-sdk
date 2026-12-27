@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::{impl fictionet_codec::emit::Emit for fictionet_proto_ip::ip::PutExtension<'_0>}::emit]:
-    Source: 'protocols/ip/src/ip.rs'
+    Source: 'crates/protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.PutExtension.Insts.Fictionet_codecEmitEmit.emit
   (self : ip.PutExtension) (out : Slice Std.U8) :
@@ -63,7 +63,7 @@ def ip.PutExtension.Insts.Fictionet_codecEmitEmit.emit
     ok ((i2, done1), { self with «at» := «end», data := pb }, out2)
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl fictionet_codec::emit::Emit for fictionet_proto_ip::ip::PutExtension<'_0>}]
-    Source: 'protocols/ip/src/ip.rs' -/
+    Source: 'crates/protocols/ip/src/ip.rs' -/
 @[expose, reducible]
 def ip.PutExtension.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   ip.PutExtension := {

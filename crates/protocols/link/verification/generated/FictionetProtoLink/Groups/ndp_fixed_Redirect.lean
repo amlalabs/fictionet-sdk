@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::fixed::Redirect]
-    Source: 'protocols/link/src/ndp/fixed.rs'
+    Source: 'crates/protocols/link/src/ndp/fixed.rs'
     Visibility: public -/
 structure ndp.fixed.Redirect where
   kind : Std.U8
@@ -32,7 +32,7 @@ structure ndp.fixed.Redirect where
   destination : Array Std.U8 16#usize
 
 /-- [fictionet_proto_link::ndp::fixed::{fictionet_proto_link::ndp::fixed::Redirect}::pz_read]:
-    Source: 'protocols/link/src/ndp/fixed.rs'
+    Source: 'crates/protocols/link/src/ndp/fixed.rs'
     Visibility: public -/
 def ndp.fixed.Redirect.pz_read
   (a : Array Std.U8 40#usize) : Result ndp.fixed.Redirect := do

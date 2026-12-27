@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::send::Kept]
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 structure http1.send.Kept where
   bytes : alloc.vec.Vec Std.U8
   rows : alloc.vec.Vec http1.lines.Row
@@ -34,7 +34,7 @@ structure http1.send.Kept where
   «section» : http1.head.Section
 
 /-- [fictionet_proto_http1::http1::encoder::Encoder]
-    Source: 'protocols/http1/src/http1/encoder.rs'
+    Source: 'crates/protocols/http1/src/http1/encoder.rs'
     Visibility: public -/
 structure http1.encoder.Encoder (K : Type _) (LINES : Std.Usize) where
   knowledge : K

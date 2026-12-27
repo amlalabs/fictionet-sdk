@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::send::ClientSendCtx]
-    Source: 'protocols/http1/src/http1/send.rs'
+    Source: 'crates/protocols/http1/src/http1/send.rs'
     Visibility: public -/
 structure http1.send.ClientSendCtx where
   target_uri : Slice Std.U8
@@ -32,7 +32,7 @@ structure http1.send.ClientSendCtx where
   server_rejected_higher_version : Bool
 
 /-- [fictionet_proto_http1::http1::send::SendContext]
-    Source: 'protocols/http1/src/http1/send.rs'
+    Source: 'crates/protocols/http1/src/http1/send.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive http1.send.SendContext where

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::icmp::Family]
-    Source: 'protocols/ip/src/icmp.rs'
+    Source: 'crates/protocols/ip/src/icmp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive icmp.Family where
@@ -27,28 +27,28 @@ inductive icmp.Family where
 | V6 : icmp.Family
 
 /-- [fictionet_proto_ip::icmp::{impl core::clone::Clone for fictionet_proto_ip::icmp::Family}::clone]:
-    Source: 'protocols/ip/src/icmp.rs'
+    Source: 'crates/protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Family.Insts.CoreCloneClone.clone
   (self : icmp.Family) : Result icmp.Family := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::clone::Clone for fictionet_proto_ip::icmp::Family}]
-    Source: 'protocols/ip/src/icmp.rs' -/
+    Source: 'crates/protocols/ip/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.Family.Insts.CoreCloneClone : core.clone.Clone icmp.Family := {
   clone := icmp.Family.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::marker::Copy for fictionet_proto_ip::icmp::Family}]
-    Source: 'protocols/ip/src/icmp.rs' -/
+    Source: 'crates/protocols/ip/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.Family.Insts.CoreMarkerCopy : core.marker.Copy icmp.Family := {
   cloneInst := icmp.Family.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::icmp::Family}]
-    Source: 'protocols/ip/src/icmp.rs' -/
+    Source: 'crates/protocols/ip/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.Family.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq icmp.Family := {

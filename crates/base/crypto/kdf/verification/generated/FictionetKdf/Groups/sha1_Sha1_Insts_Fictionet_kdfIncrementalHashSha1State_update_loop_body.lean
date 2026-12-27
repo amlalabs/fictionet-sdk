@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_kdf
 /-- [fictionet_kdf::sha1::{impl fictionet_kdf::IncrementalHash<fictionet_kdf::sha1::Sha1State> for fictionet_kdf::sha1::Sha1}::update]: loop body 0:
-    Source: 'base/crypto/kdf/src/sha1.rs'
+    Source: 'crates/base/crypto/kdf/src/sha1.rs'
     Visibility: public -/
 @[rust_loop_body]
 def sha1.Sha1.Insts.Fictionet_kdfIncrementalHashSha1State.update_loop.body
@@ -52,7 +52,7 @@ def sha1.Sha1.Insts.Fictionet_kdfIncrementalHashSha1State.update_loop.body
   else ok (done (a, a1, i))
 
 /-- [fictionet_kdf::sha1::{impl fictionet_kdf::IncrementalHash<fictionet_kdf::sha1::Sha1State> for fictionet_kdf::sha1::Sha1}::update]: loop 0:
-    Source: 'base/crypto/kdf/src/sha1.rs'
+    Source: 'crates/base/crypto/kdf/src/sha1.rs'
     Visibility: public -/
 @[rust_loop]
 def sha1.Sha1.Insts.Fictionet_kdfIncrementalHashSha1State.update_loop
@@ -67,7 +67,7 @@ def sha1.Sha1.Insts.Fictionet_kdfIncrementalHashSha1State.update_loop
     (a, a1, i, i1)
 
 /-- [fictionet_kdf::sha1::{impl fictionet_kdf::IncrementalHash<fictionet_kdf::sha1::Sha1State> for fictionet_kdf::sha1::Sha1}::update]:
-    Source: 'base/crypto/kdf/src/sha1.rs'
+    Source: 'crates/base/crypto/kdf/src/sha1.rs'
     Visibility: public -/
 def sha1.Sha1.Insts.Fictionet_kdfIncrementalHashSha1State.update
   (state : sha1.Sha1State) (data : Slice Std.U8) : Result sha1.Sha1State := do

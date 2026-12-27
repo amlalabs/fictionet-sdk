@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Dss}::valid_fin]:
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 def mptcp.Dss.valid_fin (self : mptcp.Dss) : Result Bool := do
   if self.data_fin
   then

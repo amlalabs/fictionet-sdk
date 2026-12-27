@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::entropy::{impl core::clone::Clone for fictionet_core::entropy::Stream<G>}::clone]:
-    Source: 'base/core/src/entropy.rs'
+    Source: 'crates/base/core/src/entropy.rs'
     Visibility: public -/
 def entropy.Stream.Insts.CoreCloneClone.clone
   {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
@@ -31,7 +31,7 @@ def entropy.Stream.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_core::entropy::{impl core::clone::Clone for fictionet_core::entropy::Stream<G>}]
-    Source: 'base/core/src/entropy.rs' -/
+    Source: 'crates/base/core/src/entropy.rs' -/
 @[expose, reducible]
 def entropy.Stream.Insts.CoreCloneClone {G : Type _} (GeneratorInst :
   entropy.Generator G) : core.clone.Clone (entropy.Stream G) := {

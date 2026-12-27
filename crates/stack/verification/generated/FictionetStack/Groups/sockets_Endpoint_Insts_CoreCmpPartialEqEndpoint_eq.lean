@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::{impl core::cmp::PartialEq<fictionet_stack::sockets::Endpoint> for fictionet_stack::sockets::Endpoint}::eq]:
-    Source: 'stack/src/sockets/mod.rs'
+    Source: 'crates/stack/src/sockets/mod.rs'
     Visibility: public -/
 def sockets.Endpoint.Insts.CoreCmpPartialEqEndpoint.eq
   (self : sockets.Endpoint) (other : sockets.Endpoint) : Result Bool := do
@@ -32,7 +32,7 @@ def sockets.Endpoint.Insts.CoreCmpPartialEqEndpoint.eq
   else ok false
 
 /-- Trait implementation: [fictionet_stack::sockets::{impl core::cmp::PartialEq<fictionet_stack::sockets::Endpoint> for fictionet_stack::sockets::Endpoint}]
-    Source: 'stack/src/sockets/mod.rs' -/
+    Source: 'crates/stack/src/sockets/mod.rs' -/
 @[reducible]
 impl_def sockets.Endpoint.Insts.CoreCmpPartialEqEndpoint : core.cmp.PartialEq
   sockets.Endpoint sockets.Endpoint := {

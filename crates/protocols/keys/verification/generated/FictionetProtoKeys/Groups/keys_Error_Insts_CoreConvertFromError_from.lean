@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{impl core::convert::From<fictionet_proto_asn1::asn1::Error> for fictionet_proto_keys::keys::Error}::from]:
-    Source: 'protocols/keys/src/keys.rs'
+    Source: 'crates/protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Error.Insts.CoreConvertFromError.from
   (error : fictionet_proto_asn1.asn1.Error) : Result keys.Error := do
   ok (keys.Error.Der error)
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::convert::From<fictionet_proto_asn1::asn1::Error> for fictionet_proto_keys::keys::Error}]
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 @[expose, reducible]
 def keys.Error.Insts.CoreConvertFromError : core.convert.From keys.Error
   fictionet_proto_asn1.asn1.Error := {

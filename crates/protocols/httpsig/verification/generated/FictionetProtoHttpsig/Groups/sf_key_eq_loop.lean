@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::key_eq]: loop 0:
-    Source: 'protocols/httpsig/src/sf.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf.rs' -/
 @[rust_loop]
 def sf.key_eq_loop
   (input : Slice Std.U8) (i : Std.Usize) (left : Std.Usize) (right : Std.Usize)
@@ -41,7 +41,7 @@ def sf.key_eq_loop
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::sf::key_eq]:
-    Source: 'protocols/httpsig/src/sf.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf.rs' -/
 def sf.key_eq
   (input : Slice Std.U8) (a : sf.Span) (b : sf.Span) : Result Bool := do
   let i ← a.end - a.start

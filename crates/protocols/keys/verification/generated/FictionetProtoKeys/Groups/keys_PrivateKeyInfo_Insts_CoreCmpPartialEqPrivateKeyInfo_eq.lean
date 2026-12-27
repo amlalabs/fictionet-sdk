@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::PrivateKeyInfo> for fictionet_proto_keys::keys::PrivateKeyInfo}::eq]:
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
+    Source: 'crates/protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'crates/protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.PrivateKeyInfo.Insts.CoreCmpPartialEqPrivateKeyInfo.eq
   (self : keys.PrivateKeyInfo) (other : keys.PrivateKeyInfo) :
@@ -55,7 +55,7 @@ def keys.PrivateKeyInfo.Insts.CoreCmpPartialEqPrivateKeyInfo.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::PrivateKeyInfo> for fictionet_proto_keys::keys::PrivateKeyInfo}]
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'crates/protocols/keys/src/keys.rs' -/
 @[reducible]
 impl_def keys.PrivateKeyInfo.Insts.CoreCmpPartialEqPrivateKeyInfo :
   core.cmp.PartialEq keys.PrivateKeyInfo keys.PrivateKeyInfo := {

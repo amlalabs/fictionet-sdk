@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::Reply]
-    Source: 'layers/link/src/nd.rs'
+    Source: 'crates/layers/link/src/nd.rs'
     Visibility: public -/
 structure nd.Reply where
   destination : Std.U128
@@ -32,7 +32,7 @@ structure nd.Reply where
   tlla : Option (Array Std.U8 6#usize)
 
 /-- [fictionet_layer_link::nd::na_reply]:
-    Source: 'layers/link/src/nd.rs'
+    Source: 'crates/layers/link/src/nd.rs'
     Visibility: public -/
 def nd.na_reply
   (router : Bool) (link : Array Std.U8 6#usize) (source : Std.U128)

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::OptionKind]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[discriminant isize]
 inductive dhcp.OptionKind where
 | Undefined : dhcp.OptionKind
@@ -44,14 +44,14 @@ inductive dhcp.OptionKind where
 | NetbiosScope : dhcp.OptionKind
 
 /-- [fictionet_proto_dhcp::dhcp::{impl core::clone::Clone for fictionet_proto_dhcp::dhcp::OptionKind}::clone]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 def dhcp.OptionKind.Insts.CoreCloneClone.clone
   (self : dhcp.OptionKind) : Result dhcp.OptionKind := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::clone::Clone for fictionet_proto_dhcp::dhcp::OptionKind}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.OptionKind.Insts.CoreCloneClone : core.clone.Clone dhcp.OptionKind
   := {
@@ -59,7 +59,7 @@ def dhcp.OptionKind.Insts.CoreCloneClone : core.clone.Clone dhcp.OptionKind
 }
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::marker::Copy for fictionet_proto_dhcp::dhcp::OptionKind}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.OptionKind.Insts.CoreMarkerCopy : core.marker.Copy dhcp.OptionKind
   := {
@@ -67,7 +67,7 @@ def dhcp.OptionKind.Insts.CoreMarkerCopy : core.marker.Copy dhcp.OptionKind
 }
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::marker::StructuralPartialEq for fictionet_proto_dhcp::dhcp::OptionKind}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.OptionKind.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq dhcp.OptionKind := {

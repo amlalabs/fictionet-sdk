@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{impl fictionet_codec::emit::Emit for fictionet_proto_keys::keys::Put<'_0>}::emit]: loop 0:
-    Source: 'protocols/keys/src/keys.rs'
+    Source: 'crates/protocols/keys/src/keys.rs'
     Visibility: public -/
 @[rust_loop]
 def keys.Put.Insts.Fictionet_codecEmitEmit.emit_loop
@@ -64,7 +64,7 @@ def keys.Put.Insts.Fictionet_codecEmitEmit.emit_loop
 partial_fixpoint
 
 /-- [fictionet_proto_keys::keys::{impl fictionet_codec::emit::Emit for fictionet_proto_keys::keys::Put<'_0>}::emit]:
-    Source: 'protocols/keys/src/keys.rs'
+    Source: 'crates/protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Put.Insts.Fictionet_codecEmitEmit.emit
   (self : keys.Put) (out : Slice Std.U8) :
@@ -88,7 +88,7 @@ def keys.Put.Insts.Fictionet_codecEmitEmit.emit
   else ok ((used, false), { self with header := ph }, out1)
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl fictionet_codec::emit::Emit for fictionet_proto_keys::keys::Put<'_0>}]
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 @[expose, reducible]
 def keys.Put.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit keys.Put
   := {

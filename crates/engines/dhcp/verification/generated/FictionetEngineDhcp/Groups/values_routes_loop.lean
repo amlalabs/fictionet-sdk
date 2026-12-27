@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::values::routes]: loop 0:
-    Source: 'engines/dhcp/src/values.rs' -/
+    Source: 'crates/engines/dhcp/src/values.rs' -/
 @[rust_loop]
 def values.routes_loop
   (value : Slice Std.U8) (ok1 : Bool) («at» : Std.Usize) : Result Bool := do
@@ -34,7 +34,7 @@ def values.routes_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::values::routes]:
-    Source: 'engines/dhcp/src/values.rs' -/
+    Source: 'crates/engines/dhcp/src/values.rs' -/
 @[expose, reducible]
 def values.routes (value : Slice Std.U8) : Result Bool := do
   values.routes_loop value true 0#usize

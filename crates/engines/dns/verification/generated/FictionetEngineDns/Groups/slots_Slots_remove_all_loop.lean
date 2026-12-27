@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::slots::{fictionet_engine_dns::slots::Slots<T, N>}::remove_all]: loop 0:
-    Source: 'engines/dns/src/slots.rs'
+    Source: 'crates/engines/dns/src/slots.rs'
     Visibility: public -/
 @[rust_loop]
 def slots.Slots.remove_all_loop
@@ -42,7 +42,7 @@ def slots.Slots.remove_all_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::slots::{fictionet_engine_dns::slots::Slots<T, N>}::remove_all]:
-    Source: 'engines/dns/src/slots.rs'
+    Source: 'crates/engines/dns/src/slots.rs'
     Visibility: public -/
 def slots.Slots.remove_all
   {T : Type _} {K : Type _} {N : Std.Usize} (coremarkerCopyInst :

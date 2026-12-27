@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::reasm::UNKNOWN]
-    Source: 'layers/ip/src/reasm.rs' -/
+    Source: 'crates/layers/ip/src/reasm.rs' -/
 @[global_simps, irreducible]
 def reasm.UNKNOWN : Std.Usize := core.num.Usize.MAX
 

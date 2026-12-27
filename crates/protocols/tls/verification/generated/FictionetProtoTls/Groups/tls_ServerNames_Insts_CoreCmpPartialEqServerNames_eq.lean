@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::ServerNames> for fictionet_proto_tls::tls::ServerNames}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.ServerNames.Insts.CoreCmpPartialEqServerNames.eq
   (self : tls.ServerNames) (other : tls.ServerNames) : Result Bool := do
   tls.wire.List.Insts.CoreCmpPartialEqList.eq self.names other.names
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::ServerNames> for fictionet_proto_tls::tls::ServerNames}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.ServerNames.Insts.CoreCmpPartialEqServerNames : core.cmp.PartialEq
   tls.ServerNames tls.ServerNames := {

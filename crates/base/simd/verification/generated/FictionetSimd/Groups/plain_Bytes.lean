@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_simd
 /-- [fictionet_simd::plain::Bytes]
-    Source: 'base/simd/src/plain.rs'
+    Source: 'crates/base/simd/src/plain.rs'
     Visibility: public -/
 @[expose, reducible]
 def plain.Bytes (N : Std.Usize) := Array Std.U8 N

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::{fictionet_proto_httpsig::sf::Chain}::append]:
-    Source: 'protocols/httpsig/src/sf.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf.rs' -/
 def sf.Chain.append
   (self : sf.Chain) (nodes : Slice sf.Node) (index : Std.Usize) :
   Result (sf.Chain × (Slice sf.Node))

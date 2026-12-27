@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::over::{fictionet_interface_streams::over::Over<S, B>}::down]: loop 0:
-    Source: 'interfaces/streams/src/over.rs'
+    Source: 'crates/interfaces/streams/src/over.rs'
     Visibility: public -/
 @[rust_loop]
 def over.Over.down_loop
@@ -78,7 +78,7 @@ def over.Over.down_loop
 partial_fixpoint
 
 /-- [fictionet_interface_streams::over::{fictionet_interface_streams::over::Over<S, B>}::down]:
-    Source: 'interfaces/streams/src/over.rs'
+    Source: 'crates/interfaces/streams/src/over.rs'
     Visibility: public -/
 @[expose, reducible]
 def over.Over.down

@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{impl core::convert::From<fictionet_proto_asn1::asn1::Error> for fictionet_proto_x509::x509::Error}::from]:
-    Source: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Error.Insts.CoreConvertFromError.from
   (error : fictionet_proto_asn1.asn1.Error) : Result x509.Error := do
   ok (x509.Error.Der error)
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::convert::From<fictionet_proto_asn1::asn1::Error> for fictionet_proto_x509::x509::Error}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.Error.Insts.CoreConvertFromError : core.convert.From x509.Error
   fictionet_proto_asn1.asn1.Error := {

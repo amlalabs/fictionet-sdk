@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::congestion::duplicate_ack]:
-    Source: 'layers/tcp/src/congestion.rs'
+    Source: 'crates/layers/tcp/src/congestion.rs'
     Visibility: public -/
 def congestion.duplicate_ack
   (c : congestion.Congestion) (flight : Std.U64) (una : Std.U64)

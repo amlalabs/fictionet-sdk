@@ -24,14 +24,14 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::memory::{impl core::cmp::Eq for fictionet_layer_udp::memory::Config}::assert_fields_are_eq]:
-    Source: 'layers/udp/src/memory.rs'
+    Source: 'crates/layers/udp/src/memory.rs'
     Visibility: public -/
 def memory.Config.Insts.CoreCmpEq.assert_fields_are_eq
   (self : memory.Config) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_layer_udp::memory::{impl core::cmp::Eq for fictionet_layer_udp::memory::Config}]
-    Source: 'layers/udp/src/memory.rs' -/
+    Source: 'crates/layers/udp/src/memory.rs' -/
 @[expose, reducible]
 def memory.Config.Insts.CoreCmpEq : core.cmp.Eq memory.Config := {
   partialEqInst := memory.Config.Insts.CoreCmpPartialEqConfig

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- Trait declaration: [fictionet_proto_link::ndp::ReceiverView]
-    Source: 'protocols/link/src/ndp.rs'
+    Source: 'crates/protocols/link/src/ndp.rs'
     Visibility: public -/
 structure ndp.ReceiverView (Self : Type _) where
   role : Self → Result ndp.Role

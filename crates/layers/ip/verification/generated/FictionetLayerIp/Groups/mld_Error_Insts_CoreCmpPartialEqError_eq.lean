@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::mld::{impl core::cmp::PartialEq<fictionet_layer_ip::mld::Error> for fictionet_layer_ip::mld::Error}::eq]:
-    Source: 'layers/ip/src/mld.rs'
+    Source: 'crates/layers/ip/src/mld.rs'
     Visibility: public -/
 def mld.Error.Insts.CoreCmpPartialEqError.eq
   (self : mld.Error) (other : mld.Error) : Result Bool := do
@@ -32,7 +32,7 @@ def mld.Error.Insts.CoreCmpPartialEqError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_ip::mld::{impl core::cmp::PartialEq<fictionet_layer_ip::mld::Error> for fictionet_layer_ip::mld::Error}]
-    Source: 'layers/ip/src/mld.rs' -/
+    Source: 'crates/layers/ip/src/mld.rs' -/
 @[expose, reducible]
 def mld.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq mld.Error
   mld.Error := {
@@ -40,7 +40,7 @@ def mld.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq mld.Error
 }
 
 /-- Trait implementation: [fictionet_layer_ip::mld::{impl core::cmp::Eq for fictionet_layer_ip::mld::Error}]
-    Source: 'layers/ip/src/mld.rs' -/
+    Source: 'crates/layers/ip/src/mld.rs' -/
 @[reducible]
 impl_def mld.Error.Insts.CoreCmpEq : core.cmp.Eq mld.Error := {
   partialEqInst := mld.Error.Insts.CoreCmpPartialEqError

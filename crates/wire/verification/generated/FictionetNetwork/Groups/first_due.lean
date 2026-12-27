@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::first_due]:
-    Source: 'wire/src/lib.rs' -/
+    Source: 'crates/wire/src/lib.rs' -/
 def first_due
   {P : Type _} (rows : Slice (Option (Due P))) : Result (Option Std.U128) := do
   let o ← Slice.index_usize rows 0#usize

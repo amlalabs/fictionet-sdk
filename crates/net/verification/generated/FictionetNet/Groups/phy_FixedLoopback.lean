@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::phy::FixedLoopback]
-    Source: 'net/src/phy.rs'
+    Source: 'crates/net/src/phy.rs'
     Visibility: public -/
 structure phy.FixedLoopback (PACKETS : Std.Usize) (MTU : Std.Usize) where
   medium : fictionet_stack.device.Medium
@@ -30,7 +30,7 @@ structure phy.FixedLoopback (PACKETS : Std.Usize) (MTU : Std.Usize) where
   len : Std.Usize
 
 /-- [fictionet_net::phy::{impl core::clone::Clone for fictionet_net::phy::FixedLoopback<PACKETS, MTU>}::clone]:
-    Source: 'net/src/phy.rs'
+    Source: 'crates/net/src/phy.rs'
     Visibility: public -/
 def phy.FixedLoopback.Insts.CoreCloneClone.clone
   {PACKETS : Std.Usize} {MTU : Std.Usize}
@@ -48,7 +48,7 @@ def phy.FixedLoopback.Insts.CoreCloneClone.clone
   ok { medium := m, slots := a, lens := a1, head := i, len := i1 }
 
 /-- Trait implementation: [fictionet_net::phy::{impl core::clone::Clone for fictionet_net::phy::FixedLoopback<PACKETS, MTU>}]
-    Source: 'net/src/phy.rs' -/
+    Source: 'crates/net/src/phy.rs' -/
 @[expose, reducible]
 def phy.FixedLoopback.Insts.CoreCloneClone (PACKETS : Std.Usize) (MTU :
   Std.Usize) : core.clone.Clone (phy.FixedLoopback PACKETS MTU) := {

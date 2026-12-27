@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::encode::utf8]: loop 0:
-    Source: 'protocols/json/src/encode.rs' -/
+    Source: 'crates/protocols/json/src/encode.rs' -/
 @[rust_loop]
 def encode.utf8_loop
   (writer : encode.Writer) (back : encode.Writer → Slice Std.U8)
@@ -72,7 +72,7 @@ def encode.utf8_loop
 partial_fixpoint
 
 /-- [fictionet_proto_json::encode::utf8]:
-    Source: 'protocols/json/src/encode.rs' -/
+    Source: 'crates/protocols/json/src/encode.rs' -/
 def encode.utf8
   (scalar : Std.U32) (writer : encode.Writer) :
   Result ((core.result.Result Unit Error) × encode.Writer × (encode.Writer

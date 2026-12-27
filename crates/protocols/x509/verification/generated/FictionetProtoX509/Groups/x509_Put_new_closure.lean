@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose]
 def x509.Put.new.closure :=
   Slice Std.U8 × Slice Std.U8 × Array fictionet_codec.parse.Span 10#usize ×

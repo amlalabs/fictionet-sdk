@@ -22,13 +22,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::table::ClientTo]
-    Source: 'engines/dns/src/table.rs'
+    Source: 'crates/engines/dns/src/table.rs'
     Visibility: public -/
 @[expose, reducible]
 def table.ClientTo := Endpoint
 
 /-- [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Connection> for fictionet_engine_dns::table::ClientTo}::test]:
-    Source: 'engines/dns/src/table.rs'
+    Source: 'crates/engines/dns/src/table.rs'
     Visibility: public -/
 def table.ClientTo.Insts.Fictionet_engine_dnsTableTestConnection.test
   (self : table.ClientTo) (row : Connection) : Result Bool := do

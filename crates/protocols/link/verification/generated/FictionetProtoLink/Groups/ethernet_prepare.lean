@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ethernet::prepare]:
-    Source: 'protocols/link/src/ethernet.rs' -/
+    Source: 'crates/protocols/link/src/ethernet.rs' -/
 def ethernet.prepare
   (request : ethernet.Request) : Result (Option ethernet.Encoding) := do
   let i ← Array.index_usize request.source 0#usize

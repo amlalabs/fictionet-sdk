@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::endpoints::ipv4_id_bucket]:
-    Source: 'base/core/src/endpoints.rs'
+    Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
 def endpoints.ipv4_id_bucket
   (key : (Std.U64 × Std.U64)) (source : Std.U32) (destination : Std.U32)

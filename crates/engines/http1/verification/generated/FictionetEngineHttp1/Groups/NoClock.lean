@@ -21,13 +21,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::NoClock]
-    Source: 'engines/http1/src/lib.rs'
+    Source: 'crates/engines/http1/src/lib.rs'
     Visibility: public -/
 @[expose, reducible]
 def NoClock := Unit
 
 /-- [fictionet_engine_http1::{impl fictionet_engine_http1::Clock for fictionet_engine_http1::NoClock}::date]:
-    Source: 'engines/http1/src/lib.rs'
+    Source: 'crates/engines/http1/src/lib.rs'
     Visibility: public -/
 def NoClock.Insts.Fictionet_engine_http1Clock.date
   (self : NoClock) (t : fictionet_core.Time) :
@@ -36,7 +36,7 @@ def NoClock.Insts.Fictionet_engine_http1Clock.date
   ok none
 
 /-- Trait implementation: [fictionet_engine_http1::{impl fictionet_engine_http1::Clock for fictionet_engine_http1::NoClock}]
-    Source: 'engines/http1/src/lib.rs' -/
+    Source: 'crates/engines/http1/src/lib.rs' -/
 @[expose, reducible]
 def NoClock.Insts.Fictionet_engine_http1Clock : Clock NoClock := {
   date := NoClock.Insts.Fictionet_engine_http1Clock.date

@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::start::{impl core::clone::Clone for fictionet_proto_http1::http1::start::Version}::clone]:
-    Source: 'protocols/http1/src/http1/start.rs'
+    Source: 'crates/protocols/http1/src/http1/start.rs'
     Visibility: public -/
 def http1.start.Version.Insts.CoreCloneClone.clone
   (self : http1.start.Version) : Result http1.start.Version := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http1::http1::start::{impl core::clone::Clone for fictionet_proto_http1::http1::start::Version}]
-    Source: 'protocols/http1/src/http1/start.rs' -/
+    Source: 'crates/protocols/http1/src/http1/start.rs' -/
 @[expose, reducible]
 def http1.start.Version.Insts.CoreCloneClone : core.clone.Clone
   http1.start.Version := {
@@ -35,7 +35,7 @@ def http1.start.Version.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::start::{impl core::marker::Copy for fictionet_proto_http1::http1::start::Version}]
-    Source: 'protocols/http1/src/http1/start.rs' -/
+    Source: 'crates/protocols/http1/src/http1/start.rs' -/
 @[expose, reducible]
 def http1.start.Version.Insts.CoreMarkerCopy : core.marker.Copy
   http1.start.Version := {

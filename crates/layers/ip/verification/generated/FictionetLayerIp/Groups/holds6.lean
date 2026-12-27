@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::holds6]:
-    Source: 'layers/ip/src/lib.rs'
+    Source: 'crates/layers/ip/src/lib.rs'
     Visibility: public -/
 def holds6
   (entry : Pmtu6) (now : Std.U64) (expiry_ms : Std.U64) : Result Bool := do

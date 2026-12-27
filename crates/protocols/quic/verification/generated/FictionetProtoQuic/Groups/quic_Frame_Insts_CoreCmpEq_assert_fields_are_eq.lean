@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{impl core::cmp::Eq for fictionet_proto_quic::quic::Frame}::assert_fields_are_eq]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.Frame.Insts.CoreCmpEq.assert_fields_are_eq
   (self : quic.Frame) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::cmp::Eq for fictionet_proto_quic::quic::Frame}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.Frame.Insts.CoreCmpEq : core.cmp.Eq quic.Frame := {
   partialEqInst := quic.Frame.Insts.CoreCmpPartialEqFrame

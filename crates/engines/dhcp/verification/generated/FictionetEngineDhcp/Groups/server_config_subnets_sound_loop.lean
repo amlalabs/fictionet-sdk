@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::config::subnets_sound]: loop 0:
-    Source: 'engines/dhcp/src/server/config.rs' -/
+    Source: 'crates/engines/dhcp/src/server/config.rs' -/
 @[rust_loop]
 def server.config.subnets_sound_loop
   (s : Slice server.config.Pool) (s1 : Slice Std.U8)
@@ -46,7 +46,7 @@ def server.config.subnets_sound_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::config::subnets_sound]:
-    Source: 'engines/dhcp/src/server/config.rs' -/
+    Source: 'crates/engines/dhcp/src/server/config.rs' -/
 @[expose, reducible]
 def server.config.subnets_sound
   (config : server.config.Config) : Result Bool := do

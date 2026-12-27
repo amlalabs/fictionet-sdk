@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::option_fixed::{impl core::clone::Clone for fictionet_proto_link::ndp::option_fixed::MtuBody}::clone]:
-    Source: 'protocols/link/src/ndp/option_fixed.rs'
+    Source: 'crates/protocols/link/src/ndp/option_fixed.rs'
     Visibility: public -/
 def ndp.option_fixed.MtuBody.Insts.CoreCloneClone.clone
   (self : ndp.option_fixed.MtuBody) : Result ndp.option_fixed.MtuBody := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_link::ndp::option_fixed::{impl core::clone::Clone for fictionet_proto_link::ndp::option_fixed::MtuBody}]
-    Source: 'protocols/link/src/ndp/option_fixed.rs' -/
+    Source: 'crates/protocols/link/src/ndp/option_fixed.rs' -/
 @[expose, reducible]
 def ndp.option_fixed.MtuBody.Insts.CoreCloneClone : core.clone.Clone
   ndp.option_fixed.MtuBody := {
@@ -35,7 +35,7 @@ def ndp.option_fixed.MtuBody.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_link::ndp::option_fixed::{impl core::marker::Copy for fictionet_proto_link::ndp::option_fixed::MtuBody}]
-    Source: 'protocols/link/src/ndp/option_fixed.rs' -/
+    Source: 'crates/protocols/link/src/ndp/option_fixed.rs' -/
 @[expose, reducible]
 def ndp.option_fixed.MtuBody.Insts.CoreMarkerCopy : core.marker.Copy
   ndp.option_fixed.MtuBody := {

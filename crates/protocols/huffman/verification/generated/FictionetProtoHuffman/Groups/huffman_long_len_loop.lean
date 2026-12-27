@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_huffman
 /-- [fictionet_proto_huffman::huffman::long_len]: loop 0:
-    Source: 'protocols/huffman/src/huffman.rs' -/
+    Source: 'crates/protocols/huffman/src/huffman.rs' -/
 @[rust_loop]
 def huffman.long_len_loop
   (plain : Slice Std.U8) (bits : Std.U128) (i : Std.Usize) :
@@ -40,7 +40,7 @@ def huffman.long_len_loop
 partial_fixpoint
 
 /-- [fictionet_proto_huffman::huffman::long_len]:
-    Source: 'protocols/huffman/src/huffman.rs' -/
+    Source: 'crates/protocols/huffman/src/huffman.rs' -/
 def huffman.long_len (plain : Slice Std.U8) : Result Std.Usize := do
   let bits ← huffman.long_len_loop plain 0#u128 0#usize
   let i ← bits + 7#u128

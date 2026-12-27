@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::layer::{impl fictionet_core::layer::Rows<T> for S}::count]:
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 def layer.Rows.Blanket.count
   {T : Type _} {S : Type _} (coreconvertAsRefSSliceInst : core.convert.AsRef S
@@ -33,7 +33,7 @@ def layer.Rows.Blanket.count
   ok (Slice.len s)
 
 /-- Trait implementation: [fictionet_core::layer::{impl fictionet_core::layer::Rows<T> for S}]
-    Source: 'base/core/src/layer.rs' -/
+    Source: 'crates/base/core/src/layer.rs' -/
 @[expose, reducible]
 def layer.Rows.Blanket {T : Type _} {S : Type _} (coreconvertAsRefSSliceInst :
   core.convert.AsRef S (Slice T)) (coreconvertAsMutSSliceInst :

@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::json::{impl core::cmp::Eq for fictionet_proto_jose::json::Span}::assert_fields_are_eq]:
-    Source: 'protocols/jose/src/json.rs'
+    Source: 'crates/protocols/jose/src/json.rs'
     Visibility: public -/
 def json.Span.Insts.CoreCmpEq.assert_fields_are_eq
   (self : json.Span) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_jose::json::{impl core::cmp::Eq for fictionet_proto_jose::json::Span}]
-    Source: 'protocols/jose/src/json.rs' -/
+    Source: 'crates/protocols/jose/src/json.rs' -/
 @[expose, reducible]
 def json.Span.Insts.CoreCmpEq : core.cmp.Eq json.Span := {
   partialEqInst := json.Span.Insts.CoreCmpPartialEqSpan

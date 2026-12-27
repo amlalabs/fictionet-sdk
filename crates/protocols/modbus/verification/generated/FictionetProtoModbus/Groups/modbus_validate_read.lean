@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::validate_read]:
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 def modbus.validate_read
   (function : modbus.ReadFunction) (range : modbus.ReadRange) :
   Result (core.result.Result modbus.ReadRange modbus.ReadError)

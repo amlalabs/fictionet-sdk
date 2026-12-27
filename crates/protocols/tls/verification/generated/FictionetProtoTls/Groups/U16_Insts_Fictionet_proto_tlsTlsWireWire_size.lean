@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::wire::{impl fictionet_proto_tls::tls::wire::Wire for u16}::size]:
-    Source: 'protocols/tls/src/tls/wire.rs'
+    Source: 'crates/protocols/tls/src/tls/wire.rs'
     Visibility: public -/
 def U16.Insts.Fictionet_proto_tlsTlsWireWire.size
   (self : Std.U16) : Result Std.Usize := do

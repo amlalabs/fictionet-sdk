@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::ring::wrap]:
-    Source: 'layers/tcp/src/ring.rs' -/
+    Source: 'crates/layers/tcp/src/ring.rs' -/
 def ring.wrap
   («at» : Std.Usize) (capacity : Std.Usize) : Result Std.Usize := do
   if «at» < capacity

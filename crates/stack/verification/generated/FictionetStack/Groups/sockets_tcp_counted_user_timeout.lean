@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::tcp::counted_user_timeout]:
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 def sockets.tcp.counted_user_timeout (us : Std.U64) : Result Std.U64 := do
   if us = sockets.tcp.FAR
   then ok sockets.tcp.FAR

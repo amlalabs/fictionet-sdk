@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::payload::decode_base64]: loop 0:
-    Source: 'protocols/httpsig/src/sf/payload.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf/payload.rs' -/
 @[rust_loop]
 def sf.payload.decode_base64_loop
   (bytes : Slice Std.U8) (out : Slice Std.U8) («end» : Std.Usize)
@@ -65,7 +65,7 @@ def sf.payload.decode_base64_loop
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::sf::payload::decode_base64]:
-    Source: 'protocols/httpsig/src/sf/payload.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf/payload.rs' -/
 def sf.payload.decode_base64
   (bytes : Slice Std.U8) (out : Slice Std.U8) :
   Result ((core.result.Result Std.Usize sf.Error) × (Slice Std.U8))

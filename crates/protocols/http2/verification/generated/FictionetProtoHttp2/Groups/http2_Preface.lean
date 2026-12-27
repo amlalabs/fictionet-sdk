@@ -19,13 +19,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::Preface]
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 structure http2.Preface where
   magic : Array Std.U8 24#usize
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::pz_read]:
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Preface.pz_read
   (a : Array Std.U8 24#usize) : Result http2.Preface := do

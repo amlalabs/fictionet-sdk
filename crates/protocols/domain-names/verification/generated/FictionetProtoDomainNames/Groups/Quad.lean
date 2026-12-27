@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::Quad]
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[discriminant isize]
 inductive Quad where
 | Form : Quad
@@ -27,20 +27,20 @@ inductive Quad where
 | UriOctet : Quad
 
 /-- [fictionet_proto_domain_names::{impl core::clone::Clone for fictionet_proto_domain_names::Quad}::clone]:
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 def Quad.Insts.CoreCloneClone.clone (self : Quad) : Result Quad := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_domain_names::{impl core::clone::Clone for fictionet_proto_domain_names::Quad}]
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[expose, reducible]
 def Quad.Insts.CoreCloneClone : core.clone.Clone Quad := {
   clone := Quad.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_domain_names::{impl core::marker::Copy for fictionet_proto_domain_names::Quad}]
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[expose, reducible]
 def Quad.Insts.CoreMarkerCopy : core.marker.Copy Quad := {
   cloneInst := Quad.Insts.CoreCloneClone

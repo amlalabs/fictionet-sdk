@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::routes::earliest_expiry6]: loop 0:
-    Source: 'layers/ip/src/routes.rs'
+    Source: 'crates/layers/ip/src/routes.rs'
     Visibility: public -/
 @[rust_loop]
 def routes.earliest_expiry6_loop
@@ -44,7 +44,7 @@ def routes.earliest_expiry6_loop
 partial_fixpoint
 
 /-- [fictionet_layer_ip::routes::earliest_expiry6]:
-    Source: 'layers/ip/src/routes.rs'
+    Source: 'crates/layers/ip/src/routes.rs'
     Visibility: public -/
 def routes.earliest_expiry6
   (table : Slice routes.Route6) (len : Std.Usize) (now : Std.U64) :

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::Error> for fictionet_proto_keys::keys::Error}::eq]:
-    Source: 'protocols/keys/src/keys.rs'
+    Source: 'crates/protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Error.Insts.CoreCmpPartialEqError.eq
   (self : keys.Error) (other : keys.Error) : Result Bool := do
@@ -50,7 +50,7 @@ def keys.Error.Insts.CoreCmpPartialEqError.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::Error> for fictionet_proto_keys::keys::Error}]
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 @[reducible]
 impl_def keys.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq keys.Error
   keys.Error := {

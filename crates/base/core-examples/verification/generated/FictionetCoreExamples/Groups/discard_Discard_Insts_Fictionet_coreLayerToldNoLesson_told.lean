@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core_examples
 /-- [fictionet_core_examples::discard::{impl fictionet_core::layer::Told<fictionet_core::layer::NoLesson> for fictionet_core_examples::discard::Discard}::told]:
-    Source: 'base/core-examples/src/discard.rs'
+    Source: 'crates/base/core-examples/src/discard.rs'
     Visibility: public -/
 def discard.Discard.Insts.Fictionet_coreLayerToldNoLesson.told
   (self : discard.Discard) (_now : Std.U64)
@@ -32,7 +32,7 @@ def discard.Discard.Insts.Fictionet_coreLayerToldNoLesson.told
   fail panic
 
 /-- Trait implementation: [fictionet_core_examples::discard::{impl fictionet_core::layer::Told<fictionet_core::layer::NoLesson> for fictionet_core_examples::discard::Discard}]
-    Source: 'base/core-examples/src/discard.rs' -/
+    Source: 'crates/base/core-examples/src/discard.rs' -/
 @[expose, reducible]
 def discard.Discard.Insts.Fictionet_coreLayerToldNoLesson :
   fictionet_core.layer.Told discard.Discard fictionet_core.layer.NoLesson := {

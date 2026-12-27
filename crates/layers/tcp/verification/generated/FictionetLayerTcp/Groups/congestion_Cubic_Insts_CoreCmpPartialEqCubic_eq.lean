@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::congestion::{impl core::cmp::PartialEq<fictionet_layer_tcp::congestion::Cubic> for fictionet_layer_tcp::congestion::Cubic}::eq]:
-    Source: 'layers/tcp/src/congestion.rs'
+    Source: 'crates/layers/tcp/src/congestion.rs'
     Visibility: public -/
 def congestion.Cubic.Insts.CoreCmpPartialEqCubic.eq
   (self : congestion.Cubic) (other : congestion.Cubic) : Result Bool := do
@@ -56,7 +56,7 @@ def congestion.Cubic.Insts.CoreCmpPartialEqCubic.eq
   else ok false
 
 /-- Trait implementation: [fictionet_layer_tcp::congestion::{impl core::cmp::PartialEq<fictionet_layer_tcp::congestion::Cubic> for fictionet_layer_tcp::congestion::Cubic}]
-    Source: 'layers/tcp/src/congestion.rs' -/
+    Source: 'crates/layers/tcp/src/congestion.rs' -/
 @[expose, reducible]
 def congestion.Cubic.Insts.CoreCmpPartialEqCubic : core.cmp.PartialEq
   congestion.Cubic congestion.Cubic := {

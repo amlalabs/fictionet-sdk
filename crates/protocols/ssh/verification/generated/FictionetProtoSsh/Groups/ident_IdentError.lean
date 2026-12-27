@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ident::IdentError]
-    Source: 'protocols/ssh/src/ident.rs'
+    Source: 'crates/protocols/ssh/src/ident.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive ident.IdentError where
@@ -34,14 +34,14 @@ inductive ident.IdentError where
 | VersionNotSupported : fictionet_codec.parse.Span → ident.IdentError
 
 /-- [fictionet_proto_ssh::ident::{impl core::clone::Clone for fictionet_proto_ssh::ident::IdentError}::clone]:
-    Source: 'protocols/ssh/src/ident.rs'
+    Source: 'crates/protocols/ssh/src/ident.rs'
     Visibility: public -/
 def ident.IdentError.Insts.CoreCloneClone.clone
   (self : ident.IdentError) : Result ident.IdentError := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ssh::ident::{impl core::clone::Clone for fictionet_proto_ssh::ident::IdentError}]
-    Source: 'protocols/ssh/src/ident.rs' -/
+    Source: 'crates/protocols/ssh/src/ident.rs' -/
 @[expose, reducible]
 def ident.IdentError.Insts.CoreCloneClone : core.clone.Clone ident.IdentError
   := {
@@ -49,7 +49,7 @@ def ident.IdentError.Insts.CoreCloneClone : core.clone.Clone ident.IdentError
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ident::{impl core::marker::Copy for fictionet_proto_ssh::ident::IdentError}]
-    Source: 'protocols/ssh/src/ident.rs' -/
+    Source: 'crates/protocols/ssh/src/ident.rs' -/
 @[expose, reducible]
 def ident.IdentError.Insts.CoreMarkerCopy : core.marker.Copy ident.IdentError
   := {

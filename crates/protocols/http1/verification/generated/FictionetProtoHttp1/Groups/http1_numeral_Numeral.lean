@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::numeral::Numeral]
-    Source: 'protocols/http1/src/http1/numeral.rs'
+    Source: 'crates/protocols/http1/src/http1/numeral.rs'
     Visibility: public -/
 structure http1.numeral.Numeral where
   most : Std.U64
@@ -32,7 +32,7 @@ structure http1.numeral.Numeral where
   over : Bool
 
 /-- [fictionet_proto_http1::http1::chunk_line::ChunkLine]
-    Source: 'protocols/http1/src/http1/chunk_line.rs'
+    Source: 'crates/protocols/http1/src/http1/chunk_line.rs'
     Visibility: public -/
 structure http1.chunk_line.ChunkLine where
   spot : http1.chunk_line.Spot
@@ -44,14 +44,14 @@ structure http1.chunk_line.ChunkLine where
     http1.chunk_line.ChunkSize) http1.chunk_line.ChunkLineError)
 
 /-- [fictionet_proto_http1::http1::chunk_line::{impl core::clone::Clone for fictionet_proto_http1::http1::chunk_line::ChunkLine}::clone]:
-    Source: 'protocols/http1/src/http1/chunk_line.rs'
+    Source: 'crates/protocols/http1/src/http1/chunk_line.rs'
     Visibility: public -/
 def http1.chunk_line.ChunkLine.Insts.CoreCloneClone.clone
   (self : http1.chunk_line.ChunkLine) : Result http1.chunk_line.ChunkLine := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http1::http1::chunk_line::{impl core::clone::Clone for fictionet_proto_http1::http1::chunk_line::ChunkLine}]
-    Source: 'protocols/http1/src/http1/chunk_line.rs' -/
+    Source: 'crates/protocols/http1/src/http1/chunk_line.rs' -/
 @[expose, reducible]
 def http1.chunk_line.ChunkLine.Insts.CoreCloneClone : core.clone.Clone
   http1.chunk_line.ChunkLine := {
@@ -59,7 +59,7 @@ def http1.chunk_line.ChunkLine.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::chunk_line::{impl core::marker::Copy for fictionet_proto_http1::http1::chunk_line::ChunkLine}]
-    Source: 'protocols/http1/src/http1/chunk_line.rs' -/
+    Source: 'crates/protocols/http1/src/http1/chunk_line.rs' -/
 @[expose, reducible]
 def http1.chunk_line.ChunkLine.Insts.CoreMarkerCopy : core.marker.Copy
   http1.chunk_line.ChunkLine := {

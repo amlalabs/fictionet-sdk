@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::table::{fictionet_proto_hpack::table::Table<O, R>}::tail]:
-    Source: 'protocols/hpack/src/table.rs' -/
+    Source: 'crates/protocols/hpack/src/table.rs' -/
 def table.Table.tail
   {O : Type _} {R : Type _} (coreconvertAsRefOSliceU8Inst : core.convert.AsRef
   O (Slice Std.U8)) (coreconvertAsMutOSliceU8Inst : core.convert.AsMut O (Slice

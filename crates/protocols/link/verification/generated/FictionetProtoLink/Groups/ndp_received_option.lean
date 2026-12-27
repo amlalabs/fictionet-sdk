@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::received_option]:
-    Source: 'protocols/link/src/ndp.rs' -/
+    Source: 'crates/protocols/link/src/ndp.rs' -/
 def ndp.received_option
   (header : ndp.Header) (option : ndp.NdOption) :
   Result (core.result.Result ndp.NdOption ndp.Error)

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv6::{impl core::cmp::PartialEq<fictionet_proto_ip::ipv6::Shape> for fictionet_proto_ip::ipv6::Shape}::eq]:
-    Source: 'protocols/ip/src/ipv6.rs'
+    Source: 'crates/protocols/ip/src/ipv6.rs'
     Visibility: public -/
 def ipv6.Shape.Insts.CoreCmpPartialEqShape.eq
   (self : ipv6.Shape) (other : ipv6.Shape) : Result Bool := do
@@ -35,7 +35,7 @@ def ipv6.Shape.Insts.CoreCmpPartialEqShape.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ip::ipv6::{impl core::cmp::PartialEq<fictionet_proto_ip::ipv6::Shape> for fictionet_proto_ip::ipv6::Shape}]
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 @[expose, reducible]
 def ipv6.Shape.Insts.CoreCmpPartialEqShape : core.cmp.PartialEq ipv6.Shape
   ipv6.Shape := {

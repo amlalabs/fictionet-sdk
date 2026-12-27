@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::hpack::{impl core::cmp::PartialEq<fictionet_proto_hpack::hpack::Kind> for fictionet_proto_hpack::hpack::Kind}::eq]:
-    Source: 'protocols/hpack/src/hpack.rs'
+    Source: 'crates/protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Kind.Insts.CoreCmpPartialEqKind.eq
   (self : hpack.Kind) (other : hpack.Kind) : Result Bool := do
@@ -41,7 +41,7 @@ def hpack.Kind.Insts.CoreCmpPartialEqKind.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::cmp::PartialEq<fictionet_proto_hpack::hpack::Kind> for fictionet_proto_hpack::hpack::Kind}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[reducible]
 impl_def hpack.Kind.Insts.CoreCmpPartialEqKind : core.cmp.PartialEq hpack.Kind
   hpack.Kind := {

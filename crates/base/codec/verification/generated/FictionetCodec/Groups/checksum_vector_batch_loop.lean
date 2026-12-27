@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::checksum::vector::batch]: loop 0:
-    Source: 'base/codec/src/checksum/vector.rs' -/
+    Source: 'crates/base/codec/src/checksum/vector.rs' -/
 @[rust_loop]
 def checksum.vector.batch_loop
   (vectors : core.slice.iter.ChunksExact Std.U8) (s0 : Std.U32) (s1 : Std.U32)
@@ -80,7 +80,7 @@ def checksum.vector.batch_loop
 partial_fixpoint
 
 /-- [fictionet_codec::checksum::vector::batch]:
-    Source: 'base/codec/src/checksum/vector.rs' -/
+    Source: 'crates/base/codec/src/checksum/vector.rs' -/
 def checksum.vector.batch
   (input : Slice Std.U8) : Result (Std.U32 × (Slice Std.U8)) := do
   let vectors ← core.slice.Slice.chunks_exact input 16#usize

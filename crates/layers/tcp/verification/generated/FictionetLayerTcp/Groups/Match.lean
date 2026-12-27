@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::Match]
-    Source: 'layers/tcp/src/lib.rs' -/
+    Source: 'crates/layers/tcp/src/lib.rs' -/
 @[discriminant isize]
 inductive Match where
 | Connection : Match
@@ -31,7 +31,7 @@ inductive Match where
 | No : Match
 
 /-- [fictionet_layer_tcp::matches_peer_early]:
-    Source: 'layers/tcp/src/lib.rs' -/
+    Source: 'crates/layers/tcp/src/lib.rs' -/
 def matches_peer_early
   {B : Type _} {E : Type _} (row : conn.Conn B E)
   (network : fictionet_proto_tcp.segment.Network) (source_port : Std.U16)

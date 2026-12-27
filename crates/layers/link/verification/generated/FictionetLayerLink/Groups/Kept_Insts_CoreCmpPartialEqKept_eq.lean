@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::{impl core::cmp::PartialEq<fictionet_layer_link::Kept> for fictionet_layer_link::Kept}::eq]:
-    Source: 'layers/link/src/lib.rs'
+    Source: 'crates/layers/link/src/lib.rs'
     Visibility: public -/
 def Kept.Insts.CoreCmpPartialEqKept.eq
   (self : Kept) (other : Kept) : Result Bool := do
@@ -29,7 +29,7 @@ def Kept.Insts.CoreCmpPartialEqKept.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_link::{impl core::cmp::PartialEq<fictionet_layer_link::Kept> for fictionet_layer_link::Kept}]
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 @[reducible]
 impl_def Kept.Insts.CoreCmpPartialEqKept : core.cmp.PartialEq Kept Kept := {
   eq := Kept.Insts.CoreCmpPartialEqKept.eq
@@ -37,7 +37,7 @@ impl_def Kept.Insts.CoreCmpPartialEqKept : core.cmp.PartialEq Kept Kept := {
 }
 
 /-- Trait implementation: [fictionet_layer_link::{impl core::cmp::Eq for fictionet_layer_link::Kept}]
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 @[reducible]
 impl_def Kept.Insts.CoreCmpEq : core.cmp.Eq Kept := {
   partialEqInst := Kept.Insts.CoreCmpPartialEqKept

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::boundary]: loop body 0:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[rust_loop_body]
 def boundary_loop.body
   (bytes : Slice Std.U8) (separator : Std.U8) (position : Std.Usize) :
@@ -36,7 +36,7 @@ def boundary_loop.body
   else ok (done position)
 
 /-- [fictionet_proto_domain_names::boundary]: loop 0:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[rust_loop]
 def boundary_loop
   (bytes : Slice Std.U8) (separator : Std.U8) (position : Std.Usize) :
@@ -47,7 +47,7 @@ def boundary_loop
     position
 
 /-- [fictionet_proto_domain_names::boundary]:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[expose, reducible]
 def boundary
   (bytes : Slice Std.U8) (start : Std.Usize) (separator : Std.U8) :

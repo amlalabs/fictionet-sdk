@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::RecvCold> for fictionet_layer_tcp::conn::RecvCold}::eq]:
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 def conn.RecvCold.Insts.CoreCmpPartialEqRecvCold.eq
   (self : conn.RecvCold) (other : conn.RecvCold) : Result Bool := do
@@ -50,7 +50,7 @@ def conn.RecvCold.Insts.CoreCmpPartialEqRecvCold.eq
   else ok false
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::RecvCold> for fictionet_layer_tcp::conn::RecvCold}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[expose, reducible]
 def conn.RecvCold.Insts.CoreCmpPartialEqRecvCold : core.cmp.PartialEq
   conn.RecvCold conn.RecvCold := {

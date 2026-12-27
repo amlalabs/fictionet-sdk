@@ -23,14 +23,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::{impl fictionet_pz::IntoBytes<[u8; 2usize]> for fictionet_pz_check::OffsetWord}::as_bytes]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def OffsetWord.Insts.Fictionet_pzIntoBytesArrayU82.as_bytes
   (self : OffsetWord) : Result (Array Std.U8 2#usize) := do
   OffsetWord.pz_write self
 
 /-- Trait implementation: [fictionet_pz_check::{impl fictionet_pz::IntoBytes<[u8; 2usize]> for fictionet_pz_check::OffsetWord}]
-    Source: 'base/pz/check/src/lib.rs' -/
+    Source: 'crates/base/pz/check/src/lib.rs' -/
 @[expose, reducible]
 def OffsetWord.Insts.Fictionet_pzIntoBytesArrayU82 : fictionet_pz.IntoBytes
   OffsetWord (Array Std.U8 2#usize) := {

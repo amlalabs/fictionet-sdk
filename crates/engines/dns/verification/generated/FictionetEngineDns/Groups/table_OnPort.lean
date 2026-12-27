@@ -21,20 +21,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::table::OnPort]
-    Source: 'engines/dns/src/table.rs'
+    Source: 'crates/engines/dns/src/table.rs'
     Visibility: public -/
 @[expose, reducible]
 def table.OnPort := Std.U16
 
 /-- [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Endpoint> for fictionet_engine_dns::table::OnPort}::test]:
-    Source: 'engines/dns/src/table.rs'
+    Source: 'crates/engines/dns/src/table.rs'
     Visibility: public -/
 def table.OnPort.Insts.Fictionet_engine_dnsTableTestEndpoint.test
   (self : table.OnPort) (row : Endpoint) : Result Bool := do
   ok (row.port = self)
 
 /-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Endpoint> for fictionet_engine_dns::table::OnPort}]
-    Source: 'engines/dns/src/table.rs' -/
+    Source: 'crates/engines/dns/src/table.rs' -/
 @[expose, reducible]
 def table.OnPort.Insts.Fictionet_engine_dnsTableTestEndpoint : table.Test
   table.OnPort Endpoint := {

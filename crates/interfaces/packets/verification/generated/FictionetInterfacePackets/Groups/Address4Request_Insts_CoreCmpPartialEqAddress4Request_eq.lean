@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_packets
 /-- [fictionet_interface_packets::{impl core::cmp::PartialEq<fictionet_interface_packets::Address4Request> for fictionet_interface_packets::Address4Request}::eq]:
-    Source: 'interfaces/packets/src/lib.rs'
+    Source: 'crates/interfaces/packets/src/lib.rs'
     Visibility: public -/
 def Address4Request.Insts.CoreCmpPartialEqAddress4Request.eq
   (self : Address4Request) (other : Address4Request) : Result Bool := do

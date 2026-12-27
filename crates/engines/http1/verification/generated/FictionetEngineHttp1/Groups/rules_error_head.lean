@@ -34,7 +34,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::rules::error_head]:
-    Source: 'engines/http1/src/rules.rs' -/
+    Source: 'crates/engines/http1/src/rules.rs' -/
 def rules.error_head
   {K : Type _} {LINES : Std.Usize} (fictionet_proto_http1http1sendKnowledgeInst
   : fictionet_proto_http1.http1.send.Knowledge K)

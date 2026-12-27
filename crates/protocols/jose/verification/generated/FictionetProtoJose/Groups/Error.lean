@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::Error]
-    Source: 'protocols/jose/src/lib.rs'
+    Source: 'crates/protocols/jose/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive Error where
@@ -38,7 +38,7 @@ inductive Error where
 | Uri : Error
 
 /-- Trait declaration: [fictionet_proto_jose::compact::Base64Url]
-    Source: 'protocols/jose/src/compact.rs'
+    Source: 'crates/protocols/jose/src/compact.rs'
     Visibility: public -/
 structure compact.Base64Url (Self : Type _) where
   decode : Slice Std.U8 → Slice Std.U8 → Result ((core.result.Result

@@ -19,13 +19,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::send::Known]
-    Source: 'protocols/http1/src/http1/send.rs'
+    Source: 'crates/protocols/http1/src/http1/send.rs'
     Visibility: public -/
 @[expose, reducible]
 def http1.send.Known := Unit
 
 /-- [fictionet_proto_http1::http1::send::{impl fictionet_proto_http1::http1::send::Knowledge for fictionet_proto_http1::http1::send::Known}::honors_request]:
-    Source: 'protocols/http1/src/http1/send.rs'
+    Source: 'crates/protocols/http1/src/http1/send.rs'
     Visibility: public -/
 def
   http1.send.Known.Insts.Fictionet_proto_http1Http1SendKnowledge.honors_request

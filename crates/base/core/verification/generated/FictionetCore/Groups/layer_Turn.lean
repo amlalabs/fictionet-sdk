@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::layer::Turn]
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive layer.Turn where
@@ -27,28 +27,28 @@ inductive layer.Turn where
 | Second : layer.Turn
 
 /-- [fictionet_core::layer::{impl core::clone::Clone for fictionet_core::layer::Turn}::clone]:
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 def layer.Turn.Insts.CoreCloneClone.clone
   (self : layer.Turn) : Result layer.Turn := do
   ok self
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::clone::Clone for fictionet_core::layer::Turn}]
-    Source: 'base/core/src/layer.rs' -/
+    Source: 'crates/base/core/src/layer.rs' -/
 @[expose, reducible]
 def layer.Turn.Insts.CoreCloneClone : core.clone.Clone layer.Turn := {
   clone := layer.Turn.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::marker::Copy for fictionet_core::layer::Turn}]
-    Source: 'base/core/src/layer.rs' -/
+    Source: 'crates/base/core/src/layer.rs' -/
 @[expose, reducible]
 def layer.Turn.Insts.CoreMarkerCopy : core.marker.Copy layer.Turn := {
   cloneInst := layer.Turn.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::marker::StructuralPartialEq for fictionet_core::layer::Turn}]
-    Source: 'base/core/src/layer.rs' -/
+    Source: 'crates/base/core/src/layer.rs' -/
 @[expose, reducible]
 def layer.Turn.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq layer.Turn := {

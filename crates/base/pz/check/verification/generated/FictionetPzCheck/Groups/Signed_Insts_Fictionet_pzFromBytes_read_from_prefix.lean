@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::{impl fictionet_pz::FromBytes for fictionet_pz_check::Signed}::read_from_prefix]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def Signed.Insts.Fictionet_pzFromBytes.read_from_prefix
   (source : Slice Std.U8) :

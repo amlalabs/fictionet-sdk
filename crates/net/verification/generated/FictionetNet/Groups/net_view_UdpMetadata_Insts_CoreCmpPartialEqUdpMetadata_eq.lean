@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::view::{impl core::cmp::PartialEq<fictionet_net::net::view::UdpMetadata> for fictionet_net::net::view::UdpMetadata}::eq]:
-    Source: 'net/src/net/view.rs'
+    Source: 'crates/net/src/net/view.rs'
     Visibility: public -/
 def net.view.UdpMetadata.Insts.CoreCmpPartialEqUdpMetadata.eq
   (self : net.view.UdpMetadata) (other : net.view.UdpMetadata) :
@@ -30,7 +30,7 @@ def net.view.UdpMetadata.Insts.CoreCmpPartialEqUdpMetadata.eq
   fictionet_stack.sockets.udp.UdpTo.Insts.CoreCmpPartialEqUdpTo.eq self other
 
 /-- Trait implementation: [fictionet_net::net::view::{impl core::cmp::PartialEq<fictionet_net::net::view::UdpMetadata> for fictionet_net::net::view::UdpMetadata}]
-    Source: 'net/src/net/view.rs' -/
+    Source: 'crates/net/src/net/view.rs' -/
 @[reducible]
 impl_def net.view.UdpMetadata.Insts.CoreCmpPartialEqUdpMetadata :
   core.cmp.PartialEq net.view.UdpMetadata net.view.UdpMetadata := {

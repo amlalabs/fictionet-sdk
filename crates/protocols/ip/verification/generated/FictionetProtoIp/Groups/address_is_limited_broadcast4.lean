@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::address::is_limited_broadcast4]:
-    Source: 'protocols/ip/src/address.rs'
+    Source: 'crates/protocols/ip/src/address.rs'
     Visibility: public -/
 def address.is_limited_broadcast4 (addr : Std.U32) : Result Bool := do
   ok (addr = core.num.U32.MAX)

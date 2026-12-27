@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_kdf
 /-- [fictionet_kdf::hmac_key]:
-    Source: 'base/crypto/kdf/src/lib.rs' -/
+    Source: 'crates/base/crypto/kdf/src/lib.rs' -/
 def hmac_key
   {H : Type _} {Clause0_State : Type _} (IncrementalHashInst : IncrementalHash
   H Clause0_State) (key : Slice Std.U8) :

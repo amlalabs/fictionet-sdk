@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::{impl core::cmp::PartialEq<fictionet_proto_qpack::decoder::Scope> for fictionet_proto_qpack::decoder::Scope}::eq]:
-    Source: 'protocols/qpack/src/decoder.rs'
+    Source: 'crates/protocols/qpack/src/decoder.rs'
     Visibility: public -/
 def decoder.Scope.Insts.CoreCmpPartialEqScope.eq
   (self : decoder.Scope) (other : decoder.Scope) : Result Bool := do
@@ -29,7 +29,7 @@ def decoder.Scope.Insts.CoreCmpPartialEqScope.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::cmp::PartialEq<fictionet_proto_qpack::decoder::Scope> for fictionet_proto_qpack::decoder::Scope}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[reducible]
 impl_def decoder.Scope.Insts.CoreCmpPartialEqScope : core.cmp.PartialEq
   decoder.Scope decoder.Scope := {
@@ -39,7 +39,7 @@ impl_def decoder.Scope.Insts.CoreCmpPartialEqScope : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::cmp::Eq for fictionet_proto_qpack::decoder::Scope}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[reducible]
 impl_def decoder.Scope.Insts.CoreCmpEq : core.cmp.Eq decoder.Scope := {
   partialEqInst := decoder.Scope.Insts.CoreCmpPartialEqScope

@@ -29,7 +29,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Queue<M, P>}::check_sources]: loop 0:
-    Source: 'layers/udp/src/lib.rs'
+    Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def Queue.check_sources_loop
@@ -120,7 +120,7 @@ def Queue.check_sources_loop
 partial_fixpoint
 
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Queue<M, P>}::check_sources]:
-    Source: 'layers/udp/src/lib.rs'
+    Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
 def Queue.check_sources
   {M : Type _} {P : Type _} {T2 : Type _} (coreconvertAsRefMSliceMetaInst :

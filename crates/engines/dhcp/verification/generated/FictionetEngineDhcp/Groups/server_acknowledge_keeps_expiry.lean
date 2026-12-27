@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::acknowledge::keeps_expiry]:
-    Source: 'engines/dhcp/src/server/acknowledge.rs' -/
+    Source: 'crates/engines/dhcp/src/server/acknowledge.rs' -/
 def server.acknowledge.keeps_expiry
   (request : server.request.Request) : Result Bool := do
   let b ←

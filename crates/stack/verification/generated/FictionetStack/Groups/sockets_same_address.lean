@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::same_address]:
-    Source: 'stack/src/sockets/mod.rs' -/
+    Source: 'crates/stack/src/sockets/mod.rs' -/
 def sockets.same_address
   (a : Option fictionet_core.addresses.Address)
   (b : Option fictionet_core.addresses.Address) :

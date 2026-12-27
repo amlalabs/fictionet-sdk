@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::device::{impl core::cmp::Eq for fictionet_stack::device::DeviceCapabilities}::assert_fields_are_eq]:
-    Source: 'stack/src/device.rs'
+    Source: 'crates/stack/src/device.rs'
     Visibility: public -/
 def device.DeviceCapabilities.Insts.CoreCmpEq.assert_fields_are_eq
   (self : device.DeviceCapabilities) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_stack::device::{impl core::cmp::Eq for fictionet_stack::device::DeviceCapabilities}]
-    Source: 'stack/src/device.rs' -/
+    Source: 'crates/stack/src/device.rs' -/
 @[expose, reducible]
 def device.DeviceCapabilities.Insts.CoreCmpEq : core.cmp.Eq
   device.DeviceCapabilities := {

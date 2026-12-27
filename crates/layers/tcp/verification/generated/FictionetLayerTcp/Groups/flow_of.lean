@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::flow_of]:
-    Source: 'layers/tcp/src/lib.rs' -/
+    Source: 'crates/layers/tcp/src/lib.rs' -/
 def flow_of («local» : Std.U16) (remote : Std.U16) : Result Std.Usize := do
   let i ← lift (UScalar.cast .U32 «local»)
   let i1 ← i <<< 16#i32

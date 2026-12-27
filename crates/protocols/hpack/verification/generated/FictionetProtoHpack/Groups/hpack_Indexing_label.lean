@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::Indexing}::label]:
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 def hpack.Indexing.label (self : hpack.Indexing) : Result Str := do
   match self with
   | hpack.Indexing.Incremental => ok (toStr "incremental")

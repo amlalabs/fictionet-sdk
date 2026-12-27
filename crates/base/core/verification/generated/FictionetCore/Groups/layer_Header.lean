@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::layer::Header]
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 structure layer.Header (R : Type _) where
   len : Std.Usize
@@ -28,7 +28,7 @@ structure layer.Header (R : Type _) where
   least : Std.Usize
 
 /-- [fictionet_core::layer::Sending]
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive layer.Sending (R : Type _) (F : Type _) where
@@ -37,7 +37,7 @@ inductive layer.Sending (R : Type _) (F : Type _) where
 | Never : F → layer.Sending R F
 
 /-- Trait declaration: [fictionet_core::layer::Layer]
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 structure layer.Layer (Self : Type _) (Self_Request : Type _) (Self_Requested :
   Type _) (Self_Unsendable : Type _) where
@@ -66,7 +66,7 @@ structure layer.Layer (Self : Type _) (Self_Request : Type _) (Self_Requested :
   wake : Self → Result Std.U64
 
 /-- [fictionet_core::layer::Layer::forward_refusal]:
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 @[expose, trait_default]
 def layer.Layer.forward_refusal.default

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::find_win]: loop 0:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[rust_loop]
 def dhcp.find_win_loop
   (dp : Array Std.U8 32768#usize) (f_cap : Std.Usize) (s_cap : Std.Usize)
@@ -55,7 +55,7 @@ def dhcp.find_win_loop
 partial_fixpoint
 
 /-- [fictionet_proto_dhcp::dhcp::find_win]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.find_win
   (dp : Array Std.U8 32768#usize) (f_cap : Std.Usize) (s_cap : Std.Usize)

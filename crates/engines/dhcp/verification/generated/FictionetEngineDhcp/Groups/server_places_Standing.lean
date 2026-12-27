@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::places::Standing]
-    Source: 'engines/dhcp/src/server/places.rs'
+    Source: 'crates/engines/dhcp/src/server/places.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive server.places.Standing where
@@ -31,7 +31,7 @@ inductive server.places.Standing where
 | Reused : server.places.Standing
 
 /-- [fictionet_engine_dhcp::server::places::Place]
-    Source: 'engines/dhcp/src/server/places.rs'
+    Source: 'crates/engines/dhcp/src/server/places.rs'
     Visibility: public -/
 structure server.places.Place where
   address : Std.U32
@@ -44,7 +44,7 @@ structure server.places.Place where
   recorded : Std.Usize
 
 /-- Trait declaration: [fictionet_engine_dhcp::server::Memory]
-    Source: 'engines/dhcp/src/server.rs'
+    Source: 'crates/engines/dhcp/src/server.rs'
     Visibility: public -/
 structure server.Memory (Self : Type _) (Self_Bindings : Type _) (Self_Offers :
   Type _) (Self_Declined : Type _) (Self_Places : Type _) (Self_Joined :

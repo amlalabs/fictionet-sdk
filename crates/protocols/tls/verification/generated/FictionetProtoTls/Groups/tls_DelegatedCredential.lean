@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::DelegatedCredential]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.DelegatedCredential where
   valid_time : Std.U32
@@ -30,14 +30,14 @@ structure tls.DelegatedCredential where
   signature : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::DelegatedCredential}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.DelegatedCredential.Insts.CoreCloneClone.clone
   (self : tls.DelegatedCredential) : Result tls.DelegatedCredential := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::DelegatedCredential}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.DelegatedCredential.Insts.CoreCloneClone : core.clone.Clone
   tls.DelegatedCredential := {
@@ -45,7 +45,7 @@ def tls.DelegatedCredential.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::DelegatedCredential}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.DelegatedCredential.Insts.CoreMarkerCopy : core.marker.Copy
   tls.DelegatedCredential := {
@@ -53,7 +53,7 @@ def tls.DelegatedCredential.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::DelegatedCredential}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.DelegatedCredential.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.DelegatedCredential := {

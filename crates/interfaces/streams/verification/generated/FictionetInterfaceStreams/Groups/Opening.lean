@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::Opening]
-    Source: 'interfaces/streams/src/lib.rs'
+    Source: 'crates/interfaces/streams/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive Opening (E : Type _) (F : Type _) where

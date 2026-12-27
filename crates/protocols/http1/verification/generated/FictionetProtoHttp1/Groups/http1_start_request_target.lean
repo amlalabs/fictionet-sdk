@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::start::request_target]:
-    Source: 'protocols/http1/src/http1/start.rs' -/
+    Source: 'crates/protocols/http1/src/http1/start.rs' -/
 def http1.start.request_target
   (bytes : Slice Std.U8) («from» : Std.Usize) (connect : Bool)
   (options : Bool) :

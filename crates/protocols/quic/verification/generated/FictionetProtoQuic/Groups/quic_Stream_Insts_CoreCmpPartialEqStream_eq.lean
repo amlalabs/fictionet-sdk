@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::Stream> for fictionet_proto_quic::quic::Stream}::eq]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.Stream.Insts.CoreCmpPartialEqStream.eq
   (self : quic.Stream) (other : quic.Stream) : Result Bool := do
@@ -34,7 +34,7 @@ def quic.Stream.Insts.CoreCmpPartialEqStream.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::Stream> for fictionet_proto_quic::quic::Stream}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.Stream.Insts.CoreCmpPartialEqStream : core.cmp.PartialEq quic.Stream
   quic.Stream := {

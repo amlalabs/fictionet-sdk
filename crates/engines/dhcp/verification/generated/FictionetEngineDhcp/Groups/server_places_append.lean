@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::places::append]:
-    Source: 'engines/dhcp/src/server/places.rs' -/
+    Source: 'crates/engines/dhcp/src/server/places.rs' -/
 def server.places.append
   (places : Slice server.places.Place) (head : Std.Usize) (i : Std.Usize) :
   Result (Slice server.places.Place)

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::MeiRequestError]
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive modbus.MeiRequestError where
@@ -30,14 +30,14 @@ inductive modbus.MeiRequestError where
 | ReservedMeiType : modbus.MeiRequestError
 
 /-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::MeiRequestError}::clone]:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.MeiRequestError.Insts.CoreCloneClone.clone
   (self : modbus.MeiRequestError) : Result modbus.MeiRequestError := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::MeiRequestError}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[expose, reducible]
 def modbus.MeiRequestError.Insts.CoreCloneClone : core.clone.Clone
   modbus.MeiRequestError := {
@@ -45,7 +45,7 @@ def modbus.MeiRequestError.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::MeiRequestError}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[expose, reducible]
 def modbus.MeiRequestError.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.MeiRequestError := {

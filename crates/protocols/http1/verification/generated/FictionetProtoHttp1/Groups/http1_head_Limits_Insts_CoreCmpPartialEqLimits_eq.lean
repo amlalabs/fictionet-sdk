@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::head::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::head::Limits> for fictionet_proto_http1::http1::head::Limits}::eq]:
-    Source: 'protocols/http1/src/http1/head.rs'
+    Source: 'crates/protocols/http1/src/http1/head.rs'
     Visibility: public -/
 def http1.head.Limits.Insts.CoreCmpPartialEqLimits.eq
   (self : http1.head.Limits) (other : http1.head.Limits) : Result Bool := do
@@ -41,7 +41,7 @@ def http1.head.Limits.Insts.CoreCmpPartialEqLimits.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_http1::http1::head::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::head::Limits> for fictionet_proto_http1::http1::head::Limits}]
-    Source: 'protocols/http1/src/http1/head.rs' -/
+    Source: 'crates/protocols/http1/src/http1/head.rs' -/
 @[expose, reducible]
 def http1.head.Limits.Insts.CoreCmpPartialEqLimits : core.cmp.PartialEq
   http1.head.Limits http1.head.Limits := {

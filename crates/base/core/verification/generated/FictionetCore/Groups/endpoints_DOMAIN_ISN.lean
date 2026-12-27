@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::endpoints::DOMAIN_ISN]
-    Source: 'base/core/src/endpoints.rs' -/
+    Source: 'crates/base/core/src/endpoints.rs' -/
 @[global_simps, irreducible] def endpoints.DOMAIN_ISN : Std.U8 := 1#u8
 
 end fictionet_core

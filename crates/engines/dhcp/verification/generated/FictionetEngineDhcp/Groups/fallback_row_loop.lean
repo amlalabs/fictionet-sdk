@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::fallback_row]: loop 0:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[rust_loop]
 def fallback_row_loop
   (fallback : Slice Parameter) (code : Std.U8) (count : Std.Usize)
@@ -38,7 +38,7 @@ def fallback_row_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::fallback_row]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 def fallback_row
   (fallback : Slice Parameter) (code : Std.U8) : Result Std.Usize := do
   let count := Slice.len fallback

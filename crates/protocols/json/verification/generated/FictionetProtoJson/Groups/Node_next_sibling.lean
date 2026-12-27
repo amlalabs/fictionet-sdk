@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::{fictionet_proto_json::Node}::next_sibling]:
-    Source: 'protocols/json/src/lib.rs'
+    Source: 'crates/protocols/json/src/lib.rs'
     Visibility: public -/
 def Node.next_sibling (self : Node) : Result (Option Std.Usize) := do
   if self.next = NO_NODE

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::config::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::config::Authority> for fictionet_engine_dhcp::server::config::Authority}::eq]:
-    Source: 'engines/dhcp/src/server/config.rs'
+    Source: 'crates/engines/dhcp/src/server/config.rs'
     Visibility: public -/
 def server.config.Authority.Insts.CoreCmpPartialEqAuthority.eq
   (self : server.config.Authority) (other : server.config.Authority) :
@@ -31,7 +31,7 @@ def server.config.Authority.Insts.CoreCmpPartialEqAuthority.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::config::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::config::Authority> for fictionet_engine_dhcp::server::config::Authority}]
-    Source: 'engines/dhcp/src/server/config.rs' -/
+    Source: 'crates/engines/dhcp/src/server/config.rs' -/
 @[expose, reducible]
 def server.config.Authority.Insts.CoreCmpPartialEqAuthority :
   core.cmp.PartialEq server.config.Authority server.config.Authority := {
@@ -39,7 +39,7 @@ def server.config.Authority.Insts.CoreCmpPartialEqAuthority :
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::config::{impl core::cmp::Eq for fictionet_engine_dhcp::server::config::Authority}]
-    Source: 'engines/dhcp/src/server/config.rs' -/
+    Source: 'crates/engines/dhcp/src/server/config.rs' -/
 @[reducible]
 impl_def server.config.Authority.Insts.CoreCmpEq : core.cmp.Eq
   server.config.Authority := {

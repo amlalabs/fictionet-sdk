@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::over::{fictionet_interface_streams::over::Over<S, B>}::write_some]:
-    Source: 'interfaces/streams/src/over.rs' -/
+    Source: 'crates/interfaces/streams/src/over.rs' -/
 def over.Over.write_some
   {S : Type _} {B : Type _} {P : Type _} {N : Type _} {T : Type _} {I : Type _}
   {C : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice

@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::config::{impl core::clone::Clone for fictionet_engine_dhcp::server::config::Unicast}::clone]:
-    Source: 'engines/dhcp/src/server/config.rs'
+    Source: 'crates/engines/dhcp/src/server/config.rs'
     Visibility: public -/
 def server.config.Unicast.Insts.CoreCloneClone.clone
   (self : server.config.Unicast) : Result server.config.Unicast := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::config::{impl core::clone::Clone for fictionet_engine_dhcp::server::config::Unicast}]
-    Source: 'engines/dhcp/src/server/config.rs' -/
+    Source: 'crates/engines/dhcp/src/server/config.rs' -/
 @[expose, reducible]
 def server.config.Unicast.Insts.CoreCloneClone : core.clone.Clone
   server.config.Unicast := {
@@ -35,7 +35,7 @@ def server.config.Unicast.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::config::{impl core::marker::Copy for fictionet_engine_dhcp::server::config::Unicast}]
-    Source: 'engines/dhcp/src/server/config.rs' -/
+    Source: 'crates/engines/dhcp/src/server/config.rs' -/
 @[expose, reducible]
 def server.config.Unicast.Insts.CoreMarkerCopy : core.marker.Copy
   server.config.Unicast := {

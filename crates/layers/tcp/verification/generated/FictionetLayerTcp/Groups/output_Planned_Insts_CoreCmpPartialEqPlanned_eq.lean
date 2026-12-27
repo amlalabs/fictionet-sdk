@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::output::{impl core::cmp::PartialEq<fictionet_layer_tcp::output::Planned> for fictionet_layer_tcp::output::Planned}::eq]:
-    Source: 'layers/tcp/src/output.rs'
+    Source: 'crates/layers/tcp/src/output.rs'
     Visibility: public -/
 def output.Planned.Insts.CoreCmpPartialEqPlanned.eq
   (self : output.Planned) (other : output.Planned) : Result Bool := do
@@ -41,7 +41,7 @@ def output.Planned.Insts.CoreCmpPartialEqPlanned.eq
   else ok false
 
 /-- Trait implementation: [fictionet_layer_tcp::output::{impl core::cmp::PartialEq<fictionet_layer_tcp::output::Planned> for fictionet_layer_tcp::output::Planned}]
-    Source: 'layers/tcp/src/output.rs' -/
+    Source: 'crates/layers/tcp/src/output.rs' -/
 @[expose, reducible]
 def output.Planned.Insts.CoreCmpPartialEqPlanned : core.cmp.PartialEq
   output.Planned output.Planned := {

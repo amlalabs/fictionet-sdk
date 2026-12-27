@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::segment::{impl core::cmp::PartialEq<fictionet_proto_tcp::segment::Network> for fictionet_proto_tcp::segment::Network}::eq]:
-    Source: 'protocols/tcp/src/segment.rs'
+    Source: 'crates/protocols/tcp/src/segment.rs'
     Visibility: public -/
 def segment.Network.Insts.CoreCmpPartialEqNetwork.eq
   (self : segment.Network) (other : segment.Network) : Result Bool := do
@@ -48,7 +48,7 @@ def segment.Network.Insts.CoreCmpPartialEqNetwork.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::cmp::PartialEq<fictionet_proto_tcp::segment::Network> for fictionet_proto_tcp::segment::Network}]
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[expose, reducible]
 def segment.Network.Insts.CoreCmpPartialEqNetwork : core.cmp.PartialEq
   segment.Network segment.Network := {

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::STAGE_HEADROOM]
-    Source: 'engines/dns/src/responder.rs' -/
+    Source: 'crates/engines/dns/src/responder.rs' -/
 @[global_simps, irreducible]
 def responder.STAGE_HEADROOM : Std.Usize := 65600#usize
 

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::short_flags]:
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 def quic.short_flags
   (spin : Bool) (key_phase : Bool) (number_len : Std.U8) : Result Std.U8 := do
   let i ← lift (core.convert.num.FromU8Bool.from spin)

@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::SettingList]
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 structure http2.SettingList where
   span : fictionet_codec.parse.Span
   count : Std.Usize
 
 /-- [fictionet_proto_http2::http2::{impl core::clone::Clone for fictionet_proto_http2::http2::SettingList}::clone]:
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.SettingList.Insts.CoreCloneClone.clone
   (self : http2.SettingList) : Result http2.SettingList := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::clone::Clone for fictionet_proto_http2::http2::SettingList}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[expose, reducible]
 def http2.SettingList.Insts.CoreCloneClone : core.clone.Clone http2.SettingList
   := {
@@ -42,7 +42,7 @@ def http2.SettingList.Insts.CoreCloneClone : core.clone.Clone http2.SettingList
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::Copy for fictionet_proto_http2::http2::SettingList}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[expose, reducible]
 def http2.SettingList.Insts.CoreMarkerCopy : core.marker.Copy http2.SettingList
   := {
@@ -50,7 +50,7 @@ def http2.SettingList.Insts.CoreMarkerCopy : core.marker.Copy http2.SettingList
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::StructuralPartialEq for fictionet_proto_http2::http2::SettingList}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[expose, reducible]
 def http2.SettingList.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http2.SettingList := {

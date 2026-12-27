@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::reply::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::reply::Answer> for fictionet_engine_dhcp::server::reply::Answer}::eq]:
-    Source: 'engines/dhcp/src/server/reply.rs'
+    Source: 'crates/engines/dhcp/src/server/reply.rs'
     Visibility: public -/
 def server.reply.Answer.Insts.CoreCmpPartialEqAnswer.eq
   (self : server.reply.Answer) (other : server.reply.Answer) :
@@ -31,7 +31,7 @@ def server.reply.Answer.Insts.CoreCmpPartialEqAnswer.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::reply::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::reply::Answer> for fictionet_engine_dhcp::server::reply::Answer}]
-    Source: 'engines/dhcp/src/server/reply.rs' -/
+    Source: 'crates/engines/dhcp/src/server/reply.rs' -/
 @[expose, reducible]
 def server.reply.Answer.Insts.CoreCmpPartialEqAnswer : core.cmp.PartialEq
   server.reply.Answer server.reply.Answer := {
@@ -39,7 +39,7 @@ def server.reply.Answer.Insts.CoreCmpPartialEqAnswer : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::reply::{impl core::cmp::Eq for fictionet_engine_dhcp::server::reply::Answer}]
-    Source: 'engines/dhcp/src/server/reply.rs' -/
+    Source: 'crates/engines/dhcp/src/server/reply.rs' -/
 @[reducible]
 impl_def server.reply.Answer.Insts.CoreCmpEq : core.cmp.Eq server.reply.Answer
   := {

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::{impl core::cmp::PartialEq<fictionet_proto_json::Span> for fictionet_proto_json::Span}::eq]:
-    Source: 'protocols/json/src/lib.rs'
+    Source: 'crates/protocols/json/src/lib.rs'
     Visibility: public -/
 def Span.Insts.CoreCmpPartialEqSpan.eq
   (self : Span) (other : Span) : Result Bool := do
@@ -29,7 +29,7 @@ def Span.Insts.CoreCmpPartialEqSpan.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_json::{impl core::cmp::PartialEq<fictionet_proto_json::Span> for fictionet_proto_json::Span}]
-    Source: 'protocols/json/src/lib.rs' -/
+    Source: 'crates/protocols/json/src/lib.rs' -/
 @[expose, reducible]
 def Span.Insts.CoreCmpPartialEqSpan : core.cmp.PartialEq Span Span := {
   eq := Span.Insts.CoreCmpPartialEqSpan.eq

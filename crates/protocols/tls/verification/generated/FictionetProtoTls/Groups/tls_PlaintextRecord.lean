@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::PlaintextRecord]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.PlaintextRecord where
   content_type : Std.U8
@@ -27,14 +27,14 @@ structure tls.PlaintextRecord where
   fragment : Slice Std.U8
 
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::PlaintextRecord<'a>}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.PlaintextRecord.Insts.CoreCloneClone.clone
   (self : tls.PlaintextRecord) : Result tls.PlaintextRecord := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::PlaintextRecord<'a>}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.PlaintextRecord.Insts.CoreCloneClone : core.clone.Clone
   tls.PlaintextRecord := {
@@ -42,7 +42,7 @@ def tls.PlaintextRecord.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::PlaintextRecord<'a>}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.PlaintextRecord.Insts.CoreMarkerCopy : core.marker.Copy
   tls.PlaintextRecord := {
@@ -50,7 +50,7 @@ def tls.PlaintextRecord.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::PlaintextRecord<'a>}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.PlaintextRecord.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.PlaintextRecord := {

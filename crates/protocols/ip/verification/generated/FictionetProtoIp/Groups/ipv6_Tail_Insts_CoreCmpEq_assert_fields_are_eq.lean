@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv6::{impl core::cmp::Eq for fictionet_proto_ip::ipv6::Tail}::assert_fields_are_eq]:
-    Source: 'protocols/ip/src/ipv6.rs'
+    Source: 'crates/protocols/ip/src/ipv6.rs'
     Visibility: public -/
 def ipv6.Tail.Insts.CoreCmpEq.assert_fields_are_eq
   (self : ipv6.Tail) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_ip::ipv6::{impl core::cmp::Eq for fictionet_proto_ip::ipv6::Tail}]
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 @[expose, reducible]
 def ipv6.Tail.Insts.CoreCmpEq : core.cmp.Eq ipv6.Tail := {
   partialEqInst := ipv6.Tail.Insts.CoreCmpPartialEqTail

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::hpack::{impl core::convert::From<fictionet_proto_prefix_int::prefix_int::Error> for fictionet_proto_hpack::hpack::Error}::from]:
-    Source: 'protocols/hpack/src/hpack.rs'
+    Source: 'crates/protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Error.Insts.CoreConvertFromError.from
   (error : fictionet_proto_prefix_int.prefix_int.Error) :
@@ -34,7 +34,7 @@ def hpack.Error.Insts.CoreConvertFromError.from
   | fictionet_proto_prefix_int.prefix_int.Error.Flags => ok hpack.Error.Integer
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::convert::From<fictionet_proto_prefix_int::prefix_int::Error> for fictionet_proto_hpack::hpack::Error}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[expose, reducible]
 def hpack.Error.Insts.CoreConvertFromError : core.convert.From hpack.Error
   fictionet_proto_prefix_int.prefix_int.Error := {

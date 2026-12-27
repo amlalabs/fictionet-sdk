@@ -19,11 +19,11 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::resolve::ANY]
-    Source: 'engines/dns/src/responder/resolve.rs' -/
+    Source: 'crates/engines/dns/src/responder/resolve.rs' -/
 @[global_simps, irreducible] def responder.resolve.ANY : Std.U16 := 255#u16
 
 /-- [fictionet_engine_dns::responder::resolve::selects]:
-    Source: 'engines/dns/src/responder/resolve.rs' -/
+    Source: 'crates/engines/dns/src/responder/resolve.rs' -/
 def responder.resolve.selects
   (qtype : Std.U16) (kind : Std.U16) : Result Bool := do
   if (qtype = kind) || (qtype = responder.resolve.ANY)

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Certificate> for fictionet_proto_x509::x509::Certificate}::eq]:
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Certificate.Insts.CoreCmpPartialEqCertificate.eq
   (self : x509.Certificate) (other : x509.Certificate) : Result Bool := do
@@ -40,7 +40,7 @@ def x509.Certificate.Insts.CoreCmpPartialEqCertificate.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Certificate> for fictionet_proto_x509::x509::Certificate}]
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'crates/protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.Certificate.Insts.CoreCmpPartialEqCertificate :
   core.cmp.PartialEq x509.Certificate x509.Certificate := {

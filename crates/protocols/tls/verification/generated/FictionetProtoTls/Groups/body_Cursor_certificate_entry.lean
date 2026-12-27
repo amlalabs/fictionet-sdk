@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::body::{fictionet_proto_tls::body::Cursor}::certificate_entry]:
-    Source: 'protocols/tls/src/body.rs' -/
+    Source: 'crates/protocols/tls/src/body.rs' -/
 def body.Cursor.certificate_entry
   (self : body.Cursor) (bytes : Slice Std.U8) :
   Result ((core.result.Result Unit body.ErrorKind) × body.Cursor)

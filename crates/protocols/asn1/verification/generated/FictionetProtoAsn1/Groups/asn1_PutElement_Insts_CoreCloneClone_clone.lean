@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::PutElement<'a>}::clone]:
-    Source: 'protocols/asn1/src/asn1.rs'
+    Source: 'crates/protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.PutElement.Insts.CoreCloneClone.clone
   (self : asn1.PutElement) : Result asn1.PutElement := do
@@ -34,7 +34,7 @@ def asn1.PutElement.Insts.CoreCloneClone.clone
   ok { header := ph, contents := pb, ending := pb1 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::PutElement<'a>}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 @[expose, reducible]
 def asn1.PutElement.Insts.CoreCloneClone : core.clone.Clone asn1.PutElement
   := {

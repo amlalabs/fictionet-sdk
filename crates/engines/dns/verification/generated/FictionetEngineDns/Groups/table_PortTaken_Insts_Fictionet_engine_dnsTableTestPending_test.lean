@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Pending<S, A>> for fictionet_engine_dns::table::PortTaken}::test]:
-    Source: 'engines/dns/src/table.rs'
+    Source: 'crates/engines/dns/src/table.rs'
     Visibility: public -/
 def table.PortTaken.Insts.Fictionet_engine_dnsTableTestPending.test
   {S : Std.Usize} {A : Std.Usize} (self : table.PortTaken) (row : Pending S A)
@@ -35,7 +35,7 @@ def table.PortTaken.Insts.Fictionet_engine_dnsTableTestPending.test
     row.attempts row.attempt_count self.port
 
 /-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Pending<S, A>> for fictionet_engine_dns::table::PortTaken}]
-    Source: 'engines/dns/src/table.rs' -/
+    Source: 'crates/engines/dns/src/table.rs' -/
 @[expose, reducible]
 def table.PortTaken.Insts.Fictionet_engine_dnsTableTestPending (S : Std.Usize)
   (A : Std.Usize) : table.Test table.PortTaken (Pending S A) := {

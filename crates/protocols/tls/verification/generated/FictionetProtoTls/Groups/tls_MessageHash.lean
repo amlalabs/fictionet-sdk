@@ -20,20 +20,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::MessageHash]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.MessageHash where
   hash : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::MessageHash}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.MessageHash.Insts.CoreCloneClone.clone
   (self : tls.MessageHash) : Result tls.MessageHash := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::MessageHash}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.MessageHash.Insts.CoreCloneClone : core.clone.Clone tls.MessageHash
   := {
@@ -41,7 +41,7 @@ def tls.MessageHash.Insts.CoreCloneClone : core.clone.Clone tls.MessageHash
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::MessageHash}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.MessageHash.Insts.CoreMarkerCopy : core.marker.Copy tls.MessageHash
   := {
@@ -49,7 +49,7 @@ def tls.MessageHash.Insts.CoreMarkerCopy : core.marker.Copy tls.MessageHash
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::MessageHash}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.MessageHash.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.MessageHash := {

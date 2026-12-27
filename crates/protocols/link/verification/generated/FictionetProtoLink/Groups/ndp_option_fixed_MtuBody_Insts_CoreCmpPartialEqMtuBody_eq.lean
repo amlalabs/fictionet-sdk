@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::option_fixed::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::option_fixed::MtuBody> for fictionet_proto_link::ndp::option_fixed::MtuBody}::eq]:
-    Source: 'protocols/link/src/ndp/option_fixed.rs'
+    Source: 'crates/protocols/link/src/ndp/option_fixed.rs'
     Visibility: public -/
 def ndp.option_fixed.MtuBody.Insts.CoreCmpPartialEqMtuBody.eq
   (self : ndp.option_fixed.MtuBody) (other : ndp.option_fixed.MtuBody) :
@@ -37,7 +37,7 @@ def ndp.option_fixed.MtuBody.Insts.CoreCmpPartialEqMtuBody.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_link::ndp::option_fixed::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::option_fixed::MtuBody> for fictionet_proto_link::ndp::option_fixed::MtuBody}]
-    Source: 'protocols/link/src/ndp/option_fixed.rs' -/
+    Source: 'crates/protocols/link/src/ndp/option_fixed.rs' -/
 @[expose, reducible]
 def ndp.option_fixed.MtuBody.Insts.CoreCmpPartialEqMtuBody : core.cmp.PartialEq
   ndp.option_fixed.MtuBody ndp.option_fixed.MtuBody := {

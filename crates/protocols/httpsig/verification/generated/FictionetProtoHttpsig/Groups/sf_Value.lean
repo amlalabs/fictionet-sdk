@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::Value]
-    Source: 'protocols/httpsig/src/sf.rs'
+    Source: 'crates/protocols/httpsig/src/sf.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive sf.Value where
@@ -31,7 +31,7 @@ inductive sf.Value where
 | Item : sf.Bare → sf.Value
 
 /-- [fictionet_proto_httpsig::sf::Node]
-    Source: 'protocols/httpsig/src/sf.rs'
+    Source: 'crates/protocols/httpsig/src/sf.rs'
     Visibility: public -/
 structure sf.Node where
   value : sf.Value

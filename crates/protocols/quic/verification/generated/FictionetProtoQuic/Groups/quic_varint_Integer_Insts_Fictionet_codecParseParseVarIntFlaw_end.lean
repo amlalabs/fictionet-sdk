@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::varint::{impl fictionet_codec::parse::Parse<fictionet_proto_quic::quic::varint::VarInt, fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::varint::Integer}::end]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw.end
   (self : quic.varint.Integer) :

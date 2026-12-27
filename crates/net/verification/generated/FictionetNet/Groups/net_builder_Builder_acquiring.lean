@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<ACQUIRE, R, MB>}::acquiring]:
-    Source: 'net/src/net/builder.rs'
+    Source: 'crates/net/src/net/builder.rs'
     Visibility: public -/
 def net.builder.Builder.acquiring
   {ACQUIRE : Bool} {R : Std.Usize} {MB : Std.Usize}

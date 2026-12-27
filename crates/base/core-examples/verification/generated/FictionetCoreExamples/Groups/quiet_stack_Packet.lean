@@ -19,20 +19,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core_examples
 /-- [fictionet_core_examples::quiet_stack::Packet]
-    Source: 'base/core-examples/src/quiet_stack.rs'
+    Source: 'crates/base/core-examples/src/quiet_stack.rs'
     Visibility: public -/
 structure quiet_stack.Packet where
   protocol : Std.U8
 
 /-- [fictionet_core_examples::quiet_stack::{impl core::clone::Clone for fictionet_core_examples::quiet_stack::Packet}::clone]:
-    Source: 'base/core-examples/src/quiet_stack.rs'
+    Source: 'crates/base/core-examples/src/quiet_stack.rs'
     Visibility: public -/
 def quiet_stack.Packet.Insts.CoreCloneClone.clone
   (self : quiet_stack.Packet) : Result quiet_stack.Packet := do
   ok self
 
 /-- Trait implementation: [fictionet_core_examples::quiet_stack::{impl core::clone::Clone for fictionet_core_examples::quiet_stack::Packet}]
-    Source: 'base/core-examples/src/quiet_stack.rs' -/
+    Source: 'crates/base/core-examples/src/quiet_stack.rs' -/
 @[expose, reducible]
 def quiet_stack.Packet.Insts.CoreCloneClone : core.clone.Clone
   quiet_stack.Packet := {
@@ -40,7 +40,7 @@ def quiet_stack.Packet.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_core_examples::quiet_stack::{impl core::marker::Copy for fictionet_core_examples::quiet_stack::Packet}]
-    Source: 'base/core-examples/src/quiet_stack.rs' -/
+    Source: 'crates/base/core-examples/src/quiet_stack.rs' -/
 @[expose, reducible]
 def quiet_stack.Packet.Insts.CoreMarkerCopy : core.marker.Copy
   quiet_stack.Packet := {
@@ -48,7 +48,7 @@ def quiet_stack.Packet.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_core_examples::quiet_stack::{impl core::marker::StructuralPartialEq for fictionet_core_examples::quiet_stack::Packet}]
-    Source: 'base/core-examples/src/quiet_stack.rs' -/
+    Source: 'crates/base/core-examples/src/quiet_stack.rs' -/
 @[expose, reducible]
 def quiet_stack.Packet.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq quiet_stack.Packet := {

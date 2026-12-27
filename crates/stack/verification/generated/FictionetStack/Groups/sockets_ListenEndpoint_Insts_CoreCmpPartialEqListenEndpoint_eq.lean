@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::{impl core::cmp::PartialEq<fictionet_stack::sockets::ListenEndpoint> for fictionet_stack::sockets::ListenEndpoint}::eq]:
-    Source: 'stack/src/sockets/mod.rs'
+    Source: 'crates/stack/src/sockets/mod.rs'
     Visibility: public -/
 def sockets.ListenEndpoint.Insts.CoreCmpPartialEqListenEndpoint.eq
   (self : sockets.ListenEndpoint) (other : sockets.ListenEndpoint) :
@@ -32,7 +32,7 @@ def sockets.ListenEndpoint.Insts.CoreCmpPartialEqListenEndpoint.eq
   else ok false
 
 /-- Trait implementation: [fictionet_stack::sockets::{impl core::cmp::PartialEq<fictionet_stack::sockets::ListenEndpoint> for fictionet_stack::sockets::ListenEndpoint}]
-    Source: 'stack/src/sockets/mod.rs' -/
+    Source: 'crates/stack/src/sockets/mod.rs' -/
 @[reducible]
 impl_def sockets.ListenEndpoint.Insts.CoreCmpPartialEqListenEndpoint :
   core.cmp.PartialEq sockets.ListenEndpoint sockets.ListenEndpoint := {
@@ -42,7 +42,7 @@ impl_def sockets.ListenEndpoint.Insts.CoreCmpPartialEqListenEndpoint :
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::{impl core::cmp::Eq for fictionet_stack::sockets::ListenEndpoint}]
-    Source: 'stack/src/sockets/mod.rs' -/
+    Source: 'crates/stack/src/sockets/mod.rs' -/
 @[reducible]
 impl_def sockets.ListenEndpoint.Insts.CoreCmpEq : core.cmp.Eq
   sockets.ListenEndpoint := {

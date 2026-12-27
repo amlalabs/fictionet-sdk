@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::{impl fictionet_pz::FromWire<16usize> for fictionet_proto_ssh::ssh::Cookie}::from_wire]:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.Cookie.Insts.Fictionet_pzFromWire16.from_wire
   (octets : Array Std.U8 16#usize) : Result ssh.Cookie := do
   ssh.Cookie.pz_read octets
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl fictionet_pz::FromWire<16usize> for fictionet_proto_ssh::ssh::Cookie}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[expose, reducible]
 def ssh.Cookie.Insts.Fictionet_pzFromWire16 : fictionet_pz.FromWire ssh.Cookie
   16#usize := {

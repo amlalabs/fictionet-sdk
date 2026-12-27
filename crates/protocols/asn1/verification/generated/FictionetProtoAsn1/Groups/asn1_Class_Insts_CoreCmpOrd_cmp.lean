@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::{impl core::cmp::Ord for fictionet_proto_asn1::asn1::Class}::cmp]:
-    Source: 'protocols/asn1/src/asn1.rs'
+    Source: 'crates/protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Class.Insts.CoreCmpOrd.cmp
   (self : asn1.Class) (other : asn1.Class) : Result Ordering := do

@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::route::{impl core::cmp::Eq for fictionet_proto_quic::quic::route::Route}::assert_fields_are_eq]:
-    Source: 'protocols/quic/src/quic/route.rs'
+    Source: 'crates/protocols/quic/src/quic/route.rs'
     Visibility: public -/
 def quic.route.Route.Insts.CoreCmpEq.assert_fields_are_eq
   (self : quic.route.Route) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_quic::quic::route::{impl core::cmp::Eq for fictionet_proto_quic::quic::route::Route}]
-    Source: 'protocols/quic/src/quic/route.rs' -/
+    Source: 'crates/protocols/quic/src/quic/route.rs' -/
 @[expose, reducible]
 def quic.route.Route.Insts.CoreCmpEq : core.cmp.Eq quic.route.Route := {
   partialEqInst := quic.route.Route.Insts.CoreCmpPartialEqRoute

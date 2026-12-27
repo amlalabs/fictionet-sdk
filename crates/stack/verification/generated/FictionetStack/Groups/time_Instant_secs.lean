@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::time::{fictionet_stack::time::Instant}::secs]:
-    Source: 'stack/src/time.rs'
+    Source: 'crates/stack/src/time.rs'
     Visibility: public -/
 def time.Instant.secs (self : time.Instant) : Result Std.I64 := do
   self.micros / 1000000#i64

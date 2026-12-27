@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::CATALOG]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[global_simps, irreducible]
 def CATALOG : Array Std.U8 8#usize :=
   Array.make 8#usize [ 19#u8, 20#u8, 30#u8, 31#u8, 32#u8, 36#u8, 38#u8, 39#u8 ]

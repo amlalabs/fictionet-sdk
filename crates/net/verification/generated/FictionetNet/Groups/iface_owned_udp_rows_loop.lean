@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::owned::udp_rows]: loop 0:
-    Source: 'net/src/iface/owned.rs' -/
+    Source: 'crates/net/src/iface/owned.rs' -/
 @[rust_loop]
 def iface.owned.udp_rows_loop
   (i : Std.Usize) (i1 : Std.Usize) (i2 : Std.Usize)
@@ -47,7 +47,7 @@ def iface.owned.udp_rows_loop
 partial_fixpoint
 
 /-- [fictionet_net::iface::owned::udp_rows]:
-    Source: 'net/src/iface/owned.rs' -/
+    Source: 'crates/net/src/iface/owned.rs' -/
 def iface.owned.udp_rows
   (cfg : fictionet_layer_udp.memory.Config) :
   Result (Option (alloc.vec.Vec (fictionet_layer_udp.Socket (alloc.vec.Vec

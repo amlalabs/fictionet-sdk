@@ -20,12 +20,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::icmp::MIN_PMTU_V4]
-    Source: 'layers/tcp/src/icmp.rs'
+    Source: 'crates/layers/tcp/src/icmp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def icmp.MIN_PMTU_V4 : Std.U64 := 552#u64
 
 /-- [fictionet_layer_tcp::icmp::floored_path_mss]:
-    Source: 'layers/tcp/src/icmp.rs'
+    Source: 'crates/layers/tcp/src/icmp.rs'
     Visibility: public -/
 def icmp.floored_path_mss (mss : Std.U64) : Result Std.U64 := do
   let i ← icmp.MIN_PMTU_V4 - 40#u64

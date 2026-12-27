@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- Trait implementation: [fictionet_pz_check::{impl fictionet_pz::Immutable for fictionet_pz_check::OptionHead}]
-    Source: 'base/pz/check/src/lib.rs' -/
+    Source: 'crates/base/pz/check/src/lib.rs' -/
 @[expose, reducible]
 def OptionHead.Insts.Fictionet_pzImmutable : fictionet_pz.Immutable OptionHead
   := {

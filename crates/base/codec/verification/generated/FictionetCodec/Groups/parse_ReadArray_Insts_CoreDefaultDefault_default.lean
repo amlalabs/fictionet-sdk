@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::{impl core::default::Default for fictionet_codec::parse::ReadArray<N>}::default]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.ReadArray.Insts.CoreDefaultDefault.default
   (N : Std.Usize) : Result (parse.ReadArray N) := do
   parse.ReadArray.new N
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::default::Default for fictionet_codec::parse::ReadArray<N>}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.ReadArray.Insts.CoreDefaultDefault (N : Std.Usize) :
   core.default.Default (parse.ReadArray N) := {

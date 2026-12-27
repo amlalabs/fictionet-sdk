@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::{impl core::cmp::PartialEq<fictionet_proto_qpack::decoder::Pair> for fictionet_proto_qpack::decoder::Pair}::eq]:
-    Source: 'protocols/qpack/src/decoder.rs'
+    Source: 'crates/protocols/qpack/src/decoder.rs'
     Visibility: public -/
 def decoder.Pair.Insts.CoreCmpPartialEqPair.eq
   (self : decoder.Pair) (other : decoder.Pair) : Result Bool := do
@@ -31,7 +31,7 @@ def decoder.Pair.Insts.CoreCmpPartialEqPair.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::cmp::PartialEq<fictionet_proto_qpack::decoder::Pair> for fictionet_proto_qpack::decoder::Pair}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[reducible]
 impl_def decoder.Pair.Insts.CoreCmpPartialEqPair : core.cmp.PartialEq
   decoder.Pair decoder.Pair := {

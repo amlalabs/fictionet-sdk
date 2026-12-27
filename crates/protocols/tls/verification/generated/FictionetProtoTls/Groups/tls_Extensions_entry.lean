@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Extensions}::entry]:
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 def tls.Extensions.entry
   (part : tls.wire.Reader) (seen : Array Std.U64 1024#usize) :
   Result ((core.result.Result Unit tls.Error) × tls.wire.Reader × (Array

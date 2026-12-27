@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::queue::{fictionet_core::queue::Ring<T, S>}::clear]: loop body 0:
-    Source: 'base/core/src/queue.rs'
+    Source: 'crates/base/core/src/queue.rs'
     Visibility: public -/
 @[rust_loop_body]
 def queue.Ring.clear_loop.body
@@ -41,7 +41,7 @@ def queue.Ring.clear_loop.body
   else ok (done (self.slots, self.len, self.marker))
 
 /-- [fictionet_core::queue::{fictionet_core::queue::Ring<T, S>}::clear]: loop 0:
-    Source: 'base/core/src/queue.rs'
+    Source: 'crates/base/core/src/queue.rs'
     Visibility: public -/
 @[rust_loop]
 def queue.Ring.clear_loop
@@ -56,7 +56,7 @@ def queue.Ring.clear_loop
     self
 
 /-- [fictionet_core::queue::{fictionet_core::queue::Ring<T, S>}::clear]:
-    Source: 'base/core/src/queue.rs'
+    Source: 'crates/base/core/src/queue.rs'
     Visibility: public -/
 def queue.Ring.clear
   {T : Type _} {S : Type _} (coreconvertAsRefSSliceOptionInst :

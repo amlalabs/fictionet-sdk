@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::query::encoded_prefix]: loop 0:
-    Source: 'protocols/httpsig/src/signature/query.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/query.rs' -/
 @[rust_loop]
 def signature.query.encoded_prefix_loop
   (encoded : Slice Std.U8) (bytes : Slice Std.U8) (index : Std.Usize)
@@ -78,7 +78,7 @@ def signature.query.encoded_prefix_loop
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::signature::query::encoded_prefix]:
-    Source: 'protocols/httpsig/src/signature/query.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/query.rs' -/
 @[expose, reducible]
 def signature.query.encoded_prefix
   (encoded : Slice Std.U8) (pos : Std.Usize) (bytes : Slice Std.U8) :

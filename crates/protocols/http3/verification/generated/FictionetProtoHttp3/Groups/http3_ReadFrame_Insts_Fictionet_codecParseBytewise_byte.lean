@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http3::http3::ReadFrame}::byte]:
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 def http3.ReadFrame.Insts.Fictionet_codecParseBytewise.byte
   (self : http3.ReadFrame) (byte : Std.U8) : Result http3.ReadFrame := do

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::places::same_standing]:
-    Source: 'engines/dhcp/src/server/places.rs' -/
+    Source: 'crates/engines/dhcp/src/server/places.rs' -/
 def server.places.same_standing
   (a : server.places.Standing) (b : server.places.Standing) : Result Bool := do
   match a with

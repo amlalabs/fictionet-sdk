@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::udp::{fictionet_stack::sockets::udp::UdpSockets<UM, Clause0_Entries, Clause0_Clause0_Meta, Clause0_Clause0_Payload, Clause0_Clause0_Rows, Clause0_Clause0_Addresses>}::waiting]:
-    Source: 'stack/src/sockets/udp.rs' -/
+    Source: 'crates/stack/src/sockets/udp.rs' -/
 def sockets.udp.UdpSockets.waiting
   {UM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Meta : Type _}
   {Clause0_Clause0_Payload : Type _} {Clause0_Clause0_Rows : Type _}

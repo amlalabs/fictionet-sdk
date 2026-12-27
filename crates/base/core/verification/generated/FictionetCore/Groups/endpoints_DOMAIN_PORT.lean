@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::endpoints::DOMAIN_PORT]
-    Source: 'base/core/src/endpoints.rs' -/
+    Source: 'crates/base/core/src/endpoints.rs' -/
 @[global_simps, irreducible] def endpoints.DOMAIN_PORT : Std.U8 := 3#u8
 
 end fictionet_core

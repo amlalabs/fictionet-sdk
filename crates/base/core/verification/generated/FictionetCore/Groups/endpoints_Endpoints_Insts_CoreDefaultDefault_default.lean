@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::endpoints::{impl core::default::Default for fictionet_core::endpoints::Endpoints<V, N>}::default]:
-    Source: 'base/core/src/endpoints.rs'
+    Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
 def endpoints.Endpoints.Insts.CoreDefaultDefault.default
   (V : Type _) (N : Std.Usize) : Result (endpoints.Endpoints V N) := do
   endpoints.Endpoints.new V N
 
 /-- Trait implementation: [fictionet_core::endpoints::{impl core::default::Default for fictionet_core::endpoints::Endpoints<V, N>}]
-    Source: 'base/core/src/endpoints.rs' -/
+    Source: 'crates/base/core/src/endpoints.rs' -/
 @[expose, reducible]
 def endpoints.Endpoints.Insts.CoreDefaultDefault (V : Type _) (N : Std.Usize) :
   core.default.Default (endpoints.Endpoints V N) := {

@@ -26,7 +26,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::payload_limits]:
-    Source: 'layers/ip/src/lib.rs'
+    Source: 'crates/layers/ip/src/lib.rs'
     Visibility: public -/
 def payload_limits (mtu : Std.Usize) : Result (Std.U32 × Std.U32) := do
   let four ← lift (core.num.Usize.saturating_sub mtu v4.HEADER)

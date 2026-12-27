@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::sni_payload_valid]:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 def sni_payload_valid
   (name_type : Std.U8) (payload : Slice Std.U8) : Result Bool := do
   if name_type != 0#u8

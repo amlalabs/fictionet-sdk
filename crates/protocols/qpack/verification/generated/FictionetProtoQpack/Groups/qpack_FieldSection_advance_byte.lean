@@ -38,7 +38,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::FieldSection}::advance_byte]:
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 def qpack.FieldSection.advance_byte
   (self : qpack.FieldSection) (byte : Std.U8) :
   Result ((core.result.Result Unit qpack.Error) × qpack.FieldSection)

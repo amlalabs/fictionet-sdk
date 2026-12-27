@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<[u8; N], fictionet_codec::error::Cut> for fictionet_codec::parse::ReadArray<N>}::show]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut.show
   {V : Type _} {N : Std.Usize} (viewViewInst : view.View V)

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::lex::{fictionet_proto_json::lex::Mantissa}::scan_digits]: loop 0:
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 @[rust_loop]
 def lex.Mantissa.scan_digits_loop
   (self : lex.Mantissa) (bytes : Slice Std.U8) :
@@ -42,7 +42,7 @@ def lex.Mantissa.scan_digits_loop
 partial_fixpoint
 
 /-- [fictionet_proto_json::lex::{fictionet_proto_json::lex::Mantissa}::scan_digits]:
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 def lex.Mantissa.scan_digits
   (self : lex.Mantissa) (bytes : Slice Std.U8) : Result lex.Mantissa := do
   let (i, i1, i2, i3) ← lex.Mantissa.scan_digits_loop self bytes

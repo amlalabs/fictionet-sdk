@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl fictionet_pz::FromWire<4usize> for fictionet_proto_tls::tls::EarlyDataLimit}::from_wire]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.EarlyDataLimit.Insts.Fictionet_pzFromWire4.from_wire
   (octets : Array Std.U8 4#usize) : Result tls.EarlyDataLimit := do
   tls.EarlyDataLimit.pz_read octets
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_pz::FromWire<4usize> for fictionet_proto_tls::tls::EarlyDataLimit}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.EarlyDataLimit.Insts.Fictionet_pzFromWire4 : fictionet_pz.FromWire
   tls.EarlyDataLimit 4#usize := {

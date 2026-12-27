@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- Trait implementation: [fictionet_layer_ip::reasm::{impl core::marker::StructuralPartialEq for fictionet_layer_ip::reasm::Phase}]
-    Source: 'layers/ip/src/reasm.rs' -/
+    Source: 'crates/layers/ip/src/reasm.rs' -/
 @[expose, reducible]
 def reasm.Phase.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq reasm.Phase := {

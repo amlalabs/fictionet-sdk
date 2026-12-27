@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::uri::{impl fictionet_codec::ascii::Class for fictionet_proto_http1::http1::uri::NameByte}::has]:
-    Source: 'protocols/http1/src/http1/uri.rs'
+    Source: 'crates/protocols/http1/src/http1/uri.rs'
     Visibility: public -/
 def http1.uri.NameByte.Insts.Fictionet_codecAsciiClass.has
   (byte : Std.U8) : Result Bool := do

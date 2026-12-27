@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::lookup::empty]:
-    Source: 'engines/dns/src/lookup.rs'
+    Source: 'crates/engines/dns/src/lookup.rs'
     Visibility: public -/
 def lookup.empty (S : Std.Usize) (A : Std.Usize) : Result (Pending S A) := do
   let a := Array.repeat S Endpoint.ZERO

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::alive::clamp_idle_ms]:
-    Source: 'layers/tcp/src/alive.rs' -/
+    Source: 'crates/layers/tcp/src/alive.rs' -/
 def alive.clamp_idle_ms (ms : Std.U64) : Result Std.U64 := do
   if ms = seq.FAR
   then ok seq.FAR

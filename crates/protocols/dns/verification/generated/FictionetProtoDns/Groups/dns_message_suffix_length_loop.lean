@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::suffix_length]: loop 0:
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[rust_loop]
 def dns_message.suffix_length_loop
   (bytes : Slice Std.U8) («at» : Std.Usize) (limit : Std.Usize)
@@ -84,7 +84,7 @@ def dns_message.suffix_length_loop
 partial_fixpoint
 
 /-- [fictionet_proto_dns::dns_message::suffix_length]:
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[expose, reducible]
 def dns_message.suffix_length
   (bytes : Slice Std.U8) («at» : Std.Usize) (limit : Std.Usize) :

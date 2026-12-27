@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::limits::{fictionet_net::net::limits::Limits}::tcp]:
-    Source: 'net/src/net/limits.rs'
+    Source: 'crates/net/src/net/limits.rs'
     Visibility: public -/
 def net.limits.Limits.impl.tcp
   (self : net.limits.Limits) (connections : Std.Usize)

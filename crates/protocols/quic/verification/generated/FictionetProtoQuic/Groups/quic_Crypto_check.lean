@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Crypto}::check]:
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 def quic.Crypto.check
   (self : quic.Crypto) : Result (core.result.Result Unit quic.Error) := do
   let i ← fictionet_codec.parse.Span.len self.data.data

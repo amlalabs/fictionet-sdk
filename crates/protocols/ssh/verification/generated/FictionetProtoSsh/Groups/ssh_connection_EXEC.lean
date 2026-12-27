@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::EXEC]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[global_simps, irreducible]
 def ssh_connection.EXEC : Slice Std.U8 :=
   Array.to_slice (Array.make 4#usize [ 101#u8, 120#u8, 101#u8, 99#u8 ])

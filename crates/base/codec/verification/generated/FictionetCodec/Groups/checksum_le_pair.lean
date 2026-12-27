@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::checksum::le_pair]:
-    Source: 'base/codec/src/checksum.rs' -/
+    Source: 'crates/base/codec/src/checksum.rs' -/
 def checksum.le_pair (pair : Slice Std.U8) : Result Std.U64 := do
   let i ← checksum.byte_in pair 0#usize
   let i1 ← checksum.byte_in pair 1#usize

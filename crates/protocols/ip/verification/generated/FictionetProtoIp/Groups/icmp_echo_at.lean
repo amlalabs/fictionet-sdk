@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::icmp::echo_at]:
-    Source: 'protocols/ip/src/icmp.rs' -/
+    Source: 'crates/protocols/ip/src/icmp.rs' -/
 def icmp.echo_at (b : Slice Std.U8) : Result icmp.Echo := do
   let i ← icmp.be16 b 4#usize
   let i1 ← icmp.be16 b 6#usize

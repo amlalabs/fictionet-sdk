@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::query::utf8_unit]:
-    Source: 'protocols/httpsig/src/signature/query.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/query.rs' -/
 def signature.query.utf8_unit
   (bytes : Slice Std.U8) : Result signature.query.Utf8Unit := do
   let first ← Slice.index_usize bytes 0#usize

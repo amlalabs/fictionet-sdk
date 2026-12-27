@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::indexed::object]:
-    Source: 'protocols/jose/src/indexed.rs'
+    Source: 'crates/protocols/jose/src/indexed.rs'
     Visibility: public -/
 def indexed.object
   (VALUES : Std.Usize) (input : Slice Std.U8)

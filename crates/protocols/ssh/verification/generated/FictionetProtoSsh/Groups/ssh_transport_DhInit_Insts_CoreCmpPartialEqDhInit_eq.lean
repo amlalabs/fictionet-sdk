@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_transport::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_transport::DhInit> for fictionet_proto_ssh::ssh_transport::DhInit}::eq]:
-    Source: 'protocols/ssh/src/ssh/transport.rs'
+    Source: 'crates/protocols/ssh/src/ssh/transport.rs'
     Visibility: public -/
 def ssh_transport.DhInit.Insts.CoreCmpPartialEqDhInit.eq
   (self : ssh_transport.DhInit) (other : ssh_transport.DhInit) :
@@ -30,7 +30,7 @@ def ssh_transport.DhInit.Insts.CoreCmpPartialEqDhInit.eq
   fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.e other.e
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_transport::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_transport::DhInit> for fictionet_proto_ssh::ssh_transport::DhInit}]
-    Source: 'protocols/ssh/src/ssh/transport.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/transport.rs' -/
 @[reducible]
 impl_def ssh_transport.DhInit.Insts.CoreCmpPartialEqDhInit : core.cmp.PartialEq
   ssh_transport.DhInit ssh_transport.DhInit := {

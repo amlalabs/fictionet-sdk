@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::{impl core::clone::Clone for fictionet_stack::sockets::Endpoint}::clone]:
-    Source: 'stack/src/sockets/mod.rs'
+    Source: 'crates/stack/src/sockets/mod.rs'
     Visibility: public -/
 def sockets.Endpoint.Insts.CoreCloneClone.clone
   (self : sockets.Endpoint) : Result sockets.Endpoint := do
   ok self
 
 /-- Trait implementation: [fictionet_stack::sockets::{impl core::clone::Clone for fictionet_stack::sockets::Endpoint}]
-    Source: 'stack/src/sockets/mod.rs' -/
+    Source: 'crates/stack/src/sockets/mod.rs' -/
 @[expose, reducible]
 def sockets.Endpoint.Insts.CoreCloneClone : core.clone.Clone sockets.Endpoint
   := {
@@ -35,7 +35,7 @@ def sockets.Endpoint.Insts.CoreCloneClone : core.clone.Clone sockets.Endpoint
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::{impl core::marker::Copy for fictionet_stack::sockets::Endpoint}]
-    Source: 'stack/src/sockets/mod.rs' -/
+    Source: 'crates/stack/src/sockets/mod.rs' -/
 @[expose, reducible]
 def sockets.Endpoint.Insts.CoreMarkerCopy : core.marker.Copy sockets.Endpoint
   := {

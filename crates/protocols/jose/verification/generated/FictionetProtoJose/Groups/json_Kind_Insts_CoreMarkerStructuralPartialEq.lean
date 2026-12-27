@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- Trait implementation: [fictionet_proto_jose::json::{impl core::marker::StructuralPartialEq for fictionet_proto_jose::json::Kind}]
-    Source: 'protocols/jose/src/json.rs' -/
+    Source: 'crates/protocols/jose/src/json.rs' -/
 @[expose, reducible]
 def json.Kind.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq json.Kind := {

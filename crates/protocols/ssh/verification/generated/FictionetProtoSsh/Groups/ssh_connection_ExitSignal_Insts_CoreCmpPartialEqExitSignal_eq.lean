@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::ExitSignal> for fictionet_proto_ssh::ssh_connection::ExitSignal}::eq]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 def ssh_connection.ExitSignal.Insts.CoreCmpPartialEqExitSignal.eq
   (self : ssh_connection.ExitSignal) (other : ssh_connection.ExitSignal) :
@@ -50,7 +50,7 @@ def ssh_connection.ExitSignal.Insts.CoreCmpPartialEqExitSignal.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::ExitSignal> for fictionet_proto_ssh::ssh_connection::ExitSignal}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[reducible]
 impl_def ssh_connection.ExitSignal.Insts.CoreCmpPartialEqExitSignal :
   core.cmp.PartialEq ssh_connection.ExitSignal ssh_connection.ExitSignal := {

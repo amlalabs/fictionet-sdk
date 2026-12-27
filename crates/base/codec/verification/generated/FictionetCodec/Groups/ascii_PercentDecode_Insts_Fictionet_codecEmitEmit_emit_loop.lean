@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ascii::{impl fictionet_codec::emit::Emit for fictionet_codec::ascii::PercentDecode<'_0>}::emit]: loop 0:
-    Source: 'base/codec/src/ascii.rs'
+    Source: 'crates/base/codec/src/ascii.rs'
     Visibility: public -/
 @[rust_loop]
 def ascii.PercentDecode.Insts.Fictionet_codecEmitEmit.emit_loop
@@ -81,7 +81,7 @@ def ascii.PercentDecode.Insts.Fictionet_codecEmitEmit.emit_loop
 partial_fixpoint
 
 /-- [fictionet_codec::ascii::{impl fictionet_codec::emit::Emit for fictionet_codec::ascii::PercentDecode<'_0>}::emit]:
-    Source: 'base/codec/src/ascii.rs'
+    Source: 'crates/base/codec/src/ascii.rs'
     Visibility: public -/
 def ascii.PercentDecode.Insts.Fictionet_codecEmitEmit.emit
   (self : ascii.PercentDecode) (out : Slice Std.U8) :
@@ -94,7 +94,7 @@ def ascii.PercentDecode.Insts.Fictionet_codecEmitEmit.emit
   ok ((written, b), { self with rest := s }, out1)
 
 /-- Trait implementation: [fictionet_codec::ascii::{impl fictionet_codec::emit::Emit for fictionet_codec::ascii::PercentDecode<'_0>}]
-    Source: 'base/codec/src/ascii.rs' -/
+    Source: 'crates/base/codec/src/ascii.rs' -/
 @[expose, reducible]
 def ascii.PercentDecode.Insts.Fictionet_codecEmitEmit : emit.Emit
   ascii.PercentDecode := {

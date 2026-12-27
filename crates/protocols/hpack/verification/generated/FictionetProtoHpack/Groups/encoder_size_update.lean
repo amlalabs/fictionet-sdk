@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::encoder::size_update]:
-    Source: 'protocols/hpack/src/encoder.rs' -/
+    Source: 'crates/protocols/hpack/src/encoder.rs' -/
 def encoder.size_update
   (pending : Option Std.Usize) (out : Slice Std.U8) :
   Result ((core.result.Result Std.Usize encoder.EncodeError) × (Slice Std.U8))

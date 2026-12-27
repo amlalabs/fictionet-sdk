@@ -22,14 +22,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::Compressed]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[discriminant isize]
 inductive dns_message.Compressed where
 | Allowed : dns_message.Compressed
 | Refused : dns_message.Compressed
 
 /-- [fictionet_proto_dns::dns_message::NameScan]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 structure dns_message.NameScan where
   result : core.result.Result Bool dns_message.Error
   start : Std.Usize
@@ -40,7 +40,7 @@ structure dns_message.NameScan where
   compressed : dns_message.Compressed
 
 /-- [fictionet_proto_dns::dns_message::ReadName]
-    Source: 'protocols/dns/src/dns/message.rs'
+    Source: 'crates/protocols/dns/src/dns/message.rs'
     Visibility: public -/
 structure dns_message.ReadName where
   «prefix» : Slice Std.U8
@@ -51,7 +51,7 @@ structure dns_message.ReadName where
     dns_message.Error)
 
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::NameScan}::new]:
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 def dns_message.NameScan.new
   (start : Std.Usize) (compressed : dns_message.Compressed) :
   Result dns_message.NameScan

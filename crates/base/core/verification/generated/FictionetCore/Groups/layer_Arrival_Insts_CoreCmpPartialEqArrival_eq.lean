@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::layer::{impl core::cmp::PartialEq<fictionet_core::layer::Arrival<A, R>> for fictionet_core::layer::Arrival<A, R>}::eq]:
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 def layer.Arrival.Insts.CoreCmpPartialEqArrival.eq
   {A : Type _} {R : Type _} (corecmpPartialEqInst : core.cmp.PartialEq A A)
@@ -54,7 +54,7 @@ def layer.Arrival.Insts.CoreCmpPartialEqArrival.eq
   else ok false
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::cmp::PartialEq<fictionet_core::layer::Arrival<A, R>> for fictionet_core::layer::Arrival<A, R>}]
-    Source: 'base/core/src/layer.rs' -/
+    Source: 'crates/base/core/src/layer.rs' -/
 @[expose, reducible]
 def layer.Arrival.Insts.CoreCmpPartialEqArrival {A : Type _} {R : Type _}
   (corecmpPartialEqInst : core.cmp.PartialEq A A) (corecmpPartialEqInst1 :

@@ -22,12 +22,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::GetHeader}::advance_byte::{closure#1}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 @[expose, reducible]
 def asn1.GetHeader.advance_byte.closure_1 := Unit
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::GetHeader}::advance_byte::{impl core::ops::function::FnOnce<(fictionet_codec::ber::LengthError,), fictionet_proto_asn1::asn1::Error> for fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::GetHeader}::advance_byte::{closure#1}}::call_once]:
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 def
   asn1.GetHeader.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleLengthErrorError.call_once
   (c : asn1.GetHeader.advance_byte.closure_1)
@@ -42,7 +42,7 @@ def
   | fictionet_codec.ber.LengthError.Cut => ok asn1.Error.Length
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::GetHeader}::advance_byte::{impl core::ops::function::FnOnce<(fictionet_codec::ber::LengthError,), fictionet_proto_asn1::asn1::Error> for fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::GetHeader}::advance_byte::{closure#1}}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 @[expose, reducible]
 def
   asn1.GetHeader.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleLengthErrorError

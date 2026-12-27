@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::{impl core::cmp::PartialEq<fictionet_proto_dns::dns_message::TsigPart> for fictionet_proto_dns::dns_message::TsigPart}::eq]:
-    Source: 'protocols/dns/src/dns/message.rs'
+    Source: 'crates/protocols/dns/src/dns/message.rs'
     Visibility: public -/
 def dns_message.TsigPart.Insts.CoreCmpPartialEqTsigPart.eq
   (self : dns_message.TsigPart) (other : dns_message.TsigPart) :
@@ -31,7 +31,7 @@ def dns_message.TsigPart.Insts.CoreCmpPartialEqTsigPart.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::cmp::PartialEq<fictionet_proto_dns::dns_message::TsigPart> for fictionet_proto_dns::dns_message::TsigPart}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[expose, reducible]
 def dns_message.TsigPart.Insts.CoreCmpPartialEqTsigPart : core.cmp.PartialEq
   dns_message.TsigPart dns_message.TsigPart := {
@@ -39,7 +39,7 @@ def dns_message.TsigPart.Insts.CoreCmpPartialEqTsigPart : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::cmp::Eq for fictionet_proto_dns::dns_message::TsigPart}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[reducible]
 impl_def dns_message.TsigPart.Insts.CoreCmpEq : core.cmp.Eq
   dns_message.TsigPart := {

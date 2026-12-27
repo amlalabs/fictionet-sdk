@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Parse<fictionet_proto_hpack::hpack::Literal, fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::Words}::next]:
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Words.Insts.Fictionet_codecParseParseLiteralError.next
   (self : qpack.Words) :
@@ -39,7 +39,7 @@ def qpack.Words.Insts.Fictionet_codecParseParseLiteralError.next
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Parse<fictionet_proto_hpack::hpack::Literal, fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::Words}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[expose, reducible]
 def qpack.Words.Insts.Fictionet_codecParseParseLiteralError :
   fictionet_codec.parse.Parse qpack.Words fictionet_proto_hpack.hpack.Literal

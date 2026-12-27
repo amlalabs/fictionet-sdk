@@ -24,13 +24,13 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::icmp::{impl core::default::Default for fictionet_layer_ip::icmp::Limit}::default]:
-    Source: 'layers/ip/src/icmp.rs'
+    Source: 'crates/layers/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Limit.Insts.CoreDefaultDefault.default : Result icmp.Limit := do
   icmp.Limit.new
 
 /-- Trait implementation: [fictionet_layer_ip::icmp::{impl core::default::Default for fictionet_layer_ip::icmp::Limit}]
-    Source: 'layers/ip/src/icmp.rs' -/
+    Source: 'crates/layers/ip/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.Limit.Insts.CoreDefaultDefault : core.default.Default icmp.Limit := {
   default := icmp.Limit.Insts.CoreDefaultDefault.default

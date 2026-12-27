@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::arp::Request]
-    Source: 'protocols/link/src/arp.rs'
+    Source: 'crates/protocols/link/src/arp.rs'
     Visibility: public -/
 structure arp.Request where
   hardware : Std.U16
@@ -39,7 +39,7 @@ structure arp.Request where
   target_protocol : Slice Std.U8
 
 /-- [fictionet_proto_link::arp::encode]:
-    Source: 'protocols/link/src/arp.rs'
+    Source: 'crates/protocols/link/src/arp.rs'
     Visibility: public -/
 def arp.encode
   (request : arp.Request) :

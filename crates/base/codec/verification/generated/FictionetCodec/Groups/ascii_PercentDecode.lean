@@ -19,21 +19,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ascii::PercentDecode]
-    Source: 'base/codec/src/ascii.rs'
+    Source: 'crates/base/codec/src/ascii.rs'
     Visibility: public -/
 structure ascii.PercentDecode where
   rest : Slice Std.U8
   plus_is_space : Bool
 
 /-- [fictionet_codec::ascii::{impl core::clone::Clone for fictionet_codec::ascii::PercentDecode<'a>}::clone]:
-    Source: 'base/codec/src/ascii.rs'
+    Source: 'crates/base/codec/src/ascii.rs'
     Visibility: public -/
 def ascii.PercentDecode.Insts.CoreCloneClone.clone
   (self : ascii.PercentDecode) : Result ascii.PercentDecode := do
   ok self
 
 /-- Trait implementation: [fictionet_codec::ascii::{impl core::clone::Clone for fictionet_codec::ascii::PercentDecode<'a>}]
-    Source: 'base/codec/src/ascii.rs' -/
+    Source: 'crates/base/codec/src/ascii.rs' -/
 @[expose, reducible]
 def ascii.PercentDecode.Insts.CoreCloneClone : core.clone.Clone
   ascii.PercentDecode := {
@@ -41,7 +41,7 @@ def ascii.PercentDecode.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_codec::ascii::{impl core::marker::Copy for fictionet_codec::ascii::PercentDecode<'a>}]
-    Source: 'base/codec/src/ascii.rs' -/
+    Source: 'crates/base/codec/src/ascii.rs' -/
 @[expose, reducible]
 def ascii.PercentDecode.Insts.CoreMarkerCopy : core.marker.Copy
   ascii.PercentDecode := {

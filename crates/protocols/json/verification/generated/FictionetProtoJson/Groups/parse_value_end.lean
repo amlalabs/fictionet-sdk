@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::parse::value_end]:
-    Source: 'protocols/json/src/parse.rs' -/
+    Source: 'crates/protocols/json/src/parse.rs' -/
 def parse.value_end
   (input : Slice Std.U8) (start : Std.Usize) (kind : Kind) (depth : Std.Usize)
   (limits : Limits) (spelling : Spelling) :

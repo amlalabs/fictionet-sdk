@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::Unknown> for fictionet_proto_ssh::ssh::Unknown}::eq]:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.Unknown.Insts.CoreCmpPartialEqUnknown.eq
   (self : ssh.Unknown) (other : ssh.Unknown) : Result Bool := do
   fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.data other.data
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::Unknown> for fictionet_proto_ssh::ssh::Unknown}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[reducible]
 impl_def ssh.Unknown.Insts.CoreCmpPartialEqUnknown : core.cmp.PartialEq
   ssh.Unknown ssh.Unknown := {

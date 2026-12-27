@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::encoder::{fictionet_proto_hpack::encoder::Encoder}::new]:
-    Source: 'protocols/hpack/src/encoder.rs'
+    Source: 'crates/protocols/hpack/src/encoder.rs'
     Visibility: public -/
 def encoder.Encoder.new (limit : Std.Usize) : Result encoder.Encoder := do
   ok { max_size := limit, limit, pending_min := none }

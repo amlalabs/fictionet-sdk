@@ -19,21 +19,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::facade::ClampedTurns]
-    Source: 'stack/src/facade.rs'
+    Source: 'crates/stack/src/facade.rs'
     Visibility: public -/
 structure facade.ClampedTurns where
   tcp_turn : Std.Usize
   udp_turn : Std.Usize
 
 /-- [fictionet_stack::facade::{impl core::clone::Clone for fictionet_stack::facade::ClampedTurns}::clone]:
-    Source: 'stack/src/facade.rs'
+    Source: 'crates/stack/src/facade.rs'
     Visibility: public -/
 def facade.ClampedTurns.Insts.CoreCloneClone.clone
   (self : facade.ClampedTurns) : Result facade.ClampedTurns := do
   ok self
 
 /-- Trait implementation: [fictionet_stack::facade::{impl core::clone::Clone for fictionet_stack::facade::ClampedTurns}]
-    Source: 'stack/src/facade.rs' -/
+    Source: 'crates/stack/src/facade.rs' -/
 @[expose, reducible]
 def facade.ClampedTurns.Insts.CoreCloneClone : core.clone.Clone
   facade.ClampedTurns := {
@@ -41,7 +41,7 @@ def facade.ClampedTurns.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_stack::facade::{impl core::marker::Copy for fictionet_stack::facade::ClampedTurns}]
-    Source: 'stack/src/facade.rs' -/
+    Source: 'crates/stack/src/facade.rs' -/
 @[expose, reducible]
 def facade.ClampedTurns.Insts.CoreMarkerCopy : core.marker.Copy
   facade.ClampedTurns := {
@@ -49,7 +49,7 @@ def facade.ClampedTurns.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_stack::facade::{impl core::marker::StructuralPartialEq for fictionet_stack::facade::ClampedTurns}]
-    Source: 'stack/src/facade.rs' -/
+    Source: 'crates/stack/src/facade.rs' -/
 @[expose, reducible]
 def facade.ClampedTurns.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq facade.ClampedTurns := {

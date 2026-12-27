@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::{impl fictionet_codec::emit::Emit for fictionet_proto_asn1::asn1::PutElement<'_0>}::emit]:
-    Source: 'protocols/asn1/src/asn1.rs'
+    Source: 'crates/protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.PutElement.Insts.Fictionet_codecEmitEmit.emit
   (self : asn1.PutElement) (out : Slice Std.U8) :
@@ -55,7 +55,7 @@ def asn1.PutElement.Insts.Fictionet_codecEmitEmit.emit
   else ok ((head, false), { self with header := ph }, out1)
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl fictionet_codec::emit::Emit for fictionet_proto_asn1::asn1::PutElement<'_0>}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 @[expose, reducible]
 def asn1.PutElement.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   asn1.PutElement := {

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::Received]
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 structure datagram.Received where
   source_port : Option Std.U16
@@ -33,7 +33,7 @@ structure datagram.Received where
   specific_destination : datagram.SpecificDestination
 
 /-- [fictionet_proto_udp::datagram::ReceiveOutcome]
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive datagram.ReceiveOutcome where

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::header::destination]:
-    Source: 'wire/src/header.rs'
+    Source: 'crates/wire/src/header.rs'
     Visibility: public -/
 def header.destination
   (bytes : Slice Std.U8) :

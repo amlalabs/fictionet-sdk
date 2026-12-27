@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::ReadStreamHeader]
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 structure http3.ReadStreamHeader where
   integer : fictionet_proto_quic.quic.varint.Integer
@@ -36,7 +36,7 @@ structure http3.ReadStreamHeader where
     http3.StreamHeader) fictionet_codec.error.Flaw)
 
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::ReadStreamHeader}::EMPTY]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[global_simps, irreducible]
 def http3.ReadStreamHeader.EMPTY : Result http3.ReadStreamHeader := do
   let i ← fictionet_proto_quic.quic.varint.VarInt.parser

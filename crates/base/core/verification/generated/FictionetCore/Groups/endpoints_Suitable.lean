@@ -20,13 +20,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- Trait declaration: [fictionet_core::endpoints::Suitable]
-    Source: 'base/core/src/endpoints.rs'
+    Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
 structure endpoints.Suitable (Self : Type _) (K : Type _) where
   suitable : Self → K → Std.U16 → Result Bool
 
 /-- [fictionet_core::endpoints::select_port]: loop body 0:
-    Source: 'base/core/src/endpoints.rs'
+    Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
 @[rust_loop_body]
 def endpoints.select_port_loop.body
@@ -51,7 +51,7 @@ def endpoints.select_port_loop.body
   else ok (done (none, next))
 
 /-- [fictionet_core::endpoints::select_port]: loop 0:
-    Source: 'base/core/src/endpoints.rs'
+    Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
 @[rust_loop]
 def endpoints.select_port_loop
@@ -66,7 +66,7 @@ def endpoints.select_port_loop
     (next, left)
 
 /-- [fictionet_core::endpoints::select_port]:
-    Source: 'base/core/src/endpoints.rs'
+    Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
 def endpoints.select_port
   {K : Type _} {S : Type _} (SuitableInst : endpoints.Suitable S K)

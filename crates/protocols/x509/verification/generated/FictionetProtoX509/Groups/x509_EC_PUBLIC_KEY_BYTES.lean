@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::EC_PUBLIC_KEY_BYTES]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[global_simps, irreducible]
 def x509.EC_PUBLIC_KEY_BYTES : Array Std.U8 7#usize :=
   Array.make 7#usize [ 42#u8, 134#u8, 72#u8, 206#u8, 61#u8, 2#u8, 1#u8 ]

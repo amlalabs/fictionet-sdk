@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::Labels]
-    Source: 'protocols/dns/src/dns/message.rs'
+    Source: 'crates/protocols/dns/src/dns/message.rs'
     Visibility: public -/
 structure dns_message.Labels where
   bytes : Slice Std.U8
@@ -34,7 +34,7 @@ structure dns_message.Labels where
   done : Bool
 
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Name}::labels]:
-    Source: 'protocols/dns/src/dns/message.rs'
+    Source: 'crates/protocols/dns/src/dns/message.rs'
     Visibility: public -/
 def dns_message.Name.labels
   (self : dns_message.Name) (bytes : Slice Std.U8) :

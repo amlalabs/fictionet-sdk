@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::{fictionet_engine_dns::Queued}::tcp_query_on]:
-    Source: 'engines/dns/src/lib.rs' -/
+    Source: 'crates/engines/dns/src/lib.rs' -/
 def Queued.tcp_query_on
   (self : Queued) (key : Std.U64) : Result (Option Std.U64) := do
   match self with

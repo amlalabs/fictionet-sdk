@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::{impl fictionet_pz::FromBytes for fictionet_proto_http2::http2::Preface}::SIZE]
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def http2.Preface.Insts.Fictionet_pzFromBytes.SIZE : Std.Usize := 24#usize

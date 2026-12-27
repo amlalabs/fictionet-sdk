@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::encoder::framed_as]:
-    Source: 'protocols/http1/src/http1/encoder.rs' -/
+    Source: 'crates/protocols/http1/src/http1/encoder.rs' -/
 def http1.encoder.framed_as
   (bytes : Slice Std.U8) (rows : Slice http1.lines.Row)
   («section» : http1.head.Section) (request : Bool)

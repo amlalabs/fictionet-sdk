@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::tag_of]:
-    Source: 'stack/src/sockets/mod.rs' -/
+    Source: 'crates/stack/src/sockets/mod.rs' -/
 def sockets.tag_of
   (set : Std.U32) (generation : Std.U32) : Result Std.U64 := do
   let i ← lift (UScalar.cast .U64 set)

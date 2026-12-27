@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::send::{fictionet_proto_http1::http1::send::Kept}::keep]:
-    Source: 'protocols/http1/src/http1/send.rs'
+    Source: 'crates/protocols/http1/src/http1/send.rs'
     Visibility: public -/
 def http1.send.Kept.keep
   (self : http1.send.Kept) (h : http1.send.Headers) :

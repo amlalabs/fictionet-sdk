@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::id4::BUCKETS]
-    Source: 'layers/ip/src/id4.rs'
+    Source: 'crates/layers/ip/src/id4.rs'
     Visibility: public -/
 @[global_simps, irreducible] def id4.BUCKETS : Std.Usize := 64#usize
 

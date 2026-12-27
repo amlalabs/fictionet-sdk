@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::{fictionet_proto_httpsig::signature::SignatureInput<'_0>}::validate_aauth]:
-    Source: 'protocols/httpsig/src/signature.rs'
+    Source: 'crates/protocols/httpsig/src/signature.rs'
     Visibility: public -/
 def signature.SignatureInput.validate_aauth
   (self : signature.SignatureInput) (profile : signature.AAuthProfile) :

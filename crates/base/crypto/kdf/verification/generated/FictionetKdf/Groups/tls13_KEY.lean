@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_kdf
 /-- [fictionet_kdf::tls13::KEY]
-    Source: 'base/crypto/kdf/src/tls13.rs' -/
+    Source: 'crates/base/crypto/kdf/src/tls13.rs' -/
 @[global_simps, irreducible]
 def tls13.KEY : Array Std.U8 3#usize :=
   Array.make 3#usize [ 107#u8, 101#u8, 121#u8 ]

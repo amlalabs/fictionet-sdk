@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::NewConnectionId> for fictionet_proto_quic::quic::NewConnectionId}::eq]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.NewConnectionId.Insts.CoreCmpPartialEqNewConnectionId.eq
   (self : quic.NewConnectionId) (other : quic.NewConnectionId) :
@@ -50,7 +50,7 @@ def quic.NewConnectionId.Insts.CoreCmpPartialEqNewConnectionId.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::NewConnectionId> for fictionet_proto_quic::quic::NewConnectionId}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.NewConnectionId.Insts.CoreCmpPartialEqNewConnectionId :
   core.cmp.PartialEq quic.NewConnectionId quic.NewConnectionId := {

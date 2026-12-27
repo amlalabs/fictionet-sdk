@@ -23,14 +23,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl fictionet_pz::IntoBytes<[u8; 2usize]> for fictionet_proto_tls::tls::SelectedVersion}::as_bytes]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.SelectedVersion.Insts.Fictionet_pzIntoBytesArrayU82.as_bytes
   (self : tls.SelectedVersion) : Result (Array Std.U8 2#usize) := do
   tls.SelectedVersion.pz_write self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_pz::IntoBytes<[u8; 2usize]> for fictionet_proto_tls::tls::SelectedVersion}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.SelectedVersion.Insts.Fictionet_pzIntoBytesArrayU82 :
   fictionet_pz.IntoBytes tls.SelectedVersion (Array Std.U8 2#usize) := {

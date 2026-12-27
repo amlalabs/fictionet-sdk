@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::ReadMessage}::advance]: loop 0:
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[rust_loop]
 def dns_message.ReadMessage.advance_loop
   (self : dns_message.ReadMessage) :
@@ -57,7 +57,7 @@ def dns_message.ReadMessage.advance_loop
 partial_fixpoint
 
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::ReadMessage}::advance]:
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 def dns_message.ReadMessage.advance
   (self : dns_message.ReadMessage) : Result dns_message.ReadMessage := do
   let (a, i, a1, i1, n, a2, a3, r, dr, b, o) ←

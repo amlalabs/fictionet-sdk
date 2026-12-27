@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::given::same_address]:
-    Source: 'layers/ip/src/given.rs' -/
+    Source: 'crates/layers/ip/src/given.rs' -/
 def given.same_address
   (a : fictionet_core.addresses.Address) (b : fictionet_core.addresses.Address)
   :

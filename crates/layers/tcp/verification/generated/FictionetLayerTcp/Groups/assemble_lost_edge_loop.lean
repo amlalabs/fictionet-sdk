@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::assemble::lost_edge]: loop 0:
-    Source: 'layers/tcp/src/assemble.rs' -/
+    Source: 'crates/layers/tcp/src/assemble.rs' -/
 @[rust_loop]
 def assemble.lost_edge_loop
   (rows : Slice assemble.Run) (mss : Std.U64) (dropped : Std.U64)
@@ -48,7 +48,7 @@ def assemble.lost_edge_loop
 partial_fixpoint
 
 /-- [fictionet_layer_tcp::assemble::lost_edge]:
-    Source: 'layers/tcp/src/assemble.rs' -/
+    Source: 'crates/layers/tcp/src/assemble.rs' -/
 @[expose, reducible]
 def assemble.lost_edge
   (rows : Slice assemble.Run) (len : Std.Usize) (mss : Std.U64)

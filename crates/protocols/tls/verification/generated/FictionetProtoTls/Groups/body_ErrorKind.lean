@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::body::ErrorKind]
-    Source: 'protocols/tls/src/body.rs'
+    Source: 'crates/protocols/tls/src/body.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive body.ErrorKind where
@@ -27,28 +27,28 @@ inductive body.ErrorKind where
 | Unknown : body.ErrorKind
 
 /-- [fictionet_proto_tls::body::{impl core::clone::Clone for fictionet_proto_tls::body::ErrorKind}::clone]:
-    Source: 'protocols/tls/src/body.rs'
+    Source: 'crates/protocols/tls/src/body.rs'
     Visibility: public -/
 def body.ErrorKind.Insts.CoreCloneClone.clone
   (self : body.ErrorKind) : Result body.ErrorKind := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::body::{impl core::clone::Clone for fictionet_proto_tls::body::ErrorKind}]
-    Source: 'protocols/tls/src/body.rs' -/
+    Source: 'crates/protocols/tls/src/body.rs' -/
 @[expose, reducible]
 def body.ErrorKind.Insts.CoreCloneClone : core.clone.Clone body.ErrorKind := {
   clone := body.ErrorKind.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::body::{impl core::marker::Copy for fictionet_proto_tls::body::ErrorKind}]
-    Source: 'protocols/tls/src/body.rs' -/
+    Source: 'crates/protocols/tls/src/body.rs' -/
 @[expose, reducible]
 def body.ErrorKind.Insts.CoreMarkerCopy : core.marker.Copy body.ErrorKind := {
   cloneInst := body.ErrorKind.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::body::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::body::ErrorKind}]
-    Source: 'protocols/tls/src/body.rs' -/
+    Source: 'crates/protocols/tls/src/body.rs' -/
 @[expose, reducible]
 def body.ErrorKind.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq body.ErrorKind := {

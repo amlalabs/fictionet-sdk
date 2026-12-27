@@ -22,14 +22,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::{impl fictionet_pz::IntoWire<2usize> for fictionet_proto_modbus::modbus::ExceptionPdu}::to_wire]:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ExceptionPdu.Insts.Fictionet_pzIntoWire2.to_wire
   (self : modbus.ExceptionPdu) : Result (Array Std.U8 2#usize) := do
   modbus.ExceptionPdu.pz_write self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl fictionet_pz::IntoWire<2usize> for fictionet_proto_modbus::modbus::ExceptionPdu}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[expose, reducible]
 def modbus.ExceptionPdu.Insts.Fictionet_pzIntoWire2 : fictionet_pz.IntoWire
   modbus.ExceptionPdu 2#usize := {

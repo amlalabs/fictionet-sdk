@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::state_total_gain]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 def dhcp.state_total_gain
   (g : Std.Usize) (ef : Std.Usize) (es : Std.Usize) (rem_f : Std.Usize)
   (rem_s : Std.Usize) (split_len : Option Std.Usize) :

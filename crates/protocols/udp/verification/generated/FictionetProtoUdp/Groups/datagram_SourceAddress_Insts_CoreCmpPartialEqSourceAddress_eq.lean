@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::SourceAddress> for fictionet_proto_udp::datagram::SourceAddress}::eq]:
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 def datagram.SourceAddress.Insts.CoreCmpPartialEqSourceAddress.eq
   (self : datagram.SourceAddress) (other : datagram.SourceAddress) :
@@ -31,7 +31,7 @@ def datagram.SourceAddress.Insts.CoreCmpPartialEqSourceAddress.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::SourceAddress> for fictionet_proto_udp::datagram::SourceAddress}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.SourceAddress.Insts.CoreCmpPartialEqSourceAddress :
   core.cmp.PartialEq datagram.SourceAddress datagram.SourceAddress := {
@@ -39,7 +39,7 @@ def datagram.SourceAddress.Insts.CoreCmpPartialEqSourceAddress :
 }
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::Eq for fictionet_proto_udp::datagram::SourceAddress}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[reducible]
 impl_def datagram.SourceAddress.Insts.CoreCmpEq : core.cmp.Eq
   datagram.SourceAddress := {

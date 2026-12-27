@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::iface::egress::{fictionet_stack::iface::InterfaceOf<R, MB>}::resume_egress]: loop 0:
-    Source: 'stack/src/iface/egress.rs' -/
+    Source: 'crates/stack/src/iface/egress.rs' -/
 @[rust_loop]
 def iface.egress.InterfaceOf.resume_egress_loop
   {D : Type _} {TM : Type _} {UM : Type _} {Clause1_Entries : Type _}
@@ -68,7 +68,7 @@ def iface.egress.InterfaceOf.resume_egress_loop
 partial_fixpoint
 
 /-- [fictionet_stack::iface::egress::{fictionet_stack::iface::InterfaceOf<R, MB>}::resume_egress]:
-    Source: 'stack/src/iface/egress.rs' -/
+    Source: 'crates/stack/src/iface/egress.rs' -/
 @[expose, reducible]
 def iface.egress.InterfaceOf.resume_egress
   {D : Type _} {TM : Type _} {UM : Type _} {Clause1_Entries : Type _}

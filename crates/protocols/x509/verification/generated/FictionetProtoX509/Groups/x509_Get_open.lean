@@ -34,7 +34,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::open]:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 def x509.Get.open
   (self : x509.Get) (header : fictionet_proto_asn1.asn1.Header)
   (span : fictionet_codec.parse.Span) (depth : Std.Usize) :

@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::reasm::{impl core::cmp::PartialEq<fictionet_layer_ip::reasm::Phase> for fictionet_layer_ip::reasm::Phase}::eq]:
-    Source: 'layers/ip/src/reasm.rs'
+    Source: 'crates/layers/ip/src/reasm.rs'
     Visibility: public -/
 def reasm.Phase.Insts.CoreCmpPartialEqPhase.eq
   (self : reasm.Phase) (other : reasm.Phase) : Result Bool := do
@@ -32,7 +32,7 @@ def reasm.Phase.Insts.CoreCmpPartialEqPhase.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_ip::reasm::{impl core::cmp::PartialEq<fictionet_layer_ip::reasm::Phase> for fictionet_layer_ip::reasm::Phase}]
-    Source: 'layers/ip/src/reasm.rs' -/
+    Source: 'crates/layers/ip/src/reasm.rs' -/
 @[expose, reducible]
 def reasm.Phase.Insts.CoreCmpPartialEqPhase : core.cmp.PartialEq reasm.Phase
   reasm.Phase := {
@@ -40,7 +40,7 @@ def reasm.Phase.Insts.CoreCmpPartialEqPhase : core.cmp.PartialEq reasm.Phase
 }
 
 /-- Trait implementation: [fictionet_layer_ip::reasm::{impl core::cmp::Eq for fictionet_layer_ip::reasm::Phase}]
-    Source: 'layers/ip/src/reasm.rs' -/
+    Source: 'crates/layers/ip/src/reasm.rs' -/
 @[reducible]
 impl_def reasm.Phase.Insts.CoreCmpEq : core.cmp.Eq reasm.Phase := {
   partialEqInst := reasm.Phase.Insts.CoreCmpPartialEqPhase

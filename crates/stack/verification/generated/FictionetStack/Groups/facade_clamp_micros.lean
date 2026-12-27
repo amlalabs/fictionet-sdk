@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::facade::clamp_micros]:
-    Source: 'stack/src/facade.rs'
+    Source: 'crates/stack/src/facade.rs'
     Visibility: public -/
 def facade.clamp_micros
   (prev_micros : Std.I64) (last_now_ms : Std.U64) (raw_micros : Std.I64) :

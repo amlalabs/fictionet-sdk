@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Parse<fictionet_proto_qpack::qpack::DecoderInstruction, fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::DecoderStream}::next]:
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def
   qpack.DecoderStream.Insts.Fictionet_codecParseParseDecoderInstructionError.next
@@ -40,7 +40,7 @@ def
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Parse<fictionet_proto_qpack::qpack::DecoderInstruction, fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::DecoderStream}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[expose, reducible]
 def qpack.DecoderStream.Insts.Fictionet_codecParseParseDecoderInstructionError
   : fictionet_codec.parse.Parse qpack.DecoderStream qpack.DecoderInstruction

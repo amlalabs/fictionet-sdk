@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::icmp::{impl core::cmp::Eq for fictionet_layer_tcp::icmp::Reading}::assert_fields_are_eq]:
-    Source: 'layers/tcp/src/icmp.rs'
+    Source: 'crates/layers/tcp/src/icmp.rs'
     Visibility: public -/
 def icmp.Reading.Insts.CoreCmpEq.assert_fields_are_eq
   (self : icmp.Reading) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_layer_tcp::icmp::{impl core::cmp::Eq for fictionet_layer_tcp::icmp::Reading}]
-    Source: 'layers/tcp/src/icmp.rs' -/
+    Source: 'crates/layers/tcp/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.Reading.Insts.CoreCmpEq : core.cmp.Eq icmp.Reading := {
   partialEqInst := icmp.Reading.Insts.CoreCmpPartialEqReading

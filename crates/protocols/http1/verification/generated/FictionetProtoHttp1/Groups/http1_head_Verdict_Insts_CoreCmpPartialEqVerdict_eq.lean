@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::head::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::head::Verdict> for fictionet_proto_http1::http1::head::Verdict}::eq]:
-    Source: 'protocols/http1/src/http1/head.rs'
+    Source: 'crates/protocols/http1/src/http1/head.rs'
     Visibility: public -/
 def http1.head.Verdict.Insts.CoreCmpPartialEqVerdict.eq
   (self : http1.head.Verdict) (other : http1.head.Verdict) : Result Bool := do
@@ -42,7 +42,7 @@ def http1.head.Verdict.Insts.CoreCmpPartialEqVerdict.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_http1::http1::head::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::head::Verdict> for fictionet_proto_http1::http1::head::Verdict}]
-    Source: 'protocols/http1/src/http1/head.rs' -/
+    Source: 'crates/protocols/http1/src/http1/head.rs' -/
 @[expose, reducible]
 def http1.head.Verdict.Insts.CoreCmpPartialEqVerdict : core.cmp.PartialEq
   http1.head.Verdict http1.head.Verdict := {

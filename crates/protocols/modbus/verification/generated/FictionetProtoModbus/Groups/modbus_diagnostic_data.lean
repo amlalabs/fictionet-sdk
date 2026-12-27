@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::diagnostic_data]:
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 def modbus.diagnostic_data
   (sub : modbus.DiagnosticSubfunction) (data : Slice Std.U8)
   («end» : Std.Usize) :

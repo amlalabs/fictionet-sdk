@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::table::declined_sound]: loop 0:
-    Source: 'engines/dhcp/src/server/table.rs' -/
+    Source: 'crates/engines/dhcp/src/server/table.rs' -/
 @[rust_loop]
 def server.table.declined_sound_loop
   (rows : Slice server.Declined) (len : Std.Usize) (now_s : Std.U64)
@@ -44,7 +44,7 @@ def server.table.declined_sound_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::table::declined_sound]:
-    Source: 'engines/dhcp/src/server/table.rs' -/
+    Source: 'crates/engines/dhcp/src/server/table.rs' -/
 def server.table.declined_sound
   (rows : Slice server.Declined) (len : Std.Usize) (now_s : Std.U64) :
   Result Bool

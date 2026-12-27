@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::rtt::limit_duration]:
-    Source: 'base/core/src/rtt.rs' -/
+    Source: 'crates/base/core/src/rtt.rs' -/
 def rtt.limit_duration
   (cfg : rtt.TcpConfig) (duration : Std.U128) : Result Std.U128 := do
   let i ← lift (core.convert.num.FromU128U64.from cfg.minimum)

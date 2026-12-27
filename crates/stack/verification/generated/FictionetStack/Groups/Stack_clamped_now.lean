@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::clamped_now]:
-    Source: 'stack/src/lib.rs'
+    Source: 'crates/stack/src/lib.rs'
     Visibility: public -/
 def Stack.clamped_now
   {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) (raw_now_ms : Std.U64) :

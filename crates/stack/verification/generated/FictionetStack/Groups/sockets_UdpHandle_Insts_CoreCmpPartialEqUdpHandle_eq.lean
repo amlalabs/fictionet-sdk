@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::{impl core::cmp::PartialEq<fictionet_stack::sockets::UdpHandle> for fictionet_stack::sockets::UdpHandle}::eq]:
-    Source: 'stack/src/sockets/mod.rs'
+    Source: 'crates/stack/src/sockets/mod.rs'
     Visibility: public -/
 def sockets.UdpHandle.Insts.CoreCmpPartialEqUdpHandle.eq
   (self : sockets.UdpHandle) (other : sockets.UdpHandle) : Result Bool := do
@@ -29,7 +29,7 @@ def sockets.UdpHandle.Insts.CoreCmpPartialEqUdpHandle.eq
   else ok false
 
 /-- Trait implementation: [fictionet_stack::sockets::{impl core::cmp::PartialEq<fictionet_stack::sockets::UdpHandle> for fictionet_stack::sockets::UdpHandle}]
-    Source: 'stack/src/sockets/mod.rs' -/
+    Source: 'crates/stack/src/sockets/mod.rs' -/
 @[reducible]
 impl_def sockets.UdpHandle.Insts.CoreCmpPartialEqUdpHandle : core.cmp.PartialEq
   sockets.UdpHandle sockets.UdpHandle := {

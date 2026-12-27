@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::icmp::{impl core::cmp::Eq for fictionet_proto_ip::icmp::Echo}::assert_fields_are_eq]:
-    Source: 'protocols/ip/src/icmp.rs'
+    Source: 'crates/protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Echo.Insts.CoreCmpEq.assert_fields_are_eq
   (self : icmp.Echo) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::cmp::Eq for fictionet_proto_ip::icmp::Echo}]
-    Source: 'protocols/ip/src/icmp.rs' -/
+    Source: 'crates/protocols/ip/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.Echo.Insts.CoreCmpEq : core.cmp.Eq icmp.Echo := {
   partialEqInst := icmp.Echo.Insts.CoreCmpPartialEqEcho

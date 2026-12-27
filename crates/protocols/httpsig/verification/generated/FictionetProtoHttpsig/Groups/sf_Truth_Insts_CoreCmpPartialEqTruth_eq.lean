@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::{impl core::cmp::PartialEq<fictionet_proto_httpsig::sf::Truth> for fictionet_proto_httpsig::sf::Truth}::eq]:
-    Source: 'protocols/httpsig/src/sf.rs'
+    Source: 'crates/protocols/httpsig/src/sf.rs'
     Visibility: public -/
 def sf.Truth.Insts.CoreCmpPartialEqTruth.eq
   (self : sf.Truth) (other : sf.Truth) : Result Bool := do
@@ -29,7 +29,7 @@ def sf.Truth.Insts.CoreCmpPartialEqTruth.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_httpsig::sf::{impl core::cmp::PartialEq<fictionet_proto_httpsig::sf::Truth> for fictionet_proto_httpsig::sf::Truth}]
-    Source: 'protocols/httpsig/src/sf.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf.rs' -/
 @[expose, reducible]
 def sf.Truth.Insts.CoreCmpPartialEqTruth : core.cmp.PartialEq sf.Truth sf.Truth
   := {
@@ -37,7 +37,7 @@ def sf.Truth.Insts.CoreCmpPartialEqTruth : core.cmp.PartialEq sf.Truth sf.Truth
 }
 
 /-- Trait implementation: [fictionet_proto_httpsig::sf::{impl core::cmp::Eq for fictionet_proto_httpsig::sf::Truth}]
-    Source: 'protocols/httpsig/src/sf.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf.rs' -/
 @[reducible]
 impl_def sf.Truth.Insts.CoreCmpEq : core.cmp.Eq sf.Truth := {
   partialEqInst := sf.Truth.Insts.CoreCmpPartialEqTruth

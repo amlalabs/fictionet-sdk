@@ -19,14 +19,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::Utf8State]
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 structure ssh.Utf8State where
   left : Std.U8
   low : Std.U8
   high : Std.U8
 
 /-- [fictionet_proto_ssh::ssh::utf8_due]:
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 def ssh.utf8_due
   (left : Std.U8) (low : Std.U8) (high : Std.U8) : Result ssh.Utf8State := do
   ok { left, low, high }

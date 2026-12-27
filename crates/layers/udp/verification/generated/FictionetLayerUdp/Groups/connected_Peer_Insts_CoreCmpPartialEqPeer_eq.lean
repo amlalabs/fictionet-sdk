@@ -24,7 +24,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::connected::{impl core::cmp::PartialEq<fictionet_layer_udp::connected::Peer> for fictionet_layer_udp::connected::Peer}::eq]:
-    Source: 'layers/udp/src/connected.rs'
+    Source: 'crates/layers/udp/src/connected.rs'
     Visibility: public -/
 def connected.Peer.Insts.CoreCmpPartialEqPeer.eq
   (self : connected.Peer) (other : connected.Peer) : Result Bool := do
@@ -35,7 +35,7 @@ def connected.Peer.Insts.CoreCmpPartialEqPeer.eq
   else ok false
 
 /-- Trait implementation: [fictionet_layer_udp::connected::{impl core::cmp::PartialEq<fictionet_layer_udp::connected::Peer> for fictionet_layer_udp::connected::Peer}]
-    Source: 'layers/udp/src/connected.rs' -/
+    Source: 'crates/layers/udp/src/connected.rs' -/
 @[reducible]
 impl_def connected.Peer.Insts.CoreCmpPartialEqPeer : core.cmp.PartialEq
   connected.Peer connected.Peer := {

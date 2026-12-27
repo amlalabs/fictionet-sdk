@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::error::{fictionet_net::net::error::SocketError<S>}::into_socket]:
-    Source: 'net/src/net/error.rs'
+    Source: 'crates/net/src/net/error.rs'
     Visibility: public -/
 def net.error.SocketError.into_socket
   {S : Type _} (self : net.error.SocketError S) : Result S := do

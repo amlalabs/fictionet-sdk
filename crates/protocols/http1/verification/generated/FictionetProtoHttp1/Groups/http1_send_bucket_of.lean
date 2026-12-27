@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::send::bucket_of]:
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 def http1.send.bucket_of
   («name» : Slice Std.U8) (count : Std.Usize) : Result Std.Usize := do
   let i ← http1.send.name_hash «name»

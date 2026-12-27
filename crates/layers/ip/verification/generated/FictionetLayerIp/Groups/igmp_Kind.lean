@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::igmp::Kind]
-    Source: 'layers/ip/src/igmp.rs'
+    Source: 'crates/layers/ip/src/igmp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive igmp.Kind where
@@ -32,28 +32,28 @@ inductive igmp.Kind where
 | Leave : igmp.Kind
 
 /-- [fictionet_layer_ip::igmp::{impl core::clone::Clone for fictionet_layer_ip::igmp::Kind}::clone]:
-    Source: 'layers/ip/src/igmp.rs'
+    Source: 'crates/layers/ip/src/igmp.rs'
     Visibility: public -/
 def igmp.Kind.Insts.CoreCloneClone.clone
   (self : igmp.Kind) : Result igmp.Kind := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_ip::igmp::{impl core::clone::Clone for fictionet_layer_ip::igmp::Kind}]
-    Source: 'layers/ip/src/igmp.rs' -/
+    Source: 'crates/layers/ip/src/igmp.rs' -/
 @[expose, reducible]
 def igmp.Kind.Insts.CoreCloneClone : core.clone.Clone igmp.Kind := {
   clone := igmp.Kind.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_ip::igmp::{impl core::marker::Copy for fictionet_layer_ip::igmp::Kind}]
-    Source: 'layers/ip/src/igmp.rs' -/
+    Source: 'crates/layers/ip/src/igmp.rs' -/
 @[expose, reducible]
 def igmp.Kind.Insts.CoreMarkerCopy : core.marker.Copy igmp.Kind := {
   cloneInst := igmp.Kind.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_layer_ip::igmp::{impl core::marker::StructuralPartialEq for fictionet_layer_ip::igmp::Kind}]
-    Source: 'layers/ip/src/igmp.rs' -/
+    Source: 'crates/layers/ip/src/igmp.rs' -/
 @[expose, reducible]
 def igmp.Kind.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq igmp.Kind := {

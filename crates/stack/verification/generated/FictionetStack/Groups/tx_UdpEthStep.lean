@@ -37,7 +37,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::tx::UdpEthStep]
-    Source: 'stack/src/tx.rs'
+    Source: 'crates/stack/src/tx.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive tx.UdpEthStep where
@@ -46,7 +46,7 @@ inductive tx.UdpEthStep where
 | Emit : tx.EthPlan → tx.UdpEthStep
 
 /-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::prepare_udp_eth_unit]:
-    Source: 'stack/src/tx.rs' -/
+    Source: 'crates/stack/src/tx.rs' -/
 def tx.Stack.prepare_udp_eth_unit
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
   : Type _} {Clause0_Addresses : Type _} {R : Std.Usize} {MB : Std.Usize}

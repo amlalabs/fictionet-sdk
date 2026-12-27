@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::Restored> for fictionet_engine_dhcp::server::Restored}::eq]:
-    Source: 'engines/dhcp/src/server.rs'
+    Source: 'crates/engines/dhcp/src/server.rs'
     Visibility: public -/
 def server.Restored.Insts.CoreCmpPartialEqRestored.eq
   (self : server.Restored) (other : server.Restored) : Result Bool := do
@@ -29,7 +29,7 @@ def server.Restored.Insts.CoreCmpPartialEqRestored.eq
   else ok false
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::Restored> for fictionet_engine_dhcp::server::Restored}]
-    Source: 'engines/dhcp/src/server.rs' -/
+    Source: 'crates/engines/dhcp/src/server.rs' -/
 @[expose, reducible]
 def server.Restored.Insts.CoreCmpPartialEqRestored : core.cmp.PartialEq
   server.Restored server.Restored := {

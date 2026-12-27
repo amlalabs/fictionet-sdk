@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::Due]
-    Source: 'wire/src/lib.rs'
+    Source: 'crates/wire/src/lib.rs'
     Visibility: public -/
 structure Due (P : Type _) where
   packet : P
@@ -32,7 +32,7 @@ structure Due (P : Type _) where
   deadline : Std.U128
 
 /-- Trait declaration: [fictionet_network::Memory]
-    Source: 'wire/src/lib.rs'
+    Source: 'crates/wire/src/lib.rs'
     Visibility: public -/
 structure Memory (Self : Type _) (Self_Packet : Type _) (Self_Links : Type _)
   (Self_Gateways : Type _) (Self_Routes : Type _) (Self_Nodes : Type _)

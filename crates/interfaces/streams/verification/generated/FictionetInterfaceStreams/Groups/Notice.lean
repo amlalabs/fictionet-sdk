@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::Notice]
-    Source: 'interfaces/streams/src/lib.rs'
+    Source: 'crates/interfaces/streams/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive Notice (R : Type _) (C : Type _) where

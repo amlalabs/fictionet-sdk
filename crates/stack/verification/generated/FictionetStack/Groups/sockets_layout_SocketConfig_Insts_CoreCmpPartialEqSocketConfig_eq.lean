@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::layout::{impl core::cmp::PartialEq<fictionet_stack::sockets::layout::SocketConfig> for fictionet_stack::sockets::layout::SocketConfig}::eq]:
-    Source: 'stack/src/sockets/layout.rs'
+    Source: 'crates/stack/src/sockets/layout.rs'
     Visibility: public -/
 def sockets.layout.SocketConfig.Insts.CoreCmpPartialEqSocketConfig.eq
   (self : sockets.layout.SocketConfig) (other : sockets.layout.SocketConfig) :
@@ -41,7 +41,7 @@ def sockets.layout.SocketConfig.Insts.CoreCmpPartialEqSocketConfig.eq
   else ok false
 
 /-- Trait implementation: [fictionet_stack::sockets::layout::{impl core::cmp::PartialEq<fictionet_stack::sockets::layout::SocketConfig> for fictionet_stack::sockets::layout::SocketConfig}]
-    Source: 'stack/src/sockets/layout.rs' -/
+    Source: 'crates/stack/src/sockets/layout.rs' -/
 @[reducible]
 impl_def sockets.layout.SocketConfig.Insts.CoreCmpPartialEqSocketConfig :
   core.cmp.PartialEq sockets.layout.SocketConfig sockets.layout.SocketConfig

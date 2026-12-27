@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::byte_stream::bits]:
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 def byte_stream.bits
   («at» : Std.Usize) (n : Std.Usize) : Result Std.U64 := do
   let ones ←

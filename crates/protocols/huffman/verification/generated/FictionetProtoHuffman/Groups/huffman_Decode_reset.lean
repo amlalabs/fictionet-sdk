@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_huffman
 /-- [fictionet_proto_huffman::huffman::{fictionet_proto_huffman::huffman::Decode}::reset]:
-    Source: 'protocols/huffman/src/huffman.rs'
+    Source: 'crates/protocols/huffman/src/huffman.rs'
     Visibility: public -/
 def huffman.Decode.reset (self : huffman.Decode) : Result huffman.Decode := do
   huffman.Decode.new

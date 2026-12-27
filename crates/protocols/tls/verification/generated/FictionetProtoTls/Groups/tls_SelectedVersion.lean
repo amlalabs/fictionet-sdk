@@ -20,13 +20,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::SelectedVersion]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.SelectedVersion where
   version : fictionet_pz.byteorder.U16
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SelectedVersion}::pz_read]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.SelectedVersion.pz_read
   (a : Array Std.U8 2#usize) : Result tls.SelectedVersion := do

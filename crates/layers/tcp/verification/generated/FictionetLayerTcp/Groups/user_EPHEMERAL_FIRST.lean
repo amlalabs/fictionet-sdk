@@ -19,12 +19,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::user::EPHEMERAL_FIRST]
-    Source: 'layers/tcp/src/user.rs'
+    Source: 'crates/layers/tcp/src/user.rs'
     Visibility: public -/
 @[global_simps, irreducible] def user.EPHEMERAL_FIRST : Std.U16 := 49152#u16
 
 /-- [fictionet_layer_tcp::user::ephemeral_port]:
-    Source: 'layers/tcp/src/user.rs'
+    Source: 'crates/layers/tcp/src/user.rs'
     Visibility: public -/
 def user.ephemeral_port (draw : Std.U32) : Result Std.U16 := do
   let i ← draw % 16384#u32

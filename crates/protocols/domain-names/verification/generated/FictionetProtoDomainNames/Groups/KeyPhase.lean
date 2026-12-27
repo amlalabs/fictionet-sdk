@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::KeyPhase]
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[discriminant isize]
 inductive KeyPhase where
 | Next : KeyPhase
@@ -27,28 +27,28 @@ inductive KeyPhase where
 | Low : KeyPhase
 
 /-- [fictionet_proto_domain_names::{impl core::clone::Clone for fictionet_proto_domain_names::KeyPhase}::clone]:
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 def KeyPhase.Insts.CoreCloneClone.clone
   (self : KeyPhase) : Result KeyPhase := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_domain_names::{impl core::clone::Clone for fictionet_proto_domain_names::KeyPhase}]
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[expose, reducible]
 def KeyPhase.Insts.CoreCloneClone : core.clone.Clone KeyPhase := {
   clone := KeyPhase.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_domain_names::{impl core::marker::Copy for fictionet_proto_domain_names::KeyPhase}]
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[expose, reducible]
 def KeyPhase.Insts.CoreMarkerCopy : core.marker.Copy KeyPhase := {
   cloneInst := KeyPhase.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_domain_names::KeyCursor]
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 structure KeyCursor where
   position : Std.Usize
   phase : KeyPhase

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_mptcp::mptcp::Parser}::full]:
-    Source: 'protocols/mptcp/src/mptcp.rs'
+    Source: 'crates/protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Parser.Insts.Fictionet_codecParseBytewise.full
   (self : mptcp.Parser) : Result Bool := do

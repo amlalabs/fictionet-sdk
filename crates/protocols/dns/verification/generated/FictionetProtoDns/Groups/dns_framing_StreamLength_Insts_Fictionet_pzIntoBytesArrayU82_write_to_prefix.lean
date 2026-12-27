@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_framing::{impl fictionet_pz::IntoBytes<[u8; 2usize]> for fictionet_proto_dns::dns_framing::StreamLength}::write_to_prefix]:
-    Source: 'protocols/dns/src/dns/framing.rs'
+    Source: 'crates/protocols/dns/src/dns/framing.rs'
     Visibility: public -/
 def
   dns_framing.StreamLength.Insts.Fictionet_pzIntoBytesArrayU82.write_to_prefix

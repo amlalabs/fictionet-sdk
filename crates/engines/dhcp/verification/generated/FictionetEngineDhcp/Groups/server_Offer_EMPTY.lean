@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::{fictionet_engine_dhcp::server::Offer}::EMPTY]
-    Source: 'engines/dhcp/src/server.rs'
+    Source: 'crates/engines/dhcp/src/server.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def server.Offer.EMPTY : server.Offer :=

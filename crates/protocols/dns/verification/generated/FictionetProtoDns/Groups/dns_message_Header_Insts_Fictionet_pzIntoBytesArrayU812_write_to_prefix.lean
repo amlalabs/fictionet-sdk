@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::{impl fictionet_pz::IntoBytes<[u8; 12usize]> for fictionet_proto_dns::dns_message::Header}::write_to_prefix]:
-    Source: 'protocols/dns/src/dns/message.rs'
+    Source: 'crates/protocols/dns/src/dns/message.rs'
     Visibility: public -/
 def dns_message.Header.Insts.Fictionet_pzIntoBytesArrayU812.write_to_prefix
   (self : dns_message.Header) (dst : Slice Std.U8) :

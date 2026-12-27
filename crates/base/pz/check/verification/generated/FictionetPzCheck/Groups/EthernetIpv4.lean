@@ -23,14 +23,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::EthernetIpv4]
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 structure EthernetIpv4 where
   ethernet : Ethernet
   ip : Ipv4
 
 /-- [fictionet_pz_check::{fictionet_pz_check::EthernetIpv4}::pz_read]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def EthernetIpv4.pz_read
   (a : Array Std.U8 34#usize) : Result EthernetIpv4 := do

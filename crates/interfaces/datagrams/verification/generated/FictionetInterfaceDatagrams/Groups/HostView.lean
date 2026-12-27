@@ -19,14 +19,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::HostView]
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 structure HostView (L : Type _) (V : Type _) where
   addresses : L
   services : V
 
 /-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::HostView<L, V>}::clone]:
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 def HostView.Insts.CoreCloneClone.clone
   {L : Type _} {V : Type _} (corecloneCloneInst : core.clone.Clone L)
@@ -38,7 +38,7 @@ def HostView.Insts.CoreCloneClone.clone
   ok { addresses := t, services := t1 }
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::HostView<L, V>}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def HostView.Insts.CoreCloneClone {L : Type _} {V : Type _} (corecloneCloneInst
   : core.clone.Clone L) (corecloneCloneInst1 : core.clone.Clone V) :
@@ -48,7 +48,7 @@ def HostView.Insts.CoreCloneClone {L : Type _} {V : Type _} (corecloneCloneInst
 }
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::HostView<L, V>}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def HostView.Insts.CoreMarkerCopy {L : Type _} {V : Type _} (coremarkerCopyInst
   : core.marker.Copy L) (coremarkerCopyInst1 : core.marker.Copy V) :

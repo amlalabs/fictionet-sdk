@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::PLACE_RANKS]
-    Source: 'layers/link/src/nd.rs' -/
+    Source: 'crates/layers/link/src/nd.rs' -/
 @[global_simps, irreducible] def nd.PLACE_RANKS : Std.U8 := 5#u8
 
 end fictionet_layer_link

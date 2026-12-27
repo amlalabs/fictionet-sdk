@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::packet::{impl fictionet_proto_ssh::packet::PacketMac for fictionet_proto_ssh::packet::NoMac}::sign]:
-    Source: 'protocols/ssh/src/packet.rs'
+    Source: 'crates/protocols/ssh/src/packet.rs'
     Visibility: public -/
 def packet.NoMac.Insts.Fictionet_proto_sshPacketPacketMac.sign
   (self : packet.NoMac) (_sequence : Std.U32) (_bytes : Slice Std.U8)
@@ -32,7 +32,7 @@ def packet.NoMac.Insts.Fictionet_proto_sshPacketPacketMac.sign
   ok _tag
 
 /-- Trait implementation: [fictionet_proto_ssh::packet::{impl fictionet_proto_ssh::packet::PacketMac for fictionet_proto_ssh::packet::NoMac}]
-    Source: 'protocols/ssh/src/packet.rs' -/
+    Source: 'crates/protocols/ssh/src/packet.rs' -/
 @[expose, reducible]
 def packet.NoMac.Insts.Fictionet_proto_sshPacketPacketMac : packet.PacketMac
   packet.NoMac := {

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::ndwire::{impl core::cmp::PartialEq<fictionet_layer_link::ndwire::Envelope> for fictionet_layer_link::ndwire::Envelope}::eq]:
-    Source: 'layers/link/src/ndwire.rs'
+    Source: 'crates/layers/link/src/ndwire.rs'
     Visibility: public -/
 def ndwire.Envelope.Insts.CoreCmpPartialEqEnvelope.eq
   (self : ndwire.Envelope) (other : ndwire.Envelope) : Result Bool := do
@@ -38,7 +38,7 @@ def ndwire.Envelope.Insts.CoreCmpPartialEqEnvelope.eq
   else ok false
 
 /-- Trait implementation: [fictionet_layer_link::ndwire::{impl core::cmp::PartialEq<fictionet_layer_link::ndwire::Envelope> for fictionet_layer_link::ndwire::Envelope}]
-    Source: 'layers/link/src/ndwire.rs' -/
+    Source: 'crates/layers/link/src/ndwire.rs' -/
 @[reducible]
 impl_def ndwire.Envelope.Insts.CoreCmpPartialEqEnvelope : core.cmp.PartialEq
   ndwire.Envelope ndwire.Envelope := {

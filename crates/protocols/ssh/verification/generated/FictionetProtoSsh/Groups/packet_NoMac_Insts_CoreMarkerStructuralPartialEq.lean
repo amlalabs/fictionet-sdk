@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- Trait implementation: [fictionet_proto_ssh::packet::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::packet::NoMac}]
-    Source: 'protocols/ssh/src/packet.rs' -/
+    Source: 'crates/protocols/ssh/src/packet.rs' -/
 @[expose, reducible]
 def packet.NoMac.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq packet.NoMac := {

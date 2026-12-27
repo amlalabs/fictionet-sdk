@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::{impl core::cmp::PartialEq<fictionet_proto_qpack::decoder::Excess> for fictionet_proto_qpack::decoder::Excess}::eq]:
-    Source: 'protocols/qpack/src/decoder.rs'
+    Source: 'crates/protocols/qpack/src/decoder.rs'
     Visibility: public -/
 def decoder.Excess.Insts.CoreCmpPartialEqExcess.eq
   (self : decoder.Excess) (other : decoder.Excess) : Result Bool := do
@@ -29,7 +29,7 @@ def decoder.Excess.Insts.CoreCmpPartialEqExcess.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::cmp::PartialEq<fictionet_proto_qpack::decoder::Excess> for fictionet_proto_qpack::decoder::Excess}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[reducible]
 impl_def decoder.Excess.Insts.CoreCmpPartialEqExcess : core.cmp.PartialEq
   decoder.Excess decoder.Excess := {
@@ -39,7 +39,7 @@ impl_def decoder.Excess.Insts.CoreCmpPartialEqExcess : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::cmp::Eq for fictionet_proto_qpack::decoder::Excess}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[reducible]
 impl_def decoder.Excess.Insts.CoreCmpEq : core.cmp.Eq decoder.Excess := {
   partialEqInst := decoder.Excess.Insts.CoreCmpPartialEqExcess

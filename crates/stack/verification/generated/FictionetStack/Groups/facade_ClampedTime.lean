@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::facade::ClampedTime]
-    Source: 'stack/src/facade.rs'
+    Source: 'crates/stack/src/facade.rs'
     Visibility: public -/
 structure facade.ClampedTime where
   micros : Std.I64
@@ -27,14 +27,14 @@ structure facade.ClampedTime where
   ms_advanced : Bool
 
 /-- [fictionet_stack::facade::{impl core::clone::Clone for fictionet_stack::facade::ClampedTime}::clone]:
-    Source: 'stack/src/facade.rs'
+    Source: 'crates/stack/src/facade.rs'
     Visibility: public -/
 def facade.ClampedTime.Insts.CoreCloneClone.clone
   (self : facade.ClampedTime) : Result facade.ClampedTime := do
   ok self
 
 /-- Trait implementation: [fictionet_stack::facade::{impl core::clone::Clone for fictionet_stack::facade::ClampedTime}]
-    Source: 'stack/src/facade.rs' -/
+    Source: 'crates/stack/src/facade.rs' -/
 @[expose, reducible]
 def facade.ClampedTime.Insts.CoreCloneClone : core.clone.Clone
   facade.ClampedTime := {
@@ -42,7 +42,7 @@ def facade.ClampedTime.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_stack::facade::{impl core::marker::Copy for fictionet_stack::facade::ClampedTime}]
-    Source: 'stack/src/facade.rs' -/
+    Source: 'crates/stack/src/facade.rs' -/
 @[expose, reducible]
 def facade.ClampedTime.Insts.CoreMarkerCopy : core.marker.Copy
   facade.ClampedTime := {
@@ -50,7 +50,7 @@ def facade.ClampedTime.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_stack::facade::{impl core::marker::StructuralPartialEq for fictionet_stack::facade::ClampedTime}]
-    Source: 'stack/src/facade.rs' -/
+    Source: 'crates/stack/src/facade.rs' -/
 @[expose, reducible]
 def facade.ClampedTime.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq facade.ClampedTime := {

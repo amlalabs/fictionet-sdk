@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::option_fixed::PrefixBody]
-    Source: 'protocols/link/src/ndp/option_fixed.rs'
+    Source: 'crates/protocols/link/src/ndp/option_fixed.rs'
     Visibility: public -/
 structure ndp.option_fixed.PrefixBody where
   prefix_len : Std.U8
@@ -31,7 +31,7 @@ structure ndp.option_fixed.PrefixBody where
   «prefix» : Array Std.U8 16#usize
 
 /-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::pz_read]:
-    Source: 'protocols/link/src/ndp/option_fixed.rs'
+    Source: 'crates/protocols/link/src/ndp/option_fixed.rs'
     Visibility: public -/
 def ndp.option_fixed.PrefixBody.pz_read
   (a : Array Std.U8 30#usize) : Result ndp.option_fixed.PrefixBody := do

@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v6::ALL_NODES_2]
-    Source: 'layers/ip/src/v6.rs' -/
+    Source: 'crates/layers/ip/src/v6.rs' -/
 @[global_simps, irreducible]
 def v6.ALL_NODES_2 : Std.U128 := 338963523518870617245727861364146307073#u128
 

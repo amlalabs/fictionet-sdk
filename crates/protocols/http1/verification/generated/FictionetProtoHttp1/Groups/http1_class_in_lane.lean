@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::class::in_lane]:
-    Source: 'protocols/http1/src/http1/class.rs' -/
+    Source: 'crates/protocols/http1/src/http1/class.rs' -/
 def http1.class.in_lane
   {C : Type _} (fictionet_codecasciiClassInst : fictionet_codec.ascii.Class C)
   (window : Array Std.U8 16#usize) («at» : Std.Usize) :

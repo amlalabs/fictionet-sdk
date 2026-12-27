@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::MaskWrite> for fictionet_proto_modbus::modbus::MaskWrite}::eq]:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.MaskWrite.Insts.CoreCmpPartialEqMaskWrite.eq
   (self : modbus.MaskWrite) (other : modbus.MaskWrite) : Result Bool := do
@@ -41,7 +41,7 @@ def modbus.MaskWrite.Insts.CoreCmpPartialEqMaskWrite.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::MaskWrite> for fictionet_proto_modbus::modbus::MaskWrite}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[expose, reducible]
 def modbus.MaskWrite.Insts.CoreCmpPartialEqMaskWrite : core.cmp.PartialEq
   modbus.MaskWrite modbus.MaskWrite := {

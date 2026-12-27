@@ -21,12 +21,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::body::Cursor]
-    Source: 'protocols/tls/src/body.rs' -/
+    Source: 'crates/protocols/tls/src/body.rs' -/
 structure body.Cursor where
   «at» : Std.Usize
 
 /-- [fictionet_proto_tls::body::{fictionet_proto_tls::body::Cursor}::take]:
-    Source: 'protocols/tls/src/body.rs' -/
+    Source: 'crates/protocols/tls/src/body.rs' -/
 def body.Cursor.take
   (self : body.Cursor) (count : Std.Usize) (limit : Std.Usize) :
   Result ((core.result.Result fictionet_codec.parse.Span body.ErrorKind) ×

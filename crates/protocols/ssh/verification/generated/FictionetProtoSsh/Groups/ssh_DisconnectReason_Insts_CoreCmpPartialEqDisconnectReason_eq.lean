@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::DisconnectReason> for fictionet_proto_ssh::ssh::DisconnectReason}::eq]:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.DisconnectReason.Insts.CoreCmpPartialEqDisconnectReason.eq
   (self : ssh.DisconnectReason) (other : ssh.DisconnectReason) :
@@ -66,7 +66,7 @@ def ssh.DisconnectReason.Insts.CoreCmpPartialEqDisconnectReason.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::DisconnectReason> for fictionet_proto_ssh::ssh::DisconnectReason}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[reducible]
 impl_def ssh.DisconnectReason.Insts.CoreCmpPartialEqDisconnectReason :
   core.cmp.PartialEq ssh.DisconnectReason ssh.DisconnectReason := {

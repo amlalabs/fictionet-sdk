@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::HostIdentity]
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive HostIdentity where
@@ -28,28 +28,28 @@ inductive HostIdentity where
 | Neither : HostIdentity
 
 /-- [fictionet_proto_domain_names::{impl core::clone::Clone for fictionet_proto_domain_names::HostIdentity}::clone]:
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 def HostIdentity.Insts.CoreCloneClone.clone
   (self : HostIdentity) : Result HostIdentity := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_domain_names::{impl core::clone::Clone for fictionet_proto_domain_names::HostIdentity}]
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[expose, reducible]
 def HostIdentity.Insts.CoreCloneClone : core.clone.Clone HostIdentity := {
   clone := HostIdentity.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_domain_names::{impl core::marker::Copy for fictionet_proto_domain_names::HostIdentity}]
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[expose, reducible]
 def HostIdentity.Insts.CoreMarkerCopy : core.marker.Copy HostIdentity := {
   cloneInst := HostIdentity.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_domain_names::{impl core::marker::StructuralPartialEq for fictionet_proto_domain_names::HostIdentity}]
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[expose, reducible]
 def HostIdentity.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq HostIdentity := {

@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_mptcp::mptcp::Parser}::byte]:
-    Source: 'protocols/mptcp/src/mptcp.rs'
+    Source: 'crates/protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Parser.Insts.Fictionet_codecParseBytewise.byte
   (self : mptcp.Parser) (byte : Std.U8) : Result mptcp.Parser := do
@@ -40,7 +40,7 @@ def mptcp.Parser.Insts.Fictionet_codecParseBytewise.byte
         }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_mptcp::mptcp::Parser}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 @[expose, reducible]
 def mptcp.Parser.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise mptcp.Parser := {

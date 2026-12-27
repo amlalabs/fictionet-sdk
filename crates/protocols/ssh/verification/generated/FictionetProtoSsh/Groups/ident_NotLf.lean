@@ -20,19 +20,19 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ident::NotLf]
-    Source: 'protocols/ssh/src/ident.rs' -/
+    Source: 'crates/protocols/ssh/src/ident.rs' -/
 @[expose, reducible]
 def ident.NotLf := Unit
 
 /-- [fictionet_proto_ssh::ident::{impl fictionet_codec::ascii::Class for fictionet_proto_ssh::ident::NotLf}::has]:
-    Source: 'protocols/ssh/src/ident.rs'
+    Source: 'crates/protocols/ssh/src/ident.rs'
     Visibility: public -/
 def ident.NotLf.Insts.Fictionet_codecAsciiClass.has
   (byte : Std.U8) : Result Bool := do
   ok (byte != 10#u8)
 
 /-- Trait implementation: [fictionet_proto_ssh::ident::{impl fictionet_codec::ascii::Class for fictionet_proto_ssh::ident::NotLf}]
-    Source: 'protocols/ssh/src/ident.rs' -/
+    Source: 'crates/protocols/ssh/src/ident.rs' -/
 @[expose, reducible]
 def ident.NotLf.Insts.Fictionet_codecAsciiClass : fictionet_codec.ascii.Class
   ident.NotLf := {

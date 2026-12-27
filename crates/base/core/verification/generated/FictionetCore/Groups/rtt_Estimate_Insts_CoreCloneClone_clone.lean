@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::rtt::{impl core::clone::Clone for fictionet_core::rtt::Estimate}::clone]:
-    Source: 'base/core/src/rtt.rs'
+    Source: 'crates/base/core/src/rtt.rs'
     Visibility: public -/
 def rtt.Estimate.Insts.CoreCloneClone.clone
   (self : rtt.Estimate) : Result rtt.Estimate := do
   ok self
 
 /-- Trait implementation: [fictionet_core::rtt::{impl core::clone::Clone for fictionet_core::rtt::Estimate}]
-    Source: 'base/core/src/rtt.rs' -/
+    Source: 'crates/base/core/src/rtt.rs' -/
 @[expose, reducible]
 def rtt.Estimate.Insts.CoreCloneClone : core.clone.Clone rtt.Estimate := {
   clone := rtt.Estimate.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_core::rtt::{impl core::marker::Copy for fictionet_core::rtt::Estimate}]
-    Source: 'base/core/src/rtt.rs' -/
+    Source: 'crates/base/core/src/rtt.rs' -/
 @[expose, reducible]
 def rtt.Estimate.Insts.CoreMarkerCopy : core.marker.Copy rtt.Estimate := {
   cloneInst := rtt.Estimate.Insts.CoreCloneClone

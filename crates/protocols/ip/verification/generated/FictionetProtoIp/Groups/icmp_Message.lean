@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::icmp::Message]
-    Source: 'protocols/ip/src/icmp.rs'
+    Source: 'crates/protocols/ip/src/icmp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive icmp.Message where
@@ -47,28 +47,28 @@ inductive icmp.Message where
 | V6Unknown : Std.U8 → Std.U8 → icmp.Message
 
 /-- [fictionet_proto_ip::icmp::{impl core::clone::Clone for fictionet_proto_ip::icmp::Message}::clone]:
-    Source: 'protocols/ip/src/icmp.rs'
+    Source: 'crates/protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Message.Insts.CoreCloneClone.clone
   (self : icmp.Message) : Result icmp.Message := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::clone::Clone for fictionet_proto_ip::icmp::Message}]
-    Source: 'protocols/ip/src/icmp.rs' -/
+    Source: 'crates/protocols/ip/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.Message.Insts.CoreCloneClone : core.clone.Clone icmp.Message := {
   clone := icmp.Message.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::marker::Copy for fictionet_proto_ip::icmp::Message}]
-    Source: 'protocols/ip/src/icmp.rs' -/
+    Source: 'crates/protocols/ip/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.Message.Insts.CoreMarkerCopy : core.marker.Copy icmp.Message := {
   cloneInst := icmp.Message.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::icmp::Message}]
-    Source: 'protocols/ip/src/icmp.rs' -/
+    Source: 'crates/protocols/ip/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.Message.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq icmp.Message := {

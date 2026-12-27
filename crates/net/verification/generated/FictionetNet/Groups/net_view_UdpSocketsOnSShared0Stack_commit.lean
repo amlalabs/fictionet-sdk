@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::view::{fictionet_net::net::view::Udp<fictionet_net::net::view::SocketsOn<S, &'_0 fictionet_stack::Stack<R, MB>>>}::commit]:
-    Source: 'net/src/net/view.rs'
+    Source: 'crates/net/src/net/view.rs'
     Visibility: public -/
 def net.view.UdpSocketsOnSShared0Stack.commit
   {UM : Type _} {S : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Meta :

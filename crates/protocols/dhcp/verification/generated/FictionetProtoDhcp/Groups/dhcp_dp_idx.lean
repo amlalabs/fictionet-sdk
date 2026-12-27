@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::dp_idx]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 def dhcp.dp_idx
   (ef : Std.Usize) (es : Std.Usize) (f : Std.Usize) (s : Std.Usize) :
   Result Std.Usize

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::icmp::{impl fictionet_codec::emit::Emit for fictionet_proto_ip::icmp::PutHeader}::emit]:
-    Source: 'protocols/ip/src/icmp.rs'
+    Source: 'crates/protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.PutHeader.Insts.Fictionet_codecEmitEmit.emit
   (self : icmp.PutHeader) (out : Slice Std.U8) :
@@ -52,7 +52,7 @@ def icmp.PutHeader.Insts.Fictionet_codecEmitEmit.emit
   ok ((count, «end» = self.length), { self with «at» := «end» }, out1)
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl fictionet_codec::emit::Emit for fictionet_proto_ip::icmp::PutHeader}]
-    Source: 'protocols/ip/src/icmp.rs' -/
+    Source: 'crates/protocols/ip/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.PutHeader.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   icmp.PutHeader := {

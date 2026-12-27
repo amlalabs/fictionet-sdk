@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::sni_list_valid]: loop body 0:
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 @[rust_loop_body]
 def sni_list_valid_loop.body
@@ -62,7 +62,7 @@ def sni_list_valid_loop.body
   else ok (done true)
 
 /-- [fictionet_proto_domain_names::sni_list_valid]: loop 0:
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def sni_list_valid_loop
@@ -76,7 +76,7 @@ def sni_list_valid_loop
     (seen, total, position)
 
 /-- [fictionet_proto_domain_names::sni_list_valid]:
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 def sni_list_valid
   {N : Type _} (ServerNameViewInst : ServerNameView N) (names : Slice N) :

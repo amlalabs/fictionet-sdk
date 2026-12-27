@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::Error}::eq]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.Error.Insts.CoreCmpPartialEqError.eq
   (self : quic.Error) (other : quic.Error) : Result Bool := do
@@ -60,7 +60,7 @@ def quic.Error.Insts.CoreCmpPartialEqError.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::Error}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq quic.Error
   quic.Error := {

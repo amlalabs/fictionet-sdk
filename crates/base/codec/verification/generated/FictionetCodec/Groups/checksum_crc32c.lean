@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::checksum::crc32c]:
-    Source: 'base/codec/src/checksum.rs'
+    Source: 'crates/base/codec/src/checksum.rs'
     Visibility: public -/
 def checksum.crc32c (bytes : Slice Std.U8) : Result Std.U32 := do
   let state ← checksum.Crc.new 2197175160#u32

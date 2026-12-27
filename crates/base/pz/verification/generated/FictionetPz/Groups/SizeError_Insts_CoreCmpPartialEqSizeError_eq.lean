@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz
 /-- [fictionet_pz::{impl core::cmp::PartialEq<fictionet_pz::SizeError> for fictionet_pz::SizeError}::eq]:
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 def SizeError.Insts.CoreCmpPartialEqSizeError.eq
   (self : SizeError) (other : SizeError) : Result Bool := do
   ok true
 
 /-- Trait implementation: [fictionet_pz::{impl core::cmp::PartialEq<fictionet_pz::SizeError> for fictionet_pz::SizeError}]
-    Source: 'base/pz/src/lib.rs' -/
+    Source: 'crates/base/pz/src/lib.rs' -/
 @[expose, reducible]
 def SizeError.Insts.CoreCmpPartialEqSizeError : core.cmp.PartialEq SizeError
   SizeError := {

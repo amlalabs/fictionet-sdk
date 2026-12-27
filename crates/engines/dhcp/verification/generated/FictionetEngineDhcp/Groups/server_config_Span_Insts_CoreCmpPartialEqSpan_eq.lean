@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::config::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::config::Span> for fictionet_engine_dhcp::server::config::Span}::eq]:
-    Source: 'engines/dhcp/src/server/config.rs'
+    Source: 'crates/engines/dhcp/src/server/config.rs'
     Visibility: public -/
 def server.config.Span.Insts.CoreCmpPartialEqSpan.eq
   (self : server.config.Span) (other : server.config.Span) : Result Bool := do
@@ -29,7 +29,7 @@ def server.config.Span.Insts.CoreCmpPartialEqSpan.eq
   else ok false
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::config::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::config::Span> for fictionet_engine_dhcp::server::config::Span}]
-    Source: 'engines/dhcp/src/server/config.rs' -/
+    Source: 'crates/engines/dhcp/src/server/config.rs' -/
 @[expose, reducible]
 def server.config.Span.Insts.CoreCmpPartialEqSpan : core.cmp.PartialEq
   server.config.Span server.config.Span := {

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::config::leased]: loop 0:
-    Source: 'engines/dhcp/src/server/config.rs' -/
+    Source: 'crates/engines/dhcp/src/server/config.rs' -/
 @[rust_loop]
 def server.config.leased_loop
   (pools : Slice server.config.Pool) (address : Std.U32) (i : Std.Usize) :
@@ -38,7 +38,7 @@ def server.config.leased_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::config::leased]:
-    Source: 'engines/dhcp/src/server/config.rs' -/
+    Source: 'crates/engines/dhcp/src/server/config.rs' -/
 @[expose, reducible]
 def server.config.leased
   (pools : Slice server.config.Pool) (address : Std.U32) : Result Bool := do

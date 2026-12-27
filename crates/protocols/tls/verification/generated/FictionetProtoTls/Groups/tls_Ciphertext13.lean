@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::Ciphertext13]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.Ciphertext13 where
   opaque_type : Std.U8
@@ -28,14 +28,14 @@ structure tls.Ciphertext13 where
   encrypted_record : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::Ciphertext13}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.Ciphertext13.Insts.CoreCloneClone.clone
   (self : tls.Ciphertext13) : Result tls.Ciphertext13 := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::Ciphertext13}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.Ciphertext13.Insts.CoreCloneClone : core.clone.Clone tls.Ciphertext13
   := {
@@ -43,7 +43,7 @@ def tls.Ciphertext13.Insts.CoreCloneClone : core.clone.Clone tls.Ciphertext13
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::Ciphertext13}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.Ciphertext13.Insts.CoreMarkerCopy : core.marker.Copy tls.Ciphertext13
   := {
@@ -51,7 +51,7 @@ def tls.Ciphertext13.Insts.CoreMarkerCopy : core.marker.Copy tls.Ciphertext13
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::Ciphertext13}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.Ciphertext13.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.Ciphertext13 := {

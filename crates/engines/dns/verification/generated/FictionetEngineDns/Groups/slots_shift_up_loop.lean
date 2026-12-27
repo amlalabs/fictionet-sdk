@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::slots::shift_up]: loop 0:
-    Source: 'engines/dns/src/slots.rs' -/
+    Source: 'crates/engines/dns/src/slots.rs' -/
 @[rust_loop]
 def slots.shift_up_loop
   {N : Std.Usize} (order : Array Std.U16 N) (count : Std.Usize) (k : Std.Usize)
@@ -45,7 +45,7 @@ def slots.shift_up_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::slots::shift_up]:
-    Source: 'engines/dns/src/slots.rs' -/
+    Source: 'crates/engines/dns/src/slots.rs' -/
 @[expose, reducible]
 def slots.shift_up
   {N : Std.Usize} (order : Array Std.U16 N) («from» : Std.Usize)

@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::{fictionet_network::Network<M, Clause0_Packet, Clause0_Links, Clause0_Gateways, Clause0_Routes, Clause0_Nodes, Clause0_Rows, Clause0_Lanes, Clause0_Order, Clause0_Places, Clause0_Times>}::take]: loop body 0:
-    Source: 'wire/src/lib.rs' -/
+    Source: 'crates/wire/src/lib.rs' -/
 @[rust_loop_body]
 def Network.take_loop.body
   {M : Type _} {I : Type _} {F : Type _} {Clause0_Packet : Type _}
@@ -67,7 +67,7 @@ def Network.take_loop.body
       self.held, self.taken, self.delivered, self.drops, inputs, notes))
 
 /-- [fictionet_network::{fictionet_network::Network<M, Clause0_Packet, Clause0_Links, Clause0_Gateways, Clause0_Routes, Clause0_Nodes, Clause0_Rows, Clause0_Lanes, Clause0_Order, Clause0_Places, Clause0_Times>}::take]: loop 0:
-    Source: 'wire/src/lib.rs' -/
+    Source: 'crates/wire/src/lib.rs' -/
 @[rust_loop]
 def Network.take_loop
   {M : Type _} {I : Type _} {F : Type _} {Clause0_Packet : Type _}
@@ -96,7 +96,7 @@ def Network.take_loop
     (self, inputs, notes)
 
 /-- [fictionet_network::{fictionet_network::Network<M, Clause0_Packet, Clause0_Links, Clause0_Gateways, Clause0_Routes, Clause0_Nodes, Clause0_Rows, Clause0_Lanes, Clause0_Order, Clause0_Places, Clause0_Times>}::take]:
-    Source: 'wire/src/lib.rs' -/
+    Source: 'crates/wire/src/lib.rs' -/
 def Network.take
   {M : Type _} {I : Type _} {F : Type _} {Clause0_Packet : Type _}
   {Clause0_Links : Type _} {Clause0_Gateways : Type _} {Clause0_Routes :

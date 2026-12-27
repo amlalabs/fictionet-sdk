@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::version]:
-    Source: 'protocols/ip/src/ip.rs'
+    Source: 'crates/protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Ipv6.version (self : ip.Ipv6) : Result Std.U8 := do
   let i ← fictionet_pz.byteorder.U32.bits self.prefix 28#u32 15#u32

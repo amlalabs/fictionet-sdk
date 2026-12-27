@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::endpoints::Advice]
-    Source: 'base/core/src/endpoints.rs'
+    Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
 structure endpoints.Advice where
   positive : Bool
@@ -29,14 +29,14 @@ structure endpoints.Advice where
   tos : Std.U8
 
 /-- [fictionet_core::endpoints::{impl core::clone::Clone for fictionet_core::endpoints::Advice}::clone]:
-    Source: 'base/core/src/endpoints.rs'
+    Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
 def endpoints.Advice.Insts.CoreCloneClone.clone
   (self : endpoints.Advice) : Result endpoints.Advice := do
   ok self
 
 /-- Trait implementation: [fictionet_core::endpoints::{impl core::clone::Clone for fictionet_core::endpoints::Advice}]
-    Source: 'base/core/src/endpoints.rs' -/
+    Source: 'crates/base/core/src/endpoints.rs' -/
 @[expose, reducible]
 def endpoints.Advice.Insts.CoreCloneClone : core.clone.Clone endpoints.Advice
   := {
@@ -44,7 +44,7 @@ def endpoints.Advice.Insts.CoreCloneClone : core.clone.Clone endpoints.Advice
 }
 
 /-- Trait implementation: [fictionet_core::endpoints::{impl core::marker::Copy for fictionet_core::endpoints::Advice}]
-    Source: 'base/core/src/endpoints.rs' -/
+    Source: 'crates/base/core/src/endpoints.rs' -/
 @[expose, reducible]
 def endpoints.Advice.Insts.CoreMarkerCopy : core.marker.Copy endpoints.Advice
   := {
@@ -52,7 +52,7 @@ def endpoints.Advice.Insts.CoreMarkerCopy : core.marker.Copy endpoints.Advice
 }
 
 /-- Trait implementation: [fictionet_core::endpoints::{impl core::marker::StructuralPartialEq for fictionet_core::endpoints::Advice}]
-    Source: 'base/core/src/endpoints.rs' -/
+    Source: 'crates/base/core/src/endpoints.rs' -/
 @[expose, reducible]
 def endpoints.Advice.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq endpoints.Advice := {

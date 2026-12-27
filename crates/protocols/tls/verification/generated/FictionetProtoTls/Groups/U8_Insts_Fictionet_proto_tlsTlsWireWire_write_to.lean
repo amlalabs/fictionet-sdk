@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::wire::{impl fictionet_proto_tls::tls::wire::Wire for u8}::write_to]:
-    Source: 'protocols/tls/src/tls/wire.rs'
+    Source: 'crates/protocols/tls/src/tls/wire.rs'
     Visibility: public -/
 def U8.Insts.Fictionet_proto_tlsTlsWireWire.write_to
   (self : Std.U8) (s : Slice Std.U8) (writer : tls.wire.Writer) :

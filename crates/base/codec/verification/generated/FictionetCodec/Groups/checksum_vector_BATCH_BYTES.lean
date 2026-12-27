@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::checksum::vector::BATCH_BYTES]
-    Source: 'base/codec/src/checksum/vector.rs' -/
+    Source: 'crates/base/codec/src/checksum/vector.rs' -/
 @[global_simps, irreducible]
 def checksum.vector.BATCH_BYTES : Std.Usize := 65536#usize
 

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_huffman
 /-- Trait implementation: [fictionet_proto_huffman::huffman::{impl core::cmp::Eq for fictionet_proto_huffman::huffman::Refusal}]
-    Source: 'protocols/huffman/src/huffman.rs' -/
+    Source: 'crates/protocols/huffman/src/huffman.rs' -/
 @[expose, reducible]
 def huffman.Refusal.Insts.CoreCmpEq : core.cmp.Eq huffman.Refusal := {
   partialEqInst := huffman.Refusal.Insts.CoreCmpPartialEqRefusal

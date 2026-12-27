@@ -29,7 +29,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::body::{fictionet_proto_tls::body::Cursor}::structured]:
-    Source: 'protocols/tls/src/body.rs' -/
+    Source: 'crates/protocols/tls/src/body.rs' -/
 def body.Cursor.structured
   (self : body.Cursor) (kind : Std.U8) (bytes : Slice Std.U8) :
   Result ((core.result.Result body.Body body.ErrorKind) × body.Cursor)

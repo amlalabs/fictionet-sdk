@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 namespace fictionet_kdf
 
 /-- Trait declaration: [fictionet_kdf::IncrementalHash]
-    Source: 'base/crypto/kdf/src/lib.rs'
+    Source: 'crates/base/crypto/kdf/src/lib.rs'
     Visibility: public -/
 structure IncrementalHash (Self : Type _) (Self_State : Type _) where
   OUT : Result Std.Usize

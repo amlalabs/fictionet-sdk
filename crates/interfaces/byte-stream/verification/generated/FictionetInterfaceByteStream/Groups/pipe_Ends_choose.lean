@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_byte_stream
 /-- [fictionet_interface_byte_stream::pipe::{fictionet_interface_byte_stream::pipe::Ends<B, N>}::choose]:
-    Source: 'interfaces/byte-stream/src/pipe.rs' -/
+    Source: 'crates/interfaces/byte-stream/src/pipe.rs' -/
 def pipe.Ends.choose
   {B : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (self : pipe.Ends B N) («end» : Bool)

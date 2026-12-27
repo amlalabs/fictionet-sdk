@@ -29,7 +29,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::lines::Found]
-    Source: 'protocols/http1/src/http1/lines.rs' -/
+    Source: 'crates/protocols/http1/src/http1/lines.rs' -/
 @[discriminant isize]
 inductive http1.lines.Found where
 | More : http1.lines.Found
@@ -41,7 +41,7 @@ inductive http1.lines.Found where
 | BareLfOver : http1.lines.Found
 
 /-- [fictionet_proto_http1::http1::lines::{fictionet_proto_http1::http1::lines::Scanner}::judge]:
-    Source: 'protocols/http1/src/http1/lines.rs' -/
+    Source: 'crates/protocols/http1/src/http1/lines.rs' -/
 def http1.lines.Scanner.judge
   (self : http1.lines.Scanner) (bytes : Slice Std.U8)
   (bounds : http1.lines.Bounds) («end» : Std.Usize) :

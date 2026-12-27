@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams_with_ports
 /-- [fictionet_interface_datagrams_with_ports::{impl core::cmp::PartialEq<fictionet_interface_datagrams_with_ports::BootstrapOutcome> for fictionet_interface_datagrams_with_ports::BootstrapOutcome}::eq]:
-    Source: 'interfaces/datagrams-with-ports/src/lib.rs'
+    Source: 'crates/interfaces/datagrams-with-ports/src/lib.rs'
     Visibility: public -/
 def BootstrapOutcome.Insts.CoreCmpPartialEqBootstrapOutcome.eq
   (self : BootstrapOutcome) (other : BootstrapOutcome) : Result Bool := do

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::addresses::{impl core::cmp::PartialEq<fictionet_core::addresses::Address> for fictionet_core::addresses::Address}::eq]:
-    Source: 'base/core/src/addresses.rs'
+    Source: 'crates/base/core/src/addresses.rs'
     Visibility: public -/
 def addresses.Address.Insts.CoreCmpPartialEqAddress.eq
   (self : addresses.Address) (other : addresses.Address) : Result Bool := do
@@ -44,7 +44,7 @@ def addresses.Address.Insts.CoreCmpPartialEqAddress.eq
   else ok false
 
 /-- Trait implementation: [fictionet_core::addresses::{impl core::cmp::PartialEq<fictionet_core::addresses::Address> for fictionet_core::addresses::Address}]
-    Source: 'base/core/src/addresses.rs' -/
+    Source: 'crates/base/core/src/addresses.rs' -/
 @[expose, reducible]
 def addresses.Address.Insts.CoreCmpPartialEqAddress : core.cmp.PartialEq
   addresses.Address addresses.Address := {

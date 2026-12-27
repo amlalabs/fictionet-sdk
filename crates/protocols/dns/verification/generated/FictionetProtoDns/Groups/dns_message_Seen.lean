@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::Seen]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 structure dns_message.Seen where
   opt : Bool
   opt_ttl : Std.U32
   «meta» : Bool
 
 /-- [fictionet_proto_dns::dns_message::check_rcode]:
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 def dns_message.check_rcode
   (flags : Std.U16) (seen : dns_message.Seen) :
   Result (core.result.Result Unit dns_message.Error)

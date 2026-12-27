@@ -26,7 +26,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::overlaps]:
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 def overlaps
   (port : fictionet_interface_datagrams_with_ports.ReceivePort)
   (req : fictionet_interface_datagrams_with_ports.BindRequest) :

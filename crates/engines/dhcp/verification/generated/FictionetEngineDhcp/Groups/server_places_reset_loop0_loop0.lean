@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::places::reset]: loop 1:
-    Source: 'engines/dhcp/src/server/places.rs' -/
+    Source: 'crates/engines/dhcp/src/server/places.rs' -/
 @[rust_loop]
 def server.places.reset_loop0_loop0
   (places : Slice server.places.Place) (base : Std.Usize) (a : Std.U32)
@@ -42,7 +42,7 @@ def server.places.reset_loop0_loop0
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::places::reset]: loop 0:
-    Source: 'engines/dhcp/src/server/places.rs' -/
+    Source: 'crates/engines/dhcp/src/server/places.rs' -/
 @[rust_loop]
 def server.places.reset_loop0
   (places : Slice server.places.Place) (pools : Slice server.config.Pool)
@@ -81,7 +81,7 @@ def server.places.reset_loop0
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::places::reset]:
-    Source: 'engines/dhcp/src/server/places.rs' -/
+    Source: 'crates/engines/dhcp/src/server/places.rs' -/
 @[expose, reducible]
 def server.places.reset
   (places : Slice server.places.Place) (pools : Slice server.config.Pool)

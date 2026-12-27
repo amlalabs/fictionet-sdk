@@ -22,14 +22,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{impl fictionet_pz::IntoWire<12usize> for fictionet_proto_ssh::ssh_connection::OpenHead}::to_wire]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 def ssh_connection.OpenHead.Insts.Fictionet_pzIntoWire12.to_wire
   (self : ssh_connection.OpenHead) : Result (Array Std.U8 12#usize) := do
   ssh_connection.OpenHead.pz_write self
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl fictionet_pz::IntoWire<12usize> for fictionet_proto_ssh::ssh_connection::OpenHead}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[expose, reducible]
 def ssh_connection.OpenHead.Insts.Fictionet_pzIntoWire12 :
   fictionet_pz.IntoWire ssh_connection.OpenHead 12#usize := {

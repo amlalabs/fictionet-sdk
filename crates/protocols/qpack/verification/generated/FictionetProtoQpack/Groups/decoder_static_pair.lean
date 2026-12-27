@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::static_pair]:
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 def decoder.static_pair (index : Std.U64) : Result (Option decoder.Pair) := do
   if index >= decoder.STATIC_COUNT
   then ok none

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Ipv4IdKey}::into_key]:
-    Source: 'base/core/src/entropy.rs'
+    Source: 'crates/base/core/src/entropy.rs'
     Visibility: public -/
 def entropy.Ipv4IdKey.into_key
   (self : entropy.Ipv4IdKey) : Result (Array Std.U8 32#usize) := do

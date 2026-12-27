@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::multicast::is_reportable_group6]:
-    Source: 'layers/ip/src/multicast.rs'
+    Source: 'crates/layers/ip/src/multicast.rs'
     Visibility: public -/
 def multicast.is_reportable_group6 (group : Std.U128) : Result Bool := do
   let i ← group >>> 120#i32

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_huffman
 /-- [fictionet_proto_huffman::huffman::emits]:
-    Source: 'protocols/huffman/src/huffman.rs' -/
+    Source: 'crates/protocols/huffman/src/huffman.rs' -/
 def huffman.emits (row : Std.U16) : Result Std.Usize := do
   let i ← lift (row &&& 255#u16)
   let i1 ← lift (UScalar.cast .Usize i)

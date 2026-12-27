@@ -19,21 +19,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::class::Lanes]
-    Source: 'protocols/http1/src/http1/class.rs' -/
+    Source: 'crates/protocols/http1/src/http1/class.rs' -/
 @[discriminant isize]
 inductive http1.class.Lanes where
 | Masked : http1.class.Lanes
 | Listed : http1.class.Lanes
 
 /-- [fictionet_proto_http1::http1::class::{impl core::clone::Clone for fictionet_proto_http1::http1::class::Lanes}::clone]:
-    Source: 'protocols/http1/src/http1/class.rs'
+    Source: 'crates/protocols/http1/src/http1/class.rs'
     Visibility: public -/
 def http1.class.Lanes.Insts.CoreCloneClone.clone
   (self : http1.class.Lanes) : Result http1.class.Lanes := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http1::http1::class::{impl core::clone::Clone for fictionet_proto_http1::http1::class::Lanes}]
-    Source: 'protocols/http1/src/http1/class.rs' -/
+    Source: 'crates/protocols/http1/src/http1/class.rs' -/
 @[expose, reducible]
 def http1.class.Lanes.Insts.CoreCloneClone : core.clone.Clone http1.class.Lanes
   := {
@@ -41,7 +41,7 @@ def http1.class.Lanes.Insts.CoreCloneClone : core.clone.Clone http1.class.Lanes
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::class::{impl core::marker::Copy for fictionet_proto_http1::http1::class::Lanes}]
-    Source: 'protocols/http1/src/http1/class.rs' -/
+    Source: 'crates/protocols/http1/src/http1/class.rs' -/
 @[expose, reducible]
 def http1.class.Lanes.Insts.CoreMarkerCopy : core.marker.Copy http1.class.Lanes
   := {

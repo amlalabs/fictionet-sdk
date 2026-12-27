@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::keep_algorithm]:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 def x509.Get.keep_algorithm
   (self : x509.Get) (frame : x509.Frame) (parent_kind : x509.Kind) :
   Result ((core.result.Result Unit x509.Error) × x509.Get)

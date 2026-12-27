@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::Located> for fictionet_proto_dhcp::dhcp::Located}::eq]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 def dhcp.Located.Insts.CoreCmpPartialEqLocated.eq
   (self : dhcp.Located) (other : dhcp.Located) : Result Bool := do
@@ -51,7 +51,7 @@ def dhcp.Located.Insts.CoreCmpPartialEqLocated.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::Located> for fictionet_proto_dhcp::dhcp::Located}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.Located.Insts.CoreCmpPartialEqLocated : core.cmp.PartialEq
   dhcp.Located dhcp.Located := {

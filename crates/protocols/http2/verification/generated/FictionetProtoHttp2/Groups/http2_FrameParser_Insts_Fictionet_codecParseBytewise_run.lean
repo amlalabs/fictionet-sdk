@@ -30,7 +30,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http2::http2::FrameParser}::run]:
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.FrameParser.Insts.Fictionet_codecParseBytewise.run
   (self : http2.FrameParser) (bytes : Slice Std.U8) :
@@ -93,7 +93,7 @@ def http2.FrameParser.Insts.Fictionet_codecParseBytewise.run
   ok (i1, self4)
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http2::http2::FrameParser}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[expose, reducible]
 def http2.FrameParser.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise http2.FrameParser := {

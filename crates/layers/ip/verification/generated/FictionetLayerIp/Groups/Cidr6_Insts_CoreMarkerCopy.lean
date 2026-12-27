@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- Trait implementation: [fictionet_layer_ip::{impl core::marker::Copy for fictionet_layer_ip::Cidr6}]
-    Source: 'layers/ip/src/lib.rs' -/
+    Source: 'crates/layers/ip/src/lib.rs' -/
 @[expose, reducible]
 def Cidr6.Insts.CoreMarkerCopy : core.marker.Copy Cidr6 := {
   cloneInst := Cidr6.Insts.CoreCloneClone

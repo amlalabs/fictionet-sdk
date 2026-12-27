@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::{impl core::cmp::PartialEq<fictionet_net::wire::PrefixTooLong> for fictionet_net::wire::PrefixTooLong}::eq]:
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 def wire.PrefixTooLong.Insts.CoreCmpPartialEqPrefixTooLong.eq
   (self : wire.PrefixTooLong) (other : wire.PrefixTooLong) : Result Bool := do
   ok true
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::cmp::PartialEq<fictionet_net::wire::PrefixTooLong> for fictionet_net::wire::PrefixTooLong}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[reducible]
 impl_def wire.PrefixTooLong.Insts.CoreCmpPartialEqPrefixTooLong :
   core.cmp.PartialEq wire.PrefixTooLong wire.PrefixTooLong := {

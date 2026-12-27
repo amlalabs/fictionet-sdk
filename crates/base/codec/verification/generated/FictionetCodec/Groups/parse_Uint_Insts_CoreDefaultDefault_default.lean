@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::{impl core::default::Default for fictionet_codec::parse::Uint<E, T, N>}::default]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.Uint.Insts.CoreDefaultDefault.default
   (E : Type _) (T : Type _) (N : Std.Usize) : Result (parse.Uint E T N) := do
   parse.Uint.new E T N
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::default::Default for fictionet_codec::parse::Uint<E, T, N>}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.Uint.Insts.CoreDefaultDefault (E : Type _) (T : Type _) (N :
   Std.Usize) : core.default.Default (parse.Uint E T N) := {

@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::segment::put_header]: loop 0:
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[rust_loop]
 def segment.put_header_loop
   (bytes : Slice Std.U8) (extra : Slice Std.U8) («end» : Std.Usize)
@@ -42,7 +42,7 @@ def segment.put_header_loop
 partial_fixpoint
 
 /-- [fictionet_proto_tcp::segment::put_header]:
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 def segment.put_header
   (bytes : Slice Std.U8) (outgoing : segment.Outgoing) (extra : Slice Std.U8)
   (header_len : Std.Usize) :

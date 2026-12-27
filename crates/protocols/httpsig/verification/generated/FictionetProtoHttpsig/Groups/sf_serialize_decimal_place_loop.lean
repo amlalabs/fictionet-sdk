@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::serialize::decimal_place]: loop 0:
-    Source: 'protocols/httpsig/src/sf/serialize.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf/serialize.rs' -/
 @[rust_loop]
 def sf.serialize.decimal_place_loop
   (exponent : Std.U32) (place : Std.U64) (digits : Std.U32) :
@@ -34,7 +34,7 @@ def sf.serialize.decimal_place_loop
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::sf::serialize::decimal_place]:
-    Source: 'protocols/httpsig/src/sf/serialize.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf/serialize.rs' -/
 @[expose, reducible]
 def sf.serialize.decimal_place (exponent : Std.U32) : Result Std.U64 := do
   sf.serialize.decimal_place_loop exponent 1#u64 0#u32

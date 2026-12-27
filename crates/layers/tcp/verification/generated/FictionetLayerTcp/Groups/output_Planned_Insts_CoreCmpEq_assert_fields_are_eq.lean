@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::output::{impl core::cmp::Eq for fictionet_layer_tcp::output::Planned}::assert_fields_are_eq]:
-    Source: 'layers/tcp/src/output.rs'
+    Source: 'crates/layers/tcp/src/output.rs'
     Visibility: public -/
 def output.Planned.Insts.CoreCmpEq.assert_fields_are_eq
   (self : output.Planned) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_layer_tcp::output::{impl core::cmp::Eq for fictionet_layer_tcp::output::Planned}]
-    Source: 'layers/tcp/src/output.rs' -/
+    Source: 'crates/layers/tcp/src/output.rs' -/
 @[expose, reducible]
 def output.Planned.Insts.CoreCmpEq : core.cmp.Eq output.Planned := {
   partialEqInst := output.Planned.Insts.CoreCmpPartialEqPlanned

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::places::link_all]: loop 1:
-    Source: 'engines/dhcp/src/server/places.rs' -/
+    Source: 'crates/engines/dhcp/src/server/places.rs' -/
 @[rust_loop]
 def server.places.link_all_loop0_loop0
   (places : Slice server.places.Place) (heads : Std.Usize) (base : Std.Usize)
@@ -39,7 +39,7 @@ def server.places.link_all_loop0_loop0
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::places::link_all]: loop 0:
-    Source: 'engines/dhcp/src/server/places.rs' -/
+    Source: 'crates/engines/dhcp/src/server/places.rs' -/
 @[rust_loop]
 def server.places.link_all_loop0
   (places : Slice server.places.Place) (pools : Slice server.config.Pool)
@@ -67,7 +67,7 @@ def server.places.link_all_loop0
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::places::link_all]:
-    Source: 'engines/dhcp/src/server/places.rs' -/
+    Source: 'crates/engines/dhcp/src/server/places.rs' -/
 @[expose, reducible]
 def server.places.link_all
   (places : Slice server.places.Place) (pools : Slice server.config.Pool)

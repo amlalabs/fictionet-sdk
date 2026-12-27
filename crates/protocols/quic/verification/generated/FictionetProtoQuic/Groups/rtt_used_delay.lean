@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::rtt::used_delay]:
-    Source: 'protocols/quic/src/rtt.rs' -/
+    Source: 'crates/protocols/quic/src/rtt.rs' -/
 def rtt.used_delay
   (choice : rtt.Choice) (space : rtt.Space) (confirmed : Bool)
   (delay : Std.U128) (cap : Std.U64) :

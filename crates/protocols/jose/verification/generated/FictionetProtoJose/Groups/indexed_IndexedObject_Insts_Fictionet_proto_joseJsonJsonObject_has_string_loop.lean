@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::indexed::{impl fictionet_proto_jose::json::JsonObject for fictionet_proto_jose::indexed::IndexedObject<VALUES>}::has_string]: loop 0:
-    Source: 'protocols/jose/src/indexed.rs'
+    Source: 'crates/protocols/jose/src/indexed.rs'
     Visibility: public -/
 @[rust_loop]
 def
@@ -52,7 +52,7 @@ def
 partial_fixpoint
 
 /-- [fictionet_proto_jose::indexed::{impl fictionet_proto_jose::json::JsonObject for fictionet_proto_jose::indexed::IndexedObject<VALUES>}::has_string]:
-    Source: 'protocols/jose/src/indexed.rs'
+    Source: 'crates/protocols/jose/src/indexed.rs'
     Visibility: public -/
 def indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject.has_string
   {VALUES : Std.Usize} (self : indexed.IndexedObject VALUES)

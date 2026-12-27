@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::Error]
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive ssh.Error where
@@ -36,7 +36,7 @@ inductive ssh.Error where
 | Reserved : ssh.Error
 
 /-- [fictionet_proto_ssh::ssh::check_mpint]:
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 def ssh.check_mpint
   (data : Slice Std.U8) : Result (core.result.Result Unit ssh.Error) := do
   let i := Slice.len data

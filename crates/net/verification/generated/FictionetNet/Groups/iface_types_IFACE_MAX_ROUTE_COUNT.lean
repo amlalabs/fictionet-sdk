@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::types::IFACE_MAX_ROUTE_COUNT]
-    Source: 'net/src/iface/types.rs'
+    Source: 'crates/net/src/iface/types.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def iface.types.IFACE_MAX_ROUTE_COUNT : Std.Usize :=

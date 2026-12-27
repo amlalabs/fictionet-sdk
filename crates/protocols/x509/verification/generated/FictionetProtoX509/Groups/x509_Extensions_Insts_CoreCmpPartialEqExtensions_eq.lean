@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Extensions> for fictionet_proto_x509::x509::Extensions}::eq]:
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Extensions.Insts.CoreCmpPartialEqExtensions.eq
   (self : x509.Extensions) (other : x509.Extensions) : Result Bool := do
@@ -29,7 +29,7 @@ def x509.Extensions.Insts.CoreCmpPartialEqExtensions.eq
     other.extensions
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Extensions> for fictionet_proto_x509::x509::Extensions}]
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'crates/protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.Extensions.Insts.CoreCmpPartialEqExtensions : core.cmp.PartialEq
   x509.Extensions x509.Extensions := {

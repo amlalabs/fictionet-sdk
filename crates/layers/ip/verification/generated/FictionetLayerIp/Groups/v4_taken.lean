@@ -25,7 +25,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v4::taken]:
-    Source: 'layers/ip/src/v4.rs'
+    Source: 'crates/layers/ip/src/v4.rs'
     Visibility: public -/
 def v4.taken
   (p : Slice Std.U8) : Result (Option fictionet_proto_ip.ipv4.Header) := do

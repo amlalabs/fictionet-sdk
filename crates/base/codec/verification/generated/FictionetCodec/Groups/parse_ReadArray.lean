@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::ReadArray]
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 structure parse.ReadArray (N : Std.Usize) where
   held : Array Std.U8 N
@@ -30,14 +30,14 @@ structure parse.ReadArray (N : Std.Usize) where
   out : Option (core.result.Result (parse.Fed (Array Std.U8 N)) error.Cut)
 
 /-- [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::ReadArray<N>}::clone]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.ReadArray.Insts.CoreCloneClone.clone
   {N : Std.Usize} (self : parse.ReadArray N) : Result (parse.ReadArray N) := do
   ok self
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::ReadArray<N>}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.ReadArray.Insts.CoreCloneClone (N : Std.Usize) : core.clone.Clone
   (parse.ReadArray N) := {
@@ -45,7 +45,7 @@ def parse.ReadArray.Insts.CoreCloneClone (N : Std.Usize) : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::marker::Copy for fictionet_codec::parse::ReadArray<N>}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.ReadArray.Insts.CoreMarkerCopy (N : Std.Usize) : core.marker.Copy
   (parse.ReadArray N) := {

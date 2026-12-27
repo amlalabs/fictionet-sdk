@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::endpoints::DOMAIN_IPV4_ID_START]
-    Source: 'base/core/src/endpoints.rs' -/
+    Source: 'crates/base/core/src/endpoints.rs' -/
 @[global_simps, irreducible]
 def endpoints.DOMAIN_IPV4_ID_START : Std.U8 := 5#u8
 

@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::lookup::{fictionet_network::lookup::Routing<R, N>}::port_for]:
-    Source: 'wire/src/lookup.rs'
+    Source: 'crates/wire/src/lookup.rs'
     Visibility: public -/
 def lookup.Routing.port_for
   {R : Type _} {N : Type _} (coreconvertAsRefRSlicePairPrefixUsizeInst :

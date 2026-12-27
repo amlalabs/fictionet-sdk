@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::{impl core::clone::Clone for fictionet_stack::Lookups}::clone]:
-    Source: 'stack/src/lib.rs'
+    Source: 'crates/stack/src/lib.rs'
     Visibility: public -/
 def Lookups.Insts.CoreCloneClone.clone (self : Lookups) : Result Lookups := do
   ok self

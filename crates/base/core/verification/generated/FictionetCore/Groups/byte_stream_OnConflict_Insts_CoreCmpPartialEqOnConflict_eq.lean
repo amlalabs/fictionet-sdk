@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::OnConflict> for fictionet_core::byte_stream::OnConflict}::eq]:
-    Source: 'base/core/src/byte_stream.rs'
+    Source: 'crates/base/core/src/byte_stream.rs'
     Visibility: public -/
 def byte_stream.OnConflict.Insts.CoreCmpPartialEqOnConflict.eq
   (self : byte_stream.OnConflict) (other : byte_stream.OnConflict) :
@@ -31,7 +31,7 @@ def byte_stream.OnConflict.Insts.CoreCmpPartialEqOnConflict.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::OnConflict> for fictionet_core::byte_stream::OnConflict}]
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 @[expose, reducible]
 def byte_stream.OnConflict.Insts.CoreCmpPartialEqOnConflict :
   core.cmp.PartialEq byte_stream.OnConflict byte_stream.OnConflict := {
@@ -39,7 +39,7 @@ def byte_stream.OnConflict.Insts.CoreCmpPartialEqOnConflict :
 }
 
 /-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::Eq for fictionet_core::byte_stream::OnConflict}]
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 @[reducible]
 impl_def byte_stream.OnConflict.Insts.CoreCmpEq : core.cmp.Eq
   byte_stream.OnConflict := {

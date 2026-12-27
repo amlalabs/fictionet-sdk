@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::tcp::EPHEMERAL_COUNT]
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 @[global_simps, irreducible]
 def sockets.tcp.EPHEMERAL_COUNT : Result Std.U32 := do
   let i ← lift (UScalar.cast .U32 fictionet_layer_tcp.user.EPHEMERAL_FIRST)

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::seq::arm]:
-    Source: 'layers/tcp/src/seq.rs'
+    Source: 'crates/layers/tcp/src/seq.rs'
     Visibility: public -/
 def seq.arm (base : Std.U64) (delay : Std.U64) : Result Std.U64 := do
   let «at» ← lift (core.num.U64.saturating_add base delay)

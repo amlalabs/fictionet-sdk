@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::icmp::read_message]:
-    Source: 'protocols/ip/src/icmp.rs' -/
+    Source: 'crates/protocols/ip/src/icmp.rs' -/
 def icmp.read_message
   (family : icmp.Family) (b : Slice Std.U8) : Result icmp.Message := do
   let code ← Slice.index_usize b 1#usize

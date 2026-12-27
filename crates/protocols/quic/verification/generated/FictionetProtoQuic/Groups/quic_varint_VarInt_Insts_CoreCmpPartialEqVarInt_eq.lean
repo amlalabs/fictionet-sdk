@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::varint::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::varint::VarInt> for fictionet_proto_quic::quic::varint::VarInt}::eq]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.varint.VarInt.Insts.CoreCmpPartialEqVarInt.eq
   (self : quic.varint.VarInt) (other : quic.varint.VarInt) : Result Bool := do
@@ -29,7 +29,7 @@ def quic.varint.VarInt.Insts.CoreCmpPartialEqVarInt.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_quic::quic::varint::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::varint::VarInt> for fictionet_proto_quic::quic::varint::VarInt}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.varint.VarInt.Insts.CoreCmpPartialEqVarInt : core.cmp.PartialEq
   quic.varint.VarInt quic.varint.VarInt := {

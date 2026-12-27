@@ -27,7 +27,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::connected::{impl fictionet_core::layer::Learns<fictionet_interface_datagrams::TooBig> for fictionet_layer_udp::connected::ConnectedUdp}::learned]:
-    Source: 'layers/udp/src/connected.rs'
+    Source: 'crates/layers/udp/src/connected.rs'
     Visibility: public -/
 def connected.ConnectedUdp.Insts.Fictionet_coreLayerLearnsTooBig.learned
   (self : connected.ConnectedUdp) :
@@ -40,7 +40,7 @@ def connected.ConnectedUdp.Insts.Fictionet_coreLayerLearnsTooBig.learned
   ok (o, { self with outer_lesson := o1 })
 
 /-- Trait implementation: [fictionet_layer_udp::connected::{impl fictionet_core::layer::Learns<fictionet_interface_datagrams::TooBig> for fictionet_layer_udp::connected::ConnectedUdp}]
-    Source: 'layers/udp/src/connected.rs' -/
+    Source: 'crates/layers/udp/src/connected.rs' -/
 @[expose, reducible]
 def connected.ConnectedUdp.Insts.Fictionet_coreLayerLearnsTooBig :
   fictionet_core.layer.Learns connected.ConnectedUdp

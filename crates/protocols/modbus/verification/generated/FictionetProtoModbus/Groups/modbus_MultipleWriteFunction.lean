@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::MultipleWriteFunction]
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive modbus.MultipleWriteFunction where
@@ -27,7 +27,7 @@ inductive modbus.MultipleWriteFunction where
 | Registers : modbus.MultipleWriteFunction
 
 /-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::MultipleWriteFunction}::clone]:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.MultipleWriteFunction.Insts.CoreCloneClone.clone
   (self : modbus.MultipleWriteFunction) :
@@ -36,7 +36,7 @@ def modbus.MultipleWriteFunction.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::MultipleWriteFunction}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[expose, reducible]
 def modbus.MultipleWriteFunction.Insts.CoreCloneClone : core.clone.Clone
   modbus.MultipleWriteFunction := {
@@ -44,7 +44,7 @@ def modbus.MultipleWriteFunction.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::MultipleWriteFunction}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[expose, reducible]
 def modbus.MultipleWriteFunction.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.MultipleWriteFunction := {

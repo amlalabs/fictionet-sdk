@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::write::{impl core::clone::Clone for fictionet_engine_dns::responder::write::Reply}::clone]:
-    Source: 'engines/dns/src/responder/write.rs'
+    Source: 'crates/engines/dns/src/responder/write.rs'
     Visibility: public -/
 def responder.write.Reply.Insts.CoreCloneClone.clone
   (self : responder.write.Reply) : Result responder.write.Reply := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dns::responder::write::{impl core::clone::Clone for fictionet_engine_dns::responder::write::Reply}]
-    Source: 'engines/dns/src/responder/write.rs' -/
+    Source: 'crates/engines/dns/src/responder/write.rs' -/
 @[expose, reducible]
 def responder.write.Reply.Insts.CoreCloneClone : core.clone.Clone
   responder.write.Reply := {
@@ -35,7 +35,7 @@ def responder.write.Reply.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_engine_dns::responder::write::{impl core::marker::Copy for fictionet_engine_dns::responder::write::Reply}]
-    Source: 'engines/dns/src/responder/write.rs' -/
+    Source: 'crates/engines/dns/src/responder/write.rs' -/
 @[expose, reducible]
 def responder.write.Reply.Insts.CoreMarkerCopy : core.marker.Copy
   responder.write.Reply := {

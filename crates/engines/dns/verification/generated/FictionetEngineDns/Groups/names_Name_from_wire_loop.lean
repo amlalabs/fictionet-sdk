@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::names::{fictionet_engine_dns::names::Name}::from_wire]: loop 0:
-    Source: 'engines/dns/src/names.rs'
+    Source: 'crates/engines/dns/src/names.rs'
     Visibility: public -/
 @[rust_loop]
 def names.Name.from_wire_loop
@@ -43,7 +43,7 @@ def names.Name.from_wire_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::names::{fictionet_engine_dns::names::Name}::from_wire]:
-    Source: 'engines/dns/src/names.rs'
+    Source: 'crates/engines/dns/src/names.rs'
     Visibility: public -/
 def names.Name.from_wire
   (bytes : Slice Std.U8) : Result (Option names.Name) := do

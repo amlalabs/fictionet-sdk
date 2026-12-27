@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::Below]
-    Source: 'engines/http1/src/lib.rs' -/
+    Source: 'crates/engines/http1/src/lib.rs' -/
 @[discriminant isize]
 inductive Below where
 | Open : Below
@@ -28,20 +28,20 @@ inductive Below where
 | Failed : Below
 
 /-- [fictionet_engine_http1::{impl core::clone::Clone for fictionet_engine_http1::Below}::clone]:
-    Source: 'engines/http1/src/lib.rs'
+    Source: 'crates/engines/http1/src/lib.rs'
     Visibility: public -/
 def Below.Insts.CoreCloneClone.clone (self : Below) : Result Below := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_http1::{impl core::clone::Clone for fictionet_engine_http1::Below}]
-    Source: 'engines/http1/src/lib.rs' -/
+    Source: 'crates/engines/http1/src/lib.rs' -/
 @[expose, reducible]
 def Below.Insts.CoreCloneClone : core.clone.Clone Below := {
   clone := Below.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_http1::{impl core::marker::Copy for fictionet_engine_http1::Below}]
-    Source: 'engines/http1/src/lib.rs' -/
+    Source: 'crates/engines/http1/src/lib.rs' -/
 @[expose, reducible]
 def Below.Insts.CoreMarkerCopy : core.marker.Copy Below := {
   cloneInst := Below.Insts.CoreCloneClone

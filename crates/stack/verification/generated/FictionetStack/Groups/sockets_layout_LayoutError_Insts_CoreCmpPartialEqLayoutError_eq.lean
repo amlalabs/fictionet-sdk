@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::layout::{impl core::cmp::PartialEq<fictionet_stack::sockets::layout::LayoutError> for fictionet_stack::sockets::layout::LayoutError}::eq]:
-    Source: 'stack/src/sockets/layout.rs'
+    Source: 'crates/stack/src/sockets/layout.rs'
     Visibility: public -/
 def sockets.layout.LayoutError.Insts.CoreCmpPartialEqLayoutError.eq
   (self : sockets.layout.LayoutError) (other : sockets.layout.LayoutError) :
@@ -31,7 +31,7 @@ def sockets.layout.LayoutError.Insts.CoreCmpPartialEqLayoutError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_stack::sockets::layout::{impl core::cmp::PartialEq<fictionet_stack::sockets::layout::LayoutError> for fictionet_stack::sockets::layout::LayoutError}]
-    Source: 'stack/src/sockets/layout.rs' -/
+    Source: 'crates/stack/src/sockets/layout.rs' -/
 @[reducible]
 impl_def sockets.layout.LayoutError.Insts.CoreCmpPartialEqLayoutError :
   core.cmp.PartialEq sockets.layout.LayoutError sockets.layout.LayoutError := {
@@ -41,7 +41,7 @@ impl_def sockets.layout.LayoutError.Insts.CoreCmpPartialEqLayoutError :
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::layout::{impl core::cmp::Eq for fictionet_stack::sockets::layout::LayoutError}]
-    Source: 'stack/src/sockets/layout.rs' -/
+    Source: 'crates/stack/src/sockets/layout.rs' -/
 @[reducible]
 impl_def sockets.layout.LayoutError.Insts.CoreCmpEq : core.cmp.Eq
   sockets.layout.LayoutError := {

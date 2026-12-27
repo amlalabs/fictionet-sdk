@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz
 /-- Trait declaration: [fictionet_pz::IntoBytes]
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 structure IntoBytes (Self : Type _) (Self_Bytes : Type _) where
   as_bytes : Self → Result Self_Bytes

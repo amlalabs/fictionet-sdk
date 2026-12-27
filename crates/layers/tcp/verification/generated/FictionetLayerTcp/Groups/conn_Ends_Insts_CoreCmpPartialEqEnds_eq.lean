@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::Ends> for fictionet_layer_tcp::conn::Ends}::eq]:
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 def conn.Ends.Insts.CoreCmpPartialEqEnds.eq
   (self : conn.Ends) (other : conn.Ends) : Result Bool := do
@@ -35,7 +35,7 @@ def conn.Ends.Insts.CoreCmpPartialEqEnds.eq
   else ok false
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::Ends> for fictionet_layer_tcp::conn::Ends}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[expose, reducible]
 def conn.Ends.Insts.CoreCmpPartialEqEnds : core.cmp.PartialEq conn.Ends
   conn.Ends := {

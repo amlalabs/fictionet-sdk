@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::setup::{impl core::cmp::Eq for fictionet_network::setup::Link}::assert_fields_are_eq]:
-    Source: 'wire/src/setup.rs'
+    Source: 'crates/wire/src/setup.rs'
     Visibility: public -/
 def setup.Link.Insts.CoreCmpEq.assert_fields_are_eq
   (self : setup.Link) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_network::setup::{impl core::cmp::Eq for fictionet_network::setup::Link}]
-    Source: 'wire/src/setup.rs' -/
+    Source: 'crates/wire/src/setup.rs' -/
 @[expose, reducible]
 def setup.Link.Insts.CoreCmpEq : core.cmp.Eq setup.Link := {
   partialEqInst := setup.Link.Insts.CoreCmpPartialEqLink

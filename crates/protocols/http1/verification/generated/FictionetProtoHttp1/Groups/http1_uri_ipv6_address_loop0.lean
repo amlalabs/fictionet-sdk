@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::uri::ipv6_address]: loop 0:
-    Source: 'protocols/http1/src/http1/uri.rs' -/
+    Source: 'crates/protocols/http1/src/http1/uri.rs' -/
 @[rust_loop]
 def http1.uri.ipv6_address_loop0
   (bytes : Slice Std.U8) (state : http1.uri.Pieces) :
@@ -36,7 +36,7 @@ def http1.uri.ipv6_address_loop0
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::uri::ipv6_address]: loop 1:
-    Source: 'protocols/http1/src/http1/uri.rs' -/
+    Source: 'crates/protocols/http1/src/http1/uri.rs' -/
 @[rust_loop]
 def http1.uri.ipv6_address_loop1
   (bytes : Slice Std.U8) (state : http1.uri.Pieces) :
@@ -50,7 +50,7 @@ def http1.uri.ipv6_address_loop1
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::uri::ipv6_address]:
-    Source: 'protocols/http1/src/http1/uri.rs' -/
+    Source: 'crates/protocols/http1/src/http1/uri.rs' -/
 def http1.uri.ipv6_address
   (bytes : Slice Std.U8) («from» : Std.Usize) :
   Result (Option Std.Usize)

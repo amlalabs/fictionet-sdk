@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_framing::{fictionet_proto_dns::dns_framing::StreamLength}::pz_write]:
-    Source: 'protocols/dns/src/dns/framing.rs'
+    Source: 'crates/protocols/dns/src/dns/framing.rs'
     Visibility: public -/
 def dns_framing.StreamLength.pz_write
   (self : dns_framing.StreamLength) : Result (Array Std.U8 2#usize) := do

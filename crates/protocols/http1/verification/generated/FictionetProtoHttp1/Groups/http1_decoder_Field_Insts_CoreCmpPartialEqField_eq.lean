@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::decoder::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::decoder::Field> for fictionet_proto_http1::http1::decoder::Field}::eq]:
-    Source: 'protocols/http1/src/http1/decoder.rs'
+    Source: 'crates/protocols/http1/src/http1/decoder.rs'
     Visibility: public -/
 def http1.decoder.Field.Insts.CoreCmpPartialEqField.eq
   (self : http1.decoder.Field) (other : http1.decoder.Field) :
@@ -37,7 +37,7 @@ def http1.decoder.Field.Insts.CoreCmpPartialEqField.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_http1::http1::decoder::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::decoder::Field> for fictionet_proto_http1::http1::decoder::Field}]
-    Source: 'protocols/http1/src/http1/decoder.rs' -/
+    Source: 'crates/protocols/http1/src/http1/decoder.rs' -/
 @[expose, reducible]
 def http1.decoder.Field.Insts.CoreCmpPartialEqField : core.cmp.PartialEq
   http1.decoder.Field http1.decoder.Field := {

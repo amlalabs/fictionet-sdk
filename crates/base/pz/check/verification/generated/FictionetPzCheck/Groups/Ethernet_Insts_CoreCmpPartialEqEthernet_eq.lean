@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::{impl core::cmp::PartialEq<fictionet_pz_check::Ethernet> for fictionet_pz_check::Ethernet}::eq]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def Ethernet.Insts.CoreCmpPartialEqEthernet.eq
   (self : Ethernet) (other : Ethernet) : Result Bool := do
@@ -41,7 +41,7 @@ def Ethernet.Insts.CoreCmpPartialEqEthernet.eq
   else ok false
 
 /-- Trait implementation: [fictionet_pz_check::{impl core::cmp::PartialEq<fictionet_pz_check::Ethernet> for fictionet_pz_check::Ethernet}]
-    Source: 'base/pz/check/src/lib.rs' -/
+    Source: 'crates/base/pz/check/src/lib.rs' -/
 @[expose, reducible]
 def Ethernet.Insts.CoreCmpPartialEqEthernet : core.cmp.PartialEq Ethernet
   Ethernet := {

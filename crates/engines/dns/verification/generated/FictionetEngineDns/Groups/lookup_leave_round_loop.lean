@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::lookup::leave_round]: loop 0:
-    Source: 'engines/dns/src/lookup.rs'
+    Source: 'crates/engines/dns/src/lookup.rs'
     Visibility: public -/
 @[rust_loop]
 def lookup.leave_round_loop
@@ -39,7 +39,7 @@ def lookup.leave_round_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::lookup::leave_round]:
-    Source: 'engines/dns/src/lookup.rs'
+    Source: 'crates/engines/dns/src/lookup.rs'
     Visibility: public -/
 def lookup.leave_round
   {S : Std.Usize} {A : Std.Usize} (pending : Pending S A) (server : Std.Usize)

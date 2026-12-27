@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::KeepAlive> for fictionet_layer_tcp::conn::KeepAlive}::eq]:
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 def conn.KeepAlive.Insts.CoreCmpPartialEqKeepAlive.eq
   (self : conn.KeepAlive) (other : conn.KeepAlive) : Result Bool := do
@@ -29,7 +29,7 @@ def conn.KeepAlive.Insts.CoreCmpPartialEqKeepAlive.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::KeepAlive> for fictionet_layer_tcp::conn::KeepAlive}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[expose, reducible]
 def conn.KeepAlive.Insts.CoreCmpPartialEqKeepAlive : core.cmp.PartialEq
   conn.KeepAlive conn.KeepAlive := {
@@ -37,7 +37,7 @@ def conn.KeepAlive.Insts.CoreCmpPartialEqKeepAlive : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::Eq for fictionet_layer_tcp::conn::KeepAlive}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[reducible]
 impl_def conn.KeepAlive.Insts.CoreCmpEq : core.cmp.Eq conn.KeepAlive := {
   partialEqInst := conn.KeepAlive.Insts.CoreCmpPartialEqKeepAlive

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::emit::{impl fictionet_codec::emit::Emit for fictionet_codec::emit::PutArray<N>}::emit]:
-    Source: 'base/codec/src/emit.rs'
+    Source: 'crates/base/codec/src/emit.rs'
     Visibility: public -/
 def emit.PutArray.Insts.Fictionet_codecEmitEmit.emit
   {N : Std.Usize} (self : emit.PutArray N) (out : Slice Std.U8) :
@@ -53,7 +53,7 @@ def emit.PutArray.Insts.Fictionet_codecEmitEmit.emit
   ok ((count, «end» >= N), { self with «at» := «end» }, out1)
 
 /-- Trait implementation: [fictionet_codec::emit::{impl fictionet_codec::emit::Emit for fictionet_codec::emit::PutArray<N>}]
-    Source: 'base/codec/src/emit.rs' -/
+    Source: 'crates/base/codec/src/emit.rs' -/
 @[expose, reducible]
 def emit.PutArray.Insts.Fictionet_codecEmitEmit (N : Std.Usize) : emit.Emit
   (emit.PutArray N) := {

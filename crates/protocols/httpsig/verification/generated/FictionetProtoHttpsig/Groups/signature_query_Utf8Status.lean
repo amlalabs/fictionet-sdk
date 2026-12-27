@@ -20,20 +20,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::query::Utf8Status]
-    Source: 'protocols/httpsig/src/signature/query.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/query.rs' -/
 @[discriminant isize]
 inductive signature.query.Utf8Status where
 | Valid : signature.query.Utf8Status
 | Replace : signature.query.Utf8Status
 
 /-- [fictionet_proto_httpsig::signature::query::Utf8Unit]
-    Source: 'protocols/httpsig/src/signature/query.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/query.rs' -/
 structure signature.query.Utf8Unit where
   len_bytes : Std.Usize
   status : signature.query.Utf8Status
 
 /-- [fictionet_proto_httpsig::signature::query::utf8_tail]: loop 0:
-    Source: 'protocols/httpsig/src/signature/query.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/query.rs' -/
 @[rust_loop]
 def signature.query.utf8_tail_loop
   (bytes : Slice Std.U8) (first : Std.U8) (expected : Std.Usize)
@@ -57,7 +57,7 @@ def signature.query.utf8_tail_loop
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::signature::query::utf8_tail]:
-    Source: 'protocols/httpsig/src/signature/query.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/query.rs' -/
 def signature.query.utf8_tail
   (bytes : Slice Std.U8) (first : Std.U8) (expected : Std.Usize) :
   Result signature.query.Utf8Unit

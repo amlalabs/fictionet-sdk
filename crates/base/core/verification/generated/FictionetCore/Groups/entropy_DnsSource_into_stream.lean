@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::entropy::{fictionet_core::entropy::DnsSource}::into_stream]:
-    Source: 'base/core/src/entropy.rs'; this code is generated from a macro invocation in: 'base/core/src/entropy.rs'
+    Source: 'crates/base/core/src/entropy.rs'; this code is generated from a macro invocation in: 'crates/base/core/src/entropy.rs'
     Visibility: public -/
 def entropy.DnsSource.into_stream
   (self : entropy.DnsSource) : Result (entropy.Stream entropy.ChaCha20) := do

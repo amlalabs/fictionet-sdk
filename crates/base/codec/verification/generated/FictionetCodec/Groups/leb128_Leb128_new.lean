@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::leb128::{fictionet_codec::leb128::Leb128}::new]:
-    Source: 'base/codec/src/leb128.rs'
+    Source: 'crates/base/codec/src/leb128.rs'
     Visibility: public -/
 def leb128.Leb128.new
   (most_bytes : Std.U8) (most : Std.U64) : Result leb128.Leb128 := do

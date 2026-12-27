@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::compact::append_segment]:
-    Source: 'protocols/jose/src/compact.rs' -/
+    Source: 'crates/protocols/jose/src/compact.rs' -/
 def compact.append_segment
   {B : Type _} (Base64UrlInst : compact.Base64Url B) (bytes : Slice Std.U8)
   (output : Slice Std.U8) (delimiter : Std.Usize) :

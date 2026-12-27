@@ -20,13 +20,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::unheld::Lost]
-    Source: 'layers/link/src/unheld.rs' -/
+    Source: 'crates/layers/link/src/unheld.rs' -/
 structure unheld.Lost where
   address : Std.U128
   asked : When
 
 /-- [fictionet_layer_link::unheld::Unheld]
-    Source: 'layers/link/src/unheld.rs'
+    Source: 'crates/layers/link/src/unheld.rs'
     Visibility: public -/
 structure unheld.Unheld where
   places : Array unheld.Lost 8#usize

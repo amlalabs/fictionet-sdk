@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Uint<E, T, N>}::run]: loop 0:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 @[rust_loop]
 def parse.Uint.Insts.Fictionet_codecParseBytewise.run_loop
@@ -57,7 +57,7 @@ def parse.Uint.Insts.Fictionet_codecParseBytewise.run_loop
 partial_fixpoint
 
 /-- [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Uint<E, T, N>}::run]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.Uint.Insts.Fictionet_codecParseBytewise.run
   {E : Type _} {T : Type _} {N : Std.Usize} (EndianInst : parse.Endian E)
@@ -72,7 +72,7 @@ def parse.Uint.Insts.Fictionet_codecParseBytewise.run
     self bytes 0#usize (¬ b)
 
 /-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Uint<E, T, N>}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.Uint.Insts.Fictionet_codecParseBytewise {E : Type _} {T : Type _} (N
   : Std.Usize) (EndianInst : parse.Endian E) (NumberInst : parse.Number T) :

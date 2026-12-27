@@ -25,7 +25,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::reasm::init_slots]: loop 0:
-    Source: 'layers/ip/src/reasm.rs' -/
+    Source: 'crates/layers/ip/src/reasm.rs' -/
 @[rust_loop]
 def reasm.init_slots_loop
   (slots : Slice reasm.Slot) (count : Std.Usize) («at» : Std.Usize) :
@@ -40,7 +40,7 @@ def reasm.init_slots_loop
 partial_fixpoint
 
 /-- [fictionet_layer_ip::reasm::init_slots]:
-    Source: 'layers/ip/src/reasm.rs' -/
+    Source: 'crates/layers/ip/src/reasm.rs' -/
 def reasm.init_slots
   (slots : Slice reasm.Slot) (count : Std.Usize) :
   Result (Slice reasm.Slot)

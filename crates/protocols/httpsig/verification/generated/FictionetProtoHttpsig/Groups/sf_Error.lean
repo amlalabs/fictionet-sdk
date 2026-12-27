@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::Error]
-    Source: 'protocols/httpsig/src/sf.rs'
+    Source: 'crates/protocols/httpsig/src/sf.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive sf.Error where
@@ -28,7 +28,7 @@ inductive sf.Error where
 | Capacity : sf.Error
 
 /-- [fictionet_proto_httpsig::sf::payload::{fictionet_proto_httpsig::sf::payload::Writer}::push]:
-    Source: 'protocols/httpsig/src/sf/payload.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf/payload.rs' -/
 def sf.payload.Writer.push
   (self : sf.payload.Writer) (out : Slice Std.U8) (c : Std.U8) :
   Result ((core.result.Result Unit sf.Error) × sf.payload.Writer × (Slice

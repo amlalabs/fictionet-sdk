@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::{impl core::cmp::PartialOrd<fictionet_proto_asn1::asn1::Class> for fictionet_proto_asn1::asn1::Class}::partial_cmp]:
-    Source: 'protocols/asn1/src/asn1.rs'
+    Source: 'crates/protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Class.Insts.CoreCmpPartialOrdClass.partial_cmp
   (self : asn1.Class) (other : asn1.Class) : Result (Option Ordering) := do
@@ -30,7 +30,7 @@ def asn1.Class.Insts.CoreCmpPartialOrdClass.partial_cmp
   ok (some o)
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::cmp::PartialOrd<fictionet_proto_asn1::asn1::Class> for fictionet_proto_asn1::asn1::Class}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 @[expose, reducible]
 def asn1.Class.Insts.CoreCmpPartialOrdClass : core.cmp.PartialOrd asn1.Class
   asn1.Class := {
@@ -39,7 +39,7 @@ def asn1.Class.Insts.CoreCmpPartialOrdClass : core.cmp.PartialOrd asn1.Class
 }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::cmp::Ord for fictionet_proto_asn1::asn1::Class}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 @[reducible]
 impl_def asn1.Class.Insts.CoreCmpOrd : core.cmp.Ord asn1.Class := {
   eqInst := asn1.Class.Insts.CoreCmpEq

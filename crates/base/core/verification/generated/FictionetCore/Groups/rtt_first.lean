@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::rtt::first]:
-    Source: 'base/core/src/rtt.rs' -/
+    Source: 'crates/base/core/src/rtt.rs' -/
 def rtt.first (sample : Std.U64) : Result rtt.Estimate := do
   let i ← lift (UScalar.cast .U128 sample)
   let value ← i <<< 16#i32

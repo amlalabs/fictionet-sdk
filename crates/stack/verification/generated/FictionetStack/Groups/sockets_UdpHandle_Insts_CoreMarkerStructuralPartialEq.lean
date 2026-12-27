@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- Trait implementation: [fictionet_stack::sockets::{impl core::marker::StructuralPartialEq for fictionet_stack::sockets::UdpHandle}]
-    Source: 'stack/src/sockets/mod.rs' -/
+    Source: 'crates/stack/src/sockets/mod.rs' -/
 @[expose, reducible]
 def sockets.UdpHandle.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq sockets.UdpHandle := {

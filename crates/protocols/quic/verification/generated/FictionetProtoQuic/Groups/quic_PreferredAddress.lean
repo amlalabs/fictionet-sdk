@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::PreferredAddress]
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 structure quic.PreferredAddress where
   ipv4 : Array Std.U8 4#usize
@@ -31,14 +31,14 @@ structure quic.PreferredAddress where
   reset_token : Array Std.U8 16#usize
 
 /-- [fictionet_proto_quic::quic::{impl core::clone::Clone for fictionet_proto_quic::quic::PreferredAddress}::clone]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.PreferredAddress.Insts.CoreCloneClone.clone
   (self : quic.PreferredAddress) : Result quic.PreferredAddress := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::clone::Clone for fictionet_proto_quic::quic::PreferredAddress}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.PreferredAddress.Insts.CoreCloneClone : core.clone.Clone
   quic.PreferredAddress := {
@@ -46,7 +46,7 @@ def quic.PreferredAddress.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::Copy for fictionet_proto_quic::quic::PreferredAddress}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.PreferredAddress.Insts.CoreMarkerCopy : core.marker.Copy
   quic.PreferredAddress := {
@@ -54,7 +54,7 @@ def quic.PreferredAddress.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::PreferredAddress}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.PreferredAddress.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq quic.PreferredAddress := {

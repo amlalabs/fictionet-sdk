@@ -19,13 +19,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::entropy::NdSource]
-    Source: 'base/core/src/entropy.rs'; this code is generated from a macro invocation in: 'base/core/src/entropy.rs'
+    Source: 'crates/base/core/src/entropy.rs'; this code is generated from a macro invocation in: 'crates/base/core/src/entropy.rs'
     Visibility: public -/
 structure entropy.NdSource where
   seed : Array Std.U8 32#usize
 
 /-- [fictionet_core::entropy::{fictionet_core::entropy::NdSource}::new]:
-    Source: 'base/core/src/entropy.rs'; this code is generated from a macro invocation in: 'base/core/src/entropy.rs'
+    Source: 'crates/base/core/src/entropy.rs'; this code is generated from a macro invocation in: 'crates/base/core/src/entropy.rs'
     Visibility: public -/
 def entropy.NdSource.new
   (seed : Array Std.U8 32#usize) : Result entropy.NdSource := do

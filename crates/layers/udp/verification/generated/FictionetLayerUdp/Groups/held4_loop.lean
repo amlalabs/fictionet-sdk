@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::held4]: loop 0:
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 @[rust_loop]
 def held4_loop
   (addresses : Slice Std.U32) (a : Std.U32) («at» : Std.Usize) :
@@ -40,7 +40,7 @@ def held4_loop
 partial_fixpoint
 
 /-- [fictionet_layer_udp::held4]:
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 @[expose, reducible]
 def held4 (addresses : Slice Std.U32) (a : Std.U32) : Result Bool := do
   held4_loop addresses a 0#usize

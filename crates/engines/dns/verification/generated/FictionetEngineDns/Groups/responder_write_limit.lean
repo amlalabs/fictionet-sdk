@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::write::limit]:
-    Source: 'engines/dns/src/responder/write.rs' -/
+    Source: 'crates/engines/dns/src/responder/write.rs' -/
 def responder.write.limit
   (on : responder.Transport) (query : responder.read.Query) (own : Std.U16)
   (nocookie : Std.U16) :

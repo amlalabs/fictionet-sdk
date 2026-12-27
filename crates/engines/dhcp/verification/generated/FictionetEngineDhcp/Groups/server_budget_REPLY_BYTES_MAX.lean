@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::budget::REPLY_BYTES_MAX]
-    Source: 'engines/dhcp/src/server/budget.rs'
+    Source: 'crates/engines/dhcp/src/server/budget.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def server.budget.REPLY_BYTES_MAX : Std.Usize := 548#usize

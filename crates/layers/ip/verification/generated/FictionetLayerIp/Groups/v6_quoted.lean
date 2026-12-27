@@ -36,7 +36,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v6::quoted]:
-    Source: 'layers/ip/src/v6.rs' -/
+    Source: 'crates/layers/ip/src/v6.rs' -/
 def v6.quoted
   (h : fictionet_proto_ip.ipv6.Packet) («at» : Std.Usize) (fragments : Bool)
   (d : Slice Std.U8) :

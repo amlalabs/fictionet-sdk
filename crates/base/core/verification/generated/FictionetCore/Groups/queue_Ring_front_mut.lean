@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::queue::{fictionet_core::queue::Ring<T, S>}::front_mut]:
-    Source: 'base/core/src/queue.rs'
+    Source: 'crates/base/core/src/queue.rs'
     Visibility: public -/
 def queue.Ring.front_mut
   {T : Type _} {S : Type _} (coreconvertAsRefSSliceOptionInst :

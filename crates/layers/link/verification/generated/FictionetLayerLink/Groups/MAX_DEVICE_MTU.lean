@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::MAX_DEVICE_MTU]
-    Source: 'layers/link/src/lib.rs'
+    Source: 'crates/layers/link/src/lib.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def MAX_DEVICE_MTU : Result Std.U32 := ok (UScalar.cast .U32 core.num.U16.MAX)

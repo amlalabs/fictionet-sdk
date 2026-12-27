@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::congestion::cubic_update_est]:
-    Source: 'layers/tcp/src/congestion.rs' -/
+    Source: 'crates/layers/tcp/src/congestion.rs' -/
 def congestion.cubic_update_est
   (cb : congestion.Cubic) (cwnd : Std.U64) (mss : Std.U64) (acked : Std.U64) :
   Result congestion.Cubic

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::tcp::{impl core::cmp::PartialEq<fictionet_stack::sockets::tcp::SendError> for fictionet_stack::sockets::tcp::SendError}::eq]:
-    Source: 'stack/src/sockets/tcp.rs'
+    Source: 'crates/stack/src/sockets/tcp.rs'
     Visibility: public -/
 def sockets.tcp.SendError.Insts.CoreCmpPartialEqSendError.eq
   (self : sockets.tcp.SendError) (other : sockets.tcp.SendError) :
@@ -31,7 +31,7 @@ def sockets.tcp.SendError.Insts.CoreCmpPartialEqSendError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_stack::sockets::tcp::{impl core::cmp::PartialEq<fictionet_stack::sockets::tcp::SendError> for fictionet_stack::sockets::tcp::SendError}]
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 @[reducible]
 impl_def sockets.tcp.SendError.Insts.CoreCmpPartialEqSendError :
   core.cmp.PartialEq sockets.tcp.SendError sockets.tcp.SendError := {
@@ -41,7 +41,7 @@ impl_def sockets.tcp.SendError.Insts.CoreCmpPartialEqSendError :
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::tcp::{impl core::cmp::Eq for fictionet_stack::sockets::tcp::SendError}]
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 @[reducible]
 impl_def sockets.tcp.SendError.Insts.CoreCmpEq : core.cmp.Eq
   sockets.tcp.SendError := {

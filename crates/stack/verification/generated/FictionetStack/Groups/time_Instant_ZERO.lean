@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::time::{fictionet_stack::time::Instant}::ZERO]
-    Source: 'stack/src/time.rs'
+    Source: 'crates/stack/src/time.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def time.Instant.ZERO : Result time.Instant := time.Instant.from_micros 0#i64

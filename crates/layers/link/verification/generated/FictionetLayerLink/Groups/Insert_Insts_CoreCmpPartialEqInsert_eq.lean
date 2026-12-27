@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::{impl core::cmp::PartialEq<fictionet_layer_link::Insert> for fictionet_layer_link::Insert}::eq]:
-    Source: 'layers/link/src/lib.rs'
+    Source: 'crates/layers/link/src/lib.rs'
     Visibility: public -/
 def Insert.Insts.CoreCmpPartialEqInsert.eq
   (self : Insert) (other : Insert) : Result Bool := do
@@ -29,7 +29,7 @@ def Insert.Insts.CoreCmpPartialEqInsert.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_link::{impl core::cmp::PartialEq<fictionet_layer_link::Insert> for fictionet_layer_link::Insert}]
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 @[reducible]
 impl_def Insert.Insts.CoreCmpPartialEqInsert : core.cmp.PartialEq Insert Insert
   := {
@@ -38,7 +38,7 @@ impl_def Insert.Insts.CoreCmpPartialEqInsert : core.cmp.PartialEq Insert Insert
 }
 
 /-- Trait implementation: [fictionet_layer_link::{impl core::cmp::Eq for fictionet_layer_link::Insert}]
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 @[reducible]
 impl_def Insert.Insts.CoreCmpEq : core.cmp.Eq Insert := {
   partialEqInst := Insert.Insts.CoreCmpPartialEqInsert

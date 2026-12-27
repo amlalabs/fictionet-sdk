@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::{fictionet_pz_check::OffsetWord}::reserved]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def OffsetWord.reserved (self : OffsetWord) : Result Std.U8 := do
   fictionet_pz.byteorder.U16.octet_bits self.word 0#usize 0#u32 15#u8

@@ -19,21 +19,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::endpoints::PortRange]
-    Source: 'base/core/src/endpoints.rs'
+    Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
 structure endpoints.PortRange where
   low : Std.U16
   high : Std.U16
 
 /-- [fictionet_core::endpoints::{impl core::clone::Clone for fictionet_core::endpoints::PortRange}::clone]:
-    Source: 'base/core/src/endpoints.rs'
+    Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
 def endpoints.PortRange.Insts.CoreCloneClone.clone
   (self : endpoints.PortRange) : Result endpoints.PortRange := do
   ok self
 
 /-- Trait implementation: [fictionet_core::endpoints::{impl core::clone::Clone for fictionet_core::endpoints::PortRange}]
-    Source: 'base/core/src/endpoints.rs' -/
+    Source: 'crates/base/core/src/endpoints.rs' -/
 @[expose, reducible]
 def endpoints.PortRange.Insts.CoreCloneClone : core.clone.Clone
   endpoints.PortRange := {
@@ -41,7 +41,7 @@ def endpoints.PortRange.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_core::endpoints::{impl core::marker::Copy for fictionet_core::endpoints::PortRange}]
-    Source: 'base/core/src/endpoints.rs' -/
+    Source: 'crates/base/core/src/endpoints.rs' -/
 @[expose, reducible]
 def endpoints.PortRange.Insts.CoreMarkerCopy : core.marker.Copy
   endpoints.PortRange := {
@@ -49,7 +49,7 @@ def endpoints.PortRange.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_core::endpoints::{impl core::marker::StructuralPartialEq for fictionet_core::endpoints::PortRange}]
-    Source: 'base/core/src/endpoints.rs' -/
+    Source: 'crates/base/core/src/endpoints.rs' -/
 @[expose, reducible]
 def endpoints.PortRange.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq endpoints.PortRange := {

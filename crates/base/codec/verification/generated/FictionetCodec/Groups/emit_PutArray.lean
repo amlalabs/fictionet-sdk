@@ -19,21 +19,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::emit::PutArray]
-    Source: 'base/codec/src/emit.rs'
+    Source: 'crates/base/codec/src/emit.rs'
     Visibility: public -/
 structure emit.PutArray (N : Std.Usize) where
   bytes : Array Std.U8 N
   «at» : Std.Usize
 
 /-- [fictionet_codec::emit::{impl core::clone::Clone for fictionet_codec::emit::PutArray<N>}::clone]:
-    Source: 'base/codec/src/emit.rs'
+    Source: 'crates/base/codec/src/emit.rs'
     Visibility: public -/
 def emit.PutArray.Insts.CoreCloneClone.clone
   {N : Std.Usize} (self : emit.PutArray N) : Result (emit.PutArray N) := do
   ok self
 
 /-- Trait implementation: [fictionet_codec::emit::{impl core::clone::Clone for fictionet_codec::emit::PutArray<N>}]
-    Source: 'base/codec/src/emit.rs' -/
+    Source: 'crates/base/codec/src/emit.rs' -/
 @[expose, reducible]
 def emit.PutArray.Insts.CoreCloneClone (N : Std.Usize) : core.clone.Clone
   (emit.PutArray N) := {
@@ -41,7 +41,7 @@ def emit.PutArray.Insts.CoreCloneClone (N : Std.Usize) : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_codec::emit::{impl core::marker::Copy for fictionet_codec::emit::PutArray<N>}]
-    Source: 'base/codec/src/emit.rs' -/
+    Source: 'crates/base/codec/src/emit.rs' -/
 @[expose, reducible]
 def emit.PutArray.Insts.CoreMarkerCopy (N : Std.Usize) : core.marker.Copy
   (emit.PutArray N) := {

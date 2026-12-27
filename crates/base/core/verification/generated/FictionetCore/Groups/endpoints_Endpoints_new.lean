@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::endpoints::{fictionet_core::endpoints::Endpoints<V, N>}::new]:
-    Source: 'base/core/src/endpoints.rs'
+    Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
 def endpoints.Endpoints.new
   (V : Type _) (N : Std.Usize) : Result (endpoints.Endpoints V N) := do

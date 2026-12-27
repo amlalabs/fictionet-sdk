@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_kdf
 /-- [fictionet_kdf::xor_nonce]: loop body 0:
-    Source: 'base/crypto/kdf/src/lib.rs'
+    Source: 'crates/base/crypto/kdf/src/lib.rs'
     Visibility: public -/
 @[rust_loop_body]
 def xor_nonce_loop.body
@@ -42,7 +42,7 @@ def xor_nonce_loop.body
   else ok (done out)
 
 /-- [fictionet_kdf::xor_nonce]: loop 0:
-    Source: 'base/crypto/kdf/src/lib.rs'
+    Source: 'crates/base/crypto/kdf/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def xor_nonce_loop
@@ -54,7 +54,7 @@ def xor_nonce_loop
     (out, i)
 
 /-- [fictionet_kdf::xor_nonce]:
-    Source: 'base/crypto/kdf/src/lib.rs'
+    Source: 'crates/base/crypto/kdf/src/lib.rs'
     Visibility: public -/
 @[expose, reducible]
 def xor_nonce

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::facade::ScanBounds]
-    Source: 'stack/src/facade.rs'
+    Source: 'crates/stack/src/facade.rs'
     Visibility: public -/
 structure facade.ScanBounds where
   tcp_end : Std.Usize
@@ -29,14 +29,14 @@ structure facade.ScanBounds where
   has_send_error : Bool
 
 /-- [fictionet_stack::facade::{impl core::clone::Clone for fictionet_stack::facade::ScanBounds}::clone]:
-    Source: 'stack/src/facade.rs'
+    Source: 'crates/stack/src/facade.rs'
     Visibility: public -/
 def facade.ScanBounds.Insts.CoreCloneClone.clone
   (self : facade.ScanBounds) : Result facade.ScanBounds := do
   ok self
 
 /-- Trait implementation: [fictionet_stack::facade::{impl core::clone::Clone for fictionet_stack::facade::ScanBounds}]
-    Source: 'stack/src/facade.rs' -/
+    Source: 'crates/stack/src/facade.rs' -/
 @[expose, reducible]
 def facade.ScanBounds.Insts.CoreCloneClone : core.clone.Clone facade.ScanBounds
   := {
@@ -44,7 +44,7 @@ def facade.ScanBounds.Insts.CoreCloneClone : core.clone.Clone facade.ScanBounds
 }
 
 /-- Trait implementation: [fictionet_stack::facade::{impl core::marker::Copy for fictionet_stack::facade::ScanBounds}]
-    Source: 'stack/src/facade.rs' -/
+    Source: 'crates/stack/src/facade.rs' -/
 @[expose, reducible]
 def facade.ScanBounds.Insts.CoreMarkerCopy : core.marker.Copy facade.ScanBounds
   := {
@@ -52,7 +52,7 @@ def facade.ScanBounds.Insts.CoreMarkerCopy : core.marker.Copy facade.ScanBounds
 }
 
 /-- Trait implementation: [fictionet_stack::facade::{impl core::marker::StructuralPartialEq for fictionet_stack::facade::ScanBounds}]
-    Source: 'stack/src/facade.rs' -/
+    Source: 'crates/stack/src/facade.rs' -/
 @[expose, reducible]
 def facade.ScanBounds.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq facade.ScanBounds := {

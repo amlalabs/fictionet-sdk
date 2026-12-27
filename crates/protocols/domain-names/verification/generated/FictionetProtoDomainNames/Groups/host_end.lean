@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::host_end]:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 def host_end (bytes : Slice Std.U8) : Result (Option Std.Usize) := do
   let b ← core.slice.Slice.is_empty bytes
   if b

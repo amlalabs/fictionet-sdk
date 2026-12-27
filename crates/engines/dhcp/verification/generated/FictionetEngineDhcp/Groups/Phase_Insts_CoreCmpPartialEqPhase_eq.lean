@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::{impl core::cmp::PartialEq<fictionet_engine_dhcp::Phase> for fictionet_engine_dhcp::Phase}::eq]:
-    Source: 'engines/dhcp/src/lib.rs'
+    Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 def Phase.Insts.CoreCmpPartialEqPhase.eq
   (self : Phase) (other : Phase) : Result Bool := do
@@ -29,14 +29,14 @@ def Phase.Insts.CoreCmpPartialEqPhase.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::cmp::PartialEq<fictionet_engine_dhcp::Phase> for fictionet_engine_dhcp::Phase}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def Phase.Insts.CoreCmpPartialEqPhase : core.cmp.PartialEq Phase Phase := {
   eq := Phase.Insts.CoreCmpPartialEqPhase.eq
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::cmp::Eq for fictionet_engine_dhcp::Phase}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[reducible]
 impl_def Phase.Insts.CoreCmpEq : core.cmp.Eq Phase := {
   partialEqInst := Phase.Insts.CoreCmpPartialEqPhase

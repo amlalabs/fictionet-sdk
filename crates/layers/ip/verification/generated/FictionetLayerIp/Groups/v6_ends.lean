@@ -25,7 +25,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v6::ends]:
-    Source: 'layers/ip/src/v6.rs' -/
+    Source: 'crates/layers/ip/src/v6.rs' -/
 def v6.ends
   (decoded : core.result.Result fictionet_proto_ip.ipv6.Packet
   fictionet_proto_ip.ipv6.Error) (p : Slice Std.U8) :

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::tcp_calls::bad_remote]:
-    Source: 'stack/src/sockets/tcp_calls.rs' -/
+    Source: 'crates/stack/src/sockets/tcp_calls.rs' -/
 def sockets.tcp_calls.bad_remote
   (remote : fictionet_core.addresses.Address) : Result Bool := do
   match remote with

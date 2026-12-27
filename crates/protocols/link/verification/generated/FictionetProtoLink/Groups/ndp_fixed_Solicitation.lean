@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::fixed::Solicitation]
-    Source: 'protocols/link/src/ndp/fixed.rs'
+    Source: 'crates/protocols/link/src/ndp/fixed.rs'
     Visibility: public -/
 structure ndp.fixed.Solicitation where
   kind : Std.U8
@@ -30,7 +30,7 @@ structure ndp.fixed.Solicitation where
   reserved : fictionet_pz.byteorder.U32
 
 /-- [fictionet_proto_link::ndp::fixed::{fictionet_proto_link::ndp::fixed::Solicitation}::pz_read]:
-    Source: 'protocols/link/src/ndp/fixed.rs'
+    Source: 'crates/protocols/link/src/ndp/fixed.rs'
     Visibility: public -/
 def ndp.fixed.Solicitation.pz_read
   (a : Array Std.U8 8#usize) : Result ndp.fixed.Solicitation := do

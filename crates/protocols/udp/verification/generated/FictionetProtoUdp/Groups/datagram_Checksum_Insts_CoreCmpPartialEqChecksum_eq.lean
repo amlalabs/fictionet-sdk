@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::Checksum> for fictionet_proto_udp::datagram::Checksum}::eq]:
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 def datagram.Checksum.Insts.CoreCmpPartialEqChecksum.eq
   (self : datagram.Checksum) (other : datagram.Checksum) : Result Bool := do
@@ -29,7 +29,7 @@ def datagram.Checksum.Insts.CoreCmpPartialEqChecksum.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::Checksum> for fictionet_proto_udp::datagram::Checksum}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.Checksum.Insts.CoreCmpPartialEqChecksum : core.cmp.PartialEq
   datagram.Checksum datagram.Checksum := {
@@ -37,7 +37,7 @@ def datagram.Checksum.Insts.CoreCmpPartialEqChecksum : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::Eq for fictionet_proto_udp::datagram::Checksum}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[reducible]
 impl_def datagram.Checksum.Insts.CoreCmpEq : core.cmp.Eq datagram.Checksum := {
   partialEqInst := datagram.Checksum.Insts.CoreCmpPartialEqChecksum

@@ -30,7 +30,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::kept_addrs4]: loop 0:
-    Source: 'stack/src/lib.rs' -/
+    Source: 'crates/stack/src/lib.rs' -/
 @[rust_loop]
 def kept_addrs4_loop
   (link : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
@@ -63,7 +63,7 @@ def kept_addrs4_loop
 partial_fixpoint
 
 /-- [fictionet_stack::kept_addrs4]:
-    Source: 'stack/src/lib.rs' -/
+    Source: 'crates/stack/src/lib.rs' -/
 @[expose, reducible]
 def kept_addrs4
   (link : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array

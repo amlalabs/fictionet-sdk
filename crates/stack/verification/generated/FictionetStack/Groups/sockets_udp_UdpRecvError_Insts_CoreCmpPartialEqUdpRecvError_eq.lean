@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::udp::{impl core::cmp::PartialEq<fictionet_stack::sockets::udp::UdpRecvError> for fictionet_stack::sockets::udp::UdpRecvError}::eq]:
-    Source: 'stack/src/sockets/udp.rs'
+    Source: 'crates/stack/src/sockets/udp.rs'
     Visibility: public -/
 def sockets.udp.UdpRecvError.Insts.CoreCmpPartialEqUdpRecvError.eq
   (self : sockets.udp.UdpRecvError) (other : sockets.udp.UdpRecvError) :
@@ -31,7 +31,7 @@ def sockets.udp.UdpRecvError.Insts.CoreCmpPartialEqUdpRecvError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_stack::sockets::udp::{impl core::cmp::PartialEq<fictionet_stack::sockets::udp::UdpRecvError> for fictionet_stack::sockets::udp::UdpRecvError}]
-    Source: 'stack/src/sockets/udp.rs' -/
+    Source: 'crates/stack/src/sockets/udp.rs' -/
 @[reducible]
 impl_def sockets.udp.UdpRecvError.Insts.CoreCmpPartialEqUdpRecvError :
   core.cmp.PartialEq sockets.udp.UdpRecvError sockets.udp.UdpRecvError := {
@@ -41,7 +41,7 @@ impl_def sockets.udp.UdpRecvError.Insts.CoreCmpPartialEqUdpRecvError :
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::udp::{impl core::cmp::Eq for fictionet_stack::sockets::udp::UdpRecvError}]
-    Source: 'stack/src/sockets/udp.rs' -/
+    Source: 'crates/stack/src/sockets/udp.rs' -/
 @[reducible]
 impl_def sockets.udp.UdpRecvError.Insts.CoreCmpEq : core.cmp.Eq
   sockets.udp.UdpRecvError := {

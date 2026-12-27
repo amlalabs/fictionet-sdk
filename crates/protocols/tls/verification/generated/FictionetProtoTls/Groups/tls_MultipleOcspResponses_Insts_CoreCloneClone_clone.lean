@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::MultipleOcspResponses}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.MultipleOcspResponses.Insts.CoreCloneClone.clone
   (self : tls.MultipleOcspResponses) : Result tls.MultipleOcspResponses := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::MultipleOcspResponses}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.MultipleOcspResponses.Insts.CoreCloneClone : core.clone.Clone
   tls.MultipleOcspResponses := {
@@ -35,7 +35,7 @@ def tls.MultipleOcspResponses.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::MultipleOcspResponses}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.MultipleOcspResponses.Insts.CoreMarkerCopy : core.marker.Copy
   tls.MultipleOcspResponses := {

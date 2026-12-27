@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::MAX_RTR_SOLICITATION_DELAY_MS]
-    Source: 'layers/link/src/nd.rs'
+    Source: 'crates/layers/link/src/nd.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def nd.MAX_RTR_SOLICITATION_DELAY_MS : Std.U64 := 1000#u64

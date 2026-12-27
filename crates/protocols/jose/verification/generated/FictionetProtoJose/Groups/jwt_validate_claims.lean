@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::jwt::validate_claims]:
-    Source: 'protocols/jose/src/jwt.rs'
+    Source: 'crates/protocols/jose/src/jwt.rs'
     Visibility: public -/
 def jwt.validate_claims
   {J : Type _} (jsonJsonObjectInst : json.JsonObject J) (doc : J)

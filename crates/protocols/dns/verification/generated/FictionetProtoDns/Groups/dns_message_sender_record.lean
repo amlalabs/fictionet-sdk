@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::sender_record]:
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 def dns_message.sender_record
   (record : dns_message.Record) («section» : dns_message.Section)
   (seen : dns_message.Seen) (bytes : Slice Std.U8) :

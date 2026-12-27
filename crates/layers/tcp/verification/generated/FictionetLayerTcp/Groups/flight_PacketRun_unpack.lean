@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::flight::{fictionet_layer_tcp::flight::PacketRun}::unpack]:
-    Source: 'layers/tcp/src/flight.rs' -/
+    Source: 'crates/layers/tcp/src/flight.rs' -/
 def flight.PacketRun.unpack
   (slot : assemble.Run) : Result flight.PacketRun := do
   let i ← slot.end >>> 32#i32

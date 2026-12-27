@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::{fictionet_net::wire::DnsQueryType}::from_u16]:
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 def wire.DnsQueryType.from_u16
   (value : Std.U16) : Result (Option wire.DnsQueryType) := do

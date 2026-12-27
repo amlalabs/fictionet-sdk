@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::field::{impl core::cmp::Eq for fictionet_proto_http1::http1::field::ContentLength}::assert_fields_are_eq]:
-    Source: 'protocols/http1/src/http1/field.rs'
+    Source: 'crates/protocols/http1/src/http1/field.rs'
     Visibility: public -/
 def http1.field.ContentLength.Insts.CoreCmpEq.assert_fields_are_eq
   (self : http1.field.ContentLength) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_http1::http1::field::{impl core::cmp::Eq for fictionet_proto_http1::http1::field::ContentLength}]
-    Source: 'protocols/http1/src/http1/field.rs' -/
+    Source: 'crates/protocols/http1/src/http1/field.rs' -/
 @[expose, reducible]
 def http1.field.ContentLength.Insts.CoreCmpEq : core.cmp.Eq
   http1.field.ContentLength := {

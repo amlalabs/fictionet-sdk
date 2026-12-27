@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::layer::{impl core::clone::Clone for fictionet_core::layer::Pulled<A>}::clone]:
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 def layer.Pulled.Insts.CoreCloneClone.clone
   {A : Type _} (corecloneCloneInst : core.clone.Clone A)
@@ -35,7 +35,7 @@ def layer.Pulled.Insts.CoreCloneClone.clone
   | layer.Pulled.Nothing => ok layer.Pulled.Nothing
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::clone::Clone for fictionet_core::layer::Pulled<A>}]
-    Source: 'base/core/src/layer.rs' -/
+    Source: 'crates/base/core/src/layer.rs' -/
 @[expose, reducible]
 def layer.Pulled.Insts.CoreCloneClone {A : Type _} (corecloneCloneInst :
   core.clone.Clone A) : core.clone.Clone (layer.Pulled A) := {
@@ -43,7 +43,7 @@ def layer.Pulled.Insts.CoreCloneClone {A : Type _} (corecloneCloneInst :
 }
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::marker::Copy for fictionet_core::layer::Pulled<A>}]
-    Source: 'base/core/src/layer.rs' -/
+    Source: 'crates/base/core/src/layer.rs' -/
 @[expose, reducible]
 def layer.Pulled.Insts.CoreMarkerCopy {A : Type _} (coremarkerCopyInst :
   core.marker.Copy A) : core.marker.Copy (layer.Pulled A) := {

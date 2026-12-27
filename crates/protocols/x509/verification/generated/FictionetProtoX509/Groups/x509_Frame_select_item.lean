@@ -36,7 +36,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::select_item]:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 def x509.Frame.select_item
   (self : x509.Frame) (tag : fictionet_proto_asn1.asn1.Tag) :
   Result (core.result.Result (x509.Kind × Std.Usize) x509.Error)

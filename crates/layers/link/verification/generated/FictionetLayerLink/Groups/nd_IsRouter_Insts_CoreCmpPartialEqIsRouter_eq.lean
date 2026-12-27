@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::{impl core::cmp::PartialEq<fictionet_layer_link::nd::IsRouter> for fictionet_layer_link::nd::IsRouter}::eq]:
-    Source: 'layers/link/src/nd.rs'
+    Source: 'crates/layers/link/src/nd.rs'
     Visibility: public -/
 def nd.IsRouter.Insts.CoreCmpPartialEqIsRouter.eq
   (self : nd.IsRouter) (other : nd.IsRouter) : Result Bool := do
@@ -29,7 +29,7 @@ def nd.IsRouter.Insts.CoreCmpPartialEqIsRouter.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_link::nd::{impl core::cmp::PartialEq<fictionet_layer_link::nd::IsRouter> for fictionet_layer_link::nd::IsRouter}]
-    Source: 'layers/link/src/nd.rs' -/
+    Source: 'crates/layers/link/src/nd.rs' -/
 @[reducible]
 impl_def nd.IsRouter.Insts.CoreCmpPartialEqIsRouter : core.cmp.PartialEq
   nd.IsRouter nd.IsRouter := {
@@ -39,7 +39,7 @@ impl_def nd.IsRouter.Insts.CoreCmpPartialEqIsRouter : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_layer_link::nd::{impl core::cmp::Eq for fictionet_layer_link::nd::IsRouter}]
-    Source: 'layers/link/src/nd.rs' -/
+    Source: 'crates/layers/link/src/nd.rs' -/
 @[reducible]
 impl_def nd.IsRouter.Insts.CoreCmpEq : core.cmp.Eq nd.IsRouter := {
   partialEqInst := nd.IsRouter.Insts.CoreCmpPartialEqIsRouter

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::text_in]:
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 def qpack.text_in
   (text : fictionet_proto_hpack.hpack.Literal) (bytes : Slice Std.U8) :
   Result (core.result.Result (Slice Std.U8) qpack.Error)

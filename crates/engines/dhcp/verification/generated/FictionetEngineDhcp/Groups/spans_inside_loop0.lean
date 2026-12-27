@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::spans_inside]: loop 0:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[rust_loop]
 def spans_inside_loop0
   (values : Slice Std.U8) (defaults : Slice Parameter) (all : Bool)
@@ -43,7 +43,7 @@ def spans_inside_loop0
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::spans_inside]: loop 1:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[rust_loop]
 def spans_inside_loop1
   (values : Slice Std.U8) (vendors : Slice server.config.Span) (all : Bool)
@@ -61,7 +61,7 @@ def spans_inside_loop1
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::spans_inside]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 def spans_inside
   (config : ClientConfig) (values : Slice Std.U8) (defaults : Slice Parameter)
   (vendors : Slice server.config.Span) :

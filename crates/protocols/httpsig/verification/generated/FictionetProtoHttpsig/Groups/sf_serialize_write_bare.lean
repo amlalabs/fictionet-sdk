@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::serialize::write_bare]:
-    Source: 'protocols/httpsig/src/sf/serialize.rs'
+    Source: 'crates/protocols/httpsig/src/sf/serialize.rs'
     Visibility: public -/
 def sf.serialize.write_bare
   (input : Slice Std.U8) (bare : sf.Bare) (out : Slice Std.U8) :

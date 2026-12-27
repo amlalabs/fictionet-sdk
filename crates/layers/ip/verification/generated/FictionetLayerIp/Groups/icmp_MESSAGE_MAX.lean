@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::icmp::MESSAGE_MAX]
-    Source: 'layers/ip/src/icmp.rs'
+    Source: 'crates/layers/ip/src/icmp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def icmp.MESSAGE_MAX : Std.Usize := 1500#usize
 

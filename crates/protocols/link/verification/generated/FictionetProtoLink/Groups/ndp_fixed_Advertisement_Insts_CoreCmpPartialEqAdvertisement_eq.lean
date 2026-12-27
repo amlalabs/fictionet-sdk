@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::fixed::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::fixed::Advertisement> for fictionet_proto_link::ndp::fixed::Advertisement}::eq]:
-    Source: 'protocols/link/src/ndp/fixed.rs'
+    Source: 'crates/protocols/link/src/ndp/fixed.rs'
     Visibility: public -/
 def ndp.fixed.Advertisement.Insts.CoreCmpPartialEqAdvertisement.eq
   (self : ndp.fixed.Advertisement) (other : ndp.fixed.Advertisement) :
@@ -62,7 +62,7 @@ def ndp.fixed.Advertisement.Insts.CoreCmpPartialEqAdvertisement.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_link::ndp::fixed::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::fixed::Advertisement> for fictionet_proto_link::ndp::fixed::Advertisement}]
-    Source: 'protocols/link/src/ndp/fixed.rs' -/
+    Source: 'crates/protocols/link/src/ndp/fixed.rs' -/
 @[expose, reducible]
 def ndp.fixed.Advertisement.Insts.CoreCmpPartialEqAdvertisement :
   core.cmp.PartialEq ndp.fixed.Advertisement ndp.fixed.Advertisement := {

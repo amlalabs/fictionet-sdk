@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::FLOW_BUCKETS]
-    Source: 'layers/tcp/src/lib.rs' -/
+    Source: 'crates/layers/tcp/src/lib.rs' -/
 @[global_simps, irreducible] def FLOW_BUCKETS : Std.Usize := 256#usize
 
 end fictionet_layer_tcp

@@ -23,14 +23,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::{impl fictionet_pz::IntoBytes<[u8; 2usize]> for fictionet_proto_modbus::modbus::ExceptionPdu}::as_bytes]:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ExceptionPdu.Insts.Fictionet_pzIntoBytesArrayU82.as_bytes
   (self : modbus.ExceptionPdu) : Result (Array Std.U8 2#usize) := do
   modbus.ExceptionPdu.pz_write self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl fictionet_pz::IntoBytes<[u8; 2usize]> for fictionet_proto_modbus::modbus::ExceptionPdu}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[expose, reducible]
 def modbus.ExceptionPdu.Insts.Fictionet_pzIntoBytesArrayU82 :
   fictionet_pz.IntoBytes modbus.ExceptionPdu (Array Std.U8 2#usize) := {

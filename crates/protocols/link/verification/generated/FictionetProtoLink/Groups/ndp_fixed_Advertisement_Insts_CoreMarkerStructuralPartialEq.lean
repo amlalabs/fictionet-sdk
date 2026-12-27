@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- Trait implementation: [fictionet_proto_link::ndp::fixed::{impl core::marker::StructuralPartialEq for fictionet_proto_link::ndp::fixed::Advertisement}]
-    Source: 'protocols/link/src/ndp/fixed.rs' -/
+    Source: 'crates/protocols/link/src/ndp/fixed.rs' -/
 @[expose, reducible]
 def ndp.fixed.Advertisement.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ndp.fixed.Advertisement := {

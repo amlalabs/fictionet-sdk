@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- Trait declaration: [fictionet_proto_udp::datagram::LocalPorts]
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 structure datagram.LocalPorts (Self : Type _) where
   sends_from : Self → Std.U16 → Result Bool

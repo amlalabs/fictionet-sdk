@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::handles::{impl core::cmp::PartialEq<fictionet_net::net::handles::BootstrapSocket> for fictionet_net::net::handles::BootstrapSocket}::eq]:
-    Source: 'net/src/net/handles.rs'
+    Source: 'crates/net/src/net/handles.rs'
     Visibility: public -/
 def net.handles.BootstrapSocket.Insts.CoreCmpPartialEqBootstrapSocket.eq
   (self : net.handles.BootstrapSocket) (other : net.handles.BootstrapSocket) :
@@ -31,7 +31,7 @@ def net.handles.BootstrapSocket.Insts.CoreCmpPartialEqBootstrapSocket.eq
     self.h other.h
 
 /-- Trait implementation: [fictionet_net::net::handles::{impl core::cmp::PartialEq<fictionet_net::net::handles::BootstrapSocket> for fictionet_net::net::handles::BootstrapSocket}]
-    Source: 'net/src/net/handles.rs' -/
+    Source: 'crates/net/src/net/handles.rs' -/
 @[reducible]
 impl_def net.handles.BootstrapSocket.Insts.CoreCmpPartialEqBootstrapSocket :
   core.cmp.PartialEq net.handles.BootstrapSocket net.handles.BootstrapSocket

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::option_fixed::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::option_fixed::LinkBody> for fictionet_proto_link::ndp::option_fixed::LinkBody}::eq]:
-    Source: 'protocols/link/src/ndp/option_fixed.rs'
+    Source: 'crates/protocols/link/src/ndp/option_fixed.rs'
     Visibility: public -/
 def ndp.option_fixed.LinkBody.Insts.CoreCmpPartialEqLinkBody.eq
   (self : ndp.option_fixed.LinkBody) (other : ndp.option_fixed.LinkBody) :
@@ -30,7 +30,7 @@ def ndp.option_fixed.LinkBody.Insts.CoreCmpPartialEqLinkBody.eq
     other.address
 
 /-- Trait implementation: [fictionet_proto_link::ndp::option_fixed::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::option_fixed::LinkBody> for fictionet_proto_link::ndp::option_fixed::LinkBody}]
-    Source: 'protocols/link/src/ndp/option_fixed.rs' -/
+    Source: 'crates/protocols/link/src/ndp/option_fixed.rs' -/
 @[expose, reducible]
 def ndp.option_fixed.LinkBody.Insts.CoreCmpPartialEqLinkBody :
   core.cmp.PartialEq ndp.option_fixed.LinkBody ndp.option_fixed.LinkBody := {

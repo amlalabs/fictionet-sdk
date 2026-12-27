@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::jwt::{impl core::cmp::PartialEq<fictionet_proto_jose::jwt::Verification> for fictionet_proto_jose::jwt::Verification}::eq]:
-    Source: 'protocols/jose/src/jwt.rs'
+    Source: 'crates/protocols/jose/src/jwt.rs'
     Visibility: public -/
 def jwt.Verification.Insts.CoreCmpPartialEqVerification.eq
   (self : jwt.Verification) (other : jwt.Verification) : Result Bool := do
@@ -29,7 +29,7 @@ def jwt.Verification.Insts.CoreCmpPartialEqVerification.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_jose::jwt::{impl core::cmp::PartialEq<fictionet_proto_jose::jwt::Verification> for fictionet_proto_jose::jwt::Verification}]
-    Source: 'protocols/jose/src/jwt.rs' -/
+    Source: 'crates/protocols/jose/src/jwt.rs' -/
 @[expose, reducible]
 def jwt.Verification.Insts.CoreCmpPartialEqVerification : core.cmp.PartialEq
   jwt.Verification jwt.Verification := {
@@ -37,7 +37,7 @@ def jwt.Verification.Insts.CoreCmpPartialEqVerification : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_jose::jwt::{impl core::cmp::Eq for fictionet_proto_jose::jwt::Verification}]
-    Source: 'protocols/jose/src/jwt.rs' -/
+    Source: 'crates/protocols/jose/src/jwt.rs' -/
 @[reducible]
 impl_def jwt.Verification.Insts.CoreCmpEq : core.cmp.Eq jwt.Verification := {
   partialEqInst := jwt.Verification.Insts.CoreCmpPartialEqVerification

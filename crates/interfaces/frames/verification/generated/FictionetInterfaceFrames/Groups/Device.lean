@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_frames
 /-- [fictionet_interface_frames::Device]
-    Source: 'interfaces/frames/src/lib.rs'
+    Source: 'crates/interfaces/frames/src/lib.rs'
     Visibility: public -/
 @[expose, reducible]
 def Device := Unit

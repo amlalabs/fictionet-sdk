@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl fictionet_pz::Unaligned for fictionet_proto_ssh::ssh_connection::ForwardingSuccess}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[expose, reducible]
 def ssh_connection.ForwardingSuccess.Insts.Fictionet_pzUnaligned :
   fictionet_pz.Unaligned ssh_connection.ForwardingSuccess := {

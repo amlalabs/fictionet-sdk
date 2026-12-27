@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::try_pack_with_skip]: loop 0:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[rust_loop]
 def dhcp.try_pack_with_skip_loop
   (options : Slice dhcp.OptionEntry) (skip : Std.Usize) (f_cap : Std.Usize)
@@ -77,7 +77,7 @@ def dhcp.try_pack_with_skip_loop
 partial_fixpoint
 
 /-- [fictionet_proto_dhcp::dhcp::try_pack_with_skip]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 def dhcp.try_pack_with_skip
   (options : Slice dhcp.OptionEntry) (skip : Std.Usize) (f_cap : Std.Usize)
   (s_cap : Std.Usize) (need : Std.Usize) (alloc_f : Array Std.U8 256#usize)

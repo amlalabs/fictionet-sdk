@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::text_name]: loop body 0:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[rust_loop_body]
 def text_name_loop.body
   (bytes : Slice Std.U8) (preferred : Bool) (start : Std.Usize) :
@@ -39,7 +39,7 @@ def text_name_loop.body
   else ok (done false)
 
 /-- [fictionet_proto_domain_names::text_name]: loop 0:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[rust_loop]
 def text_name_loop
   (bytes : Slice Std.U8) (preferred : Bool) (start : Std.Usize) :
@@ -50,7 +50,7 @@ def text_name_loop
     start
 
 /-- [fictionet_proto_domain_names::text_name]:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 def text_name (bytes : Slice Std.U8) (preferred : Bool) : Result Bool := do
   let i := Slice.len bytes
   if i > 253#usize

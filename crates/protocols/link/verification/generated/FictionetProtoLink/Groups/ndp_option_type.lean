@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::option_type]:
-    Source: 'protocols/link/src/ndp.rs' -/
+    Source: 'crates/protocols/link/src/ndp.rs' -/
 def ndp.option_type (option : ndp.NdOption) : Result Std.U8 := do
   match option with
   | ndp.NdOption.SourceLinkLayer _ => ok ndp.option.SOURCE_LINK_LAYER

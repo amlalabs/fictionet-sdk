@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::pipe::{fictionet_interface_streams::pipe::Ring<N>}::close]:
-    Source: 'interfaces/streams/src/pipe.rs' -/
+    Source: 'crates/interfaces/streams/src/pipe.rs' -/
 def pipe.Ring.close
   {N : Std.Usize} (self : pipe.Ring N) :
   Result ((Option pipe.Error) × (pipe.Ring N))

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::Boolean> for fictionet_proto_ssh::ssh::Boolean}::eq]:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.Boolean.Insts.CoreCmpPartialEqBoolean.eq
   (self : ssh.Boolean) (other : ssh.Boolean) : Result Bool := do

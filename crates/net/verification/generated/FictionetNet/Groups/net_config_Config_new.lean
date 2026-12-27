@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::config::{fictionet_net::net::config::Config}::new]:
-    Source: 'net/src/net/config.rs'
+    Source: 'crates/net/src/net/config.rs'
     Visibility: public -/
 def net.config.Config.new
   (hardware : wire.HardwareAddress) (isn_key : fictionet_core.entropy.IsnKey)

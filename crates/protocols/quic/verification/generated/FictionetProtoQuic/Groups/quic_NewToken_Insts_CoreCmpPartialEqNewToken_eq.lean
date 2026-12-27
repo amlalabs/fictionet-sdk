@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::NewToken> for fictionet_proto_quic::quic::NewToken}::eq]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.NewToken.Insts.CoreCmpPartialEqNewToken.eq
   (self : quic.NewToken) (other : quic.NewToken) : Result Bool := do
   quic.wire.Octets.Insts.CoreCmpPartialEqOctets.eq self.token other.token
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::NewToken> for fictionet_proto_quic::quic::NewToken}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.NewToken.Insts.CoreCmpPartialEqNewToken : core.cmp.PartialEq
   quic.NewToken quic.NewToken := {

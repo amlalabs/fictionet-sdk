@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- Trait implementation: [fictionet_proto_jose::jwt::{impl core::marker::StructuralPartialEq for fictionet_proto_jose::jwt::Verification}]
-    Source: 'protocols/jose/src/jwt.rs' -/
+    Source: 'crates/protocols/jose/src/jwt.rs' -/
 @[expose, reducible]
 def jwt.Verification.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq jwt.Verification := {

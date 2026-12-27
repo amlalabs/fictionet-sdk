@@ -32,7 +32,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::SessionRequest}::parse_notification]:
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 def ssh_connection.SessionRequest.parse_notification
   (source : Slice Std.U8) («name» : Slice Std.U8) («at» : Std.Usize) :
   Result (core.result.Result (ssh_connection.SessionRequest × Std.Usize)

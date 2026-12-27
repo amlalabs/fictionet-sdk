@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::udp::UdpSendError]
-    Source: 'stack/src/sockets/udp.rs'
+    Source: 'crates/stack/src/sockets/udp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive sockets.udp.UdpSendError where
@@ -30,14 +30,14 @@ inductive sockets.udp.UdpSendError where
 | InvalidCount : sockets.udp.UdpSendError
 
 /-- [fictionet_stack::sockets::udp::{impl core::clone::Clone for fictionet_stack::sockets::udp::UdpSendError}::clone]:
-    Source: 'stack/src/sockets/udp.rs'
+    Source: 'crates/stack/src/sockets/udp.rs'
     Visibility: public -/
 def sockets.udp.UdpSendError.Insts.CoreCloneClone.clone
   (self : sockets.udp.UdpSendError) : Result sockets.udp.UdpSendError := do
   ok self
 
 /-- Trait implementation: [fictionet_stack::sockets::udp::{impl core::clone::Clone for fictionet_stack::sockets::udp::UdpSendError}]
-    Source: 'stack/src/sockets/udp.rs' -/
+    Source: 'crates/stack/src/sockets/udp.rs' -/
 @[expose, reducible]
 def sockets.udp.UdpSendError.Insts.CoreCloneClone : core.clone.Clone
   sockets.udp.UdpSendError := {
@@ -45,7 +45,7 @@ def sockets.udp.UdpSendError.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::udp::{impl core::marker::Copy for fictionet_stack::sockets::udp::UdpSendError}]
-    Source: 'stack/src/sockets/udp.rs' -/
+    Source: 'crates/stack/src/sockets/udp.rs' -/
 @[expose, reducible]
 def sockets.udp.UdpSendError.Insts.CoreMarkerCopy : core.marker.Copy
   sockets.udp.UdpSendError := {
@@ -53,7 +53,7 @@ def sockets.udp.UdpSendError.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::udp::{impl core::marker::StructuralPartialEq for fictionet_stack::sockets::udp::UdpSendError}]
-    Source: 'stack/src/sockets/udp.rs' -/
+    Source: 'crates/stack/src/sockets/udp.rs' -/
 @[expose, reducible]
 def sockets.udp.UdpSendError.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq sockets.udp.UdpSendError := {

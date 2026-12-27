@@ -23,14 +23,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::fixed::{impl fictionet_pz::IntoBytes<[u8; 16usize]> for fictionet_proto_link::ndp::fixed::Advertisement}::as_bytes]:
-    Source: 'protocols/link/src/ndp/fixed.rs'
+    Source: 'crates/protocols/link/src/ndp/fixed.rs'
     Visibility: public -/
 def ndp.fixed.Advertisement.Insts.Fictionet_pzIntoBytesArrayU816.as_bytes
   (self : ndp.fixed.Advertisement) : Result (Array Std.U8 16#usize) := do
   ndp.fixed.Advertisement.pz_write self
 
 /-- Trait implementation: [fictionet_proto_link::ndp::fixed::{impl fictionet_pz::IntoBytes<[u8; 16usize]> for fictionet_proto_link::ndp::fixed::Advertisement}]
-    Source: 'protocols/link/src/ndp/fixed.rs' -/
+    Source: 'crates/protocols/link/src/ndp/fixed.rs' -/
 @[expose, reducible]
 def ndp.fixed.Advertisement.Insts.Fictionet_pzIntoBytesArrayU816 :
   fictionet_pz.IntoBytes ndp.fixed.Advertisement (Array Std.U8 16#usize) := {

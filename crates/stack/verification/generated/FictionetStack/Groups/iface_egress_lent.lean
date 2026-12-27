@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::iface::egress::lent]:
-    Source: 'stack/src/iface/egress.rs' -/
+    Source: 'crates/stack/src/iface/egress.rs' -/
 def iface.egress.lent
   {D : Type _} (deviceDeviceInst : device.Device D) (device : D)
   (timestamp : time.Instant) (len : Std.Usize) :

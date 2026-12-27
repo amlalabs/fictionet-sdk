@@ -24,14 +24,14 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::mld::{impl core::cmp::Eq for fictionet_layer_ip::mld::Query}::assert_fields_are_eq]:
-    Source: 'layers/ip/src/mld.rs'
+    Source: 'crates/layers/ip/src/mld.rs'
     Visibility: public -/
 def mld.Query.Insts.CoreCmpEq.assert_fields_are_eq
   (self : mld.Query) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_layer_ip::mld::{impl core::cmp::Eq for fictionet_layer_ip::mld::Query}]
-    Source: 'layers/ip/src/mld.rs' -/
+    Source: 'crates/layers/ip/src/mld.rs' -/
 @[expose, reducible]
 def mld.Query.Insts.CoreCmpEq : core.cmp.Eq mld.Query := {
   partialEqInst := mld.Query.Insts.CoreCmpPartialEqQuery

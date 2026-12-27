@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::CrlReason}::KEY_COMPROMISE]
-    Source: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 @[global_simps, irreducible] def x509.CrlReason.KEY_COMPROMISE : Std.U8 := 1#u8
 

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_huffman
 /-- [fictionet_proto_huffman::huffman::{impl core::cmp::PartialEq<fictionet_proto_huffman::huffman::Refusal> for fictionet_proto_huffman::huffman::Refusal}::eq]:
-    Source: 'protocols/huffman/src/huffman.rs'
+    Source: 'crates/protocols/huffman/src/huffman.rs'
     Visibility: public -/
 def huffman.Refusal.Insts.CoreCmpPartialEqRefusal.eq
   (self : huffman.Refusal) (other : huffman.Refusal) : Result Bool := do

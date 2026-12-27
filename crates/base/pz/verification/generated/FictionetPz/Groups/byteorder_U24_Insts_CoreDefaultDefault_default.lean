@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz
 /-- [fictionet_pz::byteorder::{impl core::default::Default for fictionet_pz::byteorder::U24}::default]:
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 def byteorder.U24.Insts.CoreDefaultDefault.default : Result byteorder.U24 := do
   let a ← core.default.DefaultArray.default 3#usize core.default.DefaultU8
   ok a
 
 /-- Trait implementation: [fictionet_pz::byteorder::{impl core::default::Default for fictionet_pz::byteorder::U24}]
-    Source: 'base/pz/src/lib.rs' -/
+    Source: 'crates/base/pz/src/lib.rs' -/
 @[expose, reducible]
 def byteorder.U24.Insts.CoreDefaultDefault : core.default.Default byteorder.U24
   := {

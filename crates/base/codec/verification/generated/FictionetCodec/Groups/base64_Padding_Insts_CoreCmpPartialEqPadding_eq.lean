@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::base64::{impl core::cmp::PartialEq<fictionet_codec::base64::Padding> for fictionet_codec::base64::Padding}::eq]:
-    Source: 'base/codec/src/base64.rs'
+    Source: 'crates/base/codec/src/base64.rs'
     Visibility: public -/
 def base64.Padding.Insts.CoreCmpPartialEqPadding.eq
   (self : base64.Padding) (other : base64.Padding) : Result Bool := do
@@ -29,7 +29,7 @@ def base64.Padding.Insts.CoreCmpPartialEqPadding.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_codec::base64::{impl core::cmp::PartialEq<fictionet_codec::base64::Padding> for fictionet_codec::base64::Padding}]
-    Source: 'base/codec/src/base64.rs' -/
+    Source: 'crates/base/codec/src/base64.rs' -/
 @[reducible]
 impl_def base64.Padding.Insts.CoreCmpPartialEqPadding : core.cmp.PartialEq
   base64.Padding base64.Padding := {
@@ -39,7 +39,7 @@ impl_def base64.Padding.Insts.CoreCmpPartialEqPadding : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_codec::base64::{impl core::cmp::Eq for fictionet_codec::base64::Padding}]
-    Source: 'base/codec/src/base64.rs' -/
+    Source: 'crates/base/codec/src/base64.rs' -/
 @[reducible]
 impl_def base64.Padding.Insts.CoreCmpEq : core.cmp.Eq base64.Padding := {
   partialEqInst := base64.Padding.Insts.CoreCmpPartialEqPadding

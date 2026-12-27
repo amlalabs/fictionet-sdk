@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::{impl core::convert::From<(T, u16)> for fictionet_net::wire::IpEndpoint}::from]:
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 def wire.IpEndpoint.Insts.CoreConvertFromPairTU16.from
   {T : Type _} (coreconvertIntoTIpAddressInst : core.convert.Into T
@@ -34,7 +34,7 @@ def wire.IpEndpoint.Insts.CoreConvertFromPairTU16.from
   wire.IpEndpoint.new ia port
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::convert::From<(T, u16)> for fictionet_net::wire::IpEndpoint}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[expose, reducible]
 def wire.IpEndpoint.Insts.CoreConvertFromPairTU16 {T : Type _}
   (coreconvertIntoTIpAddressInst : core.convert.Into T wire.IpAddress) :

@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::jwk::write_key_members]:
-    Source: 'protocols/jose/src/jwk.rs' -/
+    Source: 'crates/protocols/jose/src/jwk.rs' -/
 def jwk.write_key_members
   {B : Type _} (compactBase64UrlInst : compact.Base64Url B)
   (key : jwk.PublicJwk) (output : Slice Std.U8) :

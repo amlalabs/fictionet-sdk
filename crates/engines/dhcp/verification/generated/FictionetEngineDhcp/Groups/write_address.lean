@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::write_address]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 def write_address
   (w : fictionet_proto_dhcp.dhcp.Writer) (code : Std.U8)
   (address : Option Std.U32) (out : Slice Std.U8) :

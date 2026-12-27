@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::connection::{fictionet_engine_http1::connection::Rules<PENDING>}::slot]:
-    Source: 'engines/http1/src/connection.rs' -/
+    Source: 'crates/engines/http1/src/connection.rs' -/
 def connection.Rules.slot
   {PENDING : Std.Usize} (self : connection.Rules PENDING) (offset : Std.Usize)
   :

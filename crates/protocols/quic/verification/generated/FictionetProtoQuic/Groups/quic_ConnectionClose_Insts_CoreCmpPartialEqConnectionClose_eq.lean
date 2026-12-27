@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::ConnectionClose> for fictionet_proto_quic::quic::ConnectionClose}::eq]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.ConnectionClose.Insts.CoreCmpPartialEqConnectionClose.eq
   (self : quic.ConnectionClose) (other : quic.ConnectionClose) :
@@ -43,7 +43,7 @@ def quic.ConnectionClose.Insts.CoreCmpPartialEqConnectionClose.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::ConnectionClose> for fictionet_proto_quic::quic::ConnectionClose}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.ConnectionClose.Insts.CoreCmpPartialEqConnectionClose :
   core.cmp.PartialEq quic.ConnectionClose quic.ConnectionClose := {

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::EncodeError> for fictionet_proto_dhcp::dhcp::EncodeError}::eq]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 def dhcp.EncodeError.Insts.CoreCmpPartialEqEncodeError.eq
   (self : dhcp.EncodeError) (other : dhcp.EncodeError) : Result Bool := do
@@ -29,7 +29,7 @@ def dhcp.EncodeError.Insts.CoreCmpPartialEqEncodeError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::EncodeError> for fictionet_proto_dhcp::dhcp::EncodeError}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.EncodeError.Insts.CoreCmpPartialEqEncodeError : core.cmp.PartialEq
   dhcp.EncodeError dhcp.EncodeError := {
@@ -37,7 +37,7 @@ def dhcp.EncodeError.Insts.CoreCmpPartialEqEncodeError : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::cmp::Eq for fictionet_proto_dhcp::dhcp::EncodeError}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[reducible]
 impl_def dhcp.EncodeError.Insts.CoreCmpEq : core.cmp.Eq dhcp.EncodeError := {
   partialEqInst := dhcp.EncodeError.Insts.CoreCmpPartialEqEncodeError

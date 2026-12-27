@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::memory::Config]
-    Source: 'layers/tcp/src/memory.rs'
+    Source: 'crates/layers/tcp/src/memory.rs'
     Visibility: public -/
 structure memory.Config where
   connections : Std.Usize
@@ -32,7 +32,7 @@ structure memory.Config where
   resets : Std.Usize
 
 /-- [fictionet_layer_tcp::memory::layout]:
-    Source: 'layers/tcp/src/memory.rs'
+    Source: 'crates/layers/tcp/src/memory.rs'
     Visibility: public -/
 def memory.layout (config : memory.Config) : Result memory.Layout := do
   let per_row ←

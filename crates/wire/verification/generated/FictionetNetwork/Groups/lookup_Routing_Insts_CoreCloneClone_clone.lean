@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::lookup::{impl core::clone::Clone for fictionet_network::lookup::Routing<R, N>}::clone]:
-    Source: 'wire/src/lookup.rs'
+    Source: 'crates/wire/src/lookup.rs'
     Visibility: public -/
 def lookup.Routing.Insts.CoreCloneClone.clone
   {R : Type _} {N : Type _} (corecloneCloneInst : core.clone.Clone R)
@@ -37,7 +37,7 @@ def lookup.Routing.Insts.CoreCloneClone.clone
     { routes := t, added := i, v4 := t1, v4_len := i1, v6 := t2, v6_len := i2 }
 
 /-- Trait implementation: [fictionet_network::lookup::{impl core::clone::Clone for fictionet_network::lookup::Routing<R, N>}]
-    Source: 'wire/src/lookup.rs' -/
+    Source: 'crates/wire/src/lookup.rs' -/
 @[expose, reducible]
 def lookup.Routing.Insts.CoreCloneClone {R : Type _} {N : Type _}
   (corecloneCloneInst : core.clone.Clone R) (corecloneCloneInst1 :

@@ -20,13 +20,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::{impl fictionet_engine_dhcp::Same for u8}::same]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 def U8.Insts.Fictionet_engine_dhcpSame.same
   (self : Std.U8) (other : Std.U8) : Result Bool := do
   ok (self = other)
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl fictionet_engine_dhcp::Same for u8}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def U8.Insts.Fictionet_engine_dhcpSame : Same Std.U8 := {
   same := U8.Insts.Fictionet_engine_dhcpSame.same

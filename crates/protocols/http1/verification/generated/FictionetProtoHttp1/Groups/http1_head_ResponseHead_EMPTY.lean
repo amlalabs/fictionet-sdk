@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::head::{fictionet_proto_http1::http1::head::ResponseHead}::EMPTY]
-    Source: 'protocols/http1/src/http1/head.rs' -/
+    Source: 'crates/protocols/http1/src/http1/head.rs' -/
 @[global_simps, irreducible]
 def http1.head.ResponseHead.EMPTY : http1.head.ResponseHead :=
   {

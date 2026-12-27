@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::lookup::others_live]: loop 0:
-    Source: 'engines/dns/src/lookup.rs'
+    Source: 'crates/engines/dns/src/lookup.rs'
     Visibility: public -/
 @[rust_loop]
 def lookup.others_live_loop
@@ -78,7 +78,7 @@ def lookup.others_live_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::lookup::others_live]:
-    Source: 'engines/dns/src/lookup.rs'
+    Source: 'crates/engines/dns/src/lookup.rs'
     Visibility: public -/
 def lookup.others_live
   {S : Std.Usize} {A : Std.Usize} (pending : Pending S A) (server : Std.Usize)

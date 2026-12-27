@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_kdf
 /-- [fictionet_kdf::sha1::Sha1State]
-    Source: 'base/crypto/kdf/src/sha1.rs'
+    Source: 'crates/base/crypto/kdf/src/sha1.rs'
     Visibility: public -/
 structure sha1.Sha1State where
   h : Array Std.U32 5#usize

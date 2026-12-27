@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::{impl core::cmp::PartialEq<fictionet_layer_tcp::Owed> for fictionet_layer_tcp::Owed}::eq]:
-    Source: 'layers/tcp/src/lib.rs'
+    Source: 'crates/layers/tcp/src/lib.rs'
     Visibility: public -/
 def Owed.Insts.CoreCmpPartialEqOwed.eq
   (self : Owed) (other : Owed) : Result Bool := do
@@ -34,14 +34,14 @@ def Owed.Insts.CoreCmpPartialEqOwed.eq
     (self.ts_val = other.ts_val)) && (self.ts_ecr = other.ts_ecr))
 
 /-- Trait implementation: [fictionet_layer_tcp::{impl core::cmp::PartialEq<fictionet_layer_tcp::Owed> for fictionet_layer_tcp::Owed}]
-    Source: 'layers/tcp/src/lib.rs' -/
+    Source: 'crates/layers/tcp/src/lib.rs' -/
 @[expose, reducible]
 def Owed.Insts.CoreCmpPartialEqOwed : core.cmp.PartialEq Owed Owed := {
   eq := Owed.Insts.CoreCmpPartialEqOwed.eq
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::{impl core::cmp::Eq for fictionet_layer_tcp::Owed}]
-    Source: 'layers/tcp/src/lib.rs' -/
+    Source: 'crates/layers/tcp/src/lib.rs' -/
 @[reducible]
 impl_def Owed.Insts.CoreCmpEq : core.cmp.Eq Owed := {
   partialEqInst := Owed.Insts.CoreCmpPartialEqOwed

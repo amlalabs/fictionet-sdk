@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::wire::Items]
-    Source: 'protocols/quic/src/quic/wire.rs'
+    Source: 'crates/protocols/quic/src/quic/wire.rs'
     Visibility: public -/
 structure quic.wire.Items (T : Type _) where
   reader : quic.wire.Reader
@@ -31,7 +31,7 @@ structure quic.wire.Items (T : Type _) where
   item : core.marker.PhantomData T
 
 /-- [fictionet_proto_quic::quic::wire::{fictionet_proto_quic::quic::wire::List<T>}::items]:
-    Source: 'protocols/quic/src/quic/wire.rs'
+    Source: 'crates/protocols/quic/src/quic/wire.rs'
     Visibility: public -/
 def quic.wire.List.items
   {T : Type _} (WireInst : quic.wire.Wire T) (self : quic.wire.List T)

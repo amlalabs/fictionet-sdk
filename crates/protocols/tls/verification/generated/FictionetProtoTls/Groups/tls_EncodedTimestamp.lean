@@ -20,20 +20,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::EncodedTimestamp]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.EncodedTimestamp where
   timestamp : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::EncodedTimestamp}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.EncodedTimestamp.Insts.CoreCloneClone.clone
   (self : tls.EncodedTimestamp) : Result tls.EncodedTimestamp := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::EncodedTimestamp}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.EncodedTimestamp.Insts.CoreCloneClone : core.clone.Clone
   tls.EncodedTimestamp := {
@@ -41,7 +41,7 @@ def tls.EncodedTimestamp.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::EncodedTimestamp}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.EncodedTimestamp.Insts.CoreMarkerCopy : core.marker.Copy
   tls.EncodedTimestamp := {
@@ -49,7 +49,7 @@ def tls.EncodedTimestamp.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::EncodedTimestamp}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.EncodedTimestamp.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.EncodedTimestamp := {

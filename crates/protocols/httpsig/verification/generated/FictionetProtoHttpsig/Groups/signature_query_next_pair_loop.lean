@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::query::next_pair]: loop 0:
-    Source: 'protocols/httpsig/src/signature/query.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/query.rs' -/
 @[rust_loop]
 def signature.query.next_pair_loop
   (query : Slice Std.U8) («end» : Std.Usize) (equals : Std.Usize) :
@@ -47,7 +47,7 @@ def signature.query.next_pair_loop
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::signature::query::next_pair]:
-    Source: 'protocols/httpsig/src/signature/query.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/query.rs' -/
 def signature.query.next_pair
   (query : Slice Std.U8) (start : Std.Usize) :
   Result signature.query.Pair

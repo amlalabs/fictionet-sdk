@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::error::{impl core::convert::From<fictionet_net::iface::HardwareAddrRefused> for fictionet_net::net::error::Error}::from]:
-    Source: 'net/src/net/error.rs'; this code is generated from a macro invocation in: 'net/src/net/error.rs'
+    Source: 'crates/net/src/net/error.rs'; this code is generated from a macro invocation in: 'crates/net/src/net/error.rs'
     Visibility: public -/
 def net.error.Error.Insts.CoreConvertFromHardwareAddrRefused.from
   (har : iface.HardwareAddrRefused) : Result net.error.Error := do
   ok net.error.Error.HardwareAddress
 
 /-- Trait implementation: [fictionet_net::net::error::{impl core::convert::From<fictionet_net::iface::HardwareAddrRefused> for fictionet_net::net::error::Error}]
-    Source: 'net/src/net/error.rs'; this code is generated from a macro invocation in: 'net/src/net/error.rs' -/
+    Source: 'crates/net/src/net/error.rs'; this code is generated from a macro invocation in: 'crates/net/src/net/error.rs' -/
 @[expose, reducible]
 def net.error.Error.Insts.CoreConvertFromHardwareAddrRefused :
   core.convert.From net.error.Error iface.HardwareAddrRefused := {

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::wire::{fictionet_proto_quic::quic::wire::Writer<'o>}::bytes]:
-    Source: 'protocols/quic/src/quic/wire.rs'
+    Source: 'crates/protocols/quic/src/quic/wire.rs'
     Visibility: public -/
 def quic.wire.Writer.bytes
   (self : quic.wire.Writer) (data : Slice Std.U8) :

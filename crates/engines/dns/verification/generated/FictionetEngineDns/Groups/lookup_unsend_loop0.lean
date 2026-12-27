@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::lookup::unsend]: loop 0:
-    Source: 'engines/dns/src/lookup.rs'
+    Source: 'crates/engines/dns/src/lookup.rs'
     Visibility: public -/
 @[rust_loop]
 def lookup.unsend_loop0
@@ -44,7 +44,7 @@ def lookup.unsend_loop0
 partial_fixpoint
 
 /-- [fictionet_engine_dns::lookup::unsend]: loop 1:
-    Source: 'engines/dns/src/lookup.rs'
+    Source: 'crates/engines/dns/src/lookup.rs'
     Visibility: public -/
 @[rust_loop]
 def lookup.unsend_loop1
@@ -65,7 +65,7 @@ def lookup.unsend_loop1
 partial_fixpoint
 
 /-- [fictionet_engine_dns::lookup::unsend]:
-    Source: 'engines/dns/src/lookup.rs'
+    Source: 'crates/engines/dns/src/lookup.rs'
     Visibility: public -/
 def lookup.unsend
   {S : Std.Usize} {A : Std.Usize} (pending : Pending S A) (server : Std.Usize)

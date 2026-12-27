@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- Trait declaration: [fictionet_codec::parse::Endian]
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 structure parse.Endian (Self : Type _) where
   push : Std.U64 → Std.U32 → Std.U8 → Result Std.U64
@@ -29,7 +29,7 @@ structure parse.Endian (Self : Type _) where
   number : Slice Std.U8 → Result Std.U64
 
 /-- [fictionet_codec::emit::{impl fictionet_codec::emit::Emit for fictionet_codec::emit::PutUint<E, N>}::emit]: loop 0:
-    Source: 'base/codec/src/emit.rs'
+    Source: 'crates/base/codec/src/emit.rs'
     Visibility: public -/
 @[rust_loop]
 def emit.PutUint.Insts.Fictionet_codecEmitEmit.emit_loop
@@ -65,7 +65,7 @@ def emit.PutUint.Insts.Fictionet_codecEmitEmit.emit_loop
 partial_fixpoint
 
 /-- [fictionet_codec::emit::{impl fictionet_codec::emit::Emit for fictionet_codec::emit::PutUint<E, N>}::emit]:
-    Source: 'base/codec/src/emit.rs'
+    Source: 'crates/base/codec/src/emit.rs'
     Visibility: public -/
 def emit.PutUint.Insts.Fictionet_codecEmitEmit.emit
   {E : Type _} {N : Std.Usize} (parseEndianInst : parse.Endian E)
@@ -81,7 +81,7 @@ def emit.PutUint.Insts.Fictionet_codecEmitEmit.emit
   ok ((written, i1 >= N), self1, out1)
 
 /-- Trait implementation: [fictionet_codec::emit::{impl fictionet_codec::emit::Emit for fictionet_codec::emit::PutUint<E, N>}]
-    Source: 'base/codec/src/emit.rs' -/
+    Source: 'crates/base/codec/src/emit.rs' -/
 @[expose, reducible]
 def emit.PutUint.Insts.Fictionet_codecEmitEmit {E : Type _} (N : Std.Usize)
   (parseEndianInst : parse.Endian E) : emit.Emit (emit.PutUint E N) := {

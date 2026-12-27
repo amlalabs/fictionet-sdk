@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::uri::lead]: loop 0:
-    Source: 'protocols/http1/src/http1/uri.rs' -/
+    Source: 'crates/protocols/http1/src/http1/uri.rs' -/
 @[rust_loop]
 def http1.uri.lead_loop
   (bytes : Slice Std.U8) («end» : Std.Usize) (colon : Std.Usize)
@@ -68,7 +68,7 @@ def http1.uri.lead_loop
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::uri::lead]:
-    Source: 'protocols/http1/src/http1/uri.rs' -/
+    Source: 'crates/protocols/http1/src/http1/uri.rs' -/
 def http1.uri.lead
   (bytes : Slice Std.U8) («from» : Std.Usize) : Result http1.uri.Lead := do
   let («end», colon, seen, digits) ←

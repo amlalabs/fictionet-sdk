@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::FileReadSub> for fictionet_proto_modbus::modbus::FileReadSub}::eq]:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.FileReadSub.Insts.CoreCmpPartialEqFileReadSub.eq
   (self : modbus.FileReadSub) (other : modbus.FileReadSub) : Result Bool := do
@@ -44,7 +44,7 @@ def modbus.FileReadSub.Insts.CoreCmpPartialEqFileReadSub.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::FileReadSub> for fictionet_proto_modbus::modbus::FileReadSub}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[expose, reducible]
 def modbus.FileReadSub.Insts.CoreCmpPartialEqFileReadSub : core.cmp.PartialEq
   modbus.FileReadSub modbus.FileReadSub := {

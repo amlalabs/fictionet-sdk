@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::layer::{impl fictionet_core::layer::Holds<fictionet_core::layer::Either<Clause2_Clause1_Answer, Clause0_Clause1_Answer>> for fictionet_core::layer::Pair<A, B, Clause2_Below, Clause2_Above, Clause2_Refusal, Clause2_UpperRefusal, Clause2_Clause0_Request, Clause2_Clause0_Requested, Clause2_Clause0_Unsendable, Clause2_Clause1_Answer, Clause0_Above, Clause0_UpperRefusal, Clause0_Clause0_Request, Clause0_Clause0_Requested, Clause0_Clause0_Unsendable, Clause0_Clause1_Answer, Clause1_Request>}::release]:
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 def layer.Pair.Insts.Fictionet_coreLayerHoldsEither.release
   {A : Type _} {B : Type _} {Clause0_Above : Type _} {Clause0_UpperRefusal :
@@ -81,7 +81,7 @@ def layer.Pair.Insts.Fictionet_coreLayerHoldsEither.release
     ok { self with second := t }
 
 /-- Trait implementation: [fictionet_core::layer::{impl fictionet_core::layer::Holds<fictionet_core::layer::Either<Clause2_Clause1_Answer, Clause0_Clause1_Answer>> for fictionet_core::layer::Pair<A, B, Clause2_Below, Clause2_Above, Clause2_Refusal, Clause2_UpperRefusal, Clause2_Clause0_Request, Clause2_Clause0_Requested, Clause2_Clause0_Unsendable, Clause2_Clause1_Answer, Clause0_Above, Clause0_UpperRefusal, Clause0_Clause0_Request, Clause0_Clause0_Requested, Clause0_Clause0_Unsendable, Clause0_Clause1_Answer, Clause1_Request>}]
-    Source: 'base/core/src/layer.rs' -/
+    Source: 'crates/base/core/src/layer.rs' -/
 @[expose, reducible]
 def layer.Pair.Insts.Fictionet_coreLayerHoldsEither {A : Type _} {B : Type _}
   {Clause0_Above : Type _} {Clause0_UpperRefusal : Type _}

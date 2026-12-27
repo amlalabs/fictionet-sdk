@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::parse::insert_before]: loop 0:
-    Source: 'protocols/json/src/parse.rs' -/
+    Source: 'crates/protocols/json/src/parse.rs' -/
 @[rust_loop]
 def parse.insert_before_loop
   {VALUES : Std.Usize} (input : Slice Std.U8) (index : parse.Index VALUES)
@@ -49,7 +49,7 @@ def parse.insert_before_loop
 partial_fixpoint
 
 /-- [fictionet_proto_json::parse::insert_before]:
-    Source: 'protocols/json/src/parse.rs' -/
+    Source: 'crates/protocols/json/src/parse.rs' -/
 @[expose, reducible]
 def parse.insert_before
   {VALUES : Std.Usize} (input : Slice Std.U8) (index : parse.Index VALUES)

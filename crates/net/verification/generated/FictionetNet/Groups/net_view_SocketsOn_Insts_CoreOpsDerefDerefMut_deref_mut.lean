@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::view::{impl core::ops::deref::DerefMut<Clause0_Clause0_Target> for fictionet_net::net::view::SocketsOn<S, K>}::deref_mut]:
-    Source: 'net/src/net/view.rs'
+    Source: 'crates/net/src/net/view.rs'
     Visibility: public -/
 def net.view.SocketsOn.Insts.CoreOpsDerefDerefMut.deref_mut
   {S : Type _} {K : Type _} {Clause0_Clause0_Target : Type _}
@@ -35,7 +35,7 @@ def net.view.SocketsOn.Insts.CoreOpsDerefDerefMut.deref_mut
   ok (t, back)
 
 /-- Trait implementation: [fictionet_net::net::view::{impl core::ops::deref::DerefMut<Clause0_Clause0_Target> for fictionet_net::net::view::SocketsOn<S, K>}]
-    Source: 'net/src/net/view.rs' -/
+    Source: 'crates/net/src/net/view.rs' -/
 @[expose, reducible]
 def net.view.SocketsOn.Insts.CoreOpsDerefDerefMut {S : Type _} (K : Type _)
   {Clause0_Clause0_Target : Type _} (coreopsderefDerefMutInst :

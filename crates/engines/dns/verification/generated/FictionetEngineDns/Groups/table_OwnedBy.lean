@@ -21,13 +21,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::table::OwnedBy]
-    Source: 'engines/dns/src/table.rs'
+    Source: 'crates/engines/dns/src/table.rs'
     Visibility: public -/
 @[expose, reducible]
 def table.OwnedBy := Std.U64
 
 /-- [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Queued> for fictionet_engine_dns::table::OwnedBy}::test]:
-    Source: 'engines/dns/src/table.rs'
+    Source: 'crates/engines/dns/src/table.rs'
     Visibility: public -/
 def table.OwnedBy.Insts.Fictionet_engine_dnsTableTestQueued.test
   (self : table.OwnedBy) (row : Queued) : Result Bool := do
@@ -38,7 +38,7 @@ def table.OwnedBy.Insts.Fictionet_engine_dnsTableTestQueued.test
   | Queued.Failed handle _ => ok (handle = self)
 
 /-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Queued> for fictionet_engine_dns::table::OwnedBy}]
-    Source: 'engines/dns/src/table.rs' -/
+    Source: 'crates/engines/dns/src/table.rs' -/
 @[expose, reducible]
 def table.OwnedBy.Insts.Fictionet_engine_dnsTableTestQueued : table.Test
   table.OwnedBy Queued := {

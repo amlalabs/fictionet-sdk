@@ -20,11 +20,11 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::write::NOERROR]
-    Source: 'engines/dns/src/responder/write.rs' -/
+    Source: 'crates/engines/dns/src/responder/write.rs' -/
 @[global_simps, irreducible] def responder.write.NOERROR : Std.U16 := 0#u16
 
 /-- [fictionet_engine_dns::responder::write::{fictionet_engine_dns::responder::write::Reply}::empty]:
-    Source: 'engines/dns/src/responder/write.rs' -/
+    Source: 'crates/engines/dns/src/responder/write.rs' -/
 def responder.write.Reply.empty
   (opt : Bool) : Result responder.write.Reply := do
   ok

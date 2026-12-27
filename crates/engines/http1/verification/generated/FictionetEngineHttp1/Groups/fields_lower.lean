@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::fields::lower]:
-    Source: 'engines/http1/src/fields.rs' -/
+    Source: 'crates/engines/http1/src/fields.rs' -/
 def fields.lower (byte : Std.U16) : Result Std.U16 := do
   let i ← lift (UScalar.cast .U16 65#u8)
   if byte >= i

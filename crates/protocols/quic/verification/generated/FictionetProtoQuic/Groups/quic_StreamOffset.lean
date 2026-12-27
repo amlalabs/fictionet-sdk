@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::StreamOffset]
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 structure quic.StreamOffset where
   id : quic.varint.VarInt
@@ -29,14 +29,14 @@ structure quic.StreamOffset where
   data : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_quic::quic::{impl core::clone::Clone for fictionet_proto_quic::quic::StreamOffset}::clone]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.StreamOffset.Insts.CoreCloneClone.clone
   (self : quic.StreamOffset) : Result quic.StreamOffset := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::clone::Clone for fictionet_proto_quic::quic::StreamOffset}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.StreamOffset.Insts.CoreCloneClone : core.clone.Clone quic.StreamOffset
   := {
@@ -44,7 +44,7 @@ def quic.StreamOffset.Insts.CoreCloneClone : core.clone.Clone quic.StreamOffset
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::Copy for fictionet_proto_quic::quic::StreamOffset}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.StreamOffset.Insts.CoreMarkerCopy : core.marker.Copy quic.StreamOffset
   := {
@@ -52,7 +52,7 @@ def quic.StreamOffset.Insts.CoreMarkerCopy : core.marker.Copy quic.StreamOffset
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::StreamOffset}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.StreamOffset.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq quic.StreamOffset := {

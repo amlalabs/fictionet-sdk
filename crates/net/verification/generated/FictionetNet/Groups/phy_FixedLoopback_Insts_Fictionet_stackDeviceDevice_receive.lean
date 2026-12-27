@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::phy::{impl fictionet_stack::device::Device for fictionet_net::phy::FixedLoopback<PACKETS, MTU>}::receive]:
-    Source: 'net/src/phy.rs'
+    Source: 'crates/net/src/phy.rs'
     Visibility: public -/
 def phy.FixedLoopback.Insts.Fictionet_stackDeviceDevice.receive
   {PACKETS : Std.Usize} {MTU : Std.Usize}

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- Trait implementation: [fictionet_proto_httpsig::signature::{impl core::marker::StructuralPartialEq for fictionet_proto_httpsig::signature::Error}]
-    Source: 'protocols/httpsig/src/signature.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature.rs' -/
 @[expose, reducible]
 def signature.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq signature.Error := {

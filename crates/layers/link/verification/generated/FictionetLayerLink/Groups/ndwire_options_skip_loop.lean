@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::ndwire::options_skip]: loop 0:
-    Source: 'layers/link/src/ndwire.rs' -/
+    Source: 'crates/layers/link/src/ndwire.rs' -/
 @[rust_loop]
 def ndwire.options_skip_loop
   (p : Slice Std.U8) («end» : Std.Usize) («at» : Std.Usize) :
@@ -54,7 +54,7 @@ def ndwire.options_skip_loop
 partial_fixpoint
 
 /-- [fictionet_layer_link::ndwire::options_skip]:
-    Source: 'layers/link/src/ndwire.rs' -/
+    Source: 'crates/layers/link/src/ndwire.rs' -/
 @[expose, reducible]
 def ndwire.options_skip
   (p : Slice Std.U8) («at» : Std.Usize) («end» : Std.Usize) :

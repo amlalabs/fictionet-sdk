@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::DiagnosticSubfunction}::clone]:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.DiagnosticSubfunction.Insts.CoreCloneClone.clone
   (self : modbus.DiagnosticSubfunction) :
@@ -29,7 +29,7 @@ def modbus.DiagnosticSubfunction.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::DiagnosticSubfunction}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[expose, reducible]
 def modbus.DiagnosticSubfunction.Insts.CoreCloneClone : core.clone.Clone
   modbus.DiagnosticSubfunction := {
@@ -37,7 +37,7 @@ def modbus.DiagnosticSubfunction.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::DiagnosticSubfunction}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[expose, reducible]
 def modbus.DiagnosticSubfunction.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.DiagnosticSubfunction := {

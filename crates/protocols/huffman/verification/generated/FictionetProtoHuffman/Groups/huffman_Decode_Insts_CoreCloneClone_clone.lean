@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_huffman
 /-- [fictionet_proto_huffman::huffman::{impl core::clone::Clone for fictionet_proto_huffman::huffman::Decode}::clone]:
-    Source: 'protocols/huffman/src/huffman.rs'
+    Source: 'crates/protocols/huffman/src/huffman.rs'
     Visibility: public -/
 def huffman.Decode.Insts.CoreCloneClone.clone
   (self : huffman.Decode) : Result huffman.Decode := do

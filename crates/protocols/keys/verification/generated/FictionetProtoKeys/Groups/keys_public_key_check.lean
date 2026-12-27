@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::public_key_check]:
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 def keys.public_key_check
   (algorithm : Std.U8) (curve_len : Std.Usize) (length : Std.Usize)
   (second : Std.U8) :

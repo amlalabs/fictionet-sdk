@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::rtt::{fictionet_proto_quic::rtt::Quic}::average]:
-    Source: 'protocols/quic/src/rtt.rs' -/
+    Source: 'crates/protocols/quic/src/rtt.rs' -/
 def rtt.Quic.average
   (before : rtt.Quic) (value : Std.U64) : Result rtt.Quic := do
   let difference ←

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::limits::{fictionet_net::net::limits::Limits}::config]:
-    Source: 'net/src/net/limits.rs' -/
+    Source: 'crates/net/src/net/limits.rs' -/
 def net.limits.Limits.config
   (self : net.limits.Limits) :
   Result fictionet_stack.sockets.layout.SocketConfig

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ascii::leading]: loop 0:
-    Source: 'base/codec/src/ascii.rs'
+    Source: 'crates/base/codec/src/ascii.rs'
     Visibility: public -/
 @[rust_loop]
 def ascii.leading_loop0
@@ -44,7 +44,7 @@ def ascii.leading_loop0
 partial_fixpoint
 
 /-- [fictionet_codec::ascii::leading]: loop 1:
-    Source: 'base/codec/src/ascii.rs'
+    Source: 'crates/base/codec/src/ascii.rs'
     Visibility: public -/
 @[rust_loop]
 def ascii.leading_loop1
@@ -67,7 +67,7 @@ def ascii.leading_loop1
 partial_fixpoint
 
 /-- [fictionet_codec::ascii::leading]:
-    Source: 'base/codec/src/ascii.rs'
+    Source: 'crates/base/codec/src/ascii.rs'
     Visibility: public -/
 def ascii.leading
   {C : Type _} (ClassInst : ascii.Class C) (bytes : Slice Std.U8) :

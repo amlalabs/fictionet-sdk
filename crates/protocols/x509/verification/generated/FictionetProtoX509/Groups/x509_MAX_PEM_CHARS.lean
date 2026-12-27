@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::MAX_PEM_CHARS]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[global_simps, irreducible]
 def x509.MAX_PEM_CHARS : Result Std.Usize := do
   let i ← core.num.Usize.div_ceil x509.MAX_PEM_DATA 3#usize

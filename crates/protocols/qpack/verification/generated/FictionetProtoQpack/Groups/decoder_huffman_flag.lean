@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::huffman_flag]:
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 def decoder.huffman_flag («prefix» : Std.U8) : Result Std.U8 := do
   if «prefix» = 8#u8
   then ok 128#u8

@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ethernet::Tag]
-    Source: 'protocols/link/src/ethernet.rs'
+    Source: 'crates/protocols/link/src/ethernet.rs'
     Visibility: public -/
 structure ethernet.Tag where
   control : fictionet_pz.byteorder.U16
   length_type : fictionet_pz.byteorder.U16
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Tag}::pz_read]:
-    Source: 'protocols/link/src/ethernet.rs'
+    Source: 'crates/protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.Tag.pz_read (a : Array Std.U8 4#usize) : Result ethernet.Tag := do
   let i ← Array.index_usize a 0#usize

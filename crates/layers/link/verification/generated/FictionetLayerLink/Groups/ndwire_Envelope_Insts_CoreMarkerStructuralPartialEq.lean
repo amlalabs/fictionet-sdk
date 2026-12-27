@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- Trait implementation: [fictionet_layer_link::ndwire::{impl core::marker::StructuralPartialEq for fictionet_layer_link::ndwire::Envelope}]
-    Source: 'layers/link/src/ndwire.rs' -/
+    Source: 'crates/layers/link/src/ndwire.rs' -/
 @[expose, reducible]
 def ndwire.Envelope.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ndwire.Envelope := {

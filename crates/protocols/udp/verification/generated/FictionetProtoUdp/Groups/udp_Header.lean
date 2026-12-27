@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::udp::Header]
-    Source: 'protocols/udp/src/udp.rs'
+    Source: 'crates/protocols/udp/src/udp.rs'
     Visibility: public -/
 structure udp.Header where
   source : fictionet_pz.byteorder.U16
@@ -29,7 +29,7 @@ structure udp.Header where
   checksum : fictionet_pz.byteorder.U16
 
 /-- [fictionet_proto_udp::datagram::Datagram]
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 structure datagram.Datagram where
   header : udp.Header

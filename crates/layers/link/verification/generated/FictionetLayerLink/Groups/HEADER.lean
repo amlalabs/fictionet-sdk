@@ -29,12 +29,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::HEADER]
-    Source: 'layers/link/src/lib.rs'
+    Source: 'crates/layers/link/src/lib.rs'
     Visibility: public -/
 @[global_simps, irreducible] def HEADER : Std.Usize := 14#usize
 
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::nd_ready_len]:
-    Source: 'layers/link/src/discovery.rs'
+    Source: 'crates/layers/link/src/discovery.rs'
     Visibility: public -/
 def discovery.Link.nd_ready_len
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}

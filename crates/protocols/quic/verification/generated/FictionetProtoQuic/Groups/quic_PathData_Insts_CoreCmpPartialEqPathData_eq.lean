@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::PathData> for fictionet_proto_quic::quic::PathData}::eq]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.PathData.Insts.CoreCmpPartialEqPathData.eq
   (self : quic.PathData) (other : quic.PathData) : Result Bool := do
@@ -28,7 +28,7 @@ def quic.PathData.Insts.CoreCmpPartialEqPathData.eq
     other.data
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::PathData> for fictionet_proto_quic::quic::PathData}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.PathData.Insts.CoreCmpPartialEqPathData : core.cmp.PartialEq
   quic.PathData quic.PathData := {

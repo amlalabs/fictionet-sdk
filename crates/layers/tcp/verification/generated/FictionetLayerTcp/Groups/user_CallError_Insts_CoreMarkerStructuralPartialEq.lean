@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- Trait implementation: [fictionet_layer_tcp::user::{impl core::marker::StructuralPartialEq for fictionet_layer_tcp::user::CallError}]
-    Source: 'layers/tcp/src/user.rs' -/
+    Source: 'crates/layers/tcp/src/user.rs' -/
 @[expose, reducible]
 def user.CallError.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq user.CallError := {

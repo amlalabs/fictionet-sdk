@@ -24,7 +24,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::takes]:
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 def takes
   (address : Option fictionet_core.addresses.Address)
   (specific1 : Option fictionet_core.addresses.Address) :

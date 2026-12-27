@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::{impl fictionet_codec::parse::Parse<fictionet_proto_mptcp::mptcp::MptcpOption, fictionet_proto_mptcp::mptcp::Error> for fictionet_proto_mptcp::mptcp::Parser}::end]:
-    Source: 'protocols/mptcp/src/mptcp.rs'
+    Source: 'crates/protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Parser.Insts.Fictionet_codecParseParseMptcpOptionError.end
   (self : mptcp.Parser) :

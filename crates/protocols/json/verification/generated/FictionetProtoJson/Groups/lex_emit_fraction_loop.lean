@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::lex::emit_fraction]: loop 0:
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 @[rust_loop]
 def lex.emit_fraction_loop
   (writer : encode.Writer) (back : encode.Writer → Slice Std.U8)
@@ -77,7 +77,7 @@ def lex.emit_fraction_loop
 partial_fixpoint
 
 /-- [fictionet_proto_json::lex::emit_fraction]:
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 def lex.emit_fraction
   (number : lex.Number) (bytes : Slice Std.U8) (writer : encode.Writer) :
   Result ((core.result.Result Unit Error) × encode.Writer × (encode.Writer

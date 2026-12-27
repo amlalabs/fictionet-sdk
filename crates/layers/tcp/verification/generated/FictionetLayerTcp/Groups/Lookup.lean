@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::Lookup]
-    Source: 'layers/tcp/src/lib.rs' -/
+    Source: 'crates/layers/tcp/src/lib.rs' -/
 @[discriminant isize]
 inductive Lookup where
 | Found : Std.Usize → Lookup
@@ -27,27 +27,27 @@ inductive Lookup where
 | Unlooked : Lookup
 
 /-- [fictionet_layer_tcp::{impl core::clone::Clone for fictionet_layer_tcp::Lookup}::clone]:
-    Source: 'layers/tcp/src/lib.rs'
+    Source: 'crates/layers/tcp/src/lib.rs'
     Visibility: public -/
 def Lookup.Insts.CoreCloneClone.clone (self : Lookup) : Result Lookup := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_tcp::{impl core::clone::Clone for fictionet_layer_tcp::Lookup}]
-    Source: 'layers/tcp/src/lib.rs' -/
+    Source: 'crates/layers/tcp/src/lib.rs' -/
 @[expose, reducible]
 def Lookup.Insts.CoreCloneClone : core.clone.Clone Lookup := {
   clone := Lookup.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::{impl core::marker::Copy for fictionet_layer_tcp::Lookup}]
-    Source: 'layers/tcp/src/lib.rs' -/
+    Source: 'crates/layers/tcp/src/lib.rs' -/
 @[expose, reducible]
 def Lookup.Insts.CoreMarkerCopy : core.marker.Copy Lookup := {
   cloneInst := Lookup.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::{impl core::marker::StructuralPartialEq for fictionet_layer_tcp::Lookup}]
-    Source: 'layers/tcp/src/lib.rs' -/
+    Source: 'crates/layers/tcp/src/lib.rs' -/
 @[expose, reducible]
 def Lookup.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq Lookup := {

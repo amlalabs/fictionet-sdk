@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::NameScan}::advance_byte]:
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 def dns_message.NameScan.advance_byte
   (self : dns_message.NameScan) (byte : Std.U8) (offset : Std.Usize)
   (lengths : Array Std.U8 16384#usize)

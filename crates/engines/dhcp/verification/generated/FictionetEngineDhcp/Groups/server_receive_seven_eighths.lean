@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::receive::seven_eighths]:
-    Source: 'engines/dhcp/src/server/receive.rs' -/
+    Source: 'crates/engines/dhcp/src/server/receive.rs' -/
 def server.receive.seven_eighths (n : Std.U32) : Result Std.U32 := do
   let i ← lift (UScalar.cast .U64 n)
   let i1 ← 7#u64 * i

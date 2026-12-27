@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::ParameterValue]
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive quic.ParameterValue where
@@ -31,14 +31,14 @@ inductive quic.ParameterValue where
 | Bytes : fictionet_codec.parse.Span → quic.ParameterValue
 
 /-- [fictionet_proto_quic::quic::{impl core::clone::Clone for fictionet_proto_quic::quic::ParameterValue}::clone]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.ParameterValue.Insts.CoreCloneClone.clone
   (self : quic.ParameterValue) : Result quic.ParameterValue := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::clone::Clone for fictionet_proto_quic::quic::ParameterValue}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.ParameterValue.Insts.CoreCloneClone : core.clone.Clone
   quic.ParameterValue := {
@@ -46,7 +46,7 @@ def quic.ParameterValue.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::Copy for fictionet_proto_quic::quic::ParameterValue}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.ParameterValue.Insts.CoreMarkerCopy : core.marker.Copy
   quic.ParameterValue := {
@@ -54,7 +54,7 @@ def quic.ParameterValue.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::ParameterValue}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.ParameterValue.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq quic.ParameterValue := {

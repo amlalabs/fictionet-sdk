@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::chunk_line::advance]:
-    Source: 'protocols/http1/src/http1/chunk_line.rs' -/
+    Source: 'crates/protocols/http1/src/http1/chunk_line.rs' -/
 def http1.chunk_line.advance
   (spot : http1.chunk_line.Spot) (byte : Std.U8) :
   Result http1.chunk_line.Spot

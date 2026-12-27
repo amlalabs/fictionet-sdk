@@ -22,35 +22,35 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::icmp::Limit]
-    Source: 'layers/ip/src/icmp.rs'
+    Source: 'crates/layers/ip/src/icmp.rs'
     Visibility: public -/
 structure icmp.Limit where
   tokens : Std.U64
   last : Std.U64
 
 /-- [fictionet_layer_ip::icmp::{impl core::clone::Clone for fictionet_layer_ip::icmp::Limit}::clone]:
-    Source: 'layers/ip/src/icmp.rs'
+    Source: 'crates/layers/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Limit.Insts.CoreCloneClone.clone
   (self : icmp.Limit) : Result icmp.Limit := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_ip::icmp::{impl core::clone::Clone for fictionet_layer_ip::icmp::Limit}]
-    Source: 'layers/ip/src/icmp.rs' -/
+    Source: 'crates/layers/ip/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.Limit.Insts.CoreCloneClone : core.clone.Clone icmp.Limit := {
   clone := icmp.Limit.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_ip::icmp::{impl core::marker::Copy for fictionet_layer_ip::icmp::Limit}]
-    Source: 'layers/ip/src/icmp.rs' -/
+    Source: 'crates/layers/ip/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.Limit.Insts.CoreMarkerCopy : core.marker.Copy icmp.Limit := {
   cloneInst := icmp.Limit.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_layer_ip::icmp::{impl core::marker::StructuralPartialEq for fictionet_layer_ip::icmp::Limit}]
-    Source: 'layers/ip/src/icmp.rs' -/
+    Source: 'crates/layers/ip/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.Limit.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq icmp.Limit := {

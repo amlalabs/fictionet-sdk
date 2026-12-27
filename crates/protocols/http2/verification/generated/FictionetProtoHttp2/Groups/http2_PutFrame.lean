@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::PutFrame]
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 structure http2.PutFrame where
   header : fictionet_codec.emit.PutArray 9#usize
@@ -37,7 +37,7 @@ structure http2.PutFrame where
   padding : fictionet_codec.emit.PutBytes
 
 /-- [fictionet_proto_http2::http2::{impl fictionet_codec::emit::Emit for fictionet_proto_http2::http2::PutFrame<'_0>}::emit]:
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.PutFrame.Insts.Fictionet_codecEmitEmit.emit
   (self : http2.PutFrame) (out : Slice Std.U8) :
@@ -90,7 +90,7 @@ def http2.PutFrame.Insts.Fictionet_codecEmitEmit.emit
   else ok ((written, false), { self with header := pa }, out1)
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl fictionet_codec::emit::Emit for fictionet_proto_http2::http2::PutFrame<'_0>}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[expose, reducible]
 def http2.PutFrame.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   http2.PutFrame := {

@@ -23,20 +23,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::table::OpeningTo]
-    Source: 'engines/dns/src/table.rs'
+    Source: 'crates/engines/dns/src/table.rs'
     Visibility: public -/
 @[expose, reducible]
 def table.OpeningTo := Endpoint
 
 /-- [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Open> for fictionet_engine_dns::table::OpeningTo}::test]:
-    Source: 'engines/dns/src/table.rs'
+    Source: 'crates/engines/dns/src/table.rs'
     Visibility: public -/
 def table.OpeningTo.Insts.Fictionet_engine_dnsTableTestOpen.test
   (self : table.OpeningTo) (row : Open) : Result Bool := do
   Endpoint.same row.remote self
 
 /-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Open> for fictionet_engine_dns::table::OpeningTo}]
-    Source: 'engines/dns/src/table.rs' -/
+    Source: 'crates/engines/dns/src/table.rs' -/
 @[expose, reducible]
 def table.OpeningTo.Insts.Fictionet_engine_dnsTableTestOpen : table.Test
   table.OpeningTo Open := {

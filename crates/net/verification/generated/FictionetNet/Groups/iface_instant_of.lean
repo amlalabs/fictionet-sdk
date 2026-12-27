@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::instant_of]:
-    Source: 'net/src/iface.rs' -/
+    Source: 'crates/net/src/iface.rs' -/
 def iface.instant_of
   (micros : Option Std.I64) :
   Result (Option fictionet_stack.time.Instant)

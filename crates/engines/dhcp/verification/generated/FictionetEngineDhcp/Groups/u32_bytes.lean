@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::u32_bytes]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 def u32_bytes (v : Std.U32) : Result (Array Std.U8 4#usize) := do
   let i ← v >>> 24#i32
   let i1 ← lift (UScalar.cast .U8 i)

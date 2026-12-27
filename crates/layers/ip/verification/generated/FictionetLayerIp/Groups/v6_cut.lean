@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v6::cut]:
-    Source: 'layers/ip/src/v6.rs' -/
+    Source: 'crates/layers/ip/src/v6.rs' -/
 def v6.cut
   (run : Slice Std.U8) (room : Std.Usize) : Result (Slice Std.U8) := do
   let i := Slice.len run

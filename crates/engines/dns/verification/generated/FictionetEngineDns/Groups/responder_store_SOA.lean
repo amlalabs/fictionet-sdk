@@ -25,11 +25,11 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::store::SOA]
-    Source: 'engines/dns/src/responder/store.rs' -/
+    Source: 'crates/engines/dns/src/responder/store.rs' -/
 @[global_simps, irreducible] def responder.store.SOA : Std.U16 := 6#u16
 
 /-- [fictionet_engine_dns::responder::store::same_data]:
-    Source: 'engines/dns/src/responder/store.rs' -/
+    Source: 'crates/engines/dns/src/responder/store.rs' -/
 def responder.store.same_data
   (kind : Std.U16) (x : Slice Std.U8) (a : Std.Usize) (alen : Std.Usize)
   (y : Slice Std.U8) (b : Std.Usize) (blen : Std.Usize) :

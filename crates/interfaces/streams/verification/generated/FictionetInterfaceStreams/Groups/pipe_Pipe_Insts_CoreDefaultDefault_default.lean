@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::pipe::{impl core::default::Default for fictionet_interface_streams::pipe::Pipe<N>}::default]:
-    Source: 'interfaces/streams/src/pipe.rs'
+    Source: 'crates/interfaces/streams/src/pipe.rs'
     Visibility: public -/
 def pipe.Pipe.Insts.CoreDefaultDefault.default
   (N : Std.Usize) : Result (pipe.Pipe N) := do
   pipe.Pipe.new N
 
 /-- Trait implementation: [fictionet_interface_streams::pipe::{impl core::default::Default for fictionet_interface_streams::pipe::Pipe<N>}]
-    Source: 'interfaces/streams/src/pipe.rs' -/
+    Source: 'crates/interfaces/streams/src/pipe.rs' -/
 @[expose, reducible]
 def pipe.Pipe.Insts.CoreDefaultDefault (N : Std.Usize) : core.default.Default
   (pipe.Pipe N) := {

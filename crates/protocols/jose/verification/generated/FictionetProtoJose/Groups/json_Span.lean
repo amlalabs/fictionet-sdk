@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::json::Span]
-    Source: 'protocols/jose/src/json.rs'
+    Source: 'crates/protocols/jose/src/json.rs'
     Visibility: public -/
 structure json.Span where
   start : Std.Usize

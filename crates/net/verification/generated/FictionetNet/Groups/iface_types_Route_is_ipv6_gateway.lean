@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::types::{fictionet_net::iface::types::Route}::is_ipv6_gateway]:
-    Source: 'net/src/iface/types.rs'
+    Source: 'crates/net/src/iface/types.rs'
     Visibility: public -/
 def iface.types.Route.is_ipv6_gateway
   (self : iface.types.Route) : Result Bool := do

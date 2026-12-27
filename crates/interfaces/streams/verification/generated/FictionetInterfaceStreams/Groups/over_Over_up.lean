@@ -29,7 +29,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::over::{fictionet_interface_streams::over::Over<S, B>}::up]:
-    Source: 'interfaces/streams/src/over.rs'
+    Source: 'crates/interfaces/streams/src/over.rs'
     Visibility: public -/
 def over.Over.up
   {S : Type _} {B : Type _} {P : Type _} {M : Type _} {N : Type _} {T : Type _}

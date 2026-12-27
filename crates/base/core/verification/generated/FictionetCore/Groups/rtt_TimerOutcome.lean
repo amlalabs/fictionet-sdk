@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::rtt::TimerOutcome]
-    Source: 'base/core/src/rtt.rs'
+    Source: 'crates/base/core/src/rtt.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive rtt.TimerOutcome where
@@ -27,7 +27,7 @@ inductive rtt.TimerOutcome where
 | Lifetime : Std.U64 → rtt.TimerOutcome
 
 /-- [fictionet_core::rtt::deadline]:
-    Source: 'base/core/src/rtt.rs' -/
+    Source: 'crates/base/core/src/rtt.rs' -/
 def rtt.deadline
   (time : Std.U128) (idle_deadline : Std.U64) : Result rtt.TimerOutcome := do
   let i ← lift (UScalar.cast .U128 idle_deadline)

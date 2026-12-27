@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::{impl core::cmp::PartialEq<fictionet_proto_http2::http2::State> for fictionet_proto_http2::http2::State}::eq]:
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.State.Insts.CoreCmpPartialEqState.eq
   (self : http2.State) (other : http2.State) : Result Bool := do
@@ -29,7 +29,7 @@ def http2.State.Insts.CoreCmpPartialEqState.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::cmp::PartialEq<fictionet_proto_http2::http2::State> for fictionet_proto_http2::http2::State}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[reducible]
 impl_def http2.State.Insts.CoreCmpPartialEqState : core.cmp.PartialEq
   http2.State http2.State := {
@@ -39,7 +39,7 @@ impl_def http2.State.Insts.CoreCmpPartialEqState : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::cmp::Eq for fictionet_proto_http2::http2::State}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[reducible]
 impl_def http2.State.Insts.CoreCmpEq : core.cmp.Eq http2.State := {
   partialEqInst := http2.State.Insts.CoreCmpPartialEqState

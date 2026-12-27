@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::{impl core::cmp::PartialEq<fictionet_layer_udp::Checksummed> for fictionet_layer_udp::Checksummed}::eq]:
-    Source: 'layers/udp/src/lib.rs'
+    Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
 def Checksummed.Insts.CoreCmpPartialEqChecksummed.eq
   (self : Checksummed) (other : Checksummed) : Result Bool := do
@@ -32,7 +32,7 @@ def Checksummed.Insts.CoreCmpPartialEqChecksummed.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_udp::{impl core::cmp::PartialEq<fictionet_layer_udp::Checksummed> for fictionet_layer_udp::Checksummed}]
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 @[reducible]
 impl_def Checksummed.Insts.CoreCmpPartialEqChecksummed : core.cmp.PartialEq
   Checksummed Checksummed := {
@@ -42,7 +42,7 @@ impl_def Checksummed.Insts.CoreCmpPartialEqChecksummed : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_layer_udp::{impl core::cmp::Eq for fictionet_layer_udp::Checksummed}]
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 @[reducible]
 impl_def Checksummed.Insts.CoreCmpEq : core.cmp.Eq Checksummed := {
   partialEqInst := Checksummed.Insts.CoreCmpPartialEqChecksummed

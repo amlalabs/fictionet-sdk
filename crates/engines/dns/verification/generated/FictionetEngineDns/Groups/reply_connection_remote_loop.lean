@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::reply::connection_remote]: loop 0:
-    Source: 'engines/dns/src/reply.rs' -/
+    Source: 'crates/engines/dns/src/reply.rs' -/
 @[rust_loop]
 def reply.connection_remote_loop
   {C : Std.Usize} (connections : Array Connection C) (count : Std.Usize)
@@ -45,7 +45,7 @@ def reply.connection_remote_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::reply::connection_remote]:
-    Source: 'engines/dns/src/reply.rs' -/
+    Source: 'crates/engines/dns/src/reply.rs' -/
 @[expose, reducible]
 def reply.connection_remote
   {C : Std.Usize} (connections : Array Connection C) (count : Std.Usize)

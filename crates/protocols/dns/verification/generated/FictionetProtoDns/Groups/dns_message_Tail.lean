@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::Tail]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[discriminant isize]
 inductive dns_message.Tail where
 | Fixed : Std.U8 → dns_message.Tail
@@ -34,7 +34,7 @@ inductive dns_message.Tail where
 | Caa : dns_message.Tail
 
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::TailRule}::new]:
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 def dns_message.TailRule.new
   (tail : dns_message.Tail) : Result dns_message.TailRule := do
   match tail with
@@ -56,7 +56,7 @@ def dns_message.TailRule.new
     ok (dns_message.TailRule.Caa { head := 0#u8, left := 0#u8 })
 
 /-- [fictionet_proto_dns::dns_message::DataLayout]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 structure dns_message.DataLayout where
   skip : Std.U8
   names : Std.U8

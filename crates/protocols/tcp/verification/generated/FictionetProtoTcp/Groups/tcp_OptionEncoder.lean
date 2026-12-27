@@ -30,7 +30,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::tcp::OptionEncoder]
-    Source: 'protocols/tcp/src/tcp.rs'
+    Source: 'crates/protocols/tcp/src/tcp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive tcp.OptionEncoder where
@@ -46,7 +46,7 @@ inductive tcp.OptionEncoder where
   tcp.OptionEncoder
 
 /-- [fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::TcpOption}::emitter]:
-    Source: 'protocols/tcp/src/tcp.rs'
+    Source: 'crates/protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.TcpOption.emitter
   (self : tcp.TcpOption) (bytes : Slice Std.U8) :

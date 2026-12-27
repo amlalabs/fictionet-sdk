@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::error::{impl core::convert::From<fictionet_stack::sockets::InvalidHandle> for fictionet_net::net::error::Error}::from]:
-    Source: 'net/src/net/error.rs'; this code is generated from a macro invocation in: 'net/src/net/error.rs'
+    Source: 'crates/net/src/net/error.rs'; this code is generated from a macro invocation in: 'crates/net/src/net/error.rs'
     Visibility: public -/
 def net.error.Error.Insts.CoreConvertFromInvalidHandle.from
   (ih : fictionet_stack.sockets.InvalidHandle) : Result net.error.Error := do
   ok net.error.Error.InvalidHandle
 
 /-- Trait implementation: [fictionet_net::net::error::{impl core::convert::From<fictionet_stack::sockets::InvalidHandle> for fictionet_net::net::error::Error}]
-    Source: 'net/src/net/error.rs'; this code is generated from a macro invocation in: 'net/src/net/error.rs' -/
+    Source: 'crates/net/src/net/error.rs'; this code is generated from a macro invocation in: 'crates/net/src/net/error.rs' -/
 @[expose, reducible]
 def net.error.Error.Insts.CoreConvertFromInvalidHandle : core.convert.From
   net.error.Error fictionet_stack.sockets.InvalidHandle := {

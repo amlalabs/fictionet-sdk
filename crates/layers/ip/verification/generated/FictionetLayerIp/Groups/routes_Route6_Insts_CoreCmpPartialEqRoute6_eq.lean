@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::routes::{impl core::cmp::PartialEq<fictionet_layer_ip::routes::Route6> for fictionet_layer_ip::routes::Route6}::eq]:
-    Source: 'layers/ip/src/routes.rs'
+    Source: 'crates/layers/ip/src/routes.rs'
     Visibility: public -/
 def routes.Route6.Insts.CoreCmpPartialEqRoute6.eq
   (self : routes.Route6) (other : routes.Route6) : Result Bool := do
@@ -38,7 +38,7 @@ def routes.Route6.Insts.CoreCmpPartialEqRoute6.eq
   else ok false
 
 /-- Trait implementation: [fictionet_layer_ip::routes::{impl core::cmp::PartialEq<fictionet_layer_ip::routes::Route6> for fictionet_layer_ip::routes::Route6}]
-    Source: 'layers/ip/src/routes.rs' -/
+    Source: 'crates/layers/ip/src/routes.rs' -/
 @[expose, reducible]
 def routes.Route6.Insts.CoreCmpPartialEqRoute6 : core.cmp.PartialEq
   routes.Route6 routes.Route6 := {

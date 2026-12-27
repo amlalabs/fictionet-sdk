@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::head::{impl core::clone::Clone for fictionet_proto_http1::http1::head::Framed}::clone]:
-    Source: 'protocols/http1/src/http1/head.rs'
+    Source: 'crates/protocols/http1/src/http1/head.rs'
     Visibility: public -/
 def http1.head.Framed.Insts.CoreCloneClone.clone
   (self : http1.head.Framed) : Result http1.head.Framed := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http1::http1::head::{impl core::clone::Clone for fictionet_proto_http1::http1::head::Framed}]
-    Source: 'protocols/http1/src/http1/head.rs' -/
+    Source: 'crates/protocols/http1/src/http1/head.rs' -/
 @[expose, reducible]
 def http1.head.Framed.Insts.CoreCloneClone : core.clone.Clone http1.head.Framed
   := {
@@ -35,7 +35,7 @@ def http1.head.Framed.Insts.CoreCloneClone : core.clone.Clone http1.head.Framed
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::head::{impl core::marker::Copy for fictionet_proto_http1::http1::head::Framed}]
-    Source: 'protocols/http1/src/http1/head.rs' -/
+    Source: 'crates/protocols/http1/src/http1/head.rs' -/
 @[expose, reducible]
 def http1.head.Framed.Insts.CoreMarkerCopy : core.marker.Copy http1.head.Framed
   := {

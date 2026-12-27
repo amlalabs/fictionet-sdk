@@ -20,13 +20,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_byte_stream
 /-- [fictionet_interface_byte_stream::pipe::Pipe]
-    Source: 'interfaces/byte-stream/src/pipe.rs'
+    Source: 'crates/interfaces/byte-stream/src/pipe.rs'
     Visibility: public -/
 structure pipe.Pipe (B : Type _) (N : Std.Usize) where
   ends : pipe.Ends B N
 
 /-- [fictionet_interface_byte_stream::pipe::{fictionet_interface_byte_stream::pipe::Pipe<B, N>}::new]:
-    Source: 'interfaces/byte-stream/src/pipe.rs'
+    Source: 'crates/interfaces/byte-stream/src/pipe.rs'
     Visibility: public -/
 def pipe.Pipe.new
   {B : Type _} (N : Std.Usize) (coreconvertAsRefBSliceU8Inst :

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::varint::{fictionet_proto_quic::quic::varint::VarInt}::valid]:
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 def quic.varint.VarInt.valid (self : quic.varint.VarInt) : Result Bool := do
   match self.width with
   | 1#uscalar => let i ← 1#u64 <<< 6#i32

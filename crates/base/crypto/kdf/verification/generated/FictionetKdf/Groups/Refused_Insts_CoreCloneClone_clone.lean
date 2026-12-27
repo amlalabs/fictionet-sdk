@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_kdf
 /-- [fictionet_kdf::{impl core::clone::Clone for fictionet_kdf::Refused}::clone]:
-    Source: 'base/crypto/kdf/src/lib.rs'
+    Source: 'crates/base/crypto/kdf/src/lib.rs'
     Visibility: public -/
 def Refused.Insts.CoreCloneClone.clone (self : Refused) : Result Refused := do
   ok self

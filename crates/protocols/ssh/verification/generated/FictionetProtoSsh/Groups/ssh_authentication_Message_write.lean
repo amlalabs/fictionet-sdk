@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Message}::write]:
-    Source: 'protocols/ssh/src/ssh/authentication.rs'
+    Source: 'crates/protocols/ssh/src/ssh/authentication.rs'
     Visibility: public -/
 def ssh.authentication.Message.write
   (self : ssh.authentication.Message) (input : Slice Std.U8)

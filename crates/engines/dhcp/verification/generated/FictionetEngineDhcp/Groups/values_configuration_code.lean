@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::values::configuration_code]:
-    Source: 'engines/dhcp/src/values.rs'
+    Source: 'crates/engines/dhcp/src/values.rs'
     Visibility: public -/
 def values.configuration_code (code : Std.U8) : Result Bool := do
   if code = 0#u8

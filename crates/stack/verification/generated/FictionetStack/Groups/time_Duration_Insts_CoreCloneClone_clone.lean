@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::time::{impl core::clone::Clone for fictionet_stack::time::Duration}::clone]:
-    Source: 'stack/src/time.rs'
+    Source: 'crates/stack/src/time.rs'
     Visibility: public -/
 def time.Duration.Insts.CoreCloneClone.clone
   (self : time.Duration) : Result time.Duration := do
   ok self
 
 /-- Trait implementation: [fictionet_stack::time::{impl core::clone::Clone for fictionet_stack::time::Duration}]
-    Source: 'stack/src/time.rs' -/
+    Source: 'crates/stack/src/time.rs' -/
 @[expose, reducible]
 def time.Duration.Insts.CoreCloneClone : core.clone.Clone time.Duration := {
   clone := time.Duration.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_stack::time::{impl core::marker::Copy for fictionet_stack::time::Duration}]
-    Source: 'stack/src/time.rs' -/
+    Source: 'crates/stack/src/time.rs' -/
 @[expose, reducible]
 def time.Duration.Insts.CoreMarkerCopy : core.marker.Copy time.Duration := {
   cloneInst := time.Duration.Insts.CoreCloneClone

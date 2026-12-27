@@ -37,7 +37,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::iface::egress::{fictionet_stack::iface::InterfaceOf<R, MB>}::egress_until_blocked]: loop 0:
-    Source: 'stack/src/iface/egress.rs' -/
+    Source: 'crates/stack/src/iface/egress.rs' -/
 @[rust_loop]
 def iface.egress.InterfaceOf.egress_until_blocked_loop
   {D : Type _} {TM : Type _} {UM : Type _} {Clause1_Entries : Type _}
@@ -236,7 +236,7 @@ def iface.egress.InterfaceOf.egress_until_blocked_loop
 partial_fixpoint
 
 /-- [fictionet_stack::iface::egress::{fictionet_stack::iface::InterfaceOf<R, MB>}::egress_until_blocked]:
-    Source: 'stack/src/iface/egress.rs' -/
+    Source: 'crates/stack/src/iface/egress.rs' -/
 def iface.egress.InterfaceOf.egress_until_blocked
   {D : Type _} {TM : Type _} {UM : Type _} {Clause1_Entries : Type _}
   {Clause1_Clause0_Buffer : Type _} {Clause1_Clause0_Runs : Type _}

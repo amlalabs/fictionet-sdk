@@ -30,7 +30,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::connected::{fictionet_layer_udp::connected::ConnectedUdp}::path_error]:
-    Source: 'layers/udp/src/connected.rs' -/
+    Source: 'crates/layers/udp/src/connected.rs' -/
 def connected.ConnectedUdp.path_error
   (self : connected.ConnectedUdp)
   (error : fictionet_interface_datagrams.Errored (Slice Std.U8)) :

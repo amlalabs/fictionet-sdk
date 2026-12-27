@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ascii::is_uri_ip_literal]:
-    Source: 'base/codec/src/ascii.rs'
+    Source: 'crates/base/codec/src/ascii.rs'
     Visibility: public -/
 def ascii.is_uri_ip_literal (bytes : Slice Std.U8) : Result Bool := do
   let o ← parse.byte_at bytes 0#usize

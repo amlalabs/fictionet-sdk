@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::{impl core::convert::From<fictionet_proto_prefix_int::prefix_int::Error> for fictionet_proto_qpack::qpack::Error}::from]:
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Error.Insts.CoreConvertFromError.from
   (error : fictionet_proto_prefix_int.prefix_int.Error) :
@@ -34,7 +34,7 @@ def qpack.Error.Insts.CoreConvertFromError.from
   | fictionet_proto_prefix_int.prefix_int.Error.Flags => ok qpack.Error.Integer
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::convert::From<fictionet_proto_prefix_int::prefix_int::Error> for fictionet_proto_qpack::qpack::Error}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[expose, reducible]
 def qpack.Error.Insts.CoreConvertFromError : core.convert.From qpack.Error
   fictionet_proto_prefix_int.prefix_int.Error := {

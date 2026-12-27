@@ -26,7 +26,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v4::on_arrival_net]: loop 0:
-    Source: 'layers/ip/src/v4.rs'
+    Source: 'crates/layers/ip/src/v4.rs'
     Visibility: public -/
 @[rust_loop]
 def v4.on_arrival_net_loop
@@ -49,7 +49,7 @@ def v4.on_arrival_net_loop
 partial_fixpoint
 
 /-- [fictionet_layer_ip::v4::on_arrival_net]:
-    Source: 'layers/ip/src/v4.rs'
+    Source: 'crates/layers/ip/src/v4.rs'
     Visibility: public -/
 def v4.on_arrival_net
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

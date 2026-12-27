@@ -23,14 +23,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::wire::Writer]
-    Source: 'protocols/tls/src/tls/wire.rs'
+    Source: 'crates/protocols/tls/src/tls/wire.rs'
     Visibility: public -/
 structure tls.wire.Writer where
   out : Slice Std.U8
   «at» : Std.Usize
 
 /-- Trait declaration: [fictionet_proto_tls::tls::wire::Wire]
-    Source: 'protocols/tls/src/tls/wire.rs'
+    Source: 'crates/protocols/tls/src/tls/wire.rs'
     Visibility: public -/
 structure tls.wire.Wire (Self : Type _) where
   read_from : tls.wire.Reader → Result ((core.result.Result Self tls.Error)
@@ -41,7 +41,7 @@ structure tls.wire.Wire (Self : Type _) where
   size : Self → Result Std.Usize
 
 /-- [fictionet_proto_tls::tls::wire::pass_item]:
-    Source: 'protocols/tls/src/tls/wire.rs' -/
+    Source: 'crates/protocols/tls/src/tls/wire.rs' -/
 def tls.wire.pass_item
   {T : Type _} (WireInst : tls.wire.Wire T) (reader : tls.wire.Reader) :
   Result ((core.result.Result Unit tls.Error) × tls.wire.Reader)

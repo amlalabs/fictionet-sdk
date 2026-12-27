@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::icmp::check_next_hop_mtu]:
-    Source: 'protocols/ip/src/icmp.rs' -/
+    Source: 'crates/protocols/ip/src/icmp.rs' -/
 def icmp.check_next_hop_mtu
   (message : icmp.Message) : Result (core.result.Result Unit icmp.Error) := do
   match message with

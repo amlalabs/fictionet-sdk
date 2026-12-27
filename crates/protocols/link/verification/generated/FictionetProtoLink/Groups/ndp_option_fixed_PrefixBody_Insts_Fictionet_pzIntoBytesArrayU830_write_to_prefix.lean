@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::option_fixed::{impl fictionet_pz::IntoBytes<[u8; 30usize]> for fictionet_proto_link::ndp::option_fixed::PrefixBody}::write_to_prefix]:
-    Source: 'protocols/link/src/ndp/option_fixed.rs'
+    Source: 'crates/protocols/link/src/ndp/option_fixed.rs'
     Visibility: public -/
 def
   ndp.option_fixed.PrefixBody.Insts.Fictionet_pzIntoBytesArrayU830.write_to_prefix

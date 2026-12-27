@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::payload::emit_string]: loop 0:
-    Source: 'protocols/httpsig/src/sf/payload.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf/payload.rs' -/
 @[rust_loop]
 def sf.payload.emit_string_loop
   (writer : sf.payload.Writer) (out : Slice Std.U8) (wire : Slice Std.U8)
@@ -58,7 +58,7 @@ def sf.payload.emit_string_loop
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::sf::payload::emit_string]:
-    Source: 'protocols/httpsig/src/sf/payload.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf/payload.rs' -/
 def sf.payload.emit_string
   (writer : sf.payload.Writer) (out : Slice Std.U8) (wire : Slice Std.U8) :
   Result ((core.result.Result Unit sf.Error) × sf.payload.Writer × (Slice

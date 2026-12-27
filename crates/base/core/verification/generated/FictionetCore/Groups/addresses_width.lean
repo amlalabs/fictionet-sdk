@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::addresses::width]:
-    Source: 'base/core/src/addresses.rs' -/
+    Source: 'crates/base/core/src/addresses.rs' -/
 def addresses.width (address : addresses.Address) : Result Std.U8 := do
   match address with
   | addresses.Address.V4 _ => ok 32#u8

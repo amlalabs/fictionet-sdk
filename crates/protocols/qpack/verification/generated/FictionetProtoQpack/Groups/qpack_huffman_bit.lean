@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::huffman_bit]:
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 def qpack.huffman_bit
   («prefix» : Std.U8) : Result (core.result.Result Std.U8 qpack.Error) := do
   if «prefix» > 7#u8

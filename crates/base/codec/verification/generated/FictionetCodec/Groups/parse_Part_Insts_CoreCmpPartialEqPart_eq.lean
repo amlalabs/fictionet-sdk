@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::{impl core::cmp::PartialEq<fictionet_codec::parse::Part<X, Y>> for fictionet_codec::parse::Part<X, Y>}::eq]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.Part.Insts.CoreCmpPartialEqPart.eq
   {X : Type _} {Y : Type _} (corecmpPartialEqInst : core.cmp.PartialEq X X)
@@ -48,7 +48,7 @@ def parse.Part.Insts.CoreCmpPartialEqPart.eq
   else ok false
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::cmp::PartialEq<fictionet_codec::parse::Part<X, Y>> for fictionet_codec::parse::Part<X, Y>}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[reducible]
 impl_def parse.Part.Insts.CoreCmpPartialEqPart {X : Type _} {Y : Type _}
   (corecmpPartialEqInst : core.cmp.PartialEq X X) (corecmpPartialEqInst1 :

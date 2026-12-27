@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::value::write_path]:
-    Source: 'protocols/httpsig/src/signature/value.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/value.rs' -/
 def signature.value.write_path
   (path : Slice Std.U8) (out : Slice Std.U8) :
   Result ((core.result.Result Std.Usize signature.Error) × (Slice Std.U8))

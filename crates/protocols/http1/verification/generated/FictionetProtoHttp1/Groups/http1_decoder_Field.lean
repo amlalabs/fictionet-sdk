@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::decoder::Field]
-    Source: 'protocols/http1/src/http1/decoder.rs'
+    Source: 'crates/protocols/http1/src/http1/decoder.rs'
     Visibility: public -/
 structure http1.decoder.Field where
   «name» : fictionet_codec.parse.Span
   value : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_http1::http1::decoder::{impl core::clone::Clone for fictionet_proto_http1::http1::decoder::Field}::clone]:
-    Source: 'protocols/http1/src/http1/decoder.rs'
+    Source: 'crates/protocols/http1/src/http1/decoder.rs'
     Visibility: public -/
 def http1.decoder.Field.Insts.CoreCloneClone.clone
   (self : http1.decoder.Field) : Result http1.decoder.Field := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http1::http1::decoder::{impl core::clone::Clone for fictionet_proto_http1::http1::decoder::Field}]
-    Source: 'protocols/http1/src/http1/decoder.rs' -/
+    Source: 'crates/protocols/http1/src/http1/decoder.rs' -/
 @[expose, reducible]
 def http1.decoder.Field.Insts.CoreCloneClone : core.clone.Clone
   http1.decoder.Field := {
@@ -42,7 +42,7 @@ def http1.decoder.Field.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::decoder::{impl core::marker::Copy for fictionet_proto_http1::http1::decoder::Field}]
-    Source: 'protocols/http1/src/http1/decoder.rs' -/
+    Source: 'crates/protocols/http1/src/http1/decoder.rs' -/
 @[expose, reducible]
 def http1.decoder.Field.Insts.CoreMarkerCopy : core.marker.Copy
   http1.decoder.Field := {
@@ -50,7 +50,7 @@ def http1.decoder.Field.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::decoder::{impl core::marker::StructuralPartialEq for fictionet_proto_http1::http1::decoder::Field}]
-    Source: 'protocols/http1/src/http1/decoder.rs' -/
+    Source: 'crates/protocols/http1/src/http1/decoder.rs' -/
 @[expose, reducible]
 def http1.decoder.Field.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http1.decoder.Field := {

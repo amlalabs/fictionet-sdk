@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::{impl core::cmp::PartialEq<fictionet_layer_ip::Refused> for fictionet_layer_ip::Refused}::eq]:
-    Source: 'layers/ip/src/lib.rs'
+    Source: 'crates/layers/ip/src/lib.rs'
     Visibility: public -/
 def Refused.Insts.CoreCmpPartialEqRefused.eq
   (self : Refused) (other : Refused) : Result Bool := do
@@ -32,7 +32,7 @@ def Refused.Insts.CoreCmpPartialEqRefused.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_ip::{impl core::cmp::PartialEq<fictionet_layer_ip::Refused> for fictionet_layer_ip::Refused}]
-    Source: 'layers/ip/src/lib.rs' -/
+    Source: 'crates/layers/ip/src/lib.rs' -/
 @[expose, reducible]
 def Refused.Insts.CoreCmpPartialEqRefused : core.cmp.PartialEq Refused Refused
   := {
@@ -40,7 +40,7 @@ def Refused.Insts.CoreCmpPartialEqRefused : core.cmp.PartialEq Refused Refused
 }
 
 /-- Trait implementation: [fictionet_layer_ip::{impl core::cmp::Eq for fictionet_layer_ip::Refused}]
-    Source: 'layers/ip/src/lib.rs' -/
+    Source: 'crates/layers/ip/src/lib.rs' -/
 @[reducible]
 impl_def Refused.Insts.CoreCmpEq : core.cmp.Eq Refused := {
   partialEqInst := Refused.Insts.CoreCmpPartialEqRefused

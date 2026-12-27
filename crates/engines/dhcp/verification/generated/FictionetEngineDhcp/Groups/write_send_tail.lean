@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::write_send_tail]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 def write_send_tail
   (send : Send) (cfg : ClientConfig) (values : Slice Std.U8)
   (w : fictionet_proto_dhcp.dhcp.Writer) (out : Slice Std.U8) :

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams_with_ports
 /-- [fictionet_interface_datagrams_with_ports::{impl core::cmp::PartialEq<fictionet_interface_datagrams_with_ports::RecvError> for fictionet_interface_datagrams_with_ports::RecvError}::eq]:
-    Source: 'interfaces/datagrams-with-ports/src/lib.rs'
+    Source: 'crates/interfaces/datagrams-with-ports/src/lib.rs'
     Visibility: public -/
 def RecvError.Insts.CoreCmpPartialEqRecvError.eq
   (self : RecvError) (other : RecvError) : Result Bool := do

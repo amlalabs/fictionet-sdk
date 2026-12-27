@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::payload::scan_base64]: loop 0:
-    Source: 'protocols/httpsig/src/sf/payload.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf/payload.rs' -/
 @[rust_loop]
 def sf.payload.scan_base64_loop0
   (input : Slice Std.U8) («at» : Std.Usize) : Result Std.Usize := do
@@ -34,7 +34,7 @@ def sf.payload.scan_base64_loop0
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::sf::payload::scan_base64]: loop 1:
-    Source: 'protocols/httpsig/src/sf/payload.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf/payload.rs' -/
 @[rust_loop]
 def sf.payload.scan_base64_loop1
   (input : Slice Std.U8) («at» : Std.Usize) : Result Std.Usize := do
@@ -46,7 +46,7 @@ def sf.payload.scan_base64_loop1
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::sf::payload::scan_base64]:
-    Source: 'protocols/httpsig/src/sf/payload.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf/payload.rs' -/
 def sf.payload.scan_base64
   (input : Slice Std.U8) («at» : Std.Usize) :
   Result (Std.Usize × Std.Usize)

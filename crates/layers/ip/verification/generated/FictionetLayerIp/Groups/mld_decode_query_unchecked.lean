@@ -28,7 +28,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::mld::decode_query_unchecked]:
-    Source: 'layers/ip/src/mld.rs'
+    Source: 'crates/layers/ip/src/mld.rs'
     Visibility: public -/
 def mld.decode_query_unchecked
   (p : Slice Std.U8) : Result (core.result.Result mld.Query mld.Error) := do

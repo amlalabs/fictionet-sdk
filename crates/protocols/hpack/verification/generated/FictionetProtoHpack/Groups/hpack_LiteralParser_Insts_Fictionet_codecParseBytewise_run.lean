@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::hpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_hpack::hpack::LiteralParser}::run]:
-    Source: 'protocols/hpack/src/hpack.rs'
+    Source: 'crates/protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.LiteralParser.Insts.Fictionet_codecParseBytewise.run
   (self : hpack.LiteralParser) (bytes : Slice Std.U8) :
@@ -84,7 +84,7 @@ def hpack.LiteralParser.Insts.Fictionet_codecParseBytewise.run
                 ok (count, self1)
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_hpack::hpack::LiteralParser}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[expose, reducible]
 def hpack.LiteralParser.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise hpack.LiteralParser := {

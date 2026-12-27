@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::AccessDescription> for fictionet_proto_x509::x509::AccessDescription}::eq]:
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.AccessDescription.Insts.CoreCmpPartialEqAccessDescription.eq
   (self : x509.AccessDescription) (other : x509.AccessDescription) :
@@ -37,7 +37,7 @@ def x509.AccessDescription.Insts.CoreCmpPartialEqAccessDescription.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::AccessDescription> for fictionet_proto_x509::x509::AccessDescription}]
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'crates/protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.AccessDescription.Insts.CoreCmpPartialEqAccessDescription :
   core.cmp.PartialEq x509.AccessDescription x509.AccessDescription := {

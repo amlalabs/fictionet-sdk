@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::heap::pop]: loop body 0:
-    Source: 'wire/src/heap.rs'
+    Source: 'crates/wire/src/heap.rs'
     Visibility: public -/
 @[rust_loop_body]
 def heap.pop_loop.body
@@ -45,7 +45,7 @@ def heap.pop_loop.body
   else ok (done rows)
 
 /-- [fictionet_network::heap::pop]: loop 0:
-    Source: 'wire/src/heap.rs'
+    Source: 'crates/wire/src/heap.rs'
     Visibility: public -/
 @[rust_loop]
 def heap.pop_loop
@@ -58,7 +58,7 @@ def heap.pop_loop
     (rows, «at»)
 
 /-- [fictionet_network::heap::pop]:
-    Source: 'wire/src/heap.rs'
+    Source: 'crates/wire/src/heap.rs'
     Visibility: public -/
 def heap.pop
   {T : Type _} (BeforeInst : heap.Before T) (rows : Slice (Option T))

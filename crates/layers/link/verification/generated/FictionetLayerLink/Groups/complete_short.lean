@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::complete_short]:
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 def complete_short (frame : Slice Std.U8) : Result Bool := do
   let len := Slice.len frame
   if (len < HEADER) || (len >= MIN_FRAME)

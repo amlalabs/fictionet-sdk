@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::chunk_line::is_hex]:
-    Source: 'protocols/http1/src/http1/chunk_line.rs' -/
+    Source: 'crates/protocols/http1/src/http1/chunk_line.rs' -/
 def http1.chunk_line.is_hex (byte : Std.U8) : Result Bool := do
   let i ← http1.numeral.digit byte 16#u64
   ok (i < 16#u8)

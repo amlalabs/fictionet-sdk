@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::upward_protocol]:
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 def upward_protocol
   {D : Type _} {E : Type _} (u : Upward D E) : Result Std.U8 := do
   match u with

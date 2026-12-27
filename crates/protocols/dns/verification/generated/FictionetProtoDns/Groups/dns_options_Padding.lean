@@ -19,20 +19,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_options::Padding]
-    Source: 'protocols/dns/src/dns/options.rs'
+    Source: 'crates/protocols/dns/src/dns/options.rs'
     Visibility: public -/
 structure dns_options.Padding where
   data : Slice Std.U8
 
 /-- [fictionet_proto_dns::dns_options::{impl core::clone::Clone for fictionet_proto_dns::dns_options::Padding<'a>}::clone]:
-    Source: 'protocols/dns/src/dns/options.rs'
+    Source: 'crates/protocols/dns/src/dns/options.rs'
     Visibility: public -/
 def dns_options.Padding.Insts.CoreCloneClone.clone
   (self : dns_options.Padding) : Result dns_options.Padding := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_dns::dns_options::{impl core::clone::Clone for fictionet_proto_dns::dns_options::Padding<'a>}]
-    Source: 'protocols/dns/src/dns/options.rs' -/
+    Source: 'crates/protocols/dns/src/dns/options.rs' -/
 @[expose, reducible]
 def dns_options.Padding.Insts.CoreCloneClone : core.clone.Clone
   dns_options.Padding := {
@@ -40,7 +40,7 @@ def dns_options.Padding.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_dns::dns_options::{impl core::marker::Copy for fictionet_proto_dns::dns_options::Padding<'a>}]
-    Source: 'protocols/dns/src/dns/options.rs' -/
+    Source: 'crates/protocols/dns/src/dns/options.rs' -/
 @[expose, reducible]
 def dns_options.Padding.Insts.CoreMarkerCopy : core.marker.Copy
   dns_options.Padding := {
@@ -48,7 +48,7 @@ def dns_options.Padding.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_dns::dns_options::{impl core::marker::StructuralPartialEq for fictionet_proto_dns::dns_options::Padding<'a>}]
-    Source: 'protocols/dns/src/dns/options.rs' -/
+    Source: 'crates/protocols/dns/src/dns/options.rs' -/
 @[expose, reducible]
 def dns_options.Padding.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq dns_options.Padding := {

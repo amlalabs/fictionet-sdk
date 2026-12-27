@@ -22,14 +22,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl fictionet_pz::IntoWire<5usize> for fictionet_proto_tls::tls::RecordHeader}::to_wire]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.RecordHeader.Insts.Fictionet_pzIntoWire5.to_wire
   (self : tls.RecordHeader) : Result (Array Std.U8 5#usize) := do
   tls.RecordHeader.pz_write self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_pz::IntoWire<5usize> for fictionet_proto_tls::tls::RecordHeader}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.RecordHeader.Insts.Fictionet_pzIntoWire5 : fictionet_pz.IntoWire
   tls.RecordHeader 5#usize := {

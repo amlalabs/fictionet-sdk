@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- Trait implementation: [fictionet_proto_hpack::table::{impl core::marker::StructuralPartialEq for fictionet_proto_hpack::table::Layout}]
-    Source: 'protocols/hpack/src/table.rs' -/
+    Source: 'crates/protocols/hpack/src/table.rs' -/
 @[expose, reducible]
 def table.Layout.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq table.Layout := {

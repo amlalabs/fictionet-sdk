@@ -23,14 +23,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::{impl fictionet_pz::IntoBytes<[u8; 40usize]> for fictionet_proto_ip::ip::Ipv6}::as_bytes]:
-    Source: 'protocols/ip/src/ip.rs'
+    Source: 'crates/protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Ipv6.Insts.Fictionet_pzIntoBytesArrayU840.as_bytes
   (self : ip.Ipv6) : Result (Array Std.U8 40#usize) := do
   ip.Ipv6.pz_write self
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl fictionet_pz::IntoBytes<[u8; 40usize]> for fictionet_proto_ip::ip::Ipv6}]
-    Source: 'protocols/ip/src/ip.rs' -/
+    Source: 'crates/protocols/ip/src/ip.rs' -/
 @[expose, reducible]
 def ip.Ipv6.Insts.Fictionet_pzIntoBytesArrayU840 : fictionet_pz.IntoBytes
   ip.Ipv6 (Array Std.U8 40#usize) := {

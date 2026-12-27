@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::host_requirement_bytes]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 def host_requirement_bytes
   (host : HostContext) (code : Std.U8) :
   Result (Std.Usize × (Array Std.U8 4#usize))

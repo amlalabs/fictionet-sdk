@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::siphash::finalize]:
-    Source: 'base/core/src/siphash.rs' -/
+    Source: 'crates/base/core/src/siphash.rs' -/
 def siphash.finalize (s : siphash.State) : Result Std.U64 := do
   let i ← lift (s.v2 ^^^ 255#u64)
   let s1 ← siphash.sip_round { s with v2 := i }

@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::memory::Arenas]
-    Source: 'layers/udp/src/memory.rs'
+    Source: 'crates/layers/udp/src/memory.rs'
     Visibility: public -/
 structure memory.Arenas (M : Type _) (Clause0_Meta : Type _) (Clause0_Payload :
   Type _) (Clause0_Rows : Type _) (Clause0_Addresses : Type _) where

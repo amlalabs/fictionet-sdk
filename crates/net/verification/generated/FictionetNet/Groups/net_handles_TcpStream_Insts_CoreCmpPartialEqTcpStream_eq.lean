@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::handles::{impl core::cmp::PartialEq<fictionet_net::net::handles::TcpStream> for fictionet_net::net::handles::TcpStream}::eq]:
-    Source: 'net/src/net/handles.rs'
+    Source: 'crates/net/src/net/handles.rs'
     Visibility: public -/
 def net.handles.TcpStream.Insts.CoreCmpPartialEqTcpStream.eq
   (self : net.handles.TcpStream) (other : net.handles.TcpStream) :
@@ -31,7 +31,7 @@ def net.handles.TcpStream.Insts.CoreCmpPartialEqTcpStream.eq
     self.h other.h
 
 /-- Trait implementation: [fictionet_net::net::handles::{impl core::cmp::PartialEq<fictionet_net::net::handles::TcpStream> for fictionet_net::net::handles::TcpStream}]
-    Source: 'net/src/net/handles.rs' -/
+    Source: 'crates/net/src/net/handles.rs' -/
 @[reducible]
 impl_def net.handles.TcpStream.Insts.CoreCmpPartialEqTcpStream :
   core.cmp.PartialEq net.handles.TcpStream net.handles.TcpStream := {

@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::send::{fictionet_proto_http1::http1::send::Names<LINES>}::build]: loop 0:
-    Source: 'protocols/http1/src/http1/send.rs'
+    Source: 'crates/protocols/http1/src/http1/send.rs'
     Visibility: public -/
 @[rust_loop]
 def http1.send.Names.build_loop0
@@ -46,7 +46,7 @@ def http1.send.Names.build_loop0
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::send::{fictionet_proto_http1::http1::send::Names<LINES>}::build]: loop 2:
-    Source: 'protocols/http1/src/http1/send.rs'
+    Source: 'crates/protocols/http1/src/http1/send.rs'
     Visibility: public -/
 @[rust_loop]
 def http1.send.Names.build_loop1_loop0
@@ -87,7 +87,7 @@ def http1.send.Names.build_loop1_loop0
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::send::{fictionet_proto_http1::http1::send::Names<LINES>}::build]: loop 1:
-    Source: 'protocols/http1/src/http1/send.rs'
+    Source: 'crates/protocols/http1/src/http1/send.rs'
     Visibility: public -/
 @[rust_loop]
 def http1.send.Names.build_loop1
@@ -130,7 +130,7 @@ def http1.send.Names.build_loop1
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::send::{fictionet_proto_http1::http1::send::Names<LINES>}::build]:
-    Source: 'protocols/http1/src/http1/send.rs'
+    Source: 'crates/protocols/http1/src/http1/send.rs'
     Visibility: public -/
 def http1.send.Names.build
   {LINES : Std.Usize} (self : http1.send.Names LINES) (h : http1.send.Headers)

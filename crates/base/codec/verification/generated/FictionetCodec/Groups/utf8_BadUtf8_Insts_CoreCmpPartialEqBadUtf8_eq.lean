@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::utf8::{impl core::cmp::PartialEq<fictionet_codec::utf8::BadUtf8> for fictionet_codec::utf8::BadUtf8}::eq]:
-    Source: 'base/codec/src/utf8.rs'
+    Source: 'crates/base/codec/src/utf8.rs'
     Visibility: public -/
 def utf8.BadUtf8.Insts.CoreCmpPartialEqBadUtf8.eq
   (self : utf8.BadUtf8) (other : utf8.BadUtf8) : Result Bool := do
   ok true
 
 /-- Trait implementation: [fictionet_codec::utf8::{impl core::cmp::PartialEq<fictionet_codec::utf8::BadUtf8> for fictionet_codec::utf8::BadUtf8}]
-    Source: 'base/codec/src/utf8.rs' -/
+    Source: 'crates/base/codec/src/utf8.rs' -/
 @[reducible]
 impl_def utf8.BadUtf8.Insts.CoreCmpPartialEqBadUtf8 : core.cmp.PartialEq
   utf8.BadUtf8 utf8.BadUtf8 := {

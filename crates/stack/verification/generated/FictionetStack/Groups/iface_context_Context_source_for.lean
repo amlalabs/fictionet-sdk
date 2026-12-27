@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::iface::context::{fictionet_stack::iface::context::Context}::source_for]:
-    Source: 'stack/src/iface/context.rs'
+    Source: 'crates/stack/src/iface/context.rs'
     Visibility: public -/
 def iface.context.Context.source_for
   (self : iface.context.Context) (remote : fictionet_core.addresses.Address) :

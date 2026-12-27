@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::FileReadSub}::assert_fields_are_eq]:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.FileReadSub.Insts.CoreCmpEq.assert_fields_are_eq
   (self : modbus.FileReadSub) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::FileReadSub}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[expose, reducible]
 def modbus.FileReadSub.Insts.CoreCmpEq : core.cmp.Eq modbus.FileReadSub := {
   partialEqInst := modbus.FileReadSub.Insts.CoreCmpPartialEqFileReadSub

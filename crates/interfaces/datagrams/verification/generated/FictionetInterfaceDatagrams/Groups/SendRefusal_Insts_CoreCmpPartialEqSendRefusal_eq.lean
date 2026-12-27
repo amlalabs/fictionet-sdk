@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::{impl core::cmp::PartialEq<fictionet_interface_datagrams::SendRefusal> for fictionet_interface_datagrams::SendRefusal}::eq]:
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 def SendRefusal.Insts.CoreCmpPartialEqSendRefusal.eq
   (self : SendRefusal) (other : SendRefusal) : Result Bool := do
@@ -44,7 +44,7 @@ def SendRefusal.Insts.CoreCmpPartialEqSendRefusal.eq
   else ok false
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::cmp::PartialEq<fictionet_interface_datagrams::SendRefusal> for fictionet_interface_datagrams::SendRefusal}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def SendRefusal.Insts.CoreCmpPartialEqSendRefusal : core.cmp.PartialEq
   SendRefusal SendRefusal := {

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::ChannelOpen> for fictionet_proto_ssh::ssh_connection::ChannelOpen}::eq]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 def ssh_connection.ChannelOpen.Insts.CoreCmpPartialEqChannelOpen.eq
   (self : ssh_connection.ChannelOpen) (other : ssh_connection.ChannelOpen) :
@@ -38,7 +38,7 @@ def ssh_connection.ChannelOpen.Insts.CoreCmpPartialEqChannelOpen.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::ChannelOpen> for fictionet_proto_ssh::ssh_connection::ChannelOpen}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[reducible]
 impl_def ssh_connection.ChannelOpen.Insts.CoreCmpPartialEqChannelOpen :
   core.cmp.PartialEq ssh_connection.ChannelOpen ssh_connection.ChannelOpen := {

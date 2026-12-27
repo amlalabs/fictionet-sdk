@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::field::Connection]
-    Source: 'protocols/http1/src/http1/field.rs' -/
+    Source: 'crates/protocols/http1/src/http1/field.rs' -/
 structure http1.field.Connection where
   valid : Bool
   close : Bool
@@ -30,7 +30,7 @@ structure http1.field.Connection where
   upgrade : Bool
 
 /-- [fictionet_proto_http1::http1::head::persists]:
-    Source: 'protocols/http1/src/http1/head.rs' -/
+    Source: 'crates/protocols/http1/src/http1/head.rs' -/
 def http1.head.persists
   (options : http1.field.Connection) (version : http1.start.Version) :
   Result Bool

@@ -19,20 +19,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::Borrowed]
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 @[expose, reducible]
 def parse.Borrowed := Slice Std.U8
 
 /-- [fictionet_codec::parse::{impl core::convert::AsRef<[u8]> for fictionet_codec::parse::Borrowed<'_0>}::as_ref]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.Borrowed.Insts.CoreConvertAsRefSliceU8.as_ref
   (self : parse.Borrowed) : Result (Slice Std.U8) := do
   ok self
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::convert::AsRef<[u8]> for fictionet_codec::parse::Borrowed<'_0>}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.Borrowed.Insts.CoreConvertAsRefSliceU8 : core.convert.AsRef
   parse.Borrowed (Slice Std.U8) := {

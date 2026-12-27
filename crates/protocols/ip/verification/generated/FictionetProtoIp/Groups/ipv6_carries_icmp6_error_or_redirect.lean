@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv6::carries_icmp6_error_or_redirect]:
-    Source: 'protocols/ip/src/ipv6.rs'
+    Source: 'crates/protocols/ip/src/ipv6.rs'
     Visibility: public -/
 def ipv6.carries_icmp6_error_or_redirect (p : Slice Std.U8) : Result Bool := do
   let i := Slice.len p

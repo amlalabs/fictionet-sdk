@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::rules::{impl core::clone::Clone for fictionet_engine_http1::rules::Own}::clone]:
-    Source: 'engines/http1/src/rules.rs'
+    Source: 'crates/engines/http1/src/rules.rs'
     Visibility: public -/
 def rules.Own.Insts.CoreCloneClone.clone
   (self : rules.Own) : Result rules.Own := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_http1::rules::{impl core::clone::Clone for fictionet_engine_http1::rules::Own}]
-    Source: 'engines/http1/src/rules.rs' -/
+    Source: 'crates/engines/http1/src/rules.rs' -/
 @[expose, reducible]
 def rules.Own.Insts.CoreCloneClone : core.clone.Clone rules.Own := {
   clone := rules.Own.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_http1::rules::{impl core::marker::Copy for fictionet_engine_http1::rules::Own}]
-    Source: 'engines/http1/src/rules.rs' -/
+    Source: 'crates/engines/http1/src/rules.rs' -/
 @[expose, reducible]
 def rules.Own.Insts.CoreMarkerCopy : core.marker.Copy rules.Own := {
   cloneInst := rules.Own.Insts.CoreCloneClone

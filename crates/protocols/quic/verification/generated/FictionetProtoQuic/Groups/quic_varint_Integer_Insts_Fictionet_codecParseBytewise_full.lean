@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::varint::{impl fictionet_codec::parse::Bytewise for fictionet_proto_quic::quic::varint::Integer}::full]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.varint.Integer.Insts.Fictionet_codecParseBytewise.full
   (self : quic.varint.Integer) : Result Bool := do

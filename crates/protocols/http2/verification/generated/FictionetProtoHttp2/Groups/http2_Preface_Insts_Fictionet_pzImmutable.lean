@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl fictionet_pz::Immutable for fictionet_proto_http2::http2::Preface}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[expose, reducible]
 def http2.Preface.Insts.Fictionet_pzImmutable : fictionet_pz.Immutable
   http2.Preface := {

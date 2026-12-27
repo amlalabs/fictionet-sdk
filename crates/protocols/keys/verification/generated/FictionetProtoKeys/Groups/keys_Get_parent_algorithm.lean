@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::parent_algorithm]:
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 def keys.Get.parent_algorithm
   (self : keys.Get) (depth : Std.Usize) : Result Std.U8 := do
   let o ← lift (Usize.checked_sub depth 1#usize)

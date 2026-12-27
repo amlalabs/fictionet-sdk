@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::ring::Ring]
-    Source: 'layers/tcp/src/ring.rs'
+    Source: 'crates/layers/tcp/src/ring.rs'
     Visibility: public -/
 structure ring.Ring (B : Type _) where
   storage : B

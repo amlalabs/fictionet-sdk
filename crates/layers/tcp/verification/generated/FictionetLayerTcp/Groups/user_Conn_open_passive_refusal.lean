@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::open_passive_refusal]:
-    Source: 'layers/tcp/src/user.rs' -/
+    Source: 'crates/layers/tcp/src/user.rs' -/
 def user.Conn.open_passive_refusal
   {B : Type _} {E : Type _} (self : conn.Conn B E) :
   Result (Option user.CallError)

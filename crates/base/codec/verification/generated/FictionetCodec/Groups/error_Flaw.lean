@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::error::Flaw]
-    Source: 'base/codec/src/error.rs'
+    Source: 'crates/base/codec/src/error.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive error.Flaw where
@@ -33,28 +33,28 @@ inductive error.Flaw where
 | Size : error.Flaw
 
 /-- [fictionet_codec::error::{impl core::clone::Clone for fictionet_codec::error::Flaw}::clone]:
-    Source: 'base/codec/src/error.rs'
+    Source: 'crates/base/codec/src/error.rs'
     Visibility: public -/
 def error.Flaw.Insts.CoreCloneClone.clone
   (self : error.Flaw) : Result error.Flaw := do
   ok self
 
 /-- Trait implementation: [fictionet_codec::error::{impl core::clone::Clone for fictionet_codec::error::Flaw}]
-    Source: 'base/codec/src/error.rs' -/
+    Source: 'crates/base/codec/src/error.rs' -/
 @[expose, reducible]
 def error.Flaw.Insts.CoreCloneClone : core.clone.Clone error.Flaw := {
   clone := error.Flaw.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_codec::error::{impl core::marker::Copy for fictionet_codec::error::Flaw}]
-    Source: 'base/codec/src/error.rs' -/
+    Source: 'crates/base/codec/src/error.rs' -/
 @[expose, reducible]
 def error.Flaw.Insts.CoreMarkerCopy : core.marker.Copy error.Flaw := {
   cloneInst := error.Flaw.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_codec::error::{impl core::marker::StructuralPartialEq for fictionet_codec::error::Flaw}]
-    Source: 'base/codec/src/error.rs' -/
+    Source: 'crates/base/codec/src/error.rs' -/
 @[expose, reducible]
 def error.Flaw.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq error.Flaw := {

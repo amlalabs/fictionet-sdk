@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::ReportSwitch> for fictionet_layer_tcp::conn::ReportSwitch}::eq]:
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 def conn.ReportSwitch.Insts.CoreCmpPartialEqReportSwitch.eq
   (self : conn.ReportSwitch) (other : conn.ReportSwitch) : Result Bool := do
@@ -29,7 +29,7 @@ def conn.ReportSwitch.Insts.CoreCmpPartialEqReportSwitch.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::ReportSwitch> for fictionet_layer_tcp::conn::ReportSwitch}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[expose, reducible]
 def conn.ReportSwitch.Insts.CoreCmpPartialEqReportSwitch : core.cmp.PartialEq
   conn.ReportSwitch conn.ReportSwitch := {
@@ -37,7 +37,7 @@ def conn.ReportSwitch.Insts.CoreCmpPartialEqReportSwitch : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::Eq for fictionet_layer_tcp::conn::ReportSwitch}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[reducible]
 impl_def conn.ReportSwitch.Insts.CoreCmpEq : core.cmp.Eq conn.ReportSwitch := {
   partialEqInst := conn.ReportSwitch.Insts.CoreCmpPartialEqReportSwitch

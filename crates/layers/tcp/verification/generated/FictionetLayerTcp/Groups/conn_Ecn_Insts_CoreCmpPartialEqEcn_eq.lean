@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::Ecn> for fictionet_layer_tcp::conn::Ecn}::eq]:
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 def conn.Ecn.Insts.CoreCmpPartialEqEcn.eq
   (self : conn.Ecn) (other : conn.Ecn) : Result Bool := do
@@ -29,7 +29,7 @@ def conn.Ecn.Insts.CoreCmpPartialEqEcn.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::Ecn> for fictionet_layer_tcp::conn::Ecn}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[expose, reducible]
 def conn.Ecn.Insts.CoreCmpPartialEqEcn : core.cmp.PartialEq conn.Ecn conn.Ecn
   := {
@@ -37,7 +37,7 @@ def conn.Ecn.Insts.CoreCmpPartialEqEcn : core.cmp.PartialEq conn.Ecn conn.Ecn
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::Eq for fictionet_layer_tcp::conn::Ecn}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[reducible]
 impl_def conn.Ecn.Insts.CoreCmpEq : core.cmp.Eq conn.Ecn := {
   partialEqInst := conn.Ecn.Insts.CoreCmpPartialEqEcn

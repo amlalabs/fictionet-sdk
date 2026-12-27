@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::pipe::{fictionet_interface_streams::pipe::Ring<N>}::free_front]:
-    Source: 'interfaces/streams/src/pipe.rs' -/
+    Source: 'crates/interfaces/streams/src/pipe.rs' -/
 def pipe.Ring.free_front
   {N : Std.Usize} (self : pipe.Ring N) : Result (Std.Usize × Std.Usize) := do
   let to_end ← N - self.start

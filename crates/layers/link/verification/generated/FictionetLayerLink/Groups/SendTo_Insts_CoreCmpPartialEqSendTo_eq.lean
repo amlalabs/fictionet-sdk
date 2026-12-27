@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::{impl core::cmp::PartialEq<fictionet_layer_link::SendTo> for fictionet_layer_link::SendTo}::eq]:
-    Source: 'layers/link/src/lib.rs'
+    Source: 'crates/layers/link/src/lib.rs'
     Visibility: public -/
 def SendTo.Insts.CoreCmpPartialEqSendTo.eq
   (self : SendTo) (other : SendTo) : Result Bool := do
@@ -48,7 +48,7 @@ def SendTo.Insts.CoreCmpPartialEqSendTo.eq
   else ok false
 
 /-- Trait implementation: [fictionet_layer_link::{impl core::cmp::PartialEq<fictionet_layer_link::SendTo> for fictionet_layer_link::SendTo}]
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 @[reducible]
 impl_def SendTo.Insts.CoreCmpPartialEqSendTo : core.cmp.PartialEq SendTo SendTo
   := {

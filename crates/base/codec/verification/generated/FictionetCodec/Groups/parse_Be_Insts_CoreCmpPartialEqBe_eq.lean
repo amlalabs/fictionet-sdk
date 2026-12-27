@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::{impl core::cmp::PartialEq<fictionet_codec::parse::Be> for fictionet_codec::parse::Be}::eq]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.Be.Insts.CoreCmpPartialEqBe.eq
   (self : parse.Be) (other : parse.Be) : Result Bool := do
   ok true
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::cmp::PartialEq<fictionet_codec::parse::Be> for fictionet_codec::parse::Be}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[reducible]
 impl_def parse.Be.Insts.CoreCmpPartialEqBe : core.cmp.PartialEq parse.Be
   parse.Be := {

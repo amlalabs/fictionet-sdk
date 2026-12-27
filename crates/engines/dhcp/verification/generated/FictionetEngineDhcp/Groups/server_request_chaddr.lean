@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::request::chaddr]:
-    Source: 'engines/dhcp/src/server/request.rs' -/
+    Source: 'crates/engines/dhcp/src/server/request.rs' -/
 def server.request.chaddr
   (payload : Slice Std.U8) : Result (Array Std.U8 16#usize) := do
   let out := Array.repeat 16#usize 0#u8

@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::upper::Transports]
-    Source: 'stack/src/upper.rs'
+    Source: 'crates/stack/src/upper.rs'
     Visibility: public -/
 structure upper.Transports (TM : Type _) (UM : Type _) (Clause0_Buffer :
   Type _) (Clause0_Runs : Type _) (Clause0_Rows : Type _) (Clause0_Owed :
@@ -36,7 +36,7 @@ structure upper.Transports (TM : Type _) (UM : Type _) (Clause0_Buffer :
     Clause1_Addresses
 
 /-- [fictionet_stack::upper::{fictionet_stack::upper::Transports<TM, UM, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed, Clause1_Meta, Clause1_Payload, Clause1_Rows, Clause1_Addresses>}::new]:
-    Source: 'stack/src/upper.rs'
+    Source: 'crates/stack/src/upper.rs'
     Visibility: public -/
 def upper.Transports.new
   {TM : Type _} {UM : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _}

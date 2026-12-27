@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::check::{impl core::ops::function::FnOnce<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::check::{closure}<'_0>}::call_once]:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 def
   x509.PemBlocks.check.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionU8.call_once
   (c : x509.PemBlocks.check.closure) (i : Std.Usize) :
@@ -33,7 +33,7 @@ def
   ok o
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::check::{impl core::ops::function::FnOnce<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::check::{closure}<'_0>}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.PemBlocks.check.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionU8
   : core.ops.function.FnOnce x509.PemBlocks.check.closure Std.Usize (Option
@@ -43,7 +43,7 @@ def x509.PemBlocks.check.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionU8
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::check::{impl core::ops::function::FnMut<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::check::{closure}<'_0>}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.PemBlocks.check.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionU8 :
   core.ops.function.FnMut x509.PemBlocks.check.closure Std.Usize (Option
@@ -55,7 +55,7 @@ def x509.PemBlocks.check.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionU8 :
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::check::{impl core::ops::function::Fn<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::PemBlocks}::check::{closure}<'_0>}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.PemBlocks.check.closure.Insts.CoreOpsFunctionFnTupleUsizeOptionU8 :
   core.ops.function.Fn x509.PemBlocks.check.closure Std.Usize (Option Std.U8)

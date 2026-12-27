@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::fixed::Neighbor]
-    Source: 'protocols/link/src/ndp/fixed.rs'
+    Source: 'crates/protocols/link/src/ndp/fixed.rs'
     Visibility: public -/
 structure ndp.fixed.Neighbor where
   kind : Std.U8
@@ -31,7 +31,7 @@ structure ndp.fixed.Neighbor where
   target : Array Std.U8 16#usize
 
 /-- [fictionet_proto_link::ndp::fixed::{fictionet_proto_link::ndp::fixed::Neighbor}::pz_read]:
-    Source: 'protocols/link/src/ndp/fixed.rs'
+    Source: 'crates/protocols/link/src/ndp/fixed.rs'
     Visibility: public -/
 def ndp.fixed.Neighbor.pz_read
   (a : Array Std.U8 24#usize) : Result ndp.fixed.Neighbor := do

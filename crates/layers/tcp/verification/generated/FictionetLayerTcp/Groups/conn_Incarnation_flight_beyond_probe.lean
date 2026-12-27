@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Incarnation}::flight_beyond_probe]:
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 def conn.Incarnation.flight_beyond_probe
   (self : conn.Incarnation) : Result Bool := do
   let probe ←

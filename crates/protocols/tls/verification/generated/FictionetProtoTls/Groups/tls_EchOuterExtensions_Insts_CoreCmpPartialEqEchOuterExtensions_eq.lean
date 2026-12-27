@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::EchOuterExtensions> for fictionet_proto_tls::tls::EchOuterExtensions}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.EchOuterExtensions.Insts.CoreCmpPartialEqEchOuterExtensions.eq
   (self : tls.EchOuterExtensions) (other : tls.EchOuterExtensions) :
@@ -30,7 +30,7 @@ def tls.EchOuterExtensions.Insts.CoreCmpPartialEqEchOuterExtensions.eq
   tls.wire.List.Insts.CoreCmpPartialEqList.eq self.types other.types
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::EchOuterExtensions> for fictionet_proto_tls::tls::EchOuterExtensions}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.EchOuterExtensions.Insts.CoreCmpPartialEqEchOuterExtensions :
   core.cmp.PartialEq tls.EchOuterExtensions tls.EchOuterExtensions := {

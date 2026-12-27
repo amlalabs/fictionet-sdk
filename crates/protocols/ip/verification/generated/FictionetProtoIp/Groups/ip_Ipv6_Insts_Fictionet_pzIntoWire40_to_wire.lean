@@ -22,14 +22,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::{impl fictionet_pz::IntoWire<40usize> for fictionet_proto_ip::ip::Ipv6}::to_wire]:
-    Source: 'protocols/ip/src/ip.rs'
+    Source: 'crates/protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.Ipv6.Insts.Fictionet_pzIntoWire40.to_wire
   (self : ip.Ipv6) : Result (Array Std.U8 40#usize) := do
   ip.Ipv6.pz_write self
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl fictionet_pz::IntoWire<40usize> for fictionet_proto_ip::ip::Ipv6}]
-    Source: 'protocols/ip/src/ip.rs' -/
+    Source: 'crates/protocols/ip/src/ip.rs' -/
 @[expose, reducible]
 def ip.Ipv6.Insts.Fictionet_pzIntoWire40 : fictionet_pz.IntoWire ip.Ipv6
   40#usize := {

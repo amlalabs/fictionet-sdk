@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::build::unbound]:
-    Source: 'net/src/iface/build.rs'
+    Source: 'crates/net/src/iface/build.rs'
     Visibility: public -/
 def iface.build.unbound
   {M : Type _} {P : Type _} (rx : fictionet_layer_udp.Queue M P)

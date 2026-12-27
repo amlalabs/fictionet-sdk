@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- Trait declaration: [fictionet_network::heap::Before]
-    Source: 'wire/src/heap.rs'
+    Source: 'crates/wire/src/heap.rs'
     Visibility: public -/
 structure heap.Before (Self : Type _) where
   before : Self → Self → Result Bool

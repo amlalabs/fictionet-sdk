@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::{impl core::convert::From<fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh::Error}::from]:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.Error.Insts.CoreConvertFromFlaw.from
   (flaw : fictionet_codec.error.Flaw) : Result ssh.Error := do
   ok (ssh.Error.Shape flaw)
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::convert::From<fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh::Error}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[expose, reducible]
 def ssh.Error.Insts.CoreConvertFromFlaw : core.convert.From ssh.Error
   fictionet_codec.error.Flaw := {

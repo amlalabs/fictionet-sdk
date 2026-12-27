@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::is_digit]:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 def x509.is_digit (byte : Std.U8) : Result Bool := do
   ok ((byte >= 48#u8) && (byte <= 57#u8))
 

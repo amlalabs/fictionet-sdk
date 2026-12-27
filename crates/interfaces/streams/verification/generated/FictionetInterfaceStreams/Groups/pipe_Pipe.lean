@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::pipe::Pipe]
-    Source: 'interfaces/streams/src/pipe.rs'
+    Source: 'crates/interfaces/streams/src/pipe.rs'
     Visibility: public -/
 structure pipe.Pipe (N : Std.Usize) where
   rings : Array (pipe.Ring N) 2#usize
   life : pipe.Life
 
 /-- [fictionet_interface_streams::pipe::{fictionet_interface_streams::pipe::Pipe<N>}::new]:
-    Source: 'interfaces/streams/src/pipe.rs'
+    Source: 'crates/interfaces/streams/src/pipe.rs'
     Visibility: public -/
 def pipe.Pipe.new (N : Std.Usize) : Result (pipe.Pipe N) := do
   let r ← pipe.Ring.new N

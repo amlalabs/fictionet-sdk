@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::count_of]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.count_of (value : Std.U64) : Result (Option Std.Usize) := do
   let i ← lift (UScalar.cast .U64 core.num.Usize.MAX)

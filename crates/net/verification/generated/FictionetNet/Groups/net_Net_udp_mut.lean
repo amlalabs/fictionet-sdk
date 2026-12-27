@@ -30,7 +30,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::{fictionet_net::net::Net<TM, UM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed, Clause1_Entries, Clause1_Clause0_Meta, Clause1_Clause0_Payload, Clause1_Clause0_Rows, Clause1_Clause0_Addresses, R, MB>}::udp_mut]:
-    Source: 'net/src/net.rs'
+    Source: 'crates/net/src/net.rs'
     Visibility: public -/
 def net.Net.udp_mut
   {TM : Type _} {UM : Type _} {T4 : Type _} {Clause0_Entries : Type _}

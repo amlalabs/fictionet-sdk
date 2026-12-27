@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::compact::{fictionet_proto_jose::compact::Compact}::split]:
-    Source: 'protocols/jose/src/compact.rs'
+    Source: 'crates/protocols/jose/src/compact.rs'
     Visibility: public -/
 def compact.Compact.split
   (wire : Slice Std.U8) :

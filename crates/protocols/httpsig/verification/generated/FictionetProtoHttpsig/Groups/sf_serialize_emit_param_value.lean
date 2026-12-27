@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::serialize::emit_param_value]:
-    Source: 'protocols/httpsig/src/sf/serialize.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf/serialize.rs' -/
 def sf.serialize.emit_param_value
   (input : Slice Std.U8) (writer : sf.payload.Writer) (out : Slice Std.U8)
   (bare : sf.Bare) :

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 namespace fictionet_interface_frames
 
 /-- [fictionet_interface_frames::Wire]
-    Source: 'interfaces/frames/src/lib.rs'
+    Source: 'crates/interfaces/frames/src/lib.rs'
     Visibility: public -/
 structure Wire (B : Type _) where
   bytes : B

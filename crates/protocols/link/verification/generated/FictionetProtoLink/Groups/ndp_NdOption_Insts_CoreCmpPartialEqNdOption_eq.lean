@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::NdOption> for fictionet_proto_link::ndp::NdOption}::eq]:
-    Source: 'protocols/link/src/ndp.rs'
+    Source: 'crates/protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.NdOption.Insts.CoreCmpPartialEqNdOption.eq
   (self : ndp.NdOption) (other : ndp.NdOption) : Result Bool := do
@@ -97,7 +97,7 @@ def ndp.NdOption.Insts.CoreCmpPartialEqNdOption.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::NdOption> for fictionet_proto_link::ndp::NdOption}]
-    Source: 'protocols/link/src/ndp.rs' -/
+    Source: 'crates/protocols/link/src/ndp.rs' -/
 @[expose, reducible]
 def ndp.NdOption.Insts.CoreCmpPartialEqNdOption : core.cmp.PartialEq
   ndp.NdOption ndp.NdOption := {

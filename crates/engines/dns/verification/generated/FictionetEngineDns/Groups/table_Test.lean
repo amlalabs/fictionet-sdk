@@ -21,13 +21,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- Trait declaration: [fictionet_engine_dns::table::Test]
-    Source: 'engines/dns/src/table.rs'
+    Source: 'crates/engines/dns/src/table.rs'
     Visibility: public -/
 structure table.Test (Self : Type _) (T : Type _) where
   test : Self → T → Result Bool
 
 /-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Address> for fictionet_engine_dns::table::AddressOf}]
-    Source: 'engines/dns/src/table.rs' -/
+    Source: 'crates/engines/dns/src/table.rs' -/
 @[expose, reducible]
 def table.AddressOf.Insts.Fictionet_engine_dnsTableTestAddress : table.Test
   table.AddressOf Address := {

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_kdf
 /-- [fictionet_kdf::{fictionet_kdf::SshKeyUse}::letter]:
-    Source: 'base/crypto/kdf/src/lib.rs' -/
+    Source: 'crates/base/crypto/kdf/src/lib.rs' -/
 def SshKeyUse.letter (self : SshKeyUse) : Result Std.U8 := do
   match self with
   | SshKeyUse.IvClientToServer => ok 65#u8

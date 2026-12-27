@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::table::outside_rows]: loop 0:
-    Source: 'engines/dhcp/src/server/table.rs' -/
+    Source: 'crates/engines/dhcp/src/server/table.rs' -/
 @[rust_loop]
 def server.table.outside_rows_loop
   (rows : Slice server.Declined) (len : Std.Usize)
@@ -42,7 +42,7 @@ def server.table.outside_rows_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::table::outside_rows]:
-    Source: 'engines/dhcp/src/server/table.rs' -/
+    Source: 'crates/engines/dhcp/src/server/table.rs' -/
 @[expose, reducible]
 def server.table.outside_rows
   (rows : Slice server.Declined) (len : Std.Usize)

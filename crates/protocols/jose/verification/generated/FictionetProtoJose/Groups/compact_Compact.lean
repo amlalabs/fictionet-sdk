@@ -19,21 +19,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::compact::Compact]
-    Source: 'protocols/jose/src/compact.rs'
+    Source: 'crates/protocols/jose/src/compact.rs'
     Visibility: public -/
 structure compact.Compact where
   first : Std.Usize
   second : Std.Usize
 
 /-- [fictionet_proto_jose::compact::{impl core::clone::Clone for fictionet_proto_jose::compact::Compact}::clone]:
-    Source: 'protocols/jose/src/compact.rs'
+    Source: 'crates/protocols/jose/src/compact.rs'
     Visibility: public -/
 def compact.Compact.Insts.CoreCloneClone.clone
   (self : compact.Compact) : Result compact.Compact := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_jose::compact::{impl core::clone::Clone for fictionet_proto_jose::compact::Compact}]
-    Source: 'protocols/jose/src/compact.rs' -/
+    Source: 'crates/protocols/jose/src/compact.rs' -/
 @[expose, reducible]
 def compact.Compact.Insts.CoreCloneClone : core.clone.Clone compact.Compact
   := {
@@ -41,7 +41,7 @@ def compact.Compact.Insts.CoreCloneClone : core.clone.Clone compact.Compact
 }
 
 /-- Trait implementation: [fictionet_proto_jose::compact::{impl core::marker::Copy for fictionet_proto_jose::compact::Compact}]
-    Source: 'protocols/jose/src/compact.rs' -/
+    Source: 'crates/protocols/jose/src/compact.rs' -/
 @[expose, reducible]
 def compact.Compact.Insts.CoreMarkerCopy : core.marker.Copy compact.Compact
   := {

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::signal_name]: loop 2:
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[rust_loop]
 def ssh_connection.signal_name_loop0_loop0_loop0
   (offset : Std.Usize) (bytes : Slice Std.U8) (index : Std.U32) (same : Bool) :
@@ -41,7 +41,7 @@ def ssh_connection.signal_name_loop0_loop0_loop0
 partial_fixpoint
 
 /-- [fictionet_proto_ssh::ssh_connection::signal_name]: loop 1:
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[rust_loop]
 def ssh_connection.signal_name_loop0_loop0
   (bytes : Slice Std.U8) (found : Bool) (index : Std.U32) : Result Bool := do
@@ -58,7 +58,7 @@ def ssh_connection.signal_name_loop0_loop0
 partial_fixpoint
 
 /-- [fictionet_proto_ssh::ssh_connection::signal_name]: loop 0:
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[rust_loop]
 def ssh_connection.signal_name_loop0
   (offset : Std.Usize) (bytes : Slice Std.U8) (extension : Bool)
@@ -100,7 +100,7 @@ def ssh_connection.signal_name_loop0
 partial_fixpoint
 
 /-- [fictionet_proto_ssh::ssh_connection::signal_name]:
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 def ssh_connection.signal_name (bytes : Slice Std.U8) : Result Bool := do
   let b ← core.slice.Slice.is_empty bytes
   if b

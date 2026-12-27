@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::class::exact]: loop 0:
-    Source: 'protocols/http1/src/http1/class.rs' -/
+    Source: 'crates/protocols/http1/src/http1/class.rs' -/
 @[rust_loop]
 def http1.class.exact_loop
   (bytes : Slice Std.U8) (word : Slice Std.U8) (i : Std.Usize) (equal : Bool) :
@@ -37,7 +37,7 @@ def http1.class.exact_loop
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::class::exact]:
-    Source: 'protocols/http1/src/http1/class.rs' -/
+    Source: 'crates/protocols/http1/src/http1/class.rs' -/
 def http1.class.exact
   (bytes : Slice Std.U8) (word : Slice Std.U8) : Result Bool := do
   let i := Slice.len bytes

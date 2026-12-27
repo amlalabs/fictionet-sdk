@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_frames
 /-- [fictionet_interface_frames::Frame]
-    Source: 'interfaces/frames/src/lib.rs'
+    Source: 'crates/interfaces/frames/src/lib.rs'
     Visibility: public -/
 structure Frame (B : Type _) where
   dst : Array Std.U8 6#usize

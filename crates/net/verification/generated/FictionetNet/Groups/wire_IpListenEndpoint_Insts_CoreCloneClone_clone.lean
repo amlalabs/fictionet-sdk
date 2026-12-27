@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::{impl core::clone::Clone for fictionet_net::wire::IpListenEndpoint}::clone]:
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 def wire.IpListenEndpoint.Insts.CoreCloneClone.clone
   (self : wire.IpListenEndpoint) : Result wire.IpListenEndpoint := do
   ok self
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::clone::Clone for fictionet_net::wire::IpListenEndpoint}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[expose, reducible]
 def wire.IpListenEndpoint.Insts.CoreCloneClone : core.clone.Clone
   wire.IpListenEndpoint := {
@@ -35,7 +35,7 @@ def wire.IpListenEndpoint.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::marker::Copy for fictionet_net::wire::IpListenEndpoint}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[expose, reducible]
 def wire.IpListenEndpoint.Insts.CoreMarkerCopy : core.marker.Copy
   wire.IpListenEndpoint := {

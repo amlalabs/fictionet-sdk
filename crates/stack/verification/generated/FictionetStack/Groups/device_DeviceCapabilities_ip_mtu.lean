@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::device::{fictionet_stack::device::DeviceCapabilities}::ip_mtu]:
-    Source: 'stack/src/device.rs'
+    Source: 'crates/stack/src/device.rs'
     Visibility: public -/
 def device.DeviceCapabilities.ip_mtu
   (self : device.DeviceCapabilities) : Result Std.Usize := do

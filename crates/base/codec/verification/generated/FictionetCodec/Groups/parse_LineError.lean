@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::LineError]
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive parse.LineError where
@@ -27,14 +27,14 @@ inductive parse.LineError where
 | Cut : parse.LineError
 
 /-- [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::LineError}::clone]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.LineError.Insts.CoreCloneClone.clone
   (self : parse.LineError) : Result parse.LineError := do
   ok self
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::LineError}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.LineError.Insts.CoreCloneClone : core.clone.Clone parse.LineError
   := {
@@ -42,7 +42,7 @@ def parse.LineError.Insts.CoreCloneClone : core.clone.Clone parse.LineError
 }
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::marker::Copy for fictionet_codec::parse::LineError}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.LineError.Insts.CoreMarkerCopy : core.marker.Copy parse.LineError
   := {
@@ -50,7 +50,7 @@ def parse.LineError.Insts.CoreMarkerCopy : core.marker.Copy parse.LineError
 }
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::marker::StructuralPartialEq for fictionet_codec::parse::LineError}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.LineError.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq parse.LineError := {

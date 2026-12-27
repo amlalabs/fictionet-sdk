@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::MessageHash> for fictionet_proto_tls::tls::MessageHash}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.MessageHash.Insts.CoreCmpPartialEqMessageHash.eq
   (self : tls.MessageHash) (other : tls.MessageHash) : Result Bool := do
   fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.hash other.hash
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::MessageHash> for fictionet_proto_tls::tls::MessageHash}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.MessageHash.Insts.CoreCmpPartialEqMessageHash : core.cmp.PartialEq
   tls.MessageHash tls.MessageHash := {

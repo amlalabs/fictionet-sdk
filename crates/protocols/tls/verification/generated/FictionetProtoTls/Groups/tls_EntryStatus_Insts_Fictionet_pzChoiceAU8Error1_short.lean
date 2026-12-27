@@ -24,14 +24,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl fictionet_pz::Choice<'a, u8, fictionet_proto_tls::tls::Error, 1usize> for fictionet_proto_tls::tls::EntryStatus<'a>}::short]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.EntryStatus.Insts.Fictionet_pzChoiceAU8Error1.short
   : Result tls.Error := do
   ok tls.CUT
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_pz::Choice<'a, u8, fictionet_proto_tls::tls::Error, 1usize> for fictionet_proto_tls::tls::EntryStatus<'a>}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.EntryStatus.Insts.Fictionet_pzChoiceAU8Error1 : fictionet_pz.Choice
   tls.EntryStatus Std.U8 tls.Error 1#usize := {

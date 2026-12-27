@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::device::DeviceCapabilities]
-    Source: 'stack/src/device.rs'
+    Source: 'crates/stack/src/device.rs'
     Visibility: public -/
 structure device.DeviceCapabilities where
   medium : device.Medium
@@ -28,14 +28,14 @@ structure device.DeviceCapabilities where
   loopback : Bool
 
 /-- [fictionet_stack::device::{impl core::clone::Clone for fictionet_stack::device::DeviceCapabilities}::clone]:
-    Source: 'stack/src/device.rs'
+    Source: 'crates/stack/src/device.rs'
     Visibility: public -/
 def device.DeviceCapabilities.Insts.CoreCloneClone.clone
   (self : device.DeviceCapabilities) : Result device.DeviceCapabilities := do
   ok self
 
 /-- Trait implementation: [fictionet_stack::device::{impl core::clone::Clone for fictionet_stack::device::DeviceCapabilities}]
-    Source: 'stack/src/device.rs' -/
+    Source: 'crates/stack/src/device.rs' -/
 @[expose, reducible]
 def device.DeviceCapabilities.Insts.CoreCloneClone : core.clone.Clone
   device.DeviceCapabilities := {
@@ -43,7 +43,7 @@ def device.DeviceCapabilities.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_stack::device::{impl core::marker::Copy for fictionet_stack::device::DeviceCapabilities}]
-    Source: 'stack/src/device.rs' -/
+    Source: 'crates/stack/src/device.rs' -/
 @[expose, reducible]
 def device.DeviceCapabilities.Insts.CoreMarkerCopy : core.marker.Copy
   device.DeviceCapabilities := {
@@ -51,7 +51,7 @@ def device.DeviceCapabilities.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_stack::device::{impl core::marker::StructuralPartialEq for fictionet_stack::device::DeviceCapabilities}]
-    Source: 'stack/src/device.rs' -/
+    Source: 'crates/stack/src/device.rs' -/
 @[expose, reducible]
 def device.DeviceCapabilities.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq device.DeviceCapabilities := {

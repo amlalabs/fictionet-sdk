@@ -21,12 +21,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::icmp::MTU_MIN_V4]
-    Source: 'layers/tcp/src/icmp.rs'
+    Source: 'crates/layers/tcp/src/icmp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def icmp.MTU_MIN_V4 : Std.U32 := 68#u32
 
 /-- [fictionet_layer_tcp::flight::SMALLEST_MSS]
-    Source: 'layers/tcp/src/flight.rs'
+    Source: 'crates/layers/tcp/src/flight.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def flight.SMALLEST_MSS : Result Std.U64 := do

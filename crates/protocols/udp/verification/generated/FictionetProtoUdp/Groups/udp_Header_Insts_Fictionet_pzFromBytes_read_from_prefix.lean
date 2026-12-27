@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::udp::{impl fictionet_pz::FromBytes for fictionet_proto_udp::udp::Header}::read_from_prefix]:
-    Source: 'protocols/udp/src/udp.rs'
+    Source: 'crates/protocols/udp/src/udp.rs'
     Visibility: public -/
 def udp.Header.Insts.Fictionet_pzFromBytes.read_from_prefix
   (source : Slice Std.U8) :

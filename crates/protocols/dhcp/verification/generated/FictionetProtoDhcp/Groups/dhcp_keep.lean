@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::keep]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 def dhcp.keep
   (bytes : Slice Std.U8) («at» : Std.Usize) (n : Std.Usize)
   (out : Slice Std.U8) (found : dhcp.Gathered) :

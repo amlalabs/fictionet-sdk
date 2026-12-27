@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::PrefixInformation}::clone]:
-    Source: 'protocols/link/src/ndp.rs'
+    Source: 'crates/protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.PrefixInformation.Insts.CoreCloneClone.clone
   (self : ndp.PrefixInformation) : Result ndp.PrefixInformation := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::PrefixInformation}]
-    Source: 'protocols/link/src/ndp.rs' -/
+    Source: 'crates/protocols/link/src/ndp.rs' -/
 @[expose, reducible]
 def ndp.PrefixInformation.Insts.CoreCloneClone : core.clone.Clone
   ndp.PrefixInformation := {
@@ -35,7 +35,7 @@ def ndp.PrefixInformation.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::marker::Copy for fictionet_proto_link::ndp::PrefixInformation}]
-    Source: 'protocols/link/src/ndp.rs' -/
+    Source: 'crates/protocols/link/src/ndp.rs' -/
 @[expose, reducible]
 def ndp.PrefixInformation.Insts.CoreMarkerCopy : core.marker.Copy
   ndp.PrefixInformation := {

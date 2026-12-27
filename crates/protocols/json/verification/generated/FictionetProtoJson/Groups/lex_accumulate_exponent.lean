@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::lex::accumulate_exponent]:
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 def lex.accumulate_exponent
   (value : Std.I128) (digit : Std.U8) : Result Std.I128 := do
   let i ← value * 10#i128

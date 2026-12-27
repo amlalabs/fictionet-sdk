@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::message::{fictionet_engine_dns::message::Message<B, R>}::name_as]: loop 0:
-    Source: 'engines/dns/src/message.rs' -/
+    Source: 'crates/engines/dns/src/message.rs' -/
 @[rust_loop]
 def message.Message.name_as_loop
   {B : Type _} {R : Std.Usize} (OctetsInst : message.Octets B) (t : B)
@@ -81,7 +81,7 @@ def message.Message.name_as_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::message::{fictionet_engine_dns::message::Message<B, R>}::name_as]:
-    Source: 'engines/dns/src/message.rs' -/
+    Source: 'crates/engines/dns/src/message.rs' -/
 def message.Message.name_as
   {B : Type _} {R : Std.Usize} (OctetsInst : message.Octets B)
   (self : message.Message B R) («at» : Std.Usize) («name» : names.Name)

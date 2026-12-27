@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::Fin]
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive conn.Fin where
@@ -28,7 +28,7 @@ inductive conn.Fin where
 | Sent : Std.U64 → conn.Fin
 
 /-- [fictionet_layer_tcp::conn::Sending]
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 structure conn.Sending where
   iss : Std.U64

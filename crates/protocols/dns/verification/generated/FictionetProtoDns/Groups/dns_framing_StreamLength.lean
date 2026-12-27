@@ -20,13 +20,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_framing::StreamLength]
-    Source: 'protocols/dns/src/dns/framing.rs'
+    Source: 'crates/protocols/dns/src/dns/framing.rs'
     Visibility: public -/
 structure dns_framing.StreamLength where
   length : fictionet_pz.byteorder.U16
 
 /-- [fictionet_proto_dns::dns_framing::{fictionet_proto_dns::dns_framing::StreamLength}::pz_read]:
-    Source: 'protocols/dns/src/dns/framing.rs'
+    Source: 'crates/protocols/dns/src/dns/framing.rs'
     Visibility: public -/
 def dns_framing.StreamLength.pz_read
   (a : Array Std.U8 2#usize) : Result dns_framing.StreamLength := do

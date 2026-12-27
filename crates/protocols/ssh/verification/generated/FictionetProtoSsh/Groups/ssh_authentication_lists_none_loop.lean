@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::authentication::lists_none]: loop 0:
-    Source: 'protocols/ssh/src/ssh/authentication.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/authentication.rs' -/
 @[rust_loop]
 def ssh.authentication.lists_none_loop
   (names : Slice Std.U8) (start : Std.Usize) («at» : Std.Usize) :
@@ -45,7 +45,7 @@ def ssh.authentication.lists_none_loop
 partial_fixpoint
 
 /-- [fictionet_proto_ssh::ssh::authentication::lists_none]:
-    Source: 'protocols/ssh/src/ssh/authentication.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/authentication.rs' -/
 @[expose, reducible]
 def ssh.authentication.lists_none (names : Slice Std.U8) : Result Bool := do
   ssh.authentication.lists_none_loop names 0#usize 0#usize

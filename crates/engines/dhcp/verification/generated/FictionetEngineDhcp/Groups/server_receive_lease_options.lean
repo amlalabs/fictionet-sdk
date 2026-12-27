@@ -29,7 +29,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::receive::lease_options]:
-    Source: 'engines/dhcp/src/server/receive.rs' -/
+    Source: 'crates/engines/dhcp/src/server/receive.rs' -/
 def server.receive.lease_options
   (draft : server.select.Draft) (ctx : server.select.Context) (d : Duration)
   (pool : server.config.Pool) :

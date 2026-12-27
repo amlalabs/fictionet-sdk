@@ -19,13 +19,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::EchConfirmation]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.EchConfirmation where
   confirmation : Array Std.U8 8#usize
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EchConfirmation}::pz_read]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.EchConfirmation.pz_read
   (a : Array Std.U8 8#usize) : Result tls.EchConfirmation := do

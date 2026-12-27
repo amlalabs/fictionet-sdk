@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::{impl core::cmp::PartialEq<fictionet_network::Reason> for fictionet_network::Reason}::eq]:
-    Source: 'wire/src/lib.rs'
+    Source: 'crates/wire/src/lib.rs'
     Visibility: public -/
 def Reason.Insts.CoreCmpPartialEqReason.eq
   (self : Reason) (other : Reason) : Result Bool := do
@@ -29,14 +29,14 @@ def Reason.Insts.CoreCmpPartialEqReason.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_network::{impl core::cmp::PartialEq<fictionet_network::Reason> for fictionet_network::Reason}]
-    Source: 'wire/src/lib.rs' -/
+    Source: 'crates/wire/src/lib.rs' -/
 @[expose, reducible]
 def Reason.Insts.CoreCmpPartialEqReason : core.cmp.PartialEq Reason Reason := {
   eq := Reason.Insts.CoreCmpPartialEqReason.eq
 }
 
 /-- Trait implementation: [fictionet_network::{impl core::cmp::Eq for fictionet_network::Reason}]
-    Source: 'wire/src/lib.rs' -/
+    Source: 'crates/wire/src/lib.rs' -/
 @[reducible]
 impl_def Reason.Insts.CoreCmpEq : core.cmp.Eq Reason := {
   partialEqInst := Reason.Insts.CoreCmpPartialEqReason

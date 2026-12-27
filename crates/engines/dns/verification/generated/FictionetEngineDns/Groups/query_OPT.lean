@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::query::OPT]
-    Source: 'engines/dns/src/query.rs' -/
+    Source: 'crates/engines/dns/src/query.rs' -/
 @[global_simps, irreducible] def query.OPT : Std.U16 := 41#u16
 
 end fictionet_engine_dns

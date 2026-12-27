@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::frame]:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.frame (bytes : Slice Std.U8) : Result modbus.Frame := do
   let r ← modbus.Header.Insts.Fictionet_pzFromBytes.read_from_prefix bytes

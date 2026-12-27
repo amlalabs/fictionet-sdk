@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::iface::PollResult]
-    Source: 'stack/src/iface.rs'
+    Source: 'crates/stack/src/iface.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive iface.PollResult where
@@ -27,7 +27,7 @@ inductive iface.PollResult where
 | SocketStateChanged : iface.PollResult
 
 /-- [fictionet_stack::iface::poll_result_of]:
-    Source: 'stack/src/iface.rs' -/
+    Source: 'crates/stack/src/iface.rs' -/
 def iface.poll_result_of (changed : Bool) : Result iface.PollResult := do
   if changed
   then ok iface.PollResult.SocketStateChanged

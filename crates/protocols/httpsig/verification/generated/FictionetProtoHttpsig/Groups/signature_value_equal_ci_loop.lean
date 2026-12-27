@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::value::equal_ci]: loop 0:
-    Source: 'protocols/httpsig/src/signature/value.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/value.rs' -/
 @[rust_loop]
 def signature.value.equal_ci_loop
   (left : Slice Std.U8) (right : Slice Std.U8) (pos : Std.Usize) :
@@ -41,7 +41,7 @@ def signature.value.equal_ci_loop
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::signature::value::equal_ci]:
-    Source: 'protocols/httpsig/src/signature/value.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/value.rs' -/
 def signature.value.equal_ci
   (left : Slice Std.U8) (right : Slice Std.U8) : Result Bool := do
   let i := Slice.len left

@@ -21,13 +21,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::handles::UdpSocket]
-    Source: 'net/src/net/handles.rs'
+    Source: 'crates/net/src/net/handles.rs'
     Visibility: public -/
 structure net.handles.UdpSocket where
   h : fictionet_stack.sockets.UdpHandle
 
 /-- [fictionet_net::net::handles::{impl core::clone::Clone for fictionet_net::net::handles::UdpSocket}::clone]:
-    Source: 'net/src/net/handles.rs'
+    Source: 'crates/net/src/net/handles.rs'
     Visibility: public -/
 def net.handles.UdpSocket.Insts.CoreCloneClone.clone
   (self : net.handles.UdpSocket) : Result net.handles.UdpSocket := do
@@ -36,7 +36,7 @@ def net.handles.UdpSocket.Insts.CoreCloneClone.clone
   ok { h := uh }
 
 /-- Trait implementation: [fictionet_net::net::handles::{impl core::clone::Clone for fictionet_net::net::handles::UdpSocket}]
-    Source: 'net/src/net/handles.rs' -/
+    Source: 'crates/net/src/net/handles.rs' -/
 @[expose, reducible]
 def net.handles.UdpSocket.Insts.CoreCloneClone : core.clone.Clone
   net.handles.UdpSocket := {
@@ -44,7 +44,7 @@ def net.handles.UdpSocket.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_net::net::handles::{impl core::marker::StructuralPartialEq for fictionet_net::net::handles::UdpSocket}]
-    Source: 'net/src/net/handles.rs' -/
+    Source: 'crates/net/src/net/handles.rs' -/
 @[expose, reducible]
 def net.handles.UdpSocket.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq net.handles.UdpSocket := {

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::checksum::sum_le_halves]: loop 0:
-    Source: 'base/codec/src/checksum.rs' -/
+    Source: 'crates/base/codec/src/checksum.rs' -/
 @[rust_loop]
 def checksum.sum_le_halves_loop0
   (words : core.slice.iter.ChunksExact Std.U8) (full : Std.U64)
@@ -40,7 +40,7 @@ def checksum.sum_le_halves_loop0
 partial_fixpoint
 
 /-- [fictionet_codec::checksum::sum_le_halves]: loop 1:
-    Source: 'base/codec/src/checksum.rs' -/
+    Source: 'crates/base/codec/src/checksum.rs' -/
 @[rust_loop]
 def checksum.sum_le_halves_loop1
   (pairs : core.slice.iter.ChunksExact Std.U8) (sum : Std.U64) :
@@ -59,7 +59,7 @@ def checksum.sum_le_halves_loop1
 partial_fixpoint
 
 /-- [fictionet_codec::checksum::sum_le_halves]:
-    Source: 'base/codec/src/checksum.rs' -/
+    Source: 'crates/base/codec/src/checksum.rs' -/
 def checksum.sum_le_halves (bytes : Slice Std.U8) : Result Std.U64 := do
   let words ← core.slice.Slice.chunks_exact bytes 8#usize
   let (words1, full, high) ← checksum.sum_le_halves_loop0 words 0#u64 0#u64

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::name_valid]: loop body 0:
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 @[rust_loop_body]
 def name_valid_loop.body
@@ -50,7 +50,7 @@ def name_valid_loop.body
   else ok (done true)
 
 /-- [fictionet_proto_domain_names::name_valid]: loop 0:
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def name_valid_loop
@@ -64,7 +64,7 @@ def name_valid_loop
     (position, size)
 
 /-- [fictionet_proto_domain_names::name_valid]:
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 @[expose, reducible]
 def name_valid

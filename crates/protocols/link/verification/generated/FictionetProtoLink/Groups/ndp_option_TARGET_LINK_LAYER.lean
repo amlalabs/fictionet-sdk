@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::option::TARGET_LINK_LAYER]
-    Source: 'protocols/link/src/ndp.rs'
+    Source: 'crates/protocols/link/src/ndp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def ndp.option.TARGET_LINK_LAYER : Std.U8 := 2#u8
 

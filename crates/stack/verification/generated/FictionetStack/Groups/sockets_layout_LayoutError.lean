@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::layout::LayoutError]
-    Source: 'stack/src/sockets/layout.rs'
+    Source: 'crates/stack/src/sockets/layout.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive sockets.layout.LayoutError where
@@ -27,14 +27,14 @@ inductive sockets.layout.LayoutError where
 | Overflow : sockets.layout.LayoutError
 
 /-- [fictionet_stack::sockets::layout::{impl core::clone::Clone for fictionet_stack::sockets::layout::LayoutError}::clone]:
-    Source: 'stack/src/sockets/layout.rs'
+    Source: 'crates/stack/src/sockets/layout.rs'
     Visibility: public -/
 def sockets.layout.LayoutError.Insts.CoreCloneClone.clone
   (self : sockets.layout.LayoutError) : Result sockets.layout.LayoutError := do
   ok self
 
 /-- Trait implementation: [fictionet_stack::sockets::layout::{impl core::clone::Clone for fictionet_stack::sockets::layout::LayoutError}]
-    Source: 'stack/src/sockets/layout.rs' -/
+    Source: 'crates/stack/src/sockets/layout.rs' -/
 @[expose, reducible]
 def sockets.layout.LayoutError.Insts.CoreCloneClone : core.clone.Clone
   sockets.layout.LayoutError := {
@@ -42,7 +42,7 @@ def sockets.layout.LayoutError.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::layout::{impl core::marker::Copy for fictionet_stack::sockets::layout::LayoutError}]
-    Source: 'stack/src/sockets/layout.rs' -/
+    Source: 'crates/stack/src/sockets/layout.rs' -/
 @[expose, reducible]
 def sockets.layout.LayoutError.Insts.CoreMarkerCopy : core.marker.Copy
   sockets.layout.LayoutError := {
@@ -50,7 +50,7 @@ def sockets.layout.LayoutError.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::layout::{impl core::marker::StructuralPartialEq for fictionet_stack::sockets::layout::LayoutError}]
-    Source: 'stack/src/sockets/layout.rs' -/
+    Source: 'crates/stack/src/sockets/layout.rs' -/
 @[expose, reducible]
 def sockets.layout.LayoutError.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq sockets.layout.LayoutError := {

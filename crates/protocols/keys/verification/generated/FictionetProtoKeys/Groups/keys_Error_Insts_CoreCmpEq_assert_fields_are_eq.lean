@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{impl core::cmp::Eq for fictionet_proto_keys::keys::Error}::assert_fields_are_eq]:
-    Source: 'protocols/keys/src/keys.rs'
+    Source: 'crates/protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Error.Insts.CoreCmpEq.assert_fields_are_eq
   (self : keys.Error) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::Eq for fictionet_proto_keys::keys::Error}]
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 @[expose, reducible]
 def keys.Error.Insts.CoreCmpEq : core.cmp.Eq keys.Error := {
   partialEqInst := keys.Error.Insts.CoreCmpPartialEqError

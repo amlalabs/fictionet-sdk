@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::igmp::ALL_ROUTERS]
-    Source: 'layers/ip/src/igmp.rs'
+    Source: 'crates/layers/ip/src/igmp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def igmp.ALL_ROUTERS : Std.U32 := 3758096386#u32
 

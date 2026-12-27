@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::pipe::{fictionet_interface_streams::pipe::Ring<N>}::writable_front_mut]:
-    Source: 'interfaces/streams/src/pipe.rs' -/
+    Source: 'crates/interfaces/streams/src/pipe.rs' -/
 def pipe.Ring.writable_front_mut
   {N : Std.Usize} (self : pipe.Ring N) :
   Result ((Option (Slice Std.U8)) × (Option (Slice Std.U8) → pipe.Ring N))

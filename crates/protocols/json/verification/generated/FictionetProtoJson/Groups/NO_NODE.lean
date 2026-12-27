@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::NO_NODE]
-    Source: 'protocols/json/src/lib.rs' -/
+    Source: 'crates/protocols/json/src/lib.rs' -/
 @[global_simps, irreducible] def NO_NODE : Std.Usize := core.num.Usize.MAX
 
 end fictionet_proto_json

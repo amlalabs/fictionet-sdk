@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::SeqError::First]:
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 def parse.SeqError.First.constructor
   {A : Type _} (B : Type _) (t : A) : Result (parse.SeqError A B) := do
   ok (parse.SeqError.First t)

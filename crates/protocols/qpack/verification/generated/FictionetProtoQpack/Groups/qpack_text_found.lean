@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::text_found]:
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 def qpack.text_found
   (next : Option (core.result.Result (fictionet_codec.parse.Fed
   fictionet_proto_hpack.hpack.Literal) qpack.Error)) :

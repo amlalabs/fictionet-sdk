@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::value::obs_fold_end]: loop 0:
-    Source: 'protocols/httpsig/src/signature/value.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/value.rs' -/
 @[rust_loop]
 def signature.value.obs_fold_end_loop
   (value : Slice Std.U8) (pos : Std.Usize) : Result Std.Usize := do
@@ -39,7 +39,7 @@ def signature.value.obs_fold_end_loop
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::signature::value::obs_fold_end]:
-    Source: 'protocols/httpsig/src/signature/value.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/value.rs' -/
 def signature.value.obs_fold_end
   (value : Slice Std.U8) (index : Std.Usize) :
   Result (core.result.Result Std.Usize signature.Error)

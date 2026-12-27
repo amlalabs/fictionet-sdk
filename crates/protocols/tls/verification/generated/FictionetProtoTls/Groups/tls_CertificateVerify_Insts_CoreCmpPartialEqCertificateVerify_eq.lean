@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::CertificateVerify> for fictionet_proto_tls::tls::CertificateVerify}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.CertificateVerify.Insts.CoreCmpPartialEqCertificateVerify.eq
   (self : tls.CertificateVerify) (other : tls.CertificateVerify) :
@@ -34,7 +34,7 @@ def tls.CertificateVerify.Insts.CoreCmpPartialEqCertificateVerify.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::CertificateVerify> for fictionet_proto_tls::tls::CertificateVerify}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.CertificateVerify.Insts.CoreCmpPartialEqCertificateVerify :
   core.cmp.PartialEq tls.CertificateVerify tls.CertificateVerify := {

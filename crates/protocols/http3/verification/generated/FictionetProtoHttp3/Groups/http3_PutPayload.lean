@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::PutPayload]
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive http3.PutPayload where
@@ -41,7 +41,7 @@ inductive http3.PutPayload where
   http3.PutPayload
 
 /-- [fictionet_proto_http3::http3::{impl fictionet_codec::emit::Emit for fictionet_proto_http3::http3::PutPayload<'_0>}::emit]:
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 def http3.PutPayload.Insts.Fictionet_codecEmitEmit.emit
   (self : http3.PutPayload) (out : Slice Std.U8) :
@@ -71,7 +71,7 @@ def http3.PutPayload.Insts.Fictionet_codecEmitEmit.emit
     ok (p, http3.PutPayload.PriorityUpdate s1, out1)
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl fictionet_codec::emit::Emit for fictionet_proto_http3::http3::PutPayload<'_0>}]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[expose, reducible]
 def http3.PutPayload.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   http3.PutPayload := {

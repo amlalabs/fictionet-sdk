@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::security_breaks]:
-    Source: 'protocols/ip/src/ip.rs' -/
+    Source: 'crates/protocols/ip/src/ip.rs' -/
 def ip.security_breaks
   (size : Std.U8) (high : Std.U8) (low : Std.U8) (direction : ip.Direction) :
   Result Bool

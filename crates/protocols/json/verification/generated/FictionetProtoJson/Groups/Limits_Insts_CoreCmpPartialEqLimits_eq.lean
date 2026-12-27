@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::{impl core::cmp::PartialEq<fictionet_proto_json::Limits> for fictionet_proto_json::Limits}::eq]:
-    Source: 'protocols/json/src/lib.rs'
+    Source: 'crates/protocols/json/src/lib.rs'
     Visibility: public -/
 def Limits.Insts.CoreCmpPartialEqLimits.eq
   (self : Limits) (other : Limits) : Result Bool := do
@@ -35,7 +35,7 @@ def Limits.Insts.CoreCmpPartialEqLimits.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_json::{impl core::cmp::PartialEq<fictionet_proto_json::Limits> for fictionet_proto_json::Limits}]
-    Source: 'protocols/json/src/lib.rs' -/
+    Source: 'crates/protocols/json/src/lib.rs' -/
 @[expose, reducible]
 def Limits.Insts.CoreCmpPartialEqLimits : core.cmp.PartialEq Limits Limits := {
   eq := Limits.Insts.CoreCmpPartialEqLimits.eq

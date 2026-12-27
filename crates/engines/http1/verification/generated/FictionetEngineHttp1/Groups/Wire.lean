@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::Wire]
-    Source: 'engines/http1/src/lib.rs' -/
+    Source: 'crates/engines/http1/src/lib.rs' -/
 @[discriminant isize]
 inductive Wire (B : Type _) where
 | Octets : fictionet_core.byte_stream.octets.Octets B → Bool → Wire B

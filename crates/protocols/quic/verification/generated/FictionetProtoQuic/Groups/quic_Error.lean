@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::Error]
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive quic.Error where
@@ -42,7 +42,7 @@ inductive quic.Error where
 | Parameter : quic.Error
 
 /-- [fictionet_proto_quic::quic::route::ReadRoute]
-    Source: 'protocols/quic/src/quic/route.rs'
+    Source: 'crates/protocols/quic/src/quic/route.rs'
     Visibility: public -/
 structure quic.route.ReadRoute where
   route : quic.route.Route
@@ -56,7 +56,7 @@ structure quic.route.ReadRoute where
     quic.Error)
 
 /-- [fictionet_proto_quic::quic::route::{fictionet_proto_quic::quic::route::ReadRoute}::new]:
-    Source: 'protocols/quic/src/quic/route.rs'
+    Source: 'crates/protocols/quic/src/quic/route.rs'
     Visibility: public -/
 def quic.route.ReadRoute.new
   (short_length : Std.U8) :

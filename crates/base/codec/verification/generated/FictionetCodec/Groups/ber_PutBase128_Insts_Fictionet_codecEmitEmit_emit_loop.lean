@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ber::{impl fictionet_codec::emit::Emit for fictionet_codec::ber::PutBase128}::emit]: loop 0:
-    Source: 'base/codec/src/ber.rs'
+    Source: 'crates/base/codec/src/ber.rs'
     Visibility: public -/
 @[rust_loop]
 def ber.PutBase128.Insts.Fictionet_codecEmitEmit.emit_loop
@@ -68,7 +68,7 @@ def ber.PutBase128.Insts.Fictionet_codecEmitEmit.emit_loop
 partial_fixpoint
 
 /-- [fictionet_codec::ber::{impl fictionet_codec::emit::Emit for fictionet_codec::ber::PutBase128}::emit]:
-    Source: 'base/codec/src/ber.rs'
+    Source: 'crates/base/codec/src/ber.rs'
     Visibility: public -/
 def ber.PutBase128.Insts.Fictionet_codecEmitEmit.emit
   (self : ber.PutBase128) (out : Slice Std.U8) :
@@ -79,7 +79,7 @@ def ber.PutBase128.Insts.Fictionet_codecEmitEmit.emit
   ok ((written, self1.left = 0#u8), self1, out1)
 
 /-- Trait implementation: [fictionet_codec::ber::{impl fictionet_codec::emit::Emit for fictionet_codec::ber::PutBase128}]
-    Source: 'base/codec/src/ber.rs' -/
+    Source: 'crates/base/codec/src/ber.rs' -/
 @[expose, reducible]
 def ber.PutBase128.Insts.Fictionet_codecEmitEmit : emit.Emit ber.PutBase128
   := {

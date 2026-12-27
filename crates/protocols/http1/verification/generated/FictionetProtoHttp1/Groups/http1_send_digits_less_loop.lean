@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::send::digits_less]: loop 0:
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 @[rust_loop]
 def http1.send.digits_less_loop
   (bytes : Slice Std.U8) (a : Std.Usize) (c : Std.Usize) (la : Std.Usize)
@@ -40,7 +40,7 @@ def http1.send.digits_less_loop
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::send::digits_less]:
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 def http1.send.digits_less
   (bytes : Slice Std.U8) (a : Std.Usize) (b : Std.Usize) (c : Std.Usize)
   (d : Std.Usize) :

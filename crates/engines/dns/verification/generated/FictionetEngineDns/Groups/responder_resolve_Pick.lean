@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::resolve::Pick]
-    Source: 'engines/dns/src/responder/resolve.rs' -/
+    Source: 'crates/engines/dns/src/responder/resolve.rs' -/
 @[discriminant isize]
 inductive responder.resolve.Pick where
 | Glue : responder.resolve.Pick
@@ -27,14 +27,14 @@ inductive responder.resolve.Pick where
 | All : responder.resolve.Pick
 
 /-- [fictionet_engine_dns::responder::resolve::{impl core::clone::Clone for fictionet_engine_dns::responder::resolve::Pick}::clone]:
-    Source: 'engines/dns/src/responder/resolve.rs'
+    Source: 'crates/engines/dns/src/responder/resolve.rs'
     Visibility: public -/
 def responder.resolve.Pick.Insts.CoreCloneClone.clone
   (self : responder.resolve.Pick) : Result responder.resolve.Pick := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dns::responder::resolve::{impl core::clone::Clone for fictionet_engine_dns::responder::resolve::Pick}]
-    Source: 'engines/dns/src/responder/resolve.rs' -/
+    Source: 'crates/engines/dns/src/responder/resolve.rs' -/
 @[expose, reducible]
 def responder.resolve.Pick.Insts.CoreCloneClone : core.clone.Clone
   responder.resolve.Pick := {
@@ -42,7 +42,7 @@ def responder.resolve.Pick.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_engine_dns::responder::resolve::{impl core::marker::Copy for fictionet_engine_dns::responder::resolve::Pick}]
-    Source: 'engines/dns/src/responder/resolve.rs' -/
+    Source: 'crates/engines/dns/src/responder/resolve.rs' -/
 @[expose, reducible]
 def responder.resolve.Pick.Insts.CoreMarkerCopy : core.marker.Copy
   responder.resolve.Pick := {

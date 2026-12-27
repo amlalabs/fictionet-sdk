@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::UTF8_WHOLE]
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[global_simps, irreducible]
 def ssh.UTF8_WHOLE : ssh.Utf8State :=
   { left := 0#u8, low := 128#u8, high := 191#u8 }

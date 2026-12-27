@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::congestion::Algorithm]
-    Source: 'layers/tcp/src/congestion.rs'
+    Source: 'crates/layers/tcp/src/congestion.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive congestion.Algorithm where
@@ -30,7 +30,7 @@ inductive congestion.Algorithm where
 | Cubic : congestion.Algorithm
 
 /-- [fictionet_layer_tcp::conn::Settings]
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 structure conn.Settings where
   nagle : conn.Nagle

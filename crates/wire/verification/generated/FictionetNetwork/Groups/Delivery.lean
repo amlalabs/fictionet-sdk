@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::Delivery]
-    Source: 'wire/src/lib.rs'
+    Source: 'crates/wire/src/lib.rs'
     Visibility: public -/
 structure Delivery (P : Type _) where
   source : Std.Usize
@@ -27,7 +27,7 @@ structure Delivery (P : Type _) where
   packet : P
 
 /-- Trait implementation: [fictionet_network::{impl core::marker::StructuralPartialEq for fictionet_network::Delivery<P>}]
-    Source: 'wire/src/lib.rs' -/
+    Source: 'crates/wire/src/lib.rs' -/
 @[expose, reducible]
 def Delivery.Insts.CoreMarkerStructuralPartialEq {P : Type _}
   (corecmpPartialEqInst : core.cmp.PartialEq P P) :
@@ -35,7 +35,7 @@ def Delivery.Insts.CoreMarkerStructuralPartialEq {P : Type _}
 }
 
 /-- [fictionet_network::{impl core::cmp::PartialEq<fictionet_network::Delivery<P>> for fictionet_network::Delivery<P>}::eq]:
-    Source: 'wire/src/lib.rs'
+    Source: 'crates/wire/src/lib.rs'
     Visibility: public -/
 def Delivery.Insts.CoreCmpPartialEqDelivery.eq
   {P : Type _} (corecmpPartialEqInst : core.cmp.PartialEq P P)
@@ -50,7 +50,7 @@ def Delivery.Insts.CoreCmpPartialEqDelivery.eq
   else ok false
 
 /-- Trait implementation: [fictionet_network::{impl core::cmp::PartialEq<fictionet_network::Delivery<P>> for fictionet_network::Delivery<P>}]
-    Source: 'wire/src/lib.rs' -/
+    Source: 'crates/wire/src/lib.rs' -/
 @[expose, reducible]
 def Delivery.Insts.CoreCmpPartialEqDelivery {P : Type _} (corecmpPartialEqInst
   : core.cmp.PartialEq P P) : core.cmp.PartialEq (Delivery P) (Delivery P) := {

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::time::{fictionet_stack::time::Instant}::from_millis]:
-    Source: 'stack/src/time.rs'
+    Source: 'crates/stack/src/time.rs'
     Visibility: public -/
 def time.Instant.from_millis (millis : Std.I64) : Result time.Instant := do
   let i ← time.mul_i64 millis 1000#i64

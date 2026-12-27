@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::authentication::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::authentication::Password}::assert_fields_are_eq]:
-    Source: 'protocols/ssh/src/ssh/authentication.rs'
+    Source: 'crates/protocols/ssh/src/ssh/authentication.rs'
     Visibility: public -/
 def ssh.authentication.Password.Insts.CoreCmpEq.assert_fields_are_eq
   (self : ssh.authentication.Password) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::authentication::Password}]
-    Source: 'protocols/ssh/src/ssh/authentication.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/authentication.rs' -/
 @[expose, reducible]
 def ssh.authentication.Password.Insts.CoreCmpEq : core.cmp.Eq
   ssh.authentication.Password := {

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::Limits]
-    Source: 'engines/dhcp/src/server.rs'
+    Source: 'crates/engines/dhcp/src/server.rs'
     Visibility: public -/
 structure server.Limits where
   leases : Std.Usize
@@ -27,28 +27,28 @@ structure server.Limits where
   declined : Std.Usize
 
 /-- [fictionet_engine_dhcp::server::{impl core::clone::Clone for fictionet_engine_dhcp::server::Limits}::clone]:
-    Source: 'engines/dhcp/src/server.rs'
+    Source: 'crates/engines/dhcp/src/server.rs'
     Visibility: public -/
 def server.Limits.Insts.CoreCloneClone.clone
   (self : server.Limits) : Result server.Limits := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::clone::Clone for fictionet_engine_dhcp::server::Limits}]
-    Source: 'engines/dhcp/src/server.rs' -/
+    Source: 'crates/engines/dhcp/src/server.rs' -/
 @[expose, reducible]
 def server.Limits.Insts.CoreCloneClone : core.clone.Clone server.Limits := {
   clone := server.Limits.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::marker::Copy for fictionet_engine_dhcp::server::Limits}]
-    Source: 'engines/dhcp/src/server.rs' -/
+    Source: 'crates/engines/dhcp/src/server.rs' -/
 @[expose, reducible]
 def server.Limits.Insts.CoreMarkerCopy : core.marker.Copy server.Limits := {
   cloneInst := server.Limits.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::marker::StructuralPartialEq for fictionet_engine_dhcp::server::Limits}]
-    Source: 'engines/dhcp/src/server.rs' -/
+    Source: 'crates/engines/dhcp/src/server.rs' -/
 @[expose, reducible]
 def server.Limits.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq server.Limits := {

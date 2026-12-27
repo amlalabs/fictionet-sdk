@@ -23,14 +23,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::table::Transmission]
-    Source: 'engines/dns/src/table.rs'
+    Source: 'crates/engines/dns/src/table.rs'
     Visibility: public -/
 structure table.Transmission where
   route : Route
   id : Std.U16
 
 /-- [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Attempt> for fictionet_engine_dns::table::Transmission}::test]:
-    Source: 'engines/dns/src/table.rs'
+    Source: 'crates/engines/dns/src/table.rs'
     Visibility: public -/
 def table.Transmission.Insts.Fictionet_engine_dnsTableTestAttempt.test
   (self : table.Transmission) (row : Attempt) : Result Bool := do
@@ -39,7 +39,7 @@ def table.Transmission.Insts.Fictionet_engine_dnsTableTestAttempt.test
   else Route.same row.route self.route
 
 /-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Attempt> for fictionet_engine_dns::table::Transmission}]
-    Source: 'engines/dns/src/table.rs' -/
+    Source: 'crates/engines/dns/src/table.rs' -/
 @[expose, reducible]
 def table.Transmission.Insts.Fictionet_engine_dnsTableTestAttempt : table.Test
   table.Transmission Attempt := {

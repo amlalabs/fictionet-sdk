@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::congestion::{impl core::cmp::PartialEq<fictionet_layer_tcp::congestion::Algorithm> for fictionet_layer_tcp::congestion::Algorithm}::eq]:
-    Source: 'layers/tcp/src/congestion.rs'
+    Source: 'crates/layers/tcp/src/congestion.rs'
     Visibility: public -/
 def congestion.Algorithm.Insts.CoreCmpPartialEqAlgorithm.eq
   (self : congestion.Algorithm) (other : congestion.Algorithm) :
@@ -31,7 +31,7 @@ def congestion.Algorithm.Insts.CoreCmpPartialEqAlgorithm.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_tcp::congestion::{impl core::cmp::PartialEq<fictionet_layer_tcp::congestion::Algorithm> for fictionet_layer_tcp::congestion::Algorithm}]
-    Source: 'layers/tcp/src/congestion.rs' -/
+    Source: 'crates/layers/tcp/src/congestion.rs' -/
 @[expose, reducible]
 def congestion.Algorithm.Insts.CoreCmpPartialEqAlgorithm : core.cmp.PartialEq
   congestion.Algorithm congestion.Algorithm := {
@@ -39,7 +39,7 @@ def congestion.Algorithm.Insts.CoreCmpPartialEqAlgorithm : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::congestion::{impl core::cmp::Eq for fictionet_layer_tcp::congestion::Algorithm}]
-    Source: 'layers/tcp/src/congestion.rs' -/
+    Source: 'crates/layers/tcp/src/congestion.rs' -/
 @[reducible]
 impl_def congestion.Algorithm.Insts.CoreCmpEq : core.cmp.Eq
   congestion.Algorithm := {

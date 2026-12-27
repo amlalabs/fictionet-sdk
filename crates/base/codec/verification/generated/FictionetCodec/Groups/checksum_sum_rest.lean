@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::checksum::sum_rest]:
-    Source: 'base/codec/src/checksum.rs' -/
+    Source: 'crates/base/codec/src/checksum.rs' -/
 def checksum.sum_rest
   (bytes : Slice Std.U8) (sum : Std.U64) («at» : Std.Usize) :
   Result Std.U64

@@ -19,34 +19,34 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::Be]
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 @[expose, reducible]
 def parse.Be := Unit
 
 /-- [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Be}::clone]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.Be.Insts.CoreCloneClone.clone
   (self : parse.Be) : Result parse.Be := do
   ok self
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Be}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.Be.Insts.CoreCloneClone : core.clone.Clone parse.Be := {
   clone := parse.Be.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::marker::Copy for fictionet_codec::parse::Be}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.Be.Insts.CoreMarkerCopy : core.marker.Copy parse.Be := {
   cloneInst := parse.Be.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::marker::StructuralPartialEq for fictionet_codec::parse::Be}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.Be.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq parse.Be := {

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::field::is_qdtext]:
-    Source: 'protocols/http1/src/http1/field.rs' -/
+    Source: 'crates/protocols/http1/src/http1/field.rs' -/
 def http1.field.is_qdtext (byte : Std.U8) : Result Bool := do
   ok ((byte = 9#u8) || ((((byte >= 32#u8) && (byte != 127#u8)) && (byte !=
     34#u8)) && (byte != 92#u8)))

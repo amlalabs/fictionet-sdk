@@ -36,11 +36,11 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::field::HOST]
-    Source: 'protocols/http1/src/http1/field.rs' -/
+    Source: 'crates/protocols/http1/src/http1/field.rs' -/
 @[global_simps, irreducible] def http1.field.HOST : Std.U8 := 1#u8
 
 /-- [fictionet_proto_http1::http1::head::request_facts]:
-    Source: 'protocols/http1/src/http1/head.rs' -/
+    Source: 'crates/protocols/http1/src/http1/head.rs' -/
 def http1.head.request_facts
   (bytes : Slice Std.U8) (rows : Slice http1.lines.Row)
   («section» : http1.head.Section) (line : http1.start.RequestLine)

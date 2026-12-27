@@ -20,19 +20,19 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::Text]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.Text := Unit
 
 /-- [fictionet_proto_dhcp::dhcp::{impl fictionet_codec::ascii::Class for fictionet_proto_dhcp::dhcp::Text}::has]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 def dhcp.Text.Insts.Fictionet_codecAsciiClass.has
   (byte : Std.U8) : Result Bool := do
   ok (byte != 0#u8)
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl fictionet_codec::ascii::Class for fictionet_proto_dhcp::dhcp::Text}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.Text.Insts.Fictionet_codecAsciiClass : fictionet_codec.ascii.Class
   dhcp.Text := {

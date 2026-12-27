@@ -19,28 +19,28 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::jwt::Recipient]
-    Source: 'protocols/jose/src/jwt.rs'
+    Source: 'crates/protocols/jose/src/jwt.rs'
     Visibility: public -/
 structure jwt.Recipient where
   audience : Slice Std.U8
   now : Std.U64
 
 /-- [fictionet_proto_jose::jwt::{impl core::clone::Clone for fictionet_proto_jose::jwt::Recipient<'a>}::clone]:
-    Source: 'protocols/jose/src/jwt.rs'
+    Source: 'crates/protocols/jose/src/jwt.rs'
     Visibility: public -/
 def jwt.Recipient.Insts.CoreCloneClone.clone
   (self : jwt.Recipient) : Result jwt.Recipient := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_jose::jwt::{impl core::clone::Clone for fictionet_proto_jose::jwt::Recipient<'a>}]
-    Source: 'protocols/jose/src/jwt.rs' -/
+    Source: 'crates/protocols/jose/src/jwt.rs' -/
 @[expose, reducible]
 def jwt.Recipient.Insts.CoreCloneClone : core.clone.Clone jwt.Recipient := {
   clone := jwt.Recipient.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_jose::jwt::{impl core::marker::Copy for fictionet_proto_jose::jwt::Recipient<'a>}]
-    Source: 'protocols/jose/src/jwt.rs' -/
+    Source: 'crates/protocols/jose/src/jwt.rs' -/
 @[expose, reducible]
 def jwt.Recipient.Insts.CoreMarkerCopy : core.marker.Copy jwt.Recipient := {
   cloneInst := jwt.Recipient.Insts.CoreCloneClone

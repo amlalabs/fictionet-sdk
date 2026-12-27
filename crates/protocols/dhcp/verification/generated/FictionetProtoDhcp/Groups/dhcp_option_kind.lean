@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::option_kind]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 def dhcp.option_kind (code : Std.U8) : Result dhcp.OptionKind := do
   match code with
   | 1#uscalar => ok dhcp.OptionKind.SubnetMask

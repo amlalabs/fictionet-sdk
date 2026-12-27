@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::FrameParser}::read_fields]: loop 0:
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[rust_loop]
 def http2.FrameParser.read_fields_loop0
   (i : Std.U64) (i1 : Std.Usize) (octets : Slice Std.U8) (i2 : Std.Usize) :
@@ -43,7 +43,7 @@ def http2.FrameParser.read_fields_loop0
 partial_fixpoint
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::FrameParser}::read_fields]: loop 1:
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[rust_loop]
 def http2.FrameParser.read_fields_loop1
   (i : Std.U64) (i1 : Std.Usize) (octets : Slice Std.U8) (i2 : Std.Usize) :
@@ -63,7 +63,7 @@ def http2.FrameParser.read_fields_loop1
 partial_fixpoint
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::FrameParser}::read_fields]:
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 def http2.FrameParser.read_fields
   (self : http2.FrameParser) (bytes : Slice Std.U8) :
   Result (Std.Usize × http2.FrameParser)

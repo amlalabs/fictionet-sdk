@@ -22,14 +22,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{impl fictionet_pz::IntoWire<8usize> for fictionet_proto_ssh::ssh_connection::WindowAdjust}::to_wire]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 def ssh_connection.WindowAdjust.Insts.Fictionet_pzIntoWire8.to_wire
   (self : ssh_connection.WindowAdjust) : Result (Array Std.U8 8#usize) := do
   ssh_connection.WindowAdjust.pz_write self
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl fictionet_pz::IntoWire<8usize> for fictionet_proto_ssh::ssh_connection::WindowAdjust}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[expose, reducible]
 def ssh_connection.WindowAdjust.Insts.Fictionet_pzIntoWire8 :
   fictionet_pz.IntoWire ssh_connection.WindowAdjust 8#usize := {

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::Nagle> for fictionet_layer_tcp::conn::Nagle}::eq]:
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 def conn.Nagle.Insts.CoreCmpPartialEqNagle.eq
   (self : conn.Nagle) (other : conn.Nagle) : Result Bool := do
@@ -29,7 +29,7 @@ def conn.Nagle.Insts.CoreCmpPartialEqNagle.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::Nagle> for fictionet_layer_tcp::conn::Nagle}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[expose, reducible]
 def conn.Nagle.Insts.CoreCmpPartialEqNagle : core.cmp.PartialEq conn.Nagle
   conn.Nagle := {
@@ -37,7 +37,7 @@ def conn.Nagle.Insts.CoreCmpPartialEqNagle : core.cmp.PartialEq conn.Nagle
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::Eq for fictionet_layer_tcp::conn::Nagle}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[reducible]
 impl_def conn.Nagle.Insts.CoreCmpEq : core.cmp.Eq conn.Nagle := {
   partialEqInst := conn.Nagle.Insts.CoreCmpPartialEqNagle

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::write_filtered_prl]: loop 0:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[rust_loop]
 def write_filtered_prl_loop
   (w : fictionet_proto_dhcp.dhcp.Writer) (prl : Slice Std.U8)
@@ -65,7 +65,7 @@ def write_filtered_prl_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::write_filtered_prl]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 def write_filtered_prl
   (w : fictionet_proto_dhcp.dhcp.Writer) (prl : Slice Std.U8)
   (out : Slice Std.U8) :

@@ -40,7 +40,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::deliver_ip_packet]:
-    Source: 'stack/src/lib.rs' -/
+    Source: 'crates/stack/src/lib.rs' -/
 def deliver_ip_packet
   {U : Type _} {R : Std.Usize} {MB : Std.Usize} (UpperInst : Upper U)
   (ip : fictionet_layer_ip.Ip (IpArena R MB) (Array fictionet_layer_ip.Cidr4

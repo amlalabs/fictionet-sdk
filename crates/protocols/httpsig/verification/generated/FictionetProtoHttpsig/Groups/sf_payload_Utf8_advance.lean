@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::payload::{fictionet_proto_httpsig::sf::payload::Utf8}::advance]:
-    Source: 'protocols/httpsig/src/sf/payload.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf/payload.rs' -/
 def sf.payload.Utf8.advance
   (self : sf.payload.Utf8) (c : Std.U8) :
   Result ((core.result.Result Unit sf.Error) × sf.payload.Utf8)

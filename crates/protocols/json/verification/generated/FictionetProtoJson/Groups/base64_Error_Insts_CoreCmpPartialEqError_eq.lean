@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::base64::{impl core::cmp::PartialEq<fictionet_proto_json::base64::Error> for fictionet_proto_json::base64::Error}::eq]:
-    Source: 'protocols/json/src/base64.rs'
+    Source: 'crates/protocols/json/src/base64.rs'
     Visibility: public -/
 def base64.Error.Insts.CoreCmpPartialEqError.eq
   (self : base64.Error) (other : base64.Error) : Result Bool := do
@@ -29,7 +29,7 @@ def base64.Error.Insts.CoreCmpPartialEqError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_json::base64::{impl core::cmp::PartialEq<fictionet_proto_json::base64::Error> for fictionet_proto_json::base64::Error}]
-    Source: 'protocols/json/src/base64.rs' -/
+    Source: 'crates/protocols/json/src/base64.rs' -/
 @[expose, reducible]
 def base64.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq base64.Error
   base64.Error := {
@@ -37,7 +37,7 @@ def base64.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq base64.Error
 }
 
 /-- Trait implementation: [fictionet_proto_json::base64::{impl core::cmp::Eq for fictionet_proto_json::base64::Error}]
-    Source: 'protocols/json/src/base64.rs' -/
+    Source: 'crates/protocols/json/src/base64.rs' -/
 @[reducible]
 impl_def base64.Error.Insts.CoreCmpEq : core.cmp.Eq base64.Error := {
   partialEqInst := base64.Error.Insts.CoreCmpPartialEqError

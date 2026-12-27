@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::endpoints::{fictionet_core::endpoints::Binding}::same]:
-    Source: 'base/core/src/endpoints.rs'
+    Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
 def endpoints.Binding.same
   (self : endpoints.Binding) (other : endpoints.Binding) : Result Bool := do

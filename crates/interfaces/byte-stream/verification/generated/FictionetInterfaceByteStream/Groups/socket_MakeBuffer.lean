@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_byte_stream
 /-- Trait declaration: [fictionet_interface_byte_stream::socket::MakeBuffer]
-    Source: 'interfaces/byte-stream/src/socket.rs'
+    Source: 'crates/interfaces/byte-stream/src/socket.rs'
     Visibility: public -/
 structure socket.MakeBuffer (Self : Type _) (B : Type _) where
   alloc : Self → Std.Usize → Result ((Option B) × Self)

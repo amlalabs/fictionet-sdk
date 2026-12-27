@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::get_mut]:
-    Source: 'base/core/src/table.rs'
+    Source: 'crates/base/core/src/table.rs'
     Visibility: public -/
 def table.Table.get_mut
   {K : Type _} {V : Type _} {N : Std.Usize} (self : table.Table K V N)

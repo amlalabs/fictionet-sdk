@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::Arenas]
-    Source: 'engines/dns/src/responder.rs'
+    Source: 'crates/engines/dns/src/responder.rs'
     Visibility: public -/
 structure responder.Arenas (M : Type _) (Clause0_Zones : Type _)
   (Clause0_Records : Type _) (Clause0_Blocked : Type _) (Clause0_Octets :
@@ -35,7 +35,7 @@ structure responder.Arenas (M : Type _) (Clause0_Zones : Type _)
   sections : Clause0_Sections
 
 /-- [fictionet_engine_dns::responder::Server]
-    Source: 'engines/dns/src/responder.rs'
+    Source: 'crates/engines/dns/src/responder.rs'
     Visibility: public -/
 structure responder.Server (M : Type _) (Clause0_Zones : Type _)
   (Clause0_Records : Type _) (Clause0_Blocked : Type _) (Clause0_Octets :

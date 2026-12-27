@@ -21,11 +21,11 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::field::END]
-    Source: 'protocols/http1/src/http1/field.rs' -/
+    Source: 'crates/protocols/http1/src/http1/field.rs' -/
 @[global_simps, irreducible] def http1.field.END : Std.U16 := 256#u16
 
 /-- [fictionet_proto_http1::http1::field::{fictionet_proto_http1::http1::field::Cursor}::peek]:
-    Source: 'protocols/http1/src/http1/field.rs' -/
+    Source: 'crates/protocols/http1/src/http1/field.rs' -/
 def http1.field.Cursor.peek
   (self : http1.field.Cursor) («section» : Slice Std.U8) :
   Result Std.U16

@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::StreamCount> for fictionet_proto_quic::quic::StreamCount}::eq]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.StreamCount.Insts.CoreCmpPartialEqStreamCount.eq
   (self : quic.StreamCount) (other : quic.StreamCount) : Result Bool := do
   quic.varint.VarInt.Insts.CoreCmpPartialEqVarInt.eq self.value other.value
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::StreamCount> for fictionet_proto_quic::quic::StreamCount}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.StreamCount.Insts.CoreCmpPartialEqStreamCount : core.cmp.PartialEq
   quic.StreamCount quic.StreamCount := {

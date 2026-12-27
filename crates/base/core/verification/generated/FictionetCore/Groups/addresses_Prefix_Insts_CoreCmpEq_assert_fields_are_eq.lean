@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::addresses::{impl core::cmp::Eq for fictionet_core::addresses::Prefix}::assert_fields_are_eq]:
-    Source: 'base/core/src/addresses.rs'
+    Source: 'crates/base/core/src/addresses.rs'
     Visibility: public -/
 def addresses.Prefix.Insts.CoreCmpEq.assert_fields_are_eq
   (self : addresses.Prefix) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_core::addresses::{impl core::cmp::Eq for fictionet_core::addresses::Prefix}]
-    Source: 'base/core/src/addresses.rs' -/
+    Source: 'crates/base/core/src/addresses.rs' -/
 @[expose, reducible]
 def addresses.Prefix.Insts.CoreCmpEq : core.cmp.Eq addresses.Prefix := {
   partialEqInst := addresses.Prefix.Insts.CoreCmpPartialEqPrefix

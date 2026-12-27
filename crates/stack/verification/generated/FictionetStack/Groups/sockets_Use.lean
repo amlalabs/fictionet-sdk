@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::Use]
-    Source: 'stack/src/sockets/mod.rs' -/
+    Source: 'crates/stack/src/sockets/mod.rs' -/
 @[discriminant isize]
 inductive sockets.Use where
 | Free : sockets.Use
@@ -32,7 +32,7 @@ inductive sockets.Use where
 | Leaving : sockets.Use
 
 /-- [fictionet_stack::sockets::UdpEntry]
-    Source: 'stack/src/sockets/mod.rs'
+    Source: 'crates/stack/src/sockets/mod.rs'
     Visibility: public -/
 structure sockets.UdpEntry where
   tag : Std.U64
@@ -44,7 +44,7 @@ structure sockets.UdpEntry where
   pending : sockets.udp.Pending
 
 /-- Trait declaration: [fictionet_stack::sockets::UdpMemory]
-    Source: 'stack/src/sockets/mod.rs'
+    Source: 'crates/stack/src/sockets/mod.rs'
     Visibility: public -/
 structure sockets.UdpMemory (Self : Type _) (Self_Entries : Type _)
   (Self_Clause0_Meta : Type _) (Self_Clause0_Payload : Type _)

@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core_examples
 /-- [fictionet_core_examples::discard::{impl core::cmp::Eq for fictionet_core_examples::discard::Discard}::assert_fields_are_eq]:
-    Source: 'base/core-examples/src/discard.rs'
+    Source: 'crates/base/core-examples/src/discard.rs'
     Visibility: public -/
 def discard.Discard.Insts.CoreCmpEq.assert_fields_are_eq
   (self : discard.Discard) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_core_examples::discard::{impl core::cmp::Eq for fictionet_core_examples::discard::Discard}]
-    Source: 'base/core-examples/src/discard.rs' -/
+    Source: 'crates/base/core-examples/src/discard.rs' -/
 @[expose, reducible]
 def discard.Discard.Insts.CoreCmpEq : core.cmp.Eq discard.Discard := {
   partialEqInst := discard.Discard.Insts.CoreCmpPartialEqDiscard

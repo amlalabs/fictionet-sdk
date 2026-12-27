@@ -23,14 +23,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{impl fictionet_pz::IntoBytes<[u8; 5usize]> for fictionet_proto_ssh::ssh_connection::TerminalMode}::as_bytes]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 def ssh_connection.TerminalMode.Insts.Fictionet_pzIntoBytesArrayU85.as_bytes
   (self : ssh_connection.TerminalMode) : Result (Array Std.U8 5#usize) := do
   ssh_connection.TerminalMode.pz_write self
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl fictionet_pz::IntoBytes<[u8; 5usize]> for fictionet_proto_ssh::ssh_connection::TerminalMode}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[expose, reducible]
 def ssh_connection.TerminalMode.Insts.Fictionet_pzIntoBytesArrayU85 :
   fictionet_pz.IntoBytes ssh_connection.TerminalMode (Array Std.U8 5#usize)

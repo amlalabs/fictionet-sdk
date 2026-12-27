@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::lex::finish_utf8]:
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 def lex.finish_utf8
   («end» : Std.Usize) (scalar : Std.U32) (width : Std.Usize) :
   Result (core.result.Result (Std.Usize × Std.U32 × Spelling) Error)

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::endpoints::put_address]: loop body 0:
-    Source: 'base/core/src/endpoints.rs' -/
+    Source: 'crates/base/core/src/endpoints.rs' -/
 @[rust_loop_body]
 def endpoints.put_address_loop0.body
   («at» : Std.Usize) (a : Array Std.U8 4#usize) (out : Array Std.U8 40#usize)
@@ -39,7 +39,7 @@ def endpoints.put_address_loop0.body
   else ok (done out)
 
 /-- [fictionet_core::endpoints::put_address]: loop 0:
-    Source: 'base/core/src/endpoints.rs' -/
+    Source: 'crates/base/core/src/endpoints.rs' -/
 @[rust_loop]
 def endpoints.put_address_loop0
   (out : Array Std.U8 40#usize) («at» : Std.Usize) (a : Array Std.U8 4#usize)
@@ -51,7 +51,7 @@ def endpoints.put_address_loop0
     (out, i)
 
 /-- [fictionet_core::endpoints::put_address]: loop body 1:
-    Source: 'base/core/src/endpoints.rs' -/
+    Source: 'crates/base/core/src/endpoints.rs' -/
 @[rust_loop_body]
 def endpoints.put_address_loop1.body
   («at» : Std.Usize) (a : Array Std.U8 16#usize)
@@ -70,7 +70,7 @@ def endpoints.put_address_loop1.body
   else ok (done out)
 
 /-- [fictionet_core::endpoints::put_address]: loop 1:
-    Source: 'base/core/src/endpoints.rs' -/
+    Source: 'crates/base/core/src/endpoints.rs' -/
 @[rust_loop]
 def endpoints.put_address_loop1
   (out : Array Std.U8 40#usize) («at» : Std.Usize)
@@ -82,7 +82,7 @@ def endpoints.put_address_loop1
     (out, i)
 
 /-- [fictionet_core::endpoints::put_address]:
-    Source: 'base/core/src/endpoints.rs' -/
+    Source: 'crates/base/core/src/endpoints.rs' -/
 def endpoints.put_address
   (out : Array Std.U8 40#usize) («at» : Std.Usize)
   (address : addresses.Address) :

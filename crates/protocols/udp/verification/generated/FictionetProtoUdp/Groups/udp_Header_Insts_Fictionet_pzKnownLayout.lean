@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl fictionet_pz::KnownLayout for fictionet_proto_udp::udp::Header}]
-    Source: 'protocols/udp/src/udp.rs' -/
+    Source: 'crates/protocols/udp/src/udp.rs' -/
 @[expose, reducible]
 def udp.Header.Insts.Fictionet_pzKnownLayout : fictionet_pz.KnownLayout
   udp.Header := {

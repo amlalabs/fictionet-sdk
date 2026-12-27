@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::{impl core::cmp::PartialEq<fictionet_net::wire::DnsQueryType> for fictionet_net::wire::DnsQueryType}::eq]:
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 def wire.DnsQueryType.Insts.CoreCmpPartialEqDnsQueryType.eq
   (self : wire.DnsQueryType) (other : wire.DnsQueryType) : Result Bool := do
@@ -29,7 +29,7 @@ def wire.DnsQueryType.Insts.CoreCmpPartialEqDnsQueryType.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::cmp::PartialEq<fictionet_net::wire::DnsQueryType> for fictionet_net::wire::DnsQueryType}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[reducible]
 impl_def wire.DnsQueryType.Insts.CoreCmpPartialEqDnsQueryType :
   core.cmp.PartialEq wire.DnsQueryType wire.DnsQueryType := {
@@ -39,7 +39,7 @@ impl_def wire.DnsQueryType.Insts.CoreCmpPartialEqDnsQueryType :
 }
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::cmp::Eq for fictionet_net::wire::DnsQueryType}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[reducible]
 impl_def wire.DnsQueryType.Insts.CoreCmpEq : core.cmp.Eq wire.DnsQueryType := {
   partialEqInst := wire.DnsQueryType.Insts.CoreCmpPartialEqDnsQueryType

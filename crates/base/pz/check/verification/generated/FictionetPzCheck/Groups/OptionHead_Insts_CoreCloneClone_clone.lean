@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::{impl core::clone::Clone for fictionet_pz_check::OptionHead}::clone]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def OptionHead.Insts.CoreCloneClone.clone
   (self : OptionHead) : Result OptionHead := do
   ok self
 
 /-- Trait implementation: [fictionet_pz_check::{impl core::clone::Clone for fictionet_pz_check::OptionHead}]
-    Source: 'base/pz/check/src/lib.rs' -/
+    Source: 'crates/base/pz/check/src/lib.rs' -/
 @[expose, reducible]
 def OptionHead.Insts.CoreCloneClone : core.clone.Clone OptionHead := {
   clone := OptionHead.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_pz_check::{impl core::marker::Copy for fictionet_pz_check::OptionHead}]
-    Source: 'base/pz/check/src/lib.rs' -/
+    Source: 'crates/base/pz/check/src/lib.rs' -/
 @[expose, reducible]
 def OptionHead.Insts.CoreMarkerCopy : core.marker.Copy OptionHead := {
   cloneInst := OptionHead.Insts.CoreCloneClone

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::hpack::STATIC_ROWS]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[global_simps, irreducible]
 def hpack.STATIC_ROWS
   : Array (Std.U16 × Std.U16 × Std.U16 × Std.U16) 61#usize :=

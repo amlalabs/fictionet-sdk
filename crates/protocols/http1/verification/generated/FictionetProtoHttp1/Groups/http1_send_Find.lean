@@ -25,13 +25,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::send::Find]
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 structure http1.send.Find where
   «name» : Slice Std.U8
   found : Bool
 
 /-- [fictionet_proto_http1::http1::send::{impl fictionet_proto_http1::http1::field::Member for fictionet_proto_http1::http1::send::Find<'_0>}::member]:
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 def http1.send.Find.Insts.Fictionet_proto_http1Http1FieldMember.member
   (self : http1.send.Find) (bytes : Slice Std.U8) (s : Slice http1.lines.Row)
   (cursor : http1.field.Cursor) :
@@ -46,7 +46,7 @@ def http1.send.Find.Insts.Fictionet_proto_http1Http1FieldMember.member
   ok («end» != start, { self with found := b1 }, cursor1)
 
 /-- Trait implementation: [fictionet_proto_http1::http1::send::{impl fictionet_proto_http1::http1::field::Member for fictionet_proto_http1::http1::send::Find<'_0>}]
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 @[expose, reducible]
 def http1.send.Find.Insts.Fictionet_proto_http1Http1FieldMember :
   http1.field.Member http1.send.Find := {

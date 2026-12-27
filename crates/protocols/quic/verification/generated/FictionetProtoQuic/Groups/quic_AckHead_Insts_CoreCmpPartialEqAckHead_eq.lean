@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::AckHead> for fictionet_proto_quic::quic::AckHead}::eq]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.AckHead.Insts.CoreCmpPartialEqAckHead.eq
   (self : quic.AckHead) (other : quic.AckHead) : Result Bool := do
@@ -46,7 +46,7 @@ def quic.AckHead.Insts.CoreCmpPartialEqAckHead.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::AckHead> for fictionet_proto_quic::quic::AckHead}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.AckHead.Insts.CoreCmpPartialEqAckHead : core.cmp.PartialEq
   quic.AckHead quic.AckHead := {

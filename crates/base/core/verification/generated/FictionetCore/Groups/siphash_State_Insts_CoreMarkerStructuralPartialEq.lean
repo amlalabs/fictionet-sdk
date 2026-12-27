@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- Trait implementation: [fictionet_core::siphash::{impl core::marker::StructuralPartialEq for fictionet_core::siphash::State}]
-    Source: 'base/core/src/siphash.rs' -/
+    Source: 'crates/base/core/src/siphash.rs' -/
 @[expose, reducible]
 def siphash.State.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq siphash.State := {

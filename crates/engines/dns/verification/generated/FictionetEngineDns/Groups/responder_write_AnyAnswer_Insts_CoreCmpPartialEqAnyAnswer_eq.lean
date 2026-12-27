@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::write::{impl core::cmp::PartialEq<fictionet_engine_dns::responder::write::AnyAnswer> for fictionet_engine_dns::responder::write::AnyAnswer}::eq]:
-    Source: 'engines/dns/src/responder/write.rs'
+    Source: 'crates/engines/dns/src/responder/write.rs'
     Visibility: public -/
 def responder.write.AnyAnswer.Insts.CoreCmpPartialEqAnyAnswer.eq
   (self : responder.write.AnyAnswer) (other : responder.write.AnyAnswer) :
@@ -31,7 +31,7 @@ def responder.write.AnyAnswer.Insts.CoreCmpPartialEqAnyAnswer.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_engine_dns::responder::write::{impl core::cmp::PartialEq<fictionet_engine_dns::responder::write::AnyAnswer> for fictionet_engine_dns::responder::write::AnyAnswer}]
-    Source: 'engines/dns/src/responder/write.rs' -/
+    Source: 'crates/engines/dns/src/responder/write.rs' -/
 @[expose, reducible]
 def responder.write.AnyAnswer.Insts.CoreCmpPartialEqAnyAnswer :
   core.cmp.PartialEq responder.write.AnyAnswer responder.write.AnyAnswer := {
@@ -39,7 +39,7 @@ def responder.write.AnyAnswer.Insts.CoreCmpPartialEqAnyAnswer :
 }
 
 /-- Trait implementation: [fictionet_engine_dns::responder::write::{impl core::cmp::Eq for fictionet_engine_dns::responder::write::AnyAnswer}]
-    Source: 'engines/dns/src/responder/write.rs' -/
+    Source: 'crates/engines/dns/src/responder/write.rs' -/
 @[reducible]
 impl_def responder.write.AnyAnswer.Insts.CoreCmpEq : core.cmp.Eq
   responder.write.AnyAnswer := {

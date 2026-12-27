@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::kind::ROUTER_ADVERTISEMENT]
-    Source: 'protocols/link/src/ndp.rs'
+    Source: 'crates/protocols/link/src/ndp.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def ndp.kind.ROUTER_ADVERTISEMENT : Std.U8 := 134#u8

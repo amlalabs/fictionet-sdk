@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::segment::{fictionet_proto_tcp::segment::Summary}::absent]:
-    Source: 'protocols/tcp/src/segment.rs'
+    Source: 'crates/protocols/tcp/src/segment.rs'
     Visibility: public -/
 def segment.Summary.absent : Result segment.Summary := do
   let a := Array.repeat 4#usize { left := 0#u32, right := 0#u32 }

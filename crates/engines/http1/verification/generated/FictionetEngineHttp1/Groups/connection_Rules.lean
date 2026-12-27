@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::connection::Rules]
-    Source: 'engines/http1/src/connection.rs'
+    Source: 'crates/engines/http1/src/connection.rs'
     Visibility: public -/
 structure connection.Rules (PENDING : Std.Usize) where
   rows : Array connection.Info PENDING
@@ -37,7 +37,7 @@ structure connection.Rules (PENDING : Std.Usize) where
   recovery_gate : Bool
 
 /-- [fictionet_engine_http1::connection::{fictionet_engine_http1::connection::Rules<PENDING>}::new]:
-    Source: 'engines/http1/src/connection.rs'
+    Source: 'crates/engines/http1/src/connection.rs'
     Visibility: public -/
 def connection.Rules.new
   (PENDING : Std.Usize) (failed_pipeline : Bool) :

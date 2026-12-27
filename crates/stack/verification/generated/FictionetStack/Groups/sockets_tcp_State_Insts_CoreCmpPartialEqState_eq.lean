@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::tcp::{impl core::cmp::PartialEq<fictionet_stack::sockets::tcp::State> for fictionet_stack::sockets::tcp::State}::eq]:
-    Source: 'stack/src/sockets/tcp.rs'
+    Source: 'crates/stack/src/sockets/tcp.rs'
     Visibility: public -/
 def sockets.tcp.State.Insts.CoreCmpPartialEqState.eq
   (self : sockets.tcp.State) (other : sockets.tcp.State) : Result Bool := do
@@ -29,7 +29,7 @@ def sockets.tcp.State.Insts.CoreCmpPartialEqState.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_stack::sockets::tcp::{impl core::cmp::PartialEq<fictionet_stack::sockets::tcp::State> for fictionet_stack::sockets::tcp::State}]
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 @[reducible]
 impl_def sockets.tcp.State.Insts.CoreCmpPartialEqState : core.cmp.PartialEq
   sockets.tcp.State sockets.tcp.State := {
@@ -39,7 +39,7 @@ impl_def sockets.tcp.State.Insts.CoreCmpPartialEqState : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::tcp::{impl core::cmp::Eq for fictionet_stack::sockets::tcp::State}]
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 @[reducible]
 impl_def sockets.tcp.State.Insts.CoreCmpEq : core.cmp.Eq sockets.tcp.State := {
   partialEqInst := sockets.tcp.State.Insts.CoreCmpPartialEqState

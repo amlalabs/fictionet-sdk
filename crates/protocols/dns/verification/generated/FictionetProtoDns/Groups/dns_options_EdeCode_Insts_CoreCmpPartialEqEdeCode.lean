@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- Trait implementation: [fictionet_proto_dns::dns_options::{impl core::cmp::PartialEq<fictionet_proto_dns::dns_options::EdeCode> for fictionet_proto_dns::dns_options::EdeCode}]
-    Source: 'protocols/dns/src/dns/options.rs' -/
+    Source: 'crates/protocols/dns/src/dns/options.rs' -/
 @[expose, reducible]
 def dns_options.EdeCode.Insts.CoreCmpPartialEqEdeCode : core.cmp.PartialEq
   dns_options.EdeCode dns_options.EdeCode := {

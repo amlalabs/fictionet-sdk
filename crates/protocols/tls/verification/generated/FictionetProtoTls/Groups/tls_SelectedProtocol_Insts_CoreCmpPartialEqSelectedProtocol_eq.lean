@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::SelectedProtocol> for fictionet_proto_tls::tls::SelectedProtocol}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.SelectedProtocol.Insts.CoreCmpPartialEqSelectedProtocol.eq
   (self : tls.SelectedProtocol) (other : tls.SelectedProtocol) :
@@ -30,7 +30,7 @@ def tls.SelectedProtocol.Insts.CoreCmpPartialEqSelectedProtocol.eq
   tls.wire.List.Insts.CoreCmpPartialEqList.eq self.protocols other.protocols
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::SelectedProtocol> for fictionet_proto_tls::tls::SelectedProtocol}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.SelectedProtocol.Insts.CoreCmpPartialEqSelectedProtocol :
   core.cmp.PartialEq tls.SelectedProtocol tls.SelectedProtocol := {

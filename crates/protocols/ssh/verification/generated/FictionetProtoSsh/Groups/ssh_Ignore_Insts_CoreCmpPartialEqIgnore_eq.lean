@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::Ignore> for fictionet_proto_ssh::ssh::Ignore}::eq]:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.Ignore.Insts.CoreCmpPartialEqIgnore.eq
   (self : ssh.Ignore) (other : ssh.Ignore) : Result Bool := do
   fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.data other.data
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::Ignore> for fictionet_proto_ssh::ssh::Ignore}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[reducible]
 impl_def ssh.Ignore.Insts.CoreCmpPartialEqIgnore : core.cmp.PartialEq
   ssh.Ignore ssh.Ignore := {

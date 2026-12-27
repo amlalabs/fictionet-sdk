@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::fixed::{impl fictionet_pz::FromBytes for fictionet_proto_link::ndp::fixed::Solicitation}::read_from_prefix]:
-    Source: 'protocols/link/src/ndp/fixed.rs'
+    Source: 'crates/protocols/link/src/ndp/fixed.rs'
     Visibility: public -/
 def ndp.fixed.Solicitation.Insts.Fictionet_pzFromBytes.read_from_prefix
   (source : Slice Std.U8) :

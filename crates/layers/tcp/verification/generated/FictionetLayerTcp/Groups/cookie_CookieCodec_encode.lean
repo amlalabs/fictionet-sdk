@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::cookie::{fictionet_layer_tcp::cookie::CookieCodec}::encode]:
-    Source: 'layers/tcp/src/cookie.rs' -/
+    Source: 'crates/layers/tcp/src/cookie.rs' -/
 def cookie.CookieCodec.encode
   (self : cookie.CookieCodec) (ends : conn.Ends) (peer_isn : Std.U32)
   (epoch : Std.U64) (bucket : Std.U32) :

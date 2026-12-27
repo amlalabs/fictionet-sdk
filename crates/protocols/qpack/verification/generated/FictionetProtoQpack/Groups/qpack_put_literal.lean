@@ -31,7 +31,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::put_literal]:
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 def qpack.put_literal
   («prefix» : Std.U8) (flags : Std.U8)
   (literal : fictionet_proto_hpack.hpack.Literal) (bytes : Slice Std.U8)

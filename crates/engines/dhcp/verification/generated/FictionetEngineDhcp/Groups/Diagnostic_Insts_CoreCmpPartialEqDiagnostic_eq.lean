@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::{impl core::cmp::PartialEq<fictionet_engine_dhcp::Diagnostic> for fictionet_engine_dhcp::Diagnostic}::eq]:
-    Source: 'engines/dhcp/src/lib.rs'
+    Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 def Diagnostic.Insts.CoreCmpPartialEqDiagnostic.eq
   (self : Diagnostic) (other : Diagnostic) : Result Bool := do
@@ -29,7 +29,7 @@ def Diagnostic.Insts.CoreCmpPartialEqDiagnostic.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::cmp::PartialEq<fictionet_engine_dhcp::Diagnostic> for fictionet_engine_dhcp::Diagnostic}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def Diagnostic.Insts.CoreCmpPartialEqDiagnostic : core.cmp.PartialEq Diagnostic
   Diagnostic := {
@@ -37,7 +37,7 @@ def Diagnostic.Insts.CoreCmpPartialEqDiagnostic : core.cmp.PartialEq Diagnostic
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::cmp::Eq for fictionet_engine_dhcp::Diagnostic}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[reducible]
 impl_def Diagnostic.Insts.CoreCmpEq : core.cmp.Eq Diagnostic := {
   partialEqInst := Diagnostic.Insts.CoreCmpPartialEqDiagnostic

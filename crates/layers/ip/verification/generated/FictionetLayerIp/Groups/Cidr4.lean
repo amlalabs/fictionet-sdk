@@ -22,20 +22,20 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::Cidr4]
-    Source: 'layers/ip/src/lib.rs'
+    Source: 'crates/layers/ip/src/lib.rs'
     Visibility: public -/
 structure Cidr4 where
   address : Std.U32
   «prefix» : Std.U8
 
 /-- [fictionet_layer_ip::{impl core::clone::Clone for fictionet_layer_ip::Cidr4}::clone]:
-    Source: 'layers/ip/src/lib.rs'
+    Source: 'crates/layers/ip/src/lib.rs'
     Visibility: public -/
 def Cidr4.Insts.CoreCloneClone.clone (self : Cidr4) : Result Cidr4 := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_ip::{impl core::clone::Clone for fictionet_layer_ip::Cidr4}]
-    Source: 'layers/ip/src/lib.rs' -/
+    Source: 'crates/layers/ip/src/lib.rs' -/
 @[expose, reducible]
 def Cidr4.Insts.CoreCloneClone : core.clone.Clone Cidr4 := {
   clone := Cidr4.Insts.CoreCloneClone.clone

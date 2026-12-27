@@ -21,13 +21,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::{impl core::cmp::Eq for fictionet_pz_check::Ipv4}::assert_fields_are_eq]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def Ipv4.Insts.CoreCmpEq.assert_fields_are_eq (self : Ipv4) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_pz_check::{impl core::cmp::Eq for fictionet_pz_check::Ipv4}]
-    Source: 'base/pz/check/src/lib.rs' -/
+    Source: 'crates/base/pz/check/src/lib.rs' -/
 @[expose, reducible]
 def Ipv4.Insts.CoreCmpEq : core.cmp.Eq Ipv4 := {
   partialEqInst := Ipv4.Insts.CoreCmpPartialEqIpv4

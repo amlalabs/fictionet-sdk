@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::body::{fictionet_proto_tls::body::Cursor}::extensions]: loop 0:
-    Source: 'protocols/tls/src/body.rs' -/
+    Source: 'crates/protocols/tls/src/body.rs' -/
 @[rust_loop]
 def body.Cursor.extensions_loop
   (i : Std.Usize) (entry : body.Cursor) (contents : Slice Std.U8)
@@ -46,7 +46,7 @@ def body.Cursor.extensions_loop
 partial_fixpoint
 
 /-- [fictionet_proto_tls::body::{fictionet_proto_tls::body::Cursor}::extensions]:
-    Source: 'protocols/tls/src/body.rs' -/
+    Source: 'crates/protocols/tls/src/body.rs' -/
 def body.Cursor.extensions
   (self : body.Cursor) (bytes : Slice Std.U8) :
   Result ((core.result.Result body.ExtensionBlock body.ErrorKind) ×

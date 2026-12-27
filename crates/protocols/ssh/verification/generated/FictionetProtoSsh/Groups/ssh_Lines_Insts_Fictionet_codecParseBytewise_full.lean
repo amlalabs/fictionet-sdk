@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ssh::ssh::Lines}::full]:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.Lines.Insts.Fictionet_codecParseBytewise.full
   (self : ssh.Lines) : Result Bool := do

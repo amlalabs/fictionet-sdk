@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::{impl core::cmp::PartialEq<fictionet_layer_udp::SourceCheck> for fictionet_layer_udp::SourceCheck}::eq]:
-    Source: 'layers/udp/src/lib.rs'
+    Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
 def SourceCheck.Insts.CoreCmpPartialEqSourceCheck.eq
   (self : SourceCheck) (other : SourceCheck) : Result Bool := do
@@ -32,7 +32,7 @@ def SourceCheck.Insts.CoreCmpPartialEqSourceCheck.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_udp::{impl core::cmp::PartialEq<fictionet_layer_udp::SourceCheck> for fictionet_layer_udp::SourceCheck}]
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 @[reducible]
 impl_def SourceCheck.Insts.CoreCmpPartialEqSourceCheck : core.cmp.PartialEq
   SourceCheck SourceCheck := {
@@ -42,7 +42,7 @@ impl_def SourceCheck.Insts.CoreCmpPartialEqSourceCheck : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_layer_udp::{impl core::cmp::Eq for fictionet_layer_udp::SourceCheck}]
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 @[reducible]
 impl_def SourceCheck.Insts.CoreCmpEq : core.cmp.Eq SourceCheck := {
   partialEqInst := SourceCheck.Insts.CoreCmpPartialEqSourceCheck

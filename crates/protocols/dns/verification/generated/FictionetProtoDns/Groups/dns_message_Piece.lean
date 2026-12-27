@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::Piece]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[discriminant isize]
 inductive dns_message.Piece where
 | Header : dns_message.Header → dns_message.Piece
@@ -34,7 +34,7 @@ inductive dns_message.Piece where
 | Bytes : fictionet_codec.parse.Span → dns_message.Piece
 
 /-- [fictionet_proto_dns::dns_message::WriteMessage]
-    Source: 'protocols/dns/src/dns/message.rs'
+    Source: 'crates/protocols/dns/src/dns/message.rs'
     Visibility: public -/
 structure dns_message.WriteMessage where
   questions : Slice dns_message.Question

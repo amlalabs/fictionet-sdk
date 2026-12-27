@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::text_label]:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 def text_label
   (bytes : Slice Std.U8) (start : Std.Usize) («end» : Std.Usize)
   (preferred : Bool) :

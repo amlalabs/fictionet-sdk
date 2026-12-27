@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::arenas::{impl core::cmp::PartialEq<fictionet_net::iface::arenas::InitError> for fictionet_net::iface::arenas::InitError}::eq]:
-    Source: 'net/src/iface/arenas.rs'
+    Source: 'crates/net/src/iface/arenas.rs'
     Visibility: public -/
 def iface.arenas.InitError.Insts.CoreCmpPartialEqInitError.eq
   (self : iface.arenas.InitError) (other : iface.arenas.InitError) :
@@ -58,7 +58,7 @@ def iface.arenas.InitError.Insts.CoreCmpPartialEqInitError.eq
   else ok false
 
 /-- Trait implementation: [fictionet_net::iface::arenas::{impl core::cmp::PartialEq<fictionet_net::iface::arenas::InitError> for fictionet_net::iface::arenas::InitError}]
-    Source: 'net/src/iface/arenas.rs' -/
+    Source: 'crates/net/src/iface/arenas.rs' -/
 @[reducible]
 impl_def iface.arenas.InitError.Insts.CoreCmpPartialEqInitError :
   core.cmp.PartialEq iface.arenas.InitError iface.arenas.InitError := {

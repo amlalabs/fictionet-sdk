@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::PlaintextHeader> for fictionet_proto_tls::tls::PlaintextHeader}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.PlaintextHeader.Insts.CoreCmpPartialEqPlaintextHeader.eq
   (self : tls.PlaintextHeader) (other : tls.PlaintextHeader) :
@@ -40,7 +40,7 @@ def tls.PlaintextHeader.Insts.CoreCmpPartialEqPlaintextHeader.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::PlaintextHeader> for fictionet_proto_tls::tls::PlaintextHeader}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.PlaintextHeader.Insts.CoreCmpPartialEqPlaintextHeader :
   core.cmp.PartialEq tls.PlaintextHeader tls.PlaintextHeader := {

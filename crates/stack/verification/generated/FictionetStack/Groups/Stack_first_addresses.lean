@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::first_addresses]:
-    Source: 'stack/src/lib.rs' -/
+    Source: 'crates/stack/src/lib.rs' -/
 def Stack.first_addresses
   {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) :
   Result (Std.U32 × Std.U128)

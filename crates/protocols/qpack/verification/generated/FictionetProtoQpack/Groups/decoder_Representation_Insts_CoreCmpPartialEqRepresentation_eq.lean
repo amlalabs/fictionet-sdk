@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::{impl core::cmp::PartialEq<fictionet_proto_qpack::decoder::Representation> for fictionet_proto_qpack::decoder::Representation}::eq]:
-    Source: 'protocols/qpack/src/decoder.rs'
+    Source: 'crates/protocols/qpack/src/decoder.rs'
     Visibility: public -/
 def decoder.Representation.Insts.CoreCmpPartialEqRepresentation.eq
   (self : decoder.Representation) (other : decoder.Representation) :
@@ -65,7 +65,7 @@ def decoder.Representation.Insts.CoreCmpPartialEqRepresentation.eq
       else ok false
 
 /-- Trait implementation: [fictionet_proto_qpack::decoder::{impl core::cmp::PartialEq<fictionet_proto_qpack::decoder::Representation> for fictionet_proto_qpack::decoder::Representation}]
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[reducible]
 impl_def decoder.Representation.Insts.CoreCmpPartialEqRepresentation :
   core.cmp.PartialEq decoder.Representation decoder.Representation := {

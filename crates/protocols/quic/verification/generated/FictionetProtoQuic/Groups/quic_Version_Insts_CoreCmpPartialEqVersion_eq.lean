@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::Version> for fictionet_proto_quic::quic::Version}::eq]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.Version.Insts.CoreCmpPartialEqVersion.eq
   (self : quic.Version) (other : quic.Version) : Result Bool := do
@@ -29,7 +29,7 @@ def quic.Version.Insts.CoreCmpPartialEqVersion.eq
     other.value
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::Version> for fictionet_proto_quic::quic::Version}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.Version.Insts.CoreCmpPartialEqVersion : core.cmp.PartialEq
   quic.Version quic.Version := {

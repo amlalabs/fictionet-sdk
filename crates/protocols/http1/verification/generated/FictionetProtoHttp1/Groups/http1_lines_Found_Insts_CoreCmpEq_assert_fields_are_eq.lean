@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::lines::{impl core::cmp::Eq for fictionet_proto_http1::http1::lines::Found}::assert_fields_are_eq]:
-    Source: 'protocols/http1/src/http1/lines.rs'
+    Source: 'crates/protocols/http1/src/http1/lines.rs'
     Visibility: public -/
 def http1.lines.Found.Insts.CoreCmpEq.assert_fields_are_eq
   (self : http1.lines.Found) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_http1::http1::lines::{impl core::cmp::Eq for fictionet_proto_http1::http1::lines::Found}]
-    Source: 'protocols/http1/src/http1/lines.rs' -/
+    Source: 'crates/protocols/http1/src/http1/lines.rs' -/
 @[expose, reducible]
 def http1.lines.Found.Insts.CoreCmpEq : core.cmp.Eq http1.lines.Found := {
   partialEqInst := http1.lines.Found.Insts.CoreCmpPartialEqFound

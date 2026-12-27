@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::indexed::IndexedObject]
-    Source: 'protocols/jose/src/indexed.rs'
+    Source: 'crates/protocols/jose/src/indexed.rs'
     Visibility: public -/
 structure indexed.IndexedObject (VALUES : Std.Usize) where
   nodes : Array fictionet_proto_json.Node VALUES
   count : Std.Usize
 
 /-- [fictionet_proto_jose::indexed::{fictionet_proto_jose::indexed::IndexedObject<VALUES>}::node]:
-    Source: 'protocols/jose/src/indexed.rs' -/
+    Source: 'crates/protocols/jose/src/indexed.rs' -/
 def indexed.IndexedObject.node
   {VALUES : Std.Usize} (self : indexed.IndexedObject VALUES)
   (index : Std.Usize) :

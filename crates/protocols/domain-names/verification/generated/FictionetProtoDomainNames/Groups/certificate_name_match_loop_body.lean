@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::certificate_name_match]: loop body 0:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[rust_loop_body]
 def certificate_name_match_loop.body
   (presented : Slice Std.U8) (reference : Slice Std.U8)
@@ -50,7 +50,7 @@ def certificate_name_match_loop.body
   else ok (done false)
 
 /-- [fictionet_proto_domain_names::certificate_name_match]: loop 0:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[rust_loop]
 def certificate_name_match_loop
   (presented : Slice Std.U8) (reference : Slice Std.U8)
@@ -63,7 +63,7 @@ def certificate_name_match_loop
     (pattern_start, reference_start)
 
 /-- [fictionet_proto_domain_names::certificate_name_match]:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[expose, reducible]
 def certificate_name_match
   (presented : Slice Std.U8) (reference : Slice Std.U8) : Result Bool := do

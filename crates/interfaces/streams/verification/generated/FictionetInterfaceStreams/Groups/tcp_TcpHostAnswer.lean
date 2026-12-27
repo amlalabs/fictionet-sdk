@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::tcp::TcpHostAnswer]
-    Source: 'interfaces/streams/src/tcp.rs'
+    Source: 'crates/interfaces/streams/src/tcp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive tcp.TcpHostAnswer where
@@ -33,14 +33,14 @@ inductive tcp.TcpHostAnswer where
 | Refused : tcp.TcpError → tcp.TcpHostAnswer
 
 /-- [fictionet_interface_streams::tcp::{impl core::clone::Clone for fictionet_interface_streams::tcp::TcpHostAnswer}::clone]:
-    Source: 'interfaces/streams/src/tcp.rs'
+    Source: 'crates/interfaces/streams/src/tcp.rs'
     Visibility: public -/
 def tcp.TcpHostAnswer.Insts.CoreCloneClone.clone
   (self : tcp.TcpHostAnswer) : Result tcp.TcpHostAnswer := do
   ok self
 
 /-- Trait implementation: [fictionet_interface_streams::tcp::{impl core::clone::Clone for fictionet_interface_streams::tcp::TcpHostAnswer}]
-    Source: 'interfaces/streams/src/tcp.rs' -/
+    Source: 'crates/interfaces/streams/src/tcp.rs' -/
 @[expose, reducible]
 def tcp.TcpHostAnswer.Insts.CoreCloneClone : core.clone.Clone tcp.TcpHostAnswer
   := {
@@ -48,7 +48,7 @@ def tcp.TcpHostAnswer.Insts.CoreCloneClone : core.clone.Clone tcp.TcpHostAnswer
 }
 
 /-- Trait implementation: [fictionet_interface_streams::tcp::{impl core::marker::Copy for fictionet_interface_streams::tcp::TcpHostAnswer}]
-    Source: 'interfaces/streams/src/tcp.rs' -/
+    Source: 'crates/interfaces/streams/src/tcp.rs' -/
 @[expose, reducible]
 def tcp.TcpHostAnswer.Insts.CoreMarkerCopy : core.marker.Copy tcp.TcpHostAnswer
   := {
@@ -56,7 +56,7 @@ def tcp.TcpHostAnswer.Insts.CoreMarkerCopy : core.marker.Copy tcp.TcpHostAnswer
 }
 
 /-- Trait implementation: [fictionet_interface_streams::tcp::{impl core::marker::StructuralPartialEq for fictionet_interface_streams::tcp::TcpHostAnswer}]
-    Source: 'interfaces/streams/src/tcp.rs' -/
+    Source: 'crates/interfaces/streams/src/tcp.rs' -/
 @[expose, reducible]
 def tcp.TcpHostAnswer.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tcp.TcpHostAnswer := {

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::DeviceIdCode> for fictionet_proto_modbus::modbus::DeviceIdCode}::eq]:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.DeviceIdCode.Insts.CoreCmpPartialEqDeviceIdCode.eq
   (self : modbus.DeviceIdCode) (other : modbus.DeviceIdCode) :
@@ -31,7 +31,7 @@ def modbus.DeviceIdCode.Insts.CoreCmpPartialEqDeviceIdCode.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::DeviceIdCode> for fictionet_proto_modbus::modbus::DeviceIdCode}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[expose, reducible]
 def modbus.DeviceIdCode.Insts.CoreCmpPartialEqDeviceIdCode : core.cmp.PartialEq
   modbus.DeviceIdCode modbus.DeviceIdCode := {
@@ -39,7 +39,7 @@ def modbus.DeviceIdCode.Insts.CoreCmpPartialEqDeviceIdCode : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::DeviceIdCode}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[reducible]
 impl_def modbus.DeviceIdCode.Insts.CoreCmpEq : core.cmp.Eq modbus.DeviceIdCode
   := {

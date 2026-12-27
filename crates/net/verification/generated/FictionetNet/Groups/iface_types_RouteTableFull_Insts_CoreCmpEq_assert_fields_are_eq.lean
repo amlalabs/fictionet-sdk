@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::types::{impl core::cmp::Eq for fictionet_net::iface::types::RouteTableFull}::assert_fields_are_eq]:
-    Source: 'net/src/iface/types.rs'
+    Source: 'crates/net/src/iface/types.rs'
     Visibility: public -/
 def iface.types.RouteTableFull.Insts.CoreCmpEq.assert_fields_are_eq
   (self : iface.types.RouteTableFull) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_net::iface::types::{impl core::cmp::Eq for fictionet_net::iface::types::RouteTableFull}]
-    Source: 'net/src/iface/types.rs' -/
+    Source: 'crates/net/src/iface/types.rs' -/
 @[expose, reducible]
 def iface.types.RouteTableFull.Insts.CoreCmpEq : core.cmp.Eq
   iface.types.RouteTableFull := {

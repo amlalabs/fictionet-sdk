@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::ExceptionPdu}::assert_fields_are_eq]:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ExceptionPdu.Insts.CoreCmpEq.assert_fields_are_eq
   (self : modbus.ExceptionPdu) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::ExceptionPdu}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[expose, reducible]
 def modbus.ExceptionPdu.Insts.CoreCmpEq : core.cmp.Eq modbus.ExceptionPdu := {
   partialEqInst := modbus.ExceptionPdu.Insts.CoreCmpPartialEqExceptionPdu

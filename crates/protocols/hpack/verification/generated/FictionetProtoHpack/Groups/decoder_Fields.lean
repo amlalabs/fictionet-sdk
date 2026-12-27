@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::decoder::Fields]
-    Source: 'protocols/hpack/src/decoder.rs'
+    Source: 'crates/protocols/hpack/src/decoder.rs'
     Visibility: public -/
 structure decoder.Fields where
   octets : alloc.vec.Vec Std.U8
@@ -31,7 +31,7 @@ structure decoder.Fields where
   budget : Std.Usize
 
 /-- [fictionet_proto_hpack::decoder::{impl core::clone::Clone for fictionet_proto_hpack::decoder::Fields}::clone]:
-    Source: 'protocols/hpack/src/decoder.rs'
+    Source: 'crates/protocols/hpack/src/decoder.rs'
     Visibility: public -/
 def decoder.Fields.Insts.CoreCloneClone.clone
   (self : decoder.Fields) : Result decoder.Fields := do
@@ -53,7 +53,7 @@ def decoder.Fields.Insts.CoreCloneClone.clone
     }
 
 /-- Trait implementation: [fictionet_proto_hpack::decoder::{impl core::clone::Clone for fictionet_proto_hpack::decoder::Fields}]
-    Source: 'protocols/hpack/src/decoder.rs' -/
+    Source: 'crates/protocols/hpack/src/decoder.rs' -/
 @[expose, reducible]
 def decoder.Fields.Insts.CoreCloneClone : core.clone.Clone decoder.Fields := {
   clone := decoder.Fields.Insts.CoreCloneClone.clone

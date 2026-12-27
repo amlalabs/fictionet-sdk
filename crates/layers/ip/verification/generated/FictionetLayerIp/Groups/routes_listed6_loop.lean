@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::routes::listed6]: loop 0:
-    Source: 'layers/ip/src/routes.rs' -/
+    Source: 'crates/layers/ip/src/routes.rs' -/
 @[rust_loop]
 def routes.listed6_loop
   (list : Slice Std.U128) (address : Std.U128) («at» : Std.Usize) :
@@ -40,7 +40,7 @@ def routes.listed6_loop
 partial_fixpoint
 
 /-- [fictionet_layer_ip::routes::listed6]:
-    Source: 'layers/ip/src/routes.rs' -/
+    Source: 'crates/layers/ip/src/routes.rs' -/
 @[expose, reducible]
 def routes.listed6
   (list : Slice Std.U128) (address : Std.U128) : Result Bool := do

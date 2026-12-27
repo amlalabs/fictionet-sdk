@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::ReceiveError]
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive datagram.ReceiveError where
@@ -33,14 +33,14 @@ inductive datagram.ReceiveError where
 | InvalidSource : datagram.ReceiveError
 
 /-- [fictionet_proto_udp::datagram::{impl core::clone::Clone for fictionet_proto_udp::datagram::ReceiveError}::clone]:
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 def datagram.ReceiveError.Insts.CoreCloneClone.clone
   (self : datagram.ReceiveError) : Result datagram.ReceiveError := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::clone::Clone for fictionet_proto_udp::datagram::ReceiveError}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.ReceiveError.Insts.CoreCloneClone : core.clone.Clone
   datagram.ReceiveError := {
@@ -48,7 +48,7 @@ def datagram.ReceiveError.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::marker::Copy for fictionet_proto_udp::datagram::ReceiveError}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.ReceiveError.Insts.CoreMarkerCopy : core.marker.Copy
   datagram.ReceiveError := {
@@ -56,7 +56,7 @@ def datagram.ReceiveError.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::marker::StructuralPartialEq for fictionet_proto_udp::datagram::ReceiveError}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.ReceiveError.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq datagram.ReceiveError := {

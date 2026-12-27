@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::{fictionet_pz_check::TcpHeader}::flags]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def TcpHeader.flags (self : TcpHeader) : Result Std.U16 := do
   fictionet_pz.byteorder.U16.bits self.off_flags 0#u32 511#u16

@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::field::Cursor]
-    Source: 'protocols/http1/src/http1/field.rs' -/
+    Source: 'crates/protocols/http1/src/http1/field.rs' -/
 structure http1.field.Cursor where
   «at» : Std.Usize
   «end» : Std.Usize
   next : Std.Usize
 
 /-- [fictionet_proto_http1::http1::field::{fictionet_proto_http1::http1::field::Cursor}::ows]:
-    Source: 'protocols/http1/src/http1/field.rs' -/
+    Source: 'crates/protocols/http1/src/http1/field.rs' -/
 def http1.field.Cursor.ows
   (self : http1.field.Cursor) («section» : Slice Std.U8) :
   Result (Bool × http1.field.Cursor)

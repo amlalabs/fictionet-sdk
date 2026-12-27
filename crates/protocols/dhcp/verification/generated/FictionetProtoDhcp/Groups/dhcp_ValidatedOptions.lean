@@ -29,7 +29,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::ValidatedOptions]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 structure dhcp.ValidatedOptions where
   has_52 : Bool
   has_53 : Bool
@@ -38,7 +38,7 @@ structure dhcp.ValidatedOptions where
   total_cost : Std.Usize
 
 /-- [fictionet_proto_dhcp::dhcp::validate_one_option]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 def dhcp.validate_one_option
   (fixed : dhcp.Fixed) (e : dhcp.OptionEntry) (values : Slice Std.U8)
   (seen : Array Bool 256#usize) (acc : dhcp.ValidatedOptions) :

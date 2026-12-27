@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::parse_field]:
-    Source: 'protocols/httpsig/src/sf.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf.rs' -/
 def sf.parse_field
   (input : Slice Std.U8) (kind : sf.FieldKind) (nodes : Slice sf.Node)
   (duplicates : sf.Duplicates) :

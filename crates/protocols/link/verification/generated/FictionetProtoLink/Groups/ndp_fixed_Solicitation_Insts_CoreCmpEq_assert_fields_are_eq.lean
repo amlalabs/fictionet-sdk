@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::fixed::{impl core::cmp::Eq for fictionet_proto_link::ndp::fixed::Solicitation}::assert_fields_are_eq]:
-    Source: 'protocols/link/src/ndp/fixed.rs'
+    Source: 'crates/protocols/link/src/ndp/fixed.rs'
     Visibility: public -/
 def ndp.fixed.Solicitation.Insts.CoreCmpEq.assert_fields_are_eq
   (self : ndp.fixed.Solicitation) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_link::ndp::fixed::{impl core::cmp::Eq for fictionet_proto_link::ndp::fixed::Solicitation}]
-    Source: 'protocols/link/src/ndp/fixed.rs' -/
+    Source: 'crates/protocols/link/src/ndp/fixed.rs' -/
 @[expose, reducible]
 def ndp.fixed.Solicitation.Insts.CoreCmpEq : core.cmp.Eq ndp.fixed.Solicitation
   := {

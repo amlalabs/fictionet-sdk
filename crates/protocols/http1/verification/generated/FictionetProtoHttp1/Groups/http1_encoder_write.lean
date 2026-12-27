@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::encoder::write]:
-    Source: 'protocols/http1/src/http1/encoder.rs' -/
+    Source: 'crates/protocols/http1/src/http1/encoder.rs' -/
 def http1.encoder.write
   (out : Slice Std.U8) («to» : Std.Usize) (bytes : Slice Std.U8) :
   Result ((Option Std.Usize) × (Slice Std.U8))

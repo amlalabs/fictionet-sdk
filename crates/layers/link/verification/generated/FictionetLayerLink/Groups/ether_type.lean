@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::ether_type]:
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 def ether_type (hop : fictionet_core.addresses.Address) : Result Std.U16 := do
   match hop with
   | fictionet_core.addresses.Address.V4 _ => ok IPV4

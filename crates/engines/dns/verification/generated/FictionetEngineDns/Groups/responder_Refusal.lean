@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::Refusal]
-    Source: 'engines/dns/src/responder.rs'
+    Source: 'crates/engines/dns/src/responder.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive responder.Refusal where
@@ -35,7 +35,7 @@ inductive responder.Refusal where
 | Blocked : responder.Refusal
 
 /-- [fictionet_engine_dns::responder::store::delegation_data]:
-    Source: 'engines/dns/src/responder/store.rs' -/
+    Source: 'crates/engines/dns/src/responder/store.rs' -/
 def responder.store.delegation_data
   (kind : Std.U16) (inner : Std.Usize) :
   Result (core.result.Result (Option Std.Usize) responder.Refusal)

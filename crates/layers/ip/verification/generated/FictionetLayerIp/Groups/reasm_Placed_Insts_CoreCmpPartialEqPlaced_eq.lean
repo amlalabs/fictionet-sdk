@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::reasm::{impl core::cmp::PartialEq<fictionet_layer_ip::reasm::Placed> for fictionet_layer_ip::reasm::Placed}::eq]:
-    Source: 'layers/ip/src/reasm.rs'
+    Source: 'crates/layers/ip/src/reasm.rs'
     Visibility: public -/
 def reasm.Placed.Insts.CoreCmpPartialEqPlaced.eq
   (self : reasm.Placed) (other : reasm.Placed) : Result Bool := do
@@ -32,7 +32,7 @@ def reasm.Placed.Insts.CoreCmpPartialEqPlaced.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_ip::reasm::{impl core::cmp::PartialEq<fictionet_layer_ip::reasm::Placed> for fictionet_layer_ip::reasm::Placed}]
-    Source: 'layers/ip/src/reasm.rs' -/
+    Source: 'crates/layers/ip/src/reasm.rs' -/
 @[expose, reducible]
 def reasm.Placed.Insts.CoreCmpPartialEqPlaced : core.cmp.PartialEq reasm.Placed
   reasm.Placed := {
@@ -40,7 +40,7 @@ def reasm.Placed.Insts.CoreCmpPartialEqPlaced : core.cmp.PartialEq reasm.Placed
 }
 
 /-- Trait implementation: [fictionet_layer_ip::reasm::{impl core::cmp::Eq for fictionet_layer_ip::reasm::Placed}]
-    Source: 'layers/ip/src/reasm.rs' -/
+    Source: 'crates/layers/ip/src/reasm.rs' -/
 @[reducible]
 impl_def reasm.Placed.Insts.CoreCmpEq : core.cmp.Eq reasm.Placed := {
   partialEqInst := reasm.Placed.Insts.CoreCmpPartialEqPlaced

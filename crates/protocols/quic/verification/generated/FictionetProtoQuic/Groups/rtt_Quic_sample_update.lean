@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::rtt::{fictionet_proto_quic::rtt::Quic}::sample_update]:
-    Source: 'protocols/quic/src/rtt.rs' -/
+    Source: 'crates/protocols/quic/src/rtt.rs' -/
 def rtt.Quic.sample_update
   (before : rtt.Quic) (choice : rtt.Choice) (space : rtt.Space)
   (confirmed : Bool) (sample : Option Std.U64) (delay : Std.U128)

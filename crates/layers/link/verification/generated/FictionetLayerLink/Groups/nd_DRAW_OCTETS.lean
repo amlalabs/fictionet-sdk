@@ -24,11 +24,11 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::DRAW_OCTETS]
-    Source: 'layers/link/src/nd.rs' -/
+    Source: 'crates/layers/link/src/nd.rs' -/
 @[global_simps, irreducible] def nd.DRAW_OCTETS : Std.U64 := 8#u64
 
 /-- [fictionet_layer_link::nd::draw_from]:
-    Source: 'layers/link/src/nd.rs' -/
+    Source: 'crates/layers/link/src/nd.rs' -/
 def nd.draw_from
   (random : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
   (most : Std.U64) (otherwise : Std.U64) :

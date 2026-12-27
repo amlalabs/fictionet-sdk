@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::ExtendedData> for fictionet_proto_ssh::ssh_connection::ExtendedData}::eq]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 def ssh_connection.ExtendedData.Insts.CoreCmpPartialEqExtendedData.eq
   (self : ssh_connection.ExtendedData) (other : ssh_connection.ExtendedData) :
@@ -37,7 +37,7 @@ def ssh_connection.ExtendedData.Insts.CoreCmpPartialEqExtendedData.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::ExtendedData> for fictionet_proto_ssh::ssh_connection::ExtendedData}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[reducible]
 impl_def ssh_connection.ExtendedData.Insts.CoreCmpPartialEqExtendedData :
   core.cmp.PartialEq ssh_connection.ExtendedData ssh_connection.ExtendedData

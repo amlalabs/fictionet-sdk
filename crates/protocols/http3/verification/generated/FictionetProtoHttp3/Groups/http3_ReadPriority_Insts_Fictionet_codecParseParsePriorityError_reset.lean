@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::{impl fictionet_codec::parse::Parse<fictionet_proto_http3::http3::Priority, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::ReadPriority}::reset]:
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 def http3.ReadPriority.Insts.Fictionet_codecParseParsePriorityError.reset
   (self : http3.ReadPriority) : Result http3.ReadPriority := do

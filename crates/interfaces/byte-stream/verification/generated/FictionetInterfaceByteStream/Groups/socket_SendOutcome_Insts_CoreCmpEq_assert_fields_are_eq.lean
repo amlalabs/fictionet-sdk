@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_byte_stream
 /-- [fictionet_interface_byte_stream::socket::{impl core::cmp::Eq for fictionet_interface_byte_stream::socket::SendOutcome}::assert_fields_are_eq]:
-    Source: 'interfaces/byte-stream/src/socket.rs'
+    Source: 'crates/interfaces/byte-stream/src/socket.rs'
     Visibility: public -/
 def socket.SendOutcome.Insts.CoreCmpEq.assert_fields_are_eq
   (self : socket.SendOutcome) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_interface_byte_stream::socket::{impl core::cmp::Eq for fictionet_interface_byte_stream::socket::SendOutcome}]
-    Source: 'interfaces/byte-stream/src/socket.rs' -/
+    Source: 'crates/interfaces/byte-stream/src/socket.rs' -/
 @[expose, reducible]
 def socket.SendOutcome.Insts.CoreCmpEq : core.cmp.Eq socket.SendOutcome := {
   partialEqInst := socket.SendOutcome.Insts.CoreCmpPartialEqSendOutcome

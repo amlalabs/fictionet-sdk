@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::DEFAULT_CHALLENGE_INTERVAL_MS]
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def conn.DEFAULT_CHALLENGE_INTERVAL_MS : Std.U64 := 1000#u64

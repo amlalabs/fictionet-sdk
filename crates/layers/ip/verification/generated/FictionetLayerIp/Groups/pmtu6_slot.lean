@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::pmtu6_slot]:
-    Source: 'layers/ip/src/lib.rs'
+    Source: 'crates/layers/ip/src/lib.rs'
     Visibility: public -/
 def pmtu6_slot (destination : Std.U128) : Result Std.Usize := do
   let i ← destination % 61#u128

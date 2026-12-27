@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::read_list]:
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 def tls.read_list
   {T : Type _} (wireWireInst : tls.wire.Wire T) (reader : tls.wire.Reader)
   (width : Std.Usize) (min : Std.Usize) (max : Std.Usize) :

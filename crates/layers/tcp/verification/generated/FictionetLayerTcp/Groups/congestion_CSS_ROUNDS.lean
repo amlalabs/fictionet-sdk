@@ -22,12 +22,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::congestion::CSS_ROUNDS]
-    Source: 'layers/tcp/src/congestion.rs'
+    Source: 'crates/layers/tcp/src/congestion.rs'
     Visibility: public -/
 @[global_simps, irreducible] def congestion.CSS_ROUNDS : Std.U64 := 5#u64
 
 /-- [fictionet_layer_tcp::congestion::hystart_round]:
-    Source: 'layers/tcp/src/congestion.rs'
+    Source: 'crates/layers/tcp/src/congestion.rs'
     Visibility: public -/
 def congestion.hystart_round
   (c : congestion.Congestion) (ack : Std.U64) (next : Std.U64) :

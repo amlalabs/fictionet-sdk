@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::Attempt]
-    Source: 'engines/dns/src/lib.rs'
+    Source: 'crates/engines/dns/src/lib.rs'
     Visibility: public -/
 structure Attempt where
   route : Route
@@ -30,20 +30,20 @@ structure Attempt where
   case : Array Std.U8 32#usize
 
 /-- [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Attempt}::clone]:
-    Source: 'engines/dns/src/lib.rs'
+    Source: 'crates/engines/dns/src/lib.rs'
     Visibility: public -/
 def Attempt.Insts.CoreCloneClone.clone (self : Attempt) : Result Attempt := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Attempt}]
-    Source: 'engines/dns/src/lib.rs' -/
+    Source: 'crates/engines/dns/src/lib.rs' -/
 @[expose, reducible]
 def Attempt.Insts.CoreCloneClone : core.clone.Clone Attempt := {
   clone := Attempt.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_dns::{impl core::marker::Copy for fictionet_engine_dns::Attempt}]
-    Source: 'engines/dns/src/lib.rs' -/
+    Source: 'crates/engines/dns/src/lib.rs' -/
 @[expose, reducible]
 def Attempt.Insts.CoreMarkerCopy : core.marker.Copy Attempt := {
   cloneInst := Attempt.Insts.CoreCloneClone

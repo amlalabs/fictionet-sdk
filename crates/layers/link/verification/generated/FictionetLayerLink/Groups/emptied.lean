@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::emptied]:
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 def emptied (neighbour : Neighbour) : Result Neighbour := do
   ok { NO_NEIGHBOUR with failed := neighbour.failed }
 

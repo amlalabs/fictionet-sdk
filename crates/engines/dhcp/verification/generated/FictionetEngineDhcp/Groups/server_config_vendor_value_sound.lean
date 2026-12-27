@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::config::vendor_value_sound]:
-    Source: 'engines/dhcp/src/server/config.rs' -/
+    Source: 'crates/engines/dhcp/src/server/config.rs' -/
 def server.config.vendor_value_sound
   (items : server.config.VendorItems) (code : Std.U8) (value : Slice Std.U8) :
   Result Bool

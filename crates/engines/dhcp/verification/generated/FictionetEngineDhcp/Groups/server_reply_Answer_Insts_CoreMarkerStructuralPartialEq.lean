@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- Trait implementation: [fictionet_engine_dhcp::server::reply::{impl core::marker::StructuralPartialEq for fictionet_engine_dhcp::server::reply::Answer}]
-    Source: 'engines/dhcp/src/server/reply.rs' -/
+    Source: 'crates/engines/dhcp/src/server/reply.rs' -/
 @[expose, reducible]
 def server.reply.Answer.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq server.reply.Answer := {

@@ -30,7 +30,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::segment::put_options]: loop 0:
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[rust_loop]
 def segment.put_options_loop
   (bytes : Slice Std.U8) (a : Array segment.SackBlock 4#usize)
@@ -50,7 +50,7 @@ def segment.put_options_loop
 partial_fixpoint
 
 /-- [fictionet_proto_tcp::segment::put_options]:
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 def segment.put_options
   (bytes : Slice Std.U8) (options : segment.Summary) :
   Result (Std.Usize × (Slice Std.U8))

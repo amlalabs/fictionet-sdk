@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- Trait declaration: [fictionet_engine_http1::Clock]
-    Source: 'engines/http1/src/lib.rs'
+    Source: 'crates/engines/http1/src/lib.rs'
     Visibility: public -/
 structure Clock (Self : Type _) where
   date : Self → fictionet_core.Time → Result (Option (Array Std.U8

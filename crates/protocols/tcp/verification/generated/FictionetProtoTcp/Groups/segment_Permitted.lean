@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::segment::Permitted]
-    Source: 'protocols/tcp/src/segment.rs'
+    Source: 'crates/protocols/tcp/src/segment.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive segment.Permitted where
@@ -29,7 +29,7 @@ inductive segment.Permitted where
 | Yes : segment.Permitted
 
 /-- [fictionet_proto_tcp::segment::Summary]
-    Source: 'protocols/tcp/src/segment.rs'
+    Source: 'crates/protocols/tcp/src/segment.rs'
     Visibility: public -/
 structure segment.Summary where
   mss : Option Std.U16
@@ -40,14 +40,14 @@ structure segment.Summary where
   sack_len : Std.U8
 
 /-- [fictionet_proto_tcp::segment::{impl core::clone::Clone for fictionet_proto_tcp::segment::Summary}::clone]:
-    Source: 'protocols/tcp/src/segment.rs'
+    Source: 'crates/protocols/tcp/src/segment.rs'
     Visibility: public -/
 def segment.Summary.Insts.CoreCloneClone.clone
   (self : segment.Summary) : Result segment.Summary := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::clone::Clone for fictionet_proto_tcp::segment::Summary}]
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[expose, reducible]
 def segment.Summary.Insts.CoreCloneClone : core.clone.Clone segment.Summary
   := {
@@ -55,7 +55,7 @@ def segment.Summary.Insts.CoreCloneClone : core.clone.Clone segment.Summary
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::marker::Copy for fictionet_proto_tcp::segment::Summary}]
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[expose, reducible]
 def segment.Summary.Insts.CoreMarkerCopy : core.marker.Copy segment.Summary
   := {

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::pipe::Ring]
-    Source: 'interfaces/streams/src/pipe.rs'
+    Source: 'crates/interfaces/streams/src/pipe.rs'
     Visibility: public -/
 structure pipe.Ring (N : Std.Usize) where
   octets : Array Std.U8 N
@@ -29,7 +29,7 @@ structure pipe.Ring (N : Std.Usize) where
   writing : pipe.Writing
 
 /-- [fictionet_interface_streams::pipe::{fictionet_interface_streams::pipe::Ring<N>}::new]:
-    Source: 'interfaces/streams/src/pipe.rs'
+    Source: 'crates/interfaces/streams/src/pipe.rs'
     Visibility: public -/
 def pipe.Ring.new (N : Std.Usize) : Result (pipe.Ring N) := do
   let a := Array.repeat N 0#u8

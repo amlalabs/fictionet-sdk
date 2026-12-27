@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::error::{impl core::cmp::PartialEq<fictionet_codec::error::Flaw> for fictionet_codec::error::Flaw}::eq]:
-    Source: 'base/codec/src/error.rs'
+    Source: 'crates/base/codec/src/error.rs'
     Visibility: public -/
 def error.Flaw.Insts.CoreCmpPartialEqFlaw.eq
   (self : error.Flaw) (other : error.Flaw) : Result Bool := do
@@ -29,7 +29,7 @@ def error.Flaw.Insts.CoreCmpPartialEqFlaw.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_codec::error::{impl core::cmp::PartialEq<fictionet_codec::error::Flaw> for fictionet_codec::error::Flaw}]
-    Source: 'base/codec/src/error.rs' -/
+    Source: 'crates/base/codec/src/error.rs' -/
 @[reducible]
 impl_def error.Flaw.Insts.CoreCmpPartialEqFlaw : core.cmp.PartialEq error.Flaw
   error.Flaw := {
@@ -39,7 +39,7 @@ impl_def error.Flaw.Insts.CoreCmpPartialEqFlaw : core.cmp.PartialEq error.Flaw
 }
 
 /-- Trait implementation: [fictionet_codec::error::{impl core::cmp::Eq for fictionet_codec::error::Flaw}]
-    Source: 'base/codec/src/error.rs' -/
+    Source: 'crates/base/codec/src/error.rs' -/
 @[reducible]
 impl_def error.Flaw.Insts.CoreCmpEq : core.cmp.Eq error.Flaw := {
   partialEqInst := error.Flaw.Insts.CoreCmpPartialEqFlaw

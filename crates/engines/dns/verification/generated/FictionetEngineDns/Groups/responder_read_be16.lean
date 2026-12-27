@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::read::be16]:
-    Source: 'engines/dns/src/responder/read.rs' -/
+    Source: 'crates/engines/dns/src/responder/read.rs' -/
 def responder.read.be16
   (x : Slice Std.U8) («at» : Std.Usize) : Result Std.U16 := do
   let i ← responder.names.octet x «at»

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::MultipleOcspResponses> for fictionet_proto_tls::tls::MultipleOcspResponses}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.MultipleOcspResponses.Insts.CoreCmpPartialEqMultipleOcspResponses.eq
   (self : tls.MultipleOcspResponses) (other : tls.MultipleOcspResponses) :
@@ -30,7 +30,7 @@ def tls.MultipleOcspResponses.Insts.CoreCmpPartialEqMultipleOcspResponses.eq
   tls.wire.List.Insts.CoreCmpPartialEqList.eq self.responses other.responses
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::MultipleOcspResponses> for fictionet_proto_tls::tls::MultipleOcspResponses}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.MultipleOcspResponses.Insts.CoreCmpPartialEqMultipleOcspResponses :
   core.cmp.PartialEq tls.MultipleOcspResponses tls.MultipleOcspResponses := {

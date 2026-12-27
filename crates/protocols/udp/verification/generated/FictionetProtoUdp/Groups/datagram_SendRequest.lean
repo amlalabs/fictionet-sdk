@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::SendRequest]
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 structure datagram.SendRequest where
   source_port : Std.U16
@@ -28,14 +28,14 @@ structure datagram.SendRequest where
   checksum : datagram.Checksum
 
 /-- [fictionet_proto_udp::datagram::{impl core::clone::Clone for fictionet_proto_udp::datagram::SendRequest}::clone]:
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 def datagram.SendRequest.Insts.CoreCloneClone.clone
   (self : datagram.SendRequest) : Result datagram.SendRequest := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::clone::Clone for fictionet_proto_udp::datagram::SendRequest}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.SendRequest.Insts.CoreCloneClone : core.clone.Clone
   datagram.SendRequest := {
@@ -43,7 +43,7 @@ def datagram.SendRequest.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::marker::Copy for fictionet_proto_udp::datagram::SendRequest}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.SendRequest.Insts.CoreMarkerCopy : core.marker.Copy
   datagram.SendRequest := {
@@ -51,7 +51,7 @@ def datagram.SendRequest.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::marker::StructuralPartialEq for fictionet_proto_udp::datagram::SendRequest}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.SendRequest.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq datagram.SendRequest := {

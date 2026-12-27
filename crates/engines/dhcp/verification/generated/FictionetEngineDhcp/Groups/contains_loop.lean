@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::contains]: loop 0:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[rust_loop]
 def contains_loop
   (list : Slice Std.U8) (x : Std.U32) («at» : Std.Usize) : Result Bool := do
@@ -36,7 +36,7 @@ def contains_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::contains]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def contains (list : Slice Std.U8) (x : Std.U32) : Result Bool := do
   contains_loop list x 0#usize

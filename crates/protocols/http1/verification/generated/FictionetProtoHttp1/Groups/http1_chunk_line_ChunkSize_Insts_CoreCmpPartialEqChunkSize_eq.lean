@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::chunk_line::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::chunk_line::ChunkSize> for fictionet_proto_http1::http1::chunk_line::ChunkSize}::eq]:
-    Source: 'protocols/http1/src/http1/chunk_line.rs'
+    Source: 'crates/protocols/http1/src/http1/chunk_line.rs'
     Visibility: public -/
 def http1.chunk_line.ChunkSize.Insts.CoreCmpPartialEqChunkSize.eq
   (self : http1.chunk_line.ChunkSize) (other : http1.chunk_line.ChunkSize) :
@@ -40,7 +40,7 @@ def http1.chunk_line.ChunkSize.Insts.CoreCmpPartialEqChunkSize.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_http1::http1::chunk_line::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::chunk_line::ChunkSize> for fictionet_proto_http1::http1::chunk_line::ChunkSize}]
-    Source: 'protocols/http1/src/http1/chunk_line.rs' -/
+    Source: 'crates/protocols/http1/src/http1/chunk_line.rs' -/
 @[expose, reducible]
 def http1.chunk_line.ChunkSize.Insts.CoreCmpPartialEqChunkSize :
   core.cmp.PartialEq http1.chunk_line.ChunkSize http1.chunk_line.ChunkSize := {

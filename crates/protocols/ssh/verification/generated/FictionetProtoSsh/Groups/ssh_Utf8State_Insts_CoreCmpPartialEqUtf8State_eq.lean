@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::Utf8State> for fictionet_proto_ssh::ssh::Utf8State}::eq]:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.Utf8State.Insts.CoreCmpPartialEqUtf8State.eq
   (self : ssh.Utf8State) (other : ssh.Utf8State) : Result Bool := do
@@ -31,7 +31,7 @@ def ssh.Utf8State.Insts.CoreCmpPartialEqUtf8State.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::Utf8State> for fictionet_proto_ssh::ssh::Utf8State}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[reducible]
 impl_def ssh.Utf8State.Insts.CoreCmpPartialEqUtf8State : core.cmp.PartialEq
   ssh.Utf8State ssh.Utf8State := {

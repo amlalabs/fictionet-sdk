@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::EthernetProtocol]
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive wire.EthernetProtocol where
@@ -29,14 +29,14 @@ inductive wire.EthernetProtocol where
 | Unknown : Std.U16 → wire.EthernetProtocol
 
 /-- [fictionet_net::wire::{impl core::clone::Clone for fictionet_net::wire::EthernetProtocol}::clone]:
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 def wire.EthernetProtocol.Insts.CoreCloneClone.clone
   (self : wire.EthernetProtocol) : Result wire.EthernetProtocol := do
   ok self
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::clone::Clone for fictionet_net::wire::EthernetProtocol}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[expose, reducible]
 def wire.EthernetProtocol.Insts.CoreCloneClone : core.clone.Clone
   wire.EthernetProtocol := {
@@ -44,7 +44,7 @@ def wire.EthernetProtocol.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::marker::Copy for fictionet_net::wire::EthernetProtocol}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[expose, reducible]
 def wire.EthernetProtocol.Insts.CoreMarkerCopy : core.marker.Copy
   wire.EthernetProtocol := {
@@ -52,7 +52,7 @@ def wire.EthernetProtocol.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::marker::StructuralPartialEq for fictionet_net::wire::EthernetProtocol}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[expose, reducible]
 def wire.EthernetProtocol.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq wire.EthernetProtocol := {

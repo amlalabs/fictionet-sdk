@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::decoder::{impl core::cmp::Eq for fictionet_proto_http1::http1::decoder::Field}::assert_fields_are_eq]:
-    Source: 'protocols/http1/src/http1/decoder.rs'
+    Source: 'crates/protocols/http1/src/http1/decoder.rs'
     Visibility: public -/
 def http1.decoder.Field.Insts.CoreCmpEq.assert_fields_are_eq
   (self : http1.decoder.Field) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_http1::http1::decoder::{impl core::cmp::Eq for fictionet_proto_http1::http1::decoder::Field}]
-    Source: 'protocols/http1/src/http1/decoder.rs' -/
+    Source: 'crates/protocols/http1/src/http1/decoder.rs' -/
 @[expose, reducible]
 def http1.decoder.Field.Insts.CoreCmpEq : core.cmp.Eq http1.decoder.Field := {
   partialEqInst := http1.decoder.Field.Insts.CoreCmpPartialEqField

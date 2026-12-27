@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::wire::{impl fictionet_proto_tls::tls::wire::Wire for u16}::read_from]:
-    Source: 'protocols/tls/src/tls/wire.rs'
+    Source: 'crates/protocols/tls/src/tls/wire.rs'
     Visibility: public -/
 def U16.Insts.Fictionet_proto_tlsTlsWireWire.read_from
   (reader : tls.wire.Reader) :
@@ -34,7 +34,7 @@ def U16.Insts.Fictionet_proto_tlsTlsWireWire.read_from
   tls.wire.Reader.u16 reader
 
 /-- Trait implementation: [fictionet_proto_tls::tls::wire::{impl fictionet_proto_tls::tls::wire::Wire for u16}]
-    Source: 'protocols/tls/src/tls/wire.rs' -/
+    Source: 'crates/protocols/tls/src/tls/wire.rs' -/
 @[expose, reducible]
 def U16.Insts.Fictionet_proto_tlsTlsWireWire : tls.wire.Wire Std.U16 := {
   read_from := U16.Insts.Fictionet_proto_tlsTlsWireWire.read_from

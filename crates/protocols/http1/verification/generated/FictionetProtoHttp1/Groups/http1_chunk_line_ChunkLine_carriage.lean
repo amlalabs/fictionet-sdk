@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::chunk_line::{fictionet_proto_http1::http1::chunk_line::ChunkLine}::carriage]:
-    Source: 'protocols/http1/src/http1/chunk_line.rs' -/
+    Source: 'crates/protocols/http1/src/http1/chunk_line.rs' -/
 def http1.chunk_line.ChunkLine.carriage
   (self : http1.chunk_line.ChunkLine) : Result http1.chunk_line.ChunkLine := do
   let b ← http1.chunk_line.ends self.spot

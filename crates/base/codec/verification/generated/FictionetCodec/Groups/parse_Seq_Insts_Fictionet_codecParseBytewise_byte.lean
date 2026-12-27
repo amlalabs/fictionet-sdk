@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Seq<A, B>}::byte]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.Seq.Insts.Fictionet_codecParseBytewise.byte
   {A : Type _} {B : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _}
@@ -48,7 +48,7 @@ def parse.Seq.Insts.Fictionet_codecParseBytewise.byte
       ok { self with first := t }
 
 /-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Seq<A, B>}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.Seq.Insts.Fictionet_codecParseBytewise {A : Type _} {B : Type _}
   {Clause0_Out : Type _} {Clause0_Error : Type _} {Clause2_Out : Type _}

@@ -31,7 +31,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::send::trailers_ok]: loop 0:
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 @[rust_loop]
 def http1.send.trailers_ok_loop
   {K : Type _} (KnowledgeInst : http1.send.Knowledge K) (k : K)
@@ -74,7 +74,7 @@ def http1.send.trailers_ok_loop
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::send::trailers_ok]:
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 def http1.send.trailers_ok
   {K : Type _} {L : Std.Usize} (KnowledgeInst : http1.send.Knowledge K) 
   (k : K) (head : http1.send.Headers) (head_names : http1.send.Names L)

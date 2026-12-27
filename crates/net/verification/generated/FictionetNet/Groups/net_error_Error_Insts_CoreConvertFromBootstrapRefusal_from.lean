@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::error::{impl core::convert::From<fictionet_layer_udp::BootstrapRefusal> for fictionet_net::net::error::Error}::from]:
-    Source: 'net/src/net/error.rs'
+    Source: 'crates/net/src/net/error.rs'
     Visibility: public -/
 def net.error.Error.Insts.CoreConvertFromBootstrapRefusal.from
   (e : fictionet_layer_udp.BootstrapRefusal) : Result net.error.Error := do
@@ -36,7 +36,7 @@ def net.error.Error.Insts.CoreConvertFromBootstrapRefusal.from
     ok net.error.Error.NotAcquiring
 
 /-- Trait implementation: [fictionet_net::net::error::{impl core::convert::From<fictionet_layer_udp::BootstrapRefusal> for fictionet_net::net::error::Error}]
-    Source: 'net/src/net/error.rs' -/
+    Source: 'crates/net/src/net/error.rs' -/
 @[expose, reducible]
 def net.error.Error.Insts.CoreConvertFromBootstrapRefusal : core.convert.From
   net.error.Error fictionet_layer_udp.BootstrapRefusal := {

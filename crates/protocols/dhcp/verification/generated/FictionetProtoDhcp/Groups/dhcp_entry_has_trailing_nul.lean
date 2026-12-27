@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::entry_has_trailing_nul]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 def dhcp.entry_has_trailing_nul
   (entry : dhcp.OptionEntry) (values : Slice Std.U8) : Result Bool := do
   let b ← dhcp.is_nvt_text_option entry.code

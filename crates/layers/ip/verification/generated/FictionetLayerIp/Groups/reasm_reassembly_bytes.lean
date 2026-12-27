@@ -25,7 +25,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::reasm::reassembly_bytes]:
-    Source: 'layers/ip/src/reasm.rs'
+    Source: 'crates/layers/ip/src/reasm.rs'
     Visibility: public -/
 def reasm.reassembly_bytes (data_max : Std.Usize) : Result Std.Usize := do
   let i ← reasm.slot_bytes data_max

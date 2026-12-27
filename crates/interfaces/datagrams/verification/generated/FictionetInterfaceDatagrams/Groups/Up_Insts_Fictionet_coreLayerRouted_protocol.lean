@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::{impl fictionet_core::layer::Routed for fictionet_interface_datagrams::Up<D, E>}::protocol]:
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 def Up.Insts.Fictionet_coreLayerRouted.protocol
   {D : Type _} {E : Type _} (self : Up D E) : Result Std.U8 := do
@@ -31,7 +31,7 @@ def Up.Insts.Fictionet_coreLayerRouted.protocol
   | Up.ProbeDue protocol _ => ok protocol
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl fictionet_core::layer::Routed for fictionet_interface_datagrams::Up<D, E>}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def Up.Insts.Fictionet_coreLayerRouted (D : Type _) (E : Type _) :
   fictionet_core.layer.Routed (Up D E) := {

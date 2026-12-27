@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::{impl core::cmp::PartialEq<fictionet_proto_qpack::qpack::Encoding> for fictionet_proto_qpack::qpack::Encoding}::eq]:
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Encoding.Insts.CoreCmpPartialEqEncoding.eq
   (self : qpack.Encoding) (other : qpack.Encoding) : Result Bool := do
@@ -29,7 +29,7 @@ def qpack.Encoding.Insts.CoreCmpPartialEqEncoding.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::cmp::PartialEq<fictionet_proto_qpack::qpack::Encoding> for fictionet_proto_qpack::qpack::Encoding}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[reducible]
 impl_def qpack.Encoding.Insts.CoreCmpPartialEqEncoding : core.cmp.PartialEq
   qpack.Encoding qpack.Encoding := {
@@ -39,7 +39,7 @@ impl_def qpack.Encoding.Insts.CoreCmpPartialEqEncoding : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::cmp::Eq for fictionet_proto_qpack::qpack::Encoding}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[reducible]
 impl_def qpack.Encoding.Insts.CoreCmpEq : core.cmp.Eq qpack.Encoding := {
   partialEqInst := qpack.Encoding.Insts.CoreCmpPartialEqEncoding

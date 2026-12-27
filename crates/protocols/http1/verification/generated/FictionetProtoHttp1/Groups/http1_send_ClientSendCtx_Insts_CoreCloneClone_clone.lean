@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::send::{impl core::clone::Clone for fictionet_proto_http1::http1::send::ClientSendCtx<'a>}::clone]:
-    Source: 'protocols/http1/src/http1/send.rs'
+    Source: 'crates/protocols/http1/src/http1/send.rs'
     Visibility: public -/
 def http1.send.ClientSendCtx.Insts.CoreCloneClone.clone
   (self : http1.send.ClientSendCtx) : Result http1.send.ClientSendCtx := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http1::http1::send::{impl core::clone::Clone for fictionet_proto_http1::http1::send::ClientSendCtx<'a>}]
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 @[expose, reducible]
 def http1.send.ClientSendCtx.Insts.CoreCloneClone : core.clone.Clone
   http1.send.ClientSendCtx := {
@@ -35,7 +35,7 @@ def http1.send.ClientSendCtx.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::send::{impl core::marker::Copy for fictionet_proto_http1::http1::send::ClientSendCtx<'a>}]
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 @[expose, reducible]
 def http1.send.ClientSendCtx.Insts.CoreMarkerCopy : core.marker.Copy
   http1.send.ClientSendCtx := {

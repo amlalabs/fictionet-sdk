@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::curve_key_length]:
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 def keys.curve_key_length (algorithm : Std.U8) : Result Std.Usize := do
   match algorithm with
   | 3#uscalar => ok 32#usize

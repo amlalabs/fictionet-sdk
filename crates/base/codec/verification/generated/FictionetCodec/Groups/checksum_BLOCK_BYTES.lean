@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::checksum::BLOCK_BYTES]
-    Source: 'base/codec/src/checksum.rs' -/
+    Source: 'crates/base/codec/src/checksum.rs' -/
 @[global_simps, irreducible]
 def checksum.BLOCK_BYTES : Std.Usize := 1073741824#usize
 

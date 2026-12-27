@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::send::{impl core::clone::Clone for fictionet_proto_http1::http1::send::Range}::clone]:
-    Source: 'protocols/http1/src/http1/send.rs'
+    Source: 'crates/protocols/http1/src/http1/send.rs'
     Visibility: public -/
 def http1.send.Range.Insts.CoreCloneClone.clone
   (self : http1.send.Range) : Result http1.send.Range := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http1::http1::send::{impl core::clone::Clone for fictionet_proto_http1::http1::send::Range}]
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 @[expose, reducible]
 def http1.send.Range.Insts.CoreCloneClone : core.clone.Clone http1.send.Range
   := {
@@ -35,7 +35,7 @@ def http1.send.Range.Insts.CoreCloneClone : core.clone.Clone http1.send.Range
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::send::{impl core::marker::Copy for fictionet_proto_http1::http1::send::Range}]
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 @[expose, reducible]
 def http1.send.Range.Insts.CoreMarkerCopy : core.marker.Copy http1.send.Range
   := {

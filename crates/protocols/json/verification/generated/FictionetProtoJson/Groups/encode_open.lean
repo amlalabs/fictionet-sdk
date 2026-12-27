@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::encode::open]:
-    Source: 'protocols/json/src/encode.rs' -/
+    Source: 'crates/protocols/json/src/encode.rs' -/
 def encode.open
   (input : Slice Std.U8) (node : Node) (writer : encode.Writer) :
   Result ((core.result.Result Unit Error) × encode.Writer × (encode.Writer

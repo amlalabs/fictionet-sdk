@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_packets
 /-- [fictionet_interface_packets::LinkParameters]
-    Source: 'interfaces/packets/src/lib.rs'
+    Source: 'crates/interfaces/packets/src/lib.rs'
     Visibility: public -/
 structure LinkParameters where
   link_mtu : Std.U32

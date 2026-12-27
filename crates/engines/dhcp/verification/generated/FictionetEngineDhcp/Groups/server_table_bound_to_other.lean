@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::table::bound_to_other]:
-    Source: 'engines/dhcp/src/server/table.rs' -/
+    Source: 'crates/engines/dhcp/src/server/table.rs' -/
 def server.table.bound_to_other
   (b : server.Binding) (pool : Std.Usize) (key : server.Key)
   (address : Std.U32) (now_s : Std.U64) :

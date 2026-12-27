@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::pair_emitter]:
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 def http3.pair_emitter
   {T : Type _} (PairInst : http3.Pair T) (value : T) :
   Result (core.result.Result (fictionet_codec.parse.Seq

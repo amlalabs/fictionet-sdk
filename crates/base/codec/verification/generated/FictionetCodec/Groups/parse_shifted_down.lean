@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::shifted_down]:
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 def parse.shifted_down
   (value : Std.U64) (bytes : Std.U32) : Result Std.U8 := do
   if bytes < 8#u32

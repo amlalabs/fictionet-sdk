@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::lookup::{impl core::clone::Clone for fictionet_network::lookup::Node}::clone]:
-    Source: 'wire/src/lookup.rs'
+    Source: 'crates/wire/src/lookup.rs'
     Visibility: public -/
 def lookup.Node.Insts.CoreCloneClone.clone
   (self : lookup.Node) : Result lookup.Node := do
   ok self
 
 /-- Trait implementation: [fictionet_network::lookup::{impl core::clone::Clone for fictionet_network::lookup::Node}]
-    Source: 'wire/src/lookup.rs' -/
+    Source: 'crates/wire/src/lookup.rs' -/
 @[expose, reducible]
 def lookup.Node.Insts.CoreCloneClone : core.clone.Clone lookup.Node := {
   clone := lookup.Node.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_network::lookup::{impl core::marker::Copy for fictionet_network::lookup::Node}]
-    Source: 'wire/src/lookup.rs' -/
+    Source: 'crates/wire/src/lookup.rs' -/
 @[expose, reducible]
 def lookup.Node.Insts.CoreMarkerCopy : core.marker.Copy lookup.Node := {
   cloneInst := lookup.Node.Insts.CoreCloneClone

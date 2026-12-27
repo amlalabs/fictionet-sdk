@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::DnsQueryType]
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 @[discriminant u16 [1,2,5,6,12,15,16,28,33]]
 inductive wire.DnsQueryType where
@@ -34,14 +34,14 @@ inductive wire.DnsQueryType where
 | Srv : wire.DnsQueryType
 
 /-- [fictionet_net::wire::{impl core::clone::Clone for fictionet_net::wire::DnsQueryType}::clone]:
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 def wire.DnsQueryType.Insts.CoreCloneClone.clone
   (self : wire.DnsQueryType) : Result wire.DnsQueryType := do
   ok self
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::clone::Clone for fictionet_net::wire::DnsQueryType}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[expose, reducible]
 def wire.DnsQueryType.Insts.CoreCloneClone : core.clone.Clone wire.DnsQueryType
   := {
@@ -49,7 +49,7 @@ def wire.DnsQueryType.Insts.CoreCloneClone : core.clone.Clone wire.DnsQueryType
 }
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::marker::Copy for fictionet_net::wire::DnsQueryType}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[expose, reducible]
 def wire.DnsQueryType.Insts.CoreMarkerCopy : core.marker.Copy wire.DnsQueryType
   := {
@@ -57,7 +57,7 @@ def wire.DnsQueryType.Insts.CoreMarkerCopy : core.marker.Copy wire.DnsQueryType
 }
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::marker::StructuralPartialEq for fictionet_net::wire::DnsQueryType}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[expose, reducible]
 def wire.DnsQueryType.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq wire.DnsQueryType := {

@@ -20,20 +20,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::{impl core::clone::Clone for fictionet_proto_httpsig::sf::Bare}::clone]:
-    Source: 'protocols/httpsig/src/sf.rs'
+    Source: 'crates/protocols/httpsig/src/sf.rs'
     Visibility: public -/
 def sf.Bare.Insts.CoreCloneClone.clone (self : sf.Bare) : Result sf.Bare := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_httpsig::sf::{impl core::clone::Clone for fictionet_proto_httpsig::sf::Bare}]
-    Source: 'protocols/httpsig/src/sf.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf.rs' -/
 @[expose, reducible]
 def sf.Bare.Insts.CoreCloneClone : core.clone.Clone sf.Bare := {
   clone := sf.Bare.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_httpsig::sf::{impl core::marker::Copy for fictionet_proto_httpsig::sf::Bare}]
-    Source: 'protocols/httpsig/src/sf.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf.rs' -/
 @[expose, reducible]
 def sf.Bare.Insts.CoreMarkerCopy : core.marker.Copy sf.Bare := {
   cloneInst := sf.Bare.Insts.CoreCloneClone

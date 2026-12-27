@@ -22,14 +22,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::fixed::{impl fictionet_pz::IntoWire<16usize> for fictionet_proto_link::ndp::fixed::Advertisement}::to_wire]:
-    Source: 'protocols/link/src/ndp/fixed.rs'
+    Source: 'crates/protocols/link/src/ndp/fixed.rs'
     Visibility: public -/
 def ndp.fixed.Advertisement.Insts.Fictionet_pzIntoWire16.to_wire
   (self : ndp.fixed.Advertisement) : Result (Array Std.U8 16#usize) := do
   ndp.fixed.Advertisement.pz_write self
 
 /-- Trait implementation: [fictionet_proto_link::ndp::fixed::{impl fictionet_pz::IntoWire<16usize> for fictionet_proto_link::ndp::fixed::Advertisement}]
-    Source: 'protocols/link/src/ndp/fixed.rs' -/
+    Source: 'crates/protocols/link/src/ndp/fixed.rs' -/
 @[expose, reducible]
 def ndp.fixed.Advertisement.Insts.Fictionet_pzIntoWire16 :
   fictionet_pz.IntoWire ndp.fixed.Advertisement 16#usize := {

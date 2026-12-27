@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::OVERHEAD]
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[global_simps, irreducible] def decoder.OVERHEAD : Std.Usize := 32#usize
 
 end fictionet_proto_qpack

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::Crossing> for fictionet_layer_tcp::conn::Crossing}::eq]:
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 def conn.Crossing.Insts.CoreCmpPartialEqCrossing.eq
   (self : conn.Crossing) (other : conn.Crossing) : Result Bool := do
@@ -29,7 +29,7 @@ def conn.Crossing.Insts.CoreCmpPartialEqCrossing.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::Crossing> for fictionet_layer_tcp::conn::Crossing}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[expose, reducible]
 def conn.Crossing.Insts.CoreCmpPartialEqCrossing : core.cmp.PartialEq
   conn.Crossing conn.Crossing := {
@@ -37,7 +37,7 @@ def conn.Crossing.Insts.CoreCmpPartialEqCrossing : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::Eq for fictionet_layer_tcp::conn::Crossing}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[reducible]
 impl_def conn.Crossing.Insts.CoreCmpEq : core.cmp.Eq conn.Crossing := {
   partialEqInst := conn.Crossing.Insts.CoreCmpPartialEqCrossing

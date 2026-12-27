@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams_with_ports
 /-- [fictionet_interface_datagrams_with_ports::ReceiveSettings]
-    Source: 'interfaces/datagrams-with-ports/src/lib.rs'
+    Source: 'crates/interfaces/datagrams-with-ports/src/lib.rs'
     Visibility: public -/
 structure ReceiveSettings (T : Type _) where
   refuse_no_checksum : Bool

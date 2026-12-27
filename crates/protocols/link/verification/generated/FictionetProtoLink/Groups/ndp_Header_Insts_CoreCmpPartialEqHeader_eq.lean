@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::Header> for fictionet_proto_link::ndp::Header}::eq]:
-    Source: 'protocols/link/src/ndp.rs'
+    Source: 'crates/protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.Header.Insts.CoreCmpPartialEqHeader.eq
   (self : ndp.Header) (other : ndp.Header) : Result Bool := do
@@ -102,7 +102,7 @@ def ndp.Header.Insts.CoreCmpPartialEqHeader.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::Header> for fictionet_proto_link::ndp::Header}]
-    Source: 'protocols/link/src/ndp.rs' -/
+    Source: 'crates/protocols/link/src/ndp.rs' -/
 @[expose, reducible]
 def ndp.Header.Insts.CoreCmpPartialEqHeader : core.cmp.PartialEq ndp.Header
   ndp.Header := {

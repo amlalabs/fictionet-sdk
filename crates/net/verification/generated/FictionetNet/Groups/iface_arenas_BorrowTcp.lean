@@ -25,13 +25,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::arenas::BorrowTcp]
-    Source: 'net/src/iface/arenas.rs'
+    Source: 'crates/net/src/iface/arenas.rs'
     Visibility: public -/
 @[expose, reducible]
 def iface.arenas.BorrowTcp := core.marker.PhantomData Unit
 
 /-- Trait implementation: [fictionet_net::iface::arenas::{impl fictionet_layer_tcp::memory::Memory<&'a mut [u8], &'a mut [fictionet_layer_tcp::assemble::Run], &'a mut [fictionet_layer_tcp::conn::Conn<&'a mut [u8], &'a mut [fictionet_layer_tcp::assemble::Run]>], &'a mut [fictionet_layer_tcp::Owed]> for fictionet_net::iface::arenas::BorrowTcp<'a>}]
-    Source: 'net/src/iface/arenas.rs' -/
+    Source: 'crates/net/src/iface/arenas.rs' -/
 @[expose, reducible]
 def
   iface.arenas.BorrowTcp.Insts.Fictionet_layer_tcpMemoryMemoryMutASliceU8MutASliceRunMutASliceConnMutASliceU8MutASliceRunMutASliceOwed
@@ -60,7 +60,7 @@ def
 }
 
 /-- Trait implementation: [fictionet_net::iface::arenas::{impl fictionet_stack::sockets::TcpMemory<&'a mut [fictionet_stack::sockets::TcpEntry], &'_ mut [u8], &'_ mut [fictionet_layer_tcp::assemble::Run], &'_ mut [fictionet_layer_tcp::conn::Conn<&'_ mut [u8], &'_ mut [fictionet_layer_tcp::assemble::Run]>], &'_ mut [fictionet_layer_tcp::Owed]> for fictionet_net::iface::arenas::BorrowTcp<'a>}]
-    Source: 'net/src/iface/arenas.rs' -/
+    Source: 'crates/net/src/iface/arenas.rs' -/
 @[expose, reducible]
 def
   iface.arenas.BorrowTcp.Insts.Fictionet_stackSocketsTcpMemoryMutASliceTcpEntryMutSliceU8MutSliceRunMutSliceConnMutSliceU8MutSliceRunMutSliceOwed

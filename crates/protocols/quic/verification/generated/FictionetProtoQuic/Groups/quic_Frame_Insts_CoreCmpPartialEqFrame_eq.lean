@@ -37,7 +37,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::Frame> for fictionet_proto_quic::quic::Frame}::eq]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.Frame.Insts.CoreCmpPartialEqFrame.eq
   (self : quic.Frame) (other : quic.Frame) : Result Bool := do
@@ -1013,7 +1013,7 @@ def quic.Frame.Insts.CoreCmpPartialEqFrame.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::Frame> for fictionet_proto_quic::quic::Frame}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.Frame.Insts.CoreCmpPartialEqFrame : core.cmp.PartialEq quic.Frame
   quic.Frame := {

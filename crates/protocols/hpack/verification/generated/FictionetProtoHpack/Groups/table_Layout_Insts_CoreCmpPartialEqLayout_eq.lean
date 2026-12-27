@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::table::{impl core::cmp::PartialEq<fictionet_proto_hpack::table::Layout> for fictionet_proto_hpack::table::Layout}::eq]:
-    Source: 'protocols/hpack/src/table.rs'
+    Source: 'crates/protocols/hpack/src/table.rs'
     Visibility: public -/
 def table.Layout.Insts.CoreCmpPartialEqLayout.eq
   (self : table.Layout) (other : table.Layout) : Result Bool := do
@@ -29,7 +29,7 @@ def table.Layout.Insts.CoreCmpPartialEqLayout.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_hpack::table::{impl core::cmp::PartialEq<fictionet_proto_hpack::table::Layout> for fictionet_proto_hpack::table::Layout}]
-    Source: 'protocols/hpack/src/table.rs' -/
+    Source: 'crates/protocols/hpack/src/table.rs' -/
 @[reducible]
 impl_def table.Layout.Insts.CoreCmpPartialEqLayout : core.cmp.PartialEq
   table.Layout table.Layout := {

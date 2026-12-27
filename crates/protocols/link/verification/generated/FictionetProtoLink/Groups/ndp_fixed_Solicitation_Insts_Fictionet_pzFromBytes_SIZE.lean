@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::fixed::{impl fictionet_pz::FromBytes for fictionet_proto_link::ndp::fixed::Solicitation}::SIZE]
-    Source: 'protocols/link/src/ndp/fixed.rs'
+    Source: 'crates/protocols/link/src/ndp/fixed.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def ndp.fixed.Solicitation.Insts.Fictionet_pzFromBytes.SIZE : Std.Usize :=

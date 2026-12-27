@@ -21,20 +21,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::table::KeyIs]
-    Source: 'engines/dns/src/table.rs'
+    Source: 'crates/engines/dns/src/table.rs'
     Visibility: public -/
 @[expose, reducible]
 def table.KeyIs := Std.U64
 
 /-- [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Connection> for fictionet_engine_dns::table::KeyIs}::test]:
-    Source: 'engines/dns/src/table.rs'
+    Source: 'crates/engines/dns/src/table.rs'
     Visibility: public -/
 def table.KeyIs.Insts.Fictionet_engine_dnsTableTestConnection.test
   (self : table.KeyIs) (row : Connection) : Result Bool := do
   ok (row.key = self)
 
 /-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Connection> for fictionet_engine_dns::table::KeyIs}]
-    Source: 'engines/dns/src/table.rs' -/
+    Source: 'crates/engines/dns/src/table.rs' -/
 @[expose, reducible]
 def table.KeyIs.Insts.Fictionet_engine_dnsTableTestConnection : table.Test
   table.KeyIs Connection := {

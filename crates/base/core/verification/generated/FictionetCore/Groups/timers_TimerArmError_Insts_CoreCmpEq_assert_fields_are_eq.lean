@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::timers::{impl core::cmp::Eq for fictionet_core::timers::TimerArmError}::assert_fields_are_eq]:
-    Source: 'base/core/src/timers.rs'
+    Source: 'crates/base/core/src/timers.rs'
     Visibility: public -/
 def timers.TimerArmError.Insts.CoreCmpEq.assert_fields_are_eq
   (self : timers.TimerArmError) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_core::timers::{impl core::cmp::Eq for fictionet_core::timers::TimerArmError}]
-    Source: 'base/core/src/timers.rs' -/
+    Source: 'crates/base/core/src/timers.rs' -/
 @[expose, reducible]
 def timers.TimerArmError.Insts.CoreCmpEq : core.cmp.Eq timers.TimerArmError
   := {

@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::option_started]:
-    Source: 'protocols/link/src/ndp.rs' -/
+    Source: 'crates/protocols/link/src/ndp.rs' -/
 def ndp.option_started
   (source : Std.U128) (header : ndp.Header) (byte : Std.U8) :
   Result (core.result.Result ndp.NdOption ndp.Error)

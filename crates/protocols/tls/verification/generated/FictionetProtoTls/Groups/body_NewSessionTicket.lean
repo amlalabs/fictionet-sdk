@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::body::NewSessionTicket]
-    Source: 'protocols/tls/src/body.rs'
+    Source: 'crates/protocols/tls/src/body.rs'
     Visibility: public -/
 structure body.NewSessionTicket where
   lifetime : Std.U32
@@ -31,14 +31,14 @@ structure body.NewSessionTicket where
   extensions : body.ExtensionBlock
 
 /-- [fictionet_proto_tls::body::{impl core::clone::Clone for fictionet_proto_tls::body::NewSessionTicket}::clone]:
-    Source: 'protocols/tls/src/body.rs'
+    Source: 'crates/protocols/tls/src/body.rs'
     Visibility: public -/
 def body.NewSessionTicket.Insts.CoreCloneClone.clone
   (self : body.NewSessionTicket) : Result body.NewSessionTicket := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::body::{impl core::clone::Clone for fictionet_proto_tls::body::NewSessionTicket}]
-    Source: 'protocols/tls/src/body.rs' -/
+    Source: 'crates/protocols/tls/src/body.rs' -/
 @[expose, reducible]
 def body.NewSessionTicket.Insts.CoreCloneClone : core.clone.Clone
   body.NewSessionTicket := {
@@ -46,7 +46,7 @@ def body.NewSessionTicket.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::body::{impl core::marker::Copy for fictionet_proto_tls::body::NewSessionTicket}]
-    Source: 'protocols/tls/src/body.rs' -/
+    Source: 'crates/protocols/tls/src/body.rs' -/
 @[expose, reducible]
 def body.NewSessionTicket.Insts.CoreMarkerCopy : core.marker.Copy
   body.NewSessionTicket := {

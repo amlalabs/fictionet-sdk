@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::igmp::{fictionet_layer_ip::igmp::Kind}::from_wire_type]:
-    Source: 'layers/ip/src/igmp.rs'
+    Source: 'crates/layers/ip/src/igmp.rs'
     Visibility: public -/
 def igmp.Kind.from_wire_type (byte : Std.U8) : Result (Option igmp.Kind) := do
   match byte with

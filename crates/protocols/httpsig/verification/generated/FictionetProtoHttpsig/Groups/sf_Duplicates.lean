@@ -19,28 +19,28 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::Duplicates]
-    Source: 'protocols/httpsig/src/sf.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf.rs' -/
 @[discriminant isize]
 inductive sf.Duplicates where
 | Overwrite : sf.Duplicates
 | Reject : sf.Duplicates
 
 /-- [fictionet_proto_httpsig::sf::{impl core::clone::Clone for fictionet_proto_httpsig::sf::Duplicates}::clone]:
-    Source: 'protocols/httpsig/src/sf.rs'
+    Source: 'crates/protocols/httpsig/src/sf.rs'
     Visibility: public -/
 def sf.Duplicates.Insts.CoreCloneClone.clone
   (self : sf.Duplicates) : Result sf.Duplicates := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_httpsig::sf::{impl core::clone::Clone for fictionet_proto_httpsig::sf::Duplicates}]
-    Source: 'protocols/httpsig/src/sf.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf.rs' -/
 @[expose, reducible]
 def sf.Duplicates.Insts.CoreCloneClone : core.clone.Clone sf.Duplicates := {
   clone := sf.Duplicates.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_httpsig::sf::{impl core::marker::Copy for fictionet_proto_httpsig::sf::Duplicates}]
-    Source: 'protocols/httpsig/src/sf.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf.rs' -/
 @[expose, reducible]
 def sf.Duplicates.Insts.CoreMarkerCopy : core.marker.Copy sf.Duplicates := {
   cloneInst := sf.Duplicates.Insts.CoreCloneClone

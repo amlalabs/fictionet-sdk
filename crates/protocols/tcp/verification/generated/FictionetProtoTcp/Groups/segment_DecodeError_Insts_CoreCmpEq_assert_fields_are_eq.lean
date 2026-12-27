@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::segment::{impl core::cmp::Eq for fictionet_proto_tcp::segment::DecodeError}::assert_fields_are_eq]:
-    Source: 'protocols/tcp/src/segment.rs'
+    Source: 'crates/protocols/tcp/src/segment.rs'
     Visibility: public -/
 def segment.DecodeError.Insts.CoreCmpEq.assert_fields_are_eq
   (self : segment.DecodeError) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::cmp::Eq for fictionet_proto_tcp::segment::DecodeError}]
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[expose, reducible]
 def segment.DecodeError.Insts.CoreCmpEq : core.cmp.Eq segment.DecodeError := {
   partialEqInst := segment.DecodeError.Insts.CoreCmpPartialEqDecodeError

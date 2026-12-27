@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::reply::{impl core::cmp::PartialEq<fictionet_engine_dns::reply::Taken> for fictionet_engine_dns::reply::Taken}::eq]:
-    Source: 'engines/dns/src/reply.rs'
+    Source: 'crates/engines/dns/src/reply.rs'
     Visibility: public -/
 def reply.Taken.Insts.CoreCmpPartialEqTaken.eq
   (self : reply.Taken) (other : reply.Taken) : Result Bool := do
@@ -29,7 +29,7 @@ def reply.Taken.Insts.CoreCmpPartialEqTaken.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_engine_dns::reply::{impl core::cmp::PartialEq<fictionet_engine_dns::reply::Taken> for fictionet_engine_dns::reply::Taken}]
-    Source: 'engines/dns/src/reply.rs' -/
+    Source: 'crates/engines/dns/src/reply.rs' -/
 @[expose, reducible]
 def reply.Taken.Insts.CoreCmpPartialEqTaken : core.cmp.PartialEq reply.Taken
   reply.Taken := {
@@ -37,7 +37,7 @@ def reply.Taken.Insts.CoreCmpPartialEqTaken : core.cmp.PartialEq reply.Taken
 }
 
 /-- Trait implementation: [fictionet_engine_dns::reply::{impl core::cmp::Eq for fictionet_engine_dns::reply::Taken}]
-    Source: 'engines/dns/src/reply.rs' -/
+    Source: 'crates/engines/dns/src/reply.rs' -/
 @[reducible]
 impl_def reply.Taken.Insts.CoreCmpEq : core.cmp.Eq reply.Taken := {
   partialEqInst := reply.Taken.Insts.CoreCmpPartialEqTaken

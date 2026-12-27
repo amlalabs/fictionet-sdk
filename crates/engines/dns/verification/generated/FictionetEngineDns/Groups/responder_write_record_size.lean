@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::write::record_size]:
-    Source: 'engines/dns/src/responder/write.rs' -/
+    Source: 'crates/engines/dns/src/responder/write.rs' -/
 def responder.write.record_size
   (r : fictionet_proto_dns.dns_message.Record) : Result Std.Usize := do
   let i ← fictionet_codec.parse.Span.len r.name.wire

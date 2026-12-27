@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::reassembly_timeout_valid]:
-    Source: 'layers/ip/src/lib.rs' -/
+    Source: 'crates/layers/ip/src/lib.rs' -/
 def reassembly_timeout_valid (timeout_ms : Std.U64) : Result Bool := do
   let i ← core.num.U64.MAX / 2#u64
   ok ((timeout_ms != 0#u64) && (timeout_ms <= i))

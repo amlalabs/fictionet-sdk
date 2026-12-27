@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::UintError]
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive parse.UintError where
@@ -27,14 +27,14 @@ inductive parse.UintError where
 | Cut : parse.UintError
 
 /-- [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::UintError}::clone]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.UintError.Insts.CoreCloneClone.clone
   (self : parse.UintError) : Result parse.UintError := do
   ok self
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::UintError}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.UintError.Insts.CoreCloneClone : core.clone.Clone parse.UintError
   := {
@@ -42,7 +42,7 @@ def parse.UintError.Insts.CoreCloneClone : core.clone.Clone parse.UintError
 }
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::marker::Copy for fictionet_codec::parse::UintError}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.UintError.Insts.CoreMarkerCopy : core.marker.Copy parse.UintError
   := {
@@ -50,7 +50,7 @@ def parse.UintError.Insts.CoreMarkerCopy : core.marker.Copy parse.UintError
 }
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::marker::StructuralPartialEq for fictionet_codec::parse::UintError}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.UintError.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq parse.UintError := {

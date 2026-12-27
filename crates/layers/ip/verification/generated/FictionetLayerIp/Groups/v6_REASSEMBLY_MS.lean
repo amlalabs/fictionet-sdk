@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v6::REASSEMBLY_MS]
-    Source: 'layers/ip/src/v6.rs' -/
+    Source: 'crates/layers/ip/src/v6.rs' -/
 @[global_simps, irreducible] def v6.REASSEMBLY_MS : Std.U64 := 60000#u64
 
 end fictionet_layer_ip

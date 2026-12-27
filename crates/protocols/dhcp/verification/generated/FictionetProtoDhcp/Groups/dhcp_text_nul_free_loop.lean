@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::text_nul_free]: loop 0:
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 @[rust_loop]
 def dhcp.text_nul_free_loop
@@ -41,7 +41,7 @@ def dhcp.text_nul_free_loop
 partial_fixpoint
 
 /-- [fictionet_proto_dhcp::dhcp::text_nul_free]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 @[expose, reducible]
 def dhcp.text_nul_free

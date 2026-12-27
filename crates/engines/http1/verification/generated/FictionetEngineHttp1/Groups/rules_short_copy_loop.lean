@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::rules::short_copy]: loop 0:
-    Source: 'engines/http1/src/rules.rs' -/
+    Source: 'crates/engines/http1/src/rules.rs' -/
 @[rust_loop]
 def rules.short_copy_loop
   (bytes : Slice Std.U8) (out : fictionet_core.byte_stream.octets.Short)
@@ -59,7 +59,7 @@ def rules.short_copy_loop
 partial_fixpoint
 
 /-- [fictionet_engine_http1::rules::short_copy]:
-    Source: 'engines/http1/src/rules.rs' -/
+    Source: 'crates/engines/http1/src/rules.rs' -/
 def rules.short_copy
   (bytes : Slice Std.U8) : Result fictionet_core.byte_stream.octets.Short := do
   let out ← fictionet_core.byte_stream.octets.Short.new

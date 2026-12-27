@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::pad_fault]:
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 def http2.pad_fault
   (length : Std.U32) (fields : Std.Usize) (pad : Std.Usize) :
   Result (Option http2.Error)

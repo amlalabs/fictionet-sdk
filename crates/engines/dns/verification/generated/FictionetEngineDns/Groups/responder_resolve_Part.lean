@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::resolve::Part]
-    Source: 'engines/dns/src/responder/resolve.rs' -/
+    Source: 'crates/engines/dns/src/responder/resolve.rs' -/
 @[discriminant isize]
 inductive responder.resolve.Part where
 | Answer : responder.resolve.Part
@@ -28,14 +28,14 @@ inductive responder.resolve.Part where
 | Extra : responder.resolve.Part
 
 /-- [fictionet_engine_dns::responder::resolve::{impl core::clone::Clone for fictionet_engine_dns::responder::resolve::Part}::clone]:
-    Source: 'engines/dns/src/responder/resolve.rs'
+    Source: 'crates/engines/dns/src/responder/resolve.rs'
     Visibility: public -/
 def responder.resolve.Part.Insts.CoreCloneClone.clone
   (self : responder.resolve.Part) : Result responder.resolve.Part := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dns::responder::resolve::{impl core::clone::Clone for fictionet_engine_dns::responder::resolve::Part}]
-    Source: 'engines/dns/src/responder/resolve.rs' -/
+    Source: 'crates/engines/dns/src/responder/resolve.rs' -/
 @[expose, reducible]
 def responder.resolve.Part.Insts.CoreCloneClone : core.clone.Clone
   responder.resolve.Part := {
@@ -43,7 +43,7 @@ def responder.resolve.Part.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_engine_dns::responder::resolve::{impl core::marker::Copy for fictionet_engine_dns::responder::resolve::Part}]
-    Source: 'engines/dns/src/responder/resolve.rs' -/
+    Source: 'crates/engines/dns/src/responder/resolve.rs' -/
 @[expose, reducible]
 def responder.resolve.Part.Insts.CoreMarkerCopy : core.marker.Copy
   responder.resolve.Part := {

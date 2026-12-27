@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::decoder::{impl core::cmp::PartialEq<fictionet_proto_hpack::decoder::FieldRow> for fictionet_proto_hpack::decoder::FieldRow}::eq]:
-    Source: 'protocols/hpack/src/decoder.rs'
+    Source: 'crates/protocols/hpack/src/decoder.rs'
     Visibility: public -/
 def decoder.FieldRow.Insts.CoreCmpPartialEqFieldRow.eq
   (self : decoder.FieldRow) (other : decoder.FieldRow) : Result Bool := do
@@ -35,7 +35,7 @@ def decoder.FieldRow.Insts.CoreCmpPartialEqFieldRow.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_hpack::decoder::{impl core::cmp::PartialEq<fictionet_proto_hpack::decoder::FieldRow> for fictionet_proto_hpack::decoder::FieldRow}]
-    Source: 'protocols/hpack/src/decoder.rs' -/
+    Source: 'crates/protocols/hpack/src/decoder.rs' -/
 @[reducible]
 impl_def decoder.FieldRow.Insts.CoreCmpPartialEqFieldRow : core.cmp.PartialEq
   decoder.FieldRow decoder.FieldRow := {

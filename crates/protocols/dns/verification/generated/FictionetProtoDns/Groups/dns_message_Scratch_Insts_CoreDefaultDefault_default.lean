@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::{impl core::default::Default for fictionet_proto_dns::dns_message::Scratch}::default]:
-    Source: 'protocols/dns/src/dns/message.rs'
+    Source: 'crates/protocols/dns/src/dns/message.rs'
     Visibility: public -/
 def dns_message.Scratch.Insts.CoreDefaultDefault.default
   : Result dns_message.Scratch := do
   dns_message.Scratch.new
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::default::Default for fictionet_proto_dns::dns_message::Scratch}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[expose, reducible]
 def dns_message.Scratch.Insts.CoreDefaultDefault : core.default.Default
   dns_message.Scratch := {

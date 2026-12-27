@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::facade::{fictionet_stack::facade::SlotBounds}::is_udp_reverse]:
-    Source: 'stack/src/facade.rs'
+    Source: 'crates/stack/src/facade.rs'
     Visibility: public -/
 def facade.SlotBounds.is_udp_reverse
   (self : facade.SlotBounds) : Result Bool := do

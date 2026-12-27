@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::Bootstrap]
-    Source: 'layers/udp/src/lib.rs'
+    Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive Bootstrap where
@@ -30,28 +30,28 @@ inductive Bootstrap where
 | Acquiring : Bootstrap
 
 /-- [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::Bootstrap}::clone]:
-    Source: 'layers/udp/src/lib.rs'
+    Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
 def Bootstrap.Insts.CoreCloneClone.clone
   (self : Bootstrap) : Result Bootstrap := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::Bootstrap}]
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 @[expose, reducible]
 def Bootstrap.Insts.CoreCloneClone : core.clone.Clone Bootstrap := {
   clone := Bootstrap.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_udp::{impl core::marker::Copy for fictionet_layer_udp::Bootstrap}]
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 @[expose, reducible]
 def Bootstrap.Insts.CoreMarkerCopy : core.marker.Copy Bootstrap := {
   cloneInst := Bootstrap.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_layer_udp::{impl core::marker::StructuralPartialEq for fictionet_layer_udp::Bootstrap}]
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 @[expose, reducible]
 def Bootstrap.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq Bootstrap := {

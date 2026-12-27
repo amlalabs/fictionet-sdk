@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv6::{impl core::cmp::PartialEq<fictionet_proto_ip::ipv6::Seen> for fictionet_proto_ip::ipv6::Seen}::eq]:
-    Source: 'protocols/ip/src/ipv6.rs'
+    Source: 'crates/protocols/ip/src/ipv6.rs'
     Visibility: public -/
 def ipv6.Seen.Insts.CoreCmpPartialEqSeen.eq
   (self : ipv6.Seen) (other : ipv6.Seen) : Result Bool := do
@@ -38,7 +38,7 @@ def ipv6.Seen.Insts.CoreCmpPartialEqSeen.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ip::ipv6::{impl core::cmp::PartialEq<fictionet_proto_ip::ipv6::Seen> for fictionet_proto_ip::ipv6::Seen}]
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 @[expose, reducible]
 def ipv6.Seen.Insts.CoreCmpPartialEqSeen : core.cmp.PartialEq ipv6.Seen
   ipv6.Seen := {

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::DSS_DATA_FIN]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 @[global_simps, irreducible] def mptcp.DSS_DATA_FIN : Std.U8 := 16#u8
 
 end fictionet_proto_mptcp

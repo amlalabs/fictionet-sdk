@@ -26,7 +26,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::memory::Limits]
-    Source: 'layers/ip/src/memory.rs'
+    Source: 'crates/layers/ip/src/memory.rs'
     Visibility: public -/
 structure memory.Limits where
   addresses4 : Std.Usize
@@ -40,7 +40,7 @@ structure memory.Limits where
   message_bytes : Std.Usize
 
 /-- [fictionet_layer_ip::memory::layout]:
-    Source: 'layers/ip/src/memory.rs'
+    Source: 'crates/layers/ip/src/memory.rs'
     Visibility: public -/
 def memory.layout (limits : memory.Limits) : Result memory.Layout := do
   let capped ←

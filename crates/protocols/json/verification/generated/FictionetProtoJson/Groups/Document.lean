@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::Document]
-    Source: 'protocols/json/src/lib.rs'
+    Source: 'crates/protocols/json/src/lib.rs'
     Visibility: public -/
 structure Document (VALUES : Std.Usize) where
   input : Slice Std.U8
@@ -29,7 +29,7 @@ structure Document (VALUES : Std.Usize) where
   limits : Limits
 
 /-- [fictionet_proto_json::{fictionet_proto_json::Document<'input, VALUES>}::source]:
-    Source: 'protocols/json/src/lib.rs'
+    Source: 'crates/protocols/json/src/lib.rs'
     Visibility: public -/
 def Document.source
   {VALUES : Std.Usize} (self : Document VALUES) : Result (Slice Std.U8) := do

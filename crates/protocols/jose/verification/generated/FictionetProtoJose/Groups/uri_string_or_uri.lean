@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::uri::string_or_uri]:
-    Source: 'protocols/jose/src/uri.rs'
+    Source: 'crates/protocols/jose/src/uri.rs'
     Visibility: public -/
 def uri.string_or_uri (text : Slice Std.U8) : Result Bool := do
   let i := Slice.len text

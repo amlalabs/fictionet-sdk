@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::route::{impl fictionet_codec::parse::Parse<fictionet_proto_quic::quic::route::Route, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::route::ReadRoute}::next]:
-    Source: 'protocols/quic/src/quic/route.rs'
+    Source: 'crates/protocols/quic/src/quic/route.rs'
     Visibility: public -/
 def quic.route.ReadRoute.Insts.Fictionet_codecParseParseRouteError.next
   (self : quic.route.ReadRoute) :
@@ -38,7 +38,7 @@ def quic.route.ReadRoute.Insts.Fictionet_codecParseParseRouteError.next
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_quic::quic::route::{impl fictionet_codec::parse::Parse<fictionet_proto_quic::quic::route::Route, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::route::ReadRoute}]
-    Source: 'protocols/quic/src/quic/route.rs' -/
+    Source: 'crates/protocols/quic/src/quic/route.rs' -/
 @[expose, reducible]
 def quic.route.ReadRoute.Insts.Fictionet_codecParseParseRouteError :
   fictionet_codec.parse.Parse quic.route.ReadRoute quic.route.Route quic.Error

@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::catalog_rows]: loop 0:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[rust_loop]
 def catalog_rows_loop
   (defaults : Slice Parameter) (host : HostContext) (rows : Codes)
@@ -56,7 +56,7 @@ def catalog_rows_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::catalog_rows]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def catalog_rows
   (defaults : Slice Parameter) (host : HostContext) : Result Codes := do

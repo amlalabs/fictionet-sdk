@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::{impl fictionet_codec::parse::Parse<fictionet_proto_mptcp::mptcp::MptcpOption, fictionet_proto_mptcp::mptcp::Error> for fictionet_proto_mptcp::mptcp::Parser}::next]:
-    Source: 'protocols/mptcp/src/mptcp.rs'
+    Source: 'crates/protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Parser.Insts.Fictionet_codecParseParseMptcpOptionError.next
   (self : mptcp.Parser) :
@@ -39,7 +39,7 @@ def mptcp.Parser.Insts.Fictionet_codecParseParseMptcpOptionError.next
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl fictionet_codec::parse::Parse<fictionet_proto_mptcp::mptcp::MptcpOption, fictionet_proto_mptcp::mptcp::Error> for fictionet_proto_mptcp::mptcp::Parser}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 @[expose, reducible]
 def mptcp.Parser.Insts.Fictionet_codecParseParseMptcpOptionError :
   fictionet_codec.parse.Parse mptcp.Parser mptcp.MptcpOption mptcp.Error := {

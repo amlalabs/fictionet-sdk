@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Span}::clone]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.Span.Insts.CoreCloneClone.clone
   (self : parse.Span) : Result parse.Span := do
   ok self
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Span}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.Span.Insts.CoreCloneClone : core.clone.Clone parse.Span := {
   clone := parse.Span.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::marker::Copy for fictionet_codec::parse::Span}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.Span.Insts.CoreMarkerCopy : core.marker.Copy parse.Span := {
   cloneInst := parse.Span.Insts.CoreCloneClone

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::OptionEntry> for fictionet_proto_dhcp::dhcp::OptionEntry}::eq]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 def dhcp.OptionEntry.Insts.CoreCmpPartialEqOptionEntry.eq
   (self : dhcp.OptionEntry) (other : dhcp.OptionEntry) : Result Bool := do
@@ -31,7 +31,7 @@ def dhcp.OptionEntry.Insts.CoreCmpPartialEqOptionEntry.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::OptionEntry> for fictionet_proto_dhcp::dhcp::OptionEntry}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.OptionEntry.Insts.CoreCmpPartialEqOptionEntry : core.cmp.PartialEq
   dhcp.OptionEntry dhcp.OptionEntry := {

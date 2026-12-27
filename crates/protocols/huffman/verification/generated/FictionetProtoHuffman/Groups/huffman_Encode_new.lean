@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_huffman
 /-- [fictionet_proto_huffman::huffman::{fictionet_proto_huffman::huffman::Encode<'a>}::new]:
-    Source: 'protocols/huffman/src/huffman.rs'
+    Source: 'crates/protocols/huffman/src/huffman.rs'
     Visibility: public -/
 def huffman.Encode.new (plain : Slice Std.U8) : Result huffman.Encode := do
   ok { rest := plain, pending := 0#u64, bits := 0#u32 }

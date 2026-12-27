@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::utf8_lead]:
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 def ssh.utf8_lead
   (octet : Std.U8) : Result (core.result.Result ssh.Utf8State ssh.Error) := do
   if octet < 194#u8

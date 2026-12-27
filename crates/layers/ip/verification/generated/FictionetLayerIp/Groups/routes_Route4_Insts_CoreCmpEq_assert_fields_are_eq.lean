@@ -24,14 +24,14 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::routes::{impl core::cmp::Eq for fictionet_layer_ip::routes::Route4}::assert_fields_are_eq]:
-    Source: 'layers/ip/src/routes.rs'
+    Source: 'crates/layers/ip/src/routes.rs'
     Visibility: public -/
 def routes.Route4.Insts.CoreCmpEq.assert_fields_are_eq
   (self : routes.Route4) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_layer_ip::routes::{impl core::cmp::Eq for fictionet_layer_ip::routes::Route4}]
-    Source: 'layers/ip/src/routes.rs' -/
+    Source: 'crates/layers/ip/src/routes.rs' -/
 @[expose, reducible]
 def routes.Route4.Insts.CoreCmpEq : core.cmp.Eq routes.Route4 := {
   partialEqInst := routes.Route4.Insts.CoreCmpPartialEqRoute4

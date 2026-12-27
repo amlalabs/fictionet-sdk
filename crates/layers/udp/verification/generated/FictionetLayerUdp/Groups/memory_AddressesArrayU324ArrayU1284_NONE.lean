@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::memory::{fictionet_layer_udp::memory::Addresses<[u32; 4usize], [u128; 4usize]>}::NONE]
-    Source: 'layers/udp/src/memory.rs'
+    Source: 'crates/layers/udp/src/memory.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def memory.AddressesArrayU324ArrayU1284.NONE

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::{fictionet_net::wire::IpCidr}::IPV4_DEFAULT]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[global_simps, irreducible]
 def wire.IpCidr.IPV4_DEFAULT : Result wire.IpCidr :=
   do

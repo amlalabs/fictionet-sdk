@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::segment::WINDOW_SCALE_HEAD]
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[global_simps, irreducible] def segment.WINDOW_SCALE_HEAD : Std.U64 := 771#u64
 
 end fictionet_proto_tcp

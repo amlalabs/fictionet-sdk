@@ -21,13 +21,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::rtt::{impl core::default::Default for fictionet_core::rtt::TcpConfig}::default]:
-    Source: 'base/core/src/rtt.rs'
+    Source: 'crates/base/core/src/rtt.rs'
     Visibility: public -/
 def rtt.TcpConfig.Insts.CoreDefaultDefault.default : Result rtt.TcpConfig := do
   ok rtt.TcpConfig.DEFAULT
 
 /-- Trait implementation: [fictionet_core::rtt::{impl core::default::Default for fictionet_core::rtt::TcpConfig}]
-    Source: 'base/core/src/rtt.rs' -/
+    Source: 'crates/base/core/src/rtt.rs' -/
 @[expose, reducible]
 def rtt.TcpConfig.Insts.CoreDefaultDefault : core.default.Default rtt.TcpConfig
   := {

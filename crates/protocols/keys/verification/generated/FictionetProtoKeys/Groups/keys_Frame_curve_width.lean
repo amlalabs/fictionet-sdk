@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::curve_width]:
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 def keys.Frame.curve_width
   (self : keys.Frame) : Result (core.result.Result Std.Usize keys.Error) := do
   let b ← keys.Frame.is_oid self fictionet_proto_x509.x509.oid.PRIME256V1

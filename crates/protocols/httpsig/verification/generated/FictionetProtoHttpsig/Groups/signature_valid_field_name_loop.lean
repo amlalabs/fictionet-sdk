@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::valid_field_name]: loop 0:
-    Source: 'protocols/httpsig/src/signature.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature.rs' -/
 @[rust_loop]
 def signature.valid_field_name_loop
   («name» : Slice Std.U8) (pos : Std.Usize) : Result Bool := do
@@ -123,7 +123,7 @@ def signature.valid_field_name_loop
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::signature::valid_field_name]:
-    Source: 'protocols/httpsig/src/signature.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature.rs' -/
 def signature.valid_field_name («name» : Slice Std.U8) : Result Bool := do
   let b ← core.slice.Slice.is_empty «name»
   if b

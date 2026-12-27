@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::lookup::rotate]: loop 0:
-    Source: 'engines/dns/src/lookup.rs' -/
+    Source: 'crates/engines/dns/src/lookup.rs' -/
 @[rust_loop]
 def lookup.rotate_loop
   {S : Std.Usize} (a : Array Std.U8 S) («at» : Std.Usize) :
@@ -38,7 +38,7 @@ def lookup.rotate_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::lookup::rotate]:
-    Source: 'engines/dns/src/lookup.rs' -/
+    Source: 'crates/engines/dns/src/lookup.rs' -/
 def lookup.rotate
   {S : Std.Usize} {A : Std.Usize} (pending : Pending S A) (server : Std.Usize)
   (retry_limit : Std.U32) (all_in : Bool) :

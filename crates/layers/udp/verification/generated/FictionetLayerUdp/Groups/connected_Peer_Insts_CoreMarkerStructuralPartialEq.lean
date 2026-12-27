@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- Trait implementation: [fictionet_layer_udp::connected::{impl core::marker::StructuralPartialEq for fictionet_layer_udp::connected::Peer}]
-    Source: 'layers/udp/src/connected.rs' -/
+    Source: 'crates/layers/udp/src/connected.rs' -/
 @[expose, reducible]
 def connected.Peer.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq connected.Peer := {

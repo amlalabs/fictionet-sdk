@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::ALL_NODES]
-    Source: 'protocols/link/src/ndp.rs'
+    Source: 'crates/protocols/link/src/ndp.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def ndp.ALL_NODES : Std.U128 := 338963523518870617245727861364146307073#u128

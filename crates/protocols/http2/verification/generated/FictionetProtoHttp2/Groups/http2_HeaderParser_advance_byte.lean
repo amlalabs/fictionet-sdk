@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::HeaderParser}::advance_byte]:
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 def http2.HeaderParser.advance_byte
   (self : http2.HeaderParser) (byte : Std.U8) : Result http2.HeaderParser := do
   let (i, i1, i2, i3) ←

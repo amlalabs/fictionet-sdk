@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::layer::{impl fictionet_core::layer::Holds<Clause0_Clause1_Answer> for fictionet_core::layer::Chain<L, U, Clause1_Request, Clause2_Clause0_Request, Clause2_Clause0_Unsendable>}::release]:
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 def layer.Chain.Insts.Fictionet_coreLayerHolds.release
   {L : Type _} {U : Type _} {Clause0_Above : Type _} {Clause0_UpperRefusal :
@@ -54,7 +54,7 @@ def layer.Chain.Insts.Fictionet_coreLayerHolds.release
   ok { self with upper := t }
 
 /-- Trait implementation: [fictionet_core::layer::{impl fictionet_core::layer::Holds<Clause0_Clause1_Answer> for fictionet_core::layer::Chain<L, U, Clause1_Request, Clause2_Clause0_Request, Clause2_Clause0_Unsendable>}]
-    Source: 'base/core/src/layer.rs' -/
+    Source: 'crates/base/core/src/layer.rs' -/
 @[expose, reducible]
 def layer.Chain.Insts.Fictionet_coreLayerHolds {L : Type _} {U : Type _}
   {Clause0_Above : Type _} {Clause0_UpperRefusal : Type _}

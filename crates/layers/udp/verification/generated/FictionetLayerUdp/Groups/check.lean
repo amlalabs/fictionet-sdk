@@ -28,7 +28,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::check]:
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 def check
   {T0 : Type _} (memoryAddressListInst : memory.AddressList T0)
   (source4 : Std.U32) (source6 : Std.U128) (addresses : T0)

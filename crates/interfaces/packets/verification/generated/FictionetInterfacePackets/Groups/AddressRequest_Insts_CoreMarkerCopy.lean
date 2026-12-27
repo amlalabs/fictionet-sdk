@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_packets
 /-- Trait implementation: [fictionet_interface_packets::{impl core::marker::Copy for fictionet_interface_packets::AddressRequest}]
-    Source: 'interfaces/packets/src/lib.rs' -/
+    Source: 'crates/interfaces/packets/src/lib.rs' -/
 @[expose, reducible]
 def AddressRequest.Insts.CoreMarkerCopy : core.marker.Copy AddressRequest := {
   cloneInst := AddressRequest.Insts.CoreCloneClone

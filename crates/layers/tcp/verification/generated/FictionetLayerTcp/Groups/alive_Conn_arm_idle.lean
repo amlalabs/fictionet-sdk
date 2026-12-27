@@ -30,7 +30,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::arm_idle]:
-    Source: 'layers/tcp/src/alive.rs' -/
+    Source: 'crates/layers/tcp/src/alive.rs' -/
 def alive.Conn.arm_idle
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice

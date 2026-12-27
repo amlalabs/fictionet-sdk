@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::indexed::take_node]:
-    Source: 'protocols/jose/src/indexed.rs' -/
+    Source: 'crates/protocols/jose/src/indexed.rs' -/
 def indexed.take_node
   {VALUES : Std.Usize} (document : fictionet_proto_json.Document VALUES)
   (index : Std.Usize) :

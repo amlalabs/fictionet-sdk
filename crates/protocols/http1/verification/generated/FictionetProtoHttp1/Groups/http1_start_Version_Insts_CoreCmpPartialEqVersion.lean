@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- Trait implementation: [fictionet_proto_http1::http1::start::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::start::Version> for fictionet_proto_http1::http1::start::Version}]
-    Source: 'protocols/http1/src/http1/start.rs' -/
+    Source: 'crates/protocols/http1/src/http1/start.rs' -/
 @[expose, reducible]
 def http1.start.Version.Insts.CoreCmpPartialEqVersion : core.cmp.PartialEq
   http1.start.Version http1.start.Version := {

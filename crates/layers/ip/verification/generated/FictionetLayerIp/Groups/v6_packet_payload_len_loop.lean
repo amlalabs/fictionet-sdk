@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v6::packet_payload_len]: loop 0:
-    Source: 'layers/ip/src/v6.rs' -/
+    Source: 'crates/layers/ip/src/v6.rs' -/
 @[rust_loop]
 def v6.packet_payload_len_loop
   (p : Slice Std.U8) («at» : Std.Usize) («end» : Std.Usize)
@@ -77,7 +77,7 @@ def v6.packet_payload_len_loop
 partial_fixpoint
 
 /-- [fictionet_layer_ip::v6::packet_payload_len]:
-    Source: 'layers/ip/src/v6.rs' -/
+    Source: 'crates/layers/ip/src/v6.rs' -/
 def v6.packet_payload_len
   (p : Slice Std.U8) (fixed_next : Std.U8) (fixed_pl : Std.U16) :
   Result Std.Usize

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::piece_length]:
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 def decoder.piece_length (piece : decoder.Piece) : Result Std.Usize := do
   match piece with
   | decoder.Piece.Fixed _ length => ok length

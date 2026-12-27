@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- Trait implementation: [fictionet_net::net::handles::{impl fictionet_net::net::handles::Socket for fictionet_net::net::handles::TcpStream}]
-    Source: 'net/src/net/handles.rs' -/
+    Source: 'crates/net/src/net/handles.rs' -/
 @[expose, reducible]
 def net.handles.TcpStream.Insts.Fictionet_netNetHandlesSocket :
   net.handles.Socket net.handles.TcpStream := {

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::StreamOffsetLength> for fictionet_proto_quic::quic::StreamOffsetLength}::eq]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.StreamOffsetLength.Insts.CoreCmpPartialEqStreamOffsetLength.eq
   (self : quic.StreamOffsetLength) (other : quic.StreamOffsetLength) :
@@ -40,7 +40,7 @@ def quic.StreamOffsetLength.Insts.CoreCmpPartialEqStreamOffsetLength.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::StreamOffsetLength> for fictionet_proto_quic::quic::StreamOffsetLength}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.StreamOffsetLength.Insts.CoreCmpPartialEqStreamOffsetLength :
   core.cmp.PartialEq quic.StreamOffsetLength quic.StreamOffsetLength := {

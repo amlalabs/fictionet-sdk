@@ -23,14 +23,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ethernet::{impl fictionet_pz::IntoBytes<[u8; 14usize]> for fictionet_proto_link::ethernet::Header}::as_bytes]:
-    Source: 'protocols/link/src/ethernet.rs'
+    Source: 'crates/protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.Header.Insts.Fictionet_pzIntoBytesArrayU814.as_bytes
   (self : ethernet.Header) : Result (Array Std.U8 14#usize) := do
   ethernet.Header.pz_write self
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{impl fictionet_pz::IntoBytes<[u8; 14usize]> for fictionet_proto_link::ethernet::Header}]
-    Source: 'protocols/link/src/ethernet.rs' -/
+    Source: 'crates/protocols/link/src/ethernet.rs' -/
 @[expose, reducible]
 def ethernet.Header.Insts.Fictionet_pzIntoBytesArrayU814 :
   fictionet_pz.IntoBytes ethernet.Header (Array Std.U8 14#usize) := {

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::start::{fictionet_proto_http1::http1::start::Version}::HTTP_11]
-    Source: 'protocols/http1/src/http1/start.rs'
+    Source: 'crates/protocols/http1/src/http1/start.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def http1.start.Version.HTTP_11 : http1.start.Version :=

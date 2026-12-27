@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::head::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::head::FramingError> for fictionet_proto_http1::http1::head::FramingError}::eq]:
-    Source: 'protocols/http1/src/http1/head.rs'
+    Source: 'crates/protocols/http1/src/http1/head.rs'
     Visibility: public -/
 def http1.head.FramingError.Insts.CoreCmpPartialEqFramingError.eq
   (self : http1.head.FramingError) (other : http1.head.FramingError) :
@@ -31,7 +31,7 @@ def http1.head.FramingError.Insts.CoreCmpPartialEqFramingError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_http1::http1::head::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::head::FramingError> for fictionet_proto_http1::http1::head::FramingError}]
-    Source: 'protocols/http1/src/http1/head.rs' -/
+    Source: 'crates/protocols/http1/src/http1/head.rs' -/
 @[expose, reducible]
 def http1.head.FramingError.Insts.CoreCmpPartialEqFramingError :
   core.cmp.PartialEq http1.head.FramingError http1.head.FramingError := {
@@ -39,7 +39,7 @@ def http1.head.FramingError.Insts.CoreCmpPartialEqFramingError :
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::head::{impl core::cmp::Eq for fictionet_proto_http1::http1::head::FramingError}]
-    Source: 'protocols/http1/src/http1/head.rs' -/
+    Source: 'crates/protocols/http1/src/http1/head.rs' -/
 @[reducible]
 impl_def http1.head.FramingError.Insts.CoreCmpEq : core.cmp.Eq
   http1.head.FramingError := {

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::assemble::hole_pipe]:
-    Source: 'layers/tcp/src/assemble.rs' -/
+    Source: 'crates/layers/tcp/src/assemble.rs' -/
 def assemble.hole_pipe
   («from» : Std.U64) («to» : Std.U64) (edge : Std.U64) (rxt : Std.U64) :
   Result Std.U64

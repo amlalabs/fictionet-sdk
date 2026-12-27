@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v6::source_ok]:
-    Source: 'layers/ip/src/v6.rs' -/
+    Source: 'crates/layers/ip/src/v6.rs' -/
 def v6.source_ok (source : Std.U128) : Result Bool := do
   let i ← source >>> 120#i32
   ok ((i != 255#u128) && (source != 1#u128))

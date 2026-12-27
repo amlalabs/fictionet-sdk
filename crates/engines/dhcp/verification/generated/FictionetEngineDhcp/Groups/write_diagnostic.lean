@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::write_diagnostic]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 def write_diagnostic
   (send : Send) (w : fictionet_proto_dhcp.dhcp.Writer) (out : Slice Std.U8) :
   Result (Bool × fictionet_proto_dhcp.dhcp.Writer × (Slice Std.U8))

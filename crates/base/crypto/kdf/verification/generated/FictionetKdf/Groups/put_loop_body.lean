@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_kdf
 /-- [fictionet_kdf::put]: loop body 0:
-    Source: 'base/crypto/kdf/src/lib.rs' -/
+    Source: 'crates/base/crypto/kdf/src/lib.rs' -/
 @[rust_loop_body]
 def put_loop.body
   («at» : Std.Usize) (src : Slice Std.U8) (dst : Slice Std.U8)
@@ -37,7 +37,7 @@ def put_loop.body
   else ok (done dst)
 
 /-- [fictionet_kdf::put]: loop 0:
-    Source: 'base/crypto/kdf/src/lib.rs' -/
+    Source: 'crates/base/crypto/kdf/src/lib.rs' -/
 @[rust_loop]
 def put_loop
   (dst : Slice Std.U8) («at» : Std.Usize) (src : Slice Std.U8)
@@ -49,7 +49,7 @@ def put_loop
     (dst, i)
 
 /-- [fictionet_kdf::put]:
-    Source: 'base/crypto/kdf/src/lib.rs' -/
+    Source: 'crates/base/crypto/kdf/src/lib.rs' -/
 @[expose, reducible]
 def put
   (dst : Slice Std.U8) («at» : Std.Usize) (src : Slice Std.U8) :

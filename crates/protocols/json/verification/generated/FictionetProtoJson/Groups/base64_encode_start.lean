@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::base64::encode_start]:
-    Source: 'protocols/json/src/base64.rs' -/
+    Source: 'crates/protocols/json/src/base64.rs' -/
 def base64.encode_start
   (input : Slice Std.U8) (output : Slice Std.U8) (groups : Std.Usize) :
   Result (Std.Usize × (Slice Std.U8))

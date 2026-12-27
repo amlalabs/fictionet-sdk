@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::CrlDistributionPoints> for fictionet_proto_x509::x509::CrlDistributionPoints}::eq]:
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.CrlDistributionPoints.Insts.CoreCmpPartialEqCrlDistributionPoints.eq
   (self : x509.CrlDistributionPoints) (other : x509.CrlDistributionPoints) :
@@ -31,7 +31,7 @@ def x509.CrlDistributionPoints.Insts.CoreCmpPartialEqCrlDistributionPoints.eq
     other.points
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::CrlDistributionPoints> for fictionet_proto_x509::x509::CrlDistributionPoints}]
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'crates/protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.CrlDistributionPoints.Insts.CoreCmpPartialEqCrlDistributionPoints
   : core.cmp.PartialEq x509.CrlDistributionPoints x509.CrlDistributionPoints

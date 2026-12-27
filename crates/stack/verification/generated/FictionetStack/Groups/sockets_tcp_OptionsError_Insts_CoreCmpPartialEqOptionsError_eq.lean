@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::tcp::{impl core::cmp::PartialEq<fictionet_stack::sockets::tcp::OptionsError> for fictionet_stack::sockets::tcp::OptionsError}::eq]:
-    Source: 'stack/src/sockets/tcp.rs'
+    Source: 'crates/stack/src/sockets/tcp.rs'
     Visibility: public -/
 def sockets.tcp.OptionsError.Insts.CoreCmpPartialEqOptionsError.eq
   (self : sockets.tcp.OptionsError) (other : sockets.tcp.OptionsError) :
@@ -31,7 +31,7 @@ def sockets.tcp.OptionsError.Insts.CoreCmpPartialEqOptionsError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_stack::sockets::tcp::{impl core::cmp::PartialEq<fictionet_stack::sockets::tcp::OptionsError> for fictionet_stack::sockets::tcp::OptionsError}]
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 @[reducible]
 impl_def sockets.tcp.OptionsError.Insts.CoreCmpPartialEqOptionsError :
   core.cmp.PartialEq sockets.tcp.OptionsError sockets.tcp.OptionsError := {
@@ -41,7 +41,7 @@ impl_def sockets.tcp.OptionsError.Insts.CoreCmpPartialEqOptionsError :
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::tcp::{impl core::cmp::Eq for fictionet_stack::sockets::tcp::OptionsError}]
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 @[reducible]
 impl_def sockets.tcp.OptionsError.Insts.CoreCmpEq : core.cmp.Eq
   sockets.tcp.OptionsError := {

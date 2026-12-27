@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::{impl fictionet_pz::FromWire<20usize> for fictionet_pz_check::TcpHeader}::from_wire]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def TcpHeader.Insts.Fictionet_pzFromWire20.from_wire
   (octets : Array Std.U8 20#usize) : Result TcpHeader := do
   TcpHeader.pz_read octets
 
 /-- Trait implementation: [fictionet_pz_check::{impl fictionet_pz::FromWire<20usize> for fictionet_pz_check::TcpHeader}]
-    Source: 'base/pz/check/src/lib.rs' -/
+    Source: 'crates/base/pz/check/src/lib.rs' -/
 @[expose, reducible]
 def TcpHeader.Insts.Fictionet_pzFromWire20 : fictionet_pz.FromWire TcpHeader
   20#usize := {

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::DataRule}::naptr_byte]:
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 def dns_message.DataRule.naptr_byte
   (self : dns_message.DataRule) (byte : Std.U8) (offset : Std.Usize) :
   Result ((core.result.Result Unit dns_message.Error) × dns_message.DataRule)

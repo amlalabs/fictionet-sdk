@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::rate::{fictionet_engine_dns::responder::rate::RateLimit<T>}::config]:
-    Source: 'engines/dns/src/responder/rate.rs'
+    Source: 'crates/engines/dns/src/responder/rate.rs'
     Visibility: public -/
 def responder.rate.RateLimit.impl.config
   {T : Type _} (coreconvertAsRefTSliceAccountInst : core.convert.AsRef T (Slice

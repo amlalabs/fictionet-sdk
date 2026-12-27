@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::layer::Either]
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive layer.Either (X : Type _) (Y : Type _) where
@@ -27,7 +27,7 @@ inductive layer.Either (X : Type _) (Y : Type _) where
 | Second : Y → layer.Either X Y
 
 /-- [fictionet_core::layer::{impl core::clone::Clone for fictionet_core::layer::Either<X, Y>}::clone]:
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 def layer.Either.Insts.CoreCloneClone.clone
   {X : Type _} {Y : Type _} (corecloneCloneInst : core.clone.Clone X)
@@ -43,7 +43,7 @@ def layer.Either.Insts.CoreCloneClone.clone
     ok (layer.Either.Second t)
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::clone::Clone for fictionet_core::layer::Either<X, Y>}]
-    Source: 'base/core/src/layer.rs' -/
+    Source: 'crates/base/core/src/layer.rs' -/
 @[expose, reducible]
 def layer.Either.Insts.CoreCloneClone {X : Type _} {Y : Type _}
   (corecloneCloneInst : core.clone.Clone X) (corecloneCloneInst1 :
@@ -53,7 +53,7 @@ def layer.Either.Insts.CoreCloneClone {X : Type _} {Y : Type _}
 }
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::marker::Copy for fictionet_core::layer::Either<X, Y>}]
-    Source: 'base/core/src/layer.rs' -/
+    Source: 'crates/base/core/src/layer.rs' -/
 @[expose, reducible]
 def layer.Either.Insts.CoreMarkerCopy {X : Type _} {Y : Type _}
   (coremarkerCopyInst : core.marker.Copy X) (coremarkerCopyInst1 :
@@ -63,7 +63,7 @@ def layer.Either.Insts.CoreMarkerCopy {X : Type _} {Y : Type _}
 }
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::marker::StructuralPartialEq for fictionet_core::layer::Either<X, Y>}]
-    Source: 'base/core/src/layer.rs' -/
+    Source: 'crates/base/core/src/layer.rs' -/
 @[expose, reducible]
 def layer.Either.Insts.CoreMarkerStructuralPartialEq {X : Type _} {Y : Type _}
   (corecmpPartialEqInst : core.cmp.PartialEq X X) (corecmpPartialEqInst1 :

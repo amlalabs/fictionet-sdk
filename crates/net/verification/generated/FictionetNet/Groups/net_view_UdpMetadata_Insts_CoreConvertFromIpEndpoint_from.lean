@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::view::{impl core::convert::From<fictionet_net::wire::IpEndpoint> for fictionet_net::net::view::UdpMetadata}::from]:
-    Source: 'net/src/net/view.rs'
+    Source: 'crates/net/src/net/view.rs'
     Visibility: public -/
 def net.view.UdpMetadata.Insts.CoreConvertFromIpEndpoint.from
   (endpoint : wire.IpEndpoint) : Result net.view.UdpMetadata := do
@@ -32,7 +32,7 @@ def net.view.UdpMetadata.Insts.CoreConvertFromIpEndpoint.from
   ok ut
 
 /-- Trait implementation: [fictionet_net::net::view::{impl core::convert::From<fictionet_net::wire::IpEndpoint> for fictionet_net::net::view::UdpMetadata}]
-    Source: 'net/src/net/view.rs' -/
+    Source: 'crates/net/src/net/view.rs' -/
 @[expose, reducible]
 def net.view.UdpMetadata.Insts.CoreConvertFromIpEndpoint : core.convert.From
   net.view.UdpMetadata wire.IpEndpoint := {

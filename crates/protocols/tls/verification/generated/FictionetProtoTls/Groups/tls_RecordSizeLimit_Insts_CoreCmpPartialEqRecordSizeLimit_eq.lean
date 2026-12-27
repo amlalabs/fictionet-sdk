@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::RecordSizeLimit> for fictionet_proto_tls::tls::RecordSizeLimit}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.RecordSizeLimit.Insts.CoreCmpPartialEqRecordSizeLimit.eq
   (self : tls.RecordSizeLimit) (other : tls.RecordSizeLimit) :
@@ -31,7 +31,7 @@ def tls.RecordSizeLimit.Insts.CoreCmpPartialEqRecordSizeLimit.eq
     other.limit
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::RecordSizeLimit> for fictionet_proto_tls::tls::RecordSizeLimit}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.RecordSizeLimit.Insts.CoreCmpPartialEqRecordSizeLimit :
   core.cmp.PartialEq tls.RecordSizeLimit tls.RecordSizeLimit := {

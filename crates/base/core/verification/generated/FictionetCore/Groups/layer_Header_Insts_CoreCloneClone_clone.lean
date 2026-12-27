@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::layer::{impl core::clone::Clone for fictionet_core::layer::Header<R>}::clone]:
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 def layer.Header.Insts.CoreCloneClone.clone
   {R : Type _} (corecloneCloneInst : core.clone.Clone R)

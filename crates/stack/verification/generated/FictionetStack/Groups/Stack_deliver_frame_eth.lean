@@ -34,7 +34,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::deliver_frame_eth]:
-    Source: 'stack/src/lib.rs'
+    Source: 'crates/stack/src/lib.rs'
     Visibility: public -/
 def Stack.deliver_frame_eth
   {U : Type _} {R : Std.Usize} {MB : Std.Usize} (UpperInst : Upper U)

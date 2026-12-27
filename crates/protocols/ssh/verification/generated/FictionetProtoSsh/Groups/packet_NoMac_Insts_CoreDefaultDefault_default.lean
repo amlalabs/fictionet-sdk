@@ -20,13 +20,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::packet::{impl core::default::Default for fictionet_proto_ssh::packet::NoMac}::default]:
-    Source: 'protocols/ssh/src/packet.rs'
+    Source: 'crates/protocols/ssh/src/packet.rs'
     Visibility: public -/
 def packet.NoMac.Insts.CoreDefaultDefault.default : Result packet.NoMac := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_ssh::packet::{impl core::default::Default for fictionet_proto_ssh::packet::NoMac}]
-    Source: 'protocols/ssh/src/packet.rs' -/
+    Source: 'crates/protocols/ssh/src/packet.rs' -/
 @[expose, reducible]
 def packet.NoMac.Insts.CoreDefaultDefault : core.default.Default packet.NoMac
   := {

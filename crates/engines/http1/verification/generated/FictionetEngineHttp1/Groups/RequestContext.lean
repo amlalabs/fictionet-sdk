@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::RequestContext]
-    Source: 'engines/http1/src/lib.rs'
+    Source: 'crates/engines/http1/src/lib.rs'
     Visibility: public -/
 structure RequestContext where
   target_uri : fictionet_codec.parse.Span
@@ -29,21 +29,21 @@ structure RequestContext where
   server_rejected_higher_version : Bool
 
 /-- [fictionet_engine_http1::{impl core::clone::Clone for fictionet_engine_http1::RequestContext}::clone]:
-    Source: 'engines/http1/src/lib.rs'
+    Source: 'crates/engines/http1/src/lib.rs'
     Visibility: public -/
 def RequestContext.Insts.CoreCloneClone.clone
   (self : RequestContext) : Result RequestContext := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_http1::{impl core::clone::Clone for fictionet_engine_http1::RequestContext}]
-    Source: 'engines/http1/src/lib.rs' -/
+    Source: 'crates/engines/http1/src/lib.rs' -/
 @[expose, reducible]
 def RequestContext.Insts.CoreCloneClone : core.clone.Clone RequestContext := {
   clone := RequestContext.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_http1::{impl core::marker::Copy for fictionet_engine_http1::RequestContext}]
-    Source: 'engines/http1/src/lib.rs' -/
+    Source: 'crates/engines/http1/src/lib.rs' -/
 @[expose, reducible]
 def RequestContext.Insts.CoreMarkerCopy : core.marker.Copy RequestContext := {
   cloneInst := RequestContext.Insts.CoreCloneClone

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::first_mask]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 def first_mask (fallback : Slice Parameter) : Result (Option Std.U32) := do
   let row ← fallback_row fallback 1#u8
   let i := Slice.len fallback

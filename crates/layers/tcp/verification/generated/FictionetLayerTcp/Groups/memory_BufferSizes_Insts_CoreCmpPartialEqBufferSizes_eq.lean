@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::memory::{impl core::cmp::PartialEq<fictionet_layer_tcp::memory::BufferSizes> for fictionet_layer_tcp::memory::BufferSizes}::eq]:
-    Source: 'layers/tcp/src/memory.rs'
+    Source: 'crates/layers/tcp/src/memory.rs'
     Visibility: public -/
 def memory.BufferSizes.Insts.CoreCmpPartialEqBufferSizes.eq
   (self : memory.BufferSizes) (other : memory.BufferSizes) : Result Bool := do
@@ -29,7 +29,7 @@ def memory.BufferSizes.Insts.CoreCmpPartialEqBufferSizes.eq
   else ok false
 
 /-- Trait implementation: [fictionet_layer_tcp::memory::{impl core::cmp::PartialEq<fictionet_layer_tcp::memory::BufferSizes> for fictionet_layer_tcp::memory::BufferSizes}]
-    Source: 'layers/tcp/src/memory.rs' -/
+    Source: 'crates/layers/tcp/src/memory.rs' -/
 @[expose, reducible]
 def memory.BufferSizes.Insts.CoreCmpPartialEqBufferSizes : core.cmp.PartialEq
   memory.BufferSizes memory.BufferSizes := {

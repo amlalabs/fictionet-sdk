@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::discovery::dad_deadline]:
-    Source: 'layers/link/src/discovery.rs' -/
+    Source: 'crates/layers/link/src/discovery.rs' -/
 def discovery.dad_deadline
   (own : nd.Own) (retrans_ms : Std.U64) : Result Std.U64 := do
   match own.refused with

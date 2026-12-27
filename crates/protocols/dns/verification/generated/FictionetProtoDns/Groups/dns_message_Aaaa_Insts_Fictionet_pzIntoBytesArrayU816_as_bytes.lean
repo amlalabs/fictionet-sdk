@@ -23,14 +23,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::{impl fictionet_pz::IntoBytes<[u8; 16usize]> for fictionet_proto_dns::dns_message::Aaaa}::as_bytes]:
-    Source: 'protocols/dns/src/dns/message.rs'
+    Source: 'crates/protocols/dns/src/dns/message.rs'
     Visibility: public -/
 def dns_message.Aaaa.Insts.Fictionet_pzIntoBytesArrayU816.as_bytes
   (self : dns_message.Aaaa) : Result (Array Std.U8 16#usize) := do
   dns_message.Aaaa.pz_write self
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl fictionet_pz::IntoBytes<[u8; 16usize]> for fictionet_proto_dns::dns_message::Aaaa}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[expose, reducible]
 def dns_message.Aaaa.Insts.Fictionet_pzIntoBytesArrayU816 :
   fictionet_pz.IntoBytes dns_message.Aaaa (Array Std.U8 16#usize) := {

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::rate::credit]:
-    Source: 'engines/dns/src/responder/rate.rs' -/
+    Source: 'crates/engines/dns/src/responder/rate.rs' -/
 def responder.rate.credit
   (account : responder.rate.Account) (config : responder.rate.RateConfig)
   (now_s : Std.U64) :

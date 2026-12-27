@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::{impl core::iter::traits::iterator::Iterator<&'a [u8]> for fictionet_proto_dns::dns_message::Labels<'a>}::next]: loop 0:
-    Source: 'protocols/dns/src/dns/message.rs'
+    Source: 'crates/protocols/dns/src/dns/message.rs'
     Visibility: public -/
 @[rust_loop]
 def
@@ -111,7 +111,7 @@ def
 partial_fixpoint
 
 /-- [fictionet_proto_dns::dns_message::{impl core::iter::traits::iterator::Iterator<&'a [u8]> for fictionet_proto_dns::dns_message::Labels<'a>}::next]:
-    Source: 'protocols/dns/src/dns/message.rs'
+    Source: 'crates/protocols/dns/src/dns/message.rs'
     Visibility: public -/
 def dns_message.Labels.Insts.CoreIterTraitsIteratorIteratorSharedASliceU8.next
   (self : dns_message.Labels) :
@@ -129,7 +129,7 @@ def dns_message.Labels.Insts.CoreIterTraitsIteratorIteratorSharedASliceU8.next
   else ok (none, { self with «at» := i, limit := i1, done := b })
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::iter::traits::iterator::Iterator<&'a [u8]> for fictionet_proto_dns::dns_message::Labels<'a>}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[expose, reducible]
 def dns_message.Labels.Insts.CoreIterTraitsIteratorIteratorSharedASliceU8 :
   core.iter.traits.iterator.Iterator dns_message.Labels (Slice Std.U8) := {

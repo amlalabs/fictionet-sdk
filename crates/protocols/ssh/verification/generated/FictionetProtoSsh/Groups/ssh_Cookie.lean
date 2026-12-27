@@ -19,13 +19,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::Cookie]
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 structure ssh.Cookie where
   octets : Array Std.U8 16#usize
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Cookie}::pz_read]:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.Cookie.pz_read (a : Array Std.U8 16#usize) : Result ssh.Cookie := do
   let i ← Array.index_usize a 0#usize

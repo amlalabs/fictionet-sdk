@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::places::Mark]
-    Source: 'engines/dhcp/src/server/places.rs' -/
+    Source: 'crates/engines/dhcp/src/server/places.rs' -/
 @[discriminant isize]
 inductive server.places.Mark where
 | Declined : server.places.Mark
@@ -34,7 +34,7 @@ inductive server.places.Mark where
 | Unrecorded : server.places.Mark
 
 /-- [fictionet_engine_dhcp::server::places::bump]:
-    Source: 'engines/dhcp/src/server/places.rs' -/
+    Source: 'crates/engines/dhcp/src/server/places.rs' -/
 def server.places.bump
   (places : Slice server.places.Place) (i : Std.Usize)
   (mark : server.places.Mark) :

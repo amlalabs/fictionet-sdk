@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::{fictionet_pz_check::OffsetWord}::flags]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def OffsetWord.flags (self : OffsetWord) : Result Std.U8 := do
   fictionet_pz.byteorder.U16.octet_bits self.word 1#usize 0#u32 255#u8

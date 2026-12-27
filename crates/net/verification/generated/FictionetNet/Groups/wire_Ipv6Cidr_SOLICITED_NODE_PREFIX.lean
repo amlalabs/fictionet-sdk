@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::{fictionet_net::wire::Ipv6Cidr}::SOLICITED_NODE_PREFIX]
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def wire.Ipv6Cidr.SOLICITED_NODE_PREFIX : Result wire.Ipv6Cidr := do

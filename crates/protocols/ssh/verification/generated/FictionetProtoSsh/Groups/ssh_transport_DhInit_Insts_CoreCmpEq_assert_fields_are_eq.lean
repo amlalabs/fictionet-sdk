@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_transport::{impl core::cmp::Eq for fictionet_proto_ssh::ssh_transport::DhInit}::assert_fields_are_eq]:
-    Source: 'protocols/ssh/src/ssh/transport.rs'
+    Source: 'crates/protocols/ssh/src/ssh/transport.rs'
     Visibility: public -/
 def ssh_transport.DhInit.Insts.CoreCmpEq.assert_fields_are_eq
   (self : ssh_transport.DhInit) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_transport::{impl core::cmp::Eq for fictionet_proto_ssh::ssh_transport::DhInit}]
-    Source: 'protocols/ssh/src/ssh/transport.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/transport.rs' -/
 @[expose, reducible]
 def ssh_transport.DhInit.Insts.CoreCmpEq : core.cmp.Eq ssh_transport.DhInit
   := {

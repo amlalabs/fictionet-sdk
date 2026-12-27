@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::Line> for fictionet_proto_ssh::ssh::Line}::eq]:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.Line.Insts.CoreCmpPartialEqLine.eq
   (self : ssh.Line) (other : ssh.Line) : Result Bool := do
@@ -46,7 +46,7 @@ def ssh.Line.Insts.CoreCmpPartialEqLine.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::Line> for fictionet_proto_ssh::ssh::Line}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[reducible]
 impl_def ssh.Line.Insts.CoreCmpPartialEqLine : core.cmp.PartialEq ssh.Line
   ssh.Line := {

@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::wire::{impl fictionet_proto_quic::quic::wire::Wire for fictionet_proto_quic::quic::varint::VarInt}::read_from]:
-    Source: 'protocols/quic/src/quic/wire.rs'
+    Source: 'crates/protocols/quic/src/quic/wire.rs'
     Visibility: public -/
 def quic.varint.VarInt.Insts.Fictionet_proto_quicQuicWireWire.read_from
   (reader : quic.wire.Reader) :
@@ -35,7 +35,7 @@ def quic.varint.VarInt.Insts.Fictionet_proto_quicQuicWireWire.read_from
   quic.wire.Reader.varint reader
 
 /-- Trait implementation: [fictionet_proto_quic::quic::wire::{impl fictionet_proto_quic::quic::wire::Wire for fictionet_proto_quic::quic::varint::VarInt}]
-    Source: 'protocols/quic/src/quic/wire.rs' -/
+    Source: 'crates/protocols/quic/src/quic/wire.rs' -/
 @[expose, reducible]
 def quic.varint.VarInt.Insts.Fictionet_proto_quicQuicWireWire : quic.wire.Wire
   quic.varint.VarInt := {

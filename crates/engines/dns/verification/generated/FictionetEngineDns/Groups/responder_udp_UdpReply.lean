@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::udp::UdpReply]
-    Source: 'engines/dns/src/responder/udp.rs'
+    Source: 'crates/engines/dns/src/responder/udp.rs'
     Visibility: public -/
 structure responder.udp.UdpReply where
   «local» : Endpoint
   remote : Endpoint
 
 /-- [fictionet_engine_dns::responder::udp::{impl core::clone::Clone for fictionet_engine_dns::responder::udp::UdpReply}::clone]:
-    Source: 'engines/dns/src/responder/udp.rs'
+    Source: 'crates/engines/dns/src/responder/udp.rs'
     Visibility: public -/
 def responder.udp.UdpReply.Insts.CoreCloneClone.clone
   (self : responder.udp.UdpReply) : Result responder.udp.UdpReply := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dns::responder::udp::{impl core::clone::Clone for fictionet_engine_dns::responder::udp::UdpReply}]
-    Source: 'engines/dns/src/responder/udp.rs' -/
+    Source: 'crates/engines/dns/src/responder/udp.rs' -/
 @[expose, reducible]
 def responder.udp.UdpReply.Insts.CoreCloneClone : core.clone.Clone
   responder.udp.UdpReply := {
@@ -42,7 +42,7 @@ def responder.udp.UdpReply.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_engine_dns::responder::udp::{impl core::marker::Copy for fictionet_engine_dns::responder::udp::UdpReply}]
-    Source: 'engines/dns/src/responder/udp.rs' -/
+    Source: 'crates/engines/dns/src/responder/udp.rs' -/
 @[expose, reducible]
 def responder.udp.UdpReply.Insts.CoreMarkerCopy : core.marker.Copy
   responder.udp.UdpReply := {

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::Dimensions]
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 structure ssh_connection.Dimensions where
   columns : fictionet_pz.byteorder.U32
@@ -29,7 +29,7 @@ structure ssh_connection.Dimensions where
   pixel_height : fictionet_pz.byteorder.U32
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Dimensions}::pz_read]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 def ssh_connection.Dimensions.pz_read
   (a : Array Std.U8 16#usize) : Result ssh_connection.Dimensions := do

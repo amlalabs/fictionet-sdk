@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::Crypto> for fictionet_proto_quic::quic::Crypto}::eq]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.Crypto.Insts.CoreCmpPartialEqCrypto.eq
   (self : quic.Crypto) (other : quic.Crypto) : Result Bool := do
@@ -33,7 +33,7 @@ def quic.Crypto.Insts.CoreCmpPartialEqCrypto.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::Crypto> for fictionet_proto_quic::quic::Crypto}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.Crypto.Insts.CoreCmpPartialEqCrypto : core.cmp.PartialEq quic.Crypto
   quic.Crypto := {

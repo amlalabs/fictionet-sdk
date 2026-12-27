@@ -21,12 +21,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::primitive_check::{closure}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.Get.primitive_check.closure := Unit
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::primitive_check::{impl core::ops::function::FnOnce<((fictionet_proto_x509::x509::Kind, usize),), fictionet_proto_x509::x509::Kind> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::primitive_check::{closure}}::call_once]:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 def
   x509.Get.primitive_check.closure.Insts.CoreOpsFunctionFnOnceTuplePairKindUsizeKind.call_once
   (c : x509.Get.primitive_check.closure)
@@ -37,7 +37,7 @@ def
   ok kind
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::primitive_check::{impl core::ops::function::FnOnce<((fictionet_proto_x509::x509::Kind, usize),), fictionet_proto_x509::x509::Kind> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::primitive_check::{closure}}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def
   x509.Get.primitive_check.closure.Insts.CoreOpsFunctionFnOnceTuplePairKindUsizeKind

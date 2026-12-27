@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::{impl core::cmp::PartialEq<fictionet_layer_ip::Acquiring> for fictionet_layer_ip::Acquiring}::eq]:
-    Source: 'layers/ip/src/lib.rs'
+    Source: 'crates/layers/ip/src/lib.rs'
     Visibility: public -/
 def Acquiring.Insts.CoreCmpPartialEqAcquiring.eq
   (self : Acquiring) (other : Acquiring) : Result Bool := do
@@ -32,7 +32,7 @@ def Acquiring.Insts.CoreCmpPartialEqAcquiring.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_ip::{impl core::cmp::PartialEq<fictionet_layer_ip::Acquiring> for fictionet_layer_ip::Acquiring}]
-    Source: 'layers/ip/src/lib.rs' -/
+    Source: 'crates/layers/ip/src/lib.rs' -/
 @[expose, reducible]
 def Acquiring.Insts.CoreCmpPartialEqAcquiring : core.cmp.PartialEq Acquiring
   Acquiring := {
@@ -40,7 +40,7 @@ def Acquiring.Insts.CoreCmpPartialEqAcquiring : core.cmp.PartialEq Acquiring
 }
 
 /-- Trait implementation: [fictionet_layer_ip::{impl core::cmp::Eq for fictionet_layer_ip::Acquiring}]
-    Source: 'layers/ip/src/lib.rs' -/
+    Source: 'crates/layers/ip/src/lib.rs' -/
 @[reducible]
 impl_def Acquiring.Insts.CoreCmpEq : core.cmp.Eq Acquiring := {
   partialEqInst := Acquiring.Insts.CoreCmpPartialEqAcquiring

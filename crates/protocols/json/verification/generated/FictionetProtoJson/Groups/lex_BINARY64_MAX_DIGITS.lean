@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::lex::BINARY64_MAX_DIGITS]
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 @[global_simps, irreducible]
 def lex.BINARY64_MAX_DIGITS : Array Std.U8 309#usize :=
   Array.make 309#usize [

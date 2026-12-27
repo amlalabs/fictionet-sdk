@@ -22,12 +22,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::finish_byte::{closure}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[expose, reducible]
 def hpack.LiteralParser.finish_byte.closure := Unit
 
 /-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::finish_byte::{impl core::ops::function::FnOnce<(fictionet_proto_huffman::huffman::Error,), fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::finish_byte::{closure}}::call_once]:
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 def
   hpack.LiteralParser.finish_byte.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once
   (c : hpack.LiteralParser.finish_byte.closure)
@@ -37,7 +37,7 @@ def
   ok hpack.Error.Huffman
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::finish_byte::{impl core::ops::function::FnOnce<(fictionet_proto_huffman::huffman::Error,), fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::finish_byte::{closure}}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[expose, reducible]
 def
   hpack.LiteralParser.finish_byte.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError

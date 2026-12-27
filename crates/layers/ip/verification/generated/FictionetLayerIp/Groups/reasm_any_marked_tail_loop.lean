@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::reasm::any_marked_tail]: loop 0:
-    Source: 'layers/ip/src/reasm.rs' -/
+    Source: 'crates/layers/ip/src/reasm.rs' -/
 @[rust_loop]
 def reasm.any_marked_tail_loop
   (blocks : Slice Std.U8) («at» : Std.Usize) : Result Bool := do
@@ -38,7 +38,7 @@ def reasm.any_marked_tail_loop
 partial_fixpoint
 
 /-- [fictionet_layer_ip::reasm::any_marked_tail]:
-    Source: 'layers/ip/src/reasm.rs' -/
+    Source: 'crates/layers/ip/src/reasm.rs' -/
 @[expose, reducible]
 def reasm.any_marked_tail
   (blocks : Slice Std.U8) («from» : Std.Usize) : Result Bool := do

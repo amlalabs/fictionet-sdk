@@ -23,21 +23,21 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::memory::{impl core::clone::Clone for fictionet_layer_ip::memory::Layout}::clone]:
-    Source: 'layers/ip/src/memory.rs'
+    Source: 'crates/layers/ip/src/memory.rs'
     Visibility: public -/
 def memory.Layout.Insts.CoreCloneClone.clone
   (self : memory.Layout) : Result memory.Layout := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_ip::memory::{impl core::clone::Clone for fictionet_layer_ip::memory::Layout}]
-    Source: 'layers/ip/src/memory.rs' -/
+    Source: 'crates/layers/ip/src/memory.rs' -/
 @[expose, reducible]
 def memory.Layout.Insts.CoreCloneClone : core.clone.Clone memory.Layout := {
   clone := memory.Layout.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_ip::memory::{impl core::marker::Copy for fictionet_layer_ip::memory::Layout}]
-    Source: 'layers/ip/src/memory.rs' -/
+    Source: 'crates/layers/ip/src/memory.rs' -/
 @[expose, reducible]
 def memory.Layout.Insts.CoreMarkerCopy : core.marker.Copy memory.Layout := {
   cloneInst := memory.Layout.Insts.CoreCloneClone

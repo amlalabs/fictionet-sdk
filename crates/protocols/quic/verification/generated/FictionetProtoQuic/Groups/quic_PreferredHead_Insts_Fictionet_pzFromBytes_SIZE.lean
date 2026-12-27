@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{impl fictionet_pz::FromBytes for fictionet_proto_quic::quic::PreferredHead}::SIZE]
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def quic.PreferredHead.Insts.Fictionet_pzFromBytes.SIZE : Std.Usize := 25#usize

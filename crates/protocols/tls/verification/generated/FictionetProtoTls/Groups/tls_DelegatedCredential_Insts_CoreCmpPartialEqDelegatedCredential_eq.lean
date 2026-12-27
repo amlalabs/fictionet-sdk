@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::DelegatedCredential> for fictionet_proto_tls::tls::DelegatedCredential}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.DelegatedCredential.Insts.CoreCmpPartialEqDelegatedCredential.eq
   (self : tls.DelegatedCredential) (other : tls.DelegatedCredential) :
@@ -46,7 +46,7 @@ def tls.DelegatedCredential.Insts.CoreCmpPartialEqDelegatedCredential.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::DelegatedCredential> for fictionet_proto_tls::tls::DelegatedCredential}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.DelegatedCredential.Insts.CoreCmpPartialEqDelegatedCredential :
   core.cmp.PartialEq tls.DelegatedCredential tls.DelegatedCredential := {

@@ -20,11 +20,11 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::tcp::FAR]
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 @[global_simps, irreducible] def sockets.tcp.FAR : Std.U64 := core.num.U64.MAX
 
 /-- [fictionet_stack::sockets::tcp::{fictionet_stack::sockets::tcp::Settings}::OPENED]
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 @[global_simps, irreducible]
 def sockets.tcp.Settings.OPENED : sockets.tcp.Settings :=
   {

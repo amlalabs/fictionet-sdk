@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ber::{impl core::cmp::Eq for fictionet_codec::ber::Extent}::assert_fields_are_eq]:
-    Source: 'base/codec/src/ber.rs'
+    Source: 'crates/base/codec/src/ber.rs'
     Visibility: public -/
 def ber.Extent.Insts.CoreCmpEq.assert_fields_are_eq
   (self : ber.Extent) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_codec::ber::{impl core::cmp::Eq for fictionet_codec::ber::Extent}]
-    Source: 'base/codec/src/ber.rs' -/
+    Source: 'crates/base/codec/src/ber.rs' -/
 @[expose, reducible]
 def ber.Extent.Insts.CoreCmpEq : core.cmp.Eq ber.Extent := {
   partialEqInst := ber.Extent.Insts.CoreCmpPartialEqExtent

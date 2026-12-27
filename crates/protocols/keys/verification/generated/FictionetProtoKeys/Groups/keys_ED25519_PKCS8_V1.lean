@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_keys
 
 /-- [fictionet_proto_keys::keys::ED25519_PKCS8_V1]
-    Source: 'protocols/keys/src/keys.rs'
+    Source: 'crates/protocols/keys/src/keys.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def keys.ED25519_PKCS8_V1 : Array Std.U8 16#usize :=

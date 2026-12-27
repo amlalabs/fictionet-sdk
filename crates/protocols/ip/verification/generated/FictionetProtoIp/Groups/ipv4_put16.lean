@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv4::put16]:
-    Source: 'protocols/ip/src/ipv4.rs' -/
+    Source: 'crates/protocols/ip/src/ipv4.rs' -/
 def ipv4.put16
   (out : Slice Std.U8) («at» : Std.Usize) (value : Std.U16) :
   Result (Slice Std.U8)

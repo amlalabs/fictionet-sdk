@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::lex::significant_end]: loop 0:
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 @[rust_loop]
 def lex.significant_end_loop
   (digits : Array Std.U8 20#usize) («end» : Std.Usize) :
@@ -36,7 +36,7 @@ def lex.significant_end_loop
 partial_fixpoint
 
 /-- [fictionet_proto_json::lex::significant_end]:
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 @[expose, reducible]
 def lex.significant_end
   (digits : Array Std.U8 20#usize) : Result Std.Usize := do

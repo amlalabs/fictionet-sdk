@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::lex::surrogate_pair]:
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 def lex.surrogate_pair
   (bytes : Slice Std.U8) («at» : Std.Usize) (high : Std.U32) :
   Result (core.result.Result (Std.Usize × Std.U32 × Spelling) Error)

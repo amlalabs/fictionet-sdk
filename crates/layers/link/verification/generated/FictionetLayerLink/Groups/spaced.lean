@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::spaced]:
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 def spaced (asked : When) (now : Std.U64) : Result Bool := do
   when_elapsed asked now RETRY_MS
 

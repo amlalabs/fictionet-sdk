@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- Trait implementation: [fictionet_core::piece::{impl core::convert::AsRef<[u8]> for fictionet_core::piece::Piece<B>}]
-    Source: 'base/core/src/piece.rs' -/
+    Source: 'crates/base/core/src/piece.rs' -/
 @[expose, reducible]
 def piece.Piece.Insts.CoreConvertAsRefSliceU8 {B : Type _}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8)) :

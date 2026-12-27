@@ -29,7 +29,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::receive::grant]:
-    Source: 'engines/dhcp/src/server/receive.rs' -/
+    Source: 'crates/engines/dhcp/src/server/receive.rs' -/
 def server.receive.grant
   (ctx : server.select.Context) (answer : server.reply.Answer)
   (address : Std.U32) (lease : Duration) (out : Slice Std.U8) :

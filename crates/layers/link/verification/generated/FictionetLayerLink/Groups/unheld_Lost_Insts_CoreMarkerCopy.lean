@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- Trait implementation: [fictionet_layer_link::unheld::{impl core::marker::Copy for fictionet_layer_link::unheld::Lost}]
-    Source: 'layers/link/src/unheld.rs' -/
+    Source: 'crates/layers/link/src/unheld.rs' -/
 @[expose, reducible]
 def unheld.Lost.Insts.CoreMarkerCopy : core.marker.Copy unheld.Lost := {
   cloneInst := unheld.Lost.Insts.CoreCloneClone

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::host_chars_ok]: loop 0:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[rust_loop]
 def dhcp.host_chars_ok_loop
   (value : Slice Std.U8) (n : Std.Usize) (ok1 : Bool) (i : Std.Usize) :
@@ -36,7 +36,7 @@ def dhcp.host_chars_ok_loop
 partial_fixpoint
 
 /-- [fictionet_proto_dhcp::dhcp::host_chars_ok]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.host_chars_ok
   (value : Slice Std.U8) (n : Std.Usize) : Result Bool := do

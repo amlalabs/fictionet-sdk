@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_byte_stream
 /-- [fictionet_interface_byte_stream::socket::{fictionet_interface_byte_stream::socket::State<B, N>}::drive_send]: loop body 0:
-    Source: 'interfaces/byte-stream/src/socket.rs' -/
+    Source: 'crates/interfaces/byte-stream/src/socket.rs' -/
 @[rust_loop_body]
 def socket.State.drive_send_loop.body
   {B : Type _} {S : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
@@ -47,7 +47,7 @@ def socket.State.drive_send_loop.body
   else ok (done (self, tcp, moved))
 
 /-- [fictionet_interface_byte_stream::socket::{fictionet_interface_byte_stream::socket::State<B, N>}::drive_send]: loop 0:
-    Source: 'interfaces/byte-stream/src/socket.rs' -/
+    Source: 'crates/interfaces/byte-stream/src/socket.rs' -/
 @[rust_loop]
 def socket.State.drive_send_loop
   {B : Type _} {S : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
@@ -63,7 +63,7 @@ def socket.State.drive_send_loop
     (self, tcp, moved, remaining)
 
 /-- [fictionet_interface_byte_stream::socket::{fictionet_interface_byte_stream::socket::State<B, N>}::drive_send]:
-    Source: 'interfaces/byte-stream/src/socket.rs' -/
+    Source: 'crates/interfaces/byte-stream/src/socket.rs' -/
 def socket.State.drive_send
   {B : Type _} {S : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (TcpSocketFacadeInst :

@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::indexed::{impl fictionet_proto_jose::compact::Base64Url for fictionet_proto_jose::indexed::JsonBase64}::decode]:
-    Source: 'protocols/jose/src/indexed.rs'
+    Source: 'crates/protocols/jose/src/indexed.rs'
     Visibility: public -/
 def indexed.JsonBase64.Insts.Fictionet_proto_joseCompactBase64Url.decode
   (input : Slice Std.U8) (output : Slice Std.U8) :
@@ -45,7 +45,7 @@ def indexed.JsonBase64.Insts.Fictionet_proto_joseCompactBase64Url.decode
       ok (core.result.Result.Err Error.Base64, output1)
 
 /-- Trait implementation: [fictionet_proto_jose::indexed::{impl fictionet_proto_jose::compact::Base64Url for fictionet_proto_jose::indexed::JsonBase64}]
-    Source: 'protocols/jose/src/indexed.rs' -/
+    Source: 'crates/protocols/jose/src/indexed.rs' -/
 @[expose, reducible]
 def indexed.JsonBase64.Insts.Fictionet_proto_joseCompactBase64Url :
   compact.Base64Url indexed.JsonBase64 := {

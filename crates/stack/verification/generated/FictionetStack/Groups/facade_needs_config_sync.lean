@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::facade::needs_config_sync]:
-    Source: 'stack/src/facade.rs'
+    Source: 'crates/stack/src/facade.rs'
     Visibility: public -/
 def facade.needs_config_sync
   (sockets_gen : Std.U64) (stack_gen : Std.U64) : Result Bool := do

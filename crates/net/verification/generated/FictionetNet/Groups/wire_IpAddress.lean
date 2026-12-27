@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::IpAddress]
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 @[discriminant u64]
 inductive wire.IpAddress where
@@ -29,28 +29,28 @@ inductive wire.IpAddress where
 | Ipv6 : core.net.ip_addr.Ipv6Addr → wire.IpAddress
 
 /-- [fictionet_net::wire::IpCidr]
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 structure wire.IpCidr where
   address : wire.IpAddress
   prefix_len : Std.U8
 
 /-- [fictionet_net::iface::types::IpAddrs]
-    Source: 'net/src/iface/types.rs'
+    Source: 'crates/net/src/iface/types.rs'
     Visibility: public -/
 structure iface.types.IpAddrs where
   len : Std.Usize
   view : Array wire.IpCidr 8#usize
 
 /-- [fictionet_net::iface::types::{impl core::clone::Clone for fictionet_net::iface::types::IpAddrs}::clone]:
-    Source: 'net/src/iface/types.rs'
+    Source: 'crates/net/src/iface/types.rs'
     Visibility: public -/
 def iface.types.IpAddrs.Insts.CoreCloneClone.clone
   (self : iface.types.IpAddrs) : Result iface.types.IpAddrs := do
   ok self
 
 /-- Trait implementation: [fictionet_net::iface::types::{impl core::clone::Clone for fictionet_net::iface::types::IpAddrs}]
-    Source: 'net/src/iface/types.rs' -/
+    Source: 'crates/net/src/iface/types.rs' -/
 @[expose, reducible]
 def iface.types.IpAddrs.Insts.CoreCloneClone : core.clone.Clone
   iface.types.IpAddrs := {
@@ -58,7 +58,7 @@ def iface.types.IpAddrs.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_net::iface::types::{impl core::marker::Copy for fictionet_net::iface::types::IpAddrs}]
-    Source: 'net/src/iface/types.rs' -/
+    Source: 'crates/net/src/iface/types.rs' -/
 @[expose, reducible]
 def iface.types.IpAddrs.Insts.CoreMarkerCopy : core.marker.Copy
   iface.types.IpAddrs := {

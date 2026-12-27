@@ -22,12 +22,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::event::{closure}]
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 @[expose, reducible]
 def keys.Get.event.closure := fictionet_proto_asn1.asn1.Tag
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::event::{impl core::ops::function::FnOnce<(fictionet_proto_asn1::asn1::Tag,), bool> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::event::{closure}<'_0>}::call_once]:
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 def keys.Get.event.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool.call_once
   (c : keys.Get.event.closure) (tupled_args : fictionet_proto_asn1.asn1.Tag) :
   Result Bool
@@ -36,7 +36,7 @@ def keys.Get.event.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool.call_once
     fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag tupled_args c
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::event::{impl core::ops::function::FnOnce<(fictionet_proto_asn1::asn1::Tag,), bool> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::event::{closure}<'_0>}]
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 @[expose, reducible]
 def keys.Get.event.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool :
   core.ops.function.FnOnce keys.Get.event.closure fictionet_proto_asn1.asn1.Tag

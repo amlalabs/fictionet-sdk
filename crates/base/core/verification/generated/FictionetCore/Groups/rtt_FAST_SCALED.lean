@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::rtt::FAST_SCALED]
-    Source: 'base/core/src/rtt.rs' -/
+    Source: 'crates/base/core/src/rtt.rs' -/
 @[global_simps, irreducible]
 def rtt.FAST_SCALED : Result Std.U128 := 1#u128 <<< 60#i32
 

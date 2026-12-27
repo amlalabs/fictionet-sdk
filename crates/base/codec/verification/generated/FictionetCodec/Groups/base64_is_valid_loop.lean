@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::base64::is_valid]: loop 0:
-    Source: 'base/codec/src/base64.rs'
+    Source: 'crates/base/codec/src/base64.rs'
     Visibility: public -/
 @[rust_loop]
 def base64.is_valid_loop
@@ -42,7 +42,7 @@ def base64.is_valid_loop
 partial_fixpoint
 
 /-- [fictionet_codec::base64::is_valid]:
-    Source: 'base/codec/src/base64.rs'
+    Source: 'crates/base/codec/src/base64.rs'
     Visibility: public -/
 def base64.is_valid
   (text : Slice Std.U8) (padding : base64.Padding) : Result Bool := do

@@ -26,14 +26,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::view::Listener]
-    Source: 'net/src/net/view.rs'
+    Source: 'crates/net/src/net/view.rs'
     Visibility: public -/
 structure net.view.Listener (L : Type _) (T : Type _) where
   handle : L
   table : T
 
 /-- [fictionet_net::net::view::{fictionet_net::net::view::Listener<L, T>}::status]:
-    Source: 'net/src/net/view.rs'
+    Source: 'crates/net/src/net/view.rs'
     Visibility: public -/
 def net.view.Listener.status
   {TM : Type _} {L : Type _} {T : Type _} {Clause0_Entries : Type _}
@@ -68,7 +68,7 @@ def net.view.Listener.status
         net.error.Error.Insts.CoreConvertFromInvalidHandle residual
 
 /-- [fictionet_net::net::view::{fictionet_net::net::view::Listener<L, T>}::is_listening::{closure}]
-    Source: 'net/src/net/view.rs' -/
+    Source: 'crates/net/src/net/view.rs' -/
 @[expose, reducible]
 def net.view.Listener.is_listening.closure (TM : Type _) (L : Type _) (T :
   Type _) (Clause0_Entries : Type _) (Clause0_Clause0_Buffer : Type _)

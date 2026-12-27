@@ -25,13 +25,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::places::Found]
-    Source: 'engines/dhcp/src/server/places.rs' -/
+    Source: 'crates/engines/dhcp/src/server/places.rs' -/
 structure server.places.Found where
   pool : Std.Usize
   row : Std.Usize
 
 /-- [fictionet_engine_dhcp::server::places::settle]:
-    Source: 'engines/dhcp/src/server/places.rs' -/
+    Source: 'crates/engines/dhcp/src/server/places.rs' -/
 def server.places.settle
   (places : Slice server.places.Place) (heads : Std.Usize)
   (found : server.places.Found) :

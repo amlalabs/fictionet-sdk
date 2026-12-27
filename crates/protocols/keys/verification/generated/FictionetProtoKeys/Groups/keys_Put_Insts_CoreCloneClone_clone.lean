@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::Put<'a>}::clone]:
-    Source: 'protocols/keys/src/keys.rs'
+    Source: 'crates/protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Put.Insts.CoreCloneClone.clone
   (self : keys.Put) : Result keys.Put := do
@@ -46,7 +46,7 @@ def keys.Put.Insts.CoreCloneClone.clone
     }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::Put<'a>}]
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 @[expose, reducible]
 def keys.Put.Insts.CoreCloneClone : core.clone.Clone keys.Put := {
   clone := keys.Put.Insts.CoreCloneClone.clone

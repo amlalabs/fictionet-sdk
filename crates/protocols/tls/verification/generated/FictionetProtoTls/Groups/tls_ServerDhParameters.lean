@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::ServerDhParameters]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.ServerDhParameters where
   prime : fictionet_codec.parse.Span
@@ -28,14 +28,14 @@ structure tls.ServerDhParameters where
   public_key : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::ServerDhParameters}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.ServerDhParameters.Insts.CoreCloneClone.clone
   (self : tls.ServerDhParameters) : Result tls.ServerDhParameters := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::ServerDhParameters}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.ServerDhParameters.Insts.CoreCloneClone : core.clone.Clone
   tls.ServerDhParameters := {
@@ -43,7 +43,7 @@ def tls.ServerDhParameters.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::ServerDhParameters}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.ServerDhParameters.Insts.CoreMarkerCopy : core.marker.Copy
   tls.ServerDhParameters := {
@@ -51,7 +51,7 @@ def tls.ServerDhParameters.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::ServerDhParameters}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.ServerDhParameters.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.ServerDhParameters := {

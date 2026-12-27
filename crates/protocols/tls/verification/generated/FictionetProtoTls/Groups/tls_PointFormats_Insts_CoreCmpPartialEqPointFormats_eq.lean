@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::PointFormats> for fictionet_proto_tls::tls::PointFormats}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.PointFormats.Insts.CoreCmpPartialEqPointFormats.eq
   (self : tls.PointFormats) (other : tls.PointFormats) : Result Bool := do
   tls.wire.List.Insts.CoreCmpPartialEqList.eq self.formats other.formats
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::PointFormats> for fictionet_proto_tls::tls::PointFormats}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.PointFormats.Insts.CoreCmpPartialEqPointFormats : core.cmp.PartialEq
   tls.PointFormats tls.PointFormats := {

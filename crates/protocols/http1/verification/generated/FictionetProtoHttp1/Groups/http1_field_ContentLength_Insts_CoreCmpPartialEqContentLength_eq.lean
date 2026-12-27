@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::field::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::field::ContentLength> for fictionet_proto_http1::http1::field::ContentLength}::eq]:
-    Source: 'protocols/http1/src/http1/field.rs'
+    Source: 'crates/protocols/http1/src/http1/field.rs'
     Visibility: public -/
 def http1.field.ContentLength.Insts.CoreCmpPartialEqContentLength.eq
   (self : http1.field.ContentLength) (other : http1.field.ContentLength) :
@@ -46,7 +46,7 @@ def http1.field.ContentLength.Insts.CoreCmpPartialEqContentLength.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_http1::http1::field::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::field::ContentLength> for fictionet_proto_http1::http1::field::ContentLength}]
-    Source: 'protocols/http1/src/http1/field.rs' -/
+    Source: 'crates/protocols/http1/src/http1/field.rs' -/
 @[expose, reducible]
 def http1.field.ContentLength.Insts.CoreCmpPartialEqContentLength :
   core.cmp.PartialEq http1.field.ContentLength http1.field.ContentLength := {

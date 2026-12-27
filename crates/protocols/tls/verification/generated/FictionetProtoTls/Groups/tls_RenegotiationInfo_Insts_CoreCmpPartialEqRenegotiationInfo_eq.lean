@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::RenegotiationInfo> for fictionet_proto_tls::tls::RenegotiationInfo}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.RenegotiationInfo.Insts.CoreCmpPartialEqRenegotiationInfo.eq
   (self : tls.RenegotiationInfo) (other : tls.RenegotiationInfo) :
@@ -31,7 +31,7 @@ def tls.RenegotiationInfo.Insts.CoreCmpPartialEqRenegotiationInfo.eq
     self.renegotiated_connection other.renegotiated_connection
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::RenegotiationInfo> for fictionet_proto_tls::tls::RenegotiationInfo}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.RenegotiationInfo.Insts.CoreCmpPartialEqRenegotiationInfo :
   core.cmp.PartialEq tls.RenegotiationInfo tls.RenegotiationInfo := {

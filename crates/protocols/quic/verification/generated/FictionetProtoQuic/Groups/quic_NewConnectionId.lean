@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::NewConnectionId]
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 structure quic.NewConnectionId where
   sequence : quic.varint.VarInt
@@ -30,14 +30,14 @@ structure quic.NewConnectionId where
   reset_token : Array Std.U8 16#usize
 
 /-- [fictionet_proto_quic::quic::{impl core::clone::Clone for fictionet_proto_quic::quic::NewConnectionId}::clone]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.NewConnectionId.Insts.CoreCloneClone.clone
   (self : quic.NewConnectionId) : Result quic.NewConnectionId := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::clone::Clone for fictionet_proto_quic::quic::NewConnectionId}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.NewConnectionId.Insts.CoreCloneClone : core.clone.Clone
   quic.NewConnectionId := {
@@ -45,7 +45,7 @@ def quic.NewConnectionId.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::Copy for fictionet_proto_quic::quic::NewConnectionId}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.NewConnectionId.Insts.CoreMarkerCopy : core.marker.Copy
   quic.NewConnectionId := {
@@ -53,7 +53,7 @@ def quic.NewConnectionId.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::NewConnectionId}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.NewConnectionId.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq quic.NewConnectionId := {

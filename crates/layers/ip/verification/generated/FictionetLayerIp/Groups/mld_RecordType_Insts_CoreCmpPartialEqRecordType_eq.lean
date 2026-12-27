@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::mld::{impl core::cmp::PartialEq<fictionet_layer_ip::mld::RecordType> for fictionet_layer_ip::mld::RecordType}::eq]:
-    Source: 'layers/ip/src/mld.rs'
+    Source: 'crates/layers/ip/src/mld.rs'
     Visibility: public -/
 def mld.RecordType.Insts.CoreCmpPartialEqRecordType.eq
   (self : mld.RecordType) (other : mld.RecordType) : Result Bool := do
@@ -32,7 +32,7 @@ def mld.RecordType.Insts.CoreCmpPartialEqRecordType.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_ip::mld::{impl core::cmp::PartialEq<fictionet_layer_ip::mld::RecordType> for fictionet_layer_ip::mld::RecordType}]
-    Source: 'layers/ip/src/mld.rs' -/
+    Source: 'crates/layers/ip/src/mld.rs' -/
 @[expose, reducible]
 def mld.RecordType.Insts.CoreCmpPartialEqRecordType : core.cmp.PartialEq
   mld.RecordType mld.RecordType := {
@@ -40,7 +40,7 @@ def mld.RecordType.Insts.CoreCmpPartialEqRecordType : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_layer_ip::mld::{impl core::cmp::Eq for fictionet_layer_ip::mld::RecordType}]
-    Source: 'layers/ip/src/mld.rs' -/
+    Source: 'crates/layers/ip/src/mld.rs' -/
 @[reducible]
 impl_def mld.RecordType.Insts.CoreCmpEq : core.cmp.Eq mld.RecordType := {
   partialEqInst := mld.RecordType.Insts.CoreCmpPartialEqRecordType

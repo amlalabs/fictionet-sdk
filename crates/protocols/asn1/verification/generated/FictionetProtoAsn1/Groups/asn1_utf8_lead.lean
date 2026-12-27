@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::utf8_lead]:
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 def asn1.utf8_lead
   (byte : Std.U8) : Result (Option (Std.U8 × Std.U32 × Std.U32)) := do
   if (byte >= 194#u8) && (byte <= 223#u8)

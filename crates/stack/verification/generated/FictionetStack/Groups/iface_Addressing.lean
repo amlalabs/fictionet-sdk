@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::iface::Addressing]
-    Source: 'stack/src/iface.rs'
+    Source: 'crates/stack/src/iface.rs'
     Visibility: public -/
 structure iface.Addressing where
   v4 : Array fictionet_layer_ip.Cidr4 8#usize
@@ -36,7 +36,7 @@ structure iface.Addressing where
   routing : fictionet_layer_ip.given.Routing
 
 /-- [fictionet_stack::iface::context::Context]
-    Source: 'stack/src/iface/context.rs'
+    Source: 'crates/stack/src/iface/context.rs'
     Visibility: public -/
 structure iface.context.Context where
   addressing : iface.Addressing
@@ -46,7 +46,7 @@ structure iface.context.Context where
   given_routes : fictionet_layer_ip.given.GivenRoutes
 
 /-- [fictionet_stack::iface::{impl core::clone::Clone for fictionet_stack::iface::Addressing}::clone]:
-    Source: 'stack/src/iface.rs'
+    Source: 'crates/stack/src/iface.rs'
     Visibility: public -/
 def iface.Addressing.Insts.CoreCloneClone.clone
   (self : iface.Addressing) : Result iface.Addressing := do

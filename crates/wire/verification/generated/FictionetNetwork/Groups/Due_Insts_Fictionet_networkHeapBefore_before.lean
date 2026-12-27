@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::{impl fictionet_network::heap::Before for fictionet_network::Due<P>}::before]:
-    Source: 'wire/src/lib.rs'
+    Source: 'crates/wire/src/lib.rs'
     Visibility: public -/
 def Due.Insts.Fictionet_networkHeapBefore.before
   {P : Type _} (self : Due P) (other : Due P) : Result Bool := do
@@ -33,7 +33,7 @@ def Due.Insts.Fictionet_networkHeapBefore.before
     else ok (self.ordinal < other.ordinal)
 
 /-- Trait implementation: [fictionet_network::{impl fictionet_network::heap::Before for fictionet_network::Due<P>}]
-    Source: 'wire/src/lib.rs' -/
+    Source: 'crates/wire/src/lib.rs' -/
 @[expose, reducible]
 def Due.Insts.Fictionet_networkHeapBefore (P : Type _) : heap.Before (Due P)
   := {

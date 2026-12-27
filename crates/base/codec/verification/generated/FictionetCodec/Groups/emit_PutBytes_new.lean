@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::emit::{fictionet_codec::emit::PutBytes<'a>}::new]:
-    Source: 'base/codec/src/emit.rs'
+    Source: 'crates/base/codec/src/emit.rs'
     Visibility: public -/
 def emit.PutBytes.new (bytes : Slice Std.U8) : Result emit.PutBytes := do
   ok { rest := bytes }

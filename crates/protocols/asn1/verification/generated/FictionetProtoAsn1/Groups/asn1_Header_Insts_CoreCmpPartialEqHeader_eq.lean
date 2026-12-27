@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::{impl core::cmp::PartialEq<fictionet_proto_asn1::asn1::Header> for fictionet_proto_asn1::asn1::Header}::eq]:
-    Source: 'protocols/asn1/src/asn1.rs'
+    Source: 'crates/protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Header.Insts.CoreCmpPartialEqHeader.eq
   (self : asn1.Header) (other : asn1.Header) : Result Bool := do
@@ -34,7 +34,7 @@ def asn1.Header.Insts.CoreCmpPartialEqHeader.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::cmp::PartialEq<fictionet_proto_asn1::asn1::Header> for fictionet_proto_asn1::asn1::Header}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 @[reducible]
 impl_def asn1.Header.Insts.CoreCmpPartialEqHeader : core.cmp.PartialEq
   asn1.Header asn1.Header := {

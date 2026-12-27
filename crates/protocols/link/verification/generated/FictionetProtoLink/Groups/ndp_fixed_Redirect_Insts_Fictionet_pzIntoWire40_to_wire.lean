@@ -22,14 +22,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::fixed::{impl fictionet_pz::IntoWire<40usize> for fictionet_proto_link::ndp::fixed::Redirect}::to_wire]:
-    Source: 'protocols/link/src/ndp/fixed.rs'
+    Source: 'crates/protocols/link/src/ndp/fixed.rs'
     Visibility: public -/
 def ndp.fixed.Redirect.Insts.Fictionet_pzIntoWire40.to_wire
   (self : ndp.fixed.Redirect) : Result (Array Std.U8 40#usize) := do
   ndp.fixed.Redirect.pz_write self
 
 /-- Trait implementation: [fictionet_proto_link::ndp::fixed::{impl fictionet_pz::IntoWire<40usize> for fictionet_proto_link::ndp::fixed::Redirect}]
-    Source: 'protocols/link/src/ndp/fixed.rs' -/
+    Source: 'crates/protocols/link/src/ndp/fixed.rs' -/
 @[expose, reducible]
 def ndp.fixed.Redirect.Insts.Fictionet_pzIntoWire40 : fictionet_pz.IntoWire
   ndp.fixed.Redirect 40#usize := {

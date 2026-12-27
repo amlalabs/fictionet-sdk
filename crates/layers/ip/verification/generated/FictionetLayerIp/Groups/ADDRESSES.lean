@@ -22,12 +22,12 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::ADDRESSES]
-    Source: 'layers/ip/src/lib.rs'
+    Source: 'crates/layers/ip/src/lib.rs'
     Visibility: public -/
 @[global_simps, irreducible] def ADDRESSES : Std.Usize := 4#usize
 
 /-- [fictionet_layer_ip::given::IFACE_MAX_ADDR_COUNT]
-    Source: 'layers/ip/src/given.rs'
+    Source: 'crates/layers/ip/src/given.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def given.IFACE_MAX_ADDR_COUNT : Result Std.Usize := 2#usize * ADDRESSES

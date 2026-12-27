@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::overload_octet]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 def dhcp.overload_octet (overload : dhcp.Overload) : Result Std.U8 := do
   match overload with
   | dhcp.Overload.None => ok 0#u8

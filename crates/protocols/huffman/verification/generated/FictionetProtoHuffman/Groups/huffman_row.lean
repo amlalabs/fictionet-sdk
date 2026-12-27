@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_huffman
 /-- [fictionet_proto_huffman::huffman::row]:
-    Source: 'protocols/huffman/src/huffman.rs' -/
+    Source: 'crates/protocols/huffman/src/huffman.rs' -/
 def huffman.row (state : Std.U8) (nibble : Std.U8) : Result Std.U16 := do
   let i ← lift (UScalar.cast .Usize state)
   let i1 ← i <<< 2#i32

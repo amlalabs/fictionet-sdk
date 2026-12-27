@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v4::LINK_LOCAL_BROADCAST]
-    Source: 'layers/ip/src/v4.rs' -/
+    Source: 'crates/layers/ip/src/v4.rs' -/
 @[global_simps, irreducible]
 def v4.LINK_LOCAL_BROADCAST : Std.U32 := 2852061183#u32
 

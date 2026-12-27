@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::{impl core::cmp::PartialEq<fictionet_pz_check::OptionHead> for fictionet_pz_check::OptionHead}::eq]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def OptionHead.Insts.CoreCmpPartialEqOptionHead.eq
   (self : OptionHead) (other : OptionHead) : Result Bool := do
@@ -29,7 +29,7 @@ def OptionHead.Insts.CoreCmpPartialEqOptionHead.eq
   else ok false
 
 /-- Trait implementation: [fictionet_pz_check::{impl core::cmp::PartialEq<fictionet_pz_check::OptionHead> for fictionet_pz_check::OptionHead}]
-    Source: 'base/pz/check/src/lib.rs' -/
+    Source: 'crates/base/pz/check/src/lib.rs' -/
 @[expose, reducible]
 def OptionHead.Insts.CoreCmpPartialEqOptionHead : core.cmp.PartialEq OptionHead
   OptionHead := {

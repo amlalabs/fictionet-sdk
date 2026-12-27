@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::route::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::route::Route> for fictionet_proto_quic::quic::route::Route}::eq]:
-    Source: 'protocols/quic/src/quic/route.rs'
+    Source: 'crates/protocols/quic/src/quic/route.rs'
     Visibility: public -/
 def quic.route.Route.Insts.CoreCmpPartialEqRoute.eq
   (self : quic.route.Route) (other : quic.route.Route) : Result Bool := do
@@ -51,7 +51,7 @@ def quic.route.Route.Insts.CoreCmpPartialEqRoute.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_quic::quic::route::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::route::Route> for fictionet_proto_quic::quic::route::Route}]
-    Source: 'protocols/quic/src/quic/route.rs' -/
+    Source: 'crates/protocols/quic/src/quic/route.rs' -/
 @[expose, reducible]
 def quic.route.Route.Insts.CoreCmpPartialEqRoute : core.cmp.PartialEq
   quic.route.Route quic.route.Route := {

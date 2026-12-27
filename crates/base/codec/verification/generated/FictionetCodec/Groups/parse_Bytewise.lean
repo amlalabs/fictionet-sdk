@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- Trait declaration: [fictionet_codec::parse::Bytewise]
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 structure parse.Bytewise (Self : Type _) where
   full : Self → Result Bool
@@ -27,7 +27,7 @@ structure parse.Bytewise (Self : Type _) where
   run : Self → Slice Std.U8 → Result (Std.Usize × Self)
 
 /-- [fictionet_codec::parse::Bytewise::run]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 @[expose, trait_default]
 def parse.Bytewise.run.default

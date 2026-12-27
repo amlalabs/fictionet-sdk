@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- Trait implementation: [fictionet_layer_udp::memory::{impl core::marker::StructuralPartialEq for fictionet_layer_udp::memory::Layout}]
-    Source: 'layers/udp/src/memory.rs' -/
+    Source: 'crates/layers/udp/src/memory.rs' -/
 @[expose, reducible]
 def memory.Layout.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq memory.Layout := {

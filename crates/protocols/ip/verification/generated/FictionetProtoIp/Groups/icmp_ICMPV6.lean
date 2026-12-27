@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::icmp::ICMPV6]
-    Source: 'protocols/ip/src/icmp.rs' -/
+    Source: 'crates/protocols/ip/src/icmp.rs' -/
 @[global_simps, irreducible] def icmp.ICMPV6 : Std.U8 := 58#u8
 
 end fictionet_proto_ip

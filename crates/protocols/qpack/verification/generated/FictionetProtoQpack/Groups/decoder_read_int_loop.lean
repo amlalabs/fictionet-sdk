@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::read_int]: loop 0:
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[rust_loop]
 def decoder.read_int_loop
   (block : Slice Std.U8)
@@ -55,7 +55,7 @@ def decoder.read_int_loop
 partial_fixpoint
 
 /-- [fictionet_proto_qpack::decoder::read_int]:
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 def decoder.read_int
   (block : Slice Std.U8) («at» : Std.Usize) («prefix» : Std.U8)
   (limits : decoder.Limits) :

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::integer_byte]:
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 def asn1.integer_byte
   (count : Std.Usize) (first : Std.U8) (byte : Std.U8) :
   Result (core.result.Result Unit asn1.Error)

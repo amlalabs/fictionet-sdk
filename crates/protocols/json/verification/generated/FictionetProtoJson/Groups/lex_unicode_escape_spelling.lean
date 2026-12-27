@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::lex::unicode_escape_spelling]:
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 def lex.unicode_escape_spelling
   (scalar : Std.U32) (last_hex : Std.U8) : Result Spelling := do
   if scalar >= 32#u32

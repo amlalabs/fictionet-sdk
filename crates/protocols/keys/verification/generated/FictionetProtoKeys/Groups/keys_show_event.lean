@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::show_event]:
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 def keys.show_event
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   (event : keys.Event) (place : fictionet_codec.view.Place) (view : V) :

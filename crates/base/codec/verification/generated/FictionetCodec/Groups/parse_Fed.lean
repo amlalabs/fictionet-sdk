@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::Fed]
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive parse.Fed (T : Type _) where
@@ -29,7 +29,7 @@ inductive parse.Fed (T : Type _) where
 | Last : T → parse.Fed T
 
 /-- [fictionet_codec::ber::Length]
-    Source: 'base/codec/src/ber.rs'
+    Source: 'crates/base/codec/src/ber.rs'
     Visibility: public -/
 structure ber.Length where
   most_octets : Std.U8
@@ -41,21 +41,21 @@ structure ber.Length where
   out : Option (core.result.Result (parse.Fed ber.Extent) ber.LengthError)
 
 /-- [fictionet_codec::ber::{impl core::clone::Clone for fictionet_codec::ber::Length}::clone]:
-    Source: 'base/codec/src/ber.rs'
+    Source: 'crates/base/codec/src/ber.rs'
     Visibility: public -/
 def ber.Length.Insts.CoreCloneClone.clone
   (self : ber.Length) : Result ber.Length := do
   ok self
 
 /-- Trait implementation: [fictionet_codec::ber::{impl core::clone::Clone for fictionet_codec::ber::Length}]
-    Source: 'base/codec/src/ber.rs' -/
+    Source: 'crates/base/codec/src/ber.rs' -/
 @[expose, reducible]
 def ber.Length.Insts.CoreCloneClone : core.clone.Clone ber.Length := {
   clone := ber.Length.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_codec::ber::{impl core::marker::Copy for fictionet_codec::ber::Length}]
-    Source: 'base/codec/src/ber.rs' -/
+    Source: 'crates/base/codec/src/ber.rs' -/
 @[expose, reducible]
 def ber.Length.Insts.CoreMarkerCopy : core.marker.Copy ber.Length := {
   cloneInst := ber.Length.Insts.CoreCloneClone

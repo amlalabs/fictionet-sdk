@@ -19,20 +19,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core_examples
 /-- [fictionet_core_examples::quiet_stack::Top]
-    Source: 'base/core-examples/src/quiet_stack.rs'
+    Source: 'crates/base/core-examples/src/quiet_stack.rs'
     Visibility: public -/
 structure quiet_stack.Top where
   taken : Std.U64
 
 /-- [fictionet_core_examples::quiet_stack::{impl core::clone::Clone for fictionet_core_examples::quiet_stack::Top}::clone]:
-    Source: 'base/core-examples/src/quiet_stack.rs'
+    Source: 'crates/base/core-examples/src/quiet_stack.rs'
     Visibility: public -/
 def quiet_stack.Top.Insts.CoreCloneClone.clone
   (self : quiet_stack.Top) : Result quiet_stack.Top := do
   ok self
 
 /-- Trait implementation: [fictionet_core_examples::quiet_stack::{impl core::clone::Clone for fictionet_core_examples::quiet_stack::Top}]
-    Source: 'base/core-examples/src/quiet_stack.rs' -/
+    Source: 'crates/base/core-examples/src/quiet_stack.rs' -/
 @[expose, reducible]
 def quiet_stack.Top.Insts.CoreCloneClone : core.clone.Clone quiet_stack.Top
   := {
@@ -40,7 +40,7 @@ def quiet_stack.Top.Insts.CoreCloneClone : core.clone.Clone quiet_stack.Top
 }
 
 /-- Trait implementation: [fictionet_core_examples::quiet_stack::{impl core::marker::Copy for fictionet_core_examples::quiet_stack::Top}]
-    Source: 'base/core-examples/src/quiet_stack.rs' -/
+    Source: 'crates/base/core-examples/src/quiet_stack.rs' -/
 @[expose, reducible]
 def quiet_stack.Top.Insts.CoreMarkerCopy : core.marker.Copy quiet_stack.Top
   := {
@@ -48,7 +48,7 @@ def quiet_stack.Top.Insts.CoreMarkerCopy : core.marker.Copy quiet_stack.Top
 }
 
 /-- Trait implementation: [fictionet_core_examples::quiet_stack::{impl core::marker::StructuralPartialEq for fictionet_core_examples::quiet_stack::Top}]
-    Source: 'base/core-examples/src/quiet_stack.rs' -/
+    Source: 'crates/base/core-examples/src/quiet_stack.rs' -/
 @[expose, reducible]
 def quiet_stack.Top.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq quiet_stack.Top := {

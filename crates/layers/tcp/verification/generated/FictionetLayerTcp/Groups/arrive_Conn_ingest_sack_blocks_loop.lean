@@ -30,7 +30,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::ingest_sack_blocks]: loop 0:
-    Source: 'layers/tcp/src/arrive.rs' -/
+    Source: 'crates/layers/tcp/src/arrive.rs' -/
 @[rust_loop]
 def arrive.Conn.ingest_sack_blocks_loop
   {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
@@ -76,7 +76,7 @@ def arrive.Conn.ingest_sack_blocks_loop
 partial_fixpoint
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::ingest_sack_blocks]:
-    Source: 'layers/tcp/src/arrive.rs' -/
+    Source: 'crates/layers/tcp/src/arrive.rs' -/
 def arrive.Conn.ingest_sack_blocks
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice

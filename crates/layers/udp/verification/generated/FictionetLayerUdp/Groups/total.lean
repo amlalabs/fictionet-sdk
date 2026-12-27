@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::total]:
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 def total
   (capacity : Std.Usize) (a : Std.Usize) (b : Std.Usize) :
   Result (Option Std.Usize)

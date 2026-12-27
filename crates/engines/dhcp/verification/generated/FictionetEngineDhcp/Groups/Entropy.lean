@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- Trait declaration: [fictionet_engine_dhcp::Entropy]
-    Source: 'engines/dhcp/src/lib.rs'
+    Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 structure Entropy (Self : Type _) where
   word : Self → Std.U64 → Result Std.U32

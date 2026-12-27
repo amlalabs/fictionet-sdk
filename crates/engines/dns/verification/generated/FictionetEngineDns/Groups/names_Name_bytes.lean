@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::names::{fictionet_engine_dns::names::Name}::bytes]:
-    Source: 'engines/dns/src/names.rs'
+    Source: 'crates/engines/dns/src/names.rs'
     Visibility: public -/
 def names.Name.bytes (self : names.Name) : Result (Slice Std.U8) := do
   let len ← lift (UScalar.cast .Usize self.len)

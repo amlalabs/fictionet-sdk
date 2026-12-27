@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::SanEncoding]
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive SanEncoding where
@@ -30,7 +30,7 @@ inductive SanEncoding where
 | Other : SanEncoding
 
 /-- [fictionet_proto_domain_names::certificate_dns_name]:
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 def certificate_dns_name
   (identity : DnsIdentity) (encoding : SanEncoding) (bytes : Slice Std.U8) :

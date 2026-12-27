@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::{impl core::cmp::PartialEq<fictionet_engine_dhcp::XidPolicy> for fictionet_engine_dhcp::XidPolicy}::eq]:
-    Source: 'engines/dhcp/src/lib.rs'
+    Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 def XidPolicy.Insts.CoreCmpPartialEqXidPolicy.eq
   (self : XidPolicy) (other : XidPolicy) : Result Bool := do
@@ -29,7 +29,7 @@ def XidPolicy.Insts.CoreCmpPartialEqXidPolicy.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::cmp::PartialEq<fictionet_engine_dhcp::XidPolicy> for fictionet_engine_dhcp::XidPolicy}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def XidPolicy.Insts.CoreCmpPartialEqXidPolicy : core.cmp.PartialEq XidPolicy
   XidPolicy := {
@@ -37,7 +37,7 @@ def XidPolicy.Insts.CoreCmpPartialEqXidPolicy : core.cmp.PartialEq XidPolicy
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::cmp::Eq for fictionet_engine_dhcp::XidPolicy}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[reducible]
 impl_def XidPolicy.Insts.CoreCmpEq : core.cmp.Eq XidPolicy := {
   partialEqInst := XidPolicy.Insts.CoreCmpPartialEqXidPolicy

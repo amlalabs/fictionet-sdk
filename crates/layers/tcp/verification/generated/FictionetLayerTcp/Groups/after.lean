@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::after]:
-    Source: 'layers/tcp/src/lib.rs' -/
+    Source: 'crates/layers/tcp/src/lib.rs' -/
 def after («at» : Std.Usize) (size : Std.Usize) : Result Std.Usize := do
   let i ← «at» + 1#usize
   if i < size

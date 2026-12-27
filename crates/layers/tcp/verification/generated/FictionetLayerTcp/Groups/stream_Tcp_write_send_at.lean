@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::stream::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::write_send_at]:
-    Source: 'layers/tcp/src/stream.rs'
+    Source: 'crates/layers/tcp/src/stream.rs'
     Visibility: public -/
 def stream.Tcp.write_send_at
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- Trait implementation: [fictionet_stack::time::{impl core::marker::StructuralPartialEq for fictionet_stack::time::Instant}]
-    Source: 'stack/src/time.rs' -/
+    Source: 'crates/stack/src/time.rs' -/
 @[expose, reducible]
 def time.Instant.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq time.Instant := {

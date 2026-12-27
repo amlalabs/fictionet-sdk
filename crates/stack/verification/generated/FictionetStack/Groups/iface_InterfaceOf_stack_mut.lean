@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::iface::{fictionet_stack::iface::InterfaceOf<R, MB>}::stack_mut]:
-    Source: 'stack/src/iface.rs'
+    Source: 'crates/stack/src/iface.rs'
     Visibility: public -/
 def iface.InterfaceOf.stack_mut
   {R : Std.Usize} {MB : Std.Usize} (self : iface.InterfaceOf R MB) :

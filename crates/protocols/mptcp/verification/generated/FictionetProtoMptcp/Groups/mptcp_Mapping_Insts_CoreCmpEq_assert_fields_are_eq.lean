@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::{impl core::cmp::Eq for fictionet_proto_mptcp::mptcp::Mapping}::assert_fields_are_eq]:
-    Source: 'protocols/mptcp/src/mptcp.rs'
+    Source: 'crates/protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.Mapping.Insts.CoreCmpEq.assert_fields_are_eq
   (self : mptcp.Mapping) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::cmp::Eq for fictionet_proto_mptcp::mptcp::Mapping}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 @[expose, reducible]
 def mptcp.Mapping.Insts.CoreCmpEq : core.cmp.Eq mptcp.Mapping := {
   partialEqInst := mptcp.Mapping.Insts.CoreCmpPartialEqMapping

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::hpack::{impl core::cmp::PartialEq<fictionet_proto_hpack::hpack::Literal> for fictionet_proto_hpack::hpack::Literal}::eq]:
-    Source: 'protocols/hpack/src/hpack.rs'
+    Source: 'crates/protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Literal.Insts.CoreCmpPartialEqLiteral.eq
   (self : hpack.Literal) (other : hpack.Literal) : Result Bool := do
@@ -32,7 +32,7 @@ def hpack.Literal.Insts.CoreCmpPartialEqLiteral.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::cmp::PartialEq<fictionet_proto_hpack::hpack::Literal> for fictionet_proto_hpack::hpack::Literal}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[reducible]
 impl_def hpack.Literal.Insts.CoreCmpPartialEqLiteral : core.cmp.PartialEq
   hpack.Literal hpack.Literal := {

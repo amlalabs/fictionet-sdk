@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::PacketKind> for fictionet_proto_quic::quic::PacketKind}::eq]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.PacketKind.Insts.CoreCmpPartialEqPacketKind.eq
   (self : quic.PacketKind) (other : quic.PacketKind) : Result Bool := do
@@ -29,7 +29,7 @@ def quic.PacketKind.Insts.CoreCmpPartialEqPacketKind.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::PacketKind> for fictionet_proto_quic::quic::PacketKind}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.PacketKind.Insts.CoreCmpPartialEqPacketKind : core.cmp.PartialEq
   quic.PacketKind quic.PacketKind := {
@@ -37,7 +37,7 @@ def quic.PacketKind.Insts.CoreCmpPartialEqPacketKind : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::cmp::Eq for fictionet_proto_quic::quic::PacketKind}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[reducible]
 impl_def quic.PacketKind.Insts.CoreCmpEq : core.cmp.Eq quic.PacketKind := {
   partialEqInst := quic.PacketKind.Insts.CoreCmpPartialEqPacketKind

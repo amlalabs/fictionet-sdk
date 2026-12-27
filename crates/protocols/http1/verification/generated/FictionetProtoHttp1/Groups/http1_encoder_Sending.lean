@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::encoder::Sending]
-    Source: 'protocols/http1/src/http1/encoder.rs' -/
+    Source: 'crates/protocols/http1/src/http1/encoder.rs' -/
 @[discriminant isize]
 inductive http1.encoder.Sending where
 | Idle : http1.encoder.Sending
@@ -31,14 +31,14 @@ inductive http1.encoder.Sending where
 | UntilClose : http1.encoder.Sending
 
 /-- [fictionet_proto_http1::http1::encoder::{impl core::clone::Clone for fictionet_proto_http1::http1::encoder::Sending}::clone]:
-    Source: 'protocols/http1/src/http1/encoder.rs'
+    Source: 'crates/protocols/http1/src/http1/encoder.rs'
     Visibility: public -/
 def http1.encoder.Sending.Insts.CoreCloneClone.clone
   (self : http1.encoder.Sending) : Result http1.encoder.Sending := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http1::http1::encoder::{impl core::clone::Clone for fictionet_proto_http1::http1::encoder::Sending}]
-    Source: 'protocols/http1/src/http1/encoder.rs' -/
+    Source: 'crates/protocols/http1/src/http1/encoder.rs' -/
 @[expose, reducible]
 def http1.encoder.Sending.Insts.CoreCloneClone : core.clone.Clone
   http1.encoder.Sending := {
@@ -46,7 +46,7 @@ def http1.encoder.Sending.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::encoder::{impl core::marker::Copy for fictionet_proto_http1::http1::encoder::Sending}]
-    Source: 'protocols/http1/src/http1/encoder.rs' -/
+    Source: 'crates/protocols/http1/src/http1/encoder.rs' -/
 @[expose, reducible]
 def http1.encoder.Sending.Insts.CoreMarkerCopy : core.marker.Copy
   http1.encoder.Sending := {

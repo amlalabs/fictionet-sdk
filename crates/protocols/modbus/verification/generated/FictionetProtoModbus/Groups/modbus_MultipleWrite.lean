@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::MultipleWrite]
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 structure modbus.MultipleWrite where
   start : Std.U16
@@ -28,14 +28,14 @@ structure modbus.MultipleWrite where
   values : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::MultipleWrite}::clone]:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.MultipleWrite.Insts.CoreCloneClone.clone
   (self : modbus.MultipleWrite) : Result modbus.MultipleWrite := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::MultipleWrite}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[expose, reducible]
 def modbus.MultipleWrite.Insts.CoreCloneClone : core.clone.Clone
   modbus.MultipleWrite := {
@@ -43,7 +43,7 @@ def modbus.MultipleWrite.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::MultipleWrite}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[expose, reducible]
 def modbus.MultipleWrite.Insts.CoreMarkerCopy : core.marker.Copy
   modbus.MultipleWrite := {

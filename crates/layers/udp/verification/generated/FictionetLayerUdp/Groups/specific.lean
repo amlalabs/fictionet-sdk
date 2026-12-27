@@ -26,7 +26,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::specific]:
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 def specific
   (destination : fictionet_core.addresses.Address)
   (d : fictionet_interface_datagrams.Datagram (Slice Std.U8)) :

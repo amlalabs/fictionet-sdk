@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv4::options_ok]:
-    Source: 'protocols/ip/src/ipv4.rs' -/
+    Source: 'crates/protocols/ip/src/ipv4.rs' -/
 def ipv4.options_ok
   (p : Slice Std.U8) (header_len : Std.Usize) (direction : ip.Direction) :
   Result Bool

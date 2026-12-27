@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::field_end]: loop 0:
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[rust_loop]
 def dns_message.field_end_loop
   (bytes : Slice Std.U8) (limit : Std.Usize) («at» : Std.Usize) :
@@ -97,7 +97,7 @@ def dns_message.field_end_loop
 partial_fixpoint
 
 /-- [fictionet_proto_dns::dns_message::field_end]:
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[expose, reducible]
 def dns_message.field_end
   (bytes : Slice Std.U8) (start : Std.Usize) (limit : Std.Usize) :

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ident::find_lf]:
-    Source: 'protocols/ssh/src/ident.rs' -/
+    Source: 'crates/protocols/ssh/src/ident.rs' -/
 def ident.find_lf
   (bytes : Slice Std.U8) («from» : Std.Usize) («end» : Std.Usize) :
   Result Std.Usize

@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::reasm::same_key]:
-    Source: 'layers/ip/src/reasm.rs' -/
+    Source: 'crates/layers/ip/src/reasm.rs' -/
 def reasm.same_key (a : reasm.Key) (b : reasm.Key) : Result Bool := do
   let version ←
     match a.version with

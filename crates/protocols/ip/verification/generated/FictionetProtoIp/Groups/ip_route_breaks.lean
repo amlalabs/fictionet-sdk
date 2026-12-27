@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::route_breaks]:
-    Source: 'protocols/ip/src/ip.rs' -/
+    Source: 'crates/protocols/ip/src/ip.rs' -/
 def ip.route_breaks (size : Std.U8) (pointer : Std.U8) : Result Bool := do
   if size < 3#u8
   then ok true

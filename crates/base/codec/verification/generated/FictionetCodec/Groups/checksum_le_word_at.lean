@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::checksum::le_word_at]:
-    Source: 'base/codec/src/checksum.rs' -/
+    Source: 'crates/base/codec/src/checksum.rs' -/
 def checksum.le_word_at
   (span : Slice Std.U8) («at» : Std.Usize) : Result Std.U64 := do
   let o ← checksum.span_at span «at» 8#usize

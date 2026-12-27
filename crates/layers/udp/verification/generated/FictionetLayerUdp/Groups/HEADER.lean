@@ -22,12 +22,12 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::HEADER]
-    Source: 'layers/udp/src/lib.rs'
+    Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
 @[global_simps, irreducible] def HEADER : Std.Usize := 8#usize
 
 /-- [fictionet_layer_udp::connected::HEADER_OCTETS]
-    Source: 'layers/udp/src/connected.rs' -/
+    Source: 'crates/layers/udp/src/connected.rs' -/
 @[global_simps, irreducible]
 def connected.HEADER_OCTETS : Result Std.U32 := ok (UScalar.cast .U32 HEADER)
 

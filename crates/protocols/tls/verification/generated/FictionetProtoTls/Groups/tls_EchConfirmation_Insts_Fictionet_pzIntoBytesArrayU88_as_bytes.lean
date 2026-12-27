@@ -23,14 +23,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl fictionet_pz::IntoBytes<[u8; 8usize]> for fictionet_proto_tls::tls::EchConfirmation}::as_bytes]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.EchConfirmation.Insts.Fictionet_pzIntoBytesArrayU88.as_bytes
   (self : tls.EchConfirmation) : Result (Array Std.U8 8#usize) := do
   tls.EchConfirmation.pz_write self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_pz::IntoBytes<[u8; 8usize]> for fictionet_proto_tls::tls::EchConfirmation}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.EchConfirmation.Insts.Fictionet_pzIntoBytesArrayU88 :
   fictionet_pz.IntoBytes tls.EchConfirmation (Array Std.U8 8#usize) := {

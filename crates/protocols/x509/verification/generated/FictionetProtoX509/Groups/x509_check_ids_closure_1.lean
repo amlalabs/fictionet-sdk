@@ -20,12 +20,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::check_ids::{closure#1}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.check_ids.closure_1 (T0 : Type _) := Unit
 
 /-- [fictionet_proto_x509::x509::check_ids::{impl core::ops::function::FnOnce<(&'_0 fictionet_codec::parse::Span,), fictionet_codec::parse::Span> for fictionet_proto_x509::x509::check_ids::{closure#1}<'_0, T0>}::call_once]:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 def
   x509.check_ids.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared0SpanSpan.call_once
   {T0 : Type _} (coreopsfunctionFnT0TupleUsizeOptionU8Inst :
@@ -37,7 +37,7 @@ def
   ok tupled_args
 
 /-- Trait implementation: [fictionet_proto_x509::x509::check_ids::{impl core::ops::function::FnOnce<(&'_0 fictionet_codec::parse::Span,), fictionet_codec::parse::Span> for fictionet_proto_x509::x509::check_ids::{closure#1}<'_0, T0>}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.check_ids.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared0SpanSpan
   {T0 : Type _} (coreopsfunctionFnT0TupleUsizeOptionU8Inst :

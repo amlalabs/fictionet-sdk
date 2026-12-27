@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::fixed::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::fixed::Redirect> for fictionet_proto_link::ndp::fixed::Redirect}::eq]:
-    Source: 'protocols/link/src/ndp/fixed.rs'
+    Source: 'crates/protocols/link/src/ndp/fixed.rs'
     Visibility: public -/
 def ndp.fixed.Redirect.Insts.CoreCmpPartialEqRedirect.eq
   (self : ndp.fixed.Redirect) (other : ndp.fixed.Redirect) : Result Bool := do
@@ -54,7 +54,7 @@ def ndp.fixed.Redirect.Insts.CoreCmpPartialEqRedirect.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_link::ndp::fixed::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::fixed::Redirect> for fictionet_proto_link::ndp::fixed::Redirect}]
-    Source: 'protocols/link/src/ndp/fixed.rs' -/
+    Source: 'crates/protocols/link/src/ndp/fixed.rs' -/
 @[expose, reducible]
 def ndp.fixed.Redirect.Insts.CoreCmpPartialEqRedirect : core.cmp.PartialEq
   ndp.fixed.Redirect ndp.fixed.Redirect := {

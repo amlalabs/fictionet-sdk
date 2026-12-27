@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{impl fictionet_pz::FromBytes for fictionet_proto_quic::quic::PreferredHead}::read_from_prefix]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.PreferredHead.Insts.Fictionet_pzFromBytes.read_from_prefix
   (source : Slice Std.U8) :

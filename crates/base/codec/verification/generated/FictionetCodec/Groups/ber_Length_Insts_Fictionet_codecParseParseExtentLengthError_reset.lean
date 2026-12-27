@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ber::{impl fictionet_codec::parse::Parse<fictionet_codec::ber::Extent, fictionet_codec::ber::LengthError> for fictionet_codec::ber::Length}::reset]:
-    Source: 'base/codec/src/ber.rs'
+    Source: 'crates/base/codec/src/ber.rs'
     Visibility: public -/
 def ber.Length.Insts.Fictionet_codecParseParseExtentLengthError.reset
   (self : ber.Length) : Result ber.Length := do

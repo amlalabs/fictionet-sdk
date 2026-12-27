@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::segment::Fields]
-    Source: 'protocols/tcp/src/segment.rs'
+    Source: 'crates/protocols/tcp/src/segment.rs'
     Visibility: public -/
 structure segment.Fields where
   source_port : Std.U16
@@ -34,28 +34,28 @@ structure segment.Fields where
   urgent : Std.U16
 
 /-- [fictionet_proto_tcp::segment::{impl core::clone::Clone for fictionet_proto_tcp::segment::Fields}::clone]:
-    Source: 'protocols/tcp/src/segment.rs'
+    Source: 'crates/protocols/tcp/src/segment.rs'
     Visibility: public -/
 def segment.Fields.Insts.CoreCloneClone.clone
   (self : segment.Fields) : Result segment.Fields := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::clone::Clone for fictionet_proto_tcp::segment::Fields}]
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[expose, reducible]
 def segment.Fields.Insts.CoreCloneClone : core.clone.Clone segment.Fields := {
   clone := segment.Fields.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::marker::Copy for fictionet_proto_tcp::segment::Fields}]
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[expose, reducible]
 def segment.Fields.Insts.CoreMarkerCopy : core.marker.Copy segment.Fields := {
   cloneInst := segment.Fields.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::marker::StructuralPartialEq for fictionet_proto_tcp::segment::Fields}]
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[expose, reducible]
 def segment.Fields.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq segment.Fields := {

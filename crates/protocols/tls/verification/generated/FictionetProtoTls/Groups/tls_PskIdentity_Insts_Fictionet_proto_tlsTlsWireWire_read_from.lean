@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::PskIdentity}::read_from]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.PskIdentity.Insts.Fictionet_proto_tlsTlsWireWire.read_from
   (reader : tls.wire.Reader) :
@@ -55,7 +55,7 @@ def tls.PskIdentity.Insts.Fictionet_proto_tlsTlsWireWire.read_from
     ok (r1, reader1)
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_proto_tls::tls::wire::Wire for fictionet_proto_tls::tls::PskIdentity}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.PskIdentity.Insts.Fictionet_proto_tlsTlsWireWire : tls.wire.Wire
   tls.PskIdentity := {

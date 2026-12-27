@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- Trait implementation: [fictionet_proto_dns::dns_framing::{impl fictionet_pz::Unaligned for fictionet_proto_dns::dns_framing::StreamLength}]
-    Source: 'protocols/dns/src/dns/framing.rs' -/
+    Source: 'crates/protocols/dns/src/dns/framing.rs' -/
 @[expose, reducible]
 def dns_framing.StreamLength.Insts.Fictionet_pzUnaligned :
   fictionet_pz.Unaligned dns_framing.StreamLength := {

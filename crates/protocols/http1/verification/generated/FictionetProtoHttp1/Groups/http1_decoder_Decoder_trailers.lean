@@ -35,7 +35,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::decoder::{fictionet_proto_http1::http1::decoder::Decoder<HEAD, LINES>}::trailers]:
-    Source: 'protocols/http1/src/http1/decoder.rs' -/
+    Source: 'crates/protocols/http1/src/http1/decoder.rs' -/
 def http1.decoder.Decoder.trailers
   {HEAD : Std.Usize} {LINES : Std.Usize}
   (self : http1.decoder.Decoder HEAD LINES) (segment : Slice Std.U8)

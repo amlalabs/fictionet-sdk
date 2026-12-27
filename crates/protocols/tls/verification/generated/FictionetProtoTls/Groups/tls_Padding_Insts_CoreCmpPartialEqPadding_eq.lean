@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::Padding> for fictionet_proto_tls::tls::Padding}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.Padding.Insts.CoreCmpPartialEqPadding.eq
   (self : tls.Padding) (other : tls.Padding) : Result Bool := do
   tls.wire.List.Insts.CoreCmpPartialEqList.eq self.zeros other.zeros
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::Padding> for fictionet_proto_tls::tls::Padding}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.Padding.Insts.CoreCmpPartialEqPadding : core.cmp.PartialEq tls.Padding
   tls.Padding := {

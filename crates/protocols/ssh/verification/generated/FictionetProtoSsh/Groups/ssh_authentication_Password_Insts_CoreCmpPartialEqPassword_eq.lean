@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::authentication::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::authentication::Password> for fictionet_proto_ssh::ssh::authentication::Password}::eq]:
-    Source: 'protocols/ssh/src/ssh/authentication.rs'
+    Source: 'crates/protocols/ssh/src/ssh/authentication.rs'
     Visibility: public -/
 def ssh.authentication.Password.Insts.CoreCmpPartialEqPassword.eq
   (self : ssh.authentication.Password) (other : ssh.authentication.Password) :
@@ -43,7 +43,7 @@ def ssh.authentication.Password.Insts.CoreCmpPartialEqPassword.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::authentication::Password> for fictionet_proto_ssh::ssh::authentication::Password}]
-    Source: 'protocols/ssh/src/ssh/authentication.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/authentication.rs' -/
 @[reducible]
 impl_def ssh.authentication.Password.Insts.CoreCmpPartialEqPassword :
   core.cmp.PartialEq ssh.authentication.Password ssh.authentication.Password

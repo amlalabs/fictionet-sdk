@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::emit::PutUint]
-    Source: 'base/codec/src/emit.rs'
+    Source: 'crates/base/codec/src/emit.rs'
     Visibility: public -/
 structure emit.PutUint (E : Type _) (N : Std.Usize) where
   value : Std.U64
@@ -28,7 +28,7 @@ structure emit.PutUint (E : Type _) (N : Std.Usize) where
   order : core.marker.PhantomData E
 
 /-- [fictionet_codec::emit::{impl core::clone::Clone for fictionet_codec::emit::PutUint<E, N>}::clone]:
-    Source: 'base/codec/src/emit.rs'
+    Source: 'crates/base/codec/src/emit.rs'
     Visibility: public -/
 def emit.PutUint.Insts.CoreCloneClone.clone
   {E : Type _} {N : Std.Usize} (self : emit.PutUint E N) :
@@ -37,7 +37,7 @@ def emit.PutUint.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_codec::emit::{impl core::clone::Clone for fictionet_codec::emit::PutUint<E, N>}]
-    Source: 'base/codec/src/emit.rs' -/
+    Source: 'crates/base/codec/src/emit.rs' -/
 @[expose, reducible]
 def emit.PutUint.Insts.CoreCloneClone (E : Type _) (N : Std.Usize) :
   core.clone.Clone (emit.PutUint E N) := {
@@ -45,7 +45,7 @@ def emit.PutUint.Insts.CoreCloneClone (E : Type _) (N : Std.Usize) :
 }
 
 /-- Trait implementation: [fictionet_codec::emit::{impl core::marker::Copy for fictionet_codec::emit::PutUint<E, N>}]
-    Source: 'base/codec/src/emit.rs' -/
+    Source: 'crates/base/codec/src/emit.rs' -/
 @[expose, reducible]
 def emit.PutUint.Insts.CoreMarkerCopy (E : Type _) (N : Std.Usize) :
   core.marker.Copy (emit.PutUint E N) := {

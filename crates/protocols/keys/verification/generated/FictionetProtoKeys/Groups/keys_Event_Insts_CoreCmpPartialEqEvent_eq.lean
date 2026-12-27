@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::Event> for fictionet_proto_keys::keys::Event}::eq]:
-    Source: 'protocols/keys/src/keys.rs'
+    Source: 'crates/protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Event.Insts.CoreCmpPartialEqEvent.eq
   (self : keys.Event) (other : keys.Event) : Result Bool := do
@@ -80,7 +80,7 @@ def keys.Event.Insts.CoreCmpPartialEqEvent.eq
       else ok false
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::Event> for fictionet_proto_keys::keys::Event}]
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 @[reducible]
 impl_def keys.Event.Insts.CoreCmpPartialEqEvent : core.cmp.PartialEq keys.Event
   keys.Event := {

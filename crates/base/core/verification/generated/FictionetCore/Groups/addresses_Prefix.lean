@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::addresses::Prefix]
-    Source: 'base/core/src/addresses.rs'
+    Source: 'crates/base/core/src/addresses.rs'
     Visibility: public -/
 structure addresses.Prefix where
   address : addresses.Address
   length : Std.U8
 
 /-- [fictionet_core::addresses::{impl core::clone::Clone for fictionet_core::addresses::Prefix}::clone]:
-    Source: 'base/core/src/addresses.rs'
+    Source: 'crates/base/core/src/addresses.rs'
     Visibility: public -/
 def addresses.Prefix.Insts.CoreCloneClone.clone
   (self : addresses.Prefix) : Result addresses.Prefix := do
   ok self
 
 /-- Trait implementation: [fictionet_core::addresses::{impl core::clone::Clone for fictionet_core::addresses::Prefix}]
-    Source: 'base/core/src/addresses.rs' -/
+    Source: 'crates/base/core/src/addresses.rs' -/
 @[expose, reducible]
 def addresses.Prefix.Insts.CoreCloneClone : core.clone.Clone addresses.Prefix
   := {
@@ -42,7 +42,7 @@ def addresses.Prefix.Insts.CoreCloneClone : core.clone.Clone addresses.Prefix
 }
 
 /-- Trait implementation: [fictionet_core::addresses::{impl core::marker::Copy for fictionet_core::addresses::Prefix}]
-    Source: 'base/core/src/addresses.rs' -/
+    Source: 'crates/base/core/src/addresses.rs' -/
 @[expose, reducible]
 def addresses.Prefix.Insts.CoreMarkerCopy : core.marker.Copy addresses.Prefix
   := {
@@ -50,7 +50,7 @@ def addresses.Prefix.Insts.CoreMarkerCopy : core.marker.Copy addresses.Prefix
 }
 
 /-- Trait implementation: [fictionet_core::addresses::{impl core::marker::StructuralPartialEq for fictionet_core::addresses::Prefix}]
-    Source: 'base/core/src/addresses.rs' -/
+    Source: 'crates/base/core/src/addresses.rs' -/
 @[expose, reducible]
 def addresses.Prefix.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq addresses.Prefix := {

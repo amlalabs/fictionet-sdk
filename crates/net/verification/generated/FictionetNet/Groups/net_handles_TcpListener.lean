@@ -20,13 +20,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::handles::TcpListener]
-    Source: 'net/src/net/handles.rs'
+    Source: 'crates/net/src/net/handles.rs'
     Visibility: public -/
 structure net.handles.TcpListener where
   listening : fictionet_stack.sockets.listener.Listening
 
 /-- [fictionet_net::net::handles::{impl core::clone::Clone for fictionet_net::net::handles::TcpListener}::clone]:
-    Source: 'net/src/net/handles.rs'
+    Source: 'crates/net/src/net/handles.rs'
     Visibility: public -/
 def net.handles.TcpListener.Insts.CoreCloneClone.clone
   (self : net.handles.TcpListener) : Result net.handles.TcpListener := do
@@ -36,7 +36,7 @@ def net.handles.TcpListener.Insts.CoreCloneClone.clone
   ok { listening := l }
 
 /-- Trait implementation: [fictionet_net::net::handles::{impl core::clone::Clone for fictionet_net::net::handles::TcpListener}]
-    Source: 'net/src/net/handles.rs' -/
+    Source: 'crates/net/src/net/handles.rs' -/
 @[expose, reducible]
 def net.handles.TcpListener.Insts.CoreCloneClone : core.clone.Clone
   net.handles.TcpListener := {

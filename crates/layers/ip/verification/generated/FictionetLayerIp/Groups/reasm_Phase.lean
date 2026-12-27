@@ -24,7 +24,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::reasm::Phase]
-    Source: 'layers/ip/src/reasm.rs'
+    Source: 'crates/layers/ip/src/reasm.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive reasm.Phase where
@@ -34,7 +34,7 @@ inductive reasm.Phase where
 | Held : reasm.Phase
 
 /-- [fictionet_layer_ip::reasm::Slot]
-    Source: 'layers/ip/src/reasm.rs'
+    Source: 'crates/layers/ip/src/reasm.rs'
     Visibility: public -/
 structure reasm.Slot where
   phase : reasm.Phase

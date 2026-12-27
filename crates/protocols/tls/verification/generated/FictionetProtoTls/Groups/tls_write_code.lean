@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::write_code]:
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 def tls.write_code
   (writer : tls.wire.Writer) (code : Std.U8) (min : Std.U8) (max : Std.U8) :
   Result ((core.result.Result Unit tls.Error) × tls.wire.Writer ×

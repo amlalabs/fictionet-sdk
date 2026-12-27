@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::cookie::EPOCH_MS]
-    Source: 'layers/tcp/src/cookie.rs' -/
+    Source: 'crates/layers/tcp/src/cookie.rs' -/
 @[global_simps, irreducible] def cookie.EPOCH_MS : Std.U64 := 60000#u64
 
 end fictionet_layer_tcp

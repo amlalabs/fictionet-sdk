@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_byte_stream
 /-- [fictionet_interface_byte_stream::pipe::{fictionet_interface_byte_stream::pipe::Pipe<B, N>}::invalid_input]:
-    Source: 'interfaces/byte-stream/src/pipe.rs'
+    Source: 'crates/interfaces/byte-stream/src/pipe.rs'
     Visibility: public -/
 def pipe.Pipe.invalid_input
   {B : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :

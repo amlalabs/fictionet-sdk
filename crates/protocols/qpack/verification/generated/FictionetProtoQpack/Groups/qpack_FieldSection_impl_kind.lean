@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::FieldSection}::kind]:
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 def qpack.FieldSection.impl.kind
   (first : Std.U8) : Result (qpack.Kind × Std.U8) := do
   let i ← lift (first &&& 64#u8)

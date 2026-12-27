@@ -19,12 +19,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::Ignore]
-    Source: 'protocols/link/src/ndp.rs' -/
+    Source: 'crates/protocols/link/src/ndp.rs' -/
 @[expose, reducible]
 def ndp.Ignore := Unit
 
 /-- [fictionet_proto_link::ndp::{impl fictionet_codec::view::View for fictionet_proto_link::ndp::Ignore}::close]:
-    Source: 'protocols/link/src/ndp.rs'
+    Source: 'crates/protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.Ignore.Insts.Fictionet_codecViewView.close
   (self : ndp.Ignore) : Result ndp.Ignore := do

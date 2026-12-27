@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::NAK_BACKOFF_MILLISECONDS_MAX]
-    Source: 'engines/dhcp/src/lib.rs'
+    Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def NAK_BACKOFF_MILLISECONDS_MAX : Std.U64 := 60000#u64

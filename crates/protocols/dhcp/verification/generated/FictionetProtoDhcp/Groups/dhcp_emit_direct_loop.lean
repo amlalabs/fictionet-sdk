@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::emit_direct]: loop 0:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[rust_loop]
 def dhcp.emit_direct_loop
   (options : Slice dhcp.OptionEntry) (values : Slice Std.U8)
@@ -50,7 +50,7 @@ def dhcp.emit_direct_loop
 partial_fixpoint
 
 /-- [fictionet_proto_dhcp::dhcp::emit_direct]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 def dhcp.emit_direct
   (ov : dhcp.Overload) (options : Slice dhcp.OptionEntry)
   (values : Slice Std.U8) (out : Slice Std.U8) :

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Encoder}::sequence]:
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 def mptcp.Encoder.sequence
   (self : mptcp.Encoder) (sequence : mptcp.Sequence) :
   Result ((core.result.Result Unit mptcp.Error) × mptcp.Encoder)

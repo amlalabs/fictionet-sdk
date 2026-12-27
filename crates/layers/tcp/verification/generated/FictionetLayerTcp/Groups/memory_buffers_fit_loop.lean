@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::memory::buffers_fit]: loop 0:
-    Source: 'layers/tcp/src/memory.rs'
+    Source: 'crates/layers/tcp/src/memory.rs'
     Visibility: public -/
 @[rust_loop]
 def memory.buffers_fit_loop
@@ -58,7 +58,7 @@ def memory.buffers_fit_loop
 partial_fixpoint
 
 /-- [fictionet_layer_tcp::memory::buffers_fit]:
-    Source: 'layers/tcp/src/memory.rs'
+    Source: 'crates/layers/tcp/src/memory.rs'
     Visibility: public -/
 def memory.buffers_fit
   {B : Type _} {E : Type _} {R : Type _} (coreconvertAsRefBSliceU8Inst :

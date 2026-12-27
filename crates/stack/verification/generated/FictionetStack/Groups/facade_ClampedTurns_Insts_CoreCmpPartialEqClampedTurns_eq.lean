@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::facade::{impl core::cmp::PartialEq<fictionet_stack::facade::ClampedTurns> for fictionet_stack::facade::ClampedTurns}::eq]:
-    Source: 'stack/src/facade.rs'
+    Source: 'crates/stack/src/facade.rs'
     Visibility: public -/
 def facade.ClampedTurns.Insts.CoreCmpPartialEqClampedTurns.eq
   (self : facade.ClampedTurns) (other : facade.ClampedTurns) :
@@ -31,7 +31,7 @@ def facade.ClampedTurns.Insts.CoreCmpPartialEqClampedTurns.eq
   else ok false
 
 /-- Trait implementation: [fictionet_stack::facade::{impl core::cmp::PartialEq<fictionet_stack::facade::ClampedTurns> for fictionet_stack::facade::ClampedTurns}]
-    Source: 'stack/src/facade.rs' -/
+    Source: 'crates/stack/src/facade.rs' -/
 @[reducible]
 impl_def facade.ClampedTurns.Insts.CoreCmpPartialEqClampedTurns :
   core.cmp.PartialEq facade.ClampedTurns facade.ClampedTurns := {

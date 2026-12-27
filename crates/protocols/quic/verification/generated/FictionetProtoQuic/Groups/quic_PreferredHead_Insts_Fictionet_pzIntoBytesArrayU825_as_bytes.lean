@@ -23,14 +23,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{impl fictionet_pz::IntoBytes<[u8; 25usize]> for fictionet_proto_quic::quic::PreferredHead}::as_bytes]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.PreferredHead.Insts.Fictionet_pzIntoBytesArrayU825.as_bytes
   (self : quic.PreferredHead) : Result (Array Std.U8 25#usize) := do
   quic.PreferredHead.pz_write self
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl fictionet_pz::IntoBytes<[u8; 25usize]> for fictionet_proto_quic::quic::PreferredHead}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.PreferredHead.Insts.Fictionet_pzIntoBytesArrayU825 :
   fictionet_pz.IntoBytes quic.PreferredHead (Array Std.U8 25#usize) := {

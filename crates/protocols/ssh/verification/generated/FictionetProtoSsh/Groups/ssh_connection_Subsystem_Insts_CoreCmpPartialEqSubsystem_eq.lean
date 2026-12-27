@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::Subsystem> for fictionet_proto_ssh::ssh_connection::Subsystem}::eq]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 def ssh_connection.Subsystem.Insts.CoreCmpPartialEqSubsystem.eq
   (self : ssh_connection.Subsystem) (other : ssh_connection.Subsystem) :
@@ -30,7 +30,7 @@ def ssh_connection.Subsystem.Insts.CoreCmpPartialEqSubsystem.eq
   fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.name other.name
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::Subsystem> for fictionet_proto_ssh::ssh_connection::Subsystem}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[reducible]
 impl_def ssh_connection.Subsystem.Insts.CoreCmpPartialEqSubsystem :
   core.cmp.PartialEq ssh_connection.Subsystem ssh_connection.Subsystem := {

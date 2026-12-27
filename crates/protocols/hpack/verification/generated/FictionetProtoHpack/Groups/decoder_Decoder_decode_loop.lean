@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::decoder::{fictionet_proto_hpack::decoder::Decoder<O, R>}::decode]: loop 0:
-    Source: 'protocols/hpack/src/decoder.rs'
+    Source: 'crates/protocols/hpack/src/decoder.rs'
     Visibility: public -/
 @[rust_loop]
 def decoder.Decoder.decode_loop
@@ -60,7 +60,7 @@ def decoder.Decoder.decode_loop
 partial_fixpoint
 
 /-- [fictionet_proto_hpack::decoder::{fictionet_proto_hpack::decoder::Decoder<O, R>}::decode]:
-    Source: 'protocols/hpack/src/decoder.rs'
+    Source: 'crates/protocols/hpack/src/decoder.rs'
     Visibility: public -/
 def decoder.Decoder.decode
   {O : Type _} {R : Type _} (coreconvertAsRefOSliceU8Inst : core.convert.AsRef

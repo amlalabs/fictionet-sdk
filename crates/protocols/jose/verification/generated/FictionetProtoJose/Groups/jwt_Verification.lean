@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::jwt::Verification]
-    Source: 'protocols/jose/src/jwt.rs'
+    Source: 'crates/protocols/jose/src/jwt.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive jwt.Verification where
@@ -27,21 +27,21 @@ inductive jwt.Verification where
 | Invalid : jwt.Verification
 
 /-- Trait declaration: [fictionet_proto_jose::jwt::VerifyEd25519]
-    Source: 'protocols/jose/src/jwt.rs'
+    Source: 'crates/protocols/jose/src/jwt.rs'
     Visibility: public -/
 structure jwt.VerifyEd25519 (Self : Type _) where
   verify : Array Std.U8 32#usize → Slice Std.U8 → Array Std.U8 64#usize →
     Result jwt.Verification
 
 /-- [fictionet_proto_jose::jwt::{impl core::clone::Clone for fictionet_proto_jose::jwt::Verification}::clone]:
-    Source: 'protocols/jose/src/jwt.rs'
+    Source: 'crates/protocols/jose/src/jwt.rs'
     Visibility: public -/
 def jwt.Verification.Insts.CoreCloneClone.clone
   (self : jwt.Verification) : Result jwt.Verification := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_jose::jwt::{impl core::clone::Clone for fictionet_proto_jose::jwt::Verification}]
-    Source: 'protocols/jose/src/jwt.rs' -/
+    Source: 'crates/protocols/jose/src/jwt.rs' -/
 @[expose, reducible]
 def jwt.Verification.Insts.CoreCloneClone : core.clone.Clone jwt.Verification
   := {
@@ -49,7 +49,7 @@ def jwt.Verification.Insts.CoreCloneClone : core.clone.Clone jwt.Verification
 }
 
 /-- Trait implementation: [fictionet_proto_jose::jwt::{impl core::marker::Copy for fictionet_proto_jose::jwt::Verification}]
-    Source: 'protocols/jose/src/jwt.rs' -/
+    Source: 'crates/protocols/jose/src/jwt.rs' -/
 @[expose, reducible]
 def jwt.Verification.Insts.CoreMarkerCopy : core.marker.Copy jwt.Verification
   := {

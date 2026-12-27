@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_domain_names
 
 /-- [fictionet_proto_domain_names::fold_case]:
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 def fold_case (byte : Std.U8) : Result Std.U8 := do
   if byte < 65#u8

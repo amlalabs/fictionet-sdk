@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::head::FramingError]
-    Source: 'protocols/http1/src/http1/head.rs'
+    Source: 'crates/protocols/http1/src/http1/head.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive http1.head.FramingError where
@@ -31,7 +31,7 @@ inductive http1.head.FramingError where
 | InvalidTransferEncoding : http1.head.FramingError
 
 /-- [fictionet_proto_http1::http1::head::RequestError]
-    Source: 'protocols/http1/src/http1/head.rs'
+    Source: 'crates/protocols/http1/src/http1/head.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive http1.head.RequestError where
@@ -56,7 +56,7 @@ inductive http1.head.RequestError where
 | Malformed : http1.head.RequestError
 
 /-- [fictionet_proto_http1::http1::decoder::Event]
-    Source: 'protocols/http1/src/http1/decoder.rs'
+    Source: 'crates/protocols/http1/src/http1/decoder.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive http1.decoder.Event where
@@ -69,14 +69,14 @@ inductive http1.decoder.Event where
 | BrokenBody : http1.head.RequestError → http1.decoder.Event
 
 /-- [fictionet_proto_http1::http1::decoder::{impl core::clone::Clone for fictionet_proto_http1::http1::decoder::Event}::clone]:
-    Source: 'protocols/http1/src/http1/decoder.rs'
+    Source: 'crates/protocols/http1/src/http1/decoder.rs'
     Visibility: public -/
 def http1.decoder.Event.Insts.CoreCloneClone.clone
   (self : http1.decoder.Event) : Result http1.decoder.Event := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http1::http1::decoder::{impl core::clone::Clone for fictionet_proto_http1::http1::decoder::Event}]
-    Source: 'protocols/http1/src/http1/decoder.rs' -/
+    Source: 'crates/protocols/http1/src/http1/decoder.rs' -/
 @[expose, reducible]
 def http1.decoder.Event.Insts.CoreCloneClone : core.clone.Clone
   http1.decoder.Event := {
@@ -84,7 +84,7 @@ def http1.decoder.Event.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::decoder::{impl core::marker::Copy for fictionet_proto_http1::http1::decoder::Event}]
-    Source: 'protocols/http1/src/http1/decoder.rs' -/
+    Source: 'crates/protocols/http1/src/http1/decoder.rs' -/
 @[expose, reducible]
 def http1.decoder.Event.Insts.CoreMarkerCopy : core.marker.Copy
   http1.decoder.Event := {

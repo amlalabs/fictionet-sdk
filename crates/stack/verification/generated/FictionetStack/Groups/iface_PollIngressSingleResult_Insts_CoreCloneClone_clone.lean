@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::iface::{impl core::clone::Clone for fictionet_stack::iface::PollIngressSingleResult}::clone]:
-    Source: 'stack/src/iface.rs'
+    Source: 'crates/stack/src/iface.rs'
     Visibility: public -/
 def iface.PollIngressSingleResult.Insts.CoreCloneClone.clone
   (self : iface.PollIngressSingleResult) :
@@ -29,7 +29,7 @@ def iface.PollIngressSingleResult.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_stack::iface::{impl core::clone::Clone for fictionet_stack::iface::PollIngressSingleResult}]
-    Source: 'stack/src/iface.rs' -/
+    Source: 'crates/stack/src/iface.rs' -/
 @[expose, reducible]
 def iface.PollIngressSingleResult.Insts.CoreCloneClone : core.clone.Clone
   iface.PollIngressSingleResult := {
@@ -37,7 +37,7 @@ def iface.PollIngressSingleResult.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_stack::iface::{impl core::marker::Copy for fictionet_stack::iface::PollIngressSingleResult}]
-    Source: 'stack/src/iface.rs' -/
+    Source: 'crates/stack/src/iface.rs' -/
 @[expose, reducible]
 def iface.PollIngressSingleResult.Insts.CoreMarkerCopy : core.marker.Copy
   iface.PollIngressSingleResult := {

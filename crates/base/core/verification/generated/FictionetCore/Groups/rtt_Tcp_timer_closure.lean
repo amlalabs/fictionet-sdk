@@ -21,12 +21,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::rtt::{fictionet_core::rtt::Tcp}::timer::{closure}]
-    Source: 'base/core/src/rtt.rs' -/
+    Source: 'crates/base/core/src/rtt.rs' -/
 @[expose, reducible]
 def rtt.Tcp.timer.closure := Std.U64
 
 /-- [fictionet_core::rtt::{fictionet_core::rtt::Tcp}::timer::{impl core::ops::function::FnOnce<(u64,), fictionet_core::rtt::TimerOutcome> for fictionet_core::rtt::{fictionet_core::rtt::Tcp}::timer::{closure}<'_0>}::call_once]:
-    Source: 'base/core/src/rtt.rs' -/
+    Source: 'crates/base/core/src/rtt.rs' -/
 def
   rtt.Tcp.timer.closure.Insts.CoreOpsFunctionFnOnceTupleU64TimerOutcome.call_once
   (c : rtt.Tcp.timer.closure) (tupled_args : Std.U64) :
@@ -36,7 +36,7 @@ def
   rtt.deadline i c
 
 /-- Trait implementation: [fictionet_core::rtt::{fictionet_core::rtt::Tcp}::timer::{impl core::ops::function::FnOnce<(u64,), fictionet_core::rtt::TimerOutcome> for fictionet_core::rtt::{fictionet_core::rtt::Tcp}::timer::{closure}<'_0>}]
-    Source: 'base/core/src/rtt.rs' -/
+    Source: 'crates/base/core/src/rtt.rs' -/
 @[expose, reducible]
 def rtt.Tcp.timer.closure.Insts.CoreOpsFunctionFnOnceTupleU64TimerOutcome :
   core.ops.function.FnOnce rtt.Tcp.timer.closure Std.U64 rtt.TimerOutcome := {

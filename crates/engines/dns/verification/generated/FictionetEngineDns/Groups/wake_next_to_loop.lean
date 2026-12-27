@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::wake::next_to]: loop 0:
-    Source: 'engines/dns/src/wake.rs' -/
+    Source: 'crates/engines/dns/src/wake.rs' -/
 @[rust_loop]
 def wake.next_to_loop
   {S : Std.Usize} {A : Std.Usize} (l : Lookup S) (n : names.Name)
@@ -88,7 +88,7 @@ def wake.next_to_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::wake::next_to]:
-    Source: 'engines/dns/src/wake.rs' -/
+    Source: 'crates/engines/dns/src/wake.rs' -/
 def wake.next_to
   {S : Std.Usize} {A : Std.Usize} (pending : Pending S A) (retry : Std.U32)
   (all_in : Bool) (remote : Endpoint) :

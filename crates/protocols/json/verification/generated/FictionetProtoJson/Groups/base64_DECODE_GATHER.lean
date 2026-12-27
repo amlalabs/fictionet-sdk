@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::base64::DECODE_GATHER]
-    Source: 'protocols/json/src/base64.rs' -/
+    Source: 'crates/protocols/json/src/base64.rs' -/
 @[global_simps, irreducible]
 def base64.DECODE_GATHER : fictionet_simd.plain.Bytes 16#usize :=
   Array.make 16#usize [

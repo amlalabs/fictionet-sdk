@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::{impl core::default::Default for fictionet_codec::parse::Until<DELIM>}::default]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.Until.Insts.CoreDefaultDefault.default
   (DELIM : Std.U8) : Result (parse.Until DELIM) := do
   parse.Until.new DELIM
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::default::Default for fictionet_codec::parse::Until<DELIM>}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.Until.Insts.CoreDefaultDefault (DELIM : Std.U8) :
   core.default.Default (parse.Until DELIM) := {

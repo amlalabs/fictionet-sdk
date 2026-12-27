@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::entropy::unit_bits]:
-    Source: 'base/core/src/entropy.rs' -/
+    Source: 'crates/base/core/src/entropy.rs' -/
 def entropy.unit_bits (word : Std.U64) : Result Std.U64 := do
   let value ← word >>> 11#i32
   if value = 0#u64

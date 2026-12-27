@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Ciphertext13}::check]:
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 def tls.Ciphertext13.check
   (opaque_type : Std.U8) (legacy_version : Std.U16) (length : Std.Usize) :
   Result (core.result.Result Unit tls.Error)

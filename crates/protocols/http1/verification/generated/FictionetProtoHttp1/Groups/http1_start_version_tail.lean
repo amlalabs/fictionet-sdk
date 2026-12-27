@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::start::version_tail]:
-    Source: 'protocols/http1/src/http1/start.rs' -/
+    Source: 'crates/protocols/http1/src/http1/start.rs' -/
 def http1.start.version_tail
   (line : Slice Std.U8) («from» : Std.Usize) :
   Result (Option http1.start.Version)

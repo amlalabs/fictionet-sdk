@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http3::http3::ReadFrame}::run]:
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 def http3.ReadFrame.Insts.Fictionet_codecParseBytewise.run
   (self : http3.ReadFrame) (bytes : Slice Std.U8) :
@@ -57,7 +57,7 @@ def http3.ReadFrame.Insts.Fictionet_codecParseBytewise.run
   ok (i1, self2)
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http3::http3::ReadFrame}]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[expose, reducible]
 def http3.ReadFrame.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise http3.ReadFrame := {

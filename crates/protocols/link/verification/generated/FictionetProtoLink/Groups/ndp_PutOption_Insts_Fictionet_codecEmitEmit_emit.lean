@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::{impl fictionet_codec::emit::Emit for fictionet_proto_link::ndp::PutOption<'_0>}::emit]:
-    Source: 'protocols/link/src/ndp.rs'
+    Source: 'crates/protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.PutOption.Insts.Fictionet_codecEmitEmit.emit
   (self : ndp.PutOption) (out : Slice Std.U8) :
@@ -82,7 +82,7 @@ def ndp.PutOption.Insts.Fictionet_codecEmitEmit.emit
     else ok ((used, false), ndp.PutOption.Unknown head1 pb, out1)
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl fictionet_codec::emit::Emit for fictionet_proto_link::ndp::PutOption<'_0>}]
-    Source: 'protocols/link/src/ndp.rs' -/
+    Source: 'crates/protocols/link/src/ndp.rs' -/
 @[expose, reducible]
 def ndp.PutOption.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   ndp.PutOption := {

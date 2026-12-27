@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::serialize::MAX_INTEGER]
-    Source: 'protocols/httpsig/src/sf/serialize.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf/serialize.rs' -/
 @[global_simps, irreducible]
 def sf.serialize.MAX_INTEGER : Std.I64 := 999999999999999#i64
 

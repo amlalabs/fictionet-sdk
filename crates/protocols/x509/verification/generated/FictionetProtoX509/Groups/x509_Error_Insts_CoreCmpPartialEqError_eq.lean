@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Error> for fictionet_proto_x509::x509::Error}::eq]:
-    Source: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Error.Insts.CoreCmpPartialEqError.eq
   (self : x509.Error) (other : x509.Error) : Result Bool := do
@@ -54,7 +54,7 @@ def x509.Error.Insts.CoreCmpPartialEqError.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Error> for fictionet_proto_x509::x509::Error}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq x509.Error
   x509.Error := {

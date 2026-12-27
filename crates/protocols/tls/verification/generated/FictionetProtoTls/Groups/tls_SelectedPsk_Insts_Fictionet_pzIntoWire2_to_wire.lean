@@ -22,14 +22,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl fictionet_pz::IntoWire<2usize> for fictionet_proto_tls::tls::SelectedPsk}::to_wire]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.SelectedPsk.Insts.Fictionet_pzIntoWire2.to_wire
   (self : tls.SelectedPsk) : Result (Array Std.U8 2#usize) := do
   tls.SelectedPsk.pz_write self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_pz::IntoWire<2usize> for fictionet_proto_tls::tls::SelectedPsk}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.SelectedPsk.Insts.Fictionet_pzIntoWire2 : fictionet_pz.IntoWire
   tls.SelectedPsk 2#usize := {

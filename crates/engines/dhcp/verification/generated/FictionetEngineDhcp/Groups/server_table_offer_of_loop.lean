@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::table::offer_of]: loop 0:
-    Source: 'engines/dhcp/src/server/table.rs' -/
+    Source: 'crates/engines/dhcp/src/server/table.rs' -/
 @[rust_loop]
 def server.table.offer_of_loop
   (rows : Slice server.Offer) (len : Std.Usize) (address : Std.U32)
@@ -38,7 +38,7 @@ def server.table.offer_of_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::table::offer_of]:
-    Source: 'engines/dhcp/src/server/table.rs' -/
+    Source: 'crates/engines/dhcp/src/server/table.rs' -/
 @[expose, reducible]
 def server.table.offer_of
   (rows : Slice server.Offer) (len : Std.Usize) (address : Std.U32) :

@@ -19,21 +19,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_options::EdnsOption]
-    Source: 'protocols/dns/src/dns/options.rs'
+    Source: 'crates/protocols/dns/src/dns/options.rs'
     Visibility: public -/
 structure dns_options.EdnsOption where
   code : Std.U16
   data : Slice Std.U8
 
 /-- [fictionet_proto_dns::dns_options::{impl core::clone::Clone for fictionet_proto_dns::dns_options::EdnsOption<'a>}::clone]:
-    Source: 'protocols/dns/src/dns/options.rs'
+    Source: 'crates/protocols/dns/src/dns/options.rs'
     Visibility: public -/
 def dns_options.EdnsOption.Insts.CoreCloneClone.clone
   (self : dns_options.EdnsOption) : Result dns_options.EdnsOption := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_dns::dns_options::{impl core::clone::Clone for fictionet_proto_dns::dns_options::EdnsOption<'a>}]
-    Source: 'protocols/dns/src/dns/options.rs' -/
+    Source: 'crates/protocols/dns/src/dns/options.rs' -/
 @[expose, reducible]
 def dns_options.EdnsOption.Insts.CoreCloneClone : core.clone.Clone
   dns_options.EdnsOption := {
@@ -41,7 +41,7 @@ def dns_options.EdnsOption.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_dns::dns_options::{impl core::marker::Copy for fictionet_proto_dns::dns_options::EdnsOption<'a>}]
-    Source: 'protocols/dns/src/dns/options.rs' -/
+    Source: 'crates/protocols/dns/src/dns/options.rs' -/
 @[expose, reducible]
 def dns_options.EdnsOption.Insts.CoreMarkerCopy : core.marker.Copy
   dns_options.EdnsOption := {
@@ -49,7 +49,7 @@ def dns_options.EdnsOption.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_dns::dns_options::{impl core::marker::StructuralPartialEq for fictionet_proto_dns::dns_options::EdnsOption<'a>}]
-    Source: 'protocols/dns/src/dns/options.rs' -/
+    Source: 'crates/protocols/dns/src/dns/options.rs' -/
 @[expose, reducible]
 def dns_options.EdnsOption.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq dns_options.EdnsOption := {

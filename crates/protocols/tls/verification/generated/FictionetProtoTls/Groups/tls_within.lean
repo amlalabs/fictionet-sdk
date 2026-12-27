@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::within]:
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 def tls.within
   (length : Std.Usize) (min : Std.Usize) (max : Std.Usize) :
   Result (core.result.Result Unit tls.Error)

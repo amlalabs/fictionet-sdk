@@ -21,12 +21,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::hpack::ENTRY_OVERHEAD]
-    Source: 'protocols/hpack/src/hpack.rs'
+    Source: 'crates/protocols/hpack/src/hpack.rs'
     Visibility: public -/
 @[global_simps, irreducible] def hpack.ENTRY_OVERHEAD : Std.Usize := 32#usize
 
 /-- [fictionet_proto_hpack::decoder::{fictionet_proto_hpack::decoder::Fields}::with_budget]:
-    Source: 'protocols/hpack/src/decoder.rs'
+    Source: 'crates/protocols/hpack/src/decoder.rs'
     Visibility: public -/
 def decoder.Fields.with_budget
   (budget : Std.Usize) : Result decoder.Fields := do

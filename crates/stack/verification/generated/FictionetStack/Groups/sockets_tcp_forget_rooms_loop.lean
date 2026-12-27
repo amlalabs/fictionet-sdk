@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::tcp::forget_rooms]: loop 0:
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 @[rust_loop]
 def sockets.tcp.forget_rooms_loop
   (entries : Slice sockets.TcpEntry) («at» : Std.Usize) :
@@ -42,7 +42,7 @@ def sockets.tcp.forget_rooms_loop
 partial_fixpoint
 
 /-- [fictionet_stack::sockets::tcp::forget_rooms]:
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 @[expose, reducible]
 def sockets.tcp.forget_rooms
   (entries : Slice sockets.TcpEntry) : Result (Slice sockets.TcpEntry) := do

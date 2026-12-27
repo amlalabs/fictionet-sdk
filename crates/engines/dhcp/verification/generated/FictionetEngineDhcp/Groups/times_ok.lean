@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::times_ok]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 def times_ok
   (t1 : Option Std.U64) (t2 : Option Std.U64) («end» : Option Std.U64) :
   Result Bool

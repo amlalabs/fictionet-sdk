@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::assemble::{impl core::cmp::Eq for fictionet_layer_tcp::assemble::Run}::assert_fields_are_eq]:
-    Source: 'layers/tcp/src/assemble.rs'
+    Source: 'crates/layers/tcp/src/assemble.rs'
     Visibility: public -/
 def assemble.Run.Insts.CoreCmpEq.assert_fields_are_eq
   (self : assemble.Run) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_layer_tcp::assemble::{impl core::cmp::Eq for fictionet_layer_tcp::assemble::Run}]
-    Source: 'layers/tcp/src/assemble.rs' -/
+    Source: 'crates/layers/tcp/src/assemble.rs' -/
 @[expose, reducible]
 def assemble.Run.Insts.CoreCmpEq : core.cmp.Eq assemble.Run := {
   partialEqInst := assemble.Run.Insts.CoreCmpPartialEqRun

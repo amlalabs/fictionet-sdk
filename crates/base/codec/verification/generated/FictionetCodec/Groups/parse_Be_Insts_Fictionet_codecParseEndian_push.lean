@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::{impl fictionet_codec::parse::Endian for fictionet_codec::parse::Be}::push]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.Be.Insts.Fictionet_codecParseEndian.push
   (so_far : Std.U64) (i : Std.U32) (byte : Std.U8) : Result Std.U64 := do
@@ -32,7 +32,7 @@ def parse.Be.Insts.Fictionet_codecParseEndian.push
   ok (i1 ||| i2)
 
 /-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Endian for fictionet_codec::parse::Be}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.Be.Insts.Fictionet_codecParseEndian : parse.Endian parse.Be := {
   push := parse.Be.Insts.Fictionet_codecParseEndian.push

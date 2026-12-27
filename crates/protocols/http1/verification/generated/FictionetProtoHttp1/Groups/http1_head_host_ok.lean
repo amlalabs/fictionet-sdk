@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::head::host_ok]:
-    Source: 'protocols/http1/src/http1/head.rs' -/
+    Source: 'crates/protocols/http1/src/http1/head.rs' -/
 def http1.head.host_ok
   (bytes : Slice Std.U8) (rows : Slice http1.lines.Row)
   («section» : http1.head.Section) (version : http1.start.Version) :

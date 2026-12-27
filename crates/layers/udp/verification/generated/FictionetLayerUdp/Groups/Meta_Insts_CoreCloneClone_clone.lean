@@ -23,20 +23,20 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::Meta}::clone]:
-    Source: 'layers/udp/src/lib.rs'
+    Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
 def Meta.Insts.CoreCloneClone.clone (self : Meta) : Result Meta := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::Meta}]
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 @[expose, reducible]
 def Meta.Insts.CoreCloneClone : core.clone.Clone Meta := {
   clone := Meta.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_udp::{impl core::marker::Copy for fictionet_layer_udp::Meta}]
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 @[expose, reducible]
 def Meta.Insts.CoreMarkerCopy : core.marker.Copy Meta := {
   cloneInst := Meta.Insts.CoreCloneClone

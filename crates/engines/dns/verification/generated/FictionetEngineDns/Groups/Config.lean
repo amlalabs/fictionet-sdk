@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::Config]
-    Source: 'engines/dns/src/lib.rs'
+    Source: 'crates/engines/dns/src/lib.rs'
     Visibility: public -/
 structure Config (P : Std.Usize) (X : Std.Usize) where
   work_limit : Std.U32
@@ -41,7 +41,7 @@ structure Config (P : Std.Usize) (X : Std.Usize) where
   unicast_count : Std.Usize
 
 /-- [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Config<P, X>}::clone]:
-    Source: 'engines/dns/src/lib.rs'
+    Source: 'crates/engines/dns/src/lib.rs'
     Visibility: public -/
 def Config.Insts.CoreCloneClone.clone
   {P : Std.Usize} {X : Std.Usize} (self : Config P X) :
@@ -50,7 +50,7 @@ def Config.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Config<P, X>}]
-    Source: 'engines/dns/src/lib.rs' -/
+    Source: 'crates/engines/dns/src/lib.rs' -/
 @[expose, reducible]
 def Config.Insts.CoreCloneClone (P : Std.Usize) (X : Std.Usize) :
   core.clone.Clone (Config P X) := {
@@ -58,7 +58,7 @@ def Config.Insts.CoreCloneClone (P : Std.Usize) (X : Std.Usize) :
 }
 
 /-- Trait implementation: [fictionet_engine_dns::{impl core::marker::Copy for fictionet_engine_dns::Config<P, X>}]
-    Source: 'engines/dns/src/lib.rs' -/
+    Source: 'crates/engines/dns/src/lib.rs' -/
 @[expose, reducible]
 def Config.Insts.CoreMarkerCopy (P : Std.Usize) (X : Std.Usize) :
   core.marker.Copy (Config P X) := {

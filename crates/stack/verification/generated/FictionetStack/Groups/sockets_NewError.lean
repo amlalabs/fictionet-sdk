@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::NewError]
-    Source: 'stack/src/sockets/mod.rs'
+    Source: 'crates/stack/src/sockets/mod.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive sockets.NewError where
@@ -31,14 +31,14 @@ inductive sockets.NewError where
 | Capacities : sockets.NewError
 
 /-- [fictionet_stack::sockets::{impl core::clone::Clone for fictionet_stack::sockets::NewError}::clone]:
-    Source: 'stack/src/sockets/mod.rs'
+    Source: 'crates/stack/src/sockets/mod.rs'
     Visibility: public -/
 def sockets.NewError.Insts.CoreCloneClone.clone
   (self : sockets.NewError) : Result sockets.NewError := do
   ok self
 
 /-- Trait implementation: [fictionet_stack::sockets::{impl core::clone::Clone for fictionet_stack::sockets::NewError}]
-    Source: 'stack/src/sockets/mod.rs' -/
+    Source: 'crates/stack/src/sockets/mod.rs' -/
 @[expose, reducible]
 def sockets.NewError.Insts.CoreCloneClone : core.clone.Clone sockets.NewError
   := {
@@ -46,7 +46,7 @@ def sockets.NewError.Insts.CoreCloneClone : core.clone.Clone sockets.NewError
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::{impl core::marker::Copy for fictionet_stack::sockets::NewError}]
-    Source: 'stack/src/sockets/mod.rs' -/
+    Source: 'crates/stack/src/sockets/mod.rs' -/
 @[expose, reducible]
 def sockets.NewError.Insts.CoreMarkerCopy : core.marker.Copy sockets.NewError
   := {
@@ -54,7 +54,7 @@ def sockets.NewError.Insts.CoreMarkerCopy : core.marker.Copy sockets.NewError
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::{impl core::marker::StructuralPartialEq for fictionet_stack::sockets::NewError}]
-    Source: 'stack/src/sockets/mod.rs' -/
+    Source: 'crates/stack/src/sockets/mod.rs' -/
 @[expose, reducible]
 def sockets.NewError.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq sockets.NewError := {

@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::FrameParser}::read_settings]: loop 0:
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[rust_loop]
 def http2.FrameParser.read_settings_loop
   (self : http2.FrameParser) (bytes : Slice Std.U8) (taken : Std.Usize) :
@@ -95,7 +95,7 @@ def http2.FrameParser.read_settings_loop
 partial_fixpoint
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::FrameParser}::read_settings]:
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[expose, reducible]
 def http2.FrameParser.read_settings
   (self : http2.FrameParser) (bytes : Slice Std.U8) :

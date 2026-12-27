@@ -21,20 +21,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz
 /-- Trait declaration: [fictionet_pz::FromWire]
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 structure FromWire (Self : Type _) (N : Std.Usize) where
   from_wire : Array Std.U8 N → Result Self
 
 /-- Trait declaration: [fictionet_pz::Length]
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 structure Length (Self : Type _) (N : Std.Usize) where
   FromWireInst : FromWire Self N
   count : Self → Result Std.Usize
 
 /-- [fictionet_pz::take_prefixed]:
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 def take_prefixed
   {L : Type _} {N : Std.Usize} (LengthInst : Length L N)

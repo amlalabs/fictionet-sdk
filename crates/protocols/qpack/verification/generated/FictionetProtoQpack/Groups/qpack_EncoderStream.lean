@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::EncoderStream]
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 structure qpack.EncoderStream where
   words : qpack.Words
@@ -42,14 +42,14 @@ structure qpack.EncoderStream where
     qpack.EncoderInstruction) qpack.Error)
 
 /-- [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::EncoderStream}::clone]:
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.EncoderStream.Insts.CoreCloneClone.clone
   (self : qpack.EncoderStream) : Result qpack.EncoderStream := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::EncoderStream}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[expose, reducible]
 def qpack.EncoderStream.Insts.CoreCloneClone : core.clone.Clone
   qpack.EncoderStream := {
@@ -57,7 +57,7 @@ def qpack.EncoderStream.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::Copy for fictionet_proto_qpack::qpack::EncoderStream}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[expose, reducible]
 def qpack.EncoderStream.Insts.CoreMarkerCopy : core.marker.Copy
   qpack.EncoderStream := {

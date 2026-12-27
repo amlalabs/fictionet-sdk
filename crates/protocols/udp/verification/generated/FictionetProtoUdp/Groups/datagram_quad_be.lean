@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::quad_be]:
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 def datagram.quad_be (b : Array Std.U8 4#usize) : Result Std.U64 := do
   let i ← lift (core.num.U32.from_be_bytes b)
   ok (UScalar.cast .U64 i)

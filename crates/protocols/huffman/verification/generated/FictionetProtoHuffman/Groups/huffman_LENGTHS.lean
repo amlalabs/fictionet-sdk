@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_huffman
 /-- [fictionet_proto_huffman::huffman::LENGTHS]
-    Source: 'protocols/huffman/src/huffman.rs' -/
+    Source: 'crates/protocols/huffman/src/huffman.rs' -/
 @[global_simps, irreducible]
 def huffman.LENGTHS : Array Std.U8 257#usize :=
   Array.make 257#usize [

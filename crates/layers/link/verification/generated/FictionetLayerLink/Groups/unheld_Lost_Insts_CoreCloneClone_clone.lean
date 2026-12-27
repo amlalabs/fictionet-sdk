@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::unheld::{impl core::clone::Clone for fictionet_layer_link::unheld::Lost}::clone]:
-    Source: 'layers/link/src/unheld.rs'
+    Source: 'crates/layers/link/src/unheld.rs'
     Visibility: public -/
 def unheld.Lost.Insts.CoreCloneClone.clone
   (self : unheld.Lost) : Result unheld.Lost := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_link::unheld::{impl core::clone::Clone for fictionet_layer_link::unheld::Lost}]
-    Source: 'layers/link/src/unheld.rs' -/
+    Source: 'crates/layers/link/src/unheld.rs' -/
 @[expose, reducible]
 def unheld.Lost.Insts.CoreCloneClone : core.clone.Clone unheld.Lost := {
   clone := unheld.Lost.Insts.CoreCloneClone.clone

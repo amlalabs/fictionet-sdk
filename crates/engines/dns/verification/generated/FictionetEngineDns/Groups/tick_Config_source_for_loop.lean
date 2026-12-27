@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Config<P, X>}::source_for]: loop 0:
-    Source: 'engines/dns/src/tick.rs' -/
+    Source: 'crates/engines/dns/src/tick.rs' -/
 @[rust_loop]
 def tick.Config.source_for_loop
   {P : Std.Usize} {X : Std.Usize} (self : Config P X) (remote : Endpoint)
@@ -45,7 +45,7 @@ def tick.Config.source_for_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Config<P, X>}::source_for]:
-    Source: 'engines/dns/src/tick.rs' -/
+    Source: 'crates/engines/dns/src/tick.rs' -/
 @[expose, reducible]
 def tick.Config.source_for
   {P : Std.Usize} {X : Std.Usize} (self : Config P X) (remote : Endpoint) :

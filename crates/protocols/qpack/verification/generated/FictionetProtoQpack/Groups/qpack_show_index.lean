@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::show_index]:
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 def qpack.show_index
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   (is_static : Bool) (index : Std.U64) (both : Bool) («prefix» : Std.U8)

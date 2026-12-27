@@ -37,7 +37,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::tcp_calls::{fictionet_stack::sockets::tcp::TcpSockets<TM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed>}::connect]:
-    Source: 'stack/src/sockets/tcp_calls.rs'
+    Source: 'crates/stack/src/sockets/tcp_calls.rs'
     Visibility: public -/
 def sockets.tcp_calls.TcpSockets.connect
   {TM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Buffer : Type _}

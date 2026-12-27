@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::{impl core::cmp::PartialEq<fictionet_engine_dhcp::Timer> for fictionet_engine_dhcp::Timer}::eq]:
-    Source: 'engines/dhcp/src/lib.rs'
+    Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 def Timer.Insts.CoreCmpPartialEqTimer.eq
   (self : Timer) (other : Timer) : Result Bool := do
@@ -29,14 +29,14 @@ def Timer.Insts.CoreCmpPartialEqTimer.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::cmp::PartialEq<fictionet_engine_dhcp::Timer> for fictionet_engine_dhcp::Timer}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def Timer.Insts.CoreCmpPartialEqTimer : core.cmp.PartialEq Timer Timer := {
   eq := Timer.Insts.CoreCmpPartialEqTimer.eq
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::cmp::Eq for fictionet_engine_dhcp::Timer}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[reducible]
 impl_def Timer.Insts.CoreCmpEq : core.cmp.Eq Timer := {
   partialEqInst := Timer.Insts.CoreCmpPartialEqTimer

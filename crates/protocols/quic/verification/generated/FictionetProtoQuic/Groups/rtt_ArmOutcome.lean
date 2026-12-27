@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::rtt::ArmOutcome]
-    Source: 'protocols/quic/src/rtt.rs'
+    Source: 'crates/protocols/quic/src/rtt.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive rtt.ArmOutcome where
@@ -33,7 +33,7 @@ inductive rtt.ArmOutcome where
 | Lifetime : Std.U64 → rtt.ArmOutcome
 
 /-- [fictionet_proto_quic::rtt::{impl fictionet_core::table::Fold<fictionet_proto_quic::rtt::Space, u64, core::option::Option<fictionet_proto_quic::rtt::ArmOutcome>> for fictionet_proto_quic::rtt::Arm<'_0>}::row]:
-    Source: 'protocols/quic/src/rtt.rs'
+    Source: 'crates/protocols/quic/src/rtt.rs'
     Visibility: public -/
 def rtt.Arm.Insts.Fictionet_coreTableFoldSpaceU64OptionArmOutcome.row
   (self : rtt.Arm) (acc : Option rtt.ArmOutcome) (space : rtt.Space)
@@ -65,7 +65,7 @@ def rtt.Arm.Insts.Fictionet_coreTableFoldSpaceU64OptionArmOutcome.row
       | some _ => ok acc
 
 /-- Trait implementation: [fictionet_proto_quic::rtt::{impl fictionet_core::table::Fold<fictionet_proto_quic::rtt::Space, u64, core::option::Option<fictionet_proto_quic::rtt::ArmOutcome>> for fictionet_proto_quic::rtt::Arm<'_0>}]
-    Source: 'protocols/quic/src/rtt.rs' -/
+    Source: 'crates/protocols/quic/src/rtt.rs' -/
 @[expose, reducible]
 def rtt.Arm.Insts.Fictionet_coreTableFoldSpaceU64OptionArmOutcome :
   fictionet_core.table.Fold rtt.Arm rtt.Space Std.U64 (Option rtt.ArmOutcome)

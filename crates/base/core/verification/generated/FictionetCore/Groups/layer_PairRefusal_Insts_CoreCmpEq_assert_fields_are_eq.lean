@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::layer::{impl core::cmp::Eq for fictionet_core::layer::PairRefusal<B, R>}::assert_fields_are_eq]:
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 def layer.PairRefusal.Insts.CoreCmpEq.assert_fields_are_eq
   {B : Type _} {R : Type _} (corecmpEqInst : core.cmp.Eq B) (corecmpEqInst1 :
@@ -31,7 +31,7 @@ def layer.PairRefusal.Insts.CoreCmpEq.assert_fields_are_eq
   ok ()
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::cmp::Eq for fictionet_core::layer::PairRefusal<B, R>}]
-    Source: 'base/core/src/layer.rs' -/
+    Source: 'crates/base/core/src/layer.rs' -/
 @[expose, reducible]
 def layer.PairRefusal.Insts.CoreCmpEq {B : Type _} {R : Type _} (corecmpEqInst
   : core.cmp.Eq B) (corecmpEqInst1 : core.cmp.Eq R) : core.cmp.Eq

@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{impl core::clone::Clone for fictionet_layer_tcp::conn::CloseReport}::clone]:
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 def conn.CloseReport.Insts.CoreCloneClone.clone
   (self : conn.CloseReport) : Result conn.CloseReport := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::clone::Clone for fictionet_layer_tcp::conn::CloseReport}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[expose, reducible]
 def conn.CloseReport.Insts.CoreCloneClone : core.clone.Clone conn.CloseReport
   := {
@@ -35,7 +35,7 @@ def conn.CloseReport.Insts.CoreCloneClone : core.clone.Clone conn.CloseReport
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::marker::Copy for fictionet_layer_tcp::conn::CloseReport}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[expose, reducible]
 def conn.CloseReport.Insts.CoreMarkerCopy : core.marker.Copy conn.CloseReport
   := {

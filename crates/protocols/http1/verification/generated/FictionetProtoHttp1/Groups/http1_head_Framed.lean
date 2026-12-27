@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::head::Framed]
-    Source: 'protocols/http1/src/http1/head.rs' -/
+    Source: 'crates/protocols/http1/src/http1/head.rs' -/
 structure http1.head.Framed where
   kind : core.result.Result http1.head.BodyKind http1.head.FramingError
   exceeds : Bool
@@ -35,7 +35,7 @@ structure http1.head.Framed where
   compression_params : Bool
 
 /-- [fictionet_proto_http1::http1::head::other_error]:
-    Source: 'protocols/http1/src/http1/head.rs' -/
+    Source: 'crates/protocols/http1/src/http1/head.rs' -/
 def http1.head.other_error
   (read : http1.head.RequestHead) (line : http1.start.RequestLine)
   (framed : http1.head.Framed) (limits : http1.head.Limits) :

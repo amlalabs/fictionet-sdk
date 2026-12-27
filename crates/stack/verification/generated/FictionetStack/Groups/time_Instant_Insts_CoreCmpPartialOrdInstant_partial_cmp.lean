@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::time::{impl core::cmp::PartialOrd<fictionet_stack::time::Instant> for fictionet_stack::time::Instant}::partial_cmp]:
-    Source: 'stack/src/time.rs'
+    Source: 'crates/stack/src/time.rs'
     Visibility: public -/
 def time.Instant.Insts.CoreCmpPartialOrdInstant.partial_cmp
   (self : time.Instant) (other : time.Instant) : Result (Option Ordering) := do
@@ -31,7 +31,7 @@ def time.Instant.Insts.CoreCmpPartialOrdInstant.partial_cmp
   ok (some o)
 
 /-- Trait implementation: [fictionet_stack::time::{impl core::cmp::PartialOrd<fictionet_stack::time::Instant> for fictionet_stack::time::Instant}]
-    Source: 'stack/src/time.rs' -/
+    Source: 'crates/stack/src/time.rs' -/
 @[expose, reducible]
 def time.Instant.Insts.CoreCmpPartialOrdInstant : core.cmp.PartialOrd
   time.Instant time.Instant := {
@@ -40,7 +40,7 @@ def time.Instant.Insts.CoreCmpPartialOrdInstant : core.cmp.PartialOrd
 }
 
 /-- Trait implementation: [fictionet_stack::time::{impl core::cmp::Ord for fictionet_stack::time::Instant}]
-    Source: 'stack/src/time.rs' -/
+    Source: 'crates/stack/src/time.rs' -/
 @[reducible]
 impl_def time.Instant.Insts.CoreCmpOrd : core.cmp.Ord time.Instant := {
   eqInst := time.Instant.Insts.CoreCmpEq

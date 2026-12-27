@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::uri::is_hex]:
-    Source: 'protocols/jose/src/uri.rs' -/
+    Source: 'crates/protocols/jose/src/uri.rs' -/
 def uri.is_hex (octet : Std.U8) : Result Bool := do
   let b ← uri.is_digit octet
   ok ((b || ((octet >= 65#u8) && (octet <= 70#u8))) || ((octet >= 97#u8) &&

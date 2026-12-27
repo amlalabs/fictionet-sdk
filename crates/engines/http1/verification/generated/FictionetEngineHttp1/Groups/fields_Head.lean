@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- Trait declaration: [fictionet_engine_http1::fields::Head]
-    Source: 'engines/http1/src/fields.rs'
+    Source: 'crates/engines/http1/src/fields.rs'
     Visibility: public -/
 structure fields.Head (Self : Type _) where
   octets : Self → Result (Slice Std.U8)

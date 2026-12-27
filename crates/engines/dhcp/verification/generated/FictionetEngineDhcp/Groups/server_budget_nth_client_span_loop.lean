@@ -32,7 +32,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::budget::nth_client_span]: loop 0:
-    Source: 'engines/dhcp/src/server/budget.rs' -/
+    Source: 'crates/engines/dhcp/src/server/budget.rs' -/
 @[rust_loop]
 def server.budget.nth_client_span_loop
   (s : Slice server.config.Pool) (s1 : Slice Std.U8)
@@ -89,7 +89,7 @@ def server.budget.nth_client_span_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::budget::nth_client_span]:
-    Source: 'engines/dhcp/src/server/budget.rs' -/
+    Source: 'crates/engines/dhcp/src/server/budget.rs' -/
 @[expose, reducible]
 def server.budget.nth_client_span
   (config : server.config.Config) (code : Std.U8) (i : Std.Usize) :

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::user::{impl core::cmp::PartialEq<fictionet_layer_tcp::user::CallError> for fictionet_layer_tcp::user::CallError}::eq]:
-    Source: 'layers/tcp/src/user.rs'
+    Source: 'crates/layers/tcp/src/user.rs'
     Visibility: public -/
 def user.CallError.Insts.CoreCmpPartialEqCallError.eq
   (self : user.CallError) (other : user.CallError) : Result Bool := do
@@ -29,7 +29,7 @@ def user.CallError.Insts.CoreCmpPartialEqCallError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_tcp::user::{impl core::cmp::PartialEq<fictionet_layer_tcp::user::CallError> for fictionet_layer_tcp::user::CallError}]
-    Source: 'layers/tcp/src/user.rs' -/
+    Source: 'crates/layers/tcp/src/user.rs' -/
 @[expose, reducible]
 def user.CallError.Insts.CoreCmpPartialEqCallError : core.cmp.PartialEq
   user.CallError user.CallError := {
@@ -37,7 +37,7 @@ def user.CallError.Insts.CoreCmpPartialEqCallError : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::user::{impl core::cmp::Eq for fictionet_layer_tcp::user::CallError}]
-    Source: 'layers/tcp/src/user.rs' -/
+    Source: 'crates/layers/tcp/src/user.rs' -/
 @[reducible]
 impl_def user.CallError.Insts.CoreCmpEq : core.cmp.Eq user.CallError := {
   partialEqInst := user.CallError.Insts.CoreCmpPartialEqCallError

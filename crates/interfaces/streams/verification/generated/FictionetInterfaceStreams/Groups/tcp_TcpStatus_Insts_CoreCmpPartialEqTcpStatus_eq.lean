@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::tcp::{impl core::cmp::PartialEq<fictionet_interface_streams::tcp::TcpStatus> for fictionet_interface_streams::tcp::TcpStatus}::eq]:
-    Source: 'interfaces/streams/src/tcp.rs'
+    Source: 'crates/interfaces/streams/src/tcp.rs'
     Visibility: public -/
 def tcp.TcpStatus.Insts.CoreCmpPartialEqTcpStatus.eq
   (self : tcp.TcpStatus) (other : tcp.TcpStatus) : Result Bool := do
@@ -63,7 +63,7 @@ def tcp.TcpStatus.Insts.CoreCmpPartialEqTcpStatus.eq
   else ok false
 
 /-- Trait implementation: [fictionet_interface_streams::tcp::{impl core::cmp::PartialEq<fictionet_interface_streams::tcp::TcpStatus> for fictionet_interface_streams::tcp::TcpStatus}]
-    Source: 'interfaces/streams/src/tcp.rs' -/
+    Source: 'crates/interfaces/streams/src/tcp.rs' -/
 @[expose, reducible]
 def tcp.TcpStatus.Insts.CoreCmpPartialEqTcpStatus : core.cmp.PartialEq
   tcp.TcpStatus tcp.TcpStatus := {

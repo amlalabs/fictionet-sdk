@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::{fictionet_pz_check::Signed}::pz_write]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def Signed.pz_write (self : Signed) : Result (Array Std.U8 102#usize) := do
   let i ← Array.index_usize self.kind 0#usize

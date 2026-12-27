@@ -20,12 +20,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ident::CommentByte]
-    Source: 'protocols/ssh/src/ident.rs' -/
+    Source: 'crates/protocols/ssh/src/ident.rs' -/
 @[expose, reducible]
 def ident.CommentByte := Unit
 
 /-- [fictionet_proto_ssh::ident::{impl fictionet_codec::ascii::Class for fictionet_proto_ssh::ident::CommentByte}::has]:
-    Source: 'protocols/ssh/src/ident.rs'
+    Source: 'crates/protocols/ssh/src/ident.rs'
     Visibility: public -/
 def ident.CommentByte.Insts.Fictionet_codecAsciiClass.has
   (byte : Std.U8) : Result Bool := do
@@ -34,7 +34,7 @@ def ident.CommentByte.Insts.Fictionet_codecAsciiClass.has
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ssh::ident::{impl fictionet_codec::ascii::Class for fictionet_proto_ssh::ident::CommentByte}]
-    Source: 'protocols/ssh/src/ident.rs' -/
+    Source: 'crates/protocols/ssh/src/ident.rs' -/
 @[expose, reducible]
 def ident.CommentByte.Insts.Fictionet_codecAsciiClass :
   fictionet_codec.ascii.Class ident.CommentByte := {

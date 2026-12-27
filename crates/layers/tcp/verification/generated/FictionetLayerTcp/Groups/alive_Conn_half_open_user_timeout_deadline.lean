@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::half_open_user_timeout_deadline]:
-    Source: 'layers/tcp/src/alive.rs' -/
+    Source: 'crates/layers/tcp/src/alive.rs' -/
 def alive.Conn.half_open_user_timeout_deadline
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice

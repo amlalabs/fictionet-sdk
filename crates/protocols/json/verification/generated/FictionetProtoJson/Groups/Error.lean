@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::Error]
-    Source: 'protocols/json/src/lib.rs'
+    Source: 'crates/protocols/json/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive Error where
@@ -37,7 +37,7 @@ inductive Error where
 | OutputTooSmall : Error
 
 /-- [fictionet_proto_json::encode::{fictionet_proto_json::encode::Writer<'_0>}::put]:
-    Source: 'protocols/json/src/encode.rs'
+    Source: 'crates/protocols/json/src/encode.rs'
     Visibility: public -/
 def encode.Writer.put
   (self : encode.Writer) (byte : Std.U8) :

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::base64::Padding]
-    Source: 'base/codec/src/base64.rs'
+    Source: 'crates/base/codec/src/base64.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive base64.Padding where
@@ -28,28 +28,28 @@ inductive base64.Padding where
 | Canonical : base64.Padding
 
 /-- [fictionet_codec::base64::{impl core::clone::Clone for fictionet_codec::base64::Padding}::clone]:
-    Source: 'base/codec/src/base64.rs'
+    Source: 'crates/base/codec/src/base64.rs'
     Visibility: public -/
 def base64.Padding.Insts.CoreCloneClone.clone
   (self : base64.Padding) : Result base64.Padding := do
   ok self
 
 /-- Trait implementation: [fictionet_codec::base64::{impl core::clone::Clone for fictionet_codec::base64::Padding}]
-    Source: 'base/codec/src/base64.rs' -/
+    Source: 'crates/base/codec/src/base64.rs' -/
 @[expose, reducible]
 def base64.Padding.Insts.CoreCloneClone : core.clone.Clone base64.Padding := {
   clone := base64.Padding.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_codec::base64::{impl core::marker::Copy for fictionet_codec::base64::Padding}]
-    Source: 'base/codec/src/base64.rs' -/
+    Source: 'crates/base/codec/src/base64.rs' -/
 @[expose, reducible]
 def base64.Padding.Insts.CoreMarkerCopy : core.marker.Copy base64.Padding := {
   cloneInst := base64.Padding.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_codec::base64::{impl core::marker::StructuralPartialEq for fictionet_codec::base64::Padding}]
-    Source: 'base/codec/src/base64.rs' -/
+    Source: 'crates/base/codec/src/base64.rs' -/
 @[expose, reducible]
 def base64.Padding.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq base64.Padding := {

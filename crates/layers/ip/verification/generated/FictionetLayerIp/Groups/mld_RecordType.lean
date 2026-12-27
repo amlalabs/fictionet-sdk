@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::mld::RecordType]
-    Source: 'layers/ip/src/mld.rs'
+    Source: 'crates/layers/ip/src/mld.rs'
     Visibility: public -/
 @[discriminant u8 [1,2,3,4,5,6]]
 inductive mld.RecordType where
@@ -34,14 +34,14 @@ inductive mld.RecordType where
 | BlockOldSources : mld.RecordType
 
 /-- [fictionet_layer_ip::mld::ReportRecord]
-    Source: 'layers/ip/src/mld.rs'
+    Source: 'crates/layers/ip/src/mld.rs'
     Visibility: public -/
 structure mld.ReportRecord where
   record_type : mld.RecordType
   multicast_address : Std.U128
 
 /-- [fictionet_layer_ip::mld::{fictionet_layer_ip::mld::RecordType}::wire_type]:
-    Source: 'layers/ip/src/mld.rs'
+    Source: 'crates/layers/ip/src/mld.rs'
     Visibility: public -/
 def mld.RecordType.wire_type (self : mld.RecordType) : Result Std.U8 := do
   match self with

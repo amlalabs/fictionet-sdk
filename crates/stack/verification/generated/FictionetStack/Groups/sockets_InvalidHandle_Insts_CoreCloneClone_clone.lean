@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::{impl core::clone::Clone for fictionet_stack::sockets::InvalidHandle}::clone]:
-    Source: 'stack/src/sockets/mod.rs'
+    Source: 'crates/stack/src/sockets/mod.rs'
     Visibility: public -/
 def sockets.InvalidHandle.Insts.CoreCloneClone.clone
   (self : sockets.InvalidHandle) : Result sockets.InvalidHandle := do
   ok self
 
 /-- Trait implementation: [fictionet_stack::sockets::{impl core::clone::Clone for fictionet_stack::sockets::InvalidHandle}]
-    Source: 'stack/src/sockets/mod.rs' -/
+    Source: 'crates/stack/src/sockets/mod.rs' -/
 @[expose, reducible]
 def sockets.InvalidHandle.Insts.CoreCloneClone : core.clone.Clone
   sockets.InvalidHandle := {
@@ -35,7 +35,7 @@ def sockets.InvalidHandle.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::{impl core::marker::Copy for fictionet_stack::sockets::InvalidHandle}]
-    Source: 'stack/src/sockets/mod.rs' -/
+    Source: 'crates/stack/src/sockets/mod.rs' -/
 @[expose, reducible]
 def sockets.InvalidHandle.Insts.CoreMarkerCopy : core.marker.Copy
   sockets.InvalidHandle := {

@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::{impl core::default::Default for fictionet_proto_qpack::qpack::FieldSection}::default]:
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.FieldSection.Insts.CoreDefaultDefault.default
   : Result qpack.FieldSection := do
   qpack.FieldSection.new
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::default::Default for fictionet_proto_qpack::qpack::FieldSection}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[expose, reducible]
 def qpack.FieldSection.Insts.CoreDefaultDefault : core.default.Default
   qpack.FieldSection := {

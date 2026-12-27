@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::lex::scan_string]: loop 0:
-    Source: 'protocols/json/src/lex.rs'
+    Source: 'crates/protocols/json/src/lex.rs'
     Visibility: public -/
 @[rust_loop]
 def lex.scan_string_loop
@@ -79,7 +79,7 @@ def lex.scan_string_loop
 partial_fixpoint
 
 /-- [fictionet_proto_json::lex::scan_string]:
-    Source: 'protocols/json/src/lex.rs'
+    Source: 'crates/protocols/json/src/lex.rs'
     Visibility: public -/
 def lex.scan_string
   (bytes : Slice Std.U8) (start : Std.Usize) (string_bytes_max : Std.Usize) :

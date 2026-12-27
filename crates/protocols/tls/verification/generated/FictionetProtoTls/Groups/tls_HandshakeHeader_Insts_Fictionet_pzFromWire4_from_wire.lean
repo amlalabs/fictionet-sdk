@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl fictionet_pz::FromWire<4usize> for fictionet_proto_tls::tls::HandshakeHeader}::from_wire]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.HandshakeHeader.Insts.Fictionet_pzFromWire4.from_wire
   (octets : Array Std.U8 4#usize) : Result tls.HandshakeHeader := do
   tls.HandshakeHeader.pz_read octets
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_pz::FromWire<4usize> for fictionet_proto_tls::tls::HandshakeHeader}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.HandshakeHeader.Insts.Fictionet_pzFromWire4 : fictionet_pz.FromWire
   tls.HandshakeHeader 4#usize := {

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::{impl core::cmp::PartialEq<fictionet_proto_asn1::asn1::Tag> for fictionet_proto_asn1::asn1::Tag}::eq]:
-    Source: 'protocols/asn1/src/asn1.rs'
+    Source: 'crates/protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Tag.Insts.CoreCmpPartialEqTag.eq
   (self : asn1.Tag) (other : asn1.Tag) : Result Bool := do
@@ -33,7 +33,7 @@ def asn1.Tag.Insts.CoreCmpPartialEqTag.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::cmp::PartialEq<fictionet_proto_asn1::asn1::Tag> for fictionet_proto_asn1::asn1::Tag}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 @[reducible]
 impl_def asn1.Tag.Insts.CoreCmpPartialEqTag : core.cmp.PartialEq asn1.Tag
   asn1.Tag := {

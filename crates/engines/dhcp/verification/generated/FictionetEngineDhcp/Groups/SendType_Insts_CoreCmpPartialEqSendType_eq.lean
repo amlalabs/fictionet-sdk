@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::{impl core::cmp::PartialEq<fictionet_engine_dhcp::SendType> for fictionet_engine_dhcp::SendType}::eq]:
-    Source: 'engines/dhcp/src/lib.rs'
+    Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 def SendType.Insts.CoreCmpPartialEqSendType.eq
   (self : SendType) (other : SendType) : Result Bool := do
@@ -29,7 +29,7 @@ def SendType.Insts.CoreCmpPartialEqSendType.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::cmp::PartialEq<fictionet_engine_dhcp::SendType> for fictionet_engine_dhcp::SendType}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def SendType.Insts.CoreCmpPartialEqSendType : core.cmp.PartialEq SendType
   SendType := {
@@ -37,7 +37,7 @@ def SendType.Insts.CoreCmpPartialEqSendType : core.cmp.PartialEq SendType
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::cmp::Eq for fictionet_engine_dhcp::SendType}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[reducible]
 impl_def SendType.Insts.CoreCmpEq : core.cmp.Eq SendType := {
   partialEqInst := SendType.Insts.CoreCmpPartialEqSendType

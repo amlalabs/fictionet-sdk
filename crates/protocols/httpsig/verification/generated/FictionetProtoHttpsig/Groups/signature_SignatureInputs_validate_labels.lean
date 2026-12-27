@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::{fictionet_proto_httpsig::signature::SignatureInputs<'a>}::validate_labels]:
-    Source: 'protocols/httpsig/src/signature.rs'
+    Source: 'crates/protocols/httpsig/src/signature.rs'
     Visibility: public -/
 def signature.SignatureInputs.validate_labels
   (self : signature.SignatureInputs) (signatures : signature.Signatures) :

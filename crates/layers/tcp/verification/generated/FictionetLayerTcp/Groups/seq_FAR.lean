@@ -20,12 +20,12 @@ set_option maxRecDepth 8192
 namespace fictionet_layer_tcp
 
 /-- [fictionet_layer_tcp::seq::FAR]
-    Source: 'layers/tcp/src/seq.rs'
+    Source: 'crates/layers/tcp/src/seq.rs'
     Visibility: public -/
 @[global_simps, irreducible] def seq.FAR : Std.U64 := core.num.U64.MAX
 
 /-- [fictionet_layer_tcp::alive::MAX_IDLE_MS]
-    Source: 'layers/tcp/src/alive.rs'
+    Source: 'crates/layers/tcp/src/alive.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def alive.MAX_IDLE_MS : Result Std.U64 := seq.FAR / 4#u64

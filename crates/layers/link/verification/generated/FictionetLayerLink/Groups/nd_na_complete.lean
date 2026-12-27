@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::na_complete]:
-    Source: 'layers/link/src/nd.rs' -/
+    Source: 'crates/layers/link/src/nd.rs' -/
 def nd.na_complete
   (router : Bool) (solicited : Bool) (overrides : Bool)
   (tlla : Option (Array Std.U8 6#usize)) (en : nd.Entry) (routers : nd.Routers)

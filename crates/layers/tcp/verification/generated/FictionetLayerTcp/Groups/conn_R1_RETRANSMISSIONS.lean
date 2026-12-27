@@ -22,12 +22,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::R1_RETRANSMISSIONS]
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 @[global_simps, irreducible] def conn.R1_RETRANSMISSIONS : Std.U8 := 3#u8
 
 /-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::resend_until]:
-    Source: 'layers/tcp/src/alive.rs' -/
+    Source: 'crates/layers/tcp/src/alive.rs' -/
 def alive.Conn.resend_until
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice

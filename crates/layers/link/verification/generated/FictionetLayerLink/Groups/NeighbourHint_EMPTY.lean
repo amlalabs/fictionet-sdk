@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::{fictionet_layer_link::NeighbourHint}::EMPTY]
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 @[global_simps, irreducible]
 def NeighbourHint.EMPTY : NeighbourHint :=
   let a := Array.repeat 6#usize 0#u8

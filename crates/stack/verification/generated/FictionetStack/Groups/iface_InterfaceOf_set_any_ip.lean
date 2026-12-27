@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::iface::{fictionet_stack::iface::InterfaceOf<R, MB>}::set_any_ip]:
-    Source: 'stack/src/iface.rs'
+    Source: 'crates/stack/src/iface.rs'
     Visibility: public -/
 def iface.InterfaceOf.set_any_ip
   {TM : Type _} {UM : Type _} {Clause0_Entries : Type _}

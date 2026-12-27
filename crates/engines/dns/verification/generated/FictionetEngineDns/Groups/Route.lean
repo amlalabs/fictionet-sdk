@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::Route]
-    Source: 'engines/dns/src/lib.rs'
+    Source: 'crates/engines/dns/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive Route where
@@ -28,20 +28,20 @@ inductive Route where
 | Tcp : Std.U64 → Route
 
 /-- [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Route}::clone]:
-    Source: 'engines/dns/src/lib.rs'
+    Source: 'crates/engines/dns/src/lib.rs'
     Visibility: public -/
 def Route.Insts.CoreCloneClone.clone (self : Route) : Result Route := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Route}]
-    Source: 'engines/dns/src/lib.rs' -/
+    Source: 'crates/engines/dns/src/lib.rs' -/
 @[expose, reducible]
 def Route.Insts.CoreCloneClone : core.clone.Clone Route := {
   clone := Route.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_dns::{impl core::marker::Copy for fictionet_engine_dns::Route}]
-    Source: 'engines/dns/src/lib.rs' -/
+    Source: 'crates/engines/dns/src/lib.rs' -/
 @[expose, reducible]
 def Route.Insts.CoreMarkerCopy : core.marker.Copy Route := {
   cloneInst := Route.Insts.CoreCloneClone

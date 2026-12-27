@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::Layout]
-    Source: 'engines/dhcp/src/server.rs'
+    Source: 'crates/engines/dhcp/src/server.rs'
     Visibility: public -/
 structure server.Layout where
   bindings : Std.Usize
@@ -29,28 +29,28 @@ structure server.Layout where
   joined : Std.Usize
 
 /-- [fictionet_engine_dhcp::server::{impl core::clone::Clone for fictionet_engine_dhcp::server::Layout}::clone]:
-    Source: 'engines/dhcp/src/server.rs'
+    Source: 'crates/engines/dhcp/src/server.rs'
     Visibility: public -/
 def server.Layout.Insts.CoreCloneClone.clone
   (self : server.Layout) : Result server.Layout := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::clone::Clone for fictionet_engine_dhcp::server::Layout}]
-    Source: 'engines/dhcp/src/server.rs' -/
+    Source: 'crates/engines/dhcp/src/server.rs' -/
 @[expose, reducible]
 def server.Layout.Insts.CoreCloneClone : core.clone.Clone server.Layout := {
   clone := server.Layout.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::marker::Copy for fictionet_engine_dhcp::server::Layout}]
-    Source: 'engines/dhcp/src/server.rs' -/
+    Source: 'crates/engines/dhcp/src/server.rs' -/
 @[expose, reducible]
 def server.Layout.Insts.CoreMarkerCopy : core.marker.Copy server.Layout := {
   cloneInst := server.Layout.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::marker::StructuralPartialEq for fictionet_engine_dhcp::server::Layout}]
-    Source: 'engines/dhcp/src/server.rs' -/
+    Source: 'crates/engines/dhcp/src/server.rs' -/
 @[expose, reducible]
 def server.Layout.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq server.Layout := {

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::Cookie> for fictionet_proto_ssh::ssh::Cookie}::eq]:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.Cookie.Insts.CoreCmpPartialEqCookie.eq
   (self : ssh.Cookie) (other : ssh.Cookie) : Result Bool := do
@@ -28,7 +28,7 @@ def ssh.Cookie.Insts.CoreCmpPartialEqCookie.eq
     other.octets
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::Cookie> for fictionet_proto_ssh::ssh::Cookie}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[reducible]
 impl_def ssh.Cookie.Insts.CoreCmpPartialEqCookie : core.cmp.PartialEq
   ssh.Cookie ssh.Cookie := {

@@ -19,14 +19,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::write::AnyAnswer]
-    Source: 'engines/dns/src/responder/write.rs' -/
+    Source: 'crates/engines/dns/src/responder/write.rs' -/
 @[discriminant isize]
 inductive responder.write.AnyAnswer where
 | All : responder.write.AnyAnswer
 | First : responder.write.AnyAnswer
 
 /-- [fictionet_engine_dns::responder::write::Reply]
-    Source: 'engines/dns/src/responder/write.rs' -/
+    Source: 'crates/engines/dns/src/responder/write.rs' -/
 structure responder.write.Reply where
   rcode : Std.U16
   aa : Bool

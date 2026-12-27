@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_frames
 /-- Trait implementation: [fictionet_interface_frames::{impl core::marker::Copy for fictionet_interface_frames::Wire<B>}]
-    Source: 'interfaces/frames/src/lib.rs' -/
+    Source: 'crates/interfaces/frames/src/lib.rs' -/
 @[expose, reducible]
 def Wire.Insts.CoreMarkerCopy {B : Type _} (coremarkerCopyInst :
   core.marker.Copy B) : core.marker.Copy (Wire B) := {

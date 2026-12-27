@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::name_field]:
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 def dns_message.name_field
   («name» : dns_message.Name) (bytes : Slice Std.U8) :
   Result (core.result.Result Std.Usize dns_message.Error)

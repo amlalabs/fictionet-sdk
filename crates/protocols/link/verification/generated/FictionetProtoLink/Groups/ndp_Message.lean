@@ -31,7 +31,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::Message]
-    Source: 'protocols/link/src/ndp.rs'
+    Source: 'crates/protocols/link/src/ndp.rs'
     Visibility: public -/
 structure ndp.Message (R : Type _) where
   envelope : ndp.Envelope
@@ -53,7 +53,7 @@ structure ndp.Message (R : Type _) where
   sending : Bool
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message<R>}::with_receiver]:
-    Source: 'protocols/link/src/ndp.rs' -/
+    Source: 'crates/protocols/link/src/ndp.rs' -/
 def ndp.Message.with_receiver
   {R : Type _} (ReceiverViewInst : ndp.ReceiverView R)
   (envelope : ndp.Envelope) (receiver : Option R) :

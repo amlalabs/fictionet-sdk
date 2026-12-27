@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core_examples
 /-- [fictionet_core_examples::quiet_stack::{impl fictionet_core::layer::Takes<'a, fictionet_core_examples::quiet_stack::Packet, fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit, ()> for fictionet_core_examples::quiet_stack::Top}::pull]:
-    Source: 'base/core-examples/src/quiet_stack.rs'
+    Source: 'crates/base/core-examples/src/quiet_stack.rs'
     Visibility: public -/
 def
   quiet_stack.Top.Insts.Fictionet_coreLayerTakesAPacketNoUnitNoUnitNoUnitNoUnitNoUnitNoUnitTuple.pull

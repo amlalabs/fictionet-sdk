@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::fields::{impl core::clone::Clone for fictionet_engine_http1::fields::ConnectionOptions}::clone]:
-    Source: 'engines/http1/src/fields.rs'
+    Source: 'crates/engines/http1/src/fields.rs'
     Visibility: public -/
 def fields.ConnectionOptions.Insts.CoreCloneClone.clone
   (self : fields.ConnectionOptions) : Result fields.ConnectionOptions := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_http1::fields::{impl core::clone::Clone for fictionet_engine_http1::fields::ConnectionOptions}]
-    Source: 'engines/http1/src/fields.rs' -/
+    Source: 'crates/engines/http1/src/fields.rs' -/
 @[expose, reducible]
 def fields.ConnectionOptions.Insts.CoreCloneClone : core.clone.Clone
   fields.ConnectionOptions := {
@@ -35,7 +35,7 @@ def fields.ConnectionOptions.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_engine_http1::fields::{impl core::marker::Copy for fictionet_engine_http1::fields::ConnectionOptions}]
-    Source: 'engines/http1/src/fields.rs' -/
+    Source: 'crates/engines/http1/src/fields.rs' -/
 @[expose, reducible]
 def fields.ConnectionOptions.Insts.CoreMarkerCopy : core.marker.Copy
   fields.ConnectionOptions := {

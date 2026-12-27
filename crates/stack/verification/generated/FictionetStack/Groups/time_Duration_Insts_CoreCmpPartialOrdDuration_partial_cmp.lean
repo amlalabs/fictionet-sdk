@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::time::{impl core::cmp::PartialOrd<fictionet_stack::time::Duration> for fictionet_stack::time::Duration}::partial_cmp]:
-    Source: 'stack/src/time.rs'
+    Source: 'crates/stack/src/time.rs'
     Visibility: public -/
 def time.Duration.Insts.CoreCmpPartialOrdDuration.partial_cmp
   (self : time.Duration) (other : time.Duration) :
@@ -33,7 +33,7 @@ def time.Duration.Insts.CoreCmpPartialOrdDuration.partial_cmp
   ok (some o)
 
 /-- Trait implementation: [fictionet_stack::time::{impl core::cmp::PartialOrd<fictionet_stack::time::Duration> for fictionet_stack::time::Duration}]
-    Source: 'stack/src/time.rs' -/
+    Source: 'crates/stack/src/time.rs' -/
 @[expose, reducible]
 def time.Duration.Insts.CoreCmpPartialOrdDuration : core.cmp.PartialOrd
   time.Duration time.Duration := {
@@ -42,7 +42,7 @@ def time.Duration.Insts.CoreCmpPartialOrdDuration : core.cmp.PartialOrd
 }
 
 /-- Trait implementation: [fictionet_stack::time::{impl core::cmp::Ord for fictionet_stack::time::Duration}]
-    Source: 'stack/src/time.rs' -/
+    Source: 'crates/stack/src/time.rs' -/
 @[reducible]
 impl_def time.Duration.Insts.CoreCmpOrd : core.cmp.Ord time.Duration := {
   eqInst := time.Duration.Insts.CoreCmpEq

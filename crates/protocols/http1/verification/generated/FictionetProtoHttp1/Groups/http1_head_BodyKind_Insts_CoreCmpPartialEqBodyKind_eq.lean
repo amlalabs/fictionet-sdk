@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::head::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::head::BodyKind> for fictionet_proto_http1::http1::head::BodyKind}::eq]:
-    Source: 'protocols/http1/src/http1/head.rs'
+    Source: 'crates/protocols/http1/src/http1/head.rs'
     Visibility: public -/
 def http1.head.BodyKind.Insts.CoreCmpPartialEqBodyKind.eq
   (self : http1.head.BodyKind) (other : http1.head.BodyKind) :
@@ -48,7 +48,7 @@ def http1.head.BodyKind.Insts.CoreCmpPartialEqBodyKind.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_http1::http1::head::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::head::BodyKind> for fictionet_proto_http1::http1::head::BodyKind}]
-    Source: 'protocols/http1/src/http1/head.rs' -/
+    Source: 'crates/protocols/http1/src/http1/head.rs' -/
 @[expose, reducible]
 def http1.head.BodyKind.Insts.CoreCmpPartialEqBodyKind : core.cmp.PartialEq
   http1.head.BodyKind http1.head.BodyKind := {

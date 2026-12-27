@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::{fictionet_proto_httpsig::signature::SignatureInputs<'a>}::write]:
-    Source: 'protocols/httpsig/src/signature.rs'
+    Source: 'crates/protocols/httpsig/src/signature.rs'
     Visibility: public -/
 def signature.SignatureInputs.write
   (self : signature.SignatureInputs) (out : Slice Std.U8) :

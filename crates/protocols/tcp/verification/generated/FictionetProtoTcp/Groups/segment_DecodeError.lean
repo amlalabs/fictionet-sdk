@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::segment::DecodeError]
-    Source: 'protocols/tcp/src/segment.rs'
+    Source: 'crates/protocols/tcp/src/segment.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive segment.DecodeError where
@@ -32,14 +32,14 @@ inductive segment.DecodeError where
 | NonZeroPadding : segment.DecodeError
 
 /-- [fictionet_proto_tcp::segment::{impl core::clone::Clone for fictionet_proto_tcp::segment::DecodeError}::clone]:
-    Source: 'protocols/tcp/src/segment.rs'
+    Source: 'crates/protocols/tcp/src/segment.rs'
     Visibility: public -/
 def segment.DecodeError.Insts.CoreCloneClone.clone
   (self : segment.DecodeError) : Result segment.DecodeError := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::clone::Clone for fictionet_proto_tcp::segment::DecodeError}]
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[expose, reducible]
 def segment.DecodeError.Insts.CoreCloneClone : core.clone.Clone
   segment.DecodeError := {
@@ -47,7 +47,7 @@ def segment.DecodeError.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::marker::Copy for fictionet_proto_tcp::segment::DecodeError}]
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[expose, reducible]
 def segment.DecodeError.Insts.CoreMarkerCopy : core.marker.Copy
   segment.DecodeError := {
@@ -55,7 +55,7 @@ def segment.DecodeError.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::marker::StructuralPartialEq for fictionet_proto_tcp::segment::DecodeError}]
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[expose, reducible]
 def segment.DecodeError.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq segment.DecodeError := {

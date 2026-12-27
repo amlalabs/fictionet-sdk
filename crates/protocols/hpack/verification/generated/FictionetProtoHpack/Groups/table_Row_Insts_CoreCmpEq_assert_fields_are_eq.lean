@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::table::{impl core::cmp::Eq for fictionet_proto_hpack::table::Row}::assert_fields_are_eq]:
-    Source: 'protocols/hpack/src/table.rs'
+    Source: 'crates/protocols/hpack/src/table.rs'
     Visibility: public -/
 def table.Row.Insts.CoreCmpEq.assert_fields_are_eq
   (self : table.Row) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_hpack::table::{impl core::cmp::Eq for fictionet_proto_hpack::table::Row}]
-    Source: 'protocols/hpack/src/table.rs' -/
+    Source: 'crates/protocols/hpack/src/table.rs' -/
 @[expose, reducible]
 def table.Row.Insts.CoreCmpEq : core.cmp.Eq table.Row := {
   partialEqInst := table.Row.Insts.CoreCmpPartialEqRow

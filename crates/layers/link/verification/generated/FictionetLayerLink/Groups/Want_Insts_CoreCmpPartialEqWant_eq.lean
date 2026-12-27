@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::{impl core::cmp::PartialEq<fictionet_layer_link::Want> for fictionet_layer_link::Want}::eq]:
-    Source: 'layers/link/src/lib.rs'
+    Source: 'crates/layers/link/src/lib.rs'
     Visibility: public -/
 def Want.Insts.CoreCmpPartialEqWant.eq
   (self : Want) (other : Want) : Result Bool := do
@@ -29,7 +29,7 @@ def Want.Insts.CoreCmpPartialEqWant.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_link::{impl core::cmp::PartialEq<fictionet_layer_link::Want> for fictionet_layer_link::Want}]
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 @[reducible]
 impl_def Want.Insts.CoreCmpPartialEqWant : core.cmp.PartialEq Want Want := {
   eq := Want.Insts.CoreCmpPartialEqWant.eq
@@ -37,7 +37,7 @@ impl_def Want.Insts.CoreCmpPartialEqWant : core.cmp.PartialEq Want Want := {
 }
 
 /-- Trait implementation: [fictionet_layer_link::{impl core::cmp::Eq for fictionet_layer_link::Want}]
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 @[reducible]
 impl_def Want.Insts.CoreCmpEq : core.cmp.Eq Want := {
   partialEqInst := Want.Insts.CoreCmpPartialEqWant

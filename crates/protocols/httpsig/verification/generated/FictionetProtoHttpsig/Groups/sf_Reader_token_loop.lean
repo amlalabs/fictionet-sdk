@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::{fictionet_proto_httpsig::sf::Reader}::token]: loop 0:
-    Source: 'protocols/httpsig/src/sf.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf.rs' -/
 @[rust_loop]
 def sf.Reader.token_loop
   (start : Std.Usize) (i : Std.Usize) (input : Slice Std.U8) :
@@ -40,7 +40,7 @@ def sf.Reader.token_loop
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::sf::{fictionet_proto_httpsig::sf::Reader}::token]:
-    Source: 'protocols/httpsig/src/sf.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf.rs' -/
 def sf.Reader.token
   (self : sf.Reader) (input : Slice Std.U8) :
   Result ((core.result.Result sf.Span sf.Error) × sf.Reader)

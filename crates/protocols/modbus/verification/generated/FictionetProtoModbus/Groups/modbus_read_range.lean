@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::read_range]:
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 def modbus.read_range
   (data : Slice Std.U8) : Result (Option modbus.ReadRange) := do
   let r ← modbus.ReadRange.Insts.Fictionet_pzFromBytes.read_from_prefix data

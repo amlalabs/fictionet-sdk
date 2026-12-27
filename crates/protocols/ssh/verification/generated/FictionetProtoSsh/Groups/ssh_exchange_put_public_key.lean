@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::exchange::put_public_key]:
-    Source: 'protocols/ssh/src/ssh/exchange.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/exchange.rs' -/
 def ssh.exchange.put_public_key
   (input : Slice Std.U8) («public» : fictionet_codec.parse.Span)
   (out : Slice Std.U8) («at» : Std.Usize) :

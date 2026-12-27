@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::interface_source]:
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 def interface_source
   (a : fictionet_core.addresses.Address) (source4 : Std.U32)
   (source6 : Std.U128) :

@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::deque::{impl core::default::Default for fictionet_core::deque::Deque<T, N>}::default]:
-    Source: 'base/core/src/deque.rs'
+    Source: 'crates/base/core/src/deque.rs'
     Visibility: public -/
 def deque.Deque.Insts.CoreDefaultDefault.default
   (T : Type _) (N : Std.Usize) : Result (deque.Deque T N) := do
   deque.Deque.new T N
 
 /-- Trait implementation: [fictionet_core::deque::{impl core::default::Default for fictionet_core::deque::Deque<T, N>}]
-    Source: 'base/core/src/deque.rs' -/
+    Source: 'crates/base/core/src/deque.rs' -/
 @[expose, reducible]
 def deque.Deque.Insts.CoreDefaultDefault (T : Type _) (N : Std.Usize) :
   core.default.Default (deque.Deque T N) := {

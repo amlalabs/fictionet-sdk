@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::ReadRange> for fictionet_proto_modbus::modbus::ReadRange}::eq]:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadRange.Insts.CoreCmpPartialEqReadRange.eq
   (self : modbus.ReadRange) (other : modbus.ReadRange) : Result Bool := do
@@ -35,7 +35,7 @@ def modbus.ReadRange.Insts.CoreCmpPartialEqReadRange.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::ReadRange> for fictionet_proto_modbus::modbus::ReadRange}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 @[expose, reducible]
 def modbus.ReadRange.Insts.CoreCmpPartialEqReadRange : core.cmp.PartialEq
   modbus.ReadRange modbus.ReadRange := {

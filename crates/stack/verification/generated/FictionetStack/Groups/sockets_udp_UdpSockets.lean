@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::udp::UdpSockets]
-    Source: 'stack/src/sockets/udp.rs'
+    Source: 'crates/stack/src/sockets/udp.rs'
     Visibility: public -/
 structure sockets.udp.UdpSockets (UM : Type _) (Clause0_Entries : Type _)
   (Clause0_Clause0_Meta : Type _) (Clause0_Clause0_Payload : Type _)
@@ -35,7 +35,7 @@ structure sockets.udp.UdpSockets (UM : Type _) (Clause0_Entries : Type _)
   queue_bytes : Std.Usize
 
 /-- [fictionet_stack::sockets::SocketSet]
-    Source: 'stack/src/sockets/mod.rs'
+    Source: 'crates/stack/src/sockets/mod.rs'
     Visibility: public -/
 structure sockets.SocketSet (TM : Type _) (UM : Type _) (Clause0_Entries :
   Type _) (Clause0_Clause0_Buffer : Type _) (Clause0_Clause0_Runs : Type _)

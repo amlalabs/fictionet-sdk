@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::view::{impl core::convert::From<(T, u16)> for fictionet_net::net::view::UdpMetadata}::from]:
-    Source: 'net/src/net/view.rs'
+    Source: 'crates/net/src/net/view.rs'
     Visibility: public -/
 def net.view.UdpMetadata.Insts.CoreConvertFromPairTU16.from
   {T : Type _} (coreconvertIntoTIpAddressInst : core.convert.Into T
@@ -37,7 +37,7 @@ def net.view.UdpMetadata.Insts.CoreConvertFromPairTU16.from
     net.view.UdpMetadata.Insts.CoreConvertFromIpEndpoint ie
 
 /-- Trait implementation: [fictionet_net::net::view::{impl core::convert::From<(T, u16)> for fictionet_net::net::view::UdpMetadata}]
-    Source: 'net/src/net/view.rs' -/
+    Source: 'crates/net/src/net/view.rs' -/
 @[expose, reducible]
 def net.view.UdpMetadata.Insts.CoreConvertFromPairTU16 {T : Type _}
   (coreconvertIntoTIpAddressInst : core.convert.Into T wire.IpAddress) :

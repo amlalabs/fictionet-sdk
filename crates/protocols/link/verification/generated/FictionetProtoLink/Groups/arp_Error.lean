@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::arp::Error]
-    Source: 'protocols/link/src/arp.rs'
+    Source: 'crates/protocols/link/src/arp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive arp.Error where
 | Truncated : arp.Error
 
 /-- [fictionet_proto_link::arp::header]:
-    Source: 'protocols/link/src/arp.rs' -/
+    Source: 'crates/protocols/link/src/arp.rs' -/
 def arp.header
   (bytes : Slice Std.U8) :
   Result (core.result.Result arp.Header arp.Error)

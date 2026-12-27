@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::over::copy_part]:
-    Source: 'interfaces/streams/src/over.rs' -/
+    Source: 'crates/interfaces/streams/src/over.rs' -/
 def over.copy_part
   (room : Slice Std.U8) (bytes : Slice Std.U8) (done1 : Std.Usize) :
   Result (Std.Usize × (Slice Std.U8))

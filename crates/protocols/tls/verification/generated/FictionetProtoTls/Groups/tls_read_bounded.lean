@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::read_bounded]:
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 def tls.read_bounded
   (reader : tls.wire.Reader) (width : Std.Usize) (max : Std.Usize) :
   Result ((core.result.Result fictionet_codec.parse.Span tls.Error) ×

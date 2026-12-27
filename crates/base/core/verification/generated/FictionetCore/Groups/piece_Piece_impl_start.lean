@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::piece::{fictionet_core::piece::Piece<B>}::start]:
-    Source: 'base/core/src/piece.rs'
+    Source: 'crates/base/core/src/piece.rs'
     Visibility: public -/
 def piece.Piece.impl.start
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice

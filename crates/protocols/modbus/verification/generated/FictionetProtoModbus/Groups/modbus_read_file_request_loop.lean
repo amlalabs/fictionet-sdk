@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::read_file_request]: loop 0:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 @[rust_loop]
 def modbus.read_file_request_loop
@@ -56,7 +56,7 @@ def modbus.read_file_request_loop
 partial_fixpoint
 
 /-- [fictionet_proto_modbus::modbus::read_file_request]:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.read_file_request
   (data : Slice Std.U8) :

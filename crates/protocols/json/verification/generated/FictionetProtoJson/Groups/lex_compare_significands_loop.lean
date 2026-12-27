@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::lex::compare_significands]: loop 0:
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 @[rust_loop]
 def lex.compare_significands_loop
   (bytes : Slice Std.U8) (i : Std.Usize) (i1 : Std.Usize)
@@ -54,7 +54,7 @@ def lex.compare_significands_loop
 partial_fixpoint
 
 /-- [fictionet_proto_json::lex::compare_significands]:
-    Source: 'protocols/json/src/lex.rs' -/
+    Source: 'crates/protocols/json/src/lex.rs' -/
 @[expose, reducible]
 def lex.compare_significands
   (bytes : Slice Std.U8) (mantissa : lex.Mantissa) (limit : Slice Std.U8) :

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::segment::Network]
-    Source: 'protocols/tcp/src/segment.rs'
+    Source: 'crates/protocols/tcp/src/segment.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive segment.Network where
@@ -27,14 +27,14 @@ inductive segment.Network where
 | V6 : Std.U128 → Std.U128 → segment.Network
 
 /-- [fictionet_proto_tcp::segment::{impl core::clone::Clone for fictionet_proto_tcp::segment::Network}::clone]:
-    Source: 'protocols/tcp/src/segment.rs'
+    Source: 'crates/protocols/tcp/src/segment.rs'
     Visibility: public -/
 def segment.Network.Insts.CoreCloneClone.clone
   (self : segment.Network) : Result segment.Network := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::clone::Clone for fictionet_proto_tcp::segment::Network}]
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[expose, reducible]
 def segment.Network.Insts.CoreCloneClone : core.clone.Clone segment.Network
   := {
@@ -42,7 +42,7 @@ def segment.Network.Insts.CoreCloneClone : core.clone.Clone segment.Network
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::marker::Copy for fictionet_proto_tcp::segment::Network}]
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[expose, reducible]
 def segment.Network.Insts.CoreMarkerCopy : core.marker.Copy segment.Network
   := {
@@ -50,7 +50,7 @@ def segment.Network.Insts.CoreMarkerCopy : core.marker.Copy segment.Network
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::marker::StructuralPartialEq for fictionet_proto_tcp::segment::Network}]
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[expose, reducible]
 def segment.Network.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq segment.Network := {

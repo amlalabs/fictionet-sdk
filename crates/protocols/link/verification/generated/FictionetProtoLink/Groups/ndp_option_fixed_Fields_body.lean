@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::Fields}::body]:
-    Source: 'protocols/link/src/ndp/option_fixed.rs' -/
+    Source: 'crates/protocols/link/src/ndp/option_fixed.rs' -/
 def ndp.option_fixed.Fields.body
   (option : ndp.NdOption) : Result ndp.option_fixed.Fields := do
   let i ← ndp.option_fixed.fixed_len option

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::queue::{fictionet_core::queue::Ring<T, S>}::at]:
-    Source: 'base/core/src/queue.rs' -/
+    Source: 'crates/base/core/src/queue.rs' -/
 def queue.Ring.at
   {T : Type _} {S : Type _} (coreconvertAsRefSSliceOptionInst :
   core.convert.AsRef S (Slice (Option T))) (coreconvertAsMutSSliceOptionInst :

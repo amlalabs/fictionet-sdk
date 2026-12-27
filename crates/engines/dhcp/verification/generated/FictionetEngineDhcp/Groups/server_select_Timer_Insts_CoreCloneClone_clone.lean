@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::select::{impl core::clone::Clone for fictionet_engine_dhcp::server::select::Timer}::clone]:
-    Source: 'engines/dhcp/src/server/select.rs'
+    Source: 'crates/engines/dhcp/src/server/select.rs'
     Visibility: public -/
 def server.select.Timer.Insts.CoreCloneClone.clone
   (self : server.select.Timer) : Result server.select.Timer := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::select::{impl core::clone::Clone for fictionet_engine_dhcp::server::select::Timer}]
-    Source: 'engines/dhcp/src/server/select.rs' -/
+    Source: 'crates/engines/dhcp/src/server/select.rs' -/
 @[expose, reducible]
 def server.select.Timer.Insts.CoreCloneClone : core.clone.Clone
   server.select.Timer := {
@@ -35,7 +35,7 @@ def server.select.Timer.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::select::{impl core::marker::Copy for fictionet_engine_dhcp::server::select::Timer}]
-    Source: 'engines/dhcp/src/server/select.rs' -/
+    Source: 'crates/engines/dhcp/src/server/select.rs' -/
 @[expose, reducible]
 def server.select.Timer.Insts.CoreMarkerCopy : core.marker.Copy
   server.select.Timer := {

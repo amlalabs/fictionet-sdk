@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core_examples
 /-- [fictionet_core_examples::discard::{impl core::cmp::PartialEq<fictionet_core_examples::discard::Rfc6335> for fictionet_core_examples::discard::Rfc6335}::eq]:
-    Source: 'base/core-examples/src/discard.rs'
+    Source: 'crates/base/core-examples/src/discard.rs'
     Visibility: public -/
 def discard.Rfc6335.Insts.CoreCmpPartialEqRfc6335.eq
   (self : discard.Rfc6335) (other : discard.Rfc6335) : Result Bool := do
   ok true
 
 /-- Trait implementation: [fictionet_core_examples::discard::{impl core::cmp::PartialEq<fictionet_core_examples::discard::Rfc6335> for fictionet_core_examples::discard::Rfc6335}]
-    Source: 'base/core-examples/src/discard.rs' -/
+    Source: 'crates/base/core-examples/src/discard.rs' -/
 @[expose, reducible]
 def discard.Rfc6335.Insts.CoreCmpPartialEqRfc6335 : core.cmp.PartialEq
   discard.Rfc6335 discard.Rfc6335 := {

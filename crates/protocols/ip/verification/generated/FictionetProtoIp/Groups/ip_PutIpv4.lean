@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::PutIpv4]
-    Source: 'protocols/ip/src/ip.rs'
+    Source: 'crates/protocols/ip/src/ip.rs'
     Visibility: public -/
 structure ip.PutIpv4 where
   bytes : Array Std.U8 60#usize
@@ -34,7 +34,7 @@ structure ip.PutIpv4 where
   «at» : Std.Usize
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutIpv4}::new]:
-    Source: 'protocols/ip/src/ip.rs'
+    Source: 'crates/protocols/ip/src/ip.rs'
     Visibility: public -/
 def ip.PutIpv4.new
   (header : ip.Ipv4) (backing : Slice Std.U8) :

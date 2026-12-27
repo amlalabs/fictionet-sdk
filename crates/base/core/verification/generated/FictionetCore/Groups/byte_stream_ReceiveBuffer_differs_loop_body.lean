@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::differs]: loop body 0:
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 @[rust_loop_body]
 def byte_stream.ReceiveBuffer.differs_loop.body
   {N : Std.Usize} {WORDS : Std.Usize}
@@ -48,7 +48,7 @@ def byte_stream.ReceiveBuffer.differs_loop.body
   else ok (done false)
 
 /-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::differs]: loop 0:
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 @[rust_loop]
 def byte_stream.ReceiveBuffer.differs_loop
   {N : Std.Usize} {WORDS : Std.Usize}
@@ -63,7 +63,7 @@ def byte_stream.ReceiveBuffer.differs_loop
     i
 
 /-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::differs]:
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 @[expose, reducible]
 def byte_stream.ReceiveBuffer.differs
   {N : Std.Usize} {WORDS : Std.Usize}

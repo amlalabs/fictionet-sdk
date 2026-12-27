@@ -19,34 +19,34 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz
 /-- [fictionet_pz::byteorder::U64]
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 @[expose, reducible]
 def byteorder.U64 := Array Std.U8 8#usize
 
 /-- [fictionet_pz::byteorder::{impl core::clone::Clone for fictionet_pz::byteorder::U64}::clone]:
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 def byteorder.U64.Insts.CoreCloneClone.clone
   (self : byteorder.U64) : Result byteorder.U64 := do
   ok self
 
 /-- Trait implementation: [fictionet_pz::byteorder::{impl core::clone::Clone for fictionet_pz::byteorder::U64}]
-    Source: 'base/pz/src/lib.rs' -/
+    Source: 'crates/base/pz/src/lib.rs' -/
 @[expose, reducible]
 def byteorder.U64.Insts.CoreCloneClone : core.clone.Clone byteorder.U64 := {
   clone := byteorder.U64.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_pz::byteorder::{impl core::marker::Copy for fictionet_pz::byteorder::U64}]
-    Source: 'base/pz/src/lib.rs' -/
+    Source: 'crates/base/pz/src/lib.rs' -/
 @[expose, reducible]
 def byteorder.U64.Insts.CoreMarkerCopy : core.marker.Copy byteorder.U64 := {
   cloneInst := byteorder.U64.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_pz::byteorder::{impl core::marker::StructuralPartialEq for fictionet_pz::byteorder::U64}]
-    Source: 'base/pz/src/lib.rs' -/
+    Source: 'crates/base/pz/src/lib.rs' -/
 @[expose, reducible]
 def byteorder.U64.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq byteorder.U64 := {

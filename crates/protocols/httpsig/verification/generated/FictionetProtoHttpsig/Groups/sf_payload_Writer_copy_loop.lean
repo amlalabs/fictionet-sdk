@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::payload::{fictionet_proto_httpsig::sf::payload::Writer}::copy]: loop 0:
-    Source: 'protocols/httpsig/src/sf/payload.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf/payload.rs' -/
 @[rust_loop]
 def sf.payload.Writer.copy_loop
   (i : Std.Usize) (out : Slice Std.U8) (bytes : Slice Std.U8)
@@ -40,7 +40,7 @@ def sf.payload.Writer.copy_loop
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::sf::payload::{fictionet_proto_httpsig::sf::payload::Writer}::copy]:
-    Source: 'protocols/httpsig/src/sf/payload.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf/payload.rs' -/
 def sf.payload.Writer.copy
   (self : sf.payload.Writer) (out : Slice Std.U8) (bytes : Slice Std.U8) :
   Result ((core.result.Result Unit sf.Error) × sf.payload.Writer × (Slice

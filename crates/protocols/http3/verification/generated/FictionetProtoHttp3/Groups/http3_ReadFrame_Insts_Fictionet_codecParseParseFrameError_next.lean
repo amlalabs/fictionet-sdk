@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::{impl fictionet_codec::parse::Parse<fictionet_proto_http3::http3::Frame, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::ReadFrame}::next]:
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 def http3.ReadFrame.Insts.Fictionet_codecParseParseFrameError.next
   (self : http3.ReadFrame) :
@@ -39,7 +39,7 @@ def http3.ReadFrame.Insts.Fictionet_codecParseParseFrameError.next
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl fictionet_codec::parse::Parse<fictionet_proto_http3::http3::Frame, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::ReadFrame}]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[expose, reducible]
 def http3.ReadFrame.Insts.Fictionet_codecParseParseFrameError :
   fictionet_codec.parse.Parse http3.ReadFrame http3.Frame http3.Error := {

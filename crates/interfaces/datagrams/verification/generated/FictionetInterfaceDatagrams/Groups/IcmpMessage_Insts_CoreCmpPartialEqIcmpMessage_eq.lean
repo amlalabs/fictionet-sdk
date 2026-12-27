@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::{impl core::cmp::PartialEq<fictionet_interface_datagrams::IcmpMessage> for fictionet_interface_datagrams::IcmpMessage}::eq]:
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 def IcmpMessage.Insts.CoreCmpPartialEqIcmpMessage.eq
   (self : IcmpMessage) (other : IcmpMessage) : Result Bool := do
@@ -34,7 +34,7 @@ def IcmpMessage.Insts.CoreCmpPartialEqIcmpMessage.eq
   else ok false
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::cmp::PartialEq<fictionet_interface_datagrams::IcmpMessage> for fictionet_interface_datagrams::IcmpMessage}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def IcmpMessage.Insts.CoreCmpPartialEqIcmpMessage : core.cmp.PartialEq
   IcmpMessage IcmpMessage := {

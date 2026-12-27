@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::dotted_quad]: loop body 0:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[rust_loop_body]
 def dotted_quad_loop.body
   (bytes : Slice Std.U8) (quad : Quad) (start : Std.Usize) (groups : Std.Usize)
@@ -49,7 +49,7 @@ def dotted_quad_loop.body
   else ok (done false)
 
 /-- [fictionet_proto_domain_names::dotted_quad]: loop 0:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[rust_loop]
 def dotted_quad_loop
   (bytes : Slice Std.U8) (quad : Quad) (start : Std.Usize) (groups : Std.Usize)
@@ -61,7 +61,7 @@ def dotted_quad_loop
     (start, groups)
 
 /-- [fictionet_proto_domain_names::dotted_quad]:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[expose, reducible]
 def dotted_quad (bytes : Slice Std.U8) (quad : Quad) : Result Bool := do
   dotted_quad_loop bytes quad 0#usize 0#usize

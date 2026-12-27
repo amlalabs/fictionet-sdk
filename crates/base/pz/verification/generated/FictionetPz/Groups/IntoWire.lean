@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz
 /-- Trait declaration: [fictionet_pz::IntoWire]
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 structure IntoWire (Self : Type _) (N : Std.Usize) where
   to_wire : Self → Result (Array Std.U8 N)

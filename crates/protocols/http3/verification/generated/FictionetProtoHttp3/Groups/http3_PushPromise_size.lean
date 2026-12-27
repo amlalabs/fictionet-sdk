@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PushPromise}::size]:
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 def http3.PushPromise.size (self : http3.PushPromise) : Result Std.Usize := do
   let i ← fictionet_proto_quic.quic.varint.VarInt.size self.push_id
   let i1 ← fictionet_codec.parse.Span.len self.field_section

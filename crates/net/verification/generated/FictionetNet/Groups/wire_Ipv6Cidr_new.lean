@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::{fictionet_net::wire::Ipv6Cidr}::new]:
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 def wire.Ipv6Cidr.new
   (address : core.net.ip_addr.Ipv6Addr) (prefix_len : Std.U8) :

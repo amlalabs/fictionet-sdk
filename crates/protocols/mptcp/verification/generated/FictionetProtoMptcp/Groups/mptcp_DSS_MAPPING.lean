@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::DSS_MAPPING]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 @[global_simps, irreducible] def mptcp.DSS_MAPPING : Std.U8 := 4#u8
 
 end fictionet_proto_mptcp

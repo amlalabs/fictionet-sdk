@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::flight::{fictionet_layer_tcp::flight::Flight<E>}::first_after]: loop 0:
-    Source: 'layers/tcp/src/flight.rs' -/
+    Source: 'crates/layers/tcp/src/flight.rs' -/
 @[rust_loop]
 def flight.Flight.first_after_loop
   {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
@@ -67,7 +67,7 @@ def flight.Flight.first_after_loop
 partial_fixpoint
 
 /-- [fictionet_layer_tcp::flight::{fictionet_layer_tcp::flight::Flight<E>}::first_after]:
-    Source: 'layers/tcp/src/flight.rs' -/
+    Source: 'crates/layers/tcp/src/flight.rs' -/
 @[expose, reducible]
 def flight.Flight.first_after
   {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice

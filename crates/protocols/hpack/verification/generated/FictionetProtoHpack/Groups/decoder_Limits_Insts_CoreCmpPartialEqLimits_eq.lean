@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::decoder::{impl core::cmp::PartialEq<fictionet_proto_hpack::decoder::Limits> for fictionet_proto_hpack::decoder::Limits}::eq]:
-    Source: 'protocols/hpack/src/decoder.rs'
+    Source: 'crates/protocols/hpack/src/decoder.rs'
     Visibility: public -/
 def decoder.Limits.Insts.CoreCmpPartialEqLimits.eq
   (self : decoder.Limits) (other : decoder.Limits) : Result Bool := do
@@ -47,7 +47,7 @@ def decoder.Limits.Insts.CoreCmpPartialEqLimits.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_hpack::decoder::{impl core::cmp::PartialEq<fictionet_proto_hpack::decoder::Limits> for fictionet_proto_hpack::decoder::Limits}]
-    Source: 'protocols/hpack/src/decoder.rs' -/
+    Source: 'crates/protocols/hpack/src/decoder.rs' -/
 @[reducible]
 impl_def decoder.Limits.Insts.CoreCmpPartialEqLimits : core.cmp.PartialEq
   decoder.Limits decoder.Limits := {

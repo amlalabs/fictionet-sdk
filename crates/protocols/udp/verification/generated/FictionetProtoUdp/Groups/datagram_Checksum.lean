@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::Checksum]
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive datagram.Checksum where
@@ -27,14 +27,14 @@ inductive datagram.Checksum where
 | Omitted : datagram.Checksum
 
 /-- [fictionet_proto_udp::datagram::{impl core::clone::Clone for fictionet_proto_udp::datagram::Checksum}::clone]:
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 def datagram.Checksum.Insts.CoreCloneClone.clone
   (self : datagram.Checksum) : Result datagram.Checksum := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::clone::Clone for fictionet_proto_udp::datagram::Checksum}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.Checksum.Insts.CoreCloneClone : core.clone.Clone datagram.Checksum
   := {
@@ -42,7 +42,7 @@ def datagram.Checksum.Insts.CoreCloneClone : core.clone.Clone datagram.Checksum
 }
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::marker::Copy for fictionet_proto_udp::datagram::Checksum}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.Checksum.Insts.CoreMarkerCopy : core.marker.Copy datagram.Checksum
   := {
@@ -50,7 +50,7 @@ def datagram.Checksum.Insts.CoreMarkerCopy : core.marker.Copy datagram.Checksum
 }
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::marker::StructuralPartialEq for fictionet_proto_udp::datagram::Checksum}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.Checksum.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq datagram.Checksum := {

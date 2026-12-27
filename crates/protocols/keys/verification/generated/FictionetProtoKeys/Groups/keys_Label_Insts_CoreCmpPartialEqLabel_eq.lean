@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::Label> for fictionet_proto_keys::keys::Label}::eq]:
-    Source: 'protocols/keys/src/keys.rs'
+    Source: 'crates/protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Label.Insts.CoreCmpPartialEqLabel.eq
   (self : keys.Label) (other : keys.Label) : Result Bool := do

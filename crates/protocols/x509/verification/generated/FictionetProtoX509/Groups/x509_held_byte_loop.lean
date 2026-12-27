@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::held_byte]: loop 0:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[rust_loop]
 def x509.held_byte_loop
   (source : Slice Std.U8) (parts : Slice fictionet_codec.parse.Span)
@@ -67,7 +67,7 @@ def x509.held_byte_loop
 partial_fixpoint
 
 /-- [fictionet_proto_x509::x509::held_byte]:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 def x509.held_byte
   (head : Slice Std.U8) (source : Slice Std.U8)
   (parts : Slice fictionet_codec.parse.Span) (count : Std.Usize)

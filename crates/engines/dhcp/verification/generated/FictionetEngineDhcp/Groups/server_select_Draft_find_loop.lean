@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::select::{fictionet_engine_dhcp::server::select::Draft}::find]: loop 0:
-    Source: 'engines/dhcp/src/server/select.rs'
+    Source: 'crates/engines/dhcp/src/server/select.rs'
     Visibility: public -/
 @[rust_loop]
 def server.select.Draft.find_loop
@@ -38,7 +38,7 @@ def server.select.Draft.find_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::select::{fictionet_engine_dhcp::server::select::Draft}::find]:
-    Source: 'engines/dhcp/src/server/select.rs'
+    Source: 'crates/engines/dhcp/src/server/select.rs'
     Visibility: public -/
 @[expose, reducible]
 def server.select.Draft.find

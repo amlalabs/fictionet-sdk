@@ -19,35 +19,35 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv4::Quoted]
-    Source: 'protocols/ip/src/ipv4.rs'
+    Source: 'crates/protocols/ip/src/ipv4.rs'
     Visibility: public -/
 structure ipv4.Quoted where
   protocol : Std.U8
   header_len : Std.Usize
 
 /-- [fictionet_proto_ip::ipv4::{impl core::clone::Clone for fictionet_proto_ip::ipv4::Quoted}::clone]:
-    Source: 'protocols/ip/src/ipv4.rs'
+    Source: 'crates/protocols/ip/src/ipv4.rs'
     Visibility: public -/
 def ipv4.Quoted.Insts.CoreCloneClone.clone
   (self : ipv4.Quoted) : Result ipv4.Quoted := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ip::ipv4::{impl core::clone::Clone for fictionet_proto_ip::ipv4::Quoted}]
-    Source: 'protocols/ip/src/ipv4.rs' -/
+    Source: 'crates/protocols/ip/src/ipv4.rs' -/
 @[expose, reducible]
 def ipv4.Quoted.Insts.CoreCloneClone : core.clone.Clone ipv4.Quoted := {
   clone := ipv4.Quoted.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ipv4::{impl core::marker::Copy for fictionet_proto_ip::ipv4::Quoted}]
-    Source: 'protocols/ip/src/ipv4.rs' -/
+    Source: 'crates/protocols/ip/src/ipv4.rs' -/
 @[expose, reducible]
 def ipv4.Quoted.Insts.CoreMarkerCopy : core.marker.Copy ipv4.Quoted := {
   cloneInst := ipv4.Quoted.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ipv4::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::ipv4::Quoted}]
-    Source: 'protocols/ip/src/ipv4.rs' -/
+    Source: 'crates/protocols/ip/src/ipv4.rs' -/
 @[expose, reducible]
 def ipv4.Quoted.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ipv4.Quoted := {

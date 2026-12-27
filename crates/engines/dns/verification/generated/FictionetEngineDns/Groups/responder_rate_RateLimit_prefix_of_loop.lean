@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::rate::{fictionet_engine_dns::responder::rate::RateLimit<T>}::prefix_of]: loop 0:
-    Source: 'engines/dns/src/responder/rate.rs' -/
+    Source: 'crates/engines/dns/src/responder/rate.rs' -/
 @[rust_loop]
 def responder.rate.RateLimit.prefix_of_loop
   (a : Array Std.U8 16#usize) (bits : Std.Usize) (out : Array Std.U8 16#usize)
@@ -55,7 +55,7 @@ def responder.rate.RateLimit.prefix_of_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::responder::rate::{fictionet_engine_dns::responder::rate::RateLimit<T>}::prefix_of]:
-    Source: 'engines/dns/src/responder/rate.rs' -/
+    Source: 'crates/engines/dns/src/responder/rate.rs' -/
 def responder.rate.RateLimit.prefix_of
   {T : Type _} (coreconvertAsRefTSliceAccountInst : core.convert.AsRef T (Slice
   responder.rate.Account)) (coreconvertAsMutTSliceAccountInst :

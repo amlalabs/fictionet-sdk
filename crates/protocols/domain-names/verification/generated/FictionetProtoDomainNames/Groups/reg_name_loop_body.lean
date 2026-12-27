@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::reg_name]: loop body 0:
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 @[rust_loop_body]
 def reg_name_loop.body
@@ -61,7 +61,7 @@ def reg_name_loop.body
   else ok (done true)
 
 /-- [fictionet_proto_domain_names::reg_name]: loop 0:
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def reg_name_loop
@@ -71,7 +71,7 @@ def reg_name_loop
     position
 
 /-- [fictionet_proto_domain_names::reg_name]:
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 @[expose, reducible]
 def reg_name (bytes : Slice Std.U8) : Result Bool := do

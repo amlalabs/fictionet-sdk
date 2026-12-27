@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::iface::instant_to_ms]:
-    Source: 'stack/src/iface.rs' -/
+    Source: 'crates/stack/src/iface.rs' -/
 def iface.instant_to_ms (timestamp : time.Instant) : Result Std.U64 := do
   let i ← time.Instant.total_micros timestamp
   fictionet_core.clock.micros_to_ms i

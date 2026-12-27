@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::output::used_contains]:
-    Source: 'layers/tcp/src/output.rs' -/
+    Source: 'crates/layers/tcp/src/output.rs' -/
 def output.used_contains
   (used : Array Std.Usize 4#usize) (out : Std.Usize) (idx : Std.Usize) :
   Result Bool

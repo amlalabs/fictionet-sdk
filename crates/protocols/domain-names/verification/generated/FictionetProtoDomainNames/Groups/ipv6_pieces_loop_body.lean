@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::ipv6_pieces]: loop body 0:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[rust_loop_body]
 def ipv6_pieces_loop.body
   (bytes : Slice Std.U8) (allow_v4 : Bool) (start : Std.Usize)
@@ -47,7 +47,7 @@ def ipv6_pieces_loop.body
       ok (cont (start1, count1))
 
 /-- [fictionet_proto_domain_names::ipv6_pieces]: loop 0:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[rust_loop]
 def ipv6_pieces_loop
   (bytes : Slice Std.U8) (allow_v4 : Bool) (start : Std.Usize)
@@ -60,7 +60,7 @@ def ipv6_pieces_loop
     (start, count)
 
 /-- [fictionet_proto_domain_names::ipv6_pieces]:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 def ipv6_pieces
   (bytes : Slice Std.U8) (allow_v4 : Bool) : Result (Option Std.Usize) := do
   let b ← core.slice.Slice.is_empty bytes

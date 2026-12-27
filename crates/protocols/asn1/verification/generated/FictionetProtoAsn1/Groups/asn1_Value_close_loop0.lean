@@ -31,7 +31,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::close]: loop 0:
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 @[rust_loop]
 def asn1.Value.close_loop0
   (t : asn1.Tag) (a : Array asn1.Open 33#usize) (val : Std.Usize)
@@ -71,7 +71,7 @@ def asn1.Value.close_loop0
 partial_fixpoint
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::close]: loop 1:
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 @[rust_loop]
 def asn1.Value.close_loop1
   (t : asn1.Tag) (a : Array asn1.Open 33#usize) (val : Std.Usize)
@@ -111,7 +111,7 @@ def asn1.Value.close_loop1
 partial_fixpoint
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::close]: loop 2:
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 @[rust_loop]
 def asn1.Value.close_loop2
   (t : asn1.Tag) (a : Array asn1.Open 33#usize) (val : Std.Usize)
@@ -151,7 +151,7 @@ def asn1.Value.close_loop2
 partial_fixpoint
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::close]: loop 3:
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 @[rust_loop]
 def asn1.Value.close_loop3
   (t : asn1.Tag) (a : Array asn1.Open 33#usize) (val : Std.Usize)
@@ -191,7 +191,7 @@ def asn1.Value.close_loop3
 partial_fixpoint
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::close]:
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 def asn1.Value.close
   {UNIVERSAL : Std.U32} {ORDERED : Bool} (self : asn1.Value UNIVERSAL ORDERED)
   :

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_kdf
 /-- [fictionet_kdf::{impl core::cmp::Eq for fictionet_kdf::Refused}::assert_fields_are_eq]:
-    Source: 'base/crypto/kdf/src/lib.rs'
+    Source: 'crates/base/crypto/kdf/src/lib.rs'
     Visibility: public -/
 def Refused.Insts.CoreCmpEq.assert_fields_are_eq
   (self : Refused) : Result Unit := do

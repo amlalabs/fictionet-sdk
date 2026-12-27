@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::{impl core::cmp::PartialEq<fictionet_codec::parse::LineError> for fictionet_codec::parse::LineError}::eq]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.LineError.Insts.CoreCmpPartialEqLineError.eq
   (self : parse.LineError) (other : parse.LineError) : Result Bool := do
@@ -29,7 +29,7 @@ def parse.LineError.Insts.CoreCmpPartialEqLineError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::cmp::PartialEq<fictionet_codec::parse::LineError> for fictionet_codec::parse::LineError}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[reducible]
 impl_def parse.LineError.Insts.CoreCmpPartialEqLineError : core.cmp.PartialEq
   parse.LineError parse.LineError := {
@@ -39,7 +39,7 @@ impl_def parse.LineError.Insts.CoreCmpPartialEqLineError : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::cmp::Eq for fictionet_codec::parse::LineError}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[reducible]
 impl_def parse.LineError.Insts.CoreCmpEq : core.cmp.Eq parse.LineError := {
   partialEqInst := parse.LineError.Insts.CoreCmpPartialEqLineError

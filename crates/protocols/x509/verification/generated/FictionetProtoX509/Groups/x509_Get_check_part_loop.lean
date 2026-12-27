@@ -31,7 +31,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::check_part]: loop 0:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[rust_loop]
 def x509.Get.check_part_loop
   {T0 : Type _} (coreopsfunctionFnT0TupleUsizeOptionU8Inst :
@@ -86,7 +86,7 @@ def x509.Get.check_part_loop
 partial_fixpoint
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::check_part]:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 def x509.Get.check_part
   {T0 : Type _} (coreopsfunctionFnT0TupleUsizeOptionU8Inst :
   core.ops.function.Fn T0 Std.Usize (Option Std.U8)) (self : x509.Get)

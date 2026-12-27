@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- Trait implementation: [fictionet_pz_check::{impl fictionet_pz::Unaligned for fictionet_pz_check::OffsetWord}]
-    Source: 'base/pz/check/src/lib.rs' -/
+    Source: 'crates/base/pz/check/src/lib.rs' -/
 @[expose, reducible]
 def OffsetWord.Insts.Fictionet_pzUnaligned : fictionet_pz.Unaligned OffsetWord
   := {

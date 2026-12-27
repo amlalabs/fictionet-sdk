@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::{impl core::cmp::PartialEq<fictionet_layer_tcp::Syns> for fictionet_layer_tcp::Syns}::eq]:
-    Source: 'layers/tcp/src/lib.rs'
+    Source: 'crates/layers/tcp/src/lib.rs'
     Visibility: public -/
 def Syns.Insts.CoreCmpPartialEqSyns.eq
   (self : Syns) (other : Syns) : Result Bool := do
@@ -29,14 +29,14 @@ def Syns.Insts.CoreCmpPartialEqSyns.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_tcp::{impl core::cmp::PartialEq<fictionet_layer_tcp::Syns> for fictionet_layer_tcp::Syns}]
-    Source: 'layers/tcp/src/lib.rs' -/
+    Source: 'crates/layers/tcp/src/lib.rs' -/
 @[expose, reducible]
 def Syns.Insts.CoreCmpPartialEqSyns : core.cmp.PartialEq Syns Syns := {
   eq := Syns.Insts.CoreCmpPartialEqSyns.eq
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::{impl core::cmp::Eq for fictionet_layer_tcp::Syns}]
-    Source: 'layers/tcp/src/lib.rs' -/
+    Source: 'crates/layers/tcp/src/lib.rs' -/
 @[reducible]
 impl_def Syns.Insts.CoreCmpEq : core.cmp.Eq Syns := {
   partialEqInst := Syns.Insts.CoreCmpPartialEqSyns

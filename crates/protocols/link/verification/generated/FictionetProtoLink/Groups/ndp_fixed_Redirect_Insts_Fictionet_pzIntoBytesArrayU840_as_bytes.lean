@@ -23,14 +23,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::fixed::{impl fictionet_pz::IntoBytes<[u8; 40usize]> for fictionet_proto_link::ndp::fixed::Redirect}::as_bytes]:
-    Source: 'protocols/link/src/ndp/fixed.rs'
+    Source: 'crates/protocols/link/src/ndp/fixed.rs'
     Visibility: public -/
 def ndp.fixed.Redirect.Insts.Fictionet_pzIntoBytesArrayU840.as_bytes
   (self : ndp.fixed.Redirect) : Result (Array Std.U8 40#usize) := do
   ndp.fixed.Redirect.pz_write self
 
 /-- Trait implementation: [fictionet_proto_link::ndp::fixed::{impl fictionet_pz::IntoBytes<[u8; 40usize]> for fictionet_proto_link::ndp::fixed::Redirect}]
-    Source: 'protocols/link/src/ndp/fixed.rs' -/
+    Source: 'crates/protocols/link/src/ndp/fixed.rs' -/
 @[expose, reducible]
 def ndp.fixed.Redirect.Insts.Fictionet_pzIntoBytesArrayU840 :
   fictionet_pz.IntoBytes ndp.fixed.Redirect (Array Std.U8 40#usize) := {

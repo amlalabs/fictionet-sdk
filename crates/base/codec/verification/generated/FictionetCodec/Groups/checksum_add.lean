@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::checksum::add]:
-    Source: 'base/codec/src/checksum.rs' -/
+    Source: 'crates/base/codec/src/checksum.rs' -/
 def checksum.add (sum : Std.U16) (word : Std.U16) : Result Std.U16 := do
   let (total, carry) ← lift (core.num.U16.overflowing_add sum word)
   if carry

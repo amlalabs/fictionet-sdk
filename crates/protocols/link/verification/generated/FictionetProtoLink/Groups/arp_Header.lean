@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::arp::Header]
-    Source: 'protocols/link/src/arp.rs'
+    Source: 'crates/protocols/link/src/arp.rs'
     Visibility: public -/
 structure arp.Header where
   hardware : fictionet_pz.byteorder.U16
@@ -30,7 +30,7 @@ structure arp.Header where
   operation : fictionet_pz.byteorder.U16
 
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::pz_read]:
-    Source: 'protocols/link/src/arp.rs'
+    Source: 'crates/protocols/link/src/arp.rs'
     Visibility: public -/
 def arp.Header.pz_read (a : Array Std.U8 8#usize) : Result arp.Header := do
   let i ← Array.index_usize a 0#usize

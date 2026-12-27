@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::iface::{impl core::cmp::PartialEq<fictionet_stack::iface::Addressing> for fictionet_stack::iface::Addressing}::eq]:
-    Source: 'stack/src/iface.rs'
+    Source: 'crates/stack/src/iface.rs'
     Visibility: public -/
 def iface.Addressing.Insts.CoreCmpPartialEqAddressing.eq
   (self : iface.Addressing) (other : iface.Addressing) : Result Bool := do
@@ -50,7 +50,7 @@ def iface.Addressing.Insts.CoreCmpPartialEqAddressing.eq
   else ok false
 
 /-- Trait implementation: [fictionet_stack::iface::{impl core::cmp::PartialEq<fictionet_stack::iface::Addressing> for fictionet_stack::iface::Addressing}]
-    Source: 'stack/src/iface.rs' -/
+    Source: 'crates/stack/src/iface.rs' -/
 @[reducible]
 impl_def iface.Addressing.Insts.CoreCmpPartialEqAddressing : core.cmp.PartialEq
   iface.Addressing iface.Addressing := {

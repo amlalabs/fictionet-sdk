@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::handles::{impl fictionet_net::net::handles::private::Reset for fictionet_net::net::handles::TcpStream}::reset]:
-    Source: 'net/src/net/handles.rs'
+    Source: 'crates/net/src/net/handles.rs'
     Visibility: public -/
 def net.handles.TcpStream.Insts.Fictionet_netNetHandlesPrivateReset.reset
   {TM : Type _} {UM : Type _} {Clause0_Entries : Type _}
@@ -67,7 +67,7 @@ def net.handles.TcpStream.Insts.Fictionet_netNetHandlesPrivateReset.reset
     ok (r1, set1)
 
 /-- Trait implementation: [fictionet_net::net::handles::{impl fictionet_net::net::handles::private::Reset for fictionet_net::net::handles::TcpStream}]
-    Source: 'net/src/net/handles.rs' -/
+    Source: 'crates/net/src/net/handles.rs' -/
 @[expose, reducible]
 def net.handles.TcpStream.Insts.Fictionet_netNetHandlesPrivateReset :
   net.handles.private.Reset net.handles.TcpStream := {

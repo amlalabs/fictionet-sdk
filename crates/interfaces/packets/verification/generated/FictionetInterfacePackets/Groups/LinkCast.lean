@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 namespace fictionet_interface_packets
 
 /-- [fictionet_interface_packets::LinkCast]
-    Source: 'interfaces/packets/src/lib.rs'
+    Source: 'crates/interfaces/packets/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive LinkCast where

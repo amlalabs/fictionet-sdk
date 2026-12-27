@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::{impl core::cmp::Eq for fictionet_engine_dhcp::server::Declined}::assert_fields_are_eq]:
-    Source: 'engines/dhcp/src/server.rs'
+    Source: 'crates/engines/dhcp/src/server.rs'
     Visibility: public -/
 def server.Declined.Insts.CoreCmpEq.assert_fields_are_eq
   (self : server.Declined) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::cmp::Eq for fictionet_engine_dhcp::server::Declined}]
-    Source: 'engines/dhcp/src/server.rs' -/
+    Source: 'crates/engines/dhcp/src/server.rs' -/
 @[expose, reducible]
 def server.Declined.Insts.CoreCmpEq : core.cmp.Eq server.Declined := {
   partialEqInst := server.Declined.Insts.CoreCmpPartialEqDeclined

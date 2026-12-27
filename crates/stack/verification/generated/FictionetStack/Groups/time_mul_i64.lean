@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::time::mul_i64]:
-    Source: 'stack/src/time.rs' -/
+    Source: 'crates/stack/src/time.rs' -/
 def time.mul_i64 (a : Std.I64) (b : Std.I64) : Result Std.I64 := do
   let o ← lift (I64.checked_mul a b)
   match o with

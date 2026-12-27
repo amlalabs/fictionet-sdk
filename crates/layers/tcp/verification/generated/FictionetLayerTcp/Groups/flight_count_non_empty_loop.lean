@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::flight::count_non_empty]: loop 0:
-    Source: 'layers/tcp/src/flight.rs' -/
+    Source: 'crates/layers/tcp/src/flight.rs' -/
 @[rust_loop]
 def flight.count_non_empty_loop
   (parts : Slice flight.PacketRun) (count : Std.Usize) (i : Std.Usize) :
@@ -39,7 +39,7 @@ def flight.count_non_empty_loop
 partial_fixpoint
 
 /-- [fictionet_layer_tcp::flight::count_non_empty]:
-    Source: 'layers/tcp/src/flight.rs' -/
+    Source: 'crates/layers/tcp/src/flight.rs' -/
 @[expose, reducible]
 def flight.count_non_empty
   (parts : Slice flight.PacketRun) : Result Std.Usize := do

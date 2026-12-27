@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::tcp::RecvError]
-    Source: 'stack/src/sockets/tcp.rs'
+    Source: 'crates/stack/src/sockets/tcp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive sockets.tcp.RecvError where
@@ -34,7 +34,7 @@ inductive sockets.tcp.RecvError where
 | InvalidCount : sockets.tcp.RecvError
 
 /-- [fictionet_stack::sockets::tcp_data::recv_error]:
-    Source: 'stack/src/sockets/tcp_data.rs' -/
+    Source: 'crates/stack/src/sockets/tcp_data.rs' -/
 def sockets.tcp_data.recv_error
   (e : fictionet_interface_streams.tcp.TcpError) :
   Result sockets.tcp.RecvError

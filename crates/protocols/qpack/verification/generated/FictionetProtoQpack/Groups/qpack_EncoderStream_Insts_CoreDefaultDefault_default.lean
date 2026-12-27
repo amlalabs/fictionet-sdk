@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::{impl core::default::Default for fictionet_proto_qpack::qpack::EncoderStream}::default]:
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.EncoderStream.Insts.CoreDefaultDefault.default
   : Result qpack.EncoderStream := do
   qpack.EncoderStream.new
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::default::Default for fictionet_proto_qpack::qpack::EncoderStream}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[expose, reducible]
 def qpack.EncoderStream.Insts.CoreDefaultDefault : core.default.Default
   qpack.EncoderStream := {

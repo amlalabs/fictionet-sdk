@@ -28,7 +28,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::Acquiring]
-    Source: 'layers/ip/src/lib.rs'
+    Source: 'crates/layers/ip/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive Acquiring where
@@ -36,7 +36,7 @@ inductive Acquiring where
 | OnLink : Acquiring
 
 /-- [fictionet_layer_ip::Host]
-    Source: 'layers/ip/src/lib.rs'
+    Source: 'crates/layers/ip/src/lib.rs'
     Visibility: public -/
 structure Host (M : Type _) (Clause0_Addresses4 : Type _) (Clause0_Addresses6 :
   Type _) (Clause0_Routes4 : Type _) (Clause0_Routes6 : Type _) (Clause0_Slots
@@ -86,7 +86,7 @@ structure Host (M : Type _) (Clause0_Addresses4 : Type _) (Clause0_Addresses6 :
   route_limits : (Std.Usize × Std.Usize)
 
 /-- [fictionet_layer_ip::{impl core::clone::Clone for fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::clone]:
-    Source: 'layers/ip/src/lib.rs'
+    Source: 'crates/layers/ip/src/lib.rs'
     Visibility: public -/
 def Host.Insts.CoreCloneClone.clone
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -135,7 +135,7 @@ def Host.Insts.CoreCloneClone.clone
     }
 
 /-- Trait implementation: [fictionet_layer_ip::{impl core::clone::Clone for fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}]
-    Source: 'layers/ip/src/lib.rs' -/
+    Source: 'crates/layers/ip/src/lib.rs' -/
 @[expose, reducible]
 def Host.Insts.CoreCloneClone {M : Type _} {Clause0_Addresses4 : Type _}
   {Clause0_Addresses6 : Type _} {Clause0_Routes4 : Type _} {Clause0_Routes6 :

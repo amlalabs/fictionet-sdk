@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::FrameHeader}::fields]:
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 def http2.FrameHeader.fields
   (self : http2.FrameHeader) (payload_bytes_max : Std.U32) :
   Result (core.result.Result Std.Usize http2.Error)

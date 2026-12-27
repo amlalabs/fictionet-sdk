@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::{impl core::convert::From<fictionet_net::wire::Ipv6Cidr> for fictionet_net::wire::IpCidr}::from]:
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 def wire.IpCidr.Insts.CoreConvertFromIpv6Cidr.from
   (cidr : wire.Ipv6Cidr) : Result wire.IpCidr := do
@@ -32,7 +32,7 @@ def wire.IpCidr.Insts.CoreConvertFromIpv6Cidr.from
     }
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::convert::From<fictionet_net::wire::Ipv6Cidr> for fictionet_net::wire::IpCidr}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[expose, reducible]
 def wire.IpCidr.Insts.CoreConvertFromIpv6Cidr : core.convert.From wire.IpCidr
   wire.Ipv6Cidr := {

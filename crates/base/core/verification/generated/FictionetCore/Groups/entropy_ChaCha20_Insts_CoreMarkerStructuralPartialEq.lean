@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- Trait implementation: [fictionet_core::entropy::{impl core::marker::StructuralPartialEq for fictionet_core::entropy::ChaCha20}]
-    Source: 'base/core/src/entropy.rs' -/
+    Source: 'crates/base/core/src/entropy.rs' -/
 @[expose, reducible]
 def entropy.ChaCha20.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq entropy.ChaCha20 := {

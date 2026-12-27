@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::ring_at]:
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 def ring_at
   (start : Std.Usize) (offset : Std.Usize) (size : Std.Usize) :
   Result Std.Usize

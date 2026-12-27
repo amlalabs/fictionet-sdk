@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::uri_scheme_state]:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 def x509.uri_scheme_state (byte : Std.U8) : Result Std.U8 := do
   if byte = 58#u8
   then ok 2#u8

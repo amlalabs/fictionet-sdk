@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::{impl core::cmp::PartialEq<fictionet_interface_datagrams::DatagramSource> for fictionet_interface_datagrams::DatagramSource}::eq]:
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 def DatagramSource.Insts.CoreCmpPartialEqDatagramSource.eq
   (self : DatagramSource) (other : DatagramSource) : Result Bool := do
@@ -29,7 +29,7 @@ def DatagramSource.Insts.CoreCmpPartialEqDatagramSource.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::cmp::PartialEq<fictionet_interface_datagrams::DatagramSource> for fictionet_interface_datagrams::DatagramSource}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def DatagramSource.Insts.CoreCmpPartialEqDatagramSource : core.cmp.PartialEq
   DatagramSource DatagramSource := {
@@ -37,7 +37,7 @@ def DatagramSource.Insts.CoreCmpPartialEqDatagramSource : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::cmp::Eq for fictionet_interface_datagrams::DatagramSource}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[reducible]
 impl_def DatagramSource.Insts.CoreCmpEq : core.cmp.Eq DatagramSource := {
   partialEqInst := DatagramSource.Insts.CoreCmpPartialEqDatagramSource

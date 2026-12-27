@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::receive::draft_mask]:
-    Source: 'engines/dhcp/src/server/receive.rs' -/
+    Source: 'crates/engines/dhcp/src/server/receive.rs' -/
 def server.receive.draft_mask
   (draft : server.select.Draft) : Result (Option Std.U32) := do
   let o ← server.select.Draft.find draft 1#u8

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ethernet::Header]
-    Source: 'protocols/link/src/ethernet.rs'
+    Source: 'crates/protocols/link/src/ethernet.rs'
     Visibility: public -/
 structure ethernet.Header where
   destination : Array Std.U8 6#usize
@@ -28,7 +28,7 @@ structure ethernet.Header where
   length_type : fictionet_pz.byteorder.U16
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::pz_read]:
-    Source: 'protocols/link/src/ethernet.rs'
+    Source: 'crates/protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.Header.pz_read
   (a : Array Std.U8 14#usize) : Result ethernet.Header := do

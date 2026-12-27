@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::Scope]
-    Source: 'protocols/qpack/src/decoder.rs'
+    Source: 'crates/protocols/qpack/src/decoder.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive decoder.Scope where
@@ -36,7 +36,7 @@ inductive decoder.Scope where
 | Either : decoder.Scope
 
 /-- [fictionet_proto_qpack::decoder::Fault]
-    Source: 'protocols/qpack/src/decoder.rs'
+    Source: 'crates/protocols/qpack/src/decoder.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive decoder.Fault where
@@ -44,7 +44,7 @@ inductive decoder.Fault where
 | TooLarge : decoder.Fault
 
 /-- [fictionet_proto_qpack::decoder::{fictionet_proto_qpack::decoder::Lines<O, L>}::put]:
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 def decoder.Lines.put
   {O : Type _} {L : Type _} {TO : Type _} {TR : Type _}
   (coreconvertAsRefOSliceU8Inst : core.convert.AsRef O (Slice Std.U8))

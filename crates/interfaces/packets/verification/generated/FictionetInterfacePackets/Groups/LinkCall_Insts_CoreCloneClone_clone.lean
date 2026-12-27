@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_packets
 /-- [fictionet_interface_packets::{impl core::clone::Clone for fictionet_interface_packets::LinkCall}::clone]:
-    Source: 'interfaces/packets/src/lib.rs'
+    Source: 'crates/interfaces/packets/src/lib.rs'
     Visibility: public -/
 def LinkCall.Insts.CoreCloneClone.clone
   (self : LinkCall) : Result LinkCall := do

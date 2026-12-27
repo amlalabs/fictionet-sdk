@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message<fictionet_proto_link::ndp::RawReceiver>}::raw]:
-    Source: 'protocols/link/src/ndp.rs' -/
+    Source: 'crates/protocols/link/src/ndp.rs' -/
 def ndp.MessageRawReceiver.raw
   (envelope : ndp.Envelope) :
   Result (core.result.Result (ndp.Message ndp.RawReceiver) ndp.Error)

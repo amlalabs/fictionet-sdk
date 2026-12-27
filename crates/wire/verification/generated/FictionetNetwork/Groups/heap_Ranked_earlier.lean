@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::heap::{fictionet_network::heap::Ranked<O, R, S>}::earlier]:
-    Source: 'wire/src/heap.rs' -/
+    Source: 'crates/wire/src/heap.rs' -/
 def heap.Ranked.earlier
   {O : Type _} {R : Type _} {S : Type _} (coreconvertAsRefOSliceUsizeInst :
   core.convert.AsRef O (Slice Std.Usize)) (coreconvertAsMutOSliceUsizeInst :

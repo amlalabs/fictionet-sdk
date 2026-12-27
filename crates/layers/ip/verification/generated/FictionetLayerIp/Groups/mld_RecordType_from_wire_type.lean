@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::mld::{fictionet_layer_ip::mld::RecordType}::from_wire_type]:
-    Source: 'layers/ip/src/mld.rs'
+    Source: 'crates/layers/ip/src/mld.rs'
     Visibility: public -/
 def mld.RecordType.from_wire_type
   (byte : Std.U8) : Result (Option mld.RecordType) := do

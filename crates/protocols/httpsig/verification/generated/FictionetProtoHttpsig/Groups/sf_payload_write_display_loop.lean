@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::payload::write_display]: loop 0:
-    Source: 'protocols/httpsig/src/sf/payload.rs'
+    Source: 'crates/protocols/httpsig/src/sf/payload.rs'
     Visibility: public -/
 @[rust_loop]
 def sf.payload.write_display_loop
@@ -81,7 +81,7 @@ def sf.payload.write_display_loop
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::sf::payload::write_display]:
-    Source: 'protocols/httpsig/src/sf/payload.rs'
+    Source: 'crates/protocols/httpsig/src/sf/payload.rs'
     Visibility: public -/
 def sf.payload.write_display
   (value : Slice Std.U8) (out : Slice Std.U8) :

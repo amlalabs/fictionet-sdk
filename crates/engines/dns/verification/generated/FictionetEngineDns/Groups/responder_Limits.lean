@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::Limits]
-    Source: 'engines/dns/src/responder.rs'
+    Source: 'crates/engines/dns/src/responder.rs'
     Visibility: public -/
 structure responder.Limits where
   zones : Std.Usize
@@ -29,14 +29,14 @@ structure responder.Limits where
   reply_records : Std.Usize
 
 /-- [fictionet_engine_dns::responder::{impl core::clone::Clone for fictionet_engine_dns::responder::Limits}::clone]:
-    Source: 'engines/dns/src/responder.rs'
+    Source: 'crates/engines/dns/src/responder.rs'
     Visibility: public -/
 def responder.Limits.Insts.CoreCloneClone.clone
   (self : responder.Limits) : Result responder.Limits := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dns::responder::{impl core::clone::Clone for fictionet_engine_dns::responder::Limits}]
-    Source: 'engines/dns/src/responder.rs' -/
+    Source: 'crates/engines/dns/src/responder.rs' -/
 @[expose, reducible]
 def responder.Limits.Insts.CoreCloneClone : core.clone.Clone responder.Limits
   := {
@@ -44,7 +44,7 @@ def responder.Limits.Insts.CoreCloneClone : core.clone.Clone responder.Limits
 }
 
 /-- Trait implementation: [fictionet_engine_dns::responder::{impl core::marker::Copy for fictionet_engine_dns::responder::Limits}]
-    Source: 'engines/dns/src/responder.rs' -/
+    Source: 'crates/engines/dns/src/responder.rs' -/
 @[expose, reducible]
 def responder.Limits.Insts.CoreMarkerCopy : core.marker.Copy responder.Limits
   := {
@@ -52,7 +52,7 @@ def responder.Limits.Insts.CoreMarkerCopy : core.marker.Copy responder.Limits
 }
 
 /-- Trait implementation: [fictionet_engine_dns::responder::{impl core::marker::StructuralPartialEq for fictionet_engine_dns::responder::Limits}]
-    Source: 'engines/dns/src/responder.rs' -/
+    Source: 'crates/engines/dns/src/responder.rs' -/
 @[expose, reducible]
 def responder.Limits.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq responder.Limits := {

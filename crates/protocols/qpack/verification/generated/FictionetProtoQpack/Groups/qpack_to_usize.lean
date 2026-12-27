@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::to_usize]:
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 def qpack.to_usize (value : Std.U64) : Result (Option Std.Usize) := do
   let i ← lift (UScalar.cast .U64 core.num.Usize.MAX)
   if value > i

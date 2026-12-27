@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::{impl core::cmp::PartialEq<fictionet_proto_http2::http2::SettingList> for fictionet_proto_http2::http2::SettingList}::eq]:
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.SettingList.Insts.CoreCmpPartialEqSettingList.eq
   (self : http2.SettingList) (other : http2.SettingList) : Result Bool := do
@@ -33,7 +33,7 @@ def http2.SettingList.Insts.CoreCmpPartialEqSettingList.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::cmp::PartialEq<fictionet_proto_http2::http2::SettingList> for fictionet_proto_http2::http2::SettingList}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[reducible]
 impl_def http2.SettingList.Insts.CoreCmpPartialEqSettingList :
   core.cmp.PartialEq http2.SettingList http2.SettingList := {

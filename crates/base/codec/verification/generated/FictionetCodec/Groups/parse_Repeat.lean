@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::Repeat]
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 structure parse.Repeat (P : Type _) where
   part : P
@@ -28,7 +28,7 @@ structure parse.Repeat (P : Type _) where
   given : Bool
 
 /-- [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Repeat<P>}::clone]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.Repeat.Insts.CoreCloneClone.clone
   {P : Type _} (corecloneCloneInst : core.clone.Clone P)
@@ -42,7 +42,7 @@ def parse.Repeat.Insts.CoreCloneClone.clone
   ok { part := t, count := i, done := i1, given := b }
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Repeat<P>}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.Repeat.Insts.CoreCloneClone {P : Type _} (corecloneCloneInst :
   core.clone.Clone P) : core.clone.Clone (parse.Repeat P) := {
@@ -50,7 +50,7 @@ def parse.Repeat.Insts.CoreCloneClone {P : Type _} (corecloneCloneInst :
 }
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::marker::Copy for fictionet_codec::parse::Repeat<P>}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.Repeat.Insts.CoreMarkerCopy {P : Type _} (coremarkerCopyInst :
   core.marker.Copy P) : core.marker.Copy (parse.Repeat P) := {

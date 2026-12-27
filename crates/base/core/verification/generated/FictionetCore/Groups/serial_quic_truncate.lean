@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::serial::quic_truncate]:
-    Source: 'base/core/src/serial.rs'
+    Source: 'crates/base/core/src/serial.rs'
     Visibility: public -/
 def serial.quic_truncate
   (number : Std.U64) (octets : Std.U64) : Result (Option Std.U64) := do

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::UrlAndHash]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.UrlAndHash where
   url : fictionet_codec.parse.Span
@@ -28,28 +28,28 @@ structure tls.UrlAndHash where
   sha1_hash : Array Std.U8 20#usize
 
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::UrlAndHash}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.UrlAndHash.Insts.CoreCloneClone.clone
   (self : tls.UrlAndHash) : Result tls.UrlAndHash := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::UrlAndHash}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.UrlAndHash.Insts.CoreCloneClone : core.clone.Clone tls.UrlAndHash := {
   clone := tls.UrlAndHash.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::UrlAndHash}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.UrlAndHash.Insts.CoreMarkerCopy : core.marker.Copy tls.UrlAndHash := {
   cloneInst := tls.UrlAndHash.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::UrlAndHash}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.UrlAndHash.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.UrlAndHash := {

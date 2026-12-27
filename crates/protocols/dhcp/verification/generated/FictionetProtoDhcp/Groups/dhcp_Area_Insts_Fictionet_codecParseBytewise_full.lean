@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_dhcp::dhcp::Area}::full]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
+    Source: 'crates/protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 def dhcp.Area.Insts.Fictionet_codecParseBytewise.full
   (self : dhcp.Area) : Result Bool := do
@@ -35,7 +35,7 @@ def dhcp.Area.Insts.Fictionet_codecParseBytewise.full
   | dhcp.Phase.Ended => ok true
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_dhcp::dhcp::Area}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.Area.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise dhcp.Area := {

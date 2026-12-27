@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::places::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::places::Standing> for fictionet_engine_dhcp::server::places::Standing}::eq]:
-    Source: 'engines/dhcp/src/server/places.rs'
+    Source: 'crates/engines/dhcp/src/server/places.rs'
     Visibility: public -/
 def server.places.Standing.Insts.CoreCmpPartialEqStanding.eq
   (self : server.places.Standing) (other : server.places.Standing) :
@@ -31,7 +31,7 @@ def server.places.Standing.Insts.CoreCmpPartialEqStanding.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::places::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::places::Standing> for fictionet_engine_dhcp::server::places::Standing}]
-    Source: 'engines/dhcp/src/server/places.rs' -/
+    Source: 'crates/engines/dhcp/src/server/places.rs' -/
 @[expose, reducible]
 def server.places.Standing.Insts.CoreCmpPartialEqStanding : core.cmp.PartialEq
   server.places.Standing server.places.Standing := {
@@ -39,7 +39,7 @@ def server.places.Standing.Insts.CoreCmpPartialEqStanding : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::places::{impl core::cmp::Eq for fictionet_engine_dhcp::server::places::Standing}]
-    Source: 'engines/dhcp/src/server/places.rs' -/
+    Source: 'crates/engines/dhcp/src/server/places.rs' -/
 @[reducible]
 impl_def server.places.Standing.Insts.CoreCmpEq : core.cmp.Eq
   server.places.Standing := {

@@ -22,12 +22,12 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::reasm::SLOTS]
-    Source: 'layers/ip/src/reasm.rs'
+    Source: 'crates/layers/ip/src/reasm.rs'
     Visibility: public -/
 @[global_simps, irreducible] def reasm.SLOTS : Std.Usize := 4#usize
 
 /-- [fictionet_layer_ip::icmp::QUEUE]
-    Source: 'layers/ip/src/icmp.rs'
+    Source: 'crates/layers/ip/src/icmp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def icmp.QUEUE : Std.Usize := reasm.SLOTS
 

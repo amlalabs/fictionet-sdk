@@ -19,20 +19,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::StapledOcsp]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.StapledOcsp where
   response : Slice Std.U8
 
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::StapledOcsp<'a>}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.StapledOcsp.Insts.CoreCloneClone.clone
   (self : tls.StapledOcsp) : Result tls.StapledOcsp := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::StapledOcsp<'a>}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.StapledOcsp.Insts.CoreCloneClone : core.clone.Clone tls.StapledOcsp
   := {
@@ -40,7 +40,7 @@ def tls.StapledOcsp.Insts.CoreCloneClone : core.clone.Clone tls.StapledOcsp
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::StapledOcsp<'a>}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.StapledOcsp.Insts.CoreMarkerCopy : core.marker.Copy tls.StapledOcsp
   := {
@@ -48,7 +48,7 @@ def tls.StapledOcsp.Insts.CoreMarkerCopy : core.marker.Copy tls.StapledOcsp
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::StapledOcsp<'a>}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.StapledOcsp.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.StapledOcsp := {

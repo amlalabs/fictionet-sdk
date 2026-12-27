@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::IpSend]
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 structure IpSend (B : Type _) (O : Type _) where
   source : fictionet_core.addresses.Address
@@ -36,7 +36,7 @@ structure IpSend (B : Type _) (O : Type _) where
   initializing : Bool
 
 /-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::IpSend<B, O>}::clone]:
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 def IpSend.Insts.CoreCloneClone.clone
   {B : Type _} {O : Type _} (coremarkerCopyInst : core.marker.Copy B)
@@ -46,7 +46,7 @@ def IpSend.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::IpSend<B, O>}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def IpSend.Insts.CoreCloneClone {B : Type _} {O : Type _} (coremarkerCopyInst :
   core.marker.Copy B) (coremarkerCopyInst1 : core.marker.Copy O) :
@@ -56,7 +56,7 @@ def IpSend.Insts.CoreCloneClone {B : Type _} {O : Type _} (coremarkerCopyInst :
 }
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::IpSend<B, O>}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def IpSend.Insts.CoreMarkerCopy {B : Type _} {O : Type _} (coremarkerCopyInst :
   core.marker.Copy B) (coremarkerCopyInst1 : core.marker.Copy O) :

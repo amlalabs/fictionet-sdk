@@ -23,14 +23,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Crc<POLY>}::full]:
-    Source: 'base/codec/src/checksum.rs'
+    Source: 'crates/base/codec/src/checksum.rs'
     Visibility: public -/
 def checksum.Crc.Insts.Fictionet_codecParseBytewise.full
   {POLY : Std.U32} (self : checksum.Crc POLY) : Result Bool := do
   ok false
 
 /-- Trait implementation: [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Crc<POLY>}]
-    Source: 'base/codec/src/checksum.rs' -/
+    Source: 'crates/base/codec/src/checksum.rs' -/
 @[expose, reducible]
 def checksum.Crc.Insts.Fictionet_codecParseBytewise (POLY : Std.U32) :
   parse.Bytewise (checksum.Crc POLY) := {

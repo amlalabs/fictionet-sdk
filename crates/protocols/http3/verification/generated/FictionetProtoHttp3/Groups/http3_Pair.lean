@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- Trait declaration: [fictionet_proto_http3::http3::Pair]
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 structure http3.Pair (Self : Type _) where
   coremarkerCopyInst : core.marker.Copy Self

@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::endpoints::{impl core::cmp::PartialEq<fictionet_core::endpoints::Binding> for fictionet_core::endpoints::Binding}::eq]:
-    Source: 'base/core/src/endpoints.rs'
+    Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
 def endpoints.Binding.Insts.CoreCmpPartialEqBinding.eq
   (self : endpoints.Binding) (other : endpoints.Binding) : Result Bool := do
   endpoints.Binding.same self other
 
 /-- Trait implementation: [fictionet_core::endpoints::{impl core::cmp::PartialEq<fictionet_core::endpoints::Binding> for fictionet_core::endpoints::Binding}]
-    Source: 'base/core/src/endpoints.rs' -/
+    Source: 'crates/base/core/src/endpoints.rs' -/
 @[expose, reducible]
 def endpoints.Binding.Insts.CoreCmpPartialEqBinding : core.cmp.PartialEq
   endpoints.Binding endpoints.Binding := {
@@ -36,7 +36,7 @@ def endpoints.Binding.Insts.CoreCmpPartialEqBinding : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_core::endpoints::{impl core::cmp::Eq for fictionet_core::endpoints::Binding}]
-    Source: 'base/core/src/endpoints.rs' -/
+    Source: 'crates/base/core/src/endpoints.rs' -/
 @[reducible]
 impl_def endpoints.Binding.Insts.CoreCmpEq : core.cmp.Eq endpoints.Binding := {
   partialEqInst := endpoints.Binding.Insts.CoreCmpPartialEqBinding

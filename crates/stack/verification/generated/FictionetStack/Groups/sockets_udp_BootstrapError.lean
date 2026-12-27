@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::udp::BootstrapError]
-    Source: 'stack/src/sockets/udp.rs'
+    Source: 'crates/stack/src/sockets/udp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive sockets.udp.BootstrapError where
@@ -34,7 +34,7 @@ inductive sockets.udp.BootstrapError where
 | Refused : fictionet_layer_udp.BootstrapRefusal → sockets.udp.BootstrapError
 
 /-- [fictionet_stack::sockets::{fictionet_stack::sockets::SocketSet<TM, UM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed, Clause1_Entries, Clause1_Clause0_Meta, Clause1_Clause0_Payload, Clause1_Clause0_Rows, Clause1_Clause0_Addresses>}::permit_ipv4_bootstrap]:
-    Source: 'stack/src/sockets/mod.rs'
+    Source: 'crates/stack/src/sockets/mod.rs'
     Visibility: public -/
 def sockets.SocketSet.permit_ipv4_bootstrap
   {TM : Type _} {UM : Type _} {Clause0_Entries : Type _}

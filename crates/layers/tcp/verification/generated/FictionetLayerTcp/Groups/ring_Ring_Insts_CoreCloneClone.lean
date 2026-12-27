@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- Trait implementation: [fictionet_layer_tcp::ring::{impl core::clone::Clone for fictionet_layer_tcp::ring::Ring<B>}]
-    Source: 'layers/tcp/src/ring.rs' -/
+    Source: 'crates/layers/tcp/src/ring.rs' -/
 @[expose, reducible]
 def ring.Ring.Insts.CoreCloneClone {B : Type _} (corecloneCloneInst :
   core.clone.Clone B) : core.clone.Clone (ring.Ring B) := {

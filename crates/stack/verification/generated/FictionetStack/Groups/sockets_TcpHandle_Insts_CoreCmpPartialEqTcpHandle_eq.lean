@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::{impl core::cmp::PartialEq<fictionet_stack::sockets::TcpHandle> for fictionet_stack::sockets::TcpHandle}::eq]:
-    Source: 'stack/src/sockets/mod.rs'
+    Source: 'crates/stack/src/sockets/mod.rs'
     Visibility: public -/
 def sockets.TcpHandle.Insts.CoreCmpPartialEqTcpHandle.eq
   (self : sockets.TcpHandle) (other : sockets.TcpHandle) : Result Bool := do
@@ -29,7 +29,7 @@ def sockets.TcpHandle.Insts.CoreCmpPartialEqTcpHandle.eq
   else ok false
 
 /-- Trait implementation: [fictionet_stack::sockets::{impl core::cmp::PartialEq<fictionet_stack::sockets::TcpHandle> for fictionet_stack::sockets::TcpHandle}]
-    Source: 'stack/src/sockets/mod.rs' -/
+    Source: 'crates/stack/src/sockets/mod.rs' -/
 @[reducible]
 impl_def sockets.TcpHandle.Insts.CoreCmpPartialEqTcpHandle : core.cmp.PartialEq
   sockets.TcpHandle sockets.TcpHandle := {

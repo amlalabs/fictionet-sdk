@@ -23,21 +23,21 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::mld::{impl core::clone::Clone for fictionet_layer_ip::mld::RecordType}::clone]:
-    Source: 'layers/ip/src/mld.rs'
+    Source: 'crates/layers/ip/src/mld.rs'
     Visibility: public -/
 def mld.RecordType.Insts.CoreCloneClone.clone
   (self : mld.RecordType) : Result mld.RecordType := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_ip::mld::{impl core::clone::Clone for fictionet_layer_ip::mld::RecordType}]
-    Source: 'layers/ip/src/mld.rs' -/
+    Source: 'crates/layers/ip/src/mld.rs' -/
 @[expose, reducible]
 def mld.RecordType.Insts.CoreCloneClone : core.clone.Clone mld.RecordType := {
   clone := mld.RecordType.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_ip::mld::{impl core::marker::Copy for fictionet_layer_ip::mld::RecordType}]
-    Source: 'layers/ip/src/mld.rs' -/
+    Source: 'crates/layers/ip/src/mld.rs' -/
 @[expose, reducible]
 def mld.RecordType.Insts.CoreMarkerCopy : core.marker.Copy mld.RecordType := {
   cloneInst := mld.RecordType.Insts.CoreCloneClone

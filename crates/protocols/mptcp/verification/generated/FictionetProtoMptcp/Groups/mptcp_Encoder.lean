@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::Encoder]
-    Source: 'protocols/mptcp/src/mptcp.rs'
+    Source: 'crates/protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 structure mptcp.Encoder where
   bytes : Array Std.U8 40#usize
@@ -28,7 +28,7 @@ structure mptcp.Encoder where
   «at» : Std.U8
 
 /-- [fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Encoder}::put]:
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 def mptcp.Encoder.put
   (self : mptcp.Encoder) (bytes : Slice Std.U8) :
   Result ((core.result.Result Unit mptcp.Error) × mptcp.Encoder)

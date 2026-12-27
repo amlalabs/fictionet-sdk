@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- Trait implementation: [fictionet_core::piece::{impl core::clone::Clone for fictionet_core::piece::Piece<B>}]
-    Source: 'base/core/src/piece.rs' -/
+    Source: 'crates/base/core/src/piece.rs' -/
 @[expose, reducible]
 def piece.Piece.Insts.CoreCloneClone {B : Type _} (corecloneCloneInst :
   core.clone.Clone B) : core.clone.Clone (piece.Piece B) := {

@@ -20,20 +20,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::view::UdpMetadata]
-    Source: 'net/src/net/view.rs'
+    Source: 'crates/net/src/net/view.rs'
     Visibility: public -/
 @[expose, reducible]
 def net.view.UdpMetadata := fictionet_stack.sockets.udp.UdpTo
 
 /-- [fictionet_net::net::view::{impl core::clone::Clone for fictionet_net::net::view::UdpMetadata}::clone]:
-    Source: 'net/src/net/view.rs'
+    Source: 'crates/net/src/net/view.rs'
     Visibility: public -/
 def net.view.UdpMetadata.Insts.CoreCloneClone.clone
   (self : net.view.UdpMetadata) : Result net.view.UdpMetadata := do
   ok self
 
 /-- Trait implementation: [fictionet_net::net::view::{impl core::clone::Clone for fictionet_net::net::view::UdpMetadata}]
-    Source: 'net/src/net/view.rs' -/
+    Source: 'crates/net/src/net/view.rs' -/
 @[expose, reducible]
 def net.view.UdpMetadata.Insts.CoreCloneClone : core.clone.Clone
   net.view.UdpMetadata := {
@@ -41,7 +41,7 @@ def net.view.UdpMetadata.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_net::net::view::{impl core::marker::Copy for fictionet_net::net::view::UdpMetadata}]
-    Source: 'net/src/net/view.rs' -/
+    Source: 'crates/net/src/net/view.rs' -/
 @[expose, reducible]
 def net.view.UdpMetadata.Insts.CoreMarkerCopy : core.marker.Copy
   net.view.UdpMetadata := {
@@ -49,7 +49,7 @@ def net.view.UdpMetadata.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_net::net::view::{impl core::marker::StructuralPartialEq for fictionet_net::net::view::UdpMetadata}]
-    Source: 'net/src/net/view.rs' -/
+    Source: 'crates/net/src/net/view.rs' -/
 @[expose, reducible]
 def net.view.UdpMetadata.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq net.view.UdpMetadata := {

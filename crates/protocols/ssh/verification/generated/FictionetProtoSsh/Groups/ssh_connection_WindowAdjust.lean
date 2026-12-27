@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::WindowAdjust]
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 structure ssh_connection.WindowAdjust where
   recipient : fictionet_pz.byteorder.U32
   bytes_to_add : fictionet_pz.byteorder.U32
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::WindowAdjust}::pz_read]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 def ssh_connection.WindowAdjust.pz_read
   (a : Array Std.U8 8#usize) : Result ssh_connection.WindowAdjust := do

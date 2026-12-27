@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_simd
 /-- [fictionet_simd::dispatch::or_16]:
-    Source: 'base/simd/src/dispatch.rs'
+    Source: 'crates/base/simd/src/dispatch.rs'
     Visibility: public -/
 def dispatch.or_16
   (left : plain.Bytes 16#usize) (right : plain.Bytes 16#usize) :

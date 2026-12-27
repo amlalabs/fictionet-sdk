@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::delivered]:
-    Source: 'protocols/link/src/ndp.rs' -/
+    Source: 'crates/protocols/link/src/ndp.rs' -/
 def ndp.delivered
   {R : Type _} (ReceiverViewInst : ndp.ReceiverView R) (receiver : Option R)
   (header : ndp.Header) (option : ndp.NdOption) :

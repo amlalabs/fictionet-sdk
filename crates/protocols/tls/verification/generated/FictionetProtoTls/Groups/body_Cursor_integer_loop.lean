@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::body::{fictionet_proto_tls::body::Cursor}::integer]: loop 0:
-    Source: 'protocols/tls/src/body.rs' -/
+    Source: 'crates/protocols/tls/src/body.rs' -/
 @[rust_loop]
 def body.Cursor.integer_loop
   (bytes : Slice Std.U8) (i : Std.Usize) («at» : Std.Usize) (value : Std.U32)
@@ -40,7 +40,7 @@ def body.Cursor.integer_loop
 partial_fixpoint
 
 /-- [fictionet_proto_tls::body::{fictionet_proto_tls::body::Cursor}::integer]:
-    Source: 'protocols/tls/src/body.rs' -/
+    Source: 'crates/protocols/tls/src/body.rs' -/
 def body.Cursor.integer
   (WIDTH : Std.Usize) (self : body.Cursor) (bytes : Slice Std.U8) :
   Result ((core.result.Result Std.U32 body.ErrorKind) × body.Cursor)

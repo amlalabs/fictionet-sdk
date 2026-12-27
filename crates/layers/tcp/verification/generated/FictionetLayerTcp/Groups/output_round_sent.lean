@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::output::round_sent]:
-    Source: 'layers/tcp/src/output.rs' -/
+    Source: 'crates/layers/tcp/src/output.rs' -/
 def output.round_sent
   (cold : conn.SendCold) (rtt : fictionet_core.rtt.Tcp)
   (min_rtt_sample : Option Std.U64) (start : Std.U64) (now : Std.U64) :

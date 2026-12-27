@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::tcp::next_ephemeral]:
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 def sockets.tcp.next_ephemeral (port : Std.U16) : Result Std.U16 := do
   if (port = core.num.U16.MAX) || (port <
     fictionet_layer_tcp.user.EPHEMERAL_FIRST)

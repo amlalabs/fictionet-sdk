@@ -19,13 +19,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::BitStringContents]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 structure x509.BitStringContents where
   nonzero : Bool
   past_limit : Bool
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::BitStringContents}::EMPTY]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[global_simps, irreducible]
 def x509.BitStringContents.EMPTY : x509.BitStringContents :=
   { nonzero := false, past_limit := false }

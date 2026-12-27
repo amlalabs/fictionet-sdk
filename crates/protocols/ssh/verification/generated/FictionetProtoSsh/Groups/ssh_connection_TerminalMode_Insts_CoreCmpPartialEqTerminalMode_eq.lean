@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::TerminalMode> for fictionet_proto_ssh::ssh_connection::TerminalMode}::eq]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 def ssh_connection.TerminalMode.Insts.CoreCmpPartialEqTerminalMode.eq
   (self : ssh_connection.TerminalMode) (other : ssh_connection.TerminalMode) :
@@ -34,7 +34,7 @@ def ssh_connection.TerminalMode.Insts.CoreCmpPartialEqTerminalMode.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::TerminalMode> for fictionet_proto_ssh::ssh_connection::TerminalMode}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[reducible]
 impl_def ssh_connection.TerminalMode.Insts.CoreCmpPartialEqTerminalMode :
   core.cmp.PartialEq ssh_connection.TerminalMode ssh_connection.TerminalMode

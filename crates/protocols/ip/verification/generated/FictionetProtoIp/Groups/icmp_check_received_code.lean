@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::icmp::check_received_code]:
-    Source: 'protocols/ip/src/icmp.rs' -/
+    Source: 'crates/protocols/ip/src/icmp.rs' -/
 def icmp.check_received_code
   (family : icmp.Family) (kind : Std.U8) (code : Std.U8) :
   Result (core.result.Result Unit icmp.Error)

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::facade::{fictionet_stack::facade::SlotBounds}::note_add_tcp]:
-    Source: 'stack/src/facade.rs'
+    Source: 'crates/stack/src/facade.rs'
     Visibility: public -/
 def facade.SlotBounds.note_add_tcp
   (self : facade.SlotBounds) (index : Std.Usize) :

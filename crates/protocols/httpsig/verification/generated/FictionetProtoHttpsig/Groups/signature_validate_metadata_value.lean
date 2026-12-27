@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::validate_metadata_value]:
-    Source: 'protocols/httpsig/src/signature.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature.rs' -/
 def signature.validate_metadata_value
   (key : Slice Std.U8) (value : sf.Value) :
   Result (core.result.Result Unit signature.Error)

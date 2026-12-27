@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::piece::Piece]
-    Source: 'base/core/src/piece.rs'
+    Source: 'crates/base/core/src/piece.rs'
     Visibility: public -/
 structure piece.Piece (B : Type _) where
   bytes : B
@@ -28,7 +28,7 @@ structure piece.Piece (B : Type _) where
   «end» : Std.Usize
 
 /-- [fictionet_core::byte_stream::octets::Octets]
-    Source: 'base/core/src/byte_stream/octets.rs'
+    Source: 'crates/base/core/src/byte_stream/octets.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive byte_stream.octets.Octets (B : Type _) where
@@ -36,7 +36,7 @@ inductive byte_stream.octets.Octets (B : Type _) where
 | Short : byte_stream.octets.Short → byte_stream.octets.Octets B
 
 /-- [fictionet_core::piece::{impl core::clone::Clone for fictionet_core::piece::Piece<B>}::clone]:
-    Source: 'base/core/src/piece.rs'
+    Source: 'crates/base/core/src/piece.rs'
     Visibility: public -/
 def piece.Piece.Insts.CoreCloneClone.clone
   {B : Type _} (corecloneCloneInst : core.clone.Clone B) (self : piece.Piece B)

@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::Queued]
-    Source: 'engines/dns/src/lib.rs' -/
+    Source: 'crates/engines/dns/src/lib.rs' -/
 @[discriminant isize]
 inductive Queued where
 | Query :
@@ -39,7 +39,7 @@ inductive Queued where
 | Failed : Std.U64 → Failure → Queued
 
 /-- [fictionet_engine_dns::{fictionet_engine_dns::Queued}::uses]:
-    Source: 'engines/dns/src/lib.rs' -/
+    Source: 'crates/engines/dns/src/lib.rs' -/
 def Queued.uses (self : Queued) (key : Std.U64) : Result Bool := do
   match self with
   | Queued.Query _ route _ _ _ => Route.is_tcp route key

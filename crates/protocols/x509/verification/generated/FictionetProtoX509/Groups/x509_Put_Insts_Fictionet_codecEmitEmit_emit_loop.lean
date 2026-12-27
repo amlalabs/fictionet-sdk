@@ -29,7 +29,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{impl fictionet_codec::emit::Emit for fictionet_proto_x509::x509::Put<'_0>}::emit]: loop 0:
-    Source: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 @[rust_loop]
 def x509.Put.Insts.Fictionet_codecEmitEmit.emit_loop
@@ -88,7 +88,7 @@ def x509.Put.Insts.Fictionet_codecEmitEmit.emit_loop
 partial_fixpoint
 
 /-- [fictionet_proto_x509::x509::{impl fictionet_codec::emit::Emit for fictionet_proto_x509::x509::Put<'_0>}::emit]:
-    Source: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Put.Insts.Fictionet_codecEmitEmit.emit
   (self : x509.Put) (out : Slice Std.U8) :
@@ -107,7 +107,7 @@ def x509.Put.Insts.Fictionet_codecEmitEmit.emit
   else ok ((used, false), { self with header := ph }, out1)
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl fictionet_codec::emit::Emit for fictionet_proto_x509::x509::Put<'_0>}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.Put.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit x509.Put
   := {

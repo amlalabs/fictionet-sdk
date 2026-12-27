@@ -31,7 +31,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Frame}::body_size]:
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 def quic.Frame.body_size (self : quic.Frame) : Result Std.Usize := do
   match self with
   | quic.Frame.Padding => quic.Frame.control_size quic.Frame.Padding

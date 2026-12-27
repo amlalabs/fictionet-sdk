@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::wire::{impl core::iter::traits::iterator::Iterator<T> for fictionet_proto_tls::tls::wire::Items<'_0, T>}::next]:
-    Source: 'protocols/tls/src/tls/wire.rs'
+    Source: 'crates/protocols/tls/src/tls/wire.rs'
     Visibility: public -/
 def tls.wire.Items.Insts.CoreIterTraitsIteratorIterator.next
   {T : Type _} (WireInst : tls.wire.Wire T) (self : tls.wire.Items T) :
@@ -39,7 +39,7 @@ def tls.wire.Items.Insts.CoreIterTraitsIteratorIterator.next
       ok (none, { self with reader := r1, left := 0#usize })
 
 /-- Trait implementation: [fictionet_proto_tls::tls::wire::{impl core::iter::traits::iterator::Iterator<T> for fictionet_proto_tls::tls::wire::Items<'_0, T>}]
-    Source: 'protocols/tls/src/tls/wire.rs' -/
+    Source: 'crates/protocols/tls/src/tls/wire.rs' -/
 @[expose, reducible]
 def tls.wire.Items.Insts.CoreIterTraitsIteratorIterator {T : Type _} (WireInst
   : tls.wire.Wire T) : core.iter.traits.iterator.Iterator (tls.wire.Items T) T

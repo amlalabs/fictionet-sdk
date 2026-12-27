@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::indexed::text_eq]: loop 0:
-    Source: 'protocols/jose/src/indexed.rs' -/
+    Source: 'crates/protocols/jose/src/indexed.rs' -/
 @[rust_loop]
 def indexed.text_eq_loop
   (source : Slice Std.U8) (expected : Slice Std.U8) («at» : Std.Usize)
@@ -49,7 +49,7 @@ def indexed.text_eq_loop
 partial_fixpoint
 
 /-- [fictionet_proto_jose::indexed::text_eq]:
-    Source: 'protocols/jose/src/indexed.rs' -/
+    Source: 'crates/protocols/jose/src/indexed.rs' -/
 @[expose, reducible]
 def indexed.text_eq
   (source : Slice Std.U8) (start : Std.Usize) (expected : Slice Std.U8) :

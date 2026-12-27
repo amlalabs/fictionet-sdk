@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::{impl core::convert::From<u8> for fictionet_net::wire::IpProtocol}::from]:
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 def wire.IpProtocol.Insts.CoreConvertFromU8.from
   (value : Std.U8) : Result wire.IpProtocol := do
@@ -40,7 +40,7 @@ def wire.IpProtocol.Insts.CoreConvertFromU8.from
   | _ => ok (wire.IpProtocol.Unknown value)
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::convert::From<u8> for fictionet_net::wire::IpProtocol}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[expose, reducible]
 def wire.IpProtocol.Insts.CoreConvertFromU8 : core.convert.From wire.IpProtocol
   Std.U8 := {

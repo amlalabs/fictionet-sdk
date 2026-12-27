@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::PemBlock<'a>> for fictionet_proto_x509::x509::PemBlock<'a>}::eq]:
-    Source: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.PemBlock.Insts.CoreCmpPartialEqPemBlock.eq
   (self : x509.PemBlock) (other : x509.PemBlock) : Result Bool := do
@@ -33,7 +33,7 @@ def x509.PemBlock.Insts.CoreCmpPartialEqPemBlock.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::PemBlock<'a>> for fictionet_proto_x509::x509::PemBlock<'a>}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.PemBlock.Insts.CoreCmpPartialEqPemBlock : core.cmp.PartialEq
   x509.PemBlock x509.PemBlock := {

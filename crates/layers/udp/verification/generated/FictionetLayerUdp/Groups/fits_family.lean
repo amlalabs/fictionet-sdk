@@ -26,7 +26,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::fits_family]:
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 def fits_family
   (remote : fictionet_core.addresses.Address) (len : Std.Usize)
   (size4_max : Std.Usize) (size6_max : Std.Usize) :

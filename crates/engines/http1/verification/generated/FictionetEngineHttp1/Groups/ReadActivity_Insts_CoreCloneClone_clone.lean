@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::{impl core::clone::Clone for fictionet_engine_http1::ReadActivity}::clone]:
-    Source: 'engines/http1/src/lib.rs'
+    Source: 'crates/engines/http1/src/lib.rs'
     Visibility: public -/
 def ReadActivity.Insts.CoreCloneClone.clone
   (self : ReadActivity) : Result ReadActivity := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_http1::{impl core::clone::Clone for fictionet_engine_http1::ReadActivity}]
-    Source: 'engines/http1/src/lib.rs' -/
+    Source: 'crates/engines/http1/src/lib.rs' -/
 @[expose, reducible]
 def ReadActivity.Insts.CoreCloneClone : core.clone.Clone ReadActivity := {
   clone := ReadActivity.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_http1::{impl core::marker::Copy for fictionet_engine_http1::ReadActivity}]
-    Source: 'engines/http1/src/lib.rs' -/
+    Source: 'crates/engines/http1/src/lib.rs' -/
 @[expose, reducible]
 def ReadActivity.Insts.CoreMarkerCopy : core.marker.Copy ReadActivity := {
   cloneInst := ReadActivity.Insts.CoreCloneClone

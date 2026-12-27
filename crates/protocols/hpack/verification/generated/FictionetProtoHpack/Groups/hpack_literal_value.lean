@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::hpack::literal_value]:
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 def hpack.literal_value
   (span : fictionet_codec.parse.Span) (input : Slice Std.U8) (huffman : Bool) :
   Result fictionet_codec.view.Value

@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::move_to_back]: loop body 0:
-    Source: 'base/core/src/queue.rs'
+    Source: 'crates/base/core/src/queue.rs'
     Visibility: public -/
 @[rust_loop_body]
 def queue.Queue.move_to_back_loop.body
@@ -57,7 +57,7 @@ def queue.Queue.move_to_back_loop.body
   else ok (done (self, selected))
 
 /-- [fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::move_to_back]: loop 0:
-    Source: 'base/core/src/queue.rs'
+    Source: 'crates/base/core/src/queue.rs'
     Visibility: public -/
 @[rust_loop]
 def queue.Queue.move_to_back_loop
@@ -72,7 +72,7 @@ def queue.Queue.move_to_back_loop
     (self, selected, remaining)
 
 /-- [fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::move_to_back]:
-    Source: 'base/core/src/queue.rs'
+    Source: 'crates/base/core/src/queue.rs'
     Visibility: public -/
 def queue.Queue.move_to_back
   {T : Type _} {N : Std.Usize} (corecmpPartialEqInst : core.cmp.PartialEq T T)

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_byte_stream
 /-- [fictionet_interface_byte_stream::Control]
-    Source: 'interfaces/byte-stream/src/lib.rs'
+    Source: 'crates/interfaces/byte-stream/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive Control where
@@ -28,20 +28,20 @@ inductive Control where
 | Abort : Control
 
 /-- [fictionet_interface_byte_stream::{impl core::clone::Clone for fictionet_interface_byte_stream::Control}::clone]:
-    Source: 'interfaces/byte-stream/src/lib.rs'
+    Source: 'crates/interfaces/byte-stream/src/lib.rs'
     Visibility: public -/
 def Control.Insts.CoreCloneClone.clone (self : Control) : Result Control := do
   ok self
 
 /-- Trait implementation: [fictionet_interface_byte_stream::{impl core::clone::Clone for fictionet_interface_byte_stream::Control}]
-    Source: 'interfaces/byte-stream/src/lib.rs' -/
+    Source: 'crates/interfaces/byte-stream/src/lib.rs' -/
 @[expose, reducible]
 def Control.Insts.CoreCloneClone : core.clone.Clone Control := {
   clone := Control.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_interface_byte_stream::{impl core::marker::Copy for fictionet_interface_byte_stream::Control}]
-    Source: 'interfaces/byte-stream/src/lib.rs' -/
+    Source: 'crates/interfaces/byte-stream/src/lib.rs' -/
 @[expose, reducible]
 def Control.Insts.CoreMarkerCopy : core.marker.Copy Control := {
   cloneInst := Control.Insts.CoreCloneClone

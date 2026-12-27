@@ -25,7 +25,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Configured6}::on_link]: loop 0:
-    Source: 'layers/ip/src/lib.rs' -/
+    Source: 'crates/layers/ip/src/lib.rs' -/
 @[rust_loop]
 def Configured6.on_link_loop
   (self : Configured6) (destination : Std.U128) («at» : Std.Usize) :
@@ -47,7 +47,7 @@ def Configured6.on_link_loop
 partial_fixpoint
 
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Configured6}::on_link]:
-    Source: 'layers/ip/src/lib.rs' -/
+    Source: 'crates/layers/ip/src/lib.rs' -/
 @[expose, reducible]
 def Configured6.on_link
   (self : Configured6) (destination : Std.U128) : Result Bool := do

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::time::{impl core::ops::arith::Sub<fictionet_stack::time::Duration, fictionet_stack::time::Duration> for fictionet_stack::time::Duration}::sub]:
-    Source: 'stack/src/time.rs'
+    Source: 'crates/stack/src/time.rs'
     Visibility: public -/
 def time.Duration.Insts.CoreOpsArithSubDurationDuration.sub
   (self : time.Duration) (rhs : time.Duration) : Result time.Duration := do
@@ -29,7 +29,7 @@ def time.Duration.Insts.CoreOpsArithSubDurationDuration.sub
   time.Duration.from_micros i
 
 /-- Trait implementation: [fictionet_stack::time::{impl core::ops::arith::Sub<fictionet_stack::time::Duration, fictionet_stack::time::Duration> for fictionet_stack::time::Duration}]
-    Source: 'stack/src/time.rs' -/
+    Source: 'crates/stack/src/time.rs' -/
 @[expose, reducible]
 def time.Duration.Insts.CoreOpsArithSubDurationDuration : core.ops.arith.Sub
   time.Duration time.Duration time.Duration := {

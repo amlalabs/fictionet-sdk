@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ber::{fictionet_codec::ber::Base128}::new]:
-    Source: 'base/codec/src/ber.rs'
+    Source: 'crates/base/codec/src/ber.rs'
     Visibility: public -/
 def ber.Base128.new (most : Std.U128) : Result ber.Base128 := do
   ok { most, value := 0#u128, inside := false, given := false, out := none }

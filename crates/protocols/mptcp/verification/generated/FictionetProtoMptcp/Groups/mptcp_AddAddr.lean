@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::AddAddr]
-    Source: 'protocols/mptcp/src/mptcp.rs'
+    Source: 'crates/protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 structure mptcp.AddAddr where
   address_id : Std.U8
@@ -29,21 +29,21 @@ structure mptcp.AddAddr where
   hmac : Option (Array Std.U8 8#usize)
 
 /-- [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::AddAddr}::clone]:
-    Source: 'protocols/mptcp/src/mptcp.rs'
+    Source: 'crates/protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.AddAddr.Insts.CoreCloneClone.clone
   (self : mptcp.AddAddr) : Result mptcp.AddAddr := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::clone::Clone for fictionet_proto_mptcp::mptcp::AddAddr}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 @[expose, reducible]
 def mptcp.AddAddr.Insts.CoreCloneClone : core.clone.Clone mptcp.AddAddr := {
   clone := mptcp.AddAddr.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::Copy for fictionet_proto_mptcp::mptcp::AddAddr}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 @[expose, reducible]
 def mptcp.AddAddr.Insts.CoreMarkerCopy : core.marker.Copy mptcp.AddAddr := {
   cloneInst := mptcp.AddAddr.Insts.CoreCloneClone

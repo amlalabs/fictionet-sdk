@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::UseSrtp> for fictionet_proto_tls::tls::UseSrtp}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.UseSrtp.Insts.CoreCmpPartialEqUseSrtp.eq
   (self : tls.UseSrtp) (other : tls.UseSrtp) : Result Bool := do
@@ -34,7 +34,7 @@ def tls.UseSrtp.Insts.CoreCmpPartialEqUseSrtp.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::UseSrtp> for fictionet_proto_tls::tls::UseSrtp}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.UseSrtp.Insts.CoreCmpPartialEqUseSrtp : core.cmp.PartialEq tls.UseSrtp
   tls.UseSrtp := {

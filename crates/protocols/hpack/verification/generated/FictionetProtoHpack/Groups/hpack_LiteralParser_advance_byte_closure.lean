@@ -20,12 +20,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{closure}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[expose, reducible]
 def hpack.LiteralParser.advance_byte.closure := Unit
 
 /-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{impl core::ops::function::FnOnce<(u8,), ()> for fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{closure}}::call_once]:
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 def
   hpack.LiteralParser.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU8Tuple.call_once
   (c : hpack.LiteralParser.advance_byte.closure) (tupled_args : Std.U8) :
@@ -34,7 +34,7 @@ def
   ok ()
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{impl core::ops::function::FnOnce<(u8,), ()> for fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{closure}}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[expose, reducible]
 def
   hpack.LiteralParser.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU8Tuple

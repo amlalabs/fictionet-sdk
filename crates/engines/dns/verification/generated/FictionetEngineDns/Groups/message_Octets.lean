@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- Trait declaration: [fictionet_engine_dns::message::Octets]
-    Source: 'engines/dns/src/message.rs'
+    Source: 'crates/engines/dns/src/message.rs'
     Visibility: public -/
 structure message.Octets (Self : Type _) where
   octets : Self → Result (Slice Std.U8)

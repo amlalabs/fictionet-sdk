@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::decoder::{fictionet_proto_hpack::decoder::Fields}::extend]:
-    Source: 'protocols/hpack/src/decoder.rs' -/
+    Source: 'crates/protocols/hpack/src/decoder.rs' -/
 def decoder.Fields.extend
   (self : decoder.Fields) (bytes : Slice Std.U8) :
   Result ((core.result.Result Unit decoder.DecodeError) × decoder.Fields)

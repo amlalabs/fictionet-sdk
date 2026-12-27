@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::congestion::Cubic]
-    Source: 'layers/tcp/src/congestion.rs'
+    Source: 'crates/layers/tcp/src/congestion.rs'
     Visibility: public -/
 structure congestion.Cubic where
   w_max : Std.U64
@@ -35,7 +35,7 @@ structure congestion.Cubic where
   est_rem : Std.U64
 
 /-- [fictionet_layer_tcp::conn::Cc]
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 structure conn.Cc where
   cubic : congestion.Cubic

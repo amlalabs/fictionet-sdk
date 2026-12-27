@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::arrive::{impl core::cmp::Eq for fictionet_layer_tcp::arrive::Step}::assert_fields_are_eq]:
-    Source: 'layers/tcp/src/arrive.rs'
+    Source: 'crates/layers/tcp/src/arrive.rs'
     Visibility: public -/
 def arrive.Step.Insts.CoreCmpEq.assert_fields_are_eq
   (self : arrive.Step) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_layer_tcp::arrive::{impl core::cmp::Eq for fictionet_layer_tcp::arrive::Step}]
-    Source: 'layers/tcp/src/arrive.rs' -/
+    Source: 'crates/layers/tcp/src/arrive.rs' -/
 @[expose, reducible]
 def arrive.Step.Insts.CoreCmpEq : core.cmp.Eq arrive.Step := {
   partialEqInst := arrive.Step.Insts.CoreCmpPartialEqStep

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::{impl core::cmp::PartialEq<fictionet_layer_tcp::Prepared> for fictionet_layer_tcp::Prepared}::eq]:
-    Source: 'layers/tcp/src/lib.rs'
+    Source: 'crates/layers/tcp/src/lib.rs'
     Visibility: public -/
 def Prepared.Insts.CoreCmpPartialEqPrepared.eq
   (self : Prepared) (other : Prepared) : Result Bool := do
@@ -40,7 +40,7 @@ def Prepared.Insts.CoreCmpPartialEqPrepared.eq
   else ok false
 
 /-- Trait implementation: [fictionet_layer_tcp::{impl core::cmp::PartialEq<fictionet_layer_tcp::Prepared> for fictionet_layer_tcp::Prepared}]
-    Source: 'layers/tcp/src/lib.rs' -/
+    Source: 'crates/layers/tcp/src/lib.rs' -/
 @[expose, reducible]
 def Prepared.Insts.CoreCmpPartialEqPrepared : core.cmp.PartialEq Prepared
   Prepared := {

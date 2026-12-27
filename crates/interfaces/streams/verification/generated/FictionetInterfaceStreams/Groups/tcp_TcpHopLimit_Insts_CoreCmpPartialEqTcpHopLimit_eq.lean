@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::tcp::{impl core::cmp::PartialEq<fictionet_interface_streams::tcp::TcpHopLimit> for fictionet_interface_streams::tcp::TcpHopLimit}::eq]:
-    Source: 'interfaces/streams/src/tcp.rs'
+    Source: 'crates/interfaces/streams/src/tcp.rs'
     Visibility: public -/
 def tcp.TcpHopLimit.Insts.CoreCmpPartialEqTcpHopLimit.eq
   (self : tcp.TcpHopLimit) (other : tcp.TcpHopLimit) : Result Bool := do
@@ -38,7 +38,7 @@ def tcp.TcpHopLimit.Insts.CoreCmpPartialEqTcpHopLimit.eq
   else ok false
 
 /-- Trait implementation: [fictionet_interface_streams::tcp::{impl core::cmp::PartialEq<fictionet_interface_streams::tcp::TcpHopLimit> for fictionet_interface_streams::tcp::TcpHopLimit}]
-    Source: 'interfaces/streams/src/tcp.rs' -/
+    Source: 'crates/interfaces/streams/src/tcp.rs' -/
 @[expose, reducible]
 def tcp.TcpHopLimit.Insts.CoreCmpPartialEqTcpHopLimit : core.cmp.PartialEq
   tcp.TcpHopLimit tcp.TcpHopLimit := {

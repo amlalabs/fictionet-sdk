@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::rtt::next]:
-    Source: 'base/core/src/rtt.rs' -/
+    Source: 'crates/base/core/src/rtt.rs' -/
 def rtt.next
   (estimate : rtt.Estimate) (sample : Std.U64) : Result rtt.Estimate := do
   let i ← rtt.FAST_MS

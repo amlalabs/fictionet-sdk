@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::fixed::{fictionet_proto_link::ndp::fixed::Fixed}::byte]:
-    Source: 'protocols/link/src/ndp/fixed.rs' -/
+    Source: 'crates/protocols/link/src/ndp/fixed.rs' -/
 def ndp.fixed.Fixed.byte
   (self : ndp.fixed.Fixed) (byte : Std.U8) :
   Result ((core.result.Result (Option ndp.Header) ndp.Error) ×

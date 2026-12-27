@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::Ecn]
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive conn.Ecn where
@@ -27,7 +27,7 @@ inductive conn.Ecn where
 | On : conn.Ecn
 
 /-- [fictionet_layer_tcp::conn::EcnState]
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 structure conn.EcnState where
   enabled : conn.Ecn

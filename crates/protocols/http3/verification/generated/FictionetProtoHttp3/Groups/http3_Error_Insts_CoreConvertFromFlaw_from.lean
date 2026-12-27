@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::{impl core::convert::From<fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::Error}::from]:
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 def http3.Error.Insts.CoreConvertFromFlaw.from
   (error : fictionet_codec.error.Flaw) : Result http3.Error := do
   ok (http3.Error.Shape error)
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::convert::From<fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::Error}]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[expose, reducible]
 def http3.Error.Insts.CoreConvertFromFlaw : core.convert.From http3.Error
   fictionet_codec.error.Flaw := {

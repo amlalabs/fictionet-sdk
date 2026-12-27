@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::IcmpQuote]
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 structure datagram.IcmpQuote where
   addresses : datagram.Addresses
@@ -28,14 +28,14 @@ structure datagram.IcmpQuote where
   destination_port : Std.U16
 
 /-- [fictionet_proto_udp::datagram::{impl core::clone::Clone for fictionet_proto_udp::datagram::IcmpQuote}::clone]:
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 def datagram.IcmpQuote.Insts.CoreCloneClone.clone
   (self : datagram.IcmpQuote) : Result datagram.IcmpQuote := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::clone::Clone for fictionet_proto_udp::datagram::IcmpQuote}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.IcmpQuote.Insts.CoreCloneClone : core.clone.Clone
   datagram.IcmpQuote := {
@@ -43,7 +43,7 @@ def datagram.IcmpQuote.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::marker::Copy for fictionet_proto_udp::datagram::IcmpQuote}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.IcmpQuote.Insts.CoreMarkerCopy : core.marker.Copy
   datagram.IcmpQuote := {
@@ -51,7 +51,7 @@ def datagram.IcmpQuote.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::marker::StructuralPartialEq for fictionet_proto_udp::datagram::IcmpQuote}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.IcmpQuote.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq datagram.IcmpQuote := {

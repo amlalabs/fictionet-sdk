@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::base64::INVALID_SEXTET]
-    Source: 'protocols/json/src/base64.rs' -/
+    Source: 'crates/protocols/json/src/base64.rs' -/
 @[global_simps, irreducible] def base64.INVALID_SEXTET : Std.U8 := 255#u8
 
 end fictionet_proto_json

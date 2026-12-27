@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::EncryptedClientHello]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive tls.EncryptedClientHello where
@@ -29,14 +29,14 @@ inductive tls.EncryptedClientHello where
 | Inner : tls.EmptyExtension → tls.EncryptedClientHello
 
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::EncryptedClientHello}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.EncryptedClientHello.Insts.CoreCloneClone.clone
   (self : tls.EncryptedClientHello) : Result tls.EncryptedClientHello := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::EncryptedClientHello}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.EncryptedClientHello.Insts.CoreCloneClone : core.clone.Clone
   tls.EncryptedClientHello := {
@@ -44,7 +44,7 @@ def tls.EncryptedClientHello.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::EncryptedClientHello}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.EncryptedClientHello.Insts.CoreMarkerCopy : core.marker.Copy
   tls.EncryptedClientHello := {
@@ -52,7 +52,7 @@ def tls.EncryptedClientHello.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::EncryptedClientHello}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.EncryptedClientHello.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.EncryptedClientHello := {

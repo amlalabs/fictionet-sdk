@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::iface::egress::{fictionet_stack::iface::InterfaceOf<R, MB>}::lower_step]:
-    Source: 'stack/src/iface/egress.rs' -/
+    Source: 'crates/stack/src/iface/egress.rs' -/
 def iface.egress.InterfaceOf.lower_step
   {D : Type _} {R : Std.Usize} {MB : Std.Usize} (deviceDeviceInst :
   device.Device D) (stack : Stack R MB) (timestamp : time.Instant) (device : D)

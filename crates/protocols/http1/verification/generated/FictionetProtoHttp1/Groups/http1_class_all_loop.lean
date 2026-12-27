@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::class::all]: loop 0:
-    Source: 'protocols/http1/src/http1/class.rs' -/
+    Source: 'crates/protocols/http1/src/http1/class.rs' -/
 @[rust_loop]
 def http1.class.all_loop
   {C : Type _} (fictionet_codecasciiClassInst : fictionet_codec.ascii.Class C)
@@ -41,7 +41,7 @@ def http1.class.all_loop
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::class::all]:
-    Source: 'protocols/http1/src/http1/class.rs' -/
+    Source: 'crates/protocols/http1/src/http1/class.rs' -/
 @[expose, reducible]
 def http1.class.all
   {C : Type _} (fictionet_codecasciiClassInst : fictionet_codec.ascii.Class C)

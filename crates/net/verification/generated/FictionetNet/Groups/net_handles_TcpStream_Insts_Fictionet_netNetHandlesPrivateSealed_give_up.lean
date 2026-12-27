@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::handles::{impl fictionet_net::net::handles::private::Sealed for fictionet_net::net::handles::TcpStream}::give_up]:
-    Source: 'net/src/net/handles.rs'
+    Source: 'crates/net/src/net/handles.rs'
     Visibility: public -/
 def net.handles.TcpStream.Insts.Fictionet_netNetHandlesPrivateSealed.give_up
   {TM : Type _} {UM : Type _} {Clause0_Entries : Type _}
@@ -67,7 +67,7 @@ def net.handles.TcpStream.Insts.Fictionet_netNetHandlesPrivateSealed.give_up
     ok (r1, set1)
 
 /-- Trait implementation: [fictionet_net::net::handles::{impl fictionet_net::net::handles::private::Sealed for fictionet_net::net::handles::TcpStream}]
-    Source: 'net/src/net/handles.rs' -/
+    Source: 'crates/net/src/net/handles.rs' -/
 @[expose, reducible]
 def net.handles.TcpStream.Insts.Fictionet_netNetHandlesPrivateSealed :
   net.handles.private.Sealed net.handles.TcpStream := {

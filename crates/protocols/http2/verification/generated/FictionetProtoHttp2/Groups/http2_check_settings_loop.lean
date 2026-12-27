@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::check_settings]: loop 0:
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[rust_loop]
 def http2.check_settings_loop
   (count : Std.Usize) (role : http2.Role) (left : Slice Std.U8)
@@ -54,7 +54,7 @@ def http2.check_settings_loop
 partial_fixpoint
 
 /-- [fictionet_proto_http2::http2::check_settings]:
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[expose, reducible]
 def http2.check_settings
   (entries : Slice Std.U8) (count : Std.Usize) (role : http2.Role) :

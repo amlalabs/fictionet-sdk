@@ -20,12 +20,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::slots::{fictionet_engine_dns::slots::Slots<T, N>}::new::{closure}]
-    Source: 'engines/dns/src/slots.rs' -/
+    Source: 'crates/engines/dns/src/slots.rs' -/
 @[expose, reducible]
 def slots.Slots.new.closure (T : Type _) (N : Std.Usize) := Unit
 
 /-- [fictionet_engine_dns::slots::{fictionet_engine_dns::slots::Slots<T, N>}::new::{impl core::ops::function::FnMut<(usize,), u16> for fictionet_engine_dns::slots::{fictionet_engine_dns::slots::Slots<T, N>}::new::{closure}<T, N>}::call_mut]:
-    Source: 'engines/dns/src/slots.rs' -/
+    Source: 'crates/engines/dns/src/slots.rs' -/
 def slots.Slots.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeU16.call_mut
   {T : Type _} {N : Std.Usize} (coremarkerCopyInst : core.marker.Copy T)
   (c : slots.Slots.new.closure T N) (tupled_args : Std.Usize) :

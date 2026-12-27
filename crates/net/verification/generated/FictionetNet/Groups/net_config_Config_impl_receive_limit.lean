@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::config::{fictionet_net::net::config::Config}::receive_limit]:
-    Source: 'net/src/net/config.rs'
+    Source: 'crates/net/src/net/config.rs'
     Visibility: public -/
 def net.config.Config.impl.receive_limit
   (self : net.config.Config) (limit : Std.Usize) :

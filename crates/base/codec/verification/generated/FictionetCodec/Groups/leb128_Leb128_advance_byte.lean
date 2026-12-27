@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::leb128::{fictionet_codec::leb128::Leb128}::advance_byte]:
-    Source: 'base/codec/src/leb128.rs' -/
+    Source: 'crates/base/codec/src/leb128.rs' -/
 def leb128.Leb128.advance_byte
   (self : leb128.Leb128) (byte : Std.U8) :
   Result ((core.result.Result (Option Std.U64) leb128.Leb128Error) ×

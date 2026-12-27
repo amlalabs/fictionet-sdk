@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::{fictionet_engine_dns::Endpoint}::same_addr]: loop 0:
-    Source: 'engines/dns/src/lib.rs'
+    Source: 'crates/engines/dns/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def Endpoint.same_addr_loop
@@ -41,7 +41,7 @@ def Endpoint.same_addr_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::{fictionet_engine_dns::Endpoint}::same_addr]:
-    Source: 'engines/dns/src/lib.rs'
+    Source: 'crates/engines/dns/src/lib.rs'
     Visibility: public -/
 def Endpoint.same_addr (self : Endpoint) (other : Endpoint) : Result Bool := do
   if self.wide != other.wide

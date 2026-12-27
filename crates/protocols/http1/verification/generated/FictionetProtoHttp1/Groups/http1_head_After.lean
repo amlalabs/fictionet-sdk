@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::head::After]
-    Source: 'protocols/http1/src/http1/head.rs'
+    Source: 'crates/protocols/http1/src/http1/head.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive http1.head.After where
@@ -30,7 +30,7 @@ inductive http1.head.After where
 | Close : http1.head.After
 
 /-- [fictionet_proto_http1::http1::decoder::Step]
-    Source: 'protocols/http1/src/http1/decoder.rs'
+    Source: 'crates/protocols/http1/src/http1/decoder.rs'
     Visibility: public -/
 structure http1.decoder.Step where
   consumed : Std.Usize
@@ -38,14 +38,14 @@ structure http1.decoder.Step where
   stop : Option http1.head.After
 
 /-- [fictionet_proto_http1::http1::decoder::{impl core::clone::Clone for fictionet_proto_http1::http1::decoder::Step}::clone]:
-    Source: 'protocols/http1/src/http1/decoder.rs'
+    Source: 'crates/protocols/http1/src/http1/decoder.rs'
     Visibility: public -/
 def http1.decoder.Step.Insts.CoreCloneClone.clone
   (self : http1.decoder.Step) : Result http1.decoder.Step := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http1::http1::decoder::{impl core::clone::Clone for fictionet_proto_http1::http1::decoder::Step}]
-    Source: 'protocols/http1/src/http1/decoder.rs' -/
+    Source: 'crates/protocols/http1/src/http1/decoder.rs' -/
 @[expose, reducible]
 def http1.decoder.Step.Insts.CoreCloneClone : core.clone.Clone
   http1.decoder.Step := {
@@ -53,7 +53,7 @@ def http1.decoder.Step.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::decoder::{impl core::marker::Copy for fictionet_proto_http1::http1::decoder::Step}]
-    Source: 'protocols/http1/src/http1/decoder.rs' -/
+    Source: 'crates/protocols/http1/src/http1/decoder.rs' -/
 @[expose, reducible]
 def http1.decoder.Step.Insts.CoreMarkerCopy : core.marker.Copy
   http1.decoder.Step := {

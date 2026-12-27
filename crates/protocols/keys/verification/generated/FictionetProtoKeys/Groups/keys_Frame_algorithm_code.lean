@@ -36,7 +36,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::algorithm_code]:
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 def keys.Frame.algorithm_code
   (self : keys.Frame) : Result (core.result.Result Std.U8 keys.Error) := do
   let b ← keys.Frame.is_oid self fictionet_proto_x509.x509.oid.RSA_ENCRYPTION

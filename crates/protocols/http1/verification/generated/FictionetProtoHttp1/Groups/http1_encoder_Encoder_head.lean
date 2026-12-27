@@ -33,7 +33,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::encoder::{fictionet_proto_http1::http1::encoder::Encoder<K, LINES>}::head]:
-    Source: 'protocols/http1/src/http1/encoder.rs'
+    Source: 'crates/protocols/http1/src/http1/encoder.rs'
     Visibility: public -/
 def http1.encoder.Encoder.head
   {K : Type _} {LINES : Std.Usize} (sendKnowledgeInst : http1.send.Knowledge K)

@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_options::{impl core::cmp::PartialEq<fictionet_proto_dns::dns_options::Nsid<'a>> for fictionet_proto_dns::dns_options::Nsid<'a>}::eq]:
-    Source: 'protocols/dns/src/dns/options.rs'
+    Source: 'crates/protocols/dns/src/dns/options.rs'
     Visibility: public -/
 def dns_options.Nsid.Insts.CoreCmpPartialEqNsid.eq
   (self : dns_options.Nsid) (other : dns_options.Nsid) : Result Bool := do
   core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 self.data other.data
 
 /-- Trait implementation: [fictionet_proto_dns::dns_options::{impl core::cmp::PartialEq<fictionet_proto_dns::dns_options::Nsid<'a>> for fictionet_proto_dns::dns_options::Nsid<'a>}]
-    Source: 'protocols/dns/src/dns/options.rs' -/
+    Source: 'crates/protocols/dns/src/dns/options.rs' -/
 @[expose, reducible]
 def dns_options.Nsid.Insts.CoreCmpPartialEqNsid : core.cmp.PartialEq
   dns_options.Nsid dns_options.Nsid := {

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::wire::{fictionet_proto_quic::quic::wire::Reader<'a>}::left]:
-    Source: 'protocols/quic/src/quic/wire.rs'
+    Source: 'crates/protocols/quic/src/quic/wire.rs'
     Visibility: public -/
 def quic.wire.Reader.left (self : quic.wire.Reader) : Result Std.Usize := do
   ok (core.num.Usize.saturating_sub self.end self.at)

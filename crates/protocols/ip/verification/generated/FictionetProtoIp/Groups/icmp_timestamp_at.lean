@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::icmp::timestamp_at]:
-    Source: 'protocols/ip/src/icmp.rs' -/
+    Source: 'crates/protocols/ip/src/icmp.rs' -/
 def icmp.timestamp_at (b : Slice Std.U8) : Result icmp.Timestamp := do
   let e ← icmp.echo_at b
   let i ← icmp.be32 b 8#usize

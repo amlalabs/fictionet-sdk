@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::Counts]
-    Source: 'wire/src/lib.rs'
+    Source: 'crates/wire/src/lib.rs'
     Visibility: public -/
 structure Counts where
   malformed : Std.U64
@@ -27,20 +27,20 @@ structure Counts where
   full : Std.U64
 
 /-- [fictionet_network::{impl core::clone::Clone for fictionet_network::Counts}::clone]:
-    Source: 'wire/src/lib.rs'
+    Source: 'crates/wire/src/lib.rs'
     Visibility: public -/
 def Counts.Insts.CoreCloneClone.clone (self : Counts) : Result Counts := do
   ok self
 
 /-- Trait implementation: [fictionet_network::{impl core::clone::Clone for fictionet_network::Counts}]
-    Source: 'wire/src/lib.rs' -/
+    Source: 'crates/wire/src/lib.rs' -/
 @[expose, reducible]
 def Counts.Insts.CoreCloneClone : core.clone.Clone Counts := {
   clone := Counts.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_network::{impl core::marker::Copy for fictionet_network::Counts}]
-    Source: 'wire/src/lib.rs' -/
+    Source: 'crates/wire/src/lib.rs' -/
 @[expose, reducible]
 def Counts.Insts.CoreMarkerCopy : core.marker.Copy Counts := {
   cloneInst := Counts.Insts.CoreCloneClone

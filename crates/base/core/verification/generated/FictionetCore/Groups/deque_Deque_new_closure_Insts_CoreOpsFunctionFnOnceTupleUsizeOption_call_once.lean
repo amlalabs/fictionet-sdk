@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::deque::{fictionet_core::deque::Deque<T, N>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<T>> for fictionet_core::deque::{fictionet_core::deque::Deque<T, N>}::new::{closure}<T, N>}::call_once]:
-    Source: 'base/core/src/deque.rs' -/
+    Source: 'crates/base/core/src/deque.rs' -/
 def
   deque.Deque.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOption.call_once
   {T : Type _} {N : Std.Usize} (c : deque.Deque.new.closure T N)
@@ -33,7 +33,7 @@ def
   ok o
 
 /-- Trait implementation: [fictionet_core::deque::{fictionet_core::deque::Deque<T, N>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<T>> for fictionet_core::deque::{fictionet_core::deque::Deque<T, N>}::new::{closure}<T, N>}]
-    Source: 'base/core/src/deque.rs' -/
+    Source: 'crates/base/core/src/deque.rs' -/
 @[expose, reducible]
 def deque.Deque.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOption (T :
   Type _) (N : Std.Usize) : core.ops.function.FnOnce (deque.Deque.new.closure T
@@ -43,7 +43,7 @@ def deque.Deque.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOption (T :
 }
 
 /-- Trait implementation: [fictionet_core::deque::{fictionet_core::deque::Deque<T, N>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<T>> for fictionet_core::deque::{fictionet_core::deque::Deque<T, N>}::new::{closure}<T, N>}]
-    Source: 'base/core/src/deque.rs' -/
+    Source: 'crates/base/core/src/deque.rs' -/
 @[expose, reducible]
 def deque.Deque.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOption (T :
   Type _) (N : Std.Usize) : core.ops.function.FnMut (deque.Deque.new.closure T

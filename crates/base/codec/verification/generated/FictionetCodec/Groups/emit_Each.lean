@@ -19,14 +19,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::emit::Each]
-    Source: 'base/codec/src/emit.rs'
+    Source: 'crates/base/codec/src/emit.rs'
     Visibility: public -/
 structure emit.Each (I : Type _) (Clause0_Item : Type _) where
   rest : I
   now : Option Clause0_Item
 
 /-- [fictionet_codec::emit::{impl core::clone::Clone for fictionet_codec::emit::Each<I, Clause0_Item>}::clone]:
-    Source: 'base/codec/src/emit.rs'
+    Source: 'crates/base/codec/src/emit.rs'
     Visibility: public -/
 def emit.Each.Insts.CoreCloneClone.clone
   {I : Type _} {Clause0_Item : Type _} (coreitertraitsiteratorIteratorInst :
@@ -43,7 +43,7 @@ def emit.Each.Insts.CoreCloneClone.clone
     ok { rest := t, now := (some t1) }
 
 /-- Trait implementation: [fictionet_codec::emit::{impl core::clone::Clone for fictionet_codec::emit::Each<I, Clause0_Item>}]
-    Source: 'base/codec/src/emit.rs' -/
+    Source: 'crates/base/codec/src/emit.rs' -/
 @[expose, reducible]
 def emit.Each.Insts.CoreCloneClone {I : Type _} {Clause0_Item : Type _}
   (coreitertraitsiteratorIteratorInst : core.iter.traits.iterator.Iterator I

@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::mld::put16]:
-    Source: 'layers/ip/src/mld.rs' -/
+    Source: 'crates/layers/ip/src/mld.rs' -/
 def mld.put16
   (out : Slice Std.U8) («at» : Std.Usize) (value : Std.U16) :
   Result (Slice Std.U8)

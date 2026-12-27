@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::assemble::first_hole]: loop 0:
-    Source: 'layers/tcp/src/assemble.rs' -/
+    Source: 'crates/layers/tcp/src/assemble.rs' -/
 @[rust_loop]
 def assemble.first_hole_loop
   (rows : Slice assemble.Run) (len : Std.Usize) (max : Std.U64) (cur : Std.U64)
@@ -48,7 +48,7 @@ def assemble.first_hole_loop
 partial_fixpoint
 
 /-- [fictionet_layer_tcp::assemble::first_hole]:
-    Source: 'layers/tcp/src/assemble.rs' -/
+    Source: 'crates/layers/tcp/src/assemble.rs' -/
 def assemble.first_hole
   (rows : Slice assemble.Run) (len : Std.Usize) («from» : Std.U64)
   (max : Std.U64) :

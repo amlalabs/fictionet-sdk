@@ -19,21 +19,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::encoder::EncodeError]
-    Source: 'protocols/hpack/src/encoder.rs'
+    Source: 'crates/protocols/hpack/src/encoder.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive encoder.EncodeError where
 | Room : encoder.EncodeError
 
 /-- [fictionet_proto_hpack::encoder::{impl core::clone::Clone for fictionet_proto_hpack::encoder::EncodeError}::clone]:
-    Source: 'protocols/hpack/src/encoder.rs'
+    Source: 'crates/protocols/hpack/src/encoder.rs'
     Visibility: public -/
 def encoder.EncodeError.Insts.CoreCloneClone.clone
   (self : encoder.EncodeError) : Result encoder.EncodeError := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_hpack::encoder::{impl core::clone::Clone for fictionet_proto_hpack::encoder::EncodeError}]
-    Source: 'protocols/hpack/src/encoder.rs' -/
+    Source: 'crates/protocols/hpack/src/encoder.rs' -/
 @[expose, reducible]
 def encoder.EncodeError.Insts.CoreCloneClone : core.clone.Clone
   encoder.EncodeError := {
@@ -41,7 +41,7 @@ def encoder.EncodeError.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::encoder::{impl core::marker::Copy for fictionet_proto_hpack::encoder::EncodeError}]
-    Source: 'protocols/hpack/src/encoder.rs' -/
+    Source: 'crates/protocols/hpack/src/encoder.rs' -/
 @[expose, reducible]
 def encoder.EncodeError.Insts.CoreMarkerCopy : core.marker.Copy
   encoder.EncodeError := {
@@ -49,7 +49,7 @@ def encoder.EncodeError.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::encoder::{impl core::marker::StructuralPartialEq for fictionet_proto_hpack::encoder::EncodeError}]
-    Source: 'protocols/hpack/src/encoder.rs' -/
+    Source: 'crates/protocols/hpack/src/encoder.rs' -/
 @[expose, reducible]
 def encoder.EncodeError.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq encoder.EncodeError := {

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::RecordHeader> for fictionet_proto_tls::tls::RecordHeader}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.RecordHeader.Insts.CoreCmpPartialEqRecordHeader.eq
   (self : tls.RecordHeader) (other : tls.RecordHeader) : Result Bool := do
@@ -38,7 +38,7 @@ def tls.RecordHeader.Insts.CoreCmpPartialEqRecordHeader.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::RecordHeader> for fictionet_proto_tls::tls::RecordHeader}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.RecordHeader.Insts.CoreCmpPartialEqRecordHeader : core.cmp.PartialEq
   tls.RecordHeader tls.RecordHeader := {

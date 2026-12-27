@@ -30,7 +30,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::ReadSettings]
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 structure http3.ReadSettings where
   entry : http3.ReadPair http3.Setting
@@ -43,7 +43,7 @@ structure http3.ReadSettings where
     http3.Error)
 
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::ReadSettings}::advance_byte]:
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 def http3.ReadSettings.advance_byte
   (self : http3.ReadSettings) (byte : Std.U8) :
   Result ((core.result.Result (Option http3.Settings) http3.Error) ×

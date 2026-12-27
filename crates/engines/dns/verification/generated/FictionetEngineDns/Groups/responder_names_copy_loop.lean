@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::names::copy]: loop 0:
-    Source: 'engines/dns/src/responder/names.rs' -/
+    Source: 'crates/engines/dns/src/responder/names.rs' -/
 @[rust_loop]
 def responder.names.copy_loop
   (x : Slice Std.U8) («from» : Std.Usize) (len : Std.Usize)
@@ -38,7 +38,7 @@ def responder.names.copy_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::responder::names::copy]:
-    Source: 'engines/dns/src/responder/names.rs' -/
+    Source: 'crates/engines/dns/src/responder/names.rs' -/
 def responder.names.copy
   (x : Slice Std.U8) («from» : Std.Usize) (len : Std.Usize)
   (out : Slice Std.U8) («to» : Std.Usize) :

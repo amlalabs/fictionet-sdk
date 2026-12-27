@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::decoder::put_static]:
-    Source: 'protocols/hpack/src/decoder.rs' -/
+    Source: 'crates/protocols/hpack/src/decoder.rs' -/
 def decoder.put_static
   (index : Std.U64) (whole : Bool) (out : decoder.Fields) :
   Result ((core.result.Result Std.Usize decoder.DecodeError) × decoder.Fields)

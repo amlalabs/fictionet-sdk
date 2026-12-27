@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::rate::RateConfig]
-    Source: 'engines/dns/src/responder/rate.rs'
+    Source: 'crates/engines/dns/src/responder/rate.rs'
     Visibility: public -/
 structure responder.rate.RateConfig where
   responses_per_second : Std.U32
@@ -29,14 +29,14 @@ structure responder.rate.RateConfig where
   ipv6_prefix_bits : Std.U8
 
 /-- [fictionet_engine_dns::responder::rate::{impl core::clone::Clone for fictionet_engine_dns::responder::rate::RateConfig}::clone]:
-    Source: 'engines/dns/src/responder/rate.rs'
+    Source: 'crates/engines/dns/src/responder/rate.rs'
     Visibility: public -/
 def responder.rate.RateConfig.Insts.CoreCloneClone.clone
   (self : responder.rate.RateConfig) : Result responder.rate.RateConfig := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dns::responder::rate::{impl core::clone::Clone for fictionet_engine_dns::responder::rate::RateConfig}]
-    Source: 'engines/dns/src/responder/rate.rs' -/
+    Source: 'crates/engines/dns/src/responder/rate.rs' -/
 @[expose, reducible]
 def responder.rate.RateConfig.Insts.CoreCloneClone : core.clone.Clone
   responder.rate.RateConfig := {
@@ -44,7 +44,7 @@ def responder.rate.RateConfig.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_engine_dns::responder::rate::{impl core::marker::Copy for fictionet_engine_dns::responder::rate::RateConfig}]
-    Source: 'engines/dns/src/responder/rate.rs' -/
+    Source: 'crates/engines/dns/src/responder/rate.rs' -/
 @[expose, reducible]
 def responder.rate.RateConfig.Insts.CoreMarkerCopy : core.marker.Copy
   responder.rate.RateConfig := {
@@ -52,7 +52,7 @@ def responder.rate.RateConfig.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_engine_dns::responder::rate::{impl core::marker::StructuralPartialEq for fictionet_engine_dns::responder::rate::RateConfig}]
-    Source: 'engines/dns/src/responder/rate.rs' -/
+    Source: 'crates/engines/dns/src/responder/rate.rs' -/
 @[expose, reducible]
 def responder.rate.RateConfig.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq responder.rate.RateConfig := {

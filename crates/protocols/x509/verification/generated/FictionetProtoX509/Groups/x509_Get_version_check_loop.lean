@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::version_check]: loop 0:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[rust_loop]
 def x509.Get.version_check_loop
   (a : Array x509.Frame 33#usize) (i : Std.Usize) (i1 : Std.U8)
@@ -86,7 +86,7 @@ def x509.Get.version_check_loop
 partial_fixpoint
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::version_check]:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 def x509.Get.version_check
   (self : x509.Get) (p : Option x509.Kind) :
   Result ((core.result.Result Unit x509.Error) × x509.Get)

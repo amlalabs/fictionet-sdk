@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::SupportedVersions> for fictionet_proto_tls::tls::SupportedVersions}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.SupportedVersions.Insts.CoreCmpPartialEqSupportedVersions.eq
   (self : tls.SupportedVersions) (other : tls.SupportedVersions) :
@@ -30,7 +30,7 @@ def tls.SupportedVersions.Insts.CoreCmpPartialEqSupportedVersions.eq
   tls.wire.List.Insts.CoreCmpPartialEqList.eq self.versions other.versions
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::SupportedVersions> for fictionet_proto_tls::tls::SupportedVersions}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.SupportedVersions.Insts.CoreCmpPartialEqSupportedVersions :
   core.cmp.PartialEq tls.SupportedVersions tls.SupportedVersions := {

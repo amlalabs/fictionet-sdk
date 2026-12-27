@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::{impl core::convert::From<u16> for fictionet_net::wire::IpListenEndpoint}::from]:
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 def wire.IpListenEndpoint.Insts.CoreConvertFromU16.from
   (port : Std.U16) : Result wire.IpListenEndpoint := do
   ok { addr := none, port }
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::convert::From<u16> for fictionet_net::wire::IpListenEndpoint}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[expose, reducible]
 def wire.IpListenEndpoint.Insts.CoreConvertFromU16 : core.convert.From
   wire.IpListenEndpoint Std.U16 := {

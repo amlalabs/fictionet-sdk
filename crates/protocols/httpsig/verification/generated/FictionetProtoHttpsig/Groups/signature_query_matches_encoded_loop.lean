@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::query::matches_encoded]: loop 0:
-    Source: 'protocols/httpsig/src/signature/query.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/query.rs' -/
 @[rust_loop]
 def signature.query.matches_encoded_loop
   (decoded : Slice Std.U8) (encoded : Slice Std.U8) (index : Std.Usize)
@@ -59,7 +59,7 @@ def signature.query.matches_encoded_loop
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::signature::query::matches_encoded]:
-    Source: 'protocols/httpsig/src/signature/query.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/query.rs' -/
 @[expose, reducible]
 def signature.query.matches_encoded
   (decoded : Slice Std.U8) (encoded : Slice Std.U8) : Result Bool := do

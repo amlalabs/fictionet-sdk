@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::Forward> for fictionet_proto_ssh::ssh_connection::Forward}::eq]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 def ssh_connection.Forward.Insts.CoreCmpPartialEqForward.eq
   (self : ssh_connection.Forward) (other : ssh_connection.Forward) :
@@ -34,7 +34,7 @@ def ssh_connection.Forward.Insts.CoreCmpPartialEqForward.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::Forward> for fictionet_proto_ssh::ssh_connection::Forward}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[reducible]
 impl_def ssh_connection.Forward.Insts.CoreCmpPartialEqForward :
   core.cmp.PartialEq ssh_connection.Forward ssh_connection.Forward := {

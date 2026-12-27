@@ -24,7 +24,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v6::{impl core::cmp::PartialEq<fictionet_layer_ip::v6::Report6> for fictionet_layer_ip::v6::Report6}::eq]:
-    Source: 'layers/ip/src/v6.rs'
+    Source: 'crates/layers/ip/src/v6.rs'
     Visibility: public -/
 def v6.Report6.Insts.CoreCmpPartialEqReport6.eq
   (self : v6.Report6) (other : v6.Report6) : Result Bool := do
@@ -35,7 +35,7 @@ def v6.Report6.Insts.CoreCmpPartialEqReport6.eq
   else ok false
 
 /-- Trait implementation: [fictionet_layer_ip::v6::{impl core::cmp::PartialEq<fictionet_layer_ip::v6::Report6> for fictionet_layer_ip::v6::Report6}]
-    Source: 'layers/ip/src/v6.rs' -/
+    Source: 'crates/layers/ip/src/v6.rs' -/
 @[expose, reducible]
 def v6.Report6.Insts.CoreCmpPartialEqReport6 : core.cmp.PartialEq v6.Report6
   v6.Report6 := {

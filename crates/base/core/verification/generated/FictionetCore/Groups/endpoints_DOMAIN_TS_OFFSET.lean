@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::endpoints::DOMAIN_TS_OFFSET]
-    Source: 'base/core/src/endpoints.rs' -/
+    Source: 'crates/base/core/src/endpoints.rs' -/
 @[global_simps, irreducible] def endpoints.DOMAIN_TS_OFFSET : Std.U8 := 2#u8
 
 end fictionet_core

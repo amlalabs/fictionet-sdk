@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ethernet::{impl fictionet_pz::IntoBytes<[u8; 4usize]> for fictionet_proto_link::ethernet::Tag}::write_to_prefix]:
-    Source: 'protocols/link/src/ethernet.rs'
+    Source: 'crates/protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.Tag.Insts.Fictionet_pzIntoBytesArrayU84.write_to_prefix
   (self : ethernet.Tag) (dst : Slice Std.U8) :

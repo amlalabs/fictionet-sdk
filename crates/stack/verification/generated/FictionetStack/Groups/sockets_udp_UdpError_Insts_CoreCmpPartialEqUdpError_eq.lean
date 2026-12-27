@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::udp::{impl core::cmp::PartialEq<fictionet_stack::sockets::udp::UdpError> for fictionet_stack::sockets::udp::UdpError}::eq]:
-    Source: 'stack/src/sockets/udp.rs'
+    Source: 'crates/stack/src/sockets/udp.rs'
     Visibility: public -/
 def sockets.udp.UdpError.Insts.CoreCmpPartialEqUdpError.eq
   (self : sockets.udp.UdpError) (other : sockets.udp.UdpError) :
@@ -48,7 +48,7 @@ def sockets.udp.UdpError.Insts.CoreCmpPartialEqUdpError.eq
   else ok false
 
 /-- Trait implementation: [fictionet_stack::sockets::udp::{impl core::cmp::PartialEq<fictionet_stack::sockets::udp::UdpError> for fictionet_stack::sockets::udp::UdpError}]
-    Source: 'stack/src/sockets/udp.rs' -/
+    Source: 'crates/stack/src/sockets/udp.rs' -/
 @[reducible]
 impl_def sockets.udp.UdpError.Insts.CoreCmpPartialEqUdpError :
   core.cmp.PartialEq sockets.udp.UdpError sockets.udp.UdpError := {

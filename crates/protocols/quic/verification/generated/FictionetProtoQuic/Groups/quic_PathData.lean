@@ -19,13 +19,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::PathData]
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 structure quic.PathData where
   data : Array Std.U8 8#usize
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::PathData}::pz_read]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.PathData.pz_read
   (a : Array Std.U8 8#usize) : Result quic.PathData := do

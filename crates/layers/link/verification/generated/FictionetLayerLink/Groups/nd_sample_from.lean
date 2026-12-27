@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::sample_from]:
-    Source: 'layers/link/src/nd.rs' -/
+    Source: 'crates/layers/link/src/nd.rs' -/
 def nd.sample_from
   (random : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
   (base : Std.U64) :

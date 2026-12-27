@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::{impl core::default::Default for fictionet_network::Counts}::default]:
-    Source: 'wire/src/lib.rs'
+    Source: 'crates/wire/src/lib.rs'
     Visibility: public -/
 def Counts.Insts.CoreDefaultDefault.default : Result Counts := do
   ok
@@ -31,7 +31,7 @@ def Counts.Insts.CoreDefaultDefault.default : Result Counts := do
     }
 
 /-- Trait implementation: [fictionet_network::{impl core::default::Default for fictionet_network::Counts}]
-    Source: 'wire/src/lib.rs' -/
+    Source: 'crates/wire/src/lib.rs' -/
 @[expose, reducible]
 def Counts.Insts.CoreDefaultDefault : core.default.Default Counts := {
   default := Counts.Insts.CoreDefaultDefault.default

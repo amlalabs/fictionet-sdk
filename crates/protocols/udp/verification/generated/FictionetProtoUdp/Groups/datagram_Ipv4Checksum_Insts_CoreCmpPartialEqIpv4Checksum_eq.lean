@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::Ipv4Checksum> for fictionet_proto_udp::datagram::Ipv4Checksum}::eq]:
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 def datagram.Ipv4Checksum.Insts.CoreCmpPartialEqIpv4Checksum.eq
   (self : datagram.Ipv4Checksum) (other : datagram.Ipv4Checksum) :
@@ -31,7 +31,7 @@ def datagram.Ipv4Checksum.Insts.CoreCmpPartialEqIpv4Checksum.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::Ipv4Checksum> for fictionet_proto_udp::datagram::Ipv4Checksum}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.Ipv4Checksum.Insts.CoreCmpPartialEqIpv4Checksum :
   core.cmp.PartialEq datagram.Ipv4Checksum datagram.Ipv4Checksum := {
@@ -39,7 +39,7 @@ def datagram.Ipv4Checksum.Insts.CoreCmpPartialEqIpv4Checksum :
 }
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::Eq for fictionet_proto_udp::datagram::Ipv4Checksum}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[reducible]
 impl_def datagram.Ipv4Checksum.Insts.CoreCmpEq : core.cmp.Eq
   datagram.Ipv4Checksum := {

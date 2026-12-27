@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::budget::subnets_longest]: loop 0:
-    Source: 'engines/dhcp/src/server/budget.rs' -/
+    Source: 'crates/engines/dhcp/src/server/budget.rs' -/
 @[rust_loop]
 def server.budget.subnets_longest_loop
   (s : Slice server.config.SubnetParam) (code : Std.U8) (best : Std.Usize)
@@ -45,7 +45,7 @@ def server.budget.subnets_longest_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::budget::subnets_longest]:
-    Source: 'engines/dhcp/src/server/budget.rs' -/
+    Source: 'crates/engines/dhcp/src/server/budget.rs' -/
 @[expose, reducible]
 def server.budget.subnets_longest
   (config : server.config.Config) (code : Std.U8) : Result Std.Usize := do

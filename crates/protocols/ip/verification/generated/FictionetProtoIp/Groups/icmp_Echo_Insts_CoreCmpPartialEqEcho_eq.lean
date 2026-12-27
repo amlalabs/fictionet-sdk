@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::icmp::{impl core::cmp::PartialEq<fictionet_proto_ip::icmp::Echo> for fictionet_proto_ip::icmp::Echo}::eq]:
-    Source: 'protocols/ip/src/icmp.rs'
+    Source: 'crates/protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Echo.Insts.CoreCmpPartialEqEcho.eq
   (self : icmp.Echo) (other : icmp.Echo) : Result Bool := do
@@ -29,7 +29,7 @@ def icmp.Echo.Insts.CoreCmpPartialEqEcho.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::cmp::PartialEq<fictionet_proto_ip::icmp::Echo> for fictionet_proto_ip::icmp::Echo}]
-    Source: 'protocols/ip/src/icmp.rs' -/
+    Source: 'crates/protocols/ip/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.Echo.Insts.CoreCmpPartialEqEcho : core.cmp.PartialEq icmp.Echo
   icmp.Echo := {

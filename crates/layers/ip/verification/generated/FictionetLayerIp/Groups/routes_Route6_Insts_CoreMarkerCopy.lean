@@ -24,7 +24,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- Trait implementation: [fictionet_layer_ip::routes::{impl core::marker::Copy for fictionet_layer_ip::routes::Route6}]
-    Source: 'layers/ip/src/routes.rs' -/
+    Source: 'crates/layers/ip/src/routes.rs' -/
 @[expose, reducible]
 def routes.Route6.Insts.CoreMarkerCopy : core.marker.Copy routes.Route6 := {
   cloneInst := routes.Route6.Insts.CoreCloneClone

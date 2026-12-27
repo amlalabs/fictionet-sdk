@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams_with_ports
 /-- Trait implementation: [fictionet_interface_datagrams_with_ports::{impl core::clone::Clone for fictionet_interface_datagrams_with_ports::BindOutcome}]
-    Source: 'interfaces/datagrams-with-ports/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams-with-ports/src/lib.rs' -/
 @[expose, reducible]
 def BindOutcome.Insts.CoreCloneClone : core.clone.Clone BindOutcome := {
   clone := BindOutcome.Insts.CoreCloneClone.clone

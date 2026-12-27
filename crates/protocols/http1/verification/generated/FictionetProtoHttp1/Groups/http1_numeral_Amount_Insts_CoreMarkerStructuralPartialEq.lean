@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- Trait implementation: [fictionet_proto_http1::http1::numeral::{impl core::marker::StructuralPartialEq for fictionet_proto_http1::http1::numeral::Amount}]
-    Source: 'protocols/http1/src/http1/numeral.rs' -/
+    Source: 'crates/protocols/http1/src/http1/numeral.rs' -/
 @[expose, reducible]
 def http1.numeral.Amount.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http1.numeral.Amount := {

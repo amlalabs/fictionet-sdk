@@ -37,7 +37,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Put<'a>}::new]: loop 0:
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 @[rust_loop]
 def keys.Put.new_loop0
   (parts : Array fictionet_codec.parse.Span 10#usize) (count : Std.Usize)
@@ -63,7 +63,7 @@ def keys.Put.new_loop0
 partial_fixpoint
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Put<'a>}::new]: loop 1:
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 @[rust_loop]
 def keys.Put.new_loop1
   (parts : Array fictionet_codec.parse.Span 10#usize) (count : Std.Usize)
@@ -93,7 +93,7 @@ def keys.Put.new_loop1
 partial_fixpoint
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Put<'a>}::new]: loop 2:
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 @[rust_loop]
 def keys.Put.new_loop2
   (source : Slice Std.U8) (parts : Array fictionet_codec.parse.Span 10#usize)
@@ -128,7 +128,7 @@ def keys.Put.new_loop2
 partial_fixpoint
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Put<'a>}::new]:
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 def keys.Put.new
   (kind : keys.Kind) (tag : fictionet_proto_asn1.asn1.Tag)
   (source : Slice Std.U8) (parts : Array fictionet_codec.parse.Span 10#usize)

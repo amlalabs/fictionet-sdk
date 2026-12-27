@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::{impl fictionet_pz::FromWire<12usize> for fictionet_proto_dns::dns_message::Header}::from_wire]:
-    Source: 'protocols/dns/src/dns/message.rs'
+    Source: 'crates/protocols/dns/src/dns/message.rs'
     Visibility: public -/
 def dns_message.Header.Insts.Fictionet_pzFromWire12.from_wire
   (octets : Array Std.U8 12#usize) : Result dns_message.Header := do
   dns_message.Header.pz_read octets
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl fictionet_pz::FromWire<12usize> for fictionet_proto_dns::dns_message::Header}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[expose, reducible]
 def dns_message.Header.Insts.Fictionet_pzFromWire12 : fictionet_pz.FromWire
   dns_message.Header 12#usize := {

@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::{impl core::cmp::Eq for fictionet_layer_tcp::Lookup}::assert_fields_are_eq]:
-    Source: 'layers/tcp/src/lib.rs'
+    Source: 'crates/layers/tcp/src/lib.rs'
     Visibility: public -/
 def Lookup.Insts.CoreCmpEq.assert_fields_are_eq
   (self : Lookup) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_layer_tcp::{impl core::cmp::Eq for fictionet_layer_tcp::Lookup}]
-    Source: 'layers/tcp/src/lib.rs' -/
+    Source: 'crates/layers/tcp/src/lib.rs' -/
 @[expose, reducible]
 def Lookup.Insts.CoreCmpEq : core.cmp.Eq Lookup := {
   partialEqInst := Lookup.Insts.CoreCmpPartialEqLookup

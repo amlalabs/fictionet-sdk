@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- Trait implementation: [fictionet_proto_link::ndp::fixed::{impl fictionet_pz::KnownLayout for fictionet_proto_link::ndp::fixed::Redirect}]
-    Source: 'protocols/link/src/ndp/fixed.rs' -/
+    Source: 'crates/protocols/link/src/ndp/fixed.rs' -/
 @[expose, reducible]
 def ndp.fixed.Redirect.Insts.Fictionet_pzKnownLayout : fictionet_pz.KnownLayout
   ndp.fixed.Redirect := {

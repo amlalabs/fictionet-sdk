@@ -22,12 +22,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::rtt::Newly]
-    Source: 'protocols/quic/src/rtt.rs' -/
+    Source: 'crates/protocols/quic/src/rtt.rs' -/
 @[expose, reducible]
 def rtt.Newly := Unit
 
 /-- [fictionet_proto_quic::rtt::{impl fictionet_core::table::Fold<u64, fictionet_proto_quic::rtt::Packet, fictionet_proto_quic::rtt::Acknowledged> for fictionet_proto_quic::rtt::Newly}::row]:
-    Source: 'protocols/quic/src/rtt.rs'
+    Source: 'crates/protocols/quic/src/rtt.rs'
     Visibility: public -/
 def rtt.Newly.Insts.Fictionet_coreTableFoldU64PacketAcknowledged.row
   (self : rtt.Newly) (acc : rtt.Acknowledged) (key : Std.U64)
@@ -57,7 +57,7 @@ def rtt.Newly.Insts.Fictionet_coreTableFoldU64PacketAcknowledged.row
         }
 
 /-- Trait implementation: [fictionet_proto_quic::rtt::{impl fictionet_core::table::Fold<u64, fictionet_proto_quic::rtt::Packet, fictionet_proto_quic::rtt::Acknowledged> for fictionet_proto_quic::rtt::Newly}]
-    Source: 'protocols/quic/src/rtt.rs' -/
+    Source: 'crates/protocols/quic/src/rtt.rs' -/
 @[expose, reducible]
 def rtt.Newly.Insts.Fictionet_coreTableFoldU64PacketAcknowledged :
   fictionet_core.table.Fold rtt.Newly Std.U64 rtt.Packet rtt.Acknowledged := {

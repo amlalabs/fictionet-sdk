@@ -19,28 +19,28 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::encode::Visit]
-    Source: 'protocols/json/src/encode.rs' -/
+    Source: 'crates/protocols/json/src/encode.rs' -/
 @[discriminant isize]
 inductive encode.Visit where
 | Open : encode.Visit
 | Close : encode.Visit
 
 /-- [fictionet_proto_json::encode::{impl core::clone::Clone for fictionet_proto_json::encode::Visit}::clone]:
-    Source: 'protocols/json/src/encode.rs'
+    Source: 'crates/protocols/json/src/encode.rs'
     Visibility: public -/
 def encode.Visit.Insts.CoreCloneClone.clone
   (self : encode.Visit) : Result encode.Visit := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_json::encode::{impl core::clone::Clone for fictionet_proto_json::encode::Visit}]
-    Source: 'protocols/json/src/encode.rs' -/
+    Source: 'crates/protocols/json/src/encode.rs' -/
 @[expose, reducible]
 def encode.Visit.Insts.CoreCloneClone : core.clone.Clone encode.Visit := {
   clone := encode.Visit.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_json::encode::{impl core::marker::Copy for fictionet_proto_json::encode::Visit}]
-    Source: 'protocols/json/src/encode.rs' -/
+    Source: 'crates/protocols/json/src/encode.rs' -/
 @[expose, reducible]
 def encode.Visit.Insts.CoreMarkerCopy : core.marker.Copy encode.Visit := {
   cloneInst := encode.Visit.Insts.CoreCloneClone

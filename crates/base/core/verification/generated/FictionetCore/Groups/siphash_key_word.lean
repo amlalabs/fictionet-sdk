@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::siphash::key_word]:
-    Source: 'base/core/src/siphash.rs' -/
+    Source: 'crates/base/core/src/siphash.rs' -/
 def siphash.key_word
   (key : Array Std.U8 32#usize) (offset : Std.Usize) : Result Std.U64 := do
   let i ← Array.index_usize key offset

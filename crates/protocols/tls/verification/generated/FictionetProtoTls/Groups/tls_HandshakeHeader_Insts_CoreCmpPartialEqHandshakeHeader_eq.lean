@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::HandshakeHeader> for fictionet_proto_tls::tls::HandshakeHeader}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.HandshakeHeader.Insts.CoreCmpPartialEqHandshakeHeader.eq
   (self : tls.HandshakeHeader) (other : tls.HandshakeHeader) :
@@ -33,7 +33,7 @@ def tls.HandshakeHeader.Insts.CoreCmpPartialEqHandshakeHeader.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::HandshakeHeader> for fictionet_proto_tls::tls::HandshakeHeader}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.HandshakeHeader.Insts.CoreCmpPartialEqHandshakeHeader :
   core.cmp.PartialEq tls.HandshakeHeader tls.HandshakeHeader := {

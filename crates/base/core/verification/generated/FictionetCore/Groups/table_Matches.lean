@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- Trait declaration: [fictionet_core::table::Matches]
-    Source: 'base/core/src/table.rs'
+    Source: 'crates/base/core/src/table.rs'
     Visibility: public -/
 structure table.Matches (Self : Type _) (K : Type _) where
   «matches» : Self → K → Result Bool

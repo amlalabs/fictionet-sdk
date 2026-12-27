@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::Arenas]
-    Source: 'engines/dhcp/src/lib.rs'
+    Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 structure Arenas (M : Type _) (Clause0_Values : Type _) (Clause0_Defaults :
   Type _) (Clause0_Vendors : Type _) (Clause0_Scratch : Type _) where
@@ -37,7 +37,7 @@ structure Arenas (M : Type _) (Clause0_Values : Type _) (Clause0_Defaults :
   scratch : Clause0_Scratch
 
 /-- [fictionet_engine_dhcp::Client]
-    Source: 'engines/dhcp/src/lib.rs'
+    Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 structure Client (B : Type _) (M : Type _) (Clause0_Values : Type _)
   (Clause0_Defaults : Type _) (Clause0_Vendors : Type _) (Clause0_Scratch :

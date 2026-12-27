@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_kdf
 /-- [fictionet_kdf::tls13::{impl core::clone::Clone for fictionet_kdf::tls13::ScheduleLabel}::clone]:
-    Source: 'base/crypto/kdf/src/tls13.rs'
+    Source: 'crates/base/crypto/kdf/src/tls13.rs'
     Visibility: public -/
 def tls13.ScheduleLabel.Insts.CoreCloneClone.clone
   (self : tls13.ScheduleLabel) : Result tls13.ScheduleLabel := do

@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz
 /-- [fictionet_pz::{impl fictionet_pz::FromWire<1usize> for u8}::from_wire]:
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 def U8.Insts.Fictionet_pzFromWire1.from_wire
   (octets : Array Std.U8 1#usize) : Result Std.U8 := do
   Array.index_usize octets 0#usize
 
 /-- Trait implementation: [fictionet_pz::{impl fictionet_pz::FromWire<1usize> for u8}]
-    Source: 'base/pz/src/lib.rs' -/
+    Source: 'crates/base/pz/src/lib.rs' -/
 @[expose, reducible]
 def U8.Insts.Fictionet_pzFromWire1 : FromWire Std.U8 1#usize := {
   from_wire := U8.Insts.Fictionet_pzFromWire1.from_wire

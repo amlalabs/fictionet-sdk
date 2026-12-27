@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Kind}::name]:
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 def keys.Kind.name (self : keys.Kind) : Result keys.Label := do
   match self with
   | keys.Kind.PrivateKeyInfo => ok keys.Label.PrivateKeyInfo

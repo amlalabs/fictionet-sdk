@@ -31,7 +31,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::assemble::Runs]
-    Source: 'layers/tcp/src/assemble.rs'
+    Source: 'crates/layers/tcp/src/assemble.rs'
     Visibility: public -/
 structure assemble.Runs (E : Type _) where
   rows : E
@@ -39,7 +39,7 @@ structure assemble.Runs (E : Type _) where
   dropped : Std.U64
 
 /-- [fictionet_layer_tcp::conn::Conn]
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 structure conn.Conn (B : Type _) (E : Type _) where
   incarnation : conn.Incarnation
@@ -63,7 +63,7 @@ structure conn.Conn (B : Type _) (E : Type _) where
   early : assemble.Runs E
 
 /-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::idle_on]:
-    Source: 'layers/tcp/src/alive.rs' -/
+    Source: 'crates/layers/tcp/src/alive.rs' -/
 def alive.Conn.idle_on
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice

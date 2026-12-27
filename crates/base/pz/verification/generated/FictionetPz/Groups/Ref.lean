@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz
 /-- [fictionet_pz::Ref]
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 structure Ref (B : Type _) (T : Type _) where
   value : T
   bytes : B
 
 /-- Trait declaration: [fictionet_pz::FromBytes]
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 structure FromBytes (Self : Type _) where
   SIZE : Result Std.Usize

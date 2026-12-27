@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::arrive_ip]:
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 def arrive_ip
   (octets : Slice Std.U8) (ipv6_disabled : Bool) :
   Result (fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp (Slice

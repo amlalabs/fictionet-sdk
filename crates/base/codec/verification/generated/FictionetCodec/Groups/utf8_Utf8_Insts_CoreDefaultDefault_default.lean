@@ -21,13 +21,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::utf8::{impl core::default::Default for fictionet_codec::utf8::Utf8}::default]:
-    Source: 'base/codec/src/utf8.rs'
+    Source: 'crates/base/codec/src/utf8.rs'
     Visibility: public -/
 def utf8.Utf8.Insts.CoreDefaultDefault.default : Result utf8.Utf8 := do
   utf8.Utf8.new
 
 /-- Trait implementation: [fictionet_codec::utf8::{impl core::default::Default for fictionet_codec::utf8::Utf8}]
-    Source: 'base/codec/src/utf8.rs' -/
+    Source: 'crates/base/codec/src/utf8.rs' -/
 @[expose, reducible]
 def utf8.Utf8.Insts.CoreDefaultDefault : core.default.Default utf8.Utf8 := {
   default := utf8.Utf8.Insts.CoreDefaultDefault.default

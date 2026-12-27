@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams_with_ports
 /-- Trait implementation: [fictionet_interface_datagrams_with_ports::{impl core::marker::Copy for fictionet_interface_datagrams_with_ports::BindOutcome}]
-    Source: 'interfaces/datagrams-with-ports/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams-with-ports/src/lib.rs' -/
 @[expose, reducible]
 def BindOutcome.Insts.CoreMarkerCopy : core.marker.Copy BindOutcome := {
   cloneInst := BindOutcome.Insts.CoreCloneClone

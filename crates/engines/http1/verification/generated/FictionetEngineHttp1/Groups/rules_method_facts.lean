@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::rules::method_facts]:
-    Source: 'engines/http1/src/rules.rs' -/
+    Source: 'crates/engines/http1/src/rules.rs' -/
 def rules.method_facts
   (method : Slice Std.U8) :
   Result (fictionet_proto_http1.http1.head.Asked × Bool × Bool)

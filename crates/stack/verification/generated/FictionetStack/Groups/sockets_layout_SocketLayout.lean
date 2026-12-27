@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::layout::SocketLayout]
-    Source: 'stack/src/sockets/layout.rs'
+    Source: 'crates/stack/src/sockets/layout.rs'
     Visibility: public -/
 structure sockets.layout.SocketLayout where
   tcp_rows : Std.Usize
@@ -33,7 +33,7 @@ structure sockets.layout.SocketLayout where
   udp_bytes : Std.Usize
 
 /-- [fictionet_stack::sockets::layout::{impl core::clone::Clone for fictionet_stack::sockets::layout::SocketLayout}::clone]:
-    Source: 'stack/src/sockets/layout.rs'
+    Source: 'crates/stack/src/sockets/layout.rs'
     Visibility: public -/
 def sockets.layout.SocketLayout.Insts.CoreCloneClone.clone
   (self : sockets.layout.SocketLayout) :
@@ -42,7 +42,7 @@ def sockets.layout.SocketLayout.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_stack::sockets::layout::{impl core::clone::Clone for fictionet_stack::sockets::layout::SocketLayout}]
-    Source: 'stack/src/sockets/layout.rs' -/
+    Source: 'crates/stack/src/sockets/layout.rs' -/
 @[expose, reducible]
 def sockets.layout.SocketLayout.Insts.CoreCloneClone : core.clone.Clone
   sockets.layout.SocketLayout := {
@@ -50,7 +50,7 @@ def sockets.layout.SocketLayout.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::layout::{impl core::marker::Copy for fictionet_stack::sockets::layout::SocketLayout}]
-    Source: 'stack/src/sockets/layout.rs' -/
+    Source: 'crates/stack/src/sockets/layout.rs' -/
 @[expose, reducible]
 def sockets.layout.SocketLayout.Insts.CoreMarkerCopy : core.marker.Copy
   sockets.layout.SocketLayout := {
@@ -58,7 +58,7 @@ def sockets.layout.SocketLayout.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::layout::{impl core::marker::StructuralPartialEq for fictionet_stack::sockets::layout::SocketLayout}]
-    Source: 'stack/src/sockets/layout.rs' -/
+    Source: 'crates/stack/src/sockets/layout.rs' -/
 @[expose, reducible]
 def sockets.layout.SocketLayout.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq sockets.layout.SocketLayout := {

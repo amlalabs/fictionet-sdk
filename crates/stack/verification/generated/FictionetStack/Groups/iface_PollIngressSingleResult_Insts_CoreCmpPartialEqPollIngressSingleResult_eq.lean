@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::iface::{impl core::cmp::PartialEq<fictionet_stack::iface::PollIngressSingleResult> for fictionet_stack::iface::PollIngressSingleResult}::eq]:
-    Source: 'stack/src/iface.rs'
+    Source: 'crates/stack/src/iface.rs'
     Visibility: public -/
 def
   iface.PollIngressSingleResult.Insts.CoreCmpPartialEqPollIngressSingleResult.eq
@@ -33,7 +33,7 @@ def
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_stack::iface::{impl core::cmp::PartialEq<fictionet_stack::iface::PollIngressSingleResult> for fictionet_stack::iface::PollIngressSingleResult}]
-    Source: 'stack/src/iface.rs' -/
+    Source: 'crates/stack/src/iface.rs' -/
 @[reducible]
 impl_def
   iface.PollIngressSingleResult.Insts.CoreCmpPartialEqPollIngressSingleResult :
@@ -46,7 +46,7 @@ impl_def
 }
 
 /-- Trait implementation: [fictionet_stack::iface::{impl core::cmp::Eq for fictionet_stack::iface::PollIngressSingleResult}]
-    Source: 'stack/src/iface.rs' -/
+    Source: 'crates/stack/src/iface.rs' -/
 @[reducible]
 impl_def iface.PollIngressSingleResult.Insts.CoreCmpEq : core.cmp.Eq
   iface.PollIngressSingleResult := {

@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_byte_stream
 /-- [fictionet_interface_byte_stream::socket::{fictionet_interface_byte_stream::socket::State<B, N>}::drive_recv]: loop body 0:
-    Source: 'interfaces/byte-stream/src/socket.rs' -/
+    Source: 'crates/interfaces/byte-stream/src/socket.rs' -/
 @[rust_loop_body]
 def socket.State.drive_recv_loop.body
   {B : Type _} {S : Type _} {M : Type _} {N : Std.Usize}
@@ -70,7 +70,7 @@ def socket.State.drive_recv_loop.body
   else ok (done (self, tcp, make, moved))
 
 /-- [fictionet_interface_byte_stream::socket::{fictionet_interface_byte_stream::socket::State<B, N>}::drive_recv]: loop 0:
-    Source: 'interfaces/byte-stream/src/socket.rs' -/
+    Source: 'crates/interfaces/byte-stream/src/socket.rs' -/
 @[rust_loop]
 def socket.State.drive_recv_loop
   {B : Type _} {S : Type _} {M : Type _} {N : Std.Usize}
@@ -90,7 +90,7 @@ def socket.State.drive_recv_loop
     (self, tcp, make, moved, remaining)
 
 /-- [fictionet_interface_byte_stream::socket::{fictionet_interface_byte_stream::socket::State<B, N>}::drive_recv]:
-    Source: 'interfaces/byte-stream/src/socket.rs' -/
+    Source: 'crates/interfaces/byte-stream/src/socket.rs' -/
 def socket.State.drive_recv
   {B : Type _} {S : Type _} {M : Type _} {N : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))

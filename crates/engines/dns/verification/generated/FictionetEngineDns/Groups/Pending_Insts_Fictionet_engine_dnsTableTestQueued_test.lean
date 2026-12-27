@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Queued> for fictionet_engine_dns::Pending<S, A>}::test]:
-    Source: 'engines/dns/src/table.rs'
+    Source: 'crates/engines/dns/src/table.rs'
     Visibility: public -/
 def Pending.Insts.Fictionet_engine_dnsTableTestQueued.test
   {S : Std.Usize} {A : Std.Usize} (self : Pending S A) (row : Queued) :
@@ -39,7 +39,7 @@ def Pending.Insts.Fictionet_engine_dnsTableTestQueued.test
   | Queued.Failed _ _ => ok false
 
 /-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Queued> for fictionet_engine_dns::Pending<S, A>}]
-    Source: 'engines/dns/src/table.rs' -/
+    Source: 'crates/engines/dns/src/table.rs' -/
 @[expose, reducible]
 def Pending.Insts.Fictionet_engine_dnsTableTestQueued (S : Std.Usize) (A :
   Std.Usize) : table.Test (Pending S A) Queued := {

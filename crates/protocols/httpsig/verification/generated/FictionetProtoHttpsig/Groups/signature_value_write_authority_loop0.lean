@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::value::write_authority]: loop 0:
-    Source: 'protocols/httpsig/src/signature/value.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/value.rs' -/
 @[rust_loop]
 def signature.value.write_authority_loop0
   (authority : Slice Std.U8) (pos : Std.Usize) (colon : Std.Usize) :
@@ -45,7 +45,7 @@ def signature.value.write_authority_loop0
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::signature::value::write_authority]: loop 1:
-    Source: 'protocols/httpsig/src/signature/value.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/value.rs' -/
 @[rust_loop]
 def signature.value.write_authority_loop1
   (port : Slice Std.U8) (significant : Std.Usize) : Result Std.Usize := do
@@ -62,7 +62,7 @@ def signature.value.write_authority_loop1
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::signature::value::write_authority]:
-    Source: 'protocols/httpsig/src/signature/value.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/value.rs' -/
 def signature.value.write_authority
   (authority : Slice Std.U8) (scheme : Slice Std.U8) (out : Slice Std.U8) :
   Result ((core.result.Result Std.Usize signature.Error) × (Slice Std.U8))

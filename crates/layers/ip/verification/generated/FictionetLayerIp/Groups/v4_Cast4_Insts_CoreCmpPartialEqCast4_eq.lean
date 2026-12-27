@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v4::{impl core::cmp::PartialEq<fictionet_layer_ip::v4::Cast4> for fictionet_layer_ip::v4::Cast4}::eq]:
-    Source: 'layers/ip/src/v4.rs'
+    Source: 'crates/layers/ip/src/v4.rs'
     Visibility: public -/
 def v4.Cast4.Insts.CoreCmpPartialEqCast4.eq
   (self : v4.Cast4) (other : v4.Cast4) : Result Bool := do
@@ -32,7 +32,7 @@ def v4.Cast4.Insts.CoreCmpPartialEqCast4.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_ip::v4::{impl core::cmp::PartialEq<fictionet_layer_ip::v4::Cast4> for fictionet_layer_ip::v4::Cast4}]
-    Source: 'layers/ip/src/v4.rs' -/
+    Source: 'crates/layers/ip/src/v4.rs' -/
 @[expose, reducible]
 def v4.Cast4.Insts.CoreCmpPartialEqCast4 : core.cmp.PartialEq v4.Cast4 v4.Cast4
   := {
@@ -40,7 +40,7 @@ def v4.Cast4.Insts.CoreCmpPartialEqCast4 : core.cmp.PartialEq v4.Cast4 v4.Cast4
 }
 
 /-- Trait implementation: [fictionet_layer_ip::v4::{impl core::cmp::Eq for fictionet_layer_ip::v4::Cast4}]
-    Source: 'layers/ip/src/v4.rs' -/
+    Source: 'crates/layers/ip/src/v4.rs' -/
 @[reducible]
 impl_def v4.Cast4.Insts.CoreCmpEq : core.cmp.Eq v4.Cast4 := {
   partialEqInst := v4.Cast4.Insts.CoreCmpPartialEqCast4

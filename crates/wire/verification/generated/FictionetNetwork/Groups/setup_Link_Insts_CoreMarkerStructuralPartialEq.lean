@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- Trait implementation: [fictionet_network::setup::{impl core::marker::StructuralPartialEq for fictionet_network::setup::Link}]
-    Source: 'wire/src/setup.rs' -/
+    Source: 'crates/wire/src/setup.rs' -/
 @[expose, reducible]
 def setup.Link.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq setup.Link := {

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::max_length]:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 def x509.max_length (kind : x509.Kind) : Result Std.Usize := do
   match kind with
   | x509.Kind.Certificate => x509.MAX_CERT

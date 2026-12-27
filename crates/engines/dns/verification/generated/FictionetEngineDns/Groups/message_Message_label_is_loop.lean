@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::message::{fictionet_engine_dns::message::Message<B, R>}::label_is]: loop 0:
-    Source: 'engines/dns/src/message.rs' -/
+    Source: 'crates/engines/dns/src/message.rs' -/
 @[rust_loop]
 def message.Message.label_is_loop
   (here : Std.Usize) (a : Array Std.U8 255#usize) (mine : Std.Usize)
@@ -53,7 +53,7 @@ def message.Message.label_is_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::message::{fictionet_engine_dns::message::Message<B, R>}::label_is]:
-    Source: 'engines/dns/src/message.rs' -/
+    Source: 'crates/engines/dns/src/message.rs' -/
 def message.Message.label_is
   {B : Type _} {R : Std.Usize} (OctetsInst : message.Octets B)
   (self : message.Message B R) (here : Std.Usize) («name» : names.Name)

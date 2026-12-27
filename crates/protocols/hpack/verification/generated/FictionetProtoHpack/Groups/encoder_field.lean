@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::encoder::field]:
-    Source: 'protocols/hpack/src/encoder.rs' -/
+    Source: 'crates/protocols/hpack/src/encoder.rs' -/
 def encoder.field
   (fields : decoder.Fields) (index : Std.Usize) (out : Slice Std.U8)
   («at» : Std.Usize) :

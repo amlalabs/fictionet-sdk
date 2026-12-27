@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::Tables]
-    Source: 'wire/src/lib.rs'
+    Source: 'crates/wire/src/lib.rs'
     Visibility: public -/
 structure Tables (M : Type _) (Clause0_Packet : Type _) (Clause0_Links :
   Type _) (Clause0_Gateways : Type _) (Clause0_Routes : Type _) (Clause0_Nodes

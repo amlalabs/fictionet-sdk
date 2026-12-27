@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::BroadcastKind]
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive datagram.BroadcastKind where
@@ -27,14 +27,14 @@ inductive datagram.BroadcastKind where
 | DirectedBroadcast : datagram.BroadcastKind
 
 /-- [fictionet_proto_udp::datagram::{impl core::clone::Clone for fictionet_proto_udp::datagram::BroadcastKind}::clone]:
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 def datagram.BroadcastKind.Insts.CoreCloneClone.clone
   (self : datagram.BroadcastKind) : Result datagram.BroadcastKind := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::clone::Clone for fictionet_proto_udp::datagram::BroadcastKind}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.BroadcastKind.Insts.CoreCloneClone : core.clone.Clone
   datagram.BroadcastKind := {
@@ -42,7 +42,7 @@ def datagram.BroadcastKind.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::marker::Copy for fictionet_proto_udp::datagram::BroadcastKind}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.BroadcastKind.Insts.CoreMarkerCopy : core.marker.Copy
   datagram.BroadcastKind := {
@@ -50,7 +50,7 @@ def datagram.BroadcastKind.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::marker::StructuralPartialEq for fictionet_proto_udp::datagram::BroadcastKind}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.BroadcastKind.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq datagram.BroadcastKind := {

@@ -19,20 +19,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::types::RouteTableFull]
-    Source: 'net/src/iface/types.rs'
+    Source: 'crates/net/src/iface/types.rs'
     Visibility: public -/
 @[expose, reducible]
 def iface.types.RouteTableFull := Unit
 
 /-- [fictionet_net::iface::types::{impl core::clone::Clone for fictionet_net::iface::types::RouteTableFull}::clone]:
-    Source: 'net/src/iface/types.rs'
+    Source: 'crates/net/src/iface/types.rs'
     Visibility: public -/
 def iface.types.RouteTableFull.Insts.CoreCloneClone.clone
   (self : iface.types.RouteTableFull) : Result iface.types.RouteTableFull := do
   ok self
 
 /-- Trait implementation: [fictionet_net::iface::types::{impl core::clone::Clone for fictionet_net::iface::types::RouteTableFull}]
-    Source: 'net/src/iface/types.rs' -/
+    Source: 'crates/net/src/iface/types.rs' -/
 @[expose, reducible]
 def iface.types.RouteTableFull.Insts.CoreCloneClone : core.clone.Clone
   iface.types.RouteTableFull := {
@@ -40,7 +40,7 @@ def iface.types.RouteTableFull.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_net::iface::types::{impl core::marker::Copy for fictionet_net::iface::types::RouteTableFull}]
-    Source: 'net/src/iface/types.rs' -/
+    Source: 'crates/net/src/iface/types.rs' -/
 @[expose, reducible]
 def iface.types.RouteTableFull.Insts.CoreMarkerCopy : core.marker.Copy
   iface.types.RouteTableFull := {
@@ -48,7 +48,7 @@ def iface.types.RouteTableFull.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_net::iface::types::{impl core::marker::StructuralPartialEq for fictionet_net::iface::types::RouteTableFull}]
-    Source: 'net/src/iface/types.rs' -/
+    Source: 'crates/net/src/iface/types.rs' -/
 @[expose, reducible]
 def iface.types.RouteTableFull.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq iface.types.RouteTableFull := {

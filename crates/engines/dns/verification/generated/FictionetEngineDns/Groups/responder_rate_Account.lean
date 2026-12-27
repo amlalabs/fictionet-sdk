@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::rate::Account]
-    Source: 'engines/dns/src/responder/rate.rs'
+    Source: 'crates/engines/dns/src/responder/rate.rs'
     Visibility: public -/
 structure responder.rate.Account where
   used : Bool
@@ -30,14 +30,14 @@ structure responder.rate.Account where
   slipped : Std.U32
 
 /-- [fictionet_engine_dns::responder::rate::{impl core::clone::Clone for fictionet_engine_dns::responder::rate::Account}::clone]:
-    Source: 'engines/dns/src/responder/rate.rs'
+    Source: 'crates/engines/dns/src/responder/rate.rs'
     Visibility: public -/
 def responder.rate.Account.Insts.CoreCloneClone.clone
   (self : responder.rate.Account) : Result responder.rate.Account := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dns::responder::rate::{impl core::clone::Clone for fictionet_engine_dns::responder::rate::Account}]
-    Source: 'engines/dns/src/responder/rate.rs' -/
+    Source: 'crates/engines/dns/src/responder/rate.rs' -/
 @[expose, reducible]
 def responder.rate.Account.Insts.CoreCloneClone : core.clone.Clone
   responder.rate.Account := {
@@ -45,7 +45,7 @@ def responder.rate.Account.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_engine_dns::responder::rate::{impl core::marker::Copy for fictionet_engine_dns::responder::rate::Account}]
-    Source: 'engines/dns/src/responder/rate.rs' -/
+    Source: 'crates/engines/dns/src/responder/rate.rs' -/
 @[expose, reducible]
 def responder.rate.Account.Insts.CoreMarkerCopy : core.marker.Copy
   responder.rate.Account := {
@@ -53,7 +53,7 @@ def responder.rate.Account.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_engine_dns::responder::rate::{impl core::marker::StructuralPartialEq for fictionet_engine_dns::responder::rate::Account}]
-    Source: 'engines/dns/src/responder/rate.rs' -/
+    Source: 'crates/engines/dns/src/responder/rate.rs' -/
 @[expose, reducible]
 def responder.rate.Account.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq responder.rate.Account := {

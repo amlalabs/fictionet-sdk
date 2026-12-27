@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::coil_mask]:
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 def modbus.coil_mask (quantity : Std.U16) : Result Std.U8 := do
   let i ← quantity % 8#u16
   let i1 ← lift (UScalar.cast .Usize i)

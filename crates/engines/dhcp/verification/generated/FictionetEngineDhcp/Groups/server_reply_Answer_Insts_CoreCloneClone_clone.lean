@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::reply::{impl core::clone::Clone for fictionet_engine_dhcp::server::reply::Answer}::clone]:
-    Source: 'engines/dhcp/src/server/reply.rs'
+    Source: 'crates/engines/dhcp/src/server/reply.rs'
     Visibility: public -/
 def server.reply.Answer.Insts.CoreCloneClone.clone
   (self : server.reply.Answer) : Result server.reply.Answer := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::reply::{impl core::clone::Clone for fictionet_engine_dhcp::server::reply::Answer}]
-    Source: 'engines/dhcp/src/server/reply.rs' -/
+    Source: 'crates/engines/dhcp/src/server/reply.rs' -/
 @[expose, reducible]
 def server.reply.Answer.Insts.CoreCloneClone : core.clone.Clone
   server.reply.Answer := {
@@ -35,7 +35,7 @@ def server.reply.Answer.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_engine_dhcp::server::reply::{impl core::marker::Copy for fictionet_engine_dhcp::server::reply::Answer}]
-    Source: 'engines/dhcp/src/server/reply.rs' -/
+    Source: 'crates/engines/dhcp/src/server/reply.rs' -/
 @[expose, reducible]
 def server.reply.Answer.Insts.CoreMarkerCopy : core.marker.Copy
   server.reply.Answer := {

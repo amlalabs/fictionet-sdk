@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::SeqError::{impl core::ops::function::FnOnce<(A,), fictionet_codec::parse::SeqError<A, B>> for fictionet_codec::parse::SeqError::First<A, B>}::call_once]:
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 def P.Insts.CoreOpsFunctionFnOnceTupleASeqError.call_once
   {A : Type _} {B : Type _} (state : A → Result (parse.SeqError A B))
   (args : A) :
@@ -30,7 +30,7 @@ def P.Insts.CoreOpsFunctionFnOnceTupleASeqError.call_once
   parse.SeqError.First.constructor B args
 
 /-- Trait implementation: [fictionet_codec::parse::SeqError::{impl core::ops::function::FnOnce<(A,), fictionet_codec::parse::SeqError<A, B>> for fictionet_codec::parse::SeqError::First<A, B>}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def P.Insts.CoreOpsFunctionFnOnceTupleASeqError (A : Type _) (B : Type _) :
   core.ops.function.FnOnce (A → Result (parse.SeqError A B)) A

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::payload::{fictionet_proto_httpsig::sf::payload::Utf8}::new]:
-    Source: 'protocols/httpsig/src/sf/payload.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf/payload.rs' -/
 def sf.payload.Utf8.new : Result sf.payload.Utf8 := do
   ok { remaining := 0#u8, first := 128#u8, last := 191#u8 }
 

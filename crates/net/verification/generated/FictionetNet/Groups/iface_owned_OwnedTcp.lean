@@ -24,13 +24,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::owned::OwnedTcp]
-    Source: 'net/src/iface/owned.rs'
+    Source: 'crates/net/src/iface/owned.rs'
     Visibility: public -/
 @[expose, reducible]
 def iface.owned.OwnedTcp := Unit
 
 /-- Trait implementation: [fictionet_net::iface::owned::{impl fictionet_layer_tcp::memory::Memory<alloc::vec::Vec<u8>, alloc::vec::Vec<fictionet_layer_tcp::assemble::Run>, alloc::vec::Vec<fictionet_layer_tcp::conn::Conn<alloc::vec::Vec<u8>, alloc::vec::Vec<fictionet_layer_tcp::assemble::Run>>>, alloc::vec::Vec<fictionet_layer_tcp::Owed>> for fictionet_net::iface::owned::OwnedTcp}]
-    Source: 'net/src/iface/owned.rs' -/
+    Source: 'crates/net/src/iface/owned.rs' -/
 @[expose, reducible]
 def
   iface.owned.OwnedTcp.Insts.Fictionet_layer_tcpMemoryMemoryVecU8VecRunVecConnVecU8VecRunVecOwed
@@ -60,7 +60,7 @@ def
 }
 
 /-- Trait implementation: [fictionet_net::iface::owned::{impl fictionet_stack::sockets::TcpMemory<alloc::vec::Vec<fictionet_stack::sockets::TcpEntry>, alloc::vec::Vec<u8>, alloc::vec::Vec<fictionet_layer_tcp::assemble::Run>, alloc::vec::Vec<fictionet_layer_tcp::conn::Conn<alloc::vec::Vec<u8>, alloc::vec::Vec<fictionet_layer_tcp::assemble::Run>>>, alloc::vec::Vec<fictionet_layer_tcp::Owed>> for fictionet_net::iface::owned::OwnedTcp}]
-    Source: 'net/src/iface/owned.rs' -/
+    Source: 'crates/net/src/iface/owned.rs' -/
 @[expose, reducible]
 def
   iface.owned.OwnedTcp.Insts.Fictionet_stackSocketsTcpMemoryVecTcpEntryVecU8VecRunVecConnVecU8VecRunVecOwed

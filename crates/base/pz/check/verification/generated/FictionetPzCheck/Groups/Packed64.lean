@@ -21,13 +21,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::Packed64]
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 structure Packed64 where
   word : fictionet_pz.byteorder.U64
 
 /-- [fictionet_pz_check::{fictionet_pz_check::Packed64}::pz_read]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def Packed64.pz_read (a : Array Std.U8 8#usize) : Result Packed64 := do
   let i ← Array.index_usize a 0#usize

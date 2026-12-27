@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::uncompressed]: loop body 0:
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 @[rust_loop_body]
 def uncompressed_loop.body
@@ -42,7 +42,7 @@ def uncompressed_loop.body
   else ok (done (output, used))
 
 /-- [fictionet_proto_domain_names::uncompressed]: loop 0:
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def uncompressed_loop
@@ -56,7 +56,7 @@ def uncompressed_loop
     (output, position, used)
 
 /-- [fictionet_proto_domain_names::uncompressed]:
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 def uncompressed
   {L : Type _} (LabelBytesInst : LabelBytes L) (labels : Slice L) :

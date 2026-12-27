@@ -36,7 +36,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::owned::owned_on]:
-    Source: 'net/src/iface/owned.rs'
+    Source: 'crates/net/src/iface/owned.rs'
     Visibility: public -/
 def iface.owned.owned_on
   (ACQUIRE : Bool) (cfg : fictionet_stack.sockets.layout.SocketConfig)

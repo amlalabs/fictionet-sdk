@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::quota::same_hardware]: loop 0:
-    Source: 'engines/dhcp/src/server/quota.rs' -/
+    Source: 'crates/engines/dhcp/src/server/quota.rs' -/
 @[rust_loop]
 def server.quota.same_hardware_loop
   (a : server.Hardware) (b : server.Hardware) (i : Std.Usize) :
@@ -44,7 +44,7 @@ def server.quota.same_hardware_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::quota::same_hardware]:
-    Source: 'engines/dhcp/src/server/quota.rs' -/
+    Source: 'crates/engines/dhcp/src/server/quota.rs' -/
 @[expose, reducible]
 def server.quota.same_hardware
   (a : server.Hardware) (b : server.Hardware) : Result Bool := do

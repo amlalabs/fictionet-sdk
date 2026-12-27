@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::Message}::read]:
-    Source: 'protocols/ssh/src/ssh/transport.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/transport.rs' -/
 def ssh_transport.Message.read
   (source : Slice Std.U8) :
   Result (core.result.Result (ssh_transport.Message × Std.Usize) ssh.Error)

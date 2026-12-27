@@ -22,14 +22,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::varint::PutInteger]
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 structure quic.varint.PutInteger where
   bytes : Std.U64
   left : Std.U8
 
 /-- [fictionet_proto_quic::quic::varint::{fictionet_proto_quic::quic::varint::PutInteger}::new]:
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 def quic.varint.PutInteger.new
   (value : quic.varint.VarInt) :
   Result (core.result.Result quic.varint.PutInteger fictionet_codec.error.Flaw)

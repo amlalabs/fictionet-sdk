@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::{fictionet_pz_check::Ipv4}::set_fragment_offset]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def Ipv4.set_fragment_offset (self : Ipv4) (v : Std.U16) : Result Ipv4 := do
   let u ← fictionet_pz.byteorder.U16.set_bits self.fragment 0#u32 8191#u16 v

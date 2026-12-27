@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::stripped_len]: loop 0:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[rust_loop]
 def dhcp.stripped_len_loop
   (value : Slice Std.U8) (n : Std.Usize) (i : Std.Usize) :
@@ -38,7 +38,7 @@ def dhcp.stripped_len_loop
 partial_fixpoint
 
 /-- [fictionet_proto_dhcp::dhcp::stripped_len]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.stripped_len (value : Slice Std.U8) : Result Std.Usize := do
   dhcp.stripped_len_loop value 0#usize 0#usize

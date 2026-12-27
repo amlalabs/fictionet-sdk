@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::igmp::be32]:
-    Source: 'layers/ip/src/igmp.rs' -/
+    Source: 'crates/layers/ip/src/igmp.rs' -/
 def igmp.be32 (p : Slice Std.U8) («at» : Std.Usize) : Result Std.U32 := do
   let i ← Slice.index_usize p «at»
   let i1 ← lift (UScalar.cast .U32 i)

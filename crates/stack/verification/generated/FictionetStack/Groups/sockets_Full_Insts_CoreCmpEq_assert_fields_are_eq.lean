@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::{impl core::cmp::Eq for fictionet_stack::sockets::Full}::assert_fields_are_eq]:
-    Source: 'stack/src/sockets/mod.rs'
+    Source: 'crates/stack/src/sockets/mod.rs'
     Visibility: public -/
 def sockets.Full.Insts.CoreCmpEq.assert_fields_are_eq
   (self : sockets.Full) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_stack::sockets::{impl core::cmp::Eq for fictionet_stack::sockets::Full}]
-    Source: 'stack/src/sockets/mod.rs' -/
+    Source: 'crates/stack/src/sockets/mod.rs' -/
 @[expose, reducible]
 def sockets.Full.Insts.CoreCmpEq : core.cmp.Eq sockets.Full := {
   partialEqInst := sockets.Full.Insts.CoreCmpPartialEqFull

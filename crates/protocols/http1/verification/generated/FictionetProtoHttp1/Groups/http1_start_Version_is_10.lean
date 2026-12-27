@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::start::{fictionet_proto_http1::http1::start::Version}::is_10]:
-    Source: 'protocols/http1/src/http1/start.rs'
+    Source: 'crates/protocols/http1/src/http1/start.rs'
     Visibility: public -/
 def http1.start.Version.is_10 (self : http1.start.Version) : Result Bool := do
   ok ((self.major = 1#u8) && (self.minor = 0#u8))

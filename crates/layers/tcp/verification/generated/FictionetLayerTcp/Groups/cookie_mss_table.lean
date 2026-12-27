@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::cookie::mss_table]:
-    Source: 'layers/tcp/src/cookie.rs' -/
+    Source: 'crates/layers/tcp/src/cookie.rs' -/
 def cookie.mss_table
   (network : fictionet_proto_tcp.segment.Network) :
   Result (Array Std.U16 4#usize)

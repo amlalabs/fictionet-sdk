@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::{impl core::cmp::Eq for fictionet_proto_udp::datagram::Rejection}::assert_fields_are_eq]:
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 def datagram.Rejection.Insts.CoreCmpEq.assert_fields_are_eq
   (self : datagram.Rejection) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::Eq for fictionet_proto_udp::datagram::Rejection}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.Rejection.Insts.CoreCmpEq : core.cmp.Eq datagram.Rejection := {
   partialEqInst := datagram.Rejection.Insts.CoreCmpPartialEqRejection

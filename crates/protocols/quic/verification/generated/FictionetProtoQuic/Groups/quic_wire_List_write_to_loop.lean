@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::wire::{fictionet_proto_quic::quic::wire::List<T>}::write_to]: loop 0:
-    Source: 'protocols/quic/src/quic/wire.rs'
+    Source: 'crates/protocols/quic/src/quic/wire.rs'
     Visibility: public -/
 @[rust_loop]
 def quic.wire.List.write_to_loop
@@ -53,7 +53,7 @@ def quic.wire.List.write_to_loop
 partial_fixpoint
 
 /-- [fictionet_proto_quic::quic::wire::{fictionet_proto_quic::quic::wire::List<T>}::write_to]:
-    Source: 'protocols/quic/src/quic/wire.rs'
+    Source: 'crates/protocols/quic/src/quic/wire.rs'
     Visibility: public -/
 def quic.wire.List.write_to
   {T : Type _} (WireInst : quic.wire.Wire T) (self : quic.wire.List T)

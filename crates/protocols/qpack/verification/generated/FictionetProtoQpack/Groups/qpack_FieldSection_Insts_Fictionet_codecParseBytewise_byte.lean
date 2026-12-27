@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_qpack::qpack::FieldSection}::byte]:
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.FieldSection.Insts.Fictionet_codecParseBytewise.byte
   (self : qpack.FieldSection) (byte : Std.U8) : Result qpack.FieldSection := do
@@ -46,7 +46,7 @@ def qpack.FieldSection.Insts.Fictionet_codecParseBytewise.byte
         }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_qpack::qpack::FieldSection}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[expose, reducible]
 def qpack.FieldSection.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise qpack.FieldSection := {

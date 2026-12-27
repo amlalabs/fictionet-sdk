@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::Checksummed]
-    Source: 'layers/udp/src/lib.rs'
+    Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive Checksummed where
@@ -30,28 +30,28 @@ inductive Checksummed where
 | Absent : Checksummed
 
 /-- [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::Checksummed}::clone]:
-    Source: 'layers/udp/src/lib.rs'
+    Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
 def Checksummed.Insts.CoreCloneClone.clone
   (self : Checksummed) : Result Checksummed := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::Checksummed}]
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 @[expose, reducible]
 def Checksummed.Insts.CoreCloneClone : core.clone.Clone Checksummed := {
   clone := Checksummed.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_udp::{impl core::marker::Copy for fictionet_layer_udp::Checksummed}]
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 @[expose, reducible]
 def Checksummed.Insts.CoreMarkerCopy : core.marker.Copy Checksummed := {
   cloneInst := Checksummed.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_layer_udp::{impl core::marker::StructuralPartialEq for fictionet_layer_udp::Checksummed}]
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 @[expose, reducible]
 def Checksummed.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq Checksummed := {

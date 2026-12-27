@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- Trait implementation: [fictionet_pz_check::{impl fictionet_pz::KnownLayout for fictionet_pz_check::Packed32}]
-    Source: 'base/pz/check/src/lib.rs' -/
+    Source: 'crates/base/pz/check/src/lib.rs' -/
 @[expose, reducible]
 def Packed32.Insts.Fictionet_pzKnownLayout : fictionet_pz.KnownLayout Packed32
   := {

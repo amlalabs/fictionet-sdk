@@ -30,7 +30,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::copied]:
-    Source: 'stack/src/lib.rs' -/
+    Source: 'crates/stack/src/lib.rs' -/
 def Stack.copied
   {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) :
   Result (Stack R MB)

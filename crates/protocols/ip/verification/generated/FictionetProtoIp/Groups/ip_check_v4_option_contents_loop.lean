@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::check_v4_option_contents]: loop 0:
-    Source: 'protocols/ip/src/ip.rs'
+    Source: 'crates/protocols/ip/src/ip.rs'
     Visibility: public -/
 @[rust_loop]
 def ip.check_v4_option_contents_loop
@@ -58,7 +58,7 @@ def ip.check_v4_option_contents_loop
 partial_fixpoint
 
 /-- [fictionet_proto_ip::ip::check_v4_option_contents]:
-    Source: 'protocols/ip/src/ip.rs'
+    Source: 'crates/protocols/ip/src/ip.rs'
     Visibility: public -/
 @[expose, reducible]
 def ip.check_v4_option_contents

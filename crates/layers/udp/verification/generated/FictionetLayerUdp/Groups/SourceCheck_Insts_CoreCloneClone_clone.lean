@@ -23,21 +23,21 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::SourceCheck}::clone]:
-    Source: 'layers/udp/src/lib.rs'
+    Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
 def SourceCheck.Insts.CoreCloneClone.clone
   (self : SourceCheck) : Result SourceCheck := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::SourceCheck}]
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 @[expose, reducible]
 def SourceCheck.Insts.CoreCloneClone : core.clone.Clone SourceCheck := {
   clone := SourceCheck.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_udp::{impl core::marker::Copy for fictionet_layer_udp::SourceCheck}]
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 @[expose, reducible]
 def SourceCheck.Insts.CoreMarkerCopy : core.marker.Copy SourceCheck := {
   cloneInst := SourceCheck.Insts.CoreCloneClone

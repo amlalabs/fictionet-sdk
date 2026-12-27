@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v6::has_fragment_header]: loop 0:
-    Source: 'layers/ip/src/v6.rs' -/
+    Source: 'crates/layers/ip/src/v6.rs' -/
 @[rust_loop]
 def v6.has_fragment_header_loop
   (payload : Slice Std.U8) (nh : Std.U8) («at» : Std.Usize) :
@@ -162,7 +162,7 @@ def v6.has_fragment_header_loop
 partial_fixpoint
 
 /-- [fictionet_layer_ip::v6::has_fragment_header]:
-    Source: 'layers/ip/src/v6.rs' -/
+    Source: 'crates/layers/ip/src/v6.rs' -/
 @[expose, reducible]
 def v6.has_fragment_header
   (first_next : Std.U8) (payload : Slice Std.U8) : Result Bool := do

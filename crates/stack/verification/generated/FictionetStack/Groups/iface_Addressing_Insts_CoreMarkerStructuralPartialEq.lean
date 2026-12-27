@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- Trait implementation: [fictionet_stack::iface::{impl core::marker::StructuralPartialEq for fictionet_stack::iface::Addressing}]
-    Source: 'stack/src/iface.rs' -/
+    Source: 'crates/stack/src/iface.rs' -/
 @[expose, reducible]
 def iface.Addressing.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq iface.Addressing := {

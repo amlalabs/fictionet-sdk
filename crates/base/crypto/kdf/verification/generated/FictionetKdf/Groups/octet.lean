@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_kdf
 /-- [fictionet_kdf::octet]:
-    Source: 'base/crypto/kdf/src/lib.rs' -/
+    Source: 'crates/base/crypto/kdf/src/lib.rs' -/
 def octet (n : Std.U64) (from_right : Std.Usize) : Result Std.U8 := do
   if from_right < 8#usize
   then

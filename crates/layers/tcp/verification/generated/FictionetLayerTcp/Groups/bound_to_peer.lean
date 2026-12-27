@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::bound_to_peer]:
-    Source: 'layers/tcp/src/lib.rs' -/
+    Source: 'crates/layers/tcp/src/lib.rs' -/
 def bound_to_peer
   (bound : conn.Bound) (network : fictionet_proto_tcp.segment.Network) :
   Result Bool

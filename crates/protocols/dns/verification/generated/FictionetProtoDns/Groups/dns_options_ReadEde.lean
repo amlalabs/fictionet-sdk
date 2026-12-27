@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_options::ReadEde]
-    Source: 'protocols/dns/src/dns/options.rs'
+    Source: 'crates/protocols/dns/src/dns/options.rs'
     Visibility: public -/
 structure dns_options.ReadEde where
   code : Std.U16
@@ -36,7 +36,7 @@ structure dns_options.ReadEde where
     dns_options.Error)
 
 /-- [fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::Ede}::parser]:
-    Source: 'protocols/dns/src/dns/options.rs'
+    Source: 'crates/protocols/dns/src/dns/options.rs'
     Visibility: public -/
 def dns_options.Ede.parser : Result dns_options.ReadEde := do
   let u ← fictionet_codec.utf8.Utf8.new

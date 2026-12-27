@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::ResetStream]
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 structure quic.ResetStream where
   stream : quic.varint.VarInt
@@ -28,14 +28,14 @@ structure quic.ResetStream where
   final_size : quic.varint.VarInt
 
 /-- [fictionet_proto_quic::quic::{impl core::clone::Clone for fictionet_proto_quic::quic::ResetStream}::clone]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.ResetStream.Insts.CoreCloneClone.clone
   (self : quic.ResetStream) : Result quic.ResetStream := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::clone::Clone for fictionet_proto_quic::quic::ResetStream}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.ResetStream.Insts.CoreCloneClone : core.clone.Clone quic.ResetStream
   := {
@@ -43,7 +43,7 @@ def quic.ResetStream.Insts.CoreCloneClone : core.clone.Clone quic.ResetStream
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::Copy for fictionet_proto_quic::quic::ResetStream}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.ResetStream.Insts.CoreMarkerCopy : core.marker.Copy quic.ResetStream
   := {
@@ -51,7 +51,7 @@ def quic.ResetStream.Insts.CoreMarkerCopy : core.marker.Copy quic.ResetStream
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::ResetStream}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.ResetStream.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq quic.ResetStream := {

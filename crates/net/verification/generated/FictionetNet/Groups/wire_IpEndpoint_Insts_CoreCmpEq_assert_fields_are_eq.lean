@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::{impl core::cmp::Eq for fictionet_net::wire::IpEndpoint}::assert_fields_are_eq]:
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 def wire.IpEndpoint.Insts.CoreCmpEq.assert_fields_are_eq
   (self : wire.IpEndpoint) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::cmp::Eq for fictionet_net::wire::IpEndpoint}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[expose, reducible]
 def wire.IpEndpoint.Insts.CoreCmpEq : core.cmp.Eq wire.IpEndpoint := {
   partialEqInst := wire.IpEndpoint.Insts.CoreCmpPartialEqIpEndpoint

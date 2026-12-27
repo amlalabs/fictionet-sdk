@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ethernet::fcs]:
-    Source: 'protocols/link/src/ethernet.rs'
+    Source: 'crates/protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.fcs (frame : Slice Std.U8) : Result (Array Std.U8 4#usize) := do
   let crc ← fictionet_codec.checksum.Crc.new 3988292384#u32

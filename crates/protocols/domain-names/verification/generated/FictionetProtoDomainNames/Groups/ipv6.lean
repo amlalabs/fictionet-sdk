@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::ipv6]:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 def ipv6 (bytes : Slice Std.U8) : Result Bool := do
   let split ← double_colon bytes
   let i := Slice.len bytes

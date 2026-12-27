@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::parse::Phase]
-    Source: 'protocols/json/src/parse.rs' -/
+    Source: 'crates/protocols/json/src/parse.rs' -/
 @[discriminant isize]
 inductive parse.Phase where
 | First : parse.Phase
@@ -28,7 +28,7 @@ inductive parse.Phase where
 | After : parse.Phase
 
 /-- [fictionet_proto_json::parse::Cursor]
-    Source: 'protocols/json/src/parse.rs' -/
+    Source: 'crates/protocols/json/src/parse.rs' -/
 structure parse.Cursor where
   parent : Std.Usize
   position : Std.Usize
@@ -36,7 +36,7 @@ structure parse.Cursor where
   phase : parse.Phase
 
 /-- [fictionet_proto_json::parse::enter_parts]:
-    Source: 'protocols/json/src/parse.rs' -/
+    Source: 'crates/protocols/json/src/parse.rs' -/
 def parse.enter_parts
   (index : Std.Usize) (kind : Kind) («end» : Std.Usize) (parent : Std.Usize)
   (depth : Std.Usize) :

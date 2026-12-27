@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::payload::Utf8]
-    Source: 'protocols/httpsig/src/sf/payload.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf/payload.rs' -/
 structure sf.payload.Utf8 where
   remaining : Std.U8
   first : Std.U8
   last : Std.U8
 
 /-- [fictionet_proto_httpsig::sf::payload::{fictionet_proto_httpsig::sf::payload::Utf8}::finish]:
-    Source: 'protocols/httpsig/src/sf/payload.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf/payload.rs' -/
 def sf.payload.Utf8.finish
   (self : sf.payload.Utf8) : Result (core.result.Result Unit sf.Error) := do
   if self.remaining = 0#u8

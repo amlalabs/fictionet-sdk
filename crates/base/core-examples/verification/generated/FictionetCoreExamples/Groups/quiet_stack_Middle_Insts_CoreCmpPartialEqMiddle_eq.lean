@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core_examples
 /-- [fictionet_core_examples::quiet_stack::{impl core::cmp::PartialEq<fictionet_core_examples::quiet_stack::Middle> for fictionet_core_examples::quiet_stack::Middle}::eq]:
-    Source: 'base/core-examples/src/quiet_stack.rs'
+    Source: 'crates/base/core-examples/src/quiet_stack.rs'
     Visibility: public -/
 def quiet_stack.Middle.Insts.CoreCmpPartialEqMiddle.eq
   (self : quiet_stack.Middle) (other : quiet_stack.Middle) : Result Bool := do
   ok (self.taken = other.taken)
 
 /-- Trait implementation: [fictionet_core_examples::quiet_stack::{impl core::cmp::PartialEq<fictionet_core_examples::quiet_stack::Middle> for fictionet_core_examples::quiet_stack::Middle}]
-    Source: 'base/core-examples/src/quiet_stack.rs' -/
+    Source: 'crates/base/core-examples/src/quiet_stack.rs' -/
 @[expose, reducible]
 def quiet_stack.Middle.Insts.CoreCmpPartialEqMiddle : core.cmp.PartialEq
   quiet_stack.Middle quiet_stack.Middle := {

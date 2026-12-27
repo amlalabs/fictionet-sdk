@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::routes::Route4]
-    Source: 'layers/ip/src/routes.rs'
+    Source: 'crates/layers/ip/src/routes.rs'
     Visibility: public -/
 structure routes.Route4 where
   «prefix» : Std.U32
@@ -32,7 +32,7 @@ structure routes.Route4 where
   expires_at : Std.U64
 
 /-- [fictionet_layer_ip::given::Routing]
-    Source: 'layers/ip/src/given.rs'
+    Source: 'crates/layers/ip/src/given.rs'
     Visibility: public -/
 structure given.Routing where
   gateway4 : Std.U32
@@ -43,28 +43,28 @@ structure given.Routing where
   routes6_len : Std.Usize
 
 /-- [fictionet_layer_ip::given::{impl core::clone::Clone for fictionet_layer_ip::given::Routing}::clone]:
-    Source: 'layers/ip/src/given.rs'
+    Source: 'crates/layers/ip/src/given.rs'
     Visibility: public -/
 def given.Routing.Insts.CoreCloneClone.clone
   (self : given.Routing) : Result given.Routing := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_ip::given::{impl core::clone::Clone for fictionet_layer_ip::given::Routing}]
-    Source: 'layers/ip/src/given.rs' -/
+    Source: 'crates/layers/ip/src/given.rs' -/
 @[expose, reducible]
 def given.Routing.Insts.CoreCloneClone : core.clone.Clone given.Routing := {
   clone := given.Routing.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_ip::given::{impl core::marker::Copy for fictionet_layer_ip::given::Routing}]
-    Source: 'layers/ip/src/given.rs' -/
+    Source: 'crates/layers/ip/src/given.rs' -/
 @[expose, reducible]
 def given.Routing.Insts.CoreMarkerCopy : core.marker.Copy given.Routing := {
   cloneInst := given.Routing.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_layer_ip::given::{impl core::marker::StructuralPartialEq for fictionet_layer_ip::given::Routing}]
-    Source: 'layers/ip/src/given.rs' -/
+    Source: 'crates/layers/ip/src/given.rs' -/
 @[expose, reducible]
 def given.Routing.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq given.Routing := {

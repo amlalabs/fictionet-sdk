@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::serial::quic_decode]:
-    Source: 'base/core/src/serial.rs'
+    Source: 'crates/base/core/src/serial.rs'
     Visibility: public -/
 def serial.quic_decode
   (largest : Option Std.U64) (octets : Std.U64) (truncated : Std.U64) :

@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::{impl core::clone::Clone for fictionet_engine_http1::SendClose}::clone]:
-    Source: 'engines/http1/src/lib.rs'
+    Source: 'crates/engines/http1/src/lib.rs'
     Visibility: public -/
 def SendClose.Insts.CoreCloneClone.clone
   (self : SendClose) : Result SendClose := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_http1::{impl core::clone::Clone for fictionet_engine_http1::SendClose}]
-    Source: 'engines/http1/src/lib.rs' -/
+    Source: 'crates/engines/http1/src/lib.rs' -/
 @[expose, reducible]
 def SendClose.Insts.CoreCloneClone : core.clone.Clone SendClose := {
   clone := SendClose.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_http1::{impl core::marker::Copy for fictionet_engine_http1::SendClose}]
-    Source: 'engines/http1/src/lib.rs' -/
+    Source: 'crates/engines/http1/src/lib.rs' -/
 @[expose, reducible]
 def SendClose.Insts.CoreMarkerCopy : core.marker.Copy SendClose := {
   cloneInst := SendClose.Insts.CoreCloneClone

@@ -47,7 +47,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::{impl core::clone::Clone for fictionet_stack::Stack<R, MB>}::clone]:
-    Source: 'stack/src/lib.rs'
+    Source: 'crates/stack/src/lib.rs'
     Visibility: public -/
 def Stack.Insts.CoreCloneClone.clone
   {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) :

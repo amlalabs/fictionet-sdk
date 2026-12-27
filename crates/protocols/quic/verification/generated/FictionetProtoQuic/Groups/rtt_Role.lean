@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::rtt::Role]
-    Source: 'protocols/quic/src/rtt.rs'
+    Source: 'crates/protocols/quic/src/rtt.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive rtt.Role where
@@ -27,28 +27,28 @@ inductive rtt.Role where
 | Server : rtt.Role
 
 /-- [fictionet_proto_quic::rtt::{impl core::clone::Clone for fictionet_proto_quic::rtt::Role}::clone]:
-    Source: 'protocols/quic/src/rtt.rs'
+    Source: 'crates/protocols/quic/src/rtt.rs'
     Visibility: public -/
 def rtt.Role.Insts.CoreCloneClone.clone
   (self : rtt.Role) : Result rtt.Role := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_quic::rtt::{impl core::clone::Clone for fictionet_proto_quic::rtt::Role}]
-    Source: 'protocols/quic/src/rtt.rs' -/
+    Source: 'crates/protocols/quic/src/rtt.rs' -/
 @[expose, reducible]
 def rtt.Role.Insts.CoreCloneClone : core.clone.Clone rtt.Role := {
   clone := rtt.Role.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_quic::rtt::{impl core::marker::Copy for fictionet_proto_quic::rtt::Role}]
-    Source: 'protocols/quic/src/rtt.rs' -/
+    Source: 'crates/protocols/quic/src/rtt.rs' -/
 @[expose, reducible]
 def rtt.Role.Insts.CoreMarkerCopy : core.marker.Copy rtt.Role := {
   cloneInst := rtt.Role.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_quic::rtt::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::rtt::Role}]
-    Source: 'protocols/quic/src/rtt.rs' -/
+    Source: 'crates/protocols/quic/src/rtt.rs' -/
 @[expose, reducible]
 def rtt.Role.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq rtt.Role := {

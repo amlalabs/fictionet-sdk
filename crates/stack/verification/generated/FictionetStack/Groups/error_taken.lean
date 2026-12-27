@@ -32,7 +32,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::error_taken]:
-    Source: 'stack/src/lib.rs' -/
+    Source: 'crates/stack/src/lib.rs' -/
 def error_taken
   {U : Type _} {R : Std.Usize} {MB : Std.Usize} (UpperInst : Upper U)
   (ip : fictionet_layer_ip.Ip (IpArena R MB) (Array fictionet_layer_ip.Cidr4

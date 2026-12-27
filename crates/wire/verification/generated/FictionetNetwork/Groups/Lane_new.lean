@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::{fictionet_network::Lane<R>}::new]:
-    Source: 'wire/src/lib.rs'
+    Source: 'crates/wire/src/lib.rs'
     Visibility: public -/
 def Lane.new {R : Type _} (rows : R) : Result (Lane R) := do
   ok { rows, scheduled := 0#usize }

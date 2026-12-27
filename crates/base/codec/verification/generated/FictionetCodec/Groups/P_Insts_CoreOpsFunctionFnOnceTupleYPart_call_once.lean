@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::Part::{impl core::ops::function::FnOnce<(Y,), fictionet_codec::parse::Part<X, Y>> for fictionet_codec::parse::Part::Second<X, Y>}::call_once]:
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 def P.Insts.CoreOpsFunctionFnOnceTupleYPart.call_once
   {X : Type _} {Y : Type _} (state : Y → Result (parse.Part X Y)) (args : Y)
   :
@@ -30,7 +30,7 @@ def P.Insts.CoreOpsFunctionFnOnceTupleYPart.call_once
   parse.Part.Second.constructor X args
 
 /-- Trait implementation: [fictionet_codec::parse::Part::{impl core::ops::function::FnOnce<(Y,), fictionet_codec::parse::Part<X, Y>> for fictionet_codec::parse::Part::Second<X, Y>}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def P.Insts.CoreOpsFunctionFnOnceTupleYPart (X : Type _) (Y : Type _) :
   core.ops.function.FnOnce (Y → Result (parse.Part X Y)) Y (parse.Part X Y)

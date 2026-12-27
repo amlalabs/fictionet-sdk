@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz
 /-- [fictionet_pz::byteorder::{fictionet_pz::byteorder::U16}::set_bits]:
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 def byteorder.U16.set_bits
   (self : byteorder.U16) (shift : Std.U32) (mask : Std.U16) (v : Std.U16) :

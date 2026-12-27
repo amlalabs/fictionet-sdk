@@ -20,20 +20,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::tcp_calls::Active]
-    Source: 'stack/src/sockets/tcp_calls.rs' -/
+    Source: 'crates/stack/src/sockets/tcp_calls.rs' -/
 structure sockets.tcp_calls.Active where
   «local» : sockets.Endpoint
   remote : sockets.Endpoint
 
 /-- [fictionet_stack::sockets::tcp_calls::{impl core::clone::Clone for fictionet_stack::sockets::tcp_calls::Active}::clone]:
-    Source: 'stack/src/sockets/tcp_calls.rs'
+    Source: 'crates/stack/src/sockets/tcp_calls.rs'
     Visibility: public -/
 def sockets.tcp_calls.Active.Insts.CoreCloneClone.clone
   (self : sockets.tcp_calls.Active) : Result sockets.tcp_calls.Active := do
   ok self
 
 /-- Trait implementation: [fictionet_stack::sockets::tcp_calls::{impl core::clone::Clone for fictionet_stack::sockets::tcp_calls::Active}]
-    Source: 'stack/src/sockets/tcp_calls.rs' -/
+    Source: 'crates/stack/src/sockets/tcp_calls.rs' -/
 @[expose, reducible]
 def sockets.tcp_calls.Active.Insts.CoreCloneClone : core.clone.Clone
   sockets.tcp_calls.Active := {
@@ -41,7 +41,7 @@ def sockets.tcp_calls.Active.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::tcp_calls::{impl core::marker::Copy for fictionet_stack::sockets::tcp_calls::Active}]
-    Source: 'stack/src/sockets/tcp_calls.rs' -/
+    Source: 'crates/stack/src/sockets/tcp_calls.rs' -/
 @[expose, reducible]
 def sockets.tcp_calls.Active.Insts.CoreMarkerCopy : core.marker.Copy
   sockets.tcp_calls.Active := {

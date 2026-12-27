@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::uri::plain]:
-    Source: 'protocols/jose/src/uri.rs' -/
+    Source: 'crates/protocols/jose/src/uri.rs' -/
 def uri.plain («class» : uri.Class) (octet : Std.U8) : Result Bool := do
   match «class» with
   | uri.Class.Scheme =>

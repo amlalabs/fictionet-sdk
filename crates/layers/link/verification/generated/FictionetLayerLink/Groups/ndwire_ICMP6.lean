@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::ndwire::ICMP6]
-    Source: 'layers/link/src/ndwire.rs' -/
+    Source: 'crates/layers/link/src/ndwire.rs' -/
 @[global_simps, irreducible] def ndwire.ICMP6 : Std.U8 := 58#u8
 
 end fictionet_layer_link

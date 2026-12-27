@@ -22,14 +22,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::option_fixed::{impl fictionet_pz::IntoWire<30usize> for fictionet_proto_link::ndp::option_fixed::PrefixBody}::to_wire]:
-    Source: 'protocols/link/src/ndp/option_fixed.rs'
+    Source: 'crates/protocols/link/src/ndp/option_fixed.rs'
     Visibility: public -/
 def ndp.option_fixed.PrefixBody.Insts.Fictionet_pzIntoWire30.to_wire
   (self : ndp.option_fixed.PrefixBody) : Result (Array Std.U8 30#usize) := do
   ndp.option_fixed.PrefixBody.pz_write self
 
 /-- Trait implementation: [fictionet_proto_link::ndp::option_fixed::{impl fictionet_pz::IntoWire<30usize> for fictionet_proto_link::ndp::option_fixed::PrefixBody}]
-    Source: 'protocols/link/src/ndp/option_fixed.rs' -/
+    Source: 'crates/protocols/link/src/ndp/option_fixed.rs' -/
 @[expose, reducible]
 def ndp.option_fixed.PrefixBody.Insts.Fictionet_pzIntoWire30 :
   fictionet_pz.IntoWire ndp.option_fixed.PrefixBody 30#usize := {

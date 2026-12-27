@@ -40,7 +40,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::head::response_head]:
-    Source: 'protocols/http1/src/http1/head.rs' -/
+    Source: 'crates/protocols/http1/src/http1/head.rs' -/
 def http1.head.response_head
   (bytes : Slice Std.U8) (lines : http1.lines.Scanner)
   (rows : Slice http1.lines.Row) (count : Std.Usize) (asked : http1.head.Asked)

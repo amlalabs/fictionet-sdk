@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::authentication::Request]
-    Source: 'protocols/ssh/src/ssh/authentication.rs'
+    Source: 'crates/protocols/ssh/src/ssh/authentication.rs'
     Visibility: public -/
 structure ssh.authentication.Request where
   user : fictionet_codec.parse.Span
@@ -29,14 +29,14 @@ structure ssh.authentication.Request where
   data : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_ssh::ssh::authentication::{impl core::clone::Clone for fictionet_proto_ssh::ssh::authentication::Request}::clone]:
-    Source: 'protocols/ssh/src/ssh/authentication.rs'
+    Source: 'crates/protocols/ssh/src/ssh/authentication.rs'
     Visibility: public -/
 def ssh.authentication.Request.Insts.CoreCloneClone.clone
   (self : ssh.authentication.Request) : Result ssh.authentication.Request := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::clone::Clone for fictionet_proto_ssh::ssh::authentication::Request}]
-    Source: 'protocols/ssh/src/ssh/authentication.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/authentication.rs' -/
 @[expose, reducible]
 def ssh.authentication.Request.Insts.CoreCloneClone : core.clone.Clone
   ssh.authentication.Request := {
@@ -44,7 +44,7 @@ def ssh.authentication.Request.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::marker::Copy for fictionet_proto_ssh::ssh::authentication::Request}]
-    Source: 'protocols/ssh/src/ssh/authentication.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/authentication.rs' -/
 @[expose, reducible]
 def ssh.authentication.Request.Insts.CoreMarkerCopy : core.marker.Copy
   ssh.authentication.Request := {
@@ -52,7 +52,7 @@ def ssh.authentication.Request.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::authentication::Request}]
-    Source: 'protocols/ssh/src/ssh/authentication.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/authentication.rs' -/
 @[expose, reducible]
 def ssh.authentication.Request.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ssh.authentication.Request := {

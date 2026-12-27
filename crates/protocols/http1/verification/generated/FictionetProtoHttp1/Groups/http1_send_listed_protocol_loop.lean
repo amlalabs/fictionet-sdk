@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::send::listed_protocol]: loop 0:
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 @[rust_loop]
 def http1.send.listed_protocol_loop
   (bytes : Slice Std.U8) (ranges : Slice http1.send.Range)
@@ -49,7 +49,7 @@ def http1.send.listed_protocol_loop
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::send::listed_protocol]:
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 @[expose, reducible]
 def http1.send.listed_protocol
   (bytes : Slice Std.U8) (ranges : Slice http1.send.Range)

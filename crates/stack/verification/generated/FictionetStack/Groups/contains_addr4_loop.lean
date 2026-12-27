@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::contains_addr4]: loop 0:
-    Source: 'stack/src/lib.rs' -/
+    Source: 'crates/stack/src/lib.rs' -/
 @[rust_loop]
 def contains_addr4_loop
   (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (address : Std.U32)
@@ -40,7 +40,7 @@ def contains_addr4_loop
 partial_fixpoint
 
 /-- [fictionet_stack::contains_addr4]:
-    Source: 'stack/src/lib.rs' -/
+    Source: 'crates/stack/src/lib.rs' -/
 def contains_addr4
   (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (len : Std.Usize)
   (address : Std.U32) :

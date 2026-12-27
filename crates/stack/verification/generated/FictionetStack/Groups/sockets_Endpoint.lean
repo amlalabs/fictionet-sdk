@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::Endpoint]
-    Source: 'stack/src/sockets/mod.rs'
+    Source: 'crates/stack/src/sockets/mod.rs'
     Visibility: public -/
 structure sockets.Endpoint where
   address : fictionet_core.addresses.Address
   port : Std.U16
 
 /-- [fictionet_stack::sockets::udp::UdpTo]
-    Source: 'stack/src/sockets/udp.rs'
+    Source: 'crates/stack/src/sockets/udp.rs'
     Visibility: public -/
 structure sockets.udp.UdpTo where
   remote : sockets.Endpoint
   «local» : Option fictionet_core.addresses.Address
 
 /-- [fictionet_stack::sockets::udp::Pending]
-    Source: 'stack/src/sockets/udp.rs'
+    Source: 'crates/stack/src/sockets/udp.rs'
     Visibility: public -/
 structure sockets.udp.Pending where
   «to» : sockets.udp.UdpTo

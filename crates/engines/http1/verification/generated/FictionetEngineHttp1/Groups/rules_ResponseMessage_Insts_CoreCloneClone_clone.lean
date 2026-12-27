@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::rules::{impl core::clone::Clone for fictionet_engine_http1::rules::ResponseMessage}::clone]:
-    Source: 'engines/http1/src/rules.rs'
+    Source: 'crates/engines/http1/src/rules.rs'
     Visibility: public -/
 def rules.ResponseMessage.Insts.CoreCloneClone.clone
   (self : rules.ResponseMessage) : Result rules.ResponseMessage := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_http1::rules::{impl core::clone::Clone for fictionet_engine_http1::rules::ResponseMessage}]
-    Source: 'engines/http1/src/rules.rs' -/
+    Source: 'crates/engines/http1/src/rules.rs' -/
 @[expose, reducible]
 def rules.ResponseMessage.Insts.CoreCloneClone : core.clone.Clone
   rules.ResponseMessage := {
@@ -35,7 +35,7 @@ def rules.ResponseMessage.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_engine_http1::rules::{impl core::marker::Copy for fictionet_engine_http1::rules::ResponseMessage}]
-    Source: 'engines/http1/src/rules.rs' -/
+    Source: 'crates/engines/http1/src/rules.rs' -/
 @[expose, reducible]
 def rules.ResponseMessage.Insts.CoreMarkerCopy : core.marker.Copy
   rules.ResponseMessage := {

@@ -19,34 +19,34 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz
 /-- [fictionet_pz::SizeError]
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 @[expose, reducible]
 def SizeError := Unit
 
 /-- [fictionet_pz::{impl core::clone::Clone for fictionet_pz::SizeError}::clone]:
-    Source: 'base/pz/src/lib.rs'
+    Source: 'crates/base/pz/src/lib.rs'
     Visibility: public -/
 def SizeError.Insts.CoreCloneClone.clone
   (self : SizeError) : Result SizeError := do
   ok self
 
 /-- Trait implementation: [fictionet_pz::{impl core::clone::Clone for fictionet_pz::SizeError}]
-    Source: 'base/pz/src/lib.rs' -/
+    Source: 'crates/base/pz/src/lib.rs' -/
 @[expose, reducible]
 def SizeError.Insts.CoreCloneClone : core.clone.Clone SizeError := {
   clone := SizeError.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_pz::{impl core::marker::Copy for fictionet_pz::SizeError}]
-    Source: 'base/pz/src/lib.rs' -/
+    Source: 'crates/base/pz/src/lib.rs' -/
 @[expose, reducible]
 def SizeError.Insts.CoreMarkerCopy : core.marker.Copy SizeError := {
   cloneInst := SizeError.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_pz::{impl core::marker::StructuralPartialEq for fictionet_pz::SizeError}]
-    Source: 'base/pz/src/lib.rs' -/
+    Source: 'crates/base/pz/src/lib.rs' -/
 @[expose, reducible]
 def SizeError.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq SizeError := {

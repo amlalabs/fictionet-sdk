@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::memory::at_least_one]:
-    Source: 'layers/link/src/memory.rs' -/
+    Source: 'crates/layers/link/src/memory.rs' -/
 def memory.at_least_one (n : Std.Usize) : Result Std.Usize := do
   if n = 0#usize
   then ok 1#usize

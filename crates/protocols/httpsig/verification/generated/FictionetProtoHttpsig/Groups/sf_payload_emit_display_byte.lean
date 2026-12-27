@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::payload::emit_display_byte]:
-    Source: 'protocols/httpsig/src/sf/payload.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf/payload.rs' -/
 def sf.payload.emit_display_byte
   (writer : sf.payload.Writer) (out : Slice Std.U8) (c : Std.U8) :
   Result ((core.result.Result Unit sf.Error) × sf.payload.Writer × (Slice

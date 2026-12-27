@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::decoder::{impl core::cmp::PartialEq<fictionet_proto_hpack::decoder::Bound> for fictionet_proto_hpack::decoder::Bound}::eq]:
-    Source: 'protocols/hpack/src/decoder.rs'
+    Source: 'crates/protocols/hpack/src/decoder.rs'
     Visibility: public -/
 def decoder.Bound.Insts.CoreCmpPartialEqBound.eq
   (self : decoder.Bound) (other : decoder.Bound) : Result Bool := do
@@ -29,7 +29,7 @@ def decoder.Bound.Insts.CoreCmpPartialEqBound.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_hpack::decoder::{impl core::cmp::PartialEq<fictionet_proto_hpack::decoder::Bound> for fictionet_proto_hpack::decoder::Bound}]
-    Source: 'protocols/hpack/src/decoder.rs' -/
+    Source: 'crates/protocols/hpack/src/decoder.rs' -/
 @[reducible]
 impl_def decoder.Bound.Insts.CoreCmpPartialEqBound : core.cmp.PartialEq
   decoder.Bound decoder.Bound := {

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::Fields}::header]:
-    Source: 'protocols/link/src/ndp/option_fixed.rs' -/
+    Source: 'crates/protocols/link/src/ndp/option_fixed.rs' -/
 def ndp.option_fixed.Fields.header
   (self : ndp.option_fixed.Fields) (byte : Std.U8) :
   Result (core.result.Result (Std.U8 × Std.U8) ndp.Error)

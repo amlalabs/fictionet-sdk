@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::rules::response_context]:
-    Source: 'engines/http1/src/rules.rs' -/
+    Source: 'crates/engines/http1/src/rules.rs' -/
 def rules.response_context
   (request : RequestFacts) (octets : Slice Std.U8) (context : ResponseContext)
   (date : Option (Array Std.U8 29#usize)) (closes : Bool) (received : Bool) :

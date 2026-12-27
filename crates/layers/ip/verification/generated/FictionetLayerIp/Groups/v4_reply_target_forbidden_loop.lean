@@ -26,7 +26,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v4::reply_target_forbidden]: loop 0:
-    Source: 'layers/ip/src/v4.rs' -/
+    Source: 'crates/layers/ip/src/v4.rs' -/
 @[rust_loop]
 def v4.reply_target_forbidden_loop
   (i : Std.Usize) (target : Std.U32) (addresses : Slice Cidr4)
@@ -49,7 +49,7 @@ def v4.reply_target_forbidden_loop
 partial_fixpoint
 
 /-- [fictionet_layer_ip::v4::reply_target_forbidden]:
-    Source: 'layers/ip/src/v4.rs' -/
+    Source: 'crates/layers/ip/src/v4.rs' -/
 def v4.reply_target_forbidden
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :

@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::exchange::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::exchange::Init}::assert_fields_are_eq]:
-    Source: 'protocols/ssh/src/ssh/exchange.rs'
+    Source: 'crates/protocols/ssh/src/ssh/exchange.rs'
     Visibility: public -/
 def ssh.exchange.Init.Insts.CoreCmpEq.assert_fields_are_eq
   (self : ssh.exchange.Init) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::exchange::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::exchange::Init}]
-    Source: 'protocols/ssh/src/ssh/exchange.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/exchange.rs' -/
 @[expose, reducible]
 def ssh.exchange.Init.Insts.CoreCmpEq : core.cmp.Eq ssh.exchange.Init := {
   partialEqInst := ssh.exchange.Init.Insts.CoreCmpPartialEqInit

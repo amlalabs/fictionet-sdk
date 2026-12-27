@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::close_up]: loop 0:
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 @[rust_loop]
 def close_up_loop
   (places : Slice Std.U32) («at» : Std.Usize) (len : Std.Usize) :
@@ -35,7 +35,7 @@ def close_up_loop
 partial_fixpoint
 
 /-- [fictionet_layer_link::close_up]:
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 @[expose, reducible]
 def close_up
   (places : Slice Std.U32) («at» : Std.Usize) (len : Std.Usize) :

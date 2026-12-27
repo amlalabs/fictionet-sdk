@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::advance_byte]:
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 def qpack.Words.advance_byte
   (self : qpack.Words) (byte : Std.U8) :
   Result ((core.result.Result (Option fictionet_proto_hpack.hpack.Literal)

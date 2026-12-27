@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::{impl core::cmp::Eq for fictionet_engine_dhcp::Duration}::assert_fields_are_eq]:
-    Source: 'engines/dhcp/src/lib.rs'
+    Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 def Duration.Insts.CoreCmpEq.assert_fields_are_eq
   (self : Duration) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::cmp::Eq for fictionet_engine_dhcp::Duration}]
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def Duration.Insts.CoreCmpEq : core.cmp.Eq Duration := {
   partialEqInst := Duration.Insts.CoreCmpPartialEqDuration

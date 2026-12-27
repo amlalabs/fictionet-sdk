@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::byte_stream::octets::{fictionet_core::byte_stream::octets::Short}::part]: loop body 0:
-    Source: 'base/core/src/byte_stream/octets.rs' -/
+    Source: 'crates/base/core/src/byte_stream/octets.rs' -/
 @[rust_loop_body]
 def byte_stream.octets.Short.part_loop.body
   (a : Array Std.U8 64#usize) (stop : Std.Usize)
@@ -55,7 +55,7 @@ def byte_stream.octets.Short.part_loop.body
   else ok (done (out, «to»))
 
 /-- [fictionet_core::byte_stream::octets::{fictionet_core::byte_stream::octets::Short}::part]: loop 0:
-    Source: 'base/core/src/byte_stream/octets.rs' -/
+    Source: 'crates/base/core/src/byte_stream/octets.rs' -/
 @[rust_loop]
 def byte_stream.octets.Short.part_loop
   (a : Array Std.U8 64#usize) (out : byte_stream.octets.Short)
@@ -68,7 +68,7 @@ def byte_stream.octets.Short.part_loop
     (out, «from», «to»)
 
 /-- [fictionet_core::byte_stream::octets::{fictionet_core::byte_stream::octets::Short}::part]:
-    Source: 'base/core/src/byte_stream/octets.rs' -/
+    Source: 'crates/base/core/src/byte_stream/octets.rs' -/
 def byte_stream.octets.Short.part
   (self : byte_stream.octets.Short) (start : Std.Usize) («end» : Std.Usize) :
   Result byte_stream.octets.Short

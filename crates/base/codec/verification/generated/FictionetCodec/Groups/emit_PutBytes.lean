@@ -19,27 +19,27 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::emit::PutBytes]
-    Source: 'base/codec/src/emit.rs'
+    Source: 'crates/base/codec/src/emit.rs'
     Visibility: public -/
 structure emit.PutBytes where
   rest : Slice Std.U8
 
 /-- [fictionet_codec::emit::{impl core::clone::Clone for fictionet_codec::emit::PutBytes<'a>}::clone]:
-    Source: 'base/codec/src/emit.rs'
+    Source: 'crates/base/codec/src/emit.rs'
     Visibility: public -/
 def emit.PutBytes.Insts.CoreCloneClone.clone
   (self : emit.PutBytes) : Result emit.PutBytes := do
   ok self
 
 /-- Trait implementation: [fictionet_codec::emit::{impl core::clone::Clone for fictionet_codec::emit::PutBytes<'a>}]
-    Source: 'base/codec/src/emit.rs' -/
+    Source: 'crates/base/codec/src/emit.rs' -/
 @[expose, reducible]
 def emit.PutBytes.Insts.CoreCloneClone : core.clone.Clone emit.PutBytes := {
   clone := emit.PutBytes.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_codec::emit::{impl core::marker::Copy for fictionet_codec::emit::PutBytes<'a>}]
-    Source: 'base/codec/src/emit.rs' -/
+    Source: 'crates/base/codec/src/emit.rs' -/
 @[expose, reducible]
 def emit.PutBytes.Insts.CoreMarkerCopy : core.marker.Copy emit.PutBytes := {
   cloneInst := emit.PutBytes.Insts.CoreCloneClone

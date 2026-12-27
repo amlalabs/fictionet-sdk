@@ -19,13 +19,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::PortUnreachable]
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 structure PortUnreachable (D : Type _) where
   datagram : D
 
 /-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::PortUnreachable<D>}::clone]:
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 def PortUnreachable.Insts.CoreCloneClone.clone
   {D : Type _} (corecloneCloneInst : core.clone.Clone D)
@@ -36,7 +36,7 @@ def PortUnreachable.Insts.CoreCloneClone.clone
   ok { datagram := t }
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::PortUnreachable<D>}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def PortUnreachable.Insts.CoreCloneClone {D : Type _} (corecloneCloneInst :
   core.clone.Clone D) : core.clone.Clone (PortUnreachable D) := {
@@ -44,7 +44,7 @@ def PortUnreachable.Insts.CoreCloneClone {D : Type _} (corecloneCloneInst :
 }
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::PortUnreachable<D>}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def PortUnreachable.Insts.CoreMarkerCopy {D : Type _} (coremarkerCopyInst :
   core.marker.Copy D) : core.marker.Copy (PortUnreachable D) := {

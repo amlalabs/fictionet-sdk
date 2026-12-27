@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::base64::{impl core::cmp::Eq for fictionet_codec::base64::NotBase64}::assert_fields_are_eq]:
-    Source: 'base/codec/src/base64.rs'
+    Source: 'crates/base/codec/src/base64.rs'
     Visibility: public -/
 def base64.NotBase64.Insts.CoreCmpEq.assert_fields_are_eq
   (self : base64.NotBase64) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_codec::base64::{impl core::cmp::Eq for fictionet_codec::base64::NotBase64}]
-    Source: 'base/codec/src/base64.rs' -/
+    Source: 'crates/base/codec/src/base64.rs' -/
 @[expose, reducible]
 def base64.NotBase64.Insts.CoreCmpEq : core.cmp.Eq base64.NotBase64 := {
   partialEqInst := base64.NotBase64.Insts.CoreCmpPartialEqNotBase64

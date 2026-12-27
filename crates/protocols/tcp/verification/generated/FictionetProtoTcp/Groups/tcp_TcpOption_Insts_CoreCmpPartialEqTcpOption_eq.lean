@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::tcp::{impl core::cmp::PartialEq<fictionet_proto_tcp::tcp::TcpOption> for fictionet_proto_tcp::tcp::TcpOption}::eq]:
-    Source: 'protocols/tcp/src/tcp.rs'
+    Source: 'crates/protocols/tcp/src/tcp.rs'
     Visibility: public -/
 def tcp.TcpOption.Insts.CoreCmpPartialEqTcpOption.eq
   (self : tcp.TcpOption) (other : tcp.TcpOption) : Result Bool := do
@@ -79,7 +79,7 @@ def tcp.TcpOption.Insts.CoreCmpPartialEqTcpOption.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::cmp::PartialEq<fictionet_proto_tcp::tcp::TcpOption> for fictionet_proto_tcp::tcp::TcpOption}]
-    Source: 'protocols/tcp/src/tcp.rs' -/
+    Source: 'crates/protocols/tcp/src/tcp.rs' -/
 @[expose, reducible]
 def tcp.TcpOption.Insts.CoreCmpPartialEqTcpOption : core.cmp.PartialEq
   tcp.TcpOption tcp.TcpOption := {

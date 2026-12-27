@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::Timers> for fictionet_layer_tcp::conn::Timers}::eq]:
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 def conn.Timers.Insts.CoreCmpPartialEqTimers.eq
   (self : conn.Timers) (other : conn.Timers) : Result Bool := do
@@ -41,7 +41,7 @@ def conn.Timers.Insts.CoreCmpPartialEqTimers.eq
   else ok false
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::Timers> for fictionet_layer_tcp::conn::Timers}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[expose, reducible]
 def conn.Timers.Insts.CoreCmpPartialEqTimers : core.cmp.PartialEq conn.Timers
   conn.Timers := {

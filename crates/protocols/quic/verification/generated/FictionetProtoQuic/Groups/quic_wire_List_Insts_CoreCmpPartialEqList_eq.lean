@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::wire::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::wire::List<T>> for fictionet_proto_quic::quic::wire::List<T>}::eq]:
-    Source: 'protocols/quic/src/quic/wire.rs'
+    Source: 'crates/protocols/quic/src/quic/wire.rs'
     Visibility: public -/
 def quic.wire.List.Insts.CoreCmpPartialEqList.eq
   {T : Type _} (self : quic.wire.List T) (other : quic.wire.List T) :
@@ -35,7 +35,7 @@ def quic.wire.List.Insts.CoreCmpPartialEqList.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_quic::quic::wire::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::wire::List<T>> for fictionet_proto_quic::quic::wire::List<T>}]
-    Source: 'protocols/quic/src/quic/wire.rs' -/
+    Source: 'crates/protocols/quic/src/quic/wire.rs' -/
 @[expose, reducible]
 def quic.wire.List.Insts.CoreCmpPartialEqList (T : Type _) : core.cmp.PartialEq
   (quic.wire.List T) (quic.wire.List T) := {
@@ -43,7 +43,7 @@ def quic.wire.List.Insts.CoreCmpPartialEqList (T : Type _) : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::wire::{impl core::cmp::Eq for fictionet_proto_quic::quic::wire::List<T>}]
-    Source: 'protocols/quic/src/quic/wire.rs' -/
+    Source: 'crates/protocols/quic/src/quic/wire.rs' -/
 @[reducible]
 impl_def quic.wire.List.Insts.CoreCmpEq (T : Type _) : core.cmp.Eq
   (quic.wire.List T) := {

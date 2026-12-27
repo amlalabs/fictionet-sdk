@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv4::{impl core::cmp::PartialEq<fictionet_proto_ip::ipv4::Quoted> for fictionet_proto_ip::ipv4::Quoted}::eq]:
-    Source: 'protocols/ip/src/ipv4.rs'
+    Source: 'crates/protocols/ip/src/ipv4.rs'
     Visibility: public -/
 def ipv4.Quoted.Insts.CoreCmpPartialEqQuoted.eq
   (self : ipv4.Quoted) (other : ipv4.Quoted) : Result Bool := do
@@ -29,7 +29,7 @@ def ipv4.Quoted.Insts.CoreCmpPartialEqQuoted.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ip::ipv4::{impl core::cmp::PartialEq<fictionet_proto_ip::ipv4::Quoted> for fictionet_proto_ip::ipv4::Quoted}]
-    Source: 'protocols/ip/src/ipv4.rs' -/
+    Source: 'crates/protocols/ip/src/ipv4.rs' -/
 @[expose, reducible]
 def ipv4.Quoted.Insts.CoreCmpPartialEqQuoted : core.cmp.PartialEq ipv4.Quoted
   ipv4.Quoted := {

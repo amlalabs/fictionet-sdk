@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::{impl core::convert::From<fictionet_proto_httpsig::sf::Error> for fictionet_proto_httpsig::signature::Error}::from]:
-    Source: 'protocols/httpsig/src/signature.rs'
+    Source: 'crates/protocols/httpsig/src/signature.rs'
     Visibility: public -/
 def signature.Error.Insts.CoreConvertFromError.from
   (error : sf.Error) : Result signature.Error := do
@@ -30,7 +30,7 @@ def signature.Error.Insts.CoreConvertFromError.from
   | sf.Error.Capacity => ok signature.Error.Capacity
 
 /-- Trait implementation: [fictionet_proto_httpsig::signature::{impl core::convert::From<fictionet_proto_httpsig::sf::Error> for fictionet_proto_httpsig::signature::Error}]
-    Source: 'protocols/httpsig/src/signature.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature.rs' -/
 @[expose, reducible]
 def signature.Error.Insts.CoreConvertFromError : core.convert.From
   signature.Error sf.Error := {

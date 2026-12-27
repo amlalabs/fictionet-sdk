@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::STATIC_BYTES]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[global_simps, irreducible]
 def qpack.STATIC_BYTES : Array Std.U8 2026#usize :=
   Array.make 2026#usize [

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- Trait implementation: [fictionet_stack::sockets::udp::{impl core::marker::StructuralPartialEq for fictionet_stack::sockets::udp::BindError}]
-    Source: 'stack/src/sockets/udp.rs' -/
+    Source: 'crates/stack/src/sockets/udp.rs' -/
 @[expose, reducible]
 def sockets.udp.BindError.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq sockets.udp.BindError := {

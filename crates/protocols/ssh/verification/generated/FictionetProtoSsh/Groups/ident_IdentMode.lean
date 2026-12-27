@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ident::IdentMode]
-    Source: 'protocols/ssh/src/ident.rs'
+    Source: 'crates/protocols/ssh/src/ident.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive ident.IdentMode where
@@ -27,14 +27,14 @@ inductive ident.IdentMode where
 | Lenient : ident.IdentMode
 
 /-- [fictionet_proto_ssh::ident::{impl core::clone::Clone for fictionet_proto_ssh::ident::IdentMode}::clone]:
-    Source: 'protocols/ssh/src/ident.rs'
+    Source: 'crates/protocols/ssh/src/ident.rs'
     Visibility: public -/
 def ident.IdentMode.Insts.CoreCloneClone.clone
   (self : ident.IdentMode) : Result ident.IdentMode := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ssh::ident::{impl core::clone::Clone for fictionet_proto_ssh::ident::IdentMode}]
-    Source: 'protocols/ssh/src/ident.rs' -/
+    Source: 'crates/protocols/ssh/src/ident.rs' -/
 @[expose, reducible]
 def ident.IdentMode.Insts.CoreCloneClone : core.clone.Clone ident.IdentMode
   := {
@@ -42,7 +42,7 @@ def ident.IdentMode.Insts.CoreCloneClone : core.clone.Clone ident.IdentMode
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ident::{impl core::marker::Copy for fictionet_proto_ssh::ident::IdentMode}]
-    Source: 'protocols/ssh/src/ident.rs' -/
+    Source: 'crates/protocols/ssh/src/ident.rs' -/
 @[expose, reducible]
 def ident.IdentMode.Insts.CoreMarkerCopy : core.marker.Copy ident.IdentMode
   := {
@@ -50,7 +50,7 @@ def ident.IdentMode.Insts.CoreMarkerCopy : core.marker.Copy ident.IdentMode
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ident::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ident::IdentMode}]
-    Source: 'protocols/ssh/src/ident.rs' -/
+    Source: 'crates/protocols/ssh/src/ident.rs' -/
 @[expose, reducible]
 def ident.IdentMode.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ident.IdentMode := {

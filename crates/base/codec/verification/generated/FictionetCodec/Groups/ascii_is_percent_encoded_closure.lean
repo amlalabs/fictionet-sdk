@@ -20,12 +20,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ascii::is_percent_encoded::{closure}]
-    Source: 'base/codec/src/ascii.rs' -/
+    Source: 'crates/base/codec/src/ascii.rs' -/
 @[expose, reducible]
 def ascii.is_percent_encoded.closure (T0 : Type _) := Unit
 
 /-- [fictionet_codec::ascii::is_percent_encoded::{impl core::ops::function::FnOnce<(&'_0 u8,), bool> for fictionet_codec::ascii::is_percent_encoded::{closure}<'_0, T0>}::call_once]:
-    Source: 'base/codec/src/ascii.rs' -/
+    Source: 'crates/base/codec/src/ascii.rs' -/
 def
   ascii.is_percent_encoded.closure.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool.call_once
   {T0 : Type _} (coreopsfunctionFnT0TupleU8BoolInst : core.ops.function.Fn T0
@@ -37,7 +37,7 @@ def
   ok (core.option.Option.is_some o)
 
 /-- Trait implementation: [fictionet_codec::ascii::is_percent_encoded::{impl core::ops::function::FnOnce<(&'_0 u8,), bool> for fictionet_codec::ascii::is_percent_encoded::{closure}<'_0, T0>}]
-    Source: 'base/codec/src/ascii.rs' -/
+    Source: 'crates/base/codec/src/ascii.rs' -/
 @[expose, reducible]
 def
   ascii.is_percent_encoded.closure.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool

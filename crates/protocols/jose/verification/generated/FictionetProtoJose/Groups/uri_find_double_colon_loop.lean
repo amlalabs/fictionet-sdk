@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::uri::find_double_colon]: loop 0:
-    Source: 'protocols/jose/src/uri.rs' -/
+    Source: 'crates/protocols/jose/src/uri.rs' -/
 @[rust_loop]
 def uri.find_double_colon_loop
   (text : Slice Std.U8) («end» : Std.Usize) («at» : Std.Usize) :
@@ -37,7 +37,7 @@ def uri.find_double_colon_loop
 partial_fixpoint
 
 /-- [fictionet_proto_jose::uri::find_double_colon]:
-    Source: 'protocols/jose/src/uri.rs' -/
+    Source: 'crates/protocols/jose/src/uri.rs' -/
 @[expose, reducible]
 def uri.find_double_colon
   (text : Slice Std.U8) (start : Std.Usize) («end» : Std.Usize) :

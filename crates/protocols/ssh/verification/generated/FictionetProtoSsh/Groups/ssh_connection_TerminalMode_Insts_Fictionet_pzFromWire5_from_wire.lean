@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{impl fictionet_pz::FromWire<5usize> for fictionet_proto_ssh::ssh_connection::TerminalMode}::from_wire]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 def ssh_connection.TerminalMode.Insts.Fictionet_pzFromWire5.from_wire
   (octets : Array Std.U8 5#usize) : Result ssh_connection.TerminalMode := do
   ssh_connection.TerminalMode.pz_read octets
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl fictionet_pz::FromWire<5usize> for fictionet_proto_ssh::ssh_connection::TerminalMode}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[expose, reducible]
 def ssh_connection.TerminalMode.Insts.Fictionet_pzFromWire5 :
   fictionet_pz.FromWire ssh_connection.TerminalMode 5#usize := {

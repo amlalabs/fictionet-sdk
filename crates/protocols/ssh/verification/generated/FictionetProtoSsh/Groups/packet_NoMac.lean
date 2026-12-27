@@ -19,27 +19,27 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::packet::NoMac]
-    Source: 'protocols/ssh/src/packet.rs'
+    Source: 'crates/protocols/ssh/src/packet.rs'
     Visibility: public -/
 @[expose, reducible]
 def packet.NoMac := Unit
 
 /-- [fictionet_proto_ssh::packet::{impl core::clone::Clone for fictionet_proto_ssh::packet::NoMac}::clone]:
-    Source: 'protocols/ssh/src/packet.rs'
+    Source: 'crates/protocols/ssh/src/packet.rs'
     Visibility: public -/
 def packet.NoMac.Insts.CoreCloneClone.clone
   (self : packet.NoMac) : Result packet.NoMac := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ssh::packet::{impl core::clone::Clone for fictionet_proto_ssh::packet::NoMac}]
-    Source: 'protocols/ssh/src/packet.rs' -/
+    Source: 'crates/protocols/ssh/src/packet.rs' -/
 @[expose, reducible]
 def packet.NoMac.Insts.CoreCloneClone : core.clone.Clone packet.NoMac := {
   clone := packet.NoMac.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::packet::{impl core::marker::Copy for fictionet_proto_ssh::packet::NoMac}]
-    Source: 'protocols/ssh/src/packet.rs' -/
+    Source: 'crates/protocols/ssh/src/packet.rs' -/
 @[expose, reducible]
 def packet.NoMac.Insts.CoreMarkerCopy : core.marker.Copy packet.NoMac := {
   cloneInst := packet.NoMac.Insts.CoreCloneClone

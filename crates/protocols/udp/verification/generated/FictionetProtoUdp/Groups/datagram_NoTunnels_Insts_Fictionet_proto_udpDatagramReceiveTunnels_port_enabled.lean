@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::{impl fictionet_proto_udp::datagram::ReceiveTunnels for fictionet_proto_udp::datagram::NoTunnels}::port_enabled]:
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 def
   datagram.NoTunnels.Insts.Fictionet_proto_udpDatagramReceiveTunnels.port_enabled
@@ -30,7 +30,7 @@ def
   ok false
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl fictionet_proto_udp::datagram::ReceiveTunnels for fictionet_proto_udp::datagram::NoTunnels}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.NoTunnels.Insts.Fictionet_proto_udpDatagramReceiveTunnels :
   datagram.ReceiveTunnels datagram.NoTunnels := {

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::RequestHead> for fictionet_proto_ssh::ssh_connection::RequestHead}::eq]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 def ssh_connection.RequestHead.Insts.CoreCmpPartialEqRequestHead.eq
   (self : ssh_connection.RequestHead) (other : ssh_connection.RequestHead) :
@@ -30,7 +30,7 @@ def ssh_connection.RequestHead.Insts.CoreCmpPartialEqRequestHead.eq
   ssh.Boolean.Insts.CoreCmpPartialEqBoolean.eq self.want_reply other.want_reply
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::RequestHead> for fictionet_proto_ssh::ssh_connection::RequestHead}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[reducible]
 impl_def ssh_connection.RequestHead.Insts.CoreCmpPartialEqRequestHead :
   core.cmp.PartialEq ssh_connection.RequestHead ssh_connection.RequestHead := {

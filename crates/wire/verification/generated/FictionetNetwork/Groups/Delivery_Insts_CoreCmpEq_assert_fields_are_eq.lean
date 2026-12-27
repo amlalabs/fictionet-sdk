@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::{impl core::cmp::Eq for fictionet_network::Delivery<P>}::assert_fields_are_eq]:
-    Source: 'wire/src/lib.rs'
+    Source: 'crates/wire/src/lib.rs'
     Visibility: public -/
 def Delivery.Insts.CoreCmpEq.assert_fields_are_eq
   {P : Type _} (corecmpEqInst : core.cmp.Eq P) (self : Delivery P) :
@@ -29,7 +29,7 @@ def Delivery.Insts.CoreCmpEq.assert_fields_are_eq
   ok ()
 
 /-- Trait implementation: [fictionet_network::{impl core::cmp::Eq for fictionet_network::Delivery<P>}]
-    Source: 'wire/src/lib.rs' -/
+    Source: 'crates/wire/src/lib.rs' -/
 @[expose, reducible]
 def Delivery.Insts.CoreCmpEq {P : Type _} (corecmpEqInst : core.cmp.Eq P) :
   core.cmp.Eq (Delivery P) := {

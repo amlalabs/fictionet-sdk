@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::layer::prepare_lower]:
-    Source: 'base/core/src/layer.rs' -/
+    Source: 'crates/base/core/src/layer.rs' -/
 def layer.prepare_lower
   {L : Type _} {R : Type _} {Clause0_Request : Type _} {Clause0_Requested :
   Type _} {Clause0_Unsendable : Type _} (LayerInst : layer.Layer L

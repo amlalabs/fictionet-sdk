@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::lookup::remove_handle]: loop 0:
-    Source: 'engines/dns/src/lookup.rs'
+    Source: 'crates/engines/dns/src/lookup.rs'
     Visibility: public -/
 @[rust_loop]
 def lookup.remove_handle_loop
@@ -60,7 +60,7 @@ def lookup.remove_handle_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::lookup::remove_handle]:
-    Source: 'engines/dns/src/lookup.rs'
+    Source: 'crates/engines/dns/src/lookup.rs'
     Visibility: public -/
 def lookup.remove_handle
   {L : Std.Usize} {S : Std.Usize} {A : Std.Usize}

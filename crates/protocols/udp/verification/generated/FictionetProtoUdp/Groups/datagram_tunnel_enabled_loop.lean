@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::tunnel_enabled]: loop 0:
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 @[rust_loop]
 def datagram.tunnel_enabled_loop
@@ -39,7 +39,7 @@ def datagram.tunnel_enabled_loop
 partial_fixpoint
 
 /-- [fictionet_proto_udp::datagram::tunnel_enabled]:
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 @[expose, reducible]
 def datagram.tunnel_enabled

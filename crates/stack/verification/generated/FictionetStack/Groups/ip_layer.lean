@@ -43,7 +43,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::ip_layer]:
-    Source: 'stack/src/lib.rs' -/
+    Source: 'crates/stack/src/lib.rs' -/
 def ip_layer
   (R : Std.Usize) (MB : Std.Usize) (mtu : Std.Usize)
   (ipv4_ids : Array Std.U8 32#usize) :

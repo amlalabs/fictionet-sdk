@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_packets
 /-- Trait implementation: [fictionet_interface_packets::{impl core::cmp::PartialEq<fictionet_interface_packets::Address4Request> for fictionet_interface_packets::Address4Request}]
-    Source: 'interfaces/packets/src/lib.rs' -/
+    Source: 'crates/interfaces/packets/src/lib.rs' -/
 @[expose, reducible]
 def Address4Request.Insts.CoreCmpPartialEqAddress4Request : core.cmp.PartialEq
   Address4Request Address4Request := {

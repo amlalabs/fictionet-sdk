@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::read_insert_literal]:
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 def decoder.read_insert_literal
   (block : Slice Std.U8) («at» : Std.Usize) (limits : decoder.Limits) :
   Result (core.result.Result (decoder.Instruction × Std.Usize) decoder.Fail)

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- Trait implementation: [fictionet_stack::{impl core::marker::StructuralPartialEq for fictionet_stack::Lookups}]
-    Source: 'stack/src/lib.rs' -/
+    Source: 'crates/stack/src/lib.rs' -/
 @[expose, reducible]
 def Lookups.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq Lookups := {

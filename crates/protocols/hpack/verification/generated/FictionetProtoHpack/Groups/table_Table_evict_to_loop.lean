@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::table::{fictionet_proto_hpack::table::Table<O, R>}::evict_to]: loop 0:
-    Source: 'protocols/hpack/src/table.rs'
+    Source: 'crates/protocols/hpack/src/table.rs'
     Visibility: public -/
 @[rust_loop]
 def table.Table.evict_to_loop
@@ -46,7 +46,7 @@ def table.Table.evict_to_loop
 partial_fixpoint
 
 /-- [fictionet_proto_hpack::table::{fictionet_proto_hpack::table::Table<O, R>}::evict_to]:
-    Source: 'protocols/hpack/src/table.rs'
+    Source: 'crates/protocols/hpack/src/table.rs'
     Visibility: public -/
 def table.Table.evict_to
   {O : Type _} {R : Type _} (coreconvertAsRefOSliceU8Inst : core.convert.AsRef

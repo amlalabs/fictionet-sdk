@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::Label]
-    Source: 'protocols/keys/src/keys.rs'
+    Source: 'crates/protocols/keys/src/keys.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive keys.Label where
@@ -64,7 +64,7 @@ inductive keys.Label where
 | Values : keys.Label
 
 /-- [fictionet_proto_keys::keys::Event]
-    Source: 'protocols/keys/src/keys.rs'
+    Source: 'crates/protocols/keys/src/keys.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive keys.Event where
@@ -82,21 +82,21 @@ inductive keys.Event where
   keys.Event
 
 /-- [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::Event}::clone]:
-    Source: 'protocols/keys/src/keys.rs'
+    Source: 'crates/protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Event.Insts.CoreCloneClone.clone
   (self : keys.Event) : Result keys.Event := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::Event}]
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 @[expose, reducible]
 def keys.Event.Insts.CoreCloneClone : core.clone.Clone keys.Event := {
   clone := keys.Event.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::Copy for fictionet_proto_keys::keys::Event}]
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 @[expose, reducible]
 def keys.Event.Insts.CoreMarkerCopy : core.marker.Copy keys.Event := {
   cloneInst := keys.Event.Insts.CoreCloneClone

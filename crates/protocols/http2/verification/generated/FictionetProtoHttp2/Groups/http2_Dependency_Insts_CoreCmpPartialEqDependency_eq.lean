@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::{impl core::cmp::PartialEq<fictionet_proto_http2::http2::Dependency> for fictionet_proto_http2::http2::Dependency}::eq]:
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Dependency.Insts.CoreCmpPartialEqDependency.eq
   (self : http2.Dependency) (other : http2.Dependency) : Result Bool := do
@@ -32,7 +32,7 @@ def http2.Dependency.Insts.CoreCmpPartialEqDependency.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::cmp::PartialEq<fictionet_proto_http2::http2::Dependency> for fictionet_proto_http2::http2::Dependency}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[reducible]
 impl_def http2.Dependency.Insts.CoreCmpPartialEqDependency : core.cmp.PartialEq
   http2.Dependency http2.Dependency := {

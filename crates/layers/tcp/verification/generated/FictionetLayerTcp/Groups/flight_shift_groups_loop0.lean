@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::flight::shift_groups]: loop 0:
-    Source: 'layers/tcp/src/flight.rs' -/
+    Source: 'crates/layers/tcp/src/flight.rs' -/
 @[rust_loop]
 def flight.shift_groups_loop0
   (groups : Slice assemble.Run) (head : Std.Usize) (capacity : Std.Usize)
@@ -41,7 +41,7 @@ def flight.shift_groups_loop0
 partial_fixpoint
 
 /-- [fictionet_layer_tcp::flight::shift_groups]: loop 1:
-    Source: 'layers/tcp/src/flight.rs' -/
+    Source: 'crates/layers/tcp/src/flight.rs' -/
 @[rust_loop]
 def flight.shift_groups_loop1
   (groups : Slice assemble.Run) (head : Std.Usize) (capacity : Std.Usize)
@@ -61,7 +61,7 @@ def flight.shift_groups_loop1
 partial_fixpoint
 
 /-- [fictionet_layer_tcp::flight::shift_groups]:
-    Source: 'layers/tcp/src/flight.rs' -/
+    Source: 'crates/layers/tcp/src/flight.rs' -/
 def flight.shift_groups
   (groups : Slice assemble.Run) (head : Std.Usize) (capacity : Std.Usize)
   (len : Std.Usize) (after1 : Std.Usize) (count : Std.Usize)

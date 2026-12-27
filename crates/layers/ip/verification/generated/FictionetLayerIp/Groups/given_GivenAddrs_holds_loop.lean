@@ -27,7 +27,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::given::{fictionet_layer_ip::given::GivenAddrs}::holds]: loop 0:
-    Source: 'layers/ip/src/given.rs'
+    Source: 'crates/layers/ip/src/given.rs'
     Visibility: public -/
 @[rust_loop]
 def given.GivenAddrs.holds_loop
@@ -48,7 +48,7 @@ def given.GivenAddrs.holds_loop
 partial_fixpoint
 
 /-- [fictionet_layer_ip::given::{fictionet_layer_ip::given::GivenAddrs}::holds]:
-    Source: 'layers/ip/src/given.rs'
+    Source: 'crates/layers/ip/src/given.rs'
     Visibility: public -/
 def given.GivenAddrs.holds
   (self : given.GivenAddrs) (address : fictionet_core.addresses.Address) :

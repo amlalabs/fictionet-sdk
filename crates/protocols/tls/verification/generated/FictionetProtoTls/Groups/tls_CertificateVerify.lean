@@ -25,14 +25,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::CertificateVerify]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.CertificateVerify where
   algorithm : Std.U16
   signature : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_tls::body::Body]
-    Source: 'protocols/tls/src/body.rs'
+    Source: 'crates/protocols/tls/src/body.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive body.Body where
@@ -48,21 +48,21 @@ inductive body.Body where
 | KeyUpdate : Std.U8 → body.Body
 
 /-- [fictionet_proto_tls::body::{impl core::clone::Clone for fictionet_proto_tls::body::Body}::clone]:
-    Source: 'protocols/tls/src/body.rs'
+    Source: 'crates/protocols/tls/src/body.rs'
     Visibility: public -/
 def body.Body.Insts.CoreCloneClone.clone
   (self : body.Body) : Result body.Body := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::body::{impl core::clone::Clone for fictionet_proto_tls::body::Body}]
-    Source: 'protocols/tls/src/body.rs' -/
+    Source: 'crates/protocols/tls/src/body.rs' -/
 @[expose, reducible]
 def body.Body.Insts.CoreCloneClone : core.clone.Clone body.Body := {
   clone := body.Body.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::body::{impl core::marker::Copy for fictionet_proto_tls::body::Body}]
-    Source: 'protocols/tls/src/body.rs' -/
+    Source: 'crates/protocols/tls/src/body.rs' -/
 @[expose, reducible]
 def body.Body.Insts.CoreMarkerCopy : core.marker.Copy body.Body := {
   cloneInst := body.Body.Insts.CoreCloneClone

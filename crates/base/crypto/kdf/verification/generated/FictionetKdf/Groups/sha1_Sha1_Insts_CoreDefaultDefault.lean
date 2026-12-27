@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_kdf
 /-- Trait implementation: [fictionet_kdf::sha1::{impl core::default::Default for fictionet_kdf::sha1::Sha1}]
-    Source: 'base/crypto/kdf/src/sha1.rs' -/
+    Source: 'crates/base/crypto/kdf/src/sha1.rs' -/
 @[expose, reducible]
 def sha1.Sha1.Insts.CoreDefaultDefault : core.default.Default sha1.Sha1 := {
   default := sha1.Sha1.Insts.CoreDefaultDefault.default

@@ -20,12 +20,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{impl fictionet_codec::emit::Emit for fictionet_proto_x509::x509::Put<'_0>}::emit::{closure}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.EmitPut.emit.closure := Unit
 
 /-- [fictionet_proto_x509::x509::{impl fictionet_codec::emit::Emit for fictionet_proto_x509::x509::Put<'_0>}::emit::{impl core::ops::function::FnOnce<(&'_2 fictionet_codec::parse::Span,), fictionet_codec::parse::Span> for fictionet_proto_x509::x509::{impl fictionet_codec::emit::Emit for fictionet_proto_x509::x509::Put<'_0>}::emit::{closure}<'_0, '_1, '_2>}::call_once]:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 def
   x509.EmitPut.emit.closure.Insts.CoreOpsFunctionFnOnceTupleShared2SpanSpan.call_once
   (c : x509.EmitPut.emit.closure) (tupled_args : fictionet_codec.parse.Span) :
@@ -34,7 +34,7 @@ def
   ok tupled_args
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl fictionet_codec::emit::Emit for fictionet_proto_x509::x509::Put<'_0>}::emit::{impl core::ops::function::FnOnce<(&'_2 fictionet_codec::parse::Span,), fictionet_codec::parse::Span> for fictionet_proto_x509::x509::{impl fictionet_codec::emit::Emit for fictionet_proto_x509::x509::Put<'_0>}::emit::{closure}<'_0, '_1, '_2>}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.EmitPut.emit.closure.Insts.CoreOpsFunctionFnOnceTupleShared2SpanSpan :
   core.ops.function.FnOnce x509.EmitPut.emit.closure fictionet_codec.parse.Span

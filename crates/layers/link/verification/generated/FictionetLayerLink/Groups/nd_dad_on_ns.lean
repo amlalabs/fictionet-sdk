@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::dad_on_ns]:
-    Source: 'layers/link/src/nd.rs'
+    Source: 'crates/layers/link/src/nd.rs'
     Visibility: public -/
 def nd.dad_on_ns
   (source : Std.U128) (nonce : Std.U64) (ours : Std.U64) (d : nd.Dad) :

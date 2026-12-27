@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::XonXoff> for fictionet_proto_ssh::ssh_connection::XonXoff}::eq]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 def ssh_connection.XonXoff.Insts.CoreCmpPartialEqXonXoff.eq
   (self : ssh_connection.XonXoff) (other : ssh_connection.XonXoff) :
@@ -30,7 +30,7 @@ def ssh_connection.XonXoff.Insts.CoreCmpPartialEqXonXoff.eq
   ssh.Boolean.Insts.CoreCmpPartialEqBoolean.eq self.client other.client
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::XonXoff> for fictionet_proto_ssh::ssh_connection::XonXoff}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[reducible]
 impl_def ssh_connection.XonXoff.Insts.CoreCmpPartialEqXonXoff :
   core.cmp.PartialEq ssh_connection.XonXoff ssh_connection.XonXoff := {

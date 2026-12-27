@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Kind> for fictionet_proto_x509::x509::Kind}::eq]:
-    Source: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.Kind.Insts.CoreCmpPartialEqKind.eq
   (self : x509.Kind) (other : x509.Kind) : Result Bool := do
@@ -29,7 +29,7 @@ def x509.Kind.Insts.CoreCmpPartialEqKind.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::Kind> for fictionet_proto_x509::x509::Kind}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.Kind.Insts.CoreCmpPartialEqKind : core.cmp.PartialEq x509.Kind
   x509.Kind := {
@@ -39,7 +39,7 @@ impl_def x509.Kind.Insts.CoreCmpPartialEqKind : core.cmp.PartialEq x509.Kind
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::Eq for fictionet_proto_x509::x509::Kind}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.Kind.Insts.CoreCmpEq : core.cmp.Eq x509.Kind := {
   partialEqInst := x509.Kind.Insts.CoreCmpPartialEqKind

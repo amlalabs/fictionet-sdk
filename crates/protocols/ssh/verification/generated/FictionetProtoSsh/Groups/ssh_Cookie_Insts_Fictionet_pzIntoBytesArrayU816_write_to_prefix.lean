@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::{impl fictionet_pz::IntoBytes<[u8; 16usize]> for fictionet_proto_ssh::ssh::Cookie}::write_to_prefix]:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.Cookie.Insts.Fictionet_pzIntoBytesArrayU816.write_to_prefix
   (self : ssh.Cookie) (dst : Slice Std.U8) :

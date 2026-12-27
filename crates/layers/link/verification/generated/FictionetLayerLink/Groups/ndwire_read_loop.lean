@@ -47,7 +47,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::ndwire::read]: loop 0:
-    Source: 'layers/link/src/ndwire.rs'
+    Source: 'crates/layers/link/src/ndwire.rs'
     Visibility: public -/
 @[rust_loop]
 def ndwire.read_loop
@@ -79,7 +79,7 @@ def ndwire.read_loop
 partial_fixpoint
 
 /-- [fictionet_layer_link::ndwire::read]:
-    Source: 'layers/link/src/ndwire.rs'
+    Source: 'crates/layers/link/src/ndwire.rs'
     Visibility: public -/
 def ndwire.read
   (p : Slice Std.U8) (envelope : ndwire.Envelope) (own : Slice nd.Own)

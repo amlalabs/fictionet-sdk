@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{impl fictionet_pz::IntoBytes<[u8; 8usize]> for fictionet_proto_quic::quic::PathData}::write_to_prefix]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.PathData.Insts.Fictionet_pzIntoBytesArrayU88.write_to_prefix
   (self : quic.PathData) (dst : Slice Std.U8) :

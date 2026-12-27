@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::greedy_fill]: loop 0:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[rust_loop]
 def dhcp.greedy_fill_loop
   (options : Slice dhcp.OptionEntry) (rem_f : Std.Usize) (rem_s : Std.Usize)
@@ -100,7 +100,7 @@ def dhcp.greedy_fill_loop
 partial_fixpoint
 
 /-- [fictionet_proto_dhcp::dhcp::greedy_fill]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[expose, reducible]
 def dhcp.greedy_fill
   (options : Slice dhcp.OptionEntry) (rem_f : Std.Usize) (rem_s : Std.Usize)

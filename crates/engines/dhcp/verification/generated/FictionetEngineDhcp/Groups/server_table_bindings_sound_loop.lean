@@ -34,7 +34,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::table::bindings_sound]: loop 0:
-    Source: 'engines/dhcp/src/server/table.rs' -/
+    Source: 'crates/engines/dhcp/src/server/table.rs' -/
 @[rust_loop]
 def server.table.bindings_sound_loop
   (s : Slice server.config.Pool) (s1 : Slice Std.U8)
@@ -93,7 +93,7 @@ def server.table.bindings_sound_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::table::bindings_sound]:
-    Source: 'engines/dhcp/src/server/table.rs' -/
+    Source: 'crates/engines/dhcp/src/server/table.rs' -/
 def server.table.bindings_sound
   (config : server.config.Config) (rows : Slice server.Binding)
   (len : Std.Usize) (now_s : Std.U64) :

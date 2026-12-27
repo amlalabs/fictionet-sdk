@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::{impl fictionet_pz::FromBytes for fictionet_pz_check::Packed32}::SIZE]
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def Packed32.Insts.Fictionet_pzFromBytes.SIZE : Std.Usize := 4#usize

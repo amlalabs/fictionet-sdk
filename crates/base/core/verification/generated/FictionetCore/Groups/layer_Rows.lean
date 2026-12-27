@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- Trait declaration: [fictionet_core::layer::Rows]
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 structure layer.Rows (Self : Type _) (T : Type _) where
   count : Self → Result Std.Usize
@@ -27,7 +27,7 @@ structure layer.Rows (Self : Type _) (T : Type _) where
   row_mut : Self → Std.Usize → Result ((Option T) × (Option T → Self))
 
 /-- [fictionet_core::layer::{impl fictionet_core::layer::Rows<T> for S}::row_mut]:
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 def layer.Rows.Blanket.row_mut
   {T : Type _} {S : Type _} (coreconvertAsRefSSliceInst : core.convert.AsRef S

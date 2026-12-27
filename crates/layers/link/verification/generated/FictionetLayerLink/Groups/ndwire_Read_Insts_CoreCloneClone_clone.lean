@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::ndwire::{impl core::clone::Clone for fictionet_layer_link::ndwire::Read}::clone]:
-    Source: 'layers/link/src/ndwire.rs'
+    Source: 'crates/layers/link/src/ndwire.rs'
     Visibility: public -/
 def ndwire.Read.Insts.CoreCloneClone.clone
   (self : ndwire.Read) : Result ndwire.Read := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_link::ndwire::{impl core::clone::Clone for fictionet_layer_link::ndwire::Read}]
-    Source: 'layers/link/src/ndwire.rs' -/
+    Source: 'crates/layers/link/src/ndwire.rs' -/
 @[expose, reducible]
 def ndwire.Read.Insts.CoreCloneClone : core.clone.Clone ndwire.Read := {
   clone := ndwire.Read.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_link::ndwire::{impl core::marker::Copy for fictionet_layer_link::ndwire::Read}]
-    Source: 'layers/link/src/ndwire.rs' -/
+    Source: 'crates/layers/link/src/ndwire.rs' -/
 @[expose, reducible]
 def ndwire.Read.Insts.CoreMarkerCopy : core.marker.Copy ndwire.Read := {
   cloneInst := ndwire.Read.Insts.CoreCloneClone

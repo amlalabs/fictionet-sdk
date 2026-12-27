@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::ServerAnonymousDhKeyExchange> for fictionet_proto_tls::tls::ServerAnonymousDhKeyExchange}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def
   tls.ServerAnonymousDhKeyExchange.Insts.CoreCmpPartialEqServerAnonymousDhKeyExchange.eq
@@ -33,7 +33,7 @@ def
     self.parameters other.parameters
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::ServerAnonymousDhKeyExchange> for fictionet_proto_tls::tls::ServerAnonymousDhKeyExchange}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def
   tls.ServerAnonymousDhKeyExchange.Insts.CoreCmpPartialEqServerAnonymousDhKeyExchange

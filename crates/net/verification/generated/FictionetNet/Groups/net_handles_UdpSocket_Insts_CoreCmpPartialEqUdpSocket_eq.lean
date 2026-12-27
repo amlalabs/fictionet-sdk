@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::handles::{impl core::cmp::PartialEq<fictionet_net::net::handles::UdpSocket> for fictionet_net::net::handles::UdpSocket}::eq]:
-    Source: 'net/src/net/handles.rs'
+    Source: 'crates/net/src/net/handles.rs'
     Visibility: public -/
 def net.handles.UdpSocket.Insts.CoreCmpPartialEqUdpSocket.eq
   (self : net.handles.UdpSocket) (other : net.handles.UdpSocket) :
@@ -31,7 +31,7 @@ def net.handles.UdpSocket.Insts.CoreCmpPartialEqUdpSocket.eq
     self.h other.h
 
 /-- Trait implementation: [fictionet_net::net::handles::{impl core::cmp::PartialEq<fictionet_net::net::handles::UdpSocket> for fictionet_net::net::handles::UdpSocket}]
-    Source: 'net/src/net/handles.rs' -/
+    Source: 'crates/net/src/net/handles.rs' -/
 @[reducible]
 impl_def net.handles.UdpSocket.Insts.CoreCmpPartialEqUdpSocket :
   core.cmp.PartialEq net.handles.UdpSocket net.handles.UdpSocket := {

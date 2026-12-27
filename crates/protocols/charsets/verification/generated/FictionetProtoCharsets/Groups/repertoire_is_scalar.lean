@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_charsets
 /-- [fictionet_proto_charsets::repertoire::is_scalar]:
-    Source: 'protocols/charsets/src/repertoire.rs'
+    Source: 'crates/protocols/charsets/src/repertoire.rs'
     Visibility: public -/
 def repertoire.is_scalar (code : Std.U32) : Result Bool := do
   ok ((code <= 1114111#u32) && ((code < 55296#u32) || (code > 57343#u32)))

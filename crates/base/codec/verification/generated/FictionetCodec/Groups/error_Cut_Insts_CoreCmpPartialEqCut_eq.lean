@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::error::{impl core::cmp::PartialEq<fictionet_codec::error::Cut> for fictionet_codec::error::Cut}::eq]:
-    Source: 'base/codec/src/error.rs'
+    Source: 'crates/base/codec/src/error.rs'
     Visibility: public -/
 def error.Cut.Insts.CoreCmpPartialEqCut.eq
   (self : error.Cut) (other : error.Cut) : Result Bool := do
   ok true
 
 /-- Trait implementation: [fictionet_codec::error::{impl core::cmp::PartialEq<fictionet_codec::error::Cut> for fictionet_codec::error::Cut}]
-    Source: 'base/codec/src/error.rs' -/
+    Source: 'crates/base/codec/src/error.rs' -/
 @[reducible]
 impl_def error.Cut.Insts.CoreCmpPartialEqCut : core.cmp.PartialEq error.Cut
   error.Cut := {

@@ -21,13 +21,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::time::{impl core::default::Default for fictionet_stack::time::Instant}::default]:
-    Source: 'stack/src/time.rs'
+    Source: 'crates/stack/src/time.rs'
     Visibility: public -/
 def time.Instant.Insts.CoreDefaultDefault.default : Result time.Instant := do
   time.Instant.ZERO
 
 /-- Trait implementation: [fictionet_stack::time::{impl core::default::Default for fictionet_stack::time::Instant}]
-    Source: 'stack/src/time.rs' -/
+    Source: 'crates/stack/src/time.rs' -/
 @[expose, reducible]
 def time.Instant.Insts.CoreDefaultDefault : core.default.Default time.Instant
   := {

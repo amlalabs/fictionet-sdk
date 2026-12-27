@@ -23,14 +23,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv6::{impl fictionet_proto_ip::ipv6::Recognizes for fictionet_proto_ip::ipv6::Receiver}::option]:
-    Source: 'protocols/ip/src/ipv6.rs'
+    Source: 'crates/protocols/ip/src/ipv6.rs'
     Visibility: public -/
 def ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes.option
   (_kind : Std.U8) : Result Bool := do
   ok false
 
 /-- Trait implementation: [fictionet_proto_ip::ipv6::{impl fictionet_proto_ip::ipv6::Recognizes for fictionet_proto_ip::ipv6::Receiver}]
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 @[expose, reducible]
 def ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes : ipv6.Recognizes
   ipv6.Receiver := {

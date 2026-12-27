@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::Payload]
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive http2.Payload where
@@ -50,28 +50,28 @@ inductive http2.Payload where
 | Unknown : Std.U8 → fictionet_codec.parse.Span → http2.Payload
 
 /-- [fictionet_proto_http2::http2::{impl core::clone::Clone for fictionet_proto_http2::http2::Payload}::clone]:
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Payload.Insts.CoreCloneClone.clone
   (self : http2.Payload) : Result http2.Payload := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::clone::Clone for fictionet_proto_http2::http2::Payload}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[expose, reducible]
 def http2.Payload.Insts.CoreCloneClone : core.clone.Clone http2.Payload := {
   clone := http2.Payload.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::marker::Copy for fictionet_proto_http2::http2::Payload}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[expose, reducible]
 def http2.Payload.Insts.CoreMarkerCopy : core.marker.Copy http2.Payload := {
   cloneInst := http2.Payload.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_http2::http2::Frame]
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 structure http2.Frame where
   stream : Std.U32

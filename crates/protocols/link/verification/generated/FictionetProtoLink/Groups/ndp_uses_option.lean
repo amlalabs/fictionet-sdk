@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::uses_option]:
-    Source: 'protocols/link/src/ndp.rs' -/
+    Source: 'crates/protocols/link/src/ndp.rs' -/
 def ndp.uses_option (header : ndp.Header) (kind : Std.U8) : Result Bool := do
   match header with
   | ndp.Header.RouterSolicitation => ok (kind = 1#u8)

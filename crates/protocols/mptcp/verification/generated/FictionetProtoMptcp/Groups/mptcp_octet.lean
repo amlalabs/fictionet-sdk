@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::octet]:
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
+    Source: 'crates/protocols/mptcp/src/mptcp.rs' -/
 def mptcp.octet
   (bytes : Array Std.U8 40#usize) («at» : Std.Usize) : Result Std.U8 := do
   if «at» < mptcp.MAX_LEN

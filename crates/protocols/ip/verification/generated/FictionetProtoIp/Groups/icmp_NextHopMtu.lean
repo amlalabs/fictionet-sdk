@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::icmp::NextHopMtu]
-    Source: 'protocols/ip/src/icmp.rs'
+    Source: 'crates/protocols/ip/src/icmp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive icmp.NextHopMtu where
@@ -27,14 +27,14 @@ inductive icmp.NextHopMtu where
 | Mtu : Std.U16 → icmp.NextHopMtu
 
 /-- [fictionet_proto_ip::icmp::{impl core::clone::Clone for fictionet_proto_ip::icmp::NextHopMtu}::clone]:
-    Source: 'protocols/ip/src/icmp.rs'
+    Source: 'crates/protocols/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.NextHopMtu.Insts.CoreCloneClone.clone
   (self : icmp.NextHopMtu) : Result icmp.NextHopMtu := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::clone::Clone for fictionet_proto_ip::icmp::NextHopMtu}]
-    Source: 'protocols/ip/src/icmp.rs' -/
+    Source: 'crates/protocols/ip/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.NextHopMtu.Insts.CoreCloneClone : core.clone.Clone icmp.NextHopMtu
   := {
@@ -42,7 +42,7 @@ def icmp.NextHopMtu.Insts.CoreCloneClone : core.clone.Clone icmp.NextHopMtu
 }
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::marker::Copy for fictionet_proto_ip::icmp::NextHopMtu}]
-    Source: 'protocols/ip/src/icmp.rs' -/
+    Source: 'crates/protocols/ip/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.NextHopMtu.Insts.CoreMarkerCopy : core.marker.Copy icmp.NextHopMtu
   := {
@@ -50,7 +50,7 @@ def icmp.NextHopMtu.Insts.CoreMarkerCopy : core.marker.Copy icmp.NextHopMtu
 }
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::icmp::NextHopMtu}]
-    Source: 'protocols/ip/src/icmp.rs' -/
+    Source: 'crates/protocols/ip/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.NextHopMtu.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq icmp.NextHopMtu := {

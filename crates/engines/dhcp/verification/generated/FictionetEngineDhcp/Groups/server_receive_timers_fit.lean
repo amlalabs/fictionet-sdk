@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::receive::timers_fit]:
-    Source: 'engines/dhcp/src/server/receive.rs' -/
+    Source: 'crates/engines/dhcp/src/server/receive.rs' -/
 def server.receive.timers_fit
   (lease : Duration) (a : server.select.Timer) (b : server.select.Timer)
   (carry1 : Bool) (carry2 : Bool) :

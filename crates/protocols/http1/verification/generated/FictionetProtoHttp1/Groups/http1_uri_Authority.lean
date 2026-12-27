@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::uri::Authority]
-    Source: 'protocols/http1/src/http1/uri.rs' -/
+    Source: 'crates/protocols/http1/src/http1/uri.rs' -/
 structure http1.uri.Authority where
   userinfo : Bool
   host_start : Std.Usize
@@ -27,7 +27,7 @@ structure http1.uri.Authority where
   «end» : Std.Usize
 
 /-- [fictionet_proto_http1::http1::uri::Absolute]
-    Source: 'protocols/http1/src/http1/uri.rs' -/
+    Source: 'crates/protocols/http1/src/http1/uri.rs' -/
 structure http1.uri.Absolute where
   scheme_end : Std.Usize
   has_authority : Bool

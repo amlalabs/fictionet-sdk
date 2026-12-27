@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::message::{fictionet_engine_dns::message::Message<B, R>}::opt_ttl]: loop 0:
-    Source: 'engines/dns/src/message.rs' -/
+    Source: 'crates/engines/dns/src/message.rs' -/
 @[rust_loop]
 def message.Message.opt_ttl_loop
   {R : Std.Usize} (a : Array message.Record R) («at» : Std.Usize)
@@ -46,7 +46,7 @@ def message.Message.opt_ttl_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::message::{fictionet_engine_dns::message::Message<B, R>}::opt_ttl]:
-    Source: 'engines/dns/src/message.rs' -/
+    Source: 'crates/engines/dns/src/message.rs' -/
 def message.Message.opt_ttl
   {B : Type _} {R : Std.Usize} (OctetsInst : message.Octets B)
   (self : message.Message B R) :

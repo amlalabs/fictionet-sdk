@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::uri::is_sub_delim]:
-    Source: 'protocols/jose/src/uri.rs' -/
+    Source: 'crates/protocols/jose/src/uri.rs' -/
 def uri.is_sub_delim (octet : Std.U8) : Result Bool := do
   ok (((((((((((octet = 33#u8) || (octet = 36#u8)) || (octet = 38#u8)) ||
     (octet = 39#u8)) || (octet = 40#u8)) || (octet = 41#u8)) || (octet =

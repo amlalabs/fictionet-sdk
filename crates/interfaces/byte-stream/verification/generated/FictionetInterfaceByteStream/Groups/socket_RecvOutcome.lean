@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_byte_stream
 /-- [fictionet_interface_byte_stream::socket::RecvOutcome]
-    Source: 'interfaces/byte-stream/src/socket.rs'
+    Source: 'crates/interfaces/byte-stream/src/socket.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive socket.RecvOutcome where
@@ -29,14 +29,14 @@ inductive socket.RecvOutcome where
 | Reset : socket.RecvOutcome
 
 /-- [fictionet_interface_byte_stream::socket::{impl core::clone::Clone for fictionet_interface_byte_stream::socket::RecvOutcome}::clone]:
-    Source: 'interfaces/byte-stream/src/socket.rs'
+    Source: 'crates/interfaces/byte-stream/src/socket.rs'
     Visibility: public -/
 def socket.RecvOutcome.Insts.CoreCloneClone.clone
   (self : socket.RecvOutcome) : Result socket.RecvOutcome := do
   ok self
 
 /-- Trait implementation: [fictionet_interface_byte_stream::socket::{impl core::clone::Clone for fictionet_interface_byte_stream::socket::RecvOutcome}]
-    Source: 'interfaces/byte-stream/src/socket.rs' -/
+    Source: 'crates/interfaces/byte-stream/src/socket.rs' -/
 @[expose, reducible]
 def socket.RecvOutcome.Insts.CoreCloneClone : core.clone.Clone
   socket.RecvOutcome := {
@@ -44,7 +44,7 @@ def socket.RecvOutcome.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_interface_byte_stream::socket::{impl core::marker::Copy for fictionet_interface_byte_stream::socket::RecvOutcome}]
-    Source: 'interfaces/byte-stream/src/socket.rs' -/
+    Source: 'crates/interfaces/byte-stream/src/socket.rs' -/
 @[expose, reducible]
 def socket.RecvOutcome.Insts.CoreMarkerCopy : core.marker.Copy
   socket.RecvOutcome := {
@@ -52,7 +52,7 @@ def socket.RecvOutcome.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_interface_byte_stream::socket::{impl core::marker::StructuralPartialEq for fictionet_interface_byte_stream::socket::RecvOutcome}]
-    Source: 'interfaces/byte-stream/src/socket.rs' -/
+    Source: 'crates/interfaces/byte-stream/src/socket.rs' -/
 @[expose, reducible]
 def socket.RecvOutcome.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq socket.RecvOutcome := {

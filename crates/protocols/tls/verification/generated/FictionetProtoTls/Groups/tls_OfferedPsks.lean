@@ -22,21 +22,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::OfferedPsks]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.OfferedPsks where
   identities : tls.wire.List tls.PskIdentity
   binders : tls.wire.List tls.PskBinder
 
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::OfferedPsks}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.OfferedPsks.Insts.CoreCloneClone.clone
   (self : tls.OfferedPsks) : Result tls.OfferedPsks := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::OfferedPsks}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.OfferedPsks.Insts.CoreCloneClone : core.clone.Clone tls.OfferedPsks
   := {
@@ -44,7 +44,7 @@ def tls.OfferedPsks.Insts.CoreCloneClone : core.clone.Clone tls.OfferedPsks
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::OfferedPsks}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.OfferedPsks.Insts.CoreMarkerCopy : core.marker.Copy tls.OfferedPsks
   := {
@@ -52,7 +52,7 @@ def tls.OfferedPsks.Insts.CoreMarkerCopy : core.marker.Copy tls.OfferedPsks
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::OfferedPsks}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.OfferedPsks.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.OfferedPsks := {

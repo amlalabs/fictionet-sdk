@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_simd
 /-- [fictionet_simd::plain::shl32]: loop 0:
-    Source: 'base/simd/src/plain.rs'
+    Source: 'crates/base/simd/src/plain.rs'
     Visibility: public -/
 @[rust_loop]
 def plain.shl32_loop
@@ -55,7 +55,7 @@ def plain.shl32_loop
 partial_fixpoint
 
 /-- [fictionet_simd::plain::shl32]:
-    Source: 'base/simd/src/plain.rs'; this code is generated from a macro invocation in: 'base/simd/src/plain.rs'
+    Source: 'crates/base/simd/src/plain.rs'; this code is generated from a macro invocation in: 'crates/base/simd/src/plain.rs'
     Visibility: public -/
 def plain.shl32
   (K : Std.U32) {N : Std.Usize} (value : plain.Bytes N) :

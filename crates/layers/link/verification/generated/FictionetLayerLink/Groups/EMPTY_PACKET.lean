@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::EMPTY_PACKET]
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 @[global_simps, irreducible]
 def EMPTY_PACKET : Array Std.U8 0#usize := Std.Array.empty Std.U8
 

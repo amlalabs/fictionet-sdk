@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::decoder::STATIC_COUNT]
-    Source: 'protocols/qpack/src/decoder.rs' -/
+    Source: 'crates/protocols/qpack/src/decoder.rs' -/
 @[global_simps, irreducible] def decoder.STATIC_COUNT : Std.U64 := 99#u64
 
 end fictionet_proto_qpack

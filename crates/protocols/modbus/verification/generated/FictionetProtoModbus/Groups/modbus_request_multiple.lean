@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::request_multiple]:
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 def modbus.request_multiple
   (function : modbus.MultipleWriteFunction) (data : Slice Std.U8) :
   Result (core.result.Result modbus.Request modbus.RequestError)

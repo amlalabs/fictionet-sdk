@@ -19,19 +19,19 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::HardwareAddrRefused]
-    Source: 'net/src/iface.rs' -/
+    Source: 'crates/net/src/iface.rs' -/
 @[expose, reducible]
 def iface.HardwareAddrRefused := Unit
 
 /-- [fictionet_net::iface::{impl core::clone::Clone for fictionet_net::iface::HardwareAddrRefused}::clone]:
-    Source: 'net/src/iface.rs'
+    Source: 'crates/net/src/iface.rs'
     Visibility: public -/
 def iface.HardwareAddrRefused.Insts.CoreCloneClone.clone
   (self : iface.HardwareAddrRefused) : Result iface.HardwareAddrRefused := do
   ok self
 
 /-- Trait implementation: [fictionet_net::iface::{impl core::clone::Clone for fictionet_net::iface::HardwareAddrRefused}]
-    Source: 'net/src/iface.rs' -/
+    Source: 'crates/net/src/iface.rs' -/
 @[expose, reducible]
 def iface.HardwareAddrRefused.Insts.CoreCloneClone : core.clone.Clone
   iface.HardwareAddrRefused := {
@@ -39,7 +39,7 @@ def iface.HardwareAddrRefused.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_net::iface::{impl core::marker::Copy for fictionet_net::iface::HardwareAddrRefused}]
-    Source: 'net/src/iface.rs' -/
+    Source: 'crates/net/src/iface.rs' -/
 @[expose, reducible]
 def iface.HardwareAddrRefused.Insts.CoreMarkerCopy : core.marker.Copy
   iface.HardwareAddrRefused := {
@@ -47,7 +47,7 @@ def iface.HardwareAddrRefused.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_net::iface::{impl core::marker::StructuralPartialEq for fictionet_net::iface::HardwareAddrRefused}]
-    Source: 'net/src/iface.rs' -/
+    Source: 'crates/net/src/iface.rs' -/
 @[expose, reducible]
 def iface.HardwareAddrRefused.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq iface.HardwareAddrRefused := {

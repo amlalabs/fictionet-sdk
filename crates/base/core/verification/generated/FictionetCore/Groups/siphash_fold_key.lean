@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::siphash::fold_key]:
-    Source: 'base/core/src/siphash.rs'
+    Source: 'crates/base/core/src/siphash.rs'
     Visibility: public -/
 def siphash.fold_key
   (key : Array Std.U8 32#usize) : Result (Std.U64 × Std.U64) := do

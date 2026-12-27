@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::route::{fictionet_proto_quic::quic::route::ReadRoute}::check_id_length]:
-    Source: 'protocols/quic/src/quic/route.rs' -/
+    Source: 'crates/protocols/quic/src/quic/route.rs' -/
 def quic.route.ReadRoute.check_id_length
   (version : Std.U32) (byte : Std.U8) :
   Result (core.result.Result Unit quic.Error)

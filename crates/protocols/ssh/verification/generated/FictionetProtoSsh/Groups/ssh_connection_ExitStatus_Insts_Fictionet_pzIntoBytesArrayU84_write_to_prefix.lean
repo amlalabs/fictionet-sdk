@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{impl fictionet_pz::IntoBytes<[u8; 4usize]> for fictionet_proto_ssh::ssh_connection::ExitStatus}::write_to_prefix]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 def
   ssh_connection.ExitStatus.Insts.Fictionet_pzIntoBytesArrayU84.write_to_prefix

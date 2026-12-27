@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::addresses::Address]
-    Source: 'base/core/src/addresses.rs'
+    Source: 'crates/base/core/src/addresses.rs'
     Visibility: public -/
 @[discriminant u32]
 inductive addresses.Address where
@@ -27,14 +27,14 @@ inductive addresses.Address where
 | V6 : Array Std.U8 16#usize → addresses.Address
 
 /-- [fictionet_core::addresses::{impl core::clone::Clone for fictionet_core::addresses::Address}::clone]:
-    Source: 'base/core/src/addresses.rs'
+    Source: 'crates/base/core/src/addresses.rs'
     Visibility: public -/
 def addresses.Address.Insts.CoreCloneClone.clone
   (self : addresses.Address) : Result addresses.Address := do
   ok self
 
 /-- Trait implementation: [fictionet_core::addresses::{impl core::clone::Clone for fictionet_core::addresses::Address}]
-    Source: 'base/core/src/addresses.rs' -/
+    Source: 'crates/base/core/src/addresses.rs' -/
 @[expose, reducible]
 def addresses.Address.Insts.CoreCloneClone : core.clone.Clone addresses.Address
   := {
@@ -42,7 +42,7 @@ def addresses.Address.Insts.CoreCloneClone : core.clone.Clone addresses.Address
 }
 
 /-- Trait implementation: [fictionet_core::addresses::{impl core::marker::Copy for fictionet_core::addresses::Address}]
-    Source: 'base/core/src/addresses.rs' -/
+    Source: 'crates/base/core/src/addresses.rs' -/
 @[expose, reducible]
 def addresses.Address.Insts.CoreMarkerCopy : core.marker.Copy addresses.Address
   := {
@@ -50,7 +50,7 @@ def addresses.Address.Insts.CoreMarkerCopy : core.marker.Copy addresses.Address
 }
 
 /-- Trait implementation: [fictionet_core::addresses::{impl core::marker::StructuralPartialEq for fictionet_core::addresses::Address}]
-    Source: 'base/core/src/addresses.rs' -/
+    Source: 'crates/base/core/src/addresses.rs' -/
 @[expose, reducible]
 def addresses.Address.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq addresses.Address := {

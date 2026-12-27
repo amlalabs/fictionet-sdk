@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
 /-- [fictionet_interface_streams::Called]
-    Source: 'interfaces/streams/src/lib.rs'
+    Source: 'crates/interfaces/streams/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive Called (T : Type _) (C : Type _) where
@@ -31,7 +31,7 @@ inductive Called (T : Type _) (C : Type _) where
 | Refused : C → Called T C
 
 /-- Trait declaration: [fictionet_interface_streams::Calls]
-    Source: 'interfaces/streams/src/lib.rs'
+    Source: 'crates/interfaces/streams/src/lib.rs'
     Visibility: public -/
 structure Calls (Self : Type _) (S : Type _) (X : Type _) (T : Type _) (I :
   Type _) (C : Type _) where

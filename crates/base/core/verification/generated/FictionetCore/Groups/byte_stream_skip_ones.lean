@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::byte_stream::skip_ones]:
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 def byte_stream.skip_ones
   (count : Std.Usize) (rest : Std.U64) (width : Std.Usize) :
   Result (Std.Usize × Std.U64)

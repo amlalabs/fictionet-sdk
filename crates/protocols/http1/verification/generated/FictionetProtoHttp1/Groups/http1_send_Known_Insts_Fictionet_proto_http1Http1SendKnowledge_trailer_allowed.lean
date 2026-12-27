@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::send::{impl fictionet_proto_http1::http1::send::Knowledge for fictionet_proto_http1::http1::send::Known}::trailer_allowed]:
-    Source: 'protocols/http1/src/http1/send.rs'
+    Source: 'crates/protocols/http1/src/http1/send.rs'
     Visibility: public -/
 def
   http1.send.Known.Insts.Fictionet_proto_http1Http1SendKnowledge.trailer_allowed

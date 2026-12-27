@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv6::chained]:
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 def ipv6.chained (next : Std.U8) : Result Bool := do
   ok (((((next = ipv6.HOP_BY_HOP) || (next = ipv6.ROUTING)) || (next =
     ipv6.DESTINATION)) || (next = ipv6.FRAGMENT)) || (next = ipv6.AH))

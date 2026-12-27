@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::authentication::names_none]:
-    Source: 'protocols/ssh/src/ssh/authentication.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/authentication.rs' -/
 def ssh.authentication.names_none
   (names : Slice Std.U8) (start : Std.Usize) («end» : Std.Usize) :
   Result Bool

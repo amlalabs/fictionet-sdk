@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::receive::Tables]
-    Source: 'engines/dhcp/src/server/receive.rs' -/
+    Source: 'crates/engines/dhcp/src/server/receive.rs' -/
 structure server.receive.Tables where
   bindings : Slice server.Binding
   offers : Slice server.Offer
@@ -32,7 +32,7 @@ structure server.receive.Tables where
   now_ms : Std.U64
 
 /-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Places, Clause0_Joined>}::tables]:
-    Source: 'engines/dhcp/src/server/receive.rs' -/
+    Source: 'crates/engines/dhcp/src/server/receive.rs' -/
 def server.receive.Server.tables
   {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
   {Clause0_Declined : Type _} {Clause0_Places : Type _} {Clause0_Joined :

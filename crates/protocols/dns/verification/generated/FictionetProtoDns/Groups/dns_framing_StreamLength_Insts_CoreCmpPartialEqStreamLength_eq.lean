@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_framing::{impl core::cmp::PartialEq<fictionet_proto_dns::dns_framing::StreamLength> for fictionet_proto_dns::dns_framing::StreamLength}::eq]:
-    Source: 'protocols/dns/src/dns/framing.rs'
+    Source: 'crates/protocols/dns/src/dns/framing.rs'
     Visibility: public -/
 def dns_framing.StreamLength.Insts.CoreCmpPartialEqStreamLength.eq
   (self : dns_framing.StreamLength) (other : dns_framing.StreamLength) :
@@ -31,7 +31,7 @@ def dns_framing.StreamLength.Insts.CoreCmpPartialEqStreamLength.eq
     other.length
 
 /-- Trait implementation: [fictionet_proto_dns::dns_framing::{impl core::cmp::PartialEq<fictionet_proto_dns::dns_framing::StreamLength> for fictionet_proto_dns::dns_framing::StreamLength}]
-    Source: 'protocols/dns/src/dns/framing.rs' -/
+    Source: 'crates/protocols/dns/src/dns/framing.rs' -/
 @[expose, reducible]
 def dns_framing.StreamLength.Insts.CoreCmpPartialEqStreamLength :
   core.cmp.PartialEq dns_framing.StreamLength dns_framing.StreamLength := {

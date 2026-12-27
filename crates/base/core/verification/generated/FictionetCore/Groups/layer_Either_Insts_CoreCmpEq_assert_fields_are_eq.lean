@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::layer::{impl core::cmp::Eq for fictionet_core::layer::Either<X, Y>}::assert_fields_are_eq]:
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 def layer.Either.Insts.CoreCmpEq.assert_fields_are_eq
   {X : Type _} {Y : Type _} (corecmpEqInst : core.cmp.Eq X) (corecmpEqInst1 :
@@ -31,7 +31,7 @@ def layer.Either.Insts.CoreCmpEq.assert_fields_are_eq
   ok ()
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::cmp::Eq for fictionet_core::layer::Either<X, Y>}]
-    Source: 'base/core/src/layer.rs' -/
+    Source: 'crates/base/core/src/layer.rs' -/
 @[expose, reducible]
 def layer.Either.Insts.CoreCmpEq {X : Type _} {Y : Type _} (corecmpEqInst :
   core.cmp.Eq X) (corecmpEqInst1 : core.cmp.Eq Y) : core.cmp.Eq (layer.Either X

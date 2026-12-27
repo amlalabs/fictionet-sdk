@@ -26,14 +26,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::select::Timer]
-    Source: 'engines/dhcp/src/server/select.rs' -/
+    Source: 'crates/engines/dhcp/src/server/select.rs' -/
 structure server.select.Timer where
   value : Option Duration
   selected : Bool
   requested : Bool
 
 /-- [fictionet_engine_dhcp::server::select::timer]:
-    Source: 'engines/dhcp/src/server/select.rs' -/
+    Source: 'crates/engines/dhcp/src/server/select.rs' -/
 def server.select.timer
   (ctx : server.select.Context) (code : Std.U8) (computed : Option Duration) :
   Result server.select.Timer

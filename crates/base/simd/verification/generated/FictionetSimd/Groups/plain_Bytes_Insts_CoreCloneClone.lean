@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_simd
 /-- Trait implementation: [fictionet_simd::plain::{impl core::clone::Clone for fictionet_simd::plain::Bytes<N>}]
-    Source: 'base/simd/src/plain.rs' -/
+    Source: 'crates/base/simd/src/plain.rs' -/
 @[expose, reducible]
 def plain.Bytes.Insts.CoreCloneClone (N : Std.Usize) : core.clone.Clone
   (plain.Bytes N) := {

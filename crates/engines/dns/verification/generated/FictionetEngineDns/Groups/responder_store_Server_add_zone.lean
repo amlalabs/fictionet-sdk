@@ -32,7 +32,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::store::{fictionet_engine_dns::responder::Server<M, Clause0_Zones, Clause0_Records, Clause0_Blocked, Clause0_Octets, Clause0_Stage, Clause0_Sections>}::add_zone]:
-    Source: 'engines/dns/src/responder/store.rs'
+    Source: 'crates/engines/dns/src/responder/store.rs'
     Visibility: public -/
 def responder.store.Server.add_zone
   {M : Type _} {Clause0_Zones : Type _} {Clause0_Records : Type _}

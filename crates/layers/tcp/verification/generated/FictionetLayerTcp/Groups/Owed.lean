@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::Owed]
-    Source: 'layers/tcp/src/lib.rs'
+    Source: 'crates/layers/tcp/src/lib.rs'
     Visibility: public -/
 structure Owed where
   ends : conn.Ends
@@ -38,7 +38,7 @@ structure Owed where
   ts_ecr : Std.U32
 
 /-- Trait declaration: [fictionet_layer_tcp::memory::Memory]
-    Source: 'layers/tcp/src/memory.rs'
+    Source: 'crates/layers/tcp/src/memory.rs'
     Visibility: public -/
 structure memory.Memory (Self : Type _) (Self_Buffer : Type _) (Self_Runs :
   Type _) (Self_Rows : Type _) (Self_Owed : Type _) where

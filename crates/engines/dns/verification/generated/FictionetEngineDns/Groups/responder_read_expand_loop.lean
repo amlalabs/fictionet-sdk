@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::read::expand]: loop 0:
-    Source: 'engines/dns/src/responder/read.rs' -/
+    Source: 'crates/engines/dns/src/responder/read.rs' -/
 @[rust_loop]
 def responder.read.expand_loop
   (m : Slice Std.U8) (out : Slice Std.U8) («to» : Std.Usize)
@@ -73,7 +73,7 @@ def responder.read.expand_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::responder::read::expand]:
-    Source: 'engines/dns/src/responder/read.rs' -/
+    Source: 'crates/engines/dns/src/responder/read.rs' -/
 @[expose, reducible]
 def responder.read.expand
   (m : Slice Std.U8) («at» : Std.Usize) (out : Slice Std.U8)

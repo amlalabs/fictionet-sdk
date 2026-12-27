@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ascii::hex_at]:
-    Source: 'base/codec/src/ascii.rs' -/
+    Source: 'crates/base/codec/src/ascii.rs' -/
 def ascii.hex_at
   (bytes : Slice Std.U8) («at» : Std.Usize) : Result (Option Std.U8) := do
   let o ← parse.byte_at bytes «at»

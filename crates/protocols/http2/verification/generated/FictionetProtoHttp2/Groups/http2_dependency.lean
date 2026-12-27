@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::dependency]:
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 def http2.dependency (value : Std.U64) : Result http2.Dependency := do
   let i ← value >>> 8#i32
   let i1 ← lift (UScalar.cast .U32 i)

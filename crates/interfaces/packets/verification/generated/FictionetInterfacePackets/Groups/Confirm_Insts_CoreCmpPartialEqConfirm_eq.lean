@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_packets
 /-- [fictionet_interface_packets::{impl core::cmp::PartialEq<fictionet_interface_packets::Confirm> for fictionet_interface_packets::Confirm}::eq]:
-    Source: 'interfaces/packets/src/lib.rs'
+    Source: 'crates/interfaces/packets/src/lib.rs'
     Visibility: public -/
 def Confirm.Insts.CoreCmpPartialEqConfirm.eq
   (self : Confirm) (other : Confirm) : Result Bool := do

@@ -24,12 +24,12 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::memory::REASSEMBLED6]
-    Source: 'layers/ip/src/memory.rs'
+    Source: 'crates/layers/ip/src/memory.rs'
     Visibility: public -/
 @[global_simps, irreducible] def memory.REASSEMBLED6 : Std.Usize := 1500#usize
 
 /-- [fictionet_layer_ip::memory::data6]:
-    Source: 'layers/ip/src/memory.rs' -/
+    Source: 'crates/layers/ip/src/memory.rs' -/
 def memory.data6 (mtu : Std.Usize) : Result Std.Usize := do
   if mtu < v6.MTU_MIN
   then ok 0#usize

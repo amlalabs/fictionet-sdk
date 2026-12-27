@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::ParameterValue> for fictionet_proto_quic::quic::ParameterValue}::eq]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.ParameterValue.Insts.CoreCmpPartialEqParameterValue.eq
   (self : quic.ParameterValue) (other : quic.ParameterValue) :
@@ -57,7 +57,7 @@ def quic.ParameterValue.Insts.CoreCmpPartialEqParameterValue.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::cmp::PartialEq<fictionet_proto_quic::quic::ParameterValue> for fictionet_proto_quic::quic::ParameterValue}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.ParameterValue.Insts.CoreCmpPartialEqParameterValue :
   core.cmp.PartialEq quic.ParameterValue quic.ParameterValue := {

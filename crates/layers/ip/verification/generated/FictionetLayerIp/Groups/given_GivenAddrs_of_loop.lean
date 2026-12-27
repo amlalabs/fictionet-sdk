@@ -26,7 +26,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::given::{fictionet_layer_ip::given::GivenAddrs}::of]: loop 0:
-    Source: 'layers/ip/src/given.rs'
+    Source: 'crates/layers/ip/src/given.rs'
     Visibility: public -/
 @[rust_loop]
 def given.GivenAddrs.of_loop
@@ -44,7 +44,7 @@ def given.GivenAddrs.of_loop
 partial_fixpoint
 
 /-- [fictionet_layer_ip::given::{fictionet_layer_ip::given::GivenAddrs}::of]:
-    Source: 'layers/ip/src/given.rs'
+    Source: 'crates/layers/ip/src/given.rs'
     Visibility: public -/
 def given.GivenAddrs.of
   (cidrs : Slice given.GivenCidr) : Result (Option given.GivenAddrs) := do

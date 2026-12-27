@@ -25,7 +25,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::routes::prefer6_avoiding]:
-    Source: 'layers/ip/src/routes.rs'
+    Source: 'crates/layers/ip/src/routes.rs'
     Visibility: public -/
 def routes.prefer6_avoiding
   (sa : Cidr6) (deprecated_a : Bool) (sb : Cidr6) (deprecated_b : Bool)

@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::segment::sack_blocks]: loop 0:
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[rust_loop]
 def segment.sack_blocks_loop
   (summary : segment.Summary) (area : Slice Std.U8) («end» : Std.Usize)
@@ -65,7 +65,7 @@ def segment.sack_blocks_loop
 partial_fixpoint
 
 /-- [fictionet_proto_tcp::segment::sack_blocks]:
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[expose, reducible]
 def segment.sack_blocks
   (summary : segment.Summary) (area : Slice Std.U8) («at» : Std.Usize)

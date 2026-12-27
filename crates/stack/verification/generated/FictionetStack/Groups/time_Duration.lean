@@ -19,13 +19,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::time::Duration]
-    Source: 'stack/src/time.rs'
+    Source: 'crates/stack/src/time.rs'
     Visibility: public -/
 structure time.Duration where
   micros : Std.U64
 
 /-- [fictionet_stack::time::{fictionet_stack::time::Duration}::from_micros]:
-    Source: 'stack/src/time.rs'
+    Source: 'crates/stack/src/time.rs'
     Visibility: public -/
 def time.Duration.from_micros (micros : Std.U64) : Result time.Duration := do
   ok { micros }

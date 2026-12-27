@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::group_link]:
-    Source: 'layers/link/src/nd.rs'
+    Source: 'crates/layers/link/src/nd.rs'
     Visibility: public -/
 def nd.group_link (group : Std.U128) : Result (Array Std.U8 6#usize) := do
   let g ← lift (core.num.U128.to_be_bytes group)

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_pz::Immutable for fictionet_proto_tls::tls::SelectedPsk}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.SelectedPsk.Insts.Fictionet_pzImmutable : fictionet_pz.Immutable
   tls.SelectedPsk := {

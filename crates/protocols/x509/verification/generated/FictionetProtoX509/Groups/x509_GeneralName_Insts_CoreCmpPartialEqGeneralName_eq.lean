@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::GeneralName> for fictionet_proto_x509::x509::GeneralName}::eq]:
-    Source: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.GeneralName.Insts.CoreCmpPartialEqGeneralName.eq
   (self : x509.GeneralName) (other : x509.GeneralName) : Result Bool := do
@@ -36,7 +36,7 @@ def x509.GeneralName.Insts.CoreCmpPartialEqGeneralName.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::GeneralName> for fictionet_proto_x509::x509::GeneralName}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.GeneralName.Insts.CoreCmpPartialEqGeneralName :
   core.cmp.PartialEq x509.GeneralName x509.GeneralName := {

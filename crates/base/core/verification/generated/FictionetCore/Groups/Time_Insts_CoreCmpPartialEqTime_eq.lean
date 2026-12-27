@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::{impl core::cmp::PartialEq<fictionet_core::Time> for fictionet_core::Time}::eq]:
-    Source: 'base/core/src/lib.rs'
+    Source: 'crates/base/core/src/lib.rs'
     Visibility: public -/
 def Time.Insts.CoreCmpPartialEqTime.eq
   (self : Time) (other : Time) : Result Bool := do
   ok (self = other)
 
 /-- Trait implementation: [fictionet_core::{impl core::cmp::PartialEq<fictionet_core::Time> for fictionet_core::Time}]
-    Source: 'base/core/src/lib.rs' -/
+    Source: 'crates/base/core/src/lib.rs' -/
 @[expose, reducible]
 def Time.Insts.CoreCmpPartialEqTime : core.cmp.PartialEq Time Time := {
   eq := Time.Insts.CoreCmpPartialEqTime.eq

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::ip_literal]:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 def ip_literal (bytes : Slice Std.U8) : Result Bool := do
   let i := Slice.len bytes
   if i < 2#usize

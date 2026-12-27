@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::{fictionet_proto_httpsig::signature::SignatureInputs<'a>}::get]:
-    Source: 'protocols/httpsig/src/signature.rs'
+    Source: 'crates/protocols/httpsig/src/signature.rs'
     Visibility: public -/
 def signature.SignatureInputs.get
   (self : signature.SignatureInputs) (label : Slice Std.U8) :

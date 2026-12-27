@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::layer::{impl core::cmp::PartialEq<fictionet_core::layer::Turn> for fictionet_core::layer::Turn}::eq]:
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 def layer.Turn.Insts.CoreCmpPartialEqTurn.eq
   (self : layer.Turn) (other : layer.Turn) : Result Bool := do
@@ -29,7 +29,7 @@ def layer.Turn.Insts.CoreCmpPartialEqTurn.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::cmp::PartialEq<fictionet_core::layer::Turn> for fictionet_core::layer::Turn}]
-    Source: 'base/core/src/layer.rs' -/
+    Source: 'crates/base/core/src/layer.rs' -/
 @[expose, reducible]
 def layer.Turn.Insts.CoreCmpPartialEqTurn : core.cmp.PartialEq layer.Turn
   layer.Turn := {
@@ -37,7 +37,7 @@ def layer.Turn.Insts.CoreCmpPartialEqTurn : core.cmp.PartialEq layer.Turn
 }
 
 /-- Trait implementation: [fictionet_core::layer::{impl core::cmp::Eq for fictionet_core::layer::Turn}]
-    Source: 'base/core/src/layer.rs' -/
+    Source: 'crates/base/core/src/layer.rs' -/
 @[reducible]
 impl_def layer.Turn.Insts.CoreCmpEq : core.cmp.Eq layer.Turn := {
   partialEqInst := layer.Turn.Insts.CoreCmpPartialEqTurn

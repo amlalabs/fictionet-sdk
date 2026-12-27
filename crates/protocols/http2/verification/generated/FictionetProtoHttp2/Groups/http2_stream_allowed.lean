@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::stream_allowed]:
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 def http2.stream_allowed (kind : Std.U8) (stream : Std.U32) : Result Bool := do
   match kind with
   | 0#uscalar => ok (stream != 0#u32)

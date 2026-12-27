@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_kdf
 /-- Trait implementation: [fictionet_kdf::{impl core::cmp::Eq for fictionet_kdf::Refused}]
-    Source: 'base/crypto/kdf/src/lib.rs' -/
+    Source: 'crates/base/crypto/kdf/src/lib.rs' -/
 @[expose, reducible]
 def Refused.Insts.CoreCmpEq : core.cmp.Eq Refused := {
   partialEqInst := Refused.Insts.CoreCmpPartialEqRefused

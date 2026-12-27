@@ -22,14 +22,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::{impl fictionet_proto_domain_names::ServerNameView for fictionet_proto_domain_names::ServerName<'_0>}::name_type]:
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 def ServerName.Insts.Fictionet_proto_domain_namesServerNameView.name_type
   (self : ServerName) : Result Std.U8 := do
   ok self.name_type
 
 /-- Trait implementation: [fictionet_proto_domain_names::{impl fictionet_proto_domain_names::ServerNameView for fictionet_proto_domain_names::ServerName<'_0>}]
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[expose, reducible]
 def ServerName.Insts.Fictionet_proto_domain_namesServerNameView :
   ServerNameView ServerName := {

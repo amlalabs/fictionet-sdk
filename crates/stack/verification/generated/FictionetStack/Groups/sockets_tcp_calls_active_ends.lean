@@ -30,7 +30,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::tcp_calls::active_ends]:
-    Source: 'stack/src/sockets/tcp_calls.rs' -/
+    Source: 'crates/stack/src/sockets/tcp_calls.rs' -/
 def sockets.tcp_calls.active_ends
   (cx : iface.context.Context) (remote : sockets.Endpoint)
   («local» : sockets.ListenEndpoint) :

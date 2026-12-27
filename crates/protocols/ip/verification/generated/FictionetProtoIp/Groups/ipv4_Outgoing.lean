@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv4::Outgoing]
-    Source: 'protocols/ip/src/ipv4.rs'
+    Source: 'crates/protocols/ip/src/ipv4.rs'
     Visibility: public -/
 structure ipv4.Outgoing where
   tos : Std.U8
@@ -31,28 +31,28 @@ structure ipv4.Outgoing where
   destination : Std.U32
 
 /-- [fictionet_proto_ip::ipv4::{impl core::clone::Clone for fictionet_proto_ip::ipv4::Outgoing}::clone]:
-    Source: 'protocols/ip/src/ipv4.rs'
+    Source: 'crates/protocols/ip/src/ipv4.rs'
     Visibility: public -/
 def ipv4.Outgoing.Insts.CoreCloneClone.clone
   (self : ipv4.Outgoing) : Result ipv4.Outgoing := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ip::ipv4::{impl core::clone::Clone for fictionet_proto_ip::ipv4::Outgoing}]
-    Source: 'protocols/ip/src/ipv4.rs' -/
+    Source: 'crates/protocols/ip/src/ipv4.rs' -/
 @[expose, reducible]
 def ipv4.Outgoing.Insts.CoreCloneClone : core.clone.Clone ipv4.Outgoing := {
   clone := ipv4.Outgoing.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ipv4::{impl core::marker::Copy for fictionet_proto_ip::ipv4::Outgoing}]
-    Source: 'protocols/ip/src/ipv4.rs' -/
+    Source: 'crates/protocols/ip/src/ipv4.rs' -/
 @[expose, reducible]
 def ipv4.Outgoing.Insts.CoreMarkerCopy : core.marker.Copy ipv4.Outgoing := {
   cloneInst := ipv4.Outgoing.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ipv4::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::ipv4::Outgoing}]
-    Source: 'protocols/ip/src/ipv4.rs' -/
+    Source: 'crates/protocols/ip/src/ipv4.rs' -/
 @[expose, reducible]
 def ipv4.Outgoing.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ipv4.Outgoing := {

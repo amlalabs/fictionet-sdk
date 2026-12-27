@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::marker::StructuralPartialEq for fictionet_layer_tcp::conn::RecoveryExit}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[expose, reducible]
 def conn.RecoveryExit.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq conn.RecoveryExit := {

@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::owned::queue]:
-    Source: 'net/src/iface/owned.rs' -/
+    Source: 'crates/net/src/iface/owned.rs' -/
 def iface.owned.queue
   (cfg : fictionet_layer_udp.memory.Config) :
   Result (Option (fictionet_layer_udp.Queue (alloc.vec.Vec

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::OcspResponse> for fictionet_proto_tls::tls::OcspResponse}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.OcspResponse.Insts.CoreCmpPartialEqOcspResponse.eq
   (self : tls.OcspResponse) (other : tls.OcspResponse) : Result Bool := do
@@ -29,7 +29,7 @@ def tls.OcspResponse.Insts.CoreCmpPartialEqOcspResponse.eq
     other.response
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::OcspResponse> for fictionet_proto_tls::tls::OcspResponse}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.OcspResponse.Insts.CoreCmpPartialEqOcspResponse : core.cmp.PartialEq
   tls.OcspResponse tls.OcspResponse := {

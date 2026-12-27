@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::Ed25519PrivateKey> for fictionet_proto_keys::keys::Ed25519PrivateKey}::eq]:
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
+    Source: 'crates/protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'crates/protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Ed25519PrivateKey.Insts.CoreCmpPartialEqEd25519PrivateKey.eq
   (self : keys.Ed25519PrivateKey) (other : keys.Ed25519PrivateKey) :
@@ -30,7 +30,7 @@ def keys.Ed25519PrivateKey.Insts.CoreCmpPartialEqEd25519PrivateKey.eq
   fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.seed other.seed
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::Ed25519PrivateKey> for fictionet_proto_keys::keys::Ed25519PrivateKey}]
-    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'crates/protocols/keys/src/keys.rs' -/
 @[reducible]
 impl_def keys.Ed25519PrivateKey.Insts.CoreCmpPartialEqEd25519PrivateKey :
   core.cmp.PartialEq keys.Ed25519PrivateKey keys.Ed25519PrivateKey := {

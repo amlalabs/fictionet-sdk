@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ident::starts_ssh]:
-    Source: 'protocols/ssh/src/ident.rs' -/
+    Source: 'crates/protocols/ssh/src/ident.rs' -/
 def ident.starts_ssh
   (bytes : Slice Std.U8) («at» : Std.Usize) («end» : Std.Usize) :
   Result Bool

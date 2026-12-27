@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::facade::select_transport_wake]:
-    Source: 'stack/src/facade.rs'
+    Source: 'crates/stack/src/facade.rs'
     Visibility: public -/
 def facade.select_transport_wake
   (tcp_count : Std.Usize) (tcp_owed_len : Std.Usize) (tcp_wake : Std.U64)

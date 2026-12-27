@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::BoundaryLine}::clone]:
-    Source: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.BoundaryLine.Insts.CoreCloneClone.clone
   (self : x509.BoundaryLine) : Result x509.BoundaryLine := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::clone::Clone for fictionet_proto_x509::x509::BoundaryLine}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.BoundaryLine.Insts.CoreCloneClone : core.clone.Clone x509.BoundaryLine
   := {
@@ -35,7 +35,7 @@ def x509.BoundaryLine.Insts.CoreCloneClone : core.clone.Clone x509.BoundaryLine
 }
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::marker::Copy for fictionet_proto_x509::x509::BoundaryLine}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.BoundaryLine.Insts.CoreMarkerCopy : core.marker.Copy x509.BoundaryLine
   := {

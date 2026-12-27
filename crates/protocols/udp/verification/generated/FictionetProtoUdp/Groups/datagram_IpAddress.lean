@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::IpAddress]
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive datagram.IpAddress where
@@ -27,14 +27,14 @@ inductive datagram.IpAddress where
 | V6 : Array Std.U8 16#usize → datagram.IpAddress
 
 /-- [fictionet_proto_udp::datagram::{impl core::clone::Clone for fictionet_proto_udp::datagram::IpAddress}::clone]:
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 def datagram.IpAddress.Insts.CoreCloneClone.clone
   (self : datagram.IpAddress) : Result datagram.IpAddress := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::clone::Clone for fictionet_proto_udp::datagram::IpAddress}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.IpAddress.Insts.CoreCloneClone : core.clone.Clone
   datagram.IpAddress := {
@@ -42,7 +42,7 @@ def datagram.IpAddress.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::marker::Copy for fictionet_proto_udp::datagram::IpAddress}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.IpAddress.Insts.CoreMarkerCopy : core.marker.Copy
   datagram.IpAddress := {
@@ -50,7 +50,7 @@ def datagram.IpAddress.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::marker::StructuralPartialEq for fictionet_proto_udp::datagram::IpAddress}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.IpAddress.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq datagram.IpAddress := {

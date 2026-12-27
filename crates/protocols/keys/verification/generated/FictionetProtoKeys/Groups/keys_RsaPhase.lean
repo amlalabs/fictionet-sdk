@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::RsaPhase]
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 @[discriminant isize]
 inductive keys.RsaPhase where
 | SequenceTag : keys.RsaPhase
@@ -38,7 +38,7 @@ inductive keys.RsaPhase where
 | Failed : keys.RsaPhase
 
 /-- [fictionet_proto_keys::keys::RsaPublic]
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 structure keys.RsaPublic where
   phase : keys.RsaPhase
   field : keys.RsaField
@@ -52,7 +52,7 @@ structure keys.RsaPublic where
   integers : Std.U8
 
 /-- [fictionet_proto_keys::keys::Get]
-    Source: 'protocols/keys/src/keys.rs'
+    Source: 'crates/protocols/keys/src/keys.rs'
     Visibility: public -/
 structure keys.Get where
   root : keys.Kind

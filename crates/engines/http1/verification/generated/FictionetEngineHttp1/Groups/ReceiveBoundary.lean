@@ -19,14 +19,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::ReceiveBoundary]
-    Source: 'engines/http1/src/lib.rs' -/
+    Source: 'crates/engines/http1/src/lib.rs' -/
 structure ReceiveBoundary where
   connect : Bool
   close_after : Bool
   explicit : Bool
 
 /-- [fictionet_engine_http1::Receiving]
-    Source: 'engines/http1/src/lib.rs' -/
+    Source: 'crates/engines/http1/src/lib.rs' -/
 structure Receiving where
   number : Std.U64
   close : Bool
@@ -35,21 +35,21 @@ structure Receiving where
   after : ReceiveBoundary
 
 /-- [fictionet_engine_http1::{impl core::clone::Clone for fictionet_engine_http1::Receiving}::clone]:
-    Source: 'engines/http1/src/lib.rs'
+    Source: 'crates/engines/http1/src/lib.rs'
     Visibility: public -/
 def Receiving.Insts.CoreCloneClone.clone
   (self : Receiving) : Result Receiving := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_http1::{impl core::clone::Clone for fictionet_engine_http1::Receiving}]
-    Source: 'engines/http1/src/lib.rs' -/
+    Source: 'crates/engines/http1/src/lib.rs' -/
 @[expose, reducible]
 def Receiving.Insts.CoreCloneClone : core.clone.Clone Receiving := {
   clone := Receiving.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_http1::{impl core::marker::Copy for fictionet_engine_http1::Receiving}]
-    Source: 'engines/http1/src/lib.rs' -/
+    Source: 'crates/engines/http1/src/lib.rs' -/
 @[expose, reducible]
 def Receiving.Insts.CoreMarkerCopy : core.marker.Copy Receiving := {
   cloneInst := Receiving.Insts.CoreCloneClone

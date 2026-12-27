@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ethernet::Client]
-    Source: 'protocols/link/src/ethernet.rs'
+    Source: 'crates/protocols/link/src/ethernet.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive ethernet.Client where
@@ -29,7 +29,7 @@ inductive ethernet.Client where
 | Llc : ethernet.Client
 
 /-- [fictionet_proto_link::ethernet::Request]
-    Source: 'protocols/link/src/ethernet.rs'
+    Source: 'crates/protocols/link/src/ethernet.rs'
     Visibility: public -/
 structure ethernet.Request where
   destination : Array Std.U8 6#usize
@@ -39,7 +39,7 @@ structure ethernet.Request where
   data : Slice Std.U8
 
 /-- [fictionet_proto_link::arp::ethernet_request]:
-    Source: 'protocols/link/src/arp.rs'
+    Source: 'crates/protocols/link/src/arp.rs'
     Visibility: public -/
 def arp.ethernet_request
   (sender : Array Std.U8 6#usize) («to» : Option (Array Std.U8 6#usize))

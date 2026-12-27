@@ -19,14 +19,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::rtt::Config]
-    Source: 'protocols/quic/src/rtt.rs'
+    Source: 'crates/protocols/quic/src/rtt.rs'
     Visibility: public -/
 structure rtt.Config where
   initial_rtt : Std.U64
   granularity : Std.U64
 
 /-- [fictionet_proto_quic::rtt::{fictionet_proto_quic::rtt::Config}::new]:
-    Source: 'protocols/quic/src/rtt.rs'
+    Source: 'crates/protocols/quic/src/rtt.rs'
     Visibility: public -/
 def rtt.Config.new
   (initial_rtt : Std.U64) (granularity : Std.U64) :

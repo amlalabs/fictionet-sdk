@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::store::Data]
-    Source: 'engines/dns/src/responder/store.rs'
+    Source: 'crates/engines/dns/src/responder/store.rs'
     Visibility: public -/
 structure responder.store.Data where
   owner : Slice Std.U8
@@ -28,14 +28,14 @@ structure responder.store.Data where
   data : Slice Std.U8
 
 /-- [fictionet_engine_dns::responder::store::{impl core::clone::Clone for fictionet_engine_dns::responder::store::Data<'a>}::clone]:
-    Source: 'engines/dns/src/responder/store.rs'
+    Source: 'crates/engines/dns/src/responder/store.rs'
     Visibility: public -/
 def responder.store.Data.Insts.CoreCloneClone.clone
   (self : responder.store.Data) : Result responder.store.Data := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dns::responder::store::{impl core::clone::Clone for fictionet_engine_dns::responder::store::Data<'a>}]
-    Source: 'engines/dns/src/responder/store.rs' -/
+    Source: 'crates/engines/dns/src/responder/store.rs' -/
 @[expose, reducible]
 def responder.store.Data.Insts.CoreCloneClone : core.clone.Clone
   responder.store.Data := {
@@ -43,7 +43,7 @@ def responder.store.Data.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_engine_dns::responder::store::{impl core::marker::Copy for fictionet_engine_dns::responder::store::Data<'a>}]
-    Source: 'engines/dns/src/responder/store.rs' -/
+    Source: 'crates/engines/dns/src/responder/store.rs' -/
 @[expose, reducible]
 def responder.store.Data.Insts.CoreMarkerCopy : core.marker.Copy
   responder.store.Data := {

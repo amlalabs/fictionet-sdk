@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<(K, V)>> for fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new::{closure}<K, V, N>}::call_once]:
-    Source: 'base/core/src/table.rs' -/
+    Source: 'crates/base/core/src/table.rs' -/
 def
   table.Table.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionPair.call_once
   {K : Type _} {V : Type _} {N : Std.Usize} (c : table.Table.new.closure K V N)
@@ -33,7 +33,7 @@ def
   ok o
 
 /-- Trait implementation: [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<(K, V)>> for fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new::{closure}<K, V, N>}]
-    Source: 'base/core/src/table.rs' -/
+    Source: 'crates/base/core/src/table.rs' -/
 @[expose, reducible]
 def table.Table.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionPair (K
   : Type _) (V : Type _) (N : Std.Usize) : core.ops.function.FnOnce
@@ -43,7 +43,7 @@ def table.Table.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionPair (K
 }
 
 /-- Trait implementation: [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<(K, V)>> for fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new::{closure}<K, V, N>}]
-    Source: 'base/core/src/table.rs' -/
+    Source: 'crates/base/core/src/table.rs' -/
 @[expose, reducible]
 def table.Table.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPair (K :
   Type _) (V : Type _) (N : Std.Usize) : core.ops.function.FnMut

@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::draw_nonce_from]:
-    Source: 'layers/link/src/nd.rs' -/
+    Source: 'crates/layers/link/src/nd.rs' -/
 def nd.draw_nonce_from
   (nonces : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) :
   Result (Std.U64 × (fictionet_core.entropy.Stream

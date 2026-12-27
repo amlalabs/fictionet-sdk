@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::{impl core::cmp::PartialEq<fictionet_proto_dns::dns_message::Compressed> for fictionet_proto_dns::dns_message::Compressed}::eq]:
-    Source: 'protocols/dns/src/dns/message.rs'
+    Source: 'crates/protocols/dns/src/dns/message.rs'
     Visibility: public -/
 def dns_message.Compressed.Insts.CoreCmpPartialEqCompressed.eq
   (self : dns_message.Compressed) (other : dns_message.Compressed) :
@@ -31,7 +31,7 @@ def dns_message.Compressed.Insts.CoreCmpPartialEqCompressed.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::cmp::PartialEq<fictionet_proto_dns::dns_message::Compressed> for fictionet_proto_dns::dns_message::Compressed}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[expose, reducible]
 def dns_message.Compressed.Insts.CoreCmpPartialEqCompressed :
   core.cmp.PartialEq dns_message.Compressed dns_message.Compressed := {
@@ -39,7 +39,7 @@ def dns_message.Compressed.Insts.CoreCmpPartialEqCompressed :
 }
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::cmp::Eq for fictionet_proto_dns::dns_message::Compressed}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[reducible]
 impl_def dns_message.Compressed.Insts.CoreCmpEq : core.cmp.Eq
   dns_message.Compressed := {

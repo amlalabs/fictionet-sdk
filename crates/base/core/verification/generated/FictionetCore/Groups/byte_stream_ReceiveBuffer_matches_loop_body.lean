@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::matches]: loop body 0:
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 @[rust_loop_body]
 def byte_stream.ReceiveBuffer.matches_loop.body
   (n : Std.Usize) (kept : Slice Std.U8) (sent : Slice Std.U8) (same : Bool)
@@ -36,7 +36,7 @@ def byte_stream.ReceiveBuffer.matches_loop.body
   else ok (done same)
 
 /-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::matches]: loop 0:
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 @[rust_loop]
 def byte_stream.ReceiveBuffer.matches_loop
   (n : Std.Usize) (kept : Slice Std.U8) (sent : Slice Std.U8) (same : Bool)
@@ -49,7 +49,7 @@ def byte_stream.ReceiveBuffer.matches_loop
     (same, i)
 
 /-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::matches]:
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 def byte_stream.ReceiveBuffer.matches
   {N : Std.Usize} {WORDS : Std.Usize}
   (self : byte_stream.ReceiveBuffer N WORDS) (data : Slice Std.U8)

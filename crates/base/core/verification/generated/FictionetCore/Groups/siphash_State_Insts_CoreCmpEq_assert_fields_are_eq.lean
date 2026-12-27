@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::siphash::{impl core::cmp::Eq for fictionet_core::siphash::State}::assert_fields_are_eq]:
-    Source: 'base/core/src/siphash.rs'
+    Source: 'crates/base/core/src/siphash.rs'
     Visibility: public -/
 def siphash.State.Insts.CoreCmpEq.assert_fields_are_eq
   (self : siphash.State) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_core::siphash::{impl core::cmp::Eq for fictionet_core::siphash::State}]
-    Source: 'base/core/src/siphash.rs' -/
+    Source: 'crates/base/core/src/siphash.rs' -/
 @[expose, reducible]
 def siphash.State.Insts.CoreCmpEq : core.cmp.Eq siphash.State := {
   partialEqInst := siphash.State.Insts.CoreCmpPartialEqState

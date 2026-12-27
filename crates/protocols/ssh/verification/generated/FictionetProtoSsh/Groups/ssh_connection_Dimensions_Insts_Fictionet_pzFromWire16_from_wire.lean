@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{impl fictionet_pz::FromWire<16usize> for fictionet_proto_ssh::ssh_connection::Dimensions}::from_wire]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 def ssh_connection.Dimensions.Insts.Fictionet_pzFromWire16.from_wire
   (octets : Array Std.U8 16#usize) : Result ssh_connection.Dimensions := do
   ssh_connection.Dimensions.pz_read octets
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl fictionet_pz::FromWire<16usize> for fictionet_proto_ssh::ssh_connection::Dimensions}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[expose, reducible]
 def ssh_connection.Dimensions.Insts.Fictionet_pzFromWire16 :
   fictionet_pz.FromWire ssh_connection.Dimensions 16#usize := {

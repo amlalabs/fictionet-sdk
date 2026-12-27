@@ -25,7 +25,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::connected::{impl fictionet_core::layer::Told<fictionet_interface_datagrams::TooBig> for fictionet_layer_udp::connected::ConnectedUdp}::told]:
-    Source: 'layers/udp/src/connected.rs'
+    Source: 'crates/layers/udp/src/connected.rs'
     Visibility: public -/
 def connected.ConnectedUdp.Insts.Fictionet_coreLayerToldTooBig.told
   (self : connected.ConnectedUdp) (_now : Std.U64)
@@ -35,7 +35,7 @@ def connected.ConnectedUdp.Insts.Fictionet_coreLayerToldTooBig.told
   ok self
 
 /-- Trait implementation: [fictionet_layer_udp::connected::{impl fictionet_core::layer::Told<fictionet_interface_datagrams::TooBig> for fictionet_layer_udp::connected::ConnectedUdp}]
-    Source: 'layers/udp/src/connected.rs' -/
+    Source: 'crates/layers/udp/src/connected.rs' -/
 @[expose, reducible]
 def connected.ConnectedUdp.Insts.Fictionet_coreLayerToldTooBig :
   fictionet_core.layer.Told connected.ConnectedUdp

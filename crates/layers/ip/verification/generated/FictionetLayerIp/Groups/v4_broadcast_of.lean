@@ -24,7 +24,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v4::broadcast_of]:
-    Source: 'layers/ip/src/v4.rs' -/
+    Source: 'crates/layers/ip/src/v4.rs' -/
 def v4.broadcast_of (cidr : Cidr4) : Result (Option Std.U32) := do
   if cidr.prefix >= 31#u8
   then ok none

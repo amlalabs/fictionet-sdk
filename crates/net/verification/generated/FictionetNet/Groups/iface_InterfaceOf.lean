@@ -21,12 +21,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::InterfaceOf]
-    Source: 'net/src/iface.rs' -/
+    Source: 'crates/net/src/iface.rs' -/
 structure iface.InterfaceOf (R : Std.Usize) (MB : Std.Usize) where
   core : fictionet_stack.iface.InterfaceOf R MB
 
 /-- [fictionet_net::iface::{impl core::clone::Clone for fictionet_net::iface::InterfaceOf<R, MB>}::clone]:
-    Source: 'net/src/iface.rs'
+    Source: 'crates/net/src/iface.rs'
     Visibility: public -/
 def iface.InterfaceOf.Insts.CoreCloneClone.clone
   {R : Std.Usize} {MB : Std.Usize} (self : iface.InterfaceOf R MB) :
@@ -37,7 +37,7 @@ def iface.InterfaceOf.Insts.CoreCloneClone.clone
   ok { core := io }
 
 /-- Trait implementation: [fictionet_net::iface::{impl core::clone::Clone for fictionet_net::iface::InterfaceOf<R, MB>}]
-    Source: 'net/src/iface.rs' -/
+    Source: 'crates/net/src/iface.rs' -/
 @[expose, reducible]
 def iface.InterfaceOf.Insts.CoreCloneClone (R : Std.Usize) (MB : Std.Usize) :
   core.clone.Clone (iface.InterfaceOf R MB) := {

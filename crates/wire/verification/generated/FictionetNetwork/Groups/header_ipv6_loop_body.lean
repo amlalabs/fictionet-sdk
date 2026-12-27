@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_network
 
 /-- [fictionet_network::header::ipv6]: loop body 0:
-    Source: 'wire/src/header.rs' -/
+    Source: 'crates/wire/src/header.rs' -/
 @[rust_loop_body]
 def header.ipv6_loop.body
   (bytes : Slice Std.U8) (value : Std.U128) («at» : Std.Usize) :
@@ -39,7 +39,7 @@ def header.ipv6_loop.body
   else ok (done value)
 
 /-- [fictionet_network::header::ipv6]: loop 0:
-    Source: 'wire/src/header.rs' -/
+    Source: 'crates/wire/src/header.rs' -/
 @[rust_loop]
 def header.ipv6_loop
   (bytes : Slice Std.U8) (value : Std.U128) («at» : Std.Usize) :
@@ -50,7 +50,7 @@ def header.ipv6_loop
     (value, «at»)
 
 /-- [fictionet_network::header::ipv6]:
-    Source: 'wire/src/header.rs' -/
+    Source: 'crates/wire/src/header.rs' -/
 def header.ipv6
   (bytes : Slice Std.U8) :
   Result (Option fictionet_core.addresses.Address)

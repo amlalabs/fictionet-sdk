@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::emit::{fictionet_codec::emit::PutUint<E, N>}::new]:
-    Source: 'base/codec/src/emit.rs'
+    Source: 'crates/base/codec/src/emit.rs'
     Visibility: public -/
 def emit.PutUint.new
   (E : Type _) (N : Std.Usize) (value : Std.U64) :

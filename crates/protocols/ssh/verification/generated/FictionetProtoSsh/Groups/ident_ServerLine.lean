@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ident::ServerLine]
-    Source: 'protocols/ssh/src/ident.rs'
+    Source: 'crates/protocols/ssh/src/ident.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive ident.ServerLine where
@@ -28,14 +28,14 @@ inductive ident.ServerLine where
 | Ident : ident.Ident → Std.Usize → ident.ServerLine
 
 /-- [fictionet_proto_ssh::ident::{impl core::clone::Clone for fictionet_proto_ssh::ident::ServerLine}::clone]:
-    Source: 'protocols/ssh/src/ident.rs'
+    Source: 'crates/protocols/ssh/src/ident.rs'
     Visibility: public -/
 def ident.ServerLine.Insts.CoreCloneClone.clone
   (self : ident.ServerLine) : Result ident.ServerLine := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ssh::ident::{impl core::clone::Clone for fictionet_proto_ssh::ident::ServerLine}]
-    Source: 'protocols/ssh/src/ident.rs' -/
+    Source: 'crates/protocols/ssh/src/ident.rs' -/
 @[expose, reducible]
 def ident.ServerLine.Insts.CoreCloneClone : core.clone.Clone ident.ServerLine
   := {
@@ -43,7 +43,7 @@ def ident.ServerLine.Insts.CoreCloneClone : core.clone.Clone ident.ServerLine
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::ident::{impl core::marker::Copy for fictionet_proto_ssh::ident::ServerLine}]
-    Source: 'protocols/ssh/src/ident.rs' -/
+    Source: 'crates/protocols/ssh/src/ident.rs' -/
 @[expose, reducible]
 def ident.ServerLine.Insts.CoreMarkerCopy : core.marker.Copy ident.ServerLine
   := {

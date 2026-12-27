@@ -23,14 +23,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::request::Octets]
-    Source: 'engines/dhcp/src/server/request.rs' -/
+    Source: 'crates/engines/dhcp/src/server/request.rs' -/
 structure server.request.Octets where
   present : Bool
   start : Std.Usize
   length : Std.Usize
 
 /-- [fictionet_engine_dhcp::server::request::Request]
-    Source: 'engines/dhcp/src/server/request.rs' -/
+    Source: 'crates/engines/dhcp/src/server/request.rs' -/
 structure server.request.Request where
   kind : fictionet_proto_dhcp.dhcp.MessageType
   header : fictionet_proto_dhcp.dhcp.Header
@@ -43,7 +43,7 @@ structure server.request.Request where
   client_id : server.request.Octets
 
 /-- [fictionet_engine_dhcp::server::request::{fictionet_engine_dhcp::server::request::Request}::identified]:
-    Source: 'engines/dhcp/src/server/request.rs'
+    Source: 'crates/engines/dhcp/src/server/request.rs'
     Visibility: public -/
 def server.request.Request.identified
   (self : server.request.Request) : Result Bool := do

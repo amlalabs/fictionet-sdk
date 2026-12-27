@@ -23,14 +23,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{impl fictionet_pz::IntoBytes<[u8; 4usize]> for fictionet_proto_ssh::ssh_connection::Channel}::as_bytes]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 def ssh_connection.Channel.Insts.Fictionet_pzIntoBytesArrayU84.as_bytes
   (self : ssh_connection.Channel) : Result (Array Std.U8 4#usize) := do
   ssh_connection.Channel.pz_write self
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl fictionet_pz::IntoBytes<[u8; 4usize]> for fictionet_proto_ssh::ssh_connection::Channel}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[expose, reducible]
 def ssh_connection.Channel.Insts.Fictionet_pzIntoBytesArrayU84 :
   fictionet_pz.IntoBytes ssh_connection.Channel (Array Std.U8 4#usize) := {

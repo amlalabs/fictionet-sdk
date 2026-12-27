@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::encoder::hex_digit]:
-    Source: 'protocols/http1/src/http1/encoder.rs' -/
+    Source: 'crates/protocols/http1/src/http1/encoder.rs' -/
 def http1.encoder.hex_digit (value : Std.U8) : Result Std.U8 := do
   if value < 10#u8
   then ok (core.num.U8.wrapping_add 48#u8 value)

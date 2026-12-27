@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::rate::debit]:
-    Source: 'engines/dns/src/responder/rate.rs' -/
+    Source: 'crates/engines/dns/src/responder/rate.rs' -/
 def responder.rate.debit
   (account : responder.rate.Account) (config : responder.rate.RateConfig) :
   Result (responder.rate.Verdict × responder.rate.Account)

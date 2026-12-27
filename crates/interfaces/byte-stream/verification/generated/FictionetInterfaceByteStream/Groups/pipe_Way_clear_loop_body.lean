@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_byte_stream
 /-- [fictionet_interface_byte_stream::pipe::{fictionet_interface_byte_stream::pipe::Way<B, N>}::clear]: loop body 0:
-    Source: 'interfaces/byte-stream/src/pipe.rs' -/
+    Source: 'crates/interfaces/byte-stream/src/pipe.rs' -/
 @[rust_loop_body]
 def pipe.Way.clear_loop.body
   {B : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
@@ -37,7 +37,7 @@ def pipe.Way.clear_loop.body
   else ok (done (b, self.sealed, self.ended, self.finished))
 
 /-- [fictionet_interface_byte_stream::pipe::{fictionet_interface_byte_stream::pipe::Way<B, N>}::clear]: loop 0:
-    Source: 'interfaces/byte-stream/src/pipe.rs' -/
+    Source: 'crates/interfaces/byte-stream/src/pipe.rs' -/
 @[rust_loop]
 def pipe.Way.clear_loop
   {B : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
@@ -49,7 +49,7 @@ def pipe.Way.clear_loop
     self
 
 /-- [fictionet_interface_byte_stream::pipe::{fictionet_interface_byte_stream::pipe::Way<B, N>}::clear]:
-    Source: 'interfaces/byte-stream/src/pipe.rs' -/
+    Source: 'crates/interfaces/byte-stream/src/pipe.rs' -/
 def pipe.Way.clear
   {B : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (self : pipe.Way B N) :

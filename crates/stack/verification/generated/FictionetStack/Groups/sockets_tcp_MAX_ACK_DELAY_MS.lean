@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::tcp::MAX_ACK_DELAY_MS]
-    Source: 'stack/src/sockets/tcp.rs' -/
+    Source: 'crates/stack/src/sockets/tcp.rs' -/
 @[global_simps, irreducible]
 def sockets.tcp.MAX_ACK_DELAY_MS : Std.U64 := 200#u64
 

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::lookups_stop]:
-    Source: 'stack/src/tx.rs' -/
+    Source: 'crates/stack/src/tx.rs' -/
 def tx.Stack.lookups_stop
   {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) :
   Result (Bool × (Stack R MB))

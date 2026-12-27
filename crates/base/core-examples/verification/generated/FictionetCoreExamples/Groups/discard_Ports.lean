@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core_examples
 /-- Trait declaration: [fictionet_core_examples::discard::Ports]
-    Source: 'base/core-examples/src/discard.rs'
+    Source: 'crates/base/core-examples/src/discard.rs'
     Visibility: public -/
 structure discard.Ports (Self : Type _) where
   reserved : Std.U16 → Result Bool

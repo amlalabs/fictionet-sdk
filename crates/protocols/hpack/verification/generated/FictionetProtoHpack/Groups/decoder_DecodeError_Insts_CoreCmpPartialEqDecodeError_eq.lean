@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::decoder::{impl core::cmp::PartialEq<fictionet_proto_hpack::decoder::DecodeError> for fictionet_proto_hpack::decoder::DecodeError}::eq]:
-    Source: 'protocols/hpack/src/decoder.rs'
+    Source: 'crates/protocols/hpack/src/decoder.rs'
     Visibility: public -/
 def decoder.DecodeError.Insts.CoreCmpPartialEqDecodeError.eq
   (self : decoder.DecodeError) (other : decoder.DecodeError) :
@@ -31,7 +31,7 @@ def decoder.DecodeError.Insts.CoreCmpPartialEqDecodeError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_hpack::decoder::{impl core::cmp::PartialEq<fictionet_proto_hpack::decoder::DecodeError> for fictionet_proto_hpack::decoder::DecodeError}]
-    Source: 'protocols/hpack/src/decoder.rs' -/
+    Source: 'crates/protocols/hpack/src/decoder.rs' -/
 @[reducible]
 impl_def decoder.DecodeError.Insts.CoreCmpPartialEqDecodeError :
   core.cmp.PartialEq decoder.DecodeError decoder.DecodeError := {
@@ -41,7 +41,7 @@ impl_def decoder.DecodeError.Insts.CoreCmpPartialEqDecodeError :
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::decoder::{impl core::cmp::Eq for fictionet_proto_hpack::decoder::DecodeError}]
-    Source: 'protocols/hpack/src/decoder.rs' -/
+    Source: 'crates/protocols/hpack/src/decoder.rs' -/
 @[reducible]
 impl_def decoder.DecodeError.Insts.CoreCmpEq : core.cmp.Eq decoder.DecodeError
   := {

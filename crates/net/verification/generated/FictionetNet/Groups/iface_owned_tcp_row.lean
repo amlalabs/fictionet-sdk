@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::owned::tcp_row]:
-    Source: 'net/src/iface/owned.rs' -/
+    Source: 'crates/net/src/iface/owned.rs' -/
 def iface.owned.tcp_row
   (cfg : fictionet_layer_tcp.memory.Config) :
   Result (Option (fictionet_layer_tcp.conn.Conn (alloc.vec.Vec Std.U8)

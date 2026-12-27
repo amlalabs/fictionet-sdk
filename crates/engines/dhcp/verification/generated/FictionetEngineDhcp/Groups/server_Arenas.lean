@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::Arenas]
-    Source: 'engines/dhcp/src/server.rs'
+    Source: 'crates/engines/dhcp/src/server.rs'
     Visibility: public -/
 structure server.Arenas (M : Type _) (Clause0_Bindings : Type _)
   (Clause0_Offers : Type _) (Clause0_Declined : Type _) (Clause0_Places :

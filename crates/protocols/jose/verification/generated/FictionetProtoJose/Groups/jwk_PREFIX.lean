@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::jwk::PREFIX]
-    Source: 'protocols/jose/src/jwk.rs' -/
+    Source: 'crates/protocols/jose/src/jwk.rs' -/
 @[global_simps, irreducible]
 def jwk.PREFIX : Array Std.U8 34#usize :=
   Array.make 34#usize [

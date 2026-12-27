@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::segment::{impl core::cmp::PartialEq<fictionet_proto_tcp::segment::SackBlock> for fictionet_proto_tcp::segment::SackBlock}::eq]:
-    Source: 'protocols/tcp/src/segment.rs'
+    Source: 'crates/protocols/tcp/src/segment.rs'
     Visibility: public -/
 def segment.SackBlock.Insts.CoreCmpPartialEqSackBlock.eq
   (self : segment.SackBlock) (other : segment.SackBlock) : Result Bool := do
@@ -29,7 +29,7 @@ def segment.SackBlock.Insts.CoreCmpPartialEqSackBlock.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::cmp::PartialEq<fictionet_proto_tcp::segment::SackBlock> for fictionet_proto_tcp::segment::SackBlock}]
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 @[expose, reducible]
 def segment.SackBlock.Insts.CoreCmpPartialEqSackBlock : core.cmp.PartialEq
   segment.SackBlock segment.SackBlock := {

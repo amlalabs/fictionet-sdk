@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::RecoveryExit> for fictionet_layer_tcp::conn::RecoveryExit}::eq]:
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 def conn.RecoveryExit.Insts.CoreCmpPartialEqRecoveryExit.eq
   (self : conn.RecoveryExit) (other : conn.RecoveryExit) : Result Bool := do
@@ -32,7 +32,7 @@ def conn.RecoveryExit.Insts.CoreCmpPartialEqRecoveryExit.eq
   else ok false
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::RecoveryExit> for fictionet_layer_tcp::conn::RecoveryExit}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[expose, reducible]
 def conn.RecoveryExit.Insts.CoreCmpPartialEqRecoveryExit : core.cmp.PartialEq
   conn.RecoveryExit conn.RecoveryExit := {

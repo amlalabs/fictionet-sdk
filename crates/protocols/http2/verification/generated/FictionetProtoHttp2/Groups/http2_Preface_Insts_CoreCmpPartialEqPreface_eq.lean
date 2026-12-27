@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::{impl core::cmp::PartialEq<fictionet_proto_http2::http2::Preface> for fictionet_proto_http2::http2::Preface}::eq]:
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.Preface.Insts.CoreCmpPartialEqPreface.eq
   (self : http2.Preface) (other : http2.Preface) : Result Bool := do
@@ -28,7 +28,7 @@ def http2.Preface.Insts.CoreCmpPartialEqPreface.eq
     other.magic
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl core::cmp::PartialEq<fictionet_proto_http2::http2::Preface> for fictionet_proto_http2::http2::Preface}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[reducible]
 impl_def http2.Preface.Insts.CoreCmpPartialEqPreface : core.cmp.PartialEq
   http2.Preface http2.Preface := {

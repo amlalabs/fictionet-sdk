@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ethernet::Payload]
-    Source: 'protocols/link/src/ethernet.rs'
+    Source: 'crates/protocols/link/src/ethernet.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive ethernet.Payload where
@@ -28,7 +28,7 @@ inductive ethernet.Payload where
 | Llc : fictionet_codec.parse.Span → ethernet.Payload
 
 /-- [fictionet_proto_link::ethernet::Frame]
-    Source: 'protocols/link/src/ethernet.rs'
+    Source: 'crates/protocols/link/src/ethernet.rs'
     Visibility: public -/
 structure ethernet.Frame where
   destination : Array Std.U8 6#usize

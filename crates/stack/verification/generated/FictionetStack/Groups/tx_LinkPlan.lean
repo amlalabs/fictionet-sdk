@@ -24,14 +24,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::tx::LinkPlan]
-    Source: 'stack/src/tx.rs'
+    Source: 'crates/stack/src/tx.rs'
     Visibility: public -/
 structure tx.LinkPlan where
   len : Std.Usize
   frame_len : Std.Usize
 
 /-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::prepare_link]:
-    Source: 'stack/src/tx.rs' -/
+    Source: 'crates/stack/src/tx.rs' -/
 def tx.Stack.prepare_link
   {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) :
   Result ((Option tx.LinkPlan) × (Stack R MB))
@@ -49,7 +49,7 @@ def tx.Stack.prepare_link
     else ok (some { len := next1.len, frame_len := next1.len }, self1)
 
 /-- [fictionet_stack::tx::LowerStep]
-    Source: 'stack/src/tx.rs'
+    Source: 'crates/stack/src/tx.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive tx.LowerStep where

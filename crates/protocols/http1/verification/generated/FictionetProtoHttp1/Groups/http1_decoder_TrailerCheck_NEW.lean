@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::decoder::{fictionet_proto_http1::http1::decoder::TrailerCheck}::NEW]
-    Source: 'protocols/http1/src/http1/decoder.rs' -/
+    Source: 'crates/protocols/http1/src/http1/decoder.rs' -/
 @[global_simps, irreducible]
 def http1.decoder.TrailerCheck.NEW : http1.decoder.TrailerCheck :=
   {

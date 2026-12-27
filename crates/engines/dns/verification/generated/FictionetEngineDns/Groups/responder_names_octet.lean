@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::names::octet]:
-    Source: 'engines/dns/src/responder/names.rs' -/
+    Source: 'crates/engines/dns/src/responder/names.rs' -/
 def responder.names.octet
   (x : Slice Std.U8) («at» : Std.Usize) : Result Std.U8 := do
   let i := Slice.len x

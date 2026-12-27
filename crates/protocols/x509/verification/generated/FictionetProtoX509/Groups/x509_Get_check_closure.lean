@@ -21,12 +21,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::check::{closure}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.Get.check.closure := Slice Std.U8
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::check::{impl core::ops::function::Fn<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::check::{closure}<'_0>}::call]:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 def x509.Get.check.closure.Insts.CoreOpsFunctionFnTupleUsizeOptionU8.call
   (c : x509.Get.check.closure) (tupled_args : Std.Usize) :
   Result (Option Std.U8)

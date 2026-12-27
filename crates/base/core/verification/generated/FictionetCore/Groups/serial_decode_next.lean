@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::serial::decode_next]:
-    Source: 'base/core/src/serial.rs' -/
+    Source: 'crates/base/core/src/serial.rs' -/
 def serial.decode_next
   (next : Std.U64) (octets : Std.U64) (truncated : Std.U64) :
   Result (Option Std.U64)

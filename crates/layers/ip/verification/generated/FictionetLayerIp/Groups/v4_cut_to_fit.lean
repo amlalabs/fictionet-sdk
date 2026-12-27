@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v4::cut_to_fit]:
-    Source: 'layers/ip/src/v4.rs' -/
+    Source: 'crates/layers/ip/src/v4.rs' -/
 def v4.cut_to_fit
   (mtu : Std.Usize) (quote : Slice Std.U8) : Result (Slice Std.U8) := do
   let i ← v4.HEADER + 8#usize

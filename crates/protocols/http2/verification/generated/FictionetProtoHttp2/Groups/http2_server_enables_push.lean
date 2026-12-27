@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::server_enables_push]:
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 def http2.server_enables_push
   (role : http2.Role) (setting : http2.Setting) : Result Bool := do
   let id ← fictionet_pz.byteorder.U16.get setting.id

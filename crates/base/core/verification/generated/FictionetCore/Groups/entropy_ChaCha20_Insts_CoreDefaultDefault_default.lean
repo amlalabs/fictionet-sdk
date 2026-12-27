@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::entropy::{impl core::default::Default for fictionet_core::entropy::ChaCha20}::default]:
-    Source: 'base/core/src/entropy.rs'
+    Source: 'crates/base/core/src/entropy.rs'
     Visibility: public -/
 def entropy.ChaCha20.Insts.CoreDefaultDefault.default
   : Result entropy.ChaCha20 := do
   ok ()
 
 /-- Trait implementation: [fictionet_core::entropy::{impl core::default::Default for fictionet_core::entropy::ChaCha20}]
-    Source: 'base/core/src/entropy.rs' -/
+    Source: 'crates/base/core/src/entropy.rs' -/
 @[expose, reducible]
 def entropy.ChaCha20.Insts.CoreDefaultDefault : core.default.Default
   entropy.ChaCha20 := {

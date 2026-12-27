@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::fixed::{impl core::clone::Clone for fictionet_proto_link::ndp::fixed::Redirect}::clone]:
-    Source: 'protocols/link/src/ndp/fixed.rs'
+    Source: 'crates/protocols/link/src/ndp/fixed.rs'
     Visibility: public -/
 def ndp.fixed.Redirect.Insts.CoreCloneClone.clone
   (self : ndp.fixed.Redirect) : Result ndp.fixed.Redirect := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_link::ndp::fixed::{impl core::clone::Clone for fictionet_proto_link::ndp::fixed::Redirect}]
-    Source: 'protocols/link/src/ndp/fixed.rs' -/
+    Source: 'crates/protocols/link/src/ndp/fixed.rs' -/
 @[expose, reducible]
 def ndp.fixed.Redirect.Insts.CoreCloneClone : core.clone.Clone
   ndp.fixed.Redirect := {
@@ -35,7 +35,7 @@ def ndp.fixed.Redirect.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_link::ndp::fixed::{impl core::marker::Copy for fictionet_proto_link::ndp::fixed::Redirect}]
-    Source: 'protocols/link/src/ndp/fixed.rs' -/
+    Source: 'crates/protocols/link/src/ndp/fixed.rs' -/
 @[expose, reducible]
 def ndp.fixed.Redirect.Insts.CoreMarkerCopy : core.marker.Copy
   ndp.fixed.Redirect := {

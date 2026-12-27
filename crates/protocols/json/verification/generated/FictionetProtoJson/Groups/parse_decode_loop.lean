@@ -32,7 +32,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::parse::decode]: loop 0:
-    Source: 'protocols/json/src/parse.rs'
+    Source: 'crates/protocols/json/src/parse.rs'
     Visibility: public -/
 @[rust_loop]
 def parse.decode_loop
@@ -62,7 +62,7 @@ def parse.decode_loop
 partial_fixpoint
 
 /-- [fictionet_proto_json::parse::decode]:
-    Source: 'protocols/json/src/parse.rs'
+    Source: 'crates/protocols/json/src/parse.rs'
     Visibility: public -/
 def parse.decode
   (VALUES : Std.Usize) (input : Slice Std.U8) (limits : Limits)

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::alphanumeric]:
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 def ssh.alphanumeric (octet : Std.U8) : Result Bool := do
   let i ← lift (octet ||| 32#u8)
   let i1 ← lift (octet ||| 32#u8)

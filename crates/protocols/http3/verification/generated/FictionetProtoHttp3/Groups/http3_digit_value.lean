@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::digit_value]:
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 def http3.digit_value (byte : Std.U8) : Result Std.I64 := do
   let i ← byte - 48#u8
   ok (UScalar.hcast .I64 i)

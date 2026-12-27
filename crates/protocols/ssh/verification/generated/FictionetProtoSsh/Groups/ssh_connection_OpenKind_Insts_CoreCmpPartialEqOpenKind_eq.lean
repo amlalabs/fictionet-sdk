@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::OpenKind> for fictionet_proto_ssh::ssh_connection::OpenKind}::eq]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 def ssh_connection.OpenKind.Insts.CoreCmpPartialEqOpenKind.eq
   (self : ssh_connection.OpenKind) (other : ssh_connection.OpenKind) :
@@ -77,7 +77,7 @@ def ssh_connection.OpenKind.Insts.CoreCmpPartialEqOpenKind.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::OpenKind> for fictionet_proto_ssh::ssh_connection::OpenKind}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[reducible]
 impl_def ssh_connection.OpenKind.Insts.CoreCmpPartialEqOpenKind :
   core.cmp.PartialEq ssh_connection.OpenKind ssh_connection.OpenKind := {

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_simd
 /-- Trait implementation: [fictionet_simd::plain::{impl core::marker::Copy for fictionet_simd::plain::Bytes<N>}]
-    Source: 'base/simd/src/plain.rs' -/
+    Source: 'crates/base/simd/src/plain.rs' -/
 @[expose, reducible]
 def plain.Bytes.Insts.CoreMarkerCopy (N : Std.Usize) : core.marker.Copy
   (plain.Bytes N) := {

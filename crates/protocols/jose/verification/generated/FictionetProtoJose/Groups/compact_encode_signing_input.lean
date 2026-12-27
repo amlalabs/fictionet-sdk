@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::compact::encode_signing_input]:
-    Source: 'protocols/jose/src/compact.rs'
+    Source: 'crates/protocols/jose/src/compact.rs'
     Visibility: public -/
 def compact.encode_signing_input
   {B : Type _} (Base64UrlInst : compact.Base64Url B) (header : Slice Std.U8)

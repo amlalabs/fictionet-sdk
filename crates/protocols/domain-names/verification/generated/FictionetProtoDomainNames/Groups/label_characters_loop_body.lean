@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::label_characters]: loop body 0:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[rust_loop_body]
 def label_characters_loop.body
   (bytes : Slice Std.U8) (position : Std.Usize) :
@@ -38,7 +38,7 @@ def label_characters_loop.body
   else ok (done true)
 
 /-- [fictionet_proto_domain_names::label_characters]: loop 0:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[rust_loop]
 def label_characters_loop
   (bytes : Slice Std.U8) (position : Std.Usize) : Result Bool := do
@@ -47,7 +47,7 @@ def label_characters_loop
     position
 
 /-- [fictionet_proto_domain_names::label_characters]:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[expose, reducible]
 def label_characters (bytes : Slice Std.U8) : Result Bool := do
   label_characters_loop bytes 0#usize

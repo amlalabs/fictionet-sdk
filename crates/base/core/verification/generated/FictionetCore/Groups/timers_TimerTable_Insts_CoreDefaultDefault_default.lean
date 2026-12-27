@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::timers::{impl core::default::Default for fictionet_core::timers::TimerTable<N, CAPACITY>}::default]:
-    Source: 'base/core/src/timers.rs'
+    Source: 'crates/base/core/src/timers.rs'
     Visibility: public -/
 def timers.TimerTable.Insts.CoreDefaultDefault.default
   (N : Std.Usize) (CAPACITY : Std.Usize) :
@@ -30,7 +30,7 @@ def timers.TimerTable.Insts.CoreDefaultDefault.default
   timers.TimerTable.new N CAPACITY
 
 /-- Trait implementation: [fictionet_core::timers::{impl core::default::Default for fictionet_core::timers::TimerTable<N, CAPACITY>}]
-    Source: 'base/core/src/timers.rs' -/
+    Source: 'crates/base/core/src/timers.rs' -/
 @[expose, reducible]
 def timers.TimerTable.Insts.CoreDefaultDefault (N : Std.Usize) (CAPACITY :
   Std.Usize) : core.default.Default (timers.TimerTable N CAPACITY) := {

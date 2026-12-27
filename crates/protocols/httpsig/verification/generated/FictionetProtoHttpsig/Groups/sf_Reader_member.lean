@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::{fictionet_proto_httpsig::sf::Reader}::member]:
-    Source: 'protocols/httpsig/src/sf.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf.rs' -/
 def sf.Reader.member
   (self : sf.Reader) (input : Slice Std.U8) (nodes : Slice sf.Node) :
   Result ((core.result.Result Std.Usize sf.Error) × sf.Reader × (Slice

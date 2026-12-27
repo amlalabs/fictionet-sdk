@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_byte_stream
 /-- [fictionet_interface_byte_stream::socket::Way]
-    Source: 'interfaces/byte-stream/src/socket.rs' -/
+    Source: 'crates/interfaces/byte-stream/src/socket.rs' -/
 structure socket.Way (B : Type _) (N : Std.Usize) where
   buffers : buffers.Buffers B N
   sealed : Bool
@@ -28,7 +28,7 @@ structure socket.Way (B : Type _) (N : Std.Usize) where
   failed : Bool
 
 /-- [fictionet_interface_byte_stream::socket::{fictionet_interface_byte_stream::socket::Way<B, N>}::new]:
-    Source: 'interfaces/byte-stream/src/socket.rs' -/
+    Source: 'crates/interfaces/byte-stream/src/socket.rs' -/
 def socket.Way.new
   {B : Type _} (N : Std.Usize) (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (capacity : Std.Usize)

@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::view::read]: loop 0:
-    Source: 'base/codec/src/view.rs'
+    Source: 'crates/base/codec/src/view.rs'
     Visibility: public -/
 @[rust_loop]
 def view.read_loop
@@ -115,7 +115,7 @@ def view.read_loop
 partial_fixpoint
 
 /-- [fictionet_codec::view::read]:
-    Source: 'base/codec/src/view.rs'
+    Source: 'crates/base/codec/src/view.rs'
     Visibility: public -/
 def view.read
   {P : Type _} {V : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _}

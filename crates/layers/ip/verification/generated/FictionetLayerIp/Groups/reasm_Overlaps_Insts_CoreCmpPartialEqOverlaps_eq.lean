@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::reasm::{impl core::cmp::PartialEq<fictionet_layer_ip::reasm::Overlaps> for fictionet_layer_ip::reasm::Overlaps}::eq]:
-    Source: 'layers/ip/src/reasm.rs'
+    Source: 'crates/layers/ip/src/reasm.rs'
     Visibility: public -/
 def reasm.Overlaps.Insts.CoreCmpPartialEqOverlaps.eq
   (self : reasm.Overlaps) (other : reasm.Overlaps) : Result Bool := do
@@ -32,7 +32,7 @@ def reasm.Overlaps.Insts.CoreCmpPartialEqOverlaps.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_ip::reasm::{impl core::cmp::PartialEq<fictionet_layer_ip::reasm::Overlaps> for fictionet_layer_ip::reasm::Overlaps}]
-    Source: 'layers/ip/src/reasm.rs' -/
+    Source: 'crates/layers/ip/src/reasm.rs' -/
 @[expose, reducible]
 def reasm.Overlaps.Insts.CoreCmpPartialEqOverlaps : core.cmp.PartialEq
   reasm.Overlaps reasm.Overlaps := {
@@ -40,7 +40,7 @@ def reasm.Overlaps.Insts.CoreCmpPartialEqOverlaps : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_layer_ip::reasm::{impl core::cmp::Eq for fictionet_layer_ip::reasm::Overlaps}]
-    Source: 'layers/ip/src/reasm.rs' -/
+    Source: 'crates/layers/ip/src/reasm.rs' -/
 @[reducible]
 impl_def reasm.Overlaps.Insts.CoreCmpEq : core.cmp.Eq reasm.Overlaps := {
   partialEqInst := reasm.Overlaps.Insts.CoreCmpPartialEqOverlaps

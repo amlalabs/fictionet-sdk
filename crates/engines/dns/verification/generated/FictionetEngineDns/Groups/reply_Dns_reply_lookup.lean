@@ -29,7 +29,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::reply::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::reply_lookup]:
-    Source: 'engines/dns/src/reply.rs'
+    Source: 'crates/engines/dns/src/reply.rs'
     Visibility: public -/
 def reply.Dns.reply_lookup
   {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}

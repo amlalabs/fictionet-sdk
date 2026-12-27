@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::queue::filled_len]: loop body 0:
-    Source: 'base/core/src/queue.rs' -/
+    Source: 'crates/base/core/src/queue.rs' -/
 @[rust_loop_body]
 def queue.filled_len_loop.body
   {T : Type _} (rows : Slice (Option T)) (len : Std.Usize) :
@@ -37,7 +37,7 @@ def queue.filled_len_loop.body
   else ok (done len)
 
 /-- [fictionet_core::queue::filled_len]: loop 0:
-    Source: 'base/core/src/queue.rs' -/
+    Source: 'crates/base/core/src/queue.rs' -/
 @[rust_loop]
 def queue.filled_len_loop
   {T : Type _} (rows : Slice (Option T)) (len : Std.Usize) :
@@ -48,7 +48,7 @@ def queue.filled_len_loop
     len
 
 /-- [fictionet_core::queue::filled_len]:
-    Source: 'base/core/src/queue.rs' -/
+    Source: 'crates/base/core/src/queue.rs' -/
 @[expose, reducible]
 def queue.filled_len
   {T : Type _} (rows : Slice (Option T)) : Result Std.Usize := do

@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::store::{fictionet_engine_dns::responder::Server<M, Clause0_Zones, Clause0_Records, Clause0_Blocked, Clause0_Octets, Clause0_Stage, Clause0_Sections>}::best_zone]: loop 0:
-    Source: 'engines/dns/src/responder/store.rs' -/
+    Source: 'crates/engines/dns/src/responder/store.rs' -/
 @[rust_loop]
 def responder.store.Server.best_zone_loop
   {M : Type _} {Clause0_Zones : Type _} {Clause0_Records : Type _}
@@ -67,7 +67,7 @@ def responder.store.Server.best_zone_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::responder::store::{fictionet_engine_dns::responder::Server<M, Clause0_Zones, Clause0_Records, Clause0_Blocked, Clause0_Octets, Clause0_Stage, Clause0_Sections>}::best_zone]:
-    Source: 'engines/dns/src/responder/store.rs' -/
+    Source: 'crates/engines/dns/src/responder/store.rs' -/
 @[expose, reducible]
 def responder.store.Server.best_zone
   {M : Type _} {Clause0_Zones : Type _} {Clause0_Records : Type _}

@@ -19,14 +19,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::view::SocketsOn]
-    Source: 'net/src/net/view.rs'
+    Source: 'crates/net/src/net/view.rs'
     Visibility: public -/
 structure net.view.SocketsOn (S : Type _) (K : Type _) where
   sockets : S
   stack : K
 
 /-- [fictionet_net::net::view::{impl core::ops::deref::Deref<Clause0_Target> for fictionet_net::net::view::SocketsOn<S, K>}::deref]:
-    Source: 'net/src/net/view.rs'
+    Source: 'crates/net/src/net/view.rs'
     Visibility: public -/
 def net.view.SocketsOn.Insts.CoreOpsDerefDeref.deref
   {S : Type _} {K : Type _} {Clause0_Target : Type _} (coreopsderefDerefInst :
@@ -36,7 +36,7 @@ def net.view.SocketsOn.Insts.CoreOpsDerefDeref.deref
   coreopsderefDerefInst.deref self.sockets
 
 /-- Trait implementation: [fictionet_net::net::view::{impl core::ops::deref::Deref<Clause0_Target> for fictionet_net::net::view::SocketsOn<S, K>}]
-    Source: 'net/src/net/view.rs' -/
+    Source: 'crates/net/src/net/view.rs' -/
 @[expose, reducible]
 def net.view.SocketsOn.Insts.CoreOpsDerefDeref {S : Type _} (K : Type _)
   {Clause0_Target : Type _} (coreopsderefDerefInst : core.ops.deref.Deref S

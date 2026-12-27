@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::queue::Queue]
-    Source: 'base/core/src/queue.rs'
+    Source: 'crates/base/core/src/queue.rs'
     Visibility: public -/
 structure queue.Queue (T : Type _) (N : Std.Usize) where
   slots : Array (Option T) N
@@ -27,12 +27,12 @@ structure queue.Queue (T : Type _) (N : Std.Usize) where
   len : Std.Usize
 
 /-- [fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::new::{closure}]
-    Source: 'base/core/src/queue.rs' -/
+    Source: 'crates/base/core/src/queue.rs' -/
 @[expose, reducible]
 def queue.Queue.new.closure (T : Type _) (N : Std.Usize) := Unit
 
 /-- [fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<T>> for fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::new::{closure}<T, N>}::call_mut]:
-    Source: 'base/core/src/queue.rs' -/
+    Source: 'crates/base/core/src/queue.rs' -/
 def queue.Queue.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOption.call_mut
   {T : Type _} {N : Std.Usize} (c : queue.Queue.new.closure T N)
   (tupled_args : Std.Usize) :

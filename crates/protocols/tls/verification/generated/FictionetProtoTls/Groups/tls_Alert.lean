@@ -19,14 +19,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::Alert]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.Alert where
   level : Std.U8
   description : Std.U8
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Alert}::pz_read]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.Alert.pz_read (a : Array Std.U8 2#usize) : Result tls.Alert := do
   let i ← Array.index_usize a 0#usize

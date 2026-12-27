@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::json::Kind]
-    Source: 'protocols/jose/src/json.rs'
+    Source: 'crates/protocols/jose/src/json.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive json.Kind where
@@ -33,7 +33,7 @@ inductive json.Kind where
 | Other : json.Kind
 
 /-- Trait declaration: [fictionet_proto_jose::json::JsonObject]
-    Source: 'protocols/jose/src/json.rs'
+    Source: 'crates/protocols/jose/src/json.rs'
     Visibility: public -/
 structure json.JsonObject (Self : Type _) where
   member : Self → Slice Std.U8 → Slice Std.U8 → Result (Option Std.Usize)
@@ -51,7 +51,7 @@ structure json.JsonObject (Self : Type _) where
     (core.result.Result fictionet_proto_json.Order Error)
 
 /-- Trait declaration: [fictionet_proto_jose::json::ParseObject]
-    Source: 'protocols/jose/src/json.rs'
+    Source: 'crates/protocols/jose/src/json.rs'
     Visibility: public -/
 structure json.ParseObject (Self : Type _) (Self_Object : Type _) where
   JsonObjectInst : json.JsonObject Self_Object

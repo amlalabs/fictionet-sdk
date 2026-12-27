@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::deliver_frame_slow]:
-    Source: 'stack/src/lib.rs' -/
+    Source: 'crates/stack/src/lib.rs' -/
 def Stack.deliver_frame_slow
   {U : Type _} {R : Std.Usize} {MB : Std.Usize} (UpperInst : Upper U)
   (self : Stack R MB) (upper : U) (frame : Slice Std.U8) :

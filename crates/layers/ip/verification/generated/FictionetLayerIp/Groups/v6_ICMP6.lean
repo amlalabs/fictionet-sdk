@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v6::ICMP6]
-    Source: 'layers/ip/src/v6.rs' -/
+    Source: 'crates/layers/ip/src/v6.rs' -/
 @[global_simps, irreducible]
 def v6.ICMP6 : Std.U8 := fictionet_proto_ip.ipv6.ICMPV6
 

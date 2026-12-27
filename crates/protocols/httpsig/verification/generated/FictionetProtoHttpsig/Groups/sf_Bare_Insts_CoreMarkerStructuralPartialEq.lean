@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- Trait implementation: [fictionet_proto_httpsig::sf::{impl core::marker::StructuralPartialEq for fictionet_proto_httpsig::sf::Bare}]
-    Source: 'protocols/httpsig/src/sf.rs' -/
+    Source: 'crates/protocols/httpsig/src/sf.rs' -/
 @[expose, reducible]
 def sf.Bare.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq sf.Bare := {

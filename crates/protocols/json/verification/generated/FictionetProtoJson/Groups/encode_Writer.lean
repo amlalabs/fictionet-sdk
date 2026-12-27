@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_json
 /-- [fictionet_proto_json::encode::Writer]
-    Source: 'protocols/json/src/encode.rs'
+    Source: 'crates/protocols/json/src/encode.rs'
     Visibility: public -/
 structure encode.Writer where
   output : Slice Std.U8

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::read::{fictionet_engine_dns::responder::read::Opt}::version]:
-    Source: 'engines/dns/src/responder/read.rs' -/
+    Source: 'crates/engines/dns/src/responder/read.rs' -/
 def responder.read.Opt.version
   (self : responder.read.Opt) : Result Std.U32 := do
   let i ← self.ttl >>> 16#i32

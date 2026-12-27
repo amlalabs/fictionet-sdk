@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::sections::{fictionet_proto_httpsig::signature::sections::Sections<'_0>}::reject_repeated_labels]:
-    Source: 'protocols/httpsig/src/signature/sections.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/sections.rs' -/
 def signature.sections.Sections.reject_repeated_labels
   (self : signature.sections.Sections) :
   Result (core.result.Result Unit signature.Error)

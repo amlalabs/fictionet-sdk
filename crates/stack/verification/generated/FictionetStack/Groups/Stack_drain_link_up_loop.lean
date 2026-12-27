@@ -45,7 +45,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::drain_link_up]: loop 0:
-    Source: 'stack/src/lib.rs' -/
+    Source: 'crates/stack/src/lib.rs' -/
 @[rust_loop]
 def Stack.drain_link_up_loop
   {U : Type _} {R : Std.Usize} {MB : Std.Usize} (UpperInst : Upper U)
@@ -109,7 +109,7 @@ def Stack.drain_link_up_loop
 partial_fixpoint
 
 /-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::drain_link_up]:
-    Source: 'stack/src/lib.rs' -/
+    Source: 'crates/stack/src/lib.rs' -/
 def Stack.drain_link_up
   {U : Type _} {R : Std.Usize} {MB : Std.Usize} (UpperInst : Upper U)
   (self : Stack R MB) (upper : U) :

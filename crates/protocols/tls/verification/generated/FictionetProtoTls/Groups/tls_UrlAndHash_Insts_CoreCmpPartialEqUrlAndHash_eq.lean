@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::UrlAndHash> for fictionet_proto_tls::tls::UrlAndHash}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.UrlAndHash.Insts.CoreCmpPartialEqUrlAndHash.eq
   (self : tls.UrlAndHash) (other : tls.UrlAndHash) : Result Bool := do
@@ -38,7 +38,7 @@ def tls.UrlAndHash.Insts.CoreCmpPartialEqUrlAndHash.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::UrlAndHash> for fictionet_proto_tls::tls::UrlAndHash}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.UrlAndHash.Insts.CoreCmpPartialEqUrlAndHash : core.cmp.PartialEq
   tls.UrlAndHash tls.UrlAndHash := {

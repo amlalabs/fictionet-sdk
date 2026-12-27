@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::field::decimal]: loop 0:
-    Source: 'protocols/http1/src/http1/field.rs' -/
+    Source: 'crates/protocols/http1/src/http1/field.rs' -/
 @[rust_loop]
 def http1.field.decimal_loop
   (line : Slice Std.U8) («end» : Std.Usize) (start : Std.Usize)
@@ -50,7 +50,7 @@ def http1.field.decimal_loop
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::field::decimal]:
-    Source: 'protocols/http1/src/http1/field.rs' -/
+    Source: 'crates/protocols/http1/src/http1/field.rs' -/
 def http1.field.decimal
   (line : Slice Std.U8) («from» : Std.Usize) :
   Result (Option (Std.Usize × http1.field.Digits))

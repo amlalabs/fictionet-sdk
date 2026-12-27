@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::Refusal> for fictionet_proto_udp::datagram::Refusal}::eq]:
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 def datagram.Refusal.Insts.CoreCmpPartialEqRefusal.eq
   (self : datagram.Refusal) (other : datagram.Refusal) : Result Bool := do
@@ -29,7 +29,7 @@ def datagram.Refusal.Insts.CoreCmpPartialEqRefusal.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::Refusal> for fictionet_proto_udp::datagram::Refusal}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.Refusal.Insts.CoreCmpPartialEqRefusal : core.cmp.PartialEq
   datagram.Refusal datagram.Refusal := {
@@ -37,7 +37,7 @@ def datagram.Refusal.Insts.CoreCmpPartialEqRefusal : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::Eq for fictionet_proto_udp::datagram::Refusal}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[reducible]
 impl_def datagram.Refusal.Insts.CoreCmpEq : core.cmp.Eq datagram.Refusal := {
   partialEqInst := datagram.Refusal.Insts.CoreCmpPartialEqRefusal

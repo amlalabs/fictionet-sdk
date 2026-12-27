@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::six]:
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 def six
   (b : Slice Std.U8) («at» : Std.Usize) : Result (Array Std.U8 6#usize) := do
   let i ← Slice.index_usize b «at»

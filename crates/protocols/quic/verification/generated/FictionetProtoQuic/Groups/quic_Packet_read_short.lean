@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Packet}::read_short]:
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 def quic.Packet.read_short
   (first : Std.U8) (dcid_len : Std.Usize) (reader : quic.wire.Reader) :
   Result ((core.result.Result quic.Packet quic.Error) × quic.wire.Reader)

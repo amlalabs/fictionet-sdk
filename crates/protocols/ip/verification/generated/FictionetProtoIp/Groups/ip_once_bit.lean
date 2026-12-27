@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::once_bit]:
-    Source: 'protocols/ip/src/ip.rs' -/
+    Source: 'crates/protocols/ip/src/ip.rs' -/
 def ip.once_bit (kind : Std.U8) (size : Std.U8) : Result Std.U8 := do
   match kind with
   | 130#uscalar => if size = 11#u8

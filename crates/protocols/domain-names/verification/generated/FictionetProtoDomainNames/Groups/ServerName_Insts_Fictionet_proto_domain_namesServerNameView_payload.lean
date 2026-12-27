@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::{impl fictionet_proto_domain_names::ServerNameView for fictionet_proto_domain_names::ServerName<'_0>}::payload]:
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 def ServerName.Insts.Fictionet_proto_domain_namesServerNameView.payload
   (self : ServerName) : Result (Slice Std.U8) := do

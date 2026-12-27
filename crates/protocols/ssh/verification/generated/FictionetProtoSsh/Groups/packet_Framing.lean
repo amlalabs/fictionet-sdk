@@ -19,35 +19,35 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::packet::Framing]
-    Source: 'protocols/ssh/src/packet.rs'
+    Source: 'crates/protocols/ssh/src/packet.rs'
     Visibility: public -/
 structure packet.Framing where
   block : Std.Usize
   mac_len : Std.Usize
 
 /-- [fictionet_proto_ssh::packet::{impl core::clone::Clone for fictionet_proto_ssh::packet::Framing}::clone]:
-    Source: 'protocols/ssh/src/packet.rs'
+    Source: 'crates/protocols/ssh/src/packet.rs'
     Visibility: public -/
 def packet.Framing.Insts.CoreCloneClone.clone
   (self : packet.Framing) : Result packet.Framing := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_ssh::packet::{impl core::clone::Clone for fictionet_proto_ssh::packet::Framing}]
-    Source: 'protocols/ssh/src/packet.rs' -/
+    Source: 'crates/protocols/ssh/src/packet.rs' -/
 @[expose, reducible]
 def packet.Framing.Insts.CoreCloneClone : core.clone.Clone packet.Framing := {
   clone := packet.Framing.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::packet::{impl core::marker::Copy for fictionet_proto_ssh::packet::Framing}]
-    Source: 'protocols/ssh/src/packet.rs' -/
+    Source: 'crates/protocols/ssh/src/packet.rs' -/
 @[expose, reducible]
 def packet.Framing.Insts.CoreMarkerCopy : core.marker.Copy packet.Framing := {
   cloneInst := packet.Framing.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_ssh::packet::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::packet::Framing}]
-    Source: 'protocols/ssh/src/packet.rs' -/
+    Source: 'crates/protocols/ssh/src/packet.rs' -/
 @[expose, reducible]
 def packet.Framing.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq packet.Framing := {

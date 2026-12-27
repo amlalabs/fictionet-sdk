@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- Trait implementation: [fictionet_stack::iface::{impl core::clone::Clone for fictionet_stack::iface::Addressing}]
-    Source: 'stack/src/iface.rs' -/
+    Source: 'crates/stack/src/iface.rs' -/
 @[expose, reducible]
 def iface.Addressing.Insts.CoreCloneClone : core.clone.Clone iface.Addressing
   := {
@@ -28,7 +28,7 @@ def iface.Addressing.Insts.CoreCloneClone : core.clone.Clone iface.Addressing
 }
 
 /-- Trait implementation: [fictionet_stack::iface::{impl core::marker::Copy for fictionet_stack::iface::Addressing}]
-    Source: 'stack/src/iface.rs' -/
+    Source: 'crates/stack/src/iface.rs' -/
 @[expose, reducible]
 def iface.Addressing.Insts.CoreMarkerCopy : core.marker.Copy iface.Addressing
   := {

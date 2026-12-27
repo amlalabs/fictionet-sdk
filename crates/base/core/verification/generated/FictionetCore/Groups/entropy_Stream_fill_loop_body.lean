@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::fill]: loop body 0:
-    Source: 'base/core/src/entropy.rs'
+    Source: 'crates/base/core/src/entropy.rs'
     Visibility: public -/
 @[rust_loop_body]
 def entropy.Stream.fill_loop.body
@@ -60,7 +60,7 @@ def entropy.Stream.fill_loop.body
   else ok (done (self, out))
 
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::fill]: loop 0:
-    Source: 'base/core/src/entropy.rs'
+    Source: 'crates/base/core/src/entropy.rs'
     Visibility: public -/
 @[rust_loop]
 def entropy.Stream.fill_loop
@@ -74,7 +74,7 @@ def entropy.Stream.fill_loop
     (self, out, done1)
 
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::fill]:
-    Source: 'base/core/src/entropy.rs'
+    Source: 'crates/base/core/src/entropy.rs'
     Visibility: public -/
 @[expose, reducible]
 def entropy.Stream.fill

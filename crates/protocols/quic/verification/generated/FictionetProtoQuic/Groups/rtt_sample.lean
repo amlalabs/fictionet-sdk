@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::rtt::sample]:
-    Source: 'protocols/quic/src/rtt.rs' -/
+    Source: 'crates/protocols/quic/src/rtt.rs' -/
 def rtt.sample
   {N : Std.Usize} (ack : rtt.Ack N) (acknowledged : rtt.Acknowledged) :
   Result (Option Std.U64)

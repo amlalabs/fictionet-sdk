@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::Part::Second]:
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 def parse.Part.Second.constructor
   (X : Type _) {Y : Type _} (t : Y) : Result (parse.Part X Y) := do
   ok (parse.Part.Second t)

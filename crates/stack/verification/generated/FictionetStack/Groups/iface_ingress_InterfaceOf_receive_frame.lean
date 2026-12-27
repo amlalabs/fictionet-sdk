@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::iface::ingress::{fictionet_stack::iface::InterfaceOf<R, MB>}::receive_frame]:
-    Source: 'stack/src/iface/ingress.rs' -/
+    Source: 'crates/stack/src/iface/ingress.rs' -/
 def iface.ingress.InterfaceOf.receive_frame
   {D : Type _} {TM : Type _} {UM : Type _} {Clause1_Entries : Type _}
   {Clause1_Clause0_Buffer : Type _} {Clause1_Clause0_Runs : Type _}

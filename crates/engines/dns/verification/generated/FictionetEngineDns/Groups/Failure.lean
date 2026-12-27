@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::Failure]
-    Source: 'engines/dns/src/lib.rs'
+    Source: 'crates/engines/dns/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive Failure where
@@ -35,20 +35,20 @@ inductive Failure where
 | Busy : Failure
 
 /-- [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Failure}::clone]:
-    Source: 'engines/dns/src/lib.rs'
+    Source: 'crates/engines/dns/src/lib.rs'
     Visibility: public -/
 def Failure.Insts.CoreCloneClone.clone (self : Failure) : Result Failure := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Failure}]
-    Source: 'engines/dns/src/lib.rs' -/
+    Source: 'crates/engines/dns/src/lib.rs' -/
 @[expose, reducible]
 def Failure.Insts.CoreCloneClone : core.clone.Clone Failure := {
   clone := Failure.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_dns::{impl core::marker::Copy for fictionet_engine_dns::Failure}]
-    Source: 'engines/dns/src/lib.rs' -/
+    Source: 'crates/engines/dns/src/lib.rs' -/
 @[expose, reducible]
 def Failure.Insts.CoreMarkerCopy : core.marker.Copy Failure := {
   cloneInst := Failure.Insts.CoreCloneClone

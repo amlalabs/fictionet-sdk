@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::{impl core::clone::Clone for fictionet_stack::IpArena<R, MB>}::clone]:
-    Source: 'stack/src/lib.rs'
+    Source: 'crates/stack/src/lib.rs'
     Visibility: public -/
 def IpArena.Insts.CoreCloneClone.clone
   {R : Std.Usize} {MB : Std.Usize} (self : IpArena R MB) :
@@ -29,7 +29,7 @@ def IpArena.Insts.CoreCloneClone.clone
   ok ()
 
 /-- Trait implementation: [fictionet_stack::{impl core::clone::Clone for fictionet_stack::IpArena<R, MB>}]
-    Source: 'stack/src/lib.rs' -/
+    Source: 'crates/stack/src/lib.rs' -/
 @[expose, reducible]
 def IpArena.Insts.CoreCloneClone (R : Std.Usize) (MB : Std.Usize) :
   core.clone.Clone (IpArena R MB) := {

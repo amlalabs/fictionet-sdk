@@ -24,14 +24,14 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::given::{impl core::cmp::Eq for fictionet_layer_ip::given::GivenCidr}::assert_fields_are_eq]:
-    Source: 'layers/ip/src/given.rs'
+    Source: 'crates/layers/ip/src/given.rs'
     Visibility: public -/
 def given.GivenCidr.Insts.CoreCmpEq.assert_fields_are_eq
   (self : given.GivenCidr) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_layer_ip::given::{impl core::cmp::Eq for fictionet_layer_ip::given::GivenCidr}]
-    Source: 'layers/ip/src/given.rs' -/
+    Source: 'crates/layers/ip/src/given.rs' -/
 @[expose, reducible]
 def given.GivenCidr.Insts.CoreCmpEq : core.cmp.Eq given.GivenCidr := {
   partialEqInst := given.GivenCidr.Insts.CoreCmpPartialEqGivenCidr

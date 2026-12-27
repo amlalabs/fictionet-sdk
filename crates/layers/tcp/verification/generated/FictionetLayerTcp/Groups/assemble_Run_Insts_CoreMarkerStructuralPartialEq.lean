@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- Trait implementation: [fictionet_layer_tcp::assemble::{impl core::marker::StructuralPartialEq for fictionet_layer_tcp::assemble::Run}]
-    Source: 'layers/tcp/src/assemble.rs' -/
+    Source: 'crates/layers/tcp/src/assemble.rs' -/
 @[expose, reducible]
 def assemble.Run.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq assemble.Run := {

@@ -31,7 +31,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::layer::{impl fictionet_core::layer::Takes<'a, Clause2_Below, Clause0_Above, Clause2_Refusal, Clause0_UpperRefusal, Clause1_Request, Clause2_Clause0_Requested, Clause2_Clause0_Unsendable, Clause0_Clause1_Answer> for fictionet_core::layer::Chain<L, U, Clause1_Request, Clause2_Clause0_Request, Clause2_Clause0_Unsendable>}::arrive]:
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 def layer.Chain.Insts.Fictionet_coreLayerTakes.arrive
   {L : Type _} {U : Type _} {Clause0_Above : Type _} {Clause0_UpperRefusal :
@@ -61,7 +61,7 @@ def layer.Chain.Insts.Fictionet_coreLayerTakes.arrive
   ok (a, { self with lower := t, upper := t1 })
 
 /-- Trait implementation: [fictionet_core::layer::{impl fictionet_core::layer::Takes<'a, Clause2_Below, Clause0_Above, Clause2_Refusal, Clause0_UpperRefusal, Clause1_Request, Clause2_Clause0_Requested, Clause2_Clause0_Unsendable, Clause0_Clause1_Answer> for fictionet_core::layer::Chain<L, U, Clause1_Request, Clause2_Clause0_Request, Clause2_Clause0_Unsendable>}]
-    Source: 'base/core/src/layer.rs' -/
+    Source: 'crates/base/core/src/layer.rs' -/
 @[expose, reducible]
 def layer.Chain.Insts.Fictionet_coreLayerTakes {L : Type _} {U : Type _}
   {Clause0_Above : Type _} {Clause0_UpperRefusal : Type _}

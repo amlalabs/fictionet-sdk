@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::PskIdentity]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.PskIdentity where
   identity : fictionet_codec.parse.Span
   obfuscated_ticket_age : Std.U32
 
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::PskIdentity}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.PskIdentity.Insts.CoreCloneClone.clone
   (self : tls.PskIdentity) : Result tls.PskIdentity := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::PskIdentity}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.PskIdentity.Insts.CoreCloneClone : core.clone.Clone tls.PskIdentity
   := {
@@ -42,7 +42,7 @@ def tls.PskIdentity.Insts.CoreCloneClone : core.clone.Clone tls.PskIdentity
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::PskIdentity}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.PskIdentity.Insts.CoreMarkerCopy : core.marker.Copy tls.PskIdentity
   := {
@@ -50,7 +50,7 @@ def tls.PskIdentity.Insts.CoreMarkerCopy : core.marker.Copy tls.PskIdentity
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::PskIdentity}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.PskIdentity.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.PskIdentity := {

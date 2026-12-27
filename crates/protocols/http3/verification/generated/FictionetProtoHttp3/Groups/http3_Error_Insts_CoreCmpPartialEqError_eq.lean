@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::{impl core::cmp::PartialEq<fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::Error}::eq]:
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 def http3.Error.Insts.CoreCmpPartialEqError.eq
   (self : http3.Error) (other : http3.Error) : Result Bool := do
@@ -76,7 +76,7 @@ def http3.Error.Insts.CoreCmpPartialEqError.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::cmp::PartialEq<fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::Error}]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[reducible]
 impl_def http3.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq
   http3.Error http3.Error := {

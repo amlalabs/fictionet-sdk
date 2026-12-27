@@ -30,7 +30,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl fictionet_pz::Read<'a, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::PlaintextRecord<'a>}::read]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.PlaintextRecord.Insts.Fictionet_pzReadAError.read
   (source : Slice Std.U8) :
@@ -63,7 +63,7 @@ def tls.PlaintextRecord.Insts.Fictionet_pzReadAError.read
         tls.Error) residual
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl fictionet_pz::Read<'a, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::PlaintextRecord<'a>}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.PlaintextRecord.Insts.Fictionet_pzReadAError : fictionet_pz.Read
   tls.PlaintextRecord tls.Error := {

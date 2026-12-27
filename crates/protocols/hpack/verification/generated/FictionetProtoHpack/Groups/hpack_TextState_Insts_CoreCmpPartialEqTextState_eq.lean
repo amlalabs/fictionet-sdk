@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::hpack::{impl core::cmp::PartialEq<fictionet_proto_hpack::hpack::TextState> for fictionet_proto_hpack::hpack::TextState}::eq]:
-    Source: 'protocols/hpack/src/hpack.rs'
+    Source: 'crates/protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.TextState.Insts.CoreCmpPartialEqTextState.eq
   (self : hpack.TextState) (other : hpack.TextState) : Result Bool := do
@@ -29,7 +29,7 @@ def hpack.TextState.Insts.CoreCmpPartialEqTextState.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::cmp::PartialEq<fictionet_proto_hpack::hpack::TextState> for fictionet_proto_hpack::hpack::TextState}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[reducible]
 impl_def hpack.TextState.Insts.CoreCmpPartialEqTextState : core.cmp.PartialEq
   hpack.TextState hpack.TextState := {
@@ -39,7 +39,7 @@ impl_def hpack.TextState.Insts.CoreCmpPartialEqTextState : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::cmp::Eq for fictionet_proto_hpack::hpack::TextState}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
+    Source: 'crates/protocols/hpack/src/hpack.rs' -/
 @[reducible]
 impl_def hpack.TextState.Insts.CoreCmpEq : core.cmp.Eq hpack.TextState := {
   partialEqInst := hpack.TextState.Insts.CoreCmpPartialEqTextState

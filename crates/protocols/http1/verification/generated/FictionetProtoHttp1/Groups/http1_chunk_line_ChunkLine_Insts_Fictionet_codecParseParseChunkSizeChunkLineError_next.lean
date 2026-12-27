@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::chunk_line::{impl fictionet_codec::parse::Parse<fictionet_proto_http1::http1::chunk_line::ChunkSize, fictionet_proto_http1::http1::chunk_line::ChunkLineError> for fictionet_proto_http1::http1::chunk_line::ChunkLine}::next]:
-    Source: 'protocols/http1/src/http1/chunk_line.rs'
+    Source: 'crates/protocols/http1/src/http1/chunk_line.rs'
     Visibility: public -/
 def
   http1.chunk_line.ChunkLine.Insts.Fictionet_codecParseParseChunkSizeChunkLineError.next
@@ -41,7 +41,7 @@ def
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_http1::http1::chunk_line::{impl fictionet_codec::parse::Parse<fictionet_proto_http1::http1::chunk_line::ChunkSize, fictionet_proto_http1::http1::chunk_line::ChunkLineError> for fictionet_proto_http1::http1::chunk_line::ChunkLine}]
-    Source: 'protocols/http1/src/http1/chunk_line.rs' -/
+    Source: 'crates/protocols/http1/src/http1/chunk_line.rs' -/
 @[expose, reducible]
 def
   http1.chunk_line.ChunkLine.Insts.Fictionet_codecParseParseChunkSizeChunkLineError

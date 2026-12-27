@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::Value]
-    Source: 'protocols/asn1/src/asn1.rs'
+    Source: 'crates/protocols/asn1/src/asn1.rs'
     Visibility: public -/
 structure asn1.Value (UNIVERSAL : Std.U32) (ORDERED : Bool) where
   rules : asn1.Rules
@@ -39,7 +39,7 @@ structure asn1.Value (UNIVERSAL : Std.U32) (ORDERED : Bool) where
     asn1.Error)
 
 /-- [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::clone]:
-    Source: 'protocols/asn1/src/asn1.rs'
+    Source: 'crates/protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Value.Insts.CoreCloneClone.clone
   {UNIVERSAL : Std.U32} {ORDERED : Bool} (self : asn1.Value UNIVERSAL ORDERED)
@@ -50,7 +50,7 @@ def asn1.Value.Insts.CoreCloneClone.clone
   ok { self with header := gh }
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl core::clone::Clone for fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 @[expose, reducible]
 def asn1.Value.Insts.CoreCloneClone (UNIVERSAL : Std.U32) (ORDERED : Bool) :
   core.clone.Clone (asn1.Value UNIVERSAL ORDERED) := {

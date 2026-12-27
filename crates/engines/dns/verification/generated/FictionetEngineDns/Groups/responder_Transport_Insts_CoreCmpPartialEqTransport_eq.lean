@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::{impl core::cmp::PartialEq<fictionet_engine_dns::responder::Transport> for fictionet_engine_dns::responder::Transport}::eq]:
-    Source: 'engines/dns/src/responder.rs'
+    Source: 'crates/engines/dns/src/responder.rs'
     Visibility: public -/
 def responder.Transport.Insts.CoreCmpPartialEqTransport.eq
   (self : responder.Transport) (other : responder.Transport) :
@@ -31,7 +31,7 @@ def responder.Transport.Insts.CoreCmpPartialEqTransport.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_engine_dns::responder::{impl core::cmp::PartialEq<fictionet_engine_dns::responder::Transport> for fictionet_engine_dns::responder::Transport}]
-    Source: 'engines/dns/src/responder.rs' -/
+    Source: 'crates/engines/dns/src/responder.rs' -/
 @[expose, reducible]
 def responder.Transport.Insts.CoreCmpPartialEqTransport : core.cmp.PartialEq
   responder.Transport responder.Transport := {
@@ -39,7 +39,7 @@ def responder.Transport.Insts.CoreCmpPartialEqTransport : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_engine_dns::responder::{impl core::cmp::Eq for fictionet_engine_dns::responder::Transport}]
-    Source: 'engines/dns/src/responder.rs' -/
+    Source: 'crates/engines/dns/src/responder.rs' -/
 @[reducible]
 impl_def responder.Transport.Insts.CoreCmpEq : core.cmp.Eq responder.Transport
   := {

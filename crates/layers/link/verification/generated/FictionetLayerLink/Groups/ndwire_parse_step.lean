@@ -29,7 +29,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::ndwire::parse_step]:
-    Source: 'layers/link/src/ndwire.rs' -/
+    Source: 'crates/layers/link/src/ndwire.rs' -/
 def ndwire.parse_step
   (parser : fictionet_proto_link.ndp.Message ndwire.View)
   (input : fictionet_core.piece.Piece fictionet_codec.parse.Borrowed)

@@ -23,12 +23,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::show_event::{closure}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.Get.show_event.closure (V : Type _) := Unit
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::show_event::{impl core::ops::function::FnOnce<(&'_0 fictionet_proto_x509::x509::Frame,), fictionet_proto_asn1::asn1::Tag> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::show_event::{closure}<'_0, V>}::call_once]:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 def
   x509.Get.show_event.closure.Insts.CoreOpsFunctionFnOnceTupleShared0FrameTag.call_once
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
@@ -38,7 +38,7 @@ def
   ok tupled_args.tag
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::show_event::{impl core::ops::function::FnOnce<(&'_0 fictionet_proto_x509::x509::Frame,), fictionet_proto_asn1::asn1::Tag> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::show_event::{closure}<'_0, V>}]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[expose, reducible]
 def x509.Get.show_event.closure.Insts.CoreOpsFunctionFnOnceTupleShared0FrameTag
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V) :

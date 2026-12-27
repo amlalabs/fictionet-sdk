@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv6::{impl core::cmp::PartialEq<fictionet_proto_ip::ipv6::Step> for fictionet_proto_ip::ipv6::Step}::eq]:
-    Source: 'protocols/ip/src/ipv6.rs'
+    Source: 'crates/protocols/ip/src/ipv6.rs'
     Visibility: public -/
 def ipv6.Step.Insts.CoreCmpPartialEqStep.eq
   (self : ipv6.Step) (other : ipv6.Step) : Result Bool := do
@@ -59,7 +59,7 @@ def ipv6.Step.Insts.CoreCmpPartialEqStep.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ip::ipv6::{impl core::cmp::PartialEq<fictionet_proto_ip::ipv6::Step> for fictionet_proto_ip::ipv6::Step}]
-    Source: 'protocols/ip/src/ipv6.rs' -/
+    Source: 'crates/protocols/ip/src/ipv6.rs' -/
 @[expose, reducible]
 def ipv6.Step.Insts.CoreCmpPartialEqStep : core.cmp.PartialEq ipv6.Step
   ipv6.Step := {

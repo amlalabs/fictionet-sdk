@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core_examples
 /-- [fictionet_core_examples::quiet_stack::{impl fictionet_core::layer::Holds<()> for fictionet_core_examples::quiet_stack::Top}::release]:
-    Source: 'base/core-examples/src/quiet_stack.rs'
+    Source: 'crates/base/core-examples/src/quiet_stack.rs'
     Visibility: public -/
 def quiet_stack.Top.Insts.Fictionet_coreLayerHoldsTuple.release
   (self : quiet_stack.Top) (_now : Std.U64) (_refused : Option Unit) :
@@ -30,7 +30,7 @@ def quiet_stack.Top.Insts.Fictionet_coreLayerHoldsTuple.release
   ok self
 
 /-- Trait implementation: [fictionet_core_examples::quiet_stack::{impl fictionet_core::layer::Holds<()> for fictionet_core_examples::quiet_stack::Top}]
-    Source: 'base/core-examples/src/quiet_stack.rs' -/
+    Source: 'crates/base/core-examples/src/quiet_stack.rs' -/
 @[expose, reducible]
 def quiet_stack.Top.Insts.Fictionet_coreLayerHoldsTuple :
   fictionet_core.layer.Holds quiet_stack.Top Unit := {

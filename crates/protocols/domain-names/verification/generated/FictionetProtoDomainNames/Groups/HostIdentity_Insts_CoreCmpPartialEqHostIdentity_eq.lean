@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::{impl core::cmp::PartialEq<fictionet_proto_domain_names::HostIdentity> for fictionet_proto_domain_names::HostIdentity}::eq]:
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 def HostIdentity.Insts.CoreCmpPartialEqHostIdentity.eq
   (self : HostIdentity) (other : HostIdentity) : Result Bool := do
@@ -29,7 +29,7 @@ def HostIdentity.Insts.CoreCmpPartialEqHostIdentity.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_domain_names::{impl core::cmp::PartialEq<fictionet_proto_domain_names::HostIdentity> for fictionet_proto_domain_names::HostIdentity}]
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[expose, reducible]
 def HostIdentity.Insts.CoreCmpPartialEqHostIdentity : core.cmp.PartialEq
   HostIdentity HostIdentity := {
@@ -37,7 +37,7 @@ def HostIdentity.Insts.CoreCmpPartialEqHostIdentity : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_domain_names::{impl core::cmp::Eq for fictionet_proto_domain_names::HostIdentity}]
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[expose, reducible]
 def HostIdentity.Insts.CoreCmpEq : core.cmp.Eq HostIdentity := {
   partialEqInst := HostIdentity.Insts.CoreCmpPartialEqHostIdentity

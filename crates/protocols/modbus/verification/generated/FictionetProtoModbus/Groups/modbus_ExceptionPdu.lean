@@ -19,14 +19,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::ExceptionPdu]
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 structure modbus.ExceptionPdu where
   function : Std.U8
   code : Std.U8
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ExceptionPdu}::pz_read]:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ExceptionPdu.pz_read
   (a : Array Std.U8 2#usize) : Result modbus.ExceptionPdu := do

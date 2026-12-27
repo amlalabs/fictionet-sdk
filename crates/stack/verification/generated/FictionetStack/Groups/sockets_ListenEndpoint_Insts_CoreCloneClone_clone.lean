@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::{impl core::clone::Clone for fictionet_stack::sockets::ListenEndpoint}::clone]:
-    Source: 'stack/src/sockets/mod.rs'
+    Source: 'crates/stack/src/sockets/mod.rs'
     Visibility: public -/
 def sockets.ListenEndpoint.Insts.CoreCloneClone.clone
   (self : sockets.ListenEndpoint) : Result sockets.ListenEndpoint := do
   ok self
 
 /-- Trait implementation: [fictionet_stack::sockets::{impl core::clone::Clone for fictionet_stack::sockets::ListenEndpoint}]
-    Source: 'stack/src/sockets/mod.rs' -/
+    Source: 'crates/stack/src/sockets/mod.rs' -/
 @[expose, reducible]
 def sockets.ListenEndpoint.Insts.CoreCloneClone : core.clone.Clone
   sockets.ListenEndpoint := {
@@ -35,7 +35,7 @@ def sockets.ListenEndpoint.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::{impl core::marker::Copy for fictionet_stack::sockets::ListenEndpoint}]
-    Source: 'stack/src/sockets/mod.rs' -/
+    Source: 'crates/stack/src/sockets/mod.rs' -/
 @[expose, reducible]
 def sockets.ListenEndpoint.Insts.CoreMarkerCopy : core.marker.Copy
   sockets.ListenEndpoint := {

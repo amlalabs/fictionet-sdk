@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_ssh
 
 /-- [fictionet_proto_ssh::ident::MAX_LINE]
-    Source: 'protocols/ssh/src/ident.rs'
+    Source: 'crates/protocols/ssh/src/ident.rs'
     Visibility: public -/
 @[global_simps, irreducible] def ident.MAX_LINE : Std.Usize := 255#usize
 

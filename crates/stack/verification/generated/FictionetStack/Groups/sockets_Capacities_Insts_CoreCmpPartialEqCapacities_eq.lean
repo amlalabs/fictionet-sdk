@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::{impl core::cmp::PartialEq<fictionet_stack::sockets::Capacities> for fictionet_stack::sockets::Capacities}::eq]:
-    Source: 'stack/src/sockets/mod.rs'
+    Source: 'crates/stack/src/sockets/mod.rs'
     Visibility: public -/
 def sockets.Capacities.Insts.CoreCmpPartialEqCapacities.eq
   (self : sockets.Capacities) (other : sockets.Capacities) : Result Bool := do
@@ -35,7 +35,7 @@ def sockets.Capacities.Insts.CoreCmpPartialEqCapacities.eq
   else ok false
 
 /-- Trait implementation: [fictionet_stack::sockets::{impl core::cmp::PartialEq<fictionet_stack::sockets::Capacities> for fictionet_stack::sockets::Capacities}]
-    Source: 'stack/src/sockets/mod.rs' -/
+    Source: 'crates/stack/src/sockets/mod.rs' -/
 @[reducible]
 impl_def sockets.Capacities.Insts.CoreCmpPartialEqCapacities :
   core.cmp.PartialEq sockets.Capacities sockets.Capacities := {

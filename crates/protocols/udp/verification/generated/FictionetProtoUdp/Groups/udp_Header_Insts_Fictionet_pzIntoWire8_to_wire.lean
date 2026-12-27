@@ -22,14 +22,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::udp::{impl fictionet_pz::IntoWire<8usize> for fictionet_proto_udp::udp::Header}::to_wire]:
-    Source: 'protocols/udp/src/udp.rs'
+    Source: 'crates/protocols/udp/src/udp.rs'
     Visibility: public -/
 def udp.Header.Insts.Fictionet_pzIntoWire8.to_wire
   (self : udp.Header) : Result (Array Std.U8 8#usize) := do
   udp.Header.pz_write self
 
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl fictionet_pz::IntoWire<8usize> for fictionet_proto_udp::udp::Header}]
-    Source: 'protocols/udp/src/udp.rs' -/
+    Source: 'crates/protocols/udp/src/udp.rs' -/
 @[expose, reducible]
 def udp.Header.Insts.Fictionet_pzIntoWire8 : fictionet_pz.IntoWire udp.Header
   8#usize := {

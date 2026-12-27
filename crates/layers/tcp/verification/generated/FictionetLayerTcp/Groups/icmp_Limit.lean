@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::icmp::Limit]
-    Source: 'layers/tcp/src/icmp.rs'
+    Source: 'crates/layers/tcp/src/icmp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive icmp.Limit where
@@ -27,21 +27,21 @@ inductive icmp.Limit where
 | Segment : Std.U32 → icmp.Limit
 
 /-- [fictionet_layer_tcp::icmp::{impl core::clone::Clone for fictionet_layer_tcp::icmp::Limit}::clone]:
-    Source: 'layers/tcp/src/icmp.rs'
+    Source: 'crates/layers/tcp/src/icmp.rs'
     Visibility: public -/
 def icmp.Limit.Insts.CoreCloneClone.clone
   (self : icmp.Limit) : Result icmp.Limit := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_tcp::icmp::{impl core::clone::Clone for fictionet_layer_tcp::icmp::Limit}]
-    Source: 'layers/tcp/src/icmp.rs' -/
+    Source: 'crates/layers/tcp/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.Limit.Insts.CoreCloneClone : core.clone.Clone icmp.Limit := {
   clone := icmp.Limit.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::icmp::{impl core::marker::Copy for fictionet_layer_tcp::icmp::Limit}]
-    Source: 'layers/tcp/src/icmp.rs' -/
+    Source: 'crates/layers/tcp/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.Limit.Insts.CoreMarkerCopy : core.marker.Copy icmp.Limit := {
   cloneInst := icmp.Limit.Insts.CoreCloneClone

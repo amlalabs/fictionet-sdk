@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_frames
 /-- Trait implementation: [fictionet_interface_frames::{impl core::clone::Clone for fictionet_interface_frames::Device}]
-    Source: 'interfaces/frames/src/lib.rs' -/
+    Source: 'crates/interfaces/frames/src/lib.rs' -/
 @[expose, reducible]
 def Device.Insts.CoreCloneClone : core.clone.Clone Device := {
   clone := Device.Insts.CoreCloneClone.clone

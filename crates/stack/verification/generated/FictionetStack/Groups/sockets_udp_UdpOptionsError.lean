@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::udp::UdpOptionsError]
-    Source: 'stack/src/sockets/udp.rs'
+    Source: 'crates/stack/src/sockets/udp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive sockets.udp.UdpOptionsError where
@@ -27,7 +27,7 @@ inductive sockets.udp.UdpOptionsError where
 | InvalidOption : sockets.udp.UdpOptionsError
 
 /-- [fictionet_stack::sockets::udp::{impl core::clone::Clone for fictionet_stack::sockets::udp::UdpOptionsError}::clone]:
-    Source: 'stack/src/sockets/udp.rs'
+    Source: 'crates/stack/src/sockets/udp.rs'
     Visibility: public -/
 def sockets.udp.UdpOptionsError.Insts.CoreCloneClone.clone
   (self : sockets.udp.UdpOptionsError) :
@@ -36,7 +36,7 @@ def sockets.udp.UdpOptionsError.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_stack::sockets::udp::{impl core::clone::Clone for fictionet_stack::sockets::udp::UdpOptionsError}]
-    Source: 'stack/src/sockets/udp.rs' -/
+    Source: 'crates/stack/src/sockets/udp.rs' -/
 @[expose, reducible]
 def sockets.udp.UdpOptionsError.Insts.CoreCloneClone : core.clone.Clone
   sockets.udp.UdpOptionsError := {
@@ -44,7 +44,7 @@ def sockets.udp.UdpOptionsError.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::udp::{impl core::marker::Copy for fictionet_stack::sockets::udp::UdpOptionsError}]
-    Source: 'stack/src/sockets/udp.rs' -/
+    Source: 'crates/stack/src/sockets/udp.rs' -/
 @[expose, reducible]
 def sockets.udp.UdpOptionsError.Insts.CoreMarkerCopy : core.marker.Copy
   sockets.udp.UdpOptionsError := {
@@ -52,7 +52,7 @@ def sockets.udp.UdpOptionsError.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::udp::{impl core::marker::StructuralPartialEq for fictionet_stack::sockets::udp::UdpOptionsError}]
-    Source: 'stack/src/sockets/udp.rs' -/
+    Source: 'crates/stack/src/sockets/udp.rs' -/
 @[expose, reducible]
 def sockets.udp.UdpOptionsError.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq sockets.udp.UdpOptionsError := {

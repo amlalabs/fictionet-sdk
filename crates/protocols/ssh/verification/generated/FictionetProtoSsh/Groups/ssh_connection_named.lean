@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::named]:
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 def ssh_connection.named
   (source : Slice Std.U8) («at» : Std.Usize) :
   Result (core.result.Result ((Slice Std.U8) × fictionet_codec.parse.Span ×

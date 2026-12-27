@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::body::{impl core::cmp::PartialEq<fictionet_proto_tls::body::ErrorKind> for fictionet_proto_tls::body::ErrorKind}::eq]:
-    Source: 'protocols/tls/src/body.rs'
+    Source: 'crates/protocols/tls/src/body.rs'
     Visibility: public -/
 def body.ErrorKind.Insts.CoreCmpPartialEqErrorKind.eq
   (self : body.ErrorKind) (other : body.ErrorKind) : Result Bool := do
@@ -29,7 +29,7 @@ def body.ErrorKind.Insts.CoreCmpPartialEqErrorKind.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_tls::body::{impl core::cmp::PartialEq<fictionet_proto_tls::body::ErrorKind> for fictionet_proto_tls::body::ErrorKind}]
-    Source: 'protocols/tls/src/body.rs' -/
+    Source: 'crates/protocols/tls/src/body.rs' -/
 @[expose, reducible]
 def body.ErrorKind.Insts.CoreCmpPartialEqErrorKind : core.cmp.PartialEq
   body.ErrorKind body.ErrorKind := {
@@ -37,7 +37,7 @@ def body.ErrorKind.Insts.CoreCmpPartialEqErrorKind : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_tls::body::{impl core::cmp::Eq for fictionet_proto_tls::body::ErrorKind}]
-    Source: 'protocols/tls/src/body.rs' -/
+    Source: 'crates/protocols/tls/src/body.rs' -/
 @[reducible]
 impl_def body.ErrorKind.Insts.CoreCmpEq : core.cmp.Eq body.ErrorKind := {
   partialEqInst := body.ErrorKind.Insts.CoreCmpPartialEqErrorKind

@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::icmp::Icmp]
-    Source: 'layers/ip/src/icmp.rs'
+    Source: 'crates/layers/ip/src/icmp.rs'
     Visibility: public -/
 structure icmp.Icmp (M : Type _) (Clause0_Addresses4 : Type _)
   (Clause0_Addresses6 : Type _) (Clause0_Routes4 : Type _) (Clause0_Routes6 :
@@ -38,7 +38,7 @@ structure icmp.Icmp (M : Type _) (Clause0_Addresses4 : Type _)
   len : Std.Usize
 
 /-- [fictionet_layer_ip::icmp::{impl core::clone::Clone for fictionet_layer_ip::icmp::Icmp<M, Clause1_Addresses4, Clause1_Addresses6, Clause1_Routes4, Clause1_Routes6, Clause1_Slots, Clause1_Reassembly, Clause1_Messages, Clause1_MessageBytes, Clause1_PathMtu4, Clause1_PathMtu6>}::clone]:
-    Source: 'layers/ip/src/icmp.rs'
+    Source: 'crates/layers/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Icmp.Insts.CoreCloneClone.clone
   {M : Type _} {Clause1_Addresses4 : Type _} {Clause1_Addresses6 : Type _}
@@ -68,7 +68,7 @@ def icmp.Icmp.Insts.CoreCloneClone.clone
     { queue := t, bytes := t1, count := i, size := i1, start := i2, len := i3 }
 
 /-- Trait implementation: [fictionet_layer_ip::icmp::{impl core::clone::Clone for fictionet_layer_ip::icmp::Icmp<M, Clause1_Addresses4, Clause1_Addresses6, Clause1_Routes4, Clause1_Routes6, Clause1_Slots, Clause1_Reassembly, Clause1_Messages, Clause1_MessageBytes, Clause1_PathMtu4, Clause1_PathMtu6>}]
-    Source: 'layers/ip/src/icmp.rs' -/
+    Source: 'crates/layers/ip/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.Icmp.Insts.CoreCloneClone {M : Type _} {Clause1_Addresses4 : Type _}
   {Clause1_Addresses6 : Type _} {Clause1_Routes4 : Type _} {Clause1_Routes6 :

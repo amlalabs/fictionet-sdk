@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::uri::find]: loop 0:
-    Source: 'protocols/jose/src/uri.rs' -/
+    Source: 'crates/protocols/jose/src/uri.rs' -/
 @[rust_loop]
 def uri.find_loop
   (text : Slice Std.U8) («end» : Std.Usize) (octet : Std.U8)
@@ -37,7 +37,7 @@ def uri.find_loop
 partial_fixpoint
 
 /-- [fictionet_proto_jose::uri::find]:
-    Source: 'protocols/jose/src/uri.rs' -/
+    Source: 'crates/protocols/jose/src/uri.rs' -/
 @[expose, reducible]
 def uri.find
   (text : Slice Std.U8) (start : Std.Usize) («end» : Std.Usize)

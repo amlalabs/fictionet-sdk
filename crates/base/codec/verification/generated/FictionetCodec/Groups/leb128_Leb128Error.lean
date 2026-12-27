@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::leb128::Leb128Error]
-    Source: 'base/codec/src/leb128.rs'
+    Source: 'crates/base/codec/src/leb128.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive leb128.Leb128Error where
@@ -27,14 +27,14 @@ inductive leb128.Leb128Error where
 | Cut : leb128.Leb128Error
 
 /-- [fictionet_codec::leb128::{impl core::clone::Clone for fictionet_codec::leb128::Leb128Error}::clone]:
-    Source: 'base/codec/src/leb128.rs'
+    Source: 'crates/base/codec/src/leb128.rs'
     Visibility: public -/
 def leb128.Leb128Error.Insts.CoreCloneClone.clone
   (self : leb128.Leb128Error) : Result leb128.Leb128Error := do
   ok self
 
 /-- Trait implementation: [fictionet_codec::leb128::{impl core::clone::Clone for fictionet_codec::leb128::Leb128Error}]
-    Source: 'base/codec/src/leb128.rs' -/
+    Source: 'crates/base/codec/src/leb128.rs' -/
 @[expose, reducible]
 def leb128.Leb128Error.Insts.CoreCloneClone : core.clone.Clone
   leb128.Leb128Error := {
@@ -42,7 +42,7 @@ def leb128.Leb128Error.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_codec::leb128::{impl core::marker::Copy for fictionet_codec::leb128::Leb128Error}]
-    Source: 'base/codec/src/leb128.rs' -/
+    Source: 'crates/base/codec/src/leb128.rs' -/
 @[expose, reducible]
 def leb128.Leb128Error.Insts.CoreMarkerCopy : core.marker.Copy
   leb128.Leb128Error := {
@@ -50,7 +50,7 @@ def leb128.Leb128Error.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_codec::leb128::{impl core::marker::StructuralPartialEq for fictionet_codec::leb128::Leb128Error}]
-    Source: 'base/codec/src/leb128.rs' -/
+    Source: 'crates/base/codec/src/leb128.rs' -/
 @[expose, reducible]
 def leb128.Leb128Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq leb128.Leb128Error := {

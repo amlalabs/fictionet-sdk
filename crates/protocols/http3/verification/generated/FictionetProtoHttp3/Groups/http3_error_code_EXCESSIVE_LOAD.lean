@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::error_code::EXCESSIVE_LOAD]
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def http3.error_code.EXCESSIVE_LOAD : Std.U64 := 263#u64

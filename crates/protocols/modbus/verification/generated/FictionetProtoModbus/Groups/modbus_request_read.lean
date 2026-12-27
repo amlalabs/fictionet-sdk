@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::request_read]:
-    Source: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'crates/protocols/modbus/src/modbus.rs' -/
 def modbus.request_read
   (function : modbus.ReadFunction) (data : Slice Std.U8) :
   Result (core.result.Result modbus.Request modbus.RequestError)

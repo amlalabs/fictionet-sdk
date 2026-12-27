@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::nak_backoff_next]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 def nak_backoff_next (wait : Std.U64) (max : Std.U64) : Result Std.U64 := do
   let next ←
     if wait = 0#u64

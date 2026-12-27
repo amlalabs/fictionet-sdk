@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_byte_stream
 /-- [fictionet_interface_byte_stream::socket::Give]
-    Source: 'interfaces/byte-stream/src/socket.rs' -/
+    Source: 'crates/interfaces/byte-stream/src/socket.rs' -/
 @[discriminant isize]
 inductive socket.Give where
 | Nothing : socket.Give
@@ -31,21 +31,21 @@ inductive socket.Give where
 | End : socket.Give
 
 /-- [fictionet_interface_byte_stream::socket::{impl core::clone::Clone for fictionet_interface_byte_stream::socket::Give}::clone]:
-    Source: 'interfaces/byte-stream/src/socket.rs'
+    Source: 'crates/interfaces/byte-stream/src/socket.rs'
     Visibility: public -/
 def socket.Give.Insts.CoreCloneClone.clone
   (self : socket.Give) : Result socket.Give := do
   ok self
 
 /-- Trait implementation: [fictionet_interface_byte_stream::socket::{impl core::clone::Clone for fictionet_interface_byte_stream::socket::Give}]
-    Source: 'interfaces/byte-stream/src/socket.rs' -/
+    Source: 'crates/interfaces/byte-stream/src/socket.rs' -/
 @[expose, reducible]
 def socket.Give.Insts.CoreCloneClone : core.clone.Clone socket.Give := {
   clone := socket.Give.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_interface_byte_stream::socket::{impl core::marker::Copy for fictionet_interface_byte_stream::socket::Give}]
-    Source: 'interfaces/byte-stream/src/socket.rs' -/
+    Source: 'crates/interfaces/byte-stream/src/socket.rs' -/
 @[expose, reducible]
 def socket.Give.Insts.CoreMarkerCopy : core.marker.Copy socket.Give := {
   cloneInst := socket.Give.Insts.CoreCloneClone

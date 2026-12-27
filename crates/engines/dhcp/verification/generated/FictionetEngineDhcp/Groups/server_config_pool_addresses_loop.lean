@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::config::pool_addresses]: loop 0:
-    Source: 'engines/dhcp/src/server/config.rs' -/
+    Source: 'crates/engines/dhcp/src/server/config.rs' -/
 @[rust_loop]
 def server.config.pool_addresses_loop
   (pools : Slice server.config.Pool) (total : Std.U64) (i : Std.Usize) :
@@ -49,7 +49,7 @@ def server.config.pool_addresses_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::config::pool_addresses]:
-    Source: 'engines/dhcp/src/server/config.rs' -/
+    Source: 'crates/engines/dhcp/src/server/config.rs' -/
 @[expose, reducible]
 def server.config.pool_addresses
   (pools : Slice server.config.Pool) : Result Std.U64 := do

@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::queue::{impl core::default::Default for fictionet_core::queue::Queue<T, N>}::default]:
-    Source: 'base/core/src/queue.rs'
+    Source: 'crates/base/core/src/queue.rs'
     Visibility: public -/
 def queue.Queue.Insts.CoreDefaultDefault.default
   (T : Type _) (N : Std.Usize) : Result (queue.Queue T N) := do
   queue.Queue.new T N
 
 /-- Trait implementation: [fictionet_core::queue::{impl core::default::Default for fictionet_core::queue::Queue<T, N>}]
-    Source: 'base/core/src/queue.rs' -/
+    Source: 'crates/base/core/src/queue.rs' -/
 @[expose, reducible]
 def queue.Queue.Insts.CoreDefaultDefault (T : Type _) (N : Std.Usize) :
   core.default.Default (queue.Queue T N) := {

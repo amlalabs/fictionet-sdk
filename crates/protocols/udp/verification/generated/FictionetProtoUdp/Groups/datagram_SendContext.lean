@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::SendContext]
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 structure datagram.SendContext where
   addresses : datagram.Addresses
@@ -30,14 +30,14 @@ structure datagram.SendContext where
   require_checksum : datagram.ChecksumRequirement
 
 /-- [fictionet_proto_udp::datagram::{impl core::clone::Clone for fictionet_proto_udp::datagram::SendContext}::clone]:
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 def datagram.SendContext.Insts.CoreCloneClone.clone
   (self : datagram.SendContext) : Result datagram.SendContext := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::clone::Clone for fictionet_proto_udp::datagram::SendContext}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.SendContext.Insts.CoreCloneClone : core.clone.Clone
   datagram.SendContext := {
@@ -45,7 +45,7 @@ def datagram.SendContext.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::marker::Copy for fictionet_proto_udp::datagram::SendContext}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.SendContext.Insts.CoreMarkerCopy : core.marker.Copy
   datagram.SendContext := {
@@ -53,7 +53,7 @@ def datagram.SendContext.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::marker::StructuralPartialEq for fictionet_proto_udp::datagram::SendContext}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.SendContext.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq datagram.SendContext := {

@@ -24,7 +24,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::connected::inner_capacity]:
-    Source: 'layers/udp/src/connected.rs' -/
+    Source: 'crates/layers/udp/src/connected.rs' -/
 def connected.inner_capacity (outer : Std.U32) : Result Std.U32 := do
   let i ← connected.HEADER_OCTETS
   let capacity ← lift (core.num.U32.saturating_sub outer i)

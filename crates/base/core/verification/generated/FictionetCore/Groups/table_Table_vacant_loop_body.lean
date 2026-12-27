@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::vacant]: loop body 0:
-    Source: 'base/core/src/table.rs'
+    Source: 'crates/base/core/src/table.rs'
     Visibility: public -/
 @[rust_loop_body]
 def table.Table.vacant_loop.body
@@ -39,7 +39,7 @@ def table.Table.vacant_loop.body
   else ok (done none)
 
 /-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::vacant]: loop 0:
-    Source: 'base/core/src/table.rs'
+    Source: 'crates/base/core/src/table.rs'
     Visibility: public -/
 @[rust_loop]
 def table.Table.vacant_loop
@@ -52,7 +52,7 @@ def table.Table.vacant_loop
     «at»
 
 /-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::vacant]:
-    Source: 'base/core/src/table.rs'
+    Source: 'crates/base/core/src/table.rs'
     Visibility: public -/
 @[expose, reducible]
 def table.Table.vacant

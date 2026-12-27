@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::lookup::first_next]: loop 0:
-    Source: 'engines/dns/src/lookup.rs'
+    Source: 'crates/engines/dns/src/lookup.rs'
     Visibility: public -/
 @[rust_loop]
 def lookup.first_next_loop
@@ -73,7 +73,7 @@ def lookup.first_next_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::lookup::first_next]:
-    Source: 'engines/dns/src/lookup.rs'
+    Source: 'crates/engines/dns/src/lookup.rs'
     Visibility: public -/
 def lookup.first_next
   {S : Std.Usize} {A : Std.Usize} (pending : Pending S A)

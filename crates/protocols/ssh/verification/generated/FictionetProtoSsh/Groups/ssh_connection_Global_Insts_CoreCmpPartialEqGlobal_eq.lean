@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::Global> for fictionet_proto_ssh::ssh_connection::Global}::eq]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 def ssh_connection.Global.Insts.CoreCmpPartialEqGlobal.eq
   (self : ssh_connection.Global) (other : ssh_connection.Global) :
@@ -38,7 +38,7 @@ def ssh_connection.Global.Insts.CoreCmpPartialEqGlobal.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::Global> for fictionet_proto_ssh::ssh_connection::Global}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[reducible]
 impl_def ssh_connection.Global.Insts.CoreCmpPartialEqGlobal :
   core.cmp.PartialEq ssh_connection.Global ssh_connection.Global := {

@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::show_u16]:
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 def dns_message.show_u16
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   (view : V) («name» : Str) («at» : Std.Usize)

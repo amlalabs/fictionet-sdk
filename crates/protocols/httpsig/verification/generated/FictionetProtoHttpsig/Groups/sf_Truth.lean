@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::sf::Truth]
-    Source: 'protocols/httpsig/src/sf.rs'
+    Source: 'crates/protocols/httpsig/src/sf.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive sf.Truth where
@@ -28,7 +28,7 @@ inductive sf.Truth where
 | True : sf.Truth
 
 /-- [fictionet_proto_httpsig::sf::Bare]
-    Source: 'protocols/httpsig/src/sf.rs'
+    Source: 'crates/protocols/httpsig/src/sf.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive sf.Bare where

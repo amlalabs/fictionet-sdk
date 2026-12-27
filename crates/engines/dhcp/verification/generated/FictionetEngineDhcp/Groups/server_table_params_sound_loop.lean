@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::table::params_sound]: loop 0:
-    Source: 'engines/dhcp/src/server/table.rs' -/
+    Source: 'crates/engines/dhcp/src/server/table.rs' -/
 @[rust_loop]
 def server.table.params_sound_loop
   (i : Std.Usize) (a : Array server.Stored 154#usize)
@@ -57,7 +57,7 @@ def server.table.params_sound_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::table::params_sound]:
-    Source: 'engines/dhcp/src/server/table.rs' -/
+    Source: 'crates/engines/dhcp/src/server/table.rs' -/
 def server.table.params_sound (params : server.Params) : Result Bool := do
   if params.count > server.PARAMS_MAX
   then ok false

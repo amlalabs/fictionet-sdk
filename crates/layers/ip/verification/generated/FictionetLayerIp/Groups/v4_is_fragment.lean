@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v4::is_fragment]:
-    Source: 'layers/ip/src/v4.rs' -/
+    Source: 'crates/layers/ip/src/v4.rs' -/
 def v4.is_fragment (h : fictionet_proto_ip.ipv4.Header) : Result Bool := do
   ok (h.more_fragments || (h.fragment_offset != 0#u16))
 

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::message::Record]
-    Source: 'engines/dns/src/message.rs'
+    Source: 'crates/engines/dns/src/message.rs'
     Visibility: public -/
 structure message.Record where
   name_at : Std.U16
@@ -30,21 +30,21 @@ structure message.Record where
   data_end : Std.U16
 
 /-- [fictionet_engine_dns::message::{impl core::clone::Clone for fictionet_engine_dns::message::Record}::clone]:
-    Source: 'engines/dns/src/message.rs'
+    Source: 'crates/engines/dns/src/message.rs'
     Visibility: public -/
 def message.Record.Insts.CoreCloneClone.clone
   (self : message.Record) : Result message.Record := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dns::message::{impl core::clone::Clone for fictionet_engine_dns::message::Record}]
-    Source: 'engines/dns/src/message.rs' -/
+    Source: 'crates/engines/dns/src/message.rs' -/
 @[expose, reducible]
 def message.Record.Insts.CoreCloneClone : core.clone.Clone message.Record := {
   clone := message.Record.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_dns::message::{impl core::marker::Copy for fictionet_engine_dns::message::Record}]
-    Source: 'engines/dns/src/message.rs' -/
+    Source: 'crates/engines/dns/src/message.rs' -/
 @[expose, reducible]
 def message.Record.Insts.CoreMarkerCopy : core.marker.Copy message.Record := {
   cloneInst := message.Record.Insts.CoreCloneClone

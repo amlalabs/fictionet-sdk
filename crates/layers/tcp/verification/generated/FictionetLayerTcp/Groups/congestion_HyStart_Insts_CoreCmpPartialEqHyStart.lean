@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- Trait implementation: [fictionet_layer_tcp::congestion::{impl core::cmp::PartialEq<fictionet_layer_tcp::congestion::HyStart> for fictionet_layer_tcp::congestion::HyStart}]
-    Source: 'layers/tcp/src/congestion.rs' -/
+    Source: 'crates/layers/tcp/src/congestion.rs' -/
 @[expose, reducible]
 def congestion.HyStart.Insts.CoreCmpPartialEqHyStart : core.cmp.PartialEq
   congestion.HyStart congestion.HyStart := {

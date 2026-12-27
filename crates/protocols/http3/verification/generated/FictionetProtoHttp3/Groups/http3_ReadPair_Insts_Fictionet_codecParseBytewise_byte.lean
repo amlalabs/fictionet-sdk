@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http3::http3::ReadPair<T>}::byte]:
-    Source: 'protocols/http3/src/http3.rs'
+    Source: 'crates/protocols/http3/src/http3.rs'
     Visibility: public -/
 def http3.ReadPair.Insts.Fictionet_codecParseBytewise.byte
   {T : Type _} (PairInst : http3.Pair T) (self : http3.ReadPair T)
@@ -60,7 +60,7 @@ def http3.ReadPair.Insts.Fictionet_codecParseBytewise.byte
         }
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http3::http3::ReadPair<T>}]
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 @[expose, reducible]
 def http3.ReadPair.Insts.Fictionet_codecParseBytewise {T : Type _} (PairInst :
   http3.Pair T) : fictionet_codec.parse.Bytewise (http3.ReadPair T) := {

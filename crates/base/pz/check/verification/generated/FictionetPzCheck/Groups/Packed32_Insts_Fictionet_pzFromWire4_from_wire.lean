@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_pz_check
 /-- [fictionet_pz_check::{impl fictionet_pz::FromWire<4usize> for fictionet_pz_check::Packed32}::from_wire]:
-    Source: 'base/pz/check/src/lib.rs'
+    Source: 'crates/base/pz/check/src/lib.rs'
     Visibility: public -/
 def Packed32.Insts.Fictionet_pzFromWire4.from_wire
   (octets : Array Std.U8 4#usize) : Result Packed32 := do
   Packed32.pz_read octets
 
 /-- Trait implementation: [fictionet_pz_check::{impl fictionet_pz::FromWire<4usize> for fictionet_pz_check::Packed32}]
-    Source: 'base/pz/check/src/lib.rs' -/
+    Source: 'crates/base/pz/check/src/lib.rs' -/
 @[expose, reducible]
 def Packed32.Insts.Fictionet_pzFromWire4 : fictionet_pz.FromWire Packed32
   4#usize := {

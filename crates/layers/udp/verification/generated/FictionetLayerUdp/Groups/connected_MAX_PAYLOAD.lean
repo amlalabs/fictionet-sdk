@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::connected::MAX_PAYLOAD]
-    Source: 'layers/udp/src/connected.rs' -/
+    Source: 'crates/layers/udp/src/connected.rs' -/
 @[global_simps, irreducible]
 def connected.MAX_PAYLOAD : Result Std.U32 := do
   let i ← lift (UScalar.cast .U32 core.num.U16.MAX)

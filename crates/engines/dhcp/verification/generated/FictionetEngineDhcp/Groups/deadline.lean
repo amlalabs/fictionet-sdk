@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::deadline]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 def deadline (origin : Std.U64) (d : Duration) : Result (Option Std.U64) := do
   match d with
   | Duration.Seconds n =>

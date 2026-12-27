@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_simd
 /-- [fictionet_simd::dispatch::FAST]
-    Source: 'base/simd/src/dispatch.rs'
+    Source: 'crates/base/simd/src/dispatch.rs'
     Visibility: public -/
 @[global_simps, irreducible] def dispatch.FAST : Bool := dispatch.selected.FAST
 

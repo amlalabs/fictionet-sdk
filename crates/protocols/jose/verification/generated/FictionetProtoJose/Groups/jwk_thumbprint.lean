@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::jwk::thumbprint]:
-    Source: 'protocols/jose/src/jwk.rs'
+    Source: 'crates/protocols/jose/src/jwk.rs'
     Visibility: public -/
 def jwk.thumbprint
   {B : Type _} {H : Type _} (compactBase64UrlInst : compact.Base64Url B)

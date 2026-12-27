@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Tag}::pz_write]:
-    Source: 'protocols/link/src/ethernet.rs'
+    Source: 'crates/protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.Tag.pz_write
   (self : ethernet.Tag) : Result (Array Std.U8 4#usize) := do

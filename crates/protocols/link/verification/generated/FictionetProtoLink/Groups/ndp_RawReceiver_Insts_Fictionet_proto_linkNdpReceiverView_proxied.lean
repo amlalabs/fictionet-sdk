@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::{impl fictionet_proto_link::ndp::ReceiverView for fictionet_proto_link::ndp::RawReceiver}::proxied]:
-    Source: 'protocols/link/src/ndp.rs'
+    Source: 'crates/protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.RawReceiver.Insts.Fictionet_proto_linkNdpReceiverView.proxied
   (self : ndp.RawReceiver) (i : Std.U128) : Result Bool := do

@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::option_fixed::MtuBody]
-    Source: 'protocols/link/src/ndp/option_fixed.rs'
+    Source: 'crates/protocols/link/src/ndp/option_fixed.rs'
     Visibility: public -/
 structure ndp.option_fixed.MtuBody where
   reserved : fictionet_pz.byteorder.U16
   mtu : fictionet_pz.byteorder.U32
 
 /-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::MtuBody}::pz_read]:
-    Source: 'protocols/link/src/ndp/option_fixed.rs'
+    Source: 'crates/protocols/link/src/ndp/option_fixed.rs'
     Visibility: public -/
 def ndp.option_fixed.MtuBody.pz_read
   (a : Array Std.U8 6#usize) : Result ndp.option_fixed.MtuBody := do

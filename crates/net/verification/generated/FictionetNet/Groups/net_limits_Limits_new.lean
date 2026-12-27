@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::limits::{fictionet_net::net::limits::Limits}::new]:
-    Source: 'net/src/net/limits.rs'
+    Source: 'crates/net/src/net/limits.rs'
     Visibility: public -/
 def net.limits.Limits.new : Result net.limits.Limits := do
   let i ← fictionet_layer_tcp.memory.runs_for 0#usize

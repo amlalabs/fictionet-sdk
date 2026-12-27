@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::view::{fictionet_codec::view::Place<'a>}::bytes]:
-    Source: 'base/codec/src/view.rs'
+    Source: 'crates/base/codec/src/view.rs'
     Visibility: public -/
 def view.Place.bytes
   (self : view.Place) (span : parse.Span) : Result view.Value := do

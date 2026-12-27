@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_message::Stage]
-    Source: 'protocols/dns/src/dns/message.rs' -/
+    Source: 'crates/protocols/dns/src/dns/message.rs' -/
 @[discriminant isize]
 inductive dns_message.Stage where
 | Header : dns_message.Stage
@@ -39,7 +39,7 @@ inductive dns_message.Stage where
 | Done : dns_message.Stage
 
 /-- [fictionet_proto_dns::dns_message::ReadMessage]
-    Source: 'protocols/dns/src/dns/message.rs'
+    Source: 'crates/protocols/dns/src/dns/message.rs'
     Visibility: public -/
 structure dns_message.ReadMessage where
   lengths : Array Std.U8 16384#usize
@@ -59,7 +59,7 @@ structure dns_message.ReadMessage where
     dns_message.Event) dns_message.Error)
 
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Message<'_0>}::parser]:
-    Source: 'protocols/dns/src/dns/message.rs'
+    Source: 'crates/protocols/dns/src/dns/message.rs'
     Visibility: public -/
 def dns_message.Message.parser : Result dns_message.ReadMessage := do
   let a := Array.repeat 16384#usize 0#u8

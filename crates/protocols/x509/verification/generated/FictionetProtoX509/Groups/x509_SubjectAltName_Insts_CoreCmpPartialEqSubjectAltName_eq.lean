@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::SubjectAltName> for fictionet_proto_x509::x509::SubjectAltName}::eq]:
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs'
+    Source: 'crates/protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'crates/protocols/x509/src/x509.rs'
     Visibility: public -/
 def x509.SubjectAltName.Insts.CoreCmpPartialEqSubjectAltName.eq
   (self : x509.SubjectAltName) (other : x509.SubjectAltName) :
@@ -31,7 +31,7 @@ def x509.SubjectAltName.Insts.CoreCmpPartialEqSubjectAltName.eq
     other.names
 
 /-- Trait implementation: [fictionet_proto_x509::x509::{impl core::cmp::PartialEq<fictionet_proto_x509::x509::SubjectAltName> for fictionet_proto_x509::x509::SubjectAltName}]
-    Source: 'protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs'; this code is generated from a macro invocation in: 'crates/protocols/x509/src/x509.rs' -/
 @[reducible]
 impl_def x509.SubjectAltName.Insts.CoreCmpPartialEqSubjectAltName :
   core.cmp.PartialEq x509.SubjectAltName x509.SubjectAltName := {

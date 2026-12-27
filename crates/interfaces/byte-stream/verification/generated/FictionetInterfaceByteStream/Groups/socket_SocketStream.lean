@@ -21,13 +21,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_byte_stream
 /-- [fictionet_interface_byte_stream::socket::SocketStream]
-    Source: 'interfaces/byte-stream/src/socket.rs'
+    Source: 'crates/interfaces/byte-stream/src/socket.rs'
     Visibility: public -/
 structure socket.SocketStream (B : Type _) (N : Std.Usize) where
   state : socket.State B N
 
 /-- [fictionet_interface_byte_stream::socket::{fictionet_interface_byte_stream::socket::SocketStream<B, N>}::new]:
-    Source: 'interfaces/byte-stream/src/socket.rs'
+    Source: 'crates/interfaces/byte-stream/src/socket.rs'
     Visibility: public -/
 def socket.SocketStream.new
   {B : Type _} (N : Std.Usize) (coreconvertAsRefBSliceU8Inst :

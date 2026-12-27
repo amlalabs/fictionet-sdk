@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::{impl core::cmp::Eq for fictionet_codec::parse::Item<X>}::assert_fields_are_eq]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.Item.Insts.CoreCmpEq.assert_fields_are_eq
   {X : Type _} (corecmpEqInst : core.cmp.Eq X) (self : parse.Item X) :
@@ -30,7 +30,7 @@ def parse.Item.Insts.CoreCmpEq.assert_fields_are_eq
   ok ()
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::cmp::Eq for fictionet_codec::parse::Item<X>}]
-    Source: 'base/codec/src/parse.rs' -/
+    Source: 'crates/base/codec/src/parse.rs' -/
 @[expose, reducible]
 def parse.Item.Insts.CoreCmpEq {X : Type _} (corecmpEqInst : core.cmp.Eq X) :
   core.cmp.Eq (parse.Item X) := {

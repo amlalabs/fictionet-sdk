@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- Trait declaration: [fictionet_proto_jose::jwk::Sha256]
-    Source: 'protocols/jose/src/jwk.rs'
+    Source: 'crates/protocols/jose/src/jwk.rs'
     Visibility: public -/
 structure jwk.Sha256 (Self : Type _) where
   digest : Slice Std.U8 → Result (Array Std.U8 32#usize)

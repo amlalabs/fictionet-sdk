@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::{impl fictionet_pz::FromBytes for fictionet_proto_modbus::modbus::MaskWrite}::read_from_prefix]:
-    Source: 'protocols/modbus/src/modbus.rs'
+    Source: 'crates/protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.MaskWrite.Insts.Fictionet_pzFromBytes.read_from_prefix
   (source : Slice Std.U8) :

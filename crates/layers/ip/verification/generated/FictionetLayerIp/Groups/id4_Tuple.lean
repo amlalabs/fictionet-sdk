@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::id4::Tuple]
-    Source: 'layers/ip/src/id4.rs'
+    Source: 'crates/layers/ip/src/id4.rs'
     Visibility: public -/
 structure id4.Tuple where
   source : Std.U32
@@ -30,21 +30,21 @@ structure id4.Tuple where
   protocol : Std.U8
 
 /-- [fictionet_layer_ip::id4::{impl core::clone::Clone for fictionet_layer_ip::id4::Tuple}::clone]:
-    Source: 'layers/ip/src/id4.rs'
+    Source: 'crates/layers/ip/src/id4.rs'
     Visibility: public -/
 def id4.Tuple.Insts.CoreCloneClone.clone
   (self : id4.Tuple) : Result id4.Tuple := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_ip::id4::{impl core::clone::Clone for fictionet_layer_ip::id4::Tuple}]
-    Source: 'layers/ip/src/id4.rs' -/
+    Source: 'crates/layers/ip/src/id4.rs' -/
 @[expose, reducible]
 def id4.Tuple.Insts.CoreCloneClone : core.clone.Clone id4.Tuple := {
   clone := id4.Tuple.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_ip::id4::{impl core::marker::Copy for fictionet_layer_ip::id4::Tuple}]
-    Source: 'layers/ip/src/id4.rs' -/
+    Source: 'crates/layers/ip/src/id4.rs' -/
 @[expose, reducible]
 def id4.Tuple.Insts.CoreMarkerCopy : core.marker.Copy id4.Tuple := {
   cloneInst := id4.Tuple.Insts.CoreCloneClone

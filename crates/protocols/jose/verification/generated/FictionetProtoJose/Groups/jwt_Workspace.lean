@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::jwt::Workspace]
-    Source: 'protocols/jose/src/jwt.rs'
+    Source: 'crates/protocols/jose/src/jwt.rs'
     Visibility: public -/
 structure jwt.Workspace where
   header : Slice Std.U8
@@ -34,7 +34,7 @@ structure jwt.Workspace where
   json_limits : fictionet_proto_json.Limits
 
 /-- [fictionet_proto_jose::jwt::verify_compact]:
-    Source: 'protocols/jose/src/jwt.rs' -/
+    Source: 'crates/protocols/jose/src/jwt.rs' -/
 def jwt.verify_compact
   {B : Type _} {P : Type _} {V : Type _} {Clause1_Object : Type _}
   (compactBase64UrlInst : compact.Base64Url B) (jsonParseObjectInst :

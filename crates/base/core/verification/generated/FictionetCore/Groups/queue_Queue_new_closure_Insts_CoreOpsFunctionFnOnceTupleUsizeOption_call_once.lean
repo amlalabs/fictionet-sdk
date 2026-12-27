@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<T>> for fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::new::{closure}<T, N>}::call_once]:
-    Source: 'base/core/src/queue.rs' -/
+    Source: 'crates/base/core/src/queue.rs' -/
 def
   queue.Queue.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOption.call_once
   {T : Type _} {N : Std.Usize} (c : queue.Queue.new.closure T N)
@@ -33,7 +33,7 @@ def
   ok o
 
 /-- Trait implementation: [fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<T>> for fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::new::{closure}<T, N>}]
-    Source: 'base/core/src/queue.rs' -/
+    Source: 'crates/base/core/src/queue.rs' -/
 @[expose, reducible]
 def queue.Queue.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOption (T :
   Type _) (N : Std.Usize) : core.ops.function.FnOnce (queue.Queue.new.closure T
@@ -43,7 +43,7 @@ def queue.Queue.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOption (T :
 }
 
 /-- Trait implementation: [fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<T>> for fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::new::{closure}<T, N>}]
-    Source: 'base/core/src/queue.rs' -/
+    Source: 'crates/base/core/src/queue.rs' -/
 @[expose, reducible]
 def queue.Queue.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOption (T :
   Type _) (N : Std.Usize) : core.ops.function.FnMut (queue.Queue.new.closure T

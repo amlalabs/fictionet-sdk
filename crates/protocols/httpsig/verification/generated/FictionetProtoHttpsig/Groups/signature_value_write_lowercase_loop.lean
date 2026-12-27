@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::value::write_lowercase]: loop 0:
-    Source: 'protocols/httpsig/src/signature/value.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/value.rs' -/
 @[rust_loop]
 def signature.value.write_lowercase_loop
   (value : Slice Std.U8) (out : Slice Std.U8) (pos : Std.Usize) :
@@ -40,7 +40,7 @@ def signature.value.write_lowercase_loop
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::signature::value::write_lowercase]:
-    Source: 'protocols/httpsig/src/signature/value.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/value.rs' -/
 def signature.value.write_lowercase
   (value : Slice Std.U8) (out : Slice Std.U8) :
   Result ((core.result.Result Std.Usize signature.Error) × (Slice Std.U8))

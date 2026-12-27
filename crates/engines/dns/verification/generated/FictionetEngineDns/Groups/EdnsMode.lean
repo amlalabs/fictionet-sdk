@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::EdnsMode]
-    Source: 'engines/dns/src/lib.rs'
+    Source: 'crates/engines/dns/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive EdnsMode where
@@ -28,21 +28,21 @@ inductive EdnsMode where
 | Required : EdnsMode
 
 /-- [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::EdnsMode}::clone]:
-    Source: 'engines/dns/src/lib.rs'
+    Source: 'crates/engines/dns/src/lib.rs'
     Visibility: public -/
 def EdnsMode.Insts.CoreCloneClone.clone
   (self : EdnsMode) : Result EdnsMode := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::EdnsMode}]
-    Source: 'engines/dns/src/lib.rs' -/
+    Source: 'crates/engines/dns/src/lib.rs' -/
 @[expose, reducible]
 def EdnsMode.Insts.CoreCloneClone : core.clone.Clone EdnsMode := {
   clone := EdnsMode.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_engine_dns::{impl core::marker::Copy for fictionet_engine_dns::EdnsMode}]
-    Source: 'engines/dns/src/lib.rs' -/
+    Source: 'crates/engines/dns/src/lib.rs' -/
 @[expose, reducible]
 def EdnsMode.Insts.CoreMarkerCopy : core.marker.Copy EdnsMode := {
   cloneInst := EdnsMode.Insts.CoreCloneClone

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::SignatureInput]
-    Source: 'protocols/httpsig/src/signature.rs'
+    Source: 'crates/protocols/httpsig/src/signature.rs'
     Visibility: public -/
 structure signature.SignatureInput where
   input : Slice Std.U8
@@ -29,7 +29,7 @@ structure signature.SignatureInput where
   index : Std.Usize
 
 /-- [fictionet_proto_httpsig::signature::sections::{fictionet_proto_httpsig::signature::sections::Dictionary<'a>}::input]:
-    Source: 'protocols/httpsig/src/signature/sections.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature/sections.rs' -/
 def signature.sections.Dictionary.input
   (self : signature.sections.Dictionary) (index : Std.Usize) :
   Result signature.SignatureInput

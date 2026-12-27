@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::Report]
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive conn.Report where
@@ -34,28 +34,28 @@ inductive conn.Report where
 | Abandoned : Std.U64 → conn.Report
 
 /-- [fictionet_layer_tcp::conn::{impl core::clone::Clone for fictionet_layer_tcp::conn::Report}::clone]:
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 def conn.Report.Insts.CoreCloneClone.clone
   (self : conn.Report) : Result conn.Report := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::clone::Clone for fictionet_layer_tcp::conn::Report}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[expose, reducible]
 def conn.Report.Insts.CoreCloneClone : core.clone.Clone conn.Report := {
   clone := conn.Report.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::marker::Copy for fictionet_layer_tcp::conn::Report}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[expose, reducible]
 def conn.Report.Insts.CoreMarkerCopy : core.marker.Copy conn.Report := {
   cloneInst := conn.Report.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::marker::StructuralPartialEq for fictionet_layer_tcp::conn::Report}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[expose, reducible]
 def conn.Report.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq conn.Report := {

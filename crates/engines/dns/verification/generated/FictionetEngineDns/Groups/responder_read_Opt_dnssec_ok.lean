@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::read::{fictionet_engine_dns::responder::read::Opt}::dnssec_ok]:
-    Source: 'engines/dns/src/responder/read.rs' -/
+    Source: 'crates/engines/dns/src/responder/read.rs' -/
 def responder.read.Opt.dnssec_ok
   (self : responder.read.Opt) : Result Bool := do
   let i ← self.ttl >>> 15#i32

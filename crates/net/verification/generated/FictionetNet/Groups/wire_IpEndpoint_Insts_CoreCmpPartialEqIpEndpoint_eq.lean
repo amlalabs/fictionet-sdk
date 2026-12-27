@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::{impl core::cmp::PartialEq<fictionet_net::wire::IpEndpoint> for fictionet_net::wire::IpEndpoint}::eq]:
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 def wire.IpEndpoint.Insts.CoreCmpPartialEqIpEndpoint.eq
   (self : wire.IpEndpoint) (other : wire.IpEndpoint) : Result Bool := do
@@ -30,7 +30,7 @@ def wire.IpEndpoint.Insts.CoreCmpPartialEqIpEndpoint.eq
   else ok false
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::cmp::PartialEq<fictionet_net::wire::IpEndpoint> for fictionet_net::wire::IpEndpoint}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[reducible]
 impl_def wire.IpEndpoint.Insts.CoreCmpPartialEqIpEndpoint : core.cmp.PartialEq
   wire.IpEndpoint wire.IpEndpoint := {

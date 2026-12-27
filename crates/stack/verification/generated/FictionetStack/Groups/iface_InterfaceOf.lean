@@ -30,7 +30,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::iface::InterfaceOf]
-    Source: 'stack/src/iface.rs'
+    Source: 'crates/stack/src/iface.rs'
     Visibility: public -/
 structure iface.InterfaceOf (R : Std.Usize) (MB : Std.Usize) where
   now : time.Instant
@@ -39,7 +39,7 @@ structure iface.InterfaceOf (R : Std.Usize) (MB : Std.Usize) where
   stack : Stack R MB
 
 /-- [fictionet_stack::iface::egress::{fictionet_stack::iface::InterfaceOf<R, MB>}::tcp_step]:
-    Source: 'stack/src/iface/egress.rs' -/
+    Source: 'crates/stack/src/iface/egress.rs' -/
 def iface.egress.InterfaceOf.tcp_step
   {D : Type _} {TM : Type _} {UM : Type _} {Clause1_Entries : Type _}
   {Clause1_Clause0_Buffer : Type _} {Clause1_Clause0_Runs : Type _}

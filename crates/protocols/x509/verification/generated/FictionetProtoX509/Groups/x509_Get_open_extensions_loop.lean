@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::open_extensions]: loop 0:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[rust_loop]
 def x509.Get.open_extensions_loop
   (a : Array x509.Frame 33#usize) (depth : Std.Usize) (index : Std.Usize)
@@ -108,7 +108,7 @@ def x509.Get.open_extensions_loop
 partial_fixpoint
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::open_extensions]:
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 def x509.Get.open_extensions
   (self : x509.Get) (kind : x509.Kind) (depth : Std.Usize) :
   Result ((core.result.Result Unit x509.Error) × x509.Get)

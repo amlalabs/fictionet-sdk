@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::dp_step]: loop 0:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[rust_loop]
 def dhcp.dp_step_loop
   (dp : Array Std.U8 32768#usize) (next : Array Std.U8 32768#usize)
@@ -72,7 +72,7 @@ def dhcp.dp_step_loop
 partial_fixpoint
 
 /-- [fictionet_proto_dhcp::dhcp::dp_step]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 def dhcp.dp_step
   (dp : Array Std.U8 32768#usize) (next : Array Std.U8 32768#usize)
   (len : Std.Usize) (f_cap : Std.Usize) (s_cap : Std.Usize) :

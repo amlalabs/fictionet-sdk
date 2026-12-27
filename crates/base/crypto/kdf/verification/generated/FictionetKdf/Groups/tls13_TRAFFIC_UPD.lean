@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_kdf
 /-- [fictionet_kdf::tls13::TRAFFIC_UPD]
-    Source: 'base/crypto/kdf/src/tls13.rs' -/
+    Source: 'crates/base/crypto/kdf/src/tls13.rs' -/
 @[global_simps, irreducible]
 def tls13.TRAFFIC_UPD : Array Std.U8 11#usize :=
   Array.make 11#usize [

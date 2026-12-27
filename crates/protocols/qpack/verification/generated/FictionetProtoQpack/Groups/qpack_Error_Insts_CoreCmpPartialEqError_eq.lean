@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::{impl core::cmp::PartialEq<fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::Error}::eq]:
-    Source: 'protocols/qpack/src/qpack.rs'
+    Source: 'crates/protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Error.Insts.CoreCmpPartialEqError.eq
   (self : qpack.Error) (other : qpack.Error) : Result Bool := do
@@ -29,7 +29,7 @@ def qpack.Error.Insts.CoreCmpPartialEqError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::cmp::PartialEq<fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::Error}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[reducible]
 impl_def qpack.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq
   qpack.Error qpack.Error := {
@@ -39,7 +39,7 @@ impl_def qpack.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::cmp::Eq for fictionet_proto_qpack::qpack::Error}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
+    Source: 'crates/protocols/qpack/src/qpack.rs' -/
 @[reducible]
 impl_def qpack.Error.Insts.CoreCmpEq : core.cmp.Eq qpack.Error := {
   partialEqInst := qpack.Error.Insts.CoreCmpPartialEqError

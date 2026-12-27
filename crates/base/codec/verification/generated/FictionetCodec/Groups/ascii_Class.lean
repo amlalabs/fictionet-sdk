@@ -19,13 +19,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- Trait declaration: [fictionet_codec::ascii::Class]
-    Source: 'base/codec/src/ascii.rs'
+    Source: 'crates/base/codec/src/ascii.rs'
     Visibility: public -/
 structure ascii.Class (Self : Type _) where
   has : Std.U8 → Result Bool
 
 /-- [fictionet_codec::ascii::in_class]:
-    Source: 'base/codec/src/ascii.rs' -/
+    Source: 'crates/base/codec/src/ascii.rs' -/
 def ascii.in_class
   {C : Type _} (ClassInst : ascii.Class C) (byte : Option Std.U8) :
   Result Bool

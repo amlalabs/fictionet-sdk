@@ -35,7 +35,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::event]:
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 def keys.Get.event
   (self : keys.Get)
   (event : fictionet_codec.parse.Fed fictionet_proto_asn1.asn1.Event)

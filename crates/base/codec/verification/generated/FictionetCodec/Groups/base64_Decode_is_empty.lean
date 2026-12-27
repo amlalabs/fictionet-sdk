@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::base64::{fictionet_codec::base64::Decode<'a>}::is_empty]:
-    Source: 'base/codec/src/base64.rs'
+    Source: 'crates/base/codec/src/base64.rs'
     Visibility: public -/
 def base64.Decode.is_empty (self : base64.Decode) : Result Bool := do
   ok (self.left = 0#usize)

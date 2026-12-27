@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::wire::List]
-    Source: 'protocols/quic/src/quic/wire.rs'
+    Source: 'crates/protocols/quic/src/quic/wire.rs'
     Visibility: public -/
 structure quic.wire.List (T : Type _) where
   span : fictionet_codec.parse.Span
@@ -29,14 +29,14 @@ structure quic.wire.List (T : Type _) where
   item : core.marker.PhantomData T
 
 /-- [fictionet_proto_quic::quic::wire::{impl core::clone::Clone for fictionet_proto_quic::quic::wire::List<T>}::clone]:
-    Source: 'protocols/quic/src/quic/wire.rs'
+    Source: 'crates/protocols/quic/src/quic/wire.rs'
     Visibility: public -/
 def quic.wire.List.Insts.CoreCloneClone.clone
   {T : Type _} (self : quic.wire.List T) : Result (quic.wire.List T) := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_quic::quic::wire::{impl core::clone::Clone for fictionet_proto_quic::quic::wire::List<T>}]
-    Source: 'protocols/quic/src/quic/wire.rs' -/
+    Source: 'crates/protocols/quic/src/quic/wire.rs' -/
 @[expose, reducible]
 def quic.wire.List.Insts.CoreCloneClone (T : Type _) : core.clone.Clone
   (quic.wire.List T) := {
@@ -44,7 +44,7 @@ def quic.wire.List.Insts.CoreCloneClone (T : Type _) : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::wire::{impl core::marker::Copy for fictionet_proto_quic::quic::wire::List<T>}]
-    Source: 'protocols/quic/src/quic/wire.rs' -/
+    Source: 'crates/protocols/quic/src/quic/wire.rs' -/
 @[expose, reducible]
 def quic.wire.List.Insts.CoreMarkerCopy (T : Type _) : core.marker.Copy
   (quic.wire.List T) := {

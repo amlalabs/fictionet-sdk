@@ -19,20 +19,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dns
 /-- [fictionet_proto_dns::dns_framing::StreamMessage]
-    Source: 'protocols/dns/src/dns/framing.rs'
+    Source: 'crates/protocols/dns/src/dns/framing.rs'
     Visibility: public -/
 structure dns_framing.StreamMessage where
   message : Slice Std.U8
 
 /-- [fictionet_proto_dns::dns_framing::{impl core::clone::Clone for fictionet_proto_dns::dns_framing::StreamMessage<'a>}::clone]:
-    Source: 'protocols/dns/src/dns/framing.rs'
+    Source: 'crates/protocols/dns/src/dns/framing.rs'
     Visibility: public -/
 def dns_framing.StreamMessage.Insts.CoreCloneClone.clone
   (self : dns_framing.StreamMessage) : Result dns_framing.StreamMessage := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_dns::dns_framing::{impl core::clone::Clone for fictionet_proto_dns::dns_framing::StreamMessage<'a>}]
-    Source: 'protocols/dns/src/dns/framing.rs' -/
+    Source: 'crates/protocols/dns/src/dns/framing.rs' -/
 @[expose, reducible]
 def dns_framing.StreamMessage.Insts.CoreCloneClone : core.clone.Clone
   dns_framing.StreamMessage := {
@@ -40,7 +40,7 @@ def dns_framing.StreamMessage.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_dns::dns_framing::{impl core::marker::Copy for fictionet_proto_dns::dns_framing::StreamMessage<'a>}]
-    Source: 'protocols/dns/src/dns/framing.rs' -/
+    Source: 'crates/protocols/dns/src/dns/framing.rs' -/
 @[expose, reducible]
 def dns_framing.StreamMessage.Insts.CoreMarkerCopy : core.marker.Copy
   dns_framing.StreamMessage := {
@@ -48,7 +48,7 @@ def dns_framing.StreamMessage.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_dns::dns_framing::{impl core::marker::StructuralPartialEq for fictionet_proto_dns::dns_framing::StreamMessage<'a>}]
-    Source: 'protocols/dns/src/dns/framing.rs' -/
+    Source: 'crates/protocols/dns/src/dns/framing.rs' -/
 @[expose, reducible]
 def dns_framing.StreamMessage.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq dns_framing.StreamMessage := {

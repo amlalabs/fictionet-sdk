@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::{impl core::cmp::PartialEq<fictionet_layer_ip::Df> for fictionet_layer_ip::Df}::eq]:
-    Source: 'layers/ip/src/lib.rs'
+    Source: 'crates/layers/ip/src/lib.rs'
     Visibility: public -/
 def Df.Insts.CoreCmpPartialEqDf.eq (self : Df) (other : Df) : Result Bool := do
   let self1 := read_discriminant self
@@ -31,14 +31,14 @@ def Df.Insts.CoreCmpPartialEqDf.eq (self : Df) (other : Df) : Result Bool := do
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_ip::{impl core::cmp::PartialEq<fictionet_layer_ip::Df> for fictionet_layer_ip::Df}]
-    Source: 'layers/ip/src/lib.rs' -/
+    Source: 'crates/layers/ip/src/lib.rs' -/
 @[expose, reducible]
 def Df.Insts.CoreCmpPartialEqDf : core.cmp.PartialEq Df Df := {
   eq := Df.Insts.CoreCmpPartialEqDf.eq
 }
 
 /-- Trait implementation: [fictionet_layer_ip::{impl core::cmp::Eq for fictionet_layer_ip::Df}]
-    Source: 'layers/ip/src/lib.rs' -/
+    Source: 'crates/layers/ip/src/lib.rs' -/
 @[reducible]
 impl_def Df.Insts.CoreCmpEq : core.cmp.Eq Df := {
   partialEqInst := Df.Insts.CoreCmpPartialEqDf

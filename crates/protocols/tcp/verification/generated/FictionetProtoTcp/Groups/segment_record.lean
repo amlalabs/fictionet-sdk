@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::segment::record]:
-    Source: 'protocols/tcp/src/segment.rs' -/
+    Source: 'crates/protocols/tcp/src/segment.rs' -/
 def segment.record
   (summary : segment.Summary) (kind : Std.U8) (area : Slice Std.U8)
   («at» : Std.Usize) («end» : Std.Usize) :

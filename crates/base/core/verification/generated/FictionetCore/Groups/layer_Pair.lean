@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::layer::Pair]
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 structure layer.Pair (A : Type _) (B : Type _) (Clause0_Below : Type _)
   (Clause0_Above : Type _) (Clause0_Refusal : Type _) (Clause0_UpperRefusal :
@@ -41,7 +41,7 @@ structure layer.Pair (A : Type _) (B : Type _) (Clause0_Below : Type _)
   holder : layer.Turn
 
 /-- [fictionet_core::layer::{fictionet_core::layer::Pair<A, B, Clause2_Below, Clause2_Above, Clause2_Refusal, Clause2_UpperRefusal, Clause2_Clause0_Request, Clause2_Clause0_Requested, Clause2_Clause0_Unsendable, Clause2_Clause1_Answer, Clause0_Above, Clause0_UpperRefusal, Clause0_Clause0_Request, Clause0_Clause0_Requested, Clause0_Clause0_Unsendable, Clause0_Clause1_Answer, Clause1_Request>}::new]:
-    Source: 'base/core/src/layer.rs'
+    Source: 'crates/base/core/src/layer.rs'
     Visibility: public -/
 def layer.Pair.new
   {A : Type _} {B : Type _} {Clause0_Above : Type _} {Clause0_UpperRefusal :

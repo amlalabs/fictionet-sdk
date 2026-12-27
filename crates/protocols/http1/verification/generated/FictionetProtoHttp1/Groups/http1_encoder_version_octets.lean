@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::encoder::version_octets]:
-    Source: 'protocols/http1/src/http1/encoder.rs' -/
+    Source: 'crates/protocols/http1/src/http1/encoder.rs' -/
 def http1.encoder.version_octets
   (version : http1.start.Version) : Result (Array Std.U8 8#usize) := do
   let i ← lift (core.num.U8.wrapping_add 48#u8 version.major)

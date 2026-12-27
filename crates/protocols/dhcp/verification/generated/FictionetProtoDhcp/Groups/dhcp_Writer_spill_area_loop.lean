@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::Writer}::spill_area]: loop 0:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[rust_loop]
 def dhcp.Writer.spill_area_loop
   (code : Std.U8) (value : Slice Std.U8) (pos : Std.Usize)
@@ -55,7 +55,7 @@ def dhcp.Writer.spill_area_loop
 partial_fixpoint
 
 /-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::Writer}::spill_area]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 def dhcp.Writer.spill_area
   (code : Std.U8) (value : Slice Std.U8) («from» : Std.Usize)
   (pos : Std.Usize) («end» : Std.Usize) (out : Slice Std.U8) :

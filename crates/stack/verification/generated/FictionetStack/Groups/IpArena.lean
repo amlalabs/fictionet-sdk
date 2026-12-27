@@ -42,13 +42,13 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::IpArena]
-    Source: 'stack/src/lib.rs'
+    Source: 'crates/stack/src/lib.rs'
     Visibility: public -/
 @[expose, reducible]
 def IpArena (R : Std.Usize) (MB : Std.Usize) := Unit
 
 /-- [fictionet_stack::Stack]
-    Source: 'stack/src/lib.rs'
+    Source: 'crates/stack/src/lib.rs'
     Visibility: public -/
 structure Stack (R : Std.Usize) (MB : Std.Usize) where
   last_now : Std.U64
@@ -78,7 +78,7 @@ structure Stack (R : Std.Usize) (MB : Std.Usize) where
   lookups : Lookups
 
 /-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::puts_off]:
-    Source: 'stack/src/tx.rs' -/
+    Source: 'crates/stack/src/tx.rs' -/
 def tx.Stack.puts_off
   {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)
   (request : fictionet_interface_packets.Frame Std.U32) :

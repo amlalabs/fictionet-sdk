@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::ndwire::nonce_octets]:
-    Source: 'layers/link/src/ndwire.rs' -/
+    Source: 'crates/layers/link/src/ndwire.rs' -/
 def ndwire.nonce_octets (nonce : Std.U64) : Result (Array Std.U8 6#usize) := do
   let bytes ← lift (core.num.U64.to_be_bytes nonce)
   let i ← Array.index_usize bytes 2#usize

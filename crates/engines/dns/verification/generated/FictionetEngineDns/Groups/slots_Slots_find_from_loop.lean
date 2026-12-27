@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::slots::{fictionet_engine_dns::slots::Slots<T, N>}::find_from]: loop 0:
-    Source: 'engines/dns/src/slots.rs'
+    Source: 'crates/engines/dns/src/slots.rs'
     Visibility: public -/
 @[rust_loop]
 def slots.Slots.find_from_loop
@@ -54,7 +54,7 @@ def slots.Slots.find_from_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::slots::{fictionet_engine_dns::slots::Slots<T, N>}::find_from]:
-    Source: 'engines/dns/src/slots.rs'
+    Source: 'crates/engines/dns/src/slots.rs'
     Visibility: public -/
 @[expose, reducible]
 def slots.Slots.find_from

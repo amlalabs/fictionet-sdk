@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::varint::{impl fictionet_codec::emit::Emit for fictionet_proto_quic::quic::varint::PutInteger}::emit]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.varint.PutInteger.Insts.Fictionet_codecEmitEmit.emit
   (self : quic.varint.PutInteger) (out : Slice Std.U8) :
@@ -31,7 +31,7 @@ def quic.varint.PutInteger.Insts.Fictionet_codecEmitEmit.emit
   quic.varint.PutInteger.write self out
 
 /-- Trait implementation: [fictionet_proto_quic::quic::varint::{impl fictionet_codec::emit::Emit for fictionet_proto_quic::quic::varint::PutInteger}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.varint.PutInteger.Insts.Fictionet_codecEmitEmit :
   fictionet_codec.emit.Emit quic.varint.PutInteger := {

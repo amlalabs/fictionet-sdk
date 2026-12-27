@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::split_item_alloc]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 def dhcp.split_item_alloc
   (len : Std.Usize) (rem_f : Std.Usize) (rem_s : Std.Usize) (ef : Bool)
   (es : Bool) :

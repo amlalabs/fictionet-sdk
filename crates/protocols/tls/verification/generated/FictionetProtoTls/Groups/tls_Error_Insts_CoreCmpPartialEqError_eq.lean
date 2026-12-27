@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::Error}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.Error.Insts.CoreCmpPartialEqError.eq
   (self : tls.Error) (other : tls.Error) : Result Bool := do
@@ -52,7 +52,7 @@ def tls.Error.Insts.CoreCmpPartialEqError.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::Error}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq tls.Error
   tls.Error := {

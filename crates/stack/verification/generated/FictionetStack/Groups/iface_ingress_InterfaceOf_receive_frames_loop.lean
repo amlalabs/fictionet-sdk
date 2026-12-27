@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::iface::ingress::{fictionet_stack::iface::InterfaceOf<R, MB>}::receive_frames]: loop 0:
-    Source: 'stack/src/iface/ingress.rs' -/
+    Source: 'crates/stack/src/iface/ingress.rs' -/
 @[rust_loop]
 def iface.ingress.InterfaceOf.receive_frames_loop
   {D : Type _} {TM : Type _} {UM : Type _} {Clause1_Entries : Type _}
@@ -89,7 +89,7 @@ def iface.ingress.InterfaceOf.receive_frames_loop
 partial_fixpoint
 
 /-- [fictionet_stack::iface::ingress::{fictionet_stack::iface::InterfaceOf<R, MB>}::receive_frames]:
-    Source: 'stack/src/iface/ingress.rs' -/
+    Source: 'crates/stack/src/iface/ingress.rs' -/
 @[expose, reducible]
 def iface.ingress.InterfaceOf.receive_frames
   {D : Type _} {TM : Type _} {UM : Type _} {Clause1_Entries : Type _}

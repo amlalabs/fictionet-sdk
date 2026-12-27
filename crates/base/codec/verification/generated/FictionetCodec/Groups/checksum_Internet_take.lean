@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::checksum::{fictionet_codec::checksum::Internet}::take]:
-    Source: 'base/codec/src/checksum.rs' -/
+    Source: 'crates/base/codec/src/checksum.rs' -/
 def checksum.Internet.take
   (self : checksum.Internet) (bytes : Slice Std.U8) (how : checksum.Run) :
   Result (Std.Usize × checksum.Internet)

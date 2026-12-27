@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::reason::ADMINISTRATIVELY_PROHIBITED]
-    Source: 'protocols/mptcp/src/mptcp.rs'
+    Source: 'crates/protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def mptcp.reason.ADMINISTRATIVELY_PROHIBITED : Std.U8 := 3#u8

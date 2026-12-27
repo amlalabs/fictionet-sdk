@@ -25,7 +25,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::any_group]:
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 def any_group
   {T0 : Type _} (memoryAddressListInst : memory.AddressList T0)
   (addresses : T0) :

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::uri::connect_port]: loop 0:
-    Source: 'protocols/http1/src/http1/uri.rs' -/
+    Source: 'crates/protocols/http1/src/http1/uri.rs' -/
 @[rust_loop]
 def http1.uri.connect_port_loop
   (bytes : Slice Std.U8) («to» : Std.Usize) (value : Std.U32) (i : Std.Usize)
@@ -45,7 +45,7 @@ def http1.uri.connect_port_loop
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::uri::connect_port]:
-    Source: 'protocols/http1/src/http1/uri.rs' -/
+    Source: 'crates/protocols/http1/src/http1/uri.rs' -/
 def http1.uri.connect_port
   (bytes : Slice Std.U8) («from» : Std.Usize) («to» : Std.Usize) :
   Result Bool

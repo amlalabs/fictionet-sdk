@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams_with_ports
 /-- Trait implementation: [fictionet_interface_datagrams_with_ports::{impl core::marker::Copy for fictionet_interface_datagrams_with_ports::Event<B, M, L, R, T, V>}]
-    Source: 'interfaces/datagrams-with-ports/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams-with-ports/src/lib.rs' -/
 @[expose, reducible]
 def Event.Insts.CoreMarkerCopy {B : Type _} {M : Type _} {L : Type _} {R :
   Type _} {T : Type _} {V : Type _} (coremarkerCopyInst : core.marker.Copy B)

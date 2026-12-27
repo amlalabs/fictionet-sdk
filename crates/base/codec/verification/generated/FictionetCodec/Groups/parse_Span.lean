@@ -24,14 +24,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::Span]
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 structure parse.Span where
   start : Std.Usize
   «end» : Std.Usize
 
 /-- Trait declaration: [fictionet_codec::view::View]
-    Source: 'base/codec/src/view.rs'
+    Source: 'crates/base/codec/src/view.rs'
     Visibility: public -/
 structure view.View (Self : Type _) where
   «open» : Self → view.Name → parse.Span → Result Self
@@ -39,7 +39,7 @@ structure view.View (Self : Type _) where
   close : Self → Result Self
 
 /-- [fictionet_codec::view::Place]
-    Source: 'base/codec/src/view.rs'
+    Source: 'crates/base/codec/src/view.rs'
     Visibility: public -/
 structure view.Place where
   input : Slice Std.U8
@@ -47,7 +47,7 @@ structure view.Place where
   «at» : parse.Span
 
 /-- Trait declaration: [fictionet_codec::parse::Parse]
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 structure parse.Parse (Self : Type _) (Self_Out : Type _) (Self_Error : Type _)
   where
@@ -60,7 +60,7 @@ structure parse.Parse (Self : Type _) (Self_Out : Type _) (Self_Error : Type _)
     → view.Place → V → Result V
 
 /-- [fictionet_codec::ber::{impl fictionet_codec::parse::Parse<fictionet_codec::ber::Extent, fictionet_codec::ber::LengthError> for fictionet_codec::ber::Length}::show]:
-    Source: 'base/codec/src/ber.rs'
+    Source: 'crates/base/codec/src/ber.rs'
     Visibility: public -/
 def ber.Length.Insts.Fictionet_codecParseParseExtentLengthError.show
   {V : Type _} (viewViewInst : view.View V) (self : ber.Length)

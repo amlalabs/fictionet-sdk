@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::send::imf_fixdate]: loop 0:
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 @[rust_loop]
 def http1.send.imf_fixdate_loop0
   (bytes : Slice Std.U8) (weekday : Std.U32) (i : Std.Usize) :
@@ -52,7 +52,7 @@ def http1.send.imf_fixdate_loop0
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::send::imf_fixdate]: loop 1:
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 @[rust_loop]
 def http1.send.imf_fixdate_loop1
   (bytes : Slice Std.U8) (i : Std.Usize) (month : Std.U32) :
@@ -85,7 +85,7 @@ def http1.send.imf_fixdate_loop1
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::send::imf_fixdate]: loop 2:
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 @[rust_loop]
 def http1.send.imf_fixdate_loop2
   (month : Std.U32) (leap : Bool) (days : Std.U32) (m : Std.U32) :
@@ -110,7 +110,7 @@ def http1.send.imf_fixdate_loop2
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::send::imf_fixdate]:
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 def http1.send.imf_fixdate (bytes : Slice Std.U8) : Result Bool := do
   let i := Slice.len bytes
   if i != 29#usize

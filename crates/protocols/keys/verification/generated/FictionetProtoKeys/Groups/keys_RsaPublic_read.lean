@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::RsaPublic}::read]:
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 def keys.RsaPublic.read (self : keys.RsaPublic) : Result Bool := do
   match self.phase with
   | keys.RsaPhase.SequenceTag => ok false

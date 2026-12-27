@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ber::{impl fictionet_codec::parse::Parse<u128, fictionet_codec::ber::Base128Error> for fictionet_codec::ber::Base128}::next]:
-    Source: 'base/codec/src/ber.rs'
+    Source: 'crates/base/codec/src/ber.rs'
     Visibility: public -/
 def ber.Base128.Insts.Fictionet_codecParseParseU128Base128Error.next
   (self : ber.Base128) :
@@ -38,7 +38,7 @@ def ber.Base128.Insts.Fictionet_codecParseParseU128Base128Error.next
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_codec::ber::{impl fictionet_codec::parse::Parse<u128, fictionet_codec::ber::Base128Error> for fictionet_codec::ber::Base128}]
-    Source: 'base/codec/src/ber.rs' -/
+    Source: 'crates/base/codec/src/ber.rs' -/
 @[expose, reducible]
 def ber.Base128.Insts.Fictionet_codecParseParseU128Base128Error : parse.Parse
   ber.Base128 Std.U128 ber.Base128Error := {

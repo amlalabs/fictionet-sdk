@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::rules::{impl core::clone::Clone for fictionet_engine_http1::rules::RequestLine}::clone]:
-    Source: 'engines/http1/src/rules.rs'
+    Source: 'crates/engines/http1/src/rules.rs'
     Visibility: public -/
 def rules.RequestLine.Insts.CoreCloneClone.clone
   (self : rules.RequestLine) : Result rules.RequestLine := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_http1::rules::{impl core::clone::Clone for fictionet_engine_http1::rules::RequestLine}]
-    Source: 'engines/http1/src/rules.rs' -/
+    Source: 'crates/engines/http1/src/rules.rs' -/
 @[expose, reducible]
 def rules.RequestLine.Insts.CoreCloneClone : core.clone.Clone rules.RequestLine
   := {
@@ -35,7 +35,7 @@ def rules.RequestLine.Insts.CoreCloneClone : core.clone.Clone rules.RequestLine
 }
 
 /-- Trait implementation: [fictionet_engine_http1::rules::{impl core::marker::Copy for fictionet_engine_http1::rules::RequestLine}]
-    Source: 'engines/http1/src/rules.rs' -/
+    Source: 'crates/engines/http1/src/rules.rs' -/
 @[expose, reducible]
 def rules.RequestLine.Insts.CoreMarkerCopy : core.marker.Copy rules.RequestLine
   := {

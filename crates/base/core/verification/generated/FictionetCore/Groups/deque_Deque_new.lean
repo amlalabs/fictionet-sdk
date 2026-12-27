@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::deque::{fictionet_core::deque::Deque<T, N>}::new]:
-    Source: 'base/core/src/deque.rs'
+    Source: 'crates/base/core/src/deque.rs'
     Visibility: public -/
 def deque.Deque.new
   (T : Type _) (N : Std.Usize) : Result (deque.Deque T N) := do

@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::{impl fictionet_codec::parse::Parse<fictionet_proto_http2::http2::FrameHeader, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::HeaderParser}::next]:
-    Source: 'protocols/http2/src/http2.rs'
+    Source: 'crates/protocols/http2/src/http2.rs'
     Visibility: public -/
 def http2.HeaderParser.Insts.Fictionet_codecParseParseFrameHeaderError.next
   (self : http2.HeaderParser) :
@@ -39,7 +39,7 @@ def http2.HeaderParser.Insts.Fictionet_codecParseParseFrameHeaderError.next
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{impl fictionet_codec::parse::Parse<fictionet_proto_http2::http2::FrameHeader, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::HeaderParser}]
-    Source: 'protocols/http2/src/http2.rs' -/
+    Source: 'crates/protocols/http2/src/http2.rs' -/
 @[expose, reducible]
 def http2.HeaderParser.Insts.Fictionet_codecParseParseFrameHeaderError :
   fictionet_codec.parse.Parse http2.HeaderParser http2.FrameHeader http2.Error

@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::names::{fictionet_engine_dns::names::Name}::with_case]: loop 1:
-    Source: 'engines/dns/src/names.rs'
+    Source: 'crates/engines/dns/src/names.rs'
     Visibility: public -/
 @[rust_loop]
 def names.Name.with_case_loop0_loop0
@@ -51,7 +51,7 @@ def names.Name.with_case_loop0_loop0
 partial_fixpoint
 
 /-- [fictionet_engine_dns::names::{fictionet_engine_dns::names::Name}::with_case]: loop 0:
-    Source: 'engines/dns/src/names.rs'
+    Source: 'crates/engines/dns/src/names.rs'
     Visibility: public -/
 @[rust_loop]
 def names.Name.with_case_loop0
@@ -75,7 +75,7 @@ def names.Name.with_case_loop0
 partial_fixpoint
 
 /-- [fictionet_engine_dns::names::{fictionet_engine_dns::names::Name}::with_case]:
-    Source: 'engines/dns/src/names.rs'
+    Source: 'crates/engines/dns/src/names.rs'
     Visibility: public -/
 def names.Name.with_case
   (self : names.Name) (case : Array Std.U8 32#usize) : Result names.Name := do

@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::show_pair]:
-    Source: 'protocols/http3/src/http3.rs' -/
+    Source: 'crates/protocols/http3/src/http3.rs' -/
 def http3.show_pair
   {T : Type _} {V : Type _} (PairInst : http3.Pair T)
   (fictionet_codecviewViewInst : fictionet_codec.view.View V) (value : T)

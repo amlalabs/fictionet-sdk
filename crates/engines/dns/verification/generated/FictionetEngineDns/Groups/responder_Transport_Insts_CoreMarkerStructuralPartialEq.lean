@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- Trait implementation: [fictionet_engine_dns::responder::{impl core::marker::StructuralPartialEq for fictionet_engine_dns::responder::Transport}]
-    Source: 'engines/dns/src/responder.rs' -/
+    Source: 'crates/engines/dns/src/responder.rs' -/
 @[expose, reducible]
 def responder.Transport.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq responder.Transport := {

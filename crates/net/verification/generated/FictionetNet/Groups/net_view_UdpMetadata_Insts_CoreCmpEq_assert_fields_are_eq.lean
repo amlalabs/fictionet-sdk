@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::view::{impl core::cmp::Eq for fictionet_net::net::view::UdpMetadata}::assert_fields_are_eq]:
-    Source: 'net/src/net/view.rs'
+    Source: 'crates/net/src/net/view.rs'
     Visibility: public -/
 def net.view.UdpMetadata.Insts.CoreCmpEq.assert_fields_are_eq
   (self : net.view.UdpMetadata) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_net::net::view::{impl core::cmp::Eq for fictionet_net::net::view::UdpMetadata}]
-    Source: 'net/src/net/view.rs' -/
+    Source: 'crates/net/src/net/view.rs' -/
 @[expose, reducible]
 def net.view.UdpMetadata.Insts.CoreCmpEq : core.cmp.Eq net.view.UdpMetadata
   := {

@@ -23,21 +23,21 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v4::{impl core::clone::Clone for fictionet_layer_ip::v4::Arrived}::clone]:
-    Source: 'layers/ip/src/v4.rs'
+    Source: 'crates/layers/ip/src/v4.rs'
     Visibility: public -/
 def v4.Arrived.Insts.CoreCloneClone.clone
   (self : v4.Arrived) : Result v4.Arrived := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_ip::v4::{impl core::clone::Clone for fictionet_layer_ip::v4::Arrived}]
-    Source: 'layers/ip/src/v4.rs' -/
+    Source: 'crates/layers/ip/src/v4.rs' -/
 @[expose, reducible]
 def v4.Arrived.Insts.CoreCloneClone : core.clone.Clone v4.Arrived := {
   clone := v4.Arrived.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_layer_ip::v4::{impl core::marker::Copy for fictionet_layer_ip::v4::Arrived}]
-    Source: 'layers/ip/src/v4.rs' -/
+    Source: 'crates/layers/ip/src/v4.rs' -/
 @[expose, reducible]
 def v4.Arrived.Insts.CoreMarkerCopy : core.marker.Copy v4.Arrived := {
   cloneInst := v4.Arrived.Insts.CoreCloneClone

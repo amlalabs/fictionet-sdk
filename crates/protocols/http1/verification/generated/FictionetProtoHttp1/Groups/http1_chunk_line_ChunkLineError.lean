@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::chunk_line::ChunkLineError]
-    Source: 'protocols/http1/src/http1/chunk_line.rs'
+    Source: 'crates/protocols/http1/src/http1/chunk_line.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive http1.chunk_line.ChunkLineError where
@@ -27,7 +27,7 @@ inductive http1.chunk_line.ChunkLineError where
 | Cut : http1.chunk_line.ChunkLineError
 
 /-- [fictionet_proto_http1::http1::chunk_line::{impl core::clone::Clone for fictionet_proto_http1::http1::chunk_line::ChunkLineError}::clone]:
-    Source: 'protocols/http1/src/http1/chunk_line.rs'
+    Source: 'crates/protocols/http1/src/http1/chunk_line.rs'
     Visibility: public -/
 def http1.chunk_line.ChunkLineError.Insts.CoreCloneClone.clone
   (self : http1.chunk_line.ChunkLineError) :
@@ -36,7 +36,7 @@ def http1.chunk_line.ChunkLineError.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_proto_http1::http1::chunk_line::{impl core::clone::Clone for fictionet_proto_http1::http1::chunk_line::ChunkLineError}]
-    Source: 'protocols/http1/src/http1/chunk_line.rs' -/
+    Source: 'crates/protocols/http1/src/http1/chunk_line.rs' -/
 @[expose, reducible]
 def http1.chunk_line.ChunkLineError.Insts.CoreCloneClone : core.clone.Clone
   http1.chunk_line.ChunkLineError := {
@@ -44,7 +44,7 @@ def http1.chunk_line.ChunkLineError.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::chunk_line::{impl core::marker::Copy for fictionet_proto_http1::http1::chunk_line::ChunkLineError}]
-    Source: 'protocols/http1/src/http1/chunk_line.rs' -/
+    Source: 'crates/protocols/http1/src/http1/chunk_line.rs' -/
 @[expose, reducible]
 def http1.chunk_line.ChunkLineError.Insts.CoreMarkerCopy : core.marker.Copy
   http1.chunk_line.ChunkLineError := {
@@ -52,7 +52,7 @@ def http1.chunk_line.ChunkLineError.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::chunk_line::{impl core::marker::StructuralPartialEq for fictionet_proto_http1::http1::chunk_line::ChunkLineError}]
-    Source: 'protocols/http1/src/http1/chunk_line.rs' -/
+    Source: 'crates/protocols/http1/src/http1/chunk_line.rs' -/
 @[expose, reducible]
 def http1.chunk_line.ChunkLineError.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http1.chunk_line.ChunkLineError := {

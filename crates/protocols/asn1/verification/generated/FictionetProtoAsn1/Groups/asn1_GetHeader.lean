@@ -29,7 +29,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::GetHeader]
-    Source: 'protocols/asn1/src/asn1.rs'
+    Source: 'crates/protocols/asn1/src/asn1.rs'
     Visibility: public -/
 structure asn1.GetHeader where
   rules : asn1.Rules
@@ -42,7 +42,7 @@ structure asn1.GetHeader where
     asn1.Error)
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Header}::parser]:
-    Source: 'protocols/asn1/src/asn1.rs'
+    Source: 'crates/protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.Header.parser (rules : asn1.Rules) : Result asn1.GetHeader := do
   let t ← asn1.Tag.universal 0#u32

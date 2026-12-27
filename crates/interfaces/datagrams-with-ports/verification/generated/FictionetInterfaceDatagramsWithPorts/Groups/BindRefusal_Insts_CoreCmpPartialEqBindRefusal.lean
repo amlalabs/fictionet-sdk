@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams_with_ports
 /-- Trait implementation: [fictionet_interface_datagrams_with_ports::{impl core::cmp::PartialEq<fictionet_interface_datagrams_with_ports::BindRefusal> for fictionet_interface_datagrams_with_ports::BindRefusal}]
-    Source: 'interfaces/datagrams-with-ports/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams-with-ports/src/lib.rs' -/
 @[expose, reducible]
 def BindRefusal.Insts.CoreCmpPartialEqBindRefusal : core.cmp.PartialEq
   BindRefusal BindRefusal := {

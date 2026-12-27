@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::udp::{impl core::cmp::PartialEq<fictionet_stack::sockets::udp::UdpTo> for fictionet_stack::sockets::udp::UdpTo}::eq]:
-    Source: 'stack/src/sockets/udp.rs'
+    Source: 'crates/stack/src/sockets/udp.rs'
     Visibility: public -/
 def sockets.udp.UdpTo.Insts.CoreCmpPartialEqUdpTo.eq
   (self : sockets.udp.UdpTo) (other : sockets.udp.UdpTo) : Result Bool := do
@@ -33,7 +33,7 @@ def sockets.udp.UdpTo.Insts.CoreCmpPartialEqUdpTo.eq
   else ok false
 
 /-- Trait implementation: [fictionet_stack::sockets::udp::{impl core::cmp::PartialEq<fictionet_stack::sockets::udp::UdpTo> for fictionet_stack::sockets::udp::UdpTo}]
-    Source: 'stack/src/sockets/udp.rs' -/
+    Source: 'crates/stack/src/sockets/udp.rs' -/
 @[reducible]
 impl_def sockets.udp.UdpTo.Insts.CoreCmpPartialEqUdpTo : core.cmp.PartialEq
   sockets.udp.UdpTo sockets.udp.UdpTo := {
@@ -43,7 +43,7 @@ impl_def sockets.udp.UdpTo.Insts.CoreCmpPartialEqUdpTo : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_stack::sockets::udp::{impl core::cmp::Eq for fictionet_stack::sockets::udp::UdpTo}]
-    Source: 'stack/src/sockets/udp.rs' -/
+    Source: 'crates/stack/src/sockets/udp.rs' -/
 @[reducible]
 impl_def sockets.udp.UdpTo.Insts.CoreCmpEq : core.cmp.Eq sockets.udp.UdpTo := {
   partialEqInst := sockets.udp.UdpTo.Insts.CoreCmpPartialEqUdpTo

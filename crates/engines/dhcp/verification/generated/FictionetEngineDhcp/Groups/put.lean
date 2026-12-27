@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::put]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 def put
   (w : fictionet_proto_dhcp.dhcp.Writer) (code : Std.U8) (value : Slice Std.U8)
   (out : Slice Std.U8) :

@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::{impl core::cmp::Eq for fictionet_net::iface::DeviceRefused}::assert_fields_are_eq]:
-    Source: 'net/src/iface.rs'
+    Source: 'crates/net/src/iface.rs'
     Visibility: public -/
 def iface.DeviceRefused.Insts.CoreCmpEq.assert_fields_are_eq
   (self : iface.DeviceRefused) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_net::iface::{impl core::cmp::Eq for fictionet_net::iface::DeviceRefused}]
-    Source: 'net/src/iface.rs' -/
+    Source: 'crates/net/src/iface.rs' -/
 @[expose, reducible]
 def iface.DeviceRefused.Insts.CoreCmpEq : core.cmp.Eq iface.DeviceRefused := {
   partialEqInst := iface.DeviceRefused.Insts.CoreCmpPartialEqDeviceRefused

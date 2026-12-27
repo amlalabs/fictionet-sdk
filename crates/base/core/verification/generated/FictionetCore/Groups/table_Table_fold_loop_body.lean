@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::fold]: loop body 0:
-    Source: 'base/core/src/table.rs'
+    Source: 'crates/base/core/src/table.rs'
     Visibility: public -/
 @[rust_loop_body]
 def table.Table.fold_loop.body
@@ -43,7 +43,7 @@ def table.Table.fold_loop.body
   else ok (done acc)
 
 /-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::fold]: loop 0:
-    Source: 'base/core/src/table.rs'
+    Source: 'crates/base/core/src/table.rs'
     Visibility: public -/
 @[rust_loop]
 def table.Table.fold_loop
@@ -57,7 +57,7 @@ def table.Table.fold_loop
     (acc, «at»)
 
 /-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::fold]:
-    Source: 'base/core/src/table.rs'
+    Source: 'crates/base/core/src/table.rs'
     Visibility: public -/
 @[expose, reducible]
 def table.Table.fold

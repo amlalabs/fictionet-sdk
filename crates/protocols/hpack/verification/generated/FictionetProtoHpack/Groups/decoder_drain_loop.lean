@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::decoder::drain]: loop 0:
-    Source: 'protocols/hpack/src/decoder.rs' -/
+    Source: 'crates/protocols/hpack/src/decoder.rs' -/
 @[rust_loop]
 def decoder.drain_loop
   (decode : fictionet_proto_huffman.huffman.Decode) (out : decoder.Fields) :
@@ -46,7 +46,7 @@ def decoder.drain_loop
 partial_fixpoint
 
 /-- [fictionet_proto_hpack::decoder::drain]:
-    Source: 'protocols/hpack/src/decoder.rs' -/
+    Source: 'crates/protocols/hpack/src/decoder.rs' -/
 @[expose, reducible]
 def decoder.drain
   (decode : fictionet_proto_huffman.huffman.Decode) (out : decoder.Fields) :

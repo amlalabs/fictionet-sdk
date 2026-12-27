@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::{impl core::cmp::PartialEq<fictionet_net::iface::HardwareAddrRefused> for fictionet_net::iface::HardwareAddrRefused}::eq]:
-    Source: 'net/src/iface.rs'
+    Source: 'crates/net/src/iface.rs'
     Visibility: public -/
 def iface.HardwareAddrRefused.Insts.CoreCmpPartialEqHardwareAddrRefused.eq
   (self : iface.HardwareAddrRefused) (other : iface.HardwareAddrRefused) :
@@ -29,7 +29,7 @@ def iface.HardwareAddrRefused.Insts.CoreCmpPartialEqHardwareAddrRefused.eq
   ok true
 
 /-- Trait implementation: [fictionet_net::iface::{impl core::cmp::PartialEq<fictionet_net::iface::HardwareAddrRefused> for fictionet_net::iface::HardwareAddrRefused}]
-    Source: 'net/src/iface.rs' -/
+    Source: 'crates/net/src/iface.rs' -/
 @[reducible]
 impl_def iface.HardwareAddrRefused.Insts.CoreCmpPartialEqHardwareAddrRefused :
   core.cmp.PartialEq iface.HardwareAddrRefused iface.HardwareAddrRefused := {

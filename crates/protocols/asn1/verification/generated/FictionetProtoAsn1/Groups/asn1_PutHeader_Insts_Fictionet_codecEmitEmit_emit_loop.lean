@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::{impl fictionet_codec::emit::Emit for fictionet_proto_asn1::asn1::PutHeader}::emit]: loop 0:
-    Source: 'protocols/asn1/src/asn1.rs'
+    Source: 'crates/protocols/asn1/src/asn1.rs'
     Visibility: public -/
 @[rust_loop]
 def asn1.PutHeader.Insts.Fictionet_codecEmitEmit.emit_loop
@@ -66,7 +66,7 @@ def asn1.PutHeader.Insts.Fictionet_codecEmitEmit.emit_loop
 partial_fixpoint
 
 /-- [fictionet_proto_asn1::asn1::{impl fictionet_codec::emit::Emit for fictionet_proto_asn1::asn1::PutHeader}::emit]:
-    Source: 'protocols/asn1/src/asn1.rs'
+    Source: 'crates/protocols/asn1/src/asn1.rs'
     Visibility: public -/
 def asn1.PutHeader.Insts.Fictionet_codecEmitEmit.emit
   (self : asn1.PutHeader) (out : Slice Std.U8) :
@@ -78,7 +78,7 @@ def asn1.PutHeader.Insts.Fictionet_codecEmitEmit.emit
   ok ((written, self1.at >= self1.len), self1, out1)
 
 /-- Trait implementation: [fictionet_proto_asn1::asn1::{impl fictionet_codec::emit::Emit for fictionet_proto_asn1::asn1::PutHeader}]
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 @[expose, reducible]
 def asn1.PutHeader.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   asn1.PutHeader := {

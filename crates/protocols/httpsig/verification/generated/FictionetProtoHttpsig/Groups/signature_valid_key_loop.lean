@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_httpsig
 /-- [fictionet_proto_httpsig::signature::valid_key]: loop 0:
-    Source: 'protocols/httpsig/src/signature.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature.rs' -/
 @[rust_loop]
 def signature.valid_key_loop
   (key : Slice Std.U8) (index : Std.Usize) : Result Bool := do
@@ -78,7 +78,7 @@ def signature.valid_key_loop
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::signature::valid_key]:
-    Source: 'protocols/httpsig/src/signature.rs' -/
+    Source: 'crates/protocols/httpsig/src/signature.rs' -/
 def signature.valid_key (key : Slice Std.U8) : Result Bool := do
   let first ← Slice.index_usize key 0#usize
   let b ←

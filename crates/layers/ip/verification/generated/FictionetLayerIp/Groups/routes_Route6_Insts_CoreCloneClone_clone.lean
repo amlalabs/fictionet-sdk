@@ -23,14 +23,14 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::routes::{impl core::clone::Clone for fictionet_layer_ip::routes::Route6}::clone]:
-    Source: 'layers/ip/src/routes.rs'
+    Source: 'crates/layers/ip/src/routes.rs'
     Visibility: public -/
 def routes.Route6.Insts.CoreCloneClone.clone
   (self : routes.Route6) : Result routes.Route6 := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_ip::routes::{impl core::clone::Clone for fictionet_layer_ip::routes::Route6}]
-    Source: 'layers/ip/src/routes.rs' -/
+    Source: 'crates/layers/ip/src/routes.rs' -/
 @[expose, reducible]
 def routes.Route6.Insts.CoreCloneClone : core.clone.Clone routes.Route6 := {
   clone := routes.Route6.Insts.CoreCloneClone.clone

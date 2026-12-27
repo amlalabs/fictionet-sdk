@@ -24,7 +24,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::Socket<M, P>}::clone]:
-    Source: 'layers/udp/src/lib.rs'
+    Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
 def Socket.Insts.CoreCloneClone.clone
   {M : Type _} {P : Type _} (corecloneCloneInst : core.clone.Clone M)
@@ -40,7 +40,7 @@ def Socket.Insts.CoreCloneClone.clone
   ok { self with rx := q, tx := q1 }
 
 /-- Trait implementation: [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::Socket<M, P>}]
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 @[expose, reducible]
 def Socket.Insts.CoreCloneClone {M : Type _} {P : Type _} (corecloneCloneInst :
   core.clone.Clone M) (corecloneCloneInst1 : core.clone.Clone P) :

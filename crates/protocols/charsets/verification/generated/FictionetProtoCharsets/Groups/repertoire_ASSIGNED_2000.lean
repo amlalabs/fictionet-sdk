@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_charsets
 /-- [fictionet_proto_charsets::repertoire::ASSIGNED_2000]
-    Source: 'protocols/charsets/src/repertoire.rs' -/
+    Source: 'crates/protocols/charsets/src/repertoire.rs' -/
 @[global_simps, irreducible]
 def repertoire.ASSIGNED_2000 : Array (Std.U32 × Std.U32) 355#usize :=
   Array.make 355#usize [

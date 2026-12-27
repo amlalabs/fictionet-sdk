@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::iface::{impl core::cmp::Eq for fictionet_stack::iface::Addressing}::assert_fields_are_eq]:
-    Source: 'stack/src/iface.rs'
+    Source: 'crates/stack/src/iface.rs'
     Visibility: public -/
 def iface.Addressing.Insts.CoreCmpEq.assert_fields_are_eq
   (self : iface.Addressing) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_stack::iface::{impl core::cmp::Eq for fictionet_stack::iface::Addressing}]
-    Source: 'stack/src/iface.rs' -/
+    Source: 'crates/stack/src/iface.rs' -/
 @[expose, reducible]
 def iface.Addressing.Insts.CoreCmpEq : core.cmp.Eq iface.Addressing := {
   partialEqInst := iface.Addressing.Insts.CoreCmpPartialEqAddressing

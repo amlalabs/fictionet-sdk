@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::memory::{impl fictionet_layer_udp::memory::AddressList for &'_0 A}::ipv6]:
-    Source: 'layers/udp/src/memory.rs'
+    Source: 'crates/layers/udp/src/memory.rs'
     Visibility: public -/
 def Shared0A.Insts.Fictionet_layer_udpMemoryAddressList.ipv6
   {A : Type _} (AddressListInst : memory.AddressList A) (self : A) :

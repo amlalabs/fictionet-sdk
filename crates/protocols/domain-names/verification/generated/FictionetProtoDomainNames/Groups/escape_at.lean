@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::escape_at]:
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 def escape_at (bytes : Slice Std.U8) (position : Std.Usize) : Result Bool := do
   let i := Slice.len bytes
   let i1 ← i - position

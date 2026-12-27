@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams_with_ports
 /-- [fictionet_interface_datagrams_with_ports::{impl core::clone::Clone for fictionet_interface_datagrams_with_ports::IpAddrs}::clone]:
-    Source: 'interfaces/datagrams-with-ports/src/lib.rs'
+    Source: 'crates/interfaces/datagrams-with-ports/src/lib.rs'
     Visibility: public -/
 def IpAddrs.Insts.CoreCloneClone.clone (self : IpAddrs) : Result IpAddrs := do
   ok self

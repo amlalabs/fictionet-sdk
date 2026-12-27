@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::encoder::chunk_size_line]: loop 0:
-    Source: 'protocols/http1/src/http1/encoder.rs' -/
+    Source: 'crates/protocols/http1/src/http1/encoder.rs' -/
 @[rust_loop]
 def http1.encoder.chunk_size_line_loop
   (digits : Array Std.U8 18#usize) (start : Std.Usize) (left : Std.U64)
@@ -46,7 +46,7 @@ def http1.encoder.chunk_size_line_loop
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::encoder::chunk_size_line]:
-    Source: 'protocols/http1/src/http1/encoder.rs' -/
+    Source: 'crates/protocols/http1/src/http1/encoder.rs' -/
 def http1.encoder.chunk_size_line
   (out : Slice Std.U8) (size : Std.U64) :
   Result ((Option Std.Usize) × (Slice Std.U8))

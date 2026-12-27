@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v6::HEADER]
-    Source: 'layers/ip/src/v6.rs'
+    Source: 'crates/layers/ip/src/v6.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def v6.HEADER : Std.Usize := fictionet_proto_ip.ipv6.HEADER

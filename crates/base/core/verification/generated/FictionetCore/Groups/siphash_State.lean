@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::siphash::State]
-    Source: 'base/core/src/siphash.rs' -/
+    Source: 'crates/base/core/src/siphash.rs' -/
 structure siphash.State where
   v0 : Std.U64
   v1 : Std.U64
@@ -27,7 +27,7 @@ structure siphash.State where
   v3 : Std.U64
 
 /-- [fictionet_core::siphash::sip_round]:
-    Source: 'base/core/src/siphash.rs' -/
+    Source: 'crates/base/core/src/siphash.rs' -/
 def siphash.sip_round (s : siphash.State) : Result siphash.State := do
   let i ← lift (core.num.U64.wrapping_add s.v0 s.v1)
   let i1 ← lift (core.num.U64.rotate_left s.v1 13#u32)

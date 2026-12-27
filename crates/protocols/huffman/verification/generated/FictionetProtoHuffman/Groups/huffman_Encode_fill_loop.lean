@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_huffman
 /-- [fictionet_proto_huffman::huffman::{fictionet_proto_huffman::huffman::Encode<'_0>}::fill]: loop 0:
-    Source: 'protocols/huffman/src/huffman.rs' -/
+    Source: 'crates/protocols/huffman/src/huffman.rs' -/
 @[rust_loop]
 def huffman.Encode.fill_loop
   (s : Slice Std.U8) (i : Std.U64) (i1 : Std.U32) :
@@ -52,7 +52,7 @@ def huffman.Encode.fill_loop
 partial_fixpoint
 
 /-- [fictionet_proto_huffman::huffman::{fictionet_proto_huffman::huffman::Encode<'_0>}::fill]:
-    Source: 'protocols/huffman/src/huffman.rs' -/
+    Source: 'crates/protocols/huffman/src/huffman.rs' -/
 def huffman.Encode.fill (self : huffman.Encode) : Result huffman.Encode := do
   let (s, i, i1) ← huffman.Encode.fill_loop self.rest self.pending self.bits
   ok { rest := s, pending := i, bits := i1 }

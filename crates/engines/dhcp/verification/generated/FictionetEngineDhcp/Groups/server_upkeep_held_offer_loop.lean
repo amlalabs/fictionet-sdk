@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::upkeep::held_offer]: loop 0:
-    Source: 'engines/dhcp/src/server/upkeep.rs' -/
+    Source: 'crates/engines/dhcp/src/server/upkeep.rs' -/
 @[rust_loop]
 def server.upkeep.held_offer_loop
   (rows : Slice server.Offer) (len : Std.Usize) (now_ms : Std.U64)
@@ -46,7 +46,7 @@ def server.upkeep.held_offer_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::upkeep::held_offer]:
-    Source: 'engines/dhcp/src/server/upkeep.rs' -/
+    Source: 'crates/engines/dhcp/src/server/upkeep.rs' -/
 @[expose, reducible]
 def server.upkeep.held_offer
   (rows : Slice server.Offer) (len : Std.Usize) (now_ms : Std.U64)

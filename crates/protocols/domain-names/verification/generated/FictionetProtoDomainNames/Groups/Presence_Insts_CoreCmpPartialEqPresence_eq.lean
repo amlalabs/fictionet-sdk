@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_domain_names
 /-- [fictionet_proto_domain_names::{impl core::cmp::PartialEq<fictionet_proto_domain_names::Presence> for fictionet_proto_domain_names::Presence}::eq]:
-    Source: 'protocols/domain-names/src/lib.rs'
+    Source: 'crates/protocols/domain-names/src/lib.rs'
     Visibility: public -/
 def Presence.Insts.CoreCmpPartialEqPresence.eq
   (self : Presence) (other : Presence) : Result Bool := do
@@ -29,7 +29,7 @@ def Presence.Insts.CoreCmpPartialEqPresence.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_domain_names::{impl core::cmp::PartialEq<fictionet_proto_domain_names::Presence> for fictionet_proto_domain_names::Presence}]
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[expose, reducible]
 def Presence.Insts.CoreCmpPartialEqPresence : core.cmp.PartialEq Presence
   Presence := {
@@ -37,7 +37,7 @@ def Presence.Insts.CoreCmpPartialEqPresence : core.cmp.PartialEq Presence
 }
 
 /-- Trait implementation: [fictionet_proto_domain_names::{impl core::cmp::Eq for fictionet_proto_domain_names::Presence}]
-    Source: 'protocols/domain-names/src/lib.rs' -/
+    Source: 'crates/protocols/domain-names/src/lib.rs' -/
 @[expose, reducible]
 def Presence.Insts.CoreCmpEq : core.cmp.Eq Presence := {
   partialEqInst := Presence.Insts.CoreCmpPartialEqPresence

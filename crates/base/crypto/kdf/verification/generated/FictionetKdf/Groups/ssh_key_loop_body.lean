@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_kdf
 /-- [fictionet_kdf::ssh_key]: loop body 0:
-    Source: 'base/crypto/kdf/src/lib.rs'
+    Source: 'crates/base/crypto/kdf/src/lib.rs'
     Visibility: public -/
 @[rust_loop_body]
 def ssh_key_loop.body
@@ -77,7 +77,7 @@ def ssh_key_loop.body
   else ok (done out)
 
 /-- [fictionet_kdf::ssh_key]: loop 0:
-    Source: 'base/crypto/kdf/src/lib.rs'
+    Source: 'crates/base/crypto/kdf/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def ssh_key_loop
@@ -93,7 +93,7 @@ def ssh_key_loop
     (out, t, done1)
 
 /-- [fictionet_kdf::ssh_key]:
-    Source: 'base/crypto/kdf/src/lib.rs'
+    Source: 'crates/base/crypto/kdf/src/lib.rs'
     Visibility: public -/
 def ssh_key
   {H : Type _} {Clause0_State : Type _} (IncrementalHashInst : IncrementalHash

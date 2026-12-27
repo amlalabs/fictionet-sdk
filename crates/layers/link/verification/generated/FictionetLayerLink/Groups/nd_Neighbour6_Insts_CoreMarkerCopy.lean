@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- Trait implementation: [fictionet_layer_link::nd::{impl core::marker::Copy for fictionet_layer_link::nd::Neighbour6}]
-    Source: 'layers/link/src/nd.rs' -/
+    Source: 'crates/layers/link/src/nd.rs' -/
 @[expose, reducible]
 def nd.Neighbour6.Insts.CoreMarkerCopy : core.marker.Copy nd.Neighbour6 := {
   cloneInst := nd.Neighbour6.Insts.CoreCloneClone

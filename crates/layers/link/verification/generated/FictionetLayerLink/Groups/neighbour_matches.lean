@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::neighbour_matches]:
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 def neighbour_matches
   (neighbour : Neighbour) (address : Std.U32) : Result Bool := do
   let b ←

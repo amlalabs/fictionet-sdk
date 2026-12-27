@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::config::no_nul]: loop 0:
-    Source: 'engines/dhcp/src/server/config.rs' -/
+    Source: 'crates/engines/dhcp/src/server/config.rs' -/
 @[rust_loop]
 def server.config.no_nul_loop
   (text : Slice Std.U8) (i : Std.Usize) : Result Bool := do
@@ -35,7 +35,7 @@ def server.config.no_nul_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::config::no_nul]:
-    Source: 'engines/dhcp/src/server/config.rs' -/
+    Source: 'crates/engines/dhcp/src/server/config.rs' -/
 @[expose, reducible]
 def server.config.no_nul (text : Slice Std.U8) : Result Bool := do
   server.config.no_nul_loop text 0#usize

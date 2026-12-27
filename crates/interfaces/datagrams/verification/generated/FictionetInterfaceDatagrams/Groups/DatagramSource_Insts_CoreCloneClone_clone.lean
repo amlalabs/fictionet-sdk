@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::DatagramSource}::clone]:
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 def DatagramSource.Insts.CoreCloneClone.clone
   (self : DatagramSource) : Result DatagramSource := do
   ok self
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::DatagramSource}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def DatagramSource.Insts.CoreCloneClone : core.clone.Clone DatagramSource := {
   clone := DatagramSource.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::DatagramSource}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def DatagramSource.Insts.CoreMarkerCopy : core.marker.Copy DatagramSource := {
   cloneInst := DatagramSource.Insts.CoreCloneClone

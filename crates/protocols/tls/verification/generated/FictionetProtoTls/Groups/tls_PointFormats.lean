@@ -20,20 +20,20 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::PointFormats]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.PointFormats where
   formats : tls.wire.List Std.U8
 
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::PointFormats}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.PointFormats.Insts.CoreCloneClone.clone
   (self : tls.PointFormats) : Result tls.PointFormats := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::PointFormats}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.PointFormats.Insts.CoreCloneClone : core.clone.Clone tls.PointFormats
   := {
@@ -41,7 +41,7 @@ def tls.PointFormats.Insts.CoreCloneClone : core.clone.Clone tls.PointFormats
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::PointFormats}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.PointFormats.Insts.CoreMarkerCopy : core.marker.Copy tls.PointFormats
   := {
@@ -49,7 +49,7 @@ def tls.PointFormats.Insts.CoreMarkerCopy : core.marker.Copy tls.PointFormats
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::PointFormats}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.PointFormats.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.PointFormats := {

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::jwk::PRIVATE_KEY_BYTES]
-    Source: 'protocols/jose/src/jwk.rs'
+    Source: 'crates/protocols/jose/src/jwk.rs'
     Visibility: public -/
 @[global_simps, irreducible] def jwk.PRIVATE_KEY_BYTES : Std.Usize := 32#usize
 

@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::base64::{impl fictionet_codec::emit::Emit for fictionet_codec::base64::Decode<'_0>}::emit]: loop 0:
-    Source: 'base/codec/src/base64.rs'
+    Source: 'crates/base/codec/src/base64.rs'
     Visibility: public -/
 @[rust_loop]
 def base64.Decode.Insts.Fictionet_codecEmitEmit.emit_loop
@@ -88,7 +88,7 @@ def base64.Decode.Insts.Fictionet_codecEmitEmit.emit_loop
 partial_fixpoint
 
 /-- [fictionet_codec::base64::{impl fictionet_codec::emit::Emit for fictionet_codec::base64::Decode<'_0>}::emit]:
-    Source: 'base/codec/src/base64.rs'
+    Source: 'crates/base/codec/src/base64.rs'
     Visibility: public -/
 def base64.Decode.Insts.Fictionet_codecEmitEmit.emit
   (self : base64.Decode) (out : Slice Std.U8) :
@@ -106,7 +106,7 @@ def base64.Decode.Insts.Fictionet_codecEmitEmit.emit
       { rest := s, bits := i, «have» := i1, left := i2 }, out1)
 
 /-- Trait implementation: [fictionet_codec::base64::{impl fictionet_codec::emit::Emit for fictionet_codec::base64::Decode<'_0>}]
-    Source: 'base/codec/src/base64.rs' -/
+    Source: 'crates/base/codec/src/base64.rs' -/
 @[expose, reducible]
 def base64.Decode.Insts.Fictionet_codecEmitEmit : emit.Emit base64.Decode := {
   emit := base64.Decode.Insts.Fictionet_codecEmitEmit.emit

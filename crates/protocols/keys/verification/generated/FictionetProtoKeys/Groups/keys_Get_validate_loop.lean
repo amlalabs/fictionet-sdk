@@ -31,7 +31,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::validate]: loop 0:
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 @[rust_loop]
 def keys.Get.validate_loop
   (self : keys.Get)
@@ -74,7 +74,7 @@ def keys.Get.validate_loop
 partial_fixpoint
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::validate]:
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 def keys.Get.validate
   (self : keys.Get) (source : Slice Std.U8) (span : fictionet_codec.parse.Span)
   :

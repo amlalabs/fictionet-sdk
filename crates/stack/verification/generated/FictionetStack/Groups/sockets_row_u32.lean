@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::row_u32]:
-    Source: 'stack/src/sockets/mod.rs' -/
+    Source: 'crates/stack/src/sockets/mod.rs' -/
 def sockets.row_u32 («at» : Std.Usize) : Result (Option Std.U32) := do
   let i ← lift (UScalar.cast .Usize core.num.U32.MAX)
   if «at» > i

@@ -25,7 +25,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::memory::{impl fictionet_layer_udp::memory::AddressList for &'_0 A}::ipv4]:
-    Source: 'layers/udp/src/memory.rs'
+    Source: 'crates/layers/udp/src/memory.rs'
     Visibility: public -/
 def Shared0A.Insts.Fictionet_layer_udpMemoryAddressList.ipv4
   {A : Type _} (AddressListInst : memory.AddressList A) (self : A) :
@@ -34,7 +34,7 @@ def Shared0A.Insts.Fictionet_layer_udpMemoryAddressList.ipv4
   AddressListInst.ipv4 self
 
 /-- Trait implementation: [fictionet_layer_udp::memory::{impl fictionet_layer_udp::memory::AddressList for &'_0 A}]
-    Source: 'layers/udp/src/memory.rs' -/
+    Source: 'crates/layers/udp/src/memory.rs' -/
 @[expose, reducible]
 def Shared0A.Insts.Fictionet_layer_udpMemoryAddressList {A : Type _}
   (AddressListInst : memory.AddressList A) : memory.AddressList A := {

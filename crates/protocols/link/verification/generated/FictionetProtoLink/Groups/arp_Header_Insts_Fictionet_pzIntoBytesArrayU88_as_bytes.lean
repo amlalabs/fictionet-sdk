@@ -23,14 +23,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::arp::{impl fictionet_pz::IntoBytes<[u8; 8usize]> for fictionet_proto_link::arp::Header}::as_bytes]:
-    Source: 'protocols/link/src/arp.rs'
+    Source: 'crates/protocols/link/src/arp.rs'
     Visibility: public -/
 def arp.Header.Insts.Fictionet_pzIntoBytesArrayU88.as_bytes
   (self : arp.Header) : Result (Array Std.U8 8#usize) := do
   arp.Header.pz_write self
 
 /-- Trait implementation: [fictionet_proto_link::arp::{impl fictionet_pz::IntoBytes<[u8; 8usize]> for fictionet_proto_link::arp::Header}]
-    Source: 'protocols/link/src/arp.rs' -/
+    Source: 'crates/protocols/link/src/arp.rs' -/
 @[expose, reducible]
 def arp.Header.Insts.Fictionet_pzIntoBytesArrayU88 : fictionet_pz.IntoBytes
   arp.Header (Array Std.U8 8#usize) := {

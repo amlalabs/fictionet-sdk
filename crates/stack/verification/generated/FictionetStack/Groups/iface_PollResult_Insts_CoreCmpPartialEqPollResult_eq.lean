@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::iface::{impl core::cmp::PartialEq<fictionet_stack::iface::PollResult> for fictionet_stack::iface::PollResult}::eq]:
-    Source: 'stack/src/iface.rs'
+    Source: 'crates/stack/src/iface.rs'
     Visibility: public -/
 def iface.PollResult.Insts.CoreCmpPartialEqPollResult.eq
   (self : iface.PollResult) (other : iface.PollResult) : Result Bool := do
@@ -29,7 +29,7 @@ def iface.PollResult.Insts.CoreCmpPartialEqPollResult.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_stack::iface::{impl core::cmp::PartialEq<fictionet_stack::iface::PollResult> for fictionet_stack::iface::PollResult}]
-    Source: 'stack/src/iface.rs' -/
+    Source: 'crates/stack/src/iface.rs' -/
 @[reducible]
 impl_def iface.PollResult.Insts.CoreCmpPartialEqPollResult : core.cmp.PartialEq
   iface.PollResult iface.PollResult := {
@@ -39,7 +39,7 @@ impl_def iface.PollResult.Insts.CoreCmpPartialEqPollResult : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_stack::iface::{impl core::cmp::Eq for fictionet_stack::iface::PollResult}]
-    Source: 'stack/src/iface.rs' -/
+    Source: 'crates/stack/src/iface.rs' -/
 @[reducible]
 impl_def iface.PollResult.Insts.CoreCmpEq : core.cmp.Eq iface.PollResult := {
   partialEqInst := iface.PollResult.Insts.CoreCmpPartialEqPollResult

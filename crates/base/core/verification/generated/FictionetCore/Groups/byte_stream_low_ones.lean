@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::byte_stream::low_ones]:
-    Source: 'base/core/src/byte_stream.rs' -/
+    Source: 'crates/base/core/src/byte_stream.rs' -/
 def byte_stream.low_ones (x : Std.U64) (n : Std.Usize) : Result Std.Usize := do
   let low ← byte_stream.bits 0#usize n
   let i ← lift (x &&& low)

@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv4::be16]:
-    Source: 'protocols/ip/src/ipv4.rs' -/
+    Source: 'crates/protocols/ip/src/ipv4.rs' -/
 def ipv4.be16 (p : Slice Std.U8) («at» : Std.Usize) : Result Std.U16 := do
   let i ← Slice.index_usize p «at»
   let i1 ← lift (UScalar.cast .U16 i)

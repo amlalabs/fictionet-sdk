@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_frames
 /-- [fictionet_interface_frames::{impl core::clone::Clone for fictionet_interface_frames::Frame<B>}::clone]:
-    Source: 'interfaces/frames/src/lib.rs'
+    Source: 'crates/interfaces/frames/src/lib.rs'
     Visibility: public -/
 def Frame.Insts.CoreCloneClone.clone
   {B : Type _} (coremarkerCopyInst : core.marker.Copy B) (self : Frame B) :

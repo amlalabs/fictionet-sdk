@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::error::{impl core::convert::From<fictionet_net::net::error::SocketError<S>> for fictionet_net::net::error::Error}::from]:
-    Source: 'net/src/net/error.rs'
+    Source: 'crates/net/src/net/error.rs'
     Visibility: public -/
 def net.error.Error.Insts.CoreConvertFromSocketError.from
   {S : Type _} (e : net.error.SocketError S) : Result net.error.Error := do
   ok e.error
 
 /-- Trait implementation: [fictionet_net::net::error::{impl core::convert::From<fictionet_net::net::error::SocketError<S>> for fictionet_net::net::error::Error}]
-    Source: 'net/src/net/error.rs' -/
+    Source: 'crates/net/src/net/error.rs' -/
 @[expose, reducible]
 def net.error.Error.Insts.CoreConvertFromSocketError (S : Type _) :
   core.convert.From net.error.Error (net.error.SocketError S) := {

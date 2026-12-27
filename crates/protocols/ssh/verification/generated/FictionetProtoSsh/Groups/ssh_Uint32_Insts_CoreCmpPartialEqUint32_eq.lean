@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::Uint32> for fictionet_proto_ssh::ssh::Uint32}::eq]:
-    Source: 'protocols/ssh/src/ssh.rs'
+    Source: 'crates/protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.Uint32.Insts.CoreCmpPartialEqUint32.eq
   (self : ssh.Uint32) (other : ssh.Uint32) : Result Bool := do
@@ -29,7 +29,7 @@ def ssh.Uint32.Insts.CoreCmpPartialEqUint32.eq
     other.value
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::Uint32> for fictionet_proto_ssh::ssh::Uint32}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh.rs' -/
 @[reducible]
 impl_def ssh.Uint32.Insts.CoreCmpPartialEqUint32 : core.cmp.PartialEq
   ssh.Uint32 ssh.Uint32 := {

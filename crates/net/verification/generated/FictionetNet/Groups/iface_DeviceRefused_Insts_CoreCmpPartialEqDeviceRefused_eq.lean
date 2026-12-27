@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::{impl core::cmp::PartialEq<fictionet_net::iface::DeviceRefused> for fictionet_net::iface::DeviceRefused}::eq]:
-    Source: 'net/src/iface.rs'
+    Source: 'crates/net/src/iface.rs'
     Visibility: public -/
 def iface.DeviceRefused.Insts.CoreCmpPartialEqDeviceRefused.eq
   (self : iface.DeviceRefused) (other : iface.DeviceRefused) :
@@ -29,7 +29,7 @@ def iface.DeviceRefused.Insts.CoreCmpPartialEqDeviceRefused.eq
   ok true
 
 /-- Trait implementation: [fictionet_net::iface::{impl core::cmp::PartialEq<fictionet_net::iface::DeviceRefused> for fictionet_net::iface::DeviceRefused}]
-    Source: 'net/src/iface.rs' -/
+    Source: 'crates/net/src/iface.rs' -/
 @[reducible]
 impl_def iface.DeviceRefused.Insts.CoreCmpPartialEqDeviceRefused :
   core.cmp.PartialEq iface.DeviceRefused iface.DeviceRefused := {

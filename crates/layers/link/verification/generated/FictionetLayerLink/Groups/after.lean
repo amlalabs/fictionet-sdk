@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::after]:
-    Source: 'layers/link/src/lib.rs' -/
+    Source: 'crates/layers/link/src/lib.rs' -/
 def after («at» : Std.Usize) (size : Std.Usize) : Result Std.Usize := do
   let i ← «at» + 1#usize
   if i < size

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::TransportError<B, M>}::clone]:
-    Source: 'interfaces/datagrams/src/lib.rs'
+    Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 def TransportError.Insts.CoreCloneClone.clone
   {B : Type _} {M : Type _} (coremarkerCopyInst : core.marker.Copy B)
@@ -30,7 +30,7 @@ def TransportError.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::TransportError<B, M>}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def TransportError.Insts.CoreCloneClone {B : Type _} {M : Type _}
   (coremarkerCopyInst : core.marker.Copy B) (coremarkerCopyInst1 :
@@ -40,7 +40,7 @@ def TransportError.Insts.CoreCloneClone {B : Type _} {M : Type _}
 }
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::TransportError<B, M>}]
-    Source: 'interfaces/datagrams/src/lib.rs' -/
+    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
 @[expose, reducible]
 def TransportError.Insts.CoreMarkerCopy {B : Type _} {M : Type _}
   (coremarkerCopyInst : core.marker.Copy B) (coremarkerCopyInst1 :

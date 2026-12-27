@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::body::{fictionet_proto_tls::body::Cursor}::server_hello]:
-    Source: 'protocols/tls/src/body.rs' -/
+    Source: 'crates/protocols/tls/src/body.rs' -/
 def body.Cursor.server_hello
   (self : body.Cursor) (bytes : Slice Std.U8) :
   Result ((core.result.Result body.Body body.ErrorKind) × body.Cursor)

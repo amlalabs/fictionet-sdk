@@ -19,14 +19,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::HandshakeHeader]
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 structure tls.HandshakeHeader where
   kind : Std.U8
   length : Array Std.U8 3#usize
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::HandshakeHeader}::pz_read]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.HandshakeHeader.pz_read
   (a : Array Std.U8 4#usize) : Result tls.HandshakeHeader := do

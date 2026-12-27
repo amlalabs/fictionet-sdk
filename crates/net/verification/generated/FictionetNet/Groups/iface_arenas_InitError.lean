@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::arenas::InitError]
-    Source: 'net/src/iface/arenas.rs'
+    Source: 'crates/net/src/iface/arenas.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive iface.arenas.InitError where
@@ -36,14 +36,14 @@ inductive iface.arenas.InitError where
 | Refused : iface.arenas.InitError
 
 /-- [fictionet_net::iface::arenas::{impl core::clone::Clone for fictionet_net::iface::arenas::InitError}::clone]:
-    Source: 'net/src/iface/arenas.rs'
+    Source: 'crates/net/src/iface/arenas.rs'
     Visibility: public -/
 def iface.arenas.InitError.Insts.CoreCloneClone.clone
   (self : iface.arenas.InitError) : Result iface.arenas.InitError := do
   ok self
 
 /-- Trait implementation: [fictionet_net::iface::arenas::{impl core::clone::Clone for fictionet_net::iface::arenas::InitError}]
-    Source: 'net/src/iface/arenas.rs' -/
+    Source: 'crates/net/src/iface/arenas.rs' -/
 @[expose, reducible]
 def iface.arenas.InitError.Insts.CoreCloneClone : core.clone.Clone
   iface.arenas.InitError := {
@@ -51,7 +51,7 @@ def iface.arenas.InitError.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_net::iface::arenas::{impl core::marker::Copy for fictionet_net::iface::arenas::InitError}]
-    Source: 'net/src/iface/arenas.rs' -/
+    Source: 'crates/net/src/iface/arenas.rs' -/
 @[expose, reducible]
 def iface.arenas.InitError.Insts.CoreMarkerCopy : core.marker.Copy
   iface.arenas.InitError := {
@@ -59,7 +59,7 @@ def iface.arenas.InitError.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [fictionet_net::iface::arenas::{impl core::marker::StructuralPartialEq for fictionet_net::iface::arenas::InitError}]
-    Source: 'net/src/iface/arenas.rs' -/
+    Source: 'crates/net/src/iface/arenas.rs' -/
 @[expose, reducible]
 def iface.arenas.InitError.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq iface.arenas.InitError := {

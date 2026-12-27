@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::emit::{fictionet_codec::emit::PutLine<'a, DELIM>}::new]:
-    Source: 'base/codec/src/emit.rs'
+    Source: 'crates/base/codec/src/emit.rs'
     Visibility: public -/
 def emit.PutLine.new
   (DELIM : Std.U8) (line : Slice Std.U8) :

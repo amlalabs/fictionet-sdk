@@ -22,7 +22,7 @@ noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::group6]:
-    Source: 'layers/udp/src/lib.rs' -/
+    Source: 'crates/layers/udp/src/lib.rs' -/
 def group6 (a : Std.U128) : Result Bool := do
   let i ← a >>> 120#i32
   ok (i = 255#u128)

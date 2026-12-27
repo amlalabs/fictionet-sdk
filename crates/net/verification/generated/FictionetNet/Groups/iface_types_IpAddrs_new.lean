@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::types::{fictionet_net::iface::types::IpAddrs}::new]:
-    Source: 'net/src/iface/types.rs' -/
+    Source: 'crates/net/src/iface/types.rs' -/
 def iface.types.IpAddrs.new : Result iface.types.IpAddrs := do
   let none1 ← wire.IpCidr.IPV4_DEFAULT
   let a := Array.repeat 8#usize none1

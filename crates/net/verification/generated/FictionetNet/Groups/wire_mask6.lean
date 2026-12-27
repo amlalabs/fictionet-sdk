@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::mask6]:
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 def wire.mask6 (prefix_len : Std.U8) : Result Std.U128 := do
   if prefix_len = 0#u8
   then ok 0#u128

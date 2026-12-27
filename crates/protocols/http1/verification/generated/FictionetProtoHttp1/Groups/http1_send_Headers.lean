@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::send::Headers]
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 structure http1.send.Headers where
   bytes : Slice Std.U8
   rows : Slice http1.lines.Row
@@ -31,7 +31,7 @@ structure http1.send.Headers where
   «section» : http1.head.Section
 
 /-- [fictionet_proto_http1::http1::send::{fictionet_proto_http1::http1::send::Headers<'a>}::name]:
-    Source: 'protocols/http1/src/http1/send.rs'
+    Source: 'crates/protocols/http1/src/http1/send.rs'
     Visibility: public -/
 def http1.send.Headers.name
   (self : http1.send.Headers) (index : Std.Usize) : Result (Slice Std.U8) := do

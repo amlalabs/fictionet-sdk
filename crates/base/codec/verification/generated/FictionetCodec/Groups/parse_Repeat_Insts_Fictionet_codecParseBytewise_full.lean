@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Repeat<P>}::full]:
-    Source: 'base/codec/src/parse.rs'
+    Source: 'crates/base/codec/src/parse.rs'
     Visibility: public -/
 def parse.Repeat.Insts.Fictionet_codecParseBytewise.full
   {P : Type _} {Clause0_Out : Type _} {Clause0_Error : Type _} (ParseInst :

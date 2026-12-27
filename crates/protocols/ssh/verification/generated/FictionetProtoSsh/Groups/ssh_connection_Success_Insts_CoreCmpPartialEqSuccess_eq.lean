@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::Success> for fictionet_proto_ssh::ssh_connection::Success}::eq]:
-    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 def ssh_connection.Success.Insts.CoreCmpPartialEqSuccess.eq
   (self : ssh_connection.Success) (other : ssh_connection.Success) :
@@ -30,7 +30,7 @@ def ssh_connection.Success.Insts.CoreCmpPartialEqSuccess.eq
   fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.data other.data
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::Success> for fictionet_proto_ssh::ssh_connection::Success}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+    Source: 'crates/protocols/ssh/src/ssh/connection.rs' -/
 @[reducible]
 impl_def ssh_connection.Success.Insts.CoreCmpPartialEqSuccess :
   core.cmp.PartialEq ssh_connection.Success ssh_connection.Success := {

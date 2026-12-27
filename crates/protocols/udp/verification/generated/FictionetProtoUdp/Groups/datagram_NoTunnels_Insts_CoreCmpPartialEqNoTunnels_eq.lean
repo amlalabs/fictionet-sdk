@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::NoTunnels> for fictionet_proto_udp::datagram::NoTunnels}::eq]:
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 def datagram.NoTunnels.Insts.CoreCmpPartialEqNoTunnels.eq
   (self : datagram.NoTunnels) (other : datagram.NoTunnels) : Result Bool := do
   ok true
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::cmp::PartialEq<fictionet_proto_udp::datagram::NoTunnels> for fictionet_proto_udp::datagram::NoTunnels}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.NoTunnels.Insts.CoreCmpPartialEqNoTunnels : core.cmp.PartialEq
   datagram.NoTunnels datagram.NoTunnels := {

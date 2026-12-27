@@ -21,12 +21,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ident::recv_server_ident::{closure}]
-    Source: 'protocols/ssh/src/ident.rs' -/
+    Source: 'crates/protocols/ssh/src/ident.rs' -/
 @[expose, reducible]
 def ident.recv_server_ident.closure := Std.Usize
 
 /-- [fictionet_proto_ssh::ident::recv_server_ident::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Span,), fictionet_codec::parse::Span> for fictionet_proto_ssh::ident::recv_server_ident::{closure}<'_0>}::call_once]:
-    Source: 'protocols/ssh/src/ident.rs' -/
+    Source: 'crates/protocols/ssh/src/ident.rs' -/
 def
   ident.recv_server_ident.closure.Insts.CoreOpsFunctionFnOnceTupleSpanSpan.call_once
   (c : ident.recv_server_ident.closure)
@@ -36,7 +36,7 @@ def
   ident.shift tupled_args c
 
 /-- Trait implementation: [fictionet_proto_ssh::ident::recv_server_ident::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Span,), fictionet_codec::parse::Span> for fictionet_proto_ssh::ident::recv_server_ident::{closure}<'_0>}]
-    Source: 'protocols/ssh/src/ident.rs' -/
+    Source: 'crates/protocols/ssh/src/ident.rs' -/
 @[expose, reducible]
 def ident.recv_server_ident.closure.Insts.CoreOpsFunctionFnOnceTupleSpanSpan :
   core.ops.function.FnOnce ident.recv_server_ident.closure

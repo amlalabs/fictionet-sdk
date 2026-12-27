@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::datagram::Refusal]
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive datagram.Refusal where
@@ -28,14 +28,14 @@ inductive datagram.Refusal where
 | Exceeds : datagram.Refusal
 
 /-- [fictionet_proto_udp::datagram::{impl core::clone::Clone for fictionet_proto_udp::datagram::Refusal}::clone]:
-    Source: 'protocols/udp/src/datagram.rs'
+    Source: 'crates/protocols/udp/src/datagram.rs'
     Visibility: public -/
 def datagram.Refusal.Insts.CoreCloneClone.clone
   (self : datagram.Refusal) : Result datagram.Refusal := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::clone::Clone for fictionet_proto_udp::datagram::Refusal}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.Refusal.Insts.CoreCloneClone : core.clone.Clone datagram.Refusal
   := {
@@ -43,7 +43,7 @@ def datagram.Refusal.Insts.CoreCloneClone : core.clone.Clone datagram.Refusal
 }
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::marker::Copy for fictionet_proto_udp::datagram::Refusal}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.Refusal.Insts.CoreMarkerCopy : core.marker.Copy datagram.Refusal
   := {
@@ -51,7 +51,7 @@ def datagram.Refusal.Insts.CoreMarkerCopy : core.marker.Copy datagram.Refusal
 }
 
 /-- Trait implementation: [fictionet_proto_udp::datagram::{impl core::marker::StructuralPartialEq for fictionet_proto_udp::datagram::Refusal}]
-    Source: 'protocols/udp/src/datagram.rs' -/
+    Source: 'crates/protocols/udp/src/datagram.rs' -/
 @[expose, reducible]
 def datagram.Refusal.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq datagram.Refusal := {

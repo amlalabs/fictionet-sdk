@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::Cookie> for fictionet_proto_tls::tls::Cookie}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
+    Source: 'crates/protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.Cookie.Insts.CoreCmpPartialEqCookie.eq
   (self : tls.Cookie) (other : tls.Cookie) : Result Bool := do
@@ -29,7 +29,7 @@ def tls.Cookie.Insts.CoreCmpPartialEqCookie.eq
     other.cookie
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::Cookie> for fictionet_proto_tls::tls::Cookie}]
-    Source: 'protocols/tls/src/tls.rs' -/
+    Source: 'crates/protocols/tls/src/tls.rs' -/
 @[expose, reducible]
 def tls.Cookie.Insts.CoreCmpPartialEqCookie : core.cmp.PartialEq tls.Cookie
   tls.Cookie := {

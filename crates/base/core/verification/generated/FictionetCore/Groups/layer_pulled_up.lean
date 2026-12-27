@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::layer::pulled_up]:
-    Source: 'base/core/src/layer.rs' -/
+    Source: 'crates/base/core/src/layer.rs' -/
 def layer.pulled_up
   {L : Type _} {U : Type _} {Clause0_Below : Type _} {Clause0_Above : Type _}
   {Clause0_Refusal : Type _} {Clause0_UpperRefusal : Type _}

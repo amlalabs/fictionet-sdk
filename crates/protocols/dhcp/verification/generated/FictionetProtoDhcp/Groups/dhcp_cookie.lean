@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::cookie]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 def dhcp.cookie (bytes : Slice Std.U8) : Result Bool := do
   let i ← Slice.index_usize bytes dhcp.OPTIONS_AT
   if i != 99#u8

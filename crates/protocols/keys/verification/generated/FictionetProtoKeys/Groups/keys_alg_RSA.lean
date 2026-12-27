@@ -26,12 +26,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_keys
 /-- [fictionet_proto_keys::keys::alg::RSA]
-    Source: 'protocols/keys/src/keys.rs'
+    Source: 'crates/protocols/keys/src/keys.rs'
     Visibility: public -/
 @[global_simps, irreducible] def keys.alg.RSA : Std.U8 := 1#u8
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::contents]:
-    Source: 'protocols/keys/src/keys.rs' -/
+    Source: 'crates/protocols/keys/src/keys.rs' -/
 def keys.Get.contents
   (self : keys.Get) (byte : Std.U8) :
   Result ((core.result.Result Unit keys.Error) × keys.Get)

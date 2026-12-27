@@ -36,14 +36,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::ConnectionStatus]
-    Source: 'engines/http1/src/lib.rs' -/
+    Source: 'crates/engines/http1/src/lib.rs' -/
 structure ConnectionStatus where
   live : Bool
   peer_ended : Bool
   peer11 : Bool
 
 /-- [fictionet_engine_http1::Http1]
-    Source: 'engines/http1/src/lib.rs'
+    Source: 'crates/engines/http1/src/lib.rs'
     Visibility: public -/
 structure Http1 (B : Type _) (H : Type _) (K : Type _) (C : Type _) (HEAD :
   Std.Usize) (LINES : Std.Usize) (PENDING : Std.Usize) (USER : Std.Usize) (WIRE
@@ -81,14 +81,14 @@ structure Http1 (B : Type _) (H : Type _) (K : Type _) (C : Type _) (HEAD :
   history : RecoveryHistory
 
 /-- [fictionet_engine_http1::{impl core::clone::Clone for fictionet_engine_http1::ConnectionStatus}::clone]:
-    Source: 'engines/http1/src/lib.rs'
+    Source: 'crates/engines/http1/src/lib.rs'
     Visibility: public -/
 def ConnectionStatus.Insts.CoreCloneClone.clone
   (self : ConnectionStatus) : Result ConnectionStatus := do
   ok self
 
 /-- Trait implementation: [fictionet_engine_http1::{impl core::clone::Clone for fictionet_engine_http1::ConnectionStatus}]
-    Source: 'engines/http1/src/lib.rs' -/
+    Source: 'crates/engines/http1/src/lib.rs' -/
 @[expose, reducible]
 def ConnectionStatus.Insts.CoreCloneClone : core.clone.Clone ConnectionStatus
   := {
@@ -96,7 +96,7 @@ def ConnectionStatus.Insts.CoreCloneClone : core.clone.Clone ConnectionStatus
 }
 
 /-- Trait implementation: [fictionet_engine_http1::{impl core::marker::Copy for fictionet_engine_http1::ConnectionStatus}]
-    Source: 'engines/http1/src/lib.rs' -/
+    Source: 'crates/engines/http1/src/lib.rs' -/
 @[expose, reducible]
 def ConnectionStatus.Insts.CoreMarkerCopy : core.marker.Copy ConnectionStatus
   := {

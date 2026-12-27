@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{impl core::clone::Clone for fictionet_layer_tcp::conn::SynTimestampOffer}::clone]:
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 def conn.SynTimestampOffer.Insts.CoreCloneClone.clone
   (self : conn.SynTimestampOffer) : Result conn.SynTimestampOffer := do
   ok self
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::clone::Clone for fictionet_layer_tcp::conn::SynTimestampOffer}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[expose, reducible]
 def conn.SynTimestampOffer.Insts.CoreCloneClone : core.clone.Clone
   conn.SynTimestampOffer := {
@@ -35,7 +35,7 @@ def conn.SynTimestampOffer.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::marker::Copy for fictionet_layer_tcp::conn::SynTimestampOffer}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[expose, reducible]
 def conn.SynTimestampOffer.Insts.CoreMarkerCopy : core.marker.Copy
   conn.SynTimestampOffer := {

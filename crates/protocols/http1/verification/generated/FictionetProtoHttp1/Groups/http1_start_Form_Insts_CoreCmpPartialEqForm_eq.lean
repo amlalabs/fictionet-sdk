@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::start::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::start::Form> for fictionet_proto_http1::http1::start::Form}::eq]:
-    Source: 'protocols/http1/src/http1/start.rs'
+    Source: 'crates/protocols/http1/src/http1/start.rs'
     Visibility: public -/
 def http1.start.Form.Insts.CoreCmpPartialEqForm.eq
   (self : http1.start.Form) (other : http1.start.Form) : Result Bool := do
@@ -29,7 +29,7 @@ def http1.start.Form.Insts.CoreCmpPartialEqForm.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_http1::http1::start::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::start::Form> for fictionet_proto_http1::http1::start::Form}]
-    Source: 'protocols/http1/src/http1/start.rs' -/
+    Source: 'crates/protocols/http1/src/http1/start.rs' -/
 @[expose, reducible]
 def http1.start.Form.Insts.CoreCmpPartialEqForm : core.cmp.PartialEq
   http1.start.Form http1.start.Form := {
@@ -37,7 +37,7 @@ def http1.start.Form.Insts.CoreCmpPartialEqForm : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::start::{impl core::cmp::Eq for fictionet_proto_http1::http1::start::Form}]
-    Source: 'protocols/http1/src/http1/start.rs' -/
+    Source: 'crates/protocols/http1/src/http1/start.rs' -/
 @[reducible]
 impl_def http1.start.Form.Insts.CoreCmpEq : core.cmp.Eq http1.start.Form := {
   partialEqInst := http1.start.Form.Insts.CoreCmpPartialEqForm

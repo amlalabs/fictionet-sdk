@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::lookup::round_place]: loop 0:
-    Source: 'engines/dns/src/lookup.rs' -/
+    Source: 'crates/engines/dns/src/lookup.rs' -/
 @[rust_loop]
 def lookup.round_place_loop
   {S : Std.Usize} {A : Std.Usize} (pending : Pending S A) (server : Std.Usize)
@@ -45,7 +45,7 @@ def lookup.round_place_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::lookup::round_place]:
-    Source: 'engines/dns/src/lookup.rs' -/
+    Source: 'crates/engines/dns/src/lookup.rs' -/
 @[expose, reducible]
 def lookup.round_place
   {S : Std.Usize} {A : Std.Usize} (pending : Pending S A) (server : Std.Usize)

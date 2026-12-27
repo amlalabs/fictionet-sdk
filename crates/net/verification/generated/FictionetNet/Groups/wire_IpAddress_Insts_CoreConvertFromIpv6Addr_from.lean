@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::wire::{impl core::convert::From<core::net::ip_addr::Ipv6Addr> for fictionet_net::wire::IpAddress}::from]:
-    Source: 'net/src/wire.rs'
+    Source: 'crates/net/src/wire.rs'
     Visibility: public -/
 def wire.IpAddress.Insts.CoreConvertFromIpv6Addr.from
   (address : core.net.ip_addr.Ipv6Addr) : Result wire.IpAddress := do
   ok (wire.IpAddress.Ipv6 address)
 
 /-- Trait implementation: [fictionet_net::wire::{impl core::convert::From<core::net::ip_addr::Ipv6Addr> for fictionet_net::wire::IpAddress}]
-    Source: 'net/src/wire.rs' -/
+    Source: 'crates/net/src/wire.rs' -/
 @[expose, reducible]
 def wire.IpAddress.Insts.CoreConvertFromIpv6Addr : core.convert.From
   wire.IpAddress core.net.ip_addr.Ipv6Addr := {

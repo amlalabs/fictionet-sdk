@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::dp_prefix]: loop 0:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 @[rust_loop]
 def dhcp.dp_prefix_loop
   (options : Slice dhcp.OptionEntry) (skip : Std.Usize) (count : Std.Usize)
@@ -50,7 +50,7 @@ def dhcp.dp_prefix_loop
 partial_fixpoint
 
 /-- [fictionet_proto_dhcp::dhcp::dp_prefix]:
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
+    Source: 'crates/protocols/dhcp/src/dhcp.rs' -/
 def dhcp.dp_prefix
   (options : Slice dhcp.OptionEntry) (skip : Std.Usize) (count : Std.Usize)
   (f_cap : Std.Usize) (s_cap : Std.Usize) (dp : Array Std.U8 32768#usize)

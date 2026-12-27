@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- Trait implementation: [fictionet_layer_tcp::memory::{impl core::marker::StructuralPartialEq for fictionet_layer_tcp::memory::Layout}]
-    Source: 'layers/tcp/src/memory.rs' -/
+    Source: 'crates/layers/tcp/src/memory.rs' -/
 @[expose, reducible]
 def memory.Layout.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq memory.Layout := {

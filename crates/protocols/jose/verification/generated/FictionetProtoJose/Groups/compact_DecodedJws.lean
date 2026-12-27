@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::compact::DecodedJws]
-    Source: 'protocols/jose/src/compact.rs'
+    Source: 'crates/protocols/jose/src/compact.rs'
     Visibility: public -/
 structure compact.DecodedJws where
   header_bytes : Std.Usize
@@ -28,14 +28,14 @@ structure compact.DecodedJws where
   signature : Array Std.U8 64#usize
 
 /-- [fictionet_proto_jose::compact::{impl core::clone::Clone for fictionet_proto_jose::compact::DecodedJws}::clone]:
-    Source: 'protocols/jose/src/compact.rs'
+    Source: 'crates/protocols/jose/src/compact.rs'
     Visibility: public -/
 def compact.DecodedJws.Insts.CoreCloneClone.clone
   (self : compact.DecodedJws) : Result compact.DecodedJws := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_jose::compact::{impl core::clone::Clone for fictionet_proto_jose::compact::DecodedJws}]
-    Source: 'protocols/jose/src/compact.rs' -/
+    Source: 'crates/protocols/jose/src/compact.rs' -/
 @[expose, reducible]
 def compact.DecodedJws.Insts.CoreCloneClone : core.clone.Clone
   compact.DecodedJws := {
@@ -43,7 +43,7 @@ def compact.DecodedJws.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_jose::compact::{impl core::marker::Copy for fictionet_proto_jose::compact::DecodedJws}]
-    Source: 'protocols/jose/src/compact.rs' -/
+    Source: 'crates/protocols/jose/src/compact.rs' -/
 @[expose, reducible]
 def compact.DecodedJws.Insts.CoreMarkerCopy : core.marker.Copy
   compact.DecodedJws := {

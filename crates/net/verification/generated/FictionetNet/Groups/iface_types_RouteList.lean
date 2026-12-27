@@ -20,21 +20,21 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::types::RouteList]
-    Source: 'net/src/iface/types.rs'
+    Source: 'crates/net/src/iface/types.rs'
     Visibility: public -/
 structure iface.types.RouteList where
   len : Std.Usize
   view : Array iface.types.Route 8#usize
 
 /-- [fictionet_net::iface::types::{impl core::clone::Clone for fictionet_net::iface::types::RouteList}::clone]:
-    Source: 'net/src/iface/types.rs'
+    Source: 'crates/net/src/iface/types.rs'
     Visibility: public -/
 def iface.types.RouteList.Insts.CoreCloneClone.clone
   (self : iface.types.RouteList) : Result iface.types.RouteList := do
   ok self
 
 /-- Trait implementation: [fictionet_net::iface::types::{impl core::clone::Clone for fictionet_net::iface::types::RouteList}]
-    Source: 'net/src/iface/types.rs' -/
+    Source: 'crates/net/src/iface/types.rs' -/
 @[expose, reducible]
 def iface.types.RouteList.Insts.CoreCloneClone : core.clone.Clone
   iface.types.RouteList := {
@@ -42,7 +42,7 @@ def iface.types.RouteList.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_net::iface::types::{impl core::marker::Copy for fictionet_net::iface::types::RouteList}]
-    Source: 'net/src/iface/types.rs' -/
+    Source: 'crates/net/src/iface/types.rs' -/
 @[expose, reducible]
 def iface.types.RouteList.Insts.CoreMarkerCopy : core.marker.Copy
   iface.types.RouteList := {

@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::send::codings_acceptable]: loop 0:
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 @[rust_loop]
 def http1.send.codings_acceptable_loop
   (v : Slice Std.U8) (names : Slice http1.send.Range)
@@ -68,7 +68,7 @@ def http1.send.codings_acceptable_loop
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::send::codings_acceptable]:
-    Source: 'protocols/http1/src/http1/send.rs' -/
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
 def http1.send.codings_acceptable
   (v : Slice Std.U8) (names : Slice http1.send.Range)
   (request_te : Option (Slice Std.U8)) :

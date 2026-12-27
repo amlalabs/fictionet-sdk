@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
 /-- [fictionet_layer_link::nd::Queued]
-    Source: 'layers/link/src/nd.rs'
+    Source: 'crates/layers/link/src/nd.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive nd.Queued where
@@ -30,7 +30,7 @@ inductive nd.Queued where
 | Unreachable : nd.Queued
 
 /-- [fictionet_layer_link::nd::Actions]
-    Source: 'layers/link/src/nd.rs'
+    Source: 'crates/layers/link/src/nd.rs'
     Visibility: public -/
 structure nd.Actions where
   routers : nd.Routers
@@ -38,7 +38,7 @@ structure nd.Actions where
   queued : nd.Queued
 
 /-- [fictionet_layer_link::nd::soliciting]:
-    Source: 'layers/link/src/nd.rs' -/
+    Source: 'crates/layers/link/src/nd.rs' -/
 def nd.soliciting (solicit : nd.Solicit) : Result nd.Actions := do
   ok { routers := nd.Routers.Keep, solicit, queued := nd.Queued.Keep }
 

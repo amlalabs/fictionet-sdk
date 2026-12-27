@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
 /-- [fictionet_proto_jose::uri::is_unreserved]:
-    Source: 'protocols/jose/src/uri.rs' -/
+    Source: 'crates/protocols/jose/src/uri.rs' -/
 def uri.is_unreserved (octet : Std.U8) : Result Bool := do
   let b ← uri.is_alpha octet
   let b1 ← uri.is_digit octet

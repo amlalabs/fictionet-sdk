@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- [fictionet_proto_quic::quic::{impl core::convert::From<fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::Error}::from]:
-    Source: 'protocols/quic/src/quic.rs'
+    Source: 'crates/protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.Error.Insts.CoreConvertFromFlaw.from
   (error : fictionet_codec.error.Flaw) : Result quic.Error := do
   ok (quic.Error.Shape error)
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::convert::From<fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::Error}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.Error.Insts.CoreConvertFromFlaw : core.convert.From quic.Error
   fictionet_codec.error.Flaw := {

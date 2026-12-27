@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_huffman
 /-- [fictionet_proto_huffman::huffman::{fictionet_proto_huffman::huffman::Encode<'_0>}::octets]: loop 0:
-    Source: 'protocols/huffman/src/huffman.rs' -/
+    Source: 'crates/protocols/huffman/src/huffman.rs' -/
 @[rust_loop]
 def huffman.Encode.octets_loop
   (s : Slice Std.U8) (i : Std.U64) (i1 : Std.U32) (out : Slice Std.U8)
@@ -59,7 +59,7 @@ def huffman.Encode.octets_loop
 partial_fixpoint
 
 /-- [fictionet_proto_huffman::huffman::{fictionet_proto_huffman::huffman::Encode<'_0>}::octets]:
-    Source: 'protocols/huffman/src/huffman.rs' -/
+    Source: 'crates/protocols/huffman/src/huffman.rs' -/
 def huffman.Encode.octets
   (self : huffman.Encode) (out : Slice Std.U8) (start : Std.Usize) :
   Result ((Std.Usize × Bool) × huffman.Encode × (Slice Std.U8))

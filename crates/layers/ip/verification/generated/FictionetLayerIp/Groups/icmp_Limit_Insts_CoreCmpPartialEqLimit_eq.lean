@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::icmp::{impl core::cmp::PartialEq<fictionet_layer_ip::icmp::Limit> for fictionet_layer_ip::icmp::Limit}::eq]:
-    Source: 'layers/ip/src/icmp.rs'
+    Source: 'crates/layers/ip/src/icmp.rs'
     Visibility: public -/
 def icmp.Limit.Insts.CoreCmpPartialEqLimit.eq
   (self : icmp.Limit) (other : icmp.Limit) : Result Bool := do
@@ -32,7 +32,7 @@ def icmp.Limit.Insts.CoreCmpPartialEqLimit.eq
   else ok false
 
 /-- Trait implementation: [fictionet_layer_ip::icmp::{impl core::cmp::PartialEq<fictionet_layer_ip::icmp::Limit> for fictionet_layer_ip::icmp::Limit}]
-    Source: 'layers/ip/src/icmp.rs' -/
+    Source: 'crates/layers/ip/src/icmp.rs' -/
 @[expose, reducible]
 def icmp.Limit.Insts.CoreCmpPartialEqLimit : core.cmp.PartialEq icmp.Limit
   icmp.Limit := {

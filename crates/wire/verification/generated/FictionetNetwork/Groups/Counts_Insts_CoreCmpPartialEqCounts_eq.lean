@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_network
 /-- [fictionet_network::{impl core::cmp::PartialEq<fictionet_network::Counts> for fictionet_network::Counts}::eq]:
-    Source: 'wire/src/lib.rs'
+    Source: 'crates/wire/src/lib.rs'
     Visibility: public -/
 def Counts.Insts.CoreCmpPartialEqCounts.eq
   (self : Counts) (other : Counts) : Result Bool := do
@@ -32,7 +32,7 @@ def Counts.Insts.CoreCmpPartialEqCounts.eq
   else ok false
 
 /-- Trait implementation: [fictionet_network::{impl core::cmp::PartialEq<fictionet_network::Counts> for fictionet_network::Counts}]
-    Source: 'wire/src/lib.rs' -/
+    Source: 'crates/wire/src/lib.rs' -/
 @[expose, reducible]
 def Counts.Insts.CoreCmpPartialEqCounts : core.cmp.PartialEq Counts Counts := {
   eq := Counts.Insts.CoreCmpPartialEqCounts.eq

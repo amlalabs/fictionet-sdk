@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_kdf
 /-- Trait implementation: [fictionet_kdf::{impl core::marker::Copy for fictionet_kdf::Refused}]
-    Source: 'base/crypto/kdf/src/lib.rs' -/
+    Source: 'crates/base/crypto/kdf/src/lib.rs' -/
 @[expose, reducible]
 def Refused.Insts.CoreMarkerCopy : core.marker.Copy Refused := {
   cloneInst := Refused.Insts.CoreCloneClone

@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_prefix_int
 /-- [fictionet_proto_prefix_int::prefix_int::{impl fictionet_codec::parse::Bytewise for fictionet_proto_prefix_int::prefix_int::Integer}::run]: loop 0:
-    Source: 'protocols/prefix-int/src/prefix_int.rs'
+    Source: 'crates/protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 @[rust_loop]
 def prefix_int.Integer.Insts.Fictionet_codecParseBytewise.run_loop
@@ -46,7 +46,7 @@ def prefix_int.Integer.Insts.Fictionet_codecParseBytewise.run_loop
 partial_fixpoint
 
 /-- [fictionet_proto_prefix_int::prefix_int::{impl fictionet_codec::parse::Bytewise for fictionet_proto_prefix_int::prefix_int::Integer}::run]:
-    Source: 'protocols/prefix-int/src/prefix_int.rs'
+    Source: 'crates/protocols/prefix-int/src/prefix_int.rs'
     Visibility: public -/
 @[expose, reducible]
 def prefix_int.Integer.Insts.Fictionet_codecParseBytewise.run

@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::SynTimestampOffer> for fictionet_layer_tcp::conn::SynTimestampOffer}::eq]:
-    Source: 'layers/tcp/src/conn.rs'
+    Source: 'crates/layers/tcp/src/conn.rs'
     Visibility: public -/
 def conn.SynTimestampOffer.Insts.CoreCmpPartialEqSynTimestampOffer.eq
   (self : conn.SynTimestampOffer) (other : conn.SynTimestampOffer) :
@@ -31,7 +31,7 @@ def conn.SynTimestampOffer.Insts.CoreCmpPartialEqSynTimestampOffer.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::SynTimestampOffer> for fictionet_layer_tcp::conn::SynTimestampOffer}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[expose, reducible]
 def conn.SynTimestampOffer.Insts.CoreCmpPartialEqSynTimestampOffer :
   core.cmp.PartialEq conn.SynTimestampOffer conn.SynTimestampOffer := {
@@ -39,7 +39,7 @@ def conn.SynTimestampOffer.Insts.CoreCmpPartialEqSynTimestampOffer :
 }
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::Eq for fictionet_layer_tcp::conn::SynTimestampOffer}]
-    Source: 'layers/tcp/src/conn.rs' -/
+    Source: 'crates/layers/tcp/src/conn.rs' -/
 @[reducible]
 impl_def conn.SynTimestampOffer.Insts.CoreCmpEq : core.cmp.Eq
   conn.SynTimestampOffer := {

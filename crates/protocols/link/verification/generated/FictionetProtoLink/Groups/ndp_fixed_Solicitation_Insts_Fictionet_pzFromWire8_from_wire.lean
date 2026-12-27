@@ -21,14 +21,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::fixed::{impl fictionet_pz::FromWire<8usize> for fictionet_proto_link::ndp::fixed::Solicitation}::from_wire]:
-    Source: 'protocols/link/src/ndp/fixed.rs'
+    Source: 'crates/protocols/link/src/ndp/fixed.rs'
     Visibility: public -/
 def ndp.fixed.Solicitation.Insts.Fictionet_pzFromWire8.from_wire
   (octets : Array Std.U8 8#usize) : Result ndp.fixed.Solicitation := do
   ndp.fixed.Solicitation.pz_read octets
 
 /-- Trait implementation: [fictionet_proto_link::ndp::fixed::{impl fictionet_pz::FromWire<8usize> for fictionet_proto_link::ndp::fixed::Solicitation}]
-    Source: 'protocols/link/src/ndp/fixed.rs' -/
+    Source: 'crates/protocols/link/src/ndp/fixed.rs' -/
 @[expose, reducible]
 def ndp.fixed.Solicitation.Insts.Fictionet_pzFromWire8 : fictionet_pz.FromWire
   ndp.fixed.Solicitation 8#usize := {

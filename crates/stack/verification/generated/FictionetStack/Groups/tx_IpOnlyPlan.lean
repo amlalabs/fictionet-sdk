@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::tx::IpOnlyPlan]
-    Source: 'stack/src/tx.rs'
+    Source: 'crates/stack/src/tx.rs'
     Visibility: public -/
 structure tx.IpOnlyPlan where
   link_len : Std.Usize
@@ -30,7 +30,7 @@ structure tx.IpOnlyPlan where
   request : fictionet_interface_packets.Frame Std.U32
 
 /-- [fictionet_stack::tx::IpStep]
-    Source: 'stack/src/tx.rs'
+    Source: 'crates/stack/src/tx.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive tx.IpStep where

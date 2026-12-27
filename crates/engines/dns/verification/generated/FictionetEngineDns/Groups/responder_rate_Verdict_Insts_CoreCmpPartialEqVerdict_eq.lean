@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::rate::{impl core::cmp::PartialEq<fictionet_engine_dns::responder::rate::Verdict> for fictionet_engine_dns::responder::rate::Verdict}::eq]:
-    Source: 'engines/dns/src/responder/rate.rs'
+    Source: 'crates/engines/dns/src/responder/rate.rs'
     Visibility: public -/
 def responder.rate.Verdict.Insts.CoreCmpPartialEqVerdict.eq
   (self : responder.rate.Verdict) (other : responder.rate.Verdict) :
@@ -31,7 +31,7 @@ def responder.rate.Verdict.Insts.CoreCmpPartialEqVerdict.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_engine_dns::responder::rate::{impl core::cmp::PartialEq<fictionet_engine_dns::responder::rate::Verdict> for fictionet_engine_dns::responder::rate::Verdict}]
-    Source: 'engines/dns/src/responder/rate.rs' -/
+    Source: 'crates/engines/dns/src/responder/rate.rs' -/
 @[expose, reducible]
 def responder.rate.Verdict.Insts.CoreCmpPartialEqVerdict : core.cmp.PartialEq
   responder.rate.Verdict responder.rate.Verdict := {
@@ -39,7 +39,7 @@ def responder.rate.Verdict.Insts.CoreCmpPartialEqVerdict : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_engine_dns::responder::rate::{impl core::cmp::Eq for fictionet_engine_dns::responder::rate::Verdict}]
-    Source: 'engines/dns/src/responder/rate.rs' -/
+    Source: 'crates/engines/dns/src/responder/rate.rs' -/
 @[reducible]
 impl_def responder.rate.Verdict.Insts.CoreCmpEq : core.cmp.Eq
   responder.rate.Verdict := {

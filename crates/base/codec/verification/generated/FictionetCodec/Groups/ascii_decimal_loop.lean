@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_codec
 /-- [fictionet_codec::ascii::decimal]: loop 0:
-    Source: 'base/codec/src/ascii.rs'
+    Source: 'crates/base/codec/src/ascii.rs'
     Visibility: public -/
 @[rust_loop]
 def ascii.decimal_loop
@@ -53,7 +53,7 @@ def ascii.decimal_loop
 partial_fixpoint
 
 /-- [fictionet_codec::ascii::decimal]:
-    Source: 'base/codec/src/ascii.rs'
+    Source: 'crates/base/codec/src/ascii.rs'
     Visibility: public -/
 def ascii.decimal
   (digits : Slice Std.U8) (most_digits : Std.Usize) (most : Std.U64) :

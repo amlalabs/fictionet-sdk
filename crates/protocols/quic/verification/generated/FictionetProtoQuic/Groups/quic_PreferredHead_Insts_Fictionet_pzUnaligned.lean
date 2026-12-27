@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_quic
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl fictionet_pz::Unaligned for fictionet_proto_quic::quic::PreferredHead}]
-    Source: 'protocols/quic/src/quic.rs' -/
+    Source: 'crates/protocols/quic/src/quic.rs' -/
 @[expose, reducible]
 def quic.PreferredHead.Insts.Fictionet_pzUnaligned : fictionet_pz.Unaligned
   quic.PreferredHead := {

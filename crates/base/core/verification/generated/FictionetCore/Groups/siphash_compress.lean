@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_core
 /-- [fictionet_core::siphash::compress]:
-    Source: 'base/core/src/siphash.rs' -/
+    Source: 'crates/base/core/src/siphash.rs' -/
 def siphash.compress
   (s : siphash.State) (m : Std.U64) : Result siphash.State := do
   let i ← lift (s.v3 ^^^ m)
