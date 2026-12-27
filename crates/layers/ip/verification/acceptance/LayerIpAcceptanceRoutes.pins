@@ -69,11 +69,12 @@ spec Ip.Spec.Routing FictionetSpec.Ip.LongestPrefixRoute4.match_1 15262082033759
 theorem IpLayerRoutes.select_source6_rfc
 statement 3598410202
 spec Ip.Spec.Routing FictionetSpec.Ip.Ip6Candidate 12449396579858550647
-spec Ip.Spec.Routing FictionetSpec.Ip.Rfc6724Prefer6 16183134236561660946
+spec Ip.Spec.Routing FictionetSpec.Ip.Rfc6724Prefer6 17030154766661165706
 spec Ip.Spec.Routing FictionetSpec.Ip.Rfc6724SourceSelect6 17554294004429611756
 spec Ip.Spec.Routing FictionetSpec.Ip.commonPrefixFrom6 14014652683030052402
 spec Ip.Spec.Routing FictionetSpec.Ip.rfc6724CandidateValid6 2849021920297828798
 spec Ip.Spec.Routing FictionetSpec.Ip.rfc6724CommonPrefixLen6 7207691744637674267
+spec Ip.Spec.Routing FictionetSpec.Ip.rfc6724Label6 6218006811565053022
 spec Ip.Spec.Routing FictionetSpec.Ip.rfc6724Scope6 16977937872279483748
 spec Ip.Spec.Routing FictionetSpec.Ip.Ip6Candidate.address 12343943217679289622
 spec Ip.Spec.Routing FictionetSpec.Ip.Ip6Candidate.deprecated 12424930053752336938

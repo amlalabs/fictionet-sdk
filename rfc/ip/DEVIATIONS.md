@@ -528,3 +528,18 @@
   destination and protocol never give the same Identification within one
   lifetime; two Linux counters with random starts can.
 - **Goes away** No.
+
+## The IPv6 address policy table is fixed
+
+- **Does** The host picks an IPv6 source address with the default policy
+  table of RFC 6724. A program cannot change the table.
+- **RFC 6724 section 2.1** "IPv6 implementations SHOULD support configurable
+  address selection via a mechanism at least as powerful as the policy tables
+  defined here." It also says that an implementation that is not configurable
+  "SHOULD operate according to the algorithms specified here in conjunction
+  with the following default policy table".
+- **Kind** Departs from the first sentence, follows the second.
+- **Why** Source selection has no setting. Linux has one
+  (`net/ipv6/addrlabel.c`), and its default table has one more line,
+  2001:10::/28.
+- **Goes away** No.
