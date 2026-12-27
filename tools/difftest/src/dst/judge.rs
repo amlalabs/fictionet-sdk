@@ -2776,6 +2776,10 @@ fn segments_in(out: &Outcome, keep: impl Fn(&[u8]) -> bool) -> Vec<Segment> {
 /// An empty probe at SND.UNA - 1 (Linux `tcp_xmit_probe_skb`), answered by
 /// an ACK of SND.UNA with window 0, is judged the same way.
 ///
+/// Only an ACK the peer sent after the probe came to it refuses the octet.
+/// One already under way says nothing of it (300005974522, smol>ours: the
+/// peer took the octet, and its older ACK, with the window open, came first).
+///
 /// The peer's window is the one RFC 9293 3.10.7.4 keeps: a segment updates
 /// it only if SND.WL1 < SEG.SEQ, or SND.WL1 = SEG.SEQ and SND.WL2 =< SEG.ACK,
 /// so an older segment arriving late does not close the window again. An
@@ -2810,8 +2814,27 @@ fn refused_probe(
     let mut rcv_nxt: Option<u32> = None;
     let mut ts_recent: Option<u32> = None;
     let (mut unused, mut past) = (false, false);
-    for (at, d, sent, _, t) in segs {
-        if *d != sender && !*sent && (t.dport, t.sport) == (sport, dport) {
+    // SND.UNA of the last probe that came to the peer, and the peer's
+    // segments under way, each with whether it refuses that probe.
+    let mut came: Option<u32> = None;
+    let mut under_way: Vec<(&Tcp, bool)> = Vec::new();
+    let same = |a: &Tcp, b: &Tcp| {
+        (a.seq, a.ack, a.flags, a.window, a.payload.len())
+            == (b.seq, b.ack, b.flags, b.window, b.payload.len())
+    };
+    for (at, d, sent, dropped, t) in segs {
+        if *d != sender && *sent && !*dropped && (t.dport, t.sport) == (sport, dport) {
+            under_way.push((t, came == Some(t.ack)));
+        } else if *d == sender && !*sent && (t.sport, t.dport) == (sport, dport) {
+            let una = t.seq.wrapping_add(u32::from(t.is_empty()));
+            if t.payload.len() <= 1 && probe.is_some_and(|(seq, ..)| seq == una) {
+                came = Some(una);
+            }
+        } else if *d != sender && !*sent && (t.dport, t.sport) == (sport, dport) {
+            let refuses = under_way
+                .iter()
+                .position(|(u, _)| same(u, t))
+                .is_some_and(|k| under_way.remove(k).1);
             if !t.has(flag::ACK) || t.has(flag::SYN) || t.has(flag::RST) {
                 continue;
             }
@@ -2849,8 +2872,10 @@ fn refused_probe(
             last = Some((ack, window));
             if let Some((seq, refused, open)) = &mut probe {
                 if ack == *seq {
-                    *refused = true;
-                    *open = (window > 0).then(|| open.unwrap_or(*at));
+                    *refused |= refuses;
+                    if *refused {
+                        *open = (window > 0).then(|| open.unwrap_or(*at));
+                    }
                 } else {
                     probe = None;
                 }
@@ -2865,15 +2890,20 @@ fn refused_probe(
             }
             rcv_nxt = Some(t.ack);
             ts_recent = t.options.timestamps.map(|(_, echo)| echo);
-            if t.payload.len() == 1 && last == Some((t.seq, 0)) {
-                probe = Some((t.seq, false, None));
-                continue;
-            }
-            if t.is_empty() && last == Some((t.seq.wrapping_add(1), 0)) {
-                probe = Some((t.seq.wrapping_add(1), false, None));
+            let una = t.seq.wrapping_add(u32::from(t.is_empty()));
+            if t.payload.len() <= 1 && last == Some((una, 0)) {
+                probe = Some((una, false, None));
+                came = None;
+                for (_, refuses) in &mut under_way {
+                    *refuses = false;
+                }
                 continue;
             }
             let Some((seq, true, open)) = probe else {
+                // Text says what the sender does with the window.
+                if !t.payload.is_empty() {
+                    probe = None;
+                }
                 continue;
             };
             if !t.payload.is_empty() {
@@ -5704,6 +5734,90 @@ mod tests {
         assert!(!spoiled(TcpState::Closed, 200));
     }
 
+    /// Each segment as sent and as delivered, at one instant.
+    fn at_both_ends(segs: &[Segment]) -> Vec<Segment> {
+        let both = |(at, d, _, dropped, t): &Segment| {
+            [true, false].map(|sent| (*at, *d, sent, *dropped, t.clone()))
+        };
+        segs.iter().flat_map(both).collect()
+    }
+
+    #[test]
+    fn an_ack_under_way_when_the_probe_came_refuses_nothing() {
+        // 300005974522 (smol>ours): the peer opens its window, then takes the
+        // probe's octet; its older ACK comes first.
+        let s = plain();
+        let (us, peer) = (s.conns[0].subject_port, s.conns[0].peer_port);
+        let (out, inn) = (Direction::Out, Direction::In);
+        let seg = |at, d, sent, seq, ack, window, len| -> Segment {
+            let mut e = ev(&s, at, d, sent, seq, ack, flag::ACK, len, &[]);
+            let (t, _) = super::super::edge::tcp_at(&e.frame).unwrap();
+            let window: u16 = window;
+            super::super::edge::patch(&mut e.frame, t, t + 16, t + 14, &window.to_be_bytes());
+            let out = outcome(&s, vec![e], EdgeLog::default());
+            segments(&out).remove(0)
+        };
+        let found = |opened_at: i64, came: bool| {
+            let mut segs = vec![
+                seg(0, inn, true, 7, 321, 0, 0),
+                seg(100, inn, false, 7, 321, 0, 0),
+                seg(1_000, out, true, 321, 7, 500, 1),
+                seg(1_129, out, false, 321, 7, 500, 1),
+                seg(opened_at, inn, true, 7, 321, 64, 0),
+                seg(opened_at + 129, inn, false, 7, 321, 64, 0),
+                seg(2_000, out, true, 322, 7, 500, 63),
+            ];
+            if !came {
+                segs.remove(3);
+            }
+            segs.sort_by_key(|x| x.0);
+            let found = refused_probe(&segs, (us, peer), out, "conn 0");
+            found.iter().map(|f| f.rule).collect::<Vec<_>>()
+        };
+        assert_eq!(found(1_032, true), Vec::<&str>::new());
+        assert_eq!(found(1_200, false), Vec::<&str>::new(), "it never came");
+        // Control: sent after the octet came, it refuses the octet.
+        assert_eq!(found(1_200, true), ["hole-after-refused-probe"]);
+        // An ACK of the first probe does not refuse the second, still under
+        // way when it comes; an ACK of the second does.
+        let twice = |second_came: bool| {
+            let mut segs = vec![
+                seg(0, inn, false, 7, 321, 0, 0),
+                seg(1_000, out, true, 321, 7, 500, 1),
+                seg(1_100, out, false, 321, 7, 500, 1),
+                seg(1_101, inn, true, 7, 321, 64, 0),
+                seg(1_150, out, true, 321, 7, 500, 1),
+                seg(1_201, inn, false, 7, 321, 64, 0),
+            ];
+            if second_came {
+                segs.push(seg(1_250, out, false, 321, 7, 500, 1));
+                segs.push(seg(1_251, inn, true, 7, 321, 65, 0));
+                segs.push(seg(1_351, inn, false, 7, 321, 65, 0));
+            }
+            segs.push(seg(1_400, out, true, 322, 7, 500, 63));
+            refused_probe(&segs, (us, peer), out, "conn 0").len()
+        };
+        assert_eq!((twice(false), twice(true)), (0, 1));
+        // 267 (formal>ours): every probe is lost, the window opens, and the
+        // text goes at once, but is lost; the next ACK refuses no probe.
+        let texted = |at: i64| {
+            let mut segs = vec![
+                seg(0, inn, false, 7, 321, 0, 0),
+                seg(1_000, out, true, 321, 7, 500, 1),
+                seg(1_100, out, false, 321, 7, 500, 1),
+                seg(2_000, inn, true, 7, 321, 336, 0),
+                seg(at, out, true, 321, 7, 500, 336),
+                seg(3_000, inn, false, 7, 321, 336, 0),
+                seg(3_000_000, out, true, 321, 7, 500, 1440),
+            ];
+            segs.sort_by_key(|x| x.0);
+            refused_probe(&segs, (us, peer), out, "conn 0").len()
+        };
+        assert_eq!(texted(2_500), 0);
+        // Control: the first text goes 3 s after the window opened.
+        assert_eq!(texted(3_500_000), 1);
+    }
+
     #[test]
     fn a_refused_window_probe_is_not_in_the_window() {
         // Seeds 300005518471, 300005520387 and 300005519134 (ours>linux).
@@ -5735,7 +5849,7 @@ mod tests {
                 seg(1_000_000, out, true, 100, 7, 500, 1),
             ];
             segs.extend(after);
-            refused_probe(&segs, (us, peer), out, "conn 0")
+            refused_probe(&at_both_ends(&segs), (us, peer), out, "conn 0")
                 .into_iter()
                 .map(|f| f.rule)
                 .collect::<Vec<_>>()
@@ -5815,7 +5929,7 @@ mod tests {
                 seg(inn, (7, 100), 0, ack, 0, late),
                 seg(out, (101, answer.0), 500, ack, 0, answer.1),
             ]);
-            refused_probe(&segs, (us, peer), out, "conn 0")
+            refused_probe(&at_both_ends(&segs), (us, peer), out, "conn 0")
                 .into_iter()
                 .map(|f| f.rule)
                 .collect::<Vec<_>>()
@@ -5870,7 +5984,7 @@ mod tests {
         let found = |before: Vec<Segment>, after: Vec<Segment>| {
             let mut segs = before;
             segs.extend(after);
-            refused_probe(&segs, (us, peer), out, "conn 0")
+            refused_probe(&at_both_ends(&segs), (us, peer), out, "conn 0")
                 .into_iter()
                 .map(|f| f.rule)
                 .collect::<Vec<_>>()
