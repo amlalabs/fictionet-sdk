@@ -180,7 +180,7 @@ its fixed steps, the build's included, at most `450`. -/
 def planRowBound (R E F S : Nat) : Nat := 450 + planBound R F S + 8 * E
 
 /-- One `Tcp.offer`: the row read, ticked unless it was put off below and its
-user timeout is not reached (`144` steps), planned at most twice (a restart
+user timeout is not reached (`151` steps), planned at most twice (a restart
 after idle plans again) or its owed reset moved (`10`). -/
 def offerBound (R E F S : Nat) : Nat := 165 + 2 * planRowBound R E F S
 
