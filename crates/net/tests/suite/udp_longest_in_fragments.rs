@@ -196,3 +196,15 @@ fn the_longest_ipv6_datagram_in_fragments_is_read() {
     let cidr = Cidr::new(Address::V6(DST6), 64).unwrap();
     assert!(read_after(cidr, fragments6(&data)).is_some_and(|read| read == data));
 }
+
+/// Fragments that complete to 65,548 octets with their header, more than
+/// Total Length can say (RFC 791 section 3.1): nothing is read of them, and
+/// the datagram that comes in fragments after them is.
+#[test]
+fn an_ipv4_datagram_longer_than_total_length_is_dropped() {
+    let after = data(3_000);
+    let cidr = Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap();
+    let mut packets = fragments4(&data(65_520));
+    packets.extend(fragments4(&after));
+    assert!(read_after(cidr, packets).is_some_and(|read| read == after));
+}
