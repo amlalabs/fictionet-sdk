@@ -72,7 +72,7 @@ def Client.retry_send
       Client.emit coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
         self1 kind
     Client.schedule_renewal coreconvertAsRefBSliceU8Inst corecloneCloneInst
-      MemoryInst self2 target
+      MemoryInst EntropyInst self2 entropy target
   | Resend.Nothing => ok { self1 with next_at := none }
 
 end fictionet_engine_dhcp

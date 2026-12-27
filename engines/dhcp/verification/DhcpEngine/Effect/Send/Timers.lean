@@ -54,7 +54,7 @@ theorem schedule_retry_backoff
     (EntropyInst : Entropy E)
     (self : Client B M V D W S OFFERS OUT) (entropy : E)
     (hnow : self.now.val ≤ 2 ^ 62)
-    (hent : self.entropy_index.val ≤ 2 ^ 62)
+    (hent : self.entropy_index.val < 2 ^ 63)
     (hdraw : ∃ x, EntropyInst.bounded entropy self.entropy_index 2000#u64 = ok x) :
     Nonempty (ScheduleRetryBackoffResult coreconvertAsRefBSliceU8Inst corecloneCloneInst inst
       EntropyInst self entropy) := by
@@ -316,15 +316,6 @@ theorem client_random_must_spec
 
 /-! ## Renewal / rebinding wait (`Client.schedule_renewal`) -/
 
-/-- `Client.schedule_renewal` with `target = none` clears `next_at`. -/
-theorem schedule_renewal_none
-     {OFFERS OUT : Usize}
-    (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
-    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
-    (self : Client B M V D W S OFFERS OUT) :
-    Client.schedule_renewal coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self none =
-      ok { self with next_at := none } := rfl
-
 /-- `Client.schedule_renewal` with `target = some tg` schedules the next
 retransmission at `now + max ((tg - now) / 2) 60000`, satisfying RFC 2131 §4.4.5
 `Dhcp.RenewWaitShould`. -/
@@ -332,25 +323,25 @@ theorem schedule_renewal_wait
      {OFFERS OUT : Usize}
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
     (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
-    (self : Client B M V D W S OFFERS OUT) (tg : U64)
+    (EInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E) (tg : U64)
     (hbound : self.now.val + max ((tg.val - self.now.val) / 2) 60000 ≤ U64.max) :
     ∃ self' t,
-      Client.schedule_renewal coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self (some tg) =
-        ok self' ∧
+      Client.schedule_renewal coreconvertAsRefBSliceU8Inst corecloneCloneInst inst EInst self
+        entropy (some tg) = ok self' ∧
       self' = { self with next_at := some t } ∧
       self'.next_at = some t ∧
       Dhcp.RenewWaitShould self.now.val tg.val (t.val - self.now.val) := by
   have h2 : (2#u64).val = 2 := rfl
   have h60000 : (60000#u64).val = 60000 := rfl
   have hrun : ∀ t : U64, t.val = self.now.val + max ((tg.val - self.now.val) / 2) 60000 →
-      DhcpEffect.ScheduleRenewalRun self (some tg) { self with next_at := some t } →
+      DhcpEffect.ScheduleRenewalRun EInst self entropy (some tg) { self with next_at := some t } →
       ∃ self' t,
-        Client.schedule_renewal coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self
-          (some tg) = ok self' ∧
+        Client.schedule_renewal coreconvertAsRefBSliceU8Inst corecloneCloneInst inst EInst self
+          entropy (some tg) = ok self' ∧
         self' = { self with next_at := some t } ∧
         self'.next_at = some t ∧
         Dhcp.RenewWaitShould self.now.val tg.val (t.val - self.now.val) := fun t htv run =>
-    ⟨_, t, (DhcpEffect.schedule_renewal_effect _ _ _ _ _ _).mpr run, rfl, rfl,
+    ⟨_, t, (DhcpEffect.schedule_renewal_effect _ _ _ _ _ _ _ _).mpr run, rfl, rfl,
       by unfold Dhcp.RenewWaitShould; omega⟩
   by_cases hge : tg ≥ self.now
   · have hge_nat : self.now.val ≤ tg.val := by simpa [ge_iff_le, UScalar.le_equiv] using hge

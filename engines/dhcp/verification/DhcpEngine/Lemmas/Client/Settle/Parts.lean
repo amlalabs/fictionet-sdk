@@ -150,14 +150,11 @@ theorem schedule_retry_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : 
       ((DhcpEffect.schedule_retry_effect asRef cl inst EInst c entropy c₁).mp h)
   exact ⟨t, ei, e, hlt⟩
 
-theorem schedule_renewal_post (c c₁ : Client B M V D W S OFFERS OUT) (tg : Option U64)
-    (h : Client.schedule_renewal asRef cl inst c tg = ok c₁) :
-    ∃ na, c₁ = { c with next_at := na } ∧ rch c.now na = false := by
-  obtain ⟨na, e, hna⟩ := DhcpEffect.schedule_renewal_reads asRef cl inst h
-  refine ⟨na, e, ?_⟩
-  cases na with
-  | none => rfl
-  | some i => exact rch_some_false _ _ (by have := hna i rfl; omega)
+theorem schedule_renewal_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E)
+    (tg : Option U64) (h : Client.schedule_renewal asRef cl inst EInst c entropy tg = ok c₁) :
+    ∃ t ei, c₁ = { c with next_at := some t, entropy_index := ei } ∧ c.now.val < t.val := by
+  obtain ⟨t, ei, e, hlt, -⟩ := DhcpEffect.schedule_renewal_reads asRef cl inst EInst h
+  exact ⟨t, ei, e, hlt⟩
 
 theorem select_xid_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E) (x : U32)
     (h : Client.select_xid asRef cl inst EInst c entropy = ok (x, c₁)) :
@@ -191,7 +188,7 @@ theorem begin_renewal_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E
   obtain ⟨x, ei, rfl⟩ := new_transaction_post asRef cl inst EInst _ c₂ entropy hc₂
   obtain ⟨c₃, hc₃, h⟩ := bind_ok_inv _ _ _ h
   obtain ⟨ds, q, rfl⟩ := emit_post asRef cl inst _ c₃ _ hc₃
-  obtain ⟨na, rfl, hna⟩ := schedule_renewal_post asRef cl inst _ c₁ _ h
+  obtain ⟨t, ei2, rfl, ht⟩ := schedule_renewal_post asRef cl inst EInst _ c₁ entropy _ h
   exact {
     phase := rfl
     lease := rfl
@@ -205,7 +202,7 @@ theorem begin_renewal_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E
         · exact Or.inr rfl
         · exact Or.inl rfl
       · exact Or.inr rfl
-    next_at_unreached := hna
+    next_at_unreached := rch_some_false _ _ ht
   }
 
 /-- Timer-relevant fields after `Client.choose`. -/
@@ -347,11 +344,11 @@ theorem retry_send_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E) (
   | renewal p hr hc₃ h =>
     have h2 := prep p
     obtain ⟨ds, q, rfl⟩ := emit_post asRef cl inst _ _ _ hc₃
-    obtain ⟨na, rfl, hna⟩ := schedule_renewal_post asRef cl inst _ _ _ h
+    obtain ⟨t, ei, rfl, ht⟩ := schedule_renewal_post asRef cl inst EInst _ _ entropy _ h
     exact {
       phase := h2.phase, lease := h2.lease, candidate := h2.candidate, now := h2.now,
       started_at := h2.started_at,
-      next_at_unreached := by rw [← h2.now]; exact hna,
+      next_at_unreached := by rw [← h2.now]; exact rch_some_false _ _ ht,
       offers_kept := h2.offers_kept
     }
   | nothing p hr =>

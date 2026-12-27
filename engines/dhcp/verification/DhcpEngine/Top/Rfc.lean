@@ -481,7 +481,7 @@ theorem client_backoff_rfc (OFFERS OUT : Usize)
       Dhcp.BackoffShould (if self.tries.val = 0 then 0 else self.tries.val - 1)
         (t.val - self.now.val) := by
   obtain ⟨r⟩ :=
-    DhcpEngineSend.schedule_retry_backoff asRef cl inst entInst self entropy hnow hent hdraw
+    DhcpEngineSend.schedule_retry_backoff asRef cl inst entInst self entropy hnow (by omega) hdraw
   exact ⟨r.client', r.next_at, r.result, ⟨r.next_at_eq, r.backoff_should⟩⟩
 
 /-- `Client.schedule_retry` and `Client.new_transaction` (under `XidPolicy.Random`)
@@ -515,14 +515,14 @@ theorem client_random_must_rfc (OFFERS OUT : Usize)
 /-- `Client.schedule_renewal` obeys RFC 2131 §4.4.5 `Dhcp.RenewWaitShould`. -/
 theorem client_renewal_wait_rfc (OFFERS OUT : Usize)
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
-    (self : Client B M V D W S OFFERS OUT) (tg : U64)
+    (EInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E) (tg : U64)
     (hbound : self.now.val + max ((tg.val - self.now.val) / 2) 60000 ≤ U64.max) :
     ∃ self' t,
-      Client.schedule_renewal asRef cl inst self (some tg) = ok self' ∧
+      Client.schedule_renewal asRef cl inst EInst self entropy (some tg) = ok self' ∧
       self'.next_at = some t ∧
       Dhcp.RenewWaitShould self.now.val tg.val (t.val - self.now.val) := by
   obtain ⟨self', t, h, ⟨-, hnext, hrw⟩⟩ :=
-    DhcpEngineSend.schedule_renewal_wait asRef cl inst self tg hbound
+    DhcpEngineSend.schedule_renewal_wait asRef cl inst EInst self entropy tg hbound
   exact ⟨self', t, h, ⟨hnext, hrw⟩⟩
 
 /-- `Client.restart` obeys `Dhcp.StartDelayShould` (`delay = 0`) and
@@ -617,6 +617,8 @@ theorem client_fire_renew_rfc (OFFERS OUT : Usize)
     (ht2b : ∀ t, l.t2 = some t → t.val ≤ self.now.val + 2 ^ 61)
     (hexpb : ∀ t, l.expires = some t → t.val ≤ self.now.val + 2 ^ 61)
     (w : U32) (hw : EInst.word entropy self.entropy_index = ok w)
+    (hdraw : l.t2 = none → ∀ i : U64, i.val = self.entropy_index.val + 1 →
+      ∃ x, EInst.bounded entropy i 2000#u64 = ok x)
     (s : Dhcp.ClientState) (href : clientRefines inst self s) :
     ∃ self' send q' s',
       Client.fire asRef cl inst EInst self entropy = ok (true, self') ∧
@@ -638,7 +640,8 @@ theorem client_fire_renew_rfc (OFFERS OUT : Usize)
         (specSendDest send) :=
   by
     obtain ⟨r⟩ := DhcpEngineClient.fire_renew_spec asRef cl inst EInst self entropy l t1 xs
-      hq hroom hp hl hc vals hknown hsrv hn he hnotexp ht1 hdue ht2b hexpb w hw s (clientRefines_of href)
+      hq hroom hp hl hc vals hknown hsrv hn he hnotexp ht1 hdue ht2b hexpb w hw hdraw s
+      (clientRefines_of href)
     exact ⟨r.client', r.send, r.outputs,
       ⟨r.state', r.result, clientRefines_to r.refines,
         ⟨r.phase, r.outputs_eq, r.queue_holds,
@@ -663,6 +666,8 @@ theorem client_fire_rebind_rfc (OFFERS OUT : Usize)
     (ht2b : ∀ t, l.t2 = some t → t.val ≤ self.now.val + 2 ^ 61)
     (hexpb : ∀ t, l.expires = some t → t.val ≤ self.now.val + 2 ^ 61)
     (w : U32) (hw : EInst.word entropy self.entropy_index = ok w)
+    (hdraw : l.expires = none → ∀ i : U64, i.val = self.entropy_index.val + 1 →
+      ∃ x, EInst.bounded entropy i 2000#u64 = ok x)
     (s : Dhcp.ClientState) (href : clientRefines inst self s) :
     ∃ self' send q' s',
       Client.fire asRef cl inst EInst self entropy = ok (true, self') ∧
@@ -684,7 +689,8 @@ theorem client_fire_rebind_rfc (OFFERS OUT : Usize)
         (specSendDest send) :=
   by
     obtain ⟨r⟩ := DhcpEngineClient.fire_rebind_spec asRef cl inst EInst self entropy l t2 xs
-      hq hroom hp hl hc vals hknown hn he hnotexp ht2 hdue ht2b hexpb w hw s (clientRefines_of href)
+      hq hroom hp hl hc vals hknown hn he hnotexp ht2 hdue ht2b hexpb w hw hdraw s
+      (clientRefines_of href)
     exact ⟨r.client', r.send, r.outputs,
       ⟨r.state', r.result, clientRefines_to r.refines,
         ⟨r.phase, r.outputs_eq, r.queue_holds,

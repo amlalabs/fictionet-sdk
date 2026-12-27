@@ -1693,16 +1693,17 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
         self.entropy_index += 1;
     }
 
-    /// `scheduleRenewal`: halfway to `target`, at least a minute.
-    fn schedule_renewal(&mut self, target: Option<u64>) {
-        self.next_at = match target {
-            None => None,
+    /// `scheduleRenewal`: halfway to `target`, at least a minute. With no
+    /// target (a lease that never ends) the recommended backoff.
+    fn schedule_renewal<E: Entropy>(&mut self, entropy: &E, target: Option<u64>) {
+        match target {
+            None => self.schedule_retry(entropy),
             Some(t) => {
                 let half = if t >= self.now { (t - self.now) / 2 } else { 0 };
                 let wait = if half >= 60000 { half } else { 60000 };
-                Some(self.now + wait)
+                self.next_at = Some(self.now + wait);
             }
-        };
+        }
     }
 
     /// Empties the offer table.
@@ -1867,10 +1868,10 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
         self.new_transaction(entropy);
         if rebinding {
             self.emit(Kind::Rebind(address));
-            self.schedule_renewal(expires);
+            self.schedule_renewal(entropy, expires);
         } else {
             self.emit(Kind::Renew(address, server));
-            self.schedule_renewal(t2);
+            self.schedule_renewal(entropy, t2);
         }
     }
 
@@ -1993,7 +1994,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
             }
             Resend::Renewal(kind, target) => {
                 self.emit(kind);
-                self.schedule_renewal(target);
+                self.schedule_renewal(entropy, target);
             }
             Resend::Nothing => self.next_at = None,
         }
