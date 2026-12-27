@@ -2154,4 +2154,47 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn universal_encoding_forms_and_relative_oid_arcs_are_checked() -> Result<(), Error> {
+        let real = Tag::universal(9);
+        let relative_oid = Tag::universal(13);
+        let external = Tag::universal(8);
+        let embedded_pdv = Tag::universal(11);
+        for rules in [Rules::Ber, Rules::Der] {
+            for tag in [real.as_constructed(), relative_oid.as_constructed()] {
+                assert_eq!(
+                    element(tag, &[]).emitter(rules).err(),
+                    Some(Error::Constructed)
+                );
+                refused(element(tag, &[]), rules)?;
+            }
+            for tag in [external, embedded_pdv] {
+                assert_eq!(
+                    element(tag, &[]).emitter(rules).err(),
+                    Some(Error::Primitive)
+                );
+                refused(element(tag, &[]), rules)?;
+            }
+            roundtrip(element(real, &[]), rules)?;
+            roundtrip(element(external.as_constructed(), &[]), rules)?;
+            roundtrip(element(embedded_pdv.as_constructed(), &[]), rules)?;
+            for bad in [
+                &[][..],
+                &[0x80],
+                &[0x80, 0x00],
+                &[0x01, 0x80, 0x00],
+                &[0x01, 0x81],
+            ] {
+                assert_eq!(
+                    element(relative_oid, bad).emitter(rules).err(),
+                    Some(Error::Oid)
+                );
+                refused(element(relative_oid, bad), rules)?;
+            }
+            for good in [&[0x00][..], &[0x01, 0x81, 0x00], &[0x85, 0x47, 0x02]] {
+                roundtrip(element(relative_oid, good), rules)?;
+            }
+        }
+        Ok(())
+    }
 }
