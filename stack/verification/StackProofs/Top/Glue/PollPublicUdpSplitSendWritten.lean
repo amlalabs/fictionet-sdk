@@ -133,15 +133,16 @@ theorem udpSockets_send_written_of_refused (entriesLaw : EntriesLaw udp)
 /-- `send_written` takes a reservation the queue takes and native code judges good now, and
 writes the one row back. -/
 theorem udpSockets_send_written_writes (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
-    {row : Socket U P} {tx : Queue U P} {loc rem : addresses.Address} {check : SourceCheck}
+    {row : Socket U P} {tx : Queue U P} {loc : addresses.Address} {check : SourceCheck}
     (selected : UdpSplitEntryAt udp table handle slot entry) (reserved : entry.pending.len ≠ core.num.Usize.MAX)
     {rowBack : Option (Socket U P) → Rows}
     (mutRow : (rowsOf udp).row_mut table.udp.rows slot = ok (some row, rowBack))
     (placed : udpSplitPlace udp row entry.pending.len = ok (some entry.pending.place))
-    (now : UdpEndsNow udp table st slot entry.df_mode entry.pending.to entry.pending.len (.Ok (loc, rem, check)))
+    (now : UdpEndsNow udp table st slot entry.df_mode entry.pending.to entry.pending.len (.Ok (loc, check)))
     (ran : Queue.reserve (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
       (memOf udp).coreconvertAsMutSelf_MetaSliceMetaInst (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
-      (memOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst row.tx loc rem entry.pending.to.remote.port
+      (memOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst row.tx loc entry.pending.to.remote.address
+      entry.pending.to.remote.port
       (.Outbound row.port check 0#u8 entry.hop_limit entry.df_mode)
       entry.pending.len = ok (some entry.pending.place, tx)) :
     ∃ entries, sockets.udp_calls.UdpSockets.send_written udp table st handle = ok (.Ok (), { table with
@@ -167,14 +168,15 @@ theorem udpSockets_send_written_writes (storage : UdpStorageLaws (memOf udp)) (e
 
 /-- `send_written` takes a reservation the queue takes and native code judges good now. -/
 theorem udpSockets_send_written_of_reserve (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
-    {row : Socket U P} {tx : Queue U P} {loc rem : addresses.Address} {check : SourceCheck}
+    {row : Socket U P} {tx : Queue U P} {loc : addresses.Address} {check : SourceCheck}
     (selected : UdpSplitEntryAt udp table handle slot entry) (reserved : entry.pending.len ≠ core.num.Usize.MAX)
     (read : (rowsOf udp).row table.udp.rows slot = ok (some row))
     (placed : udpSplitPlace udp row entry.pending.len = ok (some entry.pending.place))
-    (now : UdpEndsNow udp table st slot entry.df_mode entry.pending.to entry.pending.len (.Ok (loc, rem, check)))
+    (now : UdpEndsNow udp table st slot entry.df_mode entry.pending.to entry.pending.len (.Ok (loc, check)))
     (ran : Queue.reserve (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
       (memOf udp).coreconvertAsMutSelf_MetaSliceMetaInst (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
-      (memOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst row.tx loc rem entry.pending.to.remote.port
+      (memOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst row.tx loc entry.pending.to.remote.address
+      entry.pending.to.remote.port
       (.Outbound row.port check 0#u8 entry.hop_limit entry.df_mode)
       entry.pending.len = ok (some entry.pending.place, tx)) :
     ∃ after, sockets.udp_calls.UdpSockets.send_written udp table st handle = ok (.Ok (), after) := by
@@ -270,11 +272,10 @@ private theorem send_written_run {udp : sockets.UdpMemory UM UE U P Rows Addr}
             exact ⟨fun _ => .refused selected spent readRow placed judge same_ entries rfl,
               .wrote selected entries rfl (fun _ _ => rfl) rfl fun _ => rfl⟩
           | Ok ends =>
-            obtain ⟨loc, rem, check⟩ := ends
+            obtain ⟨loc, check⟩ := ends
             cases judge with
             | @taken row' _ read' found held =>
               obtain rfl := Option.some.inj (Library.ok_inj (readRow.symm.trans read'))
-              obtain rfl := (udpSplitEnds_source (udpSendEnds_taken found)).2.2.1
               have out := outbound_spent readRow entries check
               simp only [udpEntryReserved] at out
               simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok, out, mutRow,

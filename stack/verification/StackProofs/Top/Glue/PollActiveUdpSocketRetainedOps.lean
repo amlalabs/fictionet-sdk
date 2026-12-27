@@ -229,22 +229,6 @@ inductive UdpSendProvenanceClass (row : Socket U P) (to_ : sockets.udp.UdpTo)
         ((toAddress loc).isV4 = false ∧ sc = row.checked6)) :
       UdpSendProvenanceClass row to_ loc sc
 
-/-- Never-bound UDP rows (`row.port = 0#u16`) are strictly refused by `ends_of`
-with `Err .Unaddressable`, keeping never-bound sockets disjoint from wildcard
-placeholders and accepted named sources. -/
-theorem ends_of_never_bound_unaddressable
-    {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (row : Socket U P) (to_ : sockets.udp.UdpTo) (sz : Usize) (lim : Usize × Usize)
-    (hUnbound : row.port = 0#u16) :
-    sockets.udp_calls.ends_of
-      (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
-      (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
-      (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
-      (udpMemOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst row to_ sz lim =
-      ok (.Err .Unaddressable) := by
-  unfold sockets.udp_calls.ends_of
-  simp [hUnbound]
-
 private theorem source_of_tail_classify {row : Socket U P}
     {loc : fictionet_core.addresses.Address} {sc : SourceCheck} (bd : Bool)
     (hb : (if bd = true then
@@ -267,12 +251,12 @@ private theorem source_of_tail_classify {row : Socket U P}
 
 private theorem socket_source_of_classify
     {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {row : Socket U P} {loc : fictionet_core.addresses.Address} {sc : SourceCheck}
+    {row : Socket U P} {loc : fictionet_core.addresses.Address} {source4 : U32} {source6 : U128} {sc : SourceCheck}
     (hSrc : Socket.source_of
       (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
       (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
       (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
-      (udpMemOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst row loc = ok sc) :
+      (udpMemOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst row loc source4 source6 = ok sc) :
     (row.bootstrap = .Acquiring ∧ loc = .V4 (Array.repeat 4#usize 0#u8) ∧ sc = .Unspecified) ∨
     (¬ (row.bootstrap = .Acquiring ∧ (toAddress loc).isV4 = true ∧ (toAddress loc).zero = true) ∧
       (sc = .Unchecked ∨
@@ -317,16 +301,17 @@ nonzero remote port, and classifies cleanly into `UdpSendProvenanceClass`. -/
 theorem ends_of_classify
     {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {row : Socket U P} {to_ : sockets.udp.UdpTo} {sz : Usize} {lim : Usize × Usize}
-    {loc rem : fictionet_core.addresses.Address} {sc : SourceCheck}
+    {sources : U32 × U128} {loc : fictionet_core.addresses.Address} {sc : SourceCheck}
     (hEnds : sockets.udp_calls.ends_of
       (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
       (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
       (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
-      (udpMemOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst row to_ sz lim =
-      ok (.Ok (loc, rem, sc))) :
-    row.port ≠ 0#u16 ∧ to_.remote.port ≠ 0#u16 ∧ rem = to_.remote.address ∧
+      (udpMemOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst row to_ sz lim sources =
+      ok (.Ok (loc, sc))) :
+    row.port ≠ 0#u16 ∧ to_.remote.port ≠ 0#u16 ∧
     UdpSendProvenanceClass row to_ loc sc := by
   rcases lim with ⟨lim4, lim6⟩
+  obtain ⟨_, _⟩ := sources
   unfold sockets.udp_calls.ends_of at hEnds
   by_cases hP : (row.port = 0#u16) || (to_.remote.port = 0#u16)
   · simp only [hP, ↓reduceIte] at hEnds; cases Library.ok_inj hEnds
@@ -347,16 +332,16 @@ theorem ends_of_classify
         cases hRa : row.address with
         | none =>
           rw [hRa] at hEnds; dsimp only at hEnds
-          obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (core.result.Result.Ok.inj (Library.ok_inj hEnds))
-          exact ⟨hBound, hRemP, rfl,
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (core.result.Result.Ok.inj (Library.ok_inj hEnds))
+          exact ⟨hBound, hRemP,
             .wildcardPlaceholder hBound (by simp [udpNamed, hLoc]) hRa hZeroV4 (Or.inl ⟨rfl, rfl⟩)⟩
         | some a =>
           rw [hRa] at hEnds; dsimp only at hEnds
           cases a with
           | V6 _ => cases Library.ok_inj hEnds
           | V4 b =>
-            obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (core.result.Result.Ok.inj (Library.ok_inj hEnds))
-            exact ⟨hBound, hRemP, rfl,
+            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (core.result.Result.Ok.inj (Library.ok_inj hEnds))
+            exact ⟨hBound, hRemP,
               .boundRowSource hBound (by simp [udpNamed, hLoc]) hRa (Or.inl ⟨rfl, rfl⟩)⟩
       | some a =>
         rw [hLoc] at hEnds; dsimp only at hEnds
@@ -364,11 +349,11 @@ theorem ends_of_classify
         | V6 _ => cases Library.ok_inj hEnds
         | V4 b =>
           obtain ⟨sc0, hSrc, hRet⟩ := Library.bind_ok_inv hEnds
-          obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (core.result.Result.Ok.inj (Library.ok_inj hRet))
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (core.result.Result.Ok.inj (Library.ok_inj hRet))
           rcases socket_source_of_classify hSrc with ⟨hB, hEq, rfl⟩ | ⟨hNot, hSc⟩
-          · exact ⟨hBound, hRemP, rfl,
+          · exact ⟨hBound, hRemP,
               .bootstrapAcquiring hBound hB (by rw [hLoc, hEq]) hEq (by rw [hEq]; exact hZeroV4) rfl⟩
-          · exact ⟨hBound, hRemP, rfl, .explicitSource hBound hLoc hNot hSc⟩
+          · exact ⟨hBound, hRemP, .explicitSource hBound hLoc hNot hSc⟩
     | V6 r =>
       simp only [hRem, lift, Std.bind_ok, uncurry_apply_pair] at hEnds
       split at hEnds; · cases Library.ok_inj hEnds
@@ -380,16 +365,16 @@ theorem ends_of_classify
         cases hRa : row.address with
         | none =>
           rw [hRa] at hEnds; dsimp only at hEnds
-          obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (core.result.Result.Ok.inj (Library.ok_inj hEnds))
-          exact ⟨hBound, hRemP, rfl,
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (core.result.Result.Ok.inj (Library.ok_inj hEnds))
+          exact ⟨hBound, hRemP,
             .wildcardPlaceholder hBound (by simp [udpNamed, hLoc]) hRa hZeroV6 (Or.inr ⟨rfl, rfl⟩)⟩
         | some a =>
           rw [hRa] at hEnds; dsimp only at hEnds
           cases a with
           | V4 _ => cases Library.ok_inj hEnds
           | V6 b =>
-            obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (core.result.Result.Ok.inj (Library.ok_inj hEnds))
-            exact ⟨hBound, hRemP, rfl,
+            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (core.result.Result.Ok.inj (Library.ok_inj hEnds))
+            exact ⟨hBound, hRemP,
               .boundRowSource hBound (by simp [udpNamed, hLoc]) hRa (Or.inr ⟨rfl, rfl⟩)⟩
       | some a =>
         rw [hLoc] at hEnds; dsimp only at hEnds
@@ -397,29 +382,29 @@ theorem ends_of_classify
         | V4 _ => cases Library.ok_inj hEnds
         | V6 b =>
           obtain ⟨sc0, hSrc, hRet⟩ := Library.bind_ok_inv hEnds
-          obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (core.result.Result.Ok.inj (Library.ok_inj hRet))
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (core.result.Result.Ok.inj (Library.ok_inj hRet))
           rcases socket_source_of_classify hSrc with ⟨_, hEq, _⟩ | ⟨hNot, hSc⟩
           · cases hEq
-          · exact ⟨hBound, hRemP, rfl, .explicitSource hBound hLoc hNot hSc⟩
+          · exact ⟨hBound, hRemP, .explicitSource hBound hLoc hNot hSc⟩
 
 /-- `ends_of_classify`, for a public send: its source may also be the host's choice. -/
 theorem udpEndsFrom_classify
     {udp : sockets.UdpMemory UM UE U P Rows Addr} {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
     {row : Socket U P} {to_ : sockets.udp.UdpTo} {sz : Usize} {lim : Usize × Usize}
-    {loc rem : fictionet_core.addresses.Address} {sc : SourceCheck}
+    {sources : U32 × U128} {loc : fictionet_core.addresses.Address} {sc : SourceCheck}
     (hEnds : udpEndsFrom
       (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
       (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
       (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
-      (udpMemOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst st row to_ sz lim =
-      ok (.Ok (loc, rem, sc))) :
-    row.port ≠ 0#u16 ∧ to_.remote.port ≠ 0#u16 ∧ rem = to_.remote.address ∧
+      (udpMemOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst st row to_ sz lim sources =
+      ok (.Ok (loc, sc))) :
+    row.port ≠ 0#u16 ∧ to_.remote.port ≠ 0#u16 ∧
     UdpSendProvenanceClass row to_ loc sc := by
   obtain ⟨given, sourced, ends⟩ := udpEndsFrom_inv hEnds
   cases sourced with
   | named | nothing =>
-    obtain ⟨bound, remotePort, remote, own⟩ := ends_of_classify ends
-    refine ⟨bound, remotePort, remote, ?_⟩
+    obtain ⟨bound, remotePort, own⟩ := ends_of_classify ends
+    refine ⟨bound, remotePort, ?_⟩
     cases own with
     | wildcardPlaceholder _ unnamed free zero check =>
       exact .wildcardPlaceholder bound ((udpNamed_named to_).symm.trans unnamed) free zero check
@@ -431,9 +416,9 @@ theorem udpEndsFrom_classify
     | hostChosen _ left nonzero check =>
       exact .hostChosen bound (by simpa only [udpSourceLeft, udpNamed_named] using left) nonzero check
   | chosen left picked =>
-    obtain ⟨bound, remotePort, remote, own⟩ := ends_of_classify ends
+    obtain ⟨bound, remotePort, own⟩ := ends_of_classify ends
     have names := udpNamed_specified (asked := { to_ with «local» := some _ }) rfl picked.nonzero
-    refine ⟨bound, remotePort, remote, ?_⟩
+    refine ⟨bound, remotePort, ?_⟩
     cases own with
     | wildcardPlaceholder _ unnamed | boundRowSource _ unnamed => cases names.symm.trans unnamed
     | bootstrapAcquiring _ _ is_ => cases Option.some.inj is_; exact absurd picked.nonzero (by decide)
@@ -617,21 +602,21 @@ theorem udpSockets_send_slice_retained_outcome
     match res with
     | .Err _ => UdpRowsExtEq (udpMemOf udp) us.udp us'.udp
     | .Ok () =>
-      ∃ (slot : Usize) (row : Socket U P) (loc rem : fictionet_core.addresses.Address)
+      ∃ (slot : Usize) (row : Socket U P) (loc : fictionet_core.addresses.Address)
         (sc : SourceCheck) (q : Queue U P) (eSlot : sockets.UdpEntry),
         sockets.udp.UdpSockets.row_of udp us h = ok (core.result.Result.Ok slot) ∧
         (udpRowsOf udp).row us.udp.rows slot = ok (some row) ∧
         (udpRowsOf udp).row us'.udp.rows slot = ok (some { row with tx := q }) ∧
         (udpRowsOf udp).count us'.udp.rows = (udpRowsOf udp).count us.udp.rows ∧
         (∀ j, j ≠ slot → (udpRowsOf udp).row us'.udp.rows j = (udpRowsOf udp).row us.udp.rows j) ∧
-        row.port ≠ 0#u16 ∧ to_.remote.port ≠ 0#u16 ∧ rem = to_.remote.address ∧
+        row.port ≠ 0#u16 ∧ to_.remote.port ≠ 0#u16 ∧
         UdpSendProvenanceClass row to_ loc sc ∧
         Queue.push
           (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
           (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
           (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
           (udpMemOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst
-          row.tx loc rem to_.remote.port
+          row.tx loc to_.remote.address to_.remote.port
           (.Outbound row.port sc 0#u8 eSlot.hop_limit eSlot.df_mode) data = ok (true, q) ∧
         (∀ es met pay,
           View (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
@@ -639,7 +624,7 @@ theorem udpSockets_send_slice_retained_outcome
           ∃ at' waited met' pay',
             UdpLayerTop.Joined (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
               (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
-              q es pay loc rem to_.remote.port
+              q es pay loc to_.remote.address to_.remote.port
               (.Outbound row.port sc 0#u8 eSlot.hop_limit eSlot.df_mode) (Slice.len data) data.val at' waited met' pay') := by
   obtain ⟨inv', hCnt, hTB, hCh⟩ :=
     udpSockets_send_slice_preserves_tableInv udpLaws.rows entriesLaw inv hNz hSend
@@ -665,9 +650,9 @@ theorem udpSockets_send_slice_retained_outcome
     show UdpRowsExtEq (udpMemOf udp) us.udp us'.udp
     rw [frame]; exact UdpRowsExtEq.of_row_write_same udpLaws.rows read mutRow
   | @queued _ slot entry row q loc sc selected found _ push rows entries _ =>
-    obtain ⟨hBound, hRemP, hRemEq, hProv⟩ := udpEndsFrom_classify (udpSendEnds_taken found)
-    refine ⟨clears selected entries, slot, row, loc, _, sc, q, entry, selected.selected, rows.read, rows.wrote,
-      rows.count, rows.other, hBound, hRemP, hRemEq, hProv, push, fun esQ met pay view => ?_⟩
+    obtain ⟨hBound, hRemP, hProv⟩ := udpEndsFrom_classify (udpSendEnds_taken found)
+    refine ⟨clears selected entries, slot, row, loc, sc, q, entry, selected.selected, rows.read, rows.wrote,
+      rows.count, rows.other, hBound, hRemP, hProv, push, fun esQ met pay view => ?_⟩
     obtain ⟨_, _, outRan, out⟩ := UdpLayerTop.push_joins _ _ _ _ (Lawful.of_chain udpLaws.metas) (Lawful.of_chain udpLaws.payload)
       view loc to_.remote.address to_.remote.port (.Outbound row.port sc 0#u8 entry.hop_limit entry.df_mode) data
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (outRan.symm.trans push))

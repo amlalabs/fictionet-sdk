@@ -242,14 +242,16 @@ theorem BorrowedBoundPair.call_refused {id : U32} {tcpKey udpKey : Std.Array U8 
     (by rw [pair.udp₄]; exact start.udpSize4Max) (by rw [pair.udp₄]; exact start.udpSize6Max)
 
 /-- The first `send_slice` of a bound socket queues the octets, from the source the stack answers, since the send names
-none, and leaves its check open. -/
+none, with the socket's own check when that is the interface's source, and unchecked otherwise. -/
 theorem borrowed_first_send {s : AppBorrowSockets} {a : sockets.UdpHandle} {other : sockets.UdpEntry} {rowB : BorrowRow}
-    {portA : U16} {check4 : SourceCheck}
+    {portA : U16} {check4 check : SourceCheck}
     (entries : s.udp.entries = mkSlice [borrowedEntry a.tag, other] (by simp))
     (lookup : sockets.udp.UdpSockets.row_of borrowUdpSockMem s.udp a = ok (.Ok 0#usize))
     (rows : s.udp.udp.rows = mkSlice [borrowedBoundRow portA check4, rowB] (by simp)) (nonzeroA : portA ≠ 0#u16)
     (ip src : Array U8 4#usize) (remoteValid : core.num.U32.from_be_bytes ip ≠ 0#u32) (portB : U16)
-    (nonzeroB : portB ≠ 0#u16) (data : Slice U8) (nonempty : 0 < data.length) (fits : data.length ≤ 1452) :
+    (nonzeroB : portB ≠ 0#u16) (data : Slice U8) (nonempty : 0 < data.length) (fits : data.length ≤ 1452)
+    (given : (if core.num.U32.from_be_bytes src = s.udp.udp.source4 then check4 else .Unchecked) = check)
+    (judged : check ≠ .Unspecified) :
     ∃ (qTx : Queue (Slice Meta) (Slice U8)) (m : Meta) (met : Slice Meta) (pay : Slice U8),
       (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.ip.host.v4_len.val ≤ 4 →
         UdpSourceFor st (.V4 ip) (some (.V4 src)) → data.length ≤ (udpLimits st).1.val →
@@ -258,8 +260,8 @@ theorem borrowed_first_send {s : AppBorrowSockets} {a : sockets.UdpHandle} {othe
             rows := mkSlice [{ borrowedBoundRow portA check4 with tx := qTx }, rowB] (by simp) } } })) ∧
       UdpQueue.View bMetaRead bPayRead qTx [m] met pay ∧
       m.local = .V4 src ∧ m.remote = .V4 ip ∧ m.port = portB ∧ m.len = data.len ∧
-      m.entry = .Outbound portA .Unchecked 0#u8 none .Want ∧ UdpQueue.octetsOf pay.val m = data.val := by
-  let outbound := Entry.Outbound portA .Unchecked 0#u8 none .Want
+      m.entry = .Outbound portA check 0#u8 none .Want ∧ UdpQueue.octetsOf pay.val m = data.val := by
+  let outbound := Entry.Outbound portA check 0#u8 none .Want
   have hPayLen : concreteEmptyQueue.payload.length = 1452 := concretePayloadSlice_length 0#u8 0#u8
   obtain ⟨okPush, qTx, hPushRunRan, hPushRun⟩ := UdpLayerTop.push_joins bMetaRead bMetaWrite bPayRead bPayWrite
     (UdpLayerRfc.Lawful.of_chain (borrowUdpStorageLaws .Off).metas)
@@ -282,7 +284,7 @@ theorem borrowed_first_send {s : AppBorrowSockets} {a : sockets.UdpHandle} {othe
   have edit := borrow_mutable_row s.udp 0#usize (borrowedBoundRow portA check4) (by rw [rows]; simp [mkSlice_val])
   have run := udpSockets_send_slice_of_push (udp := borrowUdpSockMem) (before := s.udp) (st := st) (es := s.udp.entries)
     (entriesBack := _root_.id) (entry := borrowedEntry a.tag) lookup rfl (by rw [entries]; simp [mkSlice_val])
-    (.of_chosen4 hNotDo row rfl nonzeroA nonzeroB remoteValid short addresses picked) edit
+    (.of_chosen4 hNotDo row rfl nonzeroA nonzeroB remoteValid short addresses picked given judged) edit
     (by simp only [udpSlicePush, sockets.UdpEntry.EMPTY]; exact hPushEq)
   have hNoPend : udpEntryGivenUp (borrowedEntry a.tag) = borrowedEntry a.tag := by
     simp [udpEntryReserved, sockets.UdpEntry.EMPTY, sockets.udp.Pending.NONE]

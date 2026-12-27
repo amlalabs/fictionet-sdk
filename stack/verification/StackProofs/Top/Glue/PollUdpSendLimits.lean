@@ -5,6 +5,7 @@ import FictionetStack.Groups.sockets_udp_calls_path_limits
 import Library
 import FictionetStack.Groups.sockets_udp_calls_limits_to
 import FictionetStack.Groups.sockets_Use
+import FictionetStack.Groups.sockets_udp_UdpSockets
 import StackProofs.Effect.Stack.Sizes
 import FictionetLayerUdp.Groups.fits
 
@@ -142,10 +143,10 @@ variable {M P : Type} {refM : core.convert.AsRef M (Slice Meta)} {mutM : core.co
 
 /-- A send that `ends_of` takes under two limits, it takes the same way under larger ones. -/
 theorem ends_of_mono {row : Socket M P} {to_ : sockets.udp.UdpTo} {size : Usize} {small large : Usize × Usize}
-    (le : small.1 ≤ large.1 ∧ small.2 ≤ large.2)
-    {ends : addresses.Address × addresses.Address × SourceCheck}
-    (run : sockets.udp_calls.ends_of refM mutM refP mutP row to_ size small = ok (.Ok ends)) :
-    sockets.udp_calls.ends_of refM mutM refP mutP row to_ size large = ok (.Ok ends) := by
+    {sources : U32 × U128} (le : small.1 ≤ large.1 ∧ small.2 ≤ large.2)
+    {ends : addresses.Address × SourceCheck}
+    (run : sockets.udp_calls.ends_of refM mutM refP mutP row to_ size small sources = ok (.Ok ends)) :
+    sockets.udp_calls.ends_of refM mutM refP mutP row to_ size large sources = ok (.Ok ends) := by
   obtain ⟨s4, s6⟩ := small
   obtain ⟨l4, l6⟩ := large
   obtain ⟨le4, le6⟩ := le
@@ -185,9 +186,9 @@ theorem ends_of_mono {row : Socket M P} {to_ : sockets.udp.UdpTo} {size : Usize}
 
 /-- An IPv6 send when IPv6 is disabled (`limits.2 = 0#usize`) is refused as `Unaddressable`. -/
 theorem ends_of_v6_disabled {row : Socket M P} {to_ : sockets.udp.UdpTo} {size : Usize}
-    {limits : Usize × Usize} {r : Std.Array U8 16#usize}
+    {limits : Usize × Usize} {sources : U32 × U128} {r : Std.Array U8 16#usize}
     (v6 : to_.remote.address = .V6 r) (disabled : limits.2 = 0#usize) :
-    sockets.udp_calls.ends_of refM mutM refP mutP row to_ size limits = ok (.Err .Unaddressable) := by
+    sockets.udp_calls.ends_of refM mutM refP mutP row to_ size limits sources = ok (.Err .Unaddressable) := by
   obtain ⟨l4, l6⟩ := limits
   dsimp only at disabled
   subst disabled
@@ -198,10 +199,11 @@ theorem ends_of_v6_disabled {row : Socket M P} {to_ : sockets.udp.UdpTo} {size :
 
 /-- Every error `ends_of` returns is either `Unaddressable` or `TooLarge`. -/
 theorem ends_of_err_inv {row : Socket M P} {to_ : sockets.udp.UdpTo} {size : Usize}
-    {limits : Usize × Usize} {e : sockets.udp.UdpSendError}
-    (run : sockets.udp_calls.ends_of refM mutM refP mutP row to_ size limits = ok (.Err e)) :
+    {limits : Usize × Usize} {sources : U32 × U128} {e : sockets.udp.UdpSendError}
+    (run : sockets.udp_calls.ends_of refM mutM refP mutP row to_ size limits sources = ok (.Err e)) :
     e = .Unaddressable ∨ e = .TooLarge := by
   obtain ⟨l4, l6⟩ := limits
+  obtain ⟨_, _⟩ := sources
   unfold sockets.udp_calls.ends_of at run
   split at run
   · exact Or.inl (core.result.Result.Err.inj (Library.ok_inj run)).symm
@@ -230,10 +232,10 @@ theorem ends_of_err_inv {row : Socket M P} {to_ : sockets.udp.UdpTo} {size : Usi
 
 /-- An accepted IPv6 `ends_of` has a nonzero remote address and a nonzero IPv6 limit. -/
 theorem ends_of_v6_ok_inv {row : Socket M P} {to_ : sockets.udp.UdpTo} {size : Usize}
-    {limits : Usize × Usize} {r : Std.Array U8 16#usize}
-    {ends : addresses.Address × addresses.Address × SourceCheck}
+    {limits : Usize × Usize} {sources : U32 × U128} {r : Std.Array U8 16#usize}
+    {ends : addresses.Address × SourceCheck}
     (v6 : to_.remote.address = .V6 r)
-    (run : sockets.udp_calls.ends_of refM mutM refP mutP row to_ size limits = ok (.Ok ends)) :
+    (run : sockets.udp_calls.ends_of refM mutM refP mutP row to_ size limits sources = ok (.Ok ends)) :
     core.num.U128.from_be_bytes r ≠ 0#u128 ∧ limits.2 ≠ 0#usize ∧ ¬ size > limits.2 := by
   obtain ⟨l4, l6⟩ := limits
   unfold sockets.udp_calls.ends_of at run
@@ -249,33 +251,37 @@ theorem ends_of_v6_ok_inv {row : Socket M P} {to_ : sockets.udp.UdpTo} {size : U
   rename_i fits
   exact ⟨nzAddr, nzLim, fits⟩
 
-/-- The addresses and the source check native code finds for a datagram of `len` octets to `to_` from
-`row`, whose entry has the DF mode `mode`, under the limits it finds for that remote. A send that names
-no source has the one the host chooses now (`UdpSourced`). -/
+/-- The source and its check that native code finds for a datagram of `len` octets to `to_` from `row`
+of `table`, whose entry has the DF mode `mode`, under the limits it finds for that remote. A send that
+names no source has the one the host chooses now (`UdpSourced`). -/
 abbrev udpSendEnds {UM UE U Q Rows Addr : Type} (udp : sockets.UdpMemory UM UE U Q Rows Addr)
+    (table : sockets.udp.UdpSockets UM UE U Q Rows Addr)
     {R MB : Usize} (stack : Stack R MB)
     (mode : fictionet_interface_datagrams.DfMode) (row : Socket U Q) (to_ : sockets.udp.UdpTo) (len : Usize) :
-    Result (core.result.Result (addresses.Address × addresses.Address × SourceCheck) sockets.udp.UdpSendError) := do
+    Result (core.result.Result (addresses.Address × SourceCheck) sockets.udp.UdpSendError) := do
   let limits ← sockets.udp_calls.limits_to stack mode to_.remote.address
   udpEndsFrom
     udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
     udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
     udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
     udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst stack row to_ len limits
+    (table.udp.source4, table.udp.source6)
 
 /-- A send taken under the limits native code finds is taken the same way under the interface's own. -/
 theorem udpSendEnds_taken {UM UE U Q Rows Addr : Type} {udp : sockets.UdpMemory UM UE U Q Rows Addr}
+    {table : sockets.udp.UdpSockets UM UE U Q Rows Addr}
     {R MB : Usize} {stack : Stack R MB}
     {mode : fictionet_interface_datagrams.DfMode} {row : Socket U Q} {to_ : sockets.udp.UdpTo} {len : Usize}
-    {ends : addresses.Address × addresses.Address × SourceCheck}
-    (run : udpSendEnds udp stack mode row to_ len = ok (.Ok ends)) :
+    {ends : addresses.Address × SourceCheck}
+    (run : udpSendEnds udp table stack mode row to_ len = ok (.Ok ends)) :
     udpEndsFrom
       udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
       udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
       udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
-      udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst stack row to_ len (udpLimits stack) = ok (.Ok ends) := by
+      udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst stack row to_ len (udpLimits stack)
+      (table.udp.source4, table.udp.source6) = ok (.Ok ends) := by
   obtain ⟨limits, found, run⟩ := Library.bind_ok_inv run
-  obtain ⟨to_, sourced, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, sourced, run⟩ := Library.bind_ok_inv run
   unfold udpEndsFrom
   rw [sourced, Std.bind_ok]
   exact ends_of_mono (limits_to_le found) run

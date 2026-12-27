@@ -214,22 +214,25 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         df_mode: DfMode,
         to: &UdpTo,
         len: usize,
-    ) -> Result<(Address, Address, SourceCheck), UdpSendError> {
+    ) -> Result<(Address, SourceCheck), UdpSendError> {
         let limits = limits_to(stack, df_mode, &to.remote.address);
         let Some(row) = self.udp.rows.row(at) else {
             return Err(UdpSendError::InvalidHandle);
         };
-        let to = sourced(stack, row.address, row.bootstrap, to);
-        let (local, remote, source) = ends_of(row, &to, len, limits)?;
+        let to = UdpTo {
+            remote: to.remote,
+            local: sourced(stack, row.address, row.bootstrap, to),
+        };
+        let (local, source) = ends_of(row, &to, len, limits, (self.udp.source4, self.udp.source6))?;
         let refused = if matches!(source, SourceCheck::Unspecified) {
-            !bootstrap_send(row.bootstrap, &local, &remote)
+            !bootstrap_send(row.bootstrap, &local, &to.remote.address)
         } else {
             unheld(stack, &local)
         };
         if refused {
             return Err(UdpSendError::Unaddressable);
         }
-        Ok((local, remote, source))
+        Ok((local, source))
     }
 
     /// Queues `data` as one datagram to `to`, which `stack` is to send.
@@ -264,7 +267,7 @@ impl<UM: UdpMemory> UdpSockets<UM> {
             }
             None => return Err(UdpSendError::InvalidHandle),
         };
-        let (local, remote, source) = self.ends_now(stack, at, df_mode, to, data.len())?;
+        let (local, source) = self.ends_now(stack, at, df_mode, to, data.len())?;
         let Some(row) = self.udp.rows.row_mut(at) else {
             return Err(UdpSendError::InvalidHandle);
         };
@@ -275,7 +278,10 @@ impl<UM: UdpMemory> UdpSockets<UM> {
             df_mode,
             source,
         };
-        if row.tx.push(local, remote, to.remote.port, entry, data) {
+        if row
+            .tx
+            .push(local, to.remote.address, to.remote.port, entry, data)
+        {
             Ok(())
         } else {
             Err(UdpSendError::WouldBlock)
@@ -366,16 +372,18 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         if !matches!(place, Some(p) if p == pending.place) {
             return Err(UdpSendError::InvalidCount);
         }
-        let (local, remote, source) =
-            self.ends_now(stack, at, df_mode, &pending.to, pending.len)?;
+        let (local, source) = self.ends_now(stack, at, df_mode, &pending.to, pending.len)?;
         let entry = self.outbound(at, source);
         let Some(row) = self.udp.rows.row_mut(at) else {
             return Err(UdpSendError::InvalidHandle);
         };
-        match row
-            .tx
-            .reserve(local, remote, pending.to.remote.port, entry, pending.len)
-        {
+        match row.tx.reserve(
+            local,
+            pending.to.remote.address,
+            pending.to.remote.port,
+            entry,
+            pending.len,
+        ) {
             Some(_) => Ok(()),
             None => Err(UdpSendError::WouldBlock),
         }
@@ -508,15 +516,20 @@ const fn named(to: &UdpTo) -> Option<Address> {
     }
 }
 
-/// Whether `to`, sent from a socket bound to `bound`, leaves its source to the
-/// host: it names none and `bound` is none, or it names 0.0.0.0 without the
-/// permission to send from there. An unspecified address of the other family
-/// is not left to the host: `ends_of` refuses it.
-const fn left_to_host(bound: Option<Address>, permission: Bootstrap, to: &UdpTo) -> bool {
-    match to.local {
+/// Whether a send to `remote` that names the source `named`, from a socket bound
+/// to `bound`, leaves its source to the host: it names none and `bound` is none,
+/// or it names 0.0.0.0 without the permission to send from there. An unspecified
+/// address of the other family is not left to the host: `ends_of` refuses it.
+const fn left_to_host(
+    bound: Option<Address>,
+    permission: Bootstrap,
+    named: Option<Address>,
+    remote: &Address,
+) -> bool {
+    match named {
         None => bound.is_none(),
         Some(Address::V6(_)) => false,
-        Some(Address::V4(o)) => match to.remote.address {
+        Some(Address::V4(o)) => match *remote {
             Address::V6(_) => false,
             Address::V4(_) => match permission {
                 Bootstrap::Off => u32::from_be_bytes(o) == 0,
@@ -554,9 +567,9 @@ fn chosen<const R: usize, const MB: usize>(
     }
 }
 
-/// `to`, sent from a socket bound to `bound`, with its source `chosen` when it
-/// leaves it to the host and the host has one. It is chosen once, at the call,
-/// as Linux chooses it in `sendmsg`.
+/// The source of a send to `to` from a socket bound to `bound`: the one it
+/// names, or `chosen` when it leaves it to the host and the host has one. It is
+/// chosen once, at the call, as Linux chooses it in `sendmsg`.
 #[allow(
     clippy::inline_always,
     reason = "keeps the send fused in the caller's loop"
@@ -567,22 +580,14 @@ fn sourced<const R: usize, const MB: usize>(
     bound: Option<Address>,
     permission: Bootstrap,
     to: &UdpTo,
-) -> UdpTo {
-    let named = UdpTo {
-        remote: to.remote,
-        local: named(to),
-    };
-    let local = if left_to_host(bound, permission, &named) {
-        match chosen(stack, to.remote.address) {
-            Some(source) => Some(source),
-            None => named.local,
-        }
-    } else {
-        named.local
-    };
-    UdpTo {
-        remote: to.remote,
-        local,
+) -> Option<Address> {
+    let named = named(to);
+    if !left_to_host(bound, permission, named, &to.remote.address) {
+        return named;
+    }
+    match chosen(stack, to.remote.address) {
+        Some(source) => Some(source),
+        None => named,
     }
 }
 
@@ -634,9 +639,9 @@ fn path_limits<const R: usize, const MB: usize>(
     }
 }
 
-/// The local and remote addresses and the source check of a datagram of
-/// `size` octets to `to` from `row`, under the payload limits `limits` (IPv4,
-/// IPv6).
+/// The local address and the source check of a datagram of `size` octets to
+/// `to` from `row`, under the payload limits `limits` and
+/// the interface's sources `sources` (IPv4, IPv6).
 #[allow(
     clippy::inline_always,
     reason = "keeps the send fused in the caller's loop"
@@ -647,7 +652,8 @@ const fn ends_of<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>>
     to: &UdpTo,
     size: usize,
     limits: (usize, usize),
-) -> Result<(Address, Address, SourceCheck), UdpSendError> {
+    sources: (u32, u128),
+) -> Result<(Address, SourceCheck), UdpSendError> {
     if (row.port == 0) | (to.remote.port == 0) {
         return Err(UdpSendError::Unaddressable);
     }
@@ -660,14 +666,13 @@ const fn ends_of<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>>
             if size > limits.0 {
                 return Err(UdpSendError::TooLarge);
             }
-            let remote = Address::V4(r);
             match (to.local, row.address) {
                 (Some(Address::V4(l)), _) => {
                     let local = Address::V4(l);
-                    Ok((local, remote, row.source_of(&local)))
+                    Ok((local, row.source_of(&local, sources.0, sources.1)))
                 }
-                (None, Some(Address::V4(l))) => Ok((Address::V4(l), remote, row.checked4)),
-                (None, None) => Ok((Address::V4([0; 4]), remote, row.checked4)),
+                (None, Some(Address::V4(l))) => Ok((Address::V4(l), row.checked4)),
+                (None, None) => Ok((Address::V4([0; 4]), row.checked4)),
                 _ => Err(UdpSendError::Unaddressable),
             }
         }
@@ -678,14 +683,13 @@ const fn ends_of<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>>
             if size > limits.1 {
                 return Err(UdpSendError::TooLarge);
             }
-            let remote = Address::V6(r);
             match (to.local, row.address) {
                 (Some(Address::V6(l)), _) => {
                     let local = Address::V6(l);
-                    Ok((local, remote, row.source_of(&local)))
+                    Ok((local, row.source_of(&local, sources.0, sources.1)))
                 }
-                (None, Some(Address::V6(l))) => Ok((Address::V6(l), remote, row.checked6)),
-                (None, None) => Ok((Address::V6([0; 16]), remote, row.checked6)),
+                (None, Some(Address::V6(l))) => Ok((Address::V6(l), row.checked6)),
+                (None, None) => Ok((Address::V6([0; 16]), row.checked6)),
                 _ => Err(UdpSendError::Unaddressable),
             }
         }

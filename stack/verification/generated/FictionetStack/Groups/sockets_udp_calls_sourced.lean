@@ -31,17 +31,17 @@ def sockets.udp_calls.sourced
   {R : Std.Usize} {MB : Std.Usize} (stack : Stack R MB)
   (bound : Option fictionet_core.addresses.Address)
   (permission : fictionet_layer_udp.Bootstrap) («to» : sockets.udp.UdpTo) :
-  Result sockets.udp.UdpTo
+  Result (Option fictionet_core.addresses.Address)
   := do
-  let «local» ← sockets.udp_calls.named «to»
+  let named ← sockets.udp_calls.named «to»
   let b ←
-    sockets.udp_calls.left_to_host bound permission { «to» with «local» }
+    sockets.udp_calls.left_to_host bound permission named «to».remote.address
   if b
   then
     let o ← sockets.udp_calls.chosen stack «to».remote.address
     match o with
-    | none => ok { «to» with «local» }
-    | some _ => ok { «to» with «local» := o }
-  else ok { «to» with «local» }
+    | none => ok named
+    | some _ => ok o
+  else ok named
 
 end fictionet_stack

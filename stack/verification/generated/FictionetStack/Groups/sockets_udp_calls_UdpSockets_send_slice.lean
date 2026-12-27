@@ -71,7 +71,7 @@ def sockets.udp_calls.UdpSockets.send_slice
       let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf with
       | core.ops.control_flow.ControlFlow.Continue val =>
-        let («local», remote, source) := val
+        let («local», source) := val
         let (o1, row_mut_back) ←
           UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut
             self.udp.rows «at»
@@ -87,7 +87,7 @@ def sockets.udp_calls.UdpSockets.send_slice
               UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
               UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
               UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
-              row.tx «local» remote «to».remote.port
+              row.tx «local» «to».remote.address «to».remote.port
               (fictionet_layer_udp.Entry.Outbound row.port source 0#u8
               e.hop_limit e.df_mode) data
           if b

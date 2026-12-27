@@ -54,8 +54,8 @@ structure UdpReadySendInput (udp : sockets.UdpMemory UM UE U P Rows Addr) (us : 
     (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
     (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
     (udpMemOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst
-    st row to_ (Slice.len data) (udpLimits st) =
-      ok (.Ok (loc, to_.remote.address, sc))
+    st row to_ (Slice.len data) (udpLimits st) (us.udp.source4, us.udp.source6) =
+      ok (.Ok (loc, sc))
 
 /-- The packet an ordinary send stands for, ready to go to IP. -/
 structure OrdinaryReadySend (c : Cfg) (ports boots : List Udp.Host.ReceivePort)
@@ -114,19 +114,6 @@ private theorem send_slice_ok_run
     exact ⟨slot, row, entry, loc, sc, tx, ⟨selected.selected, rows.read, selected.read, udpSendEnds_taken found⟩, push,
       by rw [frame], rows.wrote⟩
 
-/-- Every successful public `send_slice` has native reads `UdpReadySendInput`. -/
-theorem udpReadySendInput_of_send_slice
-    {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (storage : UdpStorageLaws (udpMemOf udp))
-    (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    {us us' : UdpSocks} {handle : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
-    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
-    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us st handle data to_ = ok (.Ok (), us')) :
-    ∃ slot row entry loc sc, UdpReadySendInput udp us st handle data to_ slot row entry loc sc := by
-  obtain ⟨slot, row, entry, loc, sc, _, input, _⟩ := send_slice_ok_run storage entriesLaw hSend
-  exact ⟨slot, row, entry, loc, sc, input⟩
-
 /-- The writeback of a successful public `send_slice` at its native reads. -/
 theorem udpSockets_send_slice_ready_writeback
     {udp : sockets.UdpMemory UM UE U P Rows Addr}
@@ -141,7 +128,7 @@ theorem udpSockets_send_slice_ready_writeback
     (input : UdpReadySendInput udp us st handle data to_ slot row entry loc sc)
     (hSend : sockets.udp_calls.UdpSockets.send_slice udp us st handle data to_ = ok (.Ok (), us')) :
     ∃ tx', UdpReadySendWriteback udp us us' data to_ slot row entry loc sc tx' := by
-  obtain ⟨table, socketCount, _, _, clear, slot₁, _, _, _, _, _, _, hRowOf₁, _, _, rowCount, rowOther, _⟩ :=
+  obtain ⟨table, socketCount, _, _, clear, slot₁, _, _, _, _, _, hRowOf₁, _, _, rowCount, rowOther, _⟩ :=
     udpSockets_send_slice_retained_outcome storage entriesLaw inv hNz hSend
   obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (hRowOf₁.symm.trans input.rowOf))
   obtain ⟨slot₂, row₂, entry₂, loc₂, sc₂, tx', input₂, push, udpFrame, rowAt⟩ :=
@@ -153,8 +140,7 @@ theorem udpSockets_send_slice_ready_writeback
   obtain rfl := Library.ok_inj (hRef₂.symm.trans hRef)
   obtain rfl := Option.some.inj (hGet₂.symm.trans hGet)
   have hEnds := core.result.Result.Ok.inj (Library.ok_inj (input₂.source.symm.trans input.source))
-  obtain ⟨rfl, hTail⟩ := Prod.mk.inj hEnds
-  obtain ⟨_, rfl⟩ := Prod.mk.inj hTail
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj hEnds
   exact ⟨tx', table, push, udpFrame, socketCount, rowCount, rowAt, rowOther, clear _ input.rowOf⟩
 
 /-- The accepted push appends exactly one entry to any queue view, with the

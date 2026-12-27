@@ -45,8 +45,7 @@ def sockets.udp_calls.UdpSockets.ends_now
   (df_mode : fictionet_interface_datagrams.DfMode) («to» : sockets.udp.UdpTo)
   (len : Std.Usize) :
   Result (core.result.Result (fictionet_core.addresses.Address ×
-    fictionet_core.addresses.Address × fictionet_layer_udp.SourceCheck)
-    sockets.udp.UdpSendError)
+    fictionet_layer_udp.SourceCheck) sockets.udp.UdpSendError)
   := do
   let limits ←
     sockets.udp_calls.limits_to stack df_mode «to».remote.address
@@ -56,19 +55,19 @@ def sockets.udp_calls.UdpSockets.ends_now
   match o with
   | none => ok (core.result.Result.Err sockets.udp.UdpSendError.InvalidHandle)
   | some row =>
-    let to1 ←
-      sockets.udp_calls.sourced stack row.address row.bootstrap «to»
+    let o1 ← sockets.udp_calls.sourced stack row.address row.bootstrap «to»
     let r ←
       sockets.udp_calls.ends_of
         UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
         UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
         UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
         UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
-        row to1 len limits
+        row { «to» with «local» := o1 } len limits (self.udp.source4,
+        self.udp.source6)
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let («local», remote, source) := val
+      let («local», source) := val
       let b ←
         match source with
         | fictionet_layer_udp.SourceCheck.Unchecked => ok false
@@ -81,7 +80,8 @@ def sockets.udp_calls.UdpSockets.ends_now
         then
           do
           let b1 ←
-            fictionet_layer_udp.bootstrap_send row.bootstrap «local» remote
+            fictionet_layer_udp.bootstrap_send row.bootstrap «local»
+              «to».remote.address
           ok (¬ b1)
         else sockets.udp_calls.unheld stack «local»
       if refused
@@ -89,8 +89,7 @@ def sockets.udp_calls.UdpSockets.ends_now
       else ok (core.result.Result.Ok val)
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        (fictionet_core.addresses.Address × fictionet_core.addresses.Address
-        × fictionet_layer_udp.SourceCheck) (core.convert.FromSame
-        sockets.udp.UdpSendError) residual
+        (fictionet_core.addresses.Address × fictionet_layer_udp.SourceCheck)
+        (core.convert.FromSame sockets.udp.UdpSendError) residual
 
 end fictionet_stack

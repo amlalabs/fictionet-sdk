@@ -19,6 +19,7 @@ use fictionet_net::{Limits, Net, OwnedNet, UdpMetadata};
 struct Link {
     frame: Vec<u8>,
     sent: Vec<Vec<u8>>,
+    full: bool,
 }
 
 impl Device for Link {
@@ -27,6 +28,9 @@ impl Device for Link {
     }
     fn release(&mut self) {}
     fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+        if self.full {
+            return None;
+        }
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -224,6 +228,55 @@ fn a_datagram_behind_one_that_goes_is_refused_in_the_same_poll() {
             let (sent, error) = one_poll(&queued, after, egress_alone);
             assert_eq!(sent, [b"first".to_vec(), b"last".to_vec()]);
             assert_eq!(error, Some(UdpError::Refused(SendRefusal::Arguments)));
+        }
+    }
+}
+
+/// What becomes of `ping`, sent from the interface's own source on a socket
+/// bound to every address, when the host then holds each of `changes` in turn.
+/// With `polled`, a poll that the device has no room for follows each change.
+fn from_the_interface_source(
+    v6: bool,
+    changes: &[&[IpCidr]],
+    polled: bool,
+) -> (Vec<(IpAddress, Vec<u8>)>, Option<UdpError>) {
+    let mut link = Link::default();
+    let mut net = host(&mut link);
+    net.set_ip_addrs(&held()).unwrap();
+    let mut now = 0;
+    run(&mut net, &mut link, &mut now, 5000);
+    link.sent.clear();
+    let socket = net.bind_udp(1000).unwrap();
+    let to = UdpMetadata::new(IpEndpoint::new(address(v6, 9), 2000), Some(address(v6, 1)));
+    net.udp_mut(&socket).send_to(b"ping", to).unwrap();
+    link.full = true;
+    for held in changes {
+        net.set_ip_addrs(held).unwrap();
+        run(&mut net, &mut link, &mut now, usize::from(polled));
+    }
+    link.full = false;
+    run(&mut net, &mut link, &mut now, 5000);
+    let error = net.udp_mut(&socket).take_error().unwrap();
+    (datagrams(v6, &mut link), error)
+}
+
+#[test]
+fn a_datagram_from_the_interface_source_goes_unless_the_host_gave_it_up() {
+    let all = held();
+    let [one, two, six] = all;
+    let goes = |v6| (vec![(address(v6, 1), b"ping".to_vec())], None);
+    let refused = (vec![], Some(UdpError::Refused(SendRefusal::Arguments)));
+    for (v6, without) in [(false, [two, six]), (true, [one, two])] {
+        for polled in [false, true] {
+            let sent = |changes: &[&[IpCidr]]| from_the_interface_source(v6, changes, polled);
+            let kept: [&[&[IpCidr]]; 2] = [&[], &[&all]];
+            for kept in kept {
+                assert_eq!(sent(kept), goes(v6), "IPv6 {v6}, polled {polled}");
+            }
+            let lost: [&[&[IpCidr]]; 3] = [&[&without], &[&[]], &[&without, &all]];
+            for lost in lost {
+                assert_eq!(sent(lost), refused, "IPv6 {v6}, polled {polled}");
+            }
         }
     }
 }

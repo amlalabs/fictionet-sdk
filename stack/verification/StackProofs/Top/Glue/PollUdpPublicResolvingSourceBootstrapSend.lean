@@ -43,12 +43,18 @@ abbrev UdpRowChecksPlain (row : Socket U P) : Prop :=
 private theorem source_of_unspecified
     {refM : core.convert.AsRef U (Slice Meta)} {mutM : core.convert.AsMut U (Slice Meta)}
     {refP : core.convert.AsRef P (Slice U8)} {mutP : core.convert.AsMut P (Slice U8)} {row : Socket U P}
-    (plain : UdpRowChecksPlain row) {loc : addresses.Address} {check : SourceCheck}
-    (ran : Socket.source_of refM mutM refP mutP row loc = ok check) :
+    (plain : UdpRowChecksPlain row) {loc : addresses.Address} {source4 : U32} {source6 : U128}
+    {check : SourceCheck} (ran : Socket.source_of refM mutM refP mutP row loc source4 source6 = ok check) :
     (check = .Unspecified ↔ row.bootstrap = .Acquiring ∧ loc = bootstrapUdpZero) ∧ check ≠ .Revoked := by
   have kept : (do
       let bound ← (match (generalizing := false) row.address with
-        | none => unspecified loc
+        | none => (match (generalizing := false) loc with
+          | .V4 a => do
+            let i ← lift (core.num.U32.from_be_bytes a)
+            ok (decide (i = source4))
+          | .V6 a => do
+            let i ← lift (core.num.U128.from_be_bytes a)
+            ok (decide (i = source6)))
         | some _ => bound_to row.address loc)
       if bound then (match (generalizing := false) loc with
         | .V4 _ => ok row.checked4
@@ -93,16 +99,16 @@ private theorem bootstrapUdpZero_zero : (UdpLayerRfc.toAddress bootstrapUdpZero)
 
 /-- When native code gives a send the check `.Unspecified`: exactly when the socket
 holds the permission and the caller names 0.0.0.0. -/
-theorem udpSplitEnds_unspecified {udp : sockets.UdpMemory UM UE U P Rows Addr}
+theorem udpSplitEnds_unspecified {udp : sockets.UdpMemory UM UE U P Rows Addr} {table : UdpSocks}
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
-    {row : Socket U P} {to_ : sockets.udp.UdpTo} {len : Usize} {loc rem : addresses.Address} {check : SourceCheck}
+    {row : Socket U P} {to_ : sockets.udp.UdpTo} {len : Usize} {loc : addresses.Address} {check : SourceCheck}
     (plain : UdpRowChecksPlain row)
-    (found : udpSplitEnds udp st row to_ len = ok (.Ok (loc, rem, check))) :
+    (found : udpSplitEnds udp table st row to_ len = ok (.Ok (loc, check))) :
     (check = .Unspecified ↔ row.bootstrap = .Acquiring ∧ to_.local = some bootstrapUdpZero) ∧
       check ≠ .Revoked ∧
-      (check = .Unspecified → loc = bootstrapUdpZero ∧ ∃ r, to_.remote.address = .V4 r ∧ rem = .V4 r ∧
+      (check = .Unspecified → loc = bootstrapUdpZero ∧ ∃ r, to_.remote.address = .V4 r ∧
         core.num.U32.from_be_bytes r ≠ 0#u32) := by
-  obtain ⟨_, _, rfl, family, _, given, sourced, source⟩ := udpSplitEnds_source found
+  obtain ⟨_, _, family, _, given, sourced, source⟩ := udpSplitEnds_source found
   have which : (check = .Unspecified ↔ row.bootstrap = .Acquiring ∧ to_.local = some bootstrapUdpZero) ∧
       check ≠ .Revoked ∧ (check = .Unspecified → loc = bootstrapUdpZero) := by
     have kept : given.local = none → check = udpKeptCheck row loc →
@@ -142,7 +148,7 @@ theorem udpSplitEnds_unspecified {udp : sockets.UdpMemory UM UE U P Rows Addr}
     split at found
     · cases Library.ok_inj found
     rename_i nonzero
-    exact ⟨r, rfl, rfl, by simpa using nonzero⟩
+    exact ⟨r, rfl, by simpa using nonzero⟩
 
 /-- An accepted `send_slice`: the record it adds, last on its row, or none. -/
 theorem bootstrapUdp_send_slice {udp : sockets.UdpMemory UM UE U P Rows Addr} (storage : UdpStorageLaws (memOf udp))
@@ -173,14 +179,14 @@ theorem bootstrapUdp_send_slice {udp : sockets.UdpMemory UM UE U P Rows Addr} (s
     obtain ⟨place, waited, met', pay', queued⟩ := out.joined rfl
     obtain ⟨iff_, notRevoked, unspecified_⟩ :=
       udpSplitEnds_unspecified (udp := udp) (table.checks slot row read) ends
-    obtain ⟨srcPort, dstPort, _, same_, _⟩ := udpSplitEnds_source (udp := udp) ends
+    obtain ⟨srcPort, dstPort, same_, _⟩ := udpSplitEnds_source (udp := udp) ends
     have family_ : same_family loc to_.remote.address = ok true := by
       revert same_
       cases loc <;> cases to_.remote.address <;> intro same_ <;> first | rfl | exact same_.elim
     refine ⟨slot, row, es, met, pay, selected.selected, read, view, ?_⟩
     by_cases boot : row.bootstrap = .Acquiring ∧ to_.local = some bootstrapUdpZero
     · obtain rfl := iff_.mpr boot
-      obtain ⟨rfl, remote, isRemote, _, nonzero⟩ := unspecified_ rfl
+      obtain ⟨rfl, remote, isRemote, nonzero⟩ := unspecified_ rfl
       refine .inr ⟨entry, ⟨slot, remote, row.port, to_.remote.port, entry.hop_limit, entry.df_mode, data.val, nonzero,
         srcPort, dstPort⟩, boot.1, boot.2, selected, rfl, isRemote, rfl, rfl, rfl, rfl, rfl, ?_⟩
       exact table.push rows.count read rows.wrote rows.other (by rw [frame]) view queued.view queued.older family_
@@ -222,14 +228,14 @@ theorem bootstrapUdp_send_written {udp : sockets.UdpMemory UM UE U P Rows Addr}
     obtain ⟨waited, met', pay', view', _, kept, bytes_, _⟩ := appended.view view
     obtain ⟨iff_, notRevoked, unspecified_⟩ :=
       udpSplitEnds_unspecified (udp := udp) (table.checks slot row read) ends
-    obtain ⟨srcPort, dstPort, _, same_, _⟩ := udpSplitEnds_source (udp := udp) ends
+    obtain ⟨srcPort, dstPort, same_, _⟩ := udpSplitEnds_source (udp := udp) ends
     have family_ : same_family loc entry.pending.to.remote.address = ok true := by
       revert same_
       cases loc <;> cases entry.pending.to.remote.address <;> intro same_ <;> first | rfl | exact same_.elim
     refine ⟨slot, entry, row, es, met, pay, selected, read, view, ?_⟩
     by_cases boot : row.bootstrap = .Acquiring ∧ entry.pending.to.local = some bootstrapUdpZero
     · obtain rfl := iff_.mpr boot
-      obtain ⟨rfl, remote, isRemote, _, nonzero⟩ := unspecified_ rfl
+      obtain ⟨rfl, remote, isRemote, nonzero⟩ := unspecified_ rfl
       refine .inr ⟨⟨slot, remote, row.port, entry.pending.to.remote.port, entry.hop_limit, entry.df_mode,
         udpRunAt pay.val entry.pending.place.val entry.pending.len.val, nonzero, srcPort, dstPort⟩, boot.1, boot.2, rfl,
         isRemote, rfl, rfl, rfl, rfl, rfl, ?_⟩

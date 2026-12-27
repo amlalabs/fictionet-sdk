@@ -28,8 +28,8 @@ def UdpRoomCommits (udp : sockets.UdpMemory UM UE U P Rows Addr) (table : UdpSoc
     (∀ why, UdpEndsNow udp table st slot entry.df_mode entry.pending.to entry.pending.len (.Err why) →
       ∃ after, sockets.udp_calls.UdpSockets.send_written udp table st handle = ok (.Err why, after) ∧
         UdpSplitRowsSame udp table.udp.rows after.udp.rows) ∧
-    ∀ loc rem check,
-      UdpEndsNow udp table st slot entry.df_mode entry.pending.to entry.pending.len (.Ok (loc, rem, check)) →
+    ∀ loc check,
+      UdpEndsNow udp table st slot entry.df_mode entry.pending.to entry.pending.len (.Ok (loc, check)) →
       ∃ after tx octets, sockets.udp_calls.UdpSockets.send_written udp table st handle = ok (.Ok (), after) ∧
         UdpSplitRowWritten udp table.udp.rows after.udp.rows slot row { row with tx := tx } ∧
         UdpQueueAppended (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
@@ -69,7 +69,7 @@ theorem UdpRoomLive.commit {udp : sockets.UdpMemory UM UE U P Rows Addr}
         by_contra h
         exact stays ⟨zero, fun p => h p.symm⟩
       · rfl
-    refine ⟨fun why judged => ?_, fun loc rem check judged => ?_⟩
+    refine ⟨fun why judged => ?_, fun loc check judged => ?_⟩
     · obtain ⟨_, ran⟩ := udpSockets_send_written_of_refused entriesLaw selected live.stands.active
         live.stands.read there judged
       exact ⟨_, ran, rfl, fun _ => rfl⟩

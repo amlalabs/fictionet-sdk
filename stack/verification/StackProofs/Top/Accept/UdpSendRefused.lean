@@ -60,8 +60,8 @@ theorem udp_row_port (stands : StandsWith o s n before m g r) (minted : handle.t
     exact congrArg some (Prod.ext (UScalar.eq_of_val_eq ((socket.slot _ _ known).trans selected.row.symm)) port.symm)
 
 /-- Only a send from 0.0.0.0 under the permission has no check. -/
-theorem unspecified_check {c : UdpLayerSim.Cfg} {source remote : addresses.Address} {check : SourceCheck}
-    (ends : UdpSendEnds c row to_ source remote check) (zero : check = .Unspecified) :
+theorem unspecified_check {c : UdpLayerSim.Cfg} {source : addresses.Address} {check : SourceCheck}
+    (ends : UdpSendEnds c row to_ source check) (zero : check = .Unspecified) :
     row.bootstrap = .Acquiring ∧ Unspecified source := by
   rcases ends.check with ⟨-, boot, -, rfl⟩ | plain
   · exact ⟨boot, unspecified_iff.mpr (by decide)⟩
@@ -71,23 +71,24 @@ theorem unspecified_check {c : UdpLayerSim.Cfg} {source remote : addresses.Addre
 private theorem refused_of_source (stands : StandsWith o s n before m g r) (valid : AddressesHeld before.ifaceState.cx)
     (log : r'.ipLog = m.ipLog) (read : (udpRowsOf p.udp).row before.sockets.udp.udp.rows slot = ok (some row))
     (address : row.address = g.bound handle) {mode : fictionet_interface_datagrams.DfMode}
-    {ends : addresses.Address × addresses.Address × SourceCheck}
-    (found : udpSendEnds p.udp before.ifaceState.stack mode row to_ len = ok (.Ok ends))
-    (refused : udpSourceRefused before.ifaceState.stack row.bootstrap ends = ok true) :
+    {ends : addresses.Address × SourceCheck}
+    (found : udpSendEnds p.udp before.sockets.udp before.ifaceState.stack mode row to_ len = ok (.Ok ends))
+    (refused : udpSourceRefused before.ifaceState.stack row.bootstrap to_.remote.address ends = ok true) :
     DatagramRefused s r' g before.ifaceState.cx.addressing handle len.val to_ .Unaddressable := by
-  obtain ⟨source, remote, check⟩ := ends
+  obtain ⟨source, check⟩ := ends
   have found := udpSendEnds_taken found
   obtain ⟨_, _, _, state⟩ := stands.reached.udp.carrier.rows
   have away : (toAddress source).zero = true ∨ ¬ IpHas before.ifaceState.stack.ip source := by
     by_cases check_ : check = .Unspecified
-    · exact .inl (unspecified_iff.mp (unspecified_check (udpSendEnds_of_run (state.checks slot row read) found) check_).2)
+    · exact .inl (unspecified_iff.mp (unspecified_check
+        (udpSendEnds_of_run (state.checks slot row read) state.sources found) check_).2)
     exact (unheld_iff.mp ((udpSourceRefused_named check_).symm.trans refused)).imp_right holdsSource_reads
   have named (at_ : to_.local = some source ∨ g.bound handle = some source) :
       DatagramRefused s r' g before.ifaceState.cx.addressing handle len.val to_ .Unaddressable := by
     refine .source source at_ (.inr (away.imp unspecified_iff.mpr fun missing => ?_))
     rw [ipHas_iff stands.reached stands.holds.ip log, not_and_not_right] at missing
     exact (Classical.em _).elim (fun held => .inr (missing held)) .inl
-  obtain ⟨-, -, -, -, -, given, sourced, from_⟩ := udpSplitEnds_source found
+  obtain ⟨-, -, -, -, given, sourced, from_⟩ := udpSplitEnds_source found
   cases sourced with
   | named own =>
     cases from_ with

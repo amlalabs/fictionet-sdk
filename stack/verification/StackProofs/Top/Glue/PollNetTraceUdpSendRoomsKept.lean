@@ -94,11 +94,12 @@ theorem UdpRoomsMade.added {before after : UdpSocks} (rooms : UdpRoomsMade udp b
   exact ⟨_, now, rfl, rfl⟩
 
 /-- The place `send_room` takes says it. -/
-theorem udpSplitEnds_made {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS} {row : Socket U P} {to_ : sockets.udp.UdpTo} {len place : Usize}
-    {loc rem : addresses.Address} {check : SourceCheck}
-    (found : udpSplitEnds udp st row to_ len = ok (.Ok (loc, rem, check))) :
+theorem udpSplitEnds_made {table : UdpSocks} {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    {row : Socket U P} {to_ : sockets.udp.UdpTo} {len place : Usize}
+    {loc : addresses.Address} {check : SourceCheck}
+    (found : udpSplitEnds udp table st row to_ len = ok (.Ok (loc, check))) :
     UdpRoomMade row ⟨to_, place, len⟩ := by
-  obtain ⟨srcPort, dstPort, rfl, family, _, given, sourced, source⟩ := udpSplitEnds_source found
+  obtain ⟨srcPort, dstPort, family, _, given, sourced, source⟩ := udpSplitEnds_source found
   refine ⟨srcPort, dstPort, fun a named => ?_, ?_⟩
   · rcases named with names | ⟨unnamed, own⟩
     · rcases sourced.named_family names with same_ | ⟨_, same_⟩

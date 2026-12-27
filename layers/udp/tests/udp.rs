@@ -950,7 +950,7 @@ fn removing_a_host_address_invalidates_a_socket_bound_to_it() {
     assert_eq!(u.rows[h].checked4, SourceCheck::Held);
     let from_other = |u: &Udp<Heap>| Entry::Outbound {
         source_port: 80,
-        source: u.rows[h].source_of(&other),
+        source: u.rows[h].source_of(&other, u.source4, u.source6),
         tos: 0,
         hop_limit: None,
         df_mode: DfMode::Want,
