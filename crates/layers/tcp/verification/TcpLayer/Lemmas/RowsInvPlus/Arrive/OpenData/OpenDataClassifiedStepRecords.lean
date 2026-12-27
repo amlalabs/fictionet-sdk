@@ -361,7 +361,8 @@ theorem openData_classified_step_records
     obtain ⟨pos, hpos, c', hres', hat, -, -⟩ := TcpLayerTopCloseArriveSyncSpec.arrive_reset_sync_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row0 sg.seq hne0.2.2.2.1 env.next_lim env.wnd_le
+      row0 sg.seq hne0.2.2.2.1 (TcpLayerReset.closeReport_aborted hne0.2.2.2.1 hne0.2.1)
+      env.next_lim env.wnd_le
     rw [hres] at hres'; obtain rfl := ok_inj hres'
     have hsq : sg.seq.val < 4294967296 := by have := sg.seq.hBounds; simpa using this
     have hseq' : sg.seq.val = row0.recv.next.val % 4294967296 := by

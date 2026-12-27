@@ -105,17 +105,17 @@ theorem prepared_round_reason {B E : Type}
     · exact Or.inr ⟨zero, Or.inr elapsed⟩
     · exact Or.inr ⟨zero, Or.inl ⟨ingest.sack_on, covered⟩⟩
 
-open TcpLayerTopCloseArriveAckSyncSpec (AckSackStage DuplicateAckEntry duplicateAckTest)
+open TcpLayerTopCloseArriveAckSyncSpec (AckSackStage DuplicateAckEntry)
 
 /-- An advancing ACK within the recovery point can keep the episode open. Its count can
 reset during SACK ingestion or when the native recovery ACK closes the round. -/
 theorem advancing_ack_round_reason {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E}
+    {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E} {threshold : U64}
     {seg : arrive.Seg} {ack : U64}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (stage : AckSackStage iR iM eR eM lwE before row seg ack sack sack_len)
+    (stage : AckSackStage iR iM eR eM lwE before threshold row seg ack sack sack_len)
     (advancing : before.send.una.val < ack.val) (within : ack.val ≤ before.congestion.recover.val)
     (fast : before.congestion.recovery = .Fast) (remainsFast : row.congestion.recovery = .Fast)
     (len : sack_len.val ≤ 4) (unaLower : 4294967296 ≤ before.send.una.val)
@@ -208,10 +208,10 @@ an elapsed round deadline can reset the count. -/
 theorem same_ack_round_reason {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E}
+    {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E} {threshold : U64}
     {seg : arrive.Seg} {ack : U64}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (stage : AckSackStage iR iM eR eM lwE before row seg ack sack sack_len)
+    (stage : AckSackStage iR iM eR eM lwE before threshold row seg ack sack sack_len)
     (fast : before.congestion.recovery = .Fast) (noAdvance : ¬ before.send.una.val < ack.val)
     (atMax : row.send.next = row.send.max)
     (mss : before.congestion.mss.val ≤ 65535)
@@ -254,12 +254,11 @@ theorem same_ack_round_reason {B E : Type}
       rw [preKept.congestion, ackedFast] at none
       cases none
   have duplicateFacts : TcpLayerTopAckStageGate.DupFast prepared acked := by
-    by_cases isDuplicate : duplicateAckTest prepared seg ack = true
-    · obtain ⟨newSack, run, _⟩ := (duplicateRun noAdvance).1 isDuplicate
-      have preparedMss : prepared.congestion.mss.val ≤ 65535 := by rw [frame.mss_kept]; exact mss
+    obtain ⟨newSack, ⟨_, run⟩ | ⟨same, _⟩, _⟩ := duplicateRun noAdvance
+    · have preparedMss : prepared.congestion.mss.val ≤ 65535 := by rw [frame.mss_kept]; exact mss
       exact (TcpLayerTopAckStageGate.duplicate_gate iR iM eR eM prepared acked _ _ newSack
         preparedMss run).fast preparedFast
-    · rw [(duplicateRun noAdvance).2 isDuplicate]
+    · rw [same]
       exact TcpLayerTopAckStageGate.DupFast.refl _
   have count :
       row.send_cold.ep_seg_sent = before.send_cold.ep_seg_sent ∨
@@ -293,10 +292,10 @@ theorem same_ack_round_reason {B E : Type}
 theorem ack_stage_entry_first {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E}
+    {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E} {threshold : U64}
     {seg : arrive.Seg} {ack : U64}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (stage : AckSackStage iR iM eR eM lwE before row seg ack sack sack_len)
+    (stage : AckSackStage iR iM eR eM lwE before threshold row seg ack sack sack_len)
     (fast : row.congestion.recovery = .Fast)
     (past : before.congestion.recover.val <
       (if before.send.una.val < ack.val then ack else before.send.una).val)

@@ -51,16 +51,16 @@ theorem handle_ece_timer {x d : conn.Conn B E} (run : arrive.Conn.handle_ece iR 
     exact Or.inl ⟨late, (congrArg conn.EcnState.timer_hold ecn :), (congrArg conn.EcnState.hold_end ecn :)⟩
 
 /-- `duplicate` keeps SND.MAX and the end of the last reduction, or moves that end to SND.MAX. -/
-theorem duplicate_reduced {x d : conn.Conn B E} {window : U16} {ece newSack : Bool}
+theorem duplicate_reduced {x d : conn.Conn B E} {seg : arrive.Seg} {ece newSack : Bool}
     (mss : x.congestion.mss.val ≤ 65535)
-    (run : arrive.Conn.duplicate iR iM eR eM x window ece newSack = ok d) :
+    (run : arrive.Conn.duplicate iR iM eR eM x seg ece newSack = ok d) :
     d.send.max = x.send.max ∧
       (d.ecn.reduced_until = x.ecn.reduced_until ∨ d.ecn.reduced_until = x.send.max) := by
   refine ⟨?_, ?_⟩
   · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, -, -, -, rfl⟩ :=
       TcpEffect.duplicate_writes iR iM eR eM run
     rfl
-  · rcases TcpLayerTopCloseArriveCcSpec.duplicate_cases mss run with ⟨-, -, starts⟩ | ⟨-, keeps⟩
+  · rcases TcpLayerTopCloseArriveCcSpec.duplicate_cases mss run with ⟨-, starts⟩ | ⟨-, keeps⟩
     · rw [show d.ecn = TcpEffect.duplicateEcnState x from starts.ecn]
       unfold TcpEffect.duplicateEcnState
       split
@@ -92,7 +92,7 @@ theorem ack_same_una_timer (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
           (c.ecn.timer_hold = false → c.timers.retransmit ≠ seq.FAR)))) := by
   have limit : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
   obtain ⟨s1, s2, s3, ece, newSack, e1ecn, e1tim, e1cong, e1una, e1max, e1fin, e1now, e1rtt,
-      ⟨-, e1iss⟩, block, call, skip, frame, -, max2, -, -, -, dup, noDup, last, -⟩ :=
+      ⟨-, e1iss⟩, block, call, skip, frame, -, max2, -, -, -, stage, last, -⟩ :=
     TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_walk lwE env.sacked limit env.cong env.state
       hgo lifted (Nat.le_of_not_lt nothingNew)
   have end3 : EcnKeep s3 c2 ∨ EcnEntry s3 c2 :=
@@ -105,15 +105,12 @@ theorem ack_same_una_timer (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
       s3.ecn.timer_hold = s2.ecn.timer_hold ∧ s3.ecn.hold_end = s2.ecn.hold_end ∧
       s3.send.max = c.send.max ∧
       (s3.ecn.reduced_until = s2.ecn.reduced_until ∨ s3.ecn.reduced_until = c.send.max) := by
-    by_cases counted : ack = c.send.una ∧ sg.text = 0#usize ∧
-        ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
-        c.send.una.val < c.send.max.val ∧ c.send.iss.val < c.send.una.val
-    · have run := dup counted.1 counted.2
-      have fields := TcpLayerTopDataGeneralGoSameAckFields.duplicate_ecn mss2 run
+    rcases stage with ⟨_, run⟩ | ⟨same, _⟩
+    · have fields := TcpLayerTopDataGeneralGoSameAckFields.duplicate_ecn mss2 run
       have reduced := duplicate_reduced mss2 run
       rw [max2] at reduced
       exact ⟨fields.1, fields.2.1, TcpLayerTopCloseArriveCcSpec.duplicate_hold_end mss2 run, reduced⟩
-    · rw [noDup (fun same rest => counted ⟨same, rest⟩)]
+    · rw [same]
       exact ⟨rfl, rfl, rfl, max2, Or.inl rfl⟩
   have step2 : c2.timers.retransmit = s3.timers.retransmit ∧
       c2.ecn.timer_hold = s3.ecn.timer_hold ∧ c2.ecn.hold_end = s3.ecn.hold_end ∧

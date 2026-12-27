@@ -127,7 +127,6 @@ theorem same_ack_cubic_sync_quiet
     (matched : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (state : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
       c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
-    (issued : c.send.iss.val < c.send.una.val)
     (seg : SegRel sg x.seg)
     (noAdvance : lt32 (UInt32.ofNat c.send.una.val) x.seg.header.ack = false)
     (run : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
@@ -148,7 +147,7 @@ theorem same_ack_cubic_sync_quiet
       c'.congestion.recovery = c.congestion.recovery := by
     rw [cc] at active
     rw [cc, congestion]
-    exact TcpLayerTopDataGeneralGoSameAckCong.same_or_older_ack_epoch env matched state issued run
+    exact TcpLayerTopDataGeneralGoSameAckCong.same_or_older_ack_epoch env matched state run
       lifted old active
   have noNew : acksNew inc.agreed inc.proto x = false := by
     unfold acksNew
@@ -190,7 +189,6 @@ theorem same_ack_cubic_sync_loss
     (matched : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (state : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
       c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
-    (issued : c.send.iss.val < c.send.una.val)
     (seg : SegRel sg x.seg)
     (noAdvance : lt32 (UInt32.ofNat c.send.una.val) x.seg.header.ack = false)
     (run : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
@@ -200,7 +198,7 @@ theorem same_ack_cubic_sync_loss
   rw [cc] at active
   obtain ⟨_, lifted, old, _⟩ := TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env seg noAdvance
   obtain ⟨epoch, _, recovery⟩ := TcpLayerTopDataGeneralGoSameAckCong.same_or_older_ack_epoch
-    env matched state issued run lifted old active
+    env matched state run lifted old active
   rw [epoch] at active
   have prior := (matched.cubic_sync
     (by rcases state with h | h | h | h | h | h <;> rw [h] <;> trivial)
@@ -513,7 +511,7 @@ theorem take_general_go_same_ack_quiet
         timerWf.early_runs recvRoom recvLe (by omega)
         hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes
     simp only [ackView, Prod.mk.injEq] at view
-    exact same_ack_cubic_sync_quiet (u := none) env hmatch0 (Or.inl hest) oldSynAcked
+    exact same_ack_cubic_sync_quiet (u := none) env hmatch0 (Or.inl hest)
       (by rw [hx]; exact hseg) (by rw [hx]; exact hnoadv) hgo view.2.2.2.2.1 view.2.2.2.2.2.1
       sameSettings sameIss sameUna (by rw [hx]; exact t_est)
   have hkarn : Fld.karn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by

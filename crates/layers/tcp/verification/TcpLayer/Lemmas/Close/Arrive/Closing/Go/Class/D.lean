@@ -320,7 +320,7 @@ theorem nonadv_cut_cong (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any (bufLaw laws) (runsLaw laws) H.env hst3
       (ctx_recv_fin H) hseg H.rst H.syn H.ackf (ctx_verd H) H.go H.run
   have vcong : c'.congestion = c2.congestion := by rw [hshape]
-  obtain ⟨cg, c3, hframe, -, hdupq, hnodup, hentry, -, -, -, -, hfirst, -, -⟩ :=
+  obtain ⟨cg, c3, hframe, -, hdupq, hnodup, hentry, -, -, -, hfirst, -, -⟩ :=
     TcpLayerTopDataGeneralGoReactCong.same_ack_congestion
       (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
       (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) H.env.sacked hlim H.env.cong

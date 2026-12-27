@@ -481,7 +481,7 @@ theorem est_same_ack_sack_entry_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
           (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
           (slotRecordId at_ c') c' (procInc inc (Entry.received x m :: es)) :=
         TcpLayerTopDataGeneralGoSameAckFields.same_ack_cubic_sync_loss (x := x)
-          env hmatch0 (by rcases hest with e | e | e <;> simp [e]) oldSynAcked hseg hnoadv hgo
+          env hmatch0 (by rcases hest with e | e | e <;> simp [e]) hseg hnoadv hgo
           vcc fast
       have haor : Fld.ack_owed_read.holds deviceMtu (bufLaw laws) (runsLaw laws)
           (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)

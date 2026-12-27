@@ -7,8 +7,7 @@ Aeneas writes `matches!(self.incarnation.state, State::SynReceived)` as a
 match that answers the state and the flag, and then rewrites the row with
 the state it read. These lemmas turn both back into the row and
 `synReceived`, for the effect files of the functions that read the state
-this way (`Conn::reset`, `Conn::arrive_open_syn`): `state_read` and
-`state_read_inv` for the first, `flag_of` for the second.
+this way (`Conn::reset`, `Conn::arrive_open_syn`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -59,22 +58,6 @@ theorem state_read_inv {row : conn.Conn B E} {s : conn.State} {b : Bool}
     s = row.incarnation.state ∧ b = synReceived row.incarnation.state := by
   have e := Prod.mk.inj (Result.ok_injective h)
   exact ⟨e.1.symm, e.2.symm⟩
-
-/-- The translation's second read of the state. -/
-theorem flag_of (st : conn.State) :
-    (match st with
-      | conn.State.Closed => ok false
-      | conn.State.Listen => ok false
-      | conn.State.SynSent => ok false
-      | conn.State.SynReceived => ok true
-      | conn.State.Established => ok false
-      | conn.State.FinWait1 => ok false
-      | conn.State.FinWait2 => ok false
-      | conn.State.CloseWait => ok false
-      | conn.State.Closing => ok false
-      | conn.State.LastAck => ok false
-      | conn.State.TimeWait => ok false : Result Bool) = ok (synReceived st) := by
-  cases st <;> simp only [synReceived]
 
 theorem synReceived_of {st : conn.State} (h : synReceived st = true) : st = .SynReceived := by
   revert h

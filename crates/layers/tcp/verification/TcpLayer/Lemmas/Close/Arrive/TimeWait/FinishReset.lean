@@ -186,10 +186,10 @@ theorem finish_tw_reset
   let m : RecvMore := { localAddress := toAddr dst, ipOptions := [] }
   let nmId : Nat := slotRecordId i row
   let e1 : Ev Msg := .entry (.received x m)
-  let e2 : Ev Msg := .entry (.report now1.val .aborted)
+  let e2 : Ev Msg := .entry (.report now1.val .closedNormally)
   let x1 : Tagged Msg := { pair := some inc.pair, opens := none, ev := e1 }
   let x2 : Tagged Msg := { pair := none, opens := none, ev := e2 }
-  let es : List (CallsEv Msg) := [.host (.conn nmId x1), .queueReport nmId now1.val .aborted]
+  let es : List (CallsEv Msg) := [.host (.conn nmId x1), .queueReport nmId now1.val .closedNormally]
   let l' : List (CallsEv Msg) := l ++ es
   let inc1 : Inc Msg := TcpLayerTopRecoverable.extendLast inc e1
   let inc2 : Inc Msg := TcpLayerTopRecoverable.extendLast inc1 e2
@@ -212,7 +212,7 @@ theorem finish_tw_reset
     simp [cs', cs1, TcpLayerTopRecoverable.csSnoc, hn]
   have hinc1_ent : entries inc1.log = entries inc.log ++ [.received x m] :=
     entries_extendLast_entry inc (.received x m)
-  have hinc2_ent : entries inc2.log = entries inc.log ++ [.received x m, .report x.t .aborted] := by
+  have hinc2_ent : entries inc2.log = entries inc.log ++ [.received x m, .report x.t .closedNormally] := by
     rw [entries_extendLast_entry, hinc1_ent, hxt]; simp
   have hinc1_proto : inc1.proto = inc.proto ++ [.received x] := by
     show proj (entries inc1.log) = _
@@ -280,13 +280,13 @@ theorem finish_tw_reset
     exact trace.cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _)
   have het2' :
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net' 0 tcpEndpointConfig
-        inc.agreed (entries inc.log ++ [.received x m, .report x.t .aborted]) inc.start.isReopened
+        inc.agreed (entries inc.log ++ [.received x m, .report x.t .closedNormally]) inc.start.isReopened
         (hostStaleOffer (toHostLog l ++ [HostEv.conn nmId x1]) cs1 nmId inc1)
         (hostHandedOff (toHostLog l ++ [HostEv.conn nmId x1]) cs1 nmId inc1)
         (inc.own.any Ev.isRebuilt) := by
-    have offers := timestampOfferOkWith_snoc (e := (.report x.t .aborted : Entry Msg))
+    have offers := timestampOfferOkWith_snoc (e := (.report x.t .closedNormally : Entry Msg))
       (fun _ _ same => nomatch same) (fun _ _ same => nomatch same) receivedTrace.timestampOfferOk
-    have isn := (isn_of_trace receivedTrace).snoc_nonSend (e := (.report x.t .aborted : Entry Msg))
+    have isn := (isn_of_trace receivedTrace).snoc_nonSend (e := (.report x.t .closedNormally : Entry Msg))
       (fun _ _ same => nomatch same)
     rw [List.append_assoc] at offers isn
     exact (het2.replace_timestampOfferOk offers).replace_isnClockDrivenOk isn
@@ -358,13 +358,13 @@ theorem finish_tw_reset
         simp [cs', TcpLayerTopRecoverable.csSnoc, hn]
     rw [hhost_eq, ← hcs_fun]
     exact TcpLayerTopTimersTickReads.hostReads_append_quiet_tags hR1 hnm1 hcs1_nm
-      [x2] [.report now1.val .aborted] rfl hhost_le1
+      [x2] [.report now1.val .closedNormally] rfl hhost_le1
       (fun e he => by rw [List.mem_singleton.mp he]; rfl)
       (fun e he => by rw [List.mem_singleton.mp he]; trivial)
       (fun t0 he => nomatch List.mem_singleton.mp he)
       (fun y hy => by
         rw [List.mem_singleton.mp hy]
-        exact tagOk_none inc1.pair (.report now1.val .aborted) rfl rfl rfl)
+        exact tagOk_none inc1.pair (.report now1.val .closedNormally) rfl rfl rfl)
       (fun y hy _ _ => by rw [List.mem_singleton.mp hy]; trivial)
       hnext2 complete1
       (fun u he => nomatch List.mem_singleton.mp he)
@@ -423,9 +423,9 @@ theorem finish_tw_reset
         (by rw [← hClk.clock_eq]; exact hclk_le))
       (fun _ hb => by cases hb)
   have hnd2 : NonDecreasing l' := by
-    have h2 : NonDecreasing ((l ++ [.host (.conn nmId x1)]) ++ [.queueReport nmId now1.val .aborted]) := by
+    have h2 : NonDecreasing ((l ++ [.host (.conn nmId x1)]) ++ [.queueReport nmId now1.val .closedNormally]) := by
       have h := nonDecreasing_insert (l := l ++ [.host (.conn nmId x1)]) (m := [])
-        (e := .queueReport nmId now1.val .aborted) (t := now1.val)
+        (e := .queueReport nmId now1.val .closedNormally) (t := now1.val)
         (by simpa using hnd1) rfl
         (fun a ha ta hta => by
           rw [List.mem_append, List.mem_singleton] at ha
@@ -473,19 +473,19 @@ theorem finish_tw_reset
     have howed_l' : owedState l' = some ost := by
       unfold owedState at host ⊢; rw [show l' = l ++ es from rfl, owedFrom_append, host]
       simp [es, owedFrom, HostCalls.owedStep, noDeferredReply, x1]
-    have hprs' : pendingReports l' = some (prs ++ [(nmId, .aborted)]) := by
+    have hprs' : pendingReports l' = some (prs ++ [(nmId, .closedNormally)]) := by
       unfold pendingReports at hprs ⊢; rw [show l' = l ++ es from rfl, pendingReportsFrom_append, hprs]
-      simp [es, pendingReportsFrom, reportsStep, upsertReport_aborted]
+      simp [es, pendingReportsFrom, reportsStep, upsertReport_closedNormally]
     have hcl_none : row.reports.close = conn.CloseReport.None :=
       hRows.live_no_close_report i row hslot (by rw [htw]; intro h0; cases h0)
     have hrpr_c' (r : Report) :
-        r ∈ rowPendingReports c' ↔ r = .aborted ∨ r ∈ rowPendingReports row := by
+        r ∈ rowPendingReports c' ↔ r = .closedNormally ∨ r ∈ rowPendingReports row := by
       unfold rowPendingReports
       rw [hrst.reports]
       simp [hcl_none, or_assoc, or_left_comm, or_comm]
-    have hnot_mem_prs : (nmId, Report.aborted) ∉ prs := by
+    have hnot_mem_prs : (nmId, Report.closedNormally) ∉ prs := by
       intro hmem
-      obtain ⟨j, rj, hslj, hidj, hrj⟩ := (hp2 nmId .aborted).mp hmem
+      obtain ⟨j, rj, hslj, hidj, hrj⟩ := (hp2 nmId .closedNormally).mp hmem
       by_cases hji : j = i
       · subst hji; obtain ⟨_, _, _, hr0⟩ := hslj
         rw [hrow_get] at hr0; obtain rfl := Option.some.inj (Result.ok_injective hr0)
@@ -501,7 +501,7 @@ theorem finish_tw_reset
           rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
           · rw [hrst.retrans]; exact hQ.advice_owed_sound hao j row hslot
           · exact hQ.advice_owed_sound hao j r' hsl0,
-        pending_reports_match := ⟨prs ++ [(nmId, .aborted)], hprs',
+        pending_reports_match := ⟨prs ++ [(nmId, .closedNormally)], hprs',
           List.nodup_append.mpr ⟨hpnd, List.nodup_singleton _, fun a ha b hb => by
             simp only [List.mem_singleton] at hb; subst hb; intro heq; subst heq; exact hnot_mem_prs ha⟩,
           ?_, ?_⟩ }
@@ -534,7 +534,7 @@ theorem finish_tw_reset
       · rw [hrst.reports]
         constructor
         · intro _ empty
-          have report := (hrpr_c' .aborted).mpr (.inl rfl)
+          have report := (hrpr_c' .closedNormally).mpr (.inl rfl)
           rw [empty] at report
           cases report
         · intro _
@@ -663,7 +663,7 @@ theorem finish_tw_reset
       slot_wf := hslotWf_cl
       closed_inc_ended := fun _ => by
         rw [hid_c']
-        have hinc2_proj : proj (entries inc.log ++ [.received x m, .report x.t .aborted]) = inc2.proto := by
+        have hinc2_proj : proj (entries inc.log ++ [.received x m, .report x.t .closedNormally]) = inc2.proto := by
           rw [← hinc2_ent]; rfl
         exact TcpLayerTopTimersTickLogParts.ClosedIncOk.of_ended hend2_p hnet_pair
           (by rw [← hinc2_proj]; exact howed2)
@@ -690,7 +690,7 @@ theorem finish_tw_reset
           have received : (Ev.entry (.received x m) : Ev Msg) = .entry (.wire (.closed u .handOff)) := closes
           cases received
         · obtain ⟨_, rfl⟩ := HostEv.conn.inj same
-          have reported : (Ev.entry (.report now1.val .aborted) : Ev Msg) =
+          have reported : (Ev.entry (.report now1.val .closedNormally) : Ev Msg) =
               .entry (.wire (.closed u .handOff)) := closes
           cases reported)
   -- `NotBeforeInv`

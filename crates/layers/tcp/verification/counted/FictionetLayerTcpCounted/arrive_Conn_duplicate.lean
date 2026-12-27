@@ -6,6 +6,7 @@ public import FictionetLayerTcpCounted.arrive_Conn_cap_successive_loss
 public import FictionetLayerTcpCounted.arrive_Conn_ep_round_check
 public import FictionetLayerTcpCounted.arrive_Conn_init_recovery_budget
 public import FictionetLayerTcpCounted.arrive_Conn_sack_recovery
+public import FictionetLayerTcpCounted.arrive_has
 public import FictionetLayerTcpCounted.congestion_cubic_duplicate_ack
 public import FictionetLayerTcpCounted.congestion_cut_once
 public import FictionetLayerTcpCounted.congestion_duplicate_ack
@@ -33,7 +34,7 @@ def arrive.Conn.duplicate
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) (window : Std.U16) (ece_block : Bool)
+  assemble.Run)) (self : conn.Conn B E) (seg : arrive.Seg) (ece_block : Bool)
   (new_sack : Bool) :
   C (conn.Conn B E)
   := counted_do
@@ -73,14 +74,15 @@ def arrive.Conn.duplicate
                     { self.incarnation.congestion with recovery := r }
               }
         }
-  if (¬ self1.incarnation.has_rx_ack_window) ||
-    (self1.incarnation.last_rx_ack_window != window)
+  let b ← arrive.has seg.flags arrive.FIN
+  if (((seg.text > 0#usize) || b) || (¬ self1.incarnation.has_rx_ack_window))
+    || (self1.incarnation.last_rx_ack_window != seg.window)
   then
-    let (r1, b) ←
+    let (r1, b1) ←
       match self1.incarnation.congestion.repair with
       | congestion.Repair.Partial => _root_.Counted.C.pure (congestion.Repair.Partial, false)
       | congestion.Repair.Sack => _root_.Counted.C.pure (congestion.Repair.Sack, true)
-    if fast && b
+    if fast && b1
     then
       arrive.Conn.sack_recovery coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -172,7 +174,7 @@ def arrive.Conn.duplicate
           }
       else
         counted_do
-        let (s, b) ←
+        let (s, b1) ←
           match self1.incarnation.agreed.sack with
           | conn.Sack.Off => _root_.Counted.C.pure (conn.Sack.Off, true)
           | conn.Sack.On => _root_.Counted.C.pure (conn.Sack.On, false)
@@ -195,7 +197,7 @@ def arrive.Conn.duplicate
             }
         let (i1, s1, i2) ←
           if (((((¬ was_fast) && (¬ ece_block)) && (c2.duplicate_acks >
-            0#u64)) && (b || new_sack)) && (sc.limited_credit < 2#u8)) && (i >
+            0#u64)) && (b1 || new_sack)) && (sc.limited_credit < 2#u8)) && (i >
             0#u64)
           then
             counted_do
@@ -204,11 +206,11 @@ def arrive.Conn.duplicate
             _root_.Counted.C.pure (i4, s, i3)
           else
             counted_do
-            let b1 ←
+            let b2 ←
               match s with
               | conn.Sack.Off => _root_.Counted.C.pure true
               | conn.Sack.On => _root_.Counted.C.pure false
-            let i3 ← if b1 || new_sack
+            let i3 ← if b2 || new_sack
                        then _root_.Counted.C.pure sc.limited_credit
                        else _root_.Counted.C.pure 0#u8
             _root_.Counted.C.pure (self1.incarnation.cold_mask, s, i3)
@@ -227,13 +229,13 @@ def arrive.Conn.duplicate
                     cc := c1
                 }
           }
-    let b ←
+    let b1 ←
       match resend with
       | conn.Resend.No => _root_.Counted.C.pure false
       | conn.Resend.First => _root_.Counted.C.pure true
       | conn.Resend.Lost => _root_.Counted.C.pure false
     let self3 ←
-      if b
+      if b1
       then
         counted_do
         let self4 ←
@@ -313,12 +315,12 @@ def arrive.Conn.duplicate
                     }
               }
           else _root_.Counted.C.pure self6
-        let (e, b1) ←
+        let (e, b2) ←
           match self7.incarnation.agreed.ecn with
           | conn.Ecn.Off => _root_.Counted.C.pure (conn.Ecn.Off, false)
           | conn.Ecn.On => _root_.Counted.C.pure (conn.Ecn.On, true)
         let (s, es) ←
-          if b1
+          if b2
           then
             _root_.Counted.C.pure (self7.incarnation.send,
               {
@@ -351,16 +353,16 @@ def arrive.Conn.duplicate
                 }
           }
       else _root_.Counted.C.pure self2
-    let (r2, b1) ←
+    let (r2, b2) ←
       match self3.incarnation.congestion.recovery with
       | congestion.Recovery.None => _root_.Counted.C.pure (congestion.Recovery.None, false)
       | congestion.Recovery.Fast => _root_.Counted.C.pure (congestion.Recovery.Fast, true)
       | congestion.Recovery.Timeout => _root_.Counted.C.pure (congestion.Recovery.Timeout, false)
-    let (r3, b2) ←
+    let (r3, b3) ←
       match self3.incarnation.congestion.repair with
       | congestion.Repair.Partial => _root_.Counted.C.pure (congestion.Repair.Partial, false)
       | congestion.Repair.Sack => _root_.Counted.C.pure (congestion.Repair.Sack, true)
-    if b1 && b2
+    if b2 && b3
     then
       arrive.Conn.sack_recovery coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -403,10 +405,11 @@ theorem arrive.Conn.duplicate.up
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) (window : Std.U16) (ece_block : Bool)
+  assemble.Run)) (self : conn.Conn B E) (seg : arrive.Seg) (ece_block : Bool)
   (new_sack : Bool)  :
-    Up (fictionet_layer_tcp.arrive.Conn.duplicate coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self window ece_block new_sack) (arrive.Conn.duplicate coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self window ece_block new_sack) := by
+    Up (fictionet_layer_tcp.arrive.Conn.duplicate coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg ece_block new_sack) (arrive.Conn.duplicate coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg ece_block new_sack) := by
   have := @fictionet_layer_tcp.Counted.arrive.Conn.ep_round_check.up
+  have := @fictionet_layer_tcp.Counted.arrive.has.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.sack_recovery.up
   have := @fictionet_layer_tcp.Counted.congestion.flight.up
   have := @fictionet_layer_tcp.Counted.seq.sub0.up
@@ -428,10 +431,11 @@ theorem arrive.Conn.duplicate.down
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) (window : Std.U16) (ece_block : Bool)
+  assemble.Run)) (self : conn.Conn B E) (seg : arrive.Seg) (ece_block : Bool)
   (new_sack : Bool)  :
-    Down (fictionet_layer_tcp.arrive.Conn.duplicate coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self window ece_block new_sack) (arrive.Conn.duplicate coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self window ece_block new_sack) := by
+    Down (fictionet_layer_tcp.arrive.Conn.duplicate coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg ece_block new_sack) (arrive.Conn.duplicate coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg ece_block new_sack) := by
   have := @fictionet_layer_tcp.Counted.arrive.Conn.ep_round_check.down
+  have := @fictionet_layer_tcp.Counted.arrive.has.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.sack_recovery.down
   have := @fictionet_layer_tcp.Counted.congestion.flight.down
   have := @fictionet_layer_tcp.Counted.seq.sub0.down
@@ -453,9 +457,9 @@ theorem arrive.Conn.duplicate.erase
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) (window : Std.U16) (ece_block : Bool)
+  assemble.Run)) (self : conn.Conn B E) (seg : arrive.Seg) (ece_block : Bool)
   (new_sack : Bool)  :
-    Erases (fictionet_layer_tcp.arrive.Conn.duplicate coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self window ece_block new_sack) (arrive.Conn.duplicate coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self window ece_block new_sack) :=
-  Erases.of (arrive.Conn.duplicate.up coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self window ece_block new_sack) (arrive.Conn.duplicate.down coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self window ece_block new_sack)
+    Erases (fictionet_layer_tcp.arrive.Conn.duplicate coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg ece_block new_sack) (arrive.Conn.duplicate coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg ece_block new_sack) :=
+  Erases.of (arrive.Conn.duplicate.up coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg ece_block new_sack) (arrive.Conn.duplicate.down coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg ece_block new_sack)
 
 end fictionet_layer_tcp.Counted

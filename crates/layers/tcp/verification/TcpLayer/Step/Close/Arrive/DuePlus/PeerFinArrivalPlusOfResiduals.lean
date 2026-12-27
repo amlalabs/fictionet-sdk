@@ -459,7 +459,7 @@ theorem peerFinKeptPlus_of_goPlus
     obtain ⟨pos, hpos, c', hres', hat, -, -⟩ := TcpLayerTopCloseArriveSyncSpec.arrive_reset_sync_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      cT0 sg.seq hns env.next_lim env.wnd_le
+      cT0 sg.seq hns (TcpLayerReset.closeReport_aborted hns (open_data_state_ne hopen1).2.1) env.next_lim env.wnd_le
     rw [hres] at hres'; obtain rfl := Result.ok_injective hres'
     have hsq : sg.seq.val < 4294967296 := by have := sg.seq.hBounds; simpa using this
     have hseq' : sg.seq.val = cT0.recv.next.val % 4294967296 := by
@@ -515,7 +515,7 @@ theorem peerFinKeptPlus_of_goPlus
       (fun hadv => rel1.host_queue.advice_owed_sound hadv i cT0 curSlot)
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl (Or.inl ⟨rfl, rfl⟩)
-      (by unfold resetReport; rw [env.phase]; rfl) rfl rfl rfl
+      (by rw [env.phase]; rfl) rfl rfl rfl
       hwf.recv_ring (TcpLayerTopCloseHelpers.ringWf_clear hwf.send_ring)
       rfl rfl rfl rfl rfl rfl hdef0 hsound
       (by change cT0.now.val ≤ after1.clock.val; rw [hnow1, hclk1])

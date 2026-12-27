@@ -529,7 +529,7 @@ theorem nonadv_recovery_kept (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       ¬ TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window :=
     fun ha ht hf hfl g => hnf2 (close_go_third_fast H hiu H.lift ⟨ha, ht, hf, hfl, g⟩)
   -- the ACK check: the recovery state kept, the round's send count read
-  obtain ⟨cg0, c30, hframe0, -, hdupq0, hnodup0, hentry0, -, -, -⟩ :=
+  obtain ⟨cg0, c30, hframe0, -, hdupq0, hnodup0, hentry0, -, -⟩ :=
     TcpLayerTopDataGeneralGoReactCong.same_ack_congestion
       (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
       (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) H.env.sacked hlim H.env.cong

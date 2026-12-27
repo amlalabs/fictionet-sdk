@@ -499,8 +499,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// `reports.abandoned`), else CLOSED with flushed buffers, the octets
     /// received in order kept for RECEIVE (`receive_refusal`), and
     /// `CloseReport::Refused` from any other SYN-RECEIVED ("the connection
-    /// was refused; signal the user "connection refused"") or
-    /// `CloseReport::Aborted` (MUST-12).
+    /// was refused; signal the user "connection refused""), and in TIME-WAIT,
+    /// where both FINs are acknowledged, `CloseReport::Normal` as at the 2 MSL
+    /// timeout, or `CloseReport::Aborted` (MUST-12).
     #[cold]
     #[inline(never)]
     pub(crate) const fn reset(&mut self) {
@@ -508,10 +509,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if back {
             self.passive_back_to_listen();
         } else {
-            self.reports.close = if matches!(self.incarnation.state, State::SynReceived) {
-                CloseReport::Refused
-            } else {
-                CloseReport::Aborted
+            self.reports.close = match self.incarnation.state {
+                State::SynReceived => CloseReport::Refused,
+                State::TimeWait => CloseReport::Normal,
+                _ => CloseReport::Aborted,
             };
             self.reports.pending = true;
             // Refused while our SYN was not acknowledged.
@@ -1582,15 +1583,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.set_retransmit(self.incarnation.ecn.hold_end);
             }
         } else if (ack == una)
-            & (seg.text == 0)
-            & !has(seg.flags, FIN)
+            & (has_sack | ((seg.text == 0) & !has(seg.flags, FIN)))
             & (self.incarnation.send.max > una)
             & (una > self.incarnation.send.iss)
         {
             // RFC 5681 section 2: a duplicate ACK needs outstanding data;
             // with our SYN unacknowledged (SND.UNA = ISS) only the SYN and
-            // our FIN are outstanding, and they are not data.
-            self.duplicate(seg.window, ece_block, new_sack);
+            // our FIN are outstanding, and they are not data. Text or a FIN
+            // without SACK blocks says nothing about our data.
+            self.duplicate(seg, ece_block, new_sack);
         }
         if has_sack && (una <= ack) && (ack <= self.incarnation.send.max) {
             self.enter_sack_recovery(ece_block, una < ack, new_sack);
@@ -1654,6 +1655,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             };
             self.changed = true;
         }
+        // A lost SYN,ACK cut ssthresh, but no data has been lost: it goes back
+        // to its initial value (RFC 5681 section 3.1), as Linux's
+        // `tcp_init_metrics` does. cwnd stays at one segment.
+        self.incarnation.congestion.ssthresh = congestion::LARGEST_WINDOW;
         self.incarnation.send.window = offered;
         self.incarnation.send.taken = offered;
         let edge = ack.saturating_add(offered);
@@ -2167,23 +2172,29 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.send_cold.ep_partial = PartialAck::NotYet;
     }
 
-    /// A duplicate ACK (RFC 5681 section 3.2 / RFC 9438 section 4.6): the
-    /// third triggers fast retransmit and fast recovery.
+    /// An ACK of SND.UNA with data outstanding. A duplicate ACK (RFC 5681
+    /// section 3.2 / RFC 9438 section 4.6) counts: the third triggers fast
+    /// retransmit and fast recovery.
     #[allow(
         clippy::too_many_lines,
         reason = "handles Reno/CUBIC dup-ACK, ECN clamp, RFC 5681 §4.3 successive-loss and budget init"
     )]
     #[cold]
     #[inline(never)]
-    fn duplicate(&mut self, window: u16, ece_block: bool, new_sack: bool) {
+    fn duplicate(&mut self, seg: &Seg, ece_block: bool, new_sack: bool) {
         let fast = matches!(self.incarnation.congestion.recovery, Recovery::Fast);
         if fast {
             self.ep_round_check(false);
         }
-        if !self.incarnation.has_rx_ack_window | (self.incarnation.last_rx_ack_window != window) {
-            // Not a duplicate as RFC 5681 counts them (the window moved), but
-            // in SACK loss recovery every ACK is answered from the scoreboard
-            // (RFC 6675 section 5, step C).
+        if (seg.text > 0)
+            | has(seg.flags, FIN)
+            | !self.incarnation.has_rx_ack_window
+            | (self.incarnation.last_rx_ack_window != seg.window)
+        {
+            // Not a duplicate as RFC 5681 section 2 counts them (it carries
+            // data or a FIN, or the window moved), but in SACK loss recovery
+            // every ACK is answered from the scoreboard (RFC 6675 section 5,
+            // steps B and C).
             if fast & matches!(self.incarnation.congestion.repair, Repair::Sack) {
                 self.sack_recovery();
             }

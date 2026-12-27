@@ -79,8 +79,8 @@ open TcpLayerTopDataGeneralGoSameAckCong (ColdKeep)
 
 /-- The advancing ACK's congestion readback in every state but SYN-RECEIVED and TIME-WAIT,
 whether or not the SYN was acknowledged earlier: when SND.UNA is still ISS the ACK check first
-seeds the send window (`initial_adv_ack_accept`), which keeps every field the congestion walk
-reads, and then runs the same `accept_ack`. -/
+seeds the send window and `ssthresh` (`initial_adv_ack_accept`), then runs the same
+`accept_ack`. The walk starts from `TcpEffect.ackCongestion c ack`. -/
 theorem adv_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
     {c c2 : conn.Conn B E} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64}
@@ -96,8 +96,8 @@ theorem adv_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
     (hnoece : c.agreed.ecn = .Off ∨ (TcpProtoSpec.Flags.ofNat seg.flags.val).ece = false)
     (hcms : ColdMaskSound c) :
     ∃ (bytes : U64) (pass : Bool) (r : Option U64) (cg : congestion.Congestion) (beforeEntry afterEntry : conn.Conn B E),
-      (congestion.open_ack (TcpEffect.hyAcked c.congestion ack c.send.max pass r) bytes c.send.una c.send.max = ok cg ∨
-        (c.settings.algorithm = .Cubic ∧ CubicShape (TcpEffect.hyAcked c.congestion ack c.send.max pass r) cg)) ∧
+      (congestion.open_ack (TcpEffect.hyAcked (TcpEffect.ackCongestion c ack) ack c.send.max pass r) bytes c.send.una c.send.max = ok cg ∨
+        (c.settings.algorithm = .Cubic ∧ CubicShape (TcpEffect.hyAcked (TcpEffect.ackCongestion c ack) ack c.send.max pass r) cg)) ∧
       beforeEntry.congestion = cg ∧ LossKeep c beforeEntry ack c.send.max ∧
       beforeEntry.ecn = c.ecn ∧
       beforeEntry.send.una = ack ∧ beforeEntry.send.max = c.send.max ∧
@@ -110,7 +110,7 @@ theorem adv_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
             beforeEntry beforeEntry.sacked afterEntry.congestion)) ∧
       c2.cc = afterEntry.cc ∧
       (c.settings.algorithm = .Cubic → bytes.val ≤ ack.val - c.send.una.val ∧
-        CubicCall (TcpEffect.hyAcked c.congestion ack c.send.max pass r) c.cc.cubic bytes cg beforeEntry.cc.cubic) ∧
+        CubicCall (TcpEffect.hyAcked (TcpEffect.ackCongestion c ack) ack c.send.max pass r) c.cc.cubic bytes cg beforeEntry.cc.cubic) ∧
       (c.settings.algorithm = .Reno → beforeEntry.cc.cubic = c.cc.cubic) ∧
       ((c.cc.cubic.epoch_active = true → c.settings.algorithm = .Cubic) →
         c2.cc.cubic.epoch_active = true →
@@ -121,10 +121,11 @@ theorem adv_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
   · obtain ⟨wnd, pos, mask, sound, accept⟩ :=
       initial_adv_ack_accept (iR := iR) (iM := iM) (eR := eR) (eM := eM) notSynReceived initial
         hadv hle recvLimit shift hlift hgo
+    rw [TcpEffect.ackCongestion_of_syn ⟨initial, hadv⟩]
     exact accept_ack_congestion_cases_cc
       (c := { c with
         incarnation.cold_mask := mask
-        incarnation.send := TcpEffect.ackOfSynSend c.send wnd pos ack })
+        incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := TcpEffect.ackOfSynSend c.send wnd pos ack })
       lwE hsacked hlim hmss notTimeWait accept hadv hle hnf hnoece sound
   have inside := adv_ack_in_range (c := c) hadv hle
   have notInitial : ¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) :=
@@ -132,6 +133,7 @@ theorem adv_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
   obtain ⟨wrapper, _⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
     iR iM eR eM c seg sack sack_len ack hlift inside notSynReceived
   rw [wrapper notInitial] at hgo
+  rw [TcpEffect.ackCongestion_of_not_syn notInitial]
   exact accept_ack_congestion_cases_cc lwE hsacked hlim hmss notTimeWait hgo hadv hle hnf hnoece hcms
 
 #print axioms adv_ack_congestion_cases_cc
@@ -152,11 +154,11 @@ theorem adv_open_congestion_cc (lwE : PoolProofs.Lawful eR eM)
     (hnoece : c.agreed.ecn = .Off ∨ (TcpProtoSpec.Flags.ofNat seg.flags.val).ece = false)
     (hcms : ColdMaskSound c)
     (quiet : c2.congestion.recovery ≠ .Fast) :
-    ∃ bytes pass r cg, (congestion.open_ack (TcpEffect.hyAcked c.congestion ack c.send.max pass r) bytes c.send.una c.send.max = ok cg ∨
-        (c.settings.algorithm = .Cubic ∧ CubicShape (TcpEffect.hyAcked c.congestion ack c.send.max pass r) cg)) ∧
+    ∃ bytes pass r cg, (congestion.open_ack (TcpEffect.hyAcked (TcpEffect.ackCongestion c ack) ack c.send.max pass r) bytes c.send.una c.send.max = ok cg ∨
+        (c.settings.algorithm = .Cubic ∧ CubicShape (TcpEffect.hyAcked (TcpEffect.ackCongestion c ack) ack c.send.max pass r) cg)) ∧
       c2.congestion = cg ∧ LossKeep c c2 ack c.send.max ∧ c2.ecn = c.ecn ∧
       (c.settings.algorithm = .Cubic → bytes.val ≤ ack.val - c.send.una.val ∧
-        CubicCall (TcpEffect.hyAcked c.congestion ack c.send.max pass r) c.cc.cubic bytes cg c2.cc.cubic) ∧
+        CubicCall (TcpEffect.hyAcked (TcpEffect.ackCongestion c ack) ack c.send.max pass r) c.cc.cubic bytes cg c2.cc.cubic) ∧
       (c.settings.algorithm = .Reno → c2.cc.cubic = c.cc.cubic) := by
   obtain ⟨bytes, pass, r, cg, beforeEntry, afterEntry, openAck, beforeCong, beforeCold, beforeEcn, _, _, _, _,
     tail, hentry, tailCc, call, reno, _⟩ :=
@@ -191,15 +193,15 @@ theorem adv_open_epoch (lwE : PoolProofs.Lawful eR eM)
     (TcpLayerCubic.EpochKept c.cc.cubic c2.cc.cubic ∧
       c2.congestion.cwnd = c.congestion.cwnd) ∨
     (c.settings.algorithm = .Reno ∧ c2.cc.cubic = c.cc.cubic) ∨
-    (c2.cc.cubic.epoch_active = false ∧ c.congestion.cwnd.val ≤ c.congestion.ssthresh.val ∧
+    (c2.cc.cubic.epoch_active = false ∧ c.congestion.cwnd.val ≤ (TcpEffect.ackCongestion c ack).ssthresh.val ∧
       c2.congestion.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val) ∨
     ∃ acked, c.settings.algorithm = .Cubic ∧ acked.val ≤ ack.val - c.send.una.val ∧
-      CubicCall c.congestion c.cc.cubic acked c2.congestion c2.cc.cubic := by
+      CubicCall (TcpEffect.ackCongestion c ack) c.cc.cubic acked c2.congestion c2.cc.cubic := by
   by_cases echo : c.agreed.ecn = .On ∧ (TcpProtoSpec.Flags.ofNat seg.flags.val).ece = true
   · obtain ⟨pass, r, kept, epoch⟩ := adv_ece_no_eceCut_congestion lwE hsacked hlim hwfc
       notSynReceived notTimeWait recvLimit shift hgo hlift hadv hle nonFast echo.1 echo.2 noCut quiet
     have window : c2.congestion.cwnd = c.congestion.cwnd := by
-      rw [kept]; exact hyAcked_cwnd c.congestion ack c.send.max pass r
+      rw [kept]; exact hyAcked_cwnd (TcpEffect.ackCongestion c ack) ack c.send.max pass r
     exact Or.inl ⟨.of_eq epoch, window⟩
   · have noEcho : c.agreed.ecn = .Off ∨ (TcpProtoSpec.Flags.ofNat seg.flags.val).ece = false := by
       cases enabled : c.agreed.ecn
@@ -217,13 +219,13 @@ theorem adv_open_epoch (lwE : PoolProofs.Lawful eR eM)
         · rfl
       obtain ⟨count, ack', rtt', now', app', run⟩ := cubic isCubic
       rw [← actual] at run
-      by_cases hss : c.congestion.cwnd.val ≤ c.congestion.ssthresh.val
-      · have hnfHy : (TcpEffect.hyAcked c.congestion ack c.send.max pass r).recovery ≠ .Fast := by
+      by_cases hss : c.congestion.cwnd.val ≤ (TcpEffect.ackCongestion c ack).ssthresh.val
+      · have hnfHy : (TcpEffect.hyAcked (TcpEffect.ackCongestion c ack) ack c.send.max pass r).recovery ≠ .Fast := by
           rw [hyAcked_recovery]; exact nonFast
-        have hssHy : (TcpEffect.hyAcked c.congestion ack c.send.max pass r).cwnd.val ≤
-            (TcpEffect.hyAcked c.congestion ack c.send.max pass r).ssthresh.val := by
+        have hssHy : (TcpEffect.hyAcked (TcpEffect.ackCongestion c ack) ack c.send.max pass r).cwnd.val ≤
+            (TcpEffect.hyAcked (TcpEffect.ackCongestion c ack) ack c.send.max pass r).ssthresh.val := by
           rw [hyAcked_cwnd]
-          rcases (TcpEffect.hyAcked_frame c.congestion ack c.send.max pass r).2 with same | ⟨lowered, _⟩
+          rcases (TcpEffect.hyAcked_frame (TcpEffect.ackCongestion c ack) ack c.send.max pass r).2 with same | ⟨lowered, _⟩
           · rw [same]; exact hss
           · rw [lowered]
         obtain ⟨h0, happ, hslow, -, -, -⟩ :=
@@ -242,7 +244,7 @@ theorem adv_open_epoch (lwE : PoolProofs.Lawful eR eM)
             obtain ⟨hle', hoff⟩ := hslow hpos hssHy
             rw [hyAcked_cwnd, hyAcked_mss] at hle'
             exact Or.inr (Or.inr (Or.inl ⟨hoff rfl, hss, hle'⟩))
-      · have hoff := hyAcked_of_le c.congestion ack c.send.max pass r (by omega)
+      · have hoff := hyAcked_of_le (TcpEffect.ackCongestion c ack) ack c.send.max pass r (Nat.le_of_not_le hss)
         rw [hoff] at run
         exact Or.inr (Or.inr (Or.inr ⟨acked, isCubic, count, ack', rtt', now', app', run⟩))
 
@@ -593,7 +595,7 @@ theorem accept_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
       dsimp only [ceHy]; rw [lowered, mss]; exact floor.1
 
 /-- The ECN-Echo advancing ACK's congestion readback in every state but SYN-RECEIVED and
-TIME-WAIT, whether or not the SYN was acknowledged earlier (`initial_adv_ack_accept` seeds the
+TIME-WAIT, whether or not the SYN was acknowledged earlier (`initial_adv_ack_accept` seeds ssthresh and the
 send window first when SND.UNA is still ISS). -/
 theorem adv_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
     {c c2 : conn.Conn B E} {seg : arrive.Seg}
@@ -609,7 +611,7 @@ theorem adv_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
     (hnf : c.congestion.recovery ≠ .Fast)
     (hon : c.agreed.ecn = .On) (hece : (TcpProtoSpec.Flags.ofNat seg.flags.val).ece = true) :
     ∃ (ce : congestion.Congestion) (beforeEntry afterEntry : conn.Conn B E),
-      EceAckFrame c.congestion ce ∧
+      EceAckFrame (TcpEffect.ackCongestion c ack) ce ∧
       ((c.send.una.val < c.ecn.reduced_until.val ∨
         (TcpLayerTier1.eceDataEnd c.send).val ≤ c.ecn.reduced_until.val) → ce.cwnd = c.congestion.cwnd) ∧
       (ce.round_end = c.congestion.round_end ∨ ce.round_end = c.send.max) ∧
@@ -648,17 +650,21 @@ theorem adv_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
       accept_ack_congestion_cases_ece
       (c := { c with
         incarnation.cold_mask := mask
-        incarnation.send := TcpEffect.ackOfSynSend c.send wnd pos ack })
+        incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := TcpEffect.ackOfSynSend c.send wnd pos ack })
       lwE hsacked hlim hwfc notTimeWait accept hadv hle hnf hon hece
+    rw [TcpEffect.ackCongestion_of_syn ⟨initial, hadv⟩]
     -- our SYN unacknowledged (SND.UNA = ISS): `handle_ece` returns at its guard
     exact ⟨ce, bE, aE, k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, k12, k13,
-      (fun _ hne => absurd (congrArg UScalar.val initial) hne), floor⟩
+      (fun _ hne => absurd (congrArg UScalar.val initial) hne),
+      fun window _ => floor window
+        (Nat.le_trans hwfc.1 (by decide : 65535 ≤ (1073725440#u64 : U64).val))⟩
   have inside := adv_ack_in_range (c := c) hadv hle
   have notInitial : ¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) :=
     fun ⟨same, _⟩ => initial same
   obtain ⟨wrapper, _⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
     iR iM eR eM c seg sack sack_len ack hlift inside notSynReceived
   rw [wrapper notInitial] at hgo
+  rw [TcpEffect.ackCongestion_of_not_syn notInitial]
   exact accept_ack_congestion_cases_ece lwE hsacked hlim hwfc notTimeWait hgo hadv hle hnf hon hece
 
 #print axioms adv_ack_congestion_cases_ece
@@ -678,7 +684,7 @@ theorem adv_ece_congestion (lwE : PoolProofs.Lawful eR eM)
     (hnf : c.congestion.recovery ≠ .Fast)
     (hon : c.agreed.ecn = .On) (hece : (TcpProtoSpec.Flags.ofNat seg.flags.val).ece = true)
     (quiet : c2.congestion.recovery ≠ .Fast) :
-    ∃ ce : congestion.Congestion, EceAckFrame c.congestion ce ∧
+    ∃ ce : congestion.Congestion, EceAckFrame (TcpEffect.ackCongestion c ack) ce ∧
       ((c.send.una.val < c.ecn.reduced_until.val ∨
         (TcpLayerTier1.eceDataEnd c.send).val ≤ c.ecn.reduced_until.val) → ce.cwnd = c.congestion.cwnd) ∧
       (ce.round_end = c.congestion.round_end ∨ ce.round_end = c.send.max) ∧
@@ -809,7 +815,7 @@ theorem adv_cong_sync_of_ack_view_cc (lwB : PoolProofs.Lawful iR iM) (lwE : Pool
   have last2 := inRangeFacts.last_rx_ack_window
   have una2' : c2.send.una = ack := by rw [una2]; simp [hadv]
   -- the congestion state
-  obtain ⟨bytes', _, r, cg, hcg, hc2, hk2, -⟩ := adv_open_congestion_cc (iR := iR) (iM := iM) lwE env.sacked
+  obtain ⟨bytes', _, r, cg, hcg, hc2, hk2, -⟩ := TcpEffect.ackCongestion_of_past_iss (ack := ack) hiu ▸ adv_open_congestion_cc (iR := iR) (iM := iM) lwE env.sacked
     hlim env.cong.1 notSynReceived notTimeWait env.next_lim env.send_shift hgo hlift hadv range.2 hnf
     (hnoece.imp id (fun h => by rw [← hseg.flags]; exact h)) env.cold quiet
   have hk' : LossKeep c c' c'.send.una c.send.max := by

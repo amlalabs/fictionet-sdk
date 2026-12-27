@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Close.Arrive.Tw.Rfc.Endpoint.Core.ForallPrefixesSnocTw
 import TcpLayer.Lemmas.Close.Arrive.Tw.Rfc.State
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
 import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Recoverable.ReportSound
 
 /-! # TcpLayerTopCloseArriveTwRfc: EndpointTraceUntimed when the arrival resets the row -/
 
@@ -29,7 +30,7 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopCloseArriveTwRfc
 
 /-- Exact-seq `<RST>` `TIME-WAIT` arrival (`x.d.action = .reset`), followed immediately by
-`.report x.t .aborted`: closes the incarnation with `EndpointTraceUntimed`,
+`.report x.t .closedNormally`: closes the incarnation with `EndpointTraceUntimed`,
 `NoPendingEndpointObligations`, `owedReplies = []`, `pendingAbort = false`, `ended = true`,
 `RetransmittedOnExpiry`, and `ActiveOpenSentOk`! -/
 theorem endpoint_snoc_tw_reset {cookie : Bool} {Secret M : Type}
@@ -60,7 +61,7 @@ theorem endpoint_snoc_tw_reset {cookie : Bool} {Secret M : Type}
     (hm_rr : x.arrival.returnRoute = none)
     (offer : x.d.timestampOffer = tsOfferSetting a tr reopened)
     (challenge : ChallengeArrivalOk (cfgOf secret) cfg a tr x) :
-    let tr2 := tr ++ [.received x m, .report x.t .aborted]
+    let tr2 := tr ++ [.received x m, .report x.t .closedNormally]
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr2 reopened staleOffer handedOff cookie ∧
     NoPendingEndpointObligations cfg a tr2 reopened (cookie := cookie) ∧
     owedReplies a (proj tr2) = [] ∧
@@ -90,7 +91,7 @@ theorem endpoint_snoc_tw_reset {cookie : Bool} {Secret M : Type}
     endpoint_snoc_tw_core cfgOf secret net tolPpm cfg a tr reopened x m het hno
       hports ht hne hnrst hnpab htw hph_sync hiss huna_nxt htw_lt (Or.inr hnp) hCap' hAg' hrecv hnabort hm_loc hm_rr
       (by simpa [isTwSynDrop, hact_rst] using offer) challenge
-  have htr2_eq : tr2 = tr1 ++ [.report x.t .aborted] := by simp [tr2, tr1]
+  have htr2_eq : tr2 = tr1 ++ [.report x.t .closedNormally] := by simp [tr2, tr1]
   have hproj1 : proj tr1 = proj tr ++ [.received x] := by
     simp [tr1, proj, List.filterMap_append, Entry.event?]
   have hproj2 : proj tr2 = proj tr1 := by
@@ -98,7 +99,7 @@ theorem endpoint_snoc_tw_reset {cookie : Bool} {Secret M : Type}
   have hre_barrier : ∀ j, j < tr.length → reactionEnd tr2 j = reactionEnd tr1 j := by
     intro j hj
     unfold reactionEnd
-    have hdrop : tr2.drop (j + 1) = tr1.drop (j + 1) ++ [.report x.t .aborted] := by
+    have hdrop : tr2.drop (j + 1) = tr1.drop (j + 1) ++ [.report x.t .closedNormally] := by
       rw [htr2_eq, List.drop_append_of_le_length (by simp [tr1]; omega)]
     rw [hdrop]
     have hsplit : tr1.drop (j + 1) = tr.drop (j + 1) ++ [Entry.received x m] := by
@@ -121,12 +122,12 @@ theorem endpoint_snoc_tw_reset {cookie : Bool} {Secret M : Type}
     rw [h1]; simp only [tr1, List.length_append, List.length_singleton]; omega
   have hre_last : reactionEnd tr2 tr.length = tr.length + 2 := by
     unfold reactionEnd
-    have hdrop : tr2.drop (tr.length + 1) = [.report x.t .aborted] := by
+    have hdrop : tr2.drop (tr.length + 1) = [.report x.t .closedNormally] := by
       rw [htr2_eq, List.drop_append_of_le_length (by simp [tr1])]
       simp [tr1]
     rw [hdrop]; simp [List.takeWhile, Entry.isReaction]
-  -- Helper lemmas for `tr2 = tr1 ++ [.report x.t .aborted]`
-  set er : Entry M := .report x.t .aborted
+  -- Helper lemmas for `tr2 = tr1 ++ [.report x.t .closedNormally]`
+  set er : Entry M := .report x.t .closedNormally
   have hne_r_rtt : ∀ t r, er ≠ Entry.rtt t r := fun _ _ h => by dsimp only [er] at h; cases h
   have hne_r_sent : ∀ s ms, er ≠ Entry.sent s ms := fun _ _ h => by dsimp only [er] at h; cases h
   have hne_r_recv : ∀ xr mr, er ≠ Entry.received xr mr := fun _ _ h => by dsimp only [er] at h; cases h
@@ -424,7 +425,7 @@ theorem endpoint_snoc_tw_reset {cookie : Bool} {Secret M : Type}
         · exact Or.inr (Or.inr (Or.inl ⟨t', y, by rwa [getElem?_snoc_lt_tw (by omega)]⟩))
         · exact Or.inr (Or.inr (Or.inr ⟨xr, mr, by rwa [getElem?_snoc_lt_tw (by omega)], h1, h2,
             by rwa [take_snoc_le_tw tr1 er (by omega)], by rwa [take_snoc_le_tw tr1 er (by omega)]⟩))
-    · -- CloseReportOk: handles `i = tr.length` via `k = tr.length + 1` (`er = .report x.t .aborted`, `resetReport` in TIME-WAIT)!
+    · -- CloseReportOk: handles `i = tr.length` via `k = tr.length + 1` (`er = .report x.t .closedNormally`, `resetReport` in TIME-WAIT)!
       intro i hi_lt
       refine ⟨fun xr mr hi hact => ?_, fun ti cl hi hfin => ?_⟩
       · have hilt1 := lt_of_getElem?_snoc_ne_tw hi (hne_r_recv xr mr).symm
@@ -434,7 +435,7 @@ theorem endpoint_snoc_tw_reset {cookie : Bool} {Secret M : Type}
           refine ⟨tr.length + 1, x.t, ?_, ?_⟩
           · unfold inResponse; simp; intro k hk; exact Or.inl hk
           · rw [List.getElem?_append_right (by rw [htr1_len])]
-            simp [htr1_len, er, tr1, List.take_left, resetReport, hph_sync]
+            simp [htr1_len, er, tr1, List.take_left, resetReport, hph_sync, htw]
         · have hi1 : i + 1 < tr1.length := by rw [htr1_len]; omega
           obtain ⟨k, tk, hir, hk⟩ := (hCloseRep1 i hi1).1 xr mr hi hact
           have hklt : k < tr1.length := (List.getElem?_eq_some_iff.mp hk).1
@@ -697,7 +698,7 @@ theorem endpoint_snoc_tw_reset {cookie : Bool} {Secret M : Type}
           exact ⟨k, tk, by rwa [inResponse_snoc_le_tw tr1 er (by omega)], by rwa [getElem?_snoc_lt_tw hklt]⟩
       · have hilt1 := lt_of_getElem?_snoc_ne_tw hi (hne_r_wire (.closed ti .timeout)).symm
         rw [getElem?_snoc_lt_tw hilt1] at hi; exact False.elim (hno_closed_tr1 i ti .timeout hi)
-    · -- ReportSoundOk: `i = tr1.length` (`er = .report x.t .aborted`) points to `j = tr.length` (`received x m`)!
+    · -- ReportSoundOk: `i = tr1.length` (`er = .report x.t .closedNormally`) points to `j = tr.length` (`received x m`)!
       refine ⟨?_, ?_, ?_, ?_⟩
       rotate_left
       · exact timestampOfferOkWith_snoc (fun s n eq => (hne_r_sent s n eq).elim)
@@ -713,95 +714,16 @@ theorem endpoint_snoc_tw_reset {cookie : Bool} {Secret M : Type}
         simp only [List.getElem?_append_right (le_refl _), Nat.sub_self, List.getElem?_cons_zero,
           er, Option.some.injEq, Entry.report.injEq] at hi
         obtain ⟨rfl, rfl⟩ := hi
-        left
-        refine ⟨tr.length, x, m, ?_, ?_, hact_rst⟩
+        right
+        refine ⟨tr.length, x, m, ?_, ?_, hact_rst, ?_⟩
         · unfold inResponse; simp [htr1_len]; intro k hk; exact Or.inl hk
         · rw [getElem?_snoc_lt_tw (by rw [htr1_len]; omega)]
           simp [tr1]
+        · rw [take_snoc_le_tw tr1 er (by omega)]
+          simpa [tr1] using htw
       · have hilt1 : i < tr1.length := by omega
         rw [getElem?_snoc_lt_tw hilt1] at hi
-        have hrs := hRepSound1 i ti r hi
-        cases r with
-        | closedNormally =>
-          obtain ⟨j, tc, cl, hir, hj, hfin⟩ := hrs
-          have hji := lt_of_inResponse_tw hir
-          exact ⟨j, tc, cl, by rwa [inResponse_snoc_le_tw tr1 er (by omega)],
-            by rwa [getElem?_snoc_lt_tw (by omega)], hfin⟩
-        | aborted =>
-          rcases hrs with ⟨j, xr, mr, hir, hj, hact⟩ | ⟨j, tc, hir, hj⟩ | ⟨j, tc, hir, hj⟩ |
-            ⟨j, tu, hir, hj⟩ | ⟨j, trc, hir, hj⟩
-          · have hji := lt_of_inResponse_tw hir
-            exact Or.inl ⟨j, xr, mr, by rwa [inResponse_snoc_le_tw tr1 er (by omega)],
-              by rwa [getElem?_snoc_lt_tw (by omega)], hact⟩
-          · have hji := lt_of_inResponse_tw hir
-            exact Or.inr (Or.inl ⟨j, tc, by rwa [inResponse_snoc_le_tw tr1 er (by omega)],
-              by rwa [getElem?_snoc_lt_tw (by omega)]⟩)
-          · have hji := lt_of_inResponse_tw hir
-            exact Or.inr (Or.inr (Or.inl ⟨j, tc, by rwa [inResponse_snoc_le_tw tr1 er (by omega)],
-              by rwa [getElem?_snoc_lt_tw (by omega)]⟩))
-          · have hji := lt_of_inResponse_tw hir
-            exact Or.inr (Or.inr (Or.inr (Or.inl ⟨j, tu, by rwa [inResponse_snoc_le_tw tr1 er (by omega)],
-              by rwa [getElem?_snoc_lt_tw (by omega)]⟩)))
-          · have hji := lt_of_inResponse_tw hir
-            exact Or.inr (Or.inr (Or.inr (Or.inr ⟨j, trc, by rwa [inResponse_snoc_le_tw tr1 er (by omega)],
-              by rwa [getElem?_snoc_lt_tw (by omega)]⟩)))
-        | refused =>
-          obtain ⟨j, x, m, hir, hj, hact, hph⟩ := hrs
-          have hji := lt_of_inResponse_tw hir
-          exact ⟨j, x, m, by rwa [inResponse_snoc_le_tw tr1 er (by omega)],
-            by rwa [getElem?_snoc_lt_tw (by omega)], hact,
-            by rwa [take_snoc_le_tw tr1 er (by omega)]⟩
-        | closing =>
-          obtain ⟨j, tu, hir, hj, hph, hq⟩ := hrs
-          have hji := lt_of_inResponse_tw hir
-          exact ⟨j, tu, by rwa [inResponse_snoc_le_tw tr1 er (by omega)],
-            by rwa [getElem?_snoc_lt_tw (by omega)], by rwa [take_snoc_le_tw tr1 er (by omega)],
-            by rwa [take_snoc_le_tw tr1 er (by omega)]⟩
-        | icmp ipv6 typ code =>
-          obtain ⟨j, ti', ie, hir, hj, h1, h2, h3, h4, hinf⟩ := hrs
-          have hji := lt_of_inResponse_tw hir
-          exact ⟨j, ti', ie, by rwa [inResponse_snoc_le_tw tr1 er (by omega)],
-            by rwa [getElem?_snoc_lt_tw (by omega)], h1, h2, h3, h4,
-            by rwa [take_snoc_le_tw tr1 er (by omega)]⟩
-        | excessiveRetransmission =>
-          obtain ⟨y, ho, hreach, hpa⟩ := hrs
-          exact ⟨y, by rwa [take_snoc_le_tw tr1 er (by omega)],
-            by rwa [take_snoc_le_tw tr1 er (by omega)],
-            by rwa [take_snoc_le_tw tr1 er (by omega)]⟩
-        | userTimeout =>
-          rcases hrs with ⟨j, tc, hir, hj, hexp⟩ | ⟨j, te, hir, hj, hexp⟩
-          · have hji := lt_of_inResponse_tw hir
-            exact Or.inl ⟨j, tc, by rwa [inResponse_snoc_le_tw tr1 er (by omega)],
-              by rwa [getElem?_snoc_lt_tw (by omega)],
-              by rwa [take_snoc_le_tw tr1 er (by omega)]⟩
-          · have hji := lt_of_inResponse_tw hir
-            exact Or.inr ⟨j, te, by rwa [inResponse_snoc_le_tw tr1 er (by omega)],
-              by rwa [getElem?_snoc_lt_tw (by omega)],
-              by rwa [take_snoc_le_tw tr1 er (by omega)]⟩
-        | abandoned n =>
-          rcases hrs with ⟨j, x, m, hir, hj, hact, hposq, hleq⟩ |
-              ⟨j, tc, c, hir, hj, hc, hposq, hleq⟩
-          · have hji := lt_of_inResponse_tw hir
-            exact Or.inl ⟨j, x, m, by rwa [inResponse_snoc_le_tw tr1 er (by omega)],
-              by rwa [getElem?_snoc_lt_tw (by omega)], hact,
-              by rwa [take_snoc_le_tw tr1 er (by omega)],
-              by rwa [take_snoc_le_tw tr1 er (by omega)]⟩
-          · have hji := lt_of_inResponse_tw hir
-            exact Or.inr ⟨j, tc, c, by rwa [inResponse_snoc_le_tw tr1 er (by omega)],
-              by rwa [getElem?_snoc_lt_tw (by omega)], hc,
-              by rwa [take_snoc_le_tw tr1 er (by omega)],
-              by rwa [take_snoc_le_tw tr1 er (by omega)]⟩
-        | urgent n =>
-          obtain ⟨j, xr, mr, hji, hre, hj, hact, hest, hfin, uOff, huo, hlt, hup, hn⟩ := hrs
-          have hjlt := hlt_tr_of_recv_proc j xr mr hj hact
-          exact ⟨j, xr, mr, hji, by rwa [hre_tr1 j hjlt],
-            by rwa [getElem?_snoc_lt_tw (by omega)], hact,
-            by rwa [take_snoc_le_tw tr1 er (by omega)],
-            by rwa [take_snoc_le_tw tr1 er (by omega)], uOff,
-            by rwa [take_snoc_le_tw tr1 er (by omega)],
-            by rwa [take_snoc_le_tw tr1 er (by omega)],
-            by rwa [take_snoc_le_tw tr1 er (by omega)],
-            by rwa [take_snoc_le_tw tr1 er (by omega)]⟩
+        exact TcpLayerReportSound.append (hRepSound1 i ti r hi) hi
   -- Prove `NoPendingEndpointObligations` on `tr2`
   have hno2 : NoPendingEndpointObligations cfg a tr2 reopened cookie := by
     rw [htr2_eq]

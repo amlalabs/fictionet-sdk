@@ -157,7 +157,7 @@ theorem synRecv_arm_reset {mem : memory.Memory M Bf Rn Rw Ow}
     (fun h0 => hRel.host_queue.advice_owed_sound h0 at_ row hslot)
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     rfl rfl (Or.inr ⟨rfl, rfl⟩)
-    (by unfold resetReport; rw [env.phase]; rfl) rfl rfl rfl
+    (by rw [env.phase]; rfl) rfl rfl rfl
     hwf.recv_ring
     (TcpLayerTopHandshakeSynRecvEndNextListenSlot.ringWf_clear _ _ hwf.send_ring)
     rfl rfl rfl rfl rfl rfl hm0 hcold

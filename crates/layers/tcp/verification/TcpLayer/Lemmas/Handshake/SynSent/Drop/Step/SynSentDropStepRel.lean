@@ -134,7 +134,7 @@ theorem take_general_synSent_reset_ack
     obtain ⟨cold, native, _, _⟩ := TcpLayerTopCloseArriveSyncSpec.reset_sync_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      { stepped with owes := true } notSynReceived
+      { stepped with owes := true } notSynReceived rfl
     exact ⟨_, native, rfl, TcpEffect.waitedRow_idle rfl (TcpEffect.finUnsent_none _ rfl)⟩
   have arrival := TcpLayerTopHandshakeSynSentTake.arrive_row_with_synSent_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst

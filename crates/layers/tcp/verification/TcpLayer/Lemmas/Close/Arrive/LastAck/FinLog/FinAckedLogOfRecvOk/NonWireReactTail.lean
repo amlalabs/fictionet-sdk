@@ -39,6 +39,7 @@ import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Recoverable.ReportSound
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -155,10 +156,13 @@ theorem endpointTraceUntimed_snoc_nonWireReact_full_tail {Secret : Type}
     (hrep_sound : ∀ t r, e = .report t r →
       match r with
       | .closedNormally =>
-        ∃ j tc c, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.wire (.closed tc c)) ∧
-          (c = .finished ∨ c = .timeWaitDone ∨ c = .handOff)
+        (∃ j tc c, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.wire (.closed tc c)) ∧
+          (c = .finished ∨ c = .timeWaitDone ∨ c = .handOff)) ∨
+        (∃ j x m, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.received x m) ∧
+          x.d.action = .reset ∧ timeWait a (proj (tr.take j)) = true)
       | .aborted =>
-        (∃ j x m, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.received x m) ∧ x.d.action = .reset) ∨
+        (∃ j x m, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.received x m) ∧
+          x.d.action = .reset ∧ timeWait a (proj (tr.take j)) = false) ∨
         (∃ j tc, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.wire (.closed tc .abort))) ∨
         (∃ j tc, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.wire (.closed tc .timeout))) ∨
         (∃ j tu, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.user tu .abort)) ∨
@@ -536,100 +540,24 @@ theorem endpointTraceUntimed_snoc_nonWireReact_full_tail {Secret : Type}
   · intro i t r hi
     by_cases hlti : i < tr.length
     · rw [getElem?_snoc_lt hlti] at hi
-      have hsound := hRepSound i t r hi
-      cases r with
-      | closedNormally =>
-        obtain ⟨j, tc, c, hresp, hj, hc⟩ := hsound
-        have hji := lt_of_inResponse hresp
-        exact ⟨j, tc, c, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
-          by rw [getElem?_snoc_lt (by omega)]; exact hj, hc⟩
-      | aborted =>
-        rcases hsound with ⟨j, x, m, hresp, hj, hact⟩ | ⟨j, tc, hresp, hj⟩ | ⟨j, tc, hresp, hj⟩ |
-          ⟨j, tu, hresp, hj⟩ | ⟨j, trc, hresp, hj⟩
-        · have hji := lt_of_inResponse hresp
-          exact Or.inl ⟨j, x, m, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
-            by rw [getElem?_snoc_lt (by omega)]; exact hj, hact⟩
-        · have hji := lt_of_inResponse hresp
-          exact Or.inr (Or.inl ⟨j, tc, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
-            by rw [getElem?_snoc_lt (by omega)]; exact hj⟩)
-        · have hji := lt_of_inResponse hresp
-          exact Or.inr (Or.inr (Or.inl ⟨j, tc, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
-            by rw [getElem?_snoc_lt (by omega)]; exact hj⟩))
-        · have hji := lt_of_inResponse hresp
-          exact Or.inr (Or.inr (Or.inr (Or.inl ⟨j, tu, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
-            by rw [getElem?_snoc_lt (by omega)]; exact hj⟩)))
-        · have hji := lt_of_inResponse hresp
-          exact Or.inr (Or.inr (Or.inr (Or.inr ⟨j, trc, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
-            by rw [getElem?_snoc_lt (by omega)]; exact hj⟩)))
-      | refused =>
-        obtain ⟨j, x, m, hresp, hj, hact, hph⟩ := hsound
-        have hji := lt_of_inResponse hresp
-        exact ⟨j, x, m, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
-          by rw [getElem?_snoc_lt (by omega)]; exact hj, hact,
-          by rw [take_snoc_of_le (by omega)]; exact hph⟩
-      | closing =>
-        obtain ⟨j, tu, hresp, hj, hph, hq⟩ := hsound
-        have hji := lt_of_inResponse hresp
-        exact ⟨j, tu, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
-          by rw [getElem?_snoc_lt (by omega)]; exact hj,
-          by rw [take_snoc_of_le (by omega)]; exact hph,
-          by rw [take_snoc_of_le (by omega)]; exact hq⟩
-      | urgent n =>
-        obtain ⟨j, x, m, hji, hire, hj, hact, hest, hfin, uOff, hu, hlt, hup, hn⟩ := hsound
-        have hmono := reactionEnd_mono_reaction (e := e) (by omega : j < tr.length) hreact
-        exact ⟨j, x, m, hji, Nat.lt_of_lt_of_le hire hmono,
-          by rw [getElem?_snoc_lt (by omega)]; exact hj, hact,
-          by rw [take_snoc_of_le (by omega)]; exact hest,
-          by rw [take_snoc_of_le (by omega)]; exact hfin,
-          uOff, by rw [take_snoc_of_le (by omega)]; exact hu,
-          by rw [take_snoc_of_le (by omega)]; exact hlt,
-          by rw [take_snoc_of_le (by omega)]; exact hup,
-          by rw [take_snoc_of_le (by omega)]; exact hn⟩
-      | icmp ipv6 typ code =>
-        obtain ⟨j, ti, ic, hresp, hj, h1, h2, h3, h4, h5⟩ := hsound
-        have hji := lt_of_inResponse hresp
-        exact ⟨j, ti, ic, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
-          by rw [getElem?_snoc_lt (by omega)]; exact hj, h1, h2, h3, h4,
-          by rw [take_snoc_of_le (by omega)]; exact h5⟩
-      | excessiveRetransmission =>
-        rw [take_snoc_of_le (Nat.le_of_lt hlti)]
-        exact hsound
-      | userTimeout =>
-        rcases hsound with ⟨j, te, hresp, hj, hexp⟩ | ⟨j, tc, hresp, hj, hexp⟩
-        · have hji := lt_of_inResponse hresp
-          exact Or.inl ⟨j, te, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
-            by rw [getElem?_snoc_lt (by omega)]; exact hj,
-            by rw [take_snoc_of_le (by omega)]; exact hexp⟩
-        · have hji := lt_of_inResponse hresp
-          exact Or.inr ⟨j, tc, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
-            by rw [getElem?_snoc_lt (by omega)]; exact hj,
-            by rw [take_snoc_of_le (by omega)]; exact hexp⟩
-      | abandoned n =>
-        rcases hsound with ⟨j, x, m, hresp, hj, hact, hposq, hleq⟩ |
-            ⟨j, tc, c, hresp, hj, hc, hposq, hleq⟩
-        · have hji := lt_of_inResponse hresp
-          exact Or.inl ⟨j, x, m, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
-            by rw [getElem?_snoc_lt (by omega)]; exact hj, hact,
-            by rw [take_snoc_of_le (by omega)]; exact hposq,
-            by rw [take_snoc_of_le (by omega)]; exact hleq⟩
-        · have hji := lt_of_inResponse hresp
-          exact Or.inr ⟨j, tc, c, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
-            by rw [getElem?_snoc_lt (by omega)]; exact hj, hc,
-            by rw [take_snoc_of_le (by omega)]; exact hposq,
-            by rw [take_snoc_of_le (by omega)]; exact hleq⟩
+      exact TcpLayerReportSound.append (hRepSound i t r hi) hi
     · by_cases heqi : i = tr.length
       · subst heqi; simp at hi
         have hs := hrep_sound t r hi
         cases r with
         | closedNormally =>
-          obtain ⟨j, tc, c, hresp, hj, hc⟩ := hs
-          have hji := lt_of_inResponse hresp
-          exact ⟨j, tc, c, hresp, by rw [getElem?_snoc_lt hji]; exact hj, hc⟩
+          rcases hs with ⟨j, tc, c, hresp, hj, hc⟩ | ⟨j, x, m, hresp, hj, hact, inTimeWait⟩
+          · exact Or.inl ⟨j, tc, c, hresp,
+              by rw [getElem?_snoc_lt (lt_of_inResponse hresp)]; exact hj, hc⟩
+          · have hji := lt_of_inResponse hresp
+            exact Or.inr ⟨j, x, m, hresp, by rw [getElem?_snoc_lt hji]; exact hj, hact,
+              by rw [take_snoc_of_le (Nat.le_of_lt hji)]; exact inTimeWait⟩
         | aborted =>
-          rcases hs with ⟨j, x, m, hresp, hj, hact⟩ | ⟨j, tc, hresp, hj⟩ | ⟨j, tc, hresp, hj⟩ |
+          rcases hs with ⟨j, x, m, hresp, hj, hact, notTimeWait⟩ | ⟨j, tc, hresp, hj⟩ | ⟨j, tc, hresp, hj⟩ |
             ⟨j, tu, hresp, hj⟩ | ⟨j, trc, hresp, hj⟩
           · have hji := lt_of_inResponse hresp
-            exact Or.inl ⟨j, x, m, hresp, by rw [getElem?_snoc_lt hji]; exact hj, hact⟩
+            exact Or.inl ⟨j, x, m, hresp, by rw [getElem?_snoc_lt hji]; exact hj, hact,
+              by rw [take_snoc_of_le (Nat.le_of_lt hji)]; exact notTimeWait⟩
           · have hji := lt_of_inResponse hresp
             exact Or.inr (Or.inl ⟨j, tc, hresp, by rw [getElem?_snoc_lt hji]; exact hj⟩)
           · have hji := lt_of_inResponse hresp

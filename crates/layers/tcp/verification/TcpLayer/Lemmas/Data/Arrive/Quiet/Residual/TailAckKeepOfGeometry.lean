@@ -394,7 +394,7 @@ theorem adv_cubic_cw_bound_any {nm : Nat} {x : Rx} {optRtt optUrg : Option Nat}
     rcases env.state with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1
   by_cases hle : c.congestion.cwnd.val ≤ c.congestion.ssthresh.val
   · have hss : c'.congestion.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val := by
-      rcases (adv_cc_ack_of_no_eceCut env hgo hnsr hntw htailCong
+      rcases (TcpEffect.ackCongestion_of_past_iss (ack := ack) hiu ▸ adv_cc_ack_of_no_eceCut env hgo hnsr hntw htailCong
         hlift hadv hnf hno_ent hncut).1 with hopen | ⟨-, hshape⟩
       · exact hopen.2.2.2.1
       · exact hshape.2.2 hle
@@ -487,7 +487,7 @@ theorem adv_open_reaction_ok_any {ceHon : Bool} {q : List UInt32} (optUrg : Opti
       hlift hadv htv
   have hss0 := hmatch0.snd_sync hft (Nat.lt_of_lt_of_le hiu env.una_le_max)
   have hspan : c.send.max.val - c.send.una.val < 4294967296 := by have := env.flight_le; omega
-  have hcc := adv_cc_ack_of_no_eceCut env hgo hnsr hntw
+  have hcc := TcpEffect.ackCongestion_of_past_iss (ack := ack) hiu ▸ adv_cc_ack_of_no_eceCut env hgo hnsr hntw
     htailCong hlift hadv hnf hno_ent hncut
   cases halg : c.settings.algorithm with
   | Reno =>

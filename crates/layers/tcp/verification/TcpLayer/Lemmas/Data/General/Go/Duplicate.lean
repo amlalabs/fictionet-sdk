@@ -90,6 +90,21 @@ theorem lift_le_una_of_not_lt32 {una ack : U64} {sg : arrive.Seg} {seg : Segment
   unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist
   split <;> omega
 
+/-- An ACK lifted to a position at or below SND.UNA does not advance it on the wire. -/
+theorem not_lt32_of_lift_le {una ack : U64} {sg : arrive.Seg} {seg : Segment}
+    (hsack : seg.header.ack = UInt32.ofNat sg.ack.val) (limit : una.val < 2 ^ 62)
+    (hlift : seq.lift_seq una sg.ack = ok ack) (hle : ack.val ≤ una.val) :
+    lt32 (UInt32.ofNat una.val) seg.header.ack = false := by
+  obtain ⟨lifted, run, value⟩ := TcpLayerAcceptable.ok_of_spec
+    (TcpLayerAcceptable.lift_seq_spec una sg.ack limit)
+  rw [hlift] at run
+  obtain rfl := TcpLayerArrive.ok_inj run
+  rw [value] at hle
+  rw [hsack, TcpLayerArrive.lt32_nat, decide_eq_false_iff_not]
+  simp only [TcpLayerArrive.ofNat32]
+  unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist at hle
+  split at hle <;> omega
+
 /-- A processed arrival that does not advance SND.UNA (`lt32 SND.UNA SEG.ACK = false`: SEG.ACK
 = SND.UNA, or an old ACK below it) leaves SND.UNA where it was. -/
 theorem sndState_una_snoc_rx_at_una (a : Agreed) (p : List Event) (x : Rx)

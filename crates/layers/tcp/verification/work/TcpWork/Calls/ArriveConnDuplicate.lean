@@ -28,10 +28,10 @@ theorem arrive.Conn.duplicate.work {B : Type _} {E : Type _} (coreconvertAsRefBS
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) (window : Std.U16) (ece_block : Bool)
+  assemble.Run)) (self : conn.Conn B E) (seg : arrive.Seg) (ece_block : Bool)
   (new_sack : Bool)
     (NE NS NF L : Nat) (hS : self.sacked.len.val + 0 ≤ NS) :
-    Bounded (arrive.Conn.duplicate coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self window ece_block new_sack) (arrive.Conn.duplicate.K NE NS NF L) := by
+    Bounded (arrive.Conn.duplicate coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg ece_block new_sack) (arrive.Conn.duplicate.K NE NS NF L) := by
   apply Counted.Bounded.of_run
   intro out c h
   have _params : Params NE NS NF L := trivial

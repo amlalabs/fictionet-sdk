@@ -28,11 +28,11 @@ theorem arrive_Conn_duplicate_out
     (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run))
     (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run))
     (self : conn.Conn B E)
-    (window : Std.U16)
+    (seg : arrive.Seg)
     (ece_block : Bool)
     (new_sack : Bool)
     {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} {n : Std.U64} (h : Has b l m n self) :
-    Out b l m n (arrive.Conn.duplicate coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self window ece_block new_sack) id := by
+    Out b l m n (arrive.Conn.duplicate coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg ece_block new_sack) id := by
   unfold arrive.Conn.duplicate
   outer_cold_run [arrive_Conn_ep_round_check_out, arrive_Conn_sack_recovery_out, conn_Conn_end_limited_credit_out, conn_Conn_clear_limited_transmit_out, arrive_Conn_init_recovery_budget_out, arrive_Conn_cap_successive_loss_out, conn_Conn_refresh_cold_mask_out]
 

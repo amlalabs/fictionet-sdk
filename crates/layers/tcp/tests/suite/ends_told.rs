@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 
 use crate::common::two_hosts::{Did, World, address};
+use crate::common::{B_TO_A, F_ACK, F_RST, seq_of, text_at, with_flags};
 use fictionet_core::Address;
 use fictionet_interface_streams::tcp::{
     TcpBound, TcpHostAnswer, TcpHostCall, TcpName, TcpReport, TcpRowReport, TcpSetting, TcpState,
@@ -61,42 +62,66 @@ fn talk(w: &mut World) {
     }
 }
 
-/// The host 0 is in TIME-WAIT, and its peer opens the same connection from
-/// the other side: a listener takes it, and each name tells its own end.
-fn time_wait_handed_off(tally: &mut Tally) {
-    let mut w = World::new(1);
-    let ports = [1000, 80];
-    let open = |h: usize| TcpHostCall::OpenActive {
+const PORTS: [u16; 2] = [1000, 80];
+
+fn open(h: usize) -> TcpHostCall {
+    TcpHostCall::OpenActive {
         row: 0,
         local_address: Address::v4(address(h)),
-        local_port: ports[h],
+        local_port: PORTS[h],
         remote_address: Address::v4(address(1 - h)),
-        remote_port: ports[1 - h],
-    };
-    let named = |answer| match answer {
-        TcpHostAnswer::Named(name) => name,
-        other => panic!("an OPEN: {other:?}"),
-    };
-    let listen = |row: usize, local_port: u16| TcpHostCall::OpenPassive {
+        remote_port: PORTS[1 - h],
+    }
+}
+
+const fn listen(row: usize, local_port: u16) -> TcpHostCall {
+    TcpHostCall::OpenPassive {
         row,
         local_port,
         bound: TcpBound::Any,
-    };
-    let there = named(w.call(1, listen(0, ports[1])));
+    }
+}
+
+fn named(answer: TcpHostAnswer) -> TcpName {
+    match answer {
+        TcpHostAnswer::Named(name) => name,
+        other => panic!("an OPEN: {other:?}"),
+    }
+}
+
+/// Host 0 closed a connection to host 1 first and is in TIME-WAIT. Gives its name there.
+fn in_time_wait() -> (World, TcpName) {
+    let mut w = World::new(1);
+    let there = named(w.call(1, listen(0, PORTS[1])));
     let here = named(w.call(0, open(0)));
     talk(&mut w);
-    assert_eq!(
-        w.call(0, TcpHostCall::Close { name: here }),
-        TcpHostAnswer::Taken
-    );
-    talk(&mut w);
-    assert_eq!(
-        w.call(1, TcpHostCall::Close { name: there }),
-        TcpHostAnswer::Taken
-    );
-    talk(&mut w);
+    for (h, name) in [(0, here), (1, there)] {
+        assert_eq!(w.call(h, TcpHostCall::Close { name }), TcpHostAnswer::Taken);
+        talk(&mut w);
+    }
     assert_eq!(w.hosts[0].row_state(0), Some(TcpState::TimeWait));
-    let next = named(w.call(0, listen(1, ports[0])));
+    (w, here)
+}
+
+/// RFC 9293 section 3.6, MUST-12: the user is told whether the connection "closed normally or was aborted". In
+/// TIME-WAIT both FINs are acknowledged, so a reset ends it as the 2 MSL timeout does.
+#[test]
+fn a_reset_in_time_wait_tells_of_a_normal_close() {
+    let (mut w, name) = in_time_wait();
+    let fin = w.sent[1].clone().unwrap();
+    let after_fin = text_at(&B_TO_A, &fin, seq_of(&fin) + 1, b"");
+    w.arrive(0, &with_flags(&B_TO_A, &after_fin, F_RST, F_ACK));
+    assert_eq!(w.hosts[0].row_state(0), None);
+    let report = TcpReport::ClosedNormally;
+    assert_eq!(w.pull_report(0), Some(TcpRowReport { name, report }));
+    assert_eq!(w.pull_report(0), None);
+}
+
+/// The host 0 is in TIME-WAIT, and its peer opens the same connection from
+/// the other side: a listener takes it, and each name tells its own end.
+fn time_wait_handed_off(tally: &mut Tally) {
+    let (mut w, here) = in_time_wait();
+    let next = named(w.call(0, listen(1, PORTS[0])));
     w.now += 1_000;
     assert!(w.pull_report(1).is_some_and(|r| says_end(r.report)));
     assert!(w.hosts[1].settle(0));

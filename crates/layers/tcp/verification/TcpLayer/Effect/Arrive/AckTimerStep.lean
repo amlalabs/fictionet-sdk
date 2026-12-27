@@ -63,8 +63,8 @@ theorem advance_una_inner_timer {row next : conn.Conn B E} {ack : U64} {stamps :
     obtain rfl := Library.ok_inj rto
     exact le_inFlightDue _ _
 
-theorem duplicate_timer {row next : conn.Conn B E} {window : U16} {eceBlock newSack : Bool}
-    (run : arrive.Conn.duplicate iR iM eR eM row window eceBlock newSack = ok next) : TimerKept next row := by
+theorem duplicate_timer {row next : conn.Conn B E} {seg : arrive.Seg} {eceBlock newSack : Bool}
+    (run : arrive.Conn.duplicate iR iM eR eM row seg eceBlock newSack = ok next) : TimerKept next row := by
   have mark := duplicate_mark run
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, first, rxt, hold, rfl⟩ := duplicate_writes iR iM eR eM run
   exact ⟨⟨by timer_runs, fun _ old => ⟨old.1, old.2.1,
@@ -507,7 +507,7 @@ theorem accept_ack_timer {row next : conn.Conn B E} {seg : arrive.Seg}
       refine ⟨TimerView.Kept.toAcked (.of_moved (rest.trans (kept.toRuns.trans first.toRuns)) moved ?_),
         fun _ _ _ => moved, goes⟩
       exact rest.since.elim (fun same => same.trans (since.trans now)) fun at_ => at_.trans (kept.now.trans now)
-    | duplicate at_ _ _ _ _ duplicate => exact still (duplicate_timer duplicate) (.inl (congrArg UScalar.val at_).le)
+    | duplicate at_ _ _ _ duplicate => exact still (duplicate_timer duplicate) (.inl (congrArg UScalar.val at_).le)
     | keep not_ => exact still (by timer_row) not_
 
 /-- The processing of an acknowledgment; one that goes no further takes no window, or has closed the row. -/

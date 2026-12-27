@@ -77,7 +77,7 @@ private theorem predicted_fin_advance_with_row_frame
     fin, ring, _, len, _, recv, _, _, _, _, _, _, _, _, reset, _,
     _, _, _, _, _, _, generation, _, _, _, _, _, _, _, reports, _⟩ := facts
   have received := (TcpLayerArrive.una_step_receive_storage bRef bMut eRef eMut input seg ack true
-    (fun _ => false) false false z run).1
+    false false false z run).1
   have sendNext : z.incarnation.send.next = ack := by
     change z.incarnation.send.next = (if row.incarnation.send.next < ack then ack else row.incarnation.send.next) at next
     rw [next, ready.sendNext]

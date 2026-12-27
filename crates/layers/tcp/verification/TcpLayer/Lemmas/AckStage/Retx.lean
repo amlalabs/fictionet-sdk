@@ -316,12 +316,12 @@ theorem advance_una_inner_retx (x d : conn.Conn B E) (ack : U64) (stamps : Optio
 
 /-- `duplicate`, a duplicate ACK: `HighRxt` kept unless the row was not in fast recovery (a new
 fast retransmit writes it), and a `Lost` resend still only in fast recovery. -/
-theorem duplicate_retx (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
+theorem duplicate_retx (x d : conn.Conn B E) (seg : arrive.Seg) (ece newSack : Bool)
     (hmss : x.congestion.mss.val ≤ 65535)
-    (h : arrive.Conn.duplicate iR iM eR eM x window ece newSack = ok d) :
+    (h : arrive.Conn.duplicate iR iM eR eM x seg ece newSack = ok d) :
     (d.send_cold.rxt = x.send_cold.rxt ∨ x.congestion.recovery ≠ .Fast) ∧
       (LostP x → LostP d) := by
-  rcases TcpLayerTopCloseArriveCcSpec.duplicate_cases hmss h with ⟨_, _, starts⟩ | ⟨-, keeps⟩
+  rcases TcpLayerTopCloseArriveCcSpec.duplicate_cases hmss h with ⟨_, starts⟩ | ⟨-, keeps⟩
   · exact ⟨.inr starts.guard.1, fun _ _ => starts.recovery⟩
   · refine ⟨.inl keeps.rxt, fun before lost => keeps.recovery.trans ?_⟩
     by_cases fast : x.incarnation.congestion.recovery = .Fast
@@ -337,10 +337,10 @@ variable (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slic
 /-- **`HighRxt` and the `Lost` resend across the ACK stage.** `HighRxt` is kept unless the row
 was outside fast recovery or the stage entered a new one (`recover` moves to SND.MAX - 1); a
 `Lost` resend stays owed only in fast recovery. -/
-theorem AckSackStage.retx {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E}
+theorem AckSackStage.retx {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E} {threshold : U64}
     {seg : arrive.Seg} {ack : U64}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (stage : TcpLayerTopCloseArriveAckSyncSpec.AckSackStage iR iM eR eM lwE before row seg ack
+    (stage : TcpLayerTopCloseArriveAckSyncSpec.AckSackStage iR iM eR eM lwE before threshold row seg ack
       sack sack_len)
     (mss : before.congestion.mss.val ≤ 65535) (unaPos : 0 < before.send.una.val) :
     (row.send_cold.rxt = before.send_cold.rxt ∨ before.congestion.recovery ≠ .Fast ∨
@@ -398,12 +398,10 @@ theorem AckSackStage.retx {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
         by_cases en : TcpLayerTopCloseArriveAckSyncSpec.DuplicateAckEntry prepared seg ack
         · exact Or.inr en.2.2.2.1
         · exact Or.inl (((nadvSpec adv).2 en).1.trans pRecover)
-      by_cases test : TcpLayerTopCloseArriveAckSyncSpec.duplicateAckTest prepared seg ack = true
-      · obtain ⟨ns, drun, _⟩ := (dupRun adv).1 test
-        obtain ⟨d1, d2⟩ := duplicate_retx iR iM eR eM prepared acked _ _ _ pMss drun
+      obtain ⟨_, ⟨_, drun⟩ | ⟨e, _⟩, _⟩ := dupRun adv
+      · obtain ⟨d1, d2⟩ := duplicate_retx iR iM eR eM prepared acked _ _ _ pMss drun
         exact ⟨d1, d2, recov⟩
-      · have e := (dupRun adv).2 test
-        subst e
+      · subst e
         exact ⟨Or.inl rfl, id, recov⟩
   obtain ⟨aRxt, aLost, aRec⟩ := ka
   refine ⟨?_, fun hb => rowLost ?_⟩

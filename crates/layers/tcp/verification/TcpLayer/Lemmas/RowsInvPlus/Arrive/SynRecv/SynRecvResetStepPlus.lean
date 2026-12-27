@@ -432,8 +432,9 @@ theorem synRecv_reset_step_plus
   have hph0 : phase inc.agreed inc.proto = .synReceived := by
     rw [hmatch0.phase_eq]; unfold rowPhase; rw [hsr]
   have hph_ne : phase inc.agreed inc.proto ≠ .start := by rw [hph0]; nofun
-  have hrep_ph : Report.refused = resetReport inc.agreed inc.proto := by
-    unfold resetReport; rw [hph0]; rfl
+  have hrep_ph : Report.refused =
+      if phase inc.agreed inc.proto = .synReceived then .refused else .aborted := by
+    rw [hph0]; rfl
   obtain ⟨⟨hRel', hAt, hOT⟩, cs', hR', rows', nb', due', off, record⟩ :=
     TcpLayerTopDataArriveRst.arrive_reset_step_with (hs'_ck := hs'_ck) (hs'_am := hs'_am) (hs'_dev := hs'_dev)
     (x := x) (m := m) (row' := row') (s' := s') (rep := .refused) (crep := .Refused) (now := now) (b := b)

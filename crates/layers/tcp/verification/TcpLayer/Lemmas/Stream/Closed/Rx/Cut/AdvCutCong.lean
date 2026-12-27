@@ -79,19 +79,19 @@ variable {B E : Type}
 keeps SMSS (`arrive.rs` `duplicate`: under `ece_block` the new cwnd and ssthresh are the minimum
 with the old, the successive-loss cap reads the old cwnd, the fast-recovery entry caps cwnd at
 ssthresh + 3 SMSS and SACK recovery only lowers cwnd). -/
-theorem duplicate_ece_le {c d : conn.Conn B E} {window : U16} {newSack : Bool}
+theorem duplicate_ece_le {c d : conn.Conn B E} {seg : arrive.Seg} {newSack : Bool}
     (hmss : c.congestion.mss.val ≤ 65535)
-    (h : arrive.Conn.duplicate iR iM eR eM c window true newSack = ok d) :
+    (h : arrive.Conn.duplicate iR iM eR eM c seg true newSack = ok d) :
     d.congestion.mss = c.congestion.mss ∧
       d.congestion.cwnd.val ≤ max c.congestion.cwnd.val c.congestion.mss.val ∧
       d.congestion.ssthresh.val ≤ c.congestion.ssthresh.val := by
   cases TcpEffect.duplicate_to_run iR iM eR eM h with
-  | window_update ep _ tail =>
-    -- the ACK window moved: SACK recovery in fast recovery lowers cwnd only
+  | uncounted ep _ tail =>
+    -- the ACK is not counted: SACK recovery in fast recovery lowers cwnd only
     obtain ⟨_, rfl, -⟩ := ep.writes
     obtain ⟨_, _, _, _, rfl, lower, -⟩ := tail.writes
     exact ⟨rfl, lower.trans (Nat.le_max_left _ _), le_rfl⟩
-  | @duplicate _ _ cg _ _ _ _ self3 _ ep _ _ _ _ cc limited resend tail =>
+  | @duplicate _ _ cg _ _ _ _ self3 _ ep _ _ _ cc limited resend tail =>
     obtain ⟨_, rfl, -⟩ := ep.writes
     have sameMss : cg.mss = c.congestion.mss :=
       (TcpLayerTopCloseArriveCcSpec.duplicate_cc_spec (by exact hmss) cc).1
@@ -161,7 +161,7 @@ theorem same_ack_cut_cong (lwE : PoolProofs.Lawful eR eM)
       c2.congestion.ssthresh.val ≤ lossThresholdFor (isCubic c.settings.algorithm)
         (c.send.max.val - c.send.una.val) c.congestion.mss.val := by
   obtain ⟨s1, s2, s3, ece, newSack, e1ecn, -, e1cong, e1una, e1max, e1fin, -, -, ⟨-, e1iss⟩,
-      hecev, hcall, -, -, -, -, -, -, -, hdup0, hnodup0, -, -, -, e1cc, e1set, hcc⟩ :=
+      hecev, hcall, -, -, -, -, -, -, -, stage, -, -, -, e1cc, e1set, hcc⟩ :=
     TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_walk lwE hsacked hlim hwf hopen hgo hlift hle
   have hece : ece = true := hecev.symm.trans hcut.1
   subst hece
@@ -182,11 +182,10 @@ theorem same_ack_cut_cong (lwE : PoolProofs.Lawful eR eM)
   have s3f : s3.congestion.mss = c.congestion.mss ∧
       s3.congestion.cwnd.val ≤ max s2.congestion.cwnd.val c.congestion.mss.val ∧
       s3.congestion.ssthresh.val ≤ s2.congestion.ssthresh.val := by
-    by_cases hd : a = c.send.una ∧ (seg.text = 0#usize ∧ ((seg.flags &&& arrive.FIN) != 0#u8) = false ∧
-        c.send.una.val < c.send.max.val ∧ c.send.iss.val < c.send.una.val)
-    · obtain ⟨d1, d2, d3⟩ := duplicate_ece_le (by rw [m2]; exact hmss) (hdup0 hd.1 hd.2)
+    rcases stage with ⟨_, run⟩ | ⟨same, _⟩
+    · obtain ⟨d1, d2, d3⟩ := duplicate_ece_le (by rw [m2]; exact hmss) run
       exact ⟨d1.trans m2, by rw [← m2]; exact d2, d3⟩
-    · rw [hnodup0 (fun ha hb => hd ⟨ha, hb⟩)]
+    · rw [same]
       exact ⟨m2, Nat.le_max_left _ _, le_rfl⟩
   have hcut_ge : c.congestion.mss.val ≤ cutCwnd c.settings.algorithm c.congestion.cwnd.val
       (c.send.max.val - c.send.una.val) c.congestion.mss.val := by
@@ -206,8 +205,8 @@ theorem same_ack_cut_cong (lwE : PoolProofs.Lawful eR eM)
 step 5 inflates; RFC 6675 section 5 step C lets SACK recovery lower it; `handle_ece` inside its
 guard changes nothing): outside the third duplicate ACK and with the recovery state kept, cwnd
 after the ACK check is at least cwnd before, or the row was in SACK fast recovery. Read from the
-translated `arrive_ack_with` (`same_ack_ecn_walk`, `duplicate_window_changed_frame`,
-`duplicate_quiet_same_window`). -/
+translated `arrive_ack_with` (`same_ack_ecn_walk`, `duplicate_uncounted_frame`,
+`duplicate_counted_quiet`). -/
 theorem same_ack_quiet_cwnd_ge (lwE : PoolProofs.Lawful eR eM)
     {c c2 : conn.Conn B E} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
@@ -228,7 +227,7 @@ theorem same_ack_quiet_cwnd_ge (lwE : PoolProofs.Lawful eR eM)
     c.congestion.cwnd.val ≤ c2.congestion.cwnd.val ∨
       (c.congestion.repair = .Sack ∧ c.congestion.recovery = .Fast) := by
   obtain ⟨s1, s2, s3, ece, newSack, e1ecn, -, e1cong, e1una, e1max, e1fin, -, -, ⟨-, e1iss⟩,
-      hecev, hcall, hskip, -, s2una, -, s2has, s2last, -, hdup0, hnodup0, -, -, -, -, -, hcc⟩ :=
+      hecev, hcall, hskip, -, s2una, -, s2has, s2last, -, stage, -, -, -, -, -, hcc⟩ :=
     TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_walk lwE hsacked hlim hwf hopen hgo hlift hle
   have hmss : c.congestion.mss.val ≤ 65535 := hwf.1
   have s2c : s2.congestion = c.congestion :=
@@ -237,31 +236,23 @@ theorem same_ack_quiet_cwnd_ge (lwE : PoolProofs.Lawful eR eM)
   -- `duplicate`, when it runs, lowers cwnd only in SACK fast recovery
   have s3f : c.congestion.cwnd.val ≤ s3.congestion.cwnd.val ∨
       (c.congestion.repair = .Sack ∧ c.congestion.recovery = .Fast) := by
-    by_cases hd : a = c.send.una ∧ (seg.text = 0#usize ∧ ((seg.flags &&& arrive.FIN) != 0#u8) = false ∧
-        c.send.una.val < c.send.max.val ∧ c.send.iss.val < c.send.una.val)
-    · have run := hdup0 hd.1 hd.2
-      have hmss2 : s2.congestion.mss.val ≤ 65535 := by rw [s2c]; exact hmss
-      by_cases heard : s2.has_rx_ack_window = true ∧ s2.last_rx_ack_window = seg.window
+    rcases stage with ⟨hd, run⟩ | ⟨same, _⟩
+    · have hmss2 : s2.congestion.mss.val ≤ 65535 := by rw [s2c]; exact hmss
+      by_cases counts : TcpEffect.CountsDuplicate s2 seg
       · have hguard : ¬ TcpLayerTopCloseArriveCcSpec.DupFirstGuard s2.congestion s2.send.una := by
           intro g
           rw [s2c, s2una] at g
-          exact hnofirst hd.1 hd.2.1 hd.2.2.1 hd.2.2.2.1
-            ⟨(s2has.symm.trans heard.1 :), (s2last.symm.trans heard.2 :), g⟩
+          exact hnofirst hd.1 counts.no_text (bne_eq_false_iff_eq.mpr counts.no_fin) hd.2.1
+            ⟨(s2has.symm.trans counts.heard :), (s2last.symm.trans counts.same_window :), g⟩
         obtain ⟨-, -, -, -, low, -⟩ :=
-          TcpLayerTopDataGeneralGoReactCong.duplicate_quiet_same_window hmss2 heard.1 heard.2 hguard
-            run
+          TcpLayerTopDataGeneralGoReactCong.duplicate_counted_quiet hmss2 counts hguard run
         rw [s2c] at low
         by_cases hlt : s3.congestion.cwnd.val < c.congestion.cwnd.val
         · obtain ⟨hf, hs⟩ := low (by omega)
           exact Or.inr ⟨hs, hf⟩
         · exact Or.inl (Nat.le_of_not_lt hlt)
-      · have moved : s2.incarnation.has_rx_ack_window = false ∨
-            s2.incarnation.last_rx_ack_window ≠ seg.window := by
-          cases hh : s2.incarnation.has_rx_ack_window
-          · exact Or.inl rfl
-          · exact Or.inr (fun hl => heard ⟨hh, hl⟩)
-        obtain ⟨keep, -, ⟨-, low⟩, -⟩ :=
-          TcpLayerTopDataGeneralGoReactCong.duplicate_window_changed_frame moved run
+      · obtain ⟨keep, -, ⟨-, low⟩, -⟩ :=
+          TcpLayerTopDataGeneralGoReactCong.duplicate_uncounted_frame counts run
         rw [s2c] at low
         by_cases hlt : s3.congestion.cwnd.val < c.congestion.cwnd.val
         · have hs := low hlt
@@ -271,7 +262,7 @@ theorem same_ack_quiet_cwnd_ge (lwE : PoolProofs.Lawful eR eM)
               change s2.congestion.recovery ≠ .Fast; rw [s2c]; exact hf
             rw [keep hf2, s2c] at hlt; omega
         · exact Or.inl (Nat.le_of_not_lt hlt)
-    · rw [hnodup0 (fun ha hb => hd ⟨ha, hb⟩), s2c]
+    · rw [same, s2c]
       exact Or.inl le_rfl
   -- the SACK entry: the recovery state is kept, so a run of it kept the row
   rcases hcc with hk | ⟨e, ended, ns, d, hrun, -, hc2⟩
@@ -282,12 +273,11 @@ theorem same_ack_quiet_cwnd_ge (lwE : PoolProofs.Lawful eR eM)
       exfalso
       obtain ⟨-, -, -, hnone, hfast⟩ := entry
       have hcf : c.congestion.recovery = .Fast := by rw [← hkept, hc2, hfast]
-      by_cases hd : a = c.send.una ∧ (seg.text = 0#usize ∧ ((seg.flags &&& arrive.FIN) != 0#u8) = false ∧
-          c.send.una.val < c.send.max.val ∧ c.send.iss.val < c.send.una.val)
+      rcases stage with ⟨_, run⟩ | ⟨same, _⟩
       · have r := (TcpLayerTopDataGeneralGoReactCong.duplicate_fast_round
-          (by rw [s2c]; exact hmss) (by rw [s2c]; exact hcf) (hdup0 hd.1 hd.2)).1
+          (by rw [s2c]; exact hmss) (by rw [s2c]; exact hcf) run).1
         rw [hnone] at r; cases r
-      · rw [hnodup0 (fun ha hb => hd ⟨ha, hb⟩), s2c, hcf] at hnone; cases hnone
+      · rw [same, s2c, hcf] at hnone; cases hnone
 
 #print axioms same_ack_quiet_cwnd_ge
 

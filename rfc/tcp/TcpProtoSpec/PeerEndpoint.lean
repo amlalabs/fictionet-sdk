@@ -414,7 +414,7 @@ theorem peerWit_reportSound : ReportSoundOk ecfg peerAgreed peerWit := by
   intro i t r h
   peer_at i h
   obtain ⟨rfl, rfl⟩ := h
-  exact ⟨18, 52, .finished, by decide +kernel, rfl, Or.inl rfl⟩
+  exact .inl ⟨18, 52, .finished, by decide +kernel, rfl, Or.inl rfl⟩
 
 /-- The passive side offers no Timestamps (it made no call to), and its
 <SYN,ACK> carries none. -/

@@ -1497,7 +1497,7 @@ input_file protoX509AcceptancePins where
     `TcpProtoSpec.RetransmitPartialWitnesses, `TcpProtoSpec.R1SameSegmentWitnesses,
     `TcpProtoSpec.TcpSweepWitnesses, `TcpProtoSpec.SynProbeWitnesses,
     `TcpProtoSpec.ListenSynFinWitnesses, `TcpProtoSpec.MinSendMssWitnesses,
-    `TcpProtoSpec.TcpSweepCcWitnesses, `TcpProtoSpec.TcpSpecFinalWitnesses, `TcpProtoSpec.Cookie,
+    `TcpProtoSpec.TcpSweepCcWitnesses, `TcpProtoSpec.TcpSpecFinalWitnesses, `TcpProtoSpec.ResetInTimeWaitWitnesses, `TcpProtoSpec.Cookie,
     `TcpProtoSpec.CookieTrace, `TcpProtoSpec.CookieProbeTrace,
     `TcpProtoSpec.UserTimeoutPutOffWitnesses,
     `TcpProtoSpec.PassiveRetryResendWitnesses, `TcpProtoSpec.OldSynWitnesses,

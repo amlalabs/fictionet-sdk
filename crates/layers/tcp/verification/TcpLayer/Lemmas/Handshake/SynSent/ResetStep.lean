@@ -151,7 +151,7 @@ theorem synSent_reset_step_rel
   obtain ⟨cm, hres, hdef0, hsound⟩ := TcpLayerTopCloseArriveSyncSpec.reset_sync_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    { row with now := n', owes := true } hns
+    { row with now := n', owes := true } hns (congrArg TcpLayerReset.closeReport hst)
   rw [hreset] at hres
   obtain rfl := Result.ok_injective hres
   refine TcpLayerTopDataArriveRst.arrive_reset_step_rel (hs'_ck := hs'_ck) (hs'_am := hs'_am) (hs'_dev := hs'_dev)
@@ -166,7 +166,7 @@ theorem synSent_reset_step_rel
     (fun hadv => hrel.host_queue.advice_owed_sound hadv at_ row hslot)
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     rfl rfl (Or.inl ⟨rfl, rfl⟩)
-    (by unfold resetReport; rw [phase_synSent_of_row hmatch0 hst hsent]; rfl) rfl rfl rfl
+    (by rw [phase_synSent_of_row hmatch0 hst hsent]; rfl) rfl rfl rfl
     hwf.recv_ring (TcpLayerTopCloseHelpers.ringWf_clear hwf.send_ring)
     rfl rfl rfl rfl rfl rfl hdef0 hsound hnow'
 

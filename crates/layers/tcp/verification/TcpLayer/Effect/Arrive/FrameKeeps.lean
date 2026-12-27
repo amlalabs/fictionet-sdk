@@ -73,7 +73,7 @@ theorem advance_una_inner_keeps {row next : conn.Conn B E} {ack : U64}
     (run : arrive.Conn.advance_una_inner iR iM eR eM row ack stamps eceBlock = ok next) :
     Keeps next row := by
   have storage := una_step_ack_storage iR iM eR eM true row
-    { anySeg with stamps := stamps } ack true (fun _ => false) eceBlock false next
+    { anySeg with stamps := stamps } ack true false eceBlock false next
     (by simpa using run) (fun impossible => nomatch impossible)
   obtain ⟨recv, state, -⟩ := advance_una_inner_frame iR iM eR eM _ _ _ _ _ run
   exact .of_same (advance_una_inner_waiter iR iM eR eM _ _ _ _ _ run) state (fin_of_ackReceiveStorage storage)
@@ -81,12 +81,12 @@ theorem advance_una_inner_keeps {row next : conn.Conn B E} {ack : U64}
     (received_of_recv recv (stamps_of_ackReceiveStorage storage))
     (front_of_ackReceiveStorage storage)
 
-theorem duplicate_keeps {row next : conn.Conn B E} {window : U16} {eceBlock newSack : Bool}
-    (run : arrive.Conn.duplicate iR iM eR eM row window eceBlock newSack = ok next) :
+theorem duplicate_keeps {row next : conn.Conn B E} {seg : arrive.Seg} {eceBlock newSack : Bool}
+    (run : arrive.Conn.duplicate iR iM eR eM row seg eceBlock newSack = ok next) :
     Keeps next row := by
   have storage := una_step_ack_storage iR iM eR eM true row
-    { anySeg with window := window } 0#u64 false (fun _ => true) eceBlock newSack next
-    (by simpa [TcpLayerHas.has_eq] using run) (fun impossible => nomatch impossible)
+    seg 0#u64 false true eceBlock newSack next
+    (by simpa using run) (fun impossible => nomatch impossible)
   obtain ⟨recv, state, -⟩ := duplicate_frame iR iM eR eM _ _ _ _ _ run
   exact .of_same (duplicate_waiter iR iM eR eM _ _ _ _ _ run) state (fin_of_ackReceiveStorage storage)
     (unread_of_ackReceiveStorage storage) (fun _ => (congrArg (·.len) (duplicate_send_buffer run)).trans)

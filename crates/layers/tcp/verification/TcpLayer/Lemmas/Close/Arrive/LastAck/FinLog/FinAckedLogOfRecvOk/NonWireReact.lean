@@ -156,10 +156,13 @@ theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
     (hrep_sound : ∀ t r, e = .report t r →
       match r with
       | .closedNormally =>
-        ∃ j tc c, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.wire (.closed tc c)) ∧
-          (c = .finished ∨ c = .timeWaitDone ∨ c = .handOff)
+        (∃ j tc c, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.wire (.closed tc c)) ∧
+          (c = .finished ∨ c = .timeWaitDone ∨ c = .handOff)) ∨
+        (∃ j x m, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.received x m) ∧
+          x.d.action = .reset ∧ timeWait a (proj (tr.take j)) = true)
       | .aborted =>
-        (∃ j x m, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.received x m) ∧ x.d.action = .reset) ∨
+        (∃ j x m, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.received x m) ∧
+          x.d.action = .reset ∧ timeWait a (proj (tr.take j)) = false) ∨
         (∃ j tc, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.wire (.closed tc .abort))) ∨
         (∃ j tc, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.wire (.closed tc .timeout))) ∨
         (∃ j tu, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.user tu .abort)) ∨

@@ -56,23 +56,19 @@ def arrive.Conn.reset
         { self with incarnation := { self.incarnation with state := s } }
     else
       counted_do
-      let b2 ←
-        match s with
-        | conn.State.Closed => _root_.Counted.C.pure false
-        | conn.State.Listen => _root_.Counted.C.pure false
-        | conn.State.SynSent => _root_.Counted.C.pure false
-        | conn.State.SynReceived => _root_.Counted.C.pure true
-        | conn.State.Established => _root_.Counted.C.pure false
-        | conn.State.FinWait1 => _root_.Counted.C.pure false
-        | conn.State.FinWait2 => _root_.Counted.C.pure false
-        | conn.State.CloseWait => _root_.Counted.C.pure false
-        | conn.State.Closing => _root_.Counted.C.pure false
-        | conn.State.LastAck => _root_.Counted.C.pure false
-        | conn.State.TimeWait => _root_.Counted.C.pure false
       let cr ←
-        if b2
-        then _root_.Counted.C.pure conn.CloseReport.Refused
-        else _root_.Counted.C.pure conn.CloseReport.Aborted
+        match s with
+        | conn.State.Closed => _root_.Counted.C.pure conn.CloseReport.Aborted
+        | conn.State.Listen => _root_.Counted.C.pure conn.CloseReport.Aborted
+        | conn.State.SynSent => _root_.Counted.C.pure conn.CloseReport.Aborted
+        | conn.State.SynReceived => _root_.Counted.C.pure conn.CloseReport.Refused
+        | conn.State.Established => _root_.Counted.C.pure conn.CloseReport.Aborted
+        | conn.State.FinWait1 => _root_.Counted.C.pure conn.CloseReport.Aborted
+        | conn.State.FinWait2 => _root_.Counted.C.pure conn.CloseReport.Aborted
+        | conn.State.CloseWait => _root_.Counted.C.pure conn.CloseReport.Aborted
+        | conn.State.Closing => _root_.Counted.C.pure conn.CloseReport.Aborted
+        | conn.State.LastAck => _root_.Counted.C.pure conn.CloseReport.Aborted
+        | conn.State.TimeWait => _root_.Counted.C.pure conn.CloseReport.Normal
       let ce ←
         if self.incarnation.send.una > self.incarnation.send.iss
         then _root_.Counted.C.pure user.CallError.ConnectionReset

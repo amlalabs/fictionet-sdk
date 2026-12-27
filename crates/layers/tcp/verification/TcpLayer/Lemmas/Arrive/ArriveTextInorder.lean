@@ -134,6 +134,7 @@ private theorem arrive_ack_go_receive (x : conn.Conn B E) (sg : arrive.Seg) (st 
     · rw [← ok_inj hy0]; exact f1
   obtain ⟨y, hy, h⟩ := bind_ok_inv h
   obtain ⟨stepped, hy, held⟩ := TcpEffect.start_ece_hold_choice_inv hy
+  simp only [TcpLayerHas.has_eq, bind_ok] at hy
   obtain ⟨a, b⟩ := una_step_frame iR iM eR eM y0 sg p _ _ (b4 && b5) false stepped hy
   have kept : stepped.incarnation.recv = x.incarnation.recv ∧
       (stepped.incarnation.state = .Established ∨ stepped.incarnation.state = .FinWait1 ∨
@@ -237,6 +238,7 @@ private theorem arrive_ack_go_ack_storage (x : conn.Conn B E) (sg : arrive.Seg) 
     · rw [← ok_inj hy0]; exact f1e
   obtain ⟨y, hy, h⟩ := bind_ok_inv h
   obtain ⟨stepped, hy, held⟩ := TcpEffect.start_ece_hold_choice_inv hy
+  simp only [TcpLayerHas.has_eq, bind_ok] at hy
   obtain ⟨-, b⟩ := una_step_frame iR iM eR eM y0 sg p _ _ (b4 && b5) false stepped hy
   have kept : ackReceiveStorage true stepped = ackReceiveStorage true x ∧
       (stepped.incarnation.state = .Established ∨ stepped.incarnation.state = .FinWait1 ∨

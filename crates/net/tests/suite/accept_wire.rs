@@ -118,16 +118,17 @@ pub fn read(packet: &[u8]) -> Option<(u16, Segment)> {
     ))
 }
 
-/// The packet the peer sends from port 80.
-fn from_peer(port: u16, segment: &Segment) -> Vec<u8> {
+/// The packet the peer sends from port 80, with `options` of whole words.
+pub fn from_peer(port: u16, segment: &Segment, options: &[u8]) -> Vec<u8> {
     let mut s = Vec::new();
     s.extend(80u16.to_be_bytes());
     s.extend(port.to_be_bytes());
     s.extend(segment.seq.to_be_bytes());
     s.extend(segment.ack.to_be_bytes());
-    s.extend([0x50, segment.flags]);
+    s.extend([0x50 + (options.len() as u8 / 4 << 4), segment.flags]);
     s.extend(segment.window.to_be_bytes());
     s.extend([0, 0, 0, 0]);
+    s.extend(options);
     s.extend(&segment.text);
     let len = (s.len() as u16).to_be_bytes();
     let check = sum(&[&PEER, &HOST, &[0, 6], &len, &s]);
@@ -211,6 +212,7 @@ pub fn peer(port: u16, seq: u32, ack: u32, flags: u8, window: u16, text: &[u8]) 
             window,
             text: text.to_vec(),
         },
+        &[],
     )
 }
 

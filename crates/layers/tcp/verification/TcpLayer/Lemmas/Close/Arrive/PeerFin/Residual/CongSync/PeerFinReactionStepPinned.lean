@@ -519,15 +519,7 @@ theorem peerFin_noadv_of_le {c : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : Receive
   have limit : c.send.una.val < 2 ^ 62 := by
     rw [← show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide]
     exact Nat.lt_of_le_of_lt env.una_le_max env.max_lim
-  obtain ⟨lifted, run, value⟩ := TcpLayerAcceptable.ok_of_spec
-    (TcpLayerAcceptable.lift_seq_spec c.send.una sg.ack limit)
-  rw [hlift] at run
-  obtain rfl := TcpLayerArrive.ok_inj run
-  rw [value] at hle
-  rw [hseg.ack, TcpLayerArrive.lt32_nat, decide_eq_false_iff_not]
-  simp only [TcpLayerArrive.ofNat32]
-  unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist at hle
-  split at hle <;> omega
+  exact TcpLayerTopDataGeneralGo.not_lt32_of_lift_le hseg.ack limit hlift hle
 
 /-- **`ReactionStep` of an ACK that does not advance on a peer `<FIN>` in any open-data state**
 past our SYN (RFC 5681 section 3.2, RFC 6675 section 5, RFC 3168 section 6.1.2), with an

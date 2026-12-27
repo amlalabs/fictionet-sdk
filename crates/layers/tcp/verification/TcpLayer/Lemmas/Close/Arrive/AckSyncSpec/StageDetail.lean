@@ -166,7 +166,7 @@ theorem accept_ack_stage_detail_spec
 
 /-- **The ACK stage's row through `arrive_ack_with`, in every state** (RFC 9293 section 3.10.7.4,
 fifth check). For an in-range ACK on any non-`TimeWait` synchronized row, `arrive_ack_with` runs
-`accept_ack` (after `ack_of_syn` when the ACK first acknowledges our SYN, which writes only the
+`accept_ack` (after `ack_of_syn` when the ACK first acknowledges our SYN, which writes only ssthresh, the
 send window and the cold mask), and its ACK-stage row `r` meets `accept_ack_stage_detail_spec`'s
 facts against the row before the ACK: `after_ack` leaves it when our FIN stays unacknowledged
 and moves a CLOSING row whose FIN it acknowledges to TIME-WAIT. -/
@@ -285,7 +285,7 @@ theorem arrive_ack_with_stage_detail_spec
     obtain ⟨step, c', r, hacc, state, clock, stageFlight, ackOwed, reports, fin, keepAlive, ackTimer,
         persist, timeWait, -, -, -, held, timers, after⟩ :=
       accept_ack_stage_detail_spec iR iM eR eM lwB lwE
-        { c with incarnation.cold_mask := cm, incarnation.send := { TcpEffect.ackOfSynSend c.send wnd pos ack with max_window := mw } }
+        { c with incarnation.cold_mask := cm, incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := { TcpEffect.ackOfSynSend c.send wnd pos ack with max_window := mw } }
         seg sack sack_len ack hir1 hstate hcms1 hsend_buf ⟨flightWf.bounds, flightWf.beforeSyn⟩ hsacked hiss_lo hiss_hi huna_ge
         huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
     exact ⟨step, c', r, hrun.trans hacc, state, clock, stageFlight.of_before_reads rfl rfl rfl, ackOwed, reports, fin, keepAlive,
@@ -510,7 +510,8 @@ theorem arrive_ack_with_nonadvancing_karn_cleared
 #print axioms arrive_ack_with_nonadvancing_karn_cleared
 
 /-- The in-range ACK path exposes the native SACK decision and the actual
-`after_ack` run, including when the ACK first acknowledges our SYN. -/
+`after_ack` run, including when the ACK first acknowledges our SYN: the stage
+then starts from the initial `ssthresh`. -/
 theorem arrive_ack_with_sack_stage_spec
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (seg : arrive.Seg)
@@ -535,7 +536,8 @@ theorem arrive_ack_with_sack_stage_spec
     ∃ (step : arrive.Step) (c' r : conn.Conn B E),
       arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (step, c') ∧
       arrive.Conn.after_ack iR iM eR eM r = ok (step, c') ∧
-      AckSackStage iR iM eR eM lwE c r seg ack sack sack_len ∧ AckStall c c' ack ∧
+      AckSackStage iR iM eR eM lwE c (TcpEffect.ackCongestion c ack).ssthresh r seg ack sack sack_len ∧
+      AckStall c c' ack ∧
       c'.send.iss = c.send.iss ∧
       c'.send.una = (if c.send.una.val < ack.val then ack else c.send.una) ∧
       c'.send.max = c.send.max ∧ c'.congestion = r.congestion ∧ c'.ecn = r.ecn := by
@@ -569,7 +571,7 @@ theorem arrive_ack_with_sack_stage_spec
     obtain ⟨step, c', r, ⟨run, -⟩, after, ⟨stage, stall⟩,
       _, _, _, _, _, _, _, _, _, _, iss, una, max, _⟩ :=
       accept_ack_stage_core iR iM eR eM lwB lwE
-        { c with incarnation.cold_mask := cm, incarnation.send := { TcpEffect.ackOfSynSend c.send wnd pos ack with max_window := mw } }
+        { c with incarnation.cold_mask := cm, incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := { TcpEffect.ackOfSynSend c.send wnd pos ack with max_window := mw } }
         seg sack sack_len ack hir1 hstate hcms1 hsend_buf ⟨flightWf.bounds, flightWf.beforeSyn⟩ hsacked hiss_lo hiss_hi huna_ge
         huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
     have original : AckStall c r ack := ⟨stall.1, fun notAdvancing => (notAdvancing synAck.2).elim⟩
@@ -577,7 +579,9 @@ theorem arrive_ack_with_sack_stage_spec
       after_ack_sender_frame iR iM eR eM r after
     obtain ⟨_, _, bitEq⟩ := TcpLayerTopAckStageGate.refresh_gate iR iM eR eM _ _ hrefresh
     obtain ⟨_, _, iwEq⟩ := TcpLayerTopAckStageGate.refresh_gate_iw iR iM eR eM _ _ hrefresh
-    have stage' : AckSackStage iR iM eR eM lwE c r seg ack sack sack_len := by
+    have stage' : AckSackStage iR iM eR eM lwE c (TcpEffect.ackCongestion c ack).ssthresh r seg ack sack
+        sack_len := by
+      rw [TcpEffect.ackCongestion_of_syn synAck]
       obtain ⟨prepared, acked, selected, facts⟩ := stage
       exact ⟨prepared, acked, selected, { facts with
         prepared_limited := fun hl => facts.prepared_limited (hl.of_eq rfl bitEq)
@@ -591,6 +595,7 @@ theorem arrive_ack_with_sack_stage_spec
         hvalid hbound hflight_usize
     obtain ⟨_, _, _, _, finalIss, finalUna, finalMax, finalCongestion, finalEcn⟩ :=
       after_ack_sender_frame iR iM eR eM r after
+    rw [TcpEffect.ackCongestion_of_not_syn synAck]
     exact ⟨step, c', r, (wrapper synAck).trans run, after, stage, finalStall after stall,
       finalIss.trans iss, finalUna.trans una, finalMax.trans max, finalCongestion, finalEcn⟩
 

@@ -295,9 +295,9 @@ abbrev SynDue (b : conn.Conn Bf Rn) : Prop := b.state = .SynReceived ∨ b.send.
 /-- The row `ack_of_syn` left, or the row as it was. -/
 structure Opened (b : conn.Conn Bf Rn) (ack clock scaled : U64) (x : conn.Conn Bf Rn) :
     Prop where
-  shape : ∃ st sent mask changed, x = { b with
+  shape : ∃ st sent mask changed cong, x = { b with
     now := rowTime b clock, changed := changed, incarnation.state := st,
-    incarnation.send := sent, incarnation.cold_mask := mask }
+    incarnation.send := sent, incarnation.cold_mask := mask, incarnation.congestion := cong }
   state : x.state = openedState b
   una : x.send.una = b.send.una
   iss : x.send.iss = b.send.iss
@@ -310,6 +310,8 @@ structure Opened (b : conn.Conn Bf Rn) (ack clock scaled : U64) (x : conn.Conn B
     x.send.wl2 = b.send.wl2
   maxWindow : (if scaled > x.incarnation.send.max_window then scaled
     else x.incarnation.send.max_window).val = Nat.max b.send.max_window.val scaled.val
+  congestion : x.congestion = b.congestion ∨
+    x.congestion = TcpEffect.initialThreshold b.congestion
 
 theorem lift_next {next : U64} {wire : U32} (low : next.val < seq.LIMIT.val)
     (at_ : seq.wire next = ok wire) : seq.lift_seq next wire = ok next := by
@@ -350,41 +352,44 @@ theorem opening {b : conn.Conn Bf Rn} {seqWire : U32} {window : U16} {ack scaled
           { b with
             now := rowTime b clock
             incarnation.state := .Established
+            incarnation.congestion := TcpEffect.initialThreshold b.incarnation.congestion
             incarnation.send := TcpEffect.ackOfSynSend b.incarnation.send scaled b.recv.next ack
             changed := true }
         refine ⟨_, .ackOfSyn due shifted ((TcpEffect.ack_of_syn_effect bR bM eR eM _ _ _ _ _).mpr
-          (.established received open_ lifted refresh)), ⟨⟨_, _, _, _, rfl⟩, ?_, rfl, rfl,
+          (.established received open_ lifted refresh)), ⟨⟨_, _, _, _, _, rfl⟩, ?_, rfl, rfl,
           rfl, rfl, rfl, TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_sound _ _ _ _ _ _ refresh,
-          fun _ => ⟨rfl, rfl, rfl⟩, fun no => absurd due no, again⟩⟩
+          fun _ => ⟨rfl, rfl, rfl⟩, fun no => absurd due no, again, Or.inr rfl⟩⟩
         simp only [openedState, received, open_]
       · obtain ⟨m, refresh⟩ := TcpLayerTier1.refresh_cold_mask_eq bR bM eR eM
           { b with
             now := rowTime b clock
             incarnation.state := .FinWait1
+            incarnation.congestion := TcpEffect.initialThreshold b.incarnation.congestion
             incarnation.send := TcpEffect.ackOfSynSend b.incarnation.send scaled b.recv.next ack
             changed := true }
         refine ⟨_, .ackOfSyn due shifted ((TcpEffect.ack_of_syn_effect bR bM eR eM _ _ _ _ _).mpr
-          (.finWait1 received open_ lifted refresh)), ⟨⟨_, _, _, _, rfl⟩, ?_, rfl, rfl,
+          (.finWait1 received open_ lifted refresh)), ⟨⟨_, _, _, _, _, rfl⟩, ?_, rfl, rfl,
           rfl, rfl, rfl, TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_sound _ _ _ _ _ _ refresh,
-          fun _ => ⟨rfl, rfl, rfl⟩, fun no => absurd due no, again⟩⟩
+          fun _ => ⟨rfl, rfl, rfl⟩, fun no => absurd due no, again, Or.inr rfl⟩⟩
         cases fin : b.send.fin with
         | None => exact absurd fin open_
         | Queued | Sent _ => simp only [openedState, received, fin]
     · obtain ⟨m, refresh⟩ := TcpLayerTier1.refresh_cold_mask_eq bR bM eR eM
         { b with
           now := rowTime b clock
+          incarnation.congestion := TcpEffect.initialThreshold b.incarnation.congestion
           incarnation.send := TcpEffect.ackOfSynSend b.incarnation.send scaled b.recv.next ack }
       refine ⟨_, .ackOfSyn due shifted ((TcpEffect.ack_of_syn_effect bR bM eR eM _ _ _ _ _).mpr
-        (.other received lifted refresh)), ⟨⟨_, _, _, _, rfl⟩, ?_, rfl, rfl,
+        (.other received lifted refresh)), ⟨⟨_, _, _, _, _, rfl⟩, ?_, rfl, rfl,
         rfl, rfl, rfl, TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_sound _ _ _ _ _ _ refresh,
-        fun _ => ⟨rfl, rfl, rfl⟩, fun no => absurd due no, again⟩⟩
+        fun _ => ⟨rfl, rfl, rfl⟩, fun no => absurd due no, again, Or.inr rfl⟩⟩
       change b.state = _
       unfold openedState
       split
       · exact absurd ‹_› received
       · rfl
-  · refine ⟨_, .kept due, ⟨⟨_, _, _, _, rfl⟩, ?_, rfl, rfl, rfl, rfl, rfl, mask,
-      fun yes => absurd yes due, fun _ => ⟨rfl, rfl, rfl⟩, raised_val _ _⟩⟩
+  · refine ⟨_, .kept due, ⟨⟨_, _, _, _, _, rfl⟩, ?_, rfl, rfl, rfl, rfl, rfl, mask,
+      fun yes => absurd yes due, fun _ => ⟨rfl, rfl, rfl⟩, raised_val _ _, Or.inl rfl⟩⟩
     change b.state = _
     unfold openedState
     split

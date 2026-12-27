@@ -490,10 +490,10 @@ theorem synSent_reset_step_records
   have hnr : row.reset = conn.Reset.None := hRows.live_no_reset at_ row hslot hlive
   have hns : ({ row with now := n', owes := true } : conn.Conn Bf Rn).state ≠ .SynReceived := by
     change row.state ≠ .SynReceived; rw [hst]; exact conn.State.noConfusion
-  obtain ⟨cm, hres, hdef0, hsound⟩ := TcpLayerTopCloseArriveSyncSpec.reset_sync_spec
+  obtain ⟨cm, hres, hdef0, hsound⟩ := TcpLayerTopCloseArriveSyncSpec.reset_sync_spec (report := .Aborted)
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    { row with now := n', owes := true } hns
+    { row with now := n', owes := true } hns (congrArg TcpLayerReset.closeReport hst)
   rw [hreset] at hres
   obtain rfl := Result.ok_injective hres
   have ht_val : t = max (callTime now) s.clock.val := by
@@ -626,7 +626,7 @@ theorem synSent_reset_step_records
     (hostHandedOff (toHostLog l ++ [.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩]) cs1 nm inc1) (inc1.own.any Ev.isRebuilt) at trace1
   rw [hent1] at trace1
   have hrep_ph : Report.aborted = resetReport inc.agreed inc.proto := by
-    unfold resetReport; rw [phase_synSent_of_row hmatch0 hst hsent]; rfl
+    rw [resetReport, phase_synSent_of_row hmatch0 hst hsent, hntw]; rfl
   have htr2 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
       inc.agreed ((entries inc.log ++ [.received x m]) ++ [.report t .aborted]) inc.start.isReopened
       (hostStaleOffer (toHostLog l ++ [.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩]) cs1 nm inc1)
@@ -682,7 +682,8 @@ theorem synSent_reset_step_records
           (entries inc.log).length (entries inc.log ++ [Entry.received x m]).length = true := by
         have hlen : (entries inc.log ++ [Entry.received x m]).length = (entries inc.log).length + 1 := by simp
         rw [hlen]; exact TcpProtoSpec.inResponse_next _ _
-      exact Or.inl ⟨(entries inc.log).length, x, m, hresp, by simp, hrst⟩
+      exact Or.inl ⟨(entries inc.log).length, x, m, hresp, by simp, hrst,
+        by rw [List.take_left]; exact hntw⟩
   have hinc2_ok : inc2.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l ++ [.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩]) cs1 nm inc1)
       (hostHandedOff (toHostLog l ++ [.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩]) cs1 nm inc1) := by

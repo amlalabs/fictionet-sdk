@@ -122,7 +122,7 @@ theorem adv_active_epoch (lwE : PoolProofs.Lawful eR eM)
         · exact (echo ⟨enabled, ece⟩).elim
     obtain ⟨bytes, pass, r, cg, before, after, step, beforeCong, _, _, _, _, _, _, tail, _, tailCc,
       call, reno, noEntry, -⟩ :=
-      adv_ack_congestion_cases_cc lwE hsacked hlim hwfc.1 notSynReceived notTimeWait recvLimit shift
+      TcpEffect.ackCongestion_of_past_iss (ack := ack) issued ▸ adv_ack_congestion_cases_cc lwE hsacked hlim hwfc.1 notSynReceived notTimeWait recvLimit shift
         go lifted advances within nonFast noEcho cold
     obtain ⟨sameCong, -, -, sameCc⟩ := noEntry oldAlgorithm active
     have finalCongestion := (tail.1.trans sameCong).trans beforeCong

@@ -172,7 +172,7 @@ theorem arrive_open_general_ack_state_steps (c X : conn.Conn B E) (seg : arrive.
           seg.stamps false = ok self3 := by
         cases ack_step with
         | advance _ _ advance_ok => exact advance_ok
-        | duplicate at_una _ _ _ _ _ =>
+        | duplicate at_una =>
           have : ack.val = c1.incarnation.send.una.val := congrArg UScalar.val at_una
           rw [h1una] at this; omega
         | keep not_adv _ =>

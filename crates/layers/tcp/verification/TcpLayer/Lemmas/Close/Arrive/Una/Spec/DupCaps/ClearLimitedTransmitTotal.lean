@@ -10,6 +10,7 @@ import Pool
 import CodecMeaning.Copy
 import TcpProtoSpec.SendStream
 import Sockets.Spec.Core
+import TcpLayer.Effect.Arrive.DuplicateRun
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Lemmas.Acceptable
@@ -73,6 +74,20 @@ duplicate, SND.UNA covers more than `recover`). -/
 def DuplicateFirstGuard (c : conn.Conn B E) (window : U16) : Prop :=
   c.incarnation.has_rx_ack_window = true ∧ c.incarnation.last_rx_ack_window = window ∧
     DupFirstGuard c.incarnation.congestion c.incarnation.send.una
+
+/-- `duplicate` sends the first segment again: the ACK counts, and it is the
+third duplicate outside fast recovery (`DupFirstGuard`). -/
+def DuplicateRetransmits (c : conn.Conn B E) (seg : arrive.Seg) : Prop :=
+  TcpEffect.CountsDuplicate c seg ∧ DupFirstGuard c.incarnation.congestion c.incarnation.send.una
+
+theorem DuplicateRetransmits.guard {c : conn.Conn B E} {seg : arrive.Seg}
+    (first : DuplicateRetransmits c seg) : DuplicateFirstGuard c seg.window :=
+  ⟨first.1.heard, first.1.same_window, first.2⟩
+
+theorem DuplicateFirstGuard.retransmits {c : conn.Conn B E} {seg : arrive.Seg}
+    (guard : DuplicateFirstGuard c seg.window) (text : seg.text = 0#usize)
+    (fin : seg.flags &&& arrive.FIN = 0#u8) : DuplicateRetransmits c seg :=
+  ⟨⟨text, fin, guard.1, guard.2.1⟩, guard.2.2⟩
 
 /-- The repeated-loss cap guard in `duplicate` (with `was_fast` false): SND.UNA
 inside the previous loss episode `[prev_loss_start, prev_loss_end)`. -/

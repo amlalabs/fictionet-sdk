@@ -254,7 +254,7 @@ theorem close_go_cubic_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
         established' algorithm keep.iss afterIss
       exact sync four' live' active
   · obtain ⟨epoch, window, recovery⟩ :=
-      TcpLayerTopDataGeneralGoSameAckCong.same_or_older_ack_epoch env matched stateOpen issued
+      TcpLayerTopDataGeneralGoSameAckCong.same_or_older_ack_epoch env matched stateOpen
         go lifted (Nat.le_of_not_gt advances) c2Active
     rw [epoch] at c2Active
     exact keepEpoch (.of_eq epoch) window (by rw [recovery]; exact (old c2Active).2) four' live' active

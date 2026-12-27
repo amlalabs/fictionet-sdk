@@ -247,7 +247,7 @@ private theorem client_fin_advance_readback (row out : LoopbackTcpRow) (seg : ar
     have top : input.incarnation.send.max.val = ack.val := rfl
     omega
   have rings := TcpLayerArrive.una_step_receive_storage bRef bMut eRef eMut input seg ack true
-    (fun _ => false) false false out inner
+    false false false out inner
   have last := TcpLayerTopDataGeneralPredictedRxw.advance_una_keeps_keep_alive bRef bMut eRef eMut _ _ _ _ advance
   have warm := fin_advance_retains_warm inner before.warm before.hotRx before.nonFast
     (by change row.incarnation.send.iss.val + 1 < row.incarnation.send.max.val; omega)

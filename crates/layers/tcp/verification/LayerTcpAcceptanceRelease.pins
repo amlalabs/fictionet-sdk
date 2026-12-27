@@ -152,7 +152,7 @@ spec TcpProtoSpec.Core.Trace TcpProtoSpec.ReopenTsForNewOk 6959508045611279880
 spec TcpProtoSpec.Core.Log TcpProtoSpec.Reply 13973674105594743532
 spec TcpProtoSpec.Core.RecvReply TcpProtoSpec.ReplyOk 17728933749665819911
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Report 8156818565382096348
-spec TcpProtoSpec.Endpoint.Mandatory TcpProtoSpec.ReportSoundOk 6852179892052293075
+spec TcpProtoSpec.Endpoint.Mandatory TcpProtoSpec.ReportSoundOk 1106591826378093123
 spec TcpProtoSpec.Endpoint.RetransmitTiming TcpProtoSpec.RetransmitTimingAtSend 13291906785742918868
 spec TcpProtoSpec.Endpoint.RetransmitTiming TcpProtoSpec.RetransmitTimingOkFor 15140086358765473558
 spec TcpProtoSpec.Endpoint.Finished TcpProtoSpec.RetransmittedOnExpiry 12713933035486865525
@@ -481,7 +481,7 @@ spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.repairs 461029416288106951
 spec TcpProtoSpec.Endpoint.Ecn TcpProtoSpec.repeatsOutstandingSynAck 11246944184451593683
 spec TcpProtoSpec.Endpoint.Settings TcpProtoSpec.reportsOn 7751316082725197487
 spec TcpProtoSpec.Endpoint.Congestion TcpProtoSpec.resentByTimer 4266593332014404754
-spec TcpProtoSpec.Endpoint.ApplicationReports TcpProtoSpec.resetReport 14252454794908072371
+spec TcpProtoSpec.Endpoint.ApplicationReports TcpProtoSpec.resetReport 2219296769293156364
 spec TcpProtoSpec.Core.RecvState TcpProtoSpec.restartsTimeWait 3289628618662367176
 framework RfcFormTcp TcpProtoSpec.resumedOwn 13045333000602750210
 spec TcpProtoSpec.Endpoint.RetryClocks TcpProtoSpec.retransmissionTimeouts 17366202122197394632

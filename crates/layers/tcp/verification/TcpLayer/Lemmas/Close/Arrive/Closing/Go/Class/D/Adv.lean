@@ -241,7 +241,7 @@ theorem classD_adv_out (H : CTX) (hD : ClassD c c2 sg ack) (hadv : c.send.una.va
   have hece' : (TcpProtoSpec.Flags.ofNat sg.flags.val).ece = true := by rw [← hseg.flags]; exact hece
   -- the ACK check's congestion state: the cut, no growth
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt H.env.una_le_max H.env.max_lim
-  obtain ⟨cg, hfr, -, hround, hc2, -⟩ := TcpLayerTopDataGeneralGoAdvCongCc.adv_ece_congestion
+  obtain ⟨cg, hfr, -, hround, hc2, -⟩ := TcpEffect.ackCongestion_of_past_iss (ack := ack) hiu ▸ TcpLayerTopDataGeneralGoAdvCongCc.adv_ece_congestion
     (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
     (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
     (runsLaw laws) H.env.sacked hlim H.env.cong hnsr hntw H.env.next_lim H.env.send_shift H.go

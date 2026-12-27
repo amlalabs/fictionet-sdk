@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Recoverable.EndpointFinish.EndpointTraceUntimedSnocClosedNormal
+import TcpLayer.Lemmas.Recoverable.ReportSound
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -623,71 +624,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
     · intro i ti r hi
       by_cases hilt : i < tr1.length
       · rw [getElem?_snoc_lt hilt] at hi
-        have hrs := hRepSound i ti r hi
-        cases r with
-        | closedNormally =>
-          obtain ⟨j, tc, cl, hir, hj, hfin⟩ := hrs
-          have hji := lt_of_inResponse hir
-          exact ⟨j, tc, cl, by rwa [inResponse_snoc_le tr1 rpt (by omega)], by rwa [getElem?_snoc_lt (by omega)], hfin⟩
-        | aborted =>
-          rcases hrs with ⟨j, x, m, hir, hj, hact⟩ | ⟨j, tc, hir, hj⟩ | ⟨j, tc, hir, hj⟩ |
-            ⟨j, tu, hir, hj⟩ | ⟨j, trc, hir, hj⟩
-          · have hji := lt_of_inResponse hir
-            exact Or.inl ⟨j, x, m, by rwa [inResponse_snoc_le tr1 rpt (by omega)], by rwa [getElem?_snoc_lt (by omega)], hact⟩
-          · have hji := lt_of_inResponse hir
-            exact Or.inr (Or.inl ⟨j, tc, by rwa [inResponse_snoc_le tr1 rpt (by omega)], by rwa [getElem?_snoc_lt (by omega)]⟩)
-          · have hji := lt_of_inResponse hir
-            exact Or.inr (Or.inr (Or.inl ⟨j, tc, by rwa [inResponse_snoc_le tr1 rpt (by omega)], by rwa [getElem?_snoc_lt (by omega)]⟩))
-          · have hji := lt_of_inResponse hir
-            exact Or.inr (Or.inr (Or.inr (Or.inl ⟨j, tu, by rwa [inResponse_snoc_le tr1 rpt (by omega)], by rwa [getElem?_snoc_lt (by omega)]⟩)))
-          · have hji := lt_of_inResponse hir
-            exact Or.inr (Or.inr (Or.inr (Or.inr ⟨j, trc, by rwa [inResponse_snoc_le tr1 rpt (by omega)], by rwa [getElem?_snoc_lt (by omega)]⟩)))
-        | refused =>
-          obtain ⟨j, x, m, hir, hj, hact, hph⟩ := hrs
-          have hji := lt_of_inResponse hir
-          exact ⟨j, x, m, by rwa [inResponse_snoc_le tr1 rpt (by omega)],
-            by rwa [getElem?_snoc_lt (by omega)], hact,
-            by rwa [take_snoc_le tr1 rpt (by omega)]⟩
-        | closing =>
-          obtain ⟨j, tu, hir, hj, hph, hq⟩ := hrs
-          have hji := lt_of_inResponse hir
-          exact ⟨j, tu, by rwa [inResponse_snoc_le tr1 rpt (by omega)], by rwa [getElem?_snoc_lt (by omega)],
-            by rwa [take_snoc_le tr1 rpt (by omega)], by rwa [take_snoc_le tr1 rpt (by omega)]⟩
-        | urgent n =>
-          obtain ⟨j, x, m, hji, hire, hj, hact, hest, hfin, uOff, huo, hcu, hup, hn⟩ := hrs
-          have hjlt0 := hne_last (.received x m) (by simp) j hj
-          exact ⟨j, x, m, hji, by rwa [hre_eq j hjlt0],
-            by rwa [getElem?_snoc_lt (by omega)], hact,
-            by rwa [take_snoc_le tr1 rpt (by omega)], by rwa [take_snoc_le tr1 rpt (by omega)],
-            uOff, by rwa [take_snoc_le tr1 rpt (by omega)], by rwa [take_snoc_le tr1 rpt (by omega)],
-            by rwa [take_snoc_le tr1 rpt (by omega)], by rwa [take_snoc_le tr1 rpt (by omega)]⟩
-        | icmp ipv6 typ code =>
-          obtain ⟨j, t0, ie, hir, hj, h1, h2, h3, h4, h5⟩ := hrs
-          have hji := lt_of_inResponse hir
-          exact ⟨j, t0, ie, by rwa [inResponse_snoc_le tr1 rpt (by omega)], by rwa [getElem?_snoc_lt (by omega)],
-            h1, h2, h3, h4, by rwa [take_snoc_le tr1 rpt (by omega)]⟩
-        | excessiveRetransmission => rw [take_snoc_le tr1 rpt (by omega)]; exact hrs
-        | userTimeout =>
-          rcases hrs with ⟨j, te, hir, hj, hexp⟩ | ⟨j, tc, hir, hj, hexp⟩
-          · have hji := lt_of_inResponse hir
-            exact Or.inl ⟨j, te, by rwa [inResponse_snoc_le tr1 rpt (by omega)], by rwa [getElem?_snoc_lt (by omega)],
-              by rwa [take_snoc_le tr1 rpt (by omega)]⟩
-          · have hji := lt_of_inResponse hir
-            exact Or.inr ⟨j, tc, by rwa [inResponse_snoc_le tr1 rpt (by omega)], by rwa [getElem?_snoc_lt (by omega)],
-              by rwa [take_snoc_le tr1 rpt (by omega)]⟩
-        | abandoned n =>
-          rcases hrs with ⟨j, x, m, hir, hj, hact, hposq, hleq⟩ |
-              ⟨j, tc, c, hir, hj, hc, hposq, hleq⟩
-          · have hji := lt_of_inResponse hir
-            exact Or.inl ⟨j, x, m, by rwa [inResponse_snoc_le tr1 rpt (by omega)],
-              by rwa [getElem?_snoc_lt (by omega)], hact,
-              by rwa [take_snoc_le tr1 rpt (by omega)],
-              by rwa [take_snoc_le tr1 rpt (by omega)]⟩
-          · have hji := lt_of_inResponse hir
-            exact Or.inr ⟨j, tc, c, by rwa [inResponse_snoc_le tr1 rpt (by omega)],
-              by rwa [getElem?_snoc_lt (by omega)], hc,
-              by rwa [take_snoc_le tr1 rpt (by omega)],
-              by rwa [take_snoc_le tr1 rpt (by omega)]⟩
+        exact TcpLayerReportSound.append (hRepSound i ti r hi) hi
       · have hieq : i = tr1.length := by
           have := (List.getElem?_eq_some_iff.mp hi).1; simp [tr2] at this; omega
         subst hieq
@@ -696,7 +633,9 @@ theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
             List.getElem?_cons_zero] using hi
         obtain ⟨rfl, rfl⟩ := Entry.report.inj (Option.some.inj reportEq)
         have witness := sound tr1.length t rep htr1_len hi
-        rcases kind with rfl | ⟨_, _, _, rfl⟩ <;> exact witness
+        rcases kind with rfl | ⟨_, _, _, rfl⟩
+        · exact Or.inl witness
+        · exact witness
     -- ListenSynAckTsOk
     · exact timestampOfferOkWith_snoc (fun _ _ h => by cases h) (fun _ _ h => by cases h) hTsOffer
     · exact hChallenge.snoc_nonReceive (fun _ _ h => by simp [rpt] at h)

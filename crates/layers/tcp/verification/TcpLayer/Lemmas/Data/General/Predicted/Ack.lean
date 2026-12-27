@@ -115,7 +115,8 @@ theorem arrive_ack_with_pred_data_eq {B E : Type}
   refine (TcpEffect.accept_ack_effect iR iM eR eM c seg sack 0#u8 c.incarnation.send.una
     (.Go, y)).mpr ?_
   exact .active offered hnot_tw (.skip (Or.inl rfl)) (.plain (Or.inr hece0))
-    (.keep (Or.inl (Nat.le_refl _)) (Or.inr (Or.inl htz))) (.keep (Or.inl rfl))
+    (.keep (Or.inl (Nat.le_refl _)) (Or.inr (Or.inl
+      (·.elim (Nat.lt_irrefl _ ·.1) (htz ·.1))))) (.keep (Or.inl rfl))
     (.take (Nat.le_refl _) huna hpos htw) (.of_open _ _ _ _ hsw hy0)
     (.off (idle_on_off iR iM eR eM y hyid))
     (after_ack_none iR iM eR eM y hyfin)

@@ -132,7 +132,7 @@ theorem same_ack_entry_cong_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
   obtain ⟨_, lifted, _, same⟩ := TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env hseg
     (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak)
   rw [same.mp hak] at lifted
-  obtain ⟨cg, c3, hframe, hround, hdupq, hnod, hentry, -, -, -, -, -⟩ :=
+  obtain ⟨cg, c3, hframe, hround, hdupq, hnod, hentry, -, -, -, -⟩ :=
     TcpLayerTopDataGeneralGoReactCong.same_ack_congestion lwE env.sacked hlim env.cong
       env.cold (Nat.le_trans env.iss_lo env.iss_le_una) (Nat.le_of_lt env.max_lim) env.state hgo
       lifted le_rfl

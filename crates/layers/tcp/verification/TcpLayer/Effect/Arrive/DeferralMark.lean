@@ -51,8 +51,8 @@ theorem zwp_acked_mark (run : alive.Conn.zwp_acked iR iM eR eM row = ok next) : 
   cases (zwp_acked_effect iR iM eR eM row next).mp run with
   | beforeSyn _ refresh | afterSyn _ refresh => exact (refresh_mark refresh).trans (congrArg deferralMark rfl)
 
-theorem duplicate_mark {window : U16} {eceBlock newSack : Bool}
-    (run : arrive.Conn.duplicate iR iM eR eM row window eceBlock newSack = ok next) : MarkKept next row := by
+theorem duplicate_mark {seg : arrive.Seg} {eceBlock newSack : Bool}
+    (run : arrive.Conn.duplicate iR iM eR eM row seg eceBlock newSack = ok next) : MarkKept next row := by
   have counted {out : conn.Conn B E} (ep : DuplicateEpCheck iR iM eR eM row out) : MarkKept out row := by
     obtain ⟨_, rfl, -⟩ := ep.writes
     rfl
@@ -61,8 +61,8 @@ theorem duplicate_mark {window : U16} {eceBlock newSack : Bool}
     obtain ⟨_, _, _, _, rfl, -⟩ := tail.writes
     rfl
   cases duplicate_to_run iR iM eR eM run with
-  | window_update ep _ tail => exact (ended tail).trans (counted ep)
-  | @duplicate _ _ _ _ _ first second third _ ep _ _ _ _ _ limited resend tail =>
+  | uncounted ep _ tail => exact (ended tail).trans (counted ep)
+  | @duplicate _ _ _ _ _ first second third _ ep _ _ _ _ limited resend tail =>
     have credited : MarkKept second first := by
       cases limited with
       | end_credit _ run =>

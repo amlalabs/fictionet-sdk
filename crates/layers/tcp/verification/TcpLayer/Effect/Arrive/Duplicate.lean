@@ -1,20 +1,21 @@
 import FictionetLayerTcp
 import Library
+import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Congestion.CutOnce
 import TcpLayer.Effect.Arrive.DuplicateRun
 
 /-! # `Conn::duplicate`, the one place proofs read it
 
-`arrive.Conn.duplicate self window eceBlock newSack` handles an ACK that did not
+`arrive.Conn.duplicate self seg eceBlock newSack` handles an ACK that did not
 advance `SND.UNA`:
 
 1. When already in `Fast` recovery, `ep_round_check` runs with `covered := false`
    (`DuplicateEpCheck`).
-2. When no receive ACK window is recorded yet or `window` differs from
-   `last_rx_ack_window` (`window_update`), duplicate-ACK counting is skipped and
-   `sack_recovery` runs if `self` was in `Fast` recovery with `Sack` repair.
-3. Otherwise (`duplicate`), on a matching receive ACK window:
+2. When the ACK does not count as a duplicate (`uncounted`, see
+   `CountsDuplicate`), `sack_recovery` runs if `self` was in `Fast` recovery with
+   `Sack` repair.
+3. Otherwise (`duplicate`):
    - Computes `flight` and, on a third duplicate ACK outside `Fast` recovery,
      subtracts `limited_sent` (`DuplicateLossFlight`).
    - Runs `congestion.duplicate_ack` (Reno) or `congestion.cubic_duplicate_ack`
@@ -97,6 +98,24 @@ private theorem duplicateLimitedFlag_iff (self1 : conn.Conn B E) (eceBlock newSa
   simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, Bool.not_eq_true,
     recoveryFastFlag_false_iff, sackOffFlag_true_iff, gt_iff_lt, and_assoc]
 
+private def uncountedFlag (self1 : conn.Conn B E) (seg : arrive.Seg) : Bool :=
+  (((seg.text > 0#usize) || ((seg.flags &&& arrive.FIN) != 0#u8)) ||
+    (¬ self1.incarnation.has_rx_ack_window)) ||
+    (self1.incarnation.last_rx_ack_window != seg.window)
+
+private theorem uncountedFlag_false_iff (self1 : conn.Conn B E) (seg : arrive.Seg) :
+    uncountedFlag self1 seg = false ↔ CountsDuplicate self1 seg := by
+  simp only [uncountedFlag, Bool.or_eq_false_iff, decide_eq_false_iff_not, Decidable.not_not,
+    bne_eq_false_iff_eq]
+  exact ⟨fun ⟨⟨⟨text, fin⟩, heard⟩, same⟩ =>
+      ⟨UScalar.eq_of_val_eq (Nat.le_zero.mp (Nat.le_of_not_lt text)), fin, heard, same⟩,
+    fun counts => ⟨⟨⟨fun text => Nat.ne_of_gt text (congrArg UScalar.val counts.no_text), counts.no_fin⟩,
+      counts.heard⟩, counts.same_window⟩⟩
+
+private theorem uncountedFlag_true_iff (self1 : conn.Conn B E) (seg : arrive.Seg) :
+    uncountedFlag self1 seg = true ↔ ¬ CountsDuplicate self1 seg := by
+  rw [← uncountedFlag_false_iff, Bool.not_eq_false]
+
 private def epCheckBody (self : conn.Conn B E) : Result (conn.Conn B E) :=
   if recoveryFastFlag self.incarnation.congestion.recovery then
     arrive.Conn.ep_round_check iR iM eR eM self false
@@ -171,11 +190,10 @@ private def resendBody (self1 self2 : conn.Conn B E) (flight : U64) (eceBlock : 
     conn.Conn.refresh_cold_mask iR iM eR eM (duplicatePreRefresh self1 self7)
   else ok self2
 
-private def body (self : conn.Conn B E) (window : U16) (eceBlock newSack : Bool) :
+private def body (self : conn.Conn B E) (seg : arrive.Seg) (eceBlock newSack : Bool) :
     Result (conn.Conn B E) := do
   let self1 ← epCheckBody iR iM eR eM self
-  if (¬ self1.incarnation.has_rx_ack_window) ||
-      (self1.incarnation.last_rx_ack_window != window) then
+  if uncountedFlag self1 seg then
     sackTailBody iR iM eR eM self.incarnation.congestion.recovery self1
   else do
     let flight ← congestion.flight self1.incarnation.send.una self1.incarnation.send.max
@@ -268,10 +286,10 @@ private theorem duplicateEcn_step (self1 self7 : conn.Conn B E) :
       rw [← he]
     simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, ha]
 
-private theorem duplicate_body (self : conn.Conn B E) (window : U16)
+private theorem duplicate_body (self : conn.Conn B E) (seg : arrive.Seg)
     (eceBlock newSack : Bool) :
-    arrive.Conn.duplicate iR iM eR eM self window eceBlock newSack =
-      body iR iM eR eM self window eceBlock newSack := by
+    arrive.Conn.duplicate iR iM eR eM self seg eceBlock newSack =
+      body iR iM eR eM self seg eceBlock newSack := by
   unfold arrive.Conn.duplicate body
   refine (congrArg (fun m => Std.bind m _)
     (?_ : _ = ok (self.incarnation.congestion.recovery,
@@ -280,9 +298,9 @@ private theorem duplicate_body (self : conn.Conn B E) (window : U16)
   simp only [bind_ok, uncurry_apply_pair]
   refine congrArg (fun k => Std.bind (epCheckBody iR iM eR eM self) k)
     (funext fun self1 => ?_)
-  by_cases hwin :
-      ((¬ self1.incarnation.has_rx_ack_window) ||
-        (self1.incarnation.last_rx_ack_window != window)) = true
+  rw [TcpLayerHas.has_eq, bind_ok]
+  change (if uncountedFlag self1 seg then _ else _) = _
+  by_cases hwin : uncountedFlag self1 seg = true
   · simp only [hwin, ↓reduceIte]
     refine (congrArg (fun m => Std.bind m _)
       (?_ : _ = ok (self1.incarnation.congestion.repair,
@@ -614,76 +632,52 @@ private theorem resendBody_iff (self1 self2 : conn.Conn B E) (flight : U64)
         · exact absurd ((resendFirstFlag_true_iff _).mp hf) not_first
       simp only [hres, Bool.false_eq_true, ↓reduceIte]
 
-theorem duplicate_to_run {self out : conn.Conn B E} {window : U16}
+theorem duplicate_to_run {self out : conn.Conn B E} {seg : arrive.Seg}
     {eceBlock newSack : Bool}
-    (h : arrive.Conn.duplicate iR iM eR eM self window eceBlock newSack = ok out) :
-    DuplicateRun iR iM eR eM self window eceBlock newSack out := by
+    (h : arrive.Conn.duplicate iR iM eR eM self seg eceBlock newSack = ok out) :
+    DuplicateRun iR iM eR eM self seg eceBlock newSack out := by
   rw [duplicate_body] at h
   unfold body at h
   obtain ⟨self1, hep, h⟩ := bind_ok_inv h
   have ep := (epCheckBody_iff iR iM eR eM self self1).mp hep
-  by_cases hwin :
-      ((¬ self1.incarnation.has_rx_ack_window) ||
-        (self1.incarnation.last_rx_ack_window != window)) = true
-  · simp only [hwin, ↓reduceIte] at h
-    have hwc : self1.incarnation.has_rx_ack_window = false ∨
-        self1.incarnation.last_rx_ack_window ≠ window := by
-      simp only [Bool.or_eq_true, decide_eq_true_eq, Bool.not_eq_true, bne_iff_ne] at hwin
-      exact hwin
-    exact .window_update ep hwc ((sackTailBody_iff iR iM eR eM _ self1 out).mp h)
-  · simp only [hwin] at h
-    simp only [Bool.or_eq_true, decide_eq_true_eq, Bool.not_eq_true, bne_iff_ne, not_or] at hwin
-    obtain ⟨hnw, hnsame⟩ := hwin
-    have has_win : self1.incarnation.has_rx_ack_window = true := by
-      cases hw : self1.incarnation.has_rx_ack_window
-      · exact absurd hw hnw
-      · rfl
-    have same_win : self1.incarnation.last_rx_ack_window = window := by
-      by_cases heq : self1.incarnation.last_rx_ack_window = window
-      · exact heq
-      · exact absurd heq hnsame
+  cases hflag : uncountedFlag self1 seg
+  · simp only [hflag, Bool.false_eq_true, ↓reduceIte] at h
     obtain ⟨flight, hflight, h⟩ := bind_ok_inv h
     obtain ⟨lossFlight, hlf, h⟩ := bind_ok_inv h
     obtain ⟨c, cc, resend, hcc, h⟩ := bind_triple_ok_inv h
     obtain ⟨self2, hlim, h⟩ := bind_ok_inv h
     obtain ⟨self3, hres, h⟩ := bind_ok_inv h
-    exact .duplicate ep has_win same_win hflight
+    exact .duplicate ep ((uncountedFlag_false_iff self1 seg).mp hflag) hflight
       ((lossFlightBody_iff self1 flight lossFlight).mp hlf)
       ((ccBody_iff self1 lossFlight c cc resend).mp hcc)
       ((limitedBody_iff iR iM eR eM self1 eceBlock newSack _ cc self2).mp hlim)
       ((resendBody_iff iR iM eR eM self1 self2 flight eceBlock resend self3).mp hres)
       ((sackTailBody_iff iR iM eR eM self3.incarnation.congestion.recovery self3 out).mp h)
+  · simp only [hflag, ↓reduceIte] at h
+    exact .uncounted ep ((uncountedFlag_true_iff self1 seg).mp hflag)
+      ((sackTailBody_iff iR iM eR eM _ self1 out).mp h)
 
-theorem duplicate_of_run {self res : conn.Conn B E} {window : U16}
+theorem duplicate_of_run {self res : conn.Conn B E} {seg : arrive.Seg}
     {eceBlock newSack : Bool}
-    (run : DuplicateRun iR iM eR eM self window eceBlock newSack res) :
-    arrive.Conn.duplicate iR iM eR eM self window eceBlock newSack = ok res := by
+    (run : DuplicateRun iR iM eR eM self seg eceBlock newSack res) :
+    arrive.Conn.duplicate iR iM eR eM self seg eceBlock newSack = ok res := by
   rw [duplicate_body]
   unfold body
   match run with
-  | .window_update (self1 := self1) (ep := ep) (window_changed := window_changed) (tail := tail) =>
+  | .uncounted (self1 := self1) (ep := ep) (not_counted := not_counted) (tail := tail) =>
     have hep : epCheckBody iR iM eR eM self = ok self1 :=
       (epCheckBody_iff iR iM eR eM self self1).mpr ep
-    have hwin :
-        ((¬ self1.incarnation.has_rx_ack_window) ||
-          (self1.incarnation.last_rx_ack_window != window)) = true := by
-      simp only [Bool.or_eq_true, decide_eq_true_eq, Bool.not_eq_true, bne_iff_ne]
-      exact window_changed
+    have hflag := (uncountedFlag_true_iff self1 seg).mpr not_counted
     have htail : sackTailBody iR iM eR eM self.incarnation.congestion.recovery self1 = ok res :=
       (sackTailBody_iff iR iM eR eM self.incarnation.congestion.recovery self1 res).mpr tail
-    simp only [hep, bind_ok, hwin, ↓reduceIte, htail]
+    simp only [hep, bind_ok, hflag, ↓reduceIte, htail]
   | .duplicate (flight := flight) (lossFlight := lossFlight) (c := c) (cc := cc)
       (resend := resend) (self1 := self1) (self2 := self2) (self3 := self3)
-      (ep := ep) (has_window := has_window) (same_window := same_window)
-      (flight_ok := flight_ok) (loss_flight := loss_flight) (cc_step := cc_step)
+      (ep := ep) (counts := counts) (flight_ok := flight_ok) (loss_flight := loss_flight) (cc_step := cc_step)
       (limited := limited) (resend_step := resend_step) (tail := tail) =>
     have hep : epCheckBody iR iM eR eM self = ok self1 :=
       (epCheckBody_iff iR iM eR eM self self1).mpr ep
-    have hwin :
-        ((¬ self1.incarnation.has_rx_ack_window) ||
-          (self1.incarnation.last_rx_ack_window != window)) = false := by
-      rw [has_window, same_window, bne_self_eq_false]
-      rfl
+    have hflag := (uncountedFlag_false_iff self1 seg).mpr counts
     have hlf : lossFlightBody self1 flight = ok lossFlight :=
       (lossFlightBody_iff self1 flight lossFlight).mpr loss_flight
     have hcc : ccBody self1 lossFlight = ok (c, cc, resend) :=
@@ -696,21 +690,21 @@ theorem duplicate_of_run {self res : conn.Conn B E} {window : U16}
       (resendBody_iff iR iM eR eM self1 self2 flight eceBlock resend self3).mpr resend_step
     have htail : sackTailBody iR iM eR eM self3.incarnation.congestion.recovery self3 = ok res :=
       (sackTailBody_iff iR iM eR eM self3.incarnation.congestion.recovery self3 res).mpr tail
-    simp only [hep, bind_ok, hwin, Bool.false_eq_true, ↓reduceIte, flight_ok, hlf, hcc,
+    simp only [hep, bind_ok, hflag, Bool.false_eq_true, ↓reduceIte, flight_ok, hlf, hcc,
       uncurry_apply_pair, hlim, hres, htail]
 
 /-- The effect lemma of `Conn::duplicate`. -/
-theorem duplicate_effect (self : conn.Conn B E) (window : U16) (eceBlock newSack : Bool)
+theorem duplicate_effect (self : conn.Conn B E) (seg : arrive.Seg) (eceBlock newSack : Bool)
     (out : conn.Conn B E) :
-    arrive.Conn.duplicate iR iM eR eM self window eceBlock newSack = ok out ↔
-      DuplicateRun iR iM eR eM self window eceBlock newSack out :=
+    arrive.Conn.duplicate iR iM eR eM self seg eceBlock newSack = ok out ↔
+      DuplicateRun iR iM eR eM self seg eceBlock newSack out :=
   ⟨duplicate_to_run iR iM eR eM, duplicate_of_run iR iM eR eM⟩
 
 /-- Every run of `arrive.Conn.duplicate` yields the same connection. -/
-theorem DuplicateRun.det {self r1 r2 : conn.Conn B E} {window : U16}
+theorem DuplicateRun.det {self r1 r2 : conn.Conn B E} {seg : arrive.Seg}
     {eceBlock newSack : Bool}
-    (h1 : DuplicateRun iR iM eR eM self window eceBlock newSack r1)
-    (h2 : DuplicateRun iR iM eR eM self window eceBlock newSack r2) : r1 = r2 :=
+    (h1 : DuplicateRun iR iM eR eM self seg eceBlock newSack r1)
+    (h2 : DuplicateRun iR iM eR eM self seg eceBlock newSack r2) : r1 = r2 :=
   ok_inj ((duplicate_of_run iR iM eR eM h1).symm.trans
     (duplicate_of_run iR iM eR eM h2))
 
