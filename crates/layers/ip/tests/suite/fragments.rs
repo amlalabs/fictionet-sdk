@@ -707,7 +707,7 @@ fn an_ipv4_reassembly_that_times_out_sends_time_exceeded_if_fragment_zero_came()
     let h = header4(m).unwrap();
     assert_eq!((h.source, h.destination, h.protocol), (ME, YOU, 1));
     assert_eq!((m[20], m[21]), (11, 1));
-    assert_eq!(&m[28..], &first[..28], "its header and eight octets");
+    assert_eq!(&m[28..], &first[..], "the whole fragment");
     assert_eq!(internet(&m[20..]), 0);
     assert!(l.reasm.slots.iter().all(|s| s.phase == Phase::Free));
     assert_eq!(l.wake(), u64::MAX);

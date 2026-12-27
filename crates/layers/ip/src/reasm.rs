@@ -125,9 +125,8 @@ pub struct Slot {
     /// IPv6: where in its headers the Next Header field naming the
     /// Fragment header lies.
     pub field: usize,
-    /// IPv4: the first up to eight data octets of the offset-zero fragment,
-    /// preserved unchanged for RFC 1122 section 3.3.2 reassembly timeout
-    /// reporting even if later overlapping IPv4 fragments overwrite data.
+    /// IPv6: the Fragment header of the offset-zero fragment, for the quote
+    /// of a Time Exceeded.
     pub zero_quote: [u8; 8],
 }
 

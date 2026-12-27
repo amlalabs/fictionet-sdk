@@ -941,8 +941,6 @@ fn fragment<'a, M: Memory>(
         let slot = &mut ip.reasm.slots.as_mut()[at];
         slot.zero = data.len();
         slot.cast = link;
-        let qlen = if data.len() < 8 { data.len() } else { 8 };
-        slot.zero_quote[..qlen].copy_from_slice(&data[..qlen]);
     }
     if !ip.reasm.complete(at) {
         return Arrival::Done;
@@ -1081,33 +1079,33 @@ pub fn timed_out<M: Memory>(host: &mut Host<M>, gathered: &Reasm<M>, at: usize, 
         return;
     }
     let unit = gathered.unit(at);
-    if unit.len() < slot.head {
+    let total = slot.head + slot.zero;
+    if unit.len() < total {
         return;
     }
-    let qlen = if slot.zero < 8 { slot.zero } else { 8 };
-    let total = slot.head + qlen;
-    let mut buf = [0u8; 68];
-    buf[..slot.head].copy_from_slice(&unit[..slot.head]);
-    buf[slot.head..total].copy_from_slice(&slot.zero_quote[..qlen]);
-    let quote = &buf[..total];
+    let first = &unit[..total];
     let src = slot.key.source as u32;
     let dst = slot.key.destination as u32;
     let addr_cast = host.addressed4(src, dst, slot.cast);
     if !may_report4(src, addr_cast, slot.cast) {
         return;
     }
-    if (slot.key.protocol == ICMP) && is_icmp_error(&quote[slot.head..]) {
+    if (slot.key.protocol == ICMP) && is_icmp_error(&first[slot.head..]) {
         return;
     }
     let from = source_for_error4(host, dst, src);
     let error = icmp::Message::V4TimeExceeded { code: 1 };
-    send(host, (from, src), error, cut_to_fit(host.config.mtu, quote));
+    let quote = cut_to_fit(host, src, first);
+    send(host, (from, src), error, quote);
 }
 
-/// RFC 1122 section 3.2.2 asks an ICMP error to quote "at least the first 8 data octets"; an `mtu`
-/// too small for all of `quote` gets the longest part that fits, as Linux's `__icmp_send` cuts it.
-fn cut_to_fit(mtu: usize, quote: &[u8]) -> &[u8] {
-    let room = mtu.saturating_sub(HEADER + 8);
+/// What an ICMP error to `to` quotes of the datagram `quote`: as much as 576
+/// octets and the path's MTU hold, as Linux's `__icmp_send` does. RFC 1122
+/// section 3.2.2 asks for "at least the first 8 data octets".
+fn cut_to_fit<'a, M: Memory>(host: &Host<M>, to: u32, quote: &'a [u8]) -> &'a [u8] {
+    let path = host.payload_max4(to) as usize + HEADER;
+    let most = if path < 576 { path } else { 576 };
+    let room = most.saturating_sub(HEADER + 8);
     if quote.len() > room {
         &quote[..room]
     } else {
@@ -1139,9 +1137,8 @@ pub fn refused<M: Memory>(host: &mut Host<M>, now: u64, cast: LinkCast, p: &[u8]
 
 /// The ICMP error `error` about the datagram whose header `h` describes and
 /// whose octets are `d`, which came as `cast`, to its source: the ICMP header
-/// and as much of the datagram as 576 octets and the path's MTU hold, as
-/// Linux's `__icmp_send` quotes it (RFC 1122 section 3.2.2 asks for "at least
-/// the first 8 data octets"); unless that section forbids an error for it ("An ICMP
+/// and what [`cut_to_fit`] leaves of the datagram; unless RFC 1122 section
+/// 3.2.2 forbids an error for it ("An ICMP
 /// error message MUST NOT be sent as the result of receiving: an ICMP error
 /// message, or a datagram destined to an IP broadcast or IP multicast
 /// address, or a datagram sent as a link-layer broadcast, or a non-initial
@@ -1176,9 +1173,8 @@ fn report<M: Memory>(
     if !host.limit4.take(now) {
         return;
     }
-    let path = host.payload_max4(h.source) as usize + HEADER;
-    let most = if path < 576 { path } else { 576 };
-    send(host, (h.destination, h.source), error, cut_to_fit(most, d));
+    let quote = cut_to_fit(host, h.source, d);
+    send(host, (h.destination, h.source), error, quote);
 }
 
 /// Whether the `ICMPv4` message `message` is one no ICMP error may be sent
