@@ -125,7 +125,7 @@ def statusBound : Nat := 11
 def closeAtBound : Nat := 37
 
 /-- `abort_at`: an ABORT on one row. -/
-def abortAtBound : Nat := 168
+def abortAtBound : Nat := 169
 
 /-- `row_ready`: one row read, by `row_unread`. -/
 def rowReadyBound : Nat := 3
