@@ -274,6 +274,20 @@ theorem reads_arp_behind_priority_tag :
       .typed Eth.etherTypeArp (Arp.bytes Examples.arpRequest ++ List.replicate 18 0)⟩,
     by decide +kernel, by decide +kernel⟩
 
+/-- What the octets of a frame carry: with no tag and behind a tag of VLAN number 0 and
+priority 5, the request; on VLAN 42, on the reserved number, behind two tags, and with the
+tag cut short, nothing. -/
+theorem carries_arp_behind_priority_tag :
+    let frame (tag : Bytes) : Bytes := Eth.broadcast.toList ++ arpRequestFrame.src.toList ++ tag ++ [0x08, 0x06]
+      ++ Arp.bytes Examples.arpRequest
+    Eth.carried (frame []) = some (Eth.etherTypeArp, Arp.bytes Examples.arpRequest)
+    ∧ Eth.carried (frame [0x81, 0x00, 0xA0, 0x00]) = some (Eth.etherTypeArp, Arp.bytes Examples.arpRequest)
+    ∧ Eth.carried (frame [0x81, 0x00, 0x00, 0x2A]) = none
+    ∧ Eth.carried (frame [0x81, 0x00, 0x0F, 0xFF]) = none
+    ∧ Eth.carried (frame [0x81, 0x00, 0x00, 0x00, 0x81, 0x00, 0x00, 0x00]) = none
+    ∧ Eth.carried ((frame [0x81, 0x00, 0x00, 0x00]).take 17) = none := by
+  decide +kernel
+
 /-- `ndEncode` writes that solicitation, and a router reading it with
 `ndReceive` acts on it. -/
 theorem rs_exchange :

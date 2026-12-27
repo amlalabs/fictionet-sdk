@@ -46,6 +46,34 @@ instance (f : Frame) : Decidable f.NoVlan := by
   | none => exact isTrue (by simp)
   | some t => exact decidable_of_iff (t.vid = 0) (by simp)
 
+/--
+WHAT THIS IS
+  What a frame carries for a station without VLANs: the type number and the packet behind
+  it. This is the one place that says where in a frame they are. Every text that reads a
+  received frame by its octets reads it here.
+
+THE THREE CASES
+  No VLAN tag: the type and the data of the frame (RFC 894).
+  A tag with VLAN number 0: the type and the data behind the tag (`Eth.Frame.NoVlan`).
+  Anything else: `none`. That is a tag with another VLAN number, a second tag behind the
+  first, a frame too short for its header, or a length in place of a type (RFC 1042).
+
+WHAT IT DOES NOT SAY
+  It does not ask whom the frame is for (`Eth.HandsUp` does). The packet still has the pad
+  of a short frame at its end. What we send never has a tag.
+
+WHERE IT COMES FROM
+  The places are those of `Eth.decodeLeast`. That number 0 counts as no VLAN is LINUX,
+  see `Eth.Frame.NoVlan`.
+-/
+def carried (b : Bytes) : Option (Nat × Bytes) :=
+  match decodeLeast (headerSize b) .envelope false b with
+  | .error _ => none
+  | .ok f =>
+    match f.payload with
+    | .llc _ => none
+    | .typed type data => if f.NoVlan ∧ type ≠ tpidCTag then some (type, data) else none
+
 end Eth
 
 namespace Arp
