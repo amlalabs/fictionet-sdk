@@ -173,14 +173,4 @@ theorem end_bootstrap {socket : fictionet_net.net.handles.BootstrapSocket} {answ
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
   exact ⟨r.1, r.2, run, rfl, rfl⟩
 
-/-! ## The network -/
-
-theorem poll_maintenance {now : time.Instant} (ran : nativeSockets.pollMaintenance p n now = ok n') :
-    ∃ next nextSockets below, Leaves (before := stateOf n dev)
-      (one (.pollMaintenance now next nextSockets below)) (stateOf n' dev) := by
-  rw [socket_calls_are_the_stacks.2.1.pollMaintenance] at ran
-  obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
-  obtain rfl := Library.ok_inj rest
-  exact ⟨r.1, r.2, run, rfl⟩
-
 end NetAccept

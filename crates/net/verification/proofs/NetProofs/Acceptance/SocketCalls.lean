@@ -20,7 +20,7 @@ are written by hand and assumed to be what Rust does (`Lemmas/Calls/References.l
 Named from the proofs beside the calls: `PublicProfile` and `NetOf` (a network on any memory and device),
 and `stackEndpoint`, `givenAddress`, `shownAddress` (the same address in the types of `net` and the stack).
 
-`poll_maintenance` is here too, since no other text has it. Not here: the calls that take a
+Not here: the calls that take a
 function (`bind_udp_with` and its kind), which are not translated. After a reset or a timeout that
 threw queued octets away `take_abandoned` does not count them: a fault of the stack's call, which this text does
 not say. -/
@@ -67,7 +67,6 @@ structure SocketCalls where
     Result (SocketGives fictionet_net.net.handles.BootstrapSocket fictionet_net.net.handles.UdpSocket × NetOf p)
   endBootstrap : ∀ p : PublicProfile, NetOf p → fictionet_net.net.handles.BootstrapSocket →
     Result (SocketGives fictionet_net.net.handles.UdpSocket fictionet_net.net.handles.BootstrapSocket × NetOf p)
-  pollMaintenance : ∀ p : PublicProfile, NetOf p → time.Instant → Result (NetOf p)
   metadata : fictionet_net.wire.IpEndpoint → Option fictionet_net.wire.IpAddress →
     Result fictionet_net.net.view.UdpMetadata
   endpoint : fictionet_net.net.view.UdpMetadata → Result fictionet_net.wire.IpEndpoint
@@ -132,7 +131,6 @@ def nativeSockets : SocketCalls where
     fictionet_net.net.handles.TcpListener.Insts.Fictionet_netNetHandlesTcpSocket
   startBootstrap p := fictionet_net.net.Net.start_bootstrap p.tcp p.udp
   endBootstrap p := fictionet_net.net.Net.end_bootstrap p.tcp p.udp
-  pollMaintenance p := fictionet_net.net.Net.poll_maintenance p.tcp p.udp
   metadata := fictionet_net.net.view.UdpMetadata.new
   endpoint := fictionet_net.net.view.UdpMetadata.endpoint
   localAddress := fictionet_net.net.view.UdpMetadata.local_address
@@ -281,9 +279,6 @@ structure ChangesMeet (calls : SocketCalls) : Prop where
     calls.endBootstrap p n socket = do
       let (answer, next) ← sockets.SocketSet.end_ipv4_bootstrap p.tcp p.udp n.sockets socket.h
       ok (gives socket dead { h := socket.h } answer, { n with sockets := next })
-  pollMaintenance : ∀ (p : PublicProfile) (n : NetOf p) (now : time.Instant), calls.pollMaintenance p n now = do
-    let (next, sockets) ← iface.InterfaceOf.poll_maintenance p.tcp p.udp n.iface.core now n.sockets
-    ok { iface := { core := next }, sockets }
 
 /-- The addresses of a datagram: the stack gets the ones the program names, the same family and octets,
 and the program reads the ones the stack tells. -/

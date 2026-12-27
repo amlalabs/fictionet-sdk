@@ -35,7 +35,7 @@ a defect, "IP is not told of an address with 16 records waiting" in `rfc/link/DE
 the queue, so a program of `Net` never fills it on a link with no test; one that calls the interface alone can, and
 `Tells` leaves that out.
 
-Left out: `poll_maintenance` stands in `SocketCalls.lean`. `set_reassembly_timeout` keeps the old
+Left out: `set_reassembly_timeout` keeps the old
 timeout for one under a millisecond and does not tell the program, which is an open question; the clause here says
 what the stack does with the value, and changes when the call tells. That a network is what the builder
 makes is not said here. -/

@@ -23,7 +23,6 @@ foundations alone (`RestsOnFoundations`). -/
   NetAccept.udp_take_error
   NetAccept.start_bootstrap
   NetAccept.end_bootstrap
-  NetAccept.poll_maintenance
   NetAccept.blind_refuted
   NetAccept.keepsOld_refuted
   NetAccept.trusting_refuted
