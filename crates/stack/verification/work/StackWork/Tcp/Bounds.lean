@@ -37,20 +37,22 @@ and `R + 4`. Each term:
 * `303 * L` and `82 * E * L`: the segment's text written into the receive
   buffer, around each early run it overlaps (one copy of at most `L` octets
   for each run, and one more);
-* `58016`: the fixed steps, the sizes' growth (`E + 1`, `R + 4`) included,
+* `58236`: the fixed steps, the sizes' growth (`E + 1`, `R + 4`) included,
   the floor a peer's MSS option is raised to (`conn::floored_send_mss`), the
   pacing of the reply to an empty segment past a closed window, CUBIC's
   one cut of a window of data and its application-limited time, the ECN
   setting of an old SYN,ACK, the persist timer started for text that waits,
   the user timeout of a listener's half-open connection, the millisecond
   more of the time limits (`seq::full_limit`), the microsecond an ISN is
-  chosen at, and the Limited Transmit credit of an ACK with new SACK blocks
-  (`allow_limited_transmit`).
+  chosen at, the Limited Transmit credit of an ACK with new SACK blocks
+  (`allow_limited_transmit`), the receive window kept over a crossing of
+  active opens and up to the edge already advertised, and ECN turned off by
+  a SYN repeated without it.
 
 The buffers' sizes (`S`, `V`) do not enter: the step copies only the
 segment's text. -/
 def arriveRowBound (R E F _S _V L : Nat) : Nat :=
-  58016 + 3112 * R + 1353 * E + 144 * F + 303 * L + 82 * E * L
+  58236 + 3112 * R + 1353 * E + 144 * F + 303 * L + 82 * E * L
 
 /-! ## Arrive-host lane -/
 
