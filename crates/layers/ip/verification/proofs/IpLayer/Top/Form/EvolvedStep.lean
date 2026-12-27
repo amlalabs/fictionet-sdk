@@ -48,8 +48,8 @@ def routedWrap4PathView (st : HostPaths) (redir : Option (U32 × U32 × U8 × U3
   { st with routes := st.routes.filter (fun entry =>
       decide (entry.key.ipv6 ≠ false ∨
         redir.map (fun (rs, rd, rt, rg) =>
-          (⟨⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩, natBytes 4 rg.val⟩ : RouteEntry)) =
-          some entry)) }
+          ((⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ : PathKey), natBytes 4 rg.val)) =
+          some (entry.key, entry.gateway))) }
 
 /-- Provisional IPv6 route view keeping only IPv4 entries. -/
 def routedWrap6PathView (st : HostPaths) : HostPaths :=
@@ -197,8 +197,8 @@ def IpEvolvedMoveIds4
         LongestPrefixRoute4 (st.routes4.map toSpecRoute4) (addr4 req.destination) lookupNow
           (sg4.map UScalar.bv) ∧
         (∀ rs rd rt rg, redir = some (rs, rd, rt, rg) →
-          st.q.paths.route ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ =
-            some ⟨⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩, natBytes 4 rg.val⟩) ∧
+          (st.q.paths.route ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩).map (·.gateway) =
+            some (natBytes 4 rg.val)) ∧
         let cfg := hostConfigTaking (hostConfigWithStatic (st.hostConfig c₀) sg4 none) address
         (∃ transient, ids (Whole.Step cfg ipChoices)
             { st.q with paths := routedWrap4PathView st.q.paths redir } ev transient ∧

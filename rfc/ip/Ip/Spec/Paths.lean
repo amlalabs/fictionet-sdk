@@ -64,6 +64,9 @@ def dropPath (st : HostPaths) (k : PathKey) : HostPaths :=
 
 /-! ## The first hop (RFC 1122 3.3.1) -/
 
+instance (cfg : HostConfig) (e : RouteEntry) : Decidable (e.Stands cfg) :=
+  decidable_of_iff (∀ g ∈ e.insteadOf, g ∈ defaultGateways cfg e.key.ipv6) Iff.rfl
+
 instance (cfg : HostConfig) (st : HostPaths) (ipv6 : Bool) (g : List UInt8) :
     Decidable (Replaceable cfg st ipv6 g) := by
   unfold Replaceable; infer_instance
@@ -75,21 +78,27 @@ def defaultHop? (cfg : HostConfig) (st : HostPaths) (k : PathKey) : Option (List
     (fun g => !decide (Replaceable cfg st k.ipv6 g) && linkBroadcastLegal cfg k g)
 
 /-- The witness's first hop: the destination when it is on a connected network,
-else the route cache's gateway unless it has failed while a working default is
+else the gateway of the route cache's entry, if that stands, unless it has failed while a working default is
 known, else a usable default gateway (RFC 1122 3.3.1.1, 3.3.1.2, 3.3.1.5); a
 gateway only as RFC 1122 3.3.6 allows (`linkBroadcastLegal`). -/
 def firstHop? (cfg : HostConfig) (st : HostPaths) (k : PathKey) : Option (List UInt8) :=
   if direct cfg k.ipv6 k.source k.destination then some k.destination
-  else match st.route k with
+  else match (st.route k).filter (decide <| ·.Stands cfg) with
     | some e => if Replaceable cfg st k.ipv6 e.gateway then defaultHop? cfg st k
       else if linkBroadcastLegal cfg k e.gateway then some e.gateway else none
     | none => defaultHop? cfg st k
 
 /-! ## The witness host -/
 
-/-- The route cache after a datagram on path `k` went to `hop`. -/
+/-- The route cache after a datagram on path `k` went to `hop`: an entry that names it stays as it is. -/
 def cacheSend (cfg : HostConfig) (st : HostPaths) (k : PathKey) (hop : List UInt8) : HostPaths :=
-  if direct cfg k.ipv6 k.source k.destination then st else putRoute st ⟨k, hop⟩
+  if direct cfg k.ipv6 k.source k.destination then st
+  else putRoute st (((st.route k).filter (decide <| ·.gateway = hop)).getD ⟨k, hop, none⟩)
+
+/-- The gateway in whose place a Redirect from `sender` puts its entry (`MarkedFor`): that of the entry the path
+goes by to `sender`, else `sender`. -/
+def ownGateway (cfg : HostConfig) (st : HostPaths) (sender : List UInt8) (k : PathKey) : List UInt8 :=
+  (((st.route k).filter fun e => decide (e.Stands cfg ∧ e.gateway = sender)).bind (·.insteadOf)).getD sender
 
 /-- A datagram the host may send whole for `req`, to a first hop it may use. -/
 def SendsWhole (cfg : HostConfig) (st : HostPaths) (clockMs : Nat) (req : Send)
@@ -201,7 +210,8 @@ open Classical in
 /-- The witness host's state after each arrival. -/
 noncomputable def answer (cfg : HostConfig) (st : HostPaths) : Event → HostPaths
   | .send4 _ clockMs req => (send4 cfg st clockMs req).2
-  | .redirect4 sender k g => if RedirectAcceptable4 cfg st sender k g then putRoute st ⟨k, g⟩ else st
+  | .redirect4 sender k g =>
+    if RedirectAcceptable4 cfg st sender k g then putRoute st ⟨k, g, some (ownGateway cfg st sender k)⟩ else st
   | .advice sense k => adviceStep cfg st sense k
   | .linkFailure f => linkFailureStep st f
   | .unreachable4 code now k reported total header =>
@@ -280,7 +290,7 @@ def st0 : HostPaths := ⟨[], [], [], []⟩
 
 /-- 1. SEND: the 76-octet datagram goes to the first default gateway, and the
 route cache records it. -/
-def st1 : HostPaths := putRoute st0 ⟨k0, gw1⟩
+def st1 : HostPaths := putRoute st0 ⟨k0, gw1, none⟩
 
 /-- 2. A Datagram Too Big from a router reporting a next-hop MTU of 68
 lowers the path's estimate from 1500 to 552 and holds it there. -/
@@ -291,11 +301,11 @@ def st3 : HostPaths := adviceStep cfg0 st2 .negative k0
 
 /-- 4. SEND of a 68-octet datagram, which fits the new estimate, goes to the
 other default gateway. -/
-def st4 : HostPaths := putRoute st3 ⟨k0, gw2⟩
+def st4 : HostPaths := putRoute st3 ⟨k0, gw2, none⟩
 
 /-- 5. A Redirect from the current first hop, 192.0.2.254, naming 192.0.2.3 on
-the host's network, is acceptable and changes the route. -/
-def st5 : HostPaths := putRoute st4 ⟨k0, gw3⟩
+the host's network, is acceptable and changes the route, in the place of 192.0.2.254. -/
+def st5 : HostPaths := putRoute st4 ⟨k0, gw3, some gw2⟩
 
 /-! ### The liveness premises hold -/
 

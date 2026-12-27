@@ -84,37 +84,27 @@ def RedirectHeard (c₀ : Config) (pick : RoutePick) (st : IpHost) (p : List UIn
 
 /-- The host took the Redirect in the datagram `p` naming `gateway` for the path `k`, whole or reassembled, with
 messages owed or not: "A host receiving a Redirect message MUST update its routing information
-accordingly" (RFC 1122 3.2.2.2). Its entry takes the place of the one before. One that is not
-acceptable changes nothing. -/
+accordingly" (RFC 1122 3.2.2.2). Its entry takes the place of the one before, marked with the gateway in
+whose place it stands (`MarkedFor`). One that is not acceptable changes nothing. -/
 def RedirectTook (c₀ : Config) (pick : RoutePick) (st : IpHost) (p : List UInt8)
     (link : StackBoundary.LinkCast) (k : PathKey) (gateway : List UInt8) (st' : IpHost) : Prop :=
   (RedirectHeard c₀ pick st p link k gateway ∧
-    let routes := ⟨k, gateway⟩ :: st.q.paths.routes.filter fun e => e.key.ipv6
+    ∃ own, MarkedFor (st.hostOn c₀ pick st.clock k) st.q.paths (source4 p) k own ∧
+    let routes := ⟨k, gateway, some own⟩ :: st.q.paths.routes.filter fun e => e.key.ipv6
     let st₁ : IpHost := { st with q := { st.q with paths := { st.q.paths with routes } } }
     ∃ moved, List.Forall₂ (RedirectMoves c₀ pick st₁ st.q.paths.routes k gateway) (st.q.owed.zip st.picked) moved ∧
       st' = { st₁ with picked := moved.map Prod.snd, q := { st₁.q with owed := moved.map Prod.fst } }) ∨
   (¬ RedirectHeard c₀ pick st p link k gateway ∧ st' = st)
 
 /-- The Redirect `e` of `st` stands under the routes and addresses of `st₁`: `TakenRedirect.Stands`, for the
-hosts on its path before and after, and `gateway` is no address the host may now send from. -/
+hosts on its path before and after, and `gateway` is no address the host may now send from. The gateway in whose
+place it was put is the path's first hop without it before and after: one whose route has ended does not come
+back with a new route. -/
 def RedirectStands (c₀ : Config) (pick : RoutePick) (st st₁ : IpHost) (e : RouteEntry) : Prop :=
   let bare : HostPaths := { st.q.paths with routes := [] }
   ¬ st₁.SendsFrom4 c₀ pick st₁.clock e.gateway ∧
-  ∃ router, FirstHop (st.hostOn c₀ pick st.clock e.key) bare e.key router ∧
+  ∃ router, e.insteadOf = some router ∧ FirstHop (st.hostOn c₀ pick st.clock e.key) bare e.key router ∧
     TakenRedirect.Stands (st₁.hostOn c₀ pick st₁.clock e.key) bare ⟨e.key, e.gateway, some router⟩
-
-/-- The Redirect a SEND reads is the one the cache has for its path: `FirstHopAt` leaves no other hop. -/
-theorem firstHopAt_redirect {c₀ : Config} {pick : RoutePick} {st : IpHost} {t : Nat} {k : PathKey}
-    {e : RouteEntry} {hop : List UInt8} (alive : st.q.paths.failed = [])
-    (found : st.q.paths.route k = some e) (remote : direct (st.hostOn c₀ pick t k) k.ipv6 k.source k.destination = false)
-    (first : st.FirstHopAt c₀ pick t k hop) : hop = e.gateway := by
-  have usable (g : List UInt8) : ¬ Replaceable (st.hostOn c₀ pick t k) st.q.paths k.ipv6 g := by
-    rintro ⟨_, mem, _⟩; rw [alive] at mem; cases mem
-  unfold IpHost.FirstHopAt at first
-  cases first with
-  | onLink here => rw [remote] at here; cases here
-  | cached e' _ found' => rw [found] at found'; cases found'; rfl
-  | byDefault _ _ noEntry => exact absurd (noEntry e found) (usable _)
 
 /-- What a user asks IP to be configured with. -/
 structure IpAsked where

@@ -52,7 +52,7 @@ theorem c_ip_1_pos_nonloopback_routed_via_gateway :
   have hcache : CacheAfterSend gwCfg emptyPaths (sendKey nonLoopReq) peerIp4 afterNonLoopPaths := by
     refine ⟨rfl, rfl, rfl, ?_, ?_⟩
     · intro e he; simp [afterNonLoopPaths] at he; exact Or.inr he
-    · intro _; simp [HostPaths.route, afterNonLoopPaths]
+    · intro _; simp [HostPaths.route, afterNonLoopPaths, emptyPaths]
   exact ⟨nonLoopDatagram, ⟨hbuilt, hhop, hcache, fun _ => by decide +kernel⟩,
     Or.inl ⟨by decide +kernel, rfl⟩⟩
 

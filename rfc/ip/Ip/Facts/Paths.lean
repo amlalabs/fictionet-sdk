@@ -91,27 +91,28 @@ theorem firstHop?_sound {cfg : HostConfig} {st : HostPaths} {k : PathKey} {h : L
     exact .onLink d
   · rw [ite_eq_right d] at picked
     have remote : direct cfg k.ipv6 k.source k.destination = false := by simpa using d
-    cases hr : st.route k with
+    cases hr : (st.route k).filter (decide <| ·.Stands cfg) with
     | none =>
       rw [hr] at picked
       dsimp only at picked
       obtain ⟨listed, usable, legal⟩ := defaultHop?_sound picked
-      exact .byDefault h remote (fun e he => by rw [hr] at he; cases he) listed usable legal
+      exact .byDefault h remote (fun e he stands => by simp [he, stands] at hr) listed usable legal
     | some e =>
       rw [hr] at picked
       dsimp only at picked
+      obtain ⟨found, stands⟩ := Option.filter_eq_some_iff.mp hr
       by_cases rep : Replaceable cfg st k.ipv6 e.gateway
       · rw [ite_eq_left rep] at picked
         obtain ⟨listed, usable, legal⟩ := defaultHop?_sound picked
-        refine .byDefault h remote (fun e' he' => ?_) listed usable legal
-        rw [hr] at he'
+        refine .byDefault h remote (fun e' he' _ => ?_) listed usable legal
+        rw [found] at he'
         cases he'
         exact rep
       · rw [ite_eq_right rep] at picked
         by_cases legal : linkBroadcastLegal cfg k e.gateway = true
         · simp only [legal, ↓reduceIte] at picked
           cases picked
-          exact .cached e remote hr rep legal
+          exact .cached e remote found (of_decide_eq_true stands) rep legal
         · have illegal : linkBroadcastLegal cfg k e.gateway = false := by simpa using legal
           simp [illegal] at picked
 
@@ -121,17 +122,25 @@ theorem firstHop?_complete {cfg : HostConfig} {st : HostPaths} {k : PathKey} {h 
   unfold firstHop?
   cases hop with
   | onLink here => simp [here]
-  | cached e remote found usable legal =>
-    simp only [remote, Bool.false_eq_true, ↓reduceIte, found, usable,
+  | cached e remote found stands usable legal =>
+    simp only [remote, Bool.false_eq_true, ↓reduceIte, found, Option.filter_some, stands, decide_true, usable,
       show linkBroadcastLegal cfg k e.gateway = true from legal]
     rfl
   | byDefault g remote noEntry listed usable legal =>
     simp only [remote, Bool.false_eq_true, ↓reduceIte]
-    cases hr : st.route k with
+    cases hr : (st.route k).filter (decide <| ·.Stands cfg) with
     | none => exact defaultHop?_complete listed usable legal
     | some e =>
-      simp only [noEntry e hr, ↓reduceIte]
+      obtain ⟨found, stands⟩ := Option.filter_eq_some_iff.mp hr
+      simp only [noEntry e found (of_decide_eq_true stands), ↓reduceIte]
       exact defaultHop?_complete listed usable legal
+
+/-- The entry a path has after a send names the hop. -/
+theorem sent_entry_gateway (o : Option RouteEntry) (k : PathKey) (hop : List UInt8) :
+    ((o.filter (decide <| ·.gateway = hop)).getD ⟨k, hop, none⟩).gateway = hop := by
+  cases held : o.filter (decide <| ·.gateway = hop) with
+  | none => rfl
+  | some e => exact of_decide_eq_true (Option.filter_eq_some_iff.mp held).2
 
 theorem cacheSend_ok (cfg : HostConfig) (st : HostPaths) (k : PathKey) (hop : List UInt8) :
     CacheAfterSend cfg st k hop (cacheSend cfg st k hop) := by
@@ -140,8 +149,13 @@ theorem cacheSend_ok (cfg : HostConfig) (st : HostPaths) (k : PathKey) (hop : Li
   · simp only [d, ↓reduceIte, Bool.true_eq_false, false_implies, and_true, true_and]
     exact fun e he => Or.inl he
   · simp only [d, Bool.false_eq_true, ↓reduceIte]
-    exact ⟨rfl, rfl, rfl, fun _ he => mem_putRoute he,
-      fun _ => route_putRoute st ⟨k, hop⟩⟩
+    cases held : (st.route k).filter (decide <| ·.gateway = hop) with
+    | none => exact ⟨rfl, rfl, rfl, fun _ he => mem_putRoute he, fun _ => route_putRoute st ⟨k, hop, none⟩⟩
+    | some e =>
+      have found := (Option.filter_eq_some_iff.mp held).1
+      obtain rfl : e.key = k := by simpa using List.find?_some found
+      exact ⟨rfl, rfl, rfl, fun _ he => .inl ((mem_putRoute he).elim id fun same => same ▸ List.mem_of_find?_eq_some found),
+        fun _ => route_putRoute st e⟩
 
 theorem send4_ok (cfg : HostConfig) (st : HostPaths) (now clockMs : Nat) (req : Send) :
     Ipv4Send cfg st now clockMs req (send4 cfg st clockMs req).1 (send4 cfg st clockMs req).2 := by
@@ -248,7 +262,7 @@ theorem floor_gatewayAdvice {st st' : HostPaths} {sense : Advice} {g : List UInt
 theorem floor_redirect {cfg : HostConfig} {st st' : HostPaths} {sender g : List UInt8}
     {k : PathKey} (h : RedirectReceived4 cfg st sender k g st') (floor : Floor st) : Floor st' := by
   by_cases acc : RedirectAcceptable4 cfg st sender k g
-  · exact floor_of_paths (h.1 acc).2.2.2.1 floor
+  · exact floor_of_paths (h.1 acc).2.2.1 floor
   · rw [h.2 acc]; exact floor
 
 theorem floor_advice {cfg : HostConfig} {st st' : HostPaths} {sense : Advice} {k : PathKey}
@@ -343,9 +357,21 @@ theorem Reachable.floor {cfg : HostConfig} (valid : cfg.Valid) {st : HostPaths}
   | initial init => exact floor_initial init
   | step ev _ step ih => exact floor_step valid step ih
 
-theorem putRoute_redirected (st : HostPaths) (sender : List UInt8) (k : PathKey) (g : List UInt8) :
-    Redirected st sender k g (putRoute st ⟨k, g⟩) :=
-  ⟨route_putRoute st ⟨k, g⟩, fun _ he => mem_putRoute he, rfl, rfl, Or.inl rfl⟩
+theorem ownGateway_marked (cfg : HostConfig) (st : HostPaths) (sender : List UInt8) (k : PathKey) :
+    MarkedFor cfg st sender k (ownGateway cfg st sender k) := by
+  unfold ownGateway MarkedFor
+  cases found : st.route k with
+  | none => simp
+  | some e =>
+    by_cases goes : e.Stands cfg ∧ e.gateway = sender
+    · cases is : e.insteadOf <;> simp [goes, is, Option.filter]
+    · simp only [Option.filter_some, goes, decide_false]
+      exact .inr ⟨fun ⟨_, _, same, stands, gateway, _⟩ => goes (Option.some.inj same ▸ ⟨stands, gateway⟩), rfl⟩
+
+theorem putRoute_redirected {cfg : HostConfig} {st : HostPaths} {sender : List UInt8} {k : PathKey} {own : List UInt8}
+    (marked : MarkedFor cfg st sender k own) (g : List UInt8) :
+    Redirected cfg st sender k g (putRoute st ⟨k, g, some own⟩) :=
+  ⟨⟨own, marked, route_putRoute st ⟨k, g, some own⟩, fun _ he => mem_putRoute he⟩, rfl, rfl, Or.inl rfl⟩
 
 /-- Satisfiable: from every reachable state, the witness's answer to every
 arrival is one the rules allow. -/
@@ -358,7 +384,7 @@ theorem answer_meets {cfg : HostConfig} (valid : cfg.Valid) {st : HostPaths}
   | redirect4 sender k g =>
     by_cases acc : RedirectAcceptable4 cfg st sender k g
     · simp only [answer, acc, ↓reduceIte]
-      exact ⟨fun _ => putRoute_redirected st sender k g, fun refuses => (refuses acc).elim⟩
+      exact ⟨fun _ => putRoute_redirected (ownGateway_marked cfg st sender k) g, fun refuses => (refuses acc).elim⟩
     · simp only [answer, acc, ↓reduceIte]
       exact ⟨fun accept => (acc accept).elim, fun _ => rfl⟩
   | advice sense k => exact adviceStep_ok cfg st sense k
@@ -534,7 +560,7 @@ theorem dead_gateway_not_first {cfg : HostConfig} {st st' : HostPaths} {k : Path
   intro h hop same
   cases hop with
   | onLink here => rw [here] at remote'; cases remote'
-  | cached e' _ found usable =>
+  | cached e' _ found _ usable =>
     rw [route'] at found; cases found; exact usable dead
   | byDefault g _ _ _ usable => exact usable (same ▸ dead)
 
@@ -565,7 +591,7 @@ theorem dead_gateway_replaced {cfg : HostConfig} {st st' : HostPaths} {k : PathK
   have dead : Replaceable cfg st' k.ipv6 e.gateway :=
     ⟨v4, by rw [failed]; exact List.mem_cons_self .., d, listed, alive'⟩
   have remote' : direct cfg k.ipv6 k.source k.destination = false := by rw [v4]; exact remote
-  exact ⟨d, .byDefault d remote' (fun e' h => by rw [route'] at h; cases h; exact dead)
+  exact ⟨d, .byDefault d remote' (fun e' h _ => by rw [route'] at h; cases h; exact dead)
     (by simp [defaultGateways, v4, listed]) (fun ⟨_, f, _⟩ => alive' f) legal⟩
 
 /-- The next datagram the host sends on that path goes out, and the route
@@ -581,7 +607,7 @@ theorem dead_gateway_route_moves {cfg : HostConfig} {st st' st'' : HostPaths} {k
   obtain ⟨_, ⟨_, first, cache, _⟩, _⟩ := sent
   rw [key] at first cache
   have := dead_gateway_not_first v4 remote entry listed alive other adv hop first
-  refine ⟨⟨k, hop⟩, cache.2.2.2.2 (by rw [v4]; exact remote), this⟩
+  exact ⟨_, cache.2.2.2.2 (by rw [v4]; exact remote), by rwa [sent_entry_gateway]⟩
 
 /-! ## Liveness: the increase timers run out (RFC 1191 3, 6.3; RFC 8201 4, 5.3) -/
 
@@ -769,7 +795,7 @@ theorem far_remote : direct cfg0 false me4 far = false := by decide +kernel
 
 theorem run_sendable : Ipv4Sendable cfg0 st0 0 (req 48) gw1 d0 st1 := by
   refine ⟨d0_built 0, ?_, ?_, fun _ => by unfold d0 sentAs; decide +kernel⟩
-  · exact .byDefault gw1 far_remote (fun e h => by simp [st0, HostPaths.route] at h)
+  · exact .byDefault gw1 far_remote (fun e h _ => by simp [st0, HostPaths.route] at h)
       (by decide) (fun ⟨_, f, _⟩ => by simp [st0] at f) (by decide +kernel)
   · rw [sendKey_req]
     have remote : direct cfg0 k0.ipv6 k0.source k0.destination = false := far_remote
@@ -829,14 +855,14 @@ theorem ignoreTooBig4_breaks : ¬ TooBigReceived4 cfg0 st1 1000 k0 68 76 20 st1 
 theorem run_advice : AdviceReceived cfg0 st2 .negative k0 st3 := adviceStep_ok _ _ _ _
 
 theorem run_dead : (∃ h, FirstHop cfg0 st3 k0 h) ∧ ∀ h, FirstHop cfg0 st3 k0 h → h ≠ gw1 :=
-  dead_gateway_replaced (e := ⟨k0, gw1⟩) (d := gw2) rfl far_remote (by decide +kernel)
+  dead_gateway_replaced (e := ⟨k0, gw1, none⟩) (d := gw2) rfl far_remote (by decide +kernel)
     (by decide) (by decide) (by decide) (by decide +kernel) run_advice
 
 /-- The host that ignores the advice breaks the rule. -/
 theorem ignoreAdvice_breaks : ¬ AdviceReceived cfg0 st2 .negative k0 st2 := by
   intro h
   unfold AdviceReceived at h
-  have route : st2.route k0 = some ⟨k0, gw1⟩ := by decide +kernel
+  have route : st2.route k0 = some ⟨k0, gw1, none⟩ := by decide +kernel
   rw [show k0.ipv6 = false from rfl, show direct cfg0 false k0.source k0.destination = false from
     far_remote, route] at h
   have := h.2.2.1
@@ -847,8 +873,8 @@ theorem run_send2 : Ipv4Send cfg0 st3 2000 2000 (req 40) (.sent gw2 [d1]) st4 :=
   refine ⟨d1, ⟨?_, ?_, ?_, fun _ => by unfold d1 sentAs; decide +kernel⟩,
     Or.inl ⟨by unfold d1 sentAs; decide +kernel, rfl⟩⟩
   · exact d1_built 2000
-  · refine .byDefault gw2 far_remote (fun e h => ?_) (by decide) ?_ (by decide +kernel)
-    · have route : st3.route k0 = some ⟨k0, gw1⟩ := by decide +kernel
+  · refine .byDefault gw2 far_remote (fun e h _ => ?_) (by decide) ?_ (by decide +kernel)
+    · have route : st3.route k0 = some ⟨k0, gw1, none⟩ := by decide +kernel
       rw [sendKey_req, route] at h
       cases h
       exact ⟨rfl, by decide +kernel, gw2, by decide, by decide +kernel⟩
@@ -864,18 +890,20 @@ theorem run_send2 : Ipv4Send cfg0 st3 2000 2000 (req 40) (.sent gw2 [d1]) st4 :=
 theorem run_acceptable : RedirectAcceptable4 cfg0 st4 gw2 k0 gw3 := by
   refine ⟨rfl, by decide +kernel, far_remote, ?_, by decide +kernel, by decide, by decide,
     by decide, by decide, by decide⟩
-  have route : st4.route k0 = some ⟨k0, gw2⟩ := by decide +kernel
-  exact .cached ⟨k0, gw2⟩ far_remote route (fun ⟨_, f, _⟩ => by revert f; decide +kernel)
+  have route : st4.route k0 = some ⟨k0, gw2, none⟩ := by decide +kernel
+  exact .cached ⟨k0, gw2, none⟩ far_remote route (fun _ is => nomatch is) (fun ⟨_, f, _⟩ => by revert f; decide +kernel)
     (by decide +kernel)
 
 theorem run_redirect : RedirectReceived4 cfg0 st4 gw2 k0 gw3 st5 :=
-  ⟨fun _ => putRoute_redirected st4 gw2 k0 gw3, fun refuses => (refuses run_acceptable).elim⟩
+  ⟨fun _ => putRoute_redirected (ownGateway_marked cfg0 st4 gw2 k0) gw3, fun refuses => (refuses run_acceptable).elim⟩
 
 /-- The host that ignores an acceptable Redirect breaks the rule. -/
 theorem ignoreRedirect_breaks : ¬ RedirectReceived4 cfg0 st4 gw2 k0 gw3 st4 := by
   intro h
-  have := (h.1 run_acceptable).1
+  obtain ⟨⟨_, _, route, _⟩, _⟩ := h.1 run_acceptable
+  have := congrArg (Option.map (·.gateway)) route
   revert this
+  change (st4.route k0).map (·.gateway) = some gw3 → False
   decide +kernel
 
 /-- The run's states are reachable. -/

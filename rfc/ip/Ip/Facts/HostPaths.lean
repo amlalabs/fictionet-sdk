@@ -79,6 +79,32 @@ theorem firstHop_onLink {cfg : HostConfig} {st : HostPaths} {k : PathKey}
     FirstHop cfg st k k.destination :=
   .onLink here
 
+/-- There is one gateway in whose place a Redirect puts its entry. -/
+theorem MarkedFor.unique {cfg : HostConfig} {st : HostPaths} {sender a b : List UInt8} {k : PathKey}
+    (one : MarkedFor cfg st sender k a) (two : MarkedFor cfg st sender k b) : a = b := by
+  unfold MarkedFor at one two
+  grind
+
+/-- Where the routes give the one router `own`, and an entry of the path's own route names it, a Redirect from the
+first hop of the path puts its entry in the place of `own`. -/
+theorem MarkedFor.of_firstHop {cfg : HostConfig} {st : HostPaths} {sender own : List UInt8} {k : PathKey}
+    (off : direct cfg k.ipv6 k.source k.destination = false) (one : defaultGateways cfg k.ipv6 = [own])
+    (plain : ∀ e, st.route k = some e → e.insteadOf = none → e.gateway = own) (first : FirstHop cfg st k sender) :
+    MarkedFor cfg st sender k own := by
+  by_cases earlier : ∃ g e, st.route k = some e ∧ e.Stands cfg ∧ e.gateway = sender ∧ e.insteadOf = some g
+  · obtain ⟨g, e, found, stands, goes, is⟩ := earlier
+    have key : e.key = k := by simpa using List.find?_some found
+    have same : g = own := by simpa [key, one] using stands g is
+    exact .inl ⟨e, found, stands, goes, same ▸ is⟩
+  · refine .inr ⟨earlier, ?_⟩
+    cases first with
+    | onLink here => rw [off] at here; cases here
+    | cached e _ found stands =>
+      cases is : e.insteadOf with
+      | none => exact (plain e found is).symm
+      | some g => exact absurd ⟨g, e, found, stands, rfl, is⟩ earlier
+    | byDefault _ _ _ listed => rw [one] at listed; exact (List.mem_singleton.mp listed).symm
+
 end FictionetSpec.Ip.Host
 
 end

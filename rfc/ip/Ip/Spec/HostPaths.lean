@@ -34,10 +34,12 @@ open FictionetSpec.Ip (Ipv4Datagram Ipv4Encodes Ipv4Fragmentation Ipv4HostMaySen
 /-! ## Paths and the route cache (RFC 1122 3.3.1.2, 3.3.1.3; RFC 1191 6.2; RFC 8201 5.2) -/
 
 /-- A route cache entry: the path and its next-hop gateway (RFC 1122 3.3.1.3
-field (4)). -/
+field (4)). An entry that a Redirect made has the gateway the path's own route
+had then, in whose place it stands. -/
 structure RouteEntry where
   key : PathKey
   gateway : List UInt8
+  insteadOf : Option (List UInt8) := none
   deriving DecidableEq
 
 /-- A path's PMTU estimate, with the time a Too Big message was last received
@@ -147,13 +149,22 @@ def linkBroadcastLegal (cfg : HostConfig) (k : PathKey) (hop : List UInt8) : Boo
 abbrev LinkBroadcastLegal (cfg : HostConfig) (k : PathKey) (hop : List UInt8) : Prop :=
   linkBroadcastLegal cfg k hop = true
 
+/-- The entry stands: the gateway in whose place a Redirect put it is still one
+that the path's own route gives. A Redirect counts only from "the current
+first-hop gateway for the specified destination" (RFC 1122 3.2.2.2), so it goes
+with the route it was taken for: when the program takes that away, and when its
+lifetime is over. No RFC speaks of a route with a lifetime. Linux keeps a
+Redirect in the next hop of its route, and frees it with that. -/
+def RouteEntry.Stands (cfg : HostConfig) (e : RouteEntry) : Prop :=
+  ∀ g, e.insteadOf = some g → g ∈ defaultGateways cfg e.key.ipv6
+
 /-- The first hops a host may send a datagram on path `k` to.
 
 * A destination on a connected network (`direct`, RFC 1122 3.3.1.1; RFC 4861
   5.2) is its own first hop, with or without gateways (RFC 1122 3.3.1.1: the IP
   layer "MUST operate correctly ... when there are no gateways").
-* Otherwise the gateway of the path's route cache entry (RFC 1122 3.3.1.2),
-  unless that gateway has failed and a working default is known (RFC 1122
+* Otherwise the gateway of the path's route cache entry (RFC 1122 3.3.1.2), if
+  the entry stands (`RouteEntry.Stands`), unless that gateway has failed and a working default is known (RFC 1122
   3.3.1.4, 3.3.1.5).
 * Otherwise a default gateway (RFC 1122 3.3.1.2: “MUST pick a gateway from its
   list of "default" gateways”, RFC 1122 3.3.1.2; RFC 4861 5.2: "selects a router from the Default
@@ -172,11 +183,11 @@ inductive FirstHop (cfg : HostConfig) (st : HostPaths) (k : PathKey) : List UInt
   | onLink (here : direct cfg k.ipv6 k.source k.destination = true) :
       FirstHop cfg st k k.destination
   | cached (e : RouteEntry) (remote : direct cfg k.ipv6 k.source k.destination = false)
-      (found : st.route k = some e) (usable : ¬ Replaceable cfg st k.ipv6 e.gateway)
+      (found : st.route k = some e) (stands : e.Stands cfg) (usable : ¬ Replaceable cfg st k.ipv6 e.gateway)
       (legal : LinkBroadcastLegal cfg k e.gateway) :
       FirstHop cfg st k e.gateway
   | byDefault (g : List UInt8) (remote : direct cfg k.ipv6 k.source k.destination = false)
-      (noEntry : ∀ e, st.route k = some e → Replaceable cfg st k.ipv6 e.gateway)
+      (noEntry : ∀ e, st.route k = some e → e.Stands cfg → Replaceable cfg st k.ipv6 e.gateway)
       (listed : g ∈ defaultGateways cfg k.ipv6) (usable : ¬ Replaceable cfg st k.ipv6 g)
       (legal : LinkBroadcastLegal cfg k g) :
       FirstHop cfg st k g
@@ -186,12 +197,13 @@ destination off the connected networks has an entry for the path with that
 gateway (RFC 1122 3.3.1.2 (a): "It also builds a corresponding Route Cache
 entry" (RFC 1122 3.3.1.2); RFC 1122 3.3.1.5: the new default is selected "for the failed route"). Entries
 may be replaced (RFC 1122 3.3.1.3 IMPLEMENTATION), so the cache after holds
-only entries it held before and this one. Nothing else changes. -/
+only entries it held before and this one. An entry that names `hop` already
+stays as it is, a Redirect's too. Nothing else changes. -/
 def CacheAfterSend (cfg : HostConfig) (st : HostPaths) (k : PathKey) (hop : List UInt8)
     (st' : HostPaths) : Prop :=
   st'.failed = st.failed ∧ st'.positive = st.positive ∧ st'.paths = st.paths ∧
-  (∀ e ∈ st'.routes, e ∈ st.routes ∨ e = ⟨k, hop⟩) ∧
-  (direct cfg k.ipv6 k.source k.destination = false → st'.route k = some ⟨k, hop⟩)
+  (∀ e ∈ st'.routes, e ∈ st.routes ∨ e = ⟨k, hop, none⟩) ∧
+  (direct cfg k.ipv6 k.source k.destination = false → st'.route k = some (((st.route k).filter (decide <| ·.gateway = hop)).getD ⟨k, hop, none⟩))
 
 /-! ## Redirects, advice and Destination Unreachable (RFC 1122 3.2.2.1, 3.2.2.2, 3.3.1.4) -/
 
@@ -217,15 +229,24 @@ def RedirectAcceptable4 (cfg : HostConfig) (st : HostPaths) (sender : List UInt8
     LinkBroadcastLegal cfg k g ∧ (g.headD 0).toNat ≠ 0 ∧ (g.headD 0).toNat / 16 ≠ 14 ∧
     cfg.local4 k.source = true ∧ cfg.local4 g = false ∧ g ≠ sender
 
+/-- `own` is the gateway of the path's own route in whose place a Redirect from
+`sender` puts its entry: the sender, or, where the path went to the sender by an
+earlier Redirect that stands, the gateway in whose place that one stood. -/
+def MarkedFor (cfg : HostConfig) (st : HostPaths) (sender : List UInt8) (k : PathKey) (own : List UInt8) : Prop :=
+  let earlier := fun g => ∃ e, st.route k = some e ∧ e.Stands cfg ∧ e.gateway = sender ∧ e.insteadOf = some g
+  earlier own ∨ ((¬ ∃ g, earlier g) ∧ own = sender)
+
 /-- A Redirect from `sender` processed: the route cache entry of the quoted
 datagram's path `k` names the new gateway `g`, created if there was none (RFC
 1122 3.3.1.2 (c)); the entry is for the destination host, whether the Redirect
 was a Host or a Network Redirect (3.3.1.2). Other entries may be replaced
-(3.3.1.3 IMPLEMENTATION). The Redirect may count as positive advice about its
+(3.3.1.3 IMPLEMENTATION). The entry is marked with the gateway in whose place it
+stands (`MarkedFor`). The Redirect may count as positive advice about its
 sender (3.3.1.4 DISCUSSION). Failures and PMTU estimates do not change. -/
-def Redirected (st : HostPaths) (sender : List UInt8) (k : PathKey) (g : List UInt8)
+def Redirected (cfg : HostConfig) (st : HostPaths) (sender : List UInt8) (k : PathKey) (g : List UInt8)
     (st' : HostPaths) : Prop :=
-  st'.route k = some ⟨k, g⟩ ∧ (∀ e ∈ st'.routes, e ∈ st.routes ∨ e = ⟨k, g⟩) ∧
+  (∃ own, MarkedFor cfg st sender k own ∧
+    st'.route k = some ⟨k, g, some own⟩ ∧ ∀ e ∈ st'.routes, e ∈ st.routes ∨ e = ⟨k, g, some own⟩) ∧
     st'.failed = st.failed ∧ st'.paths = st.paths ∧
     (st'.positive = st.positive ∨ st'.positive = sender :: st.positive)
 
@@ -237,7 +258,7 @@ it changes nothing (`RedirectDiscardsUnacceptable`). The message itself is
 `Icmp4AllowedAction`'s `.updateRoute` or `.discard`. -/
 def RedirectReceived4 (cfg : HostConfig) (st : HostPaths) (sender : List UInt8) (k : PathKey)
     (g : List UInt8) (st' : HostPaths) : Prop :=
-  (RedirectAcceptable4 cfg st sender k g → Redirected st sender k g st') ∧
+  (RedirectAcceptable4 cfg st sender k g → Redirected cfg st sender k g st') ∧
   (¬ RedirectAcceptable4 cfg st sender k g → st' = st)
 
 /-- RFC 1122 3.2.2.2, the SHOULD: a Redirect that is not acceptable changes

@@ -305,9 +305,10 @@ def SendRequest.send (req : SendRequest) (payload : List UInt8) : Send where
   initializing := req.initializing
 
 /-- A Redirect a host followed, taken out while its addresses or routes change:
-the path of the datagram it quoted, the gateway it named, and the first hop the
-path had without it, or none (RFC 1122 3.2.2.2: a Redirect counts from "the
-current first-hop gateway for the specified destination"). -/
+the path of the datagram it quoted, the gateway it named, and the gateway in
+whose place it stood (`RouteEntry.insteadOf`), or none when it stood no more (RFC
+1122 3.2.2.2: a Redirect counts from "the current first-hop gateway for the
+specified destination"). -/
 structure TakenRedirect where
   key : PathKey
   gateway : List UInt8
@@ -447,7 +448,7 @@ def RedirectKept4 (cfg : HostConfig) (ch : Choices) (st : HostPaths) (sender : L
     (g : List UInt8) (st' : HostPaths) : Prop :=
   RedirectReceived4 cfg st sender k g st' ∧
     (ch.oneRedirect4 = true → RedirectAcceptable4 cfg st sender k g →
-      ∀ e ∈ st'.routes, e.key.ipv6 = false → e = ⟨k, g⟩)
+      ∀ e ∈ st'.routes, e.key.ipv6 = false → st'.route k = some e)
 
 /-- How an accepted IPv4 ICMP message `p` is answered at millisecond time `now`
 (`Icmp4AllowedAction` with this host's addresses, routes, its fixed choices and the outbound reply

@@ -912,8 +912,8 @@ theorem rerouted_positive_owed_moves_to_new_gateway :
     Rerouted Witness.cfg0 Witness.st5 [owedOldGw] [{ owedOldGw with nextHop := Witness.gw3 }] := by
   refine .cons ⟨rfl, rfl, Or.inr ?_⟩ .nil
   rw [owedOldGw_key]
-  have route : Witness.st5.route Witness.k0 = some ⟨Witness.k0, Witness.gw3⟩ := by decide +kernel
-  exact .cached ⟨Witness.k0, Witness.gw3⟩ Witness.far_remote route
+  have route : Witness.st5.route Witness.k0 = some ⟨Witness.k0, Witness.gw3, some Witness.gw2⟩ := by decide +kernel
+  exact .cached ⟨Witness.k0, Witness.gw3, some Witness.gw2⟩ Witness.far_remote route (by simp [RouteEntry.Stands]; decide +kernel)
     (fun ⟨_, f, _⟩ => by revert f; decide +kernel) (by decide +kernel)
 
 /-- A hop that is not a first hop of the path (`gw1`, while the cache holds
@@ -924,7 +924,7 @@ theorem rerouted_negative_owed_moved_to_non_first_hop :
   obtain ⟨_, _, hop | hop⟩ := (List.forall₂_cons.mp h).1
   · revert hop; decide +kernel
   · rw [owedOldGw_key] at hop
-    have route : Witness.st5.route Witness.k0 = some ⟨Witness.k0, Witness.gw3⟩ := by decide +kernel
+    have route : Witness.st5.route Witness.k0 = some ⟨Witness.k0, Witness.gw3, some Witness.gw2⟩ := by decide +kernel
     have usable : ¬ Replaceable Witness.cfg0 Witness.st5 false Witness.gw3 :=
       fun ⟨_, f, _⟩ => by revert f; decide +kernel
     generalize hg : Witness.gw1 = g at hop
@@ -932,7 +932,7 @@ theorem rerouted_negative_owed_moved_to_non_first_hop :
     | onLink here => exact absurd (here.symm.trans Witness.far_remote) (by decide)
     | cached e _ found _ =>
       rw [route] at found; cases found; revert hg; decide +kernel
-    | byDefault g _ noEntry _ _ => exact usable (noEntry _ route)
+    | byDefault g _ noEntry _ _ => exact usable (noEntry _ route (by simp [RouteEntry.Stands]; decide +kernel))
 
 /-! ## Axioms -/
 

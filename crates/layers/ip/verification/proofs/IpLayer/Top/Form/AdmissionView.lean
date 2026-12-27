@@ -26,6 +26,8 @@ structure IpAdmissionView where
   default4 : Nat := 0
   default6 : Nat := 0
   redirect4 : Option (U32 × U32 × U8 × U32)
+  /-- The router in whose place `redirect4` stands. -/
+  router4 : U32
   stored : U64
 
 /-- The routes in the order the host tries them. -/
@@ -94,12 +96,15 @@ instance (view : IpAdmissionView) (bytes : List UInt8) : Decidable (view.admits6
 
 /-- The IPv4 next hop at `clock`. From an address the host only takes in, that
 address itself and every network of the host are on-link; all else is routed as
-from an address the host holds. -/
+from an address the host holds. The Redirect counts only while the routes give the
+router in whose place it stands. -/
 def IpAdmissionView.nextHop4 (view : IpAdmissionView) (clock : U64)
     (source destination : U32) (tos : U8) : Option U32 :=
   if view.takes4 source && takenDirect4 view.addresses4 source destination then some destination
-  else hop4WithStatic view.config view.addresses4 view.redirect4
-    (selectRoute4 view.tried4 destination clock) source destination tos
+  else
+    let hop := fun redirect => hop4WithStatic view.config view.addresses4 redirect
+      (selectRoute4 view.tried4 destination clock) source destination tos
+    if hop none = some view.router4 then hop view.redirect4 else hop none
 
 /-- The next hop at `clock` of an IPv4 datagram with these octets. -/
 def IpAdmissionView.hop4 (view : IpAdmissionView) (clock : U64) (bytes : List UInt8) : Option U32 :=

@@ -692,8 +692,8 @@ def routesUnder (cfg : HostConfig) (same : Bool) (routes : List RouteEntry) : Li
 which hold no IPv4 route cache entry: its source is an address the host holds
 (RFC 1122 3.2.1.3), its gateway is on a connected network (RFC 1122 3.2.2.2),
 no broadcast address (RFC 1122 3.3.6) and not an address of the host itself,
-and its path is off the connected networks and has, without it, the first-hop
-gateway it had before (RFC 1122 3.2.2.2). -/
+and its path is off the connected networks and has, without it, the gateway in
+whose place it stood before (RFC 1122 3.2.2.2). -/
 structure TakenRedirect.Stands (cfg : HostConfig) (st : HostPaths) (r : TakenRedirect) : Prop where
   held : cfg.local4 r.key.source = true
   connected : cfg.onNet4 r.gateway = true
@@ -713,7 +713,7 @@ def RoutesSet4 (cfg : HostConfig) (q : State) (gateway : Option (List UInt8))
   | none => routes = routesUnder cfg (decide (gateway = q.gateway4)) q.paths.routes
   | some r =>
       let six := q.paths.routes.filter fun e => e.key.ipv6
-      (r.Stands cfg { q.paths with routes := six } ∧ routes = ⟨r.key, r.gateway⟩ :: six) ∨
+      (r.Stands cfg { q.paths with routes := six } ∧ routes = ⟨r.key, r.gateway, r.before⟩ :: six) ∨
         (¬ r.Stands cfg { q.paths with routes := six } ∧ routes = six)
 
 /-- The host after its IPv4 default gateway became `gateway`: its IPv4 route cache

@@ -75,7 +75,7 @@ def nonLoopReq : Send :=
     hopLimit := none, dfMode := .Dont, options := [],
     payload := [0, 53, 0, 53, 0, 8, 0, 0] }
 
-def afterNonLoopPaths : HostPaths := ⟨[⟨sendKey nonLoopReq, peerIp4⟩], [], [], []⟩
+def afterNonLoopPaths : HostPaths := ⟨[⟨sendKey nonLoopReq, peerIp4, none⟩], [], [], []⟩
 
 private theorem nonLoopWire_plain : plainValid nonLoopWire = true := by decide +kernel
 theorem nonLoopDatagram_options : nonLoopDatagram.header.options = [] := by decide +kernel
@@ -99,7 +99,7 @@ def tsFullWire : Bytes :=
   withChecksum [0x46, 0, 0, 24, 0, 1, 0, 0, 64, 17, 0, 0, 192, 0, 2, 1, 192, 0, 2, 2,
     68, 4, 5, 0xF0] 10
 
-def afterPaths : HostPaths := ⟨[⟨sendKey loopReq, peerIp4⟩], [], [], []⟩
+def afterPaths : HostPaths := ⟨[⟨sendKey loopReq, peerIp4, none⟩], [], [], []⟩
 
 /-- Wire-level validity of `loopWire` (`192.0.2.2 -> 127.0.0.1`). -/
 theorem loopWire_plain : plainValid loopWire = true := by decide +kernel

@@ -22,6 +22,7 @@ structure IpAnyIpReading where
   gateway6 : U128
   addrs6 : Addresses6
   redirect : Option (U32 × U32 × U8 × U32)
+  router4 : U32
   now : U64
   stored : U64
 
@@ -38,9 +39,9 @@ structure IpAnyIpReading.Fits (reading : IpAnyIpReading) (st : IpEvolvedState) :
   clock : reading.stored.val = st.q.aged
   inForce : ∀ rs rd rt rg, reading.redirect = some (rs, rd, rt, rg) →
     st.q.paths.route ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ =
-      some ⟨⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩, natBytes 4 rg.val⟩
+      some ⟨⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩, natBytes 4 rg.val, some (natBytes 4 reading.router4.val)⟩
   named : ∀ entry ∈ st.q.paths.routes, entry.key.ipv6 = false →
-    entry ∈ redirectRoutes reading.redirect ∨ entry.gateway = natBytes 4 st.gateway4.val
+    entry ∈ redirectRoutes reading.router4 reading.redirect ∨ entry.gateway = natBytes 4 st.gateway4.val
 
 /-- The host as it reads with `any_ip` set to `on`. -/
 def IpAnyIpReading.view (reading : IpAnyIpReading) (c₀ : Config) (st : IpEvolvedState)
@@ -54,6 +55,7 @@ def IpAnyIpReading.view (reading : IpAnyIpReading) (c₀ : Config) (st : IpEvolv
   default4 := st.default4
   default6 := st.default6
   redirect4 := reading.redirect
+  router4 := reading.router4
   stored := reading.stored
 
 /-- The state after `any_ip` is set to `on`: the setting, and the messages still owed, each

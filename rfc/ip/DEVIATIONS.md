@@ -260,6 +260,22 @@
   follow it here.
 - **Goes away** No.
 
+## An IPv4 Redirect ends with its route
+
+- **Does** The host follows a Redirect only while the path's own route still
+  names the gateway in whose place the Redirect was taken. Once that route is
+  taken away, or its lifetime is over, the path goes by the routes that are
+  left, or nowhere if there is none.
+- **RFC 1122 section 3.2.2.2** "A Redirect message SHOULD be silently discarded
+  if ... the source of the Redirect is not the current first-hop gateway for the
+  specified destination". It says when to take a Redirect, and not what becomes
+  of one when its route ends. No RFC gives a host's route a lifetime.
+- **Kind** Chooses. Linux keeps a Redirect in the next hop of its route, and
+  frees it with that (`update_or_create_fnhe`, `free_nh_exceptions`).
+- **Why** The Redirect corrects one route. Without that route, it would send the
+  path to a gateway that no route of the host names.
+- **Goes away** No.
+
 ## The host keeps one IPv4 Redirect
 
 - **Does** A Redirect the host follows takes the place of the one before, for

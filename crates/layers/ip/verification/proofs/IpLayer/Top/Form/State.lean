@@ -105,6 +105,7 @@ def IpEvolvedState.reconfigView (c₀ : Config) (st : IpEvolvedState) (addrs6 : 
   default4 := st.default4
   default6 := st.default6
   redirect4 := none
+  router4 := 0#u32
   stored := ⟨BitVec.ofNat 64 st.q.aged⟩
 
 end IpLayerTop

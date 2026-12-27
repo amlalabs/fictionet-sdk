@@ -94,11 +94,11 @@ def ipGateway4 (gateway4 : U32) : Option (List UInt8) :=
   if gateway4 = 0#u32 then none else some (natBytes 4 gateway4.val)
 
 /-- The Redirect a caller took out, in octets. -/
-def ipTakenRedirect : U32 × U32 × U8 × U32 × Option U32 → Whole.TakenRedirect
-  | (source, destination, tos, gateway, before) =>
+def ipTakenRedirect : U32 × U32 × U8 × U32 × U32 → Whole.TakenRedirect
+  | (source, destination, tos, gateway, router) =>
     { key := ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩
       gateway := natBytes 4 gateway.val
-      before := before.map fun hop => natBytes 4 hop.val }
+      before := some (natBytes 4 router.val) }
 
 /-- The `rfc/ip` `HostConfig` of the IP layer's configuration for the IPv6
 addresses `held` (each as its octets and prefix length), the default router
@@ -262,7 +262,7 @@ inductive IpCall where
   | loopback (on : Bool)
   | reassemblyTimeout (ms : U64)
   | anyIp (on : Bool)
-  | gateway4 (gateway : U32) (learned : Option (U32 × U32 × U8 × U32 × Option U32))
+  | gateway4 (gateway : U32) (learned : Option (U32 × U32 × U8 × U32 × U32))
 
 /-- The answer to an `IpCall`: the sizes, that the report was taken, or that
 the reassembly timeout was refused. -/

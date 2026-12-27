@@ -1,4 +1,4 @@
-import IpLayer.Lemmas.Host.IsDirect4
+import IpLayer.Lemmas.Host.StaticHop4
 import IpLayer.Lemmas.Host.OnLink6
 import IpLayer.Top.Routes.Lookup4Loop
 
@@ -270,21 +270,6 @@ private def staticOrDefault4 (c : Config) (addresses : List Cidr4)
   match staticGateway with
   | none => if c.gateway4 = 0#u32 then none else gatewayHop4 addresses c.gateway4
   | some gateway => gatewayHop4 addresses gateway
-
-/-- IPv4 prefers direct delivery, then a matching Redirect, then static
-longest-prefix routing, then the configured default. A chosen gateway
-must pass the same broadcast check regardless of where it came from. -/
-def hop4WithStatic (c : Config) (addresses : List Cidr4)
-    (redirect : Option (U32 × U32 × U8 × U32)) (staticGateway : Option U32)
-    (src dst : U32) (tos : U8) : Option U32 :=
-  if direct4 (hostOf c addresses ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) then
-    some dst
-  else
-    let fallback := staticOrDefault4 c addresses staticGateway
-    match redirect with
-    | some (rs, rd, rt, rg) =>
-      if rs = src ∧ rd = dst ∧ rt = tos then gatewayHop4 addresses rg else fallback
-    | none => fallback
 
 /-- An address the host holds is its own, with `any_ip` on or off. -/
 theorem OwnSource4.of_held

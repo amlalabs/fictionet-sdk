@@ -58,7 +58,7 @@ theorem unreachable_drops_all_to_it (cfg : HostConfig) (ch : Choices) :
 def moved : PathKey := ⟨false, [10, 0, 0, 1], [192, 0, 2, 1], 0⟩
 
 /-- The host after that Redirect, with nothing owed. -/
-def redirected : State := { owedBoth with owed := [], paths := ⟨[⟨moved, gone⟩], [], [], []⟩ }
+def redirected : State := { owedBoth with owed := [], paths := ⟨[⟨moved, gone, none⟩], [], [], []⟩ }
 
 /-- Positive witness (RFC 1122 3.3.1.4): the path loses its entry, so it has its own first hop again. -/
 theorem unreachable_ends_redirect (cfg : HostConfig) (ch : Choices) :
@@ -97,7 +97,7 @@ theorem unreachable_leaves_router (cfg : HostConfig) (ch : Choices) (q q' : Stat
   intro hop
   cases hop with
   | onLink here => rw [here] at remote; cases remote
-  | cached e _ found usable =>
+  | cached e _ found _ usable =>
     rcases new with rfl | ⟨-, -, -, failed, -⟩
     · unfold HostPaths.route at found
       have key : e.key = k := by simpa using List.find?_some found

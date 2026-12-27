@@ -13,16 +13,16 @@ set_option autoImplicit false
 
 namespace IpLayerTop
 
-/-- The route entry of the Redirect in force, and no other: a configuration forgets the
-paths cached by the old default router. -/
-def redirectRoutes (redirect : Option (U32 × U32 × U8 × U32)) : List RouteEntry :=
+/-- The route entry of the Redirect in force, in the place of `router`, and no other: a
+configuration forgets the paths cached by the old default router. -/
+def redirectRoutes (router : U32) (redirect : Option (U32 × U32 × U8 × U32)) : List RouteEntry :=
   (redirect.map fun (source, destination, tos, gateway) =>
     (⟨⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩,
-      natBytes 4 gateway.val⟩ : RouteEntry)).toList
+      natBytes 4 gateway.val, some (natBytes 4 router.val)⟩ : RouteEntry)).toList
 
 /-- A configuration the host accepted at the call's clock `now`, its own clock being
 `stored`: the new routers, addresses and routes, the IPv6 table with the places IP has for
-addresses, and the Redirect in force before. -/
+addresses, and the Redirect in force before with the router in whose place it stands. -/
 structure IpCommit where
   gateway4 : U32
   gateway6 : U128
@@ -33,6 +33,7 @@ structure IpCommit where
   six : Whole.Six
   room : Nat
   learned : Option (U32 × U32 × U8 × U32)
+  router4 : U32
   now : U64
   stored : U64
 
@@ -50,6 +51,7 @@ def IpCommit.view (change : IpCommit) (base : Config)
   routes4 := change.routes4
   routes6 := change.routes6
   redirect4 := redirect
+  router4 := change.router4
   stored := change.stored
 
 /-- The IPv4 router, addresses and routes of the host before the change. -/
@@ -64,7 +66,8 @@ def IpRouting4.hop (routing : IpRouting4) (base : Config) (now stored : U64)
     (source destination : U32) (tos : U8) : Option U32 :=
   let view : IpAdmissionView :=
     { config := { base with gateway4 := routing.gateway4 }, addresses4 := routing.addrs4
-      addresses6 := ⟨[], []⟩, routes4 := routing.routes4, routes6 := [], redirect4 := none, stored }
+      addresses6 := ⟨[], []⟩, routes4 := routing.routes4, routes6 := [], redirect4 := none
+      router4 := 0#u32, stored }
   view.nextHop4 now source destination tos
 
 /-- The address lies on the network of one of `addrs4`. -/
@@ -81,19 +84,17 @@ def IpCommit.direct (change : IpCommit) (base : Config) (source destination : U3
 
 /-- A Redirect stands after the change when the host still sends from its source, its
 gateway lies on a network of the new addresses and is no broadcast address and no address the
-host sends from, and its path is off the link and has, without it, the same first hop as
-before, a router (RFC 1122 3.2.2.2: a Redirect counts from "the current first-hop gateway for
-the specified destination"). -/
+host sends from, and its path is off the link and has, without it, before and after, the
+first hop in whose place it stands (RFC 1122 3.2.2.2: a Redirect counts from "the current
+first-hop gateway for the specified destination"). -/
 def IpCommit.stands (change : IpCommit) (base : Config) (before : IpRouting4)
     (redirect : U32 × U32 × U8 × U32) : Bool :=
   (change.view base none).sends4 redirect.1 &&
     onNetwork4 change.addrs4 redirect.2.2.2 && !bcastHop4 change.addrs4 redirect.2.2.2 &&
     !(change.view base none).sends4 redirect.2.2.2 &&
     !change.direct base redirect.1 redirect.2.1 &&
-    (before.hop base change.now change.stored redirect.1 redirect.2.1 redirect.2.2.1).isSome &&
-    decide (before.hop base change.now change.stored redirect.1 redirect.2.1 redirect.2.2.1 =
-      (⟨change.gateway4, change.addrs4, change.routes4⟩ : IpRouting4).hop base change.now
-        change.stored redirect.1 redirect.2.1 redirect.2.2.1)
+    [before, ⟨change.gateway4, change.addrs4, change.routes4⟩].all fun routing => decide
+      (routing.hop base change.now change.stored redirect.1 redirect.2.1 redirect.2.2.1 = some change.router4)
 
 /-- The Redirect in force after the change: the one before if it stands, and none else. -/
 def IpCommit.redirect (change : IpCommit) (base : Config) (before : IpRouting4) :
@@ -121,15 +122,15 @@ structure IpCommit.Fits (change : IpCommit) (gateway4 : U32) (q : Whole.State) :
   clock : change.stored.val = q.aged
   inForce : ∀ rs rd rt rg, change.learned = some (rs, rd, rt, rg) →
     q.paths.route ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ =
-      some ⟨⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩, natBytes 4 rg.val⟩
+      some ⟨⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩, natBytes 4 rg.val, some (natBytes 4 change.router4.val)⟩
   named : ∀ entry ∈ q.paths.routes, entry.key.ipv6 = false →
-    entry ∈ redirectRoutes change.learned ∨ entry.gateway = natBytes 4 gateway4.val
+    entry ∈ redirectRoutes change.router4 change.learned ∨ entry.gateway = natBytes 4 gateway4.val
 
 /-- The RFC state after the change. The learned path MTUs of both families are not touched. -/
 def IpCommit.state (change : IpCommit) (base : Config) (before : IpRouting4) (q : Whole.State) :
     Whole.State :=
   { q with
-    paths := { q.paths with routes := redirectRoutes (change.redirect base before) }
+    paths := { q.paths with routes := redirectRoutes change.router4 (change.redirect base before) }
     owed := q.owed.filterMap
       ((change.view base (change.redirect base before)).recheckBoth change.clock)
     six := change.six
