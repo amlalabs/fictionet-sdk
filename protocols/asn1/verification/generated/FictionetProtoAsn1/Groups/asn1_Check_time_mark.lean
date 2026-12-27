@@ -37,7 +37,7 @@ def asn1.Check.time_mark
     then asn1.Check.zone_mark self rules
     else
       if (byte = 43#u8) || (byte = 45#u8)
-      then asn1.Check.offset_mark self rules
+      then asn1.Check.offset_mark self rules (byte = 45#u8)
       else ok (core.result.Result.Err asn1.Error.Time, self)
 
 end fictionet_proto_asn1

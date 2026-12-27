@@ -24,7 +24,7 @@ namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::offset_mark]:
     Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.Check.offset_mark
-  (self : asn1.Check) (rules : asn1.Rules) :
+  (self : asn1.Check) (rules : asn1.Rules) (negative : Bool) :
   Result ((core.result.Result Unit asn1.Error) × asn1.Check)
   := do
   let b ←
@@ -36,6 +36,9 @@ def asn1.Check.offset_mark
   else
     if (self.time_phase = 1#u8) && (self.fraction = 0#usize)
     then ok (core.result.Result.Err asn1.Error.Time, self)
-    else ok (core.result.Result.Ok (), { self with time_phase := 2#u8 })
+    else
+      if negative
+      then ok (core.result.Result.Ok (), { self with time_phase := 4#u8 })
+      else ok (core.result.Result.Ok (), { self with time_phase := 2#u8 })
 
 end fictionet_proto_asn1

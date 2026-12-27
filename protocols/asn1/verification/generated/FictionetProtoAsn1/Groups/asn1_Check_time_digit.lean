@@ -35,6 +35,7 @@ def asn1.Check.time_digit
     let i ← lift (core.num.Usize.saturating_add self.fraction 1#usize)
     ok (core.result.Result.Ok (), { self with fraction := i })
   | 2#uscalar => asn1.Check.offset_digit self digit
+  | 4#uscalar => asn1.Check.offset_digit self digit
   | _ => ok (core.result.Result.Err asn1.Error.Time, self)
 
 end fictionet_proto_asn1

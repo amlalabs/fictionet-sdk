@@ -22,7 +22,8 @@ namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::clock_finish]:
     Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.clock_finish
-  (clock : Std.U64) (last_day : Bool) (utc : Bool) :
+  (clock : Std.U64) (day : Std.U64) (days : Std.U64) (utc : Bool)
+  (offset : Std.U64) (negative : Bool) :
   Result (core.result.Result Unit asn1.Error)
   := do
   let hour ← clock / 10000#u64
@@ -38,11 +39,35 @@ def asn1.clock_finish
       if second < 60#u64
       then ok (core.result.Result.Ok ())
       else
-        if utc
+        if utc || (second != 60#u64)
         then ok (core.result.Result.Err asn1.Error.Time)
         else
-          if (((second = 60#u64) && (hour = 23#u64)) && (minute = 59#u64)) &&
-            last_day
+          let i1 ← hour * 60#u64
+          let «local» ← i1 + minute
+          let (utc_minute, utc_last_day) ←
+            if negative
+            then
+              do
+              let sum ← «local» + offset
+              if sum < 1440#u64
+              then ok (sum, day = days)
+              else
+                let i2 ← sum - 1440#u64
+                let i3 ← day + 1#u64
+                ok (i2, i3 = days)
+            else
+              if «local» >= offset
+              then do
+                   let i2 ← «local» - offset
+                   ok (i2, day = days)
+              else
+                do
+                let i2 ← «local» + 1440#u64
+                let i3 ← i2 - offset
+                ok (i3, day = 1#u64)
+          let i2 ← 23#u64 * 60#u64
+          let i3 ← i2 + 59#u64
+          if (utc_minute = i3) && utc_last_day
           then ok (core.result.Result.Ok ())
           else ok (core.result.Result.Err asn1.Error.Time)
 

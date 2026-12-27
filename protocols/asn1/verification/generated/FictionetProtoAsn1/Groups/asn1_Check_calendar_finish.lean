@@ -26,7 +26,7 @@ namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::calendar_finish]:
     Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.Check.calendar_finish
-  (self : asn1.Check) (utc : Bool) :
+  (self : asn1.Check) (utc : Bool) (offset : Std.U64) (negative : Bool) :
   Result (core.result.Result Unit asn1.Error)
   := do
   let full ← if utc
@@ -62,7 +62,7 @@ def asn1.Check.calendar_finish
         then ok (core.result.Result.Err asn1.Error.Time)
         else
           let i7 ← value % 1000000#u64
-          asn1.clock_finish i7 (day = val) utc
+          asn1.clock_finish i7 day val utc offset negative
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         Unit (core.convert.FromSame asn1.Error) residual
