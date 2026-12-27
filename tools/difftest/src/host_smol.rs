@@ -1,8 +1,23 @@
 // smoltcp 0.14 as a [`crate::stack::Stack`]. Included in `smol`, after
 // `host.rs`; its device is `Queue`, in `device_smol.rs`.
 
+use net::wire::{IpAddress, IpEndpoint};
 use net::iface::{Config, SocketHandle, SocketSet};
 use net::socket::udp;
+
+const fn to_net(ip: IpAddr) -> IpAddress {
+    match ip {
+        IpAddr::V4(a) => IpAddress::Ipv4(a),
+        IpAddr::V6(a) => IpAddress::Ipv6(a),
+    }
+}
+
+const fn from_net(ip: IpAddress) -> IpAddr {
+    match ip {
+        IpAddress::Ipv4(a) => IpAddr::V4(a),
+        IpAddress::Ipv6(a) => IpAddr::V6(a),
+    }
+}
 
 trait ServiceTiming {
     fn poll(&mut self, sockets: &mut SocketSet<'static>, now: Instant) -> bool;

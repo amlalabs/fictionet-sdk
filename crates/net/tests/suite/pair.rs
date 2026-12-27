@@ -6,11 +6,13 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
+use fictionet_core::Address;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp;
 use fictionet_net::socket::tcp::TcpOptions;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv6Address};
 
 use fictionet_net::{Net, OwnedNet, TcpStream, UdpSocket};
 
@@ -68,7 +70,7 @@ fn net(device: &mut Pipe, last: u8) -> OwnedNet {
     )
     .build(device, Instant::from_millis(0))
     .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap()])
+    net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
         .unwrap();
     net
 }
@@ -109,7 +111,7 @@ impl World {
         let mut listener = b
             .listen_with(80, TcpOptions::new().ack_delay(None))
             .unwrap();
-        let remote = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80);
+        let remote = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
         let client = a
             .connect_with(remote, 10000, TcpOptions::new().ack_delay(None))
             .unwrap();
@@ -178,10 +180,7 @@ fn exchange(medium: Medium) {
     }
     w.now += 1;
     w.a.udp_mut(&w.ua)
-        .send_to(
-            &[9; 64],
-            IpEndpoint::from((IpAddress::v4(10, 0, 0, 2), 5001)),
-        )
+        .send_to(&[9; 64], Endpoint::from((Address::V4([10, 0, 0, 2]), 5001)))
         .unwrap();
     w.settle();
     let (n, meta) = w.b.udp_mut(&w.ub).recv_from(&mut sink).unwrap();
@@ -204,10 +203,7 @@ fn a_short_frame_is_padded_with_zeros() {
     let mut w = World::new(Medium::Ethernet);
     w.now += 1;
     w.a.udp_mut(&w.ua)
-        .send_to(
-            &[9; 4],
-            IpEndpoint::from((IpAddress::v4(10, 0, 0, 2), 5001)),
-        )
+        .send_to(&[9; 4], Endpoint::from((Address::V4([10, 0, 0, 2]), 5001)))
         .unwrap();
     w.a.poll(Instant::from_millis(w.now), &mut w.da);
     let f =
@@ -389,7 +385,7 @@ fn idle_ethernet_tcp_slot_wakes_after_connect() {
 
     let _stream = world
         .a
-        .connect(IpEndpoint::from((IpAddress::v4(10, 0, 0, 2), 80)), 10001)
+        .connect(Endpoint::from((Address::V4([10, 0, 0, 2]), 80)), 10001)
         .unwrap();
     assert_eq!(world.a.poll_at(now), Some(now));
     world.a.poll_egress(now, &mut world.da);
@@ -457,7 +453,7 @@ fn soft_icmp_error_does_not_survive_reconnect() {
     w.a.poll(Instant::from_millis(w.now), &mut w.da);
     assert_eq!(w.db.rx.borrow_mut().drain(..).count(), 1);
 
-    let remote = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80);
+    let remote = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
     let client = w.a.connect(remote, 10001).unwrap();
     assert_eq!(
         w.a.tcp(&client).status().unwrap().state,
@@ -713,7 +709,7 @@ fn virtual_device_unpadded_short_frames_accepted_and_runts_rejected() {
     //    a /23), receive a 41-byte ARP request truncated from target 10.0.0.1
     //    (missing final octet). Blind zero-padding would synthesize 10.0.0.0
     //    and emit a forged ARP reply; strict length validation must drop it.
-    w.a.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 0), 23).unwrap()])
+    w.a.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, 0]), 23).unwrap()])
         .unwrap();
     let mut arp41_for_10_0_0_1 = Vec::with_capacity(42);
     arp41_for_10_0_0_1.extend_from_slice(&[0xff; 6]);
@@ -737,7 +733,7 @@ fn virtual_device_unpadded_short_frames_accepted_and_runts_rejected() {
     );
 
     // Restore 10.0.0.1/24 for remaining checks.
-    w.a.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap()])
+    w.a.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
         .unwrap();
 
     // 5. 802.1Q VLAN-tagged ARP, truncated or complete, is not this untagged
@@ -776,8 +772,12 @@ fn virtual_device_unpadded_short_frames_accepted_and_runts_rejected() {
     //    - 56B IPv6 with NextHeader=0 (Hop-by-Hop), payload=0: truncated Jumbogram -> rejected
     //    - 59B IPv6 with NextHeader=58 (ICMPv6), payload=8: truncated -> rejected
     w.a.set_ip_addrs(&[
-        IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap(),
-        IpCidr::new(IpAddress::v6(0xfe80, 0, 0, 0, 0, 0, 0, 1), 64).unwrap(),
+        IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap(),
+        IpCidr::new(
+            Address::from(Ipv6Address::new(0xfe80, 0, 0, 0, 0, 0, 0, 1)),
+            64,
+        )
+        .unwrap(),
     ])
     .unwrap();
     w.a.poll(Instant::from_millis(w.now), &mut w.da);
@@ -883,7 +883,7 @@ fn arp_retry_due_drains_without_busy_poll() {
     w.a.udp_mut(&w.ua)
         .send_to(
             b"probe",
-            IpEndpoint::from((IpAddress::v4(10, 0, 0, 99), 5001)),
+            Endpoint::from((Address::V4([10, 0, 0, 99]), 5001)),
         )
         .unwrap();
     w.a.poll(t0, &mut w.da);
@@ -899,7 +899,7 @@ fn arp_retry_due_drains_without_busy_poll() {
     w.a.udp_mut(&w.ua)
         .send_to(
             b"again",
-            IpEndpoint::from((IpAddress::v4(10, 0, 0, 99), 5001)),
+            Endpoint::from((Address::V4([10, 0, 0, 99]), 5001)),
         )
         .unwrap();
     w.a.poll(t1, &mut w.da);

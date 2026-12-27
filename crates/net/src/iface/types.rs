@@ -13,11 +13,11 @@
     clippy::string_slice
 )]
 
-use fictionet_core::{Ipv4IdKey, PortSource};
+use fictionet_core::{Address, Ipv4IdKey, PortSource};
 use fictionet_layer_link::Sources;
 
 use crate::time::Instant;
-use crate::wire::{HardwareAddress, IpAddress, IpCidr, Ipv4Address, Ipv6Address};
+use crate::wire::{HardwareAddress, IpCidr, Ipv4Address, Ipv6Address};
 
 /// The most addresses an interface holds, half of them of each family.
 pub const IFACE_MAX_ADDR_COUNT: usize = fictionet_stack::IFACE_MAX_ADDR_COUNT;
@@ -90,7 +90,7 @@ pub struct Route {
     /// The prefix.
     pub cidr: IpCidr,
     /// The router it is reached through.
-    pub via_router: IpAddress,
+    pub via_router: Address,
     /// Until when the route is preferred; `None` means forever. Kept for
     /// smoltcp's shape: IP prefers no route over another.
     pub preferred_until: Option<Instant>,
@@ -109,7 +109,7 @@ impl Route {
     pub const fn new_ipv4_gateway(gateway: Ipv4Address) -> Self {
         Self {
             cidr: IPV4_DEFAULT,
-            via_router: IpAddress::Ipv4(gateway),
+            via_router: Address::V4(gateway.octets()),
             preferred_until: None,
             expires_at: None,
         }
@@ -120,7 +120,7 @@ impl Route {
     pub const fn new_ipv6_gateway(gateway: Ipv6Address) -> Self {
         Self {
             cidr: IPV6_DEFAULT,
-            via_router: IpAddress::Ipv6(gateway),
+            via_router: Address::V6(gateway.octets()),
             preferred_until: None,
             expires_at: None,
         }

@@ -4,8 +4,9 @@
 //! "When a host sends any datagram, the IP source address MUST be one of its
 //! own IP addresses"), and the others go by the new routes.
 
+use fictionet_core::Address;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::IpAddress;
+use fictionet_net::wire::Ipv6Address;
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 use super::{
@@ -56,7 +57,7 @@ enum Kind {
 }
 
 /// The echo replies and port unreachables that left: kind, source, station.
-fn left<TM: TcpMemory, UM: UdpMemory>(h: &Host<TM, UM>) -> Vec<(Kind, IpAddress, u8)> {
+fn left<TM: TcpMemory, UM: UdpMemory>(h: &Host<TM, UM>) -> Vec<(Kind, Address, u8)> {
     let kind = |s: &super::Sent| {
         if s.is_echo_reply() {
             Some(Kind::Reply)
@@ -163,10 +164,10 @@ fn owed_ipv6_messages_follow_the_addresses_and_routes() {
 }
 
 /// The group the host joins while its device is full.
-fn group(family: Family) -> IpAddress {
+fn group(family: Family) -> Address {
     match family {
-        V4 => IpAddress::v4(239, 1, 2, 3),
-        V6 => IpAddress::v6(0xff02, 0, 0, 0, 0, 0, 1, 3),
+        V4 => Address::V4([239, 1, 2, 3]),
+        V6 => Address::from(Ipv6Address::new(0xff02, 0, 0, 0, 0, 0, 1, 3)),
     }
 }
 
@@ -182,8 +183,8 @@ fn unspecified_report_stays<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>, f
     h.wire.full.set(false);
     h.run(5);
     let unspecified = match family {
-        V4 => IpAddress::v4(0, 0, 0, 0),
-        V6 => IpAddress::v6(0, 0, 0, 0, 0, 0, 0, 0),
+        V4 => Address::V4([0, 0, 0, 0]),
+        V6 => Address::from(Ipv6Address::new(0, 0, 0, 0, 0, 0, 0, 0)),
     };
     let reports = h
         .sent
@@ -231,8 +232,11 @@ fn a_report_from_an_address_goes_with_it() {
 /// does not.
 fn any_ip_reply<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>, family: Family, kept: bool) {
     let (site, prefix) = match family {
-        V4 => (IpAddress::v4(198, 51, 100, 5), 24),
-        V6 => (IpAddress::v6(0x2001, 0xdba, 0, 0, 0, 0, 0, 5), 32),
+        V4 => (Address::V4([198, 51, 100, 5]), 24),
+        V6 => (
+            Address::from(Ipv6Address::new(0x2001, 0xdba, 0, 0, 0, 0, 0, 5)),
+            32,
+        ),
     };
     h.net.set_any_ip(true);
     h.addresses(&[cidr(family, A)]);
@@ -288,8 +292,11 @@ fn reply_after_expiry<TM: TcpMemory, UM: UdpMemory>(
     expired: Expired,
 ) {
     let (site, prefix) = match family {
-        V4 => (IpAddress::v4(198, 51, 100, 5), 24),
-        V6 => (IpAddress::v6(0x2001, 0xdba, 0, 0, 0, 0, 0, 5), 32),
+        V4 => (Address::V4([198, 51, 100, 5]), 24),
+        V6 => (
+            Address::from(Ipv6Address::new(0x2001, 0xdba, 0, 0, 0, 0, 0, 5)),
+            32,
+        ),
     };
     let to = if to_site { site } else { near(family, A) };
     let end = Some(Instant::from_millis(3100));

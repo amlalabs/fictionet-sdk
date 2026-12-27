@@ -4,10 +4,12 @@
 //! sections 3.2.1.3 and 4.1.3.6), and refuses at the call what it does not
 //! send. The change is made with and without a poll before the commit.
 
+use fictionet_core::Address;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::udp::UdpError;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv6Address};
+use fictionet_net::wire::{HardwareAddress, IpCidr, Ipv6Address};
 use fictionet_net::{Error, Limits, Net, OwnedNet, UdpMetadata, UdpSocket};
 
 /// A bare IP link that keeps the packets sent.
@@ -69,7 +71,7 @@ struct End {
     queued: usize,
     /// The sources and data of the datagrams that left while the settings
     /// stood as changed.
-    sent: Vec<(IpAddress, Vec<u8>)>,
+    sent: Vec<(Address, Vec<u8>)>,
     /// Octets still queued then.
     left: usize,
     /// The socket's error.
@@ -79,10 +81,10 @@ struct End {
 const PORT: u16 = 1000;
 
 impl Family {
-    fn address(self, last: u8) -> IpAddress {
+    fn address(self, last: u8) -> Address {
         match self {
-            Self::V4 => IpAddress::v4(10, 0, 0, last),
-            Self::V6 => IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, u16::from(last)),
+            Self::V4 => Address::V4([10, 0, 0, last]),
+            Self::V6 => Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, u16::from(last))),
         }
     }
 
@@ -94,12 +96,12 @@ impl Family {
         IpCidr::new(self.address(last), prefix).unwrap()
     }
 
-    fn peer(self) -> IpEndpoint {
-        IpEndpoint::new(self.address(2), 2000)
+    fn peer(self) -> Endpoint {
+        Endpoint::new(self.address(2), 2000)
     }
 
     /// The UDP datagrams of this family among the packets sent, taken.
-    fn datagrams(self, link: &mut Link) -> Vec<(IpAddress, Vec<u8>)> {
+    fn datagrams(self, link: &mut Link) -> Vec<(Address, Vec<u8>)> {
         let udp = |p: &Vec<u8>| match self {
             Self::V4 => p[0] >> 4 == 4 && p[9] == 17,
             Self::V6 => p[0] >> 4 == 6 && p[6] == 17,
@@ -109,12 +111,12 @@ impl Family {
             .filter(udp)
             .map(|p| match self {
                 Self::V4 => {
-                    let source = IpAddress::v4(p[12], p[13], p[14], p[15]);
+                    let source = Address::V4([p[12], p[13], p[14], p[15]]);
                     (source, p[28..].to_vec())
                 }
                 Self::V6 => {
                     let source = u128::from_be_bytes(p[8..24].try_into().unwrap());
-                    let source = IpAddress::Ipv6(Ipv6Address::from_bits(source));
+                    let source = Address::v6(source);
                     (source, p[48..].to_vec())
                 }
             })

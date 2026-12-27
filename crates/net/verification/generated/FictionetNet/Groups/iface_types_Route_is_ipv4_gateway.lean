@@ -26,7 +26,7 @@ namespace fictionet_net
     Visibility: public -/
 def iface.types.Route.is_ipv4_gateway
   (self : iface.types.Route) : Result Bool := do
-  let ic ← iface.types.IPV4_DEFAULT
-  wire.IpCidr.Insts.CoreCmpPartialEqIpCidr.eq self.cidr ic
+  wire.IpCidr.Insts.CoreCmpPartialEqIpCidr.eq self.cidr
+    iface.types.IPV4_DEFAULT
 
 end fictionet_net

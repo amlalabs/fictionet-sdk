@@ -3,9 +3,10 @@
 //! section 6.3.7). As in Linux (`ndisc_router_discovery`), only an
 //! advertisement that comes after a solicitation went ends them.
 
+use fictionet_core::Address;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv6Address};
 use fictionet_net::{Limits, Net};
 
 /// Long enough for `MAX_RTR_SOLICITATIONS`, one each `RTR_SOLICITATION_INTERVAL`.
@@ -84,7 +85,7 @@ fn solicited(seed: u64, polls: &[i64], advertised: i64) -> Vec<i64> {
     )
     .build(&mut port, Instant::ZERO)
     .unwrap();
-    let ours = IpAddress::v6(0xfe80, 0, 0, 0, 0, 0, 0, 1);
+    let ours = Address::from(Ipv6Address::new(0xfe80, 0, 0, 0, 0, 0, 0, 1));
     net.set_ip_addrs(&[IpCidr::new(ours, 64).unwrap()]).unwrap();
     let mut times = Vec::new();
     let mut polls = polls.iter().copied();

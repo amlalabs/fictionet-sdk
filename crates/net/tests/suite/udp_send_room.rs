@@ -5,9 +5,11 @@
 
 use std::collections::VecDeque;
 
+use fictionet_core::Address;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{HardwareAddress, IpCidr};
 use fictionet_net::{Error, Limits, Net, OwnedNet, UdpSocket};
 
 /// A bare IP link that delivers one arriving packet and takes `room` more
@@ -83,7 +85,7 @@ impl Host {
         )
         .build(&mut link, Instant::ZERO)
         .unwrap();
-        net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap()])
+        net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
             .unwrap();
         let socket = net.bind_udp(1000).unwrap();
         Self {
@@ -109,7 +111,7 @@ impl Host {
     fn send(&mut self, len: usize, call: Call) -> Result<(), Error> {
         self.next = self.next.wrapping_add(1);
         let data = vec![self.next; len];
-        let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 2000);
+        let to = Endpoint::new(Address::V4([10, 0, 0, 2]), 2000);
         let mut udp = self.net.udp_mut(&self.socket);
         let answer = match call {
             Call::SendTo => udp.send_to(&data, to),
@@ -212,7 +214,7 @@ fn a_place_refused_leaves_the_one_before() {
     assert_eq!(host.send(20 * UNIT, Call::SendTo), Ok(()));
     host.poll(1);
     assert_eq!(host.send(40 * UNIT, Call::SendTo), Ok(()));
-    let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 2000);
+    let to = Endpoint::new(Address::V4([10, 0, 0, 2]), 2000);
     let mut udp = host.net.udp_mut(&host.socket);
     udp.reserve(5 * UNIT, to).unwrap().fill(0xee);
     assert_eq!(

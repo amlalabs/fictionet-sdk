@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.given_GivenCidr
 public import FictionetStack.Groups.iface_InterfaceOf_ip_addrs
-public import FictionetNet.Groups.wire_IpAddress
+public import FictionetNet.Groups.wire_IpCidr
 public import FictionetNet.Groups.iface_types_IpAddrs_new
 public import FictionetNet.Groups.iface_types_IpAddrs_push
 public import FictionetNet.Groups.iface_InterfaceOf

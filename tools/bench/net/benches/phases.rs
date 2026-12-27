@@ -298,7 +298,9 @@ mod smol {
 mod ours {
 
     use super::support::{SECRETS, net_limits};
-    use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+    use fictionet_core::Address;
+    use fictionet_net::socket::Endpoint;
+    use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr};
     use fictionet_net::{Limits, Net, OwnedNet, TcpStream, UdpSocket};
 
     super::pipe::pipe!(fictionet_net, 1024);
@@ -311,7 +313,7 @@ mod ours {
         let mut net = Net::builder(hardware, SECRETS, limits)
             .build(device, Instant::from_millis(0))
             .unwrap();
-        net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap()])
+        net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
             .unwrap();
         net
     }
@@ -350,7 +352,7 @@ mod ours {
             }
             let mut clients = Vec::new();
             for i in 0..n {
-                let remote = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80);
+                let remote = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
                 let c = a
                     .connect_with(
                         remote,
@@ -525,7 +527,7 @@ mod ours {
 
         pub fn datagram_phases(&mut self, mark: &mut dyn FnMut(usize)) -> usize {
             self.now += 1;
-            let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 5001);
+            let to = Endpoint::new(Address::V4([10, 0, 0, 2]), 5001);
             self.a
                 .udp_mut(&self.udp.0)
                 .send_to(&self.data[..64], to)
@@ -555,7 +557,7 @@ mod ours {
         /// One 64-octet datagram from client to server, read.
         pub fn datagram(&mut self) -> usize {
             self.now += 1;
-            let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 5001);
+            let to = Endpoint::new(Address::V4([10, 0, 0, 2]), 5001);
             self.a
                 .udp_mut(&self.udp.0)
                 .send_to(&self.data[..64], to)

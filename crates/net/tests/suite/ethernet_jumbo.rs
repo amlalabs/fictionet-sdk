@@ -10,9 +10,11 @@ use fictionet_net::{Net, UdpSocket};
 
 /// A network whose interface is configured for a 9000-octet link.
 type JumboNet = Net<OwnedTcp, OwnedUdp<false>, { reassembly_arena(MTU) }, { message_arena(MTU) }>;
+use fictionet_core::Address;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr};
 
 use super::memory::net_sized;
 
@@ -61,7 +63,7 @@ fn net(device: &mut Pipe, last: u8, seed: u64, limits: fictionet_net::Limits) ->
     .ip_arenas()
     .build(device, Instant::from_millis(0))
     .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap()])
+    net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
         .unwrap();
     net
 }
@@ -126,7 +128,7 @@ impl World {
 fn send(len: usize) -> (Option<Vec<u8>>, Vec<usize>) {
     let mut w = World::new();
     let data: Vec<u8> = (0..len).map(|i| i as u8).collect();
-    let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 5001);
+    let to = Endpoint::new(Address::V4([10, 0, 0, 2]), 5001);
     w.a.udp_mut(&w.ua)
         .send_to(&data, to)
         .expect("the socket takes a datagram that fits the device MTU");

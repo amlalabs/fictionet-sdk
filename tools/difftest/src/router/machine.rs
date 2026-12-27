@@ -6,11 +6,12 @@ use std::io;
 use std::net::IpAddr;
 use std::time::{Duration, Instant as Clock};
 
+use fictionet_core::Address;
 use fictionet_difftest_guest::{GUEST_MAC, GUEST_MAC1};
 use fictionet_net::Route;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr};
 use fictionet_router::{LinkSecrets, OwnedRouter, Port, Slot};
 
 use crate::vm::{Vm, VmConfig};
@@ -128,12 +129,9 @@ pub struct Ours {
     sent: VecDeque<Sent>,
 }
 
-fn address(text: &str) -> IpAddress {
-    match text.parse() {
-        Ok(IpAddr::V4(ip)) => IpAddress::Ipv4(ip.octets().into()),
-        Ok(IpAddr::V6(ip)) => IpAddress::Ipv6(ip.octets().into()),
-        Err(_) => unreachable!("an address of this file"),
-    }
+fn address(text: &str) -> Address {
+    let address: IpAddr = text.parse().expect("an address of this file");
+    address.into()
 }
 
 impl Ours {

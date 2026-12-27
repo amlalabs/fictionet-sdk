@@ -5,10 +5,12 @@
 //! call.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use fictionet_core::Address;
 use fictionet_net::phy::Loopback;
 use fictionet_net::phy::Medium;
+use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpAddress, IpEndpoint};
+use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Error, Limits, Net, UdpMetadata};
 
 #[test]
@@ -27,9 +29,9 @@ fn a_send_from_the_unspecified_address_goes_to_the_broadcast_address_alone() {
     .unwrap();
     let s = net.bind_udp(68).unwrap();
     let s = net.start_bootstrap(s).unwrap();
-    let zero = Some(IpAddress::v4(0, 0, 0, 0));
-    let to = |last| UdpMetadata::new(IpEndpoint::new(last, 67), zero);
-    let other = to(IpAddress::v4(10, 0, 0, 5));
+    let zero = Some(Address::V4([0, 0, 0, 0]));
+    let to = |last| UdpMetadata::new(Endpoint::new(last, 67), zero);
+    let other = to(Address::V4([10, 0, 0, 5]));
     assert_eq!(
         net.udp_mut(&s).send_to(b"other", other),
         Err(Error::Unaddressable)
@@ -38,6 +40,6 @@ fn a_send_from_the_unspecified_address_goes_to_the_broadcast_address_alone() {
         net.udp_mut(&s).reserve(5, other).map(|room| room.len()),
         Err(Error::Unaddressable)
     );
-    let broadcast = to(IpAddress::v4(255, 255, 255, 255));
+    let broadcast = to(Address::V4([255, 255, 255, 255]));
     assert_eq!(net.udp_mut(&s).send_to(b"discover", broadcast), Ok(()));
 }

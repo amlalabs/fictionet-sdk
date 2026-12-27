@@ -27,7 +27,9 @@
 //! ```
 //! use fictionet_net::phy::{Loopback, Medium};
 //! use fictionet_net::time::Instant;
-//! use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+//! use fictionet_core::Address;
+//! use fictionet_net::socket::Endpoint;
+//! use fictionet_net::wire::{HardwareAddress, IpCidr};
 //! use fictionet_net::{Error, Limits, Net, Secrets};
 //!
 //! fn main() -> Result<(), Error> {
@@ -46,11 +48,11 @@
 //!     // client. Allocated now, never after.
 //!     let limits = Limits::new().tcp_sockets(3);
 //!     let mut net = Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut device, Instant::ZERO)?;
-//!     let address = IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24)?;
+//!     let address = IpCidr::new(Address::V4([10, 0, 0, 1]), 24)?;
 //!     net.set_ip_addrs(&[address])?;
 //!
 //!     let mut listener = net.listen(7)?;
-//!     let client = net.connect(IpEndpoint::new(IpAddress::v4(10, 0, 0, 1), 7), 0)?;
+//!     let client = net.connect(Endpoint::new(Address::V4([10, 0, 0, 1]), 7), 0)?;
 //!     let (mut server, mut sent, mut received) = (None, false, Vec::new());
 //!     for ms in 0..100 {
 //!         net.poll(Instant::from_millis(ms), &mut device);
@@ -144,9 +146,8 @@
 //!
 //! Every call returns [`Error`] (or [`SocketError`], which `?` turns into
 //! `Error`). `Error` prints a short sentence with `{}` and is a
-//! [`core::error::Error`]. [`UdpMetadata`], [`IpEndpoint`](wire::IpEndpoint) and
-//! [`IpAddress`](wire::IpAddress) print with `{}`; the stack's own `Endpoint` (the ends in
-//! a `TcpStatus`) prints as one with `IpEndpoint::from(e)`.
+//! [`core::error::Error`]. [`UdpMetadata`], [`Endpoint`](socket::Endpoint) and
+//! [`Address`](fictionet_core::Address) print with `{}`.
 //!
 //! # Questions every port asks
 //!
@@ -190,7 +191,9 @@
 //! ```
 //! use fictionet_net::phy::{Loopback, Medium};
 //! use fictionet_net::time::Instant;
-//! use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+//! use fictionet_core::Address;
+//! use fictionet_net::socket::Endpoint;
+//! use fictionet_net::wire::{HardwareAddress, IpCidr};
 //! use fictionet_net::{Error, Limits, Net, Secrets, TcpStream};
 //!
 //! fn main() -> Result<(), Error> {
@@ -207,12 +210,12 @@
 //!     // The listener, one connection, and the client: three rows.
 //!     let limits = Limits::new().tcp_sockets(3);
 //!     let mut net = Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut device, Instant::ZERO)?;
-//!     let address = IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24)?;
+//!     let address = IpCidr::new(Address::V4([10, 0, 0, 1]), 24)?;
 //!     net.set_ip_addrs(&[address])?;
 //!
 //!     let mut listener = net.listen(7)?;
 //!     let mut conns: Vec<TcpStream> = Vec::new();
-//!     let client = net.connect(IpEndpoint::new(IpAddress::v4(10, 0, 0, 1), 7), 0)?;
+//!     let client = net.connect(Endpoint::new(Address::V4([10, 0, 0, 1]), 7), 0)?;
 //!     let (mut sent, mut echoed, mut client_closed) = (false, Vec::new(), false);
 //!     let mut scratch = [0; 512];
 //!

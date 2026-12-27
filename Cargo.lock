@@ -1606,6 +1606,7 @@ dependencies = [
 name = "fictionet-router-examples"
 version = "0.1.0"
 dependencies = [
+ "fictionet-core",
  "fictionet-net",
  "fictionet-router",
 ]

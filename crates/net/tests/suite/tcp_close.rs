@@ -6,11 +6,13 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
+use fictionet_core::Address;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp;
 use fictionet_net::socket::tcp::TcpOptions;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr};
 use fictionet_net::{Error, Net, OwnedNet, TcpStream};
 
 use super::memory::net_tcp_only;
@@ -65,14 +67,14 @@ fn net(device: &mut Pipe, last: u8, connections: usize) -> OwnedNet {
     )
     .build(device, Instant::from_millis(0))
     .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap()])
+    net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
         .unwrap();
     net
 }
 
 /// The server's address.
-fn server_end() -> IpEndpoint {
-    IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80)
+fn server_end() -> Endpoint {
+    Endpoint::new(Address::V4([10, 0, 0, 2]), 80)
 }
 
 struct World {

@@ -3,8 +3,8 @@
 //! for an address the host gave up is dropped, and the others go. And the
 //! sender address of the ARP requests that go after the change.
 
+use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::IpEndpoint;
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 use super::{Host, PEER, V4, both, cidr, mac, near, octets};
@@ -74,7 +74,7 @@ fn request_after<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>, before: &[u8
     let u = h.net.bind_udp(6000).unwrap();
     h.net
         .udp_mut(&u)
-        .send_to(&[1], IpEndpoint::new(peer, 5000))
+        .send_to(&[1], Endpoint::new(peer, 5000))
         .unwrap();
     h.net.poll(Instant::from_millis(h.now + 1), &mut h.wire);
     let frames = h.wire.tx.borrow();

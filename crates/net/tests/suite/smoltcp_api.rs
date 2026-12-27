@@ -18,10 +18,12 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
+use fictionet_core::Address;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp::{self, TcpOptions, TcpStatus};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{HardwareAddress, IpCidr};
 use fictionet_net::{Error, Net, OwnedNet, TcpListener, TcpStream};
 
 use super::memory::net_tcp_only;
@@ -66,12 +68,12 @@ fn net(device: &mut Pipe, last: u8, cookie_key: Option<[u8; 32]>) -> OwnedNet {
         builder = builder.syn_cookies(key);
     }
     let mut net = builder.build(device, Instant::from_millis(0)).unwrap();
-    net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap()])
+    net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
         .unwrap();
     net
 }
 
-const SERVER: IpAddress = IpAddress::v4(10, 0, 0, 2);
+const SERVER: Address = Address::V4([10, 0, 0, 2]);
 
 struct World {
     a: OwnedNet,
@@ -183,7 +185,7 @@ impl World {
 
     /// smoltcp's `add` then `connect`: one call.
     fn client(&mut self, port: u16) -> TcpStream {
-        let remote = IpEndpoint::new(SERVER, 80);
+        let remote = Endpoint::new(SERVER, 80);
         self.a
             .connect_with(remote, port, TcpOptions::new().ack_delay(None))
             .unwrap()

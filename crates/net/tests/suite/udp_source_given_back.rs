@@ -8,10 +8,12 @@
 //! (`sendmsg` from a held address), so it is never lost. IPv4 sends it here.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use fictionet_core::Address;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::udp::{SendRefusal, UdpError};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{HardwareAddress, IpCidr, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet, UdpMetadata};
 
 /// A bare IP link that keeps the packets sent.
@@ -46,11 +48,11 @@ impl Device for Link {
     }
 }
 
-fn address(v6: bool, last: u8) -> IpAddress {
+fn address(v6: bool, last: u8) -> Address {
     if v6 {
-        IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, u16::from(last))
+        Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, u16::from(last)))
     } else {
-        IpAddress::v4(10, 0, 0, last)
+        Address::V4([10, 0, 0, last])
     }
 }
 
@@ -71,7 +73,7 @@ fn run(net: &mut OwnedNet, link: &mut Link, now: &mut i64, polls: usize) {
 }
 
 /// The sources and data of the UDP datagrams among the packets sent, taken.
-fn datagrams(v6: bool, link: &mut Link) -> Vec<(IpAddress, Vec<u8>)> {
+fn datagrams(v6: bool, link: &mut Link) -> Vec<(Address, Vec<u8>)> {
     link.sent
         .drain(..)
         .filter(|p| {
@@ -87,10 +89,12 @@ fn datagrams(v6: bool, link: &mut Link) -> Vec<(IpAddress, Vec<u8>)> {
                     .chunks(2)
                     .map(|w| u16::from_be_bytes([w[0], w[1]]))
                     .collect();
-                let source = IpAddress::v6(w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]);
+                let source = Address::from(Ipv6Address::new(
+                    w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7],
+                ));
                 (source, p[48..].to_vec())
             } else {
-                (IpAddress::v4(p[12], p[13], p[14], p[15]), p[28..].to_vec())
+                (Address::V4([p[12], p[13], p[14], p[15]]), p[28..].to_vec())
             }
         })
         .collect()
@@ -130,11 +134,11 @@ fn a_datagram_whose_source_is_given_back_before_a_poll_is_sent_or_reported() {
             let (s, to) = match named {
                 Named::Bind => (
                     net.bind_udp((address(v6, 1), 1000)).unwrap(),
-                    UdpMetadata::from(IpEndpoint::new(address(v6, 2), 2000)),
+                    UdpMetadata::from(Endpoint::new(address(v6, 2), 2000)),
                 ),
                 Named::Send => (
                     net.bind_udp(1000).unwrap(),
-                    UdpMetadata::new(IpEndpoint::new(address(v6, 2), 2000), Some(address(v6, 1))),
+                    UdpMetadata::new(Endpoint::new(address(v6, 2), 2000), Some(address(v6, 1))),
                 ),
             };
             let answer = net.udp_mut(&s).send_to_with(4, to, |room| {
@@ -189,7 +193,7 @@ fn one_poll(
     let now = Instant::from_millis(5000);
     let socket = net.bind_udp(1000).unwrap();
     for &(v6, last, data) in queued {
-        let to = IpEndpoint::new(address(v6, 9), 2000);
+        let to = Endpoint::new(address(v6, 9), 2000);
         let to = UdpMetadata::new(to, Some(address(v6, last)));
         net.udp_mut(&socket).send_to(data, to).unwrap();
     }
@@ -245,7 +249,7 @@ fn from_the_interface_source(
     v6: bool,
     changes: &[&[IpCidr]],
     polled: bool,
-) -> (Vec<(IpAddress, Vec<u8>)>, Option<UdpError>) {
+) -> (Vec<(Address, Vec<u8>)>, Option<UdpError>) {
     let mut link = Link::default();
     let mut net = host(&mut link);
     net.set_ip_addrs(&held()).unwrap();
@@ -253,7 +257,7 @@ fn from_the_interface_source(
     run(&mut net, &mut link, &mut now, 5000);
     link.sent.clear();
     let socket = net.bind_udp(1000).unwrap();
-    let to = UdpMetadata::new(IpEndpoint::new(address(v6, 9), 2000), Some(address(v6, 1)));
+    let to = UdpMetadata::new(Endpoint::new(address(v6, 9), 2000), Some(address(v6, 1)));
     net.udp_mut(&socket).send_to(b"ping", to).unwrap();
     link.full = true;
     for held in changes {

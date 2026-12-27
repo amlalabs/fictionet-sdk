@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.given_GivenRoute
 public import FictionetNet.Groups.iface_types_Route
-public import FictionetNet.Groups.iface_address_of
 public import FictionetNet.Groups.iface_given_of
 public import FictionetNet.Groups.iface_micros_of
 public section
@@ -30,9 +29,14 @@ def iface.given_route_of
   Result fictionet_layer_ip.given.GivenRoute
   := do
   let gc ← iface.given_of route.cidr
-  let a ← iface.address_of route.via_router
   let o ← iface.micros_of route.preferred_until
   let o1 ← iface.micros_of route.expires_at
-  ok { cidr := gc, via_router := a, preferred_until := o, expires_at := o1 }
+  ok
+    {
+      cidr := gc,
+      via_router := route.via_router,
+      preferred_until := o,
+      expires_at := o1
+    }
 
 end fictionet_net

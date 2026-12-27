@@ -292,7 +292,7 @@ impl<D> Used<D> {
         let mut at = 0;
         while at < cidrs.len() {
             list[at] = GivenCidr {
-                address: Address::from(cidrs[at].address()),
+                address: cidrs[at].address(),
                 prefix_len: cidrs[at].prefix_len(),
             };
             at += 1;

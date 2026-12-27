@@ -768,7 +768,7 @@ where
         let Hop::Port { port, address } = held.hop else {
             return Sent::Ended(End::NoAnswer);
         };
-        let next_hop = Address::from(address);
+        let next_hop = address;
         let mut sent = held.sent;
         loop {
             let octets = self.queue.slot(at).octets();

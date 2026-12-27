@@ -3,10 +3,10 @@
 //! (RFC 894), from a host with a routable address too. No ARP request asks
 //! for it, and no pair for it in the ARP table changes where it goes.
 
+use fictionet_core::Address;
+use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{
-    EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address,
-};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv4Address};
 use fictionet_net::{Limits, Net, OwnedNet};
 
 use super::no_neighbour_place_free::{frames, put};
@@ -30,7 +30,7 @@ fn host() -> (OwnedNet, FixedPipe, FixedPipe) {
     )
     .build(&mut port, Instant::ZERO)
     .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 1, 1), 24).unwrap()])
+    net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 1, 1]), 24).unwrap()])
         .unwrap();
     (net, port, wire)
 }
@@ -38,7 +38,7 @@ fn host() -> (OwnedNet, FixedPipe, FixedPipe) {
 /// The frames of a poll that sends one datagram to 169.254.255.255.
 fn sent(net: &mut OwnedNet, port: &mut FixedPipe, wire: &mut FixedPipe) -> Vec<Vec<u8>> {
     let socket = net.bind_udp(1000).unwrap();
-    let to = IpEndpoint::new(IpAddress::Ipv4(Ipv4Address::from(TO_ALL)), 53);
+    let to = Endpoint::new(Address::from(Ipv4Address::from(TO_ALL)), 53);
     net.udp_mut(&socket).send_to(b"four", to).unwrap();
     net.poll(Instant::from_millis(1), port);
     frames(wire)

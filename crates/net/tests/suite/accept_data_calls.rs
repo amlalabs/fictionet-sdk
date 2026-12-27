@@ -6,8 +6,9 @@
 use std::collections::VecDeque;
 
 use super::accept_socket_calls::{World, host, strangers, v4};
+use fictionet_core::Address;
+use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{IpAddress, IpEndpoint};
 use fictionet_net::{Error, Limits, Net, TcpStream, UdpMetadata, UdpSocket};
 
 struct Dice(u64);
@@ -239,7 +240,7 @@ fn accept_data_calls_of_a_stream_that_does_not_carry() {
     assert_eq!(w.a.tcp_mut(&w.client).send(b"early"), Ok(5));
 
     // No socket listens there.
-    let refused = w.a.connect(IpEndpoint::new(v4(2), 81), 0).unwrap();
+    let refused = w.a.connect(Endpoint::new(v4(2), 81), 0).unwrap();
     w.settle(1);
     no_read(&mut w.a, &refused, Error::Refused);
     no_send(&mut w.a, &refused, Error::InvalidState);
@@ -282,7 +283,7 @@ fn accept_data_calls_of_a_stream_that_does_not_carry() {
 fn accept_data_calls_of_datagrams() {
     let (mut w, _server) = open();
     let (from, to) = (w.a.bind_udp(1000).unwrap(), w.b.bind_udp(2000).unwrap());
-    let there = IpEndpoint::new(v4(2), 2000);
+    let there = Endpoint::new(v4(2), 2000);
     let named = UdpMetadata::new(there, Some(v4(1)));
 
     // One datagram for each way to send, and for each way to name where it goes.
@@ -309,7 +310,7 @@ fn accept_data_calls_of_datagrams() {
     // One for each way to read.
     let mut out = [0; 16];
     let addresses = |to: UdpMetadata| (to.endpoint(), to.local_address());
-    let sender = (IpEndpoint::new(v4(1), 1000), Some(v4(2)));
+    let sender = (Endpoint::new(v4(1), 1000), Some(v4(2)));
     let view = w.b.udp(&to);
     let (lent, whose) = view.peek().unwrap();
     assert_eq!((lent, addresses(whose)), (&b"one"[..], sender));
@@ -340,10 +341,10 @@ fn accept_data_calls_of_datagrams() {
     // What no socket may send; a reservation that stands is not lost by it.
     let mut socket = w.a.udp_mut(&from);
     socket.reserve(4, there).unwrap().copy_from_slice(b"held");
-    let nowhere = IpEndpoint::new(IpAddress::v4(0, 0, 0, 0), 2000);
+    let nowhere = Endpoint::new(Address::V4([0, 0, 0, 0]), 2000);
     for (len, to, why) in [
         (4, nowhere, Error::Unaddressable),
-        (4, IpEndpoint::new(v4(2), 0), Error::Unaddressable),
+        (4, Endpoint::new(v4(2), 0), Error::Unaddressable),
         (65_536, there, Error::TooLarge),
     ] {
         let refused = socket.reserve(len, to).map(|room| room.len());
@@ -377,7 +378,7 @@ fn accept_data_calls_of_datagrams() {
 fn a_datagram_shown_stays_the_oldest_until_it_is_taken() {
     let (mut w, _server) = open();
     let (from, to) = (w.a.bind_udp(1000).unwrap(), w.b.bind_udp(2000).unwrap());
-    let there = IpEndpoint::new(v4(2), 2000);
+    let there = Endpoint::new(v4(2), 2000);
     let shown = |w: &World, to: &UdpSocket| w.b.udp(to).peek().map(|(lent, _)| lent.to_vec());
     let mut out = [0; 16];
 

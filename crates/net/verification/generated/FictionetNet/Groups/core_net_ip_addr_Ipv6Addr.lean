@@ -39,16 +39,4 @@ def core.net.ip_addr.Ipv6Addr.Insts.CoreCmpPartialEqIpv6Addr.eq
   core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 self.octets
     other.octets
 
-/-- Trait implementation: [core::net::ip_addr::{impl core::cmp::PartialEq<core::net::ip_addr::Ipv6Addr> for core::net::ip_addr::Ipv6Addr}]
-    Source: '/rustc/library/core/src/net/ip_addr.rs'
-    Name pattern: [core::cmp::PartialEq<core::net::ip_addr::Ipv6Addr, core::net::ip_addr::Ipv6Addr>] -/
-@[reducible, rust_trait_impl
-  "core::cmp::PartialEq<core::net::ip_addr::Ipv6Addr, core::net::ip_addr::Ipv6Addr>"]
-impl_def core.net.ip_addr.Ipv6Addr.Insts.CoreCmpPartialEqIpv6Addr :
-  core.cmp.PartialEq core.net.ip_addr.Ipv6Addr core.net.ip_addr.Ipv6Addr := {
-  eq := core.net.ip_addr.Ipv6Addr.Insts.CoreCmpPartialEqIpv6Addr.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    core.net.ip_addr.Ipv6Addr.Insts.CoreCmpPartialEqIpv6Addr
-}
-
 end fictionet_net

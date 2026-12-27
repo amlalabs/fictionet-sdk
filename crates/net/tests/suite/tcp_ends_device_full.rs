@@ -4,12 +4,12 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use super::accept_wire::{ACK, FIN, ISS, SYN, Wire, sum};
+use fictionet_core::Address;
 use fictionet_net::phy::Medium;
+use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{
-    EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address,
-};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv4Address};
 use fictionet_net::{Error, Limits, Net, OwnedNet, TcpStream, UdpMetadata};
 
 const OWN_MAC: [u8; 6] = [2, 0, 0, 0, 0, 1];
@@ -127,7 +127,7 @@ impl Host {
         )
         .build(&mut wire, Instant::ZERO)
         .unwrap();
-        net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap()])
+        net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
             .unwrap();
         if matches!(medium, Medium::Ethernet) {
             net.learn_neighbour4(Ipv4Address::new(10, 0, 0, 9), EthernetAddress(PEER_MAC));
@@ -186,7 +186,7 @@ impl Host {
     fn open(&mut self, port: u16) -> (TcpStream, u32) {
         let stream = self
             .net
-            .connect(IpEndpoint::new(IpAddress::v4(10, 0, 0, 9), 80), port)
+            .connect(Endpoint::new(Address::V4([10, 0, 0, 9]), 80), port)
             .unwrap();
         self.poll(1);
         let (_, iss, _) = self.segments()[0];
@@ -261,12 +261,12 @@ fn life(
         Refused::Ip => host.arrives(&echo_request()),
         Refused::Reset => host.arrives(&segment(9, 1, 1, ACK)),
         Refused::Udp => {
-            let to = UdpMetadata::from(IpEndpoint::new(IpAddress::v4(10, 0, 0, 9), 9000));
+            let to = UdpMetadata::from(Endpoint::new(Address::V4([10, 0, 0, 9]), 9000));
             host.net.udp_mut(&udp).send_to(b"hi", to).unwrap();
         }
         Refused::LinkAsked => {
-            let silent = IpAddress::v4(SILENT[0], SILENT[1], SILENT[2], SILENT[3]);
-            let to = UdpMetadata::from(IpEndpoint::new(silent, 9000));
+            let silent = Address::V4([SILENT[0], SILENT[1], SILENT[2], SILENT[3]]);
+            let to = UdpMetadata::from(Endpoint::new(silent, 9000));
             host.net.udp_mut(&udp).send_to(b"hi", to).unwrap();
         }
         Refused::Tcp => {
@@ -491,8 +491,8 @@ fn a_connection_put_off_behind_a_refused_arp_request_ends_too() {
     for timeout in [None, Some(Duration::from_millis(500))] {
         let mut host = Host::new(Medium::Ethernet);
         host.wire.room = 0;
-        let to = IpAddress::v4(SILENT[0], SILENT[1], SILENT[2], SILENT[3]);
-        let stream = host.net.connect(IpEndpoint::new(to, 80), 40_000).unwrap();
+        let to = Address::V4([SILENT[0], SILENT[1], SILENT[2], SILENT[3]]);
+        let stream = host.net.connect(Endpoint::new(to, 80), 40_000).unwrap();
         let options = host.net.tcp(&stream).options().unwrap().timeout(timeout);
         host.net.tcp_mut(&stream).set_options(options).unwrap();
         let end = (100..5_000_000).step_by(100).find(|&ms| {
@@ -523,7 +523,7 @@ fn a_removed_time_wait_socket_frees_its_place_behind_a_refused_frame() {
     )
     .build(&mut wire, Instant::ZERO)
     .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap()])
+    net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
         .unwrap();
     net.learn_neighbour4(Ipv4Address::new(10, 0, 0, 9), EthernetAddress(PEER_MAC));
     let mut host = Host { net, wire };
@@ -543,7 +543,7 @@ fn a_removed_time_wait_socket_frees_its_place_behind_a_refused_frame() {
     // The single TCP place is still held by the removed TIME-WAIT row.
     assert!(matches!(
         host.net
-            .connect(IpEndpoint::new(IpAddress::v4(10, 0, 0, 9), 80), 40_001),
+            .connect(Endpoint::new(Address::V4([10, 0, 0, 9]), 80), 40_001),
         Err(Error::Full)
     ));
     // Queue an ARP request before two MSL end so the sending poll refuses the
@@ -565,7 +565,7 @@ fn a_removed_time_wait_socket_frees_its_place_behind_a_refused_frame() {
     // swept the leaving row and freed its place.
     let reopened = host
         .net
-        .connect(IpEndpoint::new(IpAddress::v4(10, 0, 0, 9), 80), 40_001)
+        .connect(Endpoint::new(Address::V4([10, 0, 0, 9]), 80), 40_001)
         .expect("removed TIME-WAIT socket should have freed its place");
     host.net.close(reopened).unwrap();
 }
@@ -577,7 +577,7 @@ fn first_syn_can_go_after_its_timer_backs_off() {
     let mut host = Host::new(Medium::Ip);
     let gateway = Route::new_ipv4_gateway(Ipv4Address::new(10, 0, 0, 9));
     host.net.set_routes(&[gateway]).unwrap();
-    let remote = IpEndpoint::new(IpAddress::v4(10, 0, 1, 9), 80);
+    let remote = Endpoint::new(Address::V4([10, 0, 1, 9]), 80);
     let stream = host.net.connect(remote, 40_000).unwrap();
     host.net.set_routes(&[]).unwrap();
 

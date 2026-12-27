@@ -9,15 +9,15 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
+use fictionet_core::Address;
 use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp;
 use fictionet_net::socket::tcp::TcpOptions;
 use fictionet_net::socket::udp::{DfMode, SendRefusal, UdpError};
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{
-    HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address, Ipv6Address,
-};
+use fictionet_net::wire::{HardwareAddress, IpCidr, Ipv4Address};
 use fictionet_net::{Error, Net, OwnedNet, TcpStream, UdpSocket};
 
 use super::memory::net_sized;
@@ -81,8 +81,8 @@ impl Host {
         };
         // The UDP ports are drawn from the low octet of the address.
         let id = match address.address() {
-            IpAddress::Ipv4(a) => a.to_bits(),
-            IpAddress::Ipv6(a) => a.to_bits() as u32,
+            Address::V4(a) => u32::from_be_bytes(a),
+            Address::V6(a) => u128::from_be_bytes(a) as u32,
         };
         // Two TCP connections of 4096-octet buffers; one UDP socket of
         // queues of 4 datagrams and 8192 octets.
@@ -111,7 +111,7 @@ impl Host {
     }
 
     /// Queues `data` to `to` on the UDP socket.
-    fn send_slice(&mut self, data: &[u8], to: impl Into<IpEndpoint>) {
+    fn send_slice(&mut self, data: &[u8], to: impl Into<Endpoint>) {
         self.net
             .udp_mut(&self.socket)
             .send_to(data, to.into())
@@ -162,7 +162,7 @@ impl Host {
 
     /// A TCP socket with immediate ACKs connecting to `remote` from
     /// `port`.
-    fn connect(&mut self, remote: IpEndpoint, port: u16) -> TcpStream {
+    fn connect(&mut self, remote: Endpoint, port: u16) -> TcpStream {
         self.net
             .connect_with(remote, port, TcpOptions::new().ack_delay(None))
             .unwrap()
@@ -173,12 +173,12 @@ impl Host {
         self.net.poll_at(now)
     }
 
-    fn udp_max_sizes(&self, local: IpAddress, remote: IpAddress) -> (usize, usize) {
+    fn udp_max_sizes(&self, local: Address, remote: Address) -> (usize, usize) {
         self.net.udp_max_sizes(local, remote, 0)
     }
 
     /// Sends `len` octets to `to` and returns the one packet that left.
-    fn send(&mut self, to: IpEndpoint, len: usize) -> Vec<u8> {
+    fn send(&mut self, to: Endpoint, len: usize) -> Vec<u8> {
         self.send_slice(&vec![7; len], to);
         self.poll();
         let mut sent: Vec<Vec<u8>> = self.outbound.borrow_mut().drain(..).collect();
@@ -259,8 +259,8 @@ fn too_big(quoted: &[u8], mtu: u32) -> Vec<u8> {
 
 #[test]
 fn default_udp_sends_remain_atomic_in_a_same_instant_burst() {
-    let mut host = Host::new(IpCidr::new(IpAddress::Ipv4(LOCAL4), 24).unwrap());
-    let to = IpEndpoint::new(REMOTE4.into(), REMOTE_PORT);
+    let mut host = Host::new(IpCidr::new(Address::from(LOCAL4), 24).unwrap());
+    let to = Endpoint::new(REMOTE4.into(), REMOTE_PORT);
     let mut all_atomic = true;
     for sent in 0..200_000 {
         host.send_slice(&[7], to);
@@ -281,11 +281,11 @@ fn default_udp_sends_remain_atomic_in_a_same_instant_burst() {
 /// fills (Linux `__ip_select_ident` hashes into counters).
 #[test]
 fn datagrams_without_df_to_many_peers_go_at_once() {
-    let mut host = Host::new(IpCidr::new(IpAddress::Ipv4(LOCAL4), 24).unwrap());
+    let mut host = Host::new(IpCidr::new(Address::from(LOCAL4), 24).unwrap());
     host.set_df_mode(DfMode::Dont);
     for peer in 2..=66 {
-        let address = IpAddress::v4(192, 168, 1, peer);
-        let packet = host.send(IpEndpoint::new(address, REMOTE_PORT), 1);
+        let address = Address::V4([192, 168, 1, peer]);
+        let packet = host.send(Endpoint::new(address, REMOTE_PORT), 1);
         assert_eq!(packet[6] & 0x40, 0, "peer {peer}: DF clear");
     }
     assert_eq!(host.send_queue(), 0);
@@ -298,8 +298,8 @@ fn datagrams_without_df_to_many_peers_go_at_once() {
 /// once every one has outlived its lifetime (RFC 6864 section 4.3).
 #[test]
 fn reducing_reassembly_timeout_keeps_outstanding_ipv4_identifications() {
-    let mut host = Host::new(IpCidr::new(IpAddress::Ipv4(LOCAL4), 24).unwrap());
-    let to = IpEndpoint::new(REMOTE4.into(), REMOTE_PORT);
+    let mut host = Host::new(IpCidr::new(Address::from(LOCAL4), 24).unwrap());
+    let to = Endpoint::new(REMOTE4.into(), REMOTE_PORT);
     host.net
         .set_reassembly_timeout(Duration::from_millis(240_000));
     host.set_df_mode(DfMode::Dont);
@@ -332,8 +332,8 @@ fn reducing_reassembly_timeout_keeps_outstanding_ipv4_identifications() {
 
 #[test]
 fn udp_socket_queues_each_datagram_with_its_current_df_policy() {
-    let mut host = Host::new(IpCidr::new(IpAddress::Ipv4(LOCAL4), 24).unwrap());
-    let to = IpEndpoint::new(REMOTE4.into(), REMOTE_PORT);
+    let mut host = Host::new(IpCidr::new(Address::from(LOCAL4), 24).unwrap());
+    let to = Endpoint::new(REMOTE4.into(), REMOTE_PORT);
     assert_eq!(host.df_mode(), DfMode::Want);
     let initial = host.send(to, 1400);
     host.arrive(frag_needed(&initial, 508));
@@ -357,8 +357,8 @@ fn udp_socket_queues_each_datagram_with_its_current_df_policy() {
 
 #[test]
 fn fragmentation_needed_reaches_the_udp_socket_as_the_mtu_drops() {
-    let mut host = Host::new(IpCidr::new(IpAddress::Ipv4(LOCAL4), 24).unwrap());
-    let to = IpEndpoint::new(REMOTE4.into(), REMOTE_PORT);
+    let mut host = Host::new(IpCidr::new(Address::from(LOCAL4), 24).unwrap());
+    let to = Endpoint::new(REMOTE4.into(), REMOTE_PORT);
     for (len, mtu) in [(1400, 1300u16), (1200, 1000), (900, 576)] {
         let sent = host.send(to, len);
         assert_eq!(&sent[16..20], &REMOTE4.octets());
@@ -393,8 +393,8 @@ fn datagram(data: &[u8]) -> Vec<u8> {
 /// ICMP report, a poll that drops a datagram over the path's MTU, and an arrival in the same poll.
 #[test]
 fn a_datagram_shown_stays_over_a_report_and_a_dropped_send() {
-    let mut host = Host::new(IpCidr::new(IpAddress::Ipv4(LOCAL4), 24).unwrap());
-    let to = IpEndpoint::new(REMOTE4.into(), REMOTE_PORT);
+    let mut host = Host::new(IpCidr::new(Address::from(LOCAL4), 24).unwrap());
+    let to = Endpoint::new(REMOTE4.into(), REMOTE_PORT);
     let shown = |host: &Host| {
         let socket = host.net.udp(&host.socket);
         socket.peek().map(|(lent, _)| lent.to_vec())
@@ -421,12 +421,9 @@ fn a_datagram_shown_stays_over_a_report_and_a_dropped_send() {
 
 #[test]
 fn packet_too_big_reaches_the_udp_socket_as_the_mtu_drops() {
-    let local = IpAddress::Ipv6(Ipv6Address::from_bits(LOCAL6));
+    let local = Address::v6(LOCAL6);
     let mut host = Host::new(IpCidr::new(local, 64).unwrap());
-    let to = IpEndpoint::new(
-        IpAddress::Ipv6(Ipv6Address::from_bits(REMOTE6)),
-        REMOTE_PORT,
-    );
+    let to = Endpoint::new(Address::v6(REMOTE6), REMOTE_PORT);
     for (len, mtu) in [(1400, 1400u32), (1300, 1350), (1200, 1280)] {
         let sent = host.send(to, len);
         assert_eq!(&sent[24..40], &REMOTE6.to_be_bytes());
@@ -443,14 +440,14 @@ fn packet_too_big_reaches_the_udp_socket_as_the_mtu_drops() {
 
 #[test]
 fn udp_max_sizes_follows_the_ipv4_destination_path() {
-    let local = IpAddress::Ipv4(LOCAL4);
-    let remote = IpAddress::Ipv4(REMOTE4);
-    let other = IpAddress::v4(192, 168, 1, 3);
+    let local = Address::from(LOCAL4);
+    let remote = Address::from(REMOTE4);
+    let other = Address::V4([192, 168, 1, 3]);
     let mut host = Host::new(IpCidr::new(local, 24).unwrap());
     let before = host.udp_max_sizes(local, remote);
     assert_eq!(before.1, 1480);
 
-    let sent = host.send(IpEndpoint::new(remote, REMOTE_PORT), 1400);
+    let sent = host.send(Endpoint::new(remote, REMOTE_PORT), 1400);
     host.arrive(frag_needed(&sent, 1300));
 
     assert_eq!(host.udp_max_sizes(local, remote), (before.0, 1280));
@@ -459,14 +456,14 @@ fn udp_max_sizes_follows_the_ipv4_destination_path() {
 
 #[test]
 fn udp_max_sizes_follows_the_ipv6_destination_path() {
-    let local = IpAddress::Ipv6(Ipv6Address::from_bits(LOCAL6));
-    let remote = IpAddress::Ipv6(Ipv6Address::from_bits(REMOTE6));
-    let other = IpAddress::Ipv6(Ipv6Address::from_bits(REMOTE6 + 1));
+    let local = Address::v6(LOCAL6);
+    let remote = Address::v6(REMOTE6);
+    let other = Address::v6(REMOTE6 + 1);
     let mut host = Host::new(IpCidr::new(local, 64).unwrap());
     let before = host.udp_max_sizes(local, remote);
     assert_eq!(before.1, 1460);
 
-    let sent = host.send(IpEndpoint::new(remote, REMOTE_PORT), 1400);
+    let sent = host.send(Endpoint::new(remote, REMOTE_PORT), 1400);
     host.arrive(too_big(&sent, 1400));
 
     assert_eq!(host.udp_max_sizes(local, remote), (before.0, 1360));
@@ -499,13 +496,13 @@ fn exchange_tcp(host: &mut Host, peer: &mut Host) -> Vec<Vec<u8>> {
 
 #[test]
 fn ipv6_tcp_fits_the_path_after_udp_packet_too_big() {
-    let local = IpAddress::Ipv6(Ipv6Address::from_bits(LOCAL6));
+    let local = Address::v6(LOCAL6);
     let mut host = Host::new(IpCidr::new(local, 64).unwrap());
     let mut peers = [REMOTE6, REMOTE6 + 1].map(|address| {
-        let address = IpAddress::Ipv6(Ipv6Address::from_bits(address));
+        let address = Address::v6(address);
         let mut peer = Host::new(IpCidr::new(address, 64).unwrap());
         let listener = peer.listen(REMOTE_PORT);
-        let client = host.connect(IpEndpoint::new(address, REMOTE_PORT), 6000);
+        let client = host.connect(Endpoint::new(address, REMOTE_PORT), 6000);
         exchange_tcp(&mut host, &mut peer);
         let server = peer.accept(listener);
         assert_eq!(
@@ -517,7 +514,7 @@ fn ipv6_tcp_fits_the_path_after_udp_packet_too_big() {
 
     let remote = peers[0].0;
     assert_eq!(host.udp_max_sizes(local, remote).1, 1460);
-    let sent = host.send(IpEndpoint::new(remote, REMOTE_PORT), 1400);
+    let sent = host.send(Endpoint::new(remote, REMOTE_PORT), 1400);
     host.arrive(too_big(&sent, 1280));
     assert_eq!(host.take_icmp_error().unwrap().rest, 1280u32.to_be_bytes());
     assert_eq!(host.udp_max_sizes(local, remote).1, 1240);
@@ -548,13 +545,13 @@ fn ipv6_tcp_fits_the_path_after_udp_packet_too_big() {
 /// refusing a larger one does not lose its octets.
 #[test]
 fn ipv4_tcp_fits_the_path_after_fragmentation_needed() {
-    let local = IpAddress::Ipv4(LOCAL4);
-    let remote = IpAddress::Ipv4(REMOTE4);
+    let local = Address::from(LOCAL4);
+    let remote = Address::from(REMOTE4);
     let mut host = Host::new(IpCidr::new(local, 24).unwrap());
     let mut peer = Host::new(IpCidr::new(remote, 24).unwrap());
     let open = |host: &mut Host, peer: &mut Host, port: u16| {
         let listener = peer.listen(port);
-        let client = host.connect(IpEndpoint::new(remote, port), port + 1000);
+        let client = host.connect(Endpoint::new(remote, port), port + 1000);
         exchange_tcp(host, peer);
         let server = peer.accept(listener);
         assert_eq!(
@@ -565,7 +562,7 @@ fn ipv4_tcp_fits_the_path_after_fragmentation_needed() {
     };
     let before = open(&mut host, &mut peer, 7000);
 
-    let sent = host.send(IpEndpoint::new(remote, REMOTE_PORT), 1400);
+    let sent = host.send(Endpoint::new(remote, REMOTE_PORT), 1400);
     host.arrive(frag_needed(&sent, 1000));
     assert_eq!(host.udp_max_sizes(local, remote).1, 980);
     let after = open(&mut host, &mut peer, 7001);
@@ -596,12 +593,12 @@ fn ipv4_tcp_fits_the_path_after_fragmentation_needed() {
 /// no path; one quoting a segment in flight lowers it.
 #[test]
 fn a_fragmentation_needed_quoting_a_tcp_sequence_outside_the_window_changes_no_path() {
-    let local = IpAddress::Ipv4(LOCAL4);
-    let remote = IpAddress::Ipv4(REMOTE4);
+    let local = Address::from(LOCAL4);
+    let remote = Address::from(REMOTE4);
     let mut host = Host::new(IpCidr::new(local, 24).unwrap());
     let mut peer = Host::new(IpCidr::new(remote, 24).unwrap());
     let _server = peer.listen(7000);
-    let client = host.connect(IpEndpoint::new(remote, 7000), 8000);
+    let client = host.connect(Endpoint::new(remote, 7000), 8000);
     exchange_tcp(&mut host, &mut peer);
     assert_eq!(host.net.tcp_mut(&client).send(&[7; 1000]).unwrap(), 1000);
     host.poll();
@@ -628,10 +625,10 @@ fn poll_at(host: &mut Host, ms: i64) {
 /// Big holds until the expiry and returns to the link MTU at ten minutes.
 #[test]
 fn a_learned_path_mtu_returns_to_the_link_mtu_after_ten_minutes() {
-    let local = IpAddress::Ipv4(LOCAL4);
-    let remote = IpAddress::Ipv4(REMOTE4);
+    let local = Address::from(LOCAL4);
+    let remote = Address::from(REMOTE4);
     let mut host = Host::new(IpCidr::new(local, 24).unwrap());
-    let sent = host.send(IpEndpoint::new(remote, REMOTE_PORT), 1400);
+    let sent = host.send(Endpoint::new(remote, REMOTE_PORT), 1400);
     host.arrive(frag_needed(&sent, 1300));
     assert_eq!(host.udp_max_sizes(local, remote).1, 1280);
     poll_at(&mut host, 599_999);
@@ -639,10 +636,10 @@ fn a_learned_path_mtu_returns_to_the_link_mtu_after_ten_minutes() {
     poll_at(&mut host, 600_000);
     assert_eq!(host.udp_max_sizes(local, remote).1, 1480);
 
-    let local = IpAddress::Ipv6(Ipv6Address::from_bits(LOCAL6));
-    let remote = IpAddress::Ipv6(Ipv6Address::from_bits(REMOTE6));
+    let local = Address::v6(LOCAL6);
+    let remote = Address::v6(REMOTE6);
     let mut host = Host::new(IpCidr::new(local, 64).unwrap());
-    let sent = host.send(IpEndpoint::new(remote, REMOTE_PORT), 1400);
+    let sent = host.send(Endpoint::new(remote, REMOTE_PORT), 1400);
     host.arrive(too_big(&sent, 1400));
     assert_eq!(host.udp_max_sizes(local, remote).1, 1360);
     poll_at(&mut host, 599_999);
@@ -658,8 +655,8 @@ fn a_learned_path_mtu_returns_to_the_link_mtu_after_ten_minutes() {
 /// 300005483712: 201 datagrams of 1400 octets on a path of 1280).
 #[test]
 fn a_datagram_over_the_known_path_mtu_tells_its_socket() {
-    let mut host = Host::new(IpCidr::new(IpAddress::Ipv4(LOCAL4), 24).unwrap());
-    let to = IpEndpoint::new(REMOTE4.into(), REMOTE_PORT);
+    let mut host = Host::new(IpCidr::new(Address::from(LOCAL4), 24).unwrap());
+    let to = Endpoint::new(REMOTE4.into(), REMOTE_PORT);
     let sent = host.send(to, 1400);
     host.arrive(frag_needed(&sent, 1280));
     assert!(host.take_icmp_error().is_some(), "control: told once");
@@ -686,17 +683,17 @@ fn a_datagram_over_the_known_path_mtu_tells_its_socket() {
 /// longest it takes is the longest IP sends.
 #[test]
 fn under_do_a_send_takes_what_the_path_takes() {
-    let v6 = |a| IpAddress::Ipv6(Ipv6Address::from_bits(a));
+    let v6 = |a| Address::v6(a);
     for (local, remote, header) in [
-        (IpAddress::Ipv4(LOCAL4), REMOTE4.into(), 28),
+        (Address::from(LOCAL4), REMOTE4.into(), 28),
         (v6(LOCAL6), v6(REMOTE6), 48),
     ] {
         let mut host = Host::new(IpCidr::new(local, 24).unwrap());
-        let to = IpEndpoint::new(remote, REMOTE_PORT);
+        let to = Endpoint::new(remote, REMOTE_PORT);
         let sent = host.send(to, 1400);
         host.arrive(match local {
-            IpAddress::Ipv4(_) => frag_needed(&sent, 1300),
-            IpAddress::Ipv6(_) => too_big(&sent, 1300),
+            Address::V4(_) => frag_needed(&sent, 1300),
+            Address::V6(_) => too_big(&sent, 1300),
         });
         assert!(host.take_icmp_error().is_some(), "control: the path's MTU");
         host.set_df_mode(DfMode::Do);
@@ -751,15 +748,15 @@ fn under_do_a_send_takes_what_the_path_takes() {
 /// or before the mode was `Do`: the commit refuses it, as `send_to` does.
 #[test]
 fn under_do_a_commit_takes_what_the_path_takes_now() {
-    let v6 = |a| IpAddress::Ipv6(Ipv6Address::from_bits(a));
+    let v6 = |a| Address::v6(a);
     for (local, remote) in [
-        (IpAddress::Ipv4(LOCAL4), REMOTE4.into()),
+        (Address::from(LOCAL4), REMOTE4.into()),
         (v6(LOCAL6), v6(REMOTE6)),
     ] {
         for set_before in [true, false] {
             for reserved in [false, true] {
                 let mut host = Host::new(IpCidr::new(local, 24).unwrap());
-                let to = IpEndpoint::new(remote, REMOTE_PORT);
+                let to = Endpoint::new(remote, REMOTE_PORT);
                 let sent = host.send(to, 1400);
                 if set_before {
                     host.set_df_mode(DfMode::Do);
@@ -772,8 +769,8 @@ fn under_do_a_commit_takes_what_the_path_takes_now() {
                         .fill(7);
                 }
                 host.arrive(match local {
-                    IpAddress::Ipv4(_) => frag_needed(&sent, 1300),
-                    IpAddress::Ipv6(_) => too_big(&sent, 1300),
+                    Address::V4(_) => frag_needed(&sent, 1300),
+                    Address::V6(_) => too_big(&sent, 1300),
                 });
                 assert!(host.take_icmp_error().is_some(), "control: the path's MTU");
                 host.set_df_mode(DfMode::Do);
@@ -811,10 +808,10 @@ enum Forged {
 /// its first second: how many segments with data went without DF, and how
 /// long the longest silence was, in ms.
 fn transfer(forged: Forged) -> (u32, i64) {
-    let mut host = Host::new(IpCidr::new(IpAddress::Ipv4(LOCAL4), 24).unwrap());
-    let mut peer = Host::new(IpCidr::new(IpAddress::Ipv4(REMOTE4), 24).unwrap());
+    let mut host = Host::new(IpCidr::new(Address::from(LOCAL4), 24).unwrap());
+    let mut peer = Host::new(IpCidr::new(Address::from(REMOTE4), 24).unwrap());
     let mut listener = peer.listen(7000);
-    let client = host.connect(IpEndpoint::new(REMOTE4.into(), 7000), 8000);
+    let client = host.connect(Endpoint::new(REMOTE4.into(), 7000), 8000);
     let mut server = None;
     let (mut without_df, mut moved_at, mut silence) = (0, 0, 0);
     let mut out = vec![0; 8192];

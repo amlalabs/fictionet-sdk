@@ -2,10 +2,11 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_codec::checksum::internet;
+use fictionet_core::Address;
 use fictionet_net::OwnedNet;
 use fictionet_net::phy::Device;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{IpAddress, IpCidr};
+use fictionet_net::wire::{IpCidr, Ipv6Address};
 
 use super::memory::{Link, links, net_at, net_limits};
 
@@ -51,8 +52,12 @@ fn an_echo_request_to_all_nodes_is_answered() {
     let (mut link, mut far) = links();
     let mut net = net_at(&mut link, 1, 1, net_limits(0, 4));
     net.set_ip_addrs(&[
-        IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap(),
-        IpCidr::new(IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 1), 64).unwrap(),
+        IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap(),
+        IpCidr::new(
+            Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 1)),
+            64,
+        )
+        .unwrap(),
     ])
     .unwrap();
     let _ = sent(&mut net, &mut link, &mut far, 10_000);

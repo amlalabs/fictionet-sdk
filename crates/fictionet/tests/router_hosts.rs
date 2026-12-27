@@ -8,11 +8,10 @@ use std::collections::VecDeque;
 use std::{iter, mem};
 
 use fictionet::net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet::net::socket::Endpoint;
 use fictionet::net::socket::tcp::{State, TcpOptions};
 use fictionet::net::time::{Duration, Instant};
-use fictionet::net::wire::{
-    HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address, Ipv6Address,
-};
+use fictionet::net::wire::{HardwareAddress, IpCidr, Ipv4Address, Ipv6Address};
 use fictionet::net::{
     Error, Limits, Net, OwnedNet, Route, Secrets, TcpListener, TcpStream, UdpMetadata, UdpSocket,
 };
@@ -247,8 +246,8 @@ fn wire_config(ports: usize, v4_routes: usize, v6_routes: usize) -> WireConfig<W
 
 fn default_v4_route(router: Ipv4Address) -> Route {
     Route {
-        cidr: IpCidr::new(IpAddress::v4(0, 0, 0, 0), 0).unwrap(),
-        via_router: IpAddress::Ipv4(router),
+        cidr: IpCidr::new(Address::V4([0, 0, 0, 0]), 0).unwrap(),
+        via_router: Address::from(router),
         preferred_until: None,
         expires_at: None,
     }
@@ -256,8 +255,8 @@ fn default_v4_route(router: Ipv4Address) -> Route {
 
 fn default_v6_route(router: Ipv6Address) -> Route {
     Route {
-        cidr: IpCidr::new(IpAddress::v6(0, 0, 0, 0, 0, 0, 0, 0), 0).unwrap(),
-        via_router: IpAddress::Ipv6(router),
+        cidr: IpCidr::new(Address::from(Ipv6Address::new(0, 0, 0, 0, 0, 0, 0, 0)), 0).unwrap(),
+        via_router: Address::from(router),
         preferred_until: None,
         expires_at: None,
     }
@@ -284,9 +283,18 @@ fn make_dual_host(port: usize, id: u8, seed: u8, extra_routes: &[Route]) -> Host
         .build(&mut dev, Instant::ZERO)
         .expect("build net");
     let cidrs = [
-        IpCidr::new(IpAddress::v4(10, id, 0, id), 24).unwrap(),
+        IpCidr::new(Address::V4([10, id, 0, id]), 24).unwrap(),
         IpCidr::new(
-            IpAddress::v6(0xfd00, u16::from(id), 0, 0, 0, 0, 0, u16::from(id)),
+            Address::from(Ipv6Address::new(
+                0xfd00,
+                u16::from(id),
+                0,
+                0,
+                0,
+                0,
+                0,
+                u16::from(id),
+            )),
             64,
         )
         .unwrap(),
@@ -457,8 +465,8 @@ fn drive_tcp_echo(
 
 struct TwoHostCase<'a> {
     label: &'a str,
-    src_a: IpAddress,
-    dst_b: IpAddress,
+    src_a: Address,
+    dst_b: Address,
     tcp_port: u16,
     udp_port_a: u16,
     udp_port_b: u16,
@@ -471,7 +479,7 @@ fn run_two_hosts_tcp(world: &mut World, case: &TwoHostCase<'_>) {
     let mut listener = world.hosts[1].net.listen(case.tcp_port).unwrap();
     let client = world.hosts[0]
         .net
-        .connect(IpEndpoint::new(case.dst_b, case.tcp_port), 0)
+        .connect(Endpoint::new(case.dst_b, case.tcp_port), 0)
         .unwrap();
     let (server, _) = world.accept_established((0, 1), &client, &mut listener, 40, 2, case.label);
 
@@ -525,10 +533,7 @@ fn run_two_hosts_udp(world: &mut World, case: &TwoHostCase<'_>) {
     }
     let (req, meta) = udp_recv_in_place(&mut world.hosts[1].net, &ub).unwrap();
     assert_eq!(req, case.ping);
-    assert_eq!(
-        meta.endpoint(),
-        IpEndpoint::new(case.src_a, case.udp_port_a)
-    );
+    assert_eq!(meta.endpoint(), Endpoint::new(case.src_a, case.udp_port_a));
     udp_send_in_place(&mut world.hosts[1].net, &ub, meta.endpoint(), case.pong).unwrap();
     for _ in 0..10 {
         world.tick(1);
@@ -537,7 +542,7 @@ fn run_two_hosts_udp(world: &mut World, case: &TwoHostCase<'_>) {
     assert_eq!(rep, case.pong);
     assert_eq!(
         rep_meta.endpoint(),
-        IpEndpoint::new(case.dst_b, case.udp_port_b)
+        Endpoint::new(case.dst_b, case.udp_port_b)
     );
     world.hosts[0].net.close(ua).unwrap();
     world.hosts[1].net.close(ub).unwrap();
@@ -566,8 +571,8 @@ fn run_two_hosts_through_router(case: &TwoHostCase<'_>) {
 fn two_hosts_through_router_ipv4_tcp_and_udp() {
     run_two_hosts_through_router(&TwoHostCase {
         label: "IPv4 TCP",
-        src_a: IpAddress::v4(10, 1, 0, 1),
-        dst_b: IpAddress::v4(10, 2, 0, 2),
+        src_a: Address::V4([10, 1, 0, 1]),
+        dst_b: Address::V4([10, 2, 0, 2]),
         tcp_port: 8080,
         udp_port_a: 5000,
         udp_port_b: 5001,
@@ -581,8 +586,8 @@ fn two_hosts_through_router_ipv4_tcp_and_udp() {
 fn two_hosts_through_router_ipv6_tcp_and_udp() {
     run_two_hosts_through_router(&TwoHostCase {
         label: "IPv6 TCP",
-        src_a: IpAddress::v6(0xfd00, 1, 0, 0, 0, 0, 0, 1),
-        dst_b: IpAddress::v6(0xfd00, 2, 0, 0, 0, 0, 0, 2),
+        src_a: Address::from(Ipv6Address::new(0xfd00, 1, 0, 0, 0, 0, 0, 1)),
+        dst_b: Address::from(Ipv6Address::new(0xfd00, 2, 0, 0, 0, 0, 0, 2)),
         tcp_port: 8086,
         udp_port_a: 5060,
         udp_port_b: 5061,
@@ -620,20 +625,20 @@ fn three_host_world() -> World {
 #[test]
 fn three_hosts_through_router_ipv4_and_ipv6_tcp_and_udp() {
     let mut world = three_host_world();
-    let b_v4 = IpAddress::v4(10, 2, 0, 2);
-    let b_v6 = IpAddress::v6(0xfd00, 2, 0, 0, 0, 0, 0, 2);
-    let c_v4 = IpAddress::v4(10, 3, 0, 3);
-    let c_v6 = IpAddress::v6(0xfd00, 3, 0, 0, 0, 0, 0, 3);
+    let b_v4 = Address::V4([10, 2, 0, 2]);
+    let b_v6 = Address::from(Ipv6Address::new(0xfd00, 2, 0, 0, 0, 0, 0, 2));
+    let c_v4 = Address::V4([10, 3, 0, 3]);
+    let c_v6 = Address::from(Ipv6Address::new(0xfd00, 3, 0, 0, 0, 0, 0, 3));
 
     let mut lb = world.hosts[1].net.listen(7001).unwrap();
     let mut lc = world.hosts[2].net.listen(7002).unwrap();
     let ca_b = world.hosts[0]
         .net
-        .connect(IpEndpoint::new(b_v4, 7001), 0)
+        .connect(Endpoint::new(b_v4, 7001), 0)
         .unwrap();
     let ca_c = world.hosts[0]
         .net
-        .connect(IpEndpoint::new(c_v6, 7002), 0)
+        .connect(Endpoint::new(c_v6, 7002), 0)
         .unwrap();
 
     let ua = world.hosts[0].net.bind_udp(6100).unwrap();
@@ -673,11 +678,11 @@ fn three_hosts_through_router_ipv4_and_ipv6_tcp_and_udp() {
 }
 
 struct DelayCase<'a> {
-    udp_dst: IpAddress,
+    udp_dst: Address,
     udp_port_a: u16,
     udp_port_b: u16,
     udp_msg: &'a [u8],
-    tcp_dst: IpAddress,
+    tcp_dst: Address,
     tcp_port: u16,
     tcp_msg: &'a [u8],
     tcp_label: &'a str,
@@ -717,7 +722,7 @@ fn run_delayed_udp_and_tcp(world: &mut World, case: &DelayCase<'_>) {
     let mut listener = world.hosts[1].net.listen(case.tcp_port).unwrap();
     let client = world.hosts[0]
         .net
-        .connect(IpEndpoint::new(case.tcp_dst, case.tcp_port), 0)
+        .connect(Endpoint::new(case.tcp_dst, case.tcp_port), 0)
         .unwrap();
     let (server, rtt_elapsed) =
         world.accept_established((0, 1), &client, &mut listener, 120, 5, case.tcp_label);
@@ -744,8 +749,8 @@ fn router_link_delay_ipv4_and_ipv6_tcp_and_udp() {
             holds: 32,
         },
     );
-    let dst_v4 = IpAddress::v4(10, 2, 0, 2);
-    let dst_v6 = IpAddress::v6(0xfd00, 2, 0, 0, 0, 0, 0, 2);
+    let dst_v4 = Address::V4([10, 2, 0, 2]);
+    let dst_v6 = Address::from(Ipv6Address::new(0xfd00, 2, 0, 0, 0, 0, 0, 2));
 
     run_delayed_udp_and_tcp(
         &mut world,
@@ -775,7 +780,7 @@ fn router_link_delay_ipv4_and_ipv6_tcp_and_udp() {
     );
 }
 
-fn exercise_full_link_udp(world: &mut World, dst_b: IpAddress) {
+fn exercise_full_link_udp(world: &mut World, dst_b: Address) {
     let ua = world.hosts[0].net.bind_udp(5300).unwrap();
     let ub = world.hosts[1].net.bind_udp(5301).unwrap();
     for i in 0u8..6 {
@@ -810,12 +815,12 @@ fn exercise_full_link_udp(world: &mut World, dst_b: IpAddress) {
     world.hosts[1].net.close(ub).unwrap();
 }
 
-fn exercise_full_link_tcp(world: &mut World, dst_b: IpAddress) {
+fn exercise_full_link_tcp(world: &mut World, dst_b: Address) {
     const MAX_ITERS: usize = 2000;
     let mut listener = world.hosts[1].net.listen(8300).unwrap();
     let client = world.hosts[0]
         .net
-        .connect(IpEndpoint::new(dst_b, 8300), 0)
+        .connect(Endpoint::new(dst_b, 8300), 0)
         .unwrap();
     let (server, _) =
         world.accept_established((0, 1), &client, &mut listener, 60, 5, "TCP on small queue");
@@ -875,20 +880,16 @@ fn router_full_link_backpressure_and_recovery() {
         },
         Link { delay: 5, holds: 2 },
     );
-    let dst_b = IpAddress::v4(10, 2, 0, 2);
+    let dst_b = Address::V4([10, 2, 0, 2]);
     exercise_full_link_udp(&mut world, dst_b);
     exercise_full_link_tcp(&mut world, dst_b);
 }
 
-fn exercise_unrouted_tcp_timeout(
-    world: &mut World,
-    blackhole_v4: IpAddress,
-    blackhole_v6: IpAddress,
-) {
+fn exercise_unrouted_tcp_timeout(world: &mut World, blackhole_v4: Address, blackhole_v6: Address) {
     let c4 = world.hosts[0]
         .net
         .connect_with(
-            IpEndpoint::new(blackhole_v4, 80),
+            Endpoint::new(blackhole_v4, 80),
             0,
             TcpOptions::new().timeout(Some(Duration::from_millis(400))),
         )
@@ -896,7 +897,7 @@ fn exercise_unrouted_tcp_timeout(
     let c6 = world.hosts[0]
         .net
         .connect_with(
-            IpEndpoint::new(blackhole_v6, 80),
+            Endpoint::new(blackhole_v6, 80),
             0,
             TcpOptions::new().timeout(Some(Duration::from_millis(400))),
         )
@@ -932,8 +933,8 @@ fn exercise_unrouted_tcp_timeout(
 fn assert_host_without_routes_refuses_off_subnet(
     world: &mut World,
     ub: &UdpSocket,
-    blackhole_v4: IpAddress,
-    blackhole_v6: IpAddress,
+    blackhole_v4: Address,
+    blackhole_v6: Address,
 ) {
     world.hosts[1].net.set_routes(&[]).unwrap();
     world.tick(1);
@@ -979,8 +980,8 @@ fn router_unrouted_address_ipv4_and_ipv6() {
             holds: 16,
         },
     );
-    let blackhole_v4 = IpAddress::v4(198, 51, 100, 99);
-    let blackhole_v6 = IpAddress::v6(0x2001, 0x0db8, 0xdead, 0, 0, 0, 0, 0x99);
+    let blackhole_v4 = Address::V4([198, 51, 100, 99]);
+    let blackhole_v6 = Address::from(Ipv6Address::new(0x2001, 0x0db8, 0xdead, 0, 0, 0, 0, 0x99));
 
     let ua = world.hosts[0].net.bind_udp(5400).unwrap();
     udp_send_in_place(
@@ -1012,7 +1013,7 @@ fn router_unrouted_address_ipv4_and_ipv6() {
     udp_send_in_place(
         &mut world.hosts[0].net,
         &ua,
-        (IpAddress::v4(10, 2, 0, 2), 5401),
+        (Address::V4([10, 2, 0, 2]), 5401),
         b"still-ok",
     )
     .unwrap();
@@ -1053,15 +1054,18 @@ fn any_ip_world() -> World {
         22,
         &[
             Route {
-                cidr: IpCidr::new(IpAddress::v4(198, 51, 100, 0), 24).unwrap(),
-                via_router: IpAddress::v4(10, 2, 0, 2),
+                cidr: IpCidr::new(Address::V4([198, 51, 100, 0]), 24).unwrap(),
+                via_router: Address::V4([10, 2, 0, 2]),
                 preferred_until: None,
                 expires_at: None,
             },
             Route {
-                cidr: IpCidr::new(IpAddress::v6(0x2001, 0x0db8, 0xcafe, 0, 0, 0, 0, 0), 48)
-                    .unwrap(),
-                via_router: IpAddress::v6(0xfd00, 2, 0, 0, 0, 0, 0, 2),
+                cidr: IpCidr::new(
+                    Address::from(Ipv6Address::new(0x2001, 0x0db8, 0xcafe, 0, 0, 0, 0, 0)),
+                    48,
+                )
+                .unwrap(),
+                via_router: Address::from(Ipv6Address::new(0xfd00, 2, 0, 0, 0, 0, 0, 2)),
                 preferred_until: None,
                 expires_at: None,
             },
@@ -1077,30 +1081,30 @@ fn any_ip_world() -> World {
 
 #[test]
 fn any_ip_on_one_host_behind_router_ipv4_and_ipv6() {
-    let site_v4 = IpAddress::v4(198, 51, 100, 5);
-    let site_v6 = IpAddress::v6(0x2001, 0x0db8, 0xcafe, 0, 0, 0, 0, 5);
+    let site_v4 = Address::V4([198, 51, 100, 5]);
+    let site_v6 = Address::from(Ipv6Address::new(0x2001, 0x0db8, 0xcafe, 0, 0, 0, 0, 5));
     let mut world = any_ip_world();
 
     let mut l4 = world.hosts[1].net.listen(80).unwrap();
     let mut l6 = world.hosts[1].net.listen(81).unwrap();
     let c4 = world.hosts[0]
         .net
-        .connect(IpEndpoint::new(site_v4, 80), 0)
+        .connect(Endpoint::new(site_v4, 80), 0)
         .unwrap();
     let c6 = world.hosts[0]
         .net
-        .connect(IpEndpoint::new(site_v6, 81), 0)
+        .connect(Endpoint::new(site_v6, 81), 0)
         .unwrap();
 
     let (s4, _) = world.accept_established((0, 1), &c4, &mut l4, 60, 2, "any_ip IPv4 TCP");
     let (s6, _) = world.accept_established((0, 1), &c6, &mut l6, 60, 2, "any_ip IPv6 TCP");
     assert_eq!(
         world.hosts[1].net.tcp(&s4).status().unwrap().local,
-        Some(IpEndpoint::new(site_v4, 80).into())
+        Some(Endpoint::new(site_v4, 80))
     );
     assert_eq!(
         world.hosts[1].net.tcp(&s6).status().unwrap().local,
-        Some(IpEndpoint::new(site_v6, 81).into())
+        Some(Endpoint::new(site_v6, 81))
     );
     drive_tcp_echo(&mut world, 0, 1, &c4, &s4, b"any-ip-v4-tcp");
     drive_tcp_echo(&mut world, 0, 1, &c6, &s6, b"any-ip-v6-tcp");
@@ -1135,11 +1139,11 @@ fn any_ip_on_one_host_behind_router_ipv4_and_ipv6() {
     let (r2, m2) = udp_recv_in_place(&mut world.hosts[0].net, &ua).unwrap();
     assert_eq!(
         (r1.as_slice(), m1.endpoint()),
-        (&b"a-v4"[..], IpEndpoint::new(site_v4, 5553))
+        (&b"a-v4"[..], Endpoint::new(site_v4, 5553))
     );
     assert_eq!(
         (r2.as_slice(), m2.endpoint()),
-        (&b"a-v6"[..], IpEndpoint::new(site_v6, 5553))
+        (&b"a-v6"[..], Endpoint::new(site_v6, 5553))
     );
     world.hosts[0].net.close(ua).unwrap();
     world.hosts[1].net.close(ub).unwrap();

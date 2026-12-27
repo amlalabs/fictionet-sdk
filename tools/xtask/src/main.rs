@@ -849,9 +849,10 @@ fn used_files(
 ///   loses what it wrote;
 /// - `phy::Loopback`, alone in its module, keeps its frames in a `VecDeque`, which Aeneas's library
 ///   does not model: it would translate to axioms;
-/// - `Hash`, `Ord` and `PartialOrd` of every type, and `==` of `Route` and
-///   `IpListenEndpoint`, call `core`'s own on integers, arrays and options,
-///   which would translate to axioms too.
+/// - `Hash`, `Ord` and `PartialOrd` of every type, and `==` of `Route`, call
+///   `core`'s own on integers, arrays and options, which would translate to
+///   axioms too. The first three of `Address` in core and of `Endpoint` in
+///   stack are left out for the same reason.
 ///
 /// The bodies of the exported macro `net_storage!` expand in a caller's
 /// crate, so no translation of net has them.
@@ -866,19 +867,24 @@ fn left_out(name: &str) -> Vec<String> {
         items.push(format!("{krate}::view::text"));
         items.push(format!("{krate}::ascii::trim_ows_str"));
     }
+    let compared = match name {
+        "core" => "fictionet_core::addresses::Address",
+        "stack" => "fictionet_stack::sockets::Endpoint",
+        "net" => "fictionet_net",
+        _ => return items,
+    };
+    for of in ["hash::Hash", "cmp::Ord", "cmp::PartialOrd<_>"] {
+        items.push(format!("{{impl core::{of} for {compared}}}"));
+    }
     if name == "net" {
         items.push(format!("{krate}::iface::fixed"));
         items.push(format!("{krate}::net::builder::_::build_in"));
         items.push(format!("{krate}::phy::loopback"));
-        for compared in ["hash::Hash", "cmp::Ord", "cmp::PartialOrd<_>"] {
-            items.push(format!("{{impl core::{compared} for {krate}}}"));
-        }
-        for compared in ["iface::types::Route", "wire::IpListenEndpoint"] {
-            items.push(format!(
-                "{{impl core::cmp::PartialEq<_> for {krate}::{compared}}}"
-            ));
-            items.push(format!("{{impl core::cmp::Eq for {krate}::{compared}}}"));
-        }
+        let route = "iface::types::Route";
+        items.push(format!(
+            "{{impl core::cmp::PartialEq<_> for {krate}::{route}}}"
+        ));
+        items.push(format!("{{impl core::cmp::Eq for {krate}::{route}}}"));
         for call in [
             "_::send_broadcast_with",
             "view::_::send_with",
@@ -984,8 +990,8 @@ fn charon_command(run: &Run<'_>, output: &Path, translation: &Translation, llbc:
             extract.args(["--exclude", &item]);
         }
     }
-    // net's addresses are `core::net`'s.
-    if name == "net" {
+    // An address is made from one of `core::net`, and net's calls take those.
+    if name == "core" || name == "net" {
         extract.args(["--include", "core::net::ip_addr"]);
     }
     // Translate the same Rust target on every host, including standard-library MIR.

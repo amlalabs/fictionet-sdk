@@ -2,9 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.given_GivenCidr
-public import FictionetNet.Groups.wire_IpAddress
+public import FictionetNet.Groups.wire_IpCidr
 public import FictionetNet.Groups.wire_IpCidr_of_parts
-public import FictionetNet.Groups.iface_ip_of
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,7 +25,6 @@ namespace fictionet_net
     Source: 'crates/net/src/iface.rs' -/
 def iface.cidr_of
   (cidr : fictionet_layer_ip.given.GivenCidr) : Result wire.IpCidr := do
-  let ia ← iface.ip_of cidr.address
-  wire.IpCidr.of_parts ia cidr.prefix_len
+  wire.IpCidr.of_parts cidr.address cidr.prefix_len
 
 end fictionet_net

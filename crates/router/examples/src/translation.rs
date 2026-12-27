@@ -4,12 +4,12 @@
 use std::error::Error;
 use std::io;
 
+use fictionet_core::Address;
 use fictionet_net::Route;
 use fictionet_net::phy::Device;
+use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{
-    HardwareAddress, IpAddress, IpCidr, IpEndpoint, IpProtocol, Ipv4Address,
-};
+use fictionet_net::wire::{HardwareAddress, IpCidr, IpProtocol, Ipv4Address};
 use fictionet_router::{Hop, LinkSecrets, Packet, Port, Refusal, Router, Rule, Slot};
 
 const WAN: usize = 1;
@@ -19,7 +19,7 @@ const WAN: usize = 1;
 #[derive(Clone, Copy)]
 struct Entry {
     protocol: IpProtocol,
-    inside: IpEndpoint,
+    inside: Endpoint,
     last: Instant,
 }
 
@@ -27,7 +27,7 @@ struct Entry {
 /// out of the port `wan`.
 pub struct Translate<const N: usize> {
     wan: usize,
-    outside: IpAddress,
+    outside: Address,
     entries: [Option<Entry>; N],
 }
 
@@ -36,7 +36,7 @@ const FIRST: u16 = 32_768;
 impl<const N: usize> Translate<N> {
     /// A rule with no conversation yet.
     #[must_use]
-    pub const fn new(wan: usize, outside: IpAddress) -> Self {
+    pub const fn new(wan: usize, outside: Address) -> Self {
         Self {
             wan,
             outside,
@@ -52,7 +52,7 @@ impl<const N: usize> Translate<N> {
 
     /// The place of a machine inside: its own, a free one, or the one that
     /// was not used for the longest time.
-    fn place(&self, protocol: IpProtocol, inside: IpEndpoint) -> Option<usize> {
+    fn place(&self, protocol: IpProtocol, inside: Endpoint) -> Option<usize> {
         let is_its_own = |e: &Entry| e.protocol == protocol && e.inside == inside;
         let own = self
             .entries
@@ -94,7 +94,8 @@ impl<const N: usize> Rule for Translate<N> {
         // The router's own packets keep their port, unless a machine inside
         // could have it. An ICMP error of its own is no conversation.
         let is_error = packet.protocol()? != flow.protocol;
-        if flow.source.addr == self.outside && (is_error || Self::at(flow.source.port).is_none()) {
+        if flow.source.address == self.outside && (is_error || Self::at(flow.source.port).is_none())
+        {
             return Ok(());
         }
         let at = self
@@ -105,7 +106,7 @@ impl<const N: usize> Rule for Translate<N> {
             inside: flow.source,
             last: packet.time(),
         });
-        flow.source = IpEndpoint::new(self.outside, FIRST + at as u16);
+        flow.source = Endpoint::new(self.outside, FIRST + at as u16);
         packet.set_flow(flow)
     }
 }
@@ -116,8 +117,8 @@ pub fn translation<D: Device>(
     (wan, wan_mac, wan_secrets): (D, HardwareAddress, LinkSecrets),
     mut wait: impl FnMut(Option<Instant>) -> io::Result<Instant>,
 ) -> Result<(), Box<dyn Error>> {
-    let inside = IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24)?;
-    let outside = IpCidr::new(IpAddress::v4(192, 0, 2, 2), 24)?;
+    let inside = IpCidr::new(Address::V4([10, 0, 0, 1]), 24)?;
+    let outside = IpCidr::new(Address::V4([192, 0, 2, 2]), 24)?;
     let provider = Ipv4Address::new(192, 0, 2, 1);
     let translate = Translate::<256>::new(WAN, outside.address());
 

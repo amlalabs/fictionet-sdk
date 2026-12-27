@@ -1,7 +1,8 @@
 //! A packet as a rule sees it.
 
+use fictionet_core::Address;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{IpAddress, IpProtocol};
+use fictionet_net::wire::IpProtocol;
 
 use crate::flows::{self, Flow};
 use crate::memory::Slot;
@@ -48,14 +49,14 @@ impl<'a> Packet<'a> {
 
     /// Its source address.
     #[must_use]
-    pub fn source(&self) -> IpAddress {
-        IpAddress::from(flows::addresses_with(self.octets, self.changed).0)
+    pub fn source(&self) -> Address {
+        flows::addresses_with(self.octets, self.changed).0
     }
 
     /// Its destination address.
     #[must_use]
-    pub fn destination(&self) -> IpAddress {
-        IpAddress::from(flows::addresses_with(self.octets, self.changed).1)
+    pub fn destination(&self) -> Address {
+        flows::addresses_with(self.octets, self.changed).1
     }
 
     /// What it carries, after any IPv6 extension headers: also for a fragment

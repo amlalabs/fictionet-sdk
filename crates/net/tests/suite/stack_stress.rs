@@ -9,12 +9,12 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
+use fictionet_core::Address;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{
-    EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv6Address,
-};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr};
 use fictionet_net::{Limits, Net, OwnedNet, TcpListener, TcpStream, UdpSocket};
 
 use super::memory::{net_sized, net_tcp_buffers};
@@ -84,14 +84,12 @@ impl Device for Pipe {
     }
 }
 
-fn v6(last: u8) -> IpAddress {
-    IpAddress::Ipv6(Ipv6Address::from_bits(
-        0xfe80_0000_0000_0000_0000_0000_0000_0000 | u128::from(last),
-    ))
+fn v6(last: u8) -> Address {
+    Address::v6(0xfe80_0000_0000_0000_0000_0000_0000_0000 | u128::from(last))
 }
 
-fn v4(last: u8) -> IpAddress {
-    IpAddress::v4(10, 0, 0, last)
+fn v4(last: u8) -> Address {
+    Address::V4([10, 0, 0, last])
 }
 
 /// The network at 10.0.0.`last` and fe80::`last` on `device`, holding
@@ -344,7 +342,7 @@ fn run_from(w: &mut World, o: &Opts) {
             let b = w.b.listen(port).unwrap();
             let remote = if i % 2 == 0 { v4(2) } else { v6(2) };
             let local = 20000 + (round * 64 + i) as u16;
-            let a = w.a.connect(IpEndpoint::new(remote, port), local).unwrap();
+            let a = w.a.connect(Endpoint::new(remote, port), local).unwrap();
             conns.push(Conn {
                 a,
                 b: End::Listening(b),
@@ -415,7 +413,7 @@ fn run_from(w: &mut World, o: &Opts) {
                     d[..4].copy_from_slice(&u.2.to_be_bytes());
                     d[4..8].copy_from_slice(&(round as u32).to_be_bytes());
                     let to = if i % 2 == 0 { v4(2) } else { v6(2) };
-                    let to = IpEndpoint::new(to, 6000 + i as u16);
+                    let to = Endpoint::new(to, 6000 + i as u16);
                     if s.send_to(&d, to).is_ok() {
                         u.2 += 1;
                     }
@@ -793,7 +791,7 @@ fn udp_wait_behind_bulk_tcp(medium: Medium, budget: usize) -> (i64, usize) {
         }
     }
     let mut listener = w.b.listen(80).unwrap();
-    let a = w.a.connect(IpEndpoint::new(v4(2), 80), 20000).unwrap();
+    let a = w.a.connect(Endpoint::new(v4(2), 80), 20000).unwrap();
     let ua = w.a.bind_udp(5000).unwrap();
     let ub = w.b.bind_udp(6000).unwrap();
     for _ in 0..50 {
@@ -852,7 +850,7 @@ fn a_udp_datagram_is_not_held_behind_a_bulk_tcp_transfer() {
 
 #[test]
 fn a_connect_to_a_neighbour_that_never_answers_times_out() {
-    for remote in [IpAddress::v4(10, 0, 0, 9), v6(9)] {
+    for remote in [Address::V4([10, 0, 0, 9]), v6(9)] {
         let o = Opts { ..opts(1) };
         // A TCP connection of 4096-octet buffers.
         let limits = net_sized(1, 4096, 0, 1, MIN);
@@ -868,7 +866,7 @@ fn a_connect_to_a_neighbour_that_never_answers_times_out() {
                 break;
             }
         }
-        let h = w.a.connect(IpEndpoint::new(remote, 80), 20000).unwrap();
+        let h = w.a.connect(Endpoint::new(remote, 80), 20000).unwrap();
         let start = w.now;
         let mut wakes = Vec::new();
         while w.now - start < 600_000 {
@@ -902,7 +900,7 @@ fn an_ipv4_directed_broadcast_uses_the_ethernet_broadcast_address() {
     let mut w = World::with(&opts(1), limits, limits);
     let socket = w.a.bind_udp(5000).unwrap();
     w.a.udp_mut(&socket)
-        .send_to(b"broadcast", IpEndpoint::new(v4(255), 6000))
+        .send_to(b"broadcast", Endpoint::new(v4(255), 6000))
         .unwrap();
     w.a.poll(Instant::from_millis(0), &mut w.da);
 
@@ -918,7 +916,7 @@ fn an_ipv4_directed_broadcast_uses_the_ethernet_broadcast_address() {
 
 #[test]
 fn a_udp_datagram_to_a_silent_neighbour_does_not_hold_up_the_next() {
-    for (dead, live) in [(IpAddress::v4(10, 0, 0, 9), v4(2)), (v6(9), v6(2))] {
+    for (dead, live) in [(Address::V4([10, 0, 0, 9]), v4(2)), (v6(9), v6(2))] {
         let o = Opts { ..opts(1) };
         // A UDP socket of queues of 4 datagrams and 2048 octets.
         let limits = net_sized(0, 4096, 1, 4, 2048);
@@ -937,8 +935,8 @@ fn a_udp_datagram_to_a_silent_neighbour_does_not_hold_up_the_next() {
         let ua = w.a.bind_udp(5000).unwrap();
         let ub = w.b.bind_udp(6000).unwrap();
         let mut s = w.a.udp_mut(&ua);
-        s.send_to(&[1; 16], IpEndpoint::new(dead, 6000)).unwrap();
-        s.send_to(&[2; 16], IpEndpoint::new(live, 6000)).unwrap();
+        s.send_to(&[1; 16], Endpoint::new(dead, 6000)).unwrap();
+        s.send_to(&[2; 16], Endpoint::new(live, 6000)).unwrap();
         let start = w.now;
         let mut got = false;
         let mut wakes = Vec::new();

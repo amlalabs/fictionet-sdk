@@ -2,10 +2,12 @@
 //! socket, each arm of each call, and after each that no other socket changed.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use fictionet_core::Address;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{HardwareAddress, IpCidr, Ipv6Address};
 use fictionet_net::{Error, Limits, Net, OwnedNet, TcpListener, TcpStream, UdpMetadata, UdpSocket};
 
 /// A device of bare IP packets, with what waits to be read and what was sent.
@@ -56,8 +58,8 @@ fn sum(octets: &[u8]) -> u16 {
 const RST: u8 = 4;
 const FIN: u8 = 1;
 
-pub(super) const fn v4(last: u8) -> IpAddress {
-    IpAddress::v4(10, 0, 0, last)
+pub(super) const fn v4(last: u8) -> Address {
+    Address::V4([10, 0, 0, last])
 }
 
 fn limits() -> Limits {
@@ -99,7 +101,7 @@ impl World {
     pub(super) fn new() -> Self {
         let ((mut a, wa), (mut b, wb)) = (host(1), host(2));
         let listener = b.listen(80).unwrap();
-        let client = a.connect(IpEndpoint::new(v4(2), 80), 4000).unwrap();
+        let client = a.connect(Endpoint::new(v4(2), 80), 4000).unwrap();
         let others = (a.bind_udp(9).unwrap(), b.bind_udp(9).unwrap());
         Self {
             a,
@@ -147,7 +149,7 @@ pub(super) fn strangers() -> (TcpStream, UdpSocket) {
     let mut streams = Vec::new();
     let mut sockets = Vec::new();
     for port in 1..=3 {
-        streams.push(other.connect(IpEndpoint::new(v4(2), 80), port).unwrap());
+        streams.push(other.connect(Endpoint::new(v4(2), 80), port).unwrap());
         sockets.push(other.bind_udp(port).unwrap());
     }
     (streams.pop().unwrap(), sockets.pop().unwrap())
@@ -247,7 +249,7 @@ fn accept_socket_calls_of_a_stream() {
     w.b.poll(Instant::from_millis(6), &mut w.wb);
     assert_eq!(w.b.tcp(&server).status().unwrap().state, State::Closed);
     for port in 1..=3 {
-        let _ = w.a.connect(IpEndpoint::new(v4(2), 81), port).unwrap();
+        let _ = w.a.connect(Endpoint::new(v4(2), 81), port).unwrap();
     }
 
     // A handle that names no socket, for every call.
@@ -440,11 +442,14 @@ fn accept_socket_calls_of_udp() {
     for local in [
         None,
         Some(v4(1)),
-        Some(IpAddress::v6(1, 2, 3, 4, 5, 6, 7, 8)),
+        Some(Address::from(Ipv6Address::new(1, 2, 3, 4, 5, 6, 7, 8))),
     ] {
-        for remote in [v4(2), IpAddress::v6(8, 7, 6, 5, 4, 3, 2, 1)] {
-            let to = UdpMetadata::new(IpEndpoint::new(remote, 513), local);
-            assert_eq!(to.endpoint(), IpEndpoint::new(remote, 513));
+        for remote in [
+            v4(2),
+            Address::from(Ipv6Address::new(8, 7, 6, 5, 4, 3, 2, 1)),
+        ] {
+            let to = UdpMetadata::new(Endpoint::new(remote, 513), local);
+            assert_eq!(to.endpoint(), Endpoint::new(remote, 513));
             assert_eq!(to.local_address(), local);
         }
     }
@@ -504,7 +509,7 @@ fn accept_socket_calls_bootstrap() {
 #[test]
 fn accept_socket_calls_shutdown_of_no_connection() {
     let mut w = World::new();
-    let refused = w.a.connect(IpEndpoint::new(v4(2), 81), 0).unwrap();
+    let refused = w.a.connect(Endpoint::new(v4(2), 81), 0).unwrap();
     w.settle(1);
     let before = rest(&w.a, &w.b, &w.others);
     let none = Err(Error::InvalidState);

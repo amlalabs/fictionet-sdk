@@ -26,7 +26,7 @@ namespace fictionet_net
     Visibility: public -/
 def iface.types.Route.is_ipv6_gateway
   (self : iface.types.Route) : Result Bool := do
-  let ic ← iface.types.IPV6_DEFAULT
-  wire.IpCidr.Insts.CoreCmpPartialEqIpCidr.eq self.cidr ic
+  wire.IpCidr.Insts.CoreCmpPartialEqIpCidr.eq self.cidr
+    iface.types.IPV6_DEFAULT
 
 end fictionet_net

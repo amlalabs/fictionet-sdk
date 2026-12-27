@@ -9,9 +9,11 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
 use std::rc::Rc;
 
+use fictionet_core::Address;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr};
 use fictionet_net::{Limits, Net, OwnedNet, TcpListener, TcpStream, UdpMetadata, UdpSocket};
 
 struct Rng(u64);
@@ -65,8 +67,8 @@ impl Device for Link {
     }
 }
 
-const fn ip(last: u8) -> IpAddress {
-    IpAddress::v4(10, 0, 0, last)
+const fn ip(last: u8) -> Address {
+    Address::V4([10, 0, 0, last])
 }
 
 struct Host {
@@ -131,7 +133,7 @@ fn life(seed: u64, medium: Medium, rows: usize, arms: &mut Arms) {
             let h = &mut hosts[who];
             match what {
                 0 if who == 0 && h.streams.len() < 3 => {
-                    let to = IpEndpoint::new(ip(2), 80);
+                    let to = Endpoint::new(ip(2), 80);
                     if let Ok(s) = h.net.connect(to, 1024 + ms as u16) {
                         h.streams.push(s);
                     }
@@ -147,7 +149,7 @@ fn life(seed: u64, medium: Medium, rows: usize, arms: &mut Arms) {
                     }
                 }
                 4 => {
-                    let to = IpEndpoint::new(ip(2 - who as u8), 53);
+                    let to = Endpoint::new(ip(2 - who as u8), 53);
                     let _ = h
                         .net
                         .udp_mut(&h.udp)
@@ -155,7 +157,7 @@ fn life(seed: u64, medium: Medium, rows: usize, arms: &mut Arms) {
                 }
                 // To an address where nothing answers.
                 _ => {
-                    let to = IpEndpoint::new(ip(77), 53);
+                    let to = Endpoint::new(ip(77), 53);
                     let _ = h
                         .net
                         .udp_mut(&h.udp)

@@ -80,11 +80,11 @@ struct GuestsAreGuests;
 
 impl Rule for GuestsAreGuests {
     fn received(&mut self, packet: &mut Packet<'_>) -> Result<(), Refusal> {
-        let IpAddress::Ipv4(source) = packet.source() else {
+        let Address::V4(source) = packet.source() else {
             return Ok(());
         };
         // The router's own messages to a guest come from the router.
-        let is_forged = source.octets()[..3] != [10, 0, 1];
+        let is_forged = source[..3] != [10, 0, 1];
         if packet.origin() == Origin::Port(GUESTS) && is_forged {
             return Err(Refusal::Drop);
         }
@@ -284,7 +284,7 @@ fn from_the_router(packet: &mut Packet<'_>, _: &mut Hop) -> Result<(), Refusal> 
     let Some(mut flow) = packet.flow()? else {
         return Ok(());
     };
-    flow.source.addr = v6(LINK_LOCAL);
+    flow.source.address = v6(LINK_LOCAL);
     packet.set_flow(flow)
 }
 

@@ -4,9 +4,11 @@
 //! the future, no poll repeats at one moment, and sends that need no
 //! neighbour still go. IPv4 (ARP) and IPv6 (Neighbor Discovery).
 
+use fictionet_core::Address;
 use fictionet_net::phy::Device;
+use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet};
 
 use super::support::fixed_pipe::FixedPipe;
@@ -18,11 +20,11 @@ const PLACES: u8 = 8;
 const TO_CLOSED_PORT: &[u8] = b"to a closed port";
 const TO_THE_GROUP: &[u8] = b"to the group";
 
-pub fn on_link(v6: bool, host: u8) -> IpAddress {
+pub fn on_link(v6: bool, host: u8) -> Address {
     if v6 {
-        IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, u16::from(host))
+        Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, u16::from(host)))
     } else {
-        IpAddress::v4(10, 0, 0, host)
+        Address::V4([10, 0, 0, host])
     }
 }
 
@@ -71,7 +73,7 @@ fn to_closed_port(v6: bool) -> Vec<u8> {
         let now = Instant::from_millis(ms);
         if ms == 5000 {
             two.udp_mut(&socket)
-                .send_to(TO_CLOSED_PORT, IpEndpoint::new(on_link(v6, 1), 40_200))
+                .send_to(TO_CLOSED_PORT, Endpoint::new(on_link(v6, 1), 40_200))
                 .unwrap();
         }
         one.poll(now, &mut port1);
@@ -103,7 +105,7 @@ fn rests(v6: bool) {
     let now = Instant::from_millis(5000);
     for host in 0..PLACES {
         let socket = net.bind_udp(41_000 + u16::from(host)).unwrap();
-        let silent = IpEndpoint::new(on_link(v6, 100 + host), 9000);
+        let silent = Endpoint::new(on_link(v6, 100 + host), 9000);
         net.udp_mut(&socket).send_to(b"anyone", silent).unwrap();
     }
     net.poll(now, &mut port);
@@ -130,12 +132,12 @@ fn rests(v6: bool) {
 
     // A multicast datagram needs no neighbour place.
     let group = if v6 {
-        IpAddress::v6(0xff05, 0, 0, 0, 0, 0, 0, 0x99)
+        Address::from(Ipv6Address::new(0xff05, 0, 0, 0, 0, 0, 0, 0x99))
     } else {
-        IpAddress::v4(239, 0, 0, 9)
+        Address::V4([239, 0, 0, 9])
     };
     net.udp_mut(&socket)
-        .send_to(TO_THE_GROUP, IpEndpoint::new(group, 9000))
+        .send_to(TO_THE_GROUP, Endpoint::new(group, 9000))
         .unwrap();
     net.poll(now, &mut port);
     let went = frames(&mut wire).iter().any(|f| holds(f, TO_THE_GROUP));

@@ -1,9 +1,10 @@
 //! A network's life: its memory, making and destroying it, polling, and
 //! the interface's addresses, routes and groups.
 
+use fictionet_core::Address;
 use fictionet_net::Net as RustNet;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, Ipv4Address};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::{IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, PollResult, Route, Secrets};
 
 use crate::args::{Put, optional, put_optional, slice, value};
@@ -262,12 +263,16 @@ pub unsafe extern "C" fn fnet_set_default_route(net: *mut Net, router: *const Ip
     run(state, |s| {
         s.nothing_out()?;
         match router?.required()? {
-            IpAddress::Ipv4(a) => {
-                default_route(s, Route::is_ipv4_gateway, Some(Route::new_ipv4_gateway(a)))
-            }
-            IpAddress::Ipv6(a) => {
-                default_route(s, Route::is_ipv6_gateway, Some(Route::new_ipv6_gateway(a)))
-            }
+            Address::V4(a) => default_route(
+                s,
+                Route::is_ipv4_gateway,
+                Some(Route::new_ipv4_gateway(a.into())),
+            ),
+            Address::V6(a) => default_route(
+                s,
+                Route::is_ipv6_gateway,
+                Some(Route::new_ipv6_gateway(a.into())),
+            ),
         }
     })
 }

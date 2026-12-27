@@ -8,10 +8,12 @@
 //! `EINVAL` with `IPV6_PKTINFO`).
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use fictionet_core::Address;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::udp::{DfMode, UdpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv6Address};
 use fictionet_net::{Error, Limits, Net, UdpMetadata, net_storage};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
@@ -65,10 +67,13 @@ fn check_small_link<TM: TcpMemory, UM: UdpMemory>(
     named_source: bool,
     df_mode: DfMode,
 ) {
-    let ours4 = IpAddress::v4(10, 0, 0, 1);
-    let ours6 = IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 1);
-    let peer4 = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 5000);
-    let peer6 = IpEndpoint::new(IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 2), 5000);
+    let ours4 = Address::V4([10, 0, 0, 1]);
+    let ours6 = Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 1));
+    let peer4 = Endpoint::new(Address::V4([10, 0, 0, 2]), 5000);
+    let peer6 = Endpoint::new(
+        Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 2)),
+        5000,
+    );
 
     let v4 = IpCidr::new(ours4, 24).unwrap();
     net.set_ip_addrs(&[v4]).unwrap();
@@ -206,8 +211,11 @@ fn a_udp_send_to_ipv6_on_a_link_below_1280_is_refused_at_the_call() {
 /// and one past the IPv6 payload limit is refused with `TooLarge`.
 #[test]
 fn a_udp_send_to_ipv6_on_a_1280_link_is_accepted() {
-    let ours6 = IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 1);
-    let peer6 = IpEndpoint::new(IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 2), 5000);
+    let ours6 = Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 1));
+    let peer6 = Endpoint::new(
+        Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 2)),
+        5000,
+    );
     let mut link = Link {
         medium: Medium::Ip,
         mtu: 1280,

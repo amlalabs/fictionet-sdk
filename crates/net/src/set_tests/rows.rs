@@ -8,9 +8,10 @@ use fictionet_core::Address;
 use fictionet_stack::sockets::{BindError, InvalidHandle, ListenEndpoint};
 
 use crate::phy::{Device, DeviceCapabilities, Medium};
+use crate::socket::Endpoint;
 use crate::socket::tcp::State;
 use crate::time::Instant;
-use crate::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use crate::wire::{HardwareAddress, IpCidr};
 use crate::{Error, Limits, Net, OwnedNet, Secrets};
 
 /// One end of a bare-IP link: the frames it received and the frames it
@@ -67,7 +68,7 @@ pub(super) fn net(port: &mut Port, last: u8, isn: [u8; 32], tcp: usize, udp: usi
     )
     .build(port, Instant::ZERO)
     .unwrap();
-    let own = IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap();
+    let own = IpCidr::new(Address::V4([10, 0, 0, last]), 24).unwrap();
     net.set_ip_addrs(&[own]).unwrap();
     net
 }
@@ -128,7 +129,7 @@ fn a_removed_socket_frees_its_only_row_and_its_handle_names_nothing() {
     let server = sb.add_tcp().unwrap();
     assert!(sb.add_tcp().is_err(), "one row only");
     sb.tcp_mut().listen(server, 80.into()).unwrap();
-    let remote = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80);
+    let remote = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
     let client = na.connect(remote, 0).unwrap();
     settle((&mut na, &mut pa), (&mut nb, &mut pb), 1);
     let state = na.tcp(&client).status().unwrap().state;
@@ -179,7 +180,7 @@ fn a_bind_reads_the_addresses_the_interface_holds_now() {
     // `set` does not hear of the addresses.
     let mut other = net(&mut Port::default(), 1, [1; 32], 0, 1);
     for last in [1, 2] {
-        let own = IpCidr::new(IpAddress::v4(10, 0, 9, last), 24).unwrap();
+        let own = IpCidr::new(Address::V4([10, 0, 9, last]), 24).unwrap();
         iface.set_ip_addrs(&[own], other.split().1).unwrap();
     }
     assert_eq!(

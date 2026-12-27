@@ -8,10 +8,12 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
 use std::rc::Rc;
 
+use fictionet_core::Address;
 use fictionet_net::PollResult;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv6Address};
 use fictionet_net::{Error, Limits, Net, OwnedNet, TcpListener, TcpStream, UdpMetadata, UdpSocket};
 
 const ROOM: usize = 2048;
@@ -63,8 +65,8 @@ impl Device for Link {
     }
 }
 
-const fn ip(last: u8) -> IpAddress {
-    IpAddress::v4(10, 0, 0, last)
+const fn ip(last: u8) -> Address {
+    Address::V4([10, 0, 0, last])
 }
 
 /// One end of a connection, by the frames it sent and read.
@@ -449,7 +451,7 @@ fn life(medium: Medium, seed: u64, seen: &mut Seen) {
                 match program.below(8) {
                     0 | 1 if who == 0 => {
                         let port = 1024 + ms as u16;
-                        match h.net.connect(IpEndpoint::new(ip(2), 80), port) {
+                        match h.net.connect(Endpoint::new(ip(2), 80), port) {
                             Ok(s) => {
                                 h.wires.entry((port, 80)).or_default().dialled = true;
                                 h.streams.push((s, (port, 80)));
@@ -541,7 +543,7 @@ fn life(medium: Medium, seed: u64, seen: &mut Seen) {
                         data[..4].copy_from_slice(&mark.to_be_bytes());
                         // Nobody has port 99: the answer is an ICMP error.
                         let port = if program.below(4) == 0 { 99 } else { 53 };
-                        let to_ = UdpMetadata::from(IpEndpoint::new(ip(to), port));
+                        let to_ = UdpMetadata::from(Endpoint::new(ip(to), port));
                         match h.net.udp_mut(&h.udp).send_to(&data, to_) {
                             Ok(()) => h.datagrams.push((to, mark, data.len())),
                             Err(e) => {
@@ -636,8 +638,9 @@ fn accept_whole_stack_holds_every_address_it_took() {
 #[test]
 fn accept_whole_stack_refuses_settings_for_a_named_reason() {
     let mut h = host(Medium::Ethernet, 1);
-    let v4 = |a, b, c, d, prefix| IpCidr::new(IpAddress::v4(a, b, c, d), prefix).unwrap();
-    let v6 = |a, d| IpCidr::new(IpAddress::v6(a, 0, 0, 0, 0, 0, 0, d), 64).unwrap();
+    let v4 = |a, b, c, d, prefix| IpCidr::new(Address::V4([a, b, c, d]), prefix).unwrap();
+    let v6 =
+        |a, d| IpCidr::new(Address::from(Ipv6Address::new(a, 0, 0, 0, 0, 0, 0, d)), 64).unwrap();
     for refused in [
         vec![v4(0, 0, 0, 7, 24)],
         vec![v4(127, 0, 0, 1, 8)],

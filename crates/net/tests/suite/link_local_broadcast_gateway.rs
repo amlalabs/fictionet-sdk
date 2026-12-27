@@ -10,8 +10,9 @@
 use super::accept_wire::{Wire, sum};
 use fictionet_net::Route;
 use fictionet_net::phy::Medium;
+use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, IpEndpoint, Ipv4Address};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv4Address};
 use fictionet_net::{Limits, Net, OwnedNet, UdpSocket};
 
 const HOST_STATION: [u8; 6] = [2, 0, 0, 0, 0, 1];
@@ -114,7 +115,7 @@ impl Host {
 
     /// The frames of a poll with a datagram to `FAR` queued.
     fn datagram(&mut self) -> Vec<Vec<u8>> {
-        let to = IpEndpoint::new(Ipv4Address::from(FAR).into(), 53);
+        let to = Endpoint::new(Ipv4Address::from(FAR).into(), 53);
         let _ = self.net.udp_mut(&self.socket).send_to(b"four", to);
         self.poll()
     }
@@ -123,7 +124,7 @@ impl Host {
     /// one frame goes, an ARP request for the gateway included.
     fn reaches_nobody(&mut self, by: [u8; 4]) {
         assert_eq!(self.datagram(), [[0; 0]; 0], "a datagram by {by:?}");
-        let to = IpEndpoint::new(Ipv4Address::from(FAR).into(), 80);
+        let to = Endpoint::new(Ipv4Address::from(FAR).into(), 80);
         let _stream = self.net.connect(to, 0);
         assert_eq!(self.poll(), [[0; 0]; 0], "a SYN by {by:?}");
         self.wire.rx.push(icmp(FAR, [8, 0], &[0, 1, 0, 1]));

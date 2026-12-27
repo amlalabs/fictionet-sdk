@@ -1,11 +1,11 @@
 //! Polling and frame handling make zero heap allocations after construction.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use fictionet_core::Address;
 use fictionet_layer_udp::MIN_RECEIVE_BUFFER;
+use fictionet_net::socket::Endpoint;
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{
-    EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address,
-};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv4Address};
 use fictionet_net::{AcquiringBorrowedNet, Limits, Net};
 
 use super::memory::{Memory, net_sized};
@@ -38,7 +38,7 @@ fn make_net<'a>(
     .build_in(memory.arenas(), dev, Instant::from_millis(0))
     .unwrap();
     if let Some(ip) = addr {
-        net.set_ip_addrs(&[IpCidr::new(IpAddress::Ipv4(ip), 24).unwrap()])
+        net.set_ip_addrs(&[IpCidr::new(Address::from(ip), 24).unwrap()])
             .unwrap();
     }
     net
@@ -95,10 +95,10 @@ fn poll_allocates_nothing_with_tcp_and_udp_traffic() {
 
         client
             .udp_mut(&c_udp)
-            .send_to(b"udp-ping", (IpAddress::Ipv4(server_ip), 9090))
+            .send_to(b"udp-ping", (Address::from(server_ip), 9090))
             .unwrap();
         let c_tcp = client
-            .connect(IpEndpoint::new(IpAddress::Ipv4(server_ip), 8080), 41_000)
+            .connect(Endpoint::new(Address::from(server_ip), 8080), 41_000)
             .unwrap();
         let mut s_tcp = None;
 
@@ -209,20 +209,20 @@ fn ordinary_udp_bootstrap_exchange_allocates_nothing() {
         let (n, metadata) = server_net.udp_mut(&server).recv_from(&mut data).unwrap();
         assert_eq!(&data[..n], b"discover");
         assert_eq!(
-            metadata.endpoint().addr,
-            IpAddress::Ipv4(Ipv4Address::UNSPECIFIED)
+            metadata.endpoint().address,
+            Address::from(Ipv4Address::UNSPECIFIED)
         );
         server_net.learn_neighbour4(offered_ip, client_mac);
         server_net
             .udp_mut(&server)
-            .send_to(b"offer", (IpAddress::Ipv4(offered_ip), 68))
+            .send_to(b"offer", (Address::from(offered_ip), 68))
             .unwrap();
         let _ = server_net.poll(now, &mut server_dev);
         let _ = client_net.poll(now, &mut client_dev);
 
         let (n, meta) = client_net.udp_mut(&client).recv_from(&mut data).unwrap();
         assert_eq!(&data[..n], b"offer");
-        assert_eq!(meta.local_address(), Some(IpAddress::Ipv4(offered_ip)));
+        assert_eq!(meta.local_address(), Some(Address::from(offered_ip)));
         let _client = client_net.end_bootstrap(client).unwrap();
     });
 

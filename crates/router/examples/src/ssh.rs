@@ -3,10 +3,11 @@
 use std::error::Error;
 use std::io;
 
+use fictionet_core::Address;
 use fictionet_net::Route;
 use fictionet_net::phy::Device;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpProtocol, Ipv4Address};
+use fictionet_net::wire::{HardwareAddress, IpCidr, IpProtocol, Ipv4Address};
 use fictionet_router::{Hop, LinkSecrets, Origin, Packet, Port, Refusal, Router, Slot};
 
 const GUESTS: usize = 1;
@@ -29,9 +30,9 @@ pub fn ssh<D: Device>(
     (wan, wan_mac, wan_secrets): (D, HardwareAddress, LinkSecrets),
     mut wait: impl FnMut(Option<Instant>) -> io::Result<Instant>,
 ) -> Result<(), Box<dyn Error>> {
-    let inside = IpCidr::new(IpAddress::v4(198, 51, 100, 1), 24)?;
-    let visitors = IpCidr::new(IpAddress::v4(203, 0, 113, 1), 24)?;
-    let outside = IpCidr::new(IpAddress::v4(192, 0, 2, 2), 24)?;
+    let inside = IpCidr::new(Address::V4([198, 51, 100, 1]), 24)?;
+    let visitors = IpCidr::new(Address::V4([203, 0, 113, 1]), 24)?;
+    let outside = IpCidr::new(Address::V4([192, 0, 2, 2]), 24)?;
     let provider = Ipv4Address::new(192, 0, 2, 1);
 
     let mut router = Router::new(

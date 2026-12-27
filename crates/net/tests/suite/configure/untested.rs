@@ -4,8 +4,10 @@
 //! the address assignment."). The address itself is no source and is not
 //! answered for (RFC 4862 sections 5.4 and 5.4.5).
 
+use fictionet_core::Address;
 use fictionet_net::Error;
-use fictionet_net::wire::{IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::socket::Endpoint;
+use fictionet_net::wire::{IpCidr, Ipv6Address};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 use super::{
@@ -22,8 +24,17 @@ enum Second {
 const SECOND: [Second; 2] = [Second::UnderTest, Second::Duplicate];
 
 /// The address that ends in `last` on the network 2001:db8:`net`::/64.
-fn on(net: u16, last: u8) -> IpAddress {
-    IpAddress::v6(0x2001, 0xdb8, net, 0, 0, 0, 0, last.into())
+fn on(net: u16, last: u8) -> Address {
+    Address::from(Ipv6Address::new(
+        0x2001,
+        0xdb8,
+        net,
+        0,
+        0,
+        0,
+        0,
+        last.into(),
+    ))
 }
 
 /// The host's address on the network `net`.
@@ -47,7 +58,7 @@ fn start<TM: TcpMemory, UM: UdpMemory>(h: &mut Host<TM, UM>, second: Second, rou
         m.extend(octets(on(2, OWN)));
         m.extend([2, 1]);
         m.extend(mac(PEER));
-        let all_nodes = IpAddress::v6(0xff02, 0, 0, 0, 0, 0, 0, 1);
+        let all_nodes = Address::from(Ipv6Address::new(0xff02, 0, 0, 0, 0, 0, 0, 1));
         h.arrives(frame(PEER, (on(2, OWN), all_nodes), ICMP6, 255, m));
         h.run(3000);
     }
@@ -56,15 +67,15 @@ fn start<TM: TcpMemory, UM: UdpMemory>(h: &mut Host<TM, UM>, second: Second, rou
 
 /// The host starts a connection and sends a datagram from its tested
 /// address to `to`; the stations its SYN and its datagram went to.
-fn sends_to<TM: TcpMemory, UM: UdpMemory>(h: &mut Host<TM, UM>, to: IpAddress) -> [Option<u8>; 2] {
+fn sends_to<TM: TcpMemory, UM: UdpMemory>(h: &mut Host<TM, UM>, to: Address) -> [Option<u8>; 2] {
     h.sent.clear();
-    let from = |port: u16| IpEndpoint::new(on(1, OWN), port);
-    let _connection = h.net.connect(IpEndpoint::new(to, 80), from(50000));
+    let from = |port: u16| Endpoint::new(on(1, OWN), port);
+    let _connection = h.net.connect(Endpoint::new(to, 80), from(50000));
     let socket = h.net.bind_udp(from(4000)).unwrap();
     let _queued = h
         .net
         .udp_mut(&socket)
-        .send_to(b"data", IpEndpoint::new(to, 9));
+        .send_to(b"data", Endpoint::new(to, 9));
     h.run(5);
     h.net.close(socket).unwrap();
     [TCP, UDP].map(|protocol| {
@@ -75,7 +86,7 @@ fn sends_to<TM: TcpMemory, UM: UdpMemory>(h: &mut Host<TM, UM>, to: IpAddress) -
 }
 
 /// Whether the host asked for the link address of `target`.
-fn asked<TM: TcpMemory, UM: UdpMemory>(h: &Host<TM, UM>, target: IpAddress) -> bool {
+fn asked<TM: TcpMemory, UM: UdpMemory>(h: &Host<TM, UM>, target: Address) -> bool {
     h.sent.iter().any(|s| {
         s.is_icmp(255, 135) && s.tested().is_none() && (s.payload[8..24] == octets(target))
     })

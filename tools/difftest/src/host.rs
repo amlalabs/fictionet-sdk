@@ -1,5 +1,5 @@
-// What both in-process hosts share: the address and state conversions
-// between the harness's types and the wire types both stacks name alike.
+// What both in-process hosts share: the time and state conversions between
+// the harness's types and the types both stacks name alike.
 // Included in `ours` with `net` = `fictionet_net` and in `smol` with
 // `net` = `smoltcp`, before `host_ours.rs` or `host_smol.rs`.
 
@@ -7,25 +7,11 @@ use std::net::{IpAddr, SocketAddr};
 
 use net::socket::tcp;
 use net::time::{Duration, Instant};
-use net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use net::wire::{EthernetAddress, HardwareAddress, IpCidr};
 
 use crate::stack::{
     AckDelay, Answer, HostConfig, Lease, Received, Stack, TcpOptions, TcpSetting, TcpState,
 };
-
-const fn to_net(ip: IpAddr) -> IpAddress {
-    match ip {
-        IpAddr::V4(a) => IpAddress::Ipv4(a),
-        IpAddr::V6(a) => IpAddress::Ipv6(a),
-    }
-}
-
-const fn from_net(ip: IpAddress) -> IpAddr {
-    match ip {
-        IpAddress::Ipv4(a) => IpAddr::V4(a),
-        IpAddress::Ipv6(a) => IpAddr::V6(a),
-    }
-}
 
 fn duration(ms: Option<u64>) -> Option<Duration> {
     ms.map(Duration::from_millis)

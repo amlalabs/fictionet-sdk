@@ -8,13 +8,13 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
+use fictionet_core::Address;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp;
 use fictionet_net::socket::udp::UdpOptions;
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{
-    EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address,
-};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv4Address};
 use fictionet_net::{PollResult, Route};
 
 use fictionet_net::{Net, OwnedNet};
@@ -36,7 +36,7 @@ fn host(device: &mut Pipe, mac: EthernetAddress, seed: u64, last: u8, udp: u8) -
     )
     .build(device, Instant::ZERO)
     .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap()])
+    net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
         .unwrap();
     net
 }
@@ -109,7 +109,7 @@ fn poll_at_while_arp_pending() {
     let mac = EthernetAddress([0x02, 0, 0, 0, 0, 0x0a]);
     let mut a = host(&mut da, mac, 1, 1, 1);
     let _hc = a
-        .connect(IpEndpoint::from((IpAddress::v4(10, 0, 0, 2), 80)), 49152)
+        .connect(Endpoint::from((Address::V4([10, 0, 0, 2]), 80)), 49152)
         .unwrap();
     let t = Instant::from_millis(5);
     let r0 = a.poll(t, &mut da);
@@ -142,7 +142,7 @@ fn arp_reply_unblocks_deferred_syn() {
     let mut a = host(&mut da, mac_a, 2, 1, 1);
     let mut b = host(&mut db, mac_b, 3, 2, 2);
     let _hc = a
-        .connect(IpEndpoint::from((IpAddress::v4(10, 0, 0, 2), 80)), 49152)
+        .connect(Endpoint::from((Address::V4([10, 0, 0, 2]), 80)), 49152)
         .unwrap();
     let hs = b.listen(80).unwrap();
 
@@ -180,10 +180,7 @@ fn udp_poll_at_while_arp_pending() {
     let mut a = host(&mut da, mac, 4, 1, 1);
     let hu = a.bind_udp(40000).unwrap();
     a.udp_mut(&hu)
-        .send_to(
-            b"hello",
-            IpEndpoint::from((IpAddress::v4(10, 0, 0, 2), 9000)),
-        )
+        .send_to(b"hello", Endpoint::from((Address::V4([10, 0, 0, 2]), 9000)))
         .unwrap();
     let t = Instant::from_millis(5);
     let r0 = a.poll(t, &mut da);
@@ -219,7 +216,7 @@ fn arp_reply_unblocks_deferred_udp() {
     a.udp_mut(&ha)
         .send_to(
             b"deferred-udp",
-            IpEndpoint::from((IpAddress::v4(10, 0, 0, 2), 9000)),
+            Endpoint::from((Address::V4([10, 0, 0, 2]), 9000)),
         )
         .unwrap();
     let hb = b.bind_udp(9000).unwrap();
@@ -405,10 +402,7 @@ fn icmp_error_waiting_for_arp_lets_udp_send() {
     let _ = a.poll(t, &mut da);
     assert_eq!(db.rx.borrow().len(), 1, "ARP request for 10.0.0.2");
     a.udp_mut(&hu)
-        .send_to(
-            b"hello",
-            IpEndpoint::from((IpAddress::v4(10, 0, 0, 3), 9000)),
-        )
+        .send_to(b"hello", Endpoint::from((Address::V4([10, 0, 0, 3]), 9000)))
         .unwrap();
     let _ = a.poll(t, &mut da);
     assert_eq!(db.rx.borrow().len(), 2, "ARP request for 10.0.0.3");
@@ -504,10 +498,10 @@ fn icmp_error_retries_from_the_first_transmitted_arp_request() {
 fn a_prefix_changed_and_changed_back_keeps_the_arp_request_spacing() {
     let (mut da, db) = pair_pipes(Medium::Ethernet);
     let mut a = host_a(&mut da);
-    let own = |prefix| [IpCidr::new(IpAddress::v4(10, 0, 0, 1), prefix).unwrap()];
+    let own = |prefix| [IpCidr::new(Address::V4([10, 0, 0, 1]), prefix).unwrap()];
     a.set_ip_addrs(&own(8)).unwrap();
     let hu = a.bind_udp(40000).unwrap();
-    let to = IpEndpoint::from((IpAddress::v4(10, 0, 0, 255), 9000));
+    let to = Endpoint::from((Address::V4([10, 0, 0, 255]), 9000));
     a.udp_mut(&hu).send_to(b"hello", to).unwrap();
     let _ = a.poll(Instant::from_millis(5), &mut da);
     a.set_ip_addrs(&own(24)).unwrap();
@@ -557,7 +551,7 @@ fn arp_request_names_the_first_address_given() {
     for (peer, list) in (100..).zip(lists) {
         let cidrs: Vec<IpCidr> = list
             .iter()
-            .map(|last| IpCidr::new(IpAddress::v4(10, 0, 0, *last), 24).unwrap())
+            .map(|last| IpCidr::new(Address::V4([10, 0, 0, *last]), 24).unwrap())
             .collect();
         net.set_ip_addrs(&cidrs).unwrap();
         for routes in [false, true] {
@@ -566,10 +560,8 @@ fn arp_request_names_the_first_address_given() {
                 net.set_routes(&[Route::new_ipv4_gateway(gateway)]).unwrap();
                 let _ = net.poll_ingress_single(Instant::from_millis(ms), &mut super::NoFrames);
             }
-            let to = IpAddress::v4(10, 0, 0, peer + if routes { 50 } else { 0 });
-            let _ = net
-                .udp_mut(&socket)
-                .send_to(b"x", IpEndpoint::new(to, 9000));
+            let to = Address::V4([10, 0, 0, peer + if routes { 50 } else { 0 }]);
+            let _ = net.udp_mut(&socket).send_to(b"x", Endpoint::new(to, 9000));
             net.poll(Instant::from_millis(ms), &mut da);
             let senders: Vec<u8> = db
                 .rx
@@ -608,7 +600,7 @@ fn settings_set_again_keep_the_wake_of_a_lookup() {
             let _ = net.poll_ingress_single(now, &mut super::NoFrames);
         },
         |net, _| {
-            net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap()])
+            net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
                 .unwrap();
         },
     ];
@@ -617,7 +609,7 @@ fn settings_set_again_keep_the_wake_of_a_lookup() {
         let mut net = host_a(&mut da);
         let socket = net.bind_udp(9000).unwrap();
         let send = |net: &mut OwnedNet, last| {
-            let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, last), 9000);
+            let to = Endpoint::new(Address::V4([10, 0, 0, last]), 9000);
             net.udp_mut(&socket).send_to(b"x", to).unwrap();
         };
         for last in 100..108 {
@@ -646,7 +638,7 @@ fn settings_set_again_keep_the_wake_of_a_lookup() {
 /// finds the ARP cache still full and restores the wake for the first free place.
 #[test]
 fn changing_addresses_keeps_the_wake_of_a_lookup() {
-    let own = |last, prefix| IpCidr::new(IpAddress::v4(10, 0, 0, last), prefix).unwrap();
+    let own = |last, prefix| IpCidr::new(Address::V4([10, 0, 0, last]), prefix).unwrap();
     for (before, after) in [
         (vec![own(1, 24)], vec![own(1, 24), own(3, 24)]),
         (vec![own(1, 24), own(3, 24)], vec![own(1, 24)]),
@@ -657,7 +649,7 @@ fn changing_addresses_keeps_the_wake_of_a_lookup() {
         net.set_ip_addrs(&before).unwrap();
         let socket = net.bind_udp(9000).unwrap();
         let send = |net: &mut OwnedNet, last| {
-            let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, last), 9000);
+            let to = Endpoint::new(Address::V4([10, 0, 0, last]), 9000);
             net.udp_mut(&socket).send_to(b"x", to).unwrap();
         };
         let asked = Instant::from_millis(5);
@@ -707,10 +699,10 @@ fn poll_at_names_the_time_a_syn_waiting_for_a_redirects_router_can_go() {
     let by = Ipv4Address::new(10, 0, 0, 2);
     net.learn_neighbour4(by, EthernetAddress(router));
     net.set_routes(&[Route::new_ipv4_gateway(by)]).unwrap();
-    let far = IpAddress::v4(172, 16, 0, 1);
+    let far = Address::V4([172, 16, 0, 1]);
     let udp = net.bind_udp(700).unwrap();
     net.udp_mut(&udp)
-        .send_to(b"first", IpEndpoint::new(far, 9))
+        .send_to(b"first", Endpoint::new(far, 9))
         .unwrap();
     net.poll(Instant::from_millis(1), &mut device);
     let first = peer.rx.borrow_mut().pop_front().expect("goes by 10.0.0.2");
@@ -728,8 +720,8 @@ fn poll_at_names_the_time_a_syn_waiting_for_a_redirects_router_can_go() {
     device.rx.borrow_mut().push_back(redirect);
     net.poll(Instant::from_millis(2), &mut device);
 
-    let _syn = net.connect(IpEndpoint::new(far, 80), 49152).unwrap();
-    let other = IpEndpoint::new(IpAddress::v4(172, 16, 0, 9), 9);
+    let _syn = net.connect(Endpoint::new(far, 80), 49152).unwrap();
+    let other = Endpoint::new(Address::V4([172, 16, 0, 9]), 9);
     net.udp_mut(&udp).send_to(b"other", other).unwrap();
     net.poll(Instant::from_millis(5), &mut device);
     peer.rx.borrow_mut().clear();
@@ -750,7 +742,7 @@ fn poll_at_names_the_time_a_syn_waiting_for_a_redirects_router_can_go() {
 /// names the next one: a poll before it would have nothing to send.
 #[test]
 fn a_reply_that_waits_is_offered_again_at_new_addresses() {
-    let ours = |bits| [IpCidr::new(IpAddress::v4(10, 0, 0, 1), bits).unwrap()];
+    let ours = |bits| [IpCidr::new(Address::V4([10, 0, 0, 1]), bits).unwrap()];
     let is_arp = |frame: &Vec<u8>| frame[12..14] == [8, 6];
     for blocked in [false, true] {
         for prefix in [16, 24] {
@@ -812,10 +804,10 @@ fn a_reply_that_waits_is_offered_again_at_new_addresses() {
 }
 
 /// A way to `to` by the gateway 10.0.0.`gateway`.
-fn by(to: IpAddress, prefix: u8, gateway: u8) -> Route {
+fn by(to: Address, prefix: u8, gateway: u8) -> Route {
     Route {
         cidr: IpCidr::new(to, prefix).unwrap(),
-        via_router: IpAddress::v4(10, 0, 0, gateway),
+        via_router: Address::V4([10, 0, 0, gateway]),
         preferred_until: None,
         expires_at: None,
     }
@@ -832,17 +824,17 @@ fn packets(sent: &Shared) -> usize {
 /// A SYN and a datagram wait for the link address of their hop, and `change`
 /// gives them another, by 10.0.0.3, whose link address is known. They can go
 /// now, so `poll_at` says now, and the poll sends them.
-fn goes_after(routes: &[Route], remote: IpAddress, change: impl FnOnce(&mut OwnedNet)) {
+fn goes_after(routes: &[Route], remote: Address, change: impl FnOnce(&mut OwnedNet)) {
     let (mut device, peer) = pair_pipes(Medium::Ethernet);
     let mac = EthernetAddress([2, 0, 0, 0, 0, 1]);
     let mut net = host(&mut device, mac, 9, 1, 1);
     let known = Ipv4Address::new(10, 0, 0, 3);
     net.learn_neighbour4(known, EthernetAddress([2, 0, 0, 0, 0, 3]));
     net.set_routes(routes).unwrap();
-    let _stream = net.connect(IpEndpoint::new(remote, 80), 49152).unwrap();
+    let _stream = net.connect(Endpoint::new(remote, 80), 49152).unwrap();
     let socket = net.bind_udp(700).unwrap();
     net.udp_mut(&socket)
-        .send_to(b"waits", IpEndpoint::new(remote, 9))
+        .send_to(b"waits", Endpoint::new(remote, 9))
         .unwrap();
     let now = Instant::from_millis(5);
     net.poll(now, &mut device);
@@ -859,9 +851,9 @@ fn goes_after(routes: &[Route], remote: IpAddress, change: impl FnOnce(&mut Owne
 /// With the prefix one bit longer the remote is no longer on the link.
 #[test]
 fn poll_at_says_now_when_new_addresses_give_a_waiting_send_another_hop() {
-    let every = by(IpAddress::v4(0, 0, 0, 0), 0, 3);
-    goes_after(&[every], IpAddress::v4(10, 0, 0, 200), |net| {
-        let address = IpCidr::new(IpAddress::v4(10, 0, 0, 1), 25).unwrap();
+    let every = by(Address::V4([0, 0, 0, 0]), 0, 3);
+    goes_after(&[every], Address::V4([10, 0, 0, 200]), |net| {
+        let address = IpCidr::new(Address::V4([10, 0, 0, 1]), 25).unwrap();
         net.set_ip_addrs(&[address]).unwrap();
     });
 }
@@ -869,8 +861,8 @@ fn poll_at_says_now_when_new_addresses_give_a_waiting_send_another_hop() {
 /// New routes are in force once a maintenance has run.
 #[test]
 fn poll_at_says_now_when_new_routes_give_a_waiting_send_another_hop() {
-    let far = IpAddress::v4(172, 16, 0, 0);
-    goes_after(&[by(far, 16, 9)], IpAddress::v4(172, 16, 0, 1), |net| {
+    let far = Address::V4([172, 16, 0, 0]);
+    goes_after(&[by(far, 16, 9)], Address::V4([172, 16, 0, 1]), |net| {
         net.set_routes(&[by(far, 16, 3)]).unwrap();
         let _ = net.poll_ingress_single(Instant::from_millis(5), &mut super::NoFrames);
     });
@@ -892,8 +884,8 @@ fn ipv4_identifications_reach_the_wire_without_gaps_across_refusals() {
             UdpOptions::new().df_mode(fictionet_net::socket::udp::DfMode::Dont),
         )
         .unwrap();
-    let to = IpEndpoint::from((IpAddress::v4(10, 0, 0, 2), 9000));
-    let address = IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap();
+    let to = Endpoint::from((Address::V4([10, 0, 0, 2]), 9000));
+    let address = IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap();
     let mut ids: Vec<u16> = Vec::new();
     let (mut queued, mut full_queue, mut full_device, mut no_address, mut arp) =
         (0u32, 0u32, 0u32, 0u32, 0u32);

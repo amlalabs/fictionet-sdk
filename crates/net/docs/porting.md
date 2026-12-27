@@ -66,6 +66,7 @@ what prints with `{}`, and what dropping the network does.
 | smoltcp | Fictionet |
 |---|---|
 | `Interface::new` + `SocketSet::new` | `Net::builder(hardware, secrets, limits).build(&mut device, now)?` |
+| `IpAddress::v4(10, 0, 0, 1)`, `IpEndpoint`, `IpListenEndpoint` | `Address::V4([10, 0, 0, 1])`, or `from` a standard library address; `Endpoint`, `ListenEndpoint` |
 | `iface.update_ip_addrs(f)` | `net.set_ip_addrs(&[address])?` (the whole list; refuses an address a host may not hold) |
 | `iface.routes_mut()` | `net.set_routes(&[Route::new_ipv4_gateway(router)])?` (the whole list) |
 | `iface.join_multicast_group(a)` | `net.join_multicast_group(a)` |
@@ -87,7 +88,7 @@ what prints with `{}`, and what dropping the network does.
 | `abort()` | `net.abort(stream)?`; on a listening socket, `net.abort(listener)?` |
 | `sockets.remove(h)` | `net.close(handle)?` |
 | `udp::Socket::bind(port)` | `net.bind_udp(port)?` |
-| `udp.send_slice(data, meta)` / `send_with` | `net.udp_mut(&socket).send_to(data, meta)?` / `send_to_with`: `meta` an `IpEndpoint`, `(address, port)` or `UdpMetadata` |
+| `udp.send_slice(data, meta)` / `send_with` | `net.udp_mut(&socket).send_to(data, meta)?` / `send_to_with`: `meta` an `Endpoint`, `(address, port)` or `UdpMetadata` |
 | `udp.recv_slice(buf)` / `recv()` / `peek` | `net.udp_mut(&socket).recv_from(buf)?` / `recv_from_with(\|data, meta\| ..)?` / `peek()?`, giving a `UdpMetadata`: its fields are the methods `endpoint()` and `local_address()` |
 | `dhcpv4::Socket`, `dns::Socket` | A DHCP or DNS engine (`fictionet-engine-dhcp`, `fictionet-engine-dns`) over a UDP socket; a DHCP client sends from 0.0.0.0 through `net.start_bootstrap(socket)` |
 | `icmp::Socket`, `raw::Socket` | none yet |
@@ -126,7 +127,9 @@ loopback device, sending it one line:
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_core::Address;
+use fictionet_net::socket::Endpoint;
+use fictionet_net::wire::{HardwareAddress, IpCidr};
 use fictionet_net::{Error, Limits, Net, Secrets};
 
 fn main() -> Result<(), Error> {
@@ -143,12 +146,12 @@ fn main() -> Result<(), Error> {
     // The listener, its connection, and the client.
     let limits = Limits::new().tcp_sockets(3);
     let mut net = Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut device, Instant::ZERO)?;
-    let address = IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24)?;
+    let address = IpCidr::new(Address::V4([10, 0, 0, 1]), 24)?;
     net.set_ip_addrs(&[address])?;
 
     let mut listener = net.listen(7)?;
     let mut conn = None;
-    let client = net.connect(IpEndpoint::new(IpAddress::v4(10, 0, 0, 1), 7), 0)?;
+    let client = net.connect(Endpoint::new(Address::V4([10, 0, 0, 1]), 7), 0)?;
     let mut buffer = [0; 1024];
     let (mut sent, mut echoed) = (false, Vec::new());
     for ms in 0..100 {
@@ -256,7 +259,9 @@ connects after the first is accepted.
 ```rust
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_core::Address;
+use fictionet_net::socket::Endpoint;
+use fictionet_net::wire::{HardwareAddress, IpCidr};
 use fictionet_net::{Error, Limits, Net, Secrets, TcpStream};
 
 fn main() -> Result<(), Error> {
@@ -272,14 +277,14 @@ fn main() -> Result<(), Error> {
     // The listener, two connections, and two clients.
     let limits = Limits::new().tcp_sockets(5);
     let mut net = Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut device, Instant::ZERO)?;
-    let address = IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24)?;
+    let address = IpCidr::new(Address::V4([10, 0, 0, 1]), 24)?;
     net.set_ip_addrs(&[address])?;
 
     // tcp_new, tcp_bind, tcp_listen.
     let mut listener = net.listen(7)?;
     let mut conns: Vec<TcpStream> = Vec::new();
 
-    let server = IpEndpoint::new(IpAddress::v4(10, 0, 0, 1), 7);
+    let server = Endpoint::new(Address::V4([10, 0, 0, 1]), 7);
     let mut clients = vec![net.connect(server, 0)?];
     let mut echoed = vec![Vec::new(), Vec::new()];
     let mut sent = [false; 2];

@@ -2,7 +2,8 @@
 
 use fictionet_codec::checksum::{Internet, internet};
 use fictionet_core::Address;
-use fictionet_net::wire::{IpAddress, IpEndpoint, IpProtocol};
+use fictionet_net::socket::Endpoint;
+use fictionet_net::wire::IpProtocol;
 use fictionet_proto_ip::icmp::valid_v4_quote;
 use fictionet_proto_ip::ip::protocol::{ICMP, TCP, UDP};
 use fictionet_proto_ip::ipv6::{self, ICMPV6, Tail};
@@ -17,9 +18,9 @@ pub struct Flow {
     /// TCP, UDP, `Icmp` or `Icmpv6`.
     pub protocol: IpProtocol,
     /// Who sent the packet.
-    pub source: IpEndpoint,
+    pub source: Endpoint,
     /// Who it is for.
-    pub destination: IpEndpoint,
+    pub destination: Endpoint,
 }
 
 impl Flow {
@@ -201,13 +202,9 @@ pub fn addresses_with(p: &[u8], changed: Option<Flow>) -> (Address, Address) {
 
 /// `address`, one of a packet whose flow has `new` where it had `old`: that
 /// of `new`, if the flow's changes.
-fn follow(address: Address, old: IpEndpoint, new: IpEndpoint) -> Address {
-    let new = Address::from(new.addr);
-    if same(Address::from(old.addr), new) {
-        address
-    } else {
-        new
-    }
+const fn follow(address: Address, old: Endpoint, new: Endpoint) -> Address {
+    let new = new.address;
+    if same(old.address, new) { address } else { new }
 }
 
 /// The flow of `p`, a packet or the front of one, that is no ICMP error.
@@ -223,8 +220,8 @@ fn direct(p: &[u8], upper: Upper) -> Result<Option<Flow>, Refusal> {
     let (from, to) = addresses(p);
     Ok(Some(Flow {
         protocol: protocol(p)?,
-        source: IpEndpoint::new(IpAddress::from(from), source),
-        destination: IpEndpoint::new(IpAddress::from(to), destination),
+        source: Endpoint::new(from, source),
+        destination: Endpoint::new(to, destination),
     }))
 }
 
@@ -267,11 +264,11 @@ pub fn may_say(p: &[u8], flow: Flow) -> Result<(), Refusal> {
         Ports::Source(_) => new.destination.port != 0,
         Ports::Destination(_) => new.source.port != 0,
     };
-    let version = Address::from(old.source.addr);
+    let version = old.source.address;
     if has_wrong_side
         | (u8::from(old.protocol) != u8::from(new.protocol))
-        | !same_family(Address::from(new.source.addr), version)
-        | !same_family(Address::from(new.destination.addr), version)
+        | !same_family(new.source.address, version)
+        | !same_family(new.destination.address, version)
     {
         return Err(Refusal::Drop);
     }
@@ -308,10 +305,7 @@ fn write_direct(p: &mut [u8], upper: Upper, flow: Flow) -> Result<(), Refusal> {
     let (Upper::Here { protocol, at }, Some(ports)) = (upper, ports_of(p, upper)?) else {
         return Err(Refusal::Drop);
     };
-    let (source, destination) = (
-        Address::from(flow.source.addr),
-        Address::from(flow.destination.addr),
-    );
+    let (source, destination) = (flow.source.address, flow.destination.address);
     let (old, new) = write_addresses(p, source, destination);
     let checksum = match protocol {
         TCP => at + 16,

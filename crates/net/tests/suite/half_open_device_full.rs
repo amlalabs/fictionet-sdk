@@ -5,10 +5,11 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use super::accept_wire::{ISS, SYN, Wire, sum};
+use fictionet_core::Address;
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::tcp::TcpOptions;
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr};
+use fictionet_net::wire::{HardwareAddress, IpCidr};
 use fictionet_net::{Limits, Net};
 
 const OWN: [u8; 4] = [10, 0, 0, 1];
@@ -49,7 +50,7 @@ fn over_at(room: usize) -> i64 {
     )
     .build(&mut wire, Instant::ZERO)
     .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap()])
+    net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
         .unwrap();
     let listener = net
         .listen_with(

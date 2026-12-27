@@ -112,7 +112,7 @@ impl Host {
 
     fn service_dhcp_lease(&mut self, socket: usize) -> Option<Lease> {
         let lease = self.services.dhcp.get_mut(socket)?.lease.take()?;
-        let address = IpCidr::new(to_net(lease.address.0), lease.address.1).expect("the prefix");
+        let address = IpCidr::new(Address::from(lease.address.0), lease.address.1).expect("the prefix");
         self.net
             .set_ip_addrs(&[address])
             .expect("the leased address");
@@ -338,11 +338,11 @@ impl DhcpClient {
                     else {
                         continue;
                     };
-                    let to = IpEndpoint::new(
-                        IpAddress::Ipv4(std::net::Ipv4Addr::from_bits(packet.destination)),
+                    let to = Endpoint::new(
+                        Address::from(std::net::Ipv4Addr::from_bits(packet.destination)),
                         67,
                     );
-                    let source = IpAddress::Ipv4(std::net::Ipv4Addr::from_bits(packet.source));
+                    let source = Address::from(std::net::Ipv4Addr::from_bits(packet.source));
                     let to = UdpMetadata::new(to, Some(source));
                     let data = &wire[..count];
                     sent |= match self.socket.as_ref().expect("the DHCP client's socket") {
@@ -470,7 +470,7 @@ impl Resolver {
         for ((remote, source), addr) in remotes.iter_mut().zip(&mut sources).zip(servers) {
             *remote = dns_endpoint(*addr, 53);
             *source = net
-                .source_address(to_net(*addr))
+                .source_address((*addr).into())
                 .map_or(Address::ZERO, |source| dns_address(from_net(source)));
         }
         Self {
@@ -570,7 +570,7 @@ impl Resolver {
                     ) else {
                         continue;
                     };
-                    let to = IpEndpoint::new(to_net(ip_of_dns(remote)), remote.port);
+                    let to = Endpoint::from((ip_of_dns(remote), remote.port));
                     sent |= net
                         .udp_mut(&self.bindings[socket].1)
                         .send_to(&wire[..n], to)
@@ -609,9 +609,8 @@ impl Resolver {
         {
             return at;
         }
-        let at = net::wire::IpListenEndpoint::from((to_net(ip_of_dns(local)), local.port));
         let socket = net
-            .bind_udp(at)
+            .bind_udp((ip_of_dns(local), local.port))
             .expect("the resolver chose a bound source port");
         self.bindings.push((handle, socket, local));
         self.bindings.len() - 1
@@ -626,7 +625,7 @@ impl Resolver {
                 .recv_from_with(|payload, from| (payload.to_vec(), from.endpoint()))
             {
                 let payload = payload.as_slice();
-                let remote = dns_endpoint(from_net(from.addr), from.port);
+                let remote = dns_endpoint(from_net(from.address), from.port);
                 let route = Route::Udp { local, remote };
                 let Some(msg) = decode_reply(&mut self.parser, payload, 1232) else {
                     continue;

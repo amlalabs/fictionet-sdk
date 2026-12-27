@@ -7,10 +7,12 @@
 //! at the call that UDP can no longer send at the poll is dropped, and its
 //! socket reads why at `take_error` (RFC 1122 section 4.1.4).
 
+use fictionet_core::Address;
 use fictionet_net::phy::{Device, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::udp::{SendRefusal, UdpError};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address};
+use fictionet_net::wire::{HardwareAddress, IpCidr, Ipv4Address, Ipv6Address};
 use fictionet_net::{Error, Limits, Net, OwnedNet, UdpMetadata};
 
 use super::memory::{Link, links};
@@ -34,11 +36,11 @@ const LIMITS: Limits = Limits::new()
 const NOT_LOCAL: Option<UdpError> = Some(UdpError::Refused(SendRefusal::Arguments));
 
 fn cidr(a: Ipv4Address) -> IpCidr {
-    IpCidr::new(IpAddress::Ipv4(a), 24).unwrap()
+    IpCidr::new(Address::from(a), 24).unwrap()
 }
 
-fn to_remote() -> IpEndpoint {
-    IpEndpoint::new(REMOTE.into(), REMOTE_PORT)
+fn to_remote() -> Endpoint {
+    Endpoint::new(REMOTE.into(), REMOTE_PORT)
 }
 
 /// The packets that came to `peer`.
@@ -150,7 +152,7 @@ fn a_send_from_a_bound_address_already_removed_is_refused_at_the_call() {
         .unwrap();
     net.set_ip_addrs(&[cidr(LOCAL), cidr(SECOND)]).unwrap();
     net.poll(Instant::ZERO, &mut wire);
-    let s = net.bind_udp((IpAddress::Ipv4(SECOND), PORT)).unwrap();
+    let s = net.bind_udp((Address::from(SECOND), PORT)).unwrap();
     net.set_ip_addrs(&[cidr(LOCAL)]).unwrap();
     net.poll(Instant::ZERO, &mut wire);
     assert_eq!(
@@ -194,7 +196,7 @@ fn a_reply_with_the_metadata_of_a_received_broadcast_is_refused_at_the_call() {
     assert_eq!(&buf[..n], b"who is there");
     assert_eq!(
         meta.local_address(),
-        Some(IpAddress::v4(255, 255, 255, 255)),
+        Some(Address::V4([255, 255, 255, 255])),
         "control: it came to the broadcast address"
     );
     assert_eq!(
@@ -270,10 +272,13 @@ fn a_send_naming_an_untested_ipv6_address_goes_from_the_moment_it_is_set() {
     net.set_ip_addrs(&[cidr(LOCAL)]).unwrap();
     let s = net.bind_udp(PORT).unwrap();
     net.poll(Instant::ZERO, &mut wire);
-    let own = IpAddress::v6(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1);
+    let own = Address::from(Ipv6Address::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1));
     net.set_ip_addrs(&[cidr(LOCAL), IpCidr::new(own, 64).unwrap()])
         .unwrap();
-    let remote = IpEndpoint::new(IpAddress::v6(0x2001, 0xdb8, 0, 0, 0, 0, 0, 2), REMOTE_PORT);
+    let remote = Endpoint::new(
+        Address::from(Ipv6Address::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 2)),
+        REMOTE_PORT,
+    );
     let from = UdpMetadata::new(remote, Some(own));
     assert_eq!(net.udp_mut(&s).send_to(DATA, from), Ok(()));
     assert_eq!(
@@ -282,10 +287,8 @@ fn a_send_naming_an_untested_ipv6_address_goes_from_the_moment_it_is_set() {
         "datagram queued immediately"
     );
     net.poll(Instant::from_millis(1), &mut wire);
-    let IpAddress::Ipv6(o) = own else {
-        unreachable!()
-    };
-    assert_eq!(udp6_sent(&mut peer), vec![(o.octets(), DATA.to_vec())]);
+    let Address::V6(o) = own else { unreachable!() };
+    assert_eq!(udp6_sent(&mut peer), vec![(o, DATA.to_vec())]);
 }
 
 /// D1c control over Ethernet: an IPv6 address under its uniqueness test is
@@ -304,9 +307,12 @@ fn a_send_naming_a_tentative_ipv6_address_is_refused_until_its_test_ends() {
     .build(&mut wire, Instant::ZERO)
     .unwrap();
     let s = net.bind_udp(PORT).unwrap();
-    let own = IpAddress::v6(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1);
+    let own = Address::from(Ipv6Address::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1));
     net.set_ip_addrs(&[IpCidr::new(own, 64).unwrap()]).unwrap();
-    let remote = IpEndpoint::new(IpAddress::v6(0x2001, 0xdb8, 0, 0, 0, 0, 0, 2), REMOTE_PORT);
+    let remote = Endpoint::new(
+        Address::from(Ipv6Address::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 2)),
+        REMOTE_PORT,
+    );
     let from = UdpMetadata::new(remote, Some(own));
     assert_eq!(
         net.udp_mut(&s).send_to(DATA, from),
@@ -336,10 +342,13 @@ fn a_send_naming_a_tentative_ipv6_address_is_refused_until_its_test_ends() {
 /// 1122 3.2.1.3 (g)).
 #[test]
 fn a_loopback_source_is_refused_at_the_bind_and_at_the_send() {
-    let own6 = IpAddress::v6(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1);
-    let peer6 = IpEndpoint::new(IpAddress::v6(0x2001, 0xdb8, 0, 0, 0, 0, 0, 2), REMOTE_PORT);
-    let lo4 = IpAddress::v4(127, 0, 0, 1);
-    let lo6 = IpAddress::v6(0, 0, 0, 0, 0, 0, 0, 1);
+    let own6 = Address::from(Ipv6Address::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1));
+    let peer6 = Endpoint::new(
+        Address::from(Ipv6Address::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 2)),
+        REMOTE_PORT,
+    );
+    let lo4 = Address::V4([127, 0, 0, 1]);
+    let lo6 = Address::from(Ipv6Address::new(0, 0, 0, 0, 0, 0, 0, 1));
     for (lo, peer) in [(lo4, to_remote()), (lo6, peer6)] {
         let (mut wire, mut peer_link) = links();
         let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1), LIMITS)
@@ -383,8 +392,8 @@ fn a_loopback_source_is_refused_at_the_bind_and_at_the_send() {
 /// one still goes.
 #[test]
 fn a_datagram_to_an_interface_local_group_goes_out_only_on_a_loopback_link() {
-    let own = IpAddress::v6(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1);
-    let peer = IpAddress::v6(0x2001, 0xdb8, 0, 0, 0, 0, 0, 2);
+    let own = Address::from(Ipv6Address::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1));
+    let peer = Address::from(Ipv6Address::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 2));
     for loopback in [false, true] {
         for (scope, group) in [(0xff01, 1), (0xff01, 2), (0xff11, 0x101), (0xff02, 1)] {
             let (mut wire, mut other) = links();
@@ -396,12 +405,12 @@ fn a_datagram_to_an_interface_local_group_goes_out_only_on_a_loopback_link() {
             net.poll(Instant::ZERO, &mut wire);
             packets(&mut other).for_each(drop);
             let s = net.bind_udp(PORT).unwrap();
-            let group = IpAddress::v6(scope, 0, 0, 0, 0, 0, 0, group);
+            let group = Address::from(Ipv6Address::new(scope, 0, 0, 0, 0, 0, 0, group));
             for (at, to, sent) in [
                 (1, group, usize::from(loopback || scope == 0xff02)),
                 (2, peer, 1),
             ] {
-                let to = IpEndpoint::new(to, REMOTE_PORT);
+                let to = Endpoint::new(to, REMOTE_PORT);
                 net.udp_mut(&s).send_to(DATA, to).unwrap();
                 net.poll(Instant::from_millis(at), &mut wire);
                 let left = packets(&mut other).count();
@@ -477,11 +486,11 @@ fn a_split_send_whose_source_is_removed_after_the_commit_tells_its_socket() {
     assert_eq!(net.udp_mut(&s).take_error().unwrap(), NOT_LOCAL);
 }
 
-fn address(v6: bool, last: u8) -> IpAddress {
+fn address(v6: bool, last: u8) -> Address {
     if v6 {
-        IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, u16::from(last))
+        Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, u16::from(last)))
     } else {
-        IpAddress::v4(10, 0, 0, last)
+        Address::V4([10, 0, 0, last])
     }
 }
 
@@ -520,7 +529,7 @@ fn a_datagram_whose_source_is_given_up_is_reported() {
         run(&mut net, &mut link, &mut now, 10);
         packets(&mut peer).for_each(drop);
         let s = net.bind_udp((address(v6, 1), 1000)).unwrap();
-        let to = IpEndpoint::new(address(v6, 2), 2000);
+        let to = Endpoint::new(address(v6, 2), 2000);
         let queued = net.udp_mut(&s).send_to_with(6, to, |room| {
             room.copy_from_slice(b"queued");
             Some(())
@@ -568,8 +577,8 @@ fn refuses_each_ipv4_send(
     net: &mut OwnedNet,
     s: &fictionet_net::UdpSocket,
     medium: Medium,
-    broadcast: IpEndpoint,
-    unicast: IpEndpoint,
+    broadcast: Endpoint,
+    unicast: Endpoint,
 ) {
     assert_eq!(
         net.udp_mut(s).send_to(b"DISCOVER", broadcast),
@@ -613,8 +622,8 @@ fn refuses_each_ipv4_send(
 /// set. Once an IPv4 address is set, the broadcast leaves from it.
 #[test]
 fn an_ipv4_send_with_no_ipv4_address_is_refused_at_the_call() {
-    let broadcast = IpEndpoint::new(IpAddress::v4(255, 255, 255, 255), 67);
-    let unicast = IpEndpoint::new(REMOTE.into(), 67);
+    let broadcast = Endpoint::new(Address::V4([255, 255, 255, 255]), 67);
+    let unicast = Endpoint::new(REMOTE.into(), 67);
     let own = Ipv4Address::new(10, 0, 0, 1);
     for (medium, hw) in [
         (Medium::Ip, HardwareAddress::Ip),

@@ -1,7 +1,9 @@
 //! Datagrams to as many IPv6 neighbours as the Neighbor Cache has places.
 
+use fictionet_core::Address;
+use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet, UdpMetadata, UdpSocket};
 use fictionet_net::{PollIngressSingleResult, PollResult};
 
@@ -74,12 +76,10 @@ impl Link {
         )
         .build(&mut port, Instant::ZERO)
         .unwrap();
-        net.set_ip_addrs(&[IpCidr::new(
-            IpAddress::from(core::net::Ipv6Addr::from(address(1))),
-            64,
-        )
-        .unwrap()])
-            .unwrap();
+        net.set_ip_addrs(&[
+            IpCidr::new(Address::from(core::net::Ipv6Addr::from(address(1))), 64).unwrap(),
+        ])
+        .unwrap();
         let sockets = (0..16).map(|n| net.bind_udp(4000 + n).unwrap()).collect();
         let mut link = Self {
             net,
@@ -112,8 +112,8 @@ impl Link {
 
     /// Hands the host a datagram to `host`.
     fn queue(&mut self, host: u8) {
-        let to = IpEndpoint::new(
-            IpAddress::from(core::net::Ipv6Addr::from(address(host))),
+        let to = Endpoint::new(
+            Address::from(core::net::Ipv6Addr::from(address(host))),
             9000,
         );
         self.net
@@ -246,10 +246,10 @@ fn an_echo_reply_to_a_ninth_neighbour_waits_for_a_place() {
     for host in 11..=17 {
         assert_eq!(link.send(host), [Sent::Lookup(host)]);
     }
-    let far = IpAddress::v6(0x2001, 0xdb8, 0, 0, 0, 0, 0, 99);
+    let far = Address::from(Ipv6Address::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 99));
     link.net
         .udp_mut(&link.sockets[2])
-        .send_to(b"hello", IpEndpoint::new(far, 9000))
+        .send_to(b"hello", Endpoint::new(far, 9000))
         .unwrap();
     assert_eq!(link.poll(5000), [Sent::Datagram(99)], "the router is known");
 
@@ -294,7 +294,7 @@ fn replacing_the_only_address_drops_the_waiting_echo_reply() {
     assert_eq!(link.poll(5900), []);
     link.net
         .set_ip_addrs(&[
-            IpCidr::new(IpAddress::from(core::net::Ipv6Addr::from(address(2))), 64).unwrap(),
+            IpCidr::new(Address::from(core::net::Ipv6Addr::from(address(2))), 64).unwrap(),
         ])
         .unwrap();
     let _ = link
@@ -501,13 +501,8 @@ fn an_answered_neighbour_has_its_datagram_before_another_takes_its_place() {
 #[test]
 fn a_datagram_behind_one_that_lost_its_source_goes_before_its_neighbour_does() {
     let mut link = Link::new();
-    let cidr = |host| {
-        IpCidr::new(
-            IpAddress::from(core::net::Ipv6Addr::from(address(host))),
-            64,
-        )
-        .unwrap()
-    };
+    let cidr =
+        |host| IpCidr::new(Address::from(core::net::Ipv6Addr::from(address(host))), 64).unwrap();
     link.net.set_ip_addrs(&[cidr(1), cidr(2)]).unwrap();
     for ms in (5000..=7000).step_by(10) {
         link.poll(ms);
@@ -517,7 +512,7 @@ fn a_datagram_behind_one_that_lost_its_source_goes_before_its_neighbour_does() {
     }
     link.queue(12);
     let lost = UdpMetadata::new(
-        IpEndpoint::new(cidr(13).address(), 9000),
+        Endpoint::new(cidr(13).address(), 9000),
         Some(cidr(2).address()),
     );
     link.net
@@ -656,7 +651,7 @@ fn a_new_neighbour_waits_for_no_time_at_which_none_was_asked_for() {
 /// Withdraws our address at `gone` and sets it again at `back`, polling every
 /// 10 ms until it is assigned, and answers what was looked up in between.
 fn readdress(link: &mut Link, gone: i64, back: i64) -> Vec<Sent> {
-    let ours = IpCidr::new(IpAddress::from(core::net::Ipv6Addr::from(address(1))), 64).unwrap();
+    let ours = IpCidr::new(Address::from(core::net::Ipv6Addr::from(address(1))), 64).unwrap();
     let mut went = vec![];
     for ms in (gone..back).step_by(10) {
         link.poll(ms - 10);

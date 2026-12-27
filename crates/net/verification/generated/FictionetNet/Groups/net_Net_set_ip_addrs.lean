@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.time_Instant_from_micros
-public import FictionetNet.Groups.wire_IpAddress
+public import FictionetNet.Groups.wire_IpCidr
 public import FictionetNet.Groups.iface_InterfaceOf_poll_maintenance
 public import FictionetNet.Groups.iface_InterfaceOf_set_ip_addrs_loop
 public import FictionetNet.Groups.net_error_Error

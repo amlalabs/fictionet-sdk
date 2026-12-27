@@ -4,11 +4,11 @@
 
 use std::collections::VecDeque;
 
+use fictionet_core::Address;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{
-    EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address,
-};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv4Address};
 use fictionet_net::{Limits, Net, OwnedNet, TcpStream};
 
 #[derive(Clone, Default)]
@@ -64,7 +64,7 @@ fn host(last: u8, rows: usize, port: &mut Port) -> OwnedNet {
     )
     .build(port, Instant::ZERO)
     .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap()])
+    net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
         .unwrap();
     net
 }
@@ -96,7 +96,7 @@ impl Run {
         let (mut client, mut server, mut again) = (None, None, Vec::new());
         for step in 0..7_500 {
             if step == 500 {
-                let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 1), 80);
+                let to = Endpoint::new(Address::V4([10, 0, 0, 1]), 80);
                 client = Some(b.connect(to, 0).unwrap());
             }
             if server.is_none() {

@@ -7,7 +7,7 @@ public import FictionetStack.Groups.iface_InterfaceOf_set_ip_addrs
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_udp_UdpSockets
-public import FictionetNet.Groups.wire_IpAddress
+public import FictionetNet.Groups.wire_IpCidr
 public import FictionetNet.Groups.iface_AddressRefused
 public import FictionetNet.Groups.iface_InterfaceOf
 public import FictionetNet.Groups.iface_given_of

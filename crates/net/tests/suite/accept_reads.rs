@@ -3,11 +3,13 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use super::accept_wire::{ACK, FIN, Host, ISS, RST, SYN, Wire, peer};
+use fictionet_core::Address;
 use fictionet_net::Route;
 use fictionet_net::phy::Medium;
+use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp::{State, TcpStatus};
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv6Address};
 use fictionet_net::{Limits, Net, TcpListener, TcpStream};
 
 const BUFFER: usize = 4096;
@@ -72,10 +74,10 @@ fn accept_reads_a_connection_that_the_program_closes_first() {
     let status = host.net.tcp(&stream).status().unwrap();
     let (local, remote) = (status.local.unwrap(), status.remote.unwrap());
     assert_eq!(
-        (IpEndpoint::from(local), IpEndpoint::from(remote)),
+        (local, remote),
         (
-            IpEndpoint::new(IpAddress::v4(10, 0, 0, 1), port),
-            IpEndpoint::new(IpAddress::v4(10, 0, 0, 9), 80)
+            Endpoint::new(Address::V4([10, 0, 0, 1]), port),
+            Endpoint::new(Address::V4([10, 0, 0, 9]), 80)
         )
     );
     assert_eq!(status.listen.port, 0);
@@ -175,7 +177,7 @@ fn listener_status(host: &Host, listener: &TcpListener) -> TcpStatus {
 #[test]
 fn accept_reads_a_listener() {
     let mut host = Host::new();
-    let ours = IpEndpoint::new(IpAddress::v4(10, 0, 0, 1), 7000);
+    let ours = Endpoint::new(Address::V4([10, 0, 0, 1]), 7000);
     let mut listener = host.net.listen(ours).unwrap();
 
     check(
@@ -270,7 +272,7 @@ fn accept_reads_options() {
 #[test]
 fn accept_reads_a_udp_socket() {
     let mut host = Host::new();
-    let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 9), 53);
+    let to = Endpoint::new(Address::V4([10, 0, 0, 9]), 53);
     let socket = host.net.bind_udp(5000).unwrap();
     let status = |host: &Host| host.net.udp(&socket).status().unwrap();
     let new = status(&host);
@@ -316,16 +318,16 @@ fn accept_reads_the_source_its_packets_leave_from() {
     )
     .build(&mut wire, Instant::from_millis(0))
     .unwrap();
-    let (wide, narrow) = (IpAddress::v4(10, 0, 0, 1), IpAddress::v4(10, 1, 0, 1));
+    let (wide, narrow) = (Address::V4([10, 0, 0, 1]), Address::V4([10, 1, 0, 1]));
     let given = [(wide, 8), (narrow, 16)].map(|(a, n)| IpCidr::new(a, n).unwrap());
     net.set_ip_addrs(&given).unwrap();
-    let peer = IpAddress::v4(10, 1, 0, 5);
+    let peer = Address::V4([10, 1, 0, 5]);
     assert_eq!(net.source_address(peer), Some(narrow));
     let socket = net.bind_udp(4000).unwrap();
     net.udp_mut(&socket)
-        .send_to(b"data", IpEndpoint::new(peer, 9))
+        .send_to(b"data", Endpoint::new(peer, 9))
         .unwrap();
-    let _stream = net.connect(IpEndpoint::new(peer, 80), 0).unwrap();
+    let _stream = net.connect(Endpoint::new(peer, 80), 0).unwrap();
     net.poll(Instant::from_millis(1), &mut wire);
     let sources: Vec<&[u8]> = wire.tx.iter().map(|packet| &packet[12..16]).collect();
     assert_eq!(sources, [[10, 1, 0, 1]; 2], "the datagram and the SYN");
@@ -381,8 +383,8 @@ fn accept_reads_settings() {
             assert_eq!(net.reassembly_timeout(), Duration::from_millis(read));
         }
 
-        let four = |n| IpAddress::v4(10, 0, n, 1);
-        let six = |n| IpAddress::v6(0x2001, 0xdb8, n, 0, 0, 0, 0, 1);
+        let four = |n| Address::V4([10, 0, n, 1]);
+        let six = |n| Address::from(Ipv6Address::new(0x2001, 0xdb8, n, 0, 0, 0, 0, 1));
         let given = [(four(2), 24), (six(1), 64), (four(1), 24), (six(2), 64)]
             .map(|(a, n)| IpCidr::new(a, n).unwrap());
         assert!(net.ip_addrs().is_empty());
@@ -390,19 +392,17 @@ fn accept_reads_settings() {
         net.set_ip_addrs(&given).unwrap();
         assert_eq!(&net.ip_addrs()[..], &given);
         assert!(
-            net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(224, 0, 0, 1), 4).unwrap()])
+            net.set_ip_addrs(&[IpCidr::new(Address::V4([224, 0, 0, 1]), 4).unwrap()])
                 .is_err()
         );
         assert_eq!(&net.ip_addrs()[..], &given);
-        let source = |last| net.source_address(IpAddress::v4(10, 0, last, 77));
+        let source = |last| net.source_address(Address::V4([10, 0, last, 77]));
         assert_eq!((source(1), source(2)), (Some(four(1)), Some(four(2))));
         assert!(source(3).is_some());
 
         let routes = [
             Route::new_ipv4_gateway([10, 0, 2, 254].into()),
-            Route::new_ipv6_gateway(fictionet_net::wire::Ipv6Address::new(
-                0x2001, 0xdb8, 1, 0, 0, 0, 0, 9,
-            )),
+            Route::new_ipv6_gateway(Ipv6Address::new(0x2001, 0xdb8, 1, 0, 0, 0, 0, 9)),
             Route::new_ipv4_gateway([10, 0, 1, 254].into()),
         ];
         net.set_routes(&routes).unwrap();
@@ -411,10 +411,10 @@ fn accept_reads_settings() {
         net.set_ip_addrs(&given[..2]).unwrap();
         assert_eq!(&net.routes()[..], &routes);
 
-        let group = IpAddress::v4(224, 1, 1, 1);
+        let group = Address::V4([224, 1, 1, 1]);
         assert!(!net.has_multicast_group(group));
         assert!(net.join_multicast_group(group) && net.has_multicast_group(group));
-        assert!(!net.has_multicast_group(IpAddress::v4(224, 1, 1, 2)));
+        assert!(!net.has_multicast_group(Address::V4([224, 1, 1, 2])));
         assert!(net.leave_multicast_group(group) && !net.has_multicast_group(group));
     }
 }

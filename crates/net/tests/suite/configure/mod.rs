@@ -12,9 +12,10 @@ use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::rc::Rc;
 
+use fictionet_core::Address;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet, Secrets, net_storage};
 use fictionet_net::{Route, memory::SocketArenas};
 
@@ -157,18 +158,18 @@ const fn mac(last: u8) -> [u8; 6] {
 }
 
 /// The on-link address that ends in `last`.
-fn near(family: Family, last: u8) -> IpAddress {
+fn near(family: Family, last: u8) -> Address {
     match family {
-        V4 => IpAddress::v4(10, 0, 0, last),
-        V6 => IpAddress::v6(0x2001, 0xdb8, 0, 0, 0, 0, 0, last.into()),
+        V4 => Address::V4([10, 0, 0, last]),
+        V6 => Address::from(Ipv6Address::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, last.into())),
     }
 }
 
 /// An address past the routers.
-fn far(family: Family) -> IpAddress {
+fn far(family: Family) -> Address {
     match family {
-        V4 => IpAddress::v4(20, 0, 0, 9),
-        V6 => IpAddress::v6(0x2001, 0xdb9, 0, 0, 0, 0, 0, 9),
+        V4 => Address::V4([20, 0, 0, 9]),
+        V6 => Address::from(Ipv6Address::new(0x2001, 0xdb9, 0, 0, 0, 0, 0, 9)),
     }
 }
 
@@ -191,8 +192,8 @@ fn route(family: Family, router: u8) -> Route {
 /// The default route through `router`.
 fn default_route(family: Family, router: u8) -> Route {
     match near(family, router) {
-        IpAddress::Ipv4(a) => Route::new_ipv4_gateway(a),
-        IpAddress::Ipv6(a) => Route::new_ipv6_gateway(a),
+        Address::V4(a) => Route::new_ipv4_gateway(a.into()),
+        Address::V6(a) => Route::new_ipv6_gateway(a.into()),
     }
 }
 
@@ -208,10 +209,10 @@ fn sum(b: &[u8]) -> [u8; 2] {
     (!(s as u16)).to_be_bytes()
 }
 
-fn octets(a: IpAddress) -> Vec<u8> {
+fn octets(a: Address) -> Vec<u8> {
     match a {
-        IpAddress::Ipv4(a) => a.octets().to_vec(),
-        IpAddress::Ipv6(a) => a.octets().to_vec(),
+        Address::V4(a) => a.to_vec(),
+        Address::V6(a) => a.to_vec(),
     }
 }
 
@@ -224,7 +225,7 @@ const TCP: u8 = 6;
 /// from `src` to `dst`, its checksum filled in.
 fn frame(
     from: u8,
-    (src, dst): (IpAddress, IpAddress),
+    (src, dst): (Address, Address),
     protocol: u8,
     hops: u8,
     mut payload: Vec<u8>,
@@ -246,7 +247,7 @@ fn frame(
     let mut f = mac(OWN).to_vec();
     f.extend(mac(from));
     match src {
-        IpAddress::Ipv4(_) => {
+        Address::V4(_) => {
             f.extend([8, 0]);
             let mut h = vec![0x45, 0];
             h.extend((20 + len).to_be_bytes());
@@ -257,7 +258,7 @@ fn frame(
             h[10..12].copy_from_slice(&c);
             f.extend(h);
         }
-        IpAddress::Ipv6(_) => {
+        Address::V6(_) => {
             f.extend([0x86, 0xdd, 0x60, 0, 0, 0]);
             f.extend(len.to_be_bytes());
             f.extend([protocol, hops]);
@@ -270,7 +271,7 @@ fn frame(
 }
 
 /// An Echo Request for the host's address `to`, its data `seq` again.
-fn echo(family: Family, from: (u8, IpAddress), to: IpAddress, seq: u16) -> Vec<u8> {
+fn echo(family: Family, from: (u8, Address), to: Address, seq: u16) -> Vec<u8> {
     let [a, b] = seq.to_be_bytes();
     let (protocol, kind) = if family == V4 {
         (ICMP, 8)
@@ -282,7 +283,7 @@ fn echo(family: Family, from: (u8, IpAddress), to: IpAddress, seq: u16) -> Vec<u
 }
 
 /// A datagram from port 5000 to `port` with the data `seq`.
-fn datagram(from: (u8, IpAddress), to: IpAddress, port: u16, seq: u16) -> Vec<u8> {
+fn datagram(from: (u8, Address), to: Address, port: u16, seq: u16) -> Vec<u8> {
     let mut m = 5000u16.to_be_bytes().to_vec();
     m.extend(port.to_be_bytes());
     m.extend([0, 10, 0, 0]);
@@ -294,8 +295,8 @@ fn datagram(from: (u8, IpAddress), to: IpAddress, port: u16, seq: u16) -> Vec<u8
 #[derive(Clone, Debug)]
 struct Sent {
     station: u8,
-    src: IpAddress,
-    dst: IpAddress,
+    src: Address,
+    dst: Address,
     protocol: u8,
     payload: Vec<u8>,
     packet: Vec<u8>,
@@ -314,12 +315,10 @@ impl Sent {
         u16::from_be_bytes([self.payload[6], self.payload[7]])
     }
     /// The address a duplicate test solicits (RFC 4862 section 5.4.2).
-    fn tested(&self) -> Option<IpAddress> {
-        let unspecified = self.src == IpAddress::v6(0, 0, 0, 0, 0, 0, 0, 0);
-        (self.is_icmp(255, 135) & unspecified).then(|| {
-            let target: [u8; 16] = self.payload[8..24].try_into().unwrap();
-            IpAddress::Ipv6(target.into())
-        })
+    fn tested(&self) -> Option<Address> {
+        let unspecified = self.src == Address::V6([0; 16]);
+        (self.is_icmp(255, 135) & unspecified)
+            .then(|| Address::V6(self.payload[8..24].try_into().unwrap()))
     }
 }
 
@@ -327,14 +326,11 @@ fn read(f: &[u8]) -> Option<Sent> {
     let p = &f[14..];
     let (src, dst, protocol, payload) = match [f[12], f[13]] {
         [8, 0] => {
-            let a = |i: usize| IpAddress::v4(p[i], p[i + 1], p[i + 2], p[i + 3]);
+            let a = |i: usize| Address::V4([p[i], p[i + 1], p[i + 2], p[i + 3]]);
             (a(12), a(16), p[9], p[20..].to_vec())
         }
         [0x86, 0xdd] => {
-            let a = |i: usize| {
-                let o: [u8; 16] = p[i..i + 16].try_into().unwrap();
-                IpAddress::Ipv6(o.into())
-            };
+            let a = |i: usize| Address::V6(p[i..i + 16].try_into().unwrap());
             // Behind a Hop-by-Hop Options header of eight octets, if any.
             let (protocol, at) = if p[6] == 0 { (p[40], 48) } else { (p[6], 40) };
             (a(8), a(24), protocol, p[at..].to_vec())
@@ -492,7 +488,7 @@ impl<TM: TcpMemory, UM: UdpMemory> Host<TM, UM> {
     }
 
     /// The addresses the host tested since `sent` was emptied.
-    fn tested(&self) -> Vec<IpAddress> {
+    fn tested(&self) -> Vec<Address> {
         self.sent.iter().filter_map(Sent::tested).collect()
     }
 }

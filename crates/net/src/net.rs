@@ -20,8 +20,10 @@ mod secrets;
 mod storage;
 mod view;
 
+use fictionet_core::Address;
 use fictionet_stack::sockets::{
-    Endpoint, Listening, SocketSet, TcpMemory, TcpSockets, UdpMemory, UdpSockets, UdpTo,
+    Endpoint, ListenEndpoint, Listening, SocketSet, TcpMemory, TcpSockets, UdpMemory, UdpSockets,
+    UdpTo,
 };
 
 pub use builder::Builder;
@@ -40,9 +42,7 @@ use crate::phy::Device;
 use crate::socket::tcp::TcpOptions;
 use crate::socket::udp::UdpOptions;
 use crate::time::{Duration, Instant};
-use crate::wire::{
-    EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, IpListenEndpoint, Ipv4Address,
-};
+use crate::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv4Address};
 use crate::{
     PollIngressSingleResult, PollResult, Route,
     iface::InterfaceOf,
@@ -102,10 +102,10 @@ impl BorrowedNet<'_> {
 const fn broadcast(port: u16) -> UdpTo {
     UdpTo {
         remote: Endpoint {
-            address: fictionet_core::Address::V4([255; 4]),
+            address: Address::V4([255; 4]),
             port,
         },
-        local: Some(fictionet_core::Address::V4([0; 4])),
+        local: Some(Address::V4([0; 4])),
     }
 }
 
@@ -212,25 +212,25 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// An IPv6 address under test or found to be a duplicate is not held
     /// (RFC 4862 sections 5.4 and 5.4.5).
     #[must_use]
-    pub fn source_address(&self, destination: IpAddress) -> Option<IpAddress> {
+    pub fn source_address(&self, destination: Address) -> Option<Address> {
         self.iface.get_source_address(&destination)
     }
 
     /// Joins an IPv4 or IPv6 multicast group (`IGMPv2` RFC 2236 / `MLDv2` RFC
     /// 3810) and queues the membership report; whether it is joined. An IPv6
     /// group is not on a link whose MTU is under 1280 (RFC 8200 section 5).
-    pub fn join_multicast_group(&mut self, addr: impl Into<IpAddress>) -> bool {
+    pub fn join_multicast_group(&mut self, addr: impl Into<Address>) -> bool {
         self.iface.join_multicast_group(addr)
     }
 
     /// Leaves a multicast group the interface joined; whether it had.
-    pub fn leave_multicast_group(&mut self, addr: impl Into<IpAddress>) -> bool {
+    pub fn leave_multicast_group(&mut self, addr: impl Into<Address>) -> bool {
         self.iface.leave_multicast_group(addr)
     }
 
     /// Whether the interface joined the multicast group `addr`.
     #[must_use]
-    pub fn has_multicast_group(&self, addr: impl Into<IpAddress>) -> bool {
+    pub fn has_multicast_group(&self, addr: impl Into<Address>) -> bool {
         self.iface.has_multicast_group(addr)
     }
 
@@ -283,7 +283,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// The receive and send message size limits IP gives a UDP datagram
     /// between `local` and `remote`, UDP header included.
     #[must_use]
-    pub fn udp_max_sizes(&self, local: IpAddress, remote: IpAddress, tos: u8) -> (usize, usize) {
+    pub fn udp_max_sizes(&self, local: Address, remote: Address, tos: u8) -> (usize, usize) {
         self.iface.udp_max_sizes(local, remote, tos)
     }
 
@@ -302,7 +302,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// `Full` when no row is free, `Unaddressable` for port 0; the row is
     /// free again then.
     #[must_use = "a socket stays open until net.close(it)"]
-    pub fn listen(&mut self, local: impl Into<IpListenEndpoint>) -> Result<TcpListener, Error> {
+    pub fn listen(&mut self, local: impl Into<ListenEndpoint>) -> Result<TcpListener, Error> {
         self.listen_with(local, TcpOptions::new())
     }
 
@@ -343,10 +343,10 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     #[must_use = "a socket stays open until net.close(it)"]
     pub fn listen_with(
         &mut self,
-        local: impl Into<IpListenEndpoint>,
+        local: impl Into<ListenEndpoint>,
         options: TcpOptions,
     ) -> Result<TcpListener, Error> {
-        let local = local.into().into();
+        let local = local.into();
         let h = self.sockets.add_tcp()?;
         let tcp = self.sockets.tcp_mut();
         let refused = match tcp.set_options(h, &options) {
@@ -381,8 +381,8 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     #[must_use = "a socket stays open until net.close(it)"]
     pub fn connect(
         &mut self,
-        remote: impl Into<IpEndpoint>,
-        local: impl Into<IpListenEndpoint>,
+        remote: impl Into<Endpoint>,
+        local: impl Into<ListenEndpoint>,
     ) -> Result<TcpStream, Error> {
         self.connect_with(remote, local, TcpOptions::new())
     }
@@ -396,12 +396,12 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     #[must_use = "a socket stays open until net.close(it)"]
     pub fn connect_with(
         &mut self,
-        remote: impl Into<IpEndpoint>,
-        local: impl Into<IpListenEndpoint>,
+        remote: impl Into<Endpoint>,
+        local: impl Into<ListenEndpoint>,
         options: TcpOptions,
     ) -> Result<TcpStream, Error> {
-        let remote = remote.into().into();
-        let local = local.into().into();
+        let remote = remote.into();
+        let local = local.into();
         let h = self.sockets.add_tcp()?;
         let tcp = self.sockets.tcp_mut();
         let refused = match tcp.set_options(h, &options) {
@@ -430,7 +430,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// interface does not hold, `Unaddressable` when no ephemeral port is
     /// free; the row is free again then.
     #[must_use = "a socket stays open until net.close(it)"]
-    pub fn bind_udp(&mut self, local: impl Into<IpListenEndpoint>) -> Result<UdpSocket, Error> {
+    pub fn bind_udp(&mut self, local: impl Into<ListenEndpoint>) -> Result<UdpSocket, Error> {
         self.bind_udp_with(local, UdpOptions::new())
     }
 
@@ -442,10 +442,10 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     #[must_use = "a socket stays open until net.close(it)"]
     pub fn bind_udp_with(
         &mut self,
-        local: impl Into<IpListenEndpoint>,
+        local: impl Into<ListenEndpoint>,
         options: UdpOptions,
     ) -> Result<UdpSocket, Error> {
-        let local = local.into().into();
+        let local = local.into();
         let h = self.sockets.add_udp()?;
         let refused = match self.sockets.udp_mut().set_options(h, &options) {
             Ok(()) => match self.iface.core().bind_udp(&mut self.sockets, h, local) {

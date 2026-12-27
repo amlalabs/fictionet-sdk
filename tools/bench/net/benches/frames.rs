@@ -226,20 +226,22 @@ pub mod ours {
     use std::rc::Rc;
 
     use super::support::{SECRETS, net_limits};
+    use fictionet_core::Address;
     use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+    use fictionet_net::socket::Endpoint;
     use fictionet_net::time::Instant;
-    use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+    use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv6Address};
     use fictionet_net::{Net, OwnedNet};
 
     pub type Log = Rc<RefCell<Vec<(char, Vec<u8>)>>>;
     type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
     device!(fictionet_net);
 
-    fn addr(v6: bool, last: u8) -> IpAddress {
+    fn addr(v6: bool, last: u8) -> Address {
         if v6 {
-            IpAddress::v6(0xfe80, 0, 0, 0, 0, 0, 0, u16::from(last))
+            Address::from(Ipv6Address::new(0xfe80, 0, 0, 0, 0, 0, 0, u16::from(last)))
         } else {
-            IpAddress::v4(10, 0, 0, last)
+            Address::V4([10, 0, 0, last])
         }
     }
 
@@ -269,7 +271,7 @@ pub mod ours {
             .unwrap();
         let cli = a
             .connect_with(
-                IpEndpoint::new(addr(v6, 2), 80),
+                Endpoint::new(addr(v6, 2), 80),
                 10000,
                 fictionet_net::socket::tcp::TcpOptions::new().ack_delay(None),
             )
@@ -313,11 +315,11 @@ pub mod ours {
         b.tcp_mut(srv.as_ref().unwrap()).shutdown().unwrap();
         settle!();
         now += 1;
-        let to = IpEndpoint::new(addr(v6, 2), 5001);
+        let to = Endpoint::new(addr(v6, 2), 5001);
         a.udp_mut(&ua).send_to(&[9; 16], to).unwrap();
         settle!();
         now += 1;
-        let to = IpEndpoint::new(addr(v6, 2), 5999);
+        let to = Endpoint::new(addr(v6, 2), 5999);
         a.udp_mut(&ua).send_to(&[9; 16], to).unwrap();
         settle!();
         let out = log.borrow().clone();

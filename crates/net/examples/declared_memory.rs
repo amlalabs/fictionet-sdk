@@ -9,9 +9,11 @@
 //! cargo run -p fictionet-net --example declared_memory --no-default-features
 //! ```
 
+use fictionet_core::Address;
 use fictionet_net::phy::{FixedLoopback, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{HardwareAddress, IpCidr};
 use fictionet_net::{Error, Limits, Net, Secrets, net_storage};
 
 /// The most this program ever uses: two UDP sockets, each queuing 2
@@ -46,13 +48,13 @@ fn main() -> Result<(), Error> {
         &mut device,
         Instant::ZERO,
     )?;
-    let address = IpAddress::v4(10, 0, 0, 1);
+    let address = Address::V4([10, 0, 0, 1]);
     net.set_ip_addrs(&[IpCidr::new(address, 24)?])?;
 
     let receiver = net.bind_udp(9)?;
     let sender = net.bind_udp(1000)?;
     let message = b"no heap";
-    let to = IpEndpoint::new(address, 9);
+    let to = Endpoint::new(address, 9);
     net.udp_mut(&sender)
         .send_to_with(message.len(), to, |room| {
             room.copy_from_slice(message);

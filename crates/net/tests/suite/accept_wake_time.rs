@@ -9,9 +9,11 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
 use std::rc::Rc;
 
+use fictionet_core::Address;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr};
 use fictionet_net::{Limits, Net, OwnedNet, TcpListener, TcpStream, UdpMetadata, UdpSocket};
 
 struct Rng(u64);
@@ -61,8 +63,8 @@ impl Device for Link {
     }
 }
 
-const fn ip(last: u8) -> IpAddress {
-    IpAddress::v4(10, 0, 0, last)
+const fn ip(last: u8) -> Address {
+    Address::V4([10, 0, 0, last])
 }
 
 struct Host {
@@ -126,7 +128,7 @@ fn life(seed: u64, sleeps: bool, arms: &mut Arms) -> Vec<(i64, usize, Vec<u8>)> 
             called[who] = true;
             match what {
                 0 if who == 0 && h.streams.len() < 3 => {
-                    let to = IpEndpoint::new(ip(2), 80);
+                    let to = Endpoint::new(ip(2), 80);
                     if let Ok(s) = h.net.connect(to, 1024 + ms as u16) {
                         h.streams.push(s);
                     }
@@ -142,7 +144,7 @@ fn life(seed: u64, sleeps: bool, arms: &mut Arms) -> Vec<(i64, usize, Vec<u8>)> 
                     }
                 }
                 4 => {
-                    let to = IpEndpoint::new(ip(2 - who as u8), 53);
+                    let to = Endpoint::new(ip(2 - who as u8), 53);
                     let _ = h
                         .net
                         .udp_mut(&h.udp)
@@ -150,7 +152,7 @@ fn life(seed: u64, sleeps: bool, arms: &mut Arms) -> Vec<(i64, usize, Vec<u8>)> 
                 }
                 // To an address where nothing answers.
                 _ => {
-                    let to = IpEndpoint::new(ip(77), 53);
+                    let to = Endpoint::new(ip(77), 53);
                     let _ = h
                         .net
                         .udp_mut(&h.udp)
@@ -280,7 +282,7 @@ fn a_call_after_a_sleep_waits_from_the_next_poll() {
                         }
                     }
                     if who == 0 && ms == 0 {
-                        let to = IpEndpoint::new(ip(2), 80);
+                        let to = Endpoint::new(ip(2), 80);
                         h.streams.push(h.net.connect(to, 1024).unwrap());
                     }
                     if who == 0 && ms == 10 {
@@ -377,7 +379,7 @@ fn text_waits_from_a_poll_in_which_the_device_was_full() {
                     }
                 }
                 if who == 0 && (ms == 0 || ms == 100) {
-                    let to = IpEndpoint::new(ip(2), 80);
+                    let to = Endpoint::new(ip(2), 80);
                     let port = 1024 + h.streams.len() as u16;
                     h.streams.push(h.net.connect(to, port).unwrap());
                 }
@@ -440,7 +442,7 @@ fn text_waits_from_a_syn_ack_that_comes_again() {
                 }
             }
             if who == 0 && ms == 0 {
-                let to = IpEndpoint::new(ip(2), 80);
+                let to = Endpoint::new(ip(2), 80);
                 h.streams.push(h.net.connect(to, 1024).unwrap());
             }
             if who == 0 && ms == 10 {

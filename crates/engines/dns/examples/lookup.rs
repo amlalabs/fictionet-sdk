@@ -13,6 +13,7 @@ use std::error::Error;
 
 use fictionet_codec::parse::{Bytewise, Span};
 use fictionet_codec::parse::{Fed, Parse};
+use fictionet_core::Address;
 use fictionet_engine_dns::query::query_wire;
 use fictionet_engine_dns::responder::{
     Arenas, Ask, BlockedRow, Config as ServerConfig, Data, Limits, Memory, Outcome, RecordRow,
@@ -20,8 +21,9 @@ use fictionet_engine_dns::responder::{
 };
 use fictionet_engine_dns::{Name, Question};
 use fictionet_net::phy::{Loopback, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{HardwareAddress, IpCidr};
 use fictionet_net::{Net, Secrets};
 use fictionet_proto_dns::dns_message::{self, Event, Message, Record, Scratch, Section};
 
@@ -141,7 +143,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let limits = fictionet_net::Limits::new().udp_sockets(2);
     let mut net =
         Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut device, Instant::ZERO)?;
-    let address = IpAddress::v4(10, 0, 0, 1);
+    let address = Address::V4([10, 0, 0, 1]);
     net.set_ip_addrs(&[IpCidr::new(address, 24)?])?;
     let listening = net.bind_udp(53)?;
     let asking = net.bind_udp(0)?;
@@ -158,7 +160,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let len = query_wire(0x1234, &question, None, &mut Scratch::new(), &mut query)
         .ok_or("query not written")?;
     net.udp_mut(&asking)
-        .send_to_with(len, IpEndpoint::new(address, 53), |room| {
+        .send_to_with(len, Endpoint::new(address, 53), |room| {
             room.copy_from_slice(&query[..len]);
             Some(())
         })?;

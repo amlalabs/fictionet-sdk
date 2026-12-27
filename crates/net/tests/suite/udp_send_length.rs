@@ -4,9 +4,11 @@
 //! `Unaddressable` before the queue. On owned and on borrowed memory.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use fictionet_core::Address;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{HardwareAddress, IpCidr, Ipv6Address};
 use fictionet_net::{Error, Limits, Net, net_storage};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
@@ -56,12 +58,15 @@ fn refused<TM: TcpMemory, UM: UdpMemory>(
     len: usize,
     refusal: Error,
 ) {
-    net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap()])
+    net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
         .unwrap();
     let u = net.bind_udp(7000).unwrap();
     net.poll(Instant::ZERO, port);
-    let four = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80);
-    let six = IpEndpoint::new(IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 2), 80);
+    let four = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
+    let six = Endpoint::new(
+        Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 2)),
+        80,
+    );
     net.udp_mut(&u).send_to(b"one", four).unwrap();
     net.udp_mut(&u)
         .reserve(3, four)
@@ -152,10 +157,10 @@ fn a_datagram_too_long_for_the_link_is_refused_before_the_first_poll() {
             let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1), LIMITS)
                 .build(&mut port, Instant::ZERO)
                 .unwrap();
-            net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap()])
+            net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
                 .unwrap();
             let u = net.bind_udp(7000).unwrap();
-            let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80);
+            let to = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
             let data = vec![7; mtu - 28 + longer];
             let answer = net.udp_mut(&u).send_to(&data, to);
             net.poll(Instant::ZERO, &mut port);

@@ -15,10 +15,11 @@ mod rule;
 
 use std::collections::VecDeque;
 
+use fictionet_core::Address;
 use fictionet_net::Route;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr};
 use fictionet_router::{Error, LinkSecrets, OwnedRouter, Port, Router, Rule, Slot};
 
 /// A device that keeps what is sent, and takes no more than `room` frames.
@@ -92,15 +93,15 @@ pub const fn station(at: u8) -> [u8; 6] {
 /// The router's IPv6 link-local address on Ethernet ports.
 pub const LINK_LOCAL: u128 = (0xfe80 << 112) | 1;
 
-pub fn v6(address: u128) -> IpAddress {
-    IpAddress::Ipv6(address.to_be_bytes().into())
+pub const fn v6(address: u128) -> Address {
+    Address::V6(address.to_be_bytes())
 }
 
-pub const fn v4([a, b, c, d]: [u8; 4]) -> IpAddress {
-    IpAddress::v4(a, b, c, d)
+pub const fn v4([a, b, c, d]: [u8; 4]) -> Address {
+    Address::V4([a, b, c, d])
 }
 
-pub fn cidr(address: IpAddress, length: u8) -> IpCidr {
+pub fn cidr(address: Address, length: u8) -> IpCidr {
     IpCidr::new(address, length).unwrap()
 }
 
@@ -138,7 +139,7 @@ pub fn port(wire: Wire, at: u8) -> Port<Wire> {
 }
 
 /// The route to `to` through the machine `via` on `port`.
-pub const fn route(port: usize, to: IpCidr, via: IpAddress) -> (usize, Route) {
+pub const fn route(port: usize, to: IpCidr, via: Address) -> (usize, Route) {
     let route = Route {
         cidr: to,
         via_router: via,

@@ -3,12 +3,14 @@
 //! secret in its own use, the receive limit, and a device that must not be touched.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use fictionet_core::Address;
 use fictionet_net::memory::{
     Arena, SocketArenas, TcpEntry, TcpRun, UdpEntry, UdpMeta, tcp_row, udp_row,
 };
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr};
 use fictionet_net::{Builder, Error, Limits, Net, OwnedNet, Secrets};
 
 use fictionet_layer_tcp::Config as TcpLimits;
@@ -154,11 +156,11 @@ where
     TM: fictionet_stack::sockets::TcpMemory,
     UM: fictionet_stack::sockets::UdpMemory,
 {
-    let peer = IpAddress::from(core::net::Ipv4Addr::from(PEER));
-    let host = IpAddress::from(core::net::Ipv4Addr::from(HOST));
+    let peer = Address::from(core::net::Ipv4Addr::from(PEER));
+    let host = Address::from(core::net::Ipv4Addr::from(HOST));
     net.set_ip_addrs(&[IpCidr::new(host, 24).unwrap()]).unwrap();
     for _ in 0..t.connections {
-        let stream = net.connect(IpEndpoint::new(peer, 80), 0).unwrap();
+        let stream = net.connect(Endpoint::new(peer, 80), 0).unwrap();
         let status = net.tcp(&stream).status().unwrap();
         assert_eq!(status.recv_capacity, t.receive_bytes);
         assert_eq!(status.send_capacity, t.send_bytes);
@@ -224,7 +226,7 @@ fn owned(builder: Builder, now: i64) -> (OwnedNet, Wire) {
         .build(&mut device, Instant::from_millis(now))
         .unwrap();
     assert_eq!(device.calls, 0, "the device was touched");
-    let host = IpAddress::from(core::net::Ipv4Addr::from(HOST));
+    let host = Address::from(core::net::Ipv4Addr::from(HOST));
     net.set_ip_addrs(&[IpCidr::new(host, 24).unwrap()]).unwrap();
     (net, device)
 }
@@ -244,8 +246,8 @@ const fn three(secrets: Secrets) -> Builder {
 /// The port and the sequence number of a new network's first SYN, and its first UDP port.
 fn drawn(secrets: Secrets) -> (u16, u32, u16) {
     let (mut net, mut device) = owned(three(secrets), 0);
-    let peer = IpAddress::from(core::net::Ipv4Addr::from(PEER));
-    let _stream = net.connect(IpEndpoint::new(peer, 80), 0).unwrap();
+    let peer = Address::from(core::net::Ipv4Addr::from(PEER));
+    let _stream = net.connect(Endpoint::new(peer, 80), 0).unwrap();
     let socket = net.bind_udp(0).unwrap();
     net.poll(Instant::ZERO, &mut device);
     let syn = &device.tx[0];

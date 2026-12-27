@@ -3,9 +3,11 @@
 //! connection is established, and arrive once and in order. Each rule runs
 //! on owned and on borrowed memory.
 
+use fictionet_core::Address;
+use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpAddress, IpEndpoint};
+use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Error, Net, TcpStream};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
@@ -73,14 +75,14 @@ on_each_memory!(
 mod rules {
     use super::*;
 
-    const HERE: IpAddress = IpAddress::v4(10, 0, 0, 1);
-    const THERE: IpAddress = IpAddress::v4(10, 0, 0, 2);
+    const HERE: Address = Address::V4([10, 0, 0, 1]);
+    const THERE: Address = Address::V4([10, 0, 0, 2]);
 
     /// Two opens that cross (RFC 9293 section 3.5): both ends, each in
     /// SYN-RECEIVED, their SYN-ACKs not yet carried.
     fn crossed<TM: TcpMemory, UM: UdpMemory>(w: &mut World<TM, UM>) -> (TcpStream, TcpStream) {
-        let ours = w.net.connect(IpEndpoint::new(THERE, 702), 701).unwrap();
-        let theirs = w.peer.connect(IpEndpoint::new(HERE, 701), 702).unwrap();
+        let ours = w.net.connect(Endpoint::new(THERE, 702), 701).unwrap();
+        let theirs = w.peer.connect(Endpoint::new(HERE, 701), 702).unwrap();
         w.now += 1;
         let now = Instant::from_millis(w.now);
         w.net.poll(now, &mut w.port);
@@ -99,7 +101,7 @@ mod rules {
         mut w: World<TM, UM>,
     ) {
         let mut listener = w.peer.listen(80).unwrap();
-        let ours = w.net.connect(IpEndpoint::new(THERE, 80), 0).unwrap();
+        let ours = w.net.connect(Endpoint::new(THERE, 80), 0).unwrap();
         assert_eq!(state(&w.net, &ours), State::SynSent);
         assert_eq!(queue(&mut w.net, &ours, b"one "), Ok(()));
         // The SYN is out and unanswered.
@@ -139,7 +141,7 @@ mod rules {
         mut w: World<TM, UM>,
     ) {
         let mut listener = w.peer.listen(80).unwrap();
-        let ours = w.net.connect(IpEndpoint::new(THERE, 80), 0).unwrap();
+        let ours = w.net.connect(Endpoint::new(THERE, 80), 0).unwrap();
         let mut sent = Vec::new();
         loop {
             let from = sent.len();
@@ -169,7 +171,7 @@ mod rules {
     }
 
     pub fn a_refused_open_takes_no_more<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
-        let ours = w.net.connect(IpEndpoint::new(THERE, 81), 0).unwrap();
+        let ours = w.net.connect(Endpoint::new(THERE, 81), 0).unwrap();
         assert_eq!(queue(&mut w.net, &ours, b"lost"), Ok(()));
         assert!(w.net.tcp_mut(&ours).reserve().is_ok());
         w.settle();

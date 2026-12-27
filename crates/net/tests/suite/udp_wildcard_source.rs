@@ -10,11 +10,11 @@
 
 use std::collections::VecDeque;
 
+use fictionet_core::Address;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::{Endpoint, ListenEndpoint};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{
-    HardwareAddress, IpAddress, IpCidr, IpEndpoint, IpListenEndpoint, Ipv6Address,
-};
+use fictionet_net::wire::{HardwareAddress, IpCidr, Ipv6Address};
 use fictionet_net::{Error, Limits, Net, OwnedNet, UdpMetadata};
 
 struct Sink {
@@ -74,12 +74,12 @@ fn host(device: &mut Sink, addresses: &[IpCidr]) -> OwnedNet {
 fn sent_to(
     net: &mut OwnedNet,
     device: &mut Sink,
-    at: impl Into<IpListenEndpoint>,
-    peer: IpAddress,
-    source: Option<IpAddress>,
+    at: impl Into<ListenEndpoint>,
+    peer: Address,
+    source: Option<Address>,
 ) -> Vec<u8> {
     let socket = net.bind_udp(at).unwrap();
-    let to = UdpMetadata::new(IpEndpoint::new(peer, 5000), source);
+    let to = UdpMetadata::new(Endpoint::new(peer, 5000), source);
     let queued = net.udp_mut(&socket).send_to_with(5, to, |room| {
         room.copy_from_slice(b"hello");
         Some(())
@@ -102,17 +102,17 @@ fn ipv4_datagram_to_the_second_subnet_goes_from_the_address_on_it() {
     let mut net = host(
         &mut device,
         &[
-            IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap(),
-            IpCidr::new(IpAddress::v4(192, 168, 1, 1), 24).unwrap(),
+            IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap(),
+            IpCidr::new(Address::V4([192, 168, 1, 1]), 24).unwrap(),
         ],
     );
-    let peer = IpAddress::v4(192, 168, 1, 2);
+    let peer = Address::V4([192, 168, 1, 2]);
     assert_eq!(
         net.source_address(peer),
-        Some(IpAddress::v4(192, 168, 1, 1))
+        Some(Address::V4([192, 168, 1, 1]))
     );
-    let zero = Some(IpAddress::v4(0, 0, 0, 0));
-    let first = IpEndpoint::new(IpAddress::v4(10, 0, 0, 1), 4000);
+    let zero = Some(Address::V4([0, 0, 0, 0]));
+    let first = Endpoint::new(Address::V4([10, 0, 0, 1]), 4000);
     for packet in [
         sent_to(&mut net, &mut device, 4000, peer, None),
         sent_to(&mut net, &mut device, 4000, peer, zero),
@@ -126,7 +126,7 @@ fn ipv4_datagram_to_the_second_subnet_goes_from_the_address_on_it() {
 fn ipv6_datagram_to_a_global_destination_goes_from_the_global_address() {
     let link_local = 0xfe80_0000_0000_0000_0000_0000_0000_0001u128;
     let global = 0x2001_0db8_0000_0000_0000_0000_0000_0001u128;
-    let v6 = |a: u128| IpAddress::Ipv6(Ipv6Address::from_bits(a));
+    let v6 = |a: u128| Address::v6(a);
     let mut device = Sink {
         sent: VecDeque::new(),
         frame: Vec::new(),
@@ -140,7 +140,7 @@ fn ipv6_datagram_to_a_global_destination_goes_from_the_global_address() {
     );
     let peer = v6(0x2001_0db8_0000_0000_0000_0000_0000_0002);
     assert_eq!(net.source_address(peer), Some(v6(global)));
-    let first = IpEndpoint::new(v6(link_local), 4000);
+    let first = Endpoint::new(v6(link_local), 4000);
     for (packet, source) in [
         (sent_to(&mut net, &mut device, 4000, peer, None), global),
         (
@@ -164,8 +164,8 @@ fn an_unspecified_address_of_the_other_family_is_refused() {
         sent: VecDeque::new(),
         frame: Vec::new(),
     };
-    let four = IpAddress::v4(10, 0, 0, 1);
-    let six = IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 1);
+    let four = Address::V4([10, 0, 0, 1]);
+    let six = Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 1));
     let mut net = host(
         &mut device,
         &[
@@ -173,17 +173,14 @@ fn an_unspecified_address_of_the_other_family_is_refused() {
             IpCidr::new(six, 64).unwrap(),
         ],
     );
-    let peer4 = IpAddress::v4(10, 0, 0, 2);
-    let peer6 = IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 2);
-    let zero4 = IpAddress::v4(0, 0, 0, 0);
-    let zero6 = IpAddress::v6(0, 0, 0, 0, 0, 0, 0, 0);
+    let peer4 = Address::V4([10, 0, 0, 2]);
+    let peer6 = Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 2));
+    let zero4 = Address::V4([0, 0, 0, 0]);
+    let zero6 = Address::from(Ipv6Address::new(0, 0, 0, 0, 0, 0, 0, 0));
     for (peer, own, zero) in [(peer4, four, zero6), (peer6, six, zero4)] {
-        for at in [
-            IpListenEndpoint::from(4000),
-            IpEndpoint::new(own, 4000).into(),
-        ] {
+        for at in [ListenEndpoint::from(4000), Endpoint::new(own, 4000).into()] {
             let socket = net.bind_udp(at).unwrap();
-            let to = UdpMetadata::new(IpEndpoint::new(peer, 5000), Some(zero));
+            let to = UdpMetadata::new(Endpoint::new(peer, 5000), Some(zero));
             let sent = net.udp_mut(&socket).send_to(b"hello", to);
             assert_eq!(sent, Err(Error::Unaddressable));
             assert_eq!(net.udp(&socket).status().unwrap().send_queue, 0);

@@ -7,11 +7,13 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
+use fictionet_core::Address;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp;
 use fictionet_net::socket::tcp::TcpOptions;
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr};
 use fictionet_net::{PollIngressSingleResult, PollResult};
 
 use fictionet_net::{Limits, Net, OwnedNet, TcpStream};
@@ -97,7 +99,7 @@ fn network(device: &mut Pipe, hardware: HardwareAddress, seed: u8) -> OwnedNet {
 
 /// Gives `net` the address 10.0.0.`last`/24.
 fn address<TM: TcpMemory, UM: UdpMemory>(net: &mut Net<TM, UM>, last: u8) {
-    net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap()])
+    net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
         .unwrap();
 }
 
@@ -150,10 +152,10 @@ fn bounded_ingress_distinguishes_arp_vs_socket_packets_and_bounds_work() {
 
     // Queue 2 UDP packets on A. First egress triggers ARP request only.
     a.udp_mut(&ha)
-        .send_to(b"first", (IpAddress::v4(10, 0, 0, 2), 5001))
+        .send_to(b"first", (Address::V4([10, 0, 0, 2]), 5001))
         .unwrap();
     a.udp_mut(&ha)
-        .send_to(b"second", (IpAddress::v4(10, 0, 0, 2), 5001))
+        .send_to(b"second", (Address::V4([10, 0, 0, 2]), 5001))
         .unwrap();
 
     let t0 = Instant::from_millis(10);
@@ -214,7 +216,7 @@ fn set_hardware_addr_updates_live_ethernet_frames() {
     let hb = b.bind_udp(7001).unwrap();
 
     a.udp_mut(&ha)
-        .send_to(b"new-mac", (IpAddress::v4(10, 0, 0, 2), 7001))
+        .send_to(b"new-mac", (Address::V4([10, 0, 0, 2]), 7001))
         .unwrap();
 
     let t = Instant::from_millis(1);
@@ -246,7 +248,7 @@ fn udp_socket_receives_icmp_port_unreachable() {
 
     // Send to an unbound UDP port on B -> B replies with ICMP Port Unreachable.
     a.udp_mut(&ha)
-        .send_to(b"knock", (IpAddress::v4(10, 0, 0, 2), 9999))
+        .send_to(b"knock", (Address::V4([10, 0, 0, 2]), 9999))
         .unwrap();
 
     let mut now = Instant::from_millis(10);
@@ -277,7 +279,7 @@ fn bounded_polls_report_udp_icmp_errors_and_close_on_user_timeout() {
     // 1. A UDP ICMP error.
     let hua = a.bind_udp(5556).unwrap();
     a.udp_mut(&hua)
-        .send_to(b"err", (IpAddress::v4(10, 0, 0, 2), 9998))
+        .send_to(b"err", (Address::V4([10, 0, 0, 2]), 9998))
         .unwrap();
     let _ = egress(&mut a, Instant::from_millis(1), &mut da);
     let _ = b.poll(Instant::from_millis(1), &mut db);
@@ -290,7 +292,7 @@ fn bounded_polls_report_udp_icmp_errors_and_close_on_user_timeout() {
     // 2. The TCP user timeout expires silently on poll_egress.
     let hc = a
         .connect_with(
-            IpEndpoint::from((IpAddress::v4(10, 0, 0, 2), 8080)),
+            Endpoint::from((Address::V4([10, 0, 0, 2]), 8080)),
             42000,
             TcpOptions::new().timeout(Some(Duration::from_secs(2))),
         )
@@ -335,7 +337,7 @@ impl Connected {
         let _listener = server
             .listen_with(80, TcpOptions::new().timestamps(true))
             .unwrap();
-        let end = IpEndpoint::from((IpAddress::v4(10, 0, 0, 2), 80));
+        let end = Endpoint::from((Address::V4([10, 0, 0, 2]), 80));
         let stream = client
             .connect_with(end, 42000, TcpOptions::new().timestamps(true))
             .unwrap();
@@ -373,7 +375,7 @@ impl Connected {
         let socket = self.server.bind_udp(5000).unwrap();
         self.server
             .udp_mut(&socket)
-            .send_to(b"knock", (IpAddress::v4(10, 0, 0, 1), 9999))
+            .send_to(b"knock", (Address::V4([10, 0, 0, 1]), 9999))
             .unwrap();
         let _ = self.server.poll(self.now, &mut self.to_server);
         self.to_client.full = true;

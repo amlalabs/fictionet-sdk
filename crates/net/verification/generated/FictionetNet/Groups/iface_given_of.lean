@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.given_GivenCidr
-public import FictionetNet.Groups.wire_IpAddress
-public import FictionetNet.Groups.iface_address_of
+public import FictionetNet.Groups.wire_IpCidr
 public import FictionetNet.Groups.wire_IpCidr_impl_prefix_len
 public import FictionetNet.Groups.wire_IpCidr_impl_address
 public section
@@ -27,8 +26,7 @@ namespace fictionet_net
     Source: 'crates/net/src/iface.rs' -/
 def iface.given_of
   (cidr : wire.IpCidr) : Result fictionet_layer_ip.given.GivenCidr := do
-  let ia ← wire.IpCidr.impl.address cidr
-  let a ← iface.address_of ia
+  let a ← wire.IpCidr.impl.address cidr
   let i ← wire.IpCidr.impl.prefix_len cidr
   ok { address := a, prefix_len := i }
 

@@ -14,9 +14,10 @@ use std::time::{Duration, Instant};
 
 use fictionet_difftest_guest::{GUEST_MAC, GUEST_V4, GUEST_V6};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::udp::UdpError;
 use fictionet_net::time::Instant as Moment;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr};
 use fictionet_net::{Error, Limits, Net, OwnedNet, Secrets, UdpSocket};
 
 use crate::dst::frames::{self, Checksum, Ip4};
@@ -191,14 +192,6 @@ struct Ours {
     second: UdpSocket,
 }
 
-/// `a` as Fictionet writes it.
-pub(crate) const fn of(a: IpAddr) -> IpAddress {
-    match a {
-        IpAddr::V4(a) => IpAddress::Ipv4(a),
-        IpAddr::V6(a) => IpAddress::Ipv6(a),
-    }
-}
-
 /// Fictionet at `address` with the hardware address `mac`, past its
 /// duplicate address test: the network, its port, with no frame in it, and
 /// the time in milliseconds.
@@ -224,7 +217,7 @@ pub(crate) fn network(mac: [u8; 6], address: IpAddr) -> Result<(OwnedNet, Port, 
             .udp_queue_bytes(2048),
     )
     .build(&mut port, Moment::ZERO)?;
-    let own = IpCidr::new(of(address), 24)?;
+    let own = IpCidr::new(address.into(), 24)?;
     net.set_ip_addrs(&[own])?;
     let mut now_ms = 0;
     while now_ms < 5000 {
@@ -238,7 +231,7 @@ pub(crate) fn network(mac: [u8; 6], address: IpAddr) -> Result<(OwnedNet, Port, 
 impl Ours {
     fn new(case: &Case) -> Result<Self, Error> {
         let (mut net, port, now_ms) = network(GUEST_MAC, case.subject())?;
-        let to = IpEndpoint::new(of(case.neighbor), HARNESS_PORT);
+        let to = Endpoint::from((case.neighbor, HARNESS_PORT));
         let first = net.bind_udp(case.port)?;
         net.udp_mut(&first).send_to(b"old", to)?;
         net.close(first)?;

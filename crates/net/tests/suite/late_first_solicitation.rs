@@ -3,9 +3,10 @@
 //! amount of time between 0 and `MAX_RTR_SOLICITATION_DELAY`" (RFC 4861 section
 //! 6.3.7). A host that is polled late solicits at that poll.
 
+use fictionet_core::Address;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet};
 
 /// `MAX_RTR_SOLICITATION_DELAY`, in milliseconds.
@@ -56,7 +57,7 @@ fn host(seed: u64) -> (OwnedNet, Port) {
     )
     .build(&mut port, Instant::ZERO)
     .unwrap();
-    let ours = IpAddress::v6(0xfe80, 0, 0, 0, 0, 0, 0, 1);
+    let ours = Address::from(Ipv6Address::new(0xfe80, 0, 0, 0, 0, 0, 0, 1));
     net.set_ip_addrs(&[IpCidr::new(ours, 64).unwrap()]).unwrap();
     (net, port)
 }

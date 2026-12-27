@@ -1,7 +1,7 @@
-//! Addresses, prefixes, protocol identifiers, and endpoints, under
+//! Hardware addresses, address prefixes and protocol identifiers, under
 //! smoltcp's `wire` names.
 //!
-//! Only the address, protocol, and endpoint types are here. smoltcp's
+//! Only these types are here. smoltcp's
 //! `wire` also holds packet parsers and emitters; the stack underneath uses
 //! Fictionet's own codecs (`fictionet::protocols`), so this module does not
 //! repeat them.
@@ -22,48 +22,11 @@ use core::fmt;
 
 use fictionet_core::Address;
 
-use crate::iface::{address_of, ip_of};
-
 /// An IPv4 address: the standard library's, as smoltcp 0.14 uses it.
 pub type Ipv4Address = core::net::Ipv4Addr;
 
 /// An IPv6 address: the standard library's, as smoltcp 0.14 uses it.
 pub type Ipv6Address = core::net::Ipv6Addr;
-
-/// Internet protocol version, matching smoltcp's `wire::IpVersion`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum IpVersion {
-    /// IPv4.
-    Ipv4,
-    /// IPv6.
-    Ipv6,
-}
-
-impl IpVersion {
-    /// Returns the version of an IP packet stored in `data`, or `None` when
-    /// `data` is empty or carries an unknown version nibble.
-    #[must_use]
-    #[allow(clippy::indexing_slicing, reason = "`data` has an octet")]
-    pub const fn of_packet(data: &[u8]) -> Option<Self> {
-        if data.is_empty() {
-            return None;
-        }
-        match data[0].wrapping_shr(4) {
-            4 => Some(Self::Ipv4),
-            6 => Some(Self::Ipv6),
-            _ => None,
-        }
-    }
-}
-
-impl fmt::Display for IpVersion {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Ipv4 => write!(f, "IPv4"),
-            Self::Ipv6 => write!(f, "IPv6"),
-        }
-    }
-}
 
 /// IP datagram encapsulated protocol number, matching smoltcp's
 /// `wire::IpProtocol`.
@@ -191,109 +154,6 @@ pub enum HardwareAddress {
 impl From<EthernetAddress> for HardwareAddress {
     fn from(address: EthernetAddress) -> Self {
         Self::Ethernet(address)
-    }
-}
-
-/// An IP address of either family.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[repr(u64)]
-pub enum IpAddress {
-    /// An IPv4 address.
-    Ipv4(Ipv4Address),
-    /// An IPv6 address.
-    Ipv6(Ipv6Address),
-}
-
-impl IpAddress {
-    /// The IPv4 address `a.b.c.d`.
-    #[inline]
-    #[must_use]
-    pub const fn v4(a: u8, b: u8, c: u8, d: u8) -> Self {
-        Self::Ipv4(Ipv4Address::from_octets([a, b, c, d]))
-    }
-
-    /// The IPv6 address of these eight 16-bit groups.
-    #[allow(
-        clippy::too_many_arguments,
-        clippy::many_single_char_names,
-        reason = "smoltcp's signature"
-    )]
-    #[inline]
-    #[must_use]
-    pub const fn v6(a: u16, b: u16, c: u16, d: u16, e: u16, f: u16, g: u16, h: u16) -> Self {
-        let [a, b, c, d] = [
-            a.to_be_bytes(),
-            b.to_be_bytes(),
-            c.to_be_bytes(),
-            d.to_be_bytes(),
-        ];
-        let [e, f, g, h] = [
-            e.to_be_bytes(),
-            f.to_be_bytes(),
-            g.to_be_bytes(),
-            h.to_be_bytes(),
-        ];
-        Self::Ipv6(Ipv6Address::from_octets([
-            a[0], a[1], b[0], b[1], c[0], c[1], d[0], d[1], e[0], e[1], f[0], f[1], g[0], g[1],
-            h[0], h[1],
-        ]))
-    }
-
-    /// The IP version of this address.
-    #[inline]
-    #[must_use]
-    pub const fn version(&self) -> IpVersion {
-        match self {
-            Self::Ipv4(_) => IpVersion::Ipv4,
-            Self::Ipv6(_) => IpVersion::Ipv6,
-        }
-    }
-
-    /// Whether it is the unspecified address of its family.
-    #[inline]
-    #[must_use]
-    pub const fn is_unspecified(&self) -> bool {
-        match self {
-            Self::Ipv4(a) => a.to_bits() == 0,
-            Self::Ipv6(a) => a.to_bits() == 0,
-        }
-    }
-}
-
-impl From<Address> for IpAddress {
-    #[inline]
-    fn from(address: Address) -> Self {
-        ip_of(address)
-    }
-}
-
-impl From<IpAddress> for Address {
-    #[inline]
-    fn from(address: IpAddress) -> Self {
-        address_of(address)
-    }
-}
-
-impl From<Ipv4Address> for IpAddress {
-    #[inline]
-    fn from(address: Ipv4Address) -> Self {
-        Self::Ipv4(address)
-    }
-}
-
-impl From<Ipv6Address> for IpAddress {
-    #[inline]
-    fn from(address: Ipv6Address) -> Self {
-        Self::Ipv6(address)
-    }
-}
-
-impl fmt::Display for IpAddress {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Ipv4(a) => a.fmt(f),
-            Self::Ipv6(a) => a.fmt(f),
-        }
     }
 }
 
@@ -440,26 +300,26 @@ pub(crate) const fn mask6(prefix_len: u8) -> u128 {
 /// An IP address and the length of its network prefix.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct IpCidr {
-    address: IpAddress,
+    address: Address,
     prefix_len: u8,
 }
 
 impl IpCidr {
     /// `0.0.0.0/0`.
     pub(crate) const IPV4_DEFAULT: Self = Self {
-        address: IpAddress::Ipv4(Ipv4Address::from_octets([0; 4])),
+        address: Address::V4([0; 4]),
         prefix_len: 0,
     };
 
     /// `::/0`.
     pub(crate) const IPV6_DEFAULT: Self = Self {
-        address: IpAddress::Ipv6(Ipv6Address::from_octets([0; 16])),
+        address: Address::V6([0; 16]),
         prefix_len: 0,
     };
 
     /// `address/prefix_len` as the stack keeps it, which took it from
     /// [`IpCidr::new`].
-    pub(crate) const fn of_parts(address: IpAddress, prefix_len: u8) -> Self {
+    pub(crate) const fn of_parts(address: Address, prefix_len: u8) -> Self {
         Self {
             address,
             prefix_len,
@@ -472,10 +332,10 @@ impl IpCidr {
     ///
     /// `PrefixTooLong` when `prefix_len` is longer than the family's
     /// addresses.
-    pub const fn new(address: IpAddress, prefix_len: u8) -> Result<Self, PrefixTooLong> {
+    pub const fn new(address: Address, prefix_len: u8) -> Result<Self, PrefixTooLong> {
         let max = match address {
-            IpAddress::Ipv4(_) => 32,
-            IpAddress::Ipv6(_) => 128,
+            Address::V4(_) => 32,
+            Address::V6(_) => 128,
         };
         if prefix_len > max {
             return Err(PrefixTooLong);
@@ -489,7 +349,7 @@ impl IpCidr {
     /// The address.
     #[inline]
     #[must_use]
-    pub const fn address(&self) -> IpAddress {
+    pub const fn address(&self) -> Address {
         self.address
     }
 
@@ -503,18 +363,16 @@ impl IpCidr {
     /// Whether `address` is in this network.
     #[inline]
     #[must_use]
-    pub const fn contains_addr(&self, address: &IpAddress) -> bool {
+    pub const fn contains_addr(&self, address: &Address) -> bool {
         match (self.address, address) {
-            (IpAddress::Ipv4(own), IpAddress::Ipv4(other)) => Ipv4Cidr {
-                address: own,
-                prefix_len: self.prefix_len,
+            (Address::V4(own), Address::V4(other)) => {
+                let mask = mask4(self.prefix_len);
+                u32::from_be_bytes(own) & mask == u32::from_be_bytes(*other) & mask
             }
-            .contains_addr(other),
-            (IpAddress::Ipv6(own), IpAddress::Ipv6(other)) => Ipv6Cidr {
-                address: own,
-                prefix_len: self.prefix_len,
+            (Address::V6(own), Address::V6(other)) => {
+                let mask = mask6(self.prefix_len);
+                u128::from_be_bytes(own) & mask == u128::from_be_bytes(*other) & mask
             }
-            .contains_addr(other),
             _ => false,
         }
     }
@@ -524,7 +382,7 @@ impl From<Ipv4Cidr> for IpCidr {
     #[inline]
     fn from(cidr: Ipv4Cidr) -> Self {
         Self {
-            address: IpAddress::Ipv4(cidr.address),
+            address: Address::V4(cidr.address.octets()),
             prefix_len: cidr.prefix_len,
         }
     }
@@ -534,7 +392,7 @@ impl From<Ipv6Cidr> for IpCidr {
     #[inline]
     fn from(cidr: Ipv6Cidr) -> Self {
         Self {
-            address: IpAddress::Ipv6(cidr.address),
+            address: Address::V6(cidr.address.octets()),
             prefix_len: cidr.prefix_len,
         }
     }
@@ -543,106 +401,5 @@ impl From<Ipv6Cidr> for IpCidr {
 impl fmt::Display for IpCidr {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}/{}", self.address, self.prefix_len)
-    }
-}
-
-/// An address and a port.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct IpEndpoint {
-    /// The address.
-    pub addr: IpAddress,
-    /// The port.
-    pub port: u16,
-}
-
-impl IpEndpoint {
-    /// `addr:port`.
-    #[inline]
-    #[must_use]
-    pub const fn new(addr: IpAddress, port: u16) -> Self {
-        Self { addr, port }
-    }
-}
-
-impl<T: Into<IpAddress>> From<(T, u16)> for IpEndpoint {
-    #[inline]
-    fn from((addr, port): (T, u16)) -> Self {
-        Self::new(addr.into(), port)
-    }
-}
-
-impl fmt::Display for IpEndpoint {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.addr {
-            IpAddress::Ipv4(a) => write!(f, "{a}:{}", self.port),
-            IpAddress::Ipv6(a) => write!(f, "[{a}]:{}", self.port),
-        }
-    }
-}
-
-/// What a socket listens or binds on: a port, and an address or any.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct IpListenEndpoint {
-    /// The address, or `None` for every address of the interface.
-    pub addr: Option<IpAddress>,
-    /// The port.
-    pub port: u16,
-}
-
-#[allow(
-    clippy::derivable_impls,
-    reason = "the derived default calls Option's, which Aeneas translates as an axiom"
-)]
-impl Default for IpListenEndpoint {
-    fn default() -> Self {
-        Self {
-            addr: None,
-            port: 0,
-        }
-    }
-}
-
-impl IpListenEndpoint {
-    /// Whether the port is set.
-    #[inline]
-    #[must_use]
-    pub const fn is_specified(&self) -> bool {
-        self.port != 0
-    }
-}
-
-impl From<u16> for IpListenEndpoint {
-    #[inline]
-    fn from(port: u16) -> Self {
-        Self { addr: None, port }
-    }
-}
-
-impl From<IpEndpoint> for IpListenEndpoint {
-    #[inline]
-    fn from(endpoint: IpEndpoint) -> Self {
-        Self {
-            addr: Some(endpoint.addr),
-            port: endpoint.port,
-        }
-    }
-}
-
-impl<T: Into<IpAddress>> From<(T, u16)> for IpListenEndpoint {
-    #[inline]
-    fn from((addr, port): (T, u16)) -> Self {
-        Self {
-            addr: Some(addr.into()),
-            port,
-        }
-    }
-}
-
-impl fmt::Display for IpListenEndpoint {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.addr {
-            Some(addr) => IpEndpoint::new(addr, self.port).fmt(f),
-            None => write!(f, "*:{}", self.port),
-        }
     }
 }

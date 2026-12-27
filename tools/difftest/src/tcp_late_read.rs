@@ -11,8 +11,8 @@ use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
 use fictionet_difftest_guest::{GUEST_MAC, GUEST_V4};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant as Moment;
-use fictionet_net::wire::IpEndpoint;
 use fictionet_net::{Error, OwnedNet, TcpListener, TcpStream};
 
 use crate::link::Direction;
@@ -20,7 +20,7 @@ use crate::monitor::Violation;
 use crate::run::parse_report;
 use crate::scenarios::SUBJECT_MAC;
 use crate::suite::{Cell, Options, Pairing};
-use crate::udp_close::{Port, network, of};
+use crate::udp_close::{Port, network};
 use crate::vm::Vm;
 
 const DATA: &[u8] = b"unread";
@@ -194,7 +194,7 @@ impl Subject for Linux<'_> {
 fn run(case: &Case, subject: &mut dyn Subject) -> Result<String, String> {
     let mut script = || -> Result<(), Error> {
         let (mut net, mut port, mut now_ms) = network(SUBJECT_MAC, IpAddr::from(SENDER))?;
-        let to = IpEndpoint::new(of(IpAddr::from(GUEST_V4)), case.port);
+        let to = Endpoint::from((IpAddr::from(GUEST_V4), case.port));
         let mut stream = Some(net.connect(to, 0)?);
         for ms in 0..READ_MS + 200 {
             net.poll(Moment::from_millis(now_ms), &mut port);

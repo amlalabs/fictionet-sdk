@@ -5,11 +5,13 @@
 //! to do at its own time.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use fictionet_core::Address;
 use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_net::Route;
+use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::udp::UdpError;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet, UdpSocket};
 
 use super::no_neighbour_place_free::{frames, put};
@@ -22,17 +24,17 @@ const SILENT: u16 = 7;
 pub const ROUTERS: [u16; 2] = [0xa1, 0xa2];
 
 /// A neighbour that does not answer.
-pub const fn silent(host: u16) -> IpAddress {
-    IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 100 + host)
+pub const fn silent(host: u16) -> Address {
+    Address::V6(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 100 + host).octets())
 }
 
-const fn link_local(last: u16) -> IpAddress {
-    IpAddress::v6(0xfe80, 0, 0, 0, 0, 0, 0, last)
+const fn link_local(last: u16) -> Address {
+    Address::V6(Ipv6Address::new(0xfe80, 0, 0, 0, 0, 0, 0, last).octets())
 }
 
 /// An off-link host behind the router `router`.
-pub const fn behind(router: u16) -> IpAddress {
-    IpAddress::v6(0x2001, 0xdb8, router, 0, 0, 0, 0, 1)
+pub const fn behind(router: u16) -> Address {
+    Address::V6(Ipv6Address::new(0x2001, 0xdb8, router, 0, 0, 0, 0, 1).octets())
 }
 
 /// A Router Advertisement from `router` that does not tell its link address.
@@ -69,8 +71,12 @@ pub fn host(port: &mut FixedPipe, wire: &mut FixedPipe) -> OwnedNet {
     .unwrap();
     net.set_ip_addrs(&[
         IpCidr::new(link_local(1), 64).unwrap(),
-        IpCidr::new(IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 1), 64).unwrap(),
-        IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap(),
+        IpCidr::new(
+            Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 1)),
+            64,
+        )
+        .unwrap(),
+        IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap(),
     ])
     .unwrap();
     net.set_routes(&ROUTERS.map(|router| Route {
@@ -92,10 +98,10 @@ pub fn host(port: &mut FixedPipe, wire: &mut FixedPipe) -> OwnedNet {
     net
 }
 
-pub fn send(net: &mut OwnedNet, to: IpAddress) -> UdpSocket {
+pub fn send(net: &mut OwnedNet, to: Address) -> UdpSocket {
     let socket = net.bind_udp(0).unwrap();
     net.udp_mut(&socket)
-        .send_to(b"anyone", IpEndpoint::new(to, 9000))
+        .send_to(b"anyone", Endpoint::new(to, 9000))
         .unwrap();
     socket
 }
@@ -109,14 +115,14 @@ enum Asks {
 }
 
 /// An Echo Request to the host from `from`, with `mac` as its link address.
-fn echo_request(from: IpAddress, mac: u16) -> Vec<u8> {
-    let IpAddress::Ipv6(from) = from else {
+fn echo_request(from: Address, mac: u16) -> Vec<u8> {
+    let Address::V6(from) = from else {
         panic!("an IPv6 host");
     };
     eth_icmpv6(
         [2, 0, 0, 0, 0, 1],
         [2, 0, 0, 0, 0, mac as u8],
-        u128::from(from),
+        u128::from_be_bytes(from),
         0xfd00 << 112 | 1,
         vec![128, 0, 0, 0, 0, 1, 0, 1],
     )
@@ -165,7 +171,7 @@ fn a_connect_whose_neighbour_gives_its_place_up_reads_it_after_the_same_poll() {
     for asks in [Asks::Datagram, Asks::EchoReply] {
         let (mut port, mut wire) = FixedPipe::pair();
         let mut net = host(&mut port, &mut wire);
-        let stream = net.connect(IpEndpoint::new(silent(0), 80), 0).unwrap();
+        let stream = net.connect(Endpoint::new(silent(0), 80), 0).unwrap();
         for host in 1..SILENT {
             let _ = send(&mut net, silent(host));
         }
@@ -189,11 +195,11 @@ pub fn answer(asked: &[u8], router: bool) -> Vec<u8> {
     eth_icmpv6([2, 0, 0, 0, 0, 1], mac, target, asker, advert)
 }
 
-fn octets(address: IpAddress) -> [u8; 16] {
-    let IpAddress::Ipv6(address) = address else {
+fn octets(address: Address) -> [u8; 16] {
+    let Address::V6(address) = address else {
         panic!("not IPv6");
     };
-    address.octets()
+    address
 }
 
 /// Every place holds a neighbour that answered. In one poll a silent host's
@@ -257,7 +263,7 @@ fn a_routers_lookup_takes_a_place_beside_a_full_arp_table() {
         let (mut port, mut wire) = FixedPipe::pair();
         let mut net = host(&mut port, &mut wire);
         for host in 0..arp {
-            let _ = send(&mut net, IpAddress::v4(10, 0, 0, 100 + host));
+            let _ = send(&mut net, Address::V4([10, 0, 0, 100 + host]));
         }
         for host in 0..SILENT {
             let _ = send(&mut net, silent(host));

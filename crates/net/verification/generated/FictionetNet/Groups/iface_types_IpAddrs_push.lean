@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetNet.Groups.iface_types_IFACE_MAX_ADDR_COUNT
-public import FictionetNet.Groups.wire_IpAddress
+public import FictionetNet.Groups.wire_IpCidr
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

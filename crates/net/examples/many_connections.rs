@@ -11,9 +11,11 @@
 //! cargo run -p fictionet-net --example many_connections
 //! ```
 
+use fictionet_core::Address;
 use fictionet_net::phy::{Loopback, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{HardwareAddress, IpCidr};
 use fictionet_net::{Error, Limits, Net, OwnedNet, Secrets, TcpStream};
 
 const NAMES: [&str; 4] = ["ada", "grace", "alan", "edsger"];
@@ -38,7 +40,7 @@ fn main() -> Result<(), Error> {
         .tcp_send_bytes(1024);
     let mut net =
         Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut device, Instant::ZERO)?;
-    let address = IpAddress::v4(10, 0, 0, 1);
+    let address = Address::V4([10, 0, 0, 1]);
     net.set_ip_addrs(&[IpCidr::new(address, 24)?])?;
 
     let mut listeners = Vec::new();
@@ -48,7 +50,7 @@ fn main() -> Result<(), Error> {
     // The clients, each with whether it has sent and whether it was greeted.
     let mut clients = Vec::new();
     for name in NAMES {
-        let stream = net.connect(IpEndpoint::new(address, 7), 0)?;
+        let stream = net.connect(Endpoint::new(address, 7), 0)?;
         clients.push((name, stream, false, false));
     }
     let mut served = Vec::new();

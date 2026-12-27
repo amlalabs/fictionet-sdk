@@ -7,10 +7,12 @@
 //! told.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use fictionet_core::Address;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::udp::{SendRefusal, UdpError};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{HardwareAddress, IpCidr, Ipv6Address};
 use fictionet_net::{Error, Limits, Net, OwnedNet, UdpMetadata, UdpSocket};
 
 /// A bare IP link that keeps the packets sent.
@@ -41,11 +43,11 @@ impl Device for Link {
     }
 }
 
-fn address(v6: bool, last: u8) -> IpAddress {
+fn address(v6: bool, last: u8) -> Address {
     if v6 {
-        IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, u16::from(last))
+        Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, u16::from(last)))
     } else {
-        IpAddress::v4(10, 0, 0, last)
+        Address::V4([10, 0, 0, last])
     }
 }
 
@@ -53,14 +55,11 @@ fn address(v6: bool, last: u8) -> IpAddress {
 /// or the unspecified address when `zero`.
 fn to(v6: bool, zero: bool) -> UdpMetadata {
     let source = if v6 {
-        IpAddress::v6(0, 0, 0, 0, 0, 0, 0, 0)
+        Address::from(Ipv6Address::new(0, 0, 0, 0, 0, 0, 0, 0))
     } else {
-        IpAddress::v4(0, 0, 0, 0)
+        Address::V4([0, 0, 0, 0])
     };
-    UdpMetadata::new(
-        IpEndpoint::new(address(v6, 2), 5000),
-        zero.then_some(source),
-    )
+    UdpMetadata::new(Endpoint::new(address(v6, 2), 5000), zero.then_some(source))
 }
 
 /// The four sends [`to`] gives.

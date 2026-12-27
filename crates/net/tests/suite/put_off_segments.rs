@@ -11,9 +11,10 @@
 
 use fictionet_layer_link::NEIGHBOURS;
 use fictionet_layer_link::nd::NEIGHBOURS6;
+use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp::{State, TcpOptions};
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr};
 use fictionet_net::{Limits, Net, OwnedNet, TcpStream};
 
 use super::ninth_lookup::{asked_for, reply};
@@ -99,7 +100,7 @@ impl Hosts {
             run_both(&mut a, &mut port_a, &mut b, &mut port_b, &mut now, 5);
         }
         let mut listener = b.listen(80).unwrap();
-        let remote = IpEndpoint::new(on_link(v6, 2), 80);
+        let remote = Endpoint::new(on_link(v6, 2), 80);
         let client = a
             .connect_with(remote, 0, TcpOptions::new().keep_alive(keep_alive))
             .unwrap();
@@ -144,7 +145,7 @@ impl Hosts {
         }
         let udp = self.a.bind_udp(9).unwrap();
         for last in (100..).take(NEIGHBOURS) {
-            let to = IpEndpoint::new(on_link(false, last), 9000);
+            let to = Endpoint::new(on_link(false, last), 9000);
             self.a.udp_mut(&udp).send_to(b"a", to).unwrap();
             self.a.poll(self.now, &mut self.port_a);
             let asked: Vec<_> = frames(&mut self.port_b)
@@ -165,7 +166,7 @@ impl Hosts {
     fn look_up_silent_hosts(&mut self) {
         for last in (100..).take(NEIGHBOURS6) {
             let udp = self.a.bind_udp(u16::from(last)).unwrap();
-            let to = IpEndpoint::new(on_link(true, last), 9000);
+            let to = Endpoint::new(on_link(true, last), 9000);
             self.a.udp_mut(&udp).send_to(b"a", to).unwrap();
         }
         self.a.poll(self.now, &mut self.port_a);
@@ -291,7 +292,7 @@ fn send_text(hosts: &mut Hosts) {
 }
 
 fn connect_to_a_closed_port(hosts: &mut Hosts) {
-    let closed = IpEndpoint::new(on_link(hosts.v6, 1), 81);
+    let closed = Endpoint::new(on_link(hosts.v6, 1), 81);
     let _refused = hosts.b.connect(closed, 0).unwrap();
 }
 

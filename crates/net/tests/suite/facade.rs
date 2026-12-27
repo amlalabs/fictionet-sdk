@@ -8,12 +8,14 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
+use fictionet_core::Address;
 use fictionet_net::memory::Arena;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp::{Algorithm, State, TcpOptions};
 use fictionet_net::socket::udp::{DfMode, UdpOptions};
+use fictionet_net::socket::{Endpoint, ListenEndpoint};
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint, IpListenEndpoint};
+use fictionet_net::wire::{HardwareAddress, IpCidr};
 use fictionet_net::{
     Error, Limits, Net, OwnedNet, Secrets, SocketError, TcpListener, TcpStream, UdpMetadata,
     UdpSocket, net_storage,
@@ -90,7 +92,7 @@ const LIMITS: Limits = Limits::new()
     .udp_queue_bytes(2048);
 
 fn address(last: u8) -> IpCidr {
-    IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap()
+    IpCidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()
 }
 
 fn net_with(device: &mut Pipe, last: u8, limits: Limits) -> OwnedNet {
@@ -122,8 +124,8 @@ fn settle(a: &mut OwnedNet, da: &mut Pipe, b: &mut OwnedNet, db: &mut Pipe, ms: 
     panic!("the link never emptied");
 }
 
-fn server_end(port: u16) -> IpEndpoint {
-    IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), port)
+fn server_end(port: u16) -> Endpoint {
+    Endpoint::new(Address::V4([10, 0, 0, 2]), port)
 }
 
 /// TCP rows of `net` a new socket can take now: as many as take a
@@ -147,12 +149,28 @@ fn connect(
     b: &mut OwnedNet,
     db: &mut Pipe,
     listener: &mut TcpListener,
-    to: IpEndpoint,
+    to: Endpoint,
 ) -> (TcpStream, TcpStream) {
     let client = a.connect(to, 0).unwrap();
     settle(a, da, b, db, 1);
     let server = b.accept(listener).unwrap().expect("accepted");
     (client, server)
+}
+
+/// The ways to name an address and a port agree, and print as the standard
+/// library's do.
+#[test]
+fn ends_are_named_and_printed() {
+    for text in ["10.0.0.1:80", "[fd00::1]:80"] {
+        let std: std::net::SocketAddr = text.parse().unwrap();
+        let end = Endpoint::from((std.ip(), std.port()));
+        assert_eq!(end.address.to_string(), std.ip().to_string());
+        assert_eq!(end.to_string(), text);
+        let local = ListenEndpoint::from(end);
+        assert_eq!(local, ListenEndpoint::from((std.ip(), std.port())));
+        assert_eq!(local.to_string(), text);
+    }
+    assert_eq!(ListenEndpoint::from(80).to_string(), "*:80");
 }
 
 #[test]
@@ -373,7 +391,7 @@ fn a_udp_exchange_through_every_call() {
         "none waits"
     );
 
-    let to = (IpAddress::v4(10, 0, 0, 2), 5001);
+    let to = (Address::V4([10, 0, 0, 2]), 5001);
     a.udp_mut(&ua).send_to(b"one", to).unwrap();
     assert_eq!(a.udp_mut(&ua).send_to_with(5, to, |_| None::<()>), Ok(None));
     let r = a.udp_mut(&ua).send_to_with(3, to, |room| {
@@ -396,7 +414,7 @@ fn a_udp_exchange_through_every_call() {
     assert_eq!(data, b"one");
     assert_eq!(
         from.endpoint(),
-        IpEndpoint::new(IpAddress::v4(10, 0, 0, 1), 5000)
+        Endpoint::new(Address::V4([10, 0, 0, 1]), 5000)
     );
     assert_eq!(format!("{from}"), "10.0.0.1:5000");
     let mut out = [0; 8];
@@ -418,7 +436,7 @@ fn a_refused_open_frees_its_row() {
     let (mut a, _da, _b, _db) = world();
     assert_eq!(a.listen(0).err(), Some(Error::Unaddressable));
     assert_eq!(
-        a.connect(IpEndpoint::new(IpAddress::v4(0, 0, 0, 0), 80), 0)
+        a.connect(Endpoint::new(Address::V4([0, 0, 0, 0]), 80), 0)
             .err(),
         Some(Error::Unaddressable)
     );
@@ -445,13 +463,13 @@ fn a_refused_open_frees_its_row() {
 /// An endpoint whose conversion panics.
 struct Panics;
 
-impl From<Panics> for IpEndpoint {
+impl From<Panics> for Endpoint {
     fn from(_: Panics) -> Self {
         panic!("the caller's conversion")
     }
 }
 
-impl From<Panics> for IpListenEndpoint {
+impl From<Panics> for ListenEndpoint {
     fn from(_: Panics) -> Self {
         panic!("the caller's conversion")
     }
@@ -589,7 +607,7 @@ fn a_udp_port_is_bound_once_for_an_address() {
     let (mut a, _da, _b, _db) = world();
     let any = a.bind_udp(53).unwrap();
     assert_eq!(a.bind_udp(53).err(), Some(Error::InUse));
-    let own = IpAddress::v4(10, 0, 0, 1);
+    let own = Address::V4([10, 0, 0, 1]);
     assert_eq!(a.bind_udp((own, 53)).err(), Some(Error::InUse));
     let other = a.bind_udp((own, 54)).unwrap();
     assert_eq!(a.bind_udp(54).err(), Some(Error::InUse));
@@ -603,9 +621,9 @@ fn a_udp_port_is_bound_once_for_an_address() {
 fn a_udp_bind_names_an_address_the_interface_holds() {
     // No poll yet: the bind reads the addresses the interface holds now.
     let (mut a, _da, _b, _db) = world();
-    let foreign = IpAddress::v4(10, 0, 0, 9);
+    let foreign = Address::V4([10, 0, 0, 9]);
     assert_eq!(a.bind_udp((foreign, 53)).err(), Some(Error::NotLocal));
-    let own = a.bind_udp((IpAddress::v4(10, 0, 0, 1), 53)).unwrap();
+    let own = a.bind_udp((Address::V4([10, 0, 0, 1]), 53)).unwrap();
     a.close(own).unwrap();
 }
 
@@ -770,7 +788,7 @@ fn a_handle_of_another_generation_is_refused_and_comes_back() {
     assert_eq!(b.listener(&la).options().err(), Some(Error::InvalidHandle));
     assert!(a.udp(&ua).status().is_ok(), "still open");
 
-    let a_end = IpEndpoint::new(IpAddress::v4(10, 0, 0, 1), 80);
+    let a_end = Endpoint::new(Address::V4([10, 0, 0, 1]), 80);
     let (client, server) = connect(&mut b, &mut db, &mut a, &mut da, &mut la, a_end);
     let Err(refused) = b.abort(server) else {
         panic!("aborted a stream of another generation")
@@ -901,7 +919,7 @@ fn refusals_are_errors_that_print() {
         Err(Error::Layout(_))
     ));
     let mut n = net_with(&mut d, 1, LIMITS);
-    let refused = n.set_ip_addrs(&[IpCidr::new(IpAddress::v4(127, 0, 0, 1), 8).unwrap()]);
+    let refused = n.set_ip_addrs(&[IpCidr::new(Address::V4([127, 0, 0, 1]), 8).unwrap()]);
     assert_eq!(refused, Err(Error::Address));
     assert_eq!(&n.ip_addrs()[..], &[address(1)]);
     // Every error prints a sentence; `?` takes each into `Box<dyn Error>`.
@@ -1189,7 +1207,7 @@ fn ip_arenas_take_a_device_mtu_above_1500() {
     use fictionet_net::memory::{message_arena, reassembly_arena};
     let (mut d, _) = pipes();
     d.mtu = 9000;
-    let (local, remote) = (IpAddress::v4(10, 0, 0, 1), IpAddress::v4(10, 0, 0, 2));
+    let (local, remote) = (Address::V4([10, 0, 0, 1]), Address::V4([10, 0, 0, 2]));
     // The standard arenas take a 1500-octet link: the interface uses that.
     let mut standard = Net::builder(
         HardwareAddress::Ip,
@@ -1226,7 +1244,7 @@ fn ip_arenas_take_a_device_mtu_above_1500() {
 fn a_listener_on_the_address_comes_before_one_on_every_address() {
     for every_address_first in [true, false] {
         let (mut a, mut da, mut b, mut db) = world();
-        let on = IpListenEndpoint::from((IpAddress::v4(10, 0, 0, 2), 80));
+        let on = ListenEndpoint::from((Address::V4([10, 0, 0, 2]), 80));
         let (mut bound, mut unbound) = if every_address_first {
             let unbound = b.listen(80).unwrap();
             (b.listen(on).unwrap(), unbound)

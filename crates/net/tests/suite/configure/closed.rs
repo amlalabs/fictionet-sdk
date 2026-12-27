@@ -4,8 +4,10 @@
 //! the one the socket is bound to, or the one chosen at the send. Either way the closed socket's row is free after, and the
 //! port's next socket is told nothing.
 
+use fictionet_core::Address;
+use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::udp::{SendRefusal, UdpError};
-use fictionet_net::wire::{IpAddress, IpEndpoint};
+use fictionet_net::wire::Ipv6Address;
 use fictionet_net::{Error, UdpMetadata, UdpSocket};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
@@ -33,10 +35,10 @@ enum Source {
 
 impl Source {
     /// A datagram to `to` that names its source so.
-    fn to(self, family: Family, to: IpEndpoint) -> UdpMetadata {
+    fn to(self, family: Family, to: Endpoint) -> UdpMetadata {
         let zero = match family {
-            V4 => IpAddress::v4(0, 0, 0, 0),
-            V6 => IpAddress::v6(0, 0, 0, 0, 0, 0, 0, 0),
+            V4 => Address::V4([0, 0, 0, 0]),
+            V6 => Address::from(Ipv6Address::new(0, 0, 0, 0, 0, 0, 0, 0)),
         };
         UdpMetadata::new(to, (self == Self::Unspecified).then_some(zero))
     }
@@ -101,10 +103,10 @@ fn closed_across<TM: TcpMemory, UM: UdpMemory>(
     h.addresses(&[a, b]);
     h.routes(&[default_route(family, R1)]);
     h.run(3000);
-    let to = source.to(family, IpEndpoint::new(far(family), 5000));
+    let to = source.to(family, Endpoint::new(far(family), 5000));
     let open = |h: &mut Host<TM, UM>| -> Result<UdpSocket, Error> {
         match source {
-            Source::Bound => h.net.bind_udp(IpEndpoint::new(near(family, A), PORT)),
+            Source::Bound => h.net.bind_udp(Endpoint::new(near(family, A), PORT)),
             Source::Chosen | Source::Unspecified => h.net.bind_udp(PORT),
         }
     };
@@ -195,7 +197,7 @@ fn closed_during_the_test<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>, rep
     h.routes(&[default_route(V6, R1)]);
     h.run(2);
     let u = h.net.bind_udp(PORT).unwrap();
-    let to = IpEndpoint::new(far(V6), 5000);
+    let to = Endpoint::new(far(V6), 5000);
     let early = h.net.udp_mut(&u).send_to(&[1], to);
     assert_eq!(early, Err(Error::Unaddressable));
     h.run(2);
@@ -238,7 +240,7 @@ fn closed_with_no_address_left<TM: TcpMemory, UM: UdpMemory>(
     h.routes(&[default_route(family, R1)]);
     h.run(3000);
     let u = h.net.bind_udp(PORT).unwrap();
-    let to = source.to(family, IpEndpoint::new(far(family), 5000));
+    let to = source.to(family, Endpoint::new(far(family), 5000));
     h.net.udp_mut(&u).send_to(&[1], to).unwrap();
     h.addresses(&[]);
     h.run(5);
@@ -270,8 +272,8 @@ fn closed_beside_the_test<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>) {
     h.routes(&[default_route(V6, R1)]);
     h.run(3000);
     h.answer = false;
-    let u = h.net.bind_udp(IpEndpoint::new(near(V6, A), PORT)).unwrap();
-    let to = IpEndpoint::new(far(V6), 5000);
+    let u = h.net.bind_udp(Endpoint::new(near(V6, A), PORT)).unwrap();
+    let to = Endpoint::new(far(V6), 5000);
     h.addresses(&[cidr(V6, B), cidr(V6, A)]);
     h.net.udp_mut(&u).send_to(&[1], to).unwrap();
     h.run(2);

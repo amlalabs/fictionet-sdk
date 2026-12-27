@@ -5,10 +5,12 @@
 
 use std::collections::BTreeMap;
 
+use fictionet_core::Address;
 use fictionet_net::memory::{message_arena, reassembly_arena};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr};
 use fictionet_net::{Error, Net, Secrets};
 
 struct Rng(u64);
@@ -195,9 +197,9 @@ fn one_arena<const R: usize, const MB: usize>(
     if on_ethernet || t.connections == 0 {
         return;
     }
-    let me = IpAddress::v4(10, 0, 0, 1);
+    let me = Address::V4([10, 0, 0, 1]);
     net.set_ip_addrs(&[IpCidr::new(me, 24).unwrap()]).unwrap();
-    let there = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80);
+    let there = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
     let _client = net.connect(there, 0).unwrap();
     net.poll(Instant::from_millis(0), &mut device);
     assert_eq!(device.sent.len(), 1, "the SYN");

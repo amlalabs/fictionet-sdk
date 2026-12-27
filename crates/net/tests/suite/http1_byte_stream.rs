@@ -12,6 +12,7 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use fictionet_codec::parse::Span;
+use fictionet_core::Address;
 use fictionet_core::{Time, byte_stream::octets::Octets};
 use fictionet_engine_http1::{
     Command, Config as HttpConfig, Event, Head, Http1, NoClock, RequestContext, ResponseContext,
@@ -23,7 +24,7 @@ use fictionet_interface_byte_stream::socket::{
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp::{State, TcpStatus};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr};
 use fictionet_net::{Error, Net, OwnedNet, TcpStream};
 
 use super::memory::net_tcp_only;
@@ -75,7 +76,7 @@ fn make_net(device: &mut Pipe, last: u8, connections: usize, buffer: usize) -> O
     )
     .build(device, Instant::from_millis(0))
     .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap()])
+    net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
         .unwrap();
     net
 }
@@ -597,10 +598,9 @@ fn ok_response(body: &[u8], chunk_size: usize, close: bool) -> Vec<Cmd> {
 /// ESTABLISHED. The server's listener takes this one connection only.
 fn connect_pair(net: &mut NetPair, client_port: u16) -> (Option<TcpStream>, Option<TcpStream>) {
     let mut listener = net.server.listen(80).expect("server listen");
-    let remote = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80);
     let client = net
         .client
-        .connect(remote, client_port)
+        .connect((Address::V4([10, 0, 0, 2]), 80), client_port)
         .expect("client connect");
     let mut server = None;
     for _ in 0..64 {

@@ -14,7 +14,9 @@ It is whole: paste it into `src/main.rs` and run it.
 ```rust
 use fictionet::net::phy::{Loopback, Medium};
 use fictionet::net::time::Instant;
-use fictionet::net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet::Address;
+use fictionet::net::socket::Endpoint;
+use fictionet::net::wire::{HardwareAddress, IpCidr};
 use fictionet::net::{Error, Limits, Net, Secrets};
 
 fn main() -> Result<(), Error> {
@@ -31,12 +33,12 @@ fn main() -> Result<(), Error> {
     // Two UDP sockets.
     let limits = Limits::new().udp_sockets(2);
     let mut net = Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut device, Instant::ZERO)?;
-    let address = IpAddress::v4(10, 0, 0, 1);
+    let address = Address::V4([10, 0, 0, 1]);
     net.set_ip_addrs(&[IpCidr::new(address, 24)?])?;
 
     let server = net.bind_udp(7000)?;
     let client = net.bind_udp(0)?; // 0: any free port
-    net.udp_mut(&client).send_to(b"hello", IpEndpoint::new(address, 7000))?;
+    net.udp_mut(&client).send_to(b"hello", Endpoint::new(address, 7000))?;
     net.poll(Instant::ZERO, &mut device); // sends it
     net.poll(Instant::ZERO, &mut device); // receives it
 

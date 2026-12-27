@@ -3,7 +3,9 @@
 //! packet to or from it is lost. A new address is tested, and one left out
 //! is withdrawn.
 
-use fictionet_net::wire::{IpCidr, IpEndpoint};
+use fictionet_core::Address;
+use fictionet_net::socket::Endpoint;
+use fictionet_net::wire::{IpCidr, Ipv6Address};
 use fictionet_net::{Net, OwnedNet};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
@@ -54,9 +56,9 @@ pub(super) fn apply<TM: TcpMemory, UM: UdpMemory>(h: &mut Host<TM, UM>, change: 
     let unrelated = |family| {
         let mut r = route(family, R2);
         r.cidr = match family {
-            V4 => IpCidr::new(fictionet_net::wire::IpAddress::v4(30, 0, 0, 0), 8).unwrap(),
+            V4 => IpCidr::new(Address::V4([30, 0, 0, 0]), 8).unwrap(),
             V6 => IpCidr::new(
-                fictionet_net::wire::IpAddress::v6(0x2001, 0xdba, 0, 0, 0, 0, 0, 0),
+                Address::from(Ipv6Address::new(0x2001, 0xdba, 0, 0, 0, 0, 0, 0)),
                 32,
             )
             .unwrap(),
@@ -129,8 +131,8 @@ fn solicitations_are_answered<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>,
 
 fn datagrams_go_both_ways<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>, change: Change) {
     start(&mut h);
-    let peer = IpEndpoint::new(near(V6, PEER), 5000);
-    let local = IpEndpoint::new(near(V6, OWN), 4000);
+    let peer = Endpoint::new(near(V6, PEER), 5000);
+    let local = Endpoint::new(near(V6, OWN), 4000);
     let u = h.net.bind_udp(local).unwrap();
     h.net.udp_mut(&u).send_to(&[0xff, 0xff], peer).unwrap();
     h.run(10);
@@ -171,7 +173,7 @@ fn a_connection_does_not_stall<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>
     h.peer = Some((peer, wire));
     start(&mut h);
     let mut listener = h.net.listen(80).unwrap();
-    let to = IpEndpoint::new(near(V6, OWN), 80);
+    let to = Endpoint::new(near(V6, OWN), 80);
     let client = h.peer.as_mut().unwrap().0.connect(to, 0).unwrap();
     h.run(50);
     let server = h.net.accept(&mut listener).unwrap().expect("accepted");

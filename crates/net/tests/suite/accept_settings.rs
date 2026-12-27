@@ -3,11 +3,11 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use super::accept_wire::{Wire, sum};
+use fictionet_core::Address;
 use fictionet_net::phy::Medium;
+use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{
-    EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address,
-};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv4Address, Ipv6Address};
 use fictionet_net::{Error, Limits, Net, OwnedNet, UdpMetadata};
 use fictionet_net::{PollIngressSingleResult, Route};
 
@@ -18,15 +18,15 @@ const fn ms(t: i64) -> Instant {
     Instant::from_millis(t)
 }
 
-const fn v4(last: u8) -> IpAddress {
-    IpAddress::v4(10, 0, 0, last)
+const fn v4(last: u8) -> Address {
+    Address::V4([10, 0, 0, last])
 }
 
-const fn v6(last: u16) -> IpAddress {
-    IpAddress::v6(0x2001, 0xdb8, 0, 0, 0, 0, 0, last)
+const fn v6(last: u16) -> Address {
+    Address::V6(Ipv6Address::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, last).octets())
 }
 
-fn host(medium: Medium, own: &[(IpAddress, u8)]) -> (OwnedNet, Wire) {
+fn host(medium: Medium, own: &[(Address, u8)]) -> (OwnedNet, Wire) {
     let mut wire = Wire::new(medium);
     let hardware = match medium {
         Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress(OUR_MAC)),
@@ -49,7 +49,7 @@ fn host(medium: Medium, own: &[(IpAddress, u8)]) -> (OwnedNet, Wire) {
     (net, wire)
 }
 
-fn cidrs(own: &[(IpAddress, u8)]) -> Vec<IpCidr> {
+fn cidrs(own: &[(Address, u8)]) -> Vec<IpCidr> {
     own.iter().map(|a| IpCidr::new(a.0, a.1).unwrap()).collect()
 }
 
@@ -93,11 +93,9 @@ fn ipv4s(frames: &[Vec<u8>]) -> Vec<([u8; 6], u8)> {
         .collect()
 }
 
-fn send(net: &mut OwnedNet, to: IpAddress) -> Result<(), Error> {
+fn send(net: &mut OwnedNet, to: Address) -> Result<(), Error> {
     let socket = net.bind_udp(0).unwrap();
-    let sent = net
-        .udp_mut(&socket)
-        .send_to(b"four", IpEndpoint::new(to, 53));
+    let sent = net.udp_mut(&socket).send_to(b"four", Endpoint::new(to, 53));
     net.close(socket).unwrap();
     sent
 }
@@ -107,19 +105,19 @@ fn accept_settings_groups() {
     for medium in [Medium::Ethernet, Medium::Ip] {
         let (mut net, _) = host(medium, &[(v4(1), 24), (v6(1), 64)]);
         for no in [
-            IpAddress::v4(224, 0, 0, 1),
+            Address::V4([224, 0, 0, 1]),
             v4(7),
-            IpAddress::v4(240, 0, 0, 1),
-            IpAddress::v6(0xff02, 0, 0, 0, 0, 0, 0, 1),
-            IpAddress::v6(0xff01, 0, 0, 0, 0, 0, 0, 5),
-            IpAddress::v6(0xff00, 0, 0, 0, 0, 0, 0, 5),
+            Address::V4([240, 0, 0, 1]),
+            Address::from(Ipv6Address::new(0xff02, 0, 0, 0, 0, 0, 0, 1)),
+            Address::from(Ipv6Address::new(0xff01, 0, 0, 0, 0, 0, 0, 5)),
+            Address::from(Ipv6Address::new(0xff00, 0, 0, 0, 0, 0, 0, 5)),
             v6(7),
         ] {
             assert!(!net.join_multicast_group(no), "{medium:?} joined {no}");
             assert!(!net.leave_multicast_group(no), "{medium:?} left {no}");
         }
-        let four = |n: u8| IpAddress::v4(224, 1, 1, n);
-        let six = |n: u8| IpAddress::v6(0xff05, 0, 0, 0, 0, 0, 1, u16::from(n));
+        let four = |n: u8| Address::V4([224, 1, 1, n]);
+        let six = |n: u8| Address::from(Ipv6Address::new(0xff05, 0, 0, 0, 0, 0, 1, u16::from(n)));
         let mut both = |join: bool, n| {
             if join {
                 (
@@ -237,7 +235,7 @@ fn accept_settings_directed_broadcast() {
 fn accept_settings_routes() {
     let (mut net, _) = host(Medium::Ip, &[(v4(1), 24)]);
     let route = |n: u8| Route {
-        cidr: IpCidr::new(IpAddress::v4(20, n, 0, 0), 16).unwrap(),
+        cidr: IpCidr::new(Address::V4([20, n, 0, 0]), 16).unwrap(),
         via_router: v4(9),
         preferred_until: None,
         expires_at: None,
@@ -306,7 +304,7 @@ fn accept_settings_ipv6_address() {
     for medium in [Medium::Ethernet, Medium::Ip] {
         let (mut net, mut wire) = host(medium, &[(v4(1), 24), (v6(1), 64)]);
         let socket = net.bind_udp(0).unwrap();
-        let to = IpEndpoint::new(v6(9), 53);
+        let to = Endpoint::new(v6(9), 53);
         // A datagram that names no source has none yet, so its send is refused.
         let unnamed = net.udp_mut(&socket).send_to(b"four", to);
         if medium == Medium::Ethernet {
@@ -315,7 +313,7 @@ fn accept_settings_ipv6_address() {
             assert_eq!(unnamed, Ok(()));
         }
         // So has a connection that names none; one that names it waits.
-        let peer = IpEndpoint::new(v6(9), 80);
+        let peer = Endpoint::new(v6(9), 80);
         let chosen = net.connect(peer, 0);
         if medium == Medium::Ethernet {
             assert_eq!(chosen.err(), Some(Error::Unaddressable));
@@ -405,17 +403,15 @@ fn accept_settings_calls_with_nothing_to_give() {
         net.udp_mut(&socket).recv_from(&mut out),
         Err(Error::WouldBlock)
     ));
-    let stream = net.connect(IpEndpoint::new(v4(9), 80), 0).unwrap();
+    let stream = net.connect(Endpoint::new(v4(9), 80), 0).unwrap();
     let local = net.tcp(&stream).status().unwrap().local.unwrap();
-    assert_eq!(local.address, fictionet_core::Address::V4([10, 0, 0, 1]));
+    assert_eq!(local.address, Address::V4([10, 0, 0, 1]));
     assert_eq!(net.tcp_mut(&stream).send(&[1; 5000]), Ok(4096));
     assert_eq!(net.tcp_mut(&stream).send(&[1]), Ok(0));
     // The connection is not open yet: the read finds nothing (RFC 9293 3.10.3, "Queue for processing").
     assert_eq!(net.tcp_mut(&stream).recv(&mut out), Ok(0));
     // Nothing goes from an address the interface does not hold, or gave up.
-    let _other = net
-        .connect(IpEndpoint::new(v4(9), 80), (v4(77), 5))
-        .unwrap();
+    let _other = net.connect(Endpoint::new(v4(9), 80), (v4(77), 5)).unwrap();
     let sent = poll(&mut net, &mut wire, 0);
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0][12..16], [10, 0, 0, 1]);

@@ -3,9 +3,10 @@
 //! has a packet for it; Linux frees a `NUD_FAILED` entry whoever it was.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use fictionet_core::Address;
 use fictionet_net::OwnedNet;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::IpAddress;
+use fictionet_net::wire::Ipv6Address;
 
 use super::neighbour_given_up::{ROUTERS, behind, host, send, silent};
 use super::no_neighbour_place_free::frames;
@@ -81,8 +82,8 @@ fn a_router_whose_memory_was_taken_is_asked_for_by_the_next_packet() {
 #[test]
 fn the_choice_among_routers_does_not_depend_on_the_memory() {
     /// A host that only a default router leads to.
-    const fn far(host: u16) -> IpAddress {
-        IpAddress::v6(0x2001, 0xdb8, 0xff, 0, 0, 0, 0, host)
+    const fn far(host: u16) -> Address {
+        Address::V6(Ipv6Address::new(0x2001, 0xdb8, 0xff, 0, 0, 0, 0, host).octets())
     }
     for taken in [false, true] {
         let asked = asked(11_400, |net, ms| match ms {

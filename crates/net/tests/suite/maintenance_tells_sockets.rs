@@ -3,11 +3,13 @@
 //! put off, and that a neighbour did not answer. A caller may split its
 //! polls without losing either.
 
+use fictionet_core::Address;
 use fictionet_interface_datagrams::{IcmpMessage, SendRefusal};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::udp::UdpError;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr};
 use fictionet_net::{Limits, Net, OwnedNet};
 
 use super::no_neighbour_place_free::{frames, put};
@@ -25,8 +27,8 @@ const fn at(ms: i64) -> Instant {
     Instant::from_millis(ms)
 }
 
-fn v6(bits: u128) -> IpAddress {
-    IpAddress::Ipv6(bits.into())
+const fn v6(bits: u128) -> Address {
+    Address::v6(bits)
 }
 
 /// A host at `10.0.0.1` and `fd00::1` whose addresses are tested, at 4990 ms.
@@ -46,7 +48,7 @@ fn host(port: &mut FixedPipe, wire: &mut FixedPipe) -> OwnedNet {
     .build(port, Instant::ZERO)
     .unwrap();
     net.set_ip_addrs(&[
-        IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap(),
+        IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap(),
         IpCidr::new(v6(ME6), 64).unwrap(),
     ])
     .unwrap();
@@ -70,10 +72,10 @@ enum Drive {
 
 /// The errors a socket reads and the frames the host sends, each with the
 /// time, in the 25 s after the socket sent to `silent`, which never answers.
-fn told_and_sent(silent: IpAddress, tcp: bool, drive: Drive) -> (Told, Vec<(i64, Vec<u8>)>) {
+fn told_and_sent(silent: Address, tcp: bool, drive: Drive) -> (Told, Vec<(i64, Vec<u8>)>) {
     let (mut port, mut wire) = FixedPipe::pair();
     let mut net = host(&mut port, &mut wire);
-    let remote = IpEndpoint::new(silent, 9000);
+    let remote = Endpoint::new(silent, 9000);
     let udp = net.bind_udp(9000).unwrap();
     let stream = tcp.then(|| net.connect(remote, 0).unwrap());
     if !tcp {
@@ -115,7 +117,7 @@ fn told_and_sent(silent: IpAddress, tcp: bool, drive: Drive) -> (Told, Vec<(i64,
 
 /// What the socket is told when `poll` drives the host; split polls tell
 /// it the same and send the same frames at the same times.
-fn split_polls_tell_and_send_the_same(silent: IpAddress, tcp: bool) -> Told {
+fn split_polls_tell_and_send_the_same(silent: Address, tcp: bool) -> Told {
     let whole = told_and_sent(silent, tcp, Drive::Poll);
     assert_ne!(whole.1, [], "frames go to the silent neighbour");
     for drive in [Drive::NoFrameThenPoll, Drive::NoFrameThenEgress] {
@@ -151,7 +153,7 @@ fn a_tcp_connection_hears_of_a_silent_ipv6_neighbour() {
 /// for it.
 #[test]
 fn split_polls_say_of_a_silent_ipv4_neighbour_what_poll_says() {
-    let silent = IpAddress::v4(10, 0, 0, 3);
+    let silent = Address::V4([10, 0, 0, 3]);
     let refused = UdpError::Refused(SendRefusal::LocalNetwork);
     assert_eq!(
         split_polls_tell_and_send_the_same(silent, false),
@@ -272,7 +274,7 @@ fn wakes_for_the_reset(last: fn(&mut OwnedNet, Instant)) {
 
     let asked: Vec<_> = (2..10)
         .map(|host| {
-            let remote = IpEndpoint::new(IpAddress::v4(10, 0, 0, host), 80);
+            let remote = Endpoint::new(Address::V4([10, 0, 0, host]), 80);
             net.connect(remote, 0).unwrap()
         })
         .collect();

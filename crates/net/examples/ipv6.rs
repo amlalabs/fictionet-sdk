@@ -6,9 +6,11 @@
 //! cargo run -p fictionet-net --example ipv6
 //! ```
 
+use fictionet_core::Address;
 use fictionet_net::phy::{Loopback, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{HardwareAddress, IpCidr, Ipv6Address};
 use fictionet_net::{Error, Limits, Net, Secrets};
 
 fn main() -> Result<(), Error> {
@@ -27,11 +29,11 @@ fn main() -> Result<(), Error> {
     let mut net =
         Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut device, Instant::ZERO)?;
     // A unique local address (RFC 4193).
-    let address = IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 1);
+    let address = Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 1));
     net.set_ip_addrs(&[IpCidr::new(address, 64)?])?;
 
     let mut listener = net.listen(80)?;
-    let client = net.connect(IpEndpoint::new(address, 80), 0)?;
+    let client = net.connect(Endpoint::new(address, 80), 0)?;
     let (mut server, mut sent) = (None, false);
     for ms in 0..1000 {
         net.poll(Instant::from_millis(ms), &mut device);
@@ -48,13 +50,13 @@ fn main() -> Result<(), Error> {
         }
         let Some(stream) = &server else { continue };
         let status = net.tcp(stream).status()?;
-        let Some(remote) = status.remote.map(IpEndpoint::from) else {
+        let Some(remote) = status.remote else {
             continue;
         };
         if status.can_recv {
             net.tcp_mut(stream).recv_with(|data| {
                 let text = String::from_utf8_lossy(data);
-                println!("server got {text:?} from [{}]:{}", remote.addr, remote.port);
+                println!("server got {text:?} from {remote}");
                 (data.len(), ())
             })?;
             return Ok(());

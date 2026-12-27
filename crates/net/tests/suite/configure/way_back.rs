@@ -5,9 +5,9 @@
 use super::*;
 use fictionet_net::TcpStream;
 use fictionet_net::memory::{OwnedTcp, OwnedUdp};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Duration;
-use fictionet_net::wire::IpEndpoint;
 
 /// What is refused. `SynAgain` and `DataAgain` went once, and their timer
 /// runs out while there is no way.
@@ -40,7 +40,7 @@ struct Case {
     h: Host<OwnedTcp, OwnedUdp<false>>,
     family: Family,
     way: Way,
-    peer: IpAddress,
+    peer: Address,
 }
 
 impl Case {
@@ -78,8 +78,8 @@ impl Case {
             }
             Way::Source => self.h.addresses(&[]),
             Way::Advertised => {
-                let router = IpAddress::v6(0xfe80, 0, 0, 0, 0, 0, 0, R1.into());
-                let all = IpAddress::v6(0xff02, 0, 0, 0, 0, 0, 0, 1);
+                let router = Address::from(Ipv6Address::new(0xfe80, 0, 0, 0, 0, 0, 0, R1.into()));
+                let all = Address::from(Ipv6Address::new(0xff02, 0, 0, 0, 0, 0, 0, 1));
                 let lifetime = if there { 7 } else { 0 };
                 let mut m = vec![134, 0, 0, 0, 64, 0, lifetime, 0];
                 m.extend([0; 8]);
@@ -101,7 +101,7 @@ impl Case {
     }
 
     fn dial(&mut self) -> TcpStream {
-        let to = IpEndpoint::new(self.peer, 80);
+        let to = Endpoint::new(self.peer, 80);
         self.h.net.connect(to, 0).unwrap()
     }
 

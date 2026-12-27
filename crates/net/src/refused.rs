@@ -6,7 +6,9 @@
 //! # use fictionet_net::{Limits, Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
-//! # use fictionet_net::wire::{HardwareAddress, IpAddress, IpEndpoint};
+//! # use fictionet_core::Address;
+//! # use fictionet_net::socket::Endpoint;
+//! # use fictionet_net::wire::HardwareAddress;
 //! # let mut device = Loopback::new(Medium::Ip);
 //! # let secrets = Secrets {
 //! #     tcp_sequence_numbers: [1; 32],
@@ -17,7 +19,7 @@
 //! #     duplicate_address_nonces: [6; 32],
 //! # };
 //! # let mut net = Net::builder(HardwareAddress::Ip, secrets, Limits::new().tcp_sockets(1)).build(&mut device, Instant::ZERO).unwrap();
-//! let s = net.connect(IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80), 0).unwrap();
+//! let s = net.connect(Endpoint::new(Address::V4([10, 0, 0, 2]), 80), 0).unwrap();
 //! net.close(s).unwrap();
 //! let _ = net.tcp_mut(&s).send(b"x"); // refused: `s` moved into close
 //! ```
@@ -70,7 +72,9 @@
 //! # use fictionet_net::{Limits, Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
-//! # use fictionet_net::wire::{HardwareAddress, IpAddress, IpEndpoint};
+//! # use fictionet_core::Address;
+//! # use fictionet_net::socket::Endpoint;
+//! # use fictionet_net::wire::HardwareAddress;
 //! # let mut device = Loopback::new(Medium::Ip);
 //! # let secrets = Secrets {
 //! #     tcp_sequence_numbers: [1; 32],
@@ -81,7 +85,7 @@
 //! #     duplicate_address_nonces: [6; 32],
 //! # };
 //! # let mut net = Net::builder(HardwareAddress::Ip, secrets, Limits::new().tcp_sockets(1)).build(&mut device, Instant::ZERO).unwrap();
-//! let s = net.connect(IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80), 0).unwrap();
+//! let s = net.connect(Endpoint::new(Address::V4([10, 0, 0, 2]), 80), 0).unwrap();
 //! let _ = net.tcp(&s).send(b"x"); // refused: `tcp` reads; `tcp_mut` sends
 //! ```
 //!
@@ -114,7 +118,9 @@
 //! # use fictionet_net::{Limits, Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
-//! # use fictionet_net::wire::{HardwareAddress, IpAddress, IpEndpoint};
+//! # use fictionet_core::Address;
+//! # use fictionet_net::socket::Endpoint;
+//! # use fictionet_net::wire::HardwareAddress;
 //! # let mut device = Loopback::new(Medium::Ip);
 //! # let secrets = Secrets {
 //! #     tcp_sequence_numbers: [1; 32],
@@ -125,7 +131,7 @@
 //! #     duplicate_address_nonces: [6; 32],
 //! # };
 //! # let mut net = Net::builder(HardwareAddress::Ip, secrets, Limits::new().tcp_sockets(1)).build(&mut device, Instant::ZERO).unwrap();
-//! let s = net.connect(IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80), 0).unwrap();
+//! let s = net.connect(Endpoint::new(Address::V4([10, 0, 0, 2]), 80), 0).unwrap();
 //! let tcp = net.tcp(&s);
 //! let data = tcp.peek(64).unwrap();
 //! net.poll(Instant::ZERO, &mut device); // refused: `data` borrows the network

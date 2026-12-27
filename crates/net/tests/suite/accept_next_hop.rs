@@ -3,18 +3,18 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use super::accept_wire::{Wire, sum};
+use fictionet_core::Address;
 use fictionet_net::Route;
 use fictionet_net::phy::Medium;
+use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{
-    EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address,
-};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv4Address};
 use fictionet_net::{Limits, Net, OwnedNet};
 
 const OUR_MAC: [u8; 6] = [2, 0, 0, 0, 0, 1];
 
-fn v4(a: [u8; 4]) -> IpAddress {
-    IpAddress::v4(a[0], a[1], a[2], a[3])
+fn v4(a: [u8; 4]) -> Address {
+    Address::V4([a[0], a[1], a[2], a[3]])
 }
 
 fn mac(of: [u8; 4]) -> [u8; 6] {
@@ -154,7 +154,7 @@ fn accept_next_hop_of_one_datagram() {
     }
     let socket = net.bind_udp(1024).unwrap();
     net.udp_mut(&socket)
-        .send_to(b"abc", IpEndpoint::new(v4([198, 51, 100, 5]), 53))
+        .send_to(b"abc", Endpoint::new(v4([198, 51, 100, 5]), 53))
         .unwrap();
     net.poll(Instant::ZERO, &mut wire);
     println!("{:?}", wire.tx);
@@ -172,7 +172,7 @@ fn accept_next_hop_of_the_link_local_broadcast() {
         .unwrap();
     let socket = net.bind_udp(1000).unwrap();
     net.udp_mut(&socket)
-        .send_to(b"four", IpEndpoint::new(v4([169, 254, 255, 255]), 53))
+        .send_to(b"four", Endpoint::new(v4([169, 254, 255, 255]), 53))
         .unwrap();
     net.poll(Instant::ZERO, &mut wire);
     println!("{:?}", wire.tx);
@@ -267,7 +267,7 @@ fn accept_next_hop_of_every_frame() {
             };
             let _ = net
                 .udp_mut(&sockets[draw(2)])
-                .send_to(b"four", IpEndpoint::new(v4(to), 53));
+                .send_to(b"four", Endpoint::new(v4(to), 53));
         }
         // An Echo Request, or a datagram for a port of no socket, from a station of no address of ours: the answer
         // goes by the routes.

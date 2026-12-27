@@ -5,12 +5,14 @@
 //! send by itself too.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use fictionet_core::Address;
 use fictionet_net::Route;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp::State;
 use fictionet_net::socket::udp::{SendRefusal, UdpError};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{HardwareAddress, IpCidr, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet, TcpStream, UdpSocket};
 
 /// A bare IP link that keeps the packets sent.
@@ -46,26 +48,26 @@ impl Device for Link {
     }
 }
 
-fn on_link(v6: bool, last: u8) -> IpAddress {
+fn on_link(v6: bool, last: u8) -> Address {
     if v6 {
-        IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, u16::from(last))
+        Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, u16::from(last)))
     } else {
-        IpAddress::v4(10, 0, 0, last)
+        Address::V4([10, 0, 0, last])
     }
 }
 
-fn far(v6: bool) -> IpAddress {
+fn far(v6: bool) -> Address {
     if v6 {
-        IpAddress::v6(0xfd01, 0, 0, 0, 0, 0, 0, 9)
+        Address::from(Ipv6Address::new(0xfd01, 0, 0, 0, 0, 0, 0, 9))
     } else {
-        IpAddress::v4(192, 0, 2, 9)
+        Address::V4([192, 0, 2, 9])
     }
 }
 
-fn octets(address: IpAddress) -> Vec<u8> {
+fn octets(address: Address) -> Vec<u8> {
     match address {
-        IpAddress::Ipv4(a) => a.octets().to_vec(),
-        IpAddress::Ipv6(a) => a.octets().to_vec(),
+        Address::V4(a) => a.to_vec(),
+        Address::V6(a) => a.to_vec(),
     }
 }
 
@@ -135,8 +137,8 @@ fn host(v6: bool, last: u8, link: &mut Link) -> OwnedNet {
 
 fn gateway(v6: bool) -> Route {
     match on_link(v6, 2) {
-        IpAddress::Ipv4(a) => Route::new_ipv4_gateway(a),
-        IpAddress::Ipv6(a) => Route::new_ipv6_gateway(a),
+        Address::V4(a) => Route::new_ipv4_gateway(a.into()),
+        Address::V6(a) => Route::new_ipv6_gateway(a.into()),
     }
 }
 
@@ -150,7 +152,7 @@ enum Queued {
 const NEAR_PORT: u16 = 80;
 const FAR_PORT: u16 = 81;
 
-fn queue(net: &mut OwnedNet, tcp: bool, to: IpEndpoint) -> Queued {
+fn queue(net: &mut OwnedNet, tcp: bool, to: Endpoint) -> Queued {
     if tcp {
         return Queued::Tcp(net.connect(to, 0).unwrap());
     }
@@ -173,7 +175,7 @@ fn error_of(net: &mut OwnedNet, queued: &Queued) -> Option<UdpError> {
 }
 
 /// The unit is the SYN, or the datagram, queued to `to`.
-fn is_unit(unit: &Unit, tcp: bool, v6: bool, to: IpAddress, port: u16) {
+fn is_unit(unit: &Unit, tcp: bool, v6: bool, to: Address, port: u16) {
     assert_eq!(unit.from, octets(on_link(v6, 1)));
     assert_eq!(unit.to, octets(to));
     assert_eq!(unit.port(), port);
@@ -200,8 +202,8 @@ fn a_unit_without_a_route_is_refused_and_the_other_goes() {
                     net.poll(Instant::from_millis(ms), &mut link);
                 }
                 net.set_routes(&[gateway(v6)]).unwrap();
-                let near_to = IpEndpoint::new(on_link(v6, 2), NEAR_PORT);
-                let far_to = IpEndpoint::new(far(v6), FAR_PORT);
+                let near_to = Endpoint::new(on_link(v6, 2), NEAR_PORT);
+                let far_to = Endpoint::new(far(v6), FAR_PORT);
                 let (near, refused) = if far_first {
                     let refused = queue(&mut net, far_tcp, far_to);
                     (queue(&mut net, near_tcp, near_to), refused)
@@ -312,13 +314,13 @@ fn a_segment_too_long_for_its_path_is_cut_and_the_other_unit_goes() {
         });
         let mut now = 0;
         let mut listener = b.0.listen(NEAR_PORT).unwrap();
-        let peer = IpEndpoint::new(on_link(v6, 2), NEAR_PORT);
+        let peer = Endpoint::new(on_link(v6, 2), NEAR_PORT);
         let stream = a.0.connect(peer, 0).unwrap();
         exchange(&mut a, &mut b, &mut now);
         let server = b.0.accept(&mut listener).unwrap().expect("the connection");
 
         let probe = a.0.bind_udp(2000).unwrap();
-        let to = IpEndpoint::new(on_link(v6, 2), 2001);
+        let to = Endpoint::new(on_link(v6, 2), 2001);
         a.0.udp_mut(&probe).send_to(&[7; 1400], to).unwrap();
         a.0.poll(Instant::from_millis(now), &mut a.1);
         let probed = a.1.sent.pop().expect("the long datagram");
@@ -326,7 +328,7 @@ fn a_segment_too_long_for_its_path_is_cut_and_the_other_unit_goes() {
 
         let data: Vec<u8> = (0..4000u32).map(|n| (n % 251) as u8).collect();
         assert_eq!(a.0.tcp_mut(&stream).send(&data), Ok(data.len()));
-        let other = IpEndpoint::new(on_link(v6, 3), FAR_PORT);
+        let other = Endpoint::new(on_link(v6, 3), FAR_PORT);
         let socket = queue(&mut a.0, false, other);
         a.0.poll(Instant::from_millis(now), &mut a.1);
         let packets = a.1.sent.clone();

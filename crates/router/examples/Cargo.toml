@@ -11,5 +11,6 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+fictionet-core = { path = "../../base/core" }
 fictionet-net = { path = "../../net" }
 fictionet-router = { path = ".." }

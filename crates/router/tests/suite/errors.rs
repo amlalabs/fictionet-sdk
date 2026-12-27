@@ -123,7 +123,7 @@ fn no_error_to_an_ipv4_link_local_address() {
 fn no_error_about_a_broadcast_that_a_rule_gave_one_destination() {
     let rule = |packet: &mut Packet<'_>, _: &mut Hop| {
         let mut flow = packet.flow()?.unwrap();
-        flow.destination.addr = v4(B);
+        flow.destination.address = v4(B);
         packet.set_flow(flow)
     };
     let all = [10, 0, 1, 255];

@@ -2,11 +2,13 @@
 //! calls and their counts, the UDP place, the layout, and a device that
 //! lends too little.
 
+use fictionet_core::Address;
 use fictionet_net::memory::{Arena, LayoutError};
 use fictionet_net::phy::Device;
+use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{HardwareAddress, IpCidr};
 use fictionet_net::{BorrowedNet, Error, Limits, Net, TcpListener, TcpStream};
 
 use super::memory::{Link, Memory, links, net_limits};
@@ -26,7 +28,7 @@ fn net_in<'a>(
     )
     .build_in(memory.arenas(), device, Instant::from_millis(0))
     .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, host), 24).unwrap()])
+    net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, host]), 24).unwrap()])
         .unwrap();
     net
 }
@@ -80,7 +82,7 @@ fn send_written_takes_no_more_than_the_room_and_no_room_past_a_poll() {
     let mut na = net_in(&mut ma, &mut a, 1, la);
     let mut nb = net_in(&mut mb, &mut b, 2, lb);
     let mut listener = nb.listen(80).unwrap();
-    let remote = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80);
+    let remote = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
     let client = na.connect(remote, 0).unwrap();
     assert!(
         !na.tcp_mut(&client).reserve().unwrap().is_empty(),
@@ -131,7 +133,7 @@ fn a_placed_datagram_goes_only_once_written() {
     let mut nb = net_in(&mut mb, &mut b, 2, lb);
     let ua = na.bind_udp(1000).unwrap();
     let ub = nb.bind_udp(2000).unwrap();
-    let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 2000);
+    let to = Endpoint::new(Address::V4([10, 0, 0, 2]), 2000);
     let mut u = na.udp_mut(&ua);
     let place = u.reserve(4, to).unwrap();
     place.copy_from_slice(b"ping");
@@ -172,7 +174,7 @@ fn a_refused_place_keeps_the_one_before() {
     let mut nb = net_in(&mut mb, &mut b, 2, lb);
     let ua = na.bind_udp(1000).unwrap();
     let ub = nb.bind_udp(2000).unwrap();
-    let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 2000);
+    let to = Endpoint::new(Address::V4([10, 0, 0, 2]), 2000);
     let mut u = na.udp_mut(&ua);
     let place = u.reserve(4, to).unwrap();
     place.copy_from_slice(b"old!");
@@ -200,7 +202,7 @@ fn a_device_that_lends_too_little_sends_nothing() {
     let mut na = net_in(&mut ma, &mut a, 1, la);
     let mut nb = net_in(&mut mb, &mut b, 2, lb);
     let ua = na.bind_udp(1000).unwrap();
-    let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 2000);
+    let to = Endpoint::new(Address::V4([10, 0, 0, 2]), 2000);
     na.udp_mut(&ua).send_to(b"ping", to).unwrap();
     a.short = true;
     for ms in 0..20 {
@@ -255,10 +257,10 @@ fn a_warm_poll_allocates_nothing() {
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(9, 1), limits)
         .build_in(m.arenas(), &mut dev, Instant::from_millis(0))
         .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap()])
+    net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
         .unwrap();
     let mut listener = net.listen(80).unwrap();
-    let remote = IpEndpoint::new(IpAddress::v4(10, 0, 0, 1), 80);
+    let remote = Endpoint::new(Address::V4([10, 0, 0, 1]), 80);
     let client = net.connect(remote, 0).unwrap();
     let mut server = None;
     let mut buf = [0u8; 64];

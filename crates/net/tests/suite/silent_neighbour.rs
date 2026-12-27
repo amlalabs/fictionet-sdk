@@ -2,9 +2,11 @@
 //! sleeps until the link's next try or the connection's own timer, whatever
 //! number of TCP rows the host has.
 
+use fictionet_core::Address;
 use fictionet_net::phy::Device as _;
+use fictionet_net::socket::Endpoint;
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv6Address};
 use fictionet_net::{Limits, Net};
 
 use super::support::fixed_pipe::FixedPipe;
@@ -12,7 +14,7 @@ use super::support::fixed_pipe::FixedPipe;
 /// How often a host of `rows` TCP rows is polled in the 130 s after it
 /// connects to `remote`, which never answers, when the caller follows
 /// `poll_delay`; a delay of zero costs it 50 microseconds.
-fn polls_of_a_connect(remote: IpAddress, rows: usize) -> u32 {
+fn polls_of_a_connect(remote: Address, rows: usize) -> u32 {
     let (mut device, mut far_end) = FixedPipe::pair();
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1]));
     let mut net = Net::builder(
@@ -26,8 +28,12 @@ fn polls_of_a_connect(remote: IpAddress, rows: usize) -> u32 {
     .build(&mut device, Instant::ZERO)
     .unwrap();
     net.set_ip_addrs(&[
-        IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap(),
-        IpCidr::new(IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 1), 64).unwrap(),
+        IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap(),
+        IpCidr::new(
+            Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 1)),
+            64,
+        )
+        .unwrap(),
     ])
     .unwrap();
     let mut now = Instant::ZERO;
@@ -38,7 +44,7 @@ fn polls_of_a_connect(remote: IpAddress, rows: usize) -> u32 {
     let mut stream = None;
     while now < end {
         if now >= start && stream.is_none() {
-            stream = Some(net.connect(IpEndpoint::new(remote, 7), 0).unwrap());
+            stream = Some(net.connect(Endpoint::new(remote, 7), 0).unwrap());
         }
         net.poll(now, &mut device);
         while far_end.receive(now).is_some() {}
@@ -57,8 +63,8 @@ fn polls_of_a_connect(remote: IpAddress, rows: usize) -> u32 {
 #[test]
 fn a_silent_neighbour_does_not_make_the_caller_poll_over_and_over() {
     for remote in [
-        IpAddress::v4(10, 0, 0, 2),
-        IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 2),
+        Address::V4([10, 0, 0, 2]),
+        Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 2)),
     ] {
         let one = polls_of_a_connect(remote, 1);
         assert!(one < 100, "{one} polls in 130 s, to {remote}");

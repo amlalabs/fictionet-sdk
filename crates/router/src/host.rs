@@ -5,7 +5,7 @@ use fictionet_layer_ip::GivenCidr;
 use fictionet_net::Net;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{IpAddress, IpCidr};
+use fictionet_net::wire::IpCidr;
 use fictionet_net::{IFACE_MAX_ADDR_COUNT, Route};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
@@ -20,15 +20,15 @@ use crate::{Error, Hop, Origin, Router, Rule};
 /// The routes of the `Net`: all it sends goes to the router. The router looks
 /// up the way of each packet itself, so the next hop is written nowhere.
 const ROUTES: [Route; 2] = [
-    everything_by(IpAddress::v4(169, 254, 0, 1)),
-    everything_by(IpAddress::v6(0xfe80, 0, 0, 0, 0, 0, 0, 1)),
+    everything_by(Address::V4([169, 254, 0, 1])),
+    everything_by(Address::v6(0xfe80 << 112 | 1)),
 ];
 
 /// The route of all packets by the machine `router`.
-const fn everything_by(router: IpAddress) -> Route {
+const fn everything_by(router: Address) -> Route {
     let any = match router {
-        IpAddress::Ipv4(_) => IpAddress::v4(0, 0, 0, 0),
-        IpAddress::Ipv6(_) => IpAddress::v6(0, 0, 0, 0, 0, 0, 0, 0),
+        Address::V4(_) => Address::V4([0; 4]),
+        Address::V6(_) => Address::V6([0; 16]),
     };
     Route {
         cidr: all_like(any),
@@ -39,7 +39,7 @@ const fn everything_by(router: IpAddress) -> Route {
 }
 
 /// The prefix of every address of the family of `any`.
-const fn all_like(any: IpAddress) -> IpCidr {
+const fn all_like(any: Address) -> IpCidr {
     match IpCidr::new(any, 0) {
         Ok(cidr) => cidr,
         Err(_) => panic!("no prefix is shorter"),
@@ -47,7 +47,7 @@ const fn all_like(any: IpAddress) -> IpCidr {
 }
 
 /// What fills a list where no address is.
-const NONE: IpCidr = all_like(IpAddress::v4(0, 0, 0, 0));
+const NONE: IpCidr = all_like(Address::V4([0; 4]));
 
 /// The addresses a `Net` gets.
 struct List {
@@ -70,10 +70,10 @@ impl List {
     }
 
     /// Puts `cidr` at the end, unless its address is listed.
-    fn add(&mut self, new: GivenCidr) -> Result<(), Error> {
+    const fn add(&mut self, new: GivenCidr) -> Result<(), Error> {
         let mut at = 0;
         while at < self.len {
-            if same(Address::from(self.cidrs[at].address()), new.address) {
+            if same(self.cidrs[at].address(), new.address) {
                 return Ok(());
             }
             at += 1;
@@ -81,7 +81,7 @@ impl List {
         if self.len >= self.cidrs.len() {
             return Err(Error::Address);
         }
-        let Ok(cidr) = IpCidr::new(IpAddress::from(new.address), new.prefix_len) else {
+        let Ok(cidr) = IpCidr::new(new.address, new.prefix_len) else {
             return Err(Error::Address);
         };
         self.cidrs[self.len] = cidr;

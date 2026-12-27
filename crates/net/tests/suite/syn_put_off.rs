@@ -3,10 +3,12 @@
 //! SYN goes at once, and again a second after it first went (RFC 6298 rule
 //! (2.1)).
 
+use fictionet_core::Address;
+use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp::State;
 use fictionet_net::socket::udp::{DfMode, UdpOptions};
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{HardwareAddress, IpCidr};
 use fictionet_net::{
     Limits, Net,
     phy::{Device, DeviceCapabilities, Medium},
@@ -61,13 +63,13 @@ fn a_syn_without_df_goes_at_once_and_again_in_time() {
     )
     .build(&mut wire, now)
     .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap()])
+    net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
         .unwrap();
     // A router reports a narrow path to 10.0.0.2, so IPv4 sends there without DF.
-    let peer = IpAddress::v4(10, 0, 0, 2);
+    let peer = Address::V4([10, 0, 0, 2]);
     let udp = net.bind_udp(8).unwrap();
     net.udp_mut(&udp)
-        .send_to(&[7; 1000], IpEndpoint::new(peer, 9000))
+        .send_to(&[7; 1000], Endpoint::new(peer, 9000))
         .unwrap();
     net.poll(now, &mut wire);
     let quote = wire.sent.pop().expect("the datagram");
@@ -78,13 +80,13 @@ fn a_syn_without_df_goes_at_once_and_again_in_time() {
         .bind_udp_with(9, UdpOptions::new().df_mode(DfMode::Dont))
         .unwrap();
     for group in 1..=64 {
-        let to = IpEndpoint::new(IpAddress::v4(239, 0, 0, group), 9000);
+        let to = Endpoint::new(Address::V4([239, 0, 0, group]), 9000);
         net.udp_mut(&udp).send_to(b"a", to).unwrap();
         net.poll(now, &mut wire);
     }
     wire.sent.clear();
 
-    let client = net.connect(IpEndpoint::new(peer, 80), 0).unwrap();
+    let client = net.connect(Endpoint::new(peer, 80), 0).unwrap();
     let dialed = now.total_millis();
     let mut times = Vec::new();
     while net.tcp(&client).status().unwrap().state != State::Closed {

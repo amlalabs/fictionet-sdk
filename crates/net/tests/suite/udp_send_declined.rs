@@ -3,8 +3,10 @@
 
 use core::net::Ipv4Addr;
 
+use fictionet_core::Address;
+use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr};
 use fictionet_net::{AcquiringOwnedNet, Error, Limits, Net};
 
 use super::no_neighbour_place_free::frames;
@@ -28,8 +30,8 @@ fn host() -> (AcquiringOwnedNet, FixedPipe, FixedPipe) {
     (net, port, wire)
 }
 
-const fn to(port: u16) -> IpEndpoint {
-    IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), port)
+const fn to(port: u16) -> Endpoint {
+    Endpoint::new(Address::V4([10, 0, 0, 2]), port)
 }
 
 /// The place of a declined send is given up, and with it the place reserved
@@ -38,7 +40,7 @@ const fn to(port: u16) -> IpEndpoint {
 fn a_declined_send_leaves_nothing_to_commit() {
     for reserved in [false, true] {
         let (mut net, mut port, mut wire) = host();
-        net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap()])
+        net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
             .unwrap();
         let socket = net.bind_udp(1000).unwrap();
         let mut udp = net.udp_mut(&socket);

@@ -1,13 +1,17 @@
 //! The IP address and the address prefix: the two small types every part
 //! that names a host or a network by IP address shares.
 
+use core::fmt;
+use core::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+
 /// An IPv4 or IPv6 address, as the octets an IP header carries.
 ///
 /// The octets are in header order, most significant first (RFC 791 3.1:
 /// "Addresses are fixed length of four octets (32 bits)"; RFC 4291 2:
 /// "IPv6 addresses are 128-bit identifiers"). Every part of Fictionet that
-/// names a host by its IP address uses this one type.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// names a host by its IP address uses this one type. It prints as the
+/// standard library's addresses do, and is made from them with `from`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[repr(u32)]
 pub enum Address {
     /// An IPv4 address.
@@ -27,6 +31,36 @@ impl Address {
     #[must_use]
     pub const fn v6(number: u128) -> Self {
         Self::V6(number.to_be_bytes())
+    }
+}
+
+impl From<Ipv4Addr> for Address {
+    fn from(address: Ipv4Addr) -> Self {
+        Self::V4(address.octets())
+    }
+}
+
+impl From<Ipv6Addr> for Address {
+    fn from(address: Ipv6Addr) -> Self {
+        Self::V6(address.octets())
+    }
+}
+
+impl From<IpAddr> for Address {
+    fn from(address: IpAddr) -> Self {
+        match address {
+            IpAddr::V4(address) => Self::from(address),
+            IpAddr::V6(address) => Self::from(address),
+        }
+    }
+}
+
+impl fmt::Display for Address {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::V4(octets) => Ipv4Addr::from(octets).fmt(f),
+            Self::V6(octets) => Ipv6Addr::from(octets).fmt(f),
+        }
     }
 }
 

@@ -6,9 +6,11 @@
 
 use std::collections::{BTreeSet, VecDeque};
 
+use fictionet_core::Address;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr};
 use fictionet_net::{Limits, Net, OwnedNet, UdpSocket};
 
 const MAC: [u8; 6] = [2, 0, 0, 0, 0, 1];
@@ -59,8 +61,8 @@ const fn t(ms: i64) -> Instant {
     Instant::from_millis(ms)
 }
 
-const fn on_link(host: u8) -> IpAddress {
-    IpAddress::v4(10, 0, 0, host)
+const fn on_link(host: u8) -> Address {
+    Address::V4([10, 0, 0, host])
 }
 
 /// The last octet of the address an ARP request asks for.
@@ -230,7 +232,7 @@ impl World {
 
     fn send(&mut self, h: u8) {
         let socket = &self.sockets[usize::from(h - FIRST)];
-        let to = IpEndpoint::new(on_link(h), 9);
+        let to = Endpoint::new(on_link(h), 9);
         if self.net.udp_mut(socket).send_to(b"anyone", to).is_ok() {
             self.waits.insert(h);
         }
@@ -458,7 +460,7 @@ fn a_full_device_takes_no_request_from_a_lookup() {
         let other = w.net.bind_udp(43_000).unwrap();
         w.send_all();
         w.poll(5000);
-        let everyone = IpEndpoint::new(IpAddress::v4(255, 255, 255, 255), 9);
+        let everyone = Endpoint::new(Address::V4([255, 255, 255, 255]), 9);
         w.net.udp_mut(&other).send_to(b"all", everyone).unwrap();
         w.port.room = 0;
         w.poll(6000);

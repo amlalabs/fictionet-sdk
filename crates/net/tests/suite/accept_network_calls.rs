@@ -3,11 +3,11 @@
 //! what it does not name is as it was.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use fictionet_core::Address;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{
-    EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address, Ipv6Address,
-};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv4Address, Ipv6Address};
 use fictionet_net::{Error, Limits, Net, OwnedNet, UdpMetadata};
 use fictionet_net::{PollIngressSingleResult, PollResult, Route};
 
@@ -26,7 +26,7 @@ fn shown(net: &OwnedNet) -> Vec<String> {
         format!("{:?}", net.any_ip()),
         format!("{:?}", net.receive_limit()),
         format!("{:?}", net.reassembly_timeout()),
-        format!("{:?}", net.has_multicast_group(IpAddress::v4(224, 1, 2, 3))),
+        format!("{:?}", net.has_multicast_group(Address::V4([224, 1, 2, 3]))),
     ]
 }
 
@@ -98,11 +98,11 @@ fn accept_network_calls_polls() {
 }
 
 fn cidr(a: u8, b: u8, c: u8, d: u8, len: u8) -> IpCidr {
-    IpCidr::new(IpAddress::v4(a, b, c, d), len).unwrap()
+    IpCidr::new(Address::V4([a, b, c, d]), len).unwrap()
 }
 
-fn six(last: u16) -> IpAddress {
-    IpAddress::Ipv6(Ipv6Address::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, last))
+fn six(last: u16) -> Address {
+    Address::from(Ipv6Address::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, last))
 }
 
 #[test]
@@ -118,8 +118,8 @@ fn accept_network_calls_addresses() {
     }
     net.poll(ms(1), &mut wire);
     assert_eq!(
-        net.source_address(IpAddress::v4(10, 0, 3, 9)),
-        Some(IpAddress::v4(10, 0, 3, 1))
+        net.source_address(Address::V4([10, 0, 3, 9])),
+        Some(Address::V4([10, 0, 3, 1]))
     );
 
     // Nine, and every address a host may not hold. The list stays as it was.
@@ -133,13 +133,13 @@ fn accept_network_calls_addresses() {
         vec![cidr(10, 0, 0, 1, 24), cidr(10, 0, 0, 255, 24)],
         vec![
             IpCidr::new(
-                IpAddress::Ipv6(Ipv6Address::new(0xff02, 0, 0, 0, 0, 0, 0, 1)),
+                Address::from(Ipv6Address::new(0xff02, 0, 0, 0, 0, 0, 0, 1)),
                 64,
             )
             .unwrap(),
         ],
-        vec![IpCidr::new(IpAddress::Ipv6(Ipv6Address::UNSPECIFIED), 64).unwrap()],
-        vec![IpCidr::new(IpAddress::Ipv6(Ipv6Address::LOCALHOST), 128).unwrap()],
+        vec![IpCidr::new(Address::from(Ipv6Address::UNSPECIFIED), 64).unwrap()],
+        vec![IpCidr::new(Address::from(Ipv6Address::LOCALHOST), 128).unwrap()],
     ];
     for cidrs in bad {
         assert_eq!(
@@ -225,7 +225,7 @@ fn accept_network_calls_groups() {
     assert_eq!(report[16..20], [224, 1, 2, 3]);
     assert!(sets(&mut net, &[6], |net| net.leave_multicast_group(group)));
     assert!(!net.has_multicast_group(group));
-    for none in [v4(1), IpAddress::v4(224, 0, 0, 1), six(1)] {
+    for none in [v4(1), Address::V4([224, 0, 0, 1]), six(1)] {
         assert!(!sets(&mut net, &[], |net| net.join_multicast_group(none)));
         assert!(!net.has_multicast_group(none));
     }
@@ -246,7 +246,7 @@ fn accept_network_calls_reads() {
     assert_eq!((receive, send), (1480, 1480), "a device of 1500 octets");
     // The longest datagram goes; one octet more is refused.
     let socket = net.bind_udp(9).unwrap();
-    let to = IpEndpoint::new(v4(9), 9);
+    let to = Endpoint::new(v4(9), 9);
     let mut sizes = Vec::new();
     for len in [send - 8, send - 7] {
         sizes.push(net.udp_mut(&socket).send_to(&vec![0; len], to).is_ok());
@@ -316,7 +316,7 @@ fn accept_network_calls_hardware() {
     });
     let socket = net.bind_udp(9).unwrap();
     net.udp_mut(&socket)
-        .send_to(b"x", IpEndpoint::new(v4(9), 9))
+        .send_to(b"x", Endpoint::new(v4(9), 9))
         .unwrap();
     net.poll(ms(1), &mut wire);
     let frame = wire.0.tx.iter().find(|f| f[12..14] == [8, 0]).unwrap();
@@ -364,7 +364,7 @@ fn below(draw: &mut u64, n: u64) -> u64 {
 }
 
 /// Whether a bind to `own` is taken and whether a send that names it is, on a copy of `net`.
-fn uses(net: &OwnedNet, own: IpAddress, peer: IpAddress) -> (bool, bool) {
+fn uses(net: &OwnedNet, own: Address, peer: Address) -> (bool, bool) {
     let mut copy = net.clone();
     let bound = match copy.bind_udp((own, 600)) {
         Ok(_) => true,
@@ -372,7 +372,7 @@ fn uses(net: &OwnedNet, own: IpAddress, peer: IpAddress) -> (bool, bool) {
         Err(e) => panic!("bind to {own:?}: {e:?}"),
     };
     let socket = copy.bind_udp(601).unwrap();
-    let to = UdpMetadata::new(IpEndpoint::new(peer, 9), Some(own));
+    let to = UdpMetadata::new(Endpoint::new(peer, 9), Some(own));
     let sent = match copy.udp_mut(&socket).send_to(b"x", to) {
         Ok(()) => true,
         Err(Error::Unaddressable) => false,
@@ -385,12 +385,12 @@ fn uses(net: &OwnedNet, own: IpAddress, peer: IpAddress) -> (bool, bool) {
 /// from each IPv4 address of it, and each IPv6 one on a link with no address test. It can do neither from an
 /// address left out, nor from an IPv6 address that is new on a link with a test.
 fn at_once<D: Device + Default>(medium: HardwareAddress) -> (u32, u32, u32) {
-    let four = |n: u8| (cidr(10, 0, n, 1, 24), IpAddress::v4(10, 0, n, 9));
+    let four = |n: u8| (cidr(10, 0, n, 1, 24), Address::V4([10, 0, n, 9]));
     let six = |n: u16| {
-        let at = |last| IpAddress::Ipv6(Ipv6Address::new(0x2001, 0xdb8, n, 0, 0, 0, 0, last));
+        let at = |last| Address::from(Ipv6Address::new(0x2001, 0xdb8, n, 0, 0, 0, 0, last));
         (IpCidr::new(at(1), 64).unwrap(), at(9))
     };
-    let pool: Vec<(IpCidr, IpAddress)> = (1..=6).map(four).chain((1..=6).map(six)).collect();
+    let pool: Vec<(IpCidr, Address)> = (1..=6).map(four).chain((1..=6).map(six)).collect();
     let (mut held, mut gone, mut tested) = (0, 0, 0);
     for seed in 1..=60u64 {
         let mut draw = seed * 0x9e37_79b9;
@@ -408,7 +408,7 @@ fn at_once<D: Device + Default>(medium: HardwareAddress) -> (u32, u32, u32) {
             net.set_ip_addrs(&list).unwrap();
             assert_eq!(&net.ip_addrs()[..], &list[..]);
             for (own, peer) in &pool {
-                let six = matches!(own.address(), IpAddress::Ipv6(_));
+                let six = matches!(own.address(), Address::V6(_));
                 let can = uses(&net, own.address(), *peer);
                 if !list.contains(own) {
                     gone += 1;
@@ -467,7 +467,7 @@ fn accept_network_calls_a_taught_neighbour_is_asked_nothing() {
             .map(|n| net.bind_udp(700 + u16::from(n)).unwrap())
             .collect();
         for (n, socket) in (0..).zip(&sockets) {
-            let to = IpEndpoint::new(v4(9 + n), 9);
+            let to = Endpoint::new(v4(9 + n), 9);
             net.udp_mut(socket).send_to(b"x", to).unwrap();
         }
         net.poll(ms(5), &mut wire);
@@ -496,7 +496,7 @@ fn accept_network_calls_a_taught_neighbour_is_asked_nothing() {
 fn accept_network_calls_a_taught_neighbour_gets_the_waiting_syn() {
     let (mut net, mut wire) = blank::<Link>(station(1));
     net.set_ip_addrs(&[cidr(10, 0, 0, 1, 24)]).unwrap();
-    let stream = net.connect(IpEndpoint::new(v4(9), 80), 4000).unwrap();
+    let stream = net.connect(Endpoint::new(v4(9), 80), 4000).unwrap();
     net.poll(ms(5), &mut wire);
     assert!(
         wire.0.tx.iter().all(|f| f[12..14] == [8, 6]),

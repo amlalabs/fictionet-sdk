@@ -3,9 +3,11 @@
 //! a late poll, what a reset and data do to a call, and a device that refuses some lengths.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use fictionet_core::Address;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv6Address};
 use fictionet_net::{Error, Limits, Net, OwnedNet, TcpStream};
 
 const HOST: [u8; 4] = [10, 0, 0, 1];
@@ -169,14 +171,14 @@ impl Host {
         )
         .build(&mut wire, ms(0))
         .unwrap();
-        net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap()])
+        net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
             .unwrap();
         Self { net, wire }
     }
 
     pub fn dial(&mut self) -> TcpStream {
         self.net
-            .connect(IpEndpoint::new(IpAddress::v4(10, 0, 0, 9), 80), 0)
+            .connect(Endpoint::new(Address::V4([10, 0, 0, 9]), 80), 0)
             .unwrap()
     }
 
@@ -479,7 +481,7 @@ fn accept_wire_frames_go_up_to_a_refused_one() {
         for dials in [true, false] {
             let mut host = Host::new();
             let udp = host.net.bind_udp(53).unwrap();
-            let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 9), 53);
+            let to = Endpoint::new(Address::V4([10, 0, 0, 9]), 53);
             host.wire.refuses = |len| len > 100;
             for len in order {
                 host.net.udp_mut(&udp).send_to(&vec![1; len], to).unwrap();
@@ -587,19 +589,19 @@ fn accept_wire_a_new_host_asks_for_short_frames() {
         )
         .build(&mut wire, ms(0))
         .unwrap();
-        let six = |last| IpAddress::v6(0x2001, 0xdb8, 0, 0, 0, 0, 0, last);
+        let six = |last| Address::from(Ipv6Address::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, last));
         net.set_ip_addrs(&[
-            IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap(),
+            IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap(),
             IpCidr::new(six(1), 64).unwrap(),
         ])
         .unwrap();
         for n in 1..=8 {
-            assert!(net.join_multicast_group(IpAddress::v4(239, 1, 1, n)));
-            let group = IpAddress::v6(0xff05, 0, 0, 0, 0, 0, 1, u16::from(n));
+            assert!(net.join_multicast_group(Address::V4([239, 1, 1, n])));
+            let group = Address::from(Ipv6Address::new(0xff05, 0, 0, 0, 0, 0, 1, u16::from(n)));
             assert!(net.join_multicast_group(group));
         }
-        let _four = net.connect(IpEndpoint::new(IpAddress::v4(10, 0, 0, 9), 80), 0);
-        let _six = net.connect(IpEndpoint::new(six(9), 80), 0);
+        let _four = net.connect(Endpoint::new(Address::V4([10, 0, 0, 9]), 80), 0);
+        let _six = net.connect(Endpoint::new(six(9), 80), 0);
         wire.room = 0;
         for t in 0..20_000 {
             net.poll(ms(t), &mut wire);
@@ -622,9 +624,9 @@ fn accept_wire_datagram_goes_when_the_device_has_room() {
     for (room, expected) in [(1, None), (2, Some(1)), (usize::MAX, Some(1))] {
         let mut host = Host::new();
         let udp = host.net.bind_udp(53).unwrap();
-        let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 9), 53);
+        let to = Endpoint::new(Address::V4([10, 0, 0, 9]), 53);
         host.net.udp_mut(&udp).send_to(&[1; 10], to).unwrap();
-        let group = IpAddress::v4(239, 1, 1, 1);
+        let group = Address::V4([239, 1, 1, 1]);
         let mut went = None;
         for t in 1..=POLLS {
             if t % 2 == 1 {
@@ -670,12 +672,12 @@ fn accept_wire_short_datagram_has_the_least_frame() {
         )
         .build(&mut wire, ms(0))
         .unwrap();
-        net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap()])
+        net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
             .unwrap();
         let there = fictionet_net::wire::Ipv4Address::new(10, 0, 0, 9);
         net.learn_neighbour4(there, EthernetAddress([2, 0, 0, 0, 0, 9]));
         let udp = net.bind_udp(53).unwrap();
-        let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 9), 53);
+        let to = Endpoint::new(Address::V4([10, 0, 0, 9]), 53);
         wire.refuses = refuses;
         net.udp_mut(&udp).send_to(&[1], to).unwrap();
         net.poll(ms(1), &mut wire);
@@ -783,12 +785,12 @@ fn accept_wire_whole_frames_go_on_a_device_of_1514_octets() {
             )
             .build(&mut wire, ms(0))
             .unwrap();
-            net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap()])
+            net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
                 .unwrap();
             let there = fictionet_net::wire::Ipv4Address::new(10, 0, 0, 9);
             net.learn_neighbour4(there, EthernetAddress(PEER_STATION));
             let stream = net
-                .connect(IpEndpoint::new(IpAddress::v4(10, 0, 0, 9), 80), 0)
+                .connect(Endpoint::new(Address::V4([10, 0, 0, 9]), 80), 0)
                 .unwrap();
             net.poll(ms(0), &mut wire);
             assert_eq!(wire.tx.len(), 1, "the SYN");

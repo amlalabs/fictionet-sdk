@@ -1,7 +1,7 @@
 //! TCP: listeners, connections and their calls, each the Rust API's call
 //! of the same name.
 
-use fictionet_net::wire::IpListenEndpoint;
+use fictionet_net::socket::ListenEndpoint;
 
 use crate::args::{Buffer, Put, optional, slice, value};
 use crate::error::Code;
@@ -187,7 +187,7 @@ pub unsafe extern "C" fn fnet_connect(
         let (remote, out) = (remote?.remote()?, out?);
         let local = match local {
             Some(l) => l.local()?,
-            None => IpListenEndpoint::default(),
+            None => ListenEndpoint::default(),
         };
         let options = settings(options)?;
         let at = s.free_tcp()?;

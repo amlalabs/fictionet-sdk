@@ -2,7 +2,7 @@
 //! call of the same name.
 
 use fictionet_net::BoundUdp;
-use fictionet_net::wire::IpEndpoint;
+use fictionet_net::socket::Endpoint as RustEndpoint;
 
 use crate::args::{Buffer, Put, put_optional, slice, value};
 use crate::error::Code;
@@ -77,7 +77,7 @@ fn send_to(
     net: &mut RustNet,
     socket: &impl BoundUdp,
     data: &[u8],
-    to: IpEndpoint,
+    to: RustEndpoint,
 ) -> Result<(), Code> {
     Ok(net.udp_mut(socket).send_to(data, to)?)
 }
@@ -88,7 +88,7 @@ fn recv_from(
     net: &mut RustNet,
     socket: &impl BoundUdp,
     buf: Buffer,
-) -> Result<(usize, IpEndpoint), Code> {
+) -> Result<(usize, RustEndpoint), Code> {
     if net.udp(socket).peek()?.0.len() > buf.len() {
         return Err(Code::Truncated);
     }

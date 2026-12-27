@@ -31,13 +31,13 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
+use fictionet_core::Address;
 use fictionet_layer_udp::MIN_RECEIVE_BUFFER;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::udp::{UdpOptions, UdpStatus};
+use fictionet_net::socket::{Endpoint, ListenEndpoint};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{
-    HardwareAddress, IpAddress, IpCidr, IpEndpoint, IpListenEndpoint, Ipv4Address,
-};
+use fictionet_net::wire::{HardwareAddress, IpCidr, Ipv4Address};
 use fictionet_net::{Error, Limits, Net, OwnedNet, UdpMetadata, UdpSocket};
 
 use super::memory::net_sized;
@@ -47,12 +47,12 @@ const REMOTE_PORT: u16 = 49500;
 const LOCAL_ADDR: Ipv4Address = Ipv4Address::new(192, 168, 1, 1);
 const REMOTE_ADDR: Ipv4Address = Ipv4Address::new(192, 168, 1, 2);
 const OTHER_ADDR: Ipv4Address = Ipv4Address::new(192, 168, 1, 3);
-const LOCAL_END: IpEndpoint = IpEndpoint {
-    addr: IpAddress::Ipv4(LOCAL_ADDR),
+const LOCAL_END: Endpoint = Endpoint {
+    address: Address::V4(LOCAL_ADDR.octets()),
     port: LOCAL_PORT,
 };
-const REMOTE_END: IpEndpoint = IpEndpoint {
-    addr: IpAddress::Ipv4(REMOTE_ADDR),
+const REMOTE_END: Endpoint = Endpoint {
+    address: Address::V4(REMOTE_ADDR.octets()),
     port: REMOTE_PORT,
 };
 const PAYLOAD: &[u8] = b"abcdef";
@@ -122,7 +122,7 @@ impl Host {
             .unwrap();
         let own: Vec<IpCidr> = addresses
             .iter()
-            .map(|&a| IpCidr::new(IpAddress::Ipv4(a), 24).unwrap())
+            .map(|&a| IpCidr::new(Address::from(a), 24).unwrap())
             .collect();
         net.set_ip_addrs(&own).unwrap();
         Self {
@@ -145,7 +145,7 @@ impl Host {
     }
 
     /// smoltcp's `add` and `bind`: a UDP socket bound to `local`.
-    fn bind(&mut self, local: impl Into<IpListenEndpoint>) -> Result<UdpSocket, Error> {
+    fn bind(&mut self, local: impl Into<ListenEndpoint>) -> Result<UdpSocket, Error> {
         self.net.bind_udp(local)
     }
 
@@ -223,7 +223,7 @@ fn ipv4_udp(src: Ipv4Address, dst: Ipv4Address, sport: u16, dport: u16, payload:
 /// The addresses smoltcp's tests expect of a datagram from `REMOTE_END` to
 /// `LOCAL_ADDR`.
 fn remote_metadata_with_local() -> UdpMetadata {
-    UdpMetadata::new(REMOTE_END, Some(IpAddress::Ipv4(LOCAL_ADDR)))
+    UdpMetadata::new(REMOTE_END, Some(Address::from(LOCAL_ADDR)))
 }
 
 /// smoltcp refuses a bind to port 0 with `Unaddressable`; as on Linux, it
@@ -276,8 +276,8 @@ fn test_send_unaddressable() {
         host.send_slice(
             &socket,
             b"abcdef",
-            IpEndpoint {
-                addr: Ipv4Address::UNSPECIFIED.into(),
+            Endpoint {
+                address: Ipv4Address::UNSPECIFIED.into(),
                 ..REMOTE_END
             }
         ),
@@ -287,7 +287,7 @@ fn test_send_unaddressable() {
         host.send_slice(
             &socket,
             b"abcdef",
-            IpEndpoint {
+            Endpoint {
                 port: 0,
                 ..REMOTE_END
             }
@@ -573,7 +573,7 @@ fn test_close_keeps_queued_datagrams() {
 #[test]
 fn test_send_from_second_address() {
     let mut host = Host::new(&[LOCAL_ADDR, OTHER_ADDR], 1);
-    let other_end = IpEndpoint::new(OTHER_ADDR.into(), LOCAL_PORT);
+    let other_end = Endpoint::new(OTHER_ADDR.into(), LOCAL_PORT);
     let h = host.bind(other_end).unwrap();
     host.deliver(OTHER_ADDR, LOCAL_PORT, PAYLOAD);
     let (_, from) = host.recv(&h).unwrap();
@@ -592,7 +592,7 @@ fn test_send_from_second_address() {
 #[test]
 fn test_icmp_error_about_second_address_reaches_socket() {
     let mut host = Host::new(&[LOCAL_ADDR, OTHER_ADDR], 1);
-    let other_end = IpEndpoint::new(OTHER_ADDR.into(), LOCAL_PORT);
+    let other_end = Endpoint::new(OTHER_ADDR.into(), LOCAL_PORT);
     let h = host.bind(other_end).unwrap();
     host.poll();
     let quoted = ipv4_udp(OTHER_ADDR, REMOTE_ADDR, LOCAL_PORT, REMOTE_PORT, PAYLOAD);
@@ -622,7 +622,7 @@ fn test_icmp_error_about_second_address_reaches_socket() {
 #[test]
 fn test_removing_an_address_invalidates_a_socket_bound_to_it() {
     let mut host = Host::new(&[LOCAL_ADDR, OTHER_ADDR], 2);
-    let other_end = IpEndpoint::new(OTHER_ADDR.into(), LOCAL_PORT);
+    let other_end = Endpoint::new(OTHER_ADDR.into(), LOCAL_PORT);
     let h = host.bind(other_end).unwrap();
     host.poll();
     assert_eq!(host.send_slice(&h, PAYLOAD, REMOTE_END), Ok(()));
@@ -632,7 +632,7 @@ fn test_removing_an_address_invalidates_a_socket_bound_to_it() {
     assert_eq!(&sent[0][12..16], &OTHER_ADDR.octets());
 
     host.net
-        .set_ip_addrs(&[IpCidr::new(IpAddress::Ipv4(LOCAL_ADDR), 24).unwrap()])
+        .set_ip_addrs(&[IpCidr::new(Address::from(LOCAL_ADDR), 24).unwrap()])
         .unwrap();
     assert_eq!(
         host.send_slice(&h, PAYLOAD, REMOTE_END),
@@ -651,7 +651,7 @@ fn test_removing_an_address_invalidates_a_socket_bound_to_it() {
 fn test_send_from_foreign_address_is_refused() {
     let mut host = Host::new(&[LOCAL_ADDR], 2);
     let h = host.bind(LOCAL_PORT).unwrap();
-    let foreign = UdpMetadata::new(REMOTE_END, Some(IpAddress::Ipv4(OTHER_ADDR)));
+    let foreign = UdpMetadata::new(REMOTE_END, Some(Address::from(OTHER_ADDR)));
     assert_eq!(
         host.send_slice(&h, PAYLOAD, foreign),
         Err(Error::Unaddressable)

@@ -5,12 +5,12 @@
 
 use std::collections::VecDeque;
 
+use fictionet_core::Address;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp::{State, TcpOptions};
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{
-    EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address,
-};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv4Address};
 use fictionet_net::{Error, Limits, Net, OwnedNet, UdpMetadata};
 use fictionet_net::{PollIngressSingleResult, PollResult};
 
@@ -87,7 +87,7 @@ fn host(port: &mut Port, mac: [u8; 6], limits: Limits) -> OwnedNet {
     let mut net = Net::builder(hardware, super::secrets_of(u64::from(mac[5]), 1), limits)
         .build(port, Instant::ZERO)
         .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, mac[5]), 24).unwrap()])
+    net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, mac[5]]), 24).unwrap()])
         .unwrap();
     for ms in 0..5 {
         net.poll(t(ms), port);
@@ -117,7 +117,7 @@ fn at_the_give_up(
             .tcp_send_bytes(2048),
     );
     net.learn_neighbour4(PEER, EthernetAddress(PEER_MAC));
-    let c = net.connect(IpEndpoint::new(PEER.into(), 80), 0).unwrap();
+    let c = net.connect(Endpoint::new(PEER.into(), 80), 0).unwrap();
     let mut now = t(10);
     loop {
         let answer = net.poll(now, &mut port);
@@ -197,7 +197,7 @@ fn connected() -> (OwnedNet, Port, fictionet_net::TcpStream) {
     let mut peer = host(&mut theirs, PEER_MAC, limits());
     net.learn_neighbour4(PEER, EthernetAddress(PEER_MAC));
     let _listener = peer.listen(80).unwrap();
-    let first = net.connect(IpEndpoint::new(PEER.into(), 80), 0).unwrap();
+    let first = net.connect(Endpoint::new(PEER.into(), 80), 0).unwrap();
     for _ in 0..4 {
         net.poll(t(10), &mut ours);
         theirs.rx.extend(ours.sent.drain(..));
@@ -233,7 +233,7 @@ fn a_report_pulled_while_leaving(poll: fn(&mut OwnedNet, Instant, &mut Port) -> 
     net.close(first).unwrap();
     let second = net
         .connect_with(
-            IpEndpoint::new(PEER.into(), 81),
+            Endpoint::new(PEER.into(), 81),
             0,
             TcpOptions::new().timeout(Some(Duration::from_millis(1500))),
         )
@@ -317,7 +317,7 @@ fn a_lookup_about_to_fail() -> (OwnedNet, Port, fictionet_net::UdpSocket) {
         net.udp_mut(&socket)
             .send_to(
                 &[b'a' + id; OCTETS],
-                IpEndpoint::new(IpAddress::v4(10, 0, 0, to), 9),
+                Endpoint::new(Address::V4([10, 0, 0, to]), 9),
             )
             .unwrap();
     }
@@ -459,12 +459,12 @@ fn a_poll_after_set_ip_addrs_refused_a_queued_datagram_says_a_socket_changed() {
     net.learn_neighbour4(PEER, EthernetAddress(PEER_MAC));
     let socket = net.bind_udp(1000).unwrap();
     let from_one = UdpMetadata::new(
-        IpEndpoint::new(PEER.into(), 9),
-        Some(IpAddress::v4(10, 0, 0, 1)),
+        Endpoint::new(PEER.into(), 9),
+        Some(Address::V4([10, 0, 0, 1])),
     );
     net.udp_mut(&socket).send_to(b"FROM-ONE", from_one).unwrap();
     let before = net.udp(&socket).status().unwrap().send_queue;
-    net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 7), 24).unwrap()])
+    net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, 7]), 24).unwrap()])
         .unwrap();
     let after = net.udp(&socket).status().unwrap().send_queue;
     let answer = net.poll(t(10), &mut port);
@@ -512,7 +512,7 @@ fn times_until_given_up(rows: usize) -> Vec<Instant> {
             .tcp_send_bytes(2048),
     );
     net.learn_neighbour4(PEER, EthernetAddress(PEER_MAC));
-    let c = net.connect(IpEndpoint::new(PEER.into(), 80), 0).unwrap();
+    let c = net.connect(Endpoint::new(PEER.into(), 80), 0).unwrap();
     let mut times = vec![t(10)];
     loop {
         let now = *times.last().unwrap();
@@ -545,7 +545,7 @@ fn a_poll_ingress_single_does_not_take_tcps_report_and_say_packet_processed() {
                 .tcp_send_bytes(2048),
         );
         net.learn_neighbour4(PEER, EthernetAddress(PEER_MAC));
-        let c = net.connect(IpEndpoint::new(PEER.into(), 80), 0).unwrap();
+        let c = net.connect(Endpoint::new(PEER.into(), 80), 0).unwrap();
         let times = times_until_given_up(rows);
         let last = *times.last().unwrap();
         for now in &times {
@@ -675,7 +675,7 @@ fn a_poll_of_one_frame_that_finds_none_frees_the_row_of_a_closed_connection_that
             .tcp_receive_bytes(2048)
             .tcp_send_bytes(2048),
     );
-    let remote = IpEndpoint::new(PEER.into(), 80);
+    let remote = Endpoint::new(PEER.into(), 80);
     let socket = net.connect(remote, 0).unwrap();
     net.close(socket).unwrap();
     assert!(
@@ -716,11 +716,11 @@ fn a_change_in_polls_of_one_frame_that_find_none_is_told_by_the_next_poll_that_c
         let socket = net.bind_udp(1000).unwrap();
         net.poll(t(9), &mut port);
         let from_one = UdpMetadata::new(
-            IpEndpoint::new(PEER.into(), 9),
-            Some(IpAddress::v4(10, 0, 0, 1)),
+            Endpoint::new(PEER.into(), 9),
+            Some(Address::V4([10, 0, 0, 1])),
         );
         net.udp_mut(&socket).send_to(b"FROM-ONE", from_one).unwrap();
-        net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 7), 24).unwrap()])
+        net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, 7]), 24).unwrap()])
             .unwrap();
         for now in 10..20 {
             assert_eq!(

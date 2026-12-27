@@ -1,12 +1,12 @@
 //! DHCP and DNS engines using ordinary UDP sockets on an Ethernet link.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use fictionet_core::Address;
 use fictionet_engine_dhcp as dhcp;
 use fictionet_engine_dns as dns;
+use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{
-    EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address,
-};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv4Address, Ipv6Address};
 use fictionet_net::{AcquiringOwnedNet, BootstrapSocket, Error, Net, UdpMetadata, UdpSocket};
 
 use super::memory::net_sized;
@@ -36,14 +36,14 @@ fn network(
     .build(device, Instant::ZERO)
     .unwrap();
     if let Some(ip) = ip {
-        net.set_ip_addrs(&[IpCidr::new(IpAddress::Ipv4(ip), 24).unwrap()])
+        net.set_ip_addrs(&[IpCidr::new(Address::from(ip), 24).unwrap()])
             .unwrap();
     }
     net
 }
 
-fn endpoint(address: Ipv4Address, port: u16) -> IpEndpoint {
-    IpEndpoint::new(IpAddress::Ipv4(address), port)
+fn endpoint(address: Ipv4Address, port: u16) -> Endpoint {
+    Endpoint::new(Address::from(address), port)
 }
 
 struct ClientMemory;
@@ -154,7 +154,7 @@ fn dhcp_engines_exchange_a_lease_over_udp_before_ipv4_is_configured() {
             .encode(client.config(), client.values(), &mut outgoing)
             .unwrap();
         let dest = endpoint(Ipv4Address::from_bits(send.destination), 67);
-        let to = UdpMetadata::new(dest, Some(IpAddress::Ipv4(Ipv4Address::UNSPECIFIED)));
+        let to = UdpMetadata::new(dest, Some(Address::from(Ipv4Address::UNSPECIFIED)));
         client_net
             .udp_mut(&client_handle)
             .send_to(&outgoing[..length], to)
@@ -195,7 +195,7 @@ fn dhcp_engines_exchange_a_lease_over_udp_before_ipv4_is_configured() {
             .recv_from_with(|payload, from| (payload.to_vec(), from))
             .unwrap();
         assert_eq!(from.endpoint(), endpoint(SERVER_IP, 67));
-        assert_eq!(from.local_address(), Some(IpAddress::Ipv4(OFFERED_IP)));
+        assert_eq!(from.local_address(), Some(Address::from(OFFERED_IP)));
         let parsed = dhcp::Received::new(payload).unwrap();
         assert!(client.receive(&DhcpDraw, parsed).is_none());
     }
@@ -209,7 +209,7 @@ fn dhcp_engines_exchange_a_lease_over_udp_before_ipv4_is_configured() {
     }
     assert_eq!(client.address(), Some(OFFERED_IP.to_bits()));
     client_net
-        .set_ip_addrs(&[IpCidr::new(IpAddress::Ipv4(OFFERED_IP), 24).unwrap()])
+        .set_ip_addrs(&[IpCidr::new(Address::from(OFFERED_IP), 24).unwrap()])
         .unwrap();
     let _plain = client_net.end_bootstrap(client_handle).unwrap();
 }
@@ -375,7 +375,7 @@ impl Bootstrapping {
 fn from_zero() -> UdpMetadata {
     UdpMetadata::new(
         endpoint(BROADCAST, 67),
-        Some(IpAddress::Ipv4(Ipv4Address::UNSPECIFIED)),
+        Some(Address::from(Ipv4Address::UNSPECIFIED)),
     )
 }
 
@@ -431,7 +431,7 @@ fn a_place_from_zero_goes_under_the_permission_given_again() {
 fn a_place_reserved_without_the_permission_stays_when_the_permission_ends() {
     let mut t = Bootstrapping::new();
     t.client_net
-        .set_ip_addrs(&[IpCidr::new(IpAddress::Ipv4(CLIENT_IP), 24).unwrap()])
+        .set_ip_addrs(&[IpCidr::new(Address::from(CLIENT_IP), 24).unwrap()])
         .unwrap();
     t.poll();
     let client = t.client.take().unwrap();
@@ -516,7 +516,7 @@ fn send_to_on_a_bootstrap_socket_with_no_ipv4_address_is_refused_and_does_not_bl
 
     // Control: once an IPv4 address is configured, send_to leaves from it.
     t.client_net
-        .set_ip_addrs(&[IpCidr::new(IpAddress::Ipv4(CLIENT_IP), 24).unwrap()])
+        .set_ip_addrs(&[IpCidr::new(Address::from(CLIENT_IP), 24).unwrap()])
         .unwrap();
     t.client_net
         .udp_mut(t.client.as_ref().unwrap())
@@ -537,8 +537,8 @@ fn a_refused_ipv4_broadcast_on_an_ipv6_only_host_does_not_block_ipv6_behind_it()
     let mut client_net = network(&mut client_device, CLIENT_MAC, 1, None);
     let mut server_net = network(&mut server_device, SERVER_MAC, 2, None);
 
-    let client_v6 = IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 1);
-    let server_v6 = IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 2);
+    let client_v6 = Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 1));
+    let server_v6 = Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 2));
     client_net
         .set_ip_addrs(&[IpCidr::new(client_v6, 64).unwrap()])
         .unwrap();
@@ -568,7 +568,7 @@ fn a_refused_ipv4_broadcast_on_an_ipv6_only_host_does_not_block_ipv6_behind_it()
 
     client_net
         .udp_mut(&client)
-        .send_to(b"v6", IpEndpoint::new(server_v6, 67))
+        .send_to(b"v6", Endpoint::new(server_v6, 67))
         .unwrap();
 
     for step in 1..=20 {
@@ -581,5 +581,5 @@ fn a_refused_ipv4_broadcast_on_an_ipv6_only_host_does_not_block_ipv6_behind_it()
         .udp_mut(&server)
         .recv_from_with(|data, from| (data.to_vec(), from.endpoint()))
         .unwrap();
-    assert_eq!(got, (b"v6".to_vec(), IpEndpoint::new(client_v6, 68)));
+    assert_eq!(got, (b"v6".to_vec(), Endpoint::new(client_v6, 68)));
 }

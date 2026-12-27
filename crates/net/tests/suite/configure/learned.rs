@@ -4,9 +4,11 @@
 //! 1122 section 3.2.2.2) while its path still goes through the router that
 //! sent it and its gateway is on a connected network.
 
+use fictionet_core::Address;
 use fictionet_net::UdpSocket;
+use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{IpCidr, IpEndpoint};
+use fictionet_net::wire::IpCidr;
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 use super::held::{CHANGES, Change, apply, start};
@@ -27,7 +29,7 @@ fn send<TM: TcpMemory, UM: UdpMemory>(
     let _ = h
         .net
         .udp_mut(u)
-        .send_to(&vec![9; len], IpEndpoint::new(far(family), 5000));
+        .send_to(&vec![9; len], Endpoint::new(far(family), 5000));
     h.run(20);
     let _ = h.net.udp_mut(u).take_error();
     let sent = h.sent.iter().find(|s| s.protocol == UDP)?;
@@ -51,7 +53,7 @@ fn too_big(family: Family, packet: &[u8], mtu: u16) -> Vec<u8> {
 }
 
 /// The router `R1` sends the datagram `packet` quotes to `gateway`.
-fn redirect(gateway: fictionet_net::wire::IpAddress, packet: &[u8]) -> Vec<u8> {
+fn redirect(gateway: Address, packet: &[u8]) -> Vec<u8> {
     let mut m = vec![5, 1, 0, 0];
     m.extend(octets(gateway));
     m.extend(&packet[..28]);
@@ -87,10 +89,7 @@ fn path_mtu_stays<TM: TcpMemory, UM: UdpMemory>(
 }
 
 /// The host follows a Redirect from `R1` to `gateway`.
-fn redirected<TM: TcpMemory, UM: UdpMemory>(
-    h: &mut Host<TM, UM>,
-    gateway: fictionet_net::wire::IpAddress,
-) -> UdpSocket {
+fn redirected<TM: TcpMemory, UM: UdpMemory>(h: &mut Host<TM, UM>, gateway: Address) -> UdpSocket {
     let u = h.net.bind_udp(4000).unwrap();
     let (first, packet) = send(h, &u, V4, 100).expect("sent");
     assert_eq!(first, R1);
@@ -154,7 +153,7 @@ fn redirect_goes_with_its_route_out<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM
 }
 
 fn redirect_goes_with_its_network<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>) {
-    let other = |last| fictionet_net::wire::IpAddress::v4(10, 1, 0, last);
+    let other = |last| Address::V4([10, 1, 0, last]);
     start(&mut h);
     let second = IpCidr::new(other(OWN), 24).unwrap();
     h.addresses(&[cidr(V6, OWN), cidr(V4, OWN), second]);
@@ -180,12 +179,12 @@ fn redirect_stays_while_others_are_sent<TM: TcpMemory, UM: UdpMemory>(mut h: Hos
     let u = redirected(&mut h, near(V4, R2));
     assert_eq!(send(&mut h, &u, V4, 100).unwrap().0, R2, "followed");
     // One datagram to another host past the same router.
-    let other = IpEndpoint::new(fictionet_net::wire::IpAddress::v4(192, 0, 2, 200), 5000);
+    let other = Endpoint::new(Address::V4([192, 0, 2, 200]), 5000);
     h.sent.clear();
     h.net.udp_mut(&u).send_to(&[9; 100], other).unwrap();
     h.run(20);
     let elsewhere = h.sent.iter().find(|s| s.protocol == UDP).expect("sent");
-    assert_eq!((elsewhere.station, elsewhere.dst), (R1, other.addr));
+    assert_eq!((elsewhere.station, elsewhere.dst), (R1, other.address));
     assert_eq!(send(&mut h, &u, V4, 100).unwrap().0, R2, "still followed");
 }
 
@@ -210,12 +209,12 @@ fn redirect_ends_with_a_silent_router<TM: TcpMemory, UM: UdpMemory>(
     let u = redirected(&mut h, near(V4, SILENT));
     assert_eq!(send(&mut h, &u, V4, 100), None, "waits for the router");
     if elsewhere {
-        let other = IpEndpoint::new(fictionet_net::wire::IpAddress::v4(192, 0, 2, 200), 5000);
+        let other = Endpoint::new(Address::V4([192, 0, 2, 200]), 5000);
         let v = h.net.bind_udp(4001).unwrap();
         h.net.udp_mut(&v).send_to(&[9; 100], other).unwrap();
         h.run(20);
         let sent = h.sent.iter().find(|s| s.protocol == UDP).expect("sent");
-        assert_eq!((sent.station, sent.dst), (R1, other.addr));
+        assert_eq!((sent.station, sent.dst), (R1, other.address));
     }
     h.run(LOOKUP);
     let _ = h.net.udp_mut(&u).take_error();
@@ -259,7 +258,7 @@ fn redirect_stays_when_another_station_is_silent<TM: TcpMemory, UM: UdpMemory>(
     start(&mut h);
     let u = redirected(&mut h, near(V4, R2));
     let v = h.net.bind_udp(4001).unwrap();
-    let silent = IpEndpoint::new(near(V4, SILENT), 5000);
+    let silent = Endpoint::new(near(V4, SILENT), 5000);
     h.net.udp_mut(&v).send_to(&[9; 100], silent).unwrap();
     h.run(LOOKUP);
     assert_eq!(send(&mut h, &u, V4, 100).unwrap().0, R2);
@@ -277,7 +276,7 @@ fn new_tos_frees_a_waiting_syn<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>
     start(&mut h);
     let _ = redirected(&mut h, near(V4, SILENT));
     h.sent.clear();
-    let c = h.net.connect(IpEndpoint::new(far(V4), 80), 49152).unwrap();
+    let c = h.net.connect(Endpoint::new(far(V4), 80), 49152).unwrap();
     h.run(2);
     assert!(h.sent.iter().all(|s| s.protocol != TCP), "the SYN waits");
     let options = h.net.tcp(&c).options().unwrap().tos(0x20);

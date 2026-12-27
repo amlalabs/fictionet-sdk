@@ -4,8 +4,8 @@
 //! the host asks to be polled at once.
 
 use fictionet_net::OwnedNet;
+use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::IpEndpoint;
 
 use super::neighbour_given_up::{ROUTERS, answer, behind, host, send, silent};
 use super::no_neighbour_place_free::{frames, put};
@@ -36,7 +36,7 @@ fn asked_for(frames: &[Vec<u8>]) -> Vec<u8> {
 }
 
 fn connect(net: &mut OwnedNet, host: u16) {
-    let _ = net.connect(IpEndpoint::new(silent(host), 80), 0).unwrap();
+    let _ = net.connect(Endpoint::new(silent(host), 80), 0).unwrap();
 }
 
 /// When the host asks to be polled at [`FORGOTTEN`], its timers run then by

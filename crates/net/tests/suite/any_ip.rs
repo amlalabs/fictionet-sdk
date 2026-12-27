@@ -8,14 +8,14 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
+use fictionet_core::Address;
 use fictionet_net::Route;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp;
 use fictionet_net::socket::tcp::TcpOptions;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{
-    EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address, Ipv6Address,
-};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv4Address, Ipv6Address};
 
 use fictionet_net::{Net, OwnedNet, UdpMetadata};
 
@@ -59,7 +59,7 @@ impl Device for Pipe {
     }
 }
 
-const SITE: IpAddress = IpAddress::v4(198, 51, 100, 5);
+const SITE: Address = Address::V4([198, 51, 100, 5]);
 
 fn net(device: &mut Pipe, last: u8) -> OwnedNet {
     let hardware = match device.medium {
@@ -75,7 +75,7 @@ fn net(device: &mut Pipe, last: u8) -> OwnedNet {
     )
     .build(device, Instant::from_millis(0))
     .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap()])
+    net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
         .unwrap();
     net
 }
@@ -139,7 +139,7 @@ fn serve_as_site(medium: Medium) {
         .unwrap();
     let client = guest
         .connect_with(
-            IpEndpoint::new(SITE, 80),
+            Endpoint::new(SITE, 80),
             10000,
             TcpOptions::new().ack_delay(None),
         )
@@ -157,10 +157,10 @@ fn serve_as_site(medium: Medium) {
     let accepted = server.accept(&mut listener).unwrap().expect("a connection");
     let status = server.tcp(&accepted).status().unwrap();
     assert_eq!(status.state, tcp::State::Established);
-    assert_eq!(status.local, Some(IpEndpoint::new(SITE, 80).into()));
+    assert_eq!(status.local, Some(Endpoint::new(SITE, 80)));
     assert_eq!(
         guest.tcp(&client).status().unwrap().remote,
-        Some(IpEndpoint::new(SITE, 80).into())
+        Some(Endpoint::new(SITE, 80))
     );
     server
         .tcp_mut(&accepted)
@@ -169,7 +169,7 @@ fn serve_as_site(medium: Medium) {
 
     guest
         .udp_mut(&asker)
-        .send_to(b"query", IpEndpoint::new(SITE, 53))
+        .send_to(b"query", Endpoint::new(SITE, 53))
         .unwrap();
     now += 1;
     settle(
@@ -192,7 +192,7 @@ fn serve_as_site(medium: Medium) {
     );
     let (n, meta) = guest.udp_mut(&asker).recv_from(&mut sink).unwrap();
     assert_eq!(&sink[..n], b"answer");
-    assert_eq!(meta.endpoint(), IpEndpoint::new(SITE, 53));
+    assert_eq!(meta.endpoint(), Endpoint::new(SITE, 53));
 }
 
 #[test]
@@ -211,7 +211,10 @@ fn serve_as_ipv6_site(medium: Medium) {
     let mut server = net(&mut ds, 2);
     let guest_addr = Ipv6Address::new(0xfd00, 1, 0, 0, 0, 0, 0, 1);
     let server_addr = Ipv6Address::new(0xfd00, 1, 0, 0, 0, 0, 0, 2);
-    let site = IpEndpoint::new(IpAddress::v6(0x2001, 0xdb8, 0, 0, 0, 0, 0, 5), 80);
+    let site = Endpoint::new(
+        Address::from(Ipv6Address::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 5)),
+        80,
+    );
     guest
         .set_ip_addrs(&[IpCidr::new(guest_addr.into(), 64).unwrap()])
         .unwrap();
@@ -235,7 +238,7 @@ fn serve_as_ipv6_site(medium: Medium) {
     let accepted = server.accept(&mut listener).unwrap().expect("a connection");
     let status = server.tcp(&accepted).status().unwrap();
     assert_eq!(status.state, tcp::State::Established);
-    assert_eq!(status.local, Some(site.into()));
+    assert_eq!(status.local, Some(site));
     assert_eq!(
         guest.tcp(&client).status().unwrap().state,
         tcp::State::Established
@@ -276,7 +279,7 @@ fn any_ip_on_again_lets_a_refused_segment_go_now() {
     server.set_any_ip(true);
     server.set_routes(&by(2)).unwrap();
     let mut listener = server.listen(80).unwrap();
-    let _client = guest.connect(IpEndpoint::new(SITE, 80), 10000).unwrap();
+    let _client = guest.connect(Endpoint::new(SITE, 80), 10000).unwrap();
     for ms in 0..4 {
         settle(
             Instant::from_millis(ms),
@@ -318,7 +321,7 @@ fn any_ip_off_refuses_a_waiting_datagram_now() {
     let now = Instant::from_millis(50);
     server.poll(now, &mut ds);
     let socket = server.bind_udp(53).unwrap();
-    let to = UdpMetadata::new(IpEndpoint::new(IpAddress::v4(10, 0, 0, 9), 9), Some(SITE));
+    let to = UdpMetadata::new(Endpoint::new(Address::V4([10, 0, 0, 9]), 9), Some(SITE));
     server.udp_mut(&socket).send_to(b"data", to).unwrap();
     server.poll(now, &mut ds);
     assert!(server.poll_at(now).is_some_and(|due| due > now));

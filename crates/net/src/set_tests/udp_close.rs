@@ -9,11 +9,13 @@ use std::vec;
 use std::vec::Vec;
 
 use crate::phy::{Device, DeviceCapabilities, Medium};
+use crate::socket::Endpoint;
 use crate::time::Instant;
-use crate::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv6Address};
+use crate::wire::{EthernetAddress, HardwareAddress, IpCidr};
 use crate::{Error, Limits, Net, OwnedNet, Secrets, UdpSocket, net_storage};
+use fictionet_core::Address;
 use fictionet_stack::sockets::{
-    BindError, InvalidHandle, TcpMemory, UdpHandle, UdpMemory, UdpRecvError, UdpSendError,
+    BindError, InvalidHandle, TcpMemory, UdpHandle, UdpMemory, UdpRecvError, UdpSendError, UdpTo,
 };
 
 /// Two UDP sockets of queues of four datagrams, and no TCP.
@@ -68,10 +70,10 @@ pub(super) enum Family {
     V6,
 }
 
-pub(super) fn address(family: Family, last: u8) -> IpAddress {
+pub(super) fn address(family: Family, last: u8) -> Address {
     match family {
-        Family::V4 => IpAddress::v4(10, 0, 0, last),
-        Family::V6 => IpAddress::Ipv6(Ipv6Address::from_bits((0xfd00 << 112) | u128::from(last))),
+        Family::V4 => Address::V4([10, 0, 0, last]),
+        Family::V6 => Address::v6((0xfd00 << 112) | u128::from(last)),
     }
 }
 
@@ -191,8 +193,8 @@ impl<TM: TcpMemory, UM: UdpMemory> World<TM, UM> {
         }
     }
 
-    pub(super) fn to_peer(&self) -> IpEndpoint {
-        IpEndpoint::new(address(self.family, 2), PEER_PORT)
+    pub(super) fn to_peer(&self) -> Endpoint {
+        Endpoint::new(address(self.family, 2), PEER_PORT)
     }
 
     pub(super) fn bind(&mut self, port: u16) -> UdpSocket {
@@ -390,8 +392,8 @@ fn a_closed_sockets_row_is_free_after_its_datagrams_are_refused() {
 fn a_later_icmp_error_is_dropped<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
     w.meet();
     let s = w.bind(PORT);
-    let closed = IpEndpoint::new(address(w.family, 2), 7);
-    let no_one = IpEndpoint::new(address(w.family, 9), PEER_PORT);
+    let closed = Endpoint::new(address(w.family, 2), 7);
+    let no_one = Endpoint::new(address(w.family, 9), PEER_PORT);
     w.net.udp_mut(&s).send_to(b"refused", closed).unwrap();
     w.net.udp_mut(&s).send_to(b"held", no_one).unwrap();
     w.net.close(s).unwrap();
@@ -412,7 +414,10 @@ fn an_icmp_error_about_a_closed_sockets_datagram_is_dropped() {
 /// still has datagrams to send and after another socket has it.
 fn the_old_handle_is_refused<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
     w.meet();
-    let to = (w.to_peer()).into();
+    let to = UdpTo {
+        remote: w.to_peer(),
+        local: None,
+    };
     let s = w.bind(PORT);
     w.send(&s, b"one");
     let h = w.handle(0);
@@ -454,7 +459,7 @@ fn a_closed_sockets_handle_is_refused_at_once_and_after_reuse() {
 /// the closed one's datagram waits for its neighbor; what the closed one
 /// had received is gone.
 fn the_port_is_free_at_close<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
-    let arrival = IpEndpoint::new(address(w.family, 1), PORT);
+    let arrival = Endpoint::new(address(w.family, 1), PORT);
     let old = w.bind(PORT);
     w.peer
         .udp_mut(&w.peer_socket)
@@ -463,7 +468,7 @@ fn the_port_is_free_at_close<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>)
     w.settle();
     assert!(w.net.udp(&old).status().unwrap().can_recv);
     // A neighbor no one is at: its address is asked for and never comes.
-    let no_one = IpEndpoint::new(address(w.family, 9), PEER_PORT);
+    let no_one = Endpoint::new(address(w.family, 9), PEER_PORT);
     w.net.udp_mut(&old).send_to(b"held", no_one).unwrap();
     w.poll();
     w.net.close(old).unwrap();

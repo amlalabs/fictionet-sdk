@@ -17,6 +17,8 @@ mod udp;
 mod udp_calls;
 mod upper;
 
+use core::fmt;
+
 use fictionet_core::Address;
 use fictionet_layer_tcp::Tcp;
 use fictionet_layer_udp::{Addresses as UdpAddresses, Udp};
@@ -48,7 +50,7 @@ pub trait UdpMemory: fictionet_layer_udp::Memory {
 }
 
 /// An address and a port.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Endpoint {
     /// The address.
     pub address: Address,
@@ -56,12 +58,42 @@ pub struct Endpoint {
     pub port: u16,
 }
 
-/// A port, on one address or on every one.
+impl Endpoint {
+    /// `address:port`.
+    #[inline]
+    #[must_use]
+    pub const fn new(address: Address, port: u16) -> Self {
+        Self { address, port }
+    }
+}
+
+impl<T: Into<Address>> From<(T, u16)> for Endpoint {
+    #[inline]
+    fn from((address, port): (T, u16)) -> Self {
+        Self::new(address.into(), port)
+    }
+}
+
+impl fmt::Display for Endpoint {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.address {
+            Address::V4(_) => write!(f, "{}:{}", self.address, self.port),
+            Address::V6(_) => write!(f, "[{}]:{}", self.address, self.port),
+        }
+    }
+}
+
+/// The local end of a socket: a port, and an address or none.
+///
+/// Without an address, a listener or a UDP socket takes what comes to any
+/// address of the interface, and `connect` takes the interface's source
+/// address for the remote. Port 0 is refused by `listen`, while `connect` and
+/// a UDP bind choose a free port for it.
 #[derive(Clone, Copy, Debug)]
 pub struct ListenEndpoint {
-    /// The address, or every one.
+    /// The address, or none.
     pub address: Option<Address>,
-    /// The port; zero for none.
+    /// The port.
     pub port: u16,
 }
 
@@ -105,6 +137,35 @@ impl From<u16> for ListenEndpoint {
         Self {
             address: None,
             port,
+        }
+    }
+}
+
+impl From<Endpoint> for ListenEndpoint {
+    #[inline]
+    fn from(endpoint: Endpoint) -> Self {
+        Self {
+            address: Some(endpoint.address),
+            port: endpoint.port,
+        }
+    }
+}
+
+impl<T: Into<Address>> From<(T, u16)> for ListenEndpoint {
+    #[inline]
+    fn from((address, port): (T, u16)) -> Self {
+        Self {
+            address: Some(address.into()),
+            port,
+        }
+    }
+}
+
+impl fmt::Display for ListenEndpoint {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.address {
+            Some(address) => Endpoint::new(address, self.port).fmt(f),
+            None => write!(f, "*:{}", self.port),
         }
     }
 }

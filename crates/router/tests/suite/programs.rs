@@ -6,8 +6,8 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
+use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Duration;
-use fictionet_net::wire::IpEndpoint;
 use fictionet_net::{Limits, Net};
 use fictionet_router_examples::gateway::gateway;
 use fictionet_router_examples::guests::guests;
@@ -504,7 +504,7 @@ fn the_routers_own_socket_and_a_machine_inside_share_a_port() {
         let sent = r.answers(0, &udp((inside(20 + n), PORT), server));
         inside_sees.push(ends(&sent[0].1).0);
     }
-    let to = IpEndpoint::new(v4(B), 53);
+    let to = Endpoint::new(v4(B), 53);
     net.udp_mut(&own).send_to(b"own", to).unwrap();
     net.poll(at_ms(0), &mut r.router);
     let sent = r.poll(0);

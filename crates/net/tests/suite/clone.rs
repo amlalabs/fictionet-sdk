@@ -4,10 +4,12 @@
 
 use std::collections::VecDeque;
 
+use fictionet_core::Address;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv6Address};
 use fictionet_net::{Error, Net, OwnedNet, TcpStream, UdpSocket};
 
 use super::memory::net_sized;
@@ -71,8 +73,12 @@ pub fn host(device: &mut Port, last: u8) -> OwnedNet {
     .build(device, Instant::ZERO)
     .unwrap();
     net.set_ip_addrs(&[
-        IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap(),
-        IpCidr::new(IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, u16::from(last)), 64).unwrap(),
+        IpCidr::new(Address::V4([10, 0, 0, last]), 24).unwrap(),
+        IpCidr::new(
+            Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, u16::from(last))),
+            64,
+        )
+        .unwrap(),
     ])
     .unwrap();
     net
@@ -222,7 +228,7 @@ fn midway(medium: Medium) -> (World, Handles) {
     };
     let mut seen = Seen::default();
     let mut listener = world.b.listen(80).unwrap();
-    let to_b = |port| IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), port);
+    let to_b = |port| Endpoint::new(Address::V4([10, 0, 0, 2]), port);
     let client = world.a.connect(to_b(80), 0).unwrap();
     let ua = world.a.bind_udp(5000).unwrap();
     let ub = world.b.bind_udp(5001).unwrap();
@@ -335,15 +341,15 @@ fn both_copies_draw_the_same_random_values() {
     let (world, _) = midway(Medium::Ethernet);
     let run = |mut world: World| {
         let mut seen = Seen::default();
-        let address = IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 9);
+        let address = Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 9));
         world
             .a
             .set_ip_addrs(&[
-                IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap(),
+                IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap(),
                 IpCidr::new(address, 64).unwrap(),
             ])
             .unwrap();
-        let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 81);
+        let to = Endpoint::new(Address::V4([10, 0, 0, 2]), 81);
         let _second = world.a.connect(to, 0).unwrap();
         for _ in 0..200 {
             world.turn(&mut seen, &mut |_, _| false);
@@ -363,7 +369,7 @@ fn a_copied_udp_handle_is_refused_once_its_socket_is_closed() {
     let copy = h.ub.clone();
     assert!(world.b.udp(&copy).peek().is_ok());
     world.b.close(h.ub).unwrap();
-    let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 1), 5000);
+    let to = Endpoint::new(Address::V4([10, 0, 0, 1]), 5000);
     let refused = |world: &mut World| {
         let gone = Error::InvalidHandle;
         assert_eq!(world.b.udp(&copy).status().err(), Some(gone));
@@ -407,7 +413,7 @@ fn a_copied_tcp_handle_is_refused_once_its_connection_is_closed() {
         world.now += 1000;
     }
     // All three of the network's TCP rows, so the closed connection's too.
-    let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 81);
+    let to = Endpoint::new(Address::V4([10, 0, 0, 2]), 81);
     let next = [(); 3].map(|()| world.a.connect(to, 0).unwrap());
     refused(&mut world);
     for stream in &next {
@@ -445,7 +451,7 @@ fn two_clones_of_a_listener_accept_the_same_connection() {
     let (mut world, _) = midway(Medium::Ip);
     let mut listener = world.b.listen(90).unwrap();
     let mut copy = listener.clone();
-    let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 90);
+    let to = Endpoint::new(Address::V4([10, 0, 0, 2]), 90);
     let _client = world.a.connect(to, 0).unwrap();
     for _ in 0..200 {
         world.turn(&mut Seen::default(), &mut |_, _| false);

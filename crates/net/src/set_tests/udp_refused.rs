@@ -6,8 +6,9 @@
 
 use std::vec::Vec;
 
-use crate::wire::{IpAddress, IpEndpoint};
+use crate::socket::Endpoint;
 use crate::{Error, UdpMetadata, UdpSocket, net_storage};
+use fictionet_core::Address;
 use fictionet_stack::sockets::{
     InvalidHandle, TcpMemory, UdpMemory, UdpRecvError, UdpSendError, UdpTo,
 };
@@ -20,7 +21,7 @@ net_storage!(ram, TWO);
 fn with_waiting<TM: TcpMemory, UM: UdpMemory>(w: &mut World<TM, UM>, data: &[&[u8]]) -> UdpSocket {
     w.meet();
     let s = w.bind(PORT);
-    let to = IpEndpoint::new(address(w.family, 1), PORT);
+    let to = Endpoint::new(address(w.family, 1), PORT);
     for d in data {
         w.peer.udp_mut(&w.peer_socket).send_to(d, to).unwrap();
     }
@@ -108,17 +109,14 @@ const HUGE: usize = 1 << 20;
 
 /// What a reservation may not name: no port, no address, and a local
 /// address of the other family.
-fn bad_ends(family: Family, good: IpEndpoint) -> [UdpMetadata; 3] {
+fn bad_ends(family: Family, good: Endpoint) -> [UdpMetadata; 3] {
     let (none, other) = match family {
-        Family::V4 => (IpAddress::v4(0, 0, 0, 0), address(Family::V6, 1)),
-        Family::V6 => (
-            IpAddress::v6(0, 0, 0, 0, 0, 0, 0, 0),
-            address(Family::V4, 1),
-        ),
+        Family::V4 => (Address::V4([0; 4]), address(Family::V6, 1)),
+        Family::V6 => (Address::V6([0; 16]), address(Family::V4, 1)),
     };
     [
-        IpEndpoint::new(good.addr, 0).into(),
-        IpEndpoint::new(none, PEER_PORT).into(),
+        Endpoint::new(good.address, 0).into(),
+        Endpoint::new(none, PEER_PORT).into(),
         UdpMetadata::new(good, Some(other)),
     ]
 }
@@ -132,7 +130,10 @@ fn a_stale_handle_keeps_the_one_before<TM: TcpMemory, UM: UdpMemory>(mut w: Worl
     w.net.close(gone).unwrap();
     let _s = w.bind(PORT);
     let h = w.handle(0);
-    let good = UdpTo::from(w.to_peer());
+    let good = UdpTo {
+        remote: w.to_peer(),
+        local: None,
+    };
     let (iface, set) = w.net.split();
     let (stack, udp) = (iface.core().stack(), set.udp_mut());
     udp.send_room(stack, h, 4, &good)
@@ -163,7 +164,7 @@ fn a_full_queue_keeps_it<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
         .copy_from_slice(b"kept");
     let mut u = w.net.udp_mut(&s);
     assert_eq!(
-        u.reserve(2049, (to.addr, to.port)).map(|_| ()),
+        u.reserve(2049, (to.address, to.port)).map(|_| ()),
         Err(Error::TooLarge)
     );
     u.commit().unwrap();
@@ -215,7 +216,10 @@ fn a_refused_reserve_keeps_the_one_before<TM: TcpMemory, UM: UdpMemory>(mut w: W
 /// A socket not bound has no place to give; once bound it has.
 fn an_unbound_socket_has_no_room<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
     w.meet();
-    let to = UdpTo::from(w.to_peer());
+    let to = UdpTo {
+        remote: w.to_peer(),
+        local: None,
+    };
     let (iface, set) = w.net.split();
     let stack = iface.core().stack();
     let h = set.add_udp().unwrap();

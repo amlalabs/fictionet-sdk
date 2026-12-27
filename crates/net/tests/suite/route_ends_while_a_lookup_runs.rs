@@ -1,18 +1,18 @@
 //! An ACK waits for the link address of a route's gateway, and the route ends. The gateway of the
 //! route that is left is known, so the ACK can go from then on.
 
+use fictionet_core::Address;
 use fictionet_net::Route;
+use fictionet_net::socket::Endpoint;
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{
-    EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address,
-};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv4Address};
 use fictionet_net::{Limits, Net, OwnedNet};
 
 use super::no_neighbour_place_free::{frames, put};
 use super::pair::{ipv4, unreachable};
 use super::support::fixed_pipe::FixedPipe;
 
-fn host(last: u8, address: IpAddress, prefix: u8, device: &mut FixedPipe) -> OwnedNet {
+fn host(last: u8, address: Address, prefix: u8, device: &mut FixedPipe) -> OwnedNet {
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]));
     let mut net = Net::builder(
         hardware,
@@ -32,10 +32,10 @@ fn host(last: u8, address: IpAddress, prefix: u8, device: &mut FixedPipe) -> Own
     net
 }
 
-fn route(to: IpAddress, prefix: u8, gateway: u8, ends: Option<Instant>) -> Route {
+fn route(to: Address, prefix: u8, gateway: u8, ends: Option<Instant>) -> Route {
     Route {
         cidr: IpCidr::new(to, prefix).unwrap(),
-        via_router: IpAddress::v4(10, 0, 0, gateway),
+        via_router: Address::V4([10, 0, 0, gateway]),
         preferred_until: None,
         expires_at: ends,
     }
@@ -66,10 +66,10 @@ enum Program {
 /// The milliseconds after its segment came at which the host sent the ACK.
 fn ack_after(program: Program) -> Option<u64> {
     let (mut port_a, mut port_b) = FixedPipe::pair();
-    let far = IpAddress::v4(10, 9, 0, 5);
-    let mut a = host(1, IpAddress::v4(10, 0, 0, 1), 24, &mut port_a);
+    let far = Address::V4([10, 9, 0, 5]);
+    let mut a = host(1, Address::V4([10, 0, 0, 1]), 24, &mut port_a);
     let mut b = host(2, far, 8, &mut port_b);
-    let every_where = route(IpAddress::v4(0, 0, 0, 0), 0, 2, None);
+    let every_where = route(Address::V4([0, 0, 0, 0]), 0, 2, None);
     a.set_routes(&[every_where]).unwrap();
     let mut listener = b.listen(80).unwrap();
     let mut now = Instant::ZERO;
@@ -83,7 +83,7 @@ fn ack_after(program: Program) -> Option<u64> {
         EthernetAddress([2, 0, 0, 0, 0, 2]),
     );
     // The handle keeps the connection open.
-    let _client = a.connect(IpEndpoint::new(far, 80), 0).unwrap();
+    let _client = a.connect(Endpoint::new(far, 80), 0).unwrap();
     for ms in 4000..5000 {
         now = Instant::from_millis(ms);
         a.poll(now, &mut port_a);
@@ -93,7 +93,7 @@ fn ack_after(program: Program) -> Option<u64> {
     let came = now + Duration::from_millis(1);
     // A better route by a gateway that answers no ARP ends after 400 ms.
     let short = route(
-        IpAddress::v4(10, 9, 0, 0),
+        Address::V4([10, 9, 0, 0]),
         24,
         3,
         Some(came + Duration::from_millis(400)),

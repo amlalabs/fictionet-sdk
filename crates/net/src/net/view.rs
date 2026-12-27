@@ -5,24 +5,23 @@
 
 use core::ops::{Deref, DerefMut};
 
+use fictionet_core::Address;
 use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_stack::Stack;
 use fictionet_stack::sockets::{
-    TcpHandle, TcpMemory, TcpSockets, UdpHandle, UdpMemory, UdpSockets, UdpTo,
+    Endpoint, TcpHandle, TcpMemory, TcpSockets, UdpHandle, UdpMemory, UdpSockets, UdpTo,
 };
 
 use super::{Error, TcpListener};
-use crate::iface::{address_of, ip_of};
 use crate::socket::tcp::{State, TcpOptions, TcpStatus};
 use crate::socket::udp::{UdpError, UdpOptions, UdpStatus};
-use crate::wire::{IpAddress, IpEndpoint};
 
 /// The addresses of a datagram, as smoltcp's `UdpMetadata`.
 ///
 /// The remote end ([`Self::endpoint`]) and the local address it goes from
 /// or came to ([`Self::local_address`]; `None`: the socket's, or the
 /// interface's source for the remote). Prints as the remote end with
-/// `{}`. A send takes an [`IpEndpoint`], an `(address, port)` pair or one
+/// `{}`. A send takes an [`Endpoint`], an `(address, port)` pair or one
 /// of these; make it once for many sends.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UdpMetadata(UdpTo);
@@ -30,37 +29,37 @@ pub struct UdpMetadata(UdpTo);
 impl UdpMetadata {
     /// The addresses `endpoint` and, when given, the local address `local`.
     #[must_use]
-    pub fn new(endpoint: IpEndpoint, local: Option<IpAddress>) -> Self {
+    pub const fn new(endpoint: Endpoint, local: Option<Address>) -> Self {
         Self(UdpTo {
-            remote: endpoint.into(),
-            local: local.map(address_of),
+            remote: endpoint,
+            local,
         })
     }
 
     /// The remote address and port.
     #[must_use]
-    pub fn endpoint(&self) -> IpEndpoint {
-        self.0.remote.into()
+    pub const fn endpoint(&self) -> Endpoint {
+        self.0.remote
     }
 
     /// The local address, when one was given or the datagram came to one.
     #[must_use]
-    pub fn local_address(&self) -> Option<IpAddress> {
-        self.0.local.map(ip_of)
+    pub const fn local_address(&self) -> Option<Address> {
+        self.0.local
     }
 }
 
-impl From<IpEndpoint> for UdpMetadata {
+impl From<Endpoint> for UdpMetadata {
     #[inline]
-    fn from(endpoint: IpEndpoint) -> Self {
-        Self(UdpTo::from(endpoint))
+    fn from(endpoint: Endpoint) -> Self {
+        Self::new(endpoint, None)
     }
 }
 
-impl<T: Into<IpAddress>> From<(T, u16)> for UdpMetadata {
+impl<T: Into<Address>> From<(T, u16)> for UdpMetadata {
     #[inline]
     fn from((address, port): (T, u16)) -> Self {
-        IpEndpoint::new(address.into(), port).into()
+        Endpoint::from((address, port)).into()
     }
 }
 
@@ -517,7 +516,7 @@ where
     UM: UdpMemory,
     S: DerefMut<Target = UdpSockets<UM>>,
 {
-    /// Queues `data` as one datagram to `to`: an [`IpEndpoint`], an
+    /// Queues `data` as one datagram to `to`: an [`Endpoint`], an
     /// `(address, port)` pair or a [`UdpMetadata`].
     ///
     /// # Errors

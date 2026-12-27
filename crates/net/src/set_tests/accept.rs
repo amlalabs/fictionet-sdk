@@ -6,9 +6,10 @@ use fictionet_stack::sockets::{AcceptError, Listening, RecvError, TcpHandle};
 
 use super::rows::{Port, net, settle};
 use crate::OwnedNet;
+use crate::socket::Endpoint;
 use crate::socket::tcp::{State, TcpOptions};
 use crate::time::{Duration, Instant};
-use crate::wire::{IpAddress, IpEndpoint};
+use fictionet_core::Address;
 
 #[test]
 fn a_closed_row_with_unread_octets_is_handed_over() {
@@ -25,7 +26,7 @@ fn a_closed_row_with_unread_octets_is_handed_over() {
         local,
         options,
     };
-    let remote = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80);
+    let remote = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
     let client = na.connect(remote, 0).unwrap();
     settle((&mut na, &mut pa), (&mut nb, &mut pb), 1);
     assert_eq!(na.tcp_mut(&client).send(b"hello"), Ok(5));
@@ -58,7 +59,7 @@ fn a_row_whose_idle_connection_timed_out_with_nothing_unread_listens_again() {
         local,
         options,
     };
-    let remote = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80);
+    let remote = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
     let _client = na.connect(remote, 0).unwrap();
     settle((&mut na, &mut pa), (&mut nb, &mut pb), 1);
     // The link goes down: no keep-alive is answered.
@@ -106,7 +107,7 @@ fn a_listeners_row_reads_once_a_handshake_began() {
     assert_eq!(sb.tcp().status(row).unwrap().state, State::Listen);
     assert_eq!(reads(&mut nb, row), [Err(RecvError::InvalidState); 4]);
 
-    let remote = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80);
+    let remote = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
     let _client = na.connect(remote, 0).unwrap();
     na.poll(Instant::from_millis(1), &mut pa);
     pb.rx.append(&mut pa.tx);
@@ -129,7 +130,7 @@ fn connected(pb: &mut Port) -> (OwnedNet, Listening, TcpHandle) {
     let options = sb.tcp().options(row).unwrap();
     let local = 80.into();
     sb.tcp_mut().listen(row, local).unwrap();
-    let remote = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80);
+    let remote = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
     let _client = na.connect(remote, 0).unwrap();
     settle((&mut na, &mut pa), (&mut nb, pb), 1);
     let listener = Listening {

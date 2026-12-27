@@ -15,7 +15,6 @@ public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromListenErr
 public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromOptionsError_from
 public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromFull_from
 public import FictionetNet.Groups.net_handles_TcpListener
-public import FictionetNet.Groups.wire_IpListenEndpoint
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -49,8 +48,8 @@ def net.Net.listen_with
   (fictionet_stacksocketsUdpMemoryInst : fictionet_stack.sockets.UdpMemory UM
   Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
   Clause1_Clause0_Rows Clause1_Clause0_Addresses)
-  (coreconvertIntoT4IpListenEndpointInst : core.convert.Into T4
-  wire.IpListenEndpoint)
+  (coreconvertIntoT4ListenEndpointInst : core.convert.Into T4
+  fictionet_stack.sockets.ListenEndpoint)
   (self : net.Net TM UM Clause0_Entries Clause0_Clause0_Buffer
   Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
   Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
@@ -62,11 +61,7 @@ def net.Net.listen_with
     Clause1_Clause0_Meta Clause1_Clause0_Payload Clause1_Clause0_Rows
     Clause1_Clause0_Addresses R MB))
   := do
-  let ile ← coreconvertIntoT4IpListenEndpointInst.into «local»
-  let local1 ←
-    core.convert.IntoFrom.into
-      fictionet_stack.sockets.ListenEndpoint.Insts.CoreConvertFromIpListenEndpoint
-      ile
+  let local1 ← coreconvertIntoT4ListenEndpointInst.into «local»
   let (r, ss) ←
     fictionet_stack.sockets.SocketSet.add_tcp
       fictionet_stacksocketsTcpMemoryInst fictionet_stacksocketsUdpMemoryInst

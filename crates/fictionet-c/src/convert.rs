@@ -1,13 +1,13 @@
 //! The header's structs to the Rust API's types and back.
 
-use fictionet_net::socket::Endpoint as StackEndpoint;
-use fictionet_net::socket::ListenEndpoint as StackListen;
+use fictionet_core::Address;
 use fictionet_net::socket::tcp::{
     Algorithm, State, TcpOptions as RustTcpOptions, TcpStatus as RustTcpStatus,
 };
 use fictionet_net::socket::udp::UdpStatus as RustUdpStatus;
+use fictionet_net::socket::{Endpoint as RustEndpoint, ListenEndpoint};
 use fictionet_net::time::Duration;
-use fictionet_net::wire::{IpAddress, IpCidr, IpEndpoint, IpListenEndpoint, Ipv6Address};
+use fictionet_net::wire::IpCidr;
 
 use crate::error::Code;
 use crate::types::{
@@ -21,32 +21,32 @@ pub const CUBIC: u8 = 1;
 
 impl Ip {
     /// The address, `None` for family `FAMILY_NONE`.
-    pub(crate) fn rust(&self) -> Result<Option<IpAddress>, Code> {
+    pub(crate) const fn rust(&self) -> Result<Option<Address>, Code> {
         let b = self.bytes;
         match self.family {
             FAMILY_NONE => Ok(None),
-            FAMILY_IPV4 => Ok(Some(IpAddress::v4(b[0], b[1], b[2], b[3]))),
-            FAMILY_IPV6 => Ok(Some(IpAddress::Ipv6(Ipv6Address::from(b)))),
+            FAMILY_IPV4 => Ok(Some(Address::V4([b[0], b[1], b[2], b[3]]))),
+            FAMILY_IPV6 => Ok(Some(Address::V6(b))),
             _ => Err(Code::Argument),
         }
     }
 
     /// The address, which must be given.
-    pub(crate) fn required(&self) -> Result<IpAddress, Code> {
+    pub(crate) fn required(&self) -> Result<Address, Code> {
         self.rust()?.ok_or(Code::Unaddressable)
     }
 
     /// `address` as C holds it.
-    pub(crate) fn of(address: Option<IpAddress>) -> Self {
+    pub(crate) fn of(address: Option<Address>) -> Self {
         let mut bytes = [0; 16];
         let family = match address {
             None => FAMILY_NONE,
-            Some(IpAddress::Ipv4(a)) => {
-                bytes[..4].copy_from_slice(&a.octets());
+            Some(Address::V4(a)) => {
+                bytes[..4].copy_from_slice(&a);
                 FAMILY_IPV4
             }
-            Some(IpAddress::Ipv6(a)) => {
-                bytes = a.octets();
+            Some(Address::V6(a)) => {
+                bytes = a;
                 FAMILY_IPV6
             }
         };
@@ -56,36 +56,35 @@ impl Ip {
 
 impl Endpoint {
     /// A remote end: its address must be given.
-    pub(crate) fn remote(&self) -> Result<IpEndpoint, Code> {
-        Ok(IpEndpoint::new(self.addr.required()?, self.port))
+    pub(crate) fn remote(&self) -> Result<RustEndpoint, Code> {
+        Ok(RustEndpoint::new(self.addr.required()?, self.port))
     }
 
     /// A local end: no address is every address.
-    pub(crate) fn local(&self) -> Result<IpListenEndpoint, Code> {
-        Ok(IpListenEndpoint {
-            addr: self.addr.rust()?,
+    pub(crate) fn local(&self) -> Result<ListenEndpoint, Code> {
+        Ok(ListenEndpoint {
+            address: self.addr.rust()?,
             port: self.port,
         })
     }
 
     /// `e` as C holds it.
-    pub(crate) fn of(e: IpEndpoint) -> Self {
+    pub(crate) fn of(e: RustEndpoint) -> Self {
         Self {
-            addr: Ip::of(Some(e.addr)),
+            addr: Ip::of(Some(e.address)),
             port: e.port,
         }
     }
 
     /// The stack's end `e`, or the empty end for none.
-    fn of_stack(e: Option<StackEndpoint>) -> Self {
-        e.map_or_else(Self::default, |e| Self::of(IpEndpoint::from(e)))
+    fn of_stack(e: Option<RustEndpoint>) -> Self {
+        e.map_or_else(Self::default, Self::of)
     }
 
     /// The stack's listening end `e`.
-    fn of_listen(e: StackListen) -> Self {
-        let e = IpListenEndpoint::from(e);
+    fn of_listen(e: ListenEndpoint) -> Self {
         Self {
-            addr: Ip::of(e.addr),
+            addr: Ip::of(e.address),
             port: e.port,
         }
     }

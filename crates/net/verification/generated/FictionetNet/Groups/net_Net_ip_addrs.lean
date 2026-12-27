@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_Use
-public import FictionetNet.Groups.wire_IpAddress
+public import FictionetNet.Groups.wire_IpCidr
 public import FictionetNet.Groups.iface_InterfaceOf_ip_addrs_loop
 public import FictionetNet.Groups.net_Net
 public section

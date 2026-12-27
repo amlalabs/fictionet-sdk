@@ -4,10 +4,12 @@
 //! section 5). On owned and on borrowed memory.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use fictionet_core::Address;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv6Address};
 use fictionet_net::{Error, Limits, Net, Secrets, net_storage};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
@@ -64,9 +66,12 @@ fn connects<TM: TcpMemory, UM: UdpMemory>(
     mtu: usize,
     held: bool,
 ) {
-    let ours = IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 1);
-    let peer = IpEndpoint::new(IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 2), 80);
-    let v4 = IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap();
+    let ours = Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 1));
+    let peer = Endpoint::new(
+        Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 2)),
+        80,
+    );
+    let v4 = IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap();
     let small = mtu < 1280;
     net.set_ip_addrs(&[v4]).unwrap();
     if held {
@@ -103,7 +108,7 @@ fn connects<TM: TcpMemory, UM: UdpMemory>(
         }
     }
     // IPv4 goes on such a link.
-    let four = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80);
+    let four = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
     assert!(net.connect(four, 0).is_ok());
 }
 
@@ -111,13 +116,13 @@ fn connects<TM: TcpMemory, UM: UdpMemory>(
 /// IPv6 device under an MTU of 1280 (`ipv6_add_dev`) and answers the IPv6
 /// join `EINVAL` (`__ipv6_dev_mc_inc`).
 fn joins<TM: TcpMemory, UM: UdpMemory>(net: &mut Net<TM, UM>, mtu: usize) {
-    let six = IpAddress::v6(0xff05, 0, 0, 0, 0, 0, 0, 0x77);
+    let six = Address::from(Ipv6Address::new(0xff05, 0, 0, 0, 0, 0, 0, 0x77));
     let carried = mtu >= 1280;
     assert_eq!(net.join_multicast_group(six), carried, "IP MTU {mtu}");
     assert_eq!(net.has_multicast_group(six), carried, "IP MTU {mtu}");
     assert_eq!(net.leave_multicast_group(six), carried, "IP MTU {mtu}");
     // IPv4 goes on such a link.
-    assert!(net.join_multicast_group(IpAddress::v4(239, 1, 1, 1)));
+    assert!(net.join_multicast_group(Address::V4([239, 1, 1, 1])));
 }
 
 fn on_each_memory(medium: Medium, mtu: usize) {

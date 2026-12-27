@@ -6,10 +6,12 @@
 
 use std::collections::VecDeque;
 
+use fictionet_core::Address;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp::{State, TcpOptions};
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{HardwareAddress, IpCidr};
 use fictionet_net::{Error, Limits, Net, OwnedNet, Secrets, TcpListener, TcpStream, net_storage};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
@@ -78,7 +80,7 @@ impl<TM: TcpMemory, UM: UdpMemory> World<TM, UM> {
         let mut peer = Net::builder(HardwareAddress::Ip, secrets(2), LIMITS)
             .build(&mut peer_port, Instant::ZERO)
             .unwrap();
-        let address = |last| IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap();
+        let address = |last| IpCidr::new(Address::V4([10, 0, 0, last]), 24).unwrap();
         net.set_ip_addrs(&[address(1)]).unwrap();
         peer.set_ip_addrs(&[address(2)]).unwrap();
         Self {
@@ -125,7 +127,7 @@ impl<TM: TcpMemory, UM: UdpMemory> World<TM, UM> {
     /// A connection the peer accepted: ours, and the peer's.
     fn connected(&mut self) -> (TcpStream, TcpStream) {
         let mut listener = self.peer.listen(80).unwrap();
-        let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80);
+        let to = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
         let ours = self.net.connect(to, 0).unwrap();
         self.settle();
         let theirs = self.peer.accept(&mut listener).unwrap().expect("accepted");
@@ -136,7 +138,7 @@ impl<TM: TcpMemory, UM: UdpMemory> World<TM, UM> {
     /// A connection of the peer's to our listener, not yet accepted.
     fn waiting(&mut self) -> (TcpListener, TcpStream) {
         let listener = self.net.listen(80).unwrap();
-        let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 1), 80);
+        let to = Endpoint::new(Address::V4([10, 0, 0, 1]), 80);
         let theirs = self.peer.connect(to, 0).unwrap();
         self.settle();
         (listener, theirs)
@@ -437,7 +439,7 @@ mod rules {
     }
 
     pub fn a_refused_connect<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
-        let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 81);
+        let to = Endpoint::new(Address::V4([10, 0, 0, 2]), 81);
         let ours = w.net.connect(to, 0).unwrap();
         // RFC 9293 section 3.10.3, SYN-SENT: "Queue for processing after
         // entering ESTABLISHED state."
@@ -458,7 +460,7 @@ mod rules {
         w.ended(&ours, Error::Reset);
         w.net.close(ours).unwrap();
 
-        let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 81);
+        let to = Endpoint::new(Address::V4([10, 0, 0, 2]), 81);
         let ours = w.net.connect(to, 0).unwrap();
         w.settle();
         assert_eq!(w.net.tcp_mut(&ours).shutdown(), Err(Error::InvalidState));
@@ -544,7 +546,7 @@ mod rules {
         w.net.close(ours).unwrap();
 
         // With nothing unread, the reset alone.
-        let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 1), 80);
+        let to = Endpoint::new(Address::V4([10, 0, 0, 1]), 80);
         let theirs = w.peer.connect(to, 0).unwrap();
         w.settle();
         w.peer.abort(theirs).unwrap();
@@ -566,7 +568,7 @@ mod rules {
                 TcpOptions::new().keep_alive(Some(Duration::from_millis(1000))),
             )
             .unwrap();
-        let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 1), 80);
+        let to = Endpoint::new(Address::V4([10, 0, 0, 1]), 80);
         let theirs = w.peer.connect(to, 0).unwrap();
         w.settle();
         w.deliver(&theirs, DATA);

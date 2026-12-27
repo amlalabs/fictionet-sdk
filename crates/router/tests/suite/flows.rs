@@ -1,6 +1,7 @@
 //! What a rule reads of a packet's conversation, and what it writes.
 
-use fictionet_net::wire::{IpEndpoint, IpProtocol};
+use fictionet_net::socket::Endpoint;
+use fictionet_net::wire::IpProtocol;
 use fictionet_router::{Flow, Hop, Packet, Refusal};
 
 use super::*;
@@ -20,15 +21,11 @@ fn read(p: &[u8]) -> Read {
     seen[0]
 }
 
-const fn flow(
-    protocol: IpProtocol,
-    source: (IpAddress, u16),
-    destination: (IpAddress, u16),
-) -> Flow {
+const fn flow(protocol: IpProtocol, source: (Address, u16), destination: (Address, u16)) -> Flow {
     Flow {
         protocol,
-        source: IpEndpoint::new(source.0, source.1),
-        destination: IpEndpoint::new(destination.0, destination.1),
+        source: Endpoint::new(source.0, source.1),
+        destination: Endpoint::new(destination.0, destination.1),
     }
 }
 
@@ -37,7 +34,7 @@ fn written(p: &[u8], new: Flow) -> Vec<u8> {
     let rule = move |packet: &mut Packet<'_>, _: &mut Hop| {
         packet.set_flow(new)?;
         assert_eq!(packet.flow(), Ok(Some(new)));
-        assert_eq!(packet.destination(), new.destination.addr);
+        assert_eq!(packet.destination(), new.destination.address);
         Ok(())
     };
     let mut r = rig_with(&[IP, IP], vec![], rule);
@@ -218,11 +215,11 @@ fn an_echo_has_its_identifier_on_the_side_that_asked() {
 }
 
 /// An ICMP error from `from` to the source of `about`, which it quotes.
-fn error_about(from: IpAddress, about: &[u8]) -> Vec<u8> {
+fn error_about(from: Address, about: &[u8]) -> Vec<u8> {
     match from {
-        IpAddress::Ipv4(from) => {
+        Address::V4(from) => {
             let to = about[12..16].try_into().unwrap();
-            let mut p = packet4(from.octets(), to, 28 + about.len(), 0, 9);
+            let mut p = packet4(from, to, 28 + about.len(), 0, 9);
             p[9] = 1;
             seal(&mut p);
             p[20..28].copy_from_slice(&[3, 3, 0, 0, 0, 0, 0, 0]);
@@ -231,9 +228,9 @@ fn error_about(from: IpAddress, about: &[u8]) -> Vec<u8> {
             p[22..24].copy_from_slice(&sum.to_be_bytes());
             p
         }
-        IpAddress::Ipv6(from) => {
+        Address::V6(from) => {
             let to = u128::from_be_bytes(about[8..24].try_into().unwrap());
-            let from = u128::from_be_bytes(from.octets());
+            let from = u128::from_be_bytes(from);
             let mut p = packet6(from, to, 48 + about.len(), 9);
             p[6] = 58;
             p[40..48].copy_from_slice(&[1, 4, 0, 0, 0, 0, 0, 0]);

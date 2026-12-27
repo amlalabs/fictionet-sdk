@@ -40,7 +40,7 @@ pub use types::{Config, RouteTableFull};
 
 use crate::phy::Device;
 use crate::time::{Duration, Instant};
-use crate::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, Ipv4Address, Ipv6Address};
+use crate::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv4Address};
 use crate::{
     IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, IpAddrs, PollIngressSingleResult, PollResult,
     Route, RouteList,
@@ -87,26 +87,17 @@ impl<const R: usize, const MB: usize> core::fmt::Debug for InterfaceOf<R, MB> {
     }
 }
 
-/// The stack's address of a wire address.
-#[must_use]
-pub const fn address_of(a: IpAddress) -> Address {
-    match a {
-        IpAddress::Ipv4(v4) => Address::V4(v4.octets()),
-        IpAddress::Ipv6(v6) => Address::V6(v6.octets()),
-    }
-}
-
 /// An address as the stack keeps it.
 const fn given_of(cidr: IpCidr) -> GivenCidr {
     GivenCidr {
-        address: address_of(cidr.address()),
+        address: cidr.address(),
         prefix_len: cidr.prefix_len(),
     }
 }
 
 /// An address the stack keeps, on the wire.
 const fn cidr_of(cidr: GivenCidr) -> IpCidr {
-    IpCidr::of_parts(ip_of(cidr.address), cidr.prefix_len)
+    IpCidr::of_parts(cidr.address, cidr.prefix_len)
 }
 
 /// The microseconds of an optional instant.
@@ -129,7 +120,7 @@ const fn instant_of(micros: Option<i64>) -> Option<Instant> {
 const fn given_route_of(route: Route) -> GivenRoute {
     GivenRoute {
         cidr: given_of(route.cidr),
-        via_router: address_of(route.via_router),
+        via_router: route.via_router,
         preferred_until: micros_of(route.preferred_until),
         expires_at: micros_of(route.expires_at),
     }
@@ -139,18 +130,9 @@ const fn given_route_of(route: Route) -> GivenRoute {
 const fn route_of(route: GivenRoute) -> Route {
     Route {
         cidr: cidr_of(route.cidr),
-        via_router: ip_of(route.via_router),
+        via_router: route.via_router,
         preferred_until: instant_of(route.preferred_until),
         expires_at: instant_of(route.expires_at),
-    }
-}
-
-/// The wire address of a stack address.
-#[must_use]
-pub const fn ip_of(a: Address) -> IpAddress {
-    match a {
-        Address::V4(o) => IpAddress::Ipv4(Ipv4Address::from_octets(o)),
-        Address::V6(o) => IpAddress::Ipv6(Ipv6Address::from_octets(o)),
     }
 }
 
@@ -325,11 +307,8 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// The source for `destination`, of the addresses the host holds now:
     /// one on its network, else the best of its family (RFC 6724 for IPv6).
     #[must_use]
-    pub fn get_source_address(&self, destination: &IpAddress) -> Option<IpAddress> {
-        self.core
-            .stack()
-            .source_for(address_of(*destination))
-            .map(ip_of)
+    pub fn get_source_address(&self, destination: &Address) -> Option<Address> {
+        self.core.stack().source_for(*destination)
     }
 
     /// Replaces the addresses with `cidrs`, and tells the sockets.
@@ -455,36 +434,34 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// Joins an IPv4 or IPv6 multicast group (`IGMPv2` RFC 2236 / `MLDv2` RFC
     /// 3810) and queues the membership report; whether it is joined. An IPv6
     /// group is not on a link whose MTU is under 1280 (RFC 8200 section 5).
-    pub fn join_multicast_group(&mut self, addr: impl Into<IpAddress>) -> bool {
+    pub fn join_multicast_group(&mut self, addr: impl Into<Address>) -> bool {
         match addr.into() {
-            IpAddress::Ipv4(a) => self.core.stack_mut().join_group4(a.to_bits()),
-            IpAddress::Ipv6(a) => self.core.stack_mut().join_group6(a.to_bits()),
+            Address::V4(a) => self.core.stack_mut().join_group4(u32::from_be_bytes(a)),
+            Address::V6(a) => self.core.stack_mut().join_group6(u128::from_be_bytes(a)),
         }
     }
 
     /// Leaves a multicast group the interface joined.
-    pub fn leave_multicast_group(&mut self, addr: impl Into<IpAddress>) -> bool {
+    pub fn leave_multicast_group(&mut self, addr: impl Into<Address>) -> bool {
         match addr.into() {
-            IpAddress::Ipv4(a) => self.core.stack_mut().leave_group4(a.to_bits()),
-            IpAddress::Ipv6(a) => self.core.stack_mut().leave_group6(a.to_bits()),
+            Address::V4(a) => self.core.stack_mut().leave_group4(u32::from_be_bytes(a)),
+            Address::V6(a) => self.core.stack_mut().leave_group6(u128::from_be_bytes(a)),
         }
     }
 
     /// Whether the interface joined the multicast group `addr`.
     #[must_use]
-    pub fn has_multicast_group(&self, addr: impl Into<IpAddress>) -> bool {
+    pub fn has_multicast_group(&self, addr: impl Into<Address>) -> bool {
         match addr.into() {
-            IpAddress::Ipv4(a) => self.core.stack().has_group4(a.to_bits()),
-            IpAddress::Ipv6(a) => self.core.stack().has_group6(a.to_bits()),
+            Address::V4(a) => self.core.stack().has_group4(u32::from_be_bytes(a)),
+            Address::V6(a) => self.core.stack().has_group6(u128::from_be_bytes(a)),
         }
     }
 
     /// The receive and send message size limits IP gives a UDP datagram
     /// between `local` and `remote`, UDP header included.
     #[must_use]
-    pub fn udp_max_sizes(&self, local: IpAddress, remote: IpAddress, tos: u8) -> (usize, usize) {
-        self.core
-            .stack()
-            .udp_max_sizes(address_of(local), address_of(remote), tos)
+    pub fn udp_max_sizes(&self, local: Address, remote: Address, tos: u8) -> (usize, usize) {
+        self.core.stack().udp_max_sizes(local, remote, tos)
     }
 }

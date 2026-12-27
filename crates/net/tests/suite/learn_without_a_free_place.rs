@@ -4,10 +4,12 @@
 
 use std::collections::VecDeque;
 
+use fictionet_core::Address;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::udp::{SendRefusal, UdpError};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr};
 use fictionet_net::{Limits, Net, OwnedNet, UdpSocket};
 
 const MAC: [u8; 6] = [2, 0, 0, 0, 0, 1];
@@ -60,8 +62,8 @@ const fn t(ms: i64) -> Instant {
     Instant::from_millis(ms)
 }
 
-const fn on_link(host: u8) -> IpAddress {
-    IpAddress::v4(10, 0, 0, host)
+const fn on_link(host: u8) -> Address {
+    Address::V4([10, 0, 0, host])
 }
 
 /// The last octet of the address an ARP request asks for.
@@ -117,7 +119,7 @@ fn learn_a_ninth(port: &mut Port, room: usize, lookups: u8) -> (OwnedNet, Vec<u8
         }
         let socket = net.bind_udp(41_000 + u16::from(n)).unwrap();
         net.udp_mut(&socket)
-            .send_to(b"anyone", IpEndpoint::new(on_link(FIRST + n), 9))
+            .send_to(b"anyone", Endpoint::new(on_link(FIRST + n), 9))
             .unwrap();
     }
     net.poll(t(10), port);
@@ -127,7 +129,7 @@ fn learn_a_ninth(port: &mut Port, room: usize, lookups: u8) -> (OwnedNet, Vec<u8
     port.sent.clear();
     port.room = ALL;
     net.udp_mut(&ninth.unwrap())
-        .send_to(b"to-ninth", IpEndpoint::new(on_link(NINTH), 9))
+        .send_to(b"to-ninth", Endpoint::new(on_link(NINTH), 9))
         .unwrap();
     (net, asked)
 }
@@ -234,7 +236,7 @@ fn waiting(port: &mut Port, n: u8) -> OwnedNet {
     for k in 0..n {
         let socket = net.bind_udp(41_000 + u16::from(k)).unwrap();
         net.udp_mut(&socket)
-            .send_to(b"anyone", IpEndpoint::new(on_link(FIRST + k), 9))
+            .send_to(b"anyone", Endpoint::new(on_link(FIRST + k), 9))
             .unwrap();
     }
     net.poll(t(10), port);
@@ -299,7 +301,7 @@ fn an_address_that_becomes_a_broadcast_while_its_request_waits_is_not_asked_for(
     // 10.0.0.103 is the broadcast address of 10.0.0.96/29.
     let socket = net.bind_udp(42_000).unwrap();
     net.udp_mut(&socket)
-        .send_to(b"to-103", IpEndpoint::new(on_link(103), 9))
+        .send_to(b"to-103", Endpoint::new(on_link(103), 9))
         .unwrap();
     net.set_ip_addrs(&addresses).unwrap();
     port.room = ALL;
@@ -325,7 +327,7 @@ fn a_waiting_request_is_not_sent_without_an_address() {
     }
 }
 
-fn teach_after_failed_lookup(port: &mut Port, trace: bool) -> (OwnedNet, UdpSocket, IpEndpoint) {
+fn teach_after_failed_lookup(port: &mut Port, trace: bool) -> (OwnedNet, UdpSocket, Endpoint) {
     let hardware = HardwareAddress::Ethernet(EthernetAddress(MAC));
     let mut net = Net::builder(
         hardware,
@@ -344,7 +346,7 @@ fn teach_after_failed_lookup(port: &mut Port, trace: bool) -> (OwnedNet, UdpSock
     }
     let socket = net.bind_udp(41_000).unwrap();
     let x = [10, 0, 0, NINTH];
-    let destination = IpEndpoint::new(on_link(NINTH), 9);
+    let destination = Endpoint::new(on_link(NINTH), 9);
     port.sent.clear();
     net.udp_mut(&socket)
         .send_to(b"will-fail", destination)
@@ -385,7 +387,7 @@ fn a_teaching_after_displacement_reuses_its_failed_arp_slot() {
         let link = [2, 0, 0, 0, 1, host];
         port.sent.clear();
         net.udp_mut(&socket)
-            .send_to(b"local-lookup", IpEndpoint::new(on_link(host), 9))
+            .send_to(b"local-lookup", Endpoint::new(on_link(host), 9))
             .unwrap();
         net.poll(t(at), &mut port);
         assert!(port.sent.iter().any(|frame| asked_for(frame) == Some(host)));
@@ -432,7 +434,7 @@ fn a_new_request_can_follow_a_learned_pair_that_left_during_its_old_hold() {
         let link = [2, 0, 0, 0, 1, host];
         port.sent.clear();
         net.udp_mut(&socket)
-            .send_to(b"local-lookup", IpEndpoint::new(on_link(host), 9))
+            .send_to(b"local-lookup", Endpoint::new(on_link(host), 9))
             .unwrap();
         net.poll(t(at), &mut port);
         assert!(port.sent.iter().any(|frame| asked_for(frame) == Some(host)));

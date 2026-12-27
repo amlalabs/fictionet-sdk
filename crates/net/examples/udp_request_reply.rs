@@ -5,9 +5,11 @@
 //! cargo run -p fictionet-net --example udp_request_reply
 //! ```
 
+use fictionet_core::Address;
 use fictionet_net::phy::{Loopback, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{HardwareAddress, IpCidr};
 use fictionet_net::{Error, Limits, Net, Secrets};
 
 fn main() -> Result<(), Error> {
@@ -26,7 +28,7 @@ fn main() -> Result<(), Error> {
     let limits = Limits::new().udp_sockets(2);
     let mut net =
         Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut device, Instant::ZERO)?;
-    let address = IpAddress::v4(10, 0, 0, 1);
+    let address = Address::V4([10, 0, 0, 1]);
     net.set_ip_addrs(&[IpCidr::new(address, 24)?])?;
 
     let server = net.bind_udp(7000)?;
@@ -34,7 +36,7 @@ fn main() -> Result<(), Error> {
 
     // Write the request into the socket's send queue.
     let request = b"ping";
-    let to = IpEndpoint::new(address, 7000);
+    let to = Endpoint::new(address, 7000);
     net.udp_mut(&client)
         .send_to_with(request.len(), to, |room| {
             room.copy_from_slice(request);

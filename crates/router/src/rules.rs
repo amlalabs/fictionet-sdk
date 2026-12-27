@@ -1,6 +1,6 @@
 //! The program's say on every packet.
 
-use fictionet_net::wire::IpAddress;
+use fictionet_core::Address;
 
 use crate::view::Packet;
 
@@ -25,7 +25,7 @@ pub enum Hop {
         /// The port's number.
         port: usize,
         /// The machine's address.
-        address: IpAddress,
+        address: Address,
     },
 }
 

@@ -2,12 +2,12 @@
 //! route that is left is known, so the packet can go from then on, whatever the host does at that
 //! time: the host asks for a poll, and sends it then.
 
+use fictionet_core::Address;
 use fictionet_net::Route;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{
-    EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address,
-};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv4Address, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet, UdpSocket};
 
 use super::no_neighbour_place_free::{frames, on_link, put};
@@ -65,11 +65,20 @@ impl Device for Full {
 }
 
 /// The host `host` of the far network `net`.
-fn far(v6: bool, net: u8) -> IpAddress {
+fn far(v6: bool, net: u8) -> Address {
     if v6 {
-        IpAddress::v6(0x2001, 0xdb8, u16::from(net), 0, 0, 0, 0, 5)
+        Address::from(Ipv6Address::new(
+            0x2001,
+            0xdb8,
+            u16::from(net),
+            0,
+            0,
+            0,
+            0,
+            5,
+        ))
     } else {
-        IpAddress::v4(10, net, 0, 5)
+        Address::V4([10, net, 0, 5])
     }
 }
 
@@ -88,9 +97,9 @@ fn route(v6: bool, net: Option<u8>, gateway: u8, ends: Option<Instant>) -> Route
     }
 }
 
-fn send(net: &mut OwnedNet, socket: &UdpSocket, to: IpAddress, payload: &[u8]) {
+fn send(net: &mut OwnedNet, socket: &UdpSocket, to: Address, payload: &[u8]) {
     net.udp_mut(socket)
-        .send_to(payload, IpEndpoint::new(to, 9000))
+        .send_to(payload, Endpoint::new(to, 9000))
         .unwrap();
 }
 
@@ -153,7 +162,7 @@ fn goes_at(v6: bool, waits: Waits, program: AtTheEnd) -> Option<i64> {
     let (mut port, mut wire) = FixedPipe::pair();
     let (mut net, socket) = host(v6, &mut port, &mut wire);
     let syn = matches!(program, AtTheEnd::PollsAFullDevice)
-        .then(|| net.connect(IpEndpoint::new(far(v6, 8), 80), 0).unwrap());
+        .then(|| net.connect(Endpoint::new(far(v6, 8), 80), 0).unwrap());
     net.poll(Instant::from_millis(END - 1000), &mut port);
     assert_eq!(frames(&mut wire).len(), usize::from(syn.is_some()));
     // A better route by a gateway that does not answer.
@@ -166,7 +175,7 @@ fn goes_at(v6: bool, waits: Waits, program: AtTheEnd) -> Option<i64> {
             send(&mut net, &socket, to, b"it waits");
             None
         }
-        Waits::Syn => Some(net.connect(IpEndpoint::new(to, 80), 0).unwrap()),
+        Waits::Syn => Some(net.connect(Endpoint::new(to, 80), 0).unwrap()),
     };
     // It is the only packet to the far network 9.
     let (destination, to) = if v6 {

@@ -10,10 +10,12 @@
 //! IPv6 end as IPv4 does here.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use fictionet_core::Address;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::udp::UdpError;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{HardwareAddress, IpCidr, Ipv6Address};
 use fictionet_net::{Error, Limits, Net, OwnedNet, UdpMetadata};
 
 /// A bare IP link that keeps the packets sent.
@@ -44,11 +46,11 @@ impl Device for Link {
     }
 }
 
-fn address(v6: bool, last: u8) -> IpAddress {
+fn address(v6: bool, last: u8) -> Address {
     if v6 {
-        IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, u16::from(last))
+        Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, u16::from(last)))
     } else {
-        IpAddress::v4(10, 0, 0, last)
+        Address::V4([10, 0, 0, last])
     }
 }
 
@@ -69,7 +71,7 @@ fn run(net: &mut OwnedNet, link: &mut Link, now: &mut i64, polls: usize) {
 }
 
 /// The sources and data of the UDP datagrams among the packets sent, taken.
-fn datagrams(v6: bool, link: &mut Link) -> Vec<(IpAddress, Vec<u8>)> {
+fn datagrams(v6: bool, link: &mut Link) -> Vec<(Address, Vec<u8>)> {
     link.sent
         .drain(..)
         .filter(|p| {
@@ -85,10 +87,12 @@ fn datagrams(v6: bool, link: &mut Link) -> Vec<(IpAddress, Vec<u8>)> {
                     .chunks(2)
                     .map(|w| u16::from_be_bytes([w[0], w[1]]))
                     .collect();
-                let source = IpAddress::v6(w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]);
+                let source = Address::from(Ipv6Address::new(
+                    w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7],
+                ));
                 (source, p[48..].to_vec())
             } else {
-                (IpAddress::v4(p[12], p[13], p[14], p[15]), p[28..].to_vec())
+                (Address::V4([p[12], p[13], p[14], p[15]]), p[28..].to_vec())
             }
         })
         .collect()
@@ -115,7 +119,7 @@ struct End {
     /// What the send naming no source answered.
     second: Result<Option<()>, Error>,
     /// The sources and data of the datagrams sent.
-    sent: Vec<(IpAddress, Vec<u8>)>,
+    sent: Vec<(Address, Vec<u8>)>,
     /// Octets still queued.
     left: usize,
     /// The socket's error.
@@ -131,7 +135,7 @@ fn two_sends(v6: bool) -> End {
     run(&mut net, &mut link, &mut now, 10);
     link.sent.clear();
     let s = net.bind_udp(1000).unwrap();
-    let peer = IpEndpoint::new(address(v6, 2), 2000);
+    let peer = Endpoint::new(address(v6, 2), 2000);
     let send = |net: &mut OwnedNet, to: UdpMetadata, data: &[u8]| {
         net.udp_mut(&s).send_to_with(data.len(), to, |room| {
             room.copy_from_slice(data);

@@ -6,12 +6,13 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
+use fictionet_core::Address;
 use fictionet_net::memory::{
     SocketArenas, SocketLayout, TcpEntry, TcpRow, UdpEntry, UdpRow, tcp_row, udp_row,
 };
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr};
+use fictionet_net::wire::{HardwareAddress, IpCidr};
 
 /// One vector per arena.
 pub struct Memory<'a> {
@@ -206,7 +207,7 @@ pub fn net_at(
     )
     .build(device, Instant::from_millis(0))
     .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, host), 24).unwrap()])
+    net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, host]), 24).unwrap()])
         .unwrap();
     net
 }

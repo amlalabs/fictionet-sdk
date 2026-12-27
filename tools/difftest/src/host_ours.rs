@@ -21,9 +21,18 @@
 // connection once it is handed over. The TCP layer's own tests
 // (`connection_setup.rs`) make them in SYN-RECEIVED.
 
+use fictionet_core::Address;
+use net::socket::Endpoint;
 use net::Route;
 use net::socket::udp::UdpStatus;
 use net::{Error, TcpListener, TcpStream, UdpMetadata, UdpSocket};
+
+fn from_net(address: Address) -> IpAddr {
+    match address {
+        Address::V4(octets) => IpAddr::from(octets),
+        Address::V6(octets) => IpAddr::from(octets),
+    }
+}
 
 /// The UDP rows of a host's network: the scenario's sockets, the DHCP
 /// client's and the resolver's, one per query and source address.
@@ -67,7 +76,7 @@ impl Opening {
 #[derive(Default)]
 struct Early {
     /// The connection's remote end.
-    remote: Option<IpEndpoint>,
+    remote: Option<Endpoint>,
     /// The octets sent.
     data: Vec<u8>,
     /// Whether it was closed.
@@ -134,7 +143,7 @@ fn network(
     let own: Vec<IpCidr> = config
         .addresses
         .iter()
-        .map(|(ip, prefix)| IpCidr::new(to_net(*ip), *prefix).expect("the prefix"))
+        .map(|(ip, prefix)| IpCidr::new(Address::from(*ip), *prefix).expect("the prefix"))
         .collect();
     net.set_ip_addrs(&own).expect("the addresses");
     if let Some(IpAddr::V4(router)) = config.router4 {
@@ -251,7 +260,7 @@ impl Host {
                 .status()
                 .expect("the harness's listener is live");
             let state = status.map(|s| s.state);
-            let remote = status.and_then(|s| s.remote).map(IpEndpoint::from);
+            let remote = status.and_then(|s| s.remote);
             if early.remote.is_some()
                 && (early.remote != remote
                     || matches!(state, None | Some(tcp::State::Listen | tcp::State::Closed)))
@@ -418,7 +427,7 @@ impl Stack for Host {
         let Socket::Unopened(opening) = &self.handles[socket] else {
             return Err(format!("{:?}", Error::InvalidState));
         };
-        let remote = IpEndpoint::new(to_net(remote.ip()), remote.port());
+        let remote = Endpoint::new(Address::from(remote.ip()), remote.port());
         let stream = self
             .net
             .connect_with(remote, local_port, opening.value())
@@ -438,7 +447,7 @@ impl Stack for Host {
                     .expect("the harness's listener is live");
                 match status {
                     Some(s) if s.state == tcp::State::SynReceived && !early.closed => {
-                        early.remote = s.remote.map(IpEndpoint::from);
+                        early.remote = s.remote;
                         let room = self.tcp_bytes.1 - early.data.len();
                         let n = data.len().min(room);
                         early.data.extend_from_slice(&data[..n]);
@@ -486,7 +495,7 @@ impl Stack for Host {
                     // The harness watches the connection to its end, so it
                     // is closed once it is handed over.
                     Some(s) if s.state == tcp::State::SynReceived => {
-                        early.remote = s.remote.map(IpEndpoint::from);
+                        early.remote = s.remote;
                         early.closed = true;
                         self.handles[socket] = Socket::Listening { listener, early };
                     }
@@ -584,7 +593,7 @@ impl Stack for Host {
         let s = s.as_ref().ok_or_else(|| format!("{:?}", Error::NotBound))?;
         self.net
             .udp_mut(s)
-            .send_to(data, IpEndpoint::new(to_net(to.ip()), to.port()))
+            .send_to(data, Endpoint::new(Address::from(to.ip()), to.port()))
             .map_err(|e| format!("{e:?}"))
     }
 
@@ -597,7 +606,7 @@ impl Stack for Host {
             .udp_mut(s.as_ref()?)
             .recv_from_with(|data, meta: UdpMetadata| (data.to_vec(), meta.endpoint()))
             .ok()?;
-        Some((data, SocketAddr::new(from_net(from.addr), from.port)))
+        Some((data, SocketAddr::new(from_net(from.address), from.port)))
     }
 
     fn dhcp_socket(&mut self) -> usize {

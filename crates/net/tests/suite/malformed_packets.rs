@@ -6,10 +6,11 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
+use fictionet_core::Address;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr};
+use fictionet_net::wire::{HardwareAddress, IpCidr, Ipv6Address};
 
 use fictionet_net::Net;
 
@@ -148,8 +149,12 @@ fn listener_takes(packet: Vec<u8>) -> (tcp::State, Vec<Vec<u8>>) {
     .build(&mut device, Instant::from_millis(0))
     .unwrap();
     net.set_ip_addrs(&[
-        IpCidr::new(IpAddress::v4(10, 0, 0, 2), 24).unwrap(),
-        IpCidr::new(IpAddress::v6(0xfe80, 0, 0, 0, 0, 0, 0, 2), 64).unwrap(),
+        IpCidr::new(Address::V4([10, 0, 0, 2]), 24).unwrap(),
+        IpCidr::new(
+            Address::from(Ipv6Address::new(0xfe80, 0, 0, 0, 0, 0, 0, 2)),
+            64,
+        )
+        .unwrap(),
     ])
     .unwrap();
     let listener = net.listen(80).unwrap();
@@ -383,8 +388,12 @@ fn malformed_frames_never_panic_on_ip_or_ethernet() {
             .build(&mut device, Instant::from_millis(0))
             .unwrap();
         net.set_ip_addrs(&[
-            IpCidr::new(IpAddress::v4(10, 0, 0, 2), 24).unwrap(),
-            IpCidr::new(IpAddress::v6(0xfe80, 0, 0, 0, 0, 0, 0, 2), 64).unwrap(),
+            IpCidr::new(Address::V4([10, 0, 0, 2]), 24).unwrap(),
+            IpCidr::new(
+                Address::from(Ipv6Address::new(0xfe80, 0, 0, 0, 0, 0, 0, 2)),
+                64,
+            )
+            .unwrap(),
         ])
         .unwrap();
 

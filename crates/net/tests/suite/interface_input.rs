@@ -1,10 +1,11 @@
 //! Settings from the caller that the interface cannot take are refused,
 //! with nothing changed, never a panic.
 
+use fictionet_core::Address;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{
-    EthernetAddress, HardwareAddress, IpAddress, IpCidr, Ipv4Address, Ipv4Cidr, Ipv6Address,
-    Ipv6Cidr, PrefixTooLong,
+    EthernetAddress, HardwareAddress, IpCidr, Ipv4Address, Ipv4Cidr, Ipv6Address, Ipv6Cidr,
+    PrefixTooLong,
 };
 use fictionet_net::{Error, Limits, Net};
 use fictionet_net::{IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, Route};
@@ -88,7 +89,7 @@ fn an_address_a_host_may_not_hold_is_refused_and_the_old_ones_kept() {
     let (mut a, _) = links();
     let mut net = net_at(&mut a, 1, 1, net_limits(0, 0));
     let before = net.ip_addrs().to_vec();
-    let got = net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(127, 0, 0, 1), 8).unwrap()]);
+    let got = net.set_ip_addrs(&[IpCidr::new(Address::V4([127, 0, 0, 1]), 8).unwrap()]);
     assert_eq!(got, Err(Error::Address));
     assert_eq!(&net.ip_addrs()[..], &before[..]);
 }
@@ -100,9 +101,14 @@ fn more_addresses_or_routes_than_the_interface_holds_are_refused_and_the_old_one
     let before = net.ip_addrs().to_vec();
     // IP and the link have places for half of the list in each family.
     let room = IFACE_MAX_ADDR_COUNT / 2;
-    let four = |n: usize| IpCidr::new(IpAddress::v4(10, 0, n as u8, 1), 24).unwrap();
-    let six =
-        |n: usize| IpCidr::new(IpAddress::v6(0xfd00, 0, 0, n as u16, 0, 0, 0, 1), 64).unwrap();
+    let four = |n: usize| IpCidr::new(Address::V4([10, 0, n as u8, 1]), 24).unwrap();
+    let six = |n: usize| {
+        IpCidr::new(
+            Address::from(Ipv6Address::new(0xfd00, 0, 0, n as u16, 0, 0, 0, 1)),
+            64,
+        )
+        .unwrap()
+    };
     for many in [
         (0..=IFACE_MAX_ADDR_COUNT).map(four).collect::<Vec<_>>(),
         (0..=room).map(four).collect(),
@@ -142,7 +148,7 @@ fn a_route_by_a_router_that_is_an_ipv4_group_is_refused_and_the_old_ones_kept() 
     for group in [[224, 0, 0, 0], [224, 0, 0, 5], [239, 255, 255, 255]] {
         let default = Route::new_ipv4_gateway(Ipv4Address::from(group));
         let network = Route {
-            cidr: IpCidr::new(IpAddress::v4(198, 51, 100, 0), 24).unwrap(),
+            cidr: IpCidr::new(Address::V4([198, 51, 100, 0]), 24).unwrap(),
             ..default
         };
         for list in [
@@ -170,12 +176,12 @@ fn a_prefix_longer_than_the_address_is_refused() {
         Err(PrefixTooLong)
     );
     assert!(Ipv6Cidr::new(Ipv6Address::LOCALHOST, 128).is_ok());
-    assert_eq!(IpCidr::new(IpAddress::Ipv4(v4), 33), Err(PrefixTooLong));
+    assert_eq!(IpCidr::new(Address::from(v4), 33), Err(PrefixTooLong));
     assert_eq!(
-        IpCidr::new(IpAddress::Ipv6(Ipv6Address::LOCALHOST), 129),
+        IpCidr::new(Address::from(Ipv6Address::LOCALHOST), 129),
         Err(PrefixTooLong)
     );
-    assert!(IpCidr::new(IpAddress::Ipv6(Ipv6Address::LOCALHOST), 128).is_ok());
+    assert!(IpCidr::new(Address::from(Ipv6Address::LOCALHOST), 128).is_ok());
 }
 
 #[test]
@@ -196,10 +202,12 @@ fn an_invalid_gateway_keeps_the_existing_routes() {
     ] {
         let network = Route {
             cidr: match bad.via_router {
-                IpAddress::Ipv4(_) => IpCidr::new(IpAddress::v4(198, 51, 100, 0), 24).unwrap(),
-                IpAddress::Ipv6(_) => {
-                    IpCidr::new(IpAddress::v6(0x2001, 0xdb8, 0, 0, 0, 0, 0, 0), 64).unwrap()
-                }
+                Address::V4(_) => IpCidr::new(Address::V4([198, 51, 100, 0]), 24).unwrap(),
+                Address::V6(_) => IpCidr::new(
+                    Address::from(Ipv6Address::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 0)),
+                    64,
+                )
+                .unwrap(),
             },
             ..bad
         };
