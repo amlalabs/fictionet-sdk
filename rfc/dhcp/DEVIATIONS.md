@@ -45,3 +45,20 @@ Kinds:
   attempt. Making the floor configurable with a 20 s default matches
   `dhcpcd` while allowing `0` for strict RFC 2131 behavior.
 - **Goes away:** no.
+
+## T1 and T2 are not parameters of an existing binding
+
+- **Does:** the server never takes T1 (option 58) or T2 (option 59) from the
+  parameters of the client's binding. It gives the configured value, or else
+  computes them for the lease it gives. In `DhcpBehavior.lean`,
+  `Dhcp.Binding.param` states this.
+- **RFC 2131 4.3.1:** the server returns "Any parameters from the existing
+  binding that differ from the Host Requirements Document defaults".
+  **RFC 2131 4.4.5:** "T1 defaults to (0.5 * duration_of_lease). T2 defaults
+  to (0.875 * duration_of_lease)", and "their values SHOULD be adjusted from
+  their original values to take account of the time remaining on the lease".
+- **Kind:** Reads.
+- **Why:** the two sections conflict when the values of an earlier reply count
+  as parameters of the binding: a lease renewed for a day would keep the T1 of
+  the minute it was first given for.
+- **Goes away:** no.

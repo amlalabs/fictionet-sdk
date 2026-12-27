@@ -1,5 +1,5 @@
 module
-public import DhcpProtoSpec
+public import DhcpBinding
 import DhcpConformsCheck
 @[expose] public section
 
@@ -104,33 +104,6 @@ RFC 2131 3.3:
 def relTo (now : Nat) : Option Nat → Duration
   | some t => .seconds (t - now)
   | none => .infinity
-
-/- RFC text (verbatim):
-RFC 2131 4.3.1:
-  o The client's previous address as recorded in the client's (now
-    expired or released) binding, if that address is in the server's
-    pool of available addresses and not already allocated, ELSE
-
-RFC 2131 4.3.4:
-  Upon receipt of a DHCPRELEASE message, the server marks the network
-  address as not allocated.  The server SHOULD retain a record of the
-  client's initialization parameters for possible reuse in response to
-  subsequent requests from the client.
--/
-/-- A binding (RFC 2131 §2.1, §4.3): the client's address, the expiry and
-T1 and T2 the server committed (moments on the server's clock, `none` =
-infinity), the configuration parameters recorded for the client, and
-whether the client released it (§4.3.4: the address is "not allocated";
-"The server SHOULD retain a record of the client's initialization
-parameters"). A binding past its expiry, or released, is the client's
-"previous address" of §4.3.1. -/
-structure Binding where
-  addr : IPv4
-  expiry : Option Nat
-  t1 : Option Nat
-  t2 : Option Nat
-  params : UInt8 → Option Bytes
-  released : Bool
 
 /- RFC text (verbatim):
 RFC 2131 4.3.1:
@@ -479,7 +452,7 @@ def ServerConfig.later (cfg : ServerConfig) (binding : Option Binding) (net : IP
     match v with
     | some x => if cfg.hostReq net c = some x then none else some x
     | none => none
-  let fromBinding := differs (binding.bind (fun b => b.params c))
+  let fromBinding := differs (binding.bind (·.param c))
   let fromClient := cfg.perClient (.scoped (cfg.subnetOf net) req.key) c
   let fromClass := (req.opts 60).bind (fun cls =>
     if cfg.understandsClass cls then cfg.perClass cls c else none)
@@ -546,7 +519,7 @@ the client, applying the more-specific configuration scopes (client,
 class, subnet, existing binding) before the global explicit default. -/
 def ServerConfig.configured (cfg : ServerConfig) (binding : Option Binding) (net : IPv4)
     (req : Message) (c : UInt8) : Option Bytes :=
-  let fromBinding := binding.bind (fun b => b.params c)
+  let fromBinding := binding.bind (·.param c)
   let fromClient := cfg.perClient (.scoped (cfg.subnetOf net) req.key) c
   let fromClass := (req.opts 60).bind (fun cls =>
     if cfg.understandsClass cls then cfg.perClass cls c else none)
