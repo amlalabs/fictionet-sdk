@@ -1,4 +1,5 @@
 import NetProofs.Lemmas.Calls.Base
+import StackProofs.Top.Glue.PollPublicSocketObservationsUdpLookup
 
 /-! # A UDP row that a call turned
 
@@ -12,6 +13,18 @@ open StackGlue.Poll
 set_option autoImplicit false
 
 namespace NetCalls
+
+/-- A handle finds the row of its number when the entry there has its tag. -/
+theorem udp_row_found {p : PublicProfile} {table : p.UdpTable} {h : sockets.UdpHandle} {entries} {e : sockets.UdpEntry}
+    (read : p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref table.entries = ok entries)
+    (here : entries[UScalar.cast .Usize h.row]? = some e) (tag : e.tag = h.tag) :
+    sockets.udp.UdpSockets.row_of p.udp table h = ok (.Ok (UScalar.cast .Usize h.row)) := by
+  have same_row : (UScalar.cast .Usize h.row : Usize).val = h.row.val := U32.cast_Usize_val_eq _
+  rw [slice_getElem?_eq_val, same_row] at here
+  obtain ⟨_, read', stale | ⟨slot, _, found, same, _⟩⟩ := udpSockets_lookup p.storage.udpEntries table h
+  · cases Library.ok_inj (read'.symm.trans read)
+    exact absurd tag (stale.2 _ here)
+  · rw [found, UScalar.eq_of_val_eq (same.trans same_row.symm)]
 
 /-- Whether a row is free, named or leaving, its generation and its tag. -/
 def udpUse (e : sockets.UdpEntry) : sockets.Use × U32 × U64 := (e.state, e.generation, e.tag)

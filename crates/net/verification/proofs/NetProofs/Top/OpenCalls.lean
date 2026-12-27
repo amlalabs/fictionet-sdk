@@ -1,4 +1,5 @@
 import NetProofs.Acceptance.OpenCalls
+import NetProofs.Top.Options
 import NetProofs.Top.Calls.Accept
 import NetProofs.Top.Calls.BindUdp
 import NetProofs.Top.Calls.Close
@@ -43,120 +44,96 @@ private theorem ends_eq {p : PublicProfile} {S : Type} (n : NetOf p) (socket : S
   simp only [closeAnswer_eq]
   rfl
 
-private theorem listen_runs (p : PublicProfile) {T : Type} (into : core.convert.Into T LocalEnd) (n : NetOf p) (at_ : T) :
-    nativeOpens.listen p into n at_ = (do
+private theorem listen_with_runs (p : PublicProfile) {T : Type} (into : core.convert.Into T LocalEnd) (n : NetOf p) (at_ : T)
+    (options : TcpOptions) : nativeOpens.listenWith p into n at_ options = (do
       let named ← into.into at_
-      onNewTcp n fun n h options => do
+      onNewTcp n options fun n h => do
         let (answer, tcp) ← sockets.tcp_calls.TcpSockets.listen p.tcp n.sockets.tcp h (stackListenEndpoint named)
         ok (told listenRefused (fun _ => { listening := { row := some h, «local» := stackListenEndpoint named, options } })
           answer, withTcp n tcp)) := by
-  refine (listen_eq into n at_).trans ?_
+  refine (listen_with_eq into n at_ options).trans ?_
   congr 1
   funext named
-  rw [new_tcp_eq]
   unfold onNewTcp
-  simp only [Std.bind_assoc]
   congr 1
   funext ⟨added, next⟩
   cases added with
-  | Err e => simp only [Std.bind_ok, Std.uncurry_apply_pair]; rfl
+  | Err e => rfl
   | Ok h =>
-    simp only [Std.bind_assoc, Std.uncurry_apply_pair]
+    simp only [Std.uncurry_apply_pair]
     congr 1
-    funext read
-    cases read with
-    | Err e => simp only [Std.bind_assoc, Std.bind_ok]; rfl
-    | Ok options =>
-      simp only [Std.bind_assoc, Std.bind_ok]
+    funext ⟨set, kept⟩
+    cases set with
+    | Err e => simp only [Std.bind_ok, Std.uncurry_apply_pair, tcpOptionRefused_eq]; rfl
+    | Ok u =>
+      simp only [Std.bind_assoc, Std.uncurry_apply_pair]
       congr 1
-      funext ⟨set, kept⟩
-      cases set with
-      | Err e => simp only [Std.bind_ok, Std.uncurry_apply_pair, tcpOptionRefused_eq]; rfl
-      | Ok u =>
-        simp only [Std.bind_assoc, Std.uncurry_apply_pair]
-        congr 1
-        funext ⟨opened, last⟩
-        cases opened with
-        | Err e => simp only [Std.bind_ok, Std.uncurry_apply_pair, listenRefused_eq]; rfl
-        | Ok u => simp only [Std.bind_ok, Std.uncurry_apply_pair]; rfl
+      funext ⟨opened, last⟩
+      cases opened with
+      | Err e => simp only [Std.bind_ok, Std.uncurry_apply_pair, listenRefused_eq]; rfl
+      | Ok u => simp only [Std.bind_ok, Std.uncurry_apply_pair]; rfl
 
-private theorem connect_runs (p : PublicProfile) {T S : Type} (toRemote : core.convert.Into T RemoteEnd)
-    (toLocal : core.convert.Into S LocalEnd) (n : NetOf p) (remote : T) (from_ : S) :
-    nativeOpens.connect p toRemote toLocal n remote from_ = (do
+private theorem connect_with_runs (p : PublicProfile) {T S : Type} (toRemote : core.convert.Into T RemoteEnd)
+    (toLocal : core.convert.Into S LocalEnd) (n : NetOf p) (remote : T) (from_ : S) (options : TcpOptions) :
+    nativeOpens.connectWith p toRemote toLocal n remote from_ options = (do
       let remote ← toRemote.into remote
       let named ← toLocal.into from_
-      onNewTcp n fun n h _ => do
+      onNewTcp n options fun n h => do
         let (answer, tcp, cx) ← sockets.tcp_calls.TcpSockets.connect p.tcp n.sockets.tcp h n.iface.core.cx n.iface.core.stack
           (stackEndpoint remote) (stackListenEndpoint named)
         ok (told connectRefused (fun _ => { h }) answer,
           { withTcp n tcp with iface := { core := { n.iface.core with cx } } })) := by
-  refine (connect_eq toRemote toLocal n remote from_).trans ?_
+  refine (connect_with_eq toRemote toLocal n remote from_ options).trans ?_
   congr 1
   funext to_
   congr 1
   funext named
-  rw [new_tcp_eq]
   unfold onNewTcp
-  simp only [Std.bind_assoc]
   congr 1
   funext ⟨added, next⟩
   cases added with
-  | Err e => simp only [Std.bind_ok, Std.uncurry_apply_pair]; rfl
+  | Err e => rfl
   | Ok h =>
-    simp only [Std.bind_assoc, Std.uncurry_apply_pair]
+    simp only [Std.uncurry_apply_pair]
     congr 1
-    funext read
-    cases read with
-    | Err e => simp only [Std.bind_assoc, Std.bind_ok]; rfl
-    | Ok options =>
-      simp only [Std.bind_assoc, Std.bind_ok]
+    funext ⟨set, kept⟩
+    cases set with
+    | Err e => simp only [Std.bind_ok, Std.uncurry_apply_pair, tcpOptionRefused_eq]; rfl
+    | Ok u =>
+      simp only [Std.bind_assoc, Std.uncurry_apply_pair]
       congr 1
-      funext ⟨set, kept⟩
-      cases set with
-      | Err e => simp only [Std.bind_ok, Std.uncurry_apply_pair, tcpOptionRefused_eq]; rfl
-      | Ok u =>
-        simp only [Std.bind_assoc, Std.uncurry_apply_pair]
-        congr 1
-        funext ⟨opened, last, cx⟩
-        cases opened with
-        | Err e => simp only [Std.bind_ok, Std.uncurry_apply_pair, connectRefused_eq]; rfl
-        | Ok u => simp only [Std.bind_ok, Std.uncurry_apply_pair]; rfl
+      funext ⟨opened, last, cx⟩
+      cases opened with
+      | Err e => simp only [Std.bind_ok, Std.uncurry_apply_pair, connectRefused_eq]; rfl
+      | Ok u => simp only [Std.bind_ok, Std.uncurry_apply_pair]; rfl
 
-private theorem bind_runs (p : PublicProfile) {T : Type} (into : core.convert.Into T LocalEnd) (n : NetOf p) (at_ : T) :
-    nativeOpens.bindUdp p into n at_ = (do
+private theorem bind_udp_with_runs (p : PublicProfile) {T : Type} (into : core.convert.Into T LocalEnd) (n : NetOf p) (at_ : T)
+    (options : UdpOptions) : nativeOpens.bindUdpWith p into n at_ options = (do
       let named ← into.into at_
-      onNewUdp n fun n h => do
+      onNewUdp n options fun n h => do
         let (answer, ss) ← iface.InterfaceOf.bind_udp p.tcp p.udp n.iface.core n.sockets h (stackListenEndpoint named)
         ok (told bindRefused (fun _ => { h }) answer, withSockets n ss)) := by
-  refine (bind_udp_eq into n at_).trans ?_
+  refine (bind_udp_with_eq into n at_ options).trans ?_
   congr 1
   funext named
-  rw [new_udp_eq]
   unfold onNewUdp
-  simp only [Std.bind_assoc]
   congr 1
   funext ⟨added, next⟩
   cases added with
-  | Err e => simp only [Std.bind_ok, Std.uncurry_apply_pair]; rfl
+  | Err e => rfl
   | Ok h =>
-    simp only [Std.bind_assoc, Std.uncurry_apply_pair]
+    simp only [Std.uncurry_apply_pair]
     congr 1
-    funext read
-    cases read with
-    | Err e => simp only [Std.bind_assoc, Std.bind_ok]; rfl
-    | Ok options =>
-      simp only [Std.bind_assoc, Std.bind_ok]
+    funext ⟨set, kept⟩
+    cases set with
+    | Err e => simp only [Std.bind_ok, Std.uncurry_apply_pair, udpOptionRefused_eq]; rfl
+    | Ok u =>
+      simp only [Std.bind_assoc, Std.uncurry_apply_pair]
       congr 1
-      funext ⟨set, kept⟩
-      cases set with
-      | Err e => simp only [Std.bind_ok, Std.uncurry_apply_pair, udpOptionRefused_eq]; rfl
-      | Ok u =>
-        simp only [Std.bind_assoc, Std.uncurry_apply_pair]
-        congr 1
-        funext ⟨opened, last⟩
-        cases opened with
-        | Err e => simp only [Std.bind_ok, Std.uncurry_apply_pair, bindRefused_eq]; rfl
-        | Ok u => simp only [Std.bind_ok, Std.uncurry_apply_pair]; rfl
+      funext ⟨opened, last⟩
+      cases opened with
+      | Err e => simp only [Std.bind_ok, Std.uncurry_apply_pair, bindRefused_eq]; rfl
+      | Ok u => simp only [Std.bind_ok, Std.uncurry_apply_pair]; rfl
 
 private theorem close_listener_runs (p : PublicProfile) (n : NetOf p) (listener : TcpListener) (h : sockets.TcpHandle)
     (row : listener.listening.row = some h) : nativeOpens.closeListener p n listener = (do
@@ -180,9 +157,24 @@ private theorem close_listener_runs (p : PublicProfile) (n : NetOf p) (listener 
 /-- The calls of `net` that open a socket, take a connection
 and close are the stack's calls, for every network, whether or not they return. -/
 theorem native_runs_meet : RunsMeet nativeOpens where
-  listen := listen_runs
-  connect := connect_runs
-  bindUdp := bind_runs
+  listen p _ into n at_ := by
+    show fictionet_net.net.Net.listen p.tcp p.udp into n at_ = _
+    rw [fictionet_net.net.Net.listen,
+      show sockets.tcp.TcpOptions.new = _ from native_options_meet.tcp, Std.bind_ok]
+    rfl
+  connect p _ _ toRemote toLocal n remote from_ := by
+    show fictionet_net.net.Net.connect p.tcp p.udp toRemote toLocal n remote from_ = _
+    rw [fictionet_net.net.Net.connect,
+      show sockets.tcp.TcpOptions.new = _ from native_options_meet.tcp, Std.bind_ok]
+    rfl
+  bindUdp p _ into n at_ := by
+    show fictionet_net.net.Net.bind_udp p.tcp p.udp into n at_ = _
+    rw [fictionet_net.net.Net.bind_udp,
+      show sockets.udp.UdpOptions.new = _ from native_options_meet.udp, Std.bind_ok]
+    rfl
+  listenWith := listen_with_runs
+  connectWith := connect_with_runs
+  bindUdpWith := bind_udp_with_runs
   accept p n listener := by
     refine (accept_eq n listener).trans ?_
     simp only [acceptAnswer_eq]

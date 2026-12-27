@@ -43,13 +43,14 @@ private theorem freed_of_turned {h : sockets.UdpHandle} {entries final : Slice s
     · cases (Prod.mk.inj (Option.some.inj was)).1.symm.trans named
 
 /-- "The row is free again then", and "`Full` when no row is free". -/
-theorem bind_udp_refuses {T : Type} {into : core.convert.Into T LocalEnd} {at_ : T} {e : Error} (reached : Reached n)
-    (ran : nativeOpens.bindUdp p into n at_ = ok (.Err e, left)) :
+theorem bind_udp_with_refuses {T : Type} {into : core.convert.Into T LocalEnd} {at_ : T}
+    {e : Error} {options : UdpOptions} (reached : Reached n)
+    (ran : nativeOpens.bindUdpWith p into n at_ options = ok (.Err e, left)) :
     (e ≠ .Full → UdpFreed n left) ∧ (e = .Full → ¬ UdpRoom n) := by
   obtain ⟨dev, _, ⟨start⟩, ⟨calls⟩⟩ := reached
   obtain ⟨m, reached, fits⟩ := public_net_udp_rows_fit start calls
   refine ⟨fun other => ?_, fun full ⟨entries, free, read, held, state, room⟩ => ?_⟩
-  · obtain ⟨_, _, _, _, _, turned⟩ := bind_udp_refused reached ran other
+  · obtain ⟨_, _, _, _, _, turned⟩ := bind_udp_with_refused reached ran other
     exact freed_of_turned turned
   · obtain ⟨i, here⟩ := List.mem_iff_getElem?.mp held
     obtain ⟨j, rfl⟩ := index_of here
@@ -60,9 +61,9 @@ theorem bind_udp_refuses {T : Type} {into : core.convert.Into T LocalEnd} {at_ :
     have row : (UScalar.cast .Usize (UScalar.cast .U32 j : U32) : Usize) = j := UScalar.eq_of_val_eq (by
       rw [U32.cast_Usize_val_eq, UScalar.cast_val_eq]
       exact Nat.mod_eq_of_lt (Nat.lt_trans inside fits))
-    exact bind_udp_finds (r := UScalar.cast .U32 j) reached read
+    exact bind_udp_with_finds (r := UScalar.cast .U32 j) reached read
       (by rw [row]; exact (slice_getElem?_eq_val _ _).trans here) state room ran full
 
-#print axioms bind_udp_refuses
+#print axioms bind_udp_with_refuses
 
 end NetAccept

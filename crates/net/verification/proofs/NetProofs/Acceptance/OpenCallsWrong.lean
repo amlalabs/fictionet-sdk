@@ -1,5 +1,6 @@
 import NetProofs.Acceptance.OpenCalls
 import NetProofs.Top.Calls.Listen
+import NetProofs.Top.ListenAnswers
 import StackProofs.Effect.AddTcp
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleRuns
 import StackProofs.Top.Glue.PollPublicNetListenerHandlesCore
@@ -7,14 +8,15 @@ import StackProofs.Top.Glue.PollPublicNetOwnedTcpRefusal
 
 /-! # Wrong opens, accepts and closes do not meet the statement
 
+* `ownOptions`: `listen_with` listens with the default options, whatever it is given.
 * `alwaysCloses`: `close` answers Ok for a stream and gives up no row.
 * `deafAccept`: `accept` says that no connection has come, whatever row the listener has.
-* `noRow`: `listen` says that no row is free, when one is.
-* `elsewhere`: `listen` listens on port 1, whatever port is named.
-* `keepsRow`: `listen` refuses port 0 and keeps the row it took.
-* `owesReset`: a refused `listen` leaves a reset to send behind the free row.
-* `noSyn`: `connect` answers Ok with a handle, and opens nothing.
-* `noBind`: `bind_udp` answers Ok with a handle, and binds nothing.
+* `noRow`: `listen_with` says that no row is free, when one is.
+* `elsewhere`: `listen_with` listens on port 1, whatever port is named.
+* `keepsRow`: `listen_with` refuses port 0 and keeps the row it took.
+* `owesReset`: a refused `listen_with` leaves a reset to send behind the free row.
+* `noSyn`: `connect_with` answers Ok with a handle, and opens nothing.
+* `noBind`: `bind_udp_with` answers Ok with a handle, and binds nothing.
 
 `open_calls_real_use` is a network the constructors make, with a free row, on which a listen on port 80 and a connect are
 taken. -/
@@ -26,43 +28,45 @@ set_option autoImplicit false
 
 namespace NetAccept
 
+def ownOptions : OpenCalls :=
+  { nativeOpens with listenWith := fun p _ into n at_ _ => nativeOpens.listenWith p into n at_ plainTcp }
 def alwaysCloses : OpenCalls := { nativeOpens with closeStream := fun _ n _ => ok (.Ok (), n) }
 def deafAccept : OpenCalls := { nativeOpens with accept := fun _ n listener => ok (.Ok none, n, listener) }
 def noRow : OpenCalls :=
-  { nativeOpens with listen := fun _ _ into n at_ => do let _ ← into.into at_; ok (.Err .Full, n) }
+  { nativeOpens with listenWith := fun _ _ into n at_ _ => do let _ ← into.into at_; ok (.Err .Full, n) }
 def elsewhere : OpenCalls :=
   { nativeOpens with
-    listen := fun p _ into n at_ =>
-      nativeOpens.listen p ⟨fun at_ => do let named ← into.into at_; ok { named with port := 1#u16 }⟩ n at_ }
+    listenWith := fun p _ into n at_ options =>
+      nativeOpens.listenWith p ⟨fun at_ => do let named ← into.into at_; ok { named with port := 1#u16 }⟩ n at_ options }
 def keepsRow : OpenCalls :=
   { nativeOpens with
-    listen := fun p _ into n at_ => do
+    listenWith := fun p _ into n at_ options => do
       let named ← into.into at_
       if named.port = 0#u16 then do
         let (added, ss) ← sockets.SocketSet.add_tcp p.tcp p.udp n.sockets
         match added with
         | .Err _ => ok (.Err .Full, withSockets n ss)
         | .Ok _ => ok (.Err .Unaddressable, withSockets n ss)
-      else nativeOpens.listen p into n at_ }
+      else nativeOpens.listenWith p into n at_ options }
 /-- `n` with another count of resets that wait in the TCP layer. -/
 def withOwed {p : PublicProfile} (n : NetOf p) (count : Usize) : NetOf p :=
   withSockets n { n.sockets with tcp := { n.sockets.tcp with host := { n.sockets.tcp.host with owed_len := count } } }
 def owesReset : OpenCalls :=
   { nativeOpens with
-    listen := fun p _ into n at_ => do
-      let (answer, left) ← nativeOpens.listen p into n at_
+    listenWith := fun p _ into n at_ options => do
+      let (answer, left) ← nativeOpens.listenWith p into n at_ options
       match answer with
       | .Ok listener => ok (.Ok listener, left)
       | .Err e => ok (.Err e, withOwed left (if n.sockets.tcp.host.owed_len = 0#usize then 1#usize else 0#usize)) }
 def noSyn : OpenCalls :=
   { nativeOpens with
-    connect := fun _ _ _ toRemote toLocal n remote from_ => do
+    connectWith := fun _ _ _ toRemote toLocal n remote from_ _ => do
       let _ ← toRemote.into remote
       let _ ← toLocal.into from_
       ok (.Ok { h := { tag := 1#u64, row := 0#u32 } }, n) }
 def noBind : OpenCalls :=
   { nativeOpens with
-    bindUdp := fun _ _ into n at_ => do
+    bindUdpWith := fun _ _ into n at_ _ => do
       let _ ← into.into at_
       ok (.Ok { h := { tag := 1#u64, row := 0#u32 } }, n) }
 
@@ -120,6 +124,22 @@ private theorem next {α β : Type} {a : α} {f : α → Result β} {b : Result 
 
 /-! ## The wrong ones -/
 
+theorem ownOptions_refuted : ¬ OpenCallsMeet ownOptions := by
+  intro meets
+  obtain ⟨n, _, _, reached, add⟩ := some_net
+  let asked : TcpOptions := { plainTcp with nagle_enabled := false }
+  obtain ⟨⟨answer, left⟩, ran⟩ := meets.2.1.listenReturns (into := asIs) (at_ := port 80#u16) (options := asked) reached rfl
+  cases answer with
+  | Err e =>
+    rcases meets.2.1.listenRefuses reached rfl ran with full | ⟨_, hops⟩ | ⟨_, zero⟩
+    · exact (meets.2.2.listen reached ran).2 full (room add)
+    · cases hops
+    · cases zero
+  | Ok listener =>
+    obtain ⟨_, _, _, given, _⟩ := meets.2.1.listens reached rfl ran
+    obtain ⟨_, _, _, own, _⟩ := listen_with_listens reached rfl ran
+    exact absurd (congrArg sockets.tcp.TcpOptions.nagle_enabled (given.symm.trans own)) (by decide)
+
 theorem alwaysCloses_refuted : ¬ OpenCallsMeet alwaysCloses := by
   intro meets
   obtain ⟨n, _⟩ := some_net
@@ -146,20 +166,23 @@ theorem deafAccept_refuted : ¬ OpenCallsMeet deafAccept := by
 theorem noRow_refuted : ¬ OpenCallsMeet noRow := by
   intro meets
   obtain ⟨n, _, _, reached, add⟩ := some_net
-  exact (meets.2.2.listen (into := asIs) (at_ := port 80#u16) (left := n) reached (next rfl)).2 rfl (room add)
+  exact (meets.2.2.listen (into := asIs) (at_ := port 80#u16) (options := plainTcp)
+    (left := n) reached (next rfl)).2 rfl (room add)
 
 theorem elsewhere_refuted : ¬ OpenCallsMeet elsewhere := by
   intro meets
   obtain ⟨n, _, _, reached, add⟩ := some_net
-  obtain ⟨⟨answer, left⟩, ran⟩ := meets.2.1.listenReturns (into := asIs) (at_ := port 80#u16) reached rfl
+  obtain ⟨⟨answer, left⟩, ran⟩ := meets.2.1.listenReturns (into := asIs) (at_ := port 80#u16)
+    (options := plainTcp) reached rfl
   cases answer with
   | Err e =>
-    rcases meets.2.1.listenRefuses reached rfl ran with full | ⟨_, zero⟩
+    rcases meets.2.1.listenRefuses reached rfl ran with full | ⟨_, hops⟩ | ⟨_, zero⟩
     · exact (meets.2.2.listen reached ran).2 full (room add)
+    · cases hops
     · cases zero
   | Ok listener =>
-    obtain ⟨_, same, _⟩ := meets.2.1.listens reached rfl ran
-    obtain ⟨named, is, calls, made⟩ := NetCalls.listen (dev := (⟨[], none⟩ : Lo.D)) ran
+    obtain ⟨_, _, same, _⟩ := meets.2.1.listens reached rfl ran
+    obtain ⟨named, is, calls, made⟩ := NetCalls.listen_with (dev := (⟨[], none⟩ : Lo.D)) ran
     replace is : Std.bind (ok (port 80#u16)) (fun named => ok { named with port := 1#u16 }) = ok named := is
     rw [Std.bind_ok] at is
     obtain rfl := Result.ok_injective is
@@ -167,6 +190,7 @@ theorem elsewhere_refuted : ¬ OpenCallsMeet elsewhere := by
     generalize took : (core.result.Result.Ok listener : SocketAnswer TcpListener) = answer at made
     cases made with
     | full => cases took
+    | refusedOptions => cases took
     | refused => cases took
     | taken =>
       cases took
@@ -175,7 +199,7 @@ theorem elsewhere_refuted : ¬ OpenCallsMeet elsewhere := by
 theorem keepsRow_refuted : ¬ OpenCallsMeet keepsRow := by
   intro meets
   obtain ⟨n, h, added, reached, add⟩ := some_net
-  have ran : keepsRow.listen Lo asIs n (port 0#u16) = ok (.Err .Unaddressable, withSockets n added) := by
+  have ran : keepsRow.listenWith Lo asIs n (port 0#u16) plainTcp = ok (.Err .Unaddressable, withSockets n added) := by
     show Std.bind (ok (port 0#u16)) _ = _
     rw [Std.bind_ok, ite_eq_left (show (port 0#u16).port = 0#u16 from rfl), add]
     exact next rfl
@@ -201,7 +225,8 @@ theorem keepsRow_refuted : ¬ OpenCallsMeet keepsRow := by
 theorem owesReset_refuted : ¬ OpenCallsMeet owesReset := by
   intro meets
   obtain ⟨n, _, _, reached, add⟩ := some_net
-  obtain ⟨⟨answer, left⟩, ran⟩ := meets.2.1.listenReturns (into := asIs) (at_ := port 0#u16) reached rfl
+  obtain ⟨⟨answer, left⟩, ran⟩ := meets.2.1.listenReturns (into := asIs) (at_ := port 0#u16)
+    (options := plainTcp) reached rfl
   cases answer with
   | Ok listener => exact (meets.2.1.listens reached rfl ran).1 rfl
   | Err e =>
@@ -220,14 +245,16 @@ theorem owesReset_refuted : ¬ OpenCallsMeet owesReset := by
 theorem noSyn_refuted : ¬ OpenCallsMeet noSyn := by
   intro meets
   obtain ⟨n, _, _, reached, _⟩ := some_net
-  obtain ⟨_, _, _, unknown, _, known, _⟩ := meets.2.1.connects (toRemote := asIs) (toLocal := asIs) (left := n)
-    (to_ := { addr := .Ipv4 { octets := Array.repeat 4#usize 1#u8 }, port := 80#u16 }) (from_ := port 1024#u16) reached rfl rfl (next (next rfl))
+  obtain ⟨_, _, _, _, unknown, _, known, _⟩ := meets.2.1.connects (toRemote := asIs) (toLocal := asIs) (left := n)
+    (to_ := { addr := .Ipv4 { octets := Array.repeat 4#usize 1#u8 }, port := 80#u16 }) (from_ := port 1024#u16)
+    (options := plainTcp) reached rfl rfl (next (next rfl))
   cases Library.ok_inj (unknown.symm.trans known)
 
 theorem noBind_refuted : ¬ OpenCallsMeet noBind := by
   intro meets
   obtain ⟨n, _, _, reached, _⟩ := some_net
-  obtain ⟨unknown, _, known, _⟩ := meets.2.1.binds (into := asIs) (at_ := port 53#u16) (left := n) reached rfl (next rfl)
+  obtain ⟨_, unknown, _, known, _⟩ := meets.2.1.binds (into := asIs) (at_ := port 53#u16) (options := plainUdp)
+    (left := n) reached rfl (next rfl)
   cases Library.ok_inj (unknown.symm.trans known)
 
 /-- A real use: a network the constructors make, with a free row and a program that names port 80. Its stack
@@ -245,6 +272,7 @@ theorem open_calls_real_use : ∃ (n : NetOf Lo) (server client : sockets.TcpHan
   exact ⟨_, _, _, _, _, _, _, _, _, addressed start run, room run.addServer, rfl,
     run.addServer, run.addClient, run.listen, run.connect⟩
 
+#print axioms ownOptions_refuted
 #print axioms alwaysCloses_refuted
 #print axioms deafAccept_refuted
 #print axioms noRow_refuted

@@ -32,33 +32,37 @@ private theorem no_room (reached : Reached n) {next : p.Sockets}
   exact here
 
 /-- "`Full` when no row is free." -/
-theorem listen_full {T : Type} {into : core.convert.Into T LocalEnd} {at_ : T} {e : Error} (reached : Reached n)
-    (ran : nativeOpens.listen p into n at_ = ok (.Err e, left)) : e = .Full → ¬ TcpRoom n := by
+theorem listen_with_full {T : Type} {into : core.convert.Into T LocalEnd} {at_ : T}
+    {e : Error} {options : TcpOptions} (reached : Reached n)
+    (ran : nativeOpens.listenWith p into n at_ options = ok (.Err e, left)) : e = .Full → ¬ TcpRoom n := by
   intro full
   obtain ⟨dev, _⟩ := id reached
-  obtain ⟨_, _, calls, made⟩ := listen (dev := dev) ran
+  obtain ⟨_, _, calls, made⟩ := listen_with (dev := dev) ran
   generalize stateOf left dev = last at calls made
   generalize took : (.Err e : SocketAnswer TcpListener) = answer at made
   cases made with
   | full next added => exact no_room reached added
-  | refused _ _ _ _ _ _ _ _ why => cases why <;> cases took <;> cases full
+  | refusedOptions _ _ _ _ why => cases why <;> cases took <;> cases full
+  | refused _ _ _ _ _ _ why => cases why <;> cases took <;> cases full
   | taken => cases took
 
 /-- "`Full` when no row is free." -/
-theorem connect_full {T S : Type} {toRemote : core.convert.Into T RemoteEnd} {toLocal : core.convert.Into S LocalEnd}
-    {to_ : T} {from_ : S} {e : Error} (reached : Reached n)
-    (ran : nativeOpens.connect p toRemote toLocal n to_ from_ = ok (.Err e, left)) : e = .Full → ¬ TcpRoom n := by
+theorem connect_with_full {T S : Type} {toRemote : core.convert.Into T RemoteEnd} {toLocal : core.convert.Into S LocalEnd}
+    {to_ : T} {from_ : S} {e : Error} {options : TcpOptions} (reached : Reached n)
+    (ran : nativeOpens.connectWith p toRemote toLocal n to_ from_ options
+      = ok (.Err e, left)) : e = .Full → ¬ TcpRoom n := by
   intro full
   obtain ⟨dev, _⟩ := id reached
-  obtain ⟨_, _, _, _, calls, made⟩ := connect (dev := dev) ran
+  obtain ⟨_, _, _, _, calls, made⟩ := connect_with (dev := dev) ran
   generalize stateOf left dev = last at calls made
   generalize took : (.Err e : SocketAnswer TcpStream) = answer at made
   cases made with
   | full next added => exact no_room reached added
-  | refused _ _ _ _ _ _ _ _ why => cases why <;> cases took <;> cases full
+  | refusedOptions _ _ _ _ why => cases why <;> cases took <;> cases full
+  | refused _ _ _ _ _ _ why => cases why <;> cases took <;> cases full
   | taken => cases took
 
-#print axioms listen_full
-#print axioms connect_full
+#print axioms listen_with_full
+#print axioms connect_with_full
 
 end NetAccept

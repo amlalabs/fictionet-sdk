@@ -5,7 +5,7 @@ import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpCalls
 
 /-! # The TCP handle `Net` answers names the row it took
 
-`net.listen` and `net.connect` answer the handle of a row that was free. After the call the handle
+`net.listen_with` and `net.connect_with` answer the handle of a row that was free. After the call the handle
 finds that row, and the row is in use. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -15,39 +15,41 @@ set_option autoImplicit false
 
 namespace NetCalls
 
-/-- A listener `net.listen(local)` answers holds a handle, of a row that was free and that it names. -/
-theorem listen_names {p : PublicProfile} {T : Type} {into : core.convert.Into T fictionet_net.wire.IpListenEndpoint}
-    {«local» : T} {n n' : NetOf p} {listener : fictionet_net.net.handles.TcpListener} (dev : p.D)
-    (ran : fictionet_net.net.Net.listen p.tcp p.udp into n «local» = ok (.Ok listener, n')) :
+/-- A listener `net.listen_with(local, options)` answers holds a handle, of a row that was free and that it names. -/
+theorem listen_with_names {p : PublicProfile} {T : Type} {into : core.convert.Into T fictionet_net.wire.IpListenEndpoint}
+    {«local» : T} {n n' : NetOf p} {options : sockets.tcp.TcpOptions}
+    {listener : fictionet_net.net.handles.TcpListener} (dev : p.D)
+    (ran : fictionet_net.net.Net.listen_with p.tcp p.udp into n «local» options = ok (.Ok listener, n')) :
     ∃ h, listener.listening.row = some h ∧ TcpOpened n.sockets.tcp n'.sockets.tcp h := by
-  obtain ⟨_, _, calls, made⟩ := listen (dev := dev) ran
+  obtain ⟨_, _, calls, made⟩ := listen_with (dev := dev) ran
   generalize after : stateOf n' dev = last at calls made
   generalize took : (core.result.Result.Ok listener : core.result.Result _ _) = answer at made
   have left : n'.sockets = last.sockets := by rw [← after]; rfl
   rw [left]
   cases made with
-  | taken h minted next added options read kept changed last asked =>
+  | taken h minted next added kept changed last asked =>
     cases took
     obtain ⟨_, _, _, _, row⟩ := add_tcp_taken p.storage.tcpEntries added
     exact ⟨h, rfl, .of_taken row ((tcp_set_options_kept p.storage.tcpEntries changed).kept.tags.trans
       (tcp_listen_kept p.storage.tcpEntries asked).kept.tags)⟩
   | _ => cases took
 
-/-- The stream `net.connect(remote, local)` answers holds the handle of a row that was free and that
+/-- The stream `net.connect_with(remote, local, options)` answers holds the handle of a row that was free and that
 it names. -/
-theorem connect_names {p : PublicProfile} {T S : Type}
+theorem connect_with_names {p : PublicProfile} {T S : Type}
     {intoRemote : core.convert.Into T fictionet_net.wire.IpEndpoint}
     {into : core.convert.Into S fictionet_net.wire.IpListenEndpoint} {remote : T} {«local» : S}
-    {n n' : NetOf p} {stream : fictionet_net.net.handles.TcpStream} (dev : p.D)
-    (ran : fictionet_net.net.Net.connect p.tcp p.udp intoRemote into n remote «local» = ok (.Ok stream, n')) :
+    {n n' : NetOf p} {options : sockets.tcp.TcpOptions}
+    {stream : fictionet_net.net.handles.TcpStream} (dev : p.D)
+    (ran : fictionet_net.net.Net.connect_with p.tcp p.udp intoRemote into n remote «local» options = ok (.Ok stream, n')) :
     TcpOpened n.sockets.tcp n'.sockets.tcp stream.h := by
-  obtain ⟨_, _, _, _, calls, made⟩ := connect (dev := dev) ran
+  obtain ⟨_, _, _, _, calls, made⟩ := connect_with (dev := dev) ran
   generalize after : stateOf n' dev = last at calls made
   generalize took : (core.result.Result.Ok stream : core.result.Result _ _) = answer at made
   have left : n'.sockets = last.sockets := by rw [← after]; rfl
   rw [left]
   cases made with
-  | taken h minted next added options read kept changed last context asked =>
+  | taken h minted next added kept changed last context asked =>
     cases took
     obtain ⟨_, _, _, _, row⟩ := add_tcp_taken p.storage.tcpEntries added
     exact .of_taken row ((tcp_set_options_kept p.storage.tcpEntries changed).kept.tags.trans

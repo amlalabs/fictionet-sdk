@@ -88,7 +88,8 @@ theorem listener_view_set_options_eq {p : PublicProfile} (listener : TcpListener
             | .Ok _ => { listening := { listener.listening with options } }
             | .Err _ => listener
           table := r.2 })) := by
-  simp only [fictionet_net.net.view.Listener.set_options, mutRef, sharedRef, Std.bind_ok]
+  simp only [fictionet_net.net.view.Listener.set_options, sockets.tcp.TcpOptions.get_hop_limit,
+    mutRef, sharedRef, Std.bind_ok]
   cases row : listener.listening.row with
   | none =>
     rcases options with ⟨_, _, _, _, _ | i, _, _, _⟩

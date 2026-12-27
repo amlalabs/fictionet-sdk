@@ -1,6 +1,7 @@
 import NetProofs.Lemmas.Calls.Live
 import NetProofs.Top.Calls.OpenNames
 import NetProofs.Top.OpenCalls
+import StackProofs.Effect.SetTcpOptions
 import StackProofs.Top.Glue.PollPublicTcpListenStatus
 import StackProofs.Top.Glue.PollReturnsTcpHost
 
@@ -29,16 +30,18 @@ private theorem no_tcp {p : PublicProfile} {n left : NetOf p} {h : sockets.TcpHa
   exact opened.names.tag (tag.symm.trans zero)
 
 /-- "Passive open": the handle is new, and it names a socket in LISTEN on the endpoint the program named. -/
-theorem listen_listens {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd} {n left : NetOf p} {at_ : T}
-    {named : LocalEnd} {listener : TcpListener} (reached : Reached n) (converted : into.into at_ = ok named)
-    (ran : nativeOpens.listen p into n at_ = ok (.Ok listener, left)) :
-    named.port ≠ 0#u16 ∧ listener.listening.local = stackListenEndpoint named ∧
+theorem listen_with_listens {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd} {n left : NetOf p} {at_ : T}
+    {named : LocalEnd} {listener : TcpListener} {options : TcpOptions} (reached : Reached n)
+    (converted : into.into at_ = ok named)
+    (ran : nativeOpens.listenWith p into n at_ options = ok (.Ok listener, left)) :
+    named.port ≠ 0#u16 ∧ ¬ NoHops options ∧ listener.listening.local = stackListenEndpoint named ∧
+      listener.listening.options = options ∧
       ∃ h, listener.listening.row = some h ∧ NoTcp n h ∧
         TcpIs left h fun s => s.state = .Listen ∧ s.listen = stackListenEndpoint named := by
   obtain ⟨dev, m, first, kept⟩ := reached.live
-  obtain ⟨h, row, opened⟩ := listen_names dev ran
+  obtain ⟨h, row, opened⟩ := listen_with_names dev ran
   have fresh : NoTcp n h := no_tcp kept.tcp.ready.entries opened
-  obtain ⟨_, again, calls, made⟩ := listen (dev := dev) ran
+  obtain ⟨_, again, calls, made⟩ := listen_with (dev := dev) ran
   cases Library.ok_inj (again.symm.trans converted)
   have found := opened.names.found
   generalize after : stateOf left dev = last at calls made
@@ -47,17 +50,16 @@ theorem listen_listens {p : PublicProfile} {T : Type} {into : core.convert.Into 
   unfold TcpIs
   rw [sockets_eq] at found ⊢
   cases made with
-  | taken h' minted next added options read kept changed last asked =>
+  | taken h' minted next added kept changed last asked =>
     cases took
     cases row
     obtain ⟨_, _, _, r1⟩ := public_call_steps (.addTcp _ next added) first
-    obtain ⟨_, _, _, r2⟩ := public_call_steps (.tcpOptions h minted _ read) r1
-    obtain ⟨_, _, _, r3⟩ := public_call_steps (.setTcpOptions h minted options _ kept changed) r2
-    obtain ⟨_, _, _, r4⟩ := public_call_steps (.listen h minted _ _ last asked) r3
-    obtain ⟨nonzero, status, told, state, listen⟩ := tcp_listen_status r4.tcpLive asked found
-    exact ⟨nonzero, rfl, h, rfl, fresh, status, told, state, listen⟩
+    obtain ⟨_, _, _, r2⟩ := public_call_steps (.setTcpOptions h minted options _ kept changed) r1
+    obtain ⟨_, _, _, r3⟩ := public_call_steps (.listen h minted _ _ last asked) r2
+    obtain ⟨nonzero, status, told, state, listen⟩ := tcp_listen_status r3.tcpLive asked found
+    exact ⟨nonzero, StackEffect.tcp_set_options_hops changed, rfl, rfl, h, rfl, fresh, status, told, state, listen⟩
   | _ => cases took
 
-#print axioms listen_listens
+#print axioms listen_with_listens
 
 end NetAccept

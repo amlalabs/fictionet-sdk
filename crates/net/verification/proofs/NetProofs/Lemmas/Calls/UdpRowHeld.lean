@@ -1,9 +1,10 @@
-import NetProofs.Lemmas.Calls.NewUdp
 import NetProofs.Lemmas.Calls.UdpRow
 import StackProofs.Effect.AddTcp
+import StackProofs.Effect.AddUdp
 import StackProofs.Top.Glue.PollNetTraceSteps
 import StackProofs.Top.Glue.PollPublicUdpBindTable
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindEphemeral
+import StackProofs.Top.Glue.PollUdpColdWildcardManyResolvingApplicationNative
 
 /-! # A new UDP row while a call holds it
 

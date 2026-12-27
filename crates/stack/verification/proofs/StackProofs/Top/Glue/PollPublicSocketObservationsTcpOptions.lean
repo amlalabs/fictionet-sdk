@@ -1,5 +1,6 @@
 import StackProofs.Lemmas.TimeConstructors
 import StackProofs.Top.Glue.PollPublicSocketObservationsTcpState
+import FictionetStack.Groups.sockets_tcp_Settings_options
 import FictionetStack.Groups.sockets_tcp_TcpSockets_options
 import FictionetStack.Groups.time_Duration_total_millis
 import FictionetStack.Groups.sockets_tcp_MAX_ACK_DELAY_MS
@@ -175,8 +176,9 @@ theorem TcpOptionsObserved.of_run
   rcases tcpSocketAt_or_refused entriesLaw table handle with refused | ⟨slot, entry, at_⟩
   · obtain rfl := Library.ok_inj ((options_refused refused).symm.trans ran)
     exact .stale refused
-  · unfold sockets.tcp.TcpSockets.options at ran
-    simp only [at_.selected, core.result.Result.Insts.CoreOpsTry.branch, settings_at_selected at_, Std.bind_ok] at ran
+  · unfold sockets.tcp.TcpSockets.options sockets.tcp.Settings.options at ran
+    simp only [at_.selected, core.result.Result.Insts.CoreOpsTry.branch, settings_at_selected at_, Std.bind_ok,
+      Std.bind_assoc] at ran
     obtain ⟨delay, delayRun, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨timeout, timeoutRun, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨keep, keepRun, ran⟩ := Library.bind_ok_inv ran
@@ -205,9 +207,9 @@ theorem tcpSockets_options_returns
     · exact ⟨_, options_refused refused⟩
     · obtain ⟨timeout, timeoutRun⟩ := user_timeout_ok entry.settings.user_timeout_us
       obtain ⟨keep, keepRun⟩ := duration_or_none_ok entry.settings.keep_alive_ms
-      unfold sockets.tcp.TcpSockets.options
+      unfold sockets.tcp.TcpSockets.options sockets.tcp.Settings.options
       simp only [at_.selected, core.result.Result.Insts.CoreOpsTry.branch, settings_at_selected at_, Std.bind_ok,
-        timeoutRun, keepRun]
+        Std.bind_assoc, timeoutRun, keepRun]
       by_cases zero : entry.settings.ack_delay_ms = 0#u64
       · exact ⟨_, by rw [ite_eq_left zero, Std.bind_ok]⟩
       · obtain ⟨d, made, _⟩ := StackTime.duration_from_millis entry.settings.ack_delay_ms

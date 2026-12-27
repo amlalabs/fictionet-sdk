@@ -8,7 +8,7 @@ its answer is the program's. So a network of `PublicNetStart` after any calls st
 (`reached_after`), and the stack's theorem over `PublicTrace`, `public_net_trace_correspondence`, holds of it.
 
 `minted` says that the socket's handle has a tag other than 0. The ones `listen`, `connect`, `bind_udp` and `accept`
-give have one (`listen_names`, `connect_names`, `bind_udp_names`, `accept_stream`, `accept_listener`), and
+give have one (`listen_with_names`, `connect_with_names`, `bind_udp_with_names`, `accept_stream`, `accept_listener`), and
 the program has no other way to a socket. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
