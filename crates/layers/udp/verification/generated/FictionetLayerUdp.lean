@@ -12,6 +12,8 @@ public import FictionetLayerUdp.Groups.connected_Peer_Insts_CoreCmpEq_assert_fie
 public import FictionetLayerUdp.Groups.connected_Peer_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerUdp.Groups.connected_ConnectedUdp
 public import FictionetLayerUdp.Groups.connected_unicast
+public import FictionetLayerUdp.Groups.zero_checksum
+public import FictionetLayerUdp.Groups.connected_untold
 public import FictionetLayerUdp.Groups.udp_addresses
 public import FictionetLayerUdp.Groups.connected_ConnectedUdp_new
 public import FictionetLayerUdp.Groups.connected_ConnectedUdp_apply_outer_limit
@@ -118,7 +120,6 @@ public import FictionetLayerUdp.Groups.resolved
 public import FictionetLayerUdp.Groups.source_invalid
 public import FictionetLayerUdp.Groups.not_single_host
 public import FictionetLayerUdp.Groups.unanswerable
-public import FictionetLayerUdp.Groups.zero_checksum
 public import FictionetLayerUdp.Groups.checksummed
 public import FictionetLayerUdp.Groups.specific
 public import FictionetLayerUdp.Groups.takes

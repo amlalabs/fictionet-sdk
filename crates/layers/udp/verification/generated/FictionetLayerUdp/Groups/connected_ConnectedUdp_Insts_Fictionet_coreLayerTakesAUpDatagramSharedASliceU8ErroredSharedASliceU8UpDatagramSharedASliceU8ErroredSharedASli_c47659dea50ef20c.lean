@@ -73,8 +73,14 @@ def
     | fictionet_interface_datagrams.Upward.Error i e =>
       match i with
       | 17#uscalar =>
-        let self1 ← connected.ConnectedUdp.path_error self e
-        ok (fictionet_core.layer.Arrival.Done, self1)
+        let (o, self1) ← connected.ConnectedUdp.path_error self e
+        match o with
+        | none => ok (fictionet_core.layer.Arrival.Done, self1)
+        | some e1 =>
+          ok (fictionet_core.layer.Arrival.Up
+            (fictionet_interface_datagrams.Up.Upward
+            (fictionet_interface_datagrams.Upward.Error self1.protocol e1)),
+            self1)
       | _ => ok (fictionet_core.layer.Arrival.Done, self)
   | fictionet_interface_datagrams.Up.ProbeDue _ _ =>
     ok (fictionet_core.layer.Arrival.Done, self)

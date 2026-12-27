@@ -10,7 +10,7 @@ use fictionet_interface_datagrams::{
 };
 use fictionet_proto_udp::datagram::{self, Checksum};
 
-use crate::{HEADER, ToIp, checksum_ok, udp_addresses};
+use crate::{HEADER, ToIp, checksum_ok, udp_addresses, zero_checksum};
 
 const UDP: u8 = 17;
 const HEADER_OCTETS: u32 = HEADER as u32;
@@ -62,6 +62,17 @@ const fn unicast(address: Address) -> bool {
     }
 }
 
+/// Whether UDP keeps `error` to itself, as [`crate::Udp::report`] does: a
+/// Source Quench (RFC 6633 5), or an `ICMPv6` error quoting a zero checksum
+/// (RFC 6936 section 4, item 10).
+fn untold(error: Errored<&[u8]>) -> bool {
+    if error.ipv6() {
+        zero_checksum(error.quoted())
+    } else {
+        error.message().kind == 4
+    }
+}
+
 impl ConnectedUdp {
     /// Binds the two UDP endpoints to the logical pair for the forwarded protocol.
     /// The outer bound includes the UDP header.
@@ -101,27 +112,42 @@ impl ConnectedUdp {
         self.outer_limit = outer_limit;
     }
 
-    fn path_error(&mut self, error: Errored<&[u8]>) {
+    /// An ICMP error about a datagram this binding sent, read as one about the
+    /// datagram that was carried: UDP "MUST pass to the application layer all
+    /// ICMP error messages that it receives from the IP layer" (RFC 1122
+    /// 4.1.3.3). The quoted IP header has the UDP header behind it.
+    /// None of another flow's, and none that is [`untold`].
+    fn path_error<'a>(&mut self, error: Errored<&'a [u8]>) -> Option<Errored<&'a [u8]>> {
         let (source, destination) = error.quoted_endpoints.addresses();
+        let ipv6 = error.ipv6();
+        let quoted = error.quoted();
         if source != self.local.address
             || destination != self.remote.address
-            || error.control_endpoints.addresses().1 != self.local.address
+            || ipv6 != matches!(source, Address::V6(_))
+            || quoted.len() < 4
+            || untold(error)
         {
-            return;
-        }
-        let quoted = error.quoted();
-        if quoted.len() < 4 {
-            return;
+            return None;
         }
         if u16::from_be_bytes([quoted[0], quoted[1]]) != self.local.port
             || u16::from_be_bytes([quoted[2], quoted[3]]) != self.remote.port
         {
-            return;
+            return None;
         }
+        let Some(quoted_endpoints) = endpoints(self.inner_source, self.inner_destination) else {
+            return None;
+        };
         if let Some(limit) = error.transport_limit() {
             self.outer_limit = self.outer_limit.min(limit);
         }
         self.outer_lesson = error.too_big();
+        Some(Errored {
+            quoted_endpoints,
+            quoted_header_len: error.quoted_header_len.saturating_add(HEADER as u16),
+            upper: error.end.min(error.upper.saturating_add(HEADER_OCTETS)),
+            protocol: self.protocol,
+            ..error
+        })
     }
 
     /// Validates a datagram from the peer and lends its payload to the inner transport.
@@ -313,7 +339,14 @@ impl<'a> Takes<'a> for ConnectedUdp {
                     }));
                 }
             }
-            Up::Upward(Upward::Error { protocol: UDP, e }) => self.path_error(e),
+            Up::Upward(Upward::Error { protocol: UDP, e }) => {
+                if let Some(e) = self.path_error(e) {
+                    return Arrival::Up(Up::Upward(Upward::Error {
+                        protocol: self.protocol,
+                        e,
+                    }));
+                }
+            }
             _ => {}
         }
         Arrival::Done
