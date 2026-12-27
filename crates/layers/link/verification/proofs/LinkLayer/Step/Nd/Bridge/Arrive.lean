@@ -60,13 +60,12 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
   obtain ⟨q1, es1, start⟩ := LinkLayerTop.call_start inv hnow_le
   have inv1 := start.inv
   -- Unfold arrive through medium check and advance
-  obtain ⟨lng, hlong, -⟩ := LinkEffect.longest_frame_ok Mem s1 inv.device_mtu_bounds.2
-  have hlng := LinkEffect.longest_frame_envelope Mem s1 hlong
+  obtain ⟨lng, hlong⟩ := LinkEffect.longestAt_ok Mem s1 below.bytes inv.device_mtu_bounds.2
   have hlim : ¬ Slice.len below.bytes > s.receive_limit := Nat.not_lt.mpr fits
   have hadv : Link.advance Mem { s with medium := .Ethernet } (callNow now) = ok s1 := by
     rw [hs_eth, advance_spec, callNow_callNow]
   obtain ⟨dec_out, hdisp, hreceives, hbounds⟩ :=
-    arrive_decoded s s1 now (callNow now) below (call_time_eq now) inv.medium hadv hlim hlong hlng
+    arrive_decoded s s1 now (callNow now) below (call_time_eq now) inv.medium hadv hlim hlong
   obtain ⟨E, hE0⟩ : ∃ E, linkTakes.arrive s now below = E := ⟨_, rfl⟩
   rw [hE0] at hdisp
   -- Helper: any run of ARP events (`below = [.frame b]` where `f.payload = .typed etherTypeArp _`) contains no `.nd` event!

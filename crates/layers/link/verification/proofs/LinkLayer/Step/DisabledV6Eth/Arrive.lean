@@ -214,14 +214,13 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       (fun x ha_up why _ => by
         subst ha_up
         exact disabled_refused now why ⟨q1, hrun2, hkept2, inv1⟩)⟩⟩
-  obtain ⟨_, hlong, _⟩ := LinkEffect.longest_frame_ok Mem s1
+  obtain ⟨_, hlong⟩ := LinkEffect.longestAt_ok Mem s1 below.bytes
     (by have := inv.device_mtu_lt; show s.device_mtu.val ≤ 65535; omega)
-  have hlng := LinkEffect.longest_frame_envelope Mem s1 hlong
   have hadv_c : Link.advance Mem { s with medium := .Ethernet } (callNow now) = ok s1 := by
     rw [hs_eth, advance_spec, callNow_callNow]
   obtain ⟨decOut, hdisp, hdec_rfc, hbounds⟩ :=
     LinkLayerNdBridge.arrive_decoded s s1 now (callNow now) below
-      (LinkLayerState.call_time_eq now) hm_eth hadv_c hlim hlong hlng
+      (LinkLayerState.call_time_eq now) hm_eth hadv_c hlim hlong
   obtain ⟨E, hE⟩ : ∃ E, linkTakes.arrive s now below = E := ⟨_, rfl⟩
   rw [hE] at hdisp
   cases decOut with

@@ -14,7 +14,7 @@ frames, or general Ethernet decode.
 
 `arrive_effect` characterizes its run as `ArriveRun` through the actual
 callee results. Ethernet first tests `unicast4_here`, then routes short
-frames through `arrive_short`. The general decoder uses `longest_frame`
+frames through `arrive_short`. The general decoder uses `Link::longest`
 past the envelope and `ethernet::decode_up_to` (together `decodeAt`),
 then dispatches recognized frames through `Link::client`. This is the only file that unfolds
 `Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive`. -/
@@ -234,50 +234,6 @@ theorem arrive_eth_eq_at
   cases r with
   | Err _ => rfl
   | Ok frame => exact (congrArg (Std.bind · _) (onVlan_run frame.tag)).trans (Std.bind_ok ..)
-
-/-- Simplifies `Link::arrive` on Ethernet (`Medium::Ethernet`) when the frame
-fits within `receive_limit`, reaches general decode, and `longest_frame` succeeds. -/
-theorem arrive_eth_eq
-    {M A N O N6 R6 D6 Ow OU : Type}
-    (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
-    (self : Link M A N O N6 R6 D6 Ow OU) (now now1 : U64)
-    (below : fictionet_interface_frames.Wire (Slice U8))
-    (s1 : Link M A N O N6 R6 D6 Ow OU)
-    (htime : fictionet_core.layer.call_time now = ok now1)
-    (hmed : self.medium = .Ethernet)
-    (hadv : Link.advance mem { self with medium := .Ethernet } now1 = ok s1)
-    (hfits : ¬ Slice.len below.bytes > self.receive_limit)
-    (hfast : Link.unicast4_here mem s1 below.bytes = ok false)
-    (hlength : ¬ Slice.len below.bytes < MIN_FRAME) {l : Usize}
-    (hlong : Link.longest_frame mem s1 = ok l) :
-    Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
-      mem self now below =
-      (do
-        let r ← fictionet_proto_link.ethernet.decode_up_to below.bytes l
-        match r with
-        | .Ok frame =>
-          if LinkEthDecode.onVlan frame.tag
-          then ok (.Done, s1)
-          else do
-            let cast ← cast_of frame.destination
-            let b1 ← match cast with
-              | .Unicast => ok true
-              | .Multicast => ok false
-              | .Broadcast => ok false
-            let b2 ← core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8
-              frame.destination s1.address
-            if b1 && b2
-            then ok (.Done, s1)
-            else
-              match frame.payload with
-              | .Typed kind span =>
-                let sub ← core.slice.index.Slice.index
-                  (core.slice.index.SliceIndexRangeUsizeSlice U8) below.bytes
-                  { start := span.start, «end» := span.end }
-                Link.client mem s1 frame.source kind cast sub
-              | .Llc _ => ok (.Done, s1)
-        | .Err _ => ok (.Done, s1)) := by
-  rw [arrive_eth_eq_at mem self now now1 below s1 htime hmed hadv hfits hfast hlength, decodeAt_eq hlong]
 
 theorem arrive_to_run
     {M A N O N6 R6 D6 Ow OU : Type}

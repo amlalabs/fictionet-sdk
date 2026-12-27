@@ -486,20 +486,15 @@ theorem arrive_decoded
     (htime : fictionet_core.layer.call_time now = ok now1)
     (hmed : s.medium = .Ethernet)
     (hadv : Link.advance Mem { s with medium := .Ethernet } now1 = ok s1)
-    (hfits : ¬ Slice.len below.bytes > s.receive_limit) {limit : Usize}
-    (hlong : Link.longest_frame Mem s1 = ok limit) (wide : 1996 ≤ limit.val) :
+    (hfits : ¬ Slice.len below.bytes > s.receive_limit) {longest : Usize}
+    (hlong : LinkEffect.longestAt Mem s1 below.bytes = ok longest) :
     ∃ out, Dispatched s1 below.bytes out (linkTakes.arrive s now below) ∧
       _root_.Link.Eth.Receives (below.bytes.val.map _root_.Link.ofWire)
         (LinkEthDecode.resultOf below.bytes.val out) ∧
       (∀ f kind span, out = .Ok f → f.payload = .Typed kind span →
         span.start.val ≤ span.end.val ∧ span.end.val ≤ below.bytes.val.length) := by
   let b := below.bytes
-  let longest := if Slice.len b > ENVELOPE then limit else ENVELOPE
-  have longestWide : 1996 ≤ longest.val := by
-    unfold longest
-    split
-    · exact wide
-    · simp [LinkEffect.envelope_eq]
+  have longestWide := LinkEffect.longestAt_envelope hlong
   obtain ⟨out, decoded, received⟩ := LinkEthDecode.ethDecodeUpTo b longest longestWide
   have bounds : ∀ f kind span, out = .Ok f → f.payload = .Typed kind span →
       span.start.val ≤ span.end.val ∧ span.end.val ≤ b.val.length := by
@@ -521,14 +516,9 @@ theorem arrive_decoded
     · rw [ite_eq_left short]
       exact short_arrive_decoded s1 b (by simpa [LinkEffect.min_frame_eq] using short)
     · rw [ite_eq_right short]
-      have readMax : (if Slice.len below.bytes > ENVELOPE then Link.longest_frame Mem s1 else ok ENVELOPE) =
-          ok longest := by
-        unfold longest
-        split
-        · exact hlong
-        · rfl
+      unfold LinkEffect.longestAt at hlong
       refine ⟨out, ?_, received, bounds⟩
-      rw [readMax, Std.bind_ok, decoded, Std.bind_ok]
+      rw [hlong, Std.bind_ok, decoded, Std.bind_ok]
       rcases out with f | e
       · refine Eq.mpr (congrArg (Dispatched s1 b (.Ok f))
           ((congrArg (Std.bind · _) (LinkEffect.onVlan_run f.tag)).trans (Std.bind_ok ..))) ?_
