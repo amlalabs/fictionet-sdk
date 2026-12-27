@@ -165,7 +165,6 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
       s0.stack.ip.host.icmp.len = 0#usize ∧ s0.stack.ip.host.routes4_len = 0#usize ∧
       s0.stack.ip.host.routes6_len = 0#usize ∧ s0.stack.ip.host.six.len = 0#usize ∧
       s0.stack.ip.host.six.gateway = 0#u128 ∧ s0.stack.ip.host.six.router = 0#u128 ∧
-      s0.stack.ip.host.last4 = (0#u32, none) ∧ s0.stack.ip.host.last4_until = core.num.U64.MAX ∧
       s0.stack.ip.host.last6 = (0#u128, 0#u128, none) ∧
       s0.stack.ip.host.last6_until = core.num.U64.MAX ∧
       s0.stack.ip.host.has_pmtu4 = false ∧ s0.stack.ip.host.redirect4_set = false ∧
@@ -194,7 +193,7 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
         initStackIpConfig, layout.addresses4Eq, limit4]
       exact hReasmEarliest
   obtain ⟨has4, has6, cap4, mtu6, quietIcmp, r4, r6, sixLen, sixGw, sixRouter,
-    l4, l4u, l6, l6u, hPmtu4, hRedirect4, hPmtu6, hWantWake, hGrp4, hAcq4, hReasmE⟩ := ipFields
+    l6, l6u, hPmtu4, hRedirect4, hPmtu6, hWantWake, hGrp4, hAcq4, hReasmE⟩ := ipFields
   have hLinkAdv : s0.stack.link.medium = .Ip ∧ s0.stack.link.receive_limit = core.num.Usize.MAX ∧
       s0.stack.link.device_mtu = 1500#u32 ∧ s0.stack.link.owed_len = 0#usize ∧
       s0.stack.link.owed_up_len = 0#usize ∧ s0.stack.link.due = core.num.U64.MAX ∧
@@ -217,10 +216,11 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
   obtain ⟨kept, hostPlaces, linkPlaces, keeps, installed, hostHead, _⟩ :=
     bare_ip_loopback_install_address s0.stack.ip.host s0.stack.link broadcasts has4
       (by rw [cap4]; decide) (.inl hLinkAdv.2.2.2.2.2.2.2.1) hLinkAdv.2.2.2.2.2.2.2.2.2.1
-  let h : StackHost R0 MB0 := { s0.stack.ip.host with v4 := hostPlaces, v4_len := 1#usize }
+  let h : StackHost R0 MB0 := { s0.stack.ip.host with
+    v4 := hostPlaces, v4_len := 1#usize, last4 := (0#u32, none), last4_until := core.num.U64.MAX }
   let link1 : LinkLayerState.ArrayLink := { s0.stack.link with
     addresses := linkPlaces, addresses_len := 1#usize, arp_due := core.num.U64.MAX }
-  have emptyRoutes := install_routes_none_id h r4 r6 l4 l4u l6 l6u
+  have emptyRoutes := install_routes_none_id h r4 r6 rfl rfl l6 l6u
   let ip1 : StackEffect.StackIp R0 MB0 := { s0.stack.ip with host := h }
   obtain ⟨wCfg, configuredIp, applyConfig⟩ := fresh_ip_configured ip1 (mtu := 1500#usize) (by decide)
     (by change s0.stack.ip.host.config.mtu = _; rw [cfgEq]; rfl) mtu6

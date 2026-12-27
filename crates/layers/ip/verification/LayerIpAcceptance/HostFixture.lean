@@ -457,7 +457,8 @@ theorem ip_starts_net_default :
           apply Aeneas.Std.Slice.ext
           rw [hhv, hp1val]; simp [List.slice, hostAddrs4, slOf, Slice.from_val]
         rw [← hsame]; exact hh
-      refine ⟨{ ip0.host with v4 := p1, v4_len := 1#usize }, ?_, hcfg0, ⟨hv6l0, hv6len0⟩, hlink0, addressLimits0⟩
+      refine ⟨{ ip0.host with
+        v4 := p1, v4_len := 1#usize, last4 := (0#u32, none), last4_until := core.num.U64.MAX }, ?_, hcfg0, ⟨hv6l0, hv6len0⟩, hlink0, addressLimits0⟩
       have arena : testMem.coreconvertAsMutSelf_Addresses4SliceCidr4Inst.as_mut ip0.host.v4 =
           ok (ip0.host.v4, fun slice => slice) := by simp [testMem, idAsMut]
       rw [IpEffect.add4_eq, arena, bind_ok]

@@ -870,6 +870,32 @@ fn headers_are_written_for_the_transports() {
     );
 }
 
+/// RFC 1122 3.3.1.1: "if the destination is on a connected network, the
+/// datagram is sent directly to the destination host". A destination that
+/// went by the gateway goes directly once an address on its network is added.
+#[test]
+fn an_added_address_makes_its_network_direct() {
+    let mut l = layer_with(Config {
+        gateway4: 0x0a00_00fe,
+        ..Config::new(1500)
+    });
+    let (also, to) = (0x0a00_0101, 0x0a00_0107);
+    let first = send(ME, to);
+    assert_eq!(
+        now(l.header(&first)).requested.next_hop,
+        Address::v4(0x0a00_00fe)
+    );
+    l.wrap(0, &first, &mut [0; 40]);
+    assert!(l.host.add4(Cidr4 {
+        address: also,
+        prefix: 24,
+    }));
+    assert_eq!(
+        now(l.header(&send(also, to))).requested.next_hop,
+        Address::v4(to)
+    );
+}
+
 /// RFC 1122 3.3.6: "When a host sends a datagram to a link-layer broadcast
 /// address, the IP destination address MUST be a legal IP broadcast or IP
 /// multicast address." A gateway that is a broadcast address (the limited

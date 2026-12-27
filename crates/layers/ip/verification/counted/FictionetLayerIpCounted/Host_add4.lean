@@ -53,7 +53,15 @@ def Host.add4
     if b
     then
       let t := as_mut_back places1
-      _root_.Counted.C.pure (true, { self with v4 := t, v4_len := after })
+      _root_.Counted.C.pure (true,
+        {
+          self
+            with
+            v4 := t,
+            v4_len := after,
+            last4 := (0#u32, none),
+            last4_until := core.num.U64.MAX
+        })
     else
       let places2 ← _root_.Counted.lift (Slice.update places1 self.v4_len kept)
       let t := as_mut_back places2
