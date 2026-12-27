@@ -544,6 +544,11 @@ fn blocked_names_get_the_extended_error() {
     let r = ask(&mut s, Transport::Udp, &query(9, "dns.google.", A, None));
     assert_eq!(r.rcode(), 3);
     assert!(r.opt().is_none());
+    // Below a wildcard, a DNAME or a cut the zone's own answer stands.
+    for q in ["ads.wild.example.", "x.d.example.", "host.sub.example."] {
+        s.block(&name(q)).expect(q);
+        assert_eq!(udp(&mut s, q, A).rcode(), 0, "{q}");
+    }
     // A block cannot hide data, and data cannot go under a block.
     assert_eq!(s.block(&name("www.example.")), Err(Refusal::Blocked));
     let z = 0;

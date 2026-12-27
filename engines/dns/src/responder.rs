@@ -79,8 +79,8 @@ impl RecordRow {
     };
 }
 
-/// A name the server will not resolve, with every name below it: where it
-/// is in the octets arena.
+/// A name blocked with every name below it (`Server::block`): where it is in
+/// the octets arena.
 #[derive(Clone, Copy, Debug)]
 pub struct BlockedRow {
     pub name: usize,
