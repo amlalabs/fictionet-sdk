@@ -325,6 +325,8 @@ def d2 : Tx := mkTx 13 1005 5001 fAck (data := [5, 6, 7, 8])
 def d3 : Tx := mkTx 18 1009 5001 fAck (data := [9, 10, 11, 12])
 def dupPlain : Rx := mkRx 17 5001 1001 fAck 5001
 def dupSack : Rx := mkRx 17 5001 1001 fAck 5001 (opts := [.sack [{ left := 1005, right := 1009 }]])
+/-- Its block covers half of `d2`. -/
+def dupHalfSack : Rx := mkRx 17 5001 1001 fAck 5001 (opts := [.sack [{ left := 1005, right := 1007 }]])
 
 def ltLog (peer : Rx) (dup : Rx) : List (Entry Unit) :=
   [.sent synSack sMore, .received peer rMore, .sent synAckAck sMore,
@@ -367,6 +369,27 @@ theorem rfc3042_2_new_sack_accepted : CwndBoundOk ltAgreed (ltLog peerSack dupSa
   rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   all_goals dsimp only
   all_goals decide +kernel
+
+/-- Negative: the new SACK block covers half of `d2`, so 6 octets are in the
+pipe and cwnd - pipe is 2, below the SMSS of 4 (RFC 6675 §5 step 3.3). The
+duplicate ACK itself would allow the send. -/
+theorem rfc6675_5_no_room_in_pipe_rejected :
+    limitedTransmitAllowed ltAgreed ((ltLog peerSack dupHalfSack).take 7) = true ∧
+    limitedTransmitPipe ltAgreed ((ltLog peerSack dupHalfSack).take 7) = 6 ∧
+    ¬ CwndBoundOk ltAgreed (ltLog peerSack dupHalfSack) := by
+  refine ⟨by decide +kernel, by decide +kernel, fun bound => ?_⟩
+  have last := bound ((ltLog peerSack dupHalfSack).take 7, .sent d3 sMore)
+    (by simp [ltLog, prefixes, prefixesAux])
+  dsimp only at last
+  obtain ⟨c, same, _, _, octets⟩ := last (by decide +kernel) (by decide +kernel)
+    (by decide +kernel)
+  have known : congestionNow ((ltLog peerSack dupHalfSack).take 7) = some ltWindow := by
+    decide +kernel
+  rw [known] at same
+  cases same
+  have first := octets 0 (by decide)
+  revert first
+  decide +kernel
 
 /-- Positive: without SACK (the peer's SYN had no SACK-Permitted), limited
 transmit on a plain duplicate ACK is allowed (RFC 5681 §3.2 step 1). -/

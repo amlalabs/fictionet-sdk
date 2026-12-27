@@ -88,13 +88,14 @@ sent after log `q` under congestion state `c`: within SND.UNA + min(cwnd, rwnd)
 (RFC 5681 §2); the zero-window probe octet at SND.UNA (MUST-36); a
 retransmission of an originally-in-window octet within cwnd (RFC 7323 §2.4
 rule 4, RFC 9293 §3.8.6 MAY-7); a Limited Transmit octet within cwnd plus
-2*SMSS and rwnd (RFC 3042 §2, RFC 5681 §3.2 step 1); or the retransmission of
+2*SMSS and rwnd (RFC 3042 §2, RFC 5681 §3.2 step 1), with SACK only when
+cwnd - pipe is at least one SMSS (RFC 6675 §5 step 3.3); or the retransmission of
 the first unacknowledged segment in a loss episode (RFC 6582 §3.2 step 3). -/
 def CwndOctetOk (a : Agreed) (q : List (Entry Message)) (s : Segment) (c : CongestionVars)
     (i : Nat) : Prop :=
   let p := proj q
   let st := sndState a p
-  let limited := limitedTransmitAllowed a q
+  let limited := limitedTransmitAllowed a q && limitedTransmitRoom a q
   let rwnd := ((peerAckWindow a p).map (·.2)).getD 0
   let y := s.firstDataSeq + UInt32.ofNat i
   (y - st.una).toNat < min c.cwnd rwnd ∨

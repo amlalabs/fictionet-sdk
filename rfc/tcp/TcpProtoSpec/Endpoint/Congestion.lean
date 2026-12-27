@@ -121,6 +121,38 @@ def limitedTransmitAllowed (a : Agreed) (tr : List (Entry Message)) : Bool :=
   decide (1 ≤ dupAcks a tr ∧ dupAcks a tr ≤ 2) && !inRecovery a tr &&
     (!sackAgreed p || newSackInfo a tr)
 
+/- RFC 6675 §5, verbatim:
+
+   (3) The TCP MAY transmit previously unsent data segments as per
+       Limited Transmit [RFC5681], except that the number of octets
+       which may be sent is governed by pipe and cwnd as follows:
+
+       (3.1) Set HighRxt to HighACK.
+
+       (3.2) Run SetPipe ().
+
+       (3.3) If (cwnd - pipe) >= 1 SMSS, there exists previously unsent
+             data, and the receiver's advertised window allows, transmit
+             up to 1 SMSS of data starting with the octet HighData+1 and
+             update HighData to reflect this transmission, then return
+             to (3.2).
+-/
+
+/-- RFC 6675 §4 `SetPipe` with HighRxt at HighACK (§5 step 3.1): the
+outstanding octets neither SACKed nor lost. None is at or below HighRxt, so
+none counts a second time. -/
+def limitedTransmitPipe (a : Agreed) (tr : List (Entry Message)) : Nat :=
+  let st := sndState a (proj tr)
+  ((List.range (st.nxt - st.una).toNat).filter fun i =>
+    let y := st.una + UInt32.ofNat i
+    !(sackedBlocksSinceRto a tr).any (·.holds y) && !sackIsLost a tr y).length
+
+/-- On a connection using SACK a Limited Transmit send needs "(cwnd - pipe)
+>= 1 SMSS" (RFC 6675 §5 step 3.3). Without SACK only RFC 3042 §2 bounds it. -/
+def limitedTransmitRoom (a : Agreed) (tr : List (Entry Message)) : Bool :=
+  !sackAgreed (proj tr) ||
+    (congestionNow tr).any fun c => decide (c.smss ≤ c.cwnd - limitedTransmitPipe a tr)
+
 /- RFC 3042 §2, verbatim:
 
    When a TCP sender has previously unsent data queued for transmission
@@ -141,11 +173,12 @@ def limitedTransmitAllowed (a : Agreed) (tr : List (Entry Message)) : Bool :=
 /-- A Limited Transmit send (RFC 3042 §2): new data at SND.NXT while the
 duplicate ACKs allow it, within the receiver's advertised window
 (`effectiveWindow`, from SND.UNA), with the outstanding data, this segment
-included, at most cwnd plus 2*SMSS. -/
+included, at most cwnd plus 2*SMSS, and with SACK a segment's room in the
+pipe (`limitedTransmitRoom`). -/
 def limitedTransmitSend (a : Agreed) (tr : List (Entry Message)) (s : Segment) : Bool :=
   let p := proj tr
   let outstanding := flightSize a p + s.data.length
-  limitedTransmitAllowed a tr &&
+  limitedTransmitAllowed a tr && limitedTransmitRoom a tr &&
     decide (outstanding ≤ ((effectiveWindow a p).map (·.2)).getD 0) &&
     (congestionNow tr).any (fun c => decide (outstanding ≤ c.cwnd + 2 * c.smss)) &&
     (s.header.seq == (sndState a p).nxt)
