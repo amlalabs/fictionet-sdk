@@ -1,25 +1,12 @@
-# RFC specifications
+# The RFC rules
 
-Formal Lean 4 specifications of the RFCs Fictionet implements, plus the
-unmodified source texts they quote.
+What the RFCs ask, written in Lean, one folder for each protocol. The proofs in
+`crates/` are about these rules. Each rule quotes the RFC it comes from.
 
-## Layout
+- A `DEVIATIONS.md` in a folder lists where our code does something else than the
+  RFC, or picks one of several readings, and why.
+- An `OBSERVED.md` lists what other implementations were seen to do.
+- [`texts/`](texts/) has the RFCs themselves, unchanged.
 
-- **36 top-level folders**, each a library of the root `lakefile.lean`:
-  `aauth`, `addresses`, `asn1`, `byte-stream`, `charsets`, `crypto`, `dhcp`,
-  `dns`, `domain-names`, `hpack`, `http-semantics`, `http1`, `http2`, `http3`,
-  `httpsig`, `huffman`, `ip`, `jose`, `json`, `keys`, `link`, `modbus`,
-  `mptcp`, `prefix-int`, `prelude`, `qpack`, `quic`, `router`, `serial`,
-  `sockets`, `ssh`, `tcp`, `timers`, `tls`, `udp`, and `x509`.
-- **3 nested libraries**: `rfc/dns/names`, `rfc/quic/keys`, and `rfc/quic/tls`.
-- **`rfc/texts/`**: unmodified plain-text RFCs and Internet-Drafts with `rfc/texts/SHA256SUMS`; see [`texts/README.md`](texts/README.md).
-
-## Commands
-
-```bash
-# Build every Lean library from the repository root
-lake build
-
-# Verify every verbatim RFC quote in rfc/ and layers/*/verification/rfc-form/
-cargo xtask rfc-quotes
-```
+`cargo xtask rfc-quotes` checks each quote against the texts. `lake build`
+checks the Lean.

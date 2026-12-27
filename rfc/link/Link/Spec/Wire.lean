@@ -13,13 +13,13 @@ implementation.
 
 * `LinkWireSpec` (this module): each format alone, the Ethernet frame, the
   ARP packet, and the ND message with its options given the IPv6 fields as
-  input. A codec decides these rules; `protocols/link` proves its code
+  input. A codec decides these rules; `crates/protocols/link` proves its code
   meets them.
 * `LinkProtoSpec`: the ND message bound to its IPv6 packet and Ethernet
   frame (`Ipv6PacketMatches`, `EthFrameOk`, `Ipv6Encodes`,
   `EncodesInEthernet`, `ReceivesInEthernet`, `ProtectedRedirectMaximal`) and
   the sender's recommended choices (`Recommended`). The link layer builds
-  the envelope and makes the choices (`layers/link`).
+  the envelope and makes the choices (`crates/layers/link`).
 * `LinkHostRules` and `LinkNdHost`: a station's tables, lifetimes and
   neighbor state.
 

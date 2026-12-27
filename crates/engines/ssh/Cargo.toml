@@ -1,0 +1,61 @@
+[package]
+name = "fictionet-engine-ssh"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "The SSH server engine for Fictionet: transport, user authentication and connection layers above a packet adapter, with no I/O."
+license.workspace = true
+publish.workspace = true
+
+[lints.rust]
+dead_code = "deny"
+unused = "deny"
+unsafe_code = "forbid"
+
+[lints.clippy]
+# Lints whose fix Aeneas cannot translate (axioms or failures): the list and reasons are in [workspace.lints.clippy] and .github/CONTRIBUTING.md, "Lints".
+option_if_let_else = "allow"
+map_unwrap_or = "allow"
+manual_unwrap_or_default = "allow"
+manual_unwrap_or = "allow"
+manual_ok_err = "allow"
+manual_abs_diff = "allow"
+manual_bit_width = "allow"
+checked_conversions = "allow"
+cast_possible_truncation = "allow"
+cast_possible_wrap = "allow"
+cast_sign_loss = "allow"
+tuple_array_conversions = "allow"
+equatable_if_let = "allow"
+redundant_closure = "allow"
+redundant_closure_for_method_calls = "allow"
+needless_bitwise_bool = "allow"
+# Explicit matches and nested ifs are the shapes Aeneas translates. The
+# replacements these lints suggest (`?` on Option, `RangeInclusive::contains`,
+# `slice::first`, `saturating_sub`, match guards) translate to axioms or to
+# joined branches, so the plain comparisons stay.
+question_mark = "allow"
+manual_range_contains = "allow"
+get_first = "allow"
+implicit_saturating_sub = "allow"
+collapsible_match = "allow"
+# A boxed message part is moved on, not reboxed.
+boxed_local = "allow"
+collapsible_if = "allow"
+collapsible_else_if = "allow"
+manual_map = "allow"
+new_without_default = "allow"
+len_without_is_empty = "allow"
+too_many_arguments = "allow"
+large_enum_variant = "allow"
+type_complexity = "allow"
+nonminimal_bool = "allow"
+match_like_matches_macro = "allow"
+needless_range_loop = "allow"
+
+[dependencies]
+fictionet-core = { path = "../../base/core" }
+
+[[bench]]
+name = "engine"
+harness = false

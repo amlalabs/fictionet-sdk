@@ -24,7 +24,7 @@ ARP packet, and the ND message with its options, given the IPv6 fields
   4.5, 7.2.4).
 
 No codec decides these: the link codec takes the IPv6 fields, options and
-frame request it is given. The link layer builds them (`layers/link`, its
+frame request it is given. The link layer builds them (`crates/layers/link`, its
 top theorem `link_meets_rfc`).
 -/
 
