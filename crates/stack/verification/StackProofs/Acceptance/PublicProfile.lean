@@ -17,7 +17,7 @@ set_option autoImplicit false
 namespace StackEffect.StorageSliceVec
 
 /-- All storage laws required of a UDP layer `memory.Memory` by
-`udp_meets_rfc`, `net_meets_rfc*`, `HeadlineJoin`, and report-drain lemmas. -/
+`udp_meets_rfc`, `HeadlineJoin`, and report-drain lemmas. -/
 structure UdpStorageLaws
     {MU Meta Payload Rows Addresses : Type}
     (mem : fictionet_layer_udp.memory.Memory MU Meta Payload Rows Addresses) : Prop where
