@@ -54,12 +54,13 @@ def BeyondReassemblyData4 (cfg : HostConfig) (arena : Option Nat) (payload : Nat
 
 /-- EMTU_R (RFC 1122 3.3.2) of a host whose reassembly slot backs `arena`
 octets of payload: the data a slot reassembles, or the payload the link
-carries whole when that is more, plus the 20-octet header. A configuration
+carries whole when that is more, plus the 20-octet header, and no more than
+the 65,535 octets Total Length can say (RFC 791 3.1). A configuration
 without a concrete arena supplies EMTU_R itself. -/
 def emtu4Of (cfg : HostConfig) (arena : Option Nat) : Nat :=
   match arena with
   | none => cfg.emtu4
-  | some capacity => max capacity (cfg.mtu4 - 20) + 20
+  | some capacity => min (max capacity (cfg.mtu4 - 20) + 20) 65535
 
 /- RFC text (verbatim):
 RFC 1122 3.3.2:
