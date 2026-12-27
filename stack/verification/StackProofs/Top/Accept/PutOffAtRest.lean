@@ -102,6 +102,32 @@ private theorem Stood.away6 (stood : Stood codeOffsets s n state m g r) {destina
       obtain rfl : a = 0#u128 := UScalar.eq_of_val_eq zero
       exact absurd specified (by decide)
 
+/-- The remote end of a connection that is put off is outside, and its type of service is the one the program set. -/
+theorem Stood.put_off_ends (stood : Stood codeOffsets s n state m g r) {nm : fictionet_interface_streams.tcp.TcpName}
+    {c : Inc fictionet_interface_datagrams.IcmpMessage} (current : ConnectionNow codeOffsets s r nm fun c' _ => c' = c)
+    (put : TcpTop.PutOff p.tcp.fictionet_layer_tcpmemoryMemoryInst
+      (tcpAtMtu state.sockets.tcp.host m.base.mtu) (tcpNameId nm))
+    {network : fictionet_proto_tcp.segment.Network} {tos : U8} (remote : c.pair.remoteSocket.address = remoteAddrOf network)
+    (octet : tos.val =
+      4 * (TcpTop.servicesOf (subLog (tcpNameId nm) (toHostLog (TcpLayerTopJoin.project m.tcpLog)))).getLast?.getD 0) :
+    tos.val = serviceNow r nm ∧ match network with
+      | .V4 _ destination => Away4 destination
+      | .V6 _ destination => Away6 destination := by
+  obtain ⟨_, _, _, named, reads, now_, -, rfl⟩ := current
+  obtain ⟨named, reads, now_⟩ := reads_at_model stood.with_.holds stood.with_.records named reads now_
+  have all := (TcpTop.PutOffOnly.at_mtu (mtu := m.base.mtu)).mpr (stood.paths.waits _ stood.tcp_clock)
+  have far : FarEnd m _ := (all.far_end stood.with_.reached.tcp.1 put reads now_).imp_left
+    fun ⟨x, inside, port, t, here, b, route, opens, is⟩ => ⟨_, x, inside, port, _, t, here, b, route, rfl, opens, is⟩
+  constructor
+  · obtain ⟨-, own, row, slot, same, open_, -⟩ := put
+    obtain rfl := tcpNameId_inj same
+    rw [octet, ← stood.services ⟨own, row.generation⟩ fun over => open_ (over row slot rfl), recordOf,
+      stood.with_.records.tcpLog]
+  · rw [remote] at far
+    cases network with
+    | V4 => exact stood.away4 far
+    | V6 => exact stood.away6 far
+
 /-- A connection that is put off waits, between its own two addresses. -/
 theorem Stood.connection_waits (stood : Stood codeOffsets s n state m g r) (rest : AtRest state t.val)
     (small : t.val < U64.max) {nm : fictionet_interface_streams.tcp.TcpName}
@@ -112,22 +138,14 @@ theorem Stood.connection_waits (stood : Stood codeOffsets s n state m g r) (rest
       tos.val = serviceNow r nm ∧ match network with
         | .V4 source destination => PathWaits4 state.ifaceState.stack t source destination tos
         | .V6 source destination => PathWaits6 state.ifaceState.stack t source destination := by
-  obtain ⟨_, _, _, named, reads, now_, -, rfl⟩ := current
-  obtain ⟨named, reads, now_⟩ := reads_at_model stood.with_.holds stood.with_.records named reads now_
-  have rel := stood.with_.reached.tcp.1
+  have ⟨_, _, _, named, reads, now_, _, same⟩ := current
+  obtain ⟨-, reads, now_⟩ := reads_at_model stood.with_.holds stood.with_.records named reads now_
   have all := (TcpTop.PutOffOnly.at_mtu (mtu := m.base.mtu)).mpr (stood.segments_wait rest small)
-  obtain ⟨network, tos, local_, remote, octet, waits⟩ := all.connection rel put reads now_
-  have far : FarEnd m _ := (all.far_end rel put reads now_).imp_left
-    fun ⟨x, inside, port, t, here, b, route, opens, is⟩ => ⟨_, x, inside, port, _, t, here, b, route, rfl, opens, is⟩
-  refine ⟨network, tos, local_, remote, ?_, ?_⟩
-  · obtain ⟨-, own, row, slot, same, open_, -⟩ := put
-    obtain rfl := tcpNameId_inj same
-    rw [octet, ← stood.services ⟨own, row.generation⟩ fun over => open_ (over row slot rfl), recordOf,
-      stood.with_.records.tcpLog]
-  · rw [remote] at far
-    cases network with
-    | V4 => exact waits fun _ => stood.away4 far
-    | V6 => exact waits fun _ => stood.away6 far
+  obtain ⟨network, tos, local_, remote, octet, waits⟩ := all.connection stood.with_.reached.tcp.1 put reads now_
+  rw [same] at local_ remote
+  obtain ⟨service, away⟩ := stood.put_off_ends current put remote octet
+  refine ⟨network, tos, local_, remote, service, ?_⟩
+  cases network <;> exact waits fun _ => away
 
 /-- **What TCP put off is held.** In a stack at rest at `clock`, the path of a connection that TCP put off is held then. -/
 theorem put_off_held {clock : Int} (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock))

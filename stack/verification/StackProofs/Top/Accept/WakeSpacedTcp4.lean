@@ -37,18 +37,20 @@ private theorem no_room {c : Inc fictionet_interface_datagrams.IcmpMessage}
   | .data waits rule => by omega
   | .fin _ room _ _ => by omega
 
-/-- A dial that has begun and sent no SYN yet at `from_` is held at any later rest `clockU`. -/
-theorem syn_held_at_rest (stood : Stood codeOffsets s n state m g r)
-    (atStart : AtRest state (msOf from_)) (restU : AtRest state (msOf clockU))
-    {d : Dial} (dialled : d ∈ g.dials)
+/-- At rest, a dial that has begun and sent no SYN yet was put off, and its connection goes the path of the dial. -/
+theorem syn_put_off (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf from_)) {d : Dial}
+    (dialled : d ∈ g.dials)
     (none_ : ConnectionNow codeOffsets s r d.nm fun c log =>
       (phase c.agreed (proj (entries log)) ≠ .start ∨ activeOpen log = true) ∧
         ended (proj (entries log)) = false ∧ ourSyns (proj (entries log)) = []) :
-    Held s r False (msOf clockU) (d.path r) := by
+    TcpTop.PutOff p.tcp.fictionet_layer_tcpmemoryMemoryInst (tcpAtMtu state.sockets.tcp.host m.base.mtu)
+        (tcpNameId d.nm) ∧
+      ∃ c, ConnectionNow codeOffsets s r d.nm (fun c' _ => c' = c) ∧ connectionPath r d.nm c = d.path r := by
   obtain ⟨_, _, _, named, reads, now_, _, begun, live, unsent⟩ := none_
   obtain ⟨named, reads, now_⟩ := reads_at_model stood.with_.holds stood.with_.records named reads now_
-  obtain ⟨_, run, later⟩ := atStart.tcp_wake_past stood.with_.reached stood.with_.table.ready
+  obtain ⟨_, run, later⟩ := rest.tcp_wake_past stood.with_.reached stood.with_.table.ready
   have put := TcpTop.nothing_left_syn stood.with_.reached.tcp.1 run later reads named now_ live begun unsent
+  refine ⟨put, ?_⟩
   obtain ⟨csD, cD, logD, namedD, readsD, nowD, tookD, overD | ⟨endsD, _⟩⟩ := stood.with_.dial_now dialled
   · obtain ⟨-, i, row, ⟨_, _, _, read⟩, same, open_, -⟩ := put
     have nmEq : ({ row := i, generation := row.generation } : fictionet_interface_streams.tcp.TcpName) = d.nm :=
@@ -61,8 +63,18 @@ theorem syn_held_at_rest (stood : Stood codeOffsets s n state m g r)
     obtain ⟨-, rfl⟩ := Prod.mk.inj (Option.some.inj (nowD'.symm.trans now''))
     rw [liveD] at overD
     cases overD
-  · rw [← dial_path endsD]
-    exact put_off_held stood restU ⟨csD, cD, logD, namedD, readsD, nowD, tookD, rfl⟩ put
+  · exact ⟨cD, ⟨csD, cD, logD, namedD, readsD, nowD, tookD, rfl⟩, dial_path endsD⟩
+
+/-- A dial that has begun and sent no SYN yet at `from_` is held at any later rest `clockU`. -/
+theorem syn_held_at_rest (stood : Stood codeOffsets s n state m g r)
+    (atStart : AtRest state (msOf from_)) (restU : AtRest state (msOf clockU))
+    {d : Dial} (dialled : d ∈ g.dials)
+    (none_ : ConnectionNow codeOffsets s r d.nm fun c log =>
+      (phase c.agreed (proj (entries log)) ≠ .start ∨ activeOpen log = true) ∧
+        ended (proj (entries log)) = false ∧ ourSyns (proj (entries log)) = []) :
+    Held s r False (msOf clockU) (d.path r) := by
+  obtain ⟨put, _, current, path⟩ := syn_put_off stood atStart dialled none_
+  exact path ▸ put_off_held stood restU current put
 
 /-- A connection that may send at `from_` is held at any later rest `clockU`. -/
 theorem segment_held_at_rest (stood : Stood codeOffsets s n state m g r)
