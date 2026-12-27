@@ -2,7 +2,8 @@ import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeSetup
 import StackProofs.Top.Glue.PollBuilderOrderInit
 import UdpLayer.Top.InUse
 import TcpLayer.Top.Calls.Sizes
-import UdpLayer.Top.New
+import StackProofs.Top.Glue.PollRowsReadInjectiveVec
+import UdpLayer.Top.NewOnClosed
 import TcpLayer.Top.Calls.InUse
 import StackProofs.Effect.Stack.SocketSetNew
 
@@ -28,27 +29,6 @@ namespace StackGlue.Poll
 section BorrowedColdStart
 
 private abbrev borrowUdpMem := borrowUdpMemory .Off
-private abbrev borrowUdpSockMem := borrowUdpSocketsMemory .Off
-private abbrev BorrowRow := Socket (Slice Meta) (Slice U8)
-private abbrev bMetaRead := borrowUdpMem.coreconvertAsRefSelf_MetaSliceMetaInst
-private abbrev bMetaWrite := borrowUdpMem.coreconvertAsMutSelf_MetaSliceMetaInst
-private abbrev bPayRead := borrowUdpMem.coreconvertAsRefSelf_PayloadSliceU8Inst
-private abbrev bPayWrite := borrowUdpMem.coreconvertAsMutSelf_PayloadSliceU8Inst
-
-private theorem half_usize_max_spec_cold :
-    ∃ half : Usize, (core.num.Usize.MAX / 2#usize : Result Usize) = ok half ∧ 3000 ≤ half.val := by
-  obtain ⟨q, hq, hqv⟩ := StackDifftest.ok_of_spec
-    (Usize.div_spec (x := core.num.Usize.MAX) (y := 2#usize) (by decide))
-  refine ⟨q, hq, ?_⟩
-  have hM : core.num.Usize.MAX.val = Usize.max := by simp [core.num.Usize.MAX, Usize.max]
-  have h6000 := usize_max_ge_6000
-  rw [hqv, hM]
-  change 3000 ≤ Usize.max / 2
-  omega
-
-private theorem cold_rows_len : concreteUdpArenas.rows.len = 2#usize := by
-  apply UScalar.eq_of_val_eq
-  simp [Slice.len, concreteUdpArenas, mkSlice_val]
 
 private theorem cold_entries_length : concreteUdpEntries.length = 2 := by
   simp [Slice.length, concreteUdpEntries, mkSlice_val]
@@ -117,64 +97,6 @@ structure StandardBorrowedSocketStartBeforeSync
   udpSize6Max : ss.udp.udp.size6_max = 0#usize
   udpAddresses : ss.udp.udp.addresses = fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE
 
-private theorem cold_udp_queues_fit :
-    fictionet_layer_udp.memory.queues_fit
-      bMetaRead bMetaWrite bPayRead bPayWrite
-      borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst
-      concreteUdpArenas.rows
-      { rows := 2#usize, entries := 2#usize, payload_bytes := 1452#usize,
-        entries_total := 8#usize, payload_total := 5808#usize } = ok true := by
-  unfold fictionet_layer_udp.memory.queues_fit
-  obtain ⟨half, hHalf, hHalfGe⟩ := half_usize_max_spec_cold
-  have hCnt : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.count
-      concreteUdpArenas.rows = ok 2#usize := by
-    simp [borrowUdpMem, borrowUdpMemory, layer.Rows.Blanket, layer.Rows.Blanket.count,
-      core.convert.AsRefMut, core.convert.AsRefMut.as_ref,
-      Slice.Insts.CoreConvertAsRefSlice, Slice.Insts.CoreConvertAsRefSlice.as_ref,
-      cold_rows_len]
-  rw [hHalf, Std.bind_ok, hCnt, Std.bind_ok]
-  have hNot2Gt : ¬ ((2#usize : Usize) > half) := by
-    intro h; have : (2#usize : Usize).val > half.val := h
-    change 2 > half.val at this; omega
-  have hNot1452Gt : ¬ ((1452#usize : Usize) > half) := by
-    intro h; have : (1452#usize : Usize).val > half.val := h
-    change 1452 > half.val at this; omega
-  have h2 : fictionet_layer_udp.memory.queues_fit_loop
-      bMetaRead bPayRead borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst
-      concreteUdpArenas.rows
-      { rows := 2#usize, entries := 2#usize, payload_bytes := 1452#usize,
-        entries_total := 8#usize, payload_total := 5808#usize } half 2#usize 2#usize = ok true := by
-    unfold fictionet_layer_udp.memory.queues_fit_loop; simp
-  have hAsMeta : ∀ s, bMetaRead.as_ref s = ok s := fun _ => rfl
-  have hAsPay : ∀ s, bPayRead.as_ref s = ok s := fun _ => rfl
-  have hRowGet (i : Usize) (hi : i = 0#usize ∨ i = 1#usize) :
-      borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.row
-        concreteUdpArenas.rows i = ok (some concreteEmptySocket) := by
-    rcases hi with rfl | rfl <;>
-    · simp only [borrowUdpMem, borrowUdpMemory, layer.Rows.Blanket, layer.Rows.Blanket.row,
-        core.convert.AsRefMut, core.convert.AsRefMut.as_ref,
-        Slice.Insts.CoreConvertAsRefSlice, Slice.Insts.CoreConvertAsRefSlice.as_ref,
-        core.slice.Slice.get, core.slice.index.Usize.get, Std.bind_ok,
-        slice_getElem?_eq_val, concreteUdpArenas, mkSlice_val]
-      rfl
-  have h1 : fictionet_layer_udp.memory.queues_fit_loop
-      bMetaRead bPayRead borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst
-      concreteUdpArenas.rows
-      { rows := 2#usize, entries := 2#usize, payload_bytes := 1452#usize,
-        entries_total := 8#usize, payload_total := 5808#usize } half 2#usize 1#usize = ok true := by
-    unfold fictionet_layer_udp.memory.queues_fit_loop
-    simp only [show (1#usize : Usize) < 2#usize by decide, ↓reduceIte,
-      hRowGet 1#usize (Or.inr rfl), Std.bind_ok, concreteEmptySocket, concreteEmptyQueue,
-      hAsMeta, hAsPay, concretePayloadSlice_len, concreteMetaSlice_len, bne_self_eq_false,
-      hNot2Gt, hNot1452Gt, decide_false, Bool.false_or, Bool.false_eq_true,
-      StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl, h2]
-  unfold fictionet_layer_udp.memory.queues_fit_loop
-  simp only [show (0#usize : Usize) < 2#usize by decide, ↓reduceIte,
-    hRowGet 0#usize (Or.inl rfl), Std.bind_ok, concreteEmptySocket, concreteEmptyQueue,
-    hAsMeta, hAsPay, concretePayloadSlice_len, concreteMetaSlice_len, bne_self_eq_false,
-    hNot2Gt, hNot1452Gt, decide_false, Bool.false_or, Bool.false_eq_true,
-    StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl, h1]
-
 /-- Constructive witness of `StandardBorrowedSocketStartBeforeSync` for any
 socket-set identifier `id` and arbitrary 32-byte TCP/UDP keys, with zero
 preceding `Tcp.set_device_mtu` or staged UDP source. -/
@@ -196,107 +118,12 @@ theorem standard_borrowed_socket_start_before_sync
       udpState.source6 = 0#u128 ∧ udpState.size4_max = 0#usize ∧
       udpState.size6_max = 0#usize ∧
       udpState.addresses = fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE := by
-    unfold fictionet_layer_udp.Udp.new
-    have hMin : fictionet_layer_udp.MIN_RECEIVE_BUFFER = 1452#usize := by
-      unfold fictionet_layer_udp.MIN_RECEIVE_BUFFER; rfl
-    have hMul1 : (2#usize : Usize) * 2#usize = ok 4#usize := by
-      obtain ⟨x, hx, hxv⟩ := StackDifftest.ok_of_spec (Usize.mul_spec (x := 2#usize) (y := 2#usize)
-        (by have := usize_max_ge_6000; scalar_tac))
-      rwa [show x = 4#usize from UScalar.eq_of_val_eq hxv] at hx
-    have hMul2 : (4#usize : Usize) * 2#usize = ok 8#usize := by
-      obtain ⟨x, hx, hxv⟩ := StackDifftest.ok_of_spec (Usize.mul_spec (x := 4#usize) (y := 2#usize)
-        (by have := usize_max_ge_6000; scalar_tac))
-      rwa [show x = 8#usize from UScalar.eq_of_val_eq hxv] at hx
-    have hMul3 : (4#usize : Usize) * 1452#usize = ok 5808#usize := by
-      obtain ⟨x, hx, hxv⟩ := StackDifftest.ok_of_spec (Usize.mul_spec (x := 4#usize) (y := 1452#usize)
-        (by have := usize_max_ge_6000; scalar_tac))
-      rwa [show x = 5808#usize from UScalar.eq_of_val_eq hxv] at hx
-    have hLayoutUdp : fictionet_layer_udp.memory.layout concreteUdpCfg =
-        ok { rows := 2#usize, entries := 2#usize, payload_bytes := 1452#usize,
-             entries_total := 8#usize, payload_total := 5808#usize } := by
-      unfold fictionet_layer_udp.memory.layout
-      simp only [concreteUdpCfg, hMul1, hMul2, hMul3, Std.bind_ok]
-    have hReadsNone : UdpEffect.ReadsAs borrowUdpMem.AddressListInst
-        fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE
-        (addressListsOf fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE) :=
-      ⟨rfl, rfl, rfl⟩
-    have hG4 : fictionet_layer_udp.group4 0#u32 = ok false := by rw [UdpEffect.group4_eq]; rfl
-    have hG6 : fictionet_layer_udp.group6 0#u128 = ok false := by rw [UdpEffect.group6_eq]; rfl
-    have hAnyG : fictionet_layer_udp.any_group borrowUdpMem.AddressListInst
-        fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE = ok false := by
-      rw [UdpEffect.any_group_eq hReadsNone]
-      unfold UdpEffect.anyGroupOf addressListsOf
-        fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE
-      simp [Array.val_to_slice, Array.repeat_val, UdpEffect.isGroup4, UdpEffect.isGroup6]
-      decide
-    have hAnyIp : borrowUdpMem.AddressListInst.any_ip
-        fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE = ok false := by
-      unfold borrowUdpMem borrowUdpMemory
-        fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE
-      rfl
-    have hRowsCnt : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.count
-        concreteUdpArenas.rows = ok 2#usize := by
-      simp [borrowUdpMem, borrowUdpMemory, layer.Rows.Blanket, layer.Rows.Blanket.count,
-        core.convert.AsRefMut, core.convert.AsRefMut.as_ref,
-        Slice.Insts.CoreConvertAsRefSlice, Slice.Insts.CoreConvertAsRefSlice.as_ref,
-        cold_rows_len]
-    have hNewLoop : fictionet_layer_udp.Udp.new_loop borrowUdpMem 2#usize
-        concreteUdpArenas.rows 0#usize = ok concreteUdpArenas.rows := by
-      have hCloseId : Socket.close bMetaRead bMetaWrite bPayRead bPayWrite
-          concreteEmptySocket = ok concreteEmptySocket := by
-        unfold Socket.close Queue.clear; simp [concreteEmptySocket, concreteEmptyQueue]
-      have hClrTx : Queue.clear bMetaRead bMetaWrite bPayRead bPayWrite
-          concreteEmptySocket.tx = ok concreteEmptyQueue := rfl
-      have hSockRec :
-          ({ concreteEmptySocket with
-              deferred := false, wait_v6 := .None, tx := concreteEmptyQueue } : BorrowRow) =
-            concreteEmptySocket := rfl
-      have hMut (i : Usize) (hi : i = 0#usize ∨ i = 1#usize) :
-          borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut
-            concreteUdpArenas.rows i =
-          ok (some concreteEmptySocket, fun o => concreteUdpArenas.rows.set_opt i o) ∧
-          concreteUdpArenas.rows.set_opt i (some concreteEmptySocket) = concreteUdpArenas.rows := by
-        rcases hi with rfl | rfl <;>
-        · refine ⟨?_, ?_⟩
-          · simp only [borrowUdpMem, borrowUdpMemory, layer.Rows.Blanket, layer.Rows.Blanket.row_mut,
-              core.convert.AsMutMut, core.convert.AsMutMut.as_mut,
-              Slice.Insts.CoreConvertAsMutSlice, Slice.Insts.CoreConvertAsMutSlice.as_mut,
-              core.slice.Slice.get_mut, Std.bind_ok, uncurry_apply_pair,
-              slice_getElem?_eq_val, concreteUdpArenas, mkSlice_val]
-            rfl
-          · apply Slice.ext
-            simp [concreteUdpArenas, Slice.set_opt_val_eq, list_set_opt_some, mkSlice_val]
-      have h2 : Udp.new_loop borrowUdpMem 2#usize concreteUdpArenas.rows 2#usize =
-          ok concreteUdpArenas.rows := by unfold Udp.new_loop; simp
-      have h1 : Udp.new_loop borrowUdpMem 2#usize concreteUdpArenas.rows 1#usize =
-          ok concreteUdpArenas.rows := by
-        unfold Udp.new_loop
-        simp only [show (1#usize : Usize) < 2#usize by decide, ↓reduceIte,
-          (hMut 1#usize (Or.inr rfl)).1, (hMut 1#usize (Or.inr rfl)).2,
-          Std.bind_ok, uncurry_apply_pair, hCloseId, hClrTx, hSockRec,
-          StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl, h2]
-      unfold Udp.new_loop
-      simp only [show (0#usize : Usize) < 2#usize by decide, ↓reduceIte,
-        (hMut 0#usize (Or.inl rfl)).1, (hMut 0#usize (Or.inl rfl)).2,
-        Std.bind_ok, uncurry_apply_pair, hCloseId, hClrTx, hSockRec,
-        StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl, h1]
-    have hSrc4 : fictionet_layer_udp.source4_of borrowUdpMem.AddressListInst 0#u32
-        fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE = ok 0#u32 :=
-      borrow_source4_of_zeros
-    have hBoot : fictionet_layer_udp.BootstrapMode.configured borrowUdpMem =
-        ok { mode := .Off, memory := () } := by
-      unfold fictionet_layer_udp.BootstrapMode.configured borrowUdpMem borrowUdpMemory
-      simp [Std.bind_ok]
-    rw [hLayoutUdp]
-    simp only [concreteUdpCfg, coldBorrowedUdpHost, coldBorrowedUdpArenas,
-      fictionet_layer_udp.memory.HostConfig.ZERO, hMin,
-      show ¬ ((2#usize : Usize) = 0#usize) by decide,
-      show ¬ ((1452#usize : Usize) < 1452#usize) by decide,
-      show ¬ ((2#usize : Usize) < 2#usize) by decide,
-      Bool.false_or, Bool.false_eq_true, ↓reduceIte,
-      hG4, hG6, hAnyG, hAnyIp, Bool.and_false, Std.bind_ok,
-      hRowsCnt, cold_udp_queues_fit, hNewLoop, hSrc4, hBoot]
-    exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    have most := usize_max_ge_6000
+    have run := UdpLayerTop.udp_new_unaddressed (mem := borrowUdpMem) rfl (borrowUdpStorageLaws .Off).rows
+      (sliceRows_injective _) rfl concreteUdpCfg udpKey (by decide) (by decide)
+      (show 2 * 2 * 2 < Usize.max by omega) (show 2 * 2 * 1452 < Usize.max by omega) concrete_udp_rows_count
+      fun i inside => ⟨_, _, _, _, _, concrete_udp_row i inside, concrete_udp_socket_fits⟩
+    exact ⟨_, run, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨udpState, hUdpNew, hUdpRows, hUdpTurn, hUdpChosen, hUdpSendErr, hUdpTooBig,
     hUdpBoot, hUdpDef, hUdpSrc4, hUdpSrc6, hUdpS4, hUdpS6, hUdpAddrs⟩ := hUdpNew
   -- 3. Construct `SocketSet.new` directly from cold `(tcpHost, udpState)`.
@@ -318,10 +145,7 @@ theorem standard_borrowed_socket_start_before_sync
     have hUdpRows2 : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.count
         udpState.rows = ok 2#usize := by
       rw [hUdpRows]
-      simp [borrowUdpMem, borrowUdpMemory, layer.Rows.Blanket, layer.Rows.Blanket.count,
-        core.convert.AsRefMut, core.convert.AsRefMut.as_ref,
-        Slice.Insts.CoreConvertAsRefSlice, Slice.Insts.CoreConvertAsRefSlice.as_ref,
-        cold_rows_len]
+      exact concrete_udp_rows_count
     let t : sockets.tcp.TcpSockets _ _ _ _ _ _ :=
       { set := id, host := tcpHost, entries := Slice.new sockets.TcpEntry, count := 0#usize,
         receive_bytes := concreteCapacities.tcp_receive, send_bytes := concreteCapacities.tcp_send,

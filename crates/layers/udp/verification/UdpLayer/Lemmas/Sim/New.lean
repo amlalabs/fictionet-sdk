@@ -8,6 +8,7 @@ import UdpLayer.Effect.SocketClose
 import UdpLayer.Effect.AnyGroup
 import UdpLayer.Effect.Source4Of
 import UdpLayer.Top.QueuesFit
+import CoreProofs.Effect.Sizes.SatMulUsize
 
 /-! # Constructor (`Udp::new`)
 
@@ -306,10 +307,10 @@ structure NewAccepts (config : memory.Config) (host : memory.HostConfig)
   entries : config.entries ≠ 0#usize
   /-- Each queue has room for the datagram every host must receive. -/
   payload : Udp.Host.minReceiveBuffer false ≤ config.payload_bytes.val
-  /-- All entries together are a size. -/
-  entries_total : 2 * config.sockets.val * config.entries.val ≤ Usize.max
-  /-- All payload octets together are a size. -/
-  payload_total : 2 * config.sockets.val * config.payload_bytes.val ≤ Usize.max
+  /-- All entries together are a size below `usize::MAX`. -/
+  entries_total : 2 * config.sockets.val * config.entries.val < Usize.max
+  /-- All payload octets together are a size below `usize::MAX`. -/
+  payload_total : 2 * config.sockets.val * config.payload_bytes.val < Usize.max
   /-- The IPv4 source is no group address. -/
   source4 : host.source4 ≠ 0#u32 → group4 host.source4 = ok false
   /-- The IPv6 source is no group address. -/
@@ -370,43 +371,41 @@ private theorem half_max : ∃ half : Usize, core.num.Usize.MAX / 2#usize = ok h
   have top : (core.num.Usize.MAX).val = Usize.max := by scalar_tac
   rw [value, two, top]
 
-private theorem mul_ok {x y z : Usize} (run : x * y = ok z) :
-    z.val = x.val * y.val ∧ x.val * y.val ≤ Usize.max := by
-  have value := Library.mul_val run
-  have bound : z.val ≤ Usize.max := by scalar_tac
-  exact ⟨value, value ▸ bound⟩
-
-private theorem layout_ok {config : memory.Config} {need : memory.Layout}
-    (run : memory.layout config = ok need) :
-    need.rows = config.sockets ∧ need.entries = config.entries ∧
-      need.payload_bytes = config.payload_bytes ∧
-      2 * config.sockets.val * config.entries.val ≤ Usize.max ∧
-      2 * config.sockets.val * config.payload_bytes.val ≤ Usize.max := by
-  unfold memory.layout at run
-  obtain ⟨i, sockets, run⟩ := bind_eq_ok run
-  obtain ⟨i1, entries, run⟩ := bind_eq_ok run
-  obtain ⟨i2, payload, run⟩ := bind_eq_ok run
-  obtain rfl := Library.ok_inj run
-  have twice : i.val = 2 * config.sockets.val := (mul_ok sockets).1
-  exact ⟨rfl, rfl, rfl, twice ▸ (mul_ok entries).2, twice ▸ (mul_ok payload).2⟩
-
-private theorem layout_of {config : memory.Config} (some_ : config.entries ≠ 0#usize)
-    (entries : 2 * config.sockets.val * config.entries.val ≤ Usize.max)
-    (payload : 2 * config.sockets.val * config.payload_bytes.val ≤ Usize.max) :
-    ∃ need, memory.layout config = ok need := by
-  have one : 1 ≤ config.entries.val := by
-    have : config.entries.val ≠ 0 := fun zero => some_ (UScalar.eq_of_val_eq zero)
-    omega
+/-- A queue total, the product of twice the sockets and a size saturated, is
+other than `usize::MAX` exactly when the product is below it. -/
+private theorem total_ne_max (sockets size : Usize) :
+    CoreEffect.satMul (CoreEffect.satMul 2#usize sockets) size ≠ core.num.Usize.MAX ↔
+      2 * sockets.val * size.val < Usize.max := by
+  have top : (core.num.Usize.MAX : Usize).val = Usize.max := by scalar_tac
   have two : (2#usize).val = 2 := rfl
-  obtain ⟨i, sockets, twice⟩ := ok_of_spec (Usize.mul_spec (x := 2#usize) (y := config.sockets)
-    (by rw [two]; exact Nat.le_trans (Nat.le_mul_of_pos_right _ one) entries))
-  rw [two] at twice
-  obtain ⟨i1, run1, _⟩ := ok_of_spec (Usize.mul_spec (x := i) (y := config.entries) (by rw [twice]; exact entries))
-  obtain ⟨i2, run2, _⟩ := ok_of_spec (Usize.mul_spec (x := i) (y := config.payload_bytes)
-    (by rw [twice]; exact payload))
+  have apart : ∀ x : Usize, x ≠ core.num.Usize.MAX ↔ x.val ≠ Usize.max := fun x =>
+    ⟨fun ne eq => ne (UScalar.eq_of_val_eq (eq.trans top.symm)), fun ne eq => ne (eq ▸ top)⟩
+  rw [apart, CoreEffect.satMul_val, CoreEffect.satMul_val, two]
+  rcases Nat.lt_or_ge (2 * sockets.val) Usize.max with small | big
+  · rw [Nat.min_eq_left (Nat.le_of_lt small)]
+    omega
+  · rw [Nat.min_eq_right big]
+    rcases Nat.eq_zero_or_pos size.val with zero | some_
+    · have room : 0 < Usize.max := by scalar_tac
+      rw [zero]
+      omega
+    · have least : Usize.max ≤ Usize.max * size.val := Nat.le_mul_of_pos_right _ some_
+      have more : Usize.max * size.val ≤ 2 * sockets.val * size.val := Nat.mul_le_mul_right _ big
+      omega
+
+/-- `layout` always answers: the sizes of `config`, and two totals, each other
+than `usize::MAX` exactly when its product is below it. -/
+private theorem layout_ok (config : memory.Config) :
+    ∃ need, memory.layout config = ok need ∧
+      need.rows = config.sockets ∧ need.entries = config.entries ∧
+      need.payload_bytes = config.payload_bytes ∧
+      (need.entries_total ≠ core.num.Usize.MAX ↔
+        2 * config.sockets.val * config.entries.val < Usize.max) ∧
+      (need.payload_total ≠ core.num.Usize.MAX ↔
+        2 * config.sockets.val * config.payload_bytes.val < Usize.max) := by
   unfold memory.layout
-  simp only [sockets, run1, run2, bind_ok]
-  exact ⟨_, rfl⟩
+  simp only [CoreEffect.sat_mul_usize_eq, bind_ok]
+  exact ⟨_, rfl, rfl, rfl, rfl, total_ne_max _ _, total_ne_max _ _⟩
 
 /-- `queues_fit` answers `true` when every place below `n` holds a socket with
 queues of the configured sizes. -/
@@ -422,7 +421,8 @@ private theorem queues_fit_of {config : memory.Config} {need : memory.Layout} {r
     memory.queues_fit mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
       mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst
       mem.fictionet_corelayerRowsSelf_RowsSocketInst rows need = ok true := by
-  obtain ⟨_, entriesEq, payloadEq, _, _⟩ := layout_ok laid
+  obtain ⟨_, laid', _, entriesEq, payloadEq, _, _⟩ := layout_ok config
+  obtain rfl := Library.ok_inj (laid.symm.trans laid')
   obtain ⟨half, halves, halfVal⟩ := half_max
   unfold memory.queues_fit
   rw [halves, bind_ok, count, bind_ok]
@@ -454,6 +454,9 @@ theorem new_start {config : memory.Config} {host : memory.HostConfig} {arenas : 
   split at start; · simp at start
   rename_i neither
   obtain ⟨need, laid, start⟩ := bind_eq_ok start
+  split at start; · simp at start
+  rename_i totals
+  simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at totals
   obtain ⟨n, count, start⟩ := bind_eq_ok start
   split at start; · simp at start
   rename_i enough
@@ -473,7 +476,8 @@ theorem new_start {config : memory.Config} {host : memory.HostConfig} {arenas : 
   simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at neither
   obtain ⟨b, capability, rfl⟩ := (UdpEffect.bootstrap_mode_configured_iff mem mode).1 configured
   obtain rfl := Library.ok_inj ((UdpEffect.source4_of_eq reads host.source4).symm.trans picked)
-  obtain ⟨rowsEq, entriesEq, payloadEq, entriesTotal, payloadTotal⟩ := layout_ok laid
+  obtain ⟨_, laid', rowsEq, entriesEq, payloadEq, entriesTotal, payloadTotal⟩ := layout_ok config
+  obtain rfl := Library.ok_inj (laid.symm.trans laid')
   obtain ⟨half, halves, halfVal⟩ := half_max
   unfold memory.queues_fit at fit
   rw [halves, bind_ok, count, bind_ok] at fit
@@ -483,7 +487,7 @@ theorem new_start {config : memory.Config} {host : memory.HostConfig} {arenas : 
         have := sizes.2
         rw [← min_receive]
         exact Nat.le_of_not_lt this
-      entries_total := entriesTotal, payload_total := payloadTotal
+      entries_total := entriesTotal.mp totals.1, payload_total := payloadTotal.mp totals.2
       source4 := fun some_ => ?_, source6 := fun some_ => ?_
       addresses := reads, no_group := neither.1, any_ip := neither.2, count := count
       sockets := by rw [← rowsEq]; exact Nat.le_of_not_lt enough
@@ -532,15 +536,17 @@ theorem new_answers {config : memory.Config} {host : memory.HostConfig} {arenas 
     by_cases zero : host.source6 = 0#u128
     · simp [zero]
     · obtain rfl := Library.ok_inj (group'.symm.trans (takes.source6 zero)); simp
-  obtain ⟨need, laid⟩ := layout_of takes.entries takes.entries_total takes.payload_total
-  obtain ⟨rowsEq, _, _, _, _⟩ := layout_ok laid
+  obtain ⟨need, laid, rowsEq, _, _, entriesTotal, payloadTotal⟩ := layout_ok config
+  have totals : ((need.entries_total = core.num.Usize.MAX) || (need.payload_total = core.num.Usize.MAX)) = false := by
+    rw [Bool.or_eq_false_iff, decide_eq_false_iff_not, decide_eq_false_iff_not]
+    exact ⟨entriesTotal.mpr takes.entries_total, payloadTotal.mpr takes.payload_total⟩
   have enough : ¬ n < need.rows := by
     rw [rowsEq]; exact Nat.not_lt.mpr takes.sockets
   have fit := queues_fit_of mem laid takes.count takes.populated takes.queues
   obtain ⟨rows', out⟩ := new_loop_spec mem laws n n.val 0#usize arenas.rows (by simp) (by simp) takes.count
   unfold Udp.new
   simp only [sizes, group, not4, group', not6, UdpEffect.any_group_eq takes.addresses, takes.addresses.any_ip,
-    takes.no_group, takes.any_ip, laid, takes.count, enough, fit, out.loop,
+    takes.no_group, takes.any_ip, laid, totals, takes.count, enough, fit, out.loop,
     UdpEffect.source4_of_eq takes.addresses, (UdpEffect.bootstrap_mode_configured_iff mem _).2 ⟨b, takes.mode, rfl⟩,
     bind_ok, Bool.or_self, Bool.false_eq_true, ↓reduceIte]
   exact ⟨_, rfl⟩
@@ -549,8 +555,6 @@ theorem new_answers {config : memory.Config} {host : memory.HostConfig} {arenas 
 theorem new_returns {config : memory.Config} (host : memory.HostConfig) {arenas : memory.Arenas X M P R AD}
     {b : Bootstrap} {ad : UdpEffect.AddressLists} {n : Usize}
     (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
-    (entries : 2 * config.sockets.val * config.entries.val ≤ Usize.max)
-    (payload : 2 * config.sockets.val * config.payload_bytes.val ≤ Usize.max)
     (addresses : UdpEffect.ReadsAs mem.AddressListInst arenas.addresses ad)
     (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count arenas.rows = ok n)
     (slices : ∀ (i : Usize) sock, i.val < n.val →
@@ -577,8 +581,11 @@ theorem new_returns {config : memory.Config} (host : memory.HostConfig) {arenas 
   rw [UdpEffect.any_group_eq addresses, bind_ok, addresses.any_ip, bind_ok]
   split
   · exact ⟨_, rfl⟩
-  obtain ⟨need, laid⟩ := layout_of sizes.1 entries payload
-  rw [laid, bind_ok, count, bind_ok]
+  obtain ⟨need, laid, _⟩ := layout_ok config
+  rw [laid, bind_ok]
+  split
+  · exact ⟨_, rfl⟩
+  rw [count, bind_ok]
   split
   · exact ⟨_, rfl⟩
   obtain ⟨half, halves, _⟩ := half_max

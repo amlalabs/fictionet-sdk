@@ -9,6 +9,7 @@
 //! written straight into the caller's frame from the send queue.
 
 use fictionet_core::layer::Rows;
+use fictionet_core::sat_mul_usize;
 
 use crate::{Bootstrap, Meta, Socket};
 
@@ -164,15 +165,17 @@ pub struct Layout {
     pub payload_total: usize,
 }
 
-/// What `config` needs.
+/// What `config` needs. A total that does not fit a `usize` is
+/// `usize::MAX`, which [`Udp::new`](crate::Udp::new) refuses.
 #[must_use]
 pub const fn layout(config: &Config) -> Layout {
+    let queues = sat_mul_usize(2, config.sockets);
     Layout {
         rows: config.sockets,
         entries: config.entries,
         payload_bytes: config.payload_bytes,
-        entries_total: 2 * config.sockets * config.entries,
-        payload_total: 2 * config.sockets * config.payload_bytes,
+        entries_total: sat_mul_usize(queues, config.entries),
+        payload_total: sat_mul_usize(queues, config.payload_bytes),
     }
 }
 

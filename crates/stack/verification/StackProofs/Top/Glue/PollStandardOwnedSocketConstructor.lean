@@ -9,8 +9,6 @@ import TcpLayer.Effect.Seq.ClockAt
 import TcpLayer.Effect.Tcp.ChooseLen
 import TcpLayer.Effect.Tcp.ChooseLenSecondLoop
 import TcpLayer.Effect.Tcp.LayerPrepare
-import UdpLayer.Effect.AnyGroup
-import UdpLayer.Effect.Source4Of
 import StackProofs.Top.Glue.PollConfiguredPublicApplications
 import UdpLayer.Top.CheckSourcesUnsourced
 import UdpLayer.Top.InUse
@@ -19,6 +17,8 @@ import UdpLayer.Top.New
 import TcpLayer.Top.Calls.InUse
 import StackProofs.Effect.Stack.SocketSetNew
 import StackProofs.Top.Glue.PollInitialSockets
+import StackProofs.Top.Glue.PollRowsReadInjectiveVec
+import UdpLayer.Top.NewOnClosed
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack
@@ -229,10 +229,6 @@ open fictionet_layer_udp
 private abbrev UdpRow := Socket (alloc.vec.Vec Meta) (alloc.vec.Vec U8)
 private abbrev udpMem := vecUdpMemory .Off
 private abbrev udpRows := udpMem.fictionet_corelayerRowsSelf_RowsSocketInst
-private abbrev metaRead := udpMem.coreconvertAsRefSelf_MetaSliceMetaInst
-private abbrev metaWrite := udpMem.coreconvertAsMutSelf_MetaSliceMetaInst
-private abbrev payloadRead := udpMem.coreconvertAsRefSelf_PayloadSliceU8Inst
-private abbrev payloadWrite := udpMem.coreconvertAsMutSelf_PayloadSliceU8Inst
 
 private def queue : Queue (alloc.vec.Vec Meta) (alloc.vec.Vec U8) :=
   { «meta» := vecOf [Meta.EMPTY, Meta.EMPTY] (by scalar_tac),
@@ -245,15 +241,9 @@ private def emptyUdpRow : UdpRow :=
     bootstrap := .Off, rx := queue, tx := queue }
 
 private def udpCfg : memory.Config := ⟨2#usize, 2#usize, 1452#usize⟩
-private def udpLayout : memory.Layout := ⟨2#usize, 2#usize, 1452#usize, 8#usize, 5808#usize⟩
 private def udpHost (key : Array U8 32#usize) : memory.HostConfig :=
   { memory.HostConfig.ZERO with ephemeral_key := key }
 private abbrev emptyAddresses := fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE
-private theorem usize_mul (a b out : Usize) (value : a.val * b.val = out.val) :
-    a * b = ok out := by
-  obtain ⟨x, run, exactValue⟩ := StackDifftest.ok_of_spec
-    (Usize.mul_spec (x := a) (y := b) (by rw [value]; scalar_tac))
-  rwa [UScalar.eq_of_val_eq (exactValue.trans value)] at run
 
 private def udpArenas : AppVecUdpArenas :=
   { rows := vecOf [emptyUdpRow, emptyUdpRow] (by scalar_tac), addresses := emptyAddresses }
@@ -261,141 +251,29 @@ private def udpArenas : AppVecUdpArenas :=
 private theorem udp_count : udpRows.count udpArenas.rows = ok 2#usize :=
   vec_count _
 
-private theorem udp_row (idx : Usize) (valid : idx = 0#usize ∨ idx = 1#usize) :
+private theorem udp_row (idx : Usize) (inside : idx.val < 2) :
     udpRows.row udpArenas.rows idx = ok (some emptyUdpRow) := by
-  rcases valid with rfl | rfl <;> exact vec_row _ _
-
-private theorem udp_row_mut (idx : Usize) (valid : idx = 0#usize ∨ idx = 1#usize) :
-    udpRows.row_mut udpArenas.rows idx =
-      ok (some emptyUdpRow, fun x => alloc.vec.Vec.mk (udpArenas.rows.slice.set_opt idx x)) := by
-  rcases valid with rfl | rfl <;> exact vector_row_mut _ _
-
-private theorem udp_queues_fit :
-    memory.queues_fit metaRead metaWrite payloadRead payloadWrite udpRows udpArenas.rows udpLayout = ok true := by
-  have halves : (core.num.Usize.MAX / 2#usize : Result Usize) = ok TcpEffect.maxHalf :=
-    by simpa only [fictionet_layer_tcp.memory.MAX_HALF] using TcpEffect.max_half_eq
-  have metaLen : queue.meta.slice.len = 2#usize := rfl
-  have payloadLen : queue.payload.slice.len = 1452#usize := by
-    apply UScalar.eq_of_val_eq
-    change (vecOf (List.replicate 1452 0#u8) _).slice.len.val = 1452
-    rw [vecOf_len, List.length_replicate]
-  have fitMeta : ¬ ((2#usize : Usize) > TcpEffect.maxHalf) := by
-    change ¬ TcpEffect.maxHalf.val < 2
-    rw [TcpEffect.maxHalf_val]
-    scalar_tac
-  have fitPayload : ¬ ((1452#usize : Usize) > TcpEffect.maxHalf) := by
-    change ¬ TcpEffect.maxHalf.val < 1452
-    rw [TcpEffect.maxHalf_val]
-    scalar_tac
-  unfold memory.queues_fit
-  refine thenOk halves (thenOk udp_count ?_)
-  have done : memory.queues_fit_loop metaRead payloadRead udpRows udpArenas.rows udpLayout
-      TcpEffect.maxHalf 2#usize 2#usize = ok true := by
-    rw [memory.queues_fit_loop]; simp
-  have step (idx next : Usize) (valid : idx = 0#usize ∨ idx = 1#usize)
-      (advance : idx + 1#usize = ok next)
-      (after : memory.queues_fit_loop metaRead payloadRead udpRows udpArenas.rows udpLayout
-        TcpEffect.maxHalf 2#usize next = ok true) :
-      memory.queues_fit_loop metaRead payloadRead udpRows udpArenas.rows udpLayout
-        TcpEffect.maxHalf 2#usize idx = ok true := by
-    have within : idx < 2#usize := by rcases valid with rfl | rfl <;> decide
-    rw [memory.queues_fit_loop]
-    simp only [within, ↓reduceIte]
-    refine thenOk (udp_row idx valid) ?_
-    refine thenOk (vec_read queue.meta) (thenOk (vec_read queue.meta)
-      (thenOk (vec_read queue.payload) (thenOk (vec_read queue.payload) ?_)))
-    simpa only [udpLayout, metaLen, payloadLen, fitMeta, fitPayload, advance, Std.bind_ok,
-      decide_false, Bool.false_eq_true, ↓reduceIte, bne_self_eq_false, Bool.or_self, Bool.or_false] using after
-  exact step _ _ (Or.inl rfl) (StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl)
-    (step _ _ (Or.inr rfl) (StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl) done)
-
-private theorem udp_reset :
-    Udp.new_loop udpMem 2#usize udpArenas.rows 0#usize = ok udpArenas.rows := by
-  have done : Udp.new_loop udpMem 2#usize udpArenas.rows 2#usize = ok udpArenas.rows := by
-    rw [Udp.new_loop]; simp
-  have closed : Socket.close metaRead metaWrite payloadRead payloadWrite emptyUdpRow = ok emptyUdpRow := by
-    unfold Socket.close
-    apply thenOk
-    · rfl
-    · rfl
-  have clear : Queue.clear metaRead metaWrite payloadRead payloadWrite queue = ok queue := rfl
-  have step (idx next : Usize) (valid : idx = 0#usize ∨ idx = 1#usize)
-      (advance : idx + 1#usize = ok next)
-      (after : Udp.new_loop udpMem 2#usize udpArenas.rows next = ok udpArenas.rows) :
-      Udp.new_loop udpMem 2#usize udpArenas.rows idx = ok udpArenas.rows := by
-    have within : idx < 2#usize := by rcases valid with rfl | rfl <;> decide
-    have restore : alloc.vec.Vec.mk (udpArenas.rows.slice.set_opt idx (some emptyUdpRow)) = udpArenas.rows := by
-      rcases valid with rfl | rfl <;> rfl
-    have resetRow : (do
-        let row ← Socket.close metaRead metaWrite payloadRead payloadWrite emptyUdpRow
-        let tx ← Queue.clear metaRead metaWrite payloadRead payloadWrite row.tx
-        ok (alloc.vec.Vec.mk (udpArenas.rows.slice.set_opt idx
-          (some { row with deferred := false, wait_v6 := .None, tx := tx })))) = ok udpArenas.rows :=
-      thenOk closed (thenOk clear (congrArg ok restore))
-    rw [Udp.new_loop]
-    simp only [within, ↓reduceIte]
-    exact thenOk (udp_row_mut idx valid) (thenOk resetRow (thenOk advance after))
-  exact step _ _ (Or.inl rfl) (StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl)
-    (step _ _ (Or.inr rfl) (StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl) done)
-
-private theorem empty_any_ip : udpMem.AddressListInst.any_ip emptyAddresses = ok false := by
-  change memory.Addresses.Insts.Fictionet_layer_udpMemoryAddressList.any_ip
-    (Array.Insts.CoreConvertAsRefSlice U32 4#usize)
-    (Array.Insts.CoreConvertAsRefSlice U128 4#usize) emptyAddresses = ok false
-  unfold memory.Addresses.Insts.Fictionet_layer_udpMemoryAddressList.any_ip
-    emptyAddresses memory.AddressesArrayU324ArrayU1284.NONE
-  rfl
-
-private theorem no_addresses_read :
-    UdpEffect.ReadsAs udpMem.AddressListInst emptyAddresses
-      ⟨emptyAddresses.v4.to_slice, emptyAddresses.v6.to_slice, false⟩ :=
-  ⟨rfl, rfl, empty_any_ip⟩
+  refine (vec_row _ _).trans ?_
+  obtain zero | one : idx.val = 0 ∨ idx.val = 1 := by omega
+  · rw [zero]; rfl
+  · rw [one]; rfl
 
 private theorem owned_udp_constructor (key : Array U8 32#usize) :
     ∃ udp, Udp.new udpMem udpCfg (udpHost key) udpArenas = ok (some udp) ∧
       udpRows.count udp.rows = ok 2#usize ∧ udp.rows = udpArenas.rows ∧
       udp.source4 = 0#u32 ∧ udp.source6 = 0#u128 ∧
       udp.send_error = none ∧ udp.deferred_at = core.num.U64.MAX ∧ udp.addresses = emptyAddresses := by
-  have noGroups : any_group udpMem.AddressListInst emptyAddresses = ok false := by
-    rw [UdpEffect.any_group_eq no_addresses_read]
-    unfold UdpEffect.anyGroupOf emptyAddresses fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE
-    simp [Array.val_to_slice, Array.repeat_val, UdpEffect.isGroup4, UdpEffect.isGroup6]
-    decide
-  have source : source4_of udpMem.AddressListInst 0#u32 emptyAddresses = ok 0#u32 := by
-    rw [UdpEffect.source4_of_eq no_addresses_read]
-    unfold UdpEffect.source4Of emptyAddresses fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE
-    simp [Array.val_to_slice, Array.repeat_val, UdpEffect.source4Test]
-  have layout : memory.layout udpCfg = ok udpLayout := by
-    unfold memory.layout
-    change (do
-      let slots ← (2#usize : Usize) * 2#usize
-      let entries ← slots * 2#usize
-      let bytes ← slots * 1452#usize
-      ok (memory.Layout.mk 2#usize 2#usize 1452#usize entries bytes)) = ok udpLayout
-    refine thenOk (usize_mul 2#usize 2#usize 4#usize (by decide)) ?_
-    refine thenOk (usize_mul 4#usize 2#usize 8#usize (by decide)) ?_
-    exact thenOk (usize_mul 4#usize 1452#usize 5808#usize (by decide)) rfl
-  have boot : BootstrapMode.configured udpMem = ok ⟨.Off, ()⟩ := by
-    unfold BootstrapMode.configured
-    exact thenOk (a := .Off) rfl rfl
-  unfold Udp.new
-  simp only [udpCfg, udpHost, memory.HostConfig.ZERO, MIN_RECEIVE_BUFFER, UdpEffect.group4_eq, UdpEffect.group6_eq,
-    show (2#usize : Usize) ≠ 0#usize by decide, show ¬ (1452#usize : Usize) < 1452#usize by decide,
-    decide_false, bne_self_eq_false, Bool.false_and, Bool.false_or, Bool.false_eq_true, ↓reduceIte,
-    Std.bind_ok]
-  change (∃ udp, (do
-    let b ← any_group udpMem.AddressListInst emptyAddresses
-    let b1 ← udpMem.AddressListInst.any_ip emptyAddresses
-    if b || b1 then ok none else _) = ok (some udp) ∧ _)
-  simp only [noGroups, empty_any_ip, Std.bind_ok, Bool.or_self, Bool.false_eq_true, ↓reduceIte]
-  have layoutCfg : memory.layout { sockets := 2#usize, entries := 2#usize, payload_bytes := 1452#usize } =
-      ok udpLayout := layout
-  rw [layoutCfg, Std.bind_ok, udp_count, Std.bind_ok]
-  have notShort : ¬ (2#usize : Usize) < udpLayout.rows := by decide
-  simp only [notShort, ↓reduceIte, udp_queues_fit, udp_reset, Std.bind_ok, boot]
-  change (∃ udp, (do let i ← source4_of udpMem.AddressListInst 0#u32 emptyAddresses; _) = ok (some udp) ∧ _)
-  rw [source, Std.bind_ok]
-  exact ⟨_, rfl, udp_count, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have metas : queue.meta.slice.length = 2 := vecOf_length _ _
+  have bytes : queue.payload.slice.length = 1452 := (vecOf_length _ _).trans (List.length_replicate ..)
+  have room : 5808 < Usize.max / 2 := by scalar_tac
+  have fits : UdpLayerSim.QueuesFit udpMem.coreconvertAsRefSelf_MetaSliceMetaInst
+      udpMem.coreconvertAsRefSelf_PayloadSliceU8Inst emptyUdpRow 2 1452 (Usize.max / 2)
+      ⟨queue.meta.slice, queue.payload.slice, queue.meta.slice, queue.payload.slice⟩ := by
+    refine ⟨rfl, rfl, rfl, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> dsimp only <;> omega
+  have run := UdpLayerTop.udp_new_unaddressed (mem := udpMem) rfl (vecUdpStorageLaws .Off).rows (vecRows_injective _) rfl udpCfg key
+    (by decide) (by decide) (show 2 * 2 * 2 < Usize.max by scalar_tac) (show 2 * 2 * 1452 < Usize.max by scalar_tac) udp_count
+    fun i inside => ⟨queue.meta, queue.meta, queue.payload, queue.payload, _, udp_row i inside, fits⟩
+  exact ⟨_, run, udp_count, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 end Udp
 

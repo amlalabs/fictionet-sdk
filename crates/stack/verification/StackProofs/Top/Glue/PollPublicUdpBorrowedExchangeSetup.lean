@@ -1,3 +1,5 @@
+import UdpLayer.Top.NewWas
+import StackProofs.Top.Glue.PollRowsReadInjectiveVec
 import StackProofs.Top.Glue.UdpSendSliceCall
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindFixed
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindOwnedRows
@@ -142,90 +144,12 @@ theorem standard_borrowed_socket_start :
       udpState.too_big = none ∧ udpState.bootstrap = { mode := .Off, memory := () } ∧
       udpState.deferred_at = core.num.U64.MAX ∧
       udpState.source4 = 167772161#u32 ∧ udpState.source6 = 0#u128 := by
-    unfold fictionet_layer_udp.Udp.new at hUdp
-    split at hUdp
-    · cases Library.ok_inj hUdp
-    · obtain ⟨_, _, hUdp⟩ := Library.bind_ok_inv hUdp
-      split at hUdp
-      · cases Library.ok_inj hUdp
-      · obtain ⟨_, _, hUdp⟩ := Library.bind_ok_inv hUdp
-        split at hUdp
-        · cases Library.ok_inj hUdp
-        · obtain ⟨_, _, hUdp⟩ := Library.bind_ok_inv hUdp
-          obtain ⟨_, _, hUdp⟩ := Library.bind_ok_inv hUdp
-          split at hUdp
-          · cases Library.ok_inj hUdp
-          · obtain ⟨_, _, hUdp⟩ := Library.bind_ok_inv hUdp
-            obtain ⟨cnt, hCnt, hUdp⟩ := Library.bind_ok_inv hUdp
-            split at hUdp
-            · cases Library.ok_inj hUdp
-            · obtain ⟨_, _, hUdp⟩ := Library.bind_ok_inv hUdp
-              split at hUdp
-              · obtain ⟨rOut, hLoop, hUdp⟩ := Library.bind_ok_inv hUdp
-                obtain ⟨s4, hS4, hUdp⟩ := Library.bind_ok_inv hUdp
-                obtain ⟨bm, hBm, hUdp⟩ := Library.bind_ok_inv hUdp
-                obtain rfl := Option.some.inj (Library.ok_inj hUdp)
-                have hBmEq : bm = { mode := .Off, memory := () } := by
-                  unfold fictionet_layer_udp.BootstrapMode.configured borrowUdpMemory at hBm
-                  simp only [Std.bind_ok] at hBm
-                  exact (Library.ok_inj hBm).symm
-                have hCnt2 : cnt = 2#usize := by
-                  simp only [borrowUdpMemory, layer.Rows.Blanket, layer.Rows.Blanket.count,
-                    core.convert.AsRefMut, core.convert.AsRefMut.as_ref,
-                    Slice.Insts.CoreConvertAsRefSlice, Slice.Insts.CoreConvertAsRefSlice.as_ref,
-                    concreteUdpArenas_rows_len, Std.bind_ok] at hCnt
-                  exact (Library.ok_inj hCnt).symm
-                have hROutEq : rOut = concreteUdpArenas.rows := by
-                  subst hCnt2
-                  -- `Udp.new_loop` preserves `concreteUdpArenas.rows` identically.
-                  have hCloseId : Socket.close bMetaRead bMetaWrite bPayRead bPayWrite
-                      concreteEmptySocket = ok concreteEmptySocket := by
-                    unfold Socket.close Queue.clear; simp [concreteEmptySocket, concreteEmptyQueue]
-                  have hClrTx : Queue.clear bMetaRead bMetaWrite bPayRead bPayWrite
-                      concreteEmptySocket.tx = ok concreteEmptyQueue := rfl
-                  have hRec :
-                      ({ concreteEmptySocket with
-                          deferred := false, wait_v6 := .None, tx := concreteEmptyQueue } : BorrowRow) =
-                        concreteEmptySocket := rfl
-                  have hMut (i : Usize) (hi : i = 0#usize ∨ i = 1#usize) :
-                      borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut
-                        concreteUdpArenas.rows i =
-                      ok (some concreteEmptySocket, fun o => concreteUdpArenas.rows.set_opt i o) ∧
-                      concreteUdpArenas.rows.set_opt i (some concreteEmptySocket) = concreteUdpArenas.rows := by
-                    rcases hi with rfl | rfl <;>
-                    · refine ⟨?_, ?_⟩
-                      · simp only [borrowUdpMem, borrowUdpMemory, layer.Rows.Blanket, layer.Rows.Blanket.row_mut,
-                          core.convert.AsMutMut, core.convert.AsMutMut.as_mut,
-                          Slice.Insts.CoreConvertAsMutSlice, Slice.Insts.CoreConvertAsMutSlice.as_mut,
-                          core.slice.Slice.get_mut, Std.bind_ok, uncurry_apply_pair,
-                          slice_getElem?_eq_val, concreteUdpArenas, mkSlice_val]
-                        rfl
-                      · apply Slice.ext
-                        simp [concreteUdpArenas, Slice.set_opt_val_eq, list_set_opt_some, mkSlice_val]
-                  have h2 : Udp.new_loop borrowUdpMem 2#usize concreteUdpArenas.rows 2#usize =
-                      ok concreteUdpArenas.rows := by unfold Udp.new_loop; simp
-                  have h1 : Udp.new_loop borrowUdpMem 2#usize concreteUdpArenas.rows 1#usize =
-                      ok concreteUdpArenas.rows := by
-                    unfold Udp.new_loop
-                    simp only [show (1#usize : Usize) < 2#usize by decide, ↓reduceIte,
-                      (hMut 1#usize (Or.inr rfl)).1, (hMut 1#usize (Or.inr rfl)).2,
-                      Std.bind_ok, uncurry_apply_pair, hCloseId, hClrTx, hRec,
-                      StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl, h2]
-                  have h0 : Udp.new_loop borrowUdpMem 2#usize concreteUdpArenas.rows 0#usize =
-                      ok concreteUdpArenas.rows := by
-                    unfold Udp.new_loop
-                    simp only [show (0#usize : Usize) < 2#usize by decide, ↓reduceIte,
-                      (hMut 0#usize (Or.inl rfl)).1, (hMut 0#usize (Or.inl rfl)).2,
-                      Std.bind_ok, uncurry_apply_pair, hCloseId, hClrTx, hRec,
-                      StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl, h1]
-                  exact Library.ok_inj (hLoop.symm.trans h0)
-                have hSrc4Eq : s4 = 167772161#u32 := by
-                  have hZ : source4_of borrowUdpMem.AddressListInst concreteUdpHost.source4
-                      concreteUdpArenas.addresses = ok 167772161#u32 := by
-                    unfold source4_of concreteUdpHost; simp
-                  exact Library.ok_inj (hS4.symm.trans hZ)
-                exact ⟨hROutEq, rfl, rfl, rfl, rfl, hBmEq, rfl, hSrc4Eq, rfl⟩
-              · cases Library.ok_inj hUdp
+    obtain ⟨boot, _, booted, _, fresh⟩ := UdpLayerTop.udp_new_host hUdp
+    obtain rfl := Library.ok_inj booted
+    have rows := UdpLayerTop.udp_new_keeps_closed (borrowUdpStorageLaws .Off).rows (sliceRows_injective _) hUdp
+      concrete_udp_rows_count fun i inside => ⟨_, _, _, _, concrete_udp_row i inside⟩
+    rw [fresh]
+    exact ⟨rows, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have hSockFields := socket_set_new_fields hSock
   have hSockExtra : ss.tcp.set = 7#u32 ∧ ss.udp.set = 7#u32 ∧ ss.udp.entries = concreteUdpEntries := by
     obtain ⟨_, _, tcp2, udp2, _, _, _, _, made, madeU, hTcpMatch, hUdpMatch, _, _, _, _, _, _, _, rfl⟩ :=

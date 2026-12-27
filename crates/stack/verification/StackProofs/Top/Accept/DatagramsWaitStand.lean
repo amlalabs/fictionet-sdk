@@ -4,6 +4,7 @@ import StackProofs.Top.Accept.WaitsCalls
 import StackProofs.Top.Glue.DatagramsCalls
 import StackProofs.Top.Glue.DatagramsWaitKept
 import StackProofs.Top.Glue.PollInitialSockets
+import UdpLayer.Top.NewRowsUnbound
 import StackProofs.Top.Glue.PollStackConfigGen
 
 /-! # The paths of the datagrams UDP put off wait, between any two calls
@@ -35,10 +36,7 @@ theorem DatagramsWait.start (start : PublicNetStart p before) :
   refine .start start fun t => ?_
   unfold DatagramsPutOff
   rw [(socket_set_new_fields start.socketsNew).udpLayerEq]
-  obtain ⟨-, -, -, -, _, count, rows⟩ := udp_new_initial_rows p.storage.udpLayer.rows start.udpNew
-  refine .none_ fun read => ?_
-  obtain ⟨_, -, rfl⟩ := rows _ _ (udp_row_inside p.storage.udpLayer.rows count read) read
-  rfl
+  exact udp_new_put_off_nothing _ p.storage.udpLayer.rows start.udpNew
 
 /-- At a later clock nothing was put off yet. -/
 theorem DatagramsWait.later (stands : WaitsStand (DatagramsWait p) before.ifaceState.stack before.sockets) (t : U64)

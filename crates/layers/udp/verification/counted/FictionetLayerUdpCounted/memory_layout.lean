@@ -2,6 +2,7 @@
 module
 public import FictionetLayerUdp.Groups.memory_layout
 import all FictionetLayerUdp.Groups.memory_layout
+public import FictionetCoreCounted.sizes_sat_mul_usize
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -18,25 +19,27 @@ def memory.layout (config : memory.Config) :
   C memory.Layout
   := counted_do
   _root_.Counted.tick.{0}
-  let i ← 2#usize * config.sockets
-  let i1 ← _root_.Counted.lift (i * config.entries)
-  let i2 ← _root_.Counted.lift (i * config.payload_bytes)
+  let queues ← fictionet_core.Counted.sizes.sat_mul_usize 2#usize config.sockets
+  let i ← fictionet_core.Counted.sizes.sat_mul_usize queues config.entries
+  let i1 ← fictionet_core.Counted.sizes.sat_mul_usize queues config.payload_bytes
   _root_.Counted.C.pure
     {
       rows := config.sockets,
       entries := config.entries,
       payload_bytes := config.payload_bytes,
-      entries_total := i1,
-      payload_total := i2
+      entries_total := i,
+      payload_total := i1
     }
 
 theorem memory.layout.up (config : memory.Config)  :
     Up (fictionet_layer_udp.memory.layout config) (memory.layout config) := by
+  have := @fictionet_core.Counted.sizes.sat_mul_usize.up
   unfold fictionet_layer_udp.memory.layout memory.layout
   count_walk
 
 theorem memory.layout.down (config : memory.Config)  :
     Down (fictionet_layer_udp.memory.layout config) (memory.layout config) := by
+  have := @fictionet_core.Counted.sizes.sat_mul_usize.down
   unfold fictionet_layer_udp.memory.layout memory.layout
   count_walk
 
