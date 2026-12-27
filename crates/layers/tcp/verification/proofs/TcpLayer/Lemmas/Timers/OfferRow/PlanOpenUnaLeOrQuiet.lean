@@ -328,7 +328,9 @@ theorem window_field_total (lwB : PoolProofs.Lawful bR bM)
     obtain ⟨ws, hws, _, _⟩ := ok_of_spec
       (U64.ShiftRight_spec w row.incarnation.agreed.receive_shift hs64)
     obtain ⟨mn, hmn, _⟩ := TcpEffect.min64_exists ws 65535#u64
-    exact ⟨_, (TcpEffect.window_field_effect bR bM eR eM row flags _).mpr (.scaled hsyn hw hws hmn)⟩
+    obtain ⟨_, choice⟩ := TcpEffect.tryRoundedWindow_total bR bM eR eM row mn hs64
+      (room_total bR bM eR eM lwB row hRing)
+    exact ⟨_, (TcpEffect.window_field_effect bR bM eR eM row flags _).mpr (.scaled hsyn hw hws hmn choice)⟩
   · obtain ⟨w, hw⟩ := window_offered_total_any bR bM eR eM lwB row hRing hShift hWnd hNxt
     obtain ⟨mn, hmn, _⟩ := TcpEffect.min64_exists w 65535#u64
     exact ⟨_, (TcpEffect.window_field_effect bR bM eR eM row flags _).mpr (.syn hsyn hw hmn)⟩

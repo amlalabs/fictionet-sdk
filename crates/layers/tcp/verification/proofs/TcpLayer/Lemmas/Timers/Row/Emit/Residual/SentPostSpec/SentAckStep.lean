@@ -1,6 +1,7 @@
 import TcpLayer.Inv.TopInv.RowDefs.ColdMask
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Output.Build
@@ -347,17 +348,36 @@ private theorem build_nonSyn_window_bounds {B E : Type}
       65535 * 2 ^ c.incarnation.agreed.receive_shift.val ∧
     c.incarnation.recv.next.val + b.window.val * 2 ^ c.incarnation.agreed.receive_shift.val < seq.LIMIT.val - 1 := by
   have hwf_eq := TcpEffect.build_window bR bM eR eM hb
-  obtain ⟨w_wf, wsh_wf, fld_wf, hbw_eq, hw_run, hwsh_run, hfld_run⟩ :
-      ∃ w_wf wsh_wf fld_wf,
-        b.window = UScalar.cast .U16 fld_wf ∧
+  obtain ⟨w_wf, wsh_wf, fld_wf, choice, hbw_eq, hw_run, hwsh_run, hfld_run, roundedRun⟩ :
+      ∃ (w_wf wsh_wf fld_wf : U64) (choice : Option U64),
+        b.window = UScalar.cast .U16 (choice.getD fld_wf) ∧
         conn.Conn.window_offered bR bM eR eM c = ok w_wf ∧
         (w_wf >>> c.incarnation.agreed.receive_shift) = ok wsh_wf ∧
-        seq.min64 wsh_wf 65535#u64 = ok fld_wf := by
+        seq.min64 wsh_wf 65535#u64 = ok fld_wf ∧
+        TcpEffect.tryRoundedWindow bR bM eR eM c fld_wf = ok choice := by
     have hrun := (TcpEffect.window_field_effect bR bM eR eM c pl.flags b.window).mp hwf_eq
     generalize hwin_eq : b.window = win at hrun
     cases hrun with
     | syn hsyn _ _ => exact absurd hnosyn hsyn
-    | scaled _ ho hs hc => exact ⟨_, _, _, rfl, ho, hs, hc⟩
+    | scaled _ ho hs hc hr => exact ⟨_, _, _, _, rfl, ho, hs, hc, hr⟩
+  rcases choice with _ | rounded
+  case some =>
+    obtain ⟨_, _, bounded, _, room, space, width, limit⟩ :=
+      TcpEffect.tryRoundedWindow_some_values bR bM eR eM hrx_sh roundedRun
+    obtain ⟨actualRoom, actualRead, roomVal⟩ :=
+      TcpLayerTopDataUser.conn_room_spec eR eM lwB c hwf_rb
+    have sameRoom := ok_inj (space.symm.trans actualRead)
+    cases sameRoom
+    have castVal : b.window.val = rounded.val := by
+      rw [hbw_eq, Option.getD_some, UScalar.cast_val_eq]
+      exact Nat.mod_eq_of_lt (by change rounded.val < 2 ^ 16; omega)
+    rw [castVal, ← roomVal]
+    have scaledBound := Nat.mul_le_mul_right (2 ^ c.incarnation.agreed.receive_shift.val) bounded
+    have scaleSmall : 2 ^ c.incarnation.agreed.receive_shift.val ≤ 2 ^ 14 :=
+      Nat.pow_le_pow_right (by decide) hrx_sh
+    exact ⟨width, scaledBound.trans ((Nat.mul_le_mul_left _ scaleSmall).trans (by decide)),
+      scaledBound, limit⟩
+  simp only [Option.getD_none] at hbw_eq
   obtain ⟨w, hw, hw_room, hw_lim, -⟩ :=
     window_offered_bounds bR bM eR eM lwB c hwf_rb.2.1 hrx_sh hedge_1g hedge_room hnxt_le hedge_lt
   obtain rfl := ok_inj (hw.symm.trans hw_run)
@@ -427,7 +447,7 @@ private theorem build_syn_window_bounds {B E : Type}
     generalize hwin_eq : b.window = win at hrun
     cases hrun with
     | syn _ ho hc => exact ⟨_, _, rfl, ho, hc⟩
-    | scaled hnosyn _ _ _ => exact absurd hnosyn hsyn
+    | scaled hnosyn _ _ _ _ => exact absurd hnosyn hsyn
   obtain ⟨w, hw, hw_room, -, hw_syn⟩ :=
     window_offered_bounds bR bM eR eM lwB c hwf_rb.2.1 hrx_sh hedge_1g hedge_room hnxt_le hedge_lt
   obtain rfl := ok_inj (hw.symm.trans hw_run)

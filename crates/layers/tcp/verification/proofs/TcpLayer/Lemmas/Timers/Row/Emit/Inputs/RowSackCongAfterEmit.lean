@@ -261,7 +261,7 @@ theorem window_field_syn {B E : Type}
         show min (lw.view c.recv_buffer.storage).length 65535 < 2 ^ 16
         have : (2 : Nat) ^ 16 = 65536 := by norm_num
         omega)
-    | .scaled not_syn _ _ _ =>
+    | .scaled not_syn _ _ _ _ =>
       exfalso
       have hsyn := and_syn_ne_of_testBit flags hbit
       rw [not_syn] at hsyn

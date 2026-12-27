@@ -2,8 +2,10 @@
 module
 public import FictionetLayerTcp.Groups.output_Conn_window_field
 import all FictionetLayerTcp.Groups.output_Conn_window_field
+public import FictionetLayerTcpCounted.conn_Conn_room
 public import FictionetLayerTcpCounted.conn_Conn_window_offered
 public import FictionetLayerTcpCounted.seq_min64
+public import FictionetLayerTcpCounted.seq_sub0
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -40,8 +42,41 @@ def output.Conn.window_field
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst self
     let i2 ← _root_.Counted.lift (i1 >>> self.incarnation.agreed.receive_shift)
-    let i3 ← seq.min64 i2 65535#u64
-    _root_.Counted.C.pure (UScalar.cast .U16 i3)
+    let field ← seq.min64 i2 65535#u64
+    if self.incarnation.agreed.receive_shift = 0#u8
+    then _root_.Counted.C.pure (UScalar.cast .U16 field)
+    else
+      let i3 ←
+        seq.sub0 self.incarnation.recv.edge self.incarnation.last_ack_sent
+      let i4 ← _root_.Counted.lift (i3 >>> self.incarnation.agreed.receive_shift)
+      let i5 ← _root_.Counted.lift (i4 <<< self.incarnation.agreed.receive_shift)
+      let previous ← _root_.Counted.lift (self.incarnation.last_ack_sent + i5)
+      let kept ← seq.sub0 previous self.incarnation.recv.next
+      let unit ← 1#u64 <<< self.incarnation.agreed.receive_shift
+      let i6 ← _root_.Counted.lift (unit - 1#u64)
+      let i7 ← _root_.Counted.lift (lift (core.num.U64.saturating_add kept i6))
+      let rounded ← _root_.Counted.lift (i7 >>> self.incarnation.agreed.receive_shift)
+      if rounded > field
+      then
+        if rounded <= 65535#u64
+        then
+          let window ← _root_.Counted.lift (rounded <<< self.incarnation.agreed.receive_shift)
+          let i8 ←
+            conn.Conn.room coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst self
+          if window <= i8
+          then
+            let i9 ←
+              _root_.Counted.lift (lift (core.num.U64.saturating_add self.incarnation.recv.next
+                window))
+            let i10 ← _root_.Counted.lift (seq.LIMIT - 1#u64)
+            if i9 < i10
+            then _root_.Counted.C.pure (UScalar.cast .U16 rounded)
+            else _root_.Counted.C.pure (UScalar.cast .U16 field)
+          else _root_.Counted.C.pure (UScalar.cast .U16 field)
+        else _root_.Counted.C.pure (UScalar.cast .U16 field)
+      else _root_.Counted.C.pure (UScalar.cast .U16 field)
 
 theorem output.Conn.window_field.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
@@ -52,6 +87,8 @@ theorem output.Conn.window_field.up
     Up (fictionet_layer_tcp.output.Conn.window_field coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self flags) (output.Conn.window_field coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self flags) := by
   have := @fictionet_layer_tcp.Counted.conn.Conn.window_offered.up
   have := @fictionet_layer_tcp.Counted.seq.min64.up
+  have := @fictionet_layer_tcp.Counted.seq.sub0.up
+  have := @fictionet_layer_tcp.Counted.conn.Conn.room.up
   unfold fictionet_layer_tcp.output.Conn.window_field output.Conn.window_field
   count_walk
 
@@ -64,6 +101,8 @@ theorem output.Conn.window_field.down
     Down (fictionet_layer_tcp.output.Conn.window_field coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self flags) (output.Conn.window_field coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self flags) := by
   have := @fictionet_layer_tcp.Counted.conn.Conn.window_offered.down
   have := @fictionet_layer_tcp.Counted.seq.min64.down
+  have := @fictionet_layer_tcp.Counted.seq.sub0.down
+  have := @fictionet_layer_tcp.Counted.conn.Conn.room.down
   unfold fictionet_layer_tcp.output.Conn.window_field output.Conn.window_field
   count_walk
 

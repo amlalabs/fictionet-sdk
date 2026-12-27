@@ -1199,18 +1199,36 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         options
     }
 
-    /// The window field of a segment with control bits `flags`:
-    /// `window_offered`, unscaled on a SYN (RFC 7323 section 2.2), else
-    /// scaled.
+    /// The unscaled window on a SYN, or the scaled window on a later
+    /// segment. Keep the last advertised edge when the next encodable
+    /// window fits (RFC 7323 sections 2.2 and 2.4).
     #[inline]
     fn window_field(&self, flags: u8) -> u16 {
         if flags & SYN != 0 {
             return min64(self.window_offered(), 65535) as u16;
         }
-        min64(
-            self.window_offered() >> self.incarnation.agreed.receive_shift,
-            65535,
-        ) as u16
+        let row = &self.incarnation;
+        let shift = row.agreed.receive_shift;
+        let field = min64(self.window_offered() >> shift, 65535);
+        if shift == 0 {
+            return field as u16;
+        }
+
+        // The receive edge retains earlier promises. The last ACK may
+        // have rounded it down from its own acknowledgment number.
+        let previous =
+            row.last_ack_sent + ((sub0(row.recv.edge, row.last_ack_sent) >> shift) << shift);
+        let kept = sub0(previous, row.recv.next);
+        let unit = 1u64 << shift;
+        let rounded = kept.saturating_add(unit - 1) >> shift;
+        if rounded > field && rounded <= 65535 {
+            let window = rounded << shift;
+            if window <= self.room() && row.recv.next.saturating_add(window) < crate::seq::LIMIT - 1
+            {
+                return rounded as u16;
+            }
+        }
+        field as u16
     }
 
     /// Whether the segment needs the full header builder (SYN options or any

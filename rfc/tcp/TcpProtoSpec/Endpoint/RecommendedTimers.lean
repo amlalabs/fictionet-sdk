@@ -367,6 +367,10 @@ def SenderSwsOk (lcfg : LocalConfig) (cfg : EndpointConfig) (net : Network) (a :
      sender's.
 -/
 
+/-- The smallest window at least `kept` that SEG.WND can carry: a multiple of
+`2^shift` (RFC 7323 §2.3). -/
+def windowUp (shift kept : Nat) : Nat := (kept + 2 ^ shift - 1) / 2 ^ shift * 2 ^ shift
+
 /-- Receiver SWS avoidance (RFC 9293 §3.8.6.2.2): "A TCP implementation MUST
 include a SWS avoidance algorithm in the receiver (MUST-39)." "The
 suggested SWS avoidance algorithm for the receiver is to keep
@@ -379,6 +383,12 @@ set to RCV.BUFF-RCV.USER."
 A sent <ACK> whose right edge RCV.NXT+RCV.WND lies beyond the edge of the
 previous one moves it only when the reduction, against the window that
 kept the edge fixed, met the inequality, and then offers RCV.BUFF-RCV.USER.
+With a scaled window there is one more move. The kept window may have no
+encoding, and then "the TCP will have to either advertise a new window that
+is beyond what it previously advertised (and perhaps beyond the buffer) or
+will have to advertise a smaller window" (RFC 7323 §2.4). The first is
+allowed up to the free room: the smallest window with an encoding that holds
+the kept one (`windowUp`), so the edge moves by less than `2^Rcv.Wind.Shift`.
 RCV.BUFF is the configured buffer (`LocalConfig.rcvBuff`), RCV.USER the
 octets received and not yet returned by RECEIVE (`rcvUserNow`), and
 Eff.snd.MSS the connection's (`effSndMssNow`); none is a value the segment
@@ -398,6 +408,7 @@ def ReceiverSwsOk (lcfg : LocalConfig) (cfg : EndpointConfig) (net : Network) (a
         let kept := (e0 - x.seg.header.ack).toNat
         let mss := effSndMssNow lcfg net a pe.1 x m
         let user := rcvUserNow a pe.1
+        (x.loc.rcvWnd = windowUp (rcvShiftNow a p) kept ∧ x.loc.rcvWnd ≤ lcfg.rcvBuff - user) ∨
         (((lcfg.rcvBuff - user - kept : Nat) : Rat) ≥ min (cfg.receiveFraction * (lcfg.rcvBuff : Rat)) (mss : Rat)) ∧
         x.loc.rcvWnd = lcfg.rcvBuff - user
     | _ => True

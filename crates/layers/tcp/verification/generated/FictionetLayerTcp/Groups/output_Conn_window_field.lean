@@ -4,7 +4,10 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.seq_min64
+public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.arrive_SYN
+public import FictionetLayerTcp.Groups.seq_LIMIT
+public import FictionetLayerTcp.Groups.conn_Conn_room
 public import FictionetLayerTcp.Groups.conn_Conn_window_offered
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -48,7 +51,40 @@ def output.Conn.window_field
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst self
     let i2 ← i1 >>> self.incarnation.agreed.receive_shift
-    let i3 ← seq.min64 i2 65535#u64
-    ok (UScalar.cast .U16 i3)
+    let field ← seq.min64 i2 65535#u64
+    if self.incarnation.agreed.receive_shift = 0#u8
+    then ok (UScalar.cast .U16 field)
+    else
+      let i3 ←
+        seq.sub0 self.incarnation.recv.edge self.incarnation.last_ack_sent
+      let i4 ← i3 >>> self.incarnation.agreed.receive_shift
+      let i5 ← i4 <<< self.incarnation.agreed.receive_shift
+      let previous ← self.incarnation.last_ack_sent + i5
+      let kept ← seq.sub0 previous self.incarnation.recv.next
+      let unit ← 1#u64 <<< self.incarnation.agreed.receive_shift
+      let i6 ← unit - 1#u64
+      let i7 ← lift (core.num.U64.saturating_add kept i6)
+      let rounded ← i7 >>> self.incarnation.agreed.receive_shift
+      if rounded > field
+      then
+        if rounded <= 65535#u64
+        then
+          let window ← rounded <<< self.incarnation.agreed.receive_shift
+          let i8 ←
+            conn.Conn.room coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst self
+          if window <= i8
+          then
+            let i9 ←
+              lift (core.num.U64.saturating_add self.incarnation.recv.next
+                window)
+            let i10 ← seq.LIMIT - 1#u64
+            if i9 < i10
+            then ok (UScalar.cast .U16 rounded)
+            else ok (UScalar.cast .U16 field)
+          else ok (UScalar.cast .U16 field)
+        else ok (UScalar.cast .U16 field)
+      else ok (UScalar.cast .U16 field)
 
 end fictionet_layer_tcp
