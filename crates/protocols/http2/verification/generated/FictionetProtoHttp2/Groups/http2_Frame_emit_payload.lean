@@ -6,6 +6,7 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_of
 public import FictionetProtoHttp2.Groups.http2_MAX_WINDOW
 public import FictionetProtoHttp2.Groups.http2_Role
+public import FictionetProtoHttp2.Groups.http2_Role_Insts_CoreCmpPartialEqRole_eq
 public import FictionetProtoHttp2.Groups.http2_Error
 public import FictionetProtoHttp2.Groups.http2_check_settings_loop
 public import FictionetProtoHttp2.Groups.http2_Payload
@@ -29,7 +30,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::emit_payload]:
-    Source: 'crates/protocols/http2/src/http2.rs' -/
+    Source: 'protocols/http2/src/http2.rs' -/
 def http2.Frame.emit_payload
   (self : http2.Frame) (role : http2.Role) (storage : Slice Std.U8)
   (fields : Array Std.U8 8#usize) (len : Std.Usize) :
@@ -111,25 +112,29 @@ def http2.Frame.emit_payload
           (core.convert.FromSame http2.Error) residual
       ok (r1, fields, len)
   | http2.Payload.PushPromise promised fragment _ =>
-    if promised = 0#u32
-    then ok (core.result.Result.Err http2.Error.Stream, fields, len)
+    let b ← http2.Role.Insts.CoreCmpPartialEqRole.eq role http2.Role.Client
+    if b
+    then ok (core.result.Result.Err http2.Error.Kind, fields, len)
     else
-      if promised > http2.MAX_WINDOW
+      if promised = 0#u32
       then ok (core.result.Result.Err http2.Error.Stream, fields, len)
       else
-        let a ← lift (core.num.U32.to_be_bytes promised)
-        let s ← lift (Array.to_slice a)
-        let (r, fields1, len1) ← http2.put_fields fields len s
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue _ =>
-          ok (core.result.Result.Ok (5#u8, some fragment), fields1, len1)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (Std.U8 × (Option fictionet_codec.parse.Span))
-              (core.convert.FromSame http2.Error) residual
-          ok (r1, fields1, len1)
+        if promised > http2.MAX_WINDOW
+        then ok (core.result.Result.Err http2.Error.Stream, fields, len)
+        else
+          let a ← lift (core.num.U32.to_be_bytes promised)
+          let s ← lift (Array.to_slice a)
+          let (r, fields1, len1) ← http2.put_fields fields len s
+          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+          match cf with
+          | core.ops.control_flow.ControlFlow.Continue _ =>
+            ok (core.result.Result.Ok (5#u8, some fragment), fields1, len1)
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r1 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                (Std.U8 × (Option fictionet_codec.parse.Span))
+                (core.convert.FromSame http2.Error) residual
+            ok (r1, fields1, len1)
   | http2.Payload.Ping «opaque» =>
     let s ← lift (Array.to_slice «opaque»)
     let (r, fields1, len1) ← http2.put_fields fields len s

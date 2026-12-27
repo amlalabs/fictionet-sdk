@@ -108,7 +108,7 @@ def payN (role : http2.Role) (f : http2.Frame) (st : List U8) (fb : List U8) :
       some (4, some l.span, fb)
     else none
   | .PushPromise pr frag _ =>
-    if pr.val = 0 ∨ 2147483647 < pr.val then none
+    if isServer role = false ∨ pr.val = 0 ∨ 2147483647 < pr.val then none
     else some (5, some frag, fb ++ (core.num.U32.to_be_bytes pr).val)
   | .Ping a => some (6, none, fb ++ a.val)
   | .GoAway last code dbg =>

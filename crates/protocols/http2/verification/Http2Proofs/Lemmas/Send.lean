@@ -170,11 +170,19 @@ theorem write_push (stream : U32) (flags : U8) (pr : U32) (frag : fictionet_code
         mkFrameHeader (fb.length + c.length + padb.length) kind flags.val stream.val =
           (meaning st (http2.Frame.mk stream flags (.PushPromise pr frag pad))).header
     | none => ¬ Sendable role st (http2.Frame.mk stream flags (.PushPromise pr frag pad)) := by
+  cases role with
+  | Client =>
+    have hn : writeN .Client (http2.Frame.mk stream flags (.PushPromise pr frag pad)) st = none := by
+      simp only [writeN, payN, isServer, true_or, ↓reduceIte]
+      split <;> rfl
+    rw [hn]
+    exact fun hS => nomatch hS.sendRules.2.2.2
+  | Server =>
   have hfl := u8_lt flags
   have hs := u32_lt stream
   have hp := u32_lt pr
   have h4 : (core.num.U32.to_be_bytes pr).val.length = 4 := by simp
-  simp only [writeN, padN, payN, contentN, padSpanOf]
+  simp only [writeN, padN, payN, contentN, padSpanOf, isServer, Bool.true_eq_false, false_or]
   rcases pad with _ | sp
   · simp only [Option.isSome_none]
     by_cases hb : bitN flags.val 3 = true
@@ -229,7 +237,7 @@ theorem write_push (stream : U32) (flags : U8) (pr : U32) (frag : fictionet_code
                         exact ⟨by have := hkp.streamLe; omega, trivial, by omega⟩,
                       sendRules := by
                         simp only [meaning, SendRules, Option.map_none, Http2.padSendViolations]
-                        exact ⟨by have := hkp.streamOk; simpa [streamOkN] using this, trivial, by omega⟩ },
+                        exact ⟨by have := hkp.streamOk; simpa [streamOkN] using this, trivial, by omega, trivial⟩ },
               by simp [meaning, Http2.Frame.payload, Http2.padPrefix, Http2.padSuffix, octs_be32, spanOf_eq],
               by simp [meaning, Http2.Frame.header, Http2.Frame.payload, Http2.Frame.frameType,
                   Http2.FrameType.toNat, Http2.Frame.flagBits, Http2.Frame.streamId,
@@ -330,7 +338,7 @@ theorem write_push (stream : U32) (flags : U8) (pr : U32) (frag : fictionet_code
                             sendRules := by
                               simp only [meaning, SendRules, Option.map_some, spanOf_eq]
                               exact ⟨by have := hkp.streamOk; simpa [streamOkN] using this,
-                                (padSend_iff _).mpr ⟨by omega, hzs⟩, by omega⟩ },
+                                (padSend_iff _).mpr ⟨by omega, hzs⟩, by omega, trivial⟩ },
                     by simp [meaning, Http2.Frame.payload, Http2.padPrefix, Http2.padSuffix, spanOf_eq,
                         oct_u8, octs_be32],
                     by simp only [meaning, Http2.Frame.header, Http2.Frame.payload, Http2.Frame.frameType,

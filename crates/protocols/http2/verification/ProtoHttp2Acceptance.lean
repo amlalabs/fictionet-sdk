@@ -134,7 +134,7 @@ octets, which a client may write: the claim needs it accepted. -/
     subst hr
     obtain ⟨e, he⟩ := hiff.mpr ⟨trivial, rfl, rfl, by decide, rfl, trivial⟩
     cases he)
-  (pin := 17223498038739011919)
+  (pin := 7090877589395121253)
 
 /-! The refutation is a reader that refuses on every octet: on the header of
 an empty SETTINGS frame on stream 0, which shows no rule broken, its

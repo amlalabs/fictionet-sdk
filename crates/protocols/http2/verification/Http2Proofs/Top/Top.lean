@@ -296,7 +296,8 @@ local notation "SENDRULES " role:max F:max =>
    | .rstStream s _ => s ≠ 0
    | .settings _ ps => ps.flatMap (Http2.settingSendViolations
        (match (role : http2.Role) with | .Client => .client | .Server => .server)) = []
-   | .pushPromise s _ pad promised _ => s ≠ 0 ∧ Http2.padSendViolations pad = [] ∧ promised ≠ 0
+   | .pushPromise s _ pad promised _ => s ≠ 0 ∧ Http2.padSendViolations pad = [] ∧ promised ≠ 0 ∧
+       role = http2.Role.Server
    | .ping _ _ => True
    | .goaway _ _ _ => True
    | .windowUpdate _ inc => inc ≠ 0

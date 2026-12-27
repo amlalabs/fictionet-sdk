@@ -161,7 +161,7 @@ spec Http2.Spec.Core Http2.FrameType.ofNat.match_1 5391189736292617604
 spec Http2.Spec.Core Http2.instReprFrameType.repr.match_1 7454191407987346101
 
 theorem ProtoHttp2.frame_emitter_rfc
-statement 116110722
+statement 4084284872
 spec Http2.Spec.Core Http2.Bytes 12941251537485941222
 spec Http2.Spec.Core Http2.ErrorCode 18016370557305337448
 spec Http2.Spec.Core Http2.Frame 13153869461415720013
