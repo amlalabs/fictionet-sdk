@@ -88,7 +88,7 @@ local notation "rowsRecords " rs:max =>
 variable {M Bf Rn Rw Ow : Type}
 
 /-- RFC 9293 section 3.5.2 (`RstFormOk`) and RFC 4987 section 3.6: `Tcp.write_reset`
-on a buffer of the first owed item's length (20 octets for a reset, 24 for a
+on a buffer of the chosen owed item's length (20 octets for a reset, 24 for a
 cookie <SYN,ACK> with its MSS option) writes octets that encode
 (`TcpProtoSpec.Encodes`) a segment `r`. When the item is the reset that
 `arrive.reset_for` built for the non-RST segment `s_in`, `r` meets
@@ -103,10 +103,11 @@ theorem write_reset_rfc {mem : memory.Memory M Bf Rn Rw Ow}
     (rep : arrive.Reply)
     (hstart : s.owed_start.val < (lw.view s.owed).length)
     (hlen : s.owed_len.val ≤ (lw.view s.owed).length)
-    (hpos : 0 < s.owed_len.val)
+    {nth : Usize} (hchosen : Tcp.chosen_owed mem s = ok nth) (hpos : nth.val < s.owed_len.val)
+    {o : Owed} (hread : Tcp.owed_at mem s nth = ok o)
     (hout : out.length =
-      if ((lw.view s.owed).val[s.owed_start.val]'hstart).syn_mss = 0#u16 then 20 else 24)
-    (hts : ((lw.view s.owed).val[s.owed_start.val]'hstart).ts_present = false)
+      if o.syn_mss = 0#u16 then 20 else 24)
+    (hts : o.ts_present = false)
     (hseq : s_in.header.seq = UInt32.ofNat sg.seq.val)
     (hack : s_in.header.ack = UInt32.ofNat sg.ack.val)
     (hf : s_in.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val)
@@ -114,14 +115,12 @@ theorem write_reset_rfc {mem : memory.Memory M Bf Rn Rw Ow}
     (hrst : s_in.header.flags.rst = false)
     (hrep : arrive.reset_for sg = ok rep)
     (hports :
-      let o := (lw.view s.owed).val[s.owed_start.val]'hstart
       UInt16.ofNat o.ends.local_port.val = s_in.header.dstPort ∧
       UInt16.ofNat o.ends.remote_port.val = s_in.header.srcPort) :
     ∃ (s' : Tcp M Bf Rn Rw Ow) (out' : Slice U8) (r : TcpProtoSpec.Segment),
       Tcp.write_reset mem s out = ok (s', out') ∧
-      TcpProtoSpec.Encodes net⟦((lw.view s.owed).val[s.owed_start.val]'hstart).ends.network⟧ r
+      TcpProtoSpec.Encodes net⟦o.ends.network⟧ r
         ⟪out'.val⟫ ∧
-      let o := (lw.view s.owed).val[s.owed_start.val]'hstart
       ((match (generalizing := false) rep with
         | .None => False
         | .Advise => False
@@ -237,25 +236,24 @@ theorem closed_rfc {mem : memory.Memory M Bf Rn Rw Ow}
     (ht : sg.text.val = arr.segment.data.length) (hlt : sg.text.val < 4294967296) :
     ∃ rep, arrive.reset_for sg = ok rep ∧
       (rep = .None → TcpProtoSpec.ClosedOk arr none) ∧
-      (rep ≠ .None → ∀ (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
-          (hstart : s.owed_start.val < (lw.view s.owed).length),
+      (rep ≠ .None → ∀ (s : Tcp M Bf Rn Rw Ow) (out : Slice U8) (nth : Usize) (o : Owed),
+          s.owed_start.val < (lw.view s.owed).length →
           s.owed_len.val ≤ (lw.view s.owed).length →
-          0 < s.owed_len.val →
-          out.length = (if ((lw.view s.owed).val[s.owed_start.val]'hstart).syn_mss = 0#u16
+          Tcp.chosen_owed mem s = ok nth → nth.val < s.owed_len.val →
+          Tcp.owed_at mem s nth = ok o →
+          out.length = (if o.syn_mss = 0#u16
             then 20 else 24) →
-          ((lw.view s.owed).val[s.owed_start.val]'hstart).ts_present = false →
-          (let o := (lw.view s.owed).val[s.owed_start.val]'hstart
-           UInt16.ofNat o.ends.local_port.val = arr.segment.header.dstPort ∧
+          o.ts_present = false →
+          (UInt16.ofNat o.ends.local_port.val = arr.segment.header.dstPort ∧
            UInt16.ofNat o.ends.remote_port.val = arr.segment.header.srcPort) →
-          (let o := (lw.view s.owed).val[s.owed_start.val]'hstart
-           match rep with
+          (match rep with
            | .None => False
            | .Advise => False
            | .Reset q => o.seq = q ∧ o.ack = 0#u32 ∧ o.flags = arrive.RST
            | .ResetAck a => o.seq = 0#u32 ∧ o.ack = a ∧ o.flags = (arrive.RST ||| arrive.ACK)) →
           ∃ (s' : Tcp M Bf Rn Rw Ow) (out' : Slice U8) (r : TcpProtoSpec.Segment),
             Tcp.write_reset mem s out = ok (s', out') ∧
-            TcpProtoSpec.Encodes net⟦((lw.view s.owed).val[s.owed_start.val]'hstart).ends.network⟧ r
+            TcpProtoSpec.Encodes net⟦o.ends.network⟧ r
               ⟪out'.val⟫ ∧
             TcpProtoSpec.ClosedOk arr (some r)) := by
   obtain ⟨group, hdisc⟩ := Bool.or_eq_false_iff.mp admitted
