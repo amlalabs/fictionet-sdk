@@ -22,7 +22,7 @@ def twoNets : List (Nat × Nat) := [(0xc0000201, 24), (0xc6336401, 24)]
 
 /-- 198.51.100.0/24 by `router`. -/
 def wayBack (router : Std.Array U8 4#usize) : fictionet_layer_ip.given.GivenRoute :=
-  { cidr := { address := .V4 (Array.make 4#usize [198#u8, 51#u8, 100#u8, 0#u8]), prefix_len := 24#u8 }
+  { cidr := { address := .V4 (Array.make 4#usize [198#u8, 51#u8, 100#u8, 0#u8]), length := 24#u8 }
     via_router := .V4 router, preferred_until := none, expires_at := none }
 
 /-- 192.0.2.254, a station. -/
@@ -50,8 +50,8 @@ theorem asksAcross_not_straight : ¬ Straight twoNets (long asksAcross 16) (long
 
 theorem wayBack_best (router : Std.Array U8 4#usize) (some_ : valueOf (.V4 router) ≠ 0) (clock : Int) :
     BestRoute [wayBack router] clock (long asksAcross 12) (wayBack router) :=
-  have leads : (wayBack station254).cidr.prefix_len.val ≤ 32 ∧
-      Shares false (valueOf (wayBack station254).cidr.address, (wayBack station254).cidr.prefix_len.val) (long asksAcross 12) := by
+  have leads : (wayBack station254).cidr.length.val ≤ 32 ∧
+      Shares false (valueOf (wayBack station254).cidr.address, (wayBack station254).cidr.length.val) (long asksAcross 12) := by
     unfold Shares; decide
   ⟨List.mem_singleton_self _, ⟨rfl, rfl, some_, leads.1, (fun _ no => by cases no), leads.2⟩,
     fun other mem _ => by rw [List.mem_singleton.mp mem]⟩

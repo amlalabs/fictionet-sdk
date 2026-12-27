@@ -194,7 +194,7 @@ theorem PublicReached.routes_due_returns (reached : PublicReached p before m) :
 return on every list (IP's I1, I8, I9), and the `configure` after them returns
 (`stack_configure_returns`). -/
 private theorem PublicReached.give_ip_addrs_returns (reached : PublicReached p before m)
-    (cidrs : Slice fictionet_layer_ip.given.GivenCidr) :
+    (cidrs : Slice fictionet_core.addresses.Cidr) :
     ∃ answer next, iface.InterfaceOf.give_ip_addrs before.ifaceState cidrs = ok (answer, next) := by
   obtain ⟨given, listed⟩ : ∃ given, fictionet_layer_ip.given.GivenAddrs.of cidrs = ok given := by
     by_cases past : 8 < cidrs.length
@@ -224,7 +224,7 @@ private theorem PublicReached.give_ip_addrs_returns (reached : PublicReached p b
 
 /-- `set_ip_addrs` returns: the interface answers, and then the sockets take what it holds. -/
 theorem PublicReached.setIpAddrs_returns (reached : PublicReached p before m) (set : AddressesSet p)
-    (cidrs : Slice fictionet_layer_ip.given.GivenCidr) :
+    (cidrs : Slice fictionet_core.addresses.Cidr) :
     (PublicAsk.setIpAddrs cidrs : PublicAsk p).Returns before := by
   change ∃ answer next told, iface.InterfaceOf.set_ip_addrs p.tcp p.udp before.ifaceState cidrs before.sockets =
     ok (answer, next, told)

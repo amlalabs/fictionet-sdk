@@ -88,7 +88,7 @@ def bareIpLoopbackAddressing : iface.Addressing :=
   { iface.Addressing.NONE with v4 := cidrs, n4 := 1#usize }
 
 /-- The bare-IP loopback's one address, `192.0.2.1/32`, as `set_ip_addrs` takes it. -/
-def bareIpLoopbackCidrs : Slice fictionet_layer_ip.given.GivenCidr :=
+def bareIpLoopbackCidrs : Slice fictionet_core.addresses.Cidr :=
   Slice.from [⟨.V4 (Std.Array.make 4#usize [192#u8, 0#u8, 2#u8, 1#u8] (by decide)), 32#u8⟩] (by scalar_tac)
 
 private theorem cidrs_list_val : bareIpLoopbackCidrs.val =

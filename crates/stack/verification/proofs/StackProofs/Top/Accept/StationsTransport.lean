@@ -15,7 +15,7 @@ namespace StackAccept
 open Classical in
 /-- With no Redirect, the hop of a packet from an address held is the one the routes give at the time of the
 choice. Without a row the time does not matter. -/
-theorem nativeWrap4_right {c : Config} {e4 : List Cidr4} {own : List given.GivenCidr} {rs : List given.GivenRoute}
+theorem nativeWrap4_right {c : Config} {e4 : List Cidr4} {own : List fictionet_core.addresses.Cidr} {rs : List given.GivenRoute}
     {rq : fictionet_interface_datagrams.IpSend U32 Unit} {hd : layer.Header (fictionet_interface_packets.Frame U32)}
     {lookup : U64} {selected : Option U32} {clock : Int} {sa da : Std.Array U8 4#usize} {hop : U32}
     (few : rs.length ≤ 8) (sizes : ∀ e ∈ e4, e.«prefix».val ≤ 32) (soon : clock.toNat / 1000 < U64.max)

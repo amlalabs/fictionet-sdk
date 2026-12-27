@@ -19,7 +19,7 @@ set_option autoImplicit false
 namespace NetAccept.NetworkWrong
 
 /-- `n`, whose host holds the first IPv6 address of `cidrs`. -/
-def holdingFirst {p : PublicProfile} (n : NetOf p) (cidrs : Slice IpCidr) : NetOf p :=
+def holdingFirst {p : PublicProfile} (n : NetOf p) (cidrs : Slice Cidr) : NetOf p :=
   match cidrs.val with
   | ⟨.V6 a, len⟩ :: _ =>
     let stack := n.iface.core.stack
@@ -98,10 +98,10 @@ private theorem some_new (held : List addresses.Address) (short : held.length �
 theorem untested_refuted : ¬ NetworkCallsMeet untested := by
   intro meets
   obtain ⟨n, reached, _, off, ethernet, probes, _⟩ := fresh_ethernet
-  obtain ⟨held, before, given, shown, same⟩ := meets.2.1.ipAddrs Eth n
+  obtain ⟨before, given, shown⟩ := meets.2.1.ipAddrs Eth n
   obtain ⟨i, new⟩ := some_new (before.val.map (·.address))
-    (by rw [List.length_map, same, List.length_map]; exact StackEffect.interface_ip_addrs_within given)
-  let mine : Slice IpCidr := Slice.from [⟨.V6 (candidate i), 64#u8⟩] (by scalar_tac)
+    (by rw [List.length_map]; exact StackEffect.interface_ip_addrs_within given)
+  let mine : Slice Cidr := Slice.from [⟨.V6 (candidate i), 64#u8⟩] (by scalar_tac)
   have anyIp : nativeNetwork.anyIp Eth n = ok false := by
     change fictionet_net.net.Net.any_ip Eth.tcp Eth.udp n = ok false
     simp only [fictionet_net.net.Net.any_ip, fictionet_net.iface.InterfaceOf.any_ip, StackEffect.interface_stack_eq,

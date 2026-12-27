@@ -1,4 +1,5 @@
 import AddressOctets
+import CidrFacts
 import IpLayer.Top.Given.Lists
 import FictionetLayerIp.Groups.given_GivenAddrs_holds_loop
 import FictionetLayerIp.Groups.given_GivenRoutes_routing_loop
@@ -38,28 +39,28 @@ def expiry (expires_at : Option I64) : U64 :=
   | none => core.num.U64.MAX
 
 /-- What one given route does to IP's routing, for a host holding `own`. -/
-def routeStep (own : List given.GivenCidr) (acc : given.Routing) (route : given.GivenRoute) :
+def routeStep (own : List fictionet_core.addresses.Cidr) (acc : given.Routing) (route : given.GivenRoute) :
     given.Routing :=
   let held := own.any fun c => sameAddr c.address route.via_router
   let gateway := !held && route.expires_at.isNone
   match route.cidr.address, route.via_router with
   | .V4 p, .V4 via =>
-    if gateway && route.cidr.prefix_len.val == 0 && acc.gateway4.val == 0 then
+    if gateway && route.cidr.length.val == 0 && acc.gateway4.val == 0 then
       { acc with gateway4 := core.num.U32.from_be_bytes via }
     else if acc.routes4_len.val < 8 then
       { acc with
         routes4 := acc.routes4.set acc.routes4_len
-          { «prefix» := core.num.U32.from_be_bytes p, prefix_len := route.cidr.prefix_len,
+          { «prefix» := core.num.U32.from_be_bytes p, prefix_len := route.cidr.length,
             gateway := core.num.U32.from_be_bytes via, expires_at := expiry route.expires_at }
         routes4_len := ⟨acc.routes4_len.bv + BitVec.ofNat _ 1⟩ }
     else acc
   | .V6 p, .V6 via =>
-    if gateway && route.cidr.prefix_len.val == 0 && acc.gateway6.val == 0 then
+    if gateway && route.cidr.length.val == 0 && acc.gateway6.val == 0 then
       { acc with gateway6 := core.num.U128.from_be_bytes via }
     else if acc.routes6_len.val < 8 then
       { acc with
         routes6 := acc.routes6.set acc.routes6_len
-          { «prefix» := core.num.U128.from_be_bytes p, prefix_len := route.cidr.prefix_len,
+          { «prefix» := core.num.U128.from_be_bytes p, prefix_len := route.cidr.length,
             gateway := core.num.U128.from_be_bytes via, expires_at := expiry route.expires_at }
         routes6_len := ⟨acc.routes6_len.bv + BitVec.ofNat _ 1⟩ }
     else acc
@@ -107,7 +108,7 @@ theorem same_address_ok (a b : fictionet_core.addresses.Address) :
       exact ⟨AddressOctets.u128_from_be_bytes_inj x y, fun h => h ▸ rfl⟩
 
 private theorem holds_loop_ok (address : fictionet_core.addresses.Address)
-    (own : Slice given.GivenCidr) :
+    (own : Slice fictionet_core.addresses.Cidr) :
     ∀ (n : Nat) (i : Usize), own.length - i.val ≤ n → i.val ≤ own.length →
       given.GivenAddrs.holds_loop address own i =
         ok ((own.val.drop i.val).any fun c => sameAddr c.address address) := by
@@ -128,7 +129,7 @@ private theorem holds_loop_ok (address : fictionet_core.addresses.Address)
       obtain ⟨i2, hi2r, hi2⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
       have hdrop : own.val.drop i.val = x :: own.val.drop (i.val + 1) := by
         rw [hx]; exact List.drop_eq_getElem_cons (by simpa [Slice.length] using hil)
-      simp only [hlt, ↓reduceIte, hxr, bind_ok, same_address_ok, hi2r, hdrop, List.any_cons]
+      simp only [hlt, ↓reduceIte, hxr, bind_ok, CidrFacts.address_eq, same_address_ok, hi2r, hdrop, List.any_cons]
       cases hs : sameAddr x.address address
       · simp only [↓reduceIte, Bool.false_or, Bool.false_eq_true]
         rw [ih i2 (by simp at hi2; omega) (by simp at hi2; scalar_tac), hi2]

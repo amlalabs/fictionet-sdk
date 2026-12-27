@@ -13,7 +13,7 @@ namespace StackGlue.Poll
 /-- The steps of IP in taking a list of addresses: the `configure` of the list `of` kept, split, with the routes kept
 routed over it, unless the list was refused (`RefusedList`) or the interface held just this addressing
 (`InterfaceHolds`). -/
-def AddressSteps {p : PublicProfile} (before : p.Iface) (cidrs : Slice fictionet_layer_ip.given.GivenCidr) (answer : Bool)
+def AddressSteps {p : PublicProfile} (before : p.Iface) (cidrs : Slice fictionet_core.addresses.Cidr) (answer : Bool)
     (next : p.Iface) (steps : List (IpStepMade p.R p.MB p.TransportTurn)) : Prop :=
   (RefusedList before cidrs ∧ steps = []) ∨
   ∃ addrs v4 n4 v6 n6 routing, fictionet_layer_ip.given.GivenAddrs.of cidrs = ok (some addrs) ∧

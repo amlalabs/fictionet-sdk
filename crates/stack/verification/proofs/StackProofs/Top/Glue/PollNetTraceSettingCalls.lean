@@ -58,7 +58,7 @@ abbrev SettingsCopied (stack : Stack p.R p.MB) (before : p.State) (m n : PublicM
   UdpSilentLog (PublicObservation.udps seen)
 
 /-- Taking a list of addresses, before the sockets hear of it. -/
-def AddressesGiven (before : p.Iface) (cidrs : Slice fictionet_layer_ip.given.GivenCidr) (answer : Bool) (next : p.Iface)
+def AddressesGiven (before : p.Iface) (cidrs : Slice fictionet_core.addresses.Cidr) (answer : Bool) (next : p.Iface)
     (m n : PublicModel p) (seen : List (PublicObservation p)) : Prop :=
   (RefusedList before cidrs ∧ answer = false ∧ n = m ∧ seen = []) ∨
   ∃ addrs v4 n4 v6 n6 routing, fictionet_layer_ip.given.GivenAddrs.of cidrs = ok (some addrs) ∧
@@ -175,7 +175,7 @@ theorem SettingQuiet.trans (first : SettingQuiet m a seen) (later : SettingQuiet
   tcps := by rw [PublicObservation.tcps, List.filterMap_append]; exact List.append_eq_nil_iff.mpr ⟨first.tcps, later.tcps⟩
   udpSilent := by rw [PublicObservation.udps_append]; exact first.udpSilent.append later.udpSilent
 
-theorem AddressesGiven.quiet {before next : p.Iface} {cidrs : Slice fictionet_layer_ip.given.GivenCidr} {answer : Bool}
+theorem AddressesGiven.quiet {before next : p.Iface} {cidrs : Slice fictionet_core.addresses.Cidr} {answer : Bool}
     (given : AddressesGiven before cidrs answer next m a seen) : SettingQuiet m a seen := by
   rcases given with ⟨_, _, rfl, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, ⟨_, _, rfl, rfl⟩ | ⟨_, link, ip, _, rfl, rfl⟩⟩
   · exact .none
@@ -190,7 +190,7 @@ theorem SocketsTold.quiet {stack : Stack p.R p.MB} {before : p.State} (told : So
   · exact ⟨⟨tcpLog, tcpSteps, tcps, silent⟩, link, ip⟩
 
 /-- Link and IP log what taking the list of `setIpAddrs` logs, and nothing when the sockets hear of it. -/
-theorem PublicCall.SettingOf.addresses {cidrs : Slice fictionet_layer_ip.given.GivenCidr} {answer : Bool} {next : p.Iface}
+theorem PublicCall.SettingOf.addresses {cidrs : Slice fictionet_core.addresses.Cidr} {answer : Bool} {next : p.Iface}
     {told : p.Sockets} {ran} (named : (PublicCall.setIpAddrs (before := before) cidrs answer next told ran).SettingOf m a seen) :
     ∃ k given, AddressesGiven before.ifaceState cidrs answer next m k given ∧
       PublicObservation.linkSteps seen = PublicObservation.linkSteps given ∧

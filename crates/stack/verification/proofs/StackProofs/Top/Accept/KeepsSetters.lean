@@ -95,7 +95,7 @@ private theorem sameEntries_synced {face : p.Iface} {set synced : p.Sockets}
         udp := by rw [done.fields]
         queues := (public_sync_udp_aged p.storage.udpLayer ran).rows }
 
-theorem keepsProgram_setIpAddrs (cidrs : Slice fictionet_layer_ip.given.GivenCidr) (answer : Bool) (next : p.Iface)
+theorem keepsProgram_setIpAddrs (cidrs : Slice fictionet_core.addresses.Cidr) (answer : Bool) (next : p.Iface)
     (told : p.Sockets)
     (ran : iface.InterfaceOf.set_ip_addrs p.tcp p.udp before.ifaceState cidrs before.sockets = ok (answer, next, told)) :
     KeepsProgram o s (PublicCall.setIpAddrs (p := p) (before := before) cidrs answer next told ran) := by

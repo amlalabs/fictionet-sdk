@@ -12,7 +12,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 theorem OwnedTcpIdle.told {R MB : Usize} {s next : iface.InterfaceOf R MB} {ss told : AppVecSockets}
-    {cidrs : Slice fictionet_layer_ip.given.GivenCidr} {answer : Bool} (idle : OwnedTcpIdle ss.tcp.host)
+    {cidrs : Slice fictionet_core.addresses.Cidr} {answer : Bool} (idle : OwnedTcpIdle ss.tcp.host)
     (ran : iface.InterfaceOf.set_ip_addrs vecTcpSocketsMemory (vecUdpSocketsMemory .Off) s cidrs ss =
       ok (answer, next, told)) :
     OwnedTcpIdle told.tcp.host ∧ told.udp.count = ss.udp.count := by

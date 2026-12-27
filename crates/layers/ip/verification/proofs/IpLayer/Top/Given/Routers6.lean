@@ -13,7 +13,7 @@ namespace IpGiven
 
 /-- **What holds of the router of each IPv6 route holds of each router in the table**, but for a default gateway of zero,
 which is none. -/
-theorem routing_routers6 {P : U128 → Prop} (own : List given.GivenCidr) (rs : List given.GivenRoute)
+theorem routing_routers6 {P : U128 → Prop} (own : List fictionet_core.addresses.Cidr) (rs : List given.GivenRoute)
     (each : ∀ r ∈ rs, ∀ via, r.via_router = .V6 via → P (core.num.U128.from_be_bytes via)) :
     let table := rs.foldl (routeStep own) given.Routing.NONE
     (table.gateway6 = 0#u128 ∨ P table.gateway6) ∧

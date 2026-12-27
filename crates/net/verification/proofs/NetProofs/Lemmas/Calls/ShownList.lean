@@ -1,10 +1,9 @@
 import NetProofs.Lemmas.Calls.Base
 
-/-! # The lists `net` shows a user
+/-! # The routes `net` shows a user
 
-The user reads an address or a route in `net`'s type. These are the
-conversions from the stack's, field by field, and the list `net` makes of the
-stack's. -/
+The user reads a route in `net`'s type. This is the conversion from the
+stack's, field by field, and the list `net` makes of the stack's. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -12,27 +11,20 @@ set_option autoImplicit false
 
 namespace NetCalls
 
-/-- An address and its prefix length as the user reads them. -/
-def shownCidr (cidr : fictionet_layer_ip.given.GivenCidr) : fictionet_net.wire.IpCidr :=
-  { address := cidr.address, prefix_len := cidr.prefix_len }
-
 /-- A route as the user reads it: its network, its router, and its two
 optional times. -/
 def shownRoute (route : fictionet_layer_ip.given.GivenRoute) : fictionet_net.iface.types.Route :=
-  { cidr := shownCidr route.cidr
+  { cidr := route.cidr
     via_router := route.via_router
     preferred_until := route.preferred_until.map fun micros => { micros }
     expires_at := route.expires_at.map fun micros => { micros } }
-
-theorem cidr_of_eq (cidr : fictionet_layer_ip.given.GivenCidr) : fictionet_net.iface.cidr_of cidr = ok (shownCidr cidr) := by
-  simp [fictionet_net.iface.cidr_of, fictionet_net.wire.IpCidr.of_parts, shownCidr]
 
 theorem instant_of_eq (t : Option I64) : fictionet_net.iface.instant_of t = ok (t.map fun micros => { micros }) := by
   cases t <;> simp [fictionet_net.iface.instant_of, time.Instant.from_micros]
 
 theorem route_of_eq (route : fictionet_layer_ip.given.GivenRoute) :
     fictionet_net.iface.route_of route = ok (shownRoute route) := by
-  simp [fictionet_net.iface.route_of, cidr_of_eq, instant_of_eq, shownRoute]
+  simp [fictionet_net.iface.route_of, instant_of_eq, shownRoute]
 
 /-- A loop that converts each entry and puts it at the end of a list with room
 for all of them returns the list with every entry added, in order. `held` is

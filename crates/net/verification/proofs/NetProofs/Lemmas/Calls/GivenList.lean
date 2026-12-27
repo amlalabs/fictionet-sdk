@@ -1,10 +1,10 @@
 import NetProofs.Lemmas.Calls.Base
 import StackProofs.Effect.Time.TotalMicros
 
-/-! # The lists `net` hands the stack
+/-! # The routes `net` hands the stack
 
-The stack keeps an address or a route in its own type. These are the
-conversions, field by field, and the list `net` makes of the user's. -/
+The stack keeps a route in its own type. This is the conversion, field by
+field, and the list `net` makes of the user's. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -12,28 +12,20 @@ set_option autoImplicit false
 
 namespace NetCalls
 
-/-- An address and its prefix length for the stack. -/
-def givenCidr (cidr : fictionet_net.wire.IpCidr) : fictionet_layer_ip.given.GivenCidr :=
-  { address := cidr.address, prefix_len := cidr.prefix_len }
-
 /-- A route for the stack: its network, its router, and its two optional
 times in microseconds. -/
 def givenRoute (route : fictionet_net.iface.types.Route) : fictionet_layer_ip.given.GivenRoute :=
-  { cidr := givenCidr route.cidr
+  { cidr := route.cidr
     via_router := route.via_router
     preferred_until := route.preferred_until.map (·.micros)
     expires_at := route.expires_at.map (·.micros) }
-
-theorem given_of_eq (cidr : fictionet_net.wire.IpCidr) : fictionet_net.iface.given_of cidr = ok (givenCidr cidr) := by
-  simp [fictionet_net.iface.given_of, givenCidr, fictionet_net.wire.IpCidr.impl.address,
-    fictionet_net.wire.IpCidr.impl.prefix_len]
 
 theorem micros_of_eq (t : Option time.Instant) : fictionet_net.iface.micros_of t = ok (t.map (·.micros)) := by
   cases t <;> simp [fictionet_net.iface.micros_of, StackTime.total_micros_eq]
 
 theorem given_route_of_eq (route : fictionet_net.iface.types.Route) :
     fictionet_net.iface.given_route_of route = ok (givenRoute route) := by
-  simp [fictionet_net.iface.given_route_of, given_of_eq, micros_of_eq, givenRoute]
+  simp [fictionet_net.iface.given_route_of, micros_of_eq, givenRoute]
 
 /-- The first `most` entries of the user's list, each converted, in order. -/
 def firstOf {α β : Type} (most : Usize) (convert : α → β) (entries : Slice α) : Slice β :=

@@ -16,7 +16,7 @@ nothing, and one whose addressing the interface holds changes the kept list alon
 addressing made from it, accepted or refused, with the list kept beside the stack when accepted. -/
 private theorem addresses_given {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
-    {cidrs : Slice fictionet_layer_ip.given.GivenCidr} {answer : Bool} {next : p.Iface}
+    {cidrs : Slice fictionet_core.addresses.Cidr} {answer : Bool} {next : p.Iface}
     (ran : iface.InterfaceOf.give_ip_addrs before.ifaceState cidrs = ok (answer, next)) :
     ∃ after seen, AddressesGiven before.ifaceState cidrs answer next model after seen ∧
       PublicStepValid p before (· = []) (AddressSteps before.ifaceState cidrs answer next) model after seen ∧
@@ -59,7 +59,7 @@ private theorem addresses_given {p : PublicProfile} {before : p.State} {model : 
 was refused. -/
 theorem PublicCall.setIpAddrs_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
-    {cidrs : Slice fictionet_layer_ip.given.GivenCidr} {answer : Bool} {next : p.Iface} {told : p.Sockets}
+    {cidrs : Slice fictionet_core.addresses.Cidr} {answer : Bool} {next : p.Iface} {told : p.Sockets}
     (ran : iface.InterfaceOf.set_ip_addrs p.tcp p.udp before.ifaceState cidrs before.sockets = ok (answer, next, told)) :
     (PublicCall.setIpAddrs (p := p) (before := before) cidrs answer next told ran : PublicCall p before
       ((before.withIface next).withSockets told)).StepsSaw model := by

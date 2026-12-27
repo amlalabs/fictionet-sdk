@@ -23,7 +23,7 @@ set_option autoImplicit false
 namespace fictionet_layer_ip
 
 /-- The addresses held, in the order given. -/
-def given.GivenAddrs.list (a : given.GivenAddrs) : List given.GivenCidr :=
+def given.GivenAddrs.list (a : given.GivenAddrs) : List fictionet_core.addresses.Cidr :=
   a.view.val.take a.len.val
 
 /-- The routes held, in the order given. -/
@@ -67,7 +67,7 @@ theorem take_set_succ {α : Type} (l : List α) (i : Nat) (x : α) (hi : i < l.l
   rw [List.take_succ_eq_append_getElem (by simpa using hi)]
   simp [List.take_set_of_le (Nat.le_refl i)]
 
-private theorem addrs_of_loop (cidrs : Slice given.GivenCidr) (h : cidrs.length ≤ 8) :
+private theorem addrs_of_loop (cidrs : Slice fictionet_core.addresses.Cidr) (h : cidrs.length ≤ 8) :
     ∀ (n : Nat) (list : given.GivenAddrs) (i : Usize),
       cidrs.length - i.val ≤ n → i.val ≤ cidrs.length →
       list.view.val.take i.val = cidrs.val.take i.val →
@@ -193,7 +193,7 @@ private theorem routes_of_loop (routes : Slice given.GivenRoute) (h : routes.len
 
 /-- I1. `GivenAddrs.of` refuses more than 8 addresses and keeps at most 8 as
 exactly the list given. -/
-theorem given_addrs_of_spec (cidrs : Slice given.GivenCidr) :
+theorem given_addrs_of_spec (cidrs : Slice fictionet_core.addresses.Cidr) :
     (8 < cidrs.length → given.GivenAddrs.of cidrs = ok none) ∧
     (cidrs.length ≤ 8 → ∃ a : given.GivenAddrs, given.GivenAddrs.of cidrs = ok (some a) ∧
       a.len.val = cidrs.length ∧ a.list = cidrs.val) := by

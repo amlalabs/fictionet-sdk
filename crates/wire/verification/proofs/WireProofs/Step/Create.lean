@@ -137,8 +137,8 @@ theorem sliceOf_val {α : Type} {l : List α} (h : l.length ≤ Usize.max) : (sl
 def zeroLink : fictionet_wire.setup.Link :=
   fictionet_wire.setup.Link.mk 0#u64 0#usize
 
-def zeroPrefix : fictionet_core.addresses.Prefix :=
-  fictionet_core.addresses.Prefix.mk (.V4 (core.num.U32.to_be_bytes 0#u32)) 0#u8
+def anyCidr : fictionet_core.addresses.Cidr :=
+  fictionet_core.addresses.Cidr.mk (.V4 (core.num.U32.to_be_bytes 0#u32)) 0#u8
 
 def linkOf (l : NetworkSpec.Link) : Option fictionet_wire.setup.Link :=
   match scalarOf .U64 l.delay, scalarOf .Usize l.holds with
@@ -162,10 +162,12 @@ def routeAll : NetSetup.Config → List NetworkSpec.Route → Result NetSetup.Co
     let address ← need (addressOf r.network.address)
     let length ← need (scalarOf .U8 r.network.length)
     let port ← need (scalarOf .Usize r.port)
-    let p ← fictionet_core.addresses.Prefix.new address length
-    let p ← need p
-    let (b, cfg) ← fictionet_wire.setup.Config.route mem cfg p port
-    if b then routeAll cfg rs else fail .panic
+    let network ← fictionet_core.addresses.Cidr.new address length
+    match network with
+    | .Err _ => fail .panic
+    | .Ok network => do
+      let (b, cfg) ← fictionet_wire.setup.Config.route mem cfg network port
+      if b then routeAll cfg rs else fail .panic
 
 def gatewayAll : NetSetup.Config → List NetworkSpec.Port → Result NetSetup.Config
   | cfg, [] => ok cfg
@@ -181,7 +183,7 @@ def setupOf (size : fictionet_wire.setup.Size) : Setup :=
   fictionet_wire.setup.Setup.mk
     (sliceOf (List.replicate size.ports.val zeroLink))
     (sliceOf (List.replicate size.ports.val false))
-    (sliceOf (List.replicate size.routes.val (zeroPrefix, 0#usize)))
+    (sliceOf (List.replicate size.routes.val (anyCidr, 0#usize)))
     (sliceOf (List.replicate size.v4_nodes.val fictionet_wire.lookup.Node.LEAF))
     (sliceOf (List.replicate size.v6_nodes.val fictionet_wire.lookup.Node.LEAF))
 
@@ -352,14 +354,9 @@ theorem routeAll_spec (c0 : NetworkSpec.Config) :
       (lt_usize (Nat.le_of_lt (Nat.lt_of_lt_of_le hport hlinks)))
     simp only [routeAll, ha, hl, hp, need, bind_ok]
     have hlenw : len.val ≤ (NetHeader.specAddress a).width := by rw [hav', hlv]; exact hlw
-    apply WP.spec_bind (WireEffectCore.prefix_new_spec a len)
-    intro o ho
-    obtain ⟨hsome, _⟩ := ho
-    obtain ⟨pref, hpref, hpa, hpl⟩ := hsome hlenw
-    subst hpref
-    simp only [bind_ok]
-    have hroute : specRoute (pref, p) = ⟨⟨address, length⟩, port⟩ := by
-      simp [specRoute, hpa, hpl, hav', hlv, hpv]
+    simp only [WireEffectCore.cidr_new, ite_eq_left hlenw, bind_ok]
+    have hroute : specRoute (⟨a, len⟩, p) = ⟨⟨address, length⟩, port⟩ := by
+      simp [specRoute, hav', hlv, hpv]
     have hadded : cfg.routing.added.val = c0.routes.length := by
       have := congrArg List.length h.routes
       simp only [List.length_map, addedOf, List.length_take] at this
@@ -369,17 +366,17 @@ theorem routeAll_spec (c0 : NetworkSpec.Config) :
     have h4o := h4
     have h6o := h6
     rw [routesOf_app, routesOf_cons] at h4 h6
-    have room : RouteRoom cfg pref := by
+    have room : RouteRoom cfg ⟨a, len⟩ := by
       refine ⟨by omega, fun f => ?_, fun f => ?_⟩
       · have := h.v4
-        simp only [hpa, hav'] at f
+        simp only [hav'] at f
         rw [iteT f] at h4
         omega
       · have := h.v6
-        simp only [hpa, hav'] at f
+        simp only [hav'] at f
         rw [iteT f] at h6
         omega
-    apply WP.spec_bind (route_spec cfg c0 h pref p (by rw [hroute]; exact ⟨hav, hlw⟩))
+    apply WP.spec_bind (route_spec cfg c0 h ⟨a, len⟩ p (by rw [hroute]; exact ⟨hav, hlw⟩))
     intro res hres
     obtain ⟨b, cfg1⟩ := res
     obtain ⟨hsm, _, htrue, hb⟩ := hres
@@ -499,7 +496,7 @@ theorem build_spec (c : NetworkSpec.Config) (valid : c.Valid) (room : Room c) :
     rw [hs.v6_nodes_eq, h6v]
   have l1 := sliceOf_replicate size.ports.val zeroLink (by scalar_tac)
   have l2 := sliceOf_replicate size.ports.val false (by scalar_tac)
-  have l3 := sliceOf_replicate size.routes.val (zeroPrefix, 0#usize) (by scalar_tac)
+  have l3 := sliceOf_replicate size.routes.val (anyCidr, 0#usize) (by scalar_tac)
   have l4 := sliceOf_replicate size.v4_nodes.val fictionet_wire.lookup.Node.LEAF (by scalar_tac)
   have l5 := sliceOf_replicate size.v6_nodes.val fictionet_wire.lookup.Node.LEAF (by scalar_tac)
   apply WP.spec_mono (buildOver_spec c valid (setupOf size) (by simp only [setupOf]; omega)

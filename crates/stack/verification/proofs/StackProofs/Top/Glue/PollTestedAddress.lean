@@ -41,7 +41,7 @@ private theorem held_value : held.address.val = 33828852492726108965401889684134
   decide
 
 /-- `fe80::1/64`, as `set_ip_addrs` takes it. -/
-def testedCidrs : Slice fictionet_layer_ip.given.GivenCidr := Slice.from [⟨.V6 octets, 64#u8⟩] (by scalar_tac)
+def testedCidrs : Slice fictionet_core.addresses.Cidr := Slice.from [⟨.V6 octets, 64#u8⟩] (by scalar_tac)
 
 private theorem cidrs_val : testedCidrs.val = [⟨.V6 octets, 64#u8⟩] := by simp [testedCidrs]
 

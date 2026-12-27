@@ -138,7 +138,7 @@ theorem AppliedHeld.routes_due (held : AppliedHeld before a) (ready : TablesRead
 
 /-- **`set_ip_addrs`**: accepted, the layers hold the addresses given. Refused, nothing changed. -/
 theorem AppliedHeld.set_ip_addrs (held : AppliedHeld before a) (ready : TablesReady before.stack)
-    {cidrs : Slice given.GivenCidr} {answer : Bool}
+    {cidrs : Slice fictionet_core.addresses.Cidr} {answer : Bool}
     (ran : iface.InterfaceOf.give_ip_addrs before cidrs = ok (answer, after)) :
     AppliedHeld after (if answer then after.cx.addressing else a) := by
   have context := held.context.set_ip_addrs ran

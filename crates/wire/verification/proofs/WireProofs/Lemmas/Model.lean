@@ -37,7 +37,7 @@ def bytesOf (p : Packet) : NetworkSpec.Bytes := NetHeader.specBytes p.val
 
 /-- A network over memory given as slices. -/
 abbrev Net := fictionet_wire.Network Unit Packet (Slice fictionet_wire.setup.Link)
-  (Slice Bool) (Slice (fictionet_core.addresses.Prefix × Usize)) (Slice NetLookup.Node) Rows
+  (Slice Bool) (Slice (fictionet_core.addresses.Cidr × Usize)) (Slice NetLookup.Node) Rows
   (Slice (fictionet_wire.Lane Rows)) (Slice Usize) (Slice (Option Usize)) (Slice (Option U128))
 
 /-- A link's lane over its rows. -/
@@ -45,7 +45,7 @@ abbrev Lane := fictionet_wire.Lane Rows
 
 /-- The network's own memory, as slices. -/
 abbrev Tables := fictionet_wire.Tables Unit Packet (Slice fictionet_wire.setup.Link)
-  (Slice Bool) (Slice (fictionet_core.addresses.Prefix × Usize)) (Slice NetLookup.Node) Rows
+  (Slice Bool) (Slice (fictionet_core.addresses.Cidr × Usize)) (Slice NetLookup.Node) Rows
   (Slice (fictionet_wire.Lane Rows)) (Slice Usize) (Slice (Option Usize)) (Slice (Option U128))
 
 /-- A moment of the world's clock as a number. -/

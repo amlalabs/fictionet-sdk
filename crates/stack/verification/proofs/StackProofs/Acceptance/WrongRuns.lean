@@ -137,7 +137,7 @@ abbrev here : addresses.Address := .V4 hereOctets
 abbrev there : sockets.Endpoint := ⟨.V4 (Std.Array.make 4#usize [192#u8, 0#u8, 2#u8, 7#u8] (by decide)), 80#u16⟩
 
 /-- 192.0.2.1/24. -/
-def hereCidrs : Slice fictionet_layer_ip.given.GivenCidr := Slice.from [⟨here, 24#u8⟩] (by scalar_tac)
+def hereCidrs : Slice fictionet_core.addresses.Cidr := Slice.from [⟨here, 24#u8⟩] (by scalar_tac)
 
 theorem value_here : valueOf here = 3221225985 := by
   simp only [valueOf]; rw [CodecMeaning.u32_from_be_bytes]; decide

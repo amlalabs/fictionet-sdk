@@ -73,7 +73,7 @@ theorem toAll_not_multicast {held : List (Nat × Nat)} (valid : ∀ c ∈ held, 
 private def rowOf (r : given.GivenRoute) : Option routes.Route4 :=
   match r.cidr.address, r.via_router with
   | .V4 net, .V4 via => some {
-      «prefix» := core.num.U32.from_be_bytes net, prefix_len := r.cidr.prefix_len
+      «prefix» := core.num.U32.from_be_bytes net, prefix_len := r.cidr.length
       gateway := core.num.U32.from_be_bytes via, expires_at := IpGiven.expiry r.expires_at }
   | _, _ => none
 
@@ -81,7 +81,7 @@ private def rowOf (r : given.GivenRoute) : Option routes.Route4 :=
 def rowsOf (table : given.Routing) : List routes.Route4 := table.routes4.val.take table.routes4_len.val
 
 /-- One route goes at the end of the rows, or is the default gateway and stands in no row. -/
-private theorem routeStep_rows (own : List given.GivenCidr) (table : given.Routing) (r : given.GivenRoute)
+private theorem routeStep_rows (own : List fictionet_core.addresses.Cidr) (table : given.Routing) (r : given.GivenRoute)
     (room : table.routes4_len.val < 8) :
     let next := IpGiven.routeStep own table r
     next.routes4_len.val ≤ table.routes4_len.val + 1 ∧
@@ -112,7 +112,7 @@ private structure Holds (rs : List given.GivenRoute) (table : given.Routing) : P
   gateway : table.gateway4 = 0#u32 ∨
     ∃ r ∈ rs, ∃ row, rowOf r = some row ∧ row.prefix_len.val = 0 ∧ r.expires_at = none ∧ row.gateway = table.gateway4
 
-private theorem holds_routing (own : List given.GivenCidr) (rs : List given.GivenRoute) (few : rs.length ≤ 8) :
+private theorem holds_routing (own : List fictionet_core.addresses.Cidr) (rs : List given.GivenRoute) (few : rs.length ≤ 8) :
     Holds rs (rs.foldl (IpGiven.routeStep own) given.Routing.NONE) := by
   induction rs using List.reverseRecOn with
   | nil =>
@@ -128,7 +128,7 @@ private theorem holds_routing (own : List given.GivenCidr) (rs : List given.Give
     all_goals rcases step with ⟨rows, same⟩ | ⟨rows, free, never, row, is, zero, same⟩ <;> grind
 
 private theorem rowOf_reads {r : given.GivenRoute} {row : routes.Route4} (is : rowOf r = some row) :
-    row.prefix_len = r.cidr.prefix_len ∧ row.gateway.val = valueOf r.via_router ∧
+    row.prefix_len = r.cidr.length ∧ row.gateway.val = valueOf r.via_router ∧
       row.expires_at = IpGiven.expiry r.expires_at := by
   obtain ⟨⟨net, len⟩, via, pref, expires⟩ := r
   cases net <;> cases via <;> cases is
@@ -171,7 +171,7 @@ private theorem matches_iff {r : given.GivenRoute} {row : routes.Route4} (is : r
 
 /-! ## The router -/
 
-variable {own : List given.GivenCidr} {rs : List given.GivenRoute} {selected : Option U32} {dst : U32} {clock : Int}
+variable {own : List fictionet_core.addresses.Cidr} {rs : List given.GivenRoute} {selected : Option U32} {dst : U32} {clock : Int}
 
 /-- The router that IP takes, of the row it selected or else the default gateway, is the one of a best route. -/
 theorem best_router {hop : U32} (few : rs.length ≤ 8) (soon : clock.toNat / 1000 < U64.max)
@@ -180,11 +180,11 @@ theorem best_router {hop : U32} (few : rs.length ≤ 8) (soon : clock.toNat / 10
     (router : selected = some hop ∨ selected = none ∧
       (rs.foldl (IpGiven.routeStep own) given.Routing.NONE).gateway4 = hop ∧ hop ≠ 0#u32) :
     ∃ r ∈ rs, Leads clock dst.val r ∧ hop.val = valueOf r.via_router ∧
-      ∀ other ∈ rs, Leads clock dst.val other → other.cidr.prefix_len.val ≤ r.cidr.prefix_len.val := by
+      ∀ other ∈ rs, Leads clock dst.val other → other.cidr.length.val ≤ r.cidr.length.val := by
   have table := holds_routing own rs few
   have best {row : routes.Route4} (longest : ∀ other ∈ rowsOf (rs.foldl (IpGiven.routeStep own) given.Routing.NONE),
         routeMatches4 (clock.toNat / 1000) dst.bv (toSpecRoute4 other) → other.prefix_len.val ≤ row.prefix_len.val) :
-      ∀ other ∈ rs, Leads clock dst.val other → other.cidr.prefix_len.val ≤ row.prefix_len.val := by
+      ∀ other ∈ rs, Leads clock dst.val other → other.cidr.length.val ≤ row.prefix_len.val := by
     intro other mem leads
     obtain ⟨its, is⟩ := row_of_leads leads
     rw [← (rowOf_reads is).1]

@@ -62,7 +62,7 @@ theorem sync_other_table (sync : iface.InterfaceOf.sync_sockets_slow tcp udp s s
   exact other (tcp_unblocked_idle cold)
 
 /-- `set_ip_addrs` neither reads nor writes the clock of TCP's table. -/
-theorem set_ip_addrs_other_clock {cidrs : Slice fictionet_layer_ip.given.GivenCidr} {answer : Bool}
+theorem set_ip_addrs_other_clock {cidrs : Slice fictionet_core.addresses.Cidr} {answer : Bool}
     (ran : iface.InterfaceOf.set_ip_addrs tcp udp s cidrs ss = ok (answer, next, told)) (now : U64) :
     iface.InterfaceOf.set_ip_addrs tcp udp s cidrs { ss with tcp := { ss.tcp with now } } =
       ok (answer, next, { told with tcp := { told.tcp with now } }) := by
@@ -80,7 +80,7 @@ theorem set_ip_addrs_other_clock {cidrs : Slice fictionet_layer_ip.given.GivenCi
       simp [gives, StackEffect.config_gen_eq, test, other (ts := { ss.tcp with now }) clears, wrote]
 
 /-- The first addresses a socket set is told of: the list is taken and the sync runs. -/
-theorem set_ip_addrs_first {cidrs : Slice fictionet_layer_ip.given.GivenCidr}
+theorem set_ip_addrs_first {cidrs : Slice fictionet_core.addresses.Cidr}
     (gives : iface.InterfaceOf.give_ip_addrs s cidrs = ok (true, next)) (fresh : ss.config_gen = 0#u64)
     (marked : StackConfigGenMarked next.stack.config_gen)
     (sync : iface.InterfaceOf.sync_sockets_slow tcp udp next ss = ok told) :

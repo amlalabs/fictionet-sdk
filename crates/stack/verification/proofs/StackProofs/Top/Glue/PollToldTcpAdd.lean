@@ -32,7 +32,7 @@ private theorem adds_tcp_of_same (entries : told.tcp.entries = ss.tcp.entries) (
   obtain ⟨rfl, -⟩ := Library.ok_pair_inj run
   simp [entries, count, set, rows, counted, loop]
 
-theorem told_adds_tcp {cidrs : Slice fictionet_layer_ip.given.GivenCidr} {answer : Bool}
+theorem told_adds_tcp {cidrs : Slice fictionet_core.addresses.Cidr} {answer : Bool}
     (laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst)
     (ran : iface.InterfaceOf.set_ip_addrs tcp udp s cidrs ss = ok (answer, next, told)) :
     (∃ after, sockets.SocketSet.add_tcp tcp udp told = ok (said, after)) ↔

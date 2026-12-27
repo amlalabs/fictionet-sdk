@@ -103,7 +103,7 @@ def widthOf : fictionet_core.addresses.Address → Nat
   | .V6 _ => 128
 
 abbrev Routing := fictionet_wire.lookup.Routing
-  (Slice (fictionet_core.addresses.Prefix × Usize)) (Slice Node)
+  (Slice (fictionet_core.addresses.Cidr × Usize)) (Slice Node)
 
 /-- The tree of an address's family. -/
 def treeOf (r : Routing) : fictionet_core.addresses.Address → List Node

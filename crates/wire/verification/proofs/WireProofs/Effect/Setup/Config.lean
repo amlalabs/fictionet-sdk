@@ -139,7 +139,7 @@ theorem attached_spec (cfg : Config) (c : NetworkSpec.Config) (h : CInv cfg c) (
 /-- `route` adds a route to an attached port, or refuses, changing nothing,
 when the port has no link or the memory has no row for the route. -/
 theorem route_spec (cfg : Config) (c : NetworkSpec.Config) (h : CInv cfg c)
-    (p : fictionet_core.addresses.Prefix) (port : Usize)
+    (p : fictionet_core.addresses.Cidr) (port : Usize)
     (hp : (specRoute (p, port)).network.Valid) :
     fictionet_wire.setup.Config.route mem cfg p port ⦃ r =>
       SameMemory r.2 cfg ∧

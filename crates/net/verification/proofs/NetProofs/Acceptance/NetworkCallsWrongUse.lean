@@ -81,14 +81,13 @@ private def one_ : addresses.Address := .V4 (Array.repeat 4#usize 1#u8)
 theorem refusesAll_refuted : ¬ AddressesMeetTheirUse refusesAll := by
   intro meets
   obtain ⟨iface0, ss, ⟨start⟩⟩ := some_start
-  let nothing : Slice IpCidr := Slice.from [] (by scalar_tac)
+  let nothing : Slice Cidr := Slice.from [] (by scalar_tac)
   have may : HostMayHold nothing := by
     intro config groups4 groups6
-    have empty : nothing.val.map givenCidr = [] := by simp [nothing]
     have none_ := (IpLayerHost.addrs_valid_taken (mem := StackEffect.Tx.ipMem 7172#usize 6000#usize)
       (addrs4 := Slice.from [] (by scalar_tac)) (addrs6 := Slice.from [] (by scalar_tac))
       (IpLayerTop.no_addresses_valid _ (Slice.from_val ..) (Slice.from_val ..)) config [] groups4 groups6).mp rfl
-    simp only [empty, IpGiven.fours, IpGiven.sixes, List.filterMap_nil]
+    simp only [nothing, Slice.from_val, IpGiven.fours, IpGiven.sixes, List.filterMap_nil]
     simp only [Slice.from_val] at none_
     exact none_
   obtain ⟨_, ran⟩ := meets.taken Lo { iface := { core := iface0 }, sockets := ss } nothing ⟨_, _, ⟨start⟩, ⟨.nil _⟩⟩

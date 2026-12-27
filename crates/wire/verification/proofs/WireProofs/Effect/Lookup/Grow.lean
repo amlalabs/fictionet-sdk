@@ -226,7 +226,7 @@ and marks its last node with the port, unless a port is there already. It
 refuses, changing nothing, only when the memory after the tree has fewer
 rows than the prefix has bits. -/
 theorem grow_spec (six : Bool) (R : List Route) (nodes : Slice Node) (len : Usize)
-    (p : fictionet_core.addresses.Prefix) (port : Usize) (r : Route)
+    (p : fictionet_core.addresses.Cidr) (port : Usize) (r : Route)
     (hfam : Fam six r.network.address = true)
     (hal : alignedOf r.network.address = NetLookup.aligned p.address)
     (hrl : r.network.length = p.length.val) (hrp : r.port = port.val) (hlen : p.length.val ≤ 128)
@@ -237,7 +237,7 @@ theorem grow_spec (six : Bool) (R : List Route) (nodes : Slice Node) (len : Usiz
       | none => res.2 = nodes ∧ nodes.val.length - len.val < p.length.val
       | some fresh => GrowOk six R len p r res.2 fresh ⦄ := by
   unfold fictionet_wire.lookup.grow
-  simp only [WireEffectCore.prefix_address_eq, WireEffectCore.prefix_length_eq, bind_ok]
+  simp only [CidrFacts.address_eq, CidrFacts.length_eq, bind_ok]
   have hT := tree_length hle
   have hw : WellFormed (tree nodes.val len.val) len.val := by have := inv.wf; rwa [hT] at this
   step with aligned_spec as ⟨bits, hbits⟩
@@ -309,7 +309,7 @@ theorem grow_spec (six : Bool) (R : List Route) (nodes : Slice Node) (len : Usiz
 
 /-- `Routing::new` refuses memory with no row for a tree's root, and
 otherwise has no routes and two trees of one leaf each. -/
-theorem new_spec (routes : Slice (fictionet_core.addresses.Prefix × Usize)) (v4 v6 : Slice Node) :
+theorem new_spec (routes : Slice (fictionet_core.addresses.Cidr × Usize)) (v4 v6 : Slice Node) :
     fictionet_wire.lookup.Routing.new (asRef _) (asMut _) (asRef _) (asMut _) routes v4 v6 ⦃ res =>
       (res.isSome ↔ 0 < v4.val.length ∧ 0 < v6.val.length) ∧
       ∀ r, res = some r → RoutingNewPost routes v4 v6 r ⦄ := by
@@ -356,7 +356,7 @@ theorem new_spec (routes : Slice (fictionet_core.addresses.Prefix × Usize)) (v4
 nothing, only when the memory has no row for the route or the nodes its
 prefix adds: with a row for the route and room for a whole prefix in each
 tree it never refuses. -/
-theorem add_spec (r : NetLookup.Routing) (h : Answers r) (p : fictionet_core.addresses.Prefix)
+theorem add_spec (r : NetLookup.Routing) (h : Answers r) (p : fictionet_core.addresses.Cidr)
     (port : Usize) (hp : (specRoute (p, port)).network.Valid) :
     fictionet_wire.lookup.Routing.add (asRef _) (asMut _) (asRef _) (asMut _) r p port ⦃ res =>
       (res.1 = false → res.2 = r) ∧
@@ -366,7 +366,7 @@ theorem add_spec (r : NetLookup.Routing) (h : Answers r) (p : fictionet_core.add
         (Fam true (NetHeader.specAddress p.address) → r.v6_len.val + 128 ≤ r.v6.val.length) →
         res.1 = true) ⦄ := by
   unfold fictionet_wire.lookup.Routing.add
-  simp only [asMut_ok, bind_ok, WireEffectCore.prefix_address_eq, uncurry_apply_pair]
+  simp only [asMut_ok, bind_ok, CidrFacts.address_eq, uncurry_apply_pair]
   have hsame : ∀ (q : NetLookup.Routing), q = r →
       ({ q with routes := r.routes, v4 := r.v4, v6 := r.v6 } : NetLookup.Routing) = r := by
     intro q e; subst e; rfl

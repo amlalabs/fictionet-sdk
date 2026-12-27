@@ -1,3 +1,4 @@
+import CidrFacts
 import FictionetLayerIp.Groups.given_GivenAddrs_split_loop
 import IpLayer.Top.Given.Lists
 
@@ -14,16 +15,16 @@ set_option autoImplicit false
 namespace IpGiven
 
 /-- The IPv4 addresses of `l`, in order, as IP holds them. -/
-def fours (l : List given.GivenCidr) : List Cidr4 :=
+def fours (l : List fictionet_core.addresses.Cidr) : List Cidr4 :=
   l.filterMap fun c => match c.address with
-    | .V4 o => some { address := core.num.U32.from_be_bytes o, «prefix» := c.prefix_len }
+    | .V4 o => some { address := core.num.U32.from_be_bytes o, «prefix» := c.length }
     | .V6 _ => none
 
 /-- The IPv6 addresses of `l`, in order, as IP holds them. -/
-def sixes (l : List given.GivenCidr) : List Cidr6 :=
+def sixes (l : List fictionet_core.addresses.Cidr) : List Cidr6 :=
   l.filterMap fun c => match c.address with
     | .V4 _ => none
-    | .V6 o => some { address := core.num.U128.from_be_bytes o, «prefix» := c.prefix_len }
+    | .V6 o => some { address := core.num.U128.from_be_bytes o, «prefix» := c.length }
 
 /-- What `split` has after the first entries of a list: each family's
 addresses in the first `n` places, empty places after them. -/
@@ -45,13 +46,13 @@ private theorem filled_push {α : Type} (v : Std.Array α 8#usize) (n : Usize) (
     exact hd c (List.mem_of_mem_drop hc)
   · simp [hn', hl]
 
-private theorem fours_le (l : List given.GivenCidr) : (fours l).length ≤ l.length :=
+private theorem fours_le (l : List fictionet_core.addresses.Cidr) : (fours l).length ≤ l.length :=
   List.length_filterMap_le _ _
 
-private theorem sixes_le (l : List given.GivenCidr) : (sixes l).length ≤ l.length :=
+private theorem sixes_le (l : List fictionet_core.addresses.Cidr) : (sixes l).length ≤ l.length :=
   List.length_filterMap_le _ _
 
-private theorem split_loop_spec (own : Slice given.GivenCidr) (h : own.length ≤ 8) :
+private theorem split_loop_spec (own : Slice fictionet_core.addresses.Cidr) (h : own.length ≤ 8) :
     ∀ (n : Nat) (v4 : Std.Array Cidr4 8#usize) (n4 : Usize) (v6 : Std.Array Cidr6 8#usize)
       (n6 : Usize) (i : Usize),
       own.length - i.val ≤ n → i.val ≤ own.length →
@@ -80,6 +81,7 @@ private theorem split_loop_spec (own : Slice given.GivenCidr) (h : own.length �
         List.take_succ_eq_append_getElem (by simpa [Slice.length] using hil)
       have hti : (own.val.take i.val).length = i.val := by simp [Slice.length] at hil ⊢; omega
       step with Slice.index_usize_spec own i hil as ⟨x, hx⟩
+      simp only [CidrFacts.address_eq, CidrFacts.length_eq, bind_ok]
       cases haddr : x.address with
       | V4 o =>
         have hn4 : n4.val < 8 := by

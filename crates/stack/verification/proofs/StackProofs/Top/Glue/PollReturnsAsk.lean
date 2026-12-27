@@ -23,7 +23,7 @@ inductive PublicAsk (p : PublicProfile) : Type where
   | syncSockets
   | pollAt (timestamp : time.Instant)
   | pollDelay (timestamp : time.Instant)
-  | setIpAddrs (cidrs : Slice fictionet_layer_ip.given.GivenCidr)
+  | setIpAddrs (cidrs : Slice fictionet_core.addresses.Cidr)
   | setRoutes (routes : Slice fictionet_layer_ip.given.GivenRoute)
   | setAnyIp (on : Bool)
   | joinGroup4 (group : U32)
@@ -163,7 +163,7 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
   | .readAddressing =>
     ∃ (answer : iface.Addressing), iface.InterfaceOf.addressing before.ifaceState = ok answer
   | .readIpAddrs =>
-    ∃ (answer : Slice fictionet_layer_ip.given.GivenCidr), iface.InterfaceOf.ip_addrs before.ifaceState = ok answer
+    ∃ (answer : Slice fictionet_core.addresses.Cidr), iface.InterfaceOf.ip_addrs before.ifaceState = ok answer
   | .readRoutes =>
     ∃ (answer : Slice fictionet_layer_ip.given.GivenRoute), iface.InterfaceOf.routes before.ifaceState = ok answer
   | .readHardwareAddr =>

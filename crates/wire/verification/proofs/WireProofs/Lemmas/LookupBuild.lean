@@ -528,7 +528,7 @@ theorem need_le (T : List Node) (x len : Nat) : ∀ at', need T x len at' ≤ le
 /-! ## Pure route helpers and postcondition structures -/
 
 /-- The translation's route as the spec's. -/
-def specRoute (e : fictionet_core.addresses.Prefix × Usize) : Route :=
+def specRoute (e : fictionet_core.addresses.Cidr × Usize) : Route :=
   ⟨⟨NetHeader.specAddress e.1.address, e.1.length.val⟩, e.2.val⟩
 
 theorem cast_u8_u32 (v : U8) : (UScalar.cast UScalarTy.U32 v).val = v.val := by
@@ -556,7 +556,7 @@ theorem alignedOf_spec (a : fictionet_core.addresses.Address) :
     alignedOf (NetHeader.specAddress a) = NetLookup.aligned a := by
   cases a <;> rfl
 
-theorem prefix_valid (p : fictionet_core.addresses.Prefix) (port : Usize)
+theorem prefix_valid (p : fictionet_core.addresses.Cidr) (port : Usize)
     (h : p.length.val ≤ (NetHeader.specAddress p.address).width) :
     (specRoute (p, port)).network.Valid := by
   refine ⟨?_, h⟩
@@ -571,7 +571,7 @@ theorem prefix_valid (p : fictionet_core.addresses.Prefix) (port : Usize)
       NetworkSpec.Address.value, NetworkSpec.Address.width]
 
 /-- The routes added, in order: the first `added` rows of the routes' memory. -/
-def addedOf (r : NetLookup.Routing) : List (fictionet_core.addresses.Prefix × Usize) :=
+def addedOf (r : NetLookup.Routing) : List (fictionet_core.addresses.Cidr × Usize) :=
   r.routes.val.take r.added.val
 
 /-- The trees, inside their memory, answer for the routes added, in order,
@@ -614,7 +614,7 @@ structure GrowLoopPost (six : Bool) (R : List Route) (nodes : Slice Node) (align
   walk_eq : walk (tree nodes'.val fresh'.val) aligned.val length.val = some node'.val
 
 /-- Postcondition of `grow` when a new tree length is returned. -/
-structure GrowOk (six : Bool) (R : List Route) (len : Usize) (p : fictionet_core.addresses.Prefix)
+structure GrowOk (six : Bool) (R : List Route) (len : Usize) (p : fictionet_core.addresses.Cidr)
     (r : Route) (nodes' : Slice Node) (fresh : Usize) : Prop where
   fresh_ge : len.val ≤ fresh.val
   fresh_le_bound : fresh.val ≤ len.val + p.length.val
@@ -622,7 +622,7 @@ structure GrowOk (six : Bool) (R : List Route) (len : Usize) (p : fictionet_core
   inv : Inv six (R ++ [r]) (tree nodes'.val fresh.val)
 
 /-- Postcondition of `Routing::new` when it returns `some r`. -/
-structure RoutingNewPost (routes : Slice (fictionet_core.addresses.Prefix × Usize))
+structure RoutingNewPost (routes : Slice (fictionet_core.addresses.Cidr × Usize))
     (v4 v6 : Slice Node) (r : NetLookup.Routing) : Prop where
   answers : Answers r
   added_empty : addedOf r = []
@@ -633,7 +633,7 @@ structure RoutingNewPost (routes : Slice (fictionet_core.addresses.Prefix × Usi
   v6_len_one : r.v6_len.val = 1
 
 /-- Postcondition of `Routing::add` when it succeeds. -/
-structure RoutingAddPost (r : NetLookup.Routing) (p : fictionet_core.addresses.Prefix)
+structure RoutingAddPost (r : NetLookup.Routing) (p : fictionet_core.addresses.Cidr)
     (port : Usize) (r' : NetLookup.Routing) : Prop where
   answers : Answers r'
   added_eq : addedOf r' = addedOf r ++ [(p, port)]

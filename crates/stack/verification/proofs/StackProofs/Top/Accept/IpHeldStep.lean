@@ -24,7 +24,7 @@ variable {p : PublicProfile}
 /-- After an accepted `set_ip_addrs` IP has only addresses the interface shows. When the interface held the addressing
 already, IP had only those before (`held`). -/
 private theorem set_ip_addrs_held {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)
-    {cidrs : Slice fictionet_layer_ip.given.GivenCidr} {next : p.Iface}
+    {cidrs : Slice fictionet_core.addresses.Cidr} {next : p.Iface}
     (ran : iface.InterfaceOf.give_ip_addrs before.ifaceState cidrs = ok (true, next))
     (held : InterfaceHolds before.ifaceState next.cx.addressing →
       HeldIn before.ifaceState.stack.ip (heldBy before.ifaceState.cx.addressing)) :

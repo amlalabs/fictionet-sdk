@@ -25,7 +25,7 @@ abbrev Rows := Slice (Option (fictionet_wire.Due Bytes))
 
 /-- The network's memory, every part a slice read and written in place. -/
 def mem : fictionet_wire.Memory Unit Bytes (Slice fictionet_wire.setup.Link) (Slice Bool)
-    (Slice (fictionet_core.addresses.Prefix × Usize)) (Slice NetLookup.Node) Rows
+    (Slice (fictionet_core.addresses.Cidr × Usize)) (Slice NetLookup.Node) Rows
     (Slice (fictionet_wire.Lane Rows)) (Slice Usize) (Slice (Option Usize))
     (Slice (Option U128)) where
   coreconvertAsRefSelf_PacketSliceU8Inst := asRef _
@@ -33,8 +33,8 @@ def mem : fictionet_wire.Memory Unit Bytes (Slice fictionet_wire.setup.Link) (Sl
   coreconvertAsMutSelf_LinksSliceLinkInst := asMut _
   coreconvertAsRefSelf_GatewaysSliceBoolInst := asRef _
   coreconvertAsMutSelf_GatewaysSliceBoolInst := asMut _
-  coreconvertAsRefSelf_RoutesSlicePairPrefixUsizeInst := asRef _
-  coreconvertAsMutSelf_RoutesSlicePairPrefixUsizeInst := asMut _
+  coreconvertAsRefSelf_RoutesSlicePairCidrUsizeInst := asRef _
+  coreconvertAsMutSelf_RoutesSlicePairCidrUsizeInst := asMut _
   coreconvertAsRefSelf_NodesSliceNodeInst := asRef _
   coreconvertAsMutSelf_NodesSliceNodeInst := asMut _
   coreconvertAsRefSelf_RowsSliceOptionDueInst := asRef _
@@ -55,8 +55,8 @@ def mem : fictionet_wire.Memory Unit Bytes (Slice fictionet_wire.setup.Link) (Sl
 @[simp] theorem mem_links_mut : mem.coreconvertAsMutSelf_LinksSliceLinkInst = asMut _ := rfl
 @[simp] theorem mem_gateways_ref : mem.coreconvertAsRefSelf_GatewaysSliceBoolInst = asRef _ := rfl
 @[simp] theorem mem_gateways_mut : mem.coreconvertAsMutSelf_GatewaysSliceBoolInst = asMut _ := rfl
-@[simp] theorem mem_routes_ref : mem.coreconvertAsRefSelf_RoutesSlicePairPrefixUsizeInst = asRef _ := rfl
-@[simp] theorem mem_routes_mut : mem.coreconvertAsMutSelf_RoutesSlicePairPrefixUsizeInst = asMut _ := rfl
+@[simp] theorem mem_routes_ref : mem.coreconvertAsRefSelf_RoutesSlicePairCidrUsizeInst = asRef _ := rfl
+@[simp] theorem mem_routes_mut : mem.coreconvertAsMutSelf_RoutesSlicePairCidrUsizeInst = asMut _ := rfl
 @[simp] theorem mem_nodes_ref : mem.coreconvertAsRefSelf_NodesSliceNodeInst = asRef _ := rfl
 @[simp] theorem mem_nodes_mut : mem.coreconvertAsMutSelf_NodesSliceNodeInst = asMut _ := rfl
 @[simp] theorem mem_rows_ref : mem.coreconvertAsRefSelf_RowsSliceOptionDueInst = asRef _ := rfl
@@ -72,12 +72,12 @@ def mem : fictionet_wire.Memory Unit Bytes (Slice fictionet_wire.setup.Link) (Sl
 
 /-- A configuration over slices. -/
 abbrev Config := fictionet_wire.setup.Config Unit Bytes (Slice fictionet_wire.setup.Link)
-  (Slice Bool) (Slice (fictionet_core.addresses.Prefix × Usize)) (Slice NetLookup.Node) Rows
+  (Slice Bool) (Slice (fictionet_core.addresses.Cidr × Usize)) (Slice NetLookup.Node) Rows
   (Slice (fictionet_wire.Lane Rows)) (Slice Usize) (Slice (Option Usize)) (Slice (Option U128))
 
 /-- The memory a configuration is made from, as slices. -/
 abbrev Setup := fictionet_wire.setup.Setup Unit Bytes (Slice fictionet_wire.setup.Link)
-  (Slice Bool) (Slice (fictionet_core.addresses.Prefix × Usize)) (Slice NetLookup.Node) Rows
+  (Slice Bool) (Slice (fictionet_core.addresses.Cidr × Usize)) (Slice NetLookup.Node) Rows
   (Slice (fictionet_wire.Lane Rows)) (Slice Usize) (Slice (Option Usize)) (Slice (Option U128))
 
 /-- The translation's link as the spec's. -/
@@ -136,7 +136,7 @@ theorem link_at {cfg : Config} {c : NetworkSpec.Config} (h : CInv cfg c) {p : Na
 def empty : NetworkSpec.Config := ⟨[], [], []⟩
 
 /-- Room in the route memory for one more route of `p`'s family. -/
-def RouteRoom (cfg : Config) (p : fictionet_core.addresses.Prefix) : Prop :=
+def RouteRoom (cfg : Config) (p : fictionet_core.addresses.Cidr) : Prop :=
   cfg.routing.added.val < cfg.routing.routes.val.length ∧
     (Fam false (NetHeader.specAddress p.address) →
       cfg.routing.v4_len.val + 32 ≤ cfg.routing.v4.val.length) ∧

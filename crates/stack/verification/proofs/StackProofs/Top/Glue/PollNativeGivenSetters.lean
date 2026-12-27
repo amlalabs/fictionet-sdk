@@ -22,7 +22,7 @@ variable {R MB : Usize}
 /-- The lists `set_ip_addrs` refuses with nothing changed: one past the cap, one with more than four
 addresses of a family, all that IP and the link hold, and one with an IPv6 address on a link whose MTU
 is under 1280, which carries no IPv6 (RFC 8200 section 5). -/
-def RefusedList (s : iface.InterfaceOf R MB) (cidrs : Slice fictionet_layer_ip.given.GivenCidr) : Prop :=
+def RefusedList (s : iface.InterfaceOf R MB) (cidrs : Slice fictionet_core.addresses.Cidr) : Prop :=
   fictionet_layer_ip.given.GivenAddrs.of cidrs = ok none ∨
   ∃ addrs v4 n4 v6 n6, fictionet_layer_ip.given.GivenAddrs.of cidrs = ok (some addrs) ∧
     fictionet_layer_ip.given.GivenAddrs.split addrs = ok (v4, n4, v6, n6) ∧
@@ -30,7 +30,7 @@ def RefusedList (s : iface.InterfaceOf R MB) (cidrs : Slice fictionet_layer_ip.g
 
 /-- A list with at most four addresses of a family, its IPv6 addresses, if any, for a link of MTU
 1280 or more, is not refused. -/
-theorem RefusedList.not_taken {s : iface.InterfaceOf R MB} {cidrs : Slice fictionet_layer_ip.given.GivenCidr}
+theorem RefusedList.not_taken {s : iface.InterfaceOf R MB} {cidrs : Slice fictionet_core.addresses.Cidr}
     (refused : RefusedList s cidrs) {addrs v4 n4 v6 n6}
     (listed : fictionet_layer_ip.given.GivenAddrs.of cidrs = ok (some addrs))
     (split : fictionet_layer_ip.given.GivenAddrs.split addrs = ok (v4, n4, v6, n6))
@@ -71,7 +71,7 @@ private theorem holds_iff {s : iface.InterfaceOf R MB} {a : iface.Addressing} {s
 /-- `set_ip_addrs` answers `false` with the interface as it was when the list is refused
 (`RefusedList`). Otherwise it splits the list and routes the routes kept over it, and the interface
 takes that addressing (`TakesAddressing`), with the list kept beside it when accepted. -/
-theorem set_ip_addrs_made {s next : iface.InterfaceOf R MB} {cidrs : Slice fictionet_layer_ip.given.GivenCidr}
+theorem set_ip_addrs_made {s next : iface.InterfaceOf R MB} {cidrs : Slice fictionet_core.addresses.Cidr}
     {answer : Bool} (ran : iface.InterfaceOf.give_ip_addrs s cidrs = ok (answer, next)) :
     (RefusedList s cidrs ∧ answer = false ∧ next = s) ∨
     ∃ addrs v4 n4 v6 n6 routing mid, fictionet_layer_ip.given.GivenAddrs.of cidrs = ok (some addrs) ∧
@@ -114,7 +114,7 @@ theorem set_ip_addrs_made {s next : iface.InterfaceOf R MB} {cidrs : Slice ficti
            exact ⟨.inr ⟨fun holds => other ((holds_iff compared).mpr holds), configured⟩, rfl⟩)
 
 /-- `set_ip_addrs` answers `false` with the interface as it was when the list is past the cap. -/
-theorem set_ip_addrs_of_none {s : iface.InterfaceOf R MB} {cidrs : Slice fictionet_layer_ip.given.GivenCidr}
+theorem set_ip_addrs_of_none {s : iface.InterfaceOf R MB} {cidrs : Slice fictionet_core.addresses.Cidr}
     (none : fictionet_layer_ip.given.GivenAddrs.of cidrs = ok none) :
     iface.InterfaceOf.give_ip_addrs s cidrs = ok (false, s) := by
   unfold iface.InterfaceOf.give_ip_addrs
@@ -122,7 +122,7 @@ theorem set_ip_addrs_of_none {s : iface.InterfaceOf R MB} {cidrs : Slice fiction
 
 /-- `set_ip_addrs` answers `false` with the interface as it was when a split list exceeds four
 addresses of a family or carries an IPv6 address on a link whose MTU is under 1280. -/
-theorem set_ip_addrs_of_refused {s : iface.InterfaceOf R MB} {cidrs : Slice fictionet_layer_ip.given.GivenCidr}
+theorem set_ip_addrs_of_refused {s : iface.InterfaceOf R MB} {cidrs : Slice fictionet_core.addresses.Cidr}
     {addrs v4 n4 v6 n6}
     (listed : fictionet_layer_ip.given.GivenAddrs.of cidrs = ok (some addrs))
     (split : fictionet_layer_ip.given.GivenAddrs.split addrs = ok (v4, n4, v6, n6))
@@ -135,7 +135,7 @@ theorem set_ip_addrs_of_refused {s : iface.InterfaceOf R MB} {cidrs : Slice fict
 
 /-- When a list fits within four addresses per family and any IPv6 addresses are for a link of MTU
 1280 or more, the interface takes the split addressing and keeps the list beside it when accepted. -/
-theorem set_ip_addrs_of_takes {s mid : iface.InterfaceOf R MB} {cidrs : Slice fictionet_layer_ip.given.GivenCidr}
+theorem set_ip_addrs_of_takes {s mid : iface.InterfaceOf R MB} {cidrs : Slice fictionet_core.addresses.Cidr}
     {addrs v4 n4 v6 n6 routing} {answer : Bool}
     (listed : fictionet_layer_ip.given.GivenAddrs.of cidrs = ok (some addrs))
     (split : fictionet_layer_ip.given.GivenAddrs.split addrs = ok (v4, n4, v6, n6))
@@ -163,7 +163,7 @@ theorem set_ip_addrs_of_takes {s mid : iface.InterfaceOf R MB} {cidrs : Slice fi
 /-- `set_ip_addrs` answers `false` with the interface as it was (a refused list), or with
 what a refused `configure` returned; or `true`, as an accepted `configure` with the list kept, or
 with the list kept alone when the interface held its addressing. -/
-theorem set_ip_addrs_run {s next : iface.InterfaceOf R MB} {cidrs : Slice fictionet_layer_ip.given.GivenCidr}
+theorem set_ip_addrs_run {s next : iface.InterfaceOf R MB} {cidrs : Slice fictionet_core.addresses.Cidr}
     {answer : Bool} (ran : iface.InterfaceOf.give_ip_addrs s cidrs = ok (answer, next)) :
     (answer = false ∧ next = s) ∨
     (answer = false ∧ ∃ addressing, iface.InterfaceOf.configure s addressing = ok (false, next)) ∨
@@ -186,7 +186,7 @@ theorem set_ip_addrs_run {s next : iface.InterfaceOf R MB} {cidrs : Slice fictio
 
 /-- Taking a list of addresses keeps the device MTU, whatever it answers. -/
 theorem set_ip_addrs_keeps_device_mtu {s next : iface.InterfaceOf R MB}
-    {cidrs : Slice fictionet_layer_ip.given.GivenCidr} {answer : Bool}
+    {cidrs : Slice fictionet_core.addresses.Cidr} {answer : Bool}
     (ran : iface.InterfaceOf.give_ip_addrs s cidrs = ok (answer, next)) : next.cx.device_ip_mtu = s.cx.device_ip_mtu := by
   rcases set_ip_addrs_made ran with
     ⟨-, -, rfl⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, ⟨-, rfl, rfl⟩ | ⟨-, configured⟩, rfl⟩

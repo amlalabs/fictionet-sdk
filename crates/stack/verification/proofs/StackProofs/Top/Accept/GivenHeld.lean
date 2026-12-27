@@ -52,7 +52,7 @@ theorem GivenHeld.start {initial : p.State} (start : PublicNetStart p initial) {
   · simp [routes]
 
 /-- The list `GivenAddrs::of` makes holds the addresses it was given. -/
-private theorem given_addrs_of_taken {cidrs : Slice given.GivenCidr} {list : given.GivenAddrs}
+private theorem given_addrs_of_taken {cidrs : Slice fictionet_core.addresses.Cidr} {list : given.GivenAddrs}
     (made : given.GivenAddrs.of cidrs = ok (some list)) : list.list = cidrs.val := by
   rcases Nat.lt_or_ge 8 cidrs.length with long | short
   · rw [(IpGiven.given_addrs_of_spec cidrs).1 long] at made

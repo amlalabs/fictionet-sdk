@@ -15,7 +15,7 @@ variable {R MB : Usize} {TM TE B G C O UM UE U P D A : Type} {tcp : sockets.TcpM
   {ss told : sockets.SocketSet TM UM TE B G C O UE U P D A}
 
 /-- The interface takes the list, and then `sync_sockets` runs. A refused list tells the sockets nothing. -/
-theorem set_ip_addrs_ran {cidrs : Slice fictionet_layer_ip.given.GivenCidr} {answer : Bool}
+theorem set_ip_addrs_ran {cidrs : Slice fictionet_core.addresses.Cidr} {answer : Bool}
     (ran : iface.InterfaceOf.set_ip_addrs tcp udp s cidrs ss = ok (answer, next, told)) :
     iface.InterfaceOf.give_ip_addrs s cidrs = ok (answer, next) ∧
       ((answer = false ∧ told = ss) ∨
