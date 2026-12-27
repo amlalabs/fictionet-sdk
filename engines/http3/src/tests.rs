@@ -1036,6 +1036,28 @@ fn server_rejects_a_request_once() {
     assert!(upper_all(&mut engine).is_empty());
 }
 
+/// RFC 9114 section 4.1.1: H3_REQUEST_REJECTED is for a request that was not
+/// processed. One already answered is not reported as cancelled.
+#[test]
+fn an_answered_request_is_not_rejected() {
+    let cancel = Event::CancelRequest {
+        stream: 0,
+        error: Error::RequestRejected,
+    };
+    for reject in [cancel, Event::SendGoaway(0)] {
+        let mut engine = started(Role::Server, 3);
+        assert!(engine.take(Event::PeerOpen(0)));
+        assert!(engine.take(section(0, 0)));
+        assert!(engine.take(prefix(0, 0, false, 0)));
+        assert!(engine.take(Event::SectionTooLarge {
+            stream: 0,
+            minimum: 101,
+        }));
+        assert!(engine.take(reject));
+        assert!(upper_all(&mut engine).is_empty());
+    }
+}
+
 /// Before the control stream exists, a lower opportunity offers the
 /// leading stream requests and stream frames; the control stream's type
 /// and SETTINGS follow its opening.

@@ -1525,13 +1525,14 @@ fn open_request<const ROWS: usize>(table: &Rows<Row, ROWS>, receiving_only: bool
 /// The plan of a server's rejection of the request row `found`
 /// (`cancelStream` with H3_REQUEST_REJECTED): RESET_STREAM and STOP_SENDING
 /// for the open halves, a Stream Cancellation owed when the dynamic table
-/// is in use and none is owed yet, and the notice unless one was given.
+/// is in use and none is owed yet, and the notice unless one was given or
+/// neither half is open: that request has had its answer.
 fn rejection_plan(found: Row, decoder_required: bool) -> Rejection {
     Rejection {
         reset: found.sending_open,
         stop: found.receiving_open,
         abandon: decoder_required & !found.decoding_abandoned,
-        notify: !found.cancellation_notified,
+        notify: !found.cancellation_notified & (found.sending_open | found.receiving_open),
     }
 }
 
@@ -3524,8 +3525,8 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
     /// request rows, and this engine processes none yet, so the only code
     /// `CanCancelRequest` admits is H3_REQUEST_REJECTED. The row ends both
     /// halves and records the rejection (`peerAskedRejected`), the
-    /// application is told once, and the decoder owes a Stream Cancellation
-    /// when the table is in use.
+    /// application is told once, unless both halves had ended, and the
+    /// decoder owes a Stream Cancellation when the table is in use.
     fn prepare_cancel_request(&self, stream: u64, error: Error) -> Option<(Transition, Charge)> {
         if !self.is_server() {
             return None;
@@ -3541,27 +3542,11 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         if !is_request(&found.kind) {
             return None;
         }
-        let abandon = self.config.decoder_required & !found.decoding_abandoned;
-        let plan = Rejection {
-            reset: found.sending_open,
-            stop: found.receiving_open,
-            abandon,
-            notify: !found.cancellation_notified,
-        };
-        let row = Row {
-            receiving_open: false,
-            sending_open: false,
-            peer_asked_rejected: true,
-            cancellation_notified: true,
-            decoding_abandoned: found.decoding_abandoned | abandon,
-            pending: Pending::Empty,
-            ..found
-        };
-        let mandatory = one_if(plan.reset) + one_if(plan.stop) + one_if(abandon);
+        let (row, plan) = rejection(found, self.config.decoder_required);
         let charge = Charge {
             application: self.charge.application,
             application_items: self.charge.application_items,
-            mandatory: self.charge.mandatory + mandatory,
+            mandatory: self.charge.mandatory + plan_mandatory(&plan),
             upper: self.charge.upper + one_if(plan.notify),
             upper_items: self.charge.upper_items + one_if(plan.notify),
         };
