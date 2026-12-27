@@ -167,7 +167,7 @@ theorem rowRecords_synRecv_retry_advice
       (fun four => by
         rw [hag2, hag, hlog2, TcpLayerTopRowSackDup.sackDupAcks_snoc_nonrx _ _ _ (fun _ _ h => by cases h) (fun _ h => by cases h),
           hlog, TcpLayerTopRowSackDup.sackDupAcks_snoc_received_not_process _ _ _ _ hne]
-        exact sack.sack_dups_le four)
+        exact sack.sack_dups four)
       (Nat.le_refl _)
 
 #print axioms rowRecovery_synRecv_retry_advice

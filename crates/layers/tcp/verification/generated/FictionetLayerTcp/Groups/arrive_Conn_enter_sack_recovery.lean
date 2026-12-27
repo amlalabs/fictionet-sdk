@@ -20,6 +20,7 @@ public import FictionetLayerTcp.Groups.congestion_loss_threshold
 public import FictionetLayerTcp.Groups.arrive_Conn_init_recovery_budget
 public import FictionetLayerTcp.Groups.arrive_Conn_cap_successive_loss
 public import FictionetLayerTcp.Groups.assemble_Runs_lost_edge
+public import FictionetLayerTcp.Groups.arrive_Conn_count_sack_ack
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -48,41 +49,16 @@ def arrive.Conn.enter_sack_recovery
   (advancing_ack : Bool) (new_sack : Bool) :
   Result (conn.Conn B E)
   := do
+  let self1 ←
+    arrive.Conn.count_sack_ack coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self ece_block new_sack
   let (r, b) ←
     match self.incarnation.congestion.recovery with
     | congestion.Recovery.None => ok (congestion.Recovery.None, true)
     | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, false)
     | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, false)
-  let self1 ←
-    if ((b && (self.incarnation.send.una > self.incarnation.send.iss)) &&
-      (self.incarnation.send.una < self.incarnation.send.max)) && new_sack
-    then
-      do
-      let i ←
-        if self.incarnation.send_cold.sack_dups < 3#u8
-        then self.incarnation.send_cold.sack_dups + 1#u8
-        else ok self.incarnation.send_cold.sack_dups
-      conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst
-        {
-          self
-            with
-            incarnation :=
-              {
-                self.incarnation
-                  with
-                  send_cold :=
-                    { self.incarnation.send_cold with sack_dups := i }
-              }
-        }
-    else ok self
-  let b1 ←
-    match r with
-    | congestion.Recovery.None => ok true
-    | congestion.Recovery.Fast => ok false
-    | congestion.Recovery.Timeout => ok false
-  if b1
+  if b
   then
     let i ← seq.sub0 self.incarnation.send.una 1#u64
     if i < self.incarnation.congestion.recover
@@ -211,12 +187,12 @@ def arrive.Conn.enter_sack_recovery
                           }
                     }
               } flight self.incarnation.send.una self.incarnation.send.max
-          let (e, b2) ←
+          let (e, b1) ←
             match self5.incarnation.agreed.ecn with
             | conn.Ecn.Off => ok (conn.Ecn.Off, false)
             | conn.Ecn.On => ok (conn.Ecn.On, true)
           let es ←
-            if b2
+            if b1
             then
               ok
                 {

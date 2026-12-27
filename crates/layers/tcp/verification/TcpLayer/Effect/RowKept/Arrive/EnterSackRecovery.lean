@@ -1,4 +1,5 @@
 import TcpLayer.Effect.RowKept.Walk
+import TcpLayer.Effect.Arrive.DeferralMark
 import TcpLayer.Effect.Arrive.EnterSackRecovery
 import TcpLayer.Effect.RowKept.Arrive.CapSuccessiveLoss
 import TcpLayer.Effect.RowKept.Arrive.InitRecoveryBudget
@@ -32,10 +33,12 @@ theorem «TcpEffect.EnterSackDupStep»
     {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
     {self self1 : conn.Conn B E}
-    {newSack : Bool}
-    (h : _root_.TcpEffect.EnterSackDupStep iR iM eR eM self newSack self1) :
+    {eceBlock newSack : Bool}
+    (h : _root_.TcpEffect.EnterSackDupStep iR iM eR eM self eceBlock newSack self1) :
     RowKept self1 self := by
-  cases h <;> (kept_facts; kept_close)
+  have mark := h.mark
+  obtain ⟨_, _, _, rfl, _⟩ := h.exists_shape
+  exact ⟨rfl, fun marked => ⟨fun clear => marked (mark.trans clear), rfl, rfl, id⟩, .same rfl⟩
 
 theorem «fictionet_layer_tcp.arrive.Conn.enter_sack_recovery»
     {B : Type}

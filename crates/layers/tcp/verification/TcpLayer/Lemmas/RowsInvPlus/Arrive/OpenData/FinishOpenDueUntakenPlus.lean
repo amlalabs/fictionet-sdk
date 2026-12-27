@@ -449,9 +449,8 @@ theorem rowRecovery_nonProcess_open {row : conn.Conn Bf Rn}
         (fun _ => by rw [hsnd]) hno_ack
   case dup_idle =>
     exact fun hf hu => by
-        rw [hag, hlog, dupAcks_snoc_received, hno_ack, hno_dup]
-        simp only [Bool.false_eq_true, ↓reduceIte]
-        exact old.dup_idle hf hu
+        rw [hag, hlog]
+        exact TcpLayerTopRowIwFrames.noDups_snoc_np hne (old.dup_idle hf hu)
   case fast_gate =>
     exact old.fast_gate.snoc_fst id Iff.rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl hag
         hlog (TcpLayerTopRowRecovery.lossEpisode_fst_snoc_received_old _ _ x m hno_ack)
@@ -619,7 +618,7 @@ theorem rowRecords_nonProcess_open {row : conn.Conn Bf Rn}
        hag hlog hne)
      (fun hft => by
        rw [hag, hlog, TcpLayerTopRowSackDup.sackDupAcks_snoc_received_not_process _ _ _ _ hne]
-       exact old.2.2.2.sack_dups_le hft)
+       exact old.2.2.2.sack_dups hft)
      (Nat.le_refl _)⟩
 
 end CoreSteps

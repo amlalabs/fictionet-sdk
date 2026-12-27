@@ -480,93 +480,12 @@ theorem resend_waits_total {B E : Type}
         (TcpEffect.resend_waits_effect bR bM eR eM row pl _).mpr (.planned helig hff hplanned)⟩
 
 theorem SentCorePreserved.trans {B E : Type} {a b c : conn.Conn B E}
-    (h1 : SentCorePreserved a b) (h2 : SentCorePreserved b c) : SentCorePreserved a c where
-  generation_eq := h2.generation_eq.trans h1.generation_eq
-  orphaned_eq := h2.orphaned_eq.trans h1.orphaned_eq
-  ended_eq := h2.ended_eq.trans h1.ended_eq
-  ends_eq := h2.ends_eq.trans h1.ends_eq
-  bound_eq := h2.bound_eq.trans h1.bound_eq
-  listener_port_eq := h2.listener_port_eq.trans h1.listener_port_eq
-  reset_eq := h2.reset_eq.trans h1.reset_eq
-  reports_eq := h2.reports_eq.trans h1.reports_eq
-  now_eq := h2.now_eq.trans h1.now_eq
-  settings_eq := h2.settings_eq.trans h1.settings_eq
-  send_buffer_eq := h2.send_buffer_eq.trans h1.send_buffer_eq
-  recv_buffer_eq := h2.recv_buffer_eq.trans h1.recv_buffer_eq
-  early_eq := h2.early_eq.trans h1.early_eq
-  sacked_eq := h2.sacked_eq.trans h1.sacked_eq
-  agreed_eq := h2.agreed_eq.trans h1.agreed_eq
-  opened_eq := h2.opened_eq.trans h1.opened_eq
-  isn_eq := h2.isn_eq.trans h1.isn_eq
-  rtt_eq := h2.rtt_eq.trans h1.rtt_eq
-  rtt_config_eq := h2.rtt_config_eq.trans h1.rtt_config_eq
-  tx_base_sum_eq := h2.tx_base_sum_eq.trans h1.tx_base_sum_eq
-  tx_max_len_eq := h2.tx_max_len_eq.trans h1.tx_max_len_eq
-  ts_recent_eq := h2.ts_recent_eq.trans h1.ts_recent_eq
-  has_rx_ack_window_eq := h2.has_rx_ack_window_eq.trans h1.has_rx_ack_window_eq
-  last_rx_ack_window_eq := h2.last_rx_ack_window_eq.trans h1.last_rx_ack_window_eq
-  last_heard_eq := h2.last_heard_eq.trans h1.last_heard_eq
-  soft_error_eq := h2.soft_error_eq.trans h1.soft_error_eq
-  challenge_eq := h2.challenge_eq.trans h1.challenge_eq
-  recv_cold_eq := h2.recv_cold_eq.trans h1.recv_cold_eq
-  tw_at_far_eq := h2.tw_at_far_eq.trans h1.tw_at_far_eq
-  time_wait_eq := h2.time_wait_eq.trans h1.time_wait_eq
-  idle_eq := h2.idle_eq.trans h1.idle_eq
-  ecn_enabled_eq := h2.ecn_enabled_eq.trans h1.ecn_enabled_eq
-  ecn_hold_eq := h2.ecn_hold_eq.trans h1.ecn_hold_eq
-  ecn_hold_end_eq := h2.ecn_hold_end_eq.trans h1.ecn_hold_end_eq
-  send_iss_eq := h2.send_iss_eq.trans h1.send_iss_eq
-  send_una_eq := h2.send_una_eq.trans h1.send_una_eq
-  send_window_eq := h2.send_window_eq.trans h1.send_window_eq
-  send_taken_eq := h2.send_taken_eq.trans h1.send_taken_eq
-  send_edge_eq := h2.send_edge_eq.trans h1.send_edge_eq
-  send_wl1_eq := h2.send_wl1_eq.trans h1.send_wl1_eq
-  send_wl2_eq := h2.send_wl2_eq.trans h1.send_wl2_eq
-  send_max_window_eq := h2.send_max_window_eq.trans h1.send_max_window_eq
-  recv_next_eq := h2.recv_next_eq.trans h1.recv_next_eq
-  recv_irs_eq := h2.recv_irs_eq.trans h1.recv_irs_eq
-  recv_fin_eq := h2.recv_fin_eq.trans h1.recv_fin_eq
-  recv_urgent_eq := h2.recv_urgent_eq.trans h1.recv_urgent_eq
-  send_cold_urgent_eq := h2.send_cold_urgent_eq.trans h1.send_cold_urgent_eq
-  send_cold_urgent_active_eq := h2.send_cold_urgent_active_eq.trans h1.send_cold_urgent_active_eq
-  send_cold_active_ts_offer_eq :=
-    h2.send_cold_active_ts_offer_eq.trans h1.send_cold_active_ts_offer_eq
-  deferred_bit_eq := h2.deferred_bit_eq.trans h1.deferred_bit_eq
-  neg_advice_eq := h2.neg_advice_eq.trans h1.neg_advice_eq
-  send_cold_crossing_eq := h2.send_cold_crossing_eq.trans h1.send_cold_crossing_eq
-  send_cold_sack_dups_eq := h2.send_cold_sack_dups_eq.trans h1.send_cold_sack_dups_eq
-  repair_eq := h2.repair_eq.trans h1.repair_eq
-  cubic_eq := h2.cubic_eq.trans h1.cubic_eq
-  isn_chosen_at_eq := h2.isn_chosen_at_eq.trans h1.isn_chosen_at_eq
-  reopen_prev_max_eq := h2.reopen_prev_max_eq.trans h1.reopen_prev_max_eq
-  fresh_back := fun hs => by
-    have hb : b.incarnation.state = .SynSent ∨ b.incarnation.state = .SynReceived := by
-      rcases h2.state_step with e | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩
-      · rw [← e]; exact hs
-      all_goals (rw [e] at hs; rcases hs with hs | hs <;> cases hs)
-    exact (h2.fresh_back hs).trans (h1.fresh_back hb)
-  state_step := by
-    rcases h1.state_step with e1 | ⟨h1a, h1b⟩ | ⟨h1a, h1b⟩ | ⟨h1a, h1b⟩
-    · rcases h2.state_step with e2 | ⟨h2a, h2b⟩ | ⟨h2a, h2b⟩ | ⟨h2a, h2b⟩
-      · exact Or.inl (e2.trans e1)
-      · exact Or.inr (Or.inl ⟨e1.symm.trans h2a, h2b⟩)
-      · exact Or.inr (Or.inr (Or.inl ⟨e1.symm.trans h2a, h2b⟩))
-      · exact Or.inr (Or.inr (Or.inr ⟨e1.symm.trans h2a, h2b⟩))
-    · rcases h2.state_step with e2 | ⟨h2a, _⟩ | ⟨h2a, _⟩ | ⟨h2a, _⟩
-      · exact Or.inr (Or.inl ⟨h1a, e2.trans h1b⟩)
-      · cases h1b.symm.trans h2a
-      · cases h1b.symm.trans h2a
-      · cases h1b.symm.trans h2a
-    · rcases h2.state_step with e2 | ⟨h2a, _⟩ | ⟨h2a, _⟩ | ⟨h2a, _⟩
-      · exact Or.inr (Or.inr (Or.inl ⟨h1a, e2.trans h1b⟩))
-      · cases h1b.symm.trans h2a
-      · cases h1b.symm.trans h2a
-      · cases h1b.symm.trans h2a
-    · rcases h2.state_step with e2 | ⟨h2a, _⟩ | ⟨h2a, _⟩ | ⟨h2a, _⟩
-      · exact Or.inr (Or.inr (Or.inr ⟨h1a, e2.trans h1b⟩))
-      · cases h1b.symm.trans h2a
-      · cases h1b.symm.trans h2a
-      · cases h1b.symm.trans h2a
+    (h1 : SentCorePreserved a b) (h2 : SentCorePreserved b c) : SentCorePreserved a c := by
+  cases h1
+  cases h2
+  constructor
+  case fresh_back | state_step => grind
+  all_goals simp only [*]
 
 /-- Every `Part` outside `emitChangedParts` is preserved across `SentCorePreserved`. -/
 theorem SentCorePreserved.same_untouched {B E : Type} {c c1 : conn.Conn B E}

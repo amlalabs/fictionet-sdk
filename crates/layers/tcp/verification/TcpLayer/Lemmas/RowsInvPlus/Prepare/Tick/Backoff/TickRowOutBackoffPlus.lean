@@ -856,6 +856,12 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
             rw [hnext_rto, kept .sendUna (by decide)]
             by_cases hui : r.send.una = r.send.iss <;> simp [hui])
         (fun _ => fields.sack_dups_zero)
+        (fun _ _ => by
+          rw [show after.agreed = inc.agreed from rfl, hafter_ent_assoc,
+            TcpLayerTopRowSackDup.sackDupAcks_append_neutral _ _ tail fun e he =>
+              ⟨fun x m same => by have quiet := (htail_quiet e he).1; subst same; simp [Entry.event?] at quiet,
+                (htail_quiet e he).2.1⟩,
+            TcpLayerTopRowSackDup.sackDupAcks_snoc_timerExpired])
   refine ⟨rowOut, afterRange, TcpLayerTopTimersTickRtoOk.timer_resend_cursor_backoff slot branch run,
     containsAfter, ?_, ?_, atClock, timerMade_of_closeEvs own, ?_, timedOut, ?_⟩
   · rw [installedEq]; exact TcpLayerTopFrameHost.slot_at step

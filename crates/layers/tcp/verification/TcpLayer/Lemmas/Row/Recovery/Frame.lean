@@ -434,7 +434,8 @@ theorem RFld.row_frame (f : RFld) {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     have s : row'.state = row.state := e .state (by simp [RFld.reads])
     have u : row'.send.una = row.send.una := e .sendUna (by simp [RFld.reads])
     have m : row'.send.max = row.send.max := e .sendMax (by simp [RFld.reads])
-    exact DupIdle.of_same h (fun f => by rw [s] at f; exact f) u m (Or.inl rfl)
+    exact h.append (fun f => by rw [s] at f; exact f) u m rfl (List.append_nil _).symm
+      fun _ found => nomatch found
   | fast_gate =>
     have s : row'.state = row.state := e .state (by simp [RFld.reads])
     have n : row'.send.next = row.send.next := e .sendNext (by simp [RFld.reads])

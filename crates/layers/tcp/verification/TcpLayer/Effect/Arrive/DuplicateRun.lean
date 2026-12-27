@@ -2,6 +2,7 @@ import FictionetLayerTcp
 import Library
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Congestion.CutOnce
+import TcpLayer.Effect.Arrive.AllowLimitedTransmit
 
 /-! # What a run of `Conn::duplicate` does, step by step
 
@@ -79,78 +80,20 @@ def duplicateCapCongestion (self1 : conn.Conn B E) (eceBlock : Bool)
       ssthresh := lesser c.ssthresh self1.incarnation.congestion.ssthresh }
   else c
 
-/-- `limited_credit` when Limited Transmit does not grant a new credit:
-preserved when SACK is off or `newSack` is set, otherwise cleared to `0`. -/
-def duplicateKeptCredit (self1 : conn.Conn B E) (newSack : Bool) : U8 :=
-  if (match self1.incarnation.agreed.sack with | .Off => true | .On => false) || newSack then
-    self1.incarnation.send_cold.limited_credit
-  else 0#u8
-
-/-- Condition under which Limited Transmit grants one credit before fast
-retransmit. -/
-def DuplicateLimitedGrantCond (self1 : conn.Conn B E) (eceBlock newSack : Bool)
-    (c2 : congestion.Congestion) (unsent : U64) : Prop :=
-  self1.incarnation.congestion.recovery ≠ congestion.Recovery.Fast ∧
-  eceBlock = false ∧
-  0#u64 < c2.duplicate_acks ∧
-  (self1.incarnation.agreed.sack = conn.Sack.Off ∨ newSack = true) ∧
-  self1.incarnation.send_cold.limited_credit < 2#u8 ∧
-  0#u64 < unsent
-
-/-- Connection when Limited Transmit grants one credit: sets `COLD_LIMITED` in
-`cold_mask`, updates `congestion` and `cc`, and sets `limited_credit`. -/
-def duplicateGrantRow (self1 : conn.Conn B E) (c2 : congestion.Congestion)
-    (cc : conn.Cc) (credit : U8) : conn.Conn B E :=
-  { self1 with
-    incarnation :=
-      { self1.incarnation with
-        cold_mask := self1.incarnation.cold_mask ||| conn.COLD_LIMITED,
-        congestion := c2,
-        send_cold := { self1.incarnation.send_cold with limited_credit := credit },
-        cc := cc } }
-
-/-- Connection when Limited Transmit does not grant a credit: updates
-`congestion`, `cc`, and `limited_credit`. -/
-def duplicateKeptRow (self1 : conn.Conn B E) (newSack : Bool)
-    (c2 : congestion.Congestion) (cc : conn.Cc) : conn.Conn B E :=
-  { self1 with
-    incarnation :=
-      { self1.incarnation with
-        congestion := c2,
-        send_cold := { self1.incarnation.send_cold with
-          limited_credit := duplicateKeptCredit self1 newSack },
-        cc := cc } }
-
-/-- Limited Transmit credit update after updating congestion state to `c2` and
-`cc`. -/
-inductive DuplicateLimited (self1 : conn.Conn B E) (eceBlock newSack : Bool)
-    (c2 : congestion.Congestion) (cc : conn.Cc) : conn.Conn B E → Prop
-  /-- Three or more duplicate ACKs: ends Limited Transmit credit. -/
-  | end_credit {self2 : conn.Conn B E}
-      (ge_three : 3#u64 ≤ c2.duplicate_acks)
-      (end_ok : conn.Conn.end_limited_credit iR iM eR eM
-        { self1 with incarnation := { self1.incarnation with congestion := c2, cc := cc } } =
-          ok self2) :
-      DuplicateLimited self1 eceBlock newSack c2 cc self2
-  /-- Fewer than three duplicate ACKs and eligible for Limited Transmit: grants
-  one credit and sets `COLD_LIMITED` in `cold_mask`. -/
-  | grant {unsent : U64} {credit : U8}
-      (lt_three : c2.duplicate_acks < 3#u64)
-      (unsent_ok : conn.Conn.unsent iR iM eR eM
-        { self1 with incarnation := { self1.incarnation with congestion := c2, cc := cc } } =
-          ok unsent)
-      (cond : DuplicateLimitedGrantCond self1 eceBlock newSack c2 unsent)
-      (credit_ok : self1.incarnation.send_cold.limited_credit + 1#u8 = ok credit) :
-      DuplicateLimited self1 eceBlock newSack c2 cc (duplicateGrantRow self1 c2 cc credit)
-  /-- Fewer than three duplicate ACKs and not granting a credit: keeps or
-  clears `limited_credit`. -/
-  | no_grant {unsent : U64}
-      (lt_three : c2.duplicate_acks < 3#u64)
-      (unsent_ok : conn.Conn.unsent iR iM eR eM
-        { self1 with incarnation := { self1.incarnation with congestion := c2, cc := cc } } =
-          ok unsent)
-      (not_cond : ¬ DuplicateLimitedGrantCond self1 eceBlock newSack c2 unsent) :
-      DuplicateLimited self1 eceBlock newSack c2 cc (duplicateKeptRow self1 newSack c2 cc)
+/-- The row after the congestion state `c` and `cc` are stored and Limited Transmit has
+counted the ACK: the third duplicate ACK ends the credit. Without SACK the first two allow one
+more segment each, outside fast recovery. With SACK `enter_sack_recovery` has counted, and an
+ACK with no new block ends the credit. -/
+def duplicateLimited (self1 : conn.Conn B E) (eceBlock newSack : Bool)
+    (c : congestion.Congestion) (cc : conn.Cc) : conn.Conn B E :=
+  let counted := { self1 with incarnation := { self1.incarnation with congestion := c, cc := cc } }
+  let ended := { counted with incarnation := { counted.incarnation with
+    send_cold := { counted.incarnation.send_cold with limited_credit := 0#u8 } } }
+  if 3#u64 ≤ c.duplicate_acks then ended
+  else match self1.incarnation.agreed.sack, self1.incarnation.congestion.recovery with
+    | .On, _ => if newSack then counted else ended
+    | .Off, .Fast => counted
+    | .Off, _ => if 0#u64 < c.duplicate_acks then allowLimited counted eceBlock else counted
 
 /-- Connection with `loss_flight` recorded and `sack_resent` zeroed upon fast
 retransmit. -/
@@ -294,8 +237,8 @@ inductive DuplicateRun (self : conn.Conn B E) (seg : arrive.Seg) (eceBlock newSa
         ok flight)
       (loss_flight : DuplicateLossFlight self1 flight lossFlight)
       (cc_step : DuplicateCc self1 lossFlight c cc resend)
-      (limited : DuplicateLimited iR iM eR eM self1 eceBlock newSack
-        (duplicateCapCongestion self1 eceBlock c) cc self2)
+      (limited : self2 = duplicateLimited self1 eceBlock newSack
+        (duplicateCapCongestion self1 eceBlock c) cc)
       (resend_step : DuplicateResend iR iM eR eM self1 self2 flight eceBlock resend self3)
       (tail : DuplicateSackTail iR iM eR eM self3.incarnation.congestion.recovery self3 out) :
       DuplicateRun self seg eceBlock newSack out

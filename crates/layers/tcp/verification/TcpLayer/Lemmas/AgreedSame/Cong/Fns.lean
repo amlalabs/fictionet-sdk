@@ -132,26 +132,31 @@ theorem isDuplicateAck_eqA (a a' : Agreed) {p : List Event} (h : Same a a' p) (x
     isDuplicateAck a p x = isDuplicateAck a' p x := by
   simp only [isDuplicateAck, sndState_agreed_same a a' p h]
 
+private theorem any_getLast_congr {α : Type} {l : List α} {f g : α → Bool}
+    (same : ∀ q ∈ l, f q = g q) : l.getLast?.any f = l.getLast?.any g := by
+  cases last : l.getLast? with
+  | none => rfl
+  | some q => exact same q (List.mem_of_getLast? last)
+
 theorem newSackInfo_eqA (a a' : Agreed) {tr : List (Entry Message)} (h : Same a a' (proj tr)) :
     newSackInfo a tr = newSackInfo a' tr := by
   unfold newSackInfo
-  have hf : (prefixes tr).filter (dupAckEntry a) = (prefixes tr).filter (dupAckEntry a') :=
-    List.filter_congr fun q hq => by
-      obtain ⟨q1, e⟩ := q
-      cases e <;> simp only [dupAckEntry, isDuplicateAck_eqA a a' (np_prefixes h hq)]
-  rw [hf]
-  generalize hL : List.filter (dupAckEntry a') (prefixes tr) = L
-  have hmem : ∀ x ∈ L, x ∈ prefixes tr := by
-    intro x hx; rw [← hL] at hx; exact (List.mem_filter.mp hx).1
-  cases hl : L.getLast? with
-  | none => rfl
-  | some x =>
-    obtain ⟨q, e⟩ := x
-    cases e with
-    | received r m =>
-      have hm : (q, Entry.received r m) ∈ prefixes tr := hmem _ (List.mem_of_getLast? hl)
-      simp only [TcpLayerTopAgreedSameRttFns.sackedBlocksSinceRto_same a a' (np_prefixes h hm)]
-    | _ => rfl
+  have news : ∀ q ∈ prefixes tr, (match q.2 with
+      | .received x _ => isSackDupAck a q.1 x
+      | _ => false) = (match q.2 with
+      | .received x _ => isSackDupAck a' q.1 x
+      | _ => false) := fun q hq => by
+    split
+    · exact TcpLayerTopAgreedSameRttFns.isSackDupAck_same a a' (np_prefixes h hq) _
+    · rfl
+  have duplicates : ∀ q ∈ prefixes tr, dupAckEntry a q = dupAckEntry a' q := fun q hq => by
+    unfold dupAckEntry
+    split
+    · exact isDuplicateAck_eqA a a' (np_prefixes h hq) _
+    · rfl
+  have filtered := List.filter_congr fun q hq => congrArg₂ (· || ·) (duplicates q hq) (news q hq)
+  exact (congrArg (fun found => Option.any _ (List.getLast? found)) filtered).trans
+    (any_getLast_congr fun q hq => news q (List.mem_filter.mp hq).1)
 
 theorem acksNew_eqA (a a' : Agreed) {p : List Event} (h : Same a a' p) (x : Rx) :
     acksNew a p x = acksNew a' p x := by
@@ -253,13 +258,11 @@ theorem limitedSent_eqA : limitedSent a tr = limitedSent a' tr := by
   intro count pe hpe
   have hq := np_prefixes h hpe
   rcases pe with ⟨pre, event⟩
-  cases event <;> simp only [limitedTransmitAllowed, dupAcks_eqA a a' hq, inRecovery_eqA a a' hq,
-    newSackInfo_eqA a a' hq,
+  cases event <;> simp only [limitedTransmitAllowed, dupAcks_eqA a a' hq,
+    sackDupAcks_eqA a a' hq, inRecovery_eqA a a' hq, newSackInfo_eqA a a' hq,
     flightSize_eqA a a' hq, sndState_agreed_same a a' _ hq,
     acksNew_eqA a a' hq, newOctets_eqA a a' hq]
-  split_ifs with allowed
-  · exact (ite_eq_left_of_eq_true _ _ (eq_true allowed)).symm
-  · exact (ite_eq_right_of_eq_false _ _ (eq_false allowed)).symm
+  split_ifs <;> rfl
 
 theorem firstTransmissionIdx_eqA (y : UInt32) :
     firstTransmissionIdx a tr y = firstTransmissionIdx a' tr y := by

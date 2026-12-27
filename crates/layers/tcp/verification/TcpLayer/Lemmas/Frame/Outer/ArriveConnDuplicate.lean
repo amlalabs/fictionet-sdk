@@ -3,6 +3,7 @@ import TcpLayer.Lemmas.Frame.Outer.Run
 import TcpLayer.Lemmas.Frame.Outer.ArriveConnEpRoundCheck
 import TcpLayer.Lemmas.Frame.Outer.ArriveConnSackRecovery
 import TcpLayer.Lemmas.Frame.Outer.ConnConnEndLimitedCredit
+import TcpLayer.Lemmas.Frame.Outer.ArriveConnAllowLimitedTransmit
 import TcpLayer.Lemmas.Frame.Outer.ConnConnClearLimitedTransmit
 import TcpLayer.Lemmas.Frame.Outer.ArriveConnInitRecoveryBudget
 import TcpLayer.Lemmas.Frame.Outer.ArriveConnCapSuccessiveLoss
@@ -34,6 +35,6 @@ theorem arrive_Conn_duplicate_out
     {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} {n : Std.U64} (h : Has b l m n self) :
     Out b l m n (arrive.Conn.duplicate coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg ece_block new_sack) id := by
   unfold arrive.Conn.duplicate
-  outer_cold_run [arrive_Conn_ep_round_check_out, arrive_Conn_sack_recovery_out, conn_Conn_end_limited_credit_out, conn_Conn_clear_limited_transmit_out, arrive_Conn_init_recovery_budget_out, arrive_Conn_cap_successive_loss_out, conn_Conn_refresh_cold_mask_out]
+  outer_cold_run [arrive_Conn_ep_round_check_out, arrive_Conn_sack_recovery_out, conn_Conn_end_limited_credit_out, arrive_Conn_allow_limited_transmit_out, conn_Conn_clear_limited_transmit_out, arrive_Conn_init_recovery_budget_out, arrive_Conn_cap_successive_loss_out, conn_Conn_refresh_cold_mask_out]
 
 end TcpLayerOuter

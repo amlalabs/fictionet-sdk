@@ -279,7 +279,7 @@ theorem _root_.TcpLayerTopRowSack.RowSackCong.of_quiet {Bf Rn : Type}
     (hsend : row'.send = row.send) (hS : row'.sacked = row.sacked)
     (hres : row'.resend = row.resend) (hrec : row'.congestion.recovery = row.congestion.recovery)
     (hR : row'.send_cold.rxt = row.send_cold.rxt) (hmss : row'.congestion.mss = row.congestion.mss)
-    (hdups : row'.send_cold.sack_dups.val ≤ row.send_cold.sack_dups.val) :
+    (hdups : row'.send_cold.sack_dups = row.send_cold.sack_dups) :
     TcpLayerTopRowSack.RowSackCong lwE row' inc' :=
   h.of_append st (by rw [hS]) hag hent (fun e he => (q e he).2.1)
     (fun e he x m hrx => by rcases (q e he).1 with h0 | ⟨_, h0⟩ <;> rw [hrx] at h0 <;> cases h0)
@@ -287,7 +287,7 @@ theorem _root_.TcpLayerTopRowSack.RowSackCong.of_quiet {Bf Rn : Type}
     (h.first_owed.frame st (by rw [hres]; exact id) hrec (by rw [hsend])
       (fun hm => by rw [hsend] at hm; exact hm) (fun _ => by rw [hsend]) hR hS hmss hag hent (fun e he => Calm.of_quiet (q e he))
       (congrArg (·.una) (sndState_append_quiet _ _ _ q)))
-    hdups
+    hdups hrec
 
 #print axioms TcpLayerTopRowSack.RowSackCong.of_quiet
 

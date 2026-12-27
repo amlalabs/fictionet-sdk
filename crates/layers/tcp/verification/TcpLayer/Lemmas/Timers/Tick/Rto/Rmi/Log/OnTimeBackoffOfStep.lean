@@ -837,6 +837,14 @@ theorem sackedBlocks_rtoBackoff {M : Type} (a : Agreed) (tr : List (Entry M)) (t
   rw [append_backoff_eq, TcpLayerTopRowSack.sackedBlocks_append a _ _ hq hr,
     TcpLayerTopRowSack.sackedBlocks_timeout]
 
+/-- An RTO backoff starts the count of ACKs with a new SACK block again. -/
+theorem sackDupAcks_rtoBackoff {M : Type} (a : Agreed) (tr : List (Entry M)) (t : Nat)
+    (cong : Option CongestionVars) (cr na rep : Bool) :
+    sackDupAcks a (tr ++ rtoBackoffEntries t cong cr na rep) = 0 := by
+  rw [append_backoff_eq, TcpLayerTopRowSackDup.sackDupAcks_append_neutral _ _ _ fun e he => by
+      rcases restKind_of_mem he with ⟨_, rfl⟩ | rfl | rfl | rfl <;> exact ⟨fun _ _ => nofun, fun _ => nofun⟩,
+    TcpLayerTopRowSackDup.sackDupAcks_snoc_timerExpired]
+
 #print axioms sackedBlocks_rtoBackoff
 
 end TcpLayerTopTimersTickRtoRmiLog

@@ -144,16 +144,15 @@ theorem enter_sack_recovery_entered {row next : conn.Conn B E} {ece : Bool}
       (ended = true → next.recovery_exit = some ⟨row.congestion.cwnd, row.congestion.ssthresh,
         row.congestion.mss⟩) := by
   match (TcpEffect.enter_sack_recovery_effect iR iM eR eM row ece ended newSack next).mp run with
-  | .inRecovery _ | .noFlight .. =>
-    exact absurd rfl hne
-  | .beforeRecover _ dup .. | .noLostEdge _ dup .. =>
-    obtain ⟨_, _, hs⟩ := dup.exists_shape
+  | .noFlight .. => exact absurd rfl hne
+  | .inRecovery _ dup | .beforeRecover _ dup .. | .noLostEdge _ dup .. =>
+    obtain ⟨_, _, _, hs, _⟩ := dup.exists_shape
     exact absurd (by rw [hs]) hne
   | .entered (flight := flight) (dataFlight := dataFlight) (maxPrev := rec) (c := cg) (cc := cc)
       (self1 := self1) (self2 := self2) (self4 := self4) (self5 := self5) (recNone := _hr)
       (dupStep := dupStep) (flightOk := flightRun) (ccStep := ccStep) (capOk := capRun)
       (clearOk := clearRun) (budgetOk := budgetRun) (refreshOk := refreshRun) .. =>
-  obtain ⟨dups0, mask0, hself1⟩ := dupStep.exists_shape
+  obtain ⟨dups0, credit0, mask0, hself1, dups0Le⟩ := dupStep.exists_shape
   have flightVal : flight.val = row.send.max.val - row.send.una.val := by
     obtain ⟨f, fRun, fVal⟩ :=
       TcpLayerTopCloseArriveSyncSpec.seq_sub0_spec row.incarnation.send.max row.incarnation.send.una

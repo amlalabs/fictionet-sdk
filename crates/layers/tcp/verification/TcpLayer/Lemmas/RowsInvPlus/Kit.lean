@@ -381,7 +381,7 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
       sendCold.path (by rw [congestion]) (by rw [agreedRow]) (sm := by rw [agreedRow]) (ss := fun h => by rwa [state] at h) log noPath
   · exact sack.of_quiet (fun four => state ▸ four) agreed log quiet send board resendEq
       (by rw [congestion]) rxtEq (by rw [congestion])
-      (Nat.le_of_eq (congrArg UScalar.val sendCold.sack_dups))
+      sendCold.sack_dups
 
 theorem rowRecords_of_append {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}

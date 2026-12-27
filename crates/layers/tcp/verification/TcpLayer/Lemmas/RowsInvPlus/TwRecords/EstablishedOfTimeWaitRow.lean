@@ -246,9 +246,10 @@ theorem rowRecovery_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
           rw [stay.congestion]
           exact TcpLayerTopRowRecovery.not_fast_of_idle_row old fastUna h4t hiss_max
             (congrArg UScalar.val huna_max))
-      dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by
-        rw [hag, hent, dupAcks_snoc_received_idle inc.agreed _ x m hidle_p hu'_p]
-        exact old.dup_idle h4t huna_max)
+      dup_idle := TcpLayerTopRowRecovery.dupIdle_of_noDups (by
+        rw [hag, hent]
+        exact TcpLayerTopRowRecovery.noDups_snoc_idle (hu'_p.trans hidle_p)
+          fun _ => ⟨old.dup_idle h4t huna_max, hidle_p⟩)
       spec_round := by
         intro _ _ _ fast
         rw [stay.congestion] at fast
@@ -304,7 +305,8 @@ theorem rowRecords_tw_stay
       (TcpLayerTopRowSack.FirstOwed.of_none_out (by rw [stay.send_una, stay.send_max, huna_max]))
       (fun _ => by
         rw [stay.send_cold]
-        exact old.2.2.2.sack_dups_idle hfour (Nat.le_of_eq (congrArg UScalar.val huna_max.symm)))⟩
+        exact old.2.2.2.sack_dups_idle hfour (Nat.le_of_eq (congrArg UScalar.val huna_max.symm)))
+      (fun _ apart => absurd (by rw [stay.send_una, stay.send_max, huna_max]) apart)⟩
   intro _
   have agreed : inc'.agreed = inc.agreed := rfl
   rw [hent, agreed, sackedBlocksSinceRto_snoc, historyEmpty]

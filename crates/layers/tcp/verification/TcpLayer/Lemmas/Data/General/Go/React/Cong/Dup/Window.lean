@@ -173,7 +173,7 @@ theorem duplicate_counted_quiet {c d : conn.Conn B E} {seg : arrive.Seg}
       | cubic _ ran =>
         obtain ⟨quiet, -, floor⟩ := cubic_duplicate_ack_quiet ran hnf
         exact ⟨quiet, floor⟩
-    obtain ⟨_, _, rfl⟩ := limited.writes
+    obtain ⟨_, _, rfl⟩ := TcpEffect.duplicateLimited_writes limited
     obtain ⟨-, rfl⟩ | ⟨is, _⟩ := resend.changes
     swap
     · exact absurd is hnf

@@ -467,15 +467,11 @@ theorem emit_limited_credit (C : EmitRecCtx mem laws config key cookieKey device
     · rw [← ecold]; exact limited.2.1
     · rw [← emask]; exact cold
 
-/-- **`RowRecovery.limited_sync` across the emit**, from the one fact it reads that no invariant
-carries yet: with nothing outstanding and a duplicate ACK counted, cwnd is not zero (`idle`). A
-segment with text at SND.MAX past cwnd with data outstanding is Limited Transmit
-(`emit_limited_credit`). -/
-theorem emit_limited_sync_of (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
-    (h : RowRecovery row inc)
-    (idle : row.incarnation.send.una = row.incarnation.send.max →
-      1 ≤ dupAcks inc.agreed (entries inc.log) → 0 < row.incarnation.congestion.cwnd.val)
- :
+/-- **`RowRecovery.limited_sync` across the emit.** A segment with text at SND.MAX past cwnd with
+data outstanding is Limited Transmit (`emit_limited_credit`); with nothing outstanding the rule
+counts no duplicate ACK (`dup_idle`) and allows none. -/
+theorem emit_limited_sync (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+    (h : RowRecovery row inc) :
     HasFourTuple row'.state →
     established (Inc.appendOwn inc [.entry (.sent tx more)]).agreed
       (Inc.appendOwn inc [.entry (.sent tx more)]).proto = true →
@@ -508,10 +504,6 @@ theorem emit_limited_sync_of (C : EmitRecCtx mem laws config key cookieKey devic
       omega
     · simp only [Bool.and_eq_true, beq_iff_eq] at hcond
       obtain ⟨⟨hallow, hcw⟩, hseqn⟩ := hcond
-      have hdup1 : 1 ≤ dupAcks inc.agreed (entries inc.log) := by
-        unfold limitedTransmitAllowed at hallow
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at hallow
-        exact hallow.1.1.1
       have htx := C.htx
       have hdl : tx.seg.data.length = s'.built.plan.text.val := by rw [htx]; exact C.hdlen
       have hnew := newOctets_le_length inc.agreed (proj (entries inc.log)) tx.seg
@@ -572,8 +564,8 @@ theorem emit_limited_sync_of (C : EmitRecCtx mem laws config key cookieKey devic
         by_contra hno
         have he : row.incarnation.send.una = row.incarnation.send.max :=
           UScalar.eq_of_val_eq (by omega)
-        have := idle he hdup1
-        omega
+        rw [(h.dup_idle C.hfour he).not_allowed] at hallow
+        cases hallow
       obtain ⟨hcr, hm⟩ : row.incarnation.send_cold.limited_credit ≠ 0#u8 ∧
           (row.incarnation.cold_mask &&& ((conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) ≠
             0#u8 := by
@@ -594,29 +586,10 @@ theorem emit_limited_sync_of (C : EmitRecCtx mem laws config key cookieKey devic
       omega
   · exact Nat.le_trans old mono
 
-/-- **`RowRecovery.limited_sync` across the emit.** `emit_limited_sync_of` with its `idle` input
-from the old row's `dup_idle`: with nothing outstanding no duplicate ACK is counted. -/
-theorem emit_limited_sync (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
-    (h : RowRecovery row inc) :
-    HasFourTuple row'.state →
-    established (Inc.appendOwn inc [.entry (.sent tx more)]).agreed
-      (Inc.appendOwn inc [.entry (.sent tx more)]).proto = true →
-    (lossEpisode (Inc.appendOwn inc [.entry (.sent tx more)]).agreed
-      (entries (Inc.appendOwn inc [.entry (.sent tx more)]).log)).1 = none →
-    dupAcks (Inc.appendOwn inc [.entry (.sent tx more)]).agreed
-      (entries (Inc.appendOwn inc [.entry (.sent tx more)]).log) < 3 →
-    limitedSent (Inc.appendOwn inc [.entry (.sent tx more)]).agreed
-      (entries (Inc.appendOwn inc [.entry (.sent tx more)]).log) ≤
-        row'.send_cold.limited_sent.val :=
-  emit_limited_sync_of C h (fun hi hd => by
-    have z := h.dup_idle C.hfour hi
-    omega)
-
 end Emit
 
 #print axioms emit_newreno_sync
 #print axioms emit_flight_cover
-#print axioms emit_limited_sync_of
 #print axioms emit_limited_sync
 
 end TcpLayerTopRowEmitRecords

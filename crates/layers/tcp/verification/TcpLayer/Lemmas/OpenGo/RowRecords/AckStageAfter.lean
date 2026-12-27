@@ -554,7 +554,7 @@ theorem ack_limited_nonadv {ack : U64} (lifted : seq.lift_seq c.send.una sg.ack 
       · have hnsyn : (sndState inc.agreed (proj (entries inc.log))).synAcked = false := by
           change (sndState inc.agreed inc.proto).synAcked = false
           rw [(hm.snd_sync hst.four hlt).2.2.2.1, same]; simp
-        have hle := hrec.2.2.2.sack_dups_le hst.four
+        have hle := (hrec.2.2.2.sack_dups hst.four).le
         rw [TcpLayerTopHandshakeSynRecvGoCong.sackDupAcks_zero_of_not_synAcked _ _ hnsyn] at hle
         omega
       · have h0 := hrec.2.2.2.sack_dups_idle hst.four (by rw [same]; omega)
@@ -777,7 +777,7 @@ omit hrel hR hRows hNB hDue hslot hst hcs hm hrec hrun hout x hx es hlog hes in
 theorem ack_go_release_frame :
     c2.orphaned = c.orphaned ∧ c2.settings = c.settings ∧ c2.send.fin = c.send.fin := by
   obtain ⟨_, _, _, input, stage, run, _⟩ := ack_stage_after henv hack
-  obtain ⟨_, _, _, facts⟩ := stage
+  obtain ⟨_, _, _, _, facts⟩ := stage
   obtain ⟨_, _, _, _, _, _, settings, owner, fin⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.after_ack_congestion_frame _ _ _ _ input run
   exact ⟨owner.trans facts.row_owner, settings.trans facts.row_settings, (fin rfl).trans facts.row_fin⟩

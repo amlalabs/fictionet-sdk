@@ -3,6 +3,7 @@ module
 public import FictionetLayerTcp.Groups.arrive_Conn_enter_sack_recovery
 import all FictionetLayerTcp.Groups.arrive_Conn_enter_sack_recovery
 public import FictionetLayerTcpCounted.arrive_Conn_cap_successive_loss
+public import FictionetLayerTcpCounted.arrive_Conn_count_sack_ack
 public import FictionetLayerTcpCounted.arrive_Conn_init_recovery_budget
 public import FictionetLayerTcpCounted.assemble_Runs_lost_edge
 public import FictionetLayerTcpCounted.congestion_cubic_on_loss
@@ -35,41 +36,16 @@ def arrive.Conn.enter_sack_recovery
   C (conn.Conn B E)
   := counted_do
   _root_.Counted.tick.{0}
+  let self1 ←
+    arrive.Conn.count_sack_ack coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self ece_block new_sack
   let (r, b) ←
     match self.incarnation.congestion.recovery with
     | congestion.Recovery.None => _root_.Counted.C.pure (congestion.Recovery.None, true)
     | congestion.Recovery.Fast => _root_.Counted.C.pure (congestion.Recovery.Fast, false)
     | congestion.Recovery.Timeout => _root_.Counted.C.pure (congestion.Recovery.Timeout, false)
-  let self1 ←
-    if ((b && (self.incarnation.send.una > self.incarnation.send.iss)) &&
-      (self.incarnation.send.una < self.incarnation.send.max)) && new_sack
-    then
-      counted_do
-      let i ←
-        if self.incarnation.send_cold.sack_dups < 3#u8
-        then self.incarnation.send_cold.sack_dups + 1#u8
-        else _root_.Counted.C.pure self.incarnation.send_cold.sack_dups
-      conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst
-        {
-          self
-            with
-            incarnation :=
-              {
-                self.incarnation
-                  with
-                  send_cold :=
-                    { self.incarnation.send_cold with sack_dups := i }
-              }
-        }
-    else _root_.Counted.C.pure self
-  let b1 ←
-    match r with
-    | congestion.Recovery.None => _root_.Counted.C.pure true
-    | congestion.Recovery.Fast => _root_.Counted.C.pure false
-    | congestion.Recovery.Timeout => _root_.Counted.C.pure false
-  if b1
+  if b
   then
     let i ← seq.sub0 self.incarnation.send.una 1#u64
     if i < self.incarnation.congestion.recover
@@ -198,12 +174,12 @@ def arrive.Conn.enter_sack_recovery
                           }
                     }
               } flight self.incarnation.send.una self.incarnation.send.max
-          let (e, b2) ←
+          let (e, b1) ←
             match self5.incarnation.agreed.ecn with
             | conn.Ecn.Off => _root_.Counted.C.pure (conn.Ecn.Off, false)
             | conn.Ecn.On => _root_.Counted.C.pure (conn.Ecn.On, true)
           let es ←
-            if b2
+            if b1
             then
               _root_.Counted.C.pure
                 {
@@ -244,7 +220,7 @@ theorem arrive.Conn.enter_sack_recovery.up
   assemble.Run)) (self : conn.Conn B E) (ece_block : Bool)
   (advancing_ack : Bool) (new_sack : Bool)  :
     Up (fictionet_layer_tcp.arrive.Conn.enter_sack_recovery coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self ece_block advancing_ack new_sack) (arrive.Conn.enter_sack_recovery coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self ece_block advancing_ack new_sack) := by
-  have := @fictionet_layer_tcp.Counted.conn.Conn.refresh_cold_mask.up
+  have := @fictionet_layer_tcp.Counted.arrive.Conn.count_sack_ack.up
   have := @fictionet_layer_tcp.Counted.seq.sub0.up
   have := @fictionet_layer_tcp.Counted.assemble.Runs.lost_edge.up
   have := @fictionet_layer_tcp.Counted.congestion.flight.up
@@ -255,6 +231,7 @@ theorem arrive.Conn.enter_sack_recovery.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.cap_successive_loss.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.clear_limited_transmit.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.init_recovery_budget.up
+  have := @fictionet_layer_tcp.Counted.conn.Conn.refresh_cold_mask.up
   unfold fictionet_layer_tcp.arrive.Conn.enter_sack_recovery arrive.Conn.enter_sack_recovery
   count_walk
 
@@ -266,7 +243,7 @@ theorem arrive.Conn.enter_sack_recovery.down
   assemble.Run)) (self : conn.Conn B E) (ece_block : Bool)
   (advancing_ack : Bool) (new_sack : Bool)  :
     Down (fictionet_layer_tcp.arrive.Conn.enter_sack_recovery coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self ece_block advancing_ack new_sack) (arrive.Conn.enter_sack_recovery coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self ece_block advancing_ack new_sack) := by
-  have := @fictionet_layer_tcp.Counted.conn.Conn.refresh_cold_mask.down
+  have := @fictionet_layer_tcp.Counted.arrive.Conn.count_sack_ack.down
   have := @fictionet_layer_tcp.Counted.seq.sub0.down
   have := @fictionet_layer_tcp.Counted.assemble.Runs.lost_edge.down
   have := @fictionet_layer_tcp.Counted.congestion.flight.down
@@ -277,6 +254,7 @@ theorem arrive.Conn.enter_sack_recovery.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.cap_successive_loss.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.clear_limited_transmit.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.init_recovery_budget.down
+  have := @fictionet_layer_tcp.Counted.conn.Conn.refresh_cold_mask.down
   unfold fictionet_layer_tcp.arrive.Conn.enter_sack_recovery arrive.Conn.enter_sack_recovery
   count_walk
 

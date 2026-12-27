@@ -348,7 +348,7 @@ theorem AckSackStage.retx {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
     (LostP before → LostP row) := by
   unfold TcpLayerTopCloseArriveAckSyncSpec.AckSackStage at stage
   dsimp only at stage
-  obtain ⟨prepared, acked, selected, facts⟩ := stage
+  obtain ⟨prepared, acked, selected, _, facts⟩ := stage
   have frame := facts.ece_frame
   have pUna := facts.prepared_una
   have pMax := facts.prepared_max
@@ -398,7 +398,7 @@ theorem AckSackStage.retx {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
         by_cases en : TcpLayerTopCloseArriveAckSyncSpec.DuplicateAckEntry prepared seg ack
         · exact Or.inr en.2.2.2.1
         · exact Or.inl (((nadvSpec adv).2 en).1.trans pRecover)
-      obtain ⟨_, ⟨_, drun⟩ | ⟨e, _⟩, _⟩ := dupRun adv
+      obtain ⟨_, drun⟩ | ⟨e, _⟩ := dupRun adv
       · obtain ⟨d1, d2⟩ := duplicate_retx iR iM eR eM prepared acked _ _ _ pMss drun
         exact ⟨d1, d2, recov⟩
       · subst e

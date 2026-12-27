@@ -106,21 +106,37 @@ theorem sackDupAcks_snoc_received_inc (a : Agreed) (tr : List (Entry Message))
   rw [sackDupAcks_snoc]
   simp [hno, hnone, hsd]
 
-/-- When no episode runs after an advancing receipt with `isSackDupAck = true`,
-`sackDupAcks` becomes one. -/
-theorem sackDupAcks_snoc_received_adv_one (a : Agreed) (tr : List (Entry Message))
-    (x : Rx) (m : RecvMore) (hadv : acksNew a (proj tr) x = true)
-    (hclear : match (lossEpisode a tr).1 with
-      | some ep => le32 ep.recover (sndState a (proj (tr ++ [.received x m]))).una = true
-      | none => True)
-    (hsd : isSackDupAck a tr x = true) :
-    sackDupAcks a (tr ++ [.received x m]) = 1 := by
+/-- An arrival adds at most one to the count, and only with a new SACK block. An ACK of new data
+starts the count again first. -/
+theorem sackDupAcks_snoc_received_bounds (a : Agreed) (tr : List (Entry Message)) (x : Rx)
+    (m : RecvMore) :
+    (if acksNew a (proj tr) x then 0 else sackDupAcks a tr) ≤ sackDupAcks a (tr ++ [.received x m]) ∧
+      sackDupAcks a (tr ++ [.received x m]) ≤
+        (if acksNew a (proj tr) x then 0 else sackDupAcks a tr) +
+          (if isSackDupAck a tr x then 1 else 0) := by
   rw [sackDupAcks_snoc]
-  cases hep : (lossEpisode a tr).1 with
-  | none => simp [hadv, hsd]
+  dsimp only
+  generalize (if acksNew a (proj tr) x then 0 else sackDupAcks a tr) = start
+  cases isSackDupAck a tr x
+  · simp
+  · cases (lossEpisode a tr).1 <;> grind
+
+/-- An ACK with a new SACK block counts unless it leaves a loss episode open. -/
+theorem sackDupAcks_snoc_received_new {a : Agreed} {tr : List (Entry Message)} {x : Rx}
+    (m : RecvMore) (news : isSackDupAck a tr x = true)
+    (out : (lossEpisode a tr).1.isSome = true → repairs a tr x = true) :
+    sackDupAcks a (tr ++ [.received x m]) =
+      (if acksNew a (proj tr) x then 0 else sackDupAcks a tr) + 1 := by
+  rw [sackDupAcks_snoc]
+  dsimp only
+  rw [news]
+  unfold repairs at out
+  have after : proj (tr ++ [.received x m]) = proj tr ++ [.received x] := List.filterMap_append
+  cases episode : (lossEpisode a tr).1 with
+  | none => simp
   | some ep =>
-    rw [hep] at hclear
-    simp [hadv, hclear, hsd]
+    rw [episode] at out
+    simp [after, out rfl]
 
 /-- `isSackDupAck` is `false` whenever SACK was not agreed on the trace prefix. -/
 theorem isSackDupAck_of_not_sackAgreed (a : Agreed) (tr : List (Entry Message)) (x : Rx)
@@ -128,6 +144,22 @@ theorem isSackDupAck_of_not_sackAgreed (a : Agreed) (tr : List (Entry Message)) 
     isSackDupAck a tr x = false := by
   unfold isSackDupAck
   simp [h]
+
+/-- Without SACK the count is zero. -/
+theorem sackDupAcks_of_not_sackAgreed (a : Agreed) (tr : List (Entry Message))
+    (h : sackAgreed (proj tr) = false) : sackDupAcks a tr = 0 := by
+  induction tr using List.reverseRecOn with
+  | nil => rfl
+  | append_singleton tr e ih =>
+    have before : sackAgreed (proj tr) = false := by
+      refine Bool.eq_false_iff.mpr fun agreed => Bool.eq_false_iff.mp h ?_
+      rw [show proj (tr ++ [e]) = proj tr ++ proj [e] from List.filterMap_append]
+      exact TcpLayerTopRowSackMerge.sackAgreed_append agreed _
+    rw [sackDupAcks_snoc]
+    cases e with
+    | received x m => simp [isSackDupAck_of_not_sackAgreed a tr x before, ih before]
+    | timerExpired t => rfl
+    | _ => exact ih before
 
 end Step
 

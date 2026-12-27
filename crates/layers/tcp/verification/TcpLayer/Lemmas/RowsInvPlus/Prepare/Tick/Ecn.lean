@@ -476,7 +476,8 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
                 exact TcpLayerTopRowRecovery.not_fast_of_idle_row hrec0 hrd0.fast_una_le hft
                   hsynSent (congrArg UScalar.val huna_max) fast)
               (fun h h0 => h (hlimRow.symm.trans h0))
-            dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hinc'_ag, hinc'_ent, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])
+            dup_idle := TcpLayerTopRowRecovery.dupIdle_of_noDups (by
+              rw [hinc'_ag, hinc'_ent]; exact TcpLayerTopRowRecovery.noDups_snoc_timer _)
             spec_round := TcpLayerTopRowRecovery.specRound_of_rto (es := []) hinc'_ag hinc'_ent
               (fun _ impossible => nomatch impossible)
             resent_sync := hrec0.resent_sync.timer_idle (fun hf => g_st ▸ hf)
@@ -614,9 +615,10 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
                  sack_hist := fun _ blk hb => ?_
                  sack_crossed := fun _ blk hb => ?_
                  first_owed := TcpLayerTopRowSack.FirstOwed.of_none_out (by rw [g_send]; exact Nat.le_of_not_lt hnot_lt)
-                 sack_dups_le := fun four => by
-                   rw [g_sc, hr0.2.2.2.sack_dups_idle (g_st ▸ four) (Nat.le_of_not_lt hnot_lt)]
-                   exact Nat.zero_le _
+                 sack_dups := fun four => .of_zero
+                   (by rw [g_sc]; exact hr0.2.2.2.sack_dups_idle (g_st ▸ four) (Nat.le_of_not_lt hnot_lt))
+                   fun _ => by
+                     rw [hinc'_ag, hinc'_ent, TcpLayerTopRowSackDup.sackDupAcks_snoc_timerExpired]
                  sack_dups_idle := fun four _ => by
                    rw [g_sc]
                    exact hr0.2.2.2.sack_dups_idle (g_st ▸ four) (Nat.le_of_not_lt hnot_lt) }

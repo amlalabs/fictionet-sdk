@@ -529,6 +529,7 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
           subst hSeatNowEq
           show (if row.incarnation.send_cold.urgent_active = true then _ else row.incarnation.send_cold).sack_dups = 0#u8
           split <;> exact hsack0.sack_dups_idle four0 (Nat.le_of_eq (congrArg UScalar.val huna_max0.symm)))
+        (fun _ apart => absurd (by subst hSeatNowEq; rfl) apart)
 
 end RowTickOfferAndPreparePlus
 

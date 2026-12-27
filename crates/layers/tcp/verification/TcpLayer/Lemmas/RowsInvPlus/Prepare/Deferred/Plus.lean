@@ -725,11 +725,12 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         (fun hf => hmarked_state ▸ hf) (by rw [m_sack]) rfl htr_entry
         (fun e he _ => by simp only [List.mem_singleton] at he; subst he; dsimp only [entry]; exact nofun)
         (fun e he _ _ => by simp only [List.mem_singleton] at he; subst he; dsimp only [entry]; exact nofun)
-        (congrArg (·.una) m_send) (Nat.le_of_eq (by rw [m_send])) (by rw [m_sack]) hfo
-        (Nat.le_of_eq (by
+        (congrArg (·.una) m_send) (by rw [m_send]) (by rw [m_sack]) hfo
+        (by
           rcases harm_unch with rfl | ⟨_, _, _, ha, _⟩
           · rfl
-          · dsimp only [marked, deferRow]; rw [ha]))
+          · dsimp only [marked, deferRow]; rw [ha])
+        (by rw [m_cong])
     have ⟨_, _, _, hat_s''⟩ := written
     have hRec_after : RecordsInv deviceMtu laws s'' cs' := by
       refine recordsInv_step hRec hcnt'' hother''

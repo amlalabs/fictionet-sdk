@@ -673,33 +673,33 @@ theorem TailKeep.trans {Bf Rn : Type} {a b c : conn.Conn Bf Rn} (h1 : TailKeep a
 #print axioms lastSendLe_of
 #print axioms lastSendLe_of_same
 #print axioms rtoEst_of_same
-/-- **`DupIdle` across an arrival.** An ACK of new data restarts the count; any other arrival
-keeps SND.UNA and SND.MAX, so with nothing outstanding after it nothing was outstanding before it
-(the spec's SND.UNA = SND.NXT there): no duplicate is counted and the old count was zero. The
-reaction entries after the receipt keep the count. -/
+theorem Reaction.neutral {e : Entry Msg} (r : Reaction e) :
+    (∀ x m, e ≠ .received x m) ∧ ∀ t, e ≠ .timerExpired t := by
+  rcases r with q | ⟨t, y, rfl⟩
+  · exact q.neutral
+  · exact ⟨fun _ _ => nofun, fun _ => nofun⟩
+
+/-- **`DupIdle` across an arrival.** An ACK of new data restarts the counts; any other arrival
+keeps SND.UNA, so with nothing outstanding after it nothing was outstanding before it. Neither
+way is the arrival a duplicate ACK, and the reaction entries after it keep the counts. -/
 theorem DupIdle.received {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     {x : Rx} {m : RecvMore} {es : List (Entry Msg)} (h : DupIdle row inc)
     (four' : HasFourTuple row'.state → HasFourTuple row.state)
     (hu : (sndState inc.agreed (proj (entries inc.log))).una = UInt32.ofNat row.send.una.val)
     (hnxt : (sndState inc.agreed (proj (entries inc.log))).nxt = UInt32.ofNat row.send.max.val)
-    (kept : acksNew inc.agreed (proj (entries inc.log)) x = false →
-      row'.send.una = row.send.una ∧ row'.send.max = row.send.max)
+    (hu' : (sndState inc.agreed (proj (entries inc.log) ++ [.received x])).una =
+      UInt32.ofNat row'.send.una.val)
+    (smax : row'.send.max = row.send.max)
+    (kept : acksNew inc.agreed (proj (entries inc.log)) x = false → row'.send.una = row.send.una)
     (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = entries inc.log ++ .received x m :: es)
     (react : ∀ e ∈ es, Reaction e) : DupIdle row' inc' := by
-  intro hf hidle
-  have hlog : entries inc'.log = (entries inc.log ++ [.received x m]) ++ es := by
-    rw [log]; simp
-  rw [agreed, hlog, append_reaction_of_snoc _ (dupAcks_snoc_reaction inc.agreed) _ _ react,
-    dupAcks_snoc_received]
-  cases hack : acksNew inc.agreed (proj (entries inc.log)) x
-  · obtain ⟨hu', hm'⟩ := kept hack
-    rw [hu', hm'] at hidle
-    have hdup : isDuplicateAck inc.agreed (proj (entries inc.log)) x = false := by
-      unfold isDuplicateAck
-      simp [hu, hnxt, hidle]
-    simp only [Bool.false_eq_true, ↓reduceIte, hdup]
-    exact h (four' hf) hidle
-  · rfl
+  intro hf idle
+  rw [agreed, log, List.append_cons]
+  rw [smax] at idle
+  refine (noDups_snoc_idle (by rw [hu', hnxt, idle]) fun same => ?_).append
+    fun e he => (react e he).neutral
+  rw [kept same] at idle
+  exact ⟨h (four' hf) idle, by rw [hu, hnxt, idle]⟩
 
 end TcpLayerTopRowRecovery

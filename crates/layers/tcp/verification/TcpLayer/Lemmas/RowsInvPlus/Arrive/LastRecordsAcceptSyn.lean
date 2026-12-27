@@ -226,18 +226,14 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
       (by change row'.send_cold.timer_resent = assemble.Run.EMPTY; rw [hsc0]; simp [conn.SendCold.EMPTY_eq])
       (by rw [hlog']; exact TcpLayerTopRowRecovery.timerResentPosition_bit_quiet_received _ _ _ _ hquiet0 _)
       (by change row'.congestion.recovery ≠ .Timeout; rw [hrecov0]; exact fun h0 => nomatch h0))
-    (TcpLayerTopRowRecovery.dupIdle_of_zero (by
-      have hdup0 : dupAcks inc'.agreed tr0 = 0 := by
-        have h := TcpLayerTopRowRecovery.append_reaction_of_snoc (dupAcks inc'.agreed)
-          (TcpLayerTopRowRecovery.dupAcks_snoc_reaction inc'.agreed) [] tr0
-          (fun e he => Or.inl (hquiet0 e he))
-        rw [List.nil_append] at h
-        rw [h]; rfl
-      have hno_dup : isDuplicateAck inc'.agreed (proj tr0) rx = false := by
-        unfold isDuplicateAck; rw [hpre_proj]
-        simp [sndState, SndState.init, withPrefix, withPrefixAux]
-      rw [hlog', TcpProtoSpec.dupAcks_snoc_received inc'.agreed tr0 rx more, hno_ack, hno_dup, hdup0]
-      rfl))
+    (TcpLayerTopRowRecovery.dupIdle_of_noDups (by
+      have quiet : TcpLayerTopRowRecovery.NoDups inc'.agreed ([] ++ tr0) :=
+        TcpLayerTopRowRecovery.NoDups.append ⟨rfl, rfl⟩ fun e he => (hquiet0 e he).neutral
+      rw [hlog']
+      have empty : proj (entries inc.log) = [] := hpre_proj
+      refine TcpLayerTopRowRecovery.noDups_snoc_received (fun _ => ⟨quiet, ?_⟩) ?_
+      · simp [isDuplicateAck, empty, sndState, SndState.init, withPrefix, withPrefixAux]
+      · simp [isSackDupAck, empty, sndState, SndState.init, withPrefix, withPrefixAux]))
     (TcpLayerTopRowRecovery.FastGate.of_not_fast
       (fun _ hne => absurd (by change row'.send.next = row'.send.max; rw [hnxt, hmax]) hne)
       (fun _ _ ho => hsackIff.mpr ho)
@@ -456,6 +452,8 @@ theorem rowSackCong_accept_syn {row row' : conn.Conn Bf Rn}
       rw [hproto']
       exact TcpLayerTopRowSackMerge.sackAgreed_received rx))
     (fun _ => by change row'.send_cold.sack_dups = 0#u8; rw [hcold, conn.SendCold.EMPTY_eq])
+    (fun _ apart => absurd (UScalar.eq_of_val_eq (by
+      change row'.send.una.val = row'.send.max.val; rw [hmax0, huna0])) apart)
 
 /-- `RowPathCong` for the accepted `SYN-RECEIVED` row (`RowPathCong.fresh`). -/
 theorem rowPathCong_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf Rn}
@@ -604,7 +602,7 @@ theorem lastRecords_finish_listener_handoff {accepted recipient : conn.Conn Bf R
   refine ⟨rowRecovery_frame recovery [] (by rr_parts_by []) RFld.all
       (fun f _ => RFld.logKept_same rfl f) (by rr_fields), ?_,
     path.of_same (RowPathCong.same_state rfl) rfl rfl rfl rfl (fun _ => rfl),
-    sack.of_same_hist id rfl (fun _ => rfl) rfl (Nat.le_refl _) rfl sack.first_owed sack.sack_dups_le (Nat.le_refl _)⟩
+    sack.of_same_hist id rfl (fun _ => rfl) rfl (Nat.le_refl _) rfl sack.first_owed sack.sack_dups (Nat.le_refl _)⟩
   refine RowReads.frame reads [.reopenFromTw] (by parts_same) [] (by xparts_same)
     RObs.all (RObs.kept_of_eq rfl _) [.SynReceived] (by
       change accepted.state ∈ [.SynReceived]

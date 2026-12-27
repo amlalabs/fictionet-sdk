@@ -300,7 +300,7 @@ theorem accept_ack_stage_core
         (lwE.view sk1.rows).length = (lwE.view c.sacked.rows).length ∧
         (cm1.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
         ColdMaskSound row ∧
-        ((((sack_len > 0#u8) && sack_on) = false ∧ sk1 = c.sacked) ∨
+        ((((sack_len > 0#u8) && sack_on) = false ∧ learned = false ∧ sk1 = c.sacked) ∨
           (((sack_len > 0#u8) && sack_on) = true ∧
             ∃ c1 : conn.Conn B E,
               arrive.Conn.ingest_sack_blocks iR iM eR eM c0 sack sack_len inspectNew ack =
@@ -313,7 +313,7 @@ theorem accept_ack_stage_core
           Or.inr ⟨hsl, _, hing, rfl⟩⟩
       · exact ⟨false, c.sacked, c.send_cold.ep_seg_sent, c.cold_mask,
           by simp only [hsl, Bool.false_eq_true, ↓reduceIte]; rfl,
-          hsacked, rfl, rfl, hcms0, Or.inl ⟨Bool.eq_false_iff.mpr hsl, rfl⟩⟩
+          hsacked, rfl, rfl, hcms0, Or.inl ⟨Bool.eq_false_iff.mpr hsl, rfl, rfl⟩⟩
     obtain ⟨learned, sk1, segments, cm1, hs1_ok, hsk1_inv, hsk1_cap, hdef1, hcms1, h1_src⟩ := hs1
     let self1 : conn.Conn B E := { c0 with
       sacked := sk1, incarnation.send_cold.ep_seg_sent := segments, incarnation.cold_mask := cm1 }
@@ -894,14 +894,6 @@ theorem accept_ack_stage_core
       · have same := (TcpLayerArrive.ok_inj hs2_ok).symm
         exact ⟨congrArg TcpLayerTopAckStageGate.limBit same,
           congrArg TcpLayerTopAckStageGate.iwBit same⟩
-    have learnedFrom (yes : learned = true) : SackLearned iR iM eR eM c sack sack_len := by
-      rcases h1_src with ⟨no, _⟩ | ⟨_, ingested, run, _⟩
-      · simp only [no, Bool.false_eq_true, ↓reduceIte] at hs1_ok
-        have flag := congrArg Prod.snd (TcpLayerArrive.ok_inj hs1_ok)
-        rw [yes] at flag
-        cases flag
-      · rw [yes] at run
-        exact ⟨inspectNew, ack, c0, ingested, rfl, rfl, rfl, run⟩
     have resent : self6.incarnation.resend = self3.incarnation.resend ∨ ResentIntoClosed self3 self6 := by
       rcases TcpEffect.closedResend_cases windowed with same | ⟨first, closed, expired, back, flight, text⟩
       · exact Or.inl same
@@ -910,18 +902,21 @@ theorem accept_ack_stage_core
         · exact lt_of_lt_of_eq expired kept
         · exact absurd (none ▸ expired) (Nat.lt_irrefl _)
     have stageSack : AckSackStage iR iM eR eM lwE c c.congestion.ssthresh self6 seg ack sack sack_len := by
-      refine ⟨self2, acked, self3, {
+      refine ⟨self2, acked, self3, learned, {
         ece_frame := h2_frame, prepared_una := rfl, prepared_max := rfl,
-        advancing := nativeAdvance, nonadvancing := ackedDuplicate, sack_run := ⟨learned, recoveryRun⟩,
+        advancing := nativeAdvance, nonadvancing := ackedDuplicate, sack_run := recoveryRun,
         sack_outcome := ack_sack_stage_outcome iR iM eR eM lwE _ _ _ _ _ learned ackedMask h3_sk
           ackedFloor ackedCeiling ackedCongestion recoveryRun,
-        acked_una := h3_una, acked_max := h3_max, row_congestion := rfl, same_duplicate_entry := ?_,
+        acked_una := h3_una, acked_max := h3_max, acked_iss := h3_iss, row_congestion := rfl, same_duplicate_entry := ?_,
         ece_input := ⟨{ input := self1, ecn := rfl, una := rfl, max := rfl, fin := rfl, run := hs2_ok }⟩,
         advancing_ecn := fun adv => by
           obtain ⟨advanced, step, ecn⟩ := h3_ecnAdv adv
           exact ⟨_, (congrArg (·.ecn) step).trans (congrArg (fun before : conn.EcnState =>
             { before with hold_end := TcpEffect.eceHoldEnd c.ecn ece_on advanced }) ecn)⟩,
-        duplicate_run := fun hn => ⟨_, h3_dupRun hn, learnedFrom⟩,
+        duplicate_run := h3_dupRun,
+        sack_read := h1_src.imp_right fun ⟨on, ingested, run, same⟩ =>
+          ⟨on, c0, ingested, rfl, rfl, rfl, run, same⟩,
+        prepared_mask := hcms2, kept_board := h3_skkeep, pruned_board := h3_prune, row_board := rfl,
         acked_agreed := h3_ag, row_ecn := rfl, row_recovery_exit := rfl,
         row_resend := resent, row_cold := rfl, row_next := rfl, row_limited_bit := gateRow,
         prepared_resend := rfl, prepared_next := rfl, prepared_cold := rfl,
@@ -1067,7 +1062,8 @@ theorem accept_ack_stage_core
       recvStorage.1, recvStorage.2, stageHold, repair, mss,
       ⟨fun held => timerHoldKept.trans (h3_hold.trans (h2_mono held)),
         fun zero => h5_probe (Or.inr zero), stageRearm, stageStop,
-        ⟨mw', sk1, hmw_val, h1_src.imp id (fun ⟨b, c1, run, eq⟩ => ⟨b, learned, c1, run, eq⟩),
+        ⟨mw', sk1, hmw_val, h1_src.imp (fun ⟨off, _, same⟩ => ⟨off, same⟩)
+          (fun ⟨b, c1, run, eq⟩ => ⟨b, learned, c1, run, eq⟩),
           h3_skkeep, h3_prune⟩⟩, resendFrame⟩
 
 end SyncAck
