@@ -86,10 +86,6 @@ private theorem datagrams_left6_named (stood : Stood codeOffsets s n state m g r
       rw [path]
       exact now_ routedHop
 
-private theorem v6_octets (bytes : Std.Array U8 16#usize) :
-    core.num.U128.to_be_bytes (core.num.U128.from_be_bytes bytes) = bytes :=
-  AddressOctets.u128_from_be_bytes_inj _ _ (AddressOctets.u128_from_to _)
-
 /-- The IPv6 head that stays queued at rest waits for a hop or for its source. -/
 theorem datagrams_left6 (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock))
     (head : waiting r slot = x :: others) (six : isV6 x.2.source = true) :
@@ -107,8 +103,9 @@ theorem datagrams_left6 (stood : Stood codeOffsets s n state m g r) (rest : AtRe
         intro zero
         cases to_.symm.trans (unnamed (by rw [Unspecified, source, valueOf, zero]; rfl))
       simpa only [source, to_] using
-        datagrams_left6_named stood rest head (source.trans (congrArg addresses.Address.V6 (v6_octets a).symm))
-          (to_.trans (congrArg addresses.Address.V6 (v6_octets b).symm)) nonzero
+        datagrams_left6_named stood rest head
+          (source.trans (congrArg addresses.Address.V6 (AddressOctets.u128_to_from a).symm))
+          (to_.trans (congrArg addresses.Address.V6 (AddressOctets.u128_to_from b).symm)) nonzero
 
 #print axioms datagrams_left6
 

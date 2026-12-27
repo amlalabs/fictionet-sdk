@@ -1,3 +1,4 @@
+import AddressOctets
 import StackProofs.Top.Glue.UdpSourced
 import StackProofs.Top.Glue.UdpSendSliceCall
 import StackProofs.Top.Glue.PollPublicUdpLifecycleOps
@@ -281,7 +282,7 @@ private theorem socket_source_of_classify
       · simp only [hz, ↓reduceIte, Std.bind_ok] at hSrc
         have hEq : SourceCheck.Unspecified = sc := Library.ok_inj hSrc
         have ha : a = Array.repeat 4#usize 0#u8 := by
-          have h1 := UdpLayerRfc.to_from_u32 a
+          have h1 := AddressOctets.u32_to_from a
           rw [hz] at h1
           have h0 : core.num.U32.to_be_bytes 0#u32 = Array.repeat 4#usize 0#u8 := by
             have hv : (core.num.U32.to_be_bytes 0#u32).val = (Array.repeat 4#usize 0#u8).val := by

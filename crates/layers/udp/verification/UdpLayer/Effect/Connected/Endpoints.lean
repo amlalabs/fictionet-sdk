@@ -1,3 +1,4 @@
+import AddressOctets
 import DatagramsInterface.Effect.EndpointsAddresses
 import FictionetLayerUdp.Groups.connected_endpoints
 import UdpLayer.Effect.UdpAddresses
@@ -21,6 +22,6 @@ theorem endpoints_of_pair {source destination : fictionet_core.addresses.Address
   unfold connected.endpoints
   cases source <;> cases destination <;>
     simp_all [udp_addresses_v4_v6, udp_addresses_v6_v4, DatagramsEffect.endpoints_addresses_eq,
-      lift, UdpLayerRfc.to_from_u32, UdpLayerRfc.to_from_u128]
+      lift, AddressOctets.u32_to_from, AddressOctets.u128_to_from]
 
 end UdpEffect

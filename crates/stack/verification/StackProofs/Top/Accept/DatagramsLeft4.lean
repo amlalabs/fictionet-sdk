@@ -56,7 +56,7 @@ theorem datagrams_left4 (stood : Stood codeOffsets s n state m g r) (rest : AtRe
     | V4 b =>
       have octets (a : Std.Array U8 4#usize) : addresses.Address.V4 a =
           .V4 (core.num.U32.to_be_bytes (core.num.U32.from_be_bytes a)) :=
-        congrArg _ (AddressOctets.u32_from_be_bytes_inj _ _ (AddressOctets.u32_from_to _).symm)
+        congrArg _ (AddressOctets.u32_to_from a).symm
       have named : core.num.U32.from_be_bytes a ≠ 0#u32 :=
         fun zero => specified (by rw [Unspecified, source, valueOf, zero]; rfl)
       obtain ⟨view, reads⟩ := IpReads.exists StackDriven.ipMem_laws state.ifaceState.stack.ip

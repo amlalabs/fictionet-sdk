@@ -20,10 +20,8 @@ theorem quote_v4_address (packet : Slice U8) (offset : Nat) (fits : offset + 4 â
   let octets : Array U8 4#usize := Array.make 4#usize
     [packet.val[offset]'(by omega), packet.val[offset + 1]'(by omega),
       packet.val[offset + 2]'(by omega), packet.val[offset + 3]'(by omega)]
-  have roundTrip : core.num.U32.to_be_bytes (core.num.U32.from_be_bytes octets) = octets :=
-    AddressOctets.u32_from_be_bytes_inj _ _ (AddressOctets.u32_from_to _)
   change (core.num.U32.to_be_bytes (core.num.U32.from_be_bytes octets)).val = _
-  rw [roundTrip, IpLayerReroute.four_bytes packet.val offset (by exact fits)]
+  rw [AddressOctets.u32_to_from, IpLayerReroute.four_bytes packet.val offset (by exact fits)]
   rfl
 
 /-- A fixed IPv6 quote provides the same endpoints as the wire slice. -/
