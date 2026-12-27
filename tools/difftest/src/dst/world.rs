@@ -14,6 +14,7 @@ use fictionet_difftest_guest::{GUEST_MAC, fill, mismatch};
 
 use super::edge::{Edge, EdgeLog};
 use super::frames::{self, Piece, Seg};
+use super::judge::TENTATIVE_US;
 use super::plan::{
     Act, Chaos, Conn, Event as NetEvent, Forge, Fragments, Icmp, Net, Open, Rng, Scenario, Strip,
     TimeWaitSyn, To, Udp, When, flood_port,
@@ -101,6 +102,8 @@ pub struct SubjectSide {
     pub unsupported: Vec<TcpSetting>,
     /// When the connection was over for this side.
     pub done_at: Option<i64>,
+    /// When it dials again, once a dial was refused (`dials_again`).
+    again_at: i64,
     pause_until: i64,
     chunk: usize,
     fired: Vec<bool>,
@@ -1140,6 +1143,17 @@ fn wire_side(events: &[Event], d: Direction, sport: u16, dport: u16) -> WireSide
 /// to come up and its writes to be taken before it closes anyway.
 pub const FINISH_US: i64 = 60_000_000;
 
+/// How long an application waits before it dials again (`dials_again`).
+const DIAL_AGAIN_US: i64 = 10_000;
+
+/// Whether an application whose dial was refused with `error` at `now` dials
+/// again: its host's IPv6 address is still under duplicate address detection,
+/// so there is no source for the connection yet (RFC 4862 5.4; `connect` on
+/// Linux gives `EADDRNOTAVAIL`). Every other refusal is the dial's result.
+fn dials_again(conn: &Conn, now: i64, error: &str) -> bool {
+    conn.v6 && now < TENTATIVE_US && error == "Unaddressable"
+}
+
 /// The stack under test's applications.
 struct Apps<'s> {
     scenario: &'s Scenario,
@@ -1200,7 +1214,7 @@ impl Apps<'_> {
         }
     }
 
-    fn open(&mut self, stack: &mut dyn Stack, i: usize) {
+    fn open(&mut self, stack: &mut dyn Stack, i: usize, now: i64) {
         let conn = &self.scenario.conns[i];
         let socket = stack.tcp_socket(&conn.tcp);
         let result = match conn.open {
@@ -1212,6 +1226,12 @@ impl Apps<'_> {
             ),
         };
         let side = &mut self.sides[i];
+        if let Err(e) = &result
+            && dials_again(conn, now, e)
+        {
+            side.again_at = now + DIAL_AGAIN_US;
+            return;
+        }
         side.socket = Some(socket);
         side.open_error = result.err();
     }
@@ -1280,8 +1300,8 @@ impl Apps<'_> {
         for i in 0..self.sides.len() {
             let conn = &self.scenario.conns[i];
             if self.sides[i].socket.is_none() {
-                if now >= conn.open_at {
-                    self.open(stack, i);
+                if now >= conn.open_at.max(self.sides[i].again_at) {
+                    self.open(stack, i, now);
                 } else {
                     continue;
                 }
@@ -1351,7 +1371,7 @@ impl Apps<'_> {
         for (i, side) in self.sides.iter().enumerate() {
             let conn = &self.scenario.conns[i];
             if side.socket.is_none() {
-                t.push(conn.open_at);
+                t.push(conn.open_at.max(side.again_at));
             }
             if side.pause_until > now {
                 t.push(side.pause_until);
@@ -1689,6 +1709,7 @@ fn run_within(
     // The UDP sockets of the stack under test that take inbound datagrams.
     let mut subject_udp: BTreeMap<usize, usize> = BTreeMap::new();
     let mut udp_started = vec![false; scenario.udp.len()];
+    let mut peer_at: Vec<i64> = scenario.conns.iter().map(|c| c.peer_at).collect();
     let mut peer_started: Vec<bool> = scenario
         .conns
         .iter()
@@ -1803,11 +1824,16 @@ fn run_within(
         }
         // Peers' active opens.
         for (i, c) in scenario.conns.iter().enumerate() {
-            if !peer_started[i] && now >= c.peer_at {
-                peer_started[i] = true;
-                if let Err(e) = peer.connect(i, c, scenario) {
-                    out.peer_error[i] = Some(e);
+            if !peer_started[i] && now >= peer_at[i] {
+                let result = peer.connect(i, c, scenario);
+                if let Err(e) = &result
+                    && dials_again(c, now, e)
+                {
+                    peer_at[i] = now + DIAL_AGAIN_US;
+                    continue;
                 }
+                peer_started[i] = true;
+                out.peer_error[i] = result.err();
             }
         }
         // The peer.
@@ -1959,12 +1985,11 @@ fn run_within(
                 .filter(|(_, s)| !**s)
                 .map(|(u, _)| u.at)
                 .min(),
-            scenario
-                .conns
+            peer_at
                 .iter()
                 .zip(&peer_started)
                 .filter(|(_, s)| !**s)
-                .map(|(c, _)| c.peer_at)
+                .map(|(at, _)| *at)
                 .min(),
             tw_due
                 .iter()
@@ -2686,6 +2711,40 @@ mod tests {
                     Transport::Tcp(t) if t.has(flag::SYN)))
         });
         assert!(syn, "over at {} us", out.elapsed);
+    }
+
+    #[test]
+    fn a_dial_during_duplicate_address_detection_is_made_again() {
+        use super::super::plan::{Extra, generate};
+        use super::super::{Pairing, PeerKind, run_sim};
+        use crate::suite::Kind;
+        let mut s = generate(8_000_001, 0, &crate::dst::plan::DrawSettings::default());
+        s.conns.truncate(1);
+        s.events.clear();
+        s.udp.clear();
+        s.chaos.loss_ppm = 0;
+        let c = &mut s.conns[0];
+        c.v6 = true;
+        c.open = Open::SubjectConnects;
+        c.open_at = 100_000;
+        c.peer.mode = Mode::Sink;
+        c.extra = Extra::default();
+        c.strip = None;
+        c.actions.clear();
+        let pairing = Pairing {
+            subject: Kind::Ours,
+            peer: PeerKind::Sim(Kind::Ours),
+        };
+        let (out, _) = run_sim(&s, pairing, &crate::dst::Shared::default());
+        assert_eq!(out.subject[0].open_error, None);
+        assert!(out.subject[0].synchronized());
+
+        let mut c = s.conns[0].clone();
+        assert!(dials_again(&c, TENTATIVE_US - 1, "Unaddressable"));
+        assert!(!dials_again(&c, TENTATIVE_US, "Unaddressable"));
+        assert!(!dials_again(&c, 0, "InvalidState"));
+        c.v6 = false;
+        assert!(!dials_again(&c, 0, "Unaddressable"));
     }
 
     #[test]
