@@ -98,6 +98,7 @@ structure LoopbackTcpFourthClosePoll (ifc : iface.InterfaceOf R0 MB0) (ss : AppV
   changed : ifcAfter.changed = false
   config : socketsAfter.config_gen = ifcAfter.stack.config_gen
   hostClock : socketsAfter.tcp.host.clock = 0#u64
+  hostMicros : socketsAfter.tcp.host.micros = 0#u64
   cookie : socketsAfter.tcp.host.cookie_sent_at = ss.tcp.host.cookie_sent_at
   mtu : socketsAfter.tcp.host.device_mtu = ss.tcp.host.device_mtu
   owed : socketsAfter.tcp.host.owed_len = 0#usize
@@ -137,10 +138,10 @@ theorem bare_ip_loopback_tcp_fourth_close_poll_of_sockets
     (ackOwed : receiver.incarnation.ack_owed = true)
     (fields : LoopbackFinAckNativeFields receiver)
     (receive : iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice
-      vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant ⟨[packet], none⟩ (clockedSockets ss 0#u64) =
+      vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant ⟨[packet], none⟩ (tableClocked ss 0#u64) =
       ok (true, ifc, ⟨[], none⟩, loopbackPeerFinReceivedSockets ss
         (loopbackReverseFinHost ss.tcp.host sentServer client receiver extra)))
-    (clock : client.now = 0#u64)
+    (clock : client.now = 0#u64) (fine : ss.tcp.host.micros = 0#u64)
     (owed : ss.tcp.host.owed_len = 0#usize)
     (deferred : ss.tcp.host.deferred_mask = 0#u8)
     (reportsBefore : ss.tcp.host.reports_owed = false)
@@ -238,22 +239,23 @@ theorem bare_ip_loopback_tcp_fourth_close_poll_of_sockets
       prepare emit rfl owed deferred quiet finish
   let ifcAfter : iface.InterfaceOf R0 MB0 := { ifc with stack := { ifc.stack with ip, turn := .Second } }
   have prePull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem ifc
-      (clockedSockets ss 0#u64) =
-      ok (true, ifc, clockedSockets ss 0#u64) := by
-    have hEq : { clockedSockets ss 0#u64 with udp_quiet := true } =
-        clockedSockets ss 0#u64 :=
+      (tableClocked ss 0#u64) =
+      ok (true, ifc, tableClocked ss 0#u64) := by
+    have hEq : { tableClocked ss 0#u64 with udp_quiet := true } =
+        tableClocked ss 0#u64 :=
       (show ∀ s : AppVecSockets, s.udp_quiet = true → { s with udp_quiet := true } = s from
-        fun s h => by cases s; dsimp only at h; subst h; rfl) (clockedSockets ss 0#u64) udpQuiet
-    have h := bare_ip_loopback_pull_phase_quiet ifc (clockedSockets ss 0#u64) quietBefore reportsBefore udpErr udpCount
+        fun s h => by cases s; dsimp only at h; subst h; rfl) (tableClocked ss 0#u64) udpQuiet
+    have h := bare_ip_loopback_pull_phase_quiet ifc (tableClocked ss 0#u64) quietBefore reportsBefore udpErr udpCount
     rwa [hEq] at h
   have poll := bare_ip_loopback_poll_synced ifc ifc ifc ifcAfter
     ⟨[packet], none⟩ ⟨[], none⟩ ⟨[frame], none⟩ ss _ received pulled socketsAfter
-    true true .SocketStateChanged quietBefore now unchanged synced prePull receive pulling egress
+    true true .SocketStateChanged quietBefore now unchanged synced fine prePull receive pulling egress
   exact ⟨{
     ifcAfter, socketsAfter, frame, datagram := d, sequence, acknowledgment, poll, quiet := afterQuiet
     rows := rfl, hostTurn := rfl, entries := rfl, count := rfl, pending := rfl
     tcpSet := rfl, room, now, changed := unchanged, config := synced
-    hostClock := clock, cookie := rfl, mtu := rfl, owed, deferred, prepared := rfl, reports, udp := rfl, udpQuiet := rfl
+    hostClock := clock, hostMicros := fine, cookie := rfl, mtu := rfl, owed, deferred, prepared := rfl, reports,
+        udp := rfl, udpQuiet := rfl
     seqWire, ackWire
     frameLength := frameLen, ipv4 := encoding, ihl, total, tos, mf, offset := off, protocol := proto
     source, destination := dest, payload }⟩
@@ -269,10 +271,10 @@ theorem bare_ip_loopback_tcp_fourth_close_poll
     (ackOwed : receiver.incarnation.ack_owed = true)
     (fields : LoopbackFinAckNativeFields receiver)
     (receive : iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice
-      vecTcpSocketsMemory udpSockMem third.ifcAfter loopbackZeroInstant ⟨[third.frame], none⟩ (clockedSockets third.socketsAfter 0#u64) =
+      vecTcpSocketsMemory udpSockMem third.ifcAfter loopbackZeroInstant ⟨[third.frame], none⟩ (tableClocked third.socketsAfter 0#u64) =
       ok (true, third.ifcAfter, ⟨[], none⟩, loopbackPeerFinReceivedSockets third.socketsAfter
         (loopbackReverseFinHost third.socketsAfter.tcp.host third.sent client receiver extra)))
-    (clock : client.now = 0#u64)
+    (clock : client.now = 0#u64) (fine : third.socketsAfter.tcp.host.micros = 0#u64)
     (owed : third.socketsAfter.tcp.host.owed_len = 0#usize)
     (deferred : third.socketsAfter.tcp.host.deferred_mask = 0#u8)
     (reportsBefore : third.socketsAfter.tcp.host.reports_owed = false)
@@ -286,7 +288,7 @@ theorem bare_ip_loopback_tcp_fourth_close_poll
     Nonempty (LoopbackTcpFourthClosePoll third.ifcAfter third.socketsAfter third.frame third.sent receiver extra) := by
   exact bare_ip_loopback_tcp_fourth_close_poll_of_sockets third.ifcAfter third.socketsAfter third.frame
     third.sent client extra third.quiet third.turn third.sentState third.sentWake third.sentOwes receiver state
-    ackOwed fields receive clock owed deferred reportsBefore clientReports receivedReports room pending
+    ackOwed fields receive clock fine owed deferred reportsBefore clientReports receivedReports room pending
     now unchanged synced udpErr udpCount third.udpQuiet spareQuiet
 
 #print axioms loopback_native_time_wait_ack_plan

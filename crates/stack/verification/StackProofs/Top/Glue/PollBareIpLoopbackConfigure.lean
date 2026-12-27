@@ -59,8 +59,6 @@ private structure FreshBareIpStack (s : Stack R0 MB0) : Prop where
   icmpEmpty : s.ip.host.icmp.len = 0#usize
   routes4Empty : s.ip.host.routes4_len = 0#usize
   routes6Empty : s.ip.host.routes6_len = 0#usize
-  last4 : s.ip.host.last4 = (0#u32, none)
-  last4Until : s.ip.host.last4_until = core.num.U64.MAX
   last6 : s.ip.host.last6 = (0#u128, 0#u128, none)
   last6Until : s.ip.host.last6_until = core.num.U64.MAX
   sixEmpty : s.ip.host.six.len = 0#usize
@@ -93,8 +91,7 @@ private theorem bare_ip_loopback_fresh (s : iface.InterfaceOf R0 MB0)
     exact mtuVal.symm.trans (congrArg UScalar.val mtu)
   subst n
   obtain ⟨_, linkCall⟩ := linkOf
-  have mediumEq : medium = .Ip := by
-    exact (congrArg Prod.fst (Result.ok_injective linkCall)).symm
+  have mediumEq : medium = .Ip := (link_of_picks linkCall).1
   obtain ⟨linkMedium, linkMtu, _, noAddrs, noBroadcasts, noNeighbours, noUsed, noOwn, _, linkDue, _⟩ :=
     link_new_initial_fields arenas medium mac sources s.cx.device_ip_mtu link linkNew
   have queues : link.owed_up_len = 0#usize ∧ link.owed_len = 0#usize ∧
@@ -135,12 +132,10 @@ private theorem bare_ip_loopback_fresh (s : iface.InterfaceOf R0 MB0)
         initStackIpConfig, layout.addresses4Eq, limit4] using reasmWake
   obtain ⟨has4, has6, cap4, mtu6, quietIcmp, r4, r6, sixLen, sixGw, sixRouter, resolution, noPmtu4, noRedirect,
     noPmtu6, reassembly⟩ := fields
-  have cleared : s.stack.ip.host.last4 = (0#u32, none) ∧
-      s.stack.ip.host.last4_until = core.num.U64.MAX ∧
-      s.stack.ip.host.last6 = (0#u128, 0#u128, none) ∧
+  have cleared : s.stack.ip.host.last6 = (0#u128, 0#u128, none) ∧
       s.stack.ip.host.last6_until = core.num.U64.MAX := by
     rw [ipEq, configured.outEq]
-    exact ⟨rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl⟩
   exact {
     medium := by rw [linkEq]; exact linkMedium.trans mediumEq
     deviceMtu := by rw [linkEq]; exact linkMtu.trans mtu
@@ -176,10 +171,8 @@ private theorem bare_ip_loopback_fresh (s : iface.InterfaceOf R0 MB0)
     icmpEmpty := quietIcmp
     routes4Empty := r4
     routes6Empty := r6
-    last4 := cleared.1
-    last4Until := cleared.2.1
-    last6 := cleared.2.2.1
-    last6Until := cleared.2.2.2
+    last6 := cleared.1
+    last6Until := cleared.2
     sixEmpty := sixLen
     sixGateway := sixGw
     sixRouter := sixRouter }
@@ -208,13 +201,14 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
   obtain ⟨kept, hostPlaces, linkPlaces, keeps, installed, hostHead, _⟩ :=
     bare_ip_loopback_install_address s.ip.host s.link broadcasts fresh.host4Empty
       (by rw [fresh.addressLimit]; decide) (.inl fresh.linkEmpty) fresh.neighbours
-  let h : StackHost R0 MB0 := { s.ip.host with v4 := hostPlaces, v4_len := 1#usize }
+  let h : StackHost R0 MB0 := { s.ip.host with
+    v4 := hostPlaces, v4_len := 1#usize, last4 := (0#u32, none), last4_until := core.num.U64.MAX }
   let link : LinkLayerState.ArrayLink := { s.link with
     addresses := linkPlaces
     addresses_len := 1#usize
     arp_due := core.num.U64.MAX }
   have emptyRoutes := install_routes_none_id h fresh.routes4Empty fresh.routes6Empty
-    fresh.last4 fresh.last4Until fresh.last6 fresh.last6Until
+    rfl rfl fresh.last6 fresh.last6Until
   let ip : StackEffect.StackIp R0 MB0 := { s.ip with host := h }
   obtain ⟨_, configuredIp, applyConfig⟩ := fresh_ip_configured ip (mtu := 1500#usize) (by decide)
     (by change s.ip.host.config.mtu = _; rw [fresh.config]; rfl) fresh.linkMtu6

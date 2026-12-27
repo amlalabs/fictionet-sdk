@@ -19,7 +19,7 @@ theorem learn_at_clock {link out : ArrayLink} {address : U32} {mac : Std.Array U
     Link.learn Mem { link with now := clock } address mac now insert announced =
       ok (merged, { out with now := clock }) := by
   have frame := ((learn_effect Mem link address mac now insert announced merged out).mp ran).frame
-  have moved := learn_same (s := link) (t := { link with now := clock }) rfl rfl rfl rfl rfl rfl rfl ran
+  have moved := learn_same (s := link) (t := { link with now := clock }) rfl rfl rfl rfl rfl rfl rfl rfl ran
   exact moved.trans (congrArg (fun l : ArrayLink => ok (merged, { l with now := clock })) frame).symm
 
 end LinkLayerArp

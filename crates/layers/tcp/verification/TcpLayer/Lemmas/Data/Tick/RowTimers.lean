@@ -102,10 +102,12 @@ theorem row_ticked_empty (run : rowTick iR iM eR eM row now = ok next) : TcpEffe
 
 /-- A segment's row runs its timers first, and last what it has waiting starts to wait. If the timers close it, the segment
 changes nothing about it; if it still waits in SYN-SENT, a segment with ACK goes to `arrive_syn_sent`. -/
-theorem ticks_first {key : Std.Array U8 32#usize} {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
+theorem ticks_first {key : Std.Array U8 32#usize} {micros : Std.U64} {decoded : fictionet_proto_tcp.segment.Decoded}
+    {sg : arrive.Seg}
     {bytes : Slice U8} {net : fictionet_proto_tcp.segment.Network} {sp dp : U16} {ce offers : Bool} {mtu : U32}
     {reply : arrive.Reply}
-    (run : arrive_row_with_mtu iR iM eR eM row key decoded sg bytes net sp dp ce offers now mtu = ok (reply, next)) :
+    (run : arrive_row_with_mtu iR iM eR eM row key micros decoded sg bytes net sp dp ce offers now mtu =
+        ok (reply, next)) :
     ∃ ticked handled, rowTick iR iM eR eM row now = ok ticked ∧ next = TcpEffect.waitedRow handled ∧
       (ticked.incarnation.state = .Closed → handled = ticked) ∧
       (ticked.incarnation.state = .SynSent → arrive.has sg.flags arrive.ACK = ok true →

@@ -4,7 +4,6 @@ import TcpLayer.Effect.Output.Outgoing
 import TcpLayer.Effect.Tcp.AddressesOf
 import TcpLayer.Effect.Output.Build
 import TcpLayer.Effect.Output.FullHeaderLen
-import TcpLayer.Effect.Tcp.Isn
 import TcpLayer.Effect.Seq.Lt32
 import TcpLayer.Effect.Output.NeedsFullHeader
 import TcpLayer.Effect.Conn.OweChallengeAck
@@ -28,6 +27,7 @@ import TcpLayer.Effect.Seq.Constants
 import RfcAcceptance
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Emit.Row.PlanRowResult
 import TcpLayer.Lemmas.Timers.OfferRow.ResumeSettled
 import TcpLayer.Acceptance.SliceFixtures
 import TcpSegmentCheck
@@ -41,23 +41,6 @@ The examples of `TcpLayerTier1.plan_row_reopen_isn_rfc` and
 open Aeneas Aeneas.Std Result fictionet_layer_tcp TcpSegmentCheck
 
 namespace TcpLayerAcceptance
-
-theorem isn_v4_ok (key : Array U8 32#usize) :
-    ∃ v, isn key row.incarnation.ends 0#u64 = ok v := by
-  simp only [TcpEffect.isn_eq]
-  have haddr : addresses_of row.incarnation.ends.network =
-      ok (fictionet_core.addresses.Address.V4 (core.num.U32.to_be_bytes 0#u32),
-          fictionet_core.addresses.Address.V4 (core.num.U32.to_be_bytes 0#u32)) := by
-    simp only [TcpEffect.addresses_of_eq, fictionet_core.addresses.Address.v4]
-    simp [row, v4, lift]
-  rw [haddr, bind_ok]
-  simp only [row, uncurry_apply_pair, lift, bind_ok]
-  obtain ⟨off, hoff⟩ := EndpointsProofs.isn_hash_total key
-    (fictionet_core.addresses.Address.V4 (core.num.U32.to_be_bytes 0#u32)) 0#u16
-    (fictionet_core.addresses.Address.V4 (core.num.U32.to_be_bytes 0#u32)) 0#u16
-  rw [hoff, bind_ok]
-  exact ⟨_, rfl⟩
-
 
 theorem ts_offset_v4_ok (key : Array U8 32#usize) :
     ∃ v, ts_offset key row.incarnation.ends = ok v := by
@@ -93,16 +76,16 @@ theorem syn_unsent_reopen_wit :
 
 theorem plan_row_reopen_wit :
     ∃ okFlag row' built',
-      plan_row asRef asMut asRefRuns asMutRuns reopenRow (Array.repeat 32#usize 0#u8) emptyBuilt 0#u64 =
+      plan_row asRef asMut asRefRuns asMutRuns reopenRow (Array.repeat 32#usize 0#u8) 0#u64 emptyBuilt 0#u64 =
         ok (okFlag, row', built') := by
   simp only [TcpEffect.plan_row_eq]
   rw [TcpEffect.plan_row_clock (show reopenRow.now = 0#u64 from rfl), bind_ok]
   rw [syn_unsent_reopen_wit, bind_ok]
   simp only [↓reduceIte]
   simp only [TcpEffect.seat_syn_iss_eq]
-  obtain ⟨iss, hiss⟩ := isn_v4_ok (Array.repeat 32#usize 0#u8)
-  have hiss' : isn (Array.repeat 32#usize 0#u8) reopenRow.incarnation.ends 0#u64 = ok iss := hiss
-  rw [hiss', bind_ok]
+  obtain ⟨iss, hiss, -⟩ := TcpLayerTopTimersEmitRow.isn_spec (Array.repeat 32#usize 0#u8) reopenRow.incarnation.ends
+    (TcpEffect.isnTime 0#u64 0#u64)
+  rw [hiss, bind_ok]
   simp only [reopenRow, ↓reduceIte, TcpEffect.sub0_eq, TcpEffect.wire_eq, TcpEffect.lt32_eq, lift, bind_ok]
   have hiss1 : ∃ iss1 : U32,
       (if (decide (0#u32 < core.num.U32.wrapping_sub iss

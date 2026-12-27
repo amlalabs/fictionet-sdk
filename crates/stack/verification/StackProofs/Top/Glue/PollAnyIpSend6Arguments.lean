@@ -33,7 +33,8 @@ structure SendArguments6 (c : Config) (e6 : Addresses6) (r6 : List routes.Route6
   d0 : (core.num.U128.from_be_bytes da).val ≠ 0
   d1 : (core.num.U128.from_be_bytes da).val ≠ 1
   multicast : ¬ ((core.num.U128.from_be_bytes da).val / 2 ^ 120 = 255 ∧
-    ((core.num.U128.from_be_bytes da).val / 2 ^ 112) % 16 = 0)
+    (((core.num.U128.from_be_bytes da).val / 2 ^ 112) % 16 = 0 ∨
+      (((core.num.U128.from_be_bytes da).val / 2 ^ 112) % 16 = 1 ∧ c.loopback = false)))
   s1 : (core.num.U128.from_be_bytes sa).val ≠ 1
   unicast : (core.num.U128.from_be_bytes sa).val / 2 ^ 120 ≠ 255
   from_ : SendSource6 c e6 r6 clock rq (core.num.U128.from_be_bytes sa)
@@ -76,8 +77,12 @@ theorem IpNativeEvolvedInv.sendArguments6 (inv : IpNativeEvolvedInv c e4 e6 r4 r
       simp [h1]
     · unfold IpEffect.destinationRefused6
       have top : d120 = 255#u128 := UScalar.eq_of_val_eq (by rw [hd120v, h1]; rfl)
-      have low : (UScalar.cast .U8 d112 &&& 15#u8) = 0#u8 := UScalar.eq_of_val_eq (by rw [low4, h2]; rfl)
-      simp [top, low]
+      rcases h2 with h2 | ⟨h2, off⟩
+      · have low : (UScalar.cast .U8 d112 &&& 15#u8) = 0#u8 := UScalar.eq_of_val_eq (by rw [low4, h2]; rfl)
+        simp [top, low]
+      · have low : (UScalar.cast .U8 d112 &&& 15#u8) = 1#u8 := UScalar.eq_of_val_eq (by rw [low4, h2]; rfl)
+        rw [inv.cfgEq]
+        simp [top, low, off]
     · unfold IpEffect.sourceRefused6
       have h1 : src = 1#u128 := UScalar.eq_of_val_eq (by rw [h]; rfl)
       simp [h1]

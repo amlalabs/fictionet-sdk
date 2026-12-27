@@ -63,7 +63,7 @@ def Tcp.offer
                 memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                 memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                 memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                { row with reset := r } self.key self.built eff1
+                { row with reset := r } self.key self.micros self.built eff1
             let (b2, row2, planned1) ←
               if planned = PLAN_AGAIN
               then
@@ -74,7 +74,7 @@ def Tcp.offer
                     memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                     memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                     memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row1
-                    self.key b1 eff1
+                    self.key self.micros b1 eff1
                 _root_.Counted.C.pure (b3, row3, planned2)
               else _root_.Counted.C.pure (b1, row1, planned)
             if planned1 != 1#u8
@@ -150,7 +150,7 @@ def Tcp.offer
                         with
                         incarnation := { row.incarnation with state := s },
                         reset := r
-                    } self.key self.built eff1
+                    } self.key self.micros self.built eff1
                 let (b3, row2, planned1) ←
                   if planned = PLAN_AGAIN
                   then
@@ -161,7 +161,7 @@ def Tcp.offer
                         memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                         memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                         memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                        row1 self.key b2 eff1
+                        row1 self.key self.micros b2 eff1
                     _root_.Counted.C.pure (b4, row3, planned2)
                   else _root_.Counted.C.pure (b2, row1, planned)
                 if planned1 != 1#u8
@@ -221,7 +221,7 @@ def Tcp.offer
                       with
                       incarnation := { row.incarnation with state := s },
                       reset := r
-                  } self.key self.built eff
+                  } self.key self.micros self.built eff
               let (b3, row2, planned1) ←
                 if planned = PLAN_AGAIN
                 then
@@ -232,7 +232,7 @@ def Tcp.offer
                       memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                       memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                       memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                      row1 self.key b2 eff
+                      row1 self.key self.micros b2 eff
                   _root_.Counted.C.pure (b4, row3, planned2)
                 else _root_.Counted.C.pure (b2, row1, planned)
               if planned1 != 1#u8
@@ -285,7 +285,7 @@ def Tcp.offer
                 memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                 memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                 memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                { row with reset := r } self.key self.built eff
+                { row with reset := r } self.key self.micros self.built eff
             let (b2, row2, planned1) ←
               if planned = PLAN_AGAIN
               then
@@ -296,7 +296,7 @@ def Tcp.offer
                     memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                     memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                     memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row1
-                    self.key b1 eff
+                    self.key self.micros b1 eff
                 _root_.Counted.C.pure (b3, row3, planned2)
               else _root_.Counted.C.pure (b1, row1, planned)
             if planned1 != 1#u8

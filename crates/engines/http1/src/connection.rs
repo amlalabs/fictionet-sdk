@@ -69,6 +69,13 @@ impl Info {
             expects: false,
         },
     };
+
+    /// Whether nothing may be sent behind this request before its final
+    /// response: it can't be repeated, or what follows may belong to another
+    /// protocol.
+    const fn is_last(&self) -> bool {
+        !self.traits.idempotent | self.upgrade
+    }
 }
 
 /// What the oldest pending request is owed without an application command.
@@ -96,8 +103,8 @@ pub struct Rules<const PENDING: usize> {
     next_number: u64,
     /// Pending requests with an error to answer.
     errors: usize,
-    /// Pending requests whose method is not idempotent.
-    unrepeatable: usize,
+    /// Pending requests that nothing may be sent behind.
+    last: usize,
     /// No request after this one is processed (RFC 9112 9.6).
     process_limit: Option<u64>,
     stop_requests: bool,
@@ -117,7 +124,7 @@ impl<const PENDING: usize> Rules<PENDING> {
             first: 0,
             next_number: 0,
             errors: 0,
-            unrepeatable: 0,
+            last: 0,
             process_limit: None,
             stop_requests: false,
             stop_processing: false,
@@ -217,8 +224,8 @@ impl<const PENDING: usize> Rules<PENDING> {
         self.rows[at] = info;
         self.pending += 1;
         self.next_number = number.wrapping_add(1);
-        if !info.traits.idempotent {
-            self.unrepeatable += 1;
+        if info.is_last() {
+            self.last += 1;
         }
         if info.error.is_some() {
             self.errors += 1;
@@ -234,8 +241,8 @@ impl<const PENDING: usize> Rules<PENDING> {
         if info.error.is_some() & (self.errors != 0) {
             self.errors -= 1;
         }
-        if !info.traits.idempotent & (self.unrepeatable != 0) {
-            self.unrepeatable -= 1;
+        if info.is_last() & (self.last != 0) {
+            self.last -= 1;
         }
         self.start = self.slot(1);
         self.pending -= 1;
@@ -428,8 +435,8 @@ impl<const PENDING: usize> Rules<PENDING> {
     }
 
     /// A 101 to the oldest request may go (RFC 9110 7.8): it offered the
-    /// upgrade, is HTTP/1.1, got the 100 it asked for, and no error
-    /// response is owed.
+    /// upgrade, is HTTP/1.1, is all received, got the 100 it asked for, and
+    /// no error response is owed.
     pub const fn upgrade_allowed(&self) -> bool {
         if self.stop_processing {
             return false;
@@ -437,7 +444,7 @@ impl<const PENDING: usize> Rules<PENDING> {
         let Some(info) = self.oldest() else {
             return false;
         };
-        if info.error.is_some() | !info.traits.modern | !info.upgrade {
+        if info.error.is_some() | !info.received | !info.traits.modern | !info.upgrade {
             return false;
         }
         if info.expect.expects & !info.expect.sent100 {
@@ -446,7 +453,8 @@ impl<const PENDING: usize> Rules<PENDING> {
         self.may_close()
     }
 
-    /// A 2xx to the oldest request, a CONNECT, may go (RFC 9110 9.3.6).
+    /// A 2xx to the oldest request, a CONNECT, may go once all of it is
+    /// received (RFC 9110 9.3.6).
     pub const fn tunnel_allowed(&self) -> bool {
         if self.stop_processing {
             return false;
@@ -454,7 +462,7 @@ impl<const PENDING: usize> Rules<PENDING> {
         let Some(info) = self.oldest() else {
             return false;
         };
-        if info.error.is_some() {
+        if info.error.is_some() | !info.received {
             return false;
         }
         self.may_close()
@@ -489,8 +497,8 @@ impl<const PENDING: usize> Rules<PENDING> {
     /// A request may be sent (`CanSendRequest`): no "close" was sent or
     /// received (RFC 9112 9.3, 9.6), no pipelining on a connection that
     /// retries a failed pipeline until the first final response, none
-    /// after a request that is not idempotent (RFC 9112 9.3.2), and a row
-    /// is free.
+    /// after a request that is not idempotent (RFC 9112 9.3.2) or offers an
+    /// upgrade (RFC 9110 7.8), and a row is free.
     pub const fn request_allowed(&self) -> bool {
         if self.stop_requests {
             return false;
@@ -498,7 +506,7 @@ impl<const PENDING: usize> Rules<PENDING> {
         if self.recovery_gate & (self.pending != 0) {
             return false;
         }
-        if self.unrepeatable != 0 {
+        if self.last != 0 {
             return false;
         }
         self.pending < PENDING

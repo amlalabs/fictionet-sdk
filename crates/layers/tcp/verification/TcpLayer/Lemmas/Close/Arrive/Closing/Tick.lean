@@ -390,7 +390,7 @@ theorem tick_settles (row row1 : conn.Conn B E) (now : U64) (prem : TickPremises
                   | false => rfl
                   | true => exact absurd ((TcpEffect.halfOpenPassive_iff row).mp h).1 hns_row
                 simp only [userTimeoutDeadline, owed, conn.Conn.state, conn.Conn.user_timeout_ms,
-                  conn.Conn.send, conn.Conn.probe_answered, conn.Conn.retrans,
+                  conn.Conn.send, conn.Conn.probe_answered,
                   conn.Conn.keep_alive_ms, conn.Conn.probes_unanswered, conn.Conn.last_heard,
                   conn.Conn.keep_alive_from, conn.Conn.rtt, hho1, hho2, Bool.false_eq_true, ↓reduceIte]
                 rfl

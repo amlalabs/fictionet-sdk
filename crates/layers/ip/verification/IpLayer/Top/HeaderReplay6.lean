@@ -31,6 +31,14 @@ private theorem takes6_kept (routed : v.Routed w)
   rw [show w.toIpAdmissionView = _ from routed]
   rfl
 
+/-- A destination that was not refused is not refused later: routing keeps the loopback setting. -/
+private theorem allowed6_kept (routed : v.Routed w) (old : IpAdmissionReads mem before.host v.toIpAdmissionView)
+    (new : IpAdmissionReads mem after.host w.toIpAdmissionView)
+    {d high16 high8 : U128} (away : ¬ IpEffect.destinationRefused6 before.host.config.loopback d high16 high8) :
+    ¬ IpEffect.destinationRefused6 after.host.config.loopback d high16 high8 := by
+  rw [← new.config, show w.toIpAdmissionView = _ from routed]
+  exact old.config ▸ away
+
 /-- If the route readings and IPv6 address tests are kept, a request that IP put off waits on reoffer. -/
 theorem RoutedInv.reoffer_later
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6}
@@ -81,7 +89,8 @@ theorem RoutedInv.reoffer_later
             have native := inv.admission_reads new
             exact (IpEffect.header_for_effect mem _ _ _).2 (.v6Refused dest
               ((IpEffect.hop6_for_effect mem _ _ _ _).2 (.refused
-                ((IpEffect.route6_for_effect mem _ _ _ _).2 (.checked source plain scope top away first allowed
+                ((IpEffect.route6_for_effect mem _ _ _ _).2 (.checked source plain scope top
+                  (allowed6_kept routed oldAdmission native away) first allowed
                   (.lookup named cold (.later ((native.holds6_run _).trans (congrArg ok holds))
                     ((native.takes6_run _).trans (congrArg ok take)) (tests.symm ▸ test))))))))
 
@@ -138,7 +147,8 @@ private theorem route6_reoffers
           exact cached_or_table src named (.inr ((takes6_kept routed oldAt newAt old new src).trans
             (Library.ok_inj ((oldAdmission.takes6_run _).symm.trans owns))))
     obtain ⟨next, picked⟩ := picked
-    exact ⟨next, IpEffect.route6_for_of_run mem (.checked source plain scope top away first allowed picked)⟩
+    exact ⟨next, IpEffect.route6_for_of_run mem (.checked source plain scope top
+      (allowed6_kept routed (oldInv.admission_reads old) admission away) first allowed picked)⟩
 
 /-- While routing is kept, a short IPv6 request that got a header gets that header again, including under any-IP. -/
 theorem RoutedInv.reoffer_ready6

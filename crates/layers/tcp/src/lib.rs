@@ -376,6 +376,9 @@ pub struct Tcp<M: Memory> {
     /// from it (RFC 9293 section 3.7.1: `MMS_R`); zero selects the
     /// standalone defaults.
     pub(crate) device_mtu: u32,
+    /// The caller's clock in microseconds, which an initial sequence number
+    /// is chosen by; every other time of TCP's is in whole milliseconds.
+    pub(crate) micros: u64,
     /// Fast-path bitmask: `DEFERRED_ROWS` when at least one row was deferred,
     /// `DEFERRED_OWED` when the head owed reset was deferred at `deferred_at`.
     pub(crate) deferred_mask: u8,
@@ -441,6 +444,7 @@ where
             advice_owed: self.advice_owed,
             too_big: self.too_big,
             device_mtu: self.device_mtu,
+            micros: self.micros,
             deferred_mask: self.deferred_mask,
             deferred_at: self.deferred_at,
             text_untimed: self.text_untimed,
@@ -509,9 +513,8 @@ pub(crate) const fn same_ends(a: &Ends, b: &Ends) -> bool {
     }
 }
 
-/// The ticks of the ISN clock M in a millisecond: RFC 9293 section 3.4.1's
-/// clock ticks every 4 microseconds.
-const ISS_PER_MS: u32 = 250;
+/// The microseconds of a tick of the ISN clock M (RFC 9293 section 3.4.1).
+const ISN_TICK_MICROS: u64 = 4;
 
 /// The local and remote addresses of `network`, a network as a segment
 /// this host sends reads it (local source).
@@ -529,20 +532,20 @@ pub(crate) const fn addresses_of(network: &Network) -> (Address, Address) {
     }
 }
 
-/// The ISN of the connection with `ends` sending its first SYN at `now`.
+/// The ISN of the connection with `ends` whose number is chosen at `micros`,
+/// in microseconds.
 ///
 /// "ISN = M + F(localip, localport, remoteip, remoteport, secretkey)" (RFC
-/// 6528 section 3, RFC 9293 section 3.4.1, MUST-8 and MUST-9), in
-/// milliseconds: M is the clock that ticks every 4 microseconds, taken
-/// modulo 2^32; `F()` is the keyed pseudorandom function of `key` (core's
+/// 6528 section 3, RFC 9293 section 3.4.1, MUST-8 and MUST-9): M is the clock
+/// that ticks every 4 microseconds, taken modulo 2^32; `F()` is the keyed pseudorandom function of `key` (core's
 /// `isn_hash`).
 #[must_use]
 #[cold]
 #[inline(never)]
-pub(crate) fn isn(key: &[u8; 32], ends: &Ends, now: u64) -> u32 {
+pub(crate) fn isn(key: &[u8; 32], ends: &Ends, micros: u64) -> u32 {
     let (local, remote) = addresses_of(&ends.network);
     let offset = isn_hash(key, &local, ends.local_port, &remote, ends.remote_port);
-    offset.wrapping_add((now as u32).wrapping_mul(ISS_PER_MS))
+    offset.wrapping_add((micros / ISN_TICK_MICROS) as u32)
 }
 
 /// Per-connection timestamp clock offset (RFC 7323 section 7.1, RECOMMENDED).
@@ -742,6 +745,7 @@ impl<M: Memory> Tcp<M> {
             advice_owed: false,
             too_big: None,
             device_mtu: 0,
+            micros: 0,
             deferred_mask: 0,
             deferred_at: FAR,
             text_untimed: false,
@@ -759,6 +763,13 @@ impl<M: Memory> Tcp<M> {
     /// standalone defaults.
     pub const fn set_device_mtu(&mut self, mtu: u32) {
         self.device_mtu = mtu;
+    }
+
+    /// Sets the caller's clock in microseconds. The calls after it are made
+    /// in its millisecond. An initial sequence number needs the finer time,
+    /// since its clock ticks every 4 microseconds (RFC 9293 section 3.4.1).
+    pub const fn set_micros(&mut self, micros: u64) {
+        self.micros = micros;
     }
 
     /// Enables SYN cookies with independently sourced entropy for this host.
@@ -1833,6 +1844,7 @@ impl<M: Memory> Tcp<M> {
                     arrive_row_with(
                         row,
                         &self.key,
+                        self.micros,
                         decoded,
                         seg,
                         bytes,
@@ -1847,6 +1859,7 @@ impl<M: Memory> Tcp<M> {
                     arrive_row_with_mtu(
                         row,
                         &self.key,
+                        self.micros,
                         decoded,
                         seg,
                         bytes,
@@ -2224,9 +2237,9 @@ impl<M: Memory> Tcp<M> {
         } else {
             clock
         };
-        let mut planned = plan_row(row, &self.key, &mut self.built, eff);
+        let mut planned = plan_row(row, &self.key, self.micros, &mut self.built, eff);
         if planned == PLAN_AGAIN {
-            planned = plan_row(row, &self.key, &mut self.built, eff);
+            planned = plan_row(row, &self.key, self.micros, &mut self.built, eff);
         }
         if planned != 1 {
             return None;
@@ -2267,9 +2280,9 @@ impl<M: Memory> Tcp<M> {
         } else {
             clock
         };
-        let mut planned = plan_row(row, &self.key, &mut self.built, eff);
+        let mut planned = plan_row(row, &self.key, self.micros, &mut self.built, eff);
         if planned == PLAN_AGAIN {
-            planned = plan_row(row, &self.key, &mut self.built, eff);
+            planned = plan_row(row, &self.key, self.micros, &mut self.built, eff);
         }
         if planned != 1 {
             return None;
@@ -3514,14 +3527,18 @@ fn tick_if_not_deferred<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[R
 
 /// Seats the initial sequence number on the first SYN (RFC 9293 §3.4.1 and
 /// RFC 6191 TIME-WAIT reuse), outlined off the steady-state `plan_row` path.
+/// It is chosen in the millisecond `now`, at the microsecond of it that the
+/// caller's clock `micros` shows.
 /// The timestamp offset (`send_cold.ts_offset`) is already seated when the
 /// row may use Timestamps (`listen` or `host_set`).
 fn seat_syn_iss<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     row: &mut Conn<B, E>,
     key: &[u8; 32],
+    micros: u64,
     now: u64,
 ) {
-    let mut iss = isn(key, &row.incarnation.ends, now);
+    let at = now.wrapping_mul(1000).wrapping_add(micros % 1000);
+    let mut iss = isn(key, &row.incarnation.ends, at);
     if row.reopen.from_tw {
         let prev_last = wire(sub0(row.reopen.prev_max, 1));
         if !lt32(prev_last, iss) {
@@ -3529,7 +3546,7 @@ fn seat_syn_iss<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
         }
     }
     row.seat_iss(iss);
-    row.incarnation.isn_chosen_at = now;
+    row.incarnation.isn_chosen_at = at;
 }
 
 /// What [`plan_row`] answers when the restart after idle lowered cwnd
@@ -3550,6 +3567,7 @@ const PLAN_AGAIN: u8 = 2;
 fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     row: &mut Conn<B, E>,
     key: &[u8; 32],
+    micros: u64,
     built: &mut Built,
     now: u64,
 ) -> u8 {
@@ -3559,7 +3577,7 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
         row.now = now;
     }
     if row.syn_unsent() {
-        seat_syn_iss(row, key, now);
+        seat_syn_iss(row, key, micros, now);
     }
     // What waits for the window may be due already.
     row.resume_wait();
@@ -3629,6 +3647,7 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
 fn arrive_row_with<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     row: &mut Conn<B, E>,
     key: &[u8; 32],
+    micros: u64,
     decoded: &segment::Decoded,
     seg: Seg,
     bytes: &[u8],
@@ -3642,6 +3661,7 @@ fn arrive_row_with<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>
     arrive_row_with_mtu(
         row,
         key,
+        micros,
         decoded,
         seg,
         bytes,
@@ -3664,6 +3684,7 @@ fn arrive_row_with<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>
 fn arrive_row_with_mtu<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     row: &mut Conn<B, E>,
     key: &[u8; 32],
+    micros: u64,
     decoded: &segment::Decoded,
     seg: Seg,
     bytes: &[u8],
@@ -3725,7 +3746,7 @@ fn arrive_row_with_mtu<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Ru
             // The SYN,ACK goes at ISS, so a bare SYN seats the ISS first.
             if row.syn_unsent() & !has(seg.flags, ACK) & !has(seg.flags, RST) & has(seg.flags, SYN)
             {
-                seat_syn_iss(row, key, now);
+                seat_syn_iss(row, key, micros, now);
             }
             let shift = row.incarnation.agreed.receive_shift;
             row.arrive_syn_sent(

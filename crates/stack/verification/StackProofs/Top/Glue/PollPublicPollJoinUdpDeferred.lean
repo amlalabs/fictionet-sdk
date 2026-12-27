@@ -83,7 +83,7 @@ theorem UdpCarried.deferred {u : UdpState} (storage : UdpStorageLaws mem)
     (now : U64) : ∃ u', udpDeferred mem u now = ok u' ∧
       UdpGoesOn mem c₀ facts₀ n next accepted ended u' [.deferred (callTime now)] := by
   obtain ⟨rfl, q, tagged, at_⟩ := carried.head ready
-  obtain ⟨u', run⟩ := udp_deferred_returns (udpRowsOkOfLawful storage.rows) (now := now) at_.state.body.count at_.inside
+  obtain ⟨u', run⟩ := udp_deferred_returns (udpRowsOkOfLawful storage.rows) (now := now) at_.state.body.count
   refine ⟨u', run, ?_⟩
   obtain ⟨_, _, sock, _, _, _, _, _, _, rfl, _, read, _⟩ := ready.ready
   obtain ⟨_, error, state⟩ := at_.state.deferred storage at_.inside read run
@@ -126,7 +126,7 @@ theorem UdpCarried.waiting {u : UdpState} (storage : UdpStorageLaws mem)
   have readM := written.written
   rw [← chosen] at readM
   have sameError : marked.send_error = u.send_error := by rw [written.fields]
-  obtain ⟨u', run⟩ := udp_deferred_returns laws (now := now) (written.count.trans at_.state.body.count) inside
+  obtain ⟨u', run⟩ := udp_deferred_returns laws (now := now) (written.count.trans at_.state.body.count)
   refine ⟨marked, u', mark, run, ?_⟩
   obtain ⟨e, queued, head, slot, asked⟩ | ⟨ordinary, idle, earlier, packet, later, src, addrs, sent, selected, destination⟩ :=
     at_.head

@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.ClockedSocketsSelf
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynAckTx
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeIpIngress
 
@@ -264,6 +265,8 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_storage
       f.closedPending f.closedNow urgent keepAlive synSlice hSynSliceLen hSynSliceEnc
   let hostRx : AppVecTcpHost :=
     { p1.synTx.hostAfter with rows := loopbackTwoTcpRows serverSynRcvd p1.synTx.rowAfter }
+  have fine : p1.ss1.tcp.host.micros = 0#u64 := by
+    rw [p1.ss1TcpHost, p1.synTx.hostAfterEq]; exact opened.hostMicros
   have hMtu1500 : p1.ss1.tcp.host.device_mtu = 1500#u32 := by
     rw [p1.ss1TcpHost, p1.synTx.hostAfterEq]; exact opened.hostDeviceMtu
   have hTakeAll : ∀ segBytes : Slice U8,
@@ -275,10 +278,10 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_storage
     have hEq : segBytes = synSlice := by apply Slice.ext; rw [hVal, hSynSliceVal]
     rw [hEq, hMtu1500, p1.ss1TcpHost]
     exact hTakeMtu
-  have hPrePull := bare_ip_loopback_pull_phase_quiet p1.iface1 (clockedSockets p1.ss1 0#u64) p1.quiet1
+  have hPrePull := bare_ip_loopback_pull_phase_quiet p1.iface1 (tableClocked p1.ss1 0#u64) p1.quiet1
     (by rw [p1.ss1TcpHost, p1.synTx.hostAfterEq]; exact opened.hostReportsOwed)
     p1.ss1UdpSendErr p1.ss1UdpCount
-  have hRecv := bare_ip_loopback_receive_one_tcp_frame p1.iface1 { clockedSockets p1.ss1 0#u64 with udp_quiet := true } p1.synFrame p1.ipDatagram
+  have hRecv := bare_ip_loopback_receive_one_tcp_frame p1.iface1 { tableClocked p1.ss1 0#u64 with udp_quiet := true } p1.synFrame p1.ipDatagram
     (.Row 0#usize) hostRx p1.quiet1
     (by rw [p1.ss1TcpCount]; decide)
     (by rw [p1.frameLen]; decide) (by rw [p1.frameLen]; decide)
@@ -335,7 +338,8 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_storage
     rw [poll_medium_dispatch true bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
       p1.iface1 p1.iface1 p1.iface1 loopbackZeroInstant loopbackZeroInstant ⟨[p1.synFrame], none⟩ p1.ss1
       hAdv (by simp [p1.iface1Changed])]
-    rw [p1.quiet1.lastNow, p1.ss1ConfigGen, ite_eq_right (by simp)]
+    rw [p1.quiet1.lastNow, clock_micros_zero p1.iface1Now, clockedSockets_fine _ fine,
+      p1.ss1ConfigGen, ite_eq_right (by simp)]
     apply thenOk3 hPrePull
     apply thenOk4 hRecv
     apply thenOk3 hPull

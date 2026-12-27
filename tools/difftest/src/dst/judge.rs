@@ -2112,6 +2112,7 @@ fn udp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                         && !u.port_unreachable
                         && size + 48 <= 1500
                         && !error_replaced_while_resolving(s, out, i, v6)
+                        && !may_be_evicted(s, out, i, v6)
                     {
                         j.findings.push(finding(
                             "port-unreachable",
@@ -7323,53 +7324,57 @@ mod tests {
     }
 
     #[test]
-    fn evicted_fragmented_udp_is_not_udp_delivery_failure() {
+    fn evicted_fragmented_udp_owes_neither_delivery_nor_port_unreachable() {
         use super::super::frames::Checksum;
         use super::super::plan::{Fragments, To, Udp, UdpItem};
-        let mut s = plain();
-        s.udp.push(UdpItem {
-            at: 28,
-            udp: Udp::Inbound {
-                v6: false,
-                to: To::Own,
-                size: 41,
-                open: true,
-                checksum: Checksum::Zero,
-                fragments: Some(Fragments {
-                    size: 16,
-                    order: 1,
-                    duplicate: None,
-                    missing: None,
-                    overlap: None,
-                    late: None,
-                    odd_middle: false,
-                }),
-            },
-        });
-        let src: std::net::IpAddr = "10.0.0.2".parse().unwrap();
-        let dst: std::net::IpAddr = "10.0.0.1".parse().unwrap();
-        let id = udp_fragment_id(&s, 0) & 0xffff;
-        let mut out = outcome(&s, Vec::new(), EdgeLog::default());
-        out.udp.push(super::super::world::UdpSide::default());
-        // First fragment of UDP item 0 arrives out of order (offset 16, before
-        // offset 0), then SLOTS other incomplete IPv4 datagrams arrive and
-        // evict it before offset 0 arrives.
-        out.fragments_in.push((28, src, dst, id, 16, 16, true));
-        for k in 1..=(fictionet_layer_ip::SLOTS as u32) {
-            out.fragments_in
-                .push((123, src, dst, id.wrapping_add(k), 0, 256, true));
+        // 300017610445 (ours>smol, smol>smol): a datagram to a closed port
+        // came in fragments of 8 octets among those of four TCP segments.
+        for (open, rule) in [(true, "udp-delivery"), (false, "port-unreachable")] {
+            let mut s = plain();
+            s.udp.push(UdpItem {
+                at: 28,
+                udp: Udp::Inbound {
+                    v6: false,
+                    to: To::Own,
+                    size: 41,
+                    open,
+                    checksum: Checksum::Zero,
+                    fragments: Some(Fragments {
+                        size: 16,
+                        order: 1,
+                        duplicate: None,
+                        missing: None,
+                        overlap: None,
+                        late: None,
+                        odd_middle: false,
+                    }),
+                },
+            });
+            let src: std::net::IpAddr = "10.0.0.2".parse().unwrap();
+            let dst: std::net::IpAddr = "10.0.0.1".parse().unwrap();
+            let id = udp_fragment_id(&s, 0) & 0xffff;
+            let mut out = outcome(&s, Vec::new(), EdgeLog::default());
+            out.udp.push(super::super::world::UdpSide::default());
+            // First fragment of UDP item 0 arrives out of order (offset 16, before
+            // offset 0), then SLOTS other incomplete IPv4 datagrams arrive and
+            // evict it before offset 0 arrives.
+            out.fragments_in.push((28, src, dst, id, 16, 16, true));
+            for k in 1..=(fictionet_layer_ip::SLOTS as u32) {
+                out.fragments_in
+                    .push((123, src, dst, id.wrapping_add(k), 0, 256, true));
+            }
+            out.fragments_in.push((178, src, dst, id, 0, 16, true));
+            assert!(
+                !rules(&s, &out).contains(&rule),
+                "evicted out-of-order fragmented UDP datagram must not flag {rule}"
+            );
+            // Control: with no competing fragments, the rule still flags.
+            out.fragments_in = vec![
+                (28, src, dst, id, 16, 16, true),
+                (178, src, dst, id, 0, 16, true),
+            ];
+            assert!(rules(&s, &out).contains(&rule));
         }
-        out.fragments_in.push((178, src, dst, id, 0, 16, true));
-        assert!(
-            !rules(&s, &out).contains(&"udp-delivery"),
-            "evicted out-of-order fragmented UDP datagram must not flag udp-delivery"
-        );
-        // Control: with no competing fragments, a missing UDP delivery still flags.
-        out.fragments_in = vec![
-            (28, src, dst, id, 16, 16, true),
-            (178, src, dst, id, 0, 16, true),
-        ];
-        assert!(rules(&s, &out).contains(&"udp-delivery"));
     }
 
     #[test]

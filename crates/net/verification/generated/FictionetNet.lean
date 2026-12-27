@@ -93,7 +93,7 @@ public import FictionetNet.Groups.iface_InterfaceOf_poll_egress
 public import FictionetNet.Groups.iface_InterfaceOf_poll_maintenance
 public import FictionetNet.Groups.iface_InterfaceOf_poll_at
 public import FictionetNet.Groups.iface_InterfaceOf_poll_delay
-public import FictionetNet.Groups.iface_InterfaceOf_context
+public import FictionetNet.Groups.iface_InterfaceOf_context_and_stack
 public import FictionetNet.Groups.iface_InterfaceOf_impl_core
 public import FictionetNet.Groups.iface_InterfaceOf_hardware_addr
 public import FictionetNet.Groups.iface_InterfaceOf_set_hardware_addr

@@ -22,13 +22,13 @@ variable (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slic
 theorem discard_eof_eq (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
     rules.Http1.discard_eof aR aM cB hH kK cC s =
     rules.Http1.finish_closure aR aM cB hH kK cC
-      { s with read := .Ended, connection := { s.connection with peer_ended := true } } := by rfl
+      { s with read := .Ended, connection := { s.connection with peer_ended := true } } false := by rfl
 
 /-- Pure operational effect of `rules.Http1.discard_eof`. -/
 theorem discard_eof_effect (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (h : rules.Http1.discard_eof aR aM cB hH kK cC s = ok s') :
     rules.Http1.finish_closure aR aM cB hH kK cC
-      { s with read := .Ended, connection := { s.connection with peer_ended := true } } = ok s' := by
+      { s with read := .Ended, connection := { s.connection with peer_ended := true } } false = ok s' := by
   rw [discard_eof_eq] at h; exact h
 
 end DiscardEofEffect

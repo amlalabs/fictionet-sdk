@@ -12,6 +12,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
+variable {R MB : Usize} {stack : Stack R MB}
+
 variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
 
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
@@ -139,15 +141,15 @@ theorem public_tcp_connect_ok_entries
     {ts ts' : TcpSocks} {cx cx' : iface.context.Context} {h : sockets.TcpHandle}
     {remote : sockets.Endpoint} {endpoint : sockets.ListenEndpoint}
     {calls : HostCalls} {es : Slice sockets.TcpEntry}
-    (run : sockets.tcp_calls.TcpSockets.connect tcp ts h cx remote endpoint = ok (.Ok (), ts', cx'))
-    (named : tcpConnectCalls tcp ts h cx remote endpoint = ok calls)
+    (run : sockets.tcp_calls.TcpSockets.connect tcp ts h cx stack remote endpoint = ok (.Ok (), ts', cx'))
+    (named : tcpConnectCalls tcp ts h cx stack remote endpoint = ok calls)
     (read : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es) :
     cx' = { cx with ports := cx'.ports } ∧
     ts'.set = ts.set ∧ ts'.count = ts.count ∧ ts'.now = ts.now ∧ ts'.epoch = ts.epoch ∧
     ∃ slot nm source drawn port es' pre post,
       sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok slot) ∧
       nm.row = slot ∧
-      sockets.tcp_calls.active_ends cx remote endpoint = ok (.Ok (source, drawn)) ∧
+      sockets.tcp_calls.active_ends cx stack remote endpoint = ok (.Ok (source, drawn)) ∧
       (drawn = false → port = endpoint.port) ∧
       (drawn = true → (∃ cx0, iface.context.Context.draw_port cx = ok (port, cx0)) ∨
         (∃ p0, sockets.tcp.next_ephemeral p0 = ok port)) ∧

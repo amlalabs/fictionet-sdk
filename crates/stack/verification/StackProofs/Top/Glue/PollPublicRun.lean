@@ -285,7 +285,7 @@ theorem pollBeforeEgress_first_socket_phase
     ∃ tick timed cfg synced,
       iface.InterfaceOf.advance_time start.ifaceState timestamp = ok (tick, timed) ∧
       (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg ∧
-      FirstSocketSync tcp udp cfg (clockedSockets start.sockets timed.stack.last_now) synced ∧
+      FirstSocketSync tcp udp cfg (clockedSockets start.sockets timed.stack.last_now timed.clockMicros) synced ∧
       FirstSyncToEgress driver tcp udp cfg tick start.dev synced input := by
   unfold pollBeforeEgress at run
   obtain ⟨isIp, _, run⟩ := Library.bind_ok_inv run
@@ -294,7 +294,8 @@ theorem pollBeforeEgress_first_socket_phase
   simp only [uncurry_apply_pair] at run
   obtain ⟨cfg, routes, run⟩ := Library.bind_ok_inv run
   rw [StackEffect.config_gen_eq, Std.bind_ok] at run
-  by_cases generation : (clockedSockets start.sockets timed.stack.last_now).config_gen = cfg.stack.config_gen
+  by_cases generation : (clockedSockets start.sockets timed.stack.last_now timed.clockMicros).config_gen =
+      cfg.stack.config_gen
   · rw [generation] at run
     simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at run
     refine ⟨tick, timed, cfg, _, timeRun, routes, .matched generation, ?_⟩

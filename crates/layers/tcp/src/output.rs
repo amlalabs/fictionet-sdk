@@ -1396,7 +1396,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[inline(never)]
     #[must_use]
     pub(crate) const fn restart_after_idle(&mut self, now: u64) -> bool {
-        let prev_cwnd = self.incarnation.congestion.cwnd;
+        let congestion = self.incarnation.congestion;
+        let prev_cwnd = congestion.cwnd;
+        if prev_cwnd <= congestion::initial_window(congestion.mss) {
+            // No window reduction. CUBIC keeps its stage and accounts for
+            // any application-limited time on the next ACK that grows it.
+            return false;
+        }
         let idle = sub0(now, self.incarnation.last_send);
         let rto = self.rto_ms();
         let algo = self.settings.algorithm;

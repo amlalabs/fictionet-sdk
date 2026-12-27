@@ -1684,7 +1684,7 @@ fn digits(bytes: &[u8], start: usize, count: usize) -> Option<u32> {
 }
 
 /// `parseImfFixdate` and `httpDateValidB`, including calendar and weekday checks.
-pub(super) fn imf_fixdate(bytes: &[u8]) -> bool {
+pub fn imf_fixdate(bytes: &[u8]) -> bool {
     if bytes.len() != 29 {
         return false;
     }

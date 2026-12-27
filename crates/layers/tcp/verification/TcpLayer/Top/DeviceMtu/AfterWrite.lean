@@ -161,7 +161,7 @@ row arrival reads only the row's negotiated MSS, never `self.device_mtu`. -/
 theorem tcp_arrive_open_ignores_device_mtu {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row : conn.Conn B E) (key : Array U8 32#usize) (decoded : fictionet_proto_tcp.segment.Decoded)
+    (row : conn.Conn B E) (key : Array U8 32#usize) {micros : Std.U64} (decoded : fictionet_proto_tcp.segment.Decoded)
     (seg : arrive.Seg) (bytes : Slice U8) (network : fictionet_proto_tcp.segment.Network)
     (srcPort dstPort : U16) (ce twOffers : Bool) (now : U64) (mtu₁ mtu₂ : U32)
     (notListen : ∀ row1,
@@ -170,8 +170,9 @@ theorem tcp_arrive_open_ignores_device_mtu {B E : Type}
            if b then output.Conn.tick iR iM eR eM { row with now := i } now
            else ok { row with now := i }) : Result (conn.Conn B E)) = ok row1 →
       row1.incarnation.state ≠ conn.State.Listen) :
-    arrive_row_with_mtu iR iM eR eM row key decoded seg bytes network srcPort dstPort ce twOffers now mtu₁ =
-      arrive_row_with_mtu iR iM eR eM row key decoded seg bytes network srcPort dstPort ce twOffers now mtu₂ := by
+    arrive_row_with_mtu iR iM eR eM row key micros decoded seg bytes network srcPort dstPort ce twOffers now mtu₁ =
+      arrive_row_with_mtu iR iM eR eM row key micros decoded seg bytes network srcPort dstPort ce twOffers now
+          mtu₂ := by
   rw [TcpEffect.arrive_row_with_mtu_eq, TcpEffect.arrive_row_with_mtu_eq]
   set i : U64 := if now > row.now then now else row.now
   have hi : (if now > row.now then (ok now : Result U64) else ok row.now) = ok i := by

@@ -81,12 +81,12 @@ private theorem resend_send_buffer {row mid next : conn.Conn B E} {flight : U64}
     cases cwnd <;> rfl
 
 /-- A duplicate ACK leaves the send buffer. -/
-theorem duplicate_send_buffer {row next : conn.Conn B E} {window : U16} {eceBlock newSack : Bool}
-    (run : arrive.Conn.duplicate iR iM eR eM row window eceBlock newSack = ok next) :
+theorem duplicate_send_buffer {row next : conn.Conn B E} {seg : arrive.Seg} {eceBlock newSack : Bool}
+    (run : arrive.Conn.duplicate iR iM eR eM row seg eceBlock newSack = ok next) :
     next.send_buffer = row.send_buffer := by
-  cases (duplicate_effect iR iM eR eM row window eceBlock newSack next).mp run with
-  | window_update ep _ tail => exact (sack_tail_send_buffer tail).trans (ep_check_send_buffer ep)
-  | duplicate ep _ _ _ _ _ limited resend tail =>
+  cases (duplicate_effect iR iM eR eM row seg eceBlock newSack next).mp run with
+  | uncounted ep _ tail => exact (sack_tail_send_buffer tail).trans (ep_check_send_buffer ep)
+  | duplicate ep _ _ _ _ limited resend tail =>
     exact (sack_tail_send_buffer tail).trans ((resend_send_buffer resend).trans
       ((limited_send_buffer limited).trans (ep_check_send_buffer ep)))
 

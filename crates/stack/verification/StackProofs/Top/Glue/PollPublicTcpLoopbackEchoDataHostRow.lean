@@ -22,7 +22,7 @@ on the same selected row. At time zero it keeps the row and does not enter
 idle restart or the retransmission branch. -/
 theorem loopback_echo_six_bytes_plan_row_window
     (window : U16)
-    (row : LoopbackTcpRow) (sendSeq : U64) (key : Array U8 32#usize) (previous : output.Built)
+    (row : LoopbackTcpRow) (sendSeq : U64) (key : Array U8 32#usize) {micros : Std.U64} (previous : output.Built)
     (state : row.incarnation.state = .Established) (now : row.now = 0#u64)
     (sendMax : row.incarnation.send.max = sendSeq)
     (waits : output.Conn.resume_wait bRef bMut eRef eMut row = ok row)
@@ -33,10 +33,10 @@ theorem loopback_echo_six_bytes_plan_row_window
         ok (some { plan := plan, header := 20#usize, window := window })) :
     let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
     let built : output.Built := { plan := plan, header := 20#usize, window := window }
-    plan_row bRef bMut eRef eMut row key previous 0#u64 = ok (1#u8, row, built) := by
+    plan_row bRef bMut eRef eMut row key micros previous 0#u64 = ok (1#u8, row, built) := by
   let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
   let built : output.Built := { plan := plan, header := 20#usize, window := window }
-  change plan_row bRef bMut eRef eMut row key previous 0#u64 = ok (1#u8, row, built)
+  change plan_row bRef bMut eRef eMut row key micros previous 0#u64 = ok (1#u8, row, built)
   have syn : user.Conn.syn_unsent bRef bMut eRef eMut row = ok false := by
     unfold user.Conn.syn_unsent
     rw [state]
@@ -68,7 +68,7 @@ theorem loopback_echo_six_bytes_plan_row_window
 
 /-- The original full receive-window specialization. -/
 theorem loopback_echo_six_bytes_plan_row
-    (row : LoopbackTcpRow) (sendSeq : U64) (key : Array U8 32#usize) (previous : output.Built)
+    (row : LoopbackTcpRow) (sendSeq : U64) (key : Array U8 32#usize) {micros : Std.U64} (previous : output.Built)
     (state : row.incarnation.state = .Established) (now : row.now = 0#u64)
     (sendMax : row.incarnation.send.max = sendSeq)
     (waits : output.Conn.resume_wait bRef bMut eRef eMut row = ok row)
@@ -79,7 +79,7 @@ theorem loopback_echo_six_bytes_plan_row
         ok (some { plan := plan, header := 20#usize, window := 8192#u16 })) :
     let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
     let built : output.Built := { plan := plan, header := 20#usize, window := 8192#u16 }
-    plan_row bRef bMut eRef eMut row key previous 0#u64 = ok (1#u8, row, built) :=
+    plan_row bRef bMut eRef eMut row key micros previous 0#u64 = ok (1#u8, row, built) :=
   loopback_echo_six_bytes_plan_row_window 8192#u16 row sendSeq key previous state now sendMax waits planRun buildRun
 
 /-- The actual offer from the selected row picks the prepared six-byte
@@ -95,7 +95,7 @@ theorem loopback_echo_six_bytes_prepare_row_window
     (wake : row.incarnation.timers.wake = seq.FAR) (reset : row.reset = .None) (owes : row.owes = true)
     (planned : let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
       let built : output.Built := { plan := plan, header := 20#usize, window := window }
-      plan_row bRef bMut eRef eMut row host.key host.built 0#u64 = ok (1#u8, row, built)) :
+      plan_row bRef bMut eRef eMut row host.key host.micros host.built 0#u64 = ok (1#u8, row, built)) :
     let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
     let built : output.Built := { plan := plan, header := 20#usize, window := window }
     Tcp.offer vecTcpMemory host slot 0#u64 =
@@ -116,7 +116,7 @@ theorem loopback_echo_six_bytes_prepare_row_window
     unfold output.Built.length
     simp only [built, plan, lift, Std.bind_ok, cast]
     exact StackDifftest.usize_add_eq 20#usize 6#usize 26#usize rfl
-  have calls : plan_row bRef bMut eRef eMut row host.key host.built 0#u64 =
+  have calls : plan_row bRef bMut eRef eMut row host.key host.micros host.built 0#u64 =
       ok (1#u8, row, built) := planned
   have planOnce : (1#u8 : U8) ≠ PLAN_AGAIN := by unfold PLAN_AGAIN; decide
   change Tcp.offer vecTcpMemory host slot 0#u64 =
@@ -142,7 +142,7 @@ theorem loopback_echo_six_bytes_prepare_row
     (wake : row.incarnation.timers.wake = seq.FAR) (reset : row.reset = .None) (owes : row.owes = true)
     (planned : let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
       let built : output.Built := { plan := plan, header := 20#usize, window := 8192#u16 }
-      plan_row bRef bMut eRef eMut row host.key host.built 0#u64 = ok (1#u8, row, built)) :
+      plan_row bRef bMut eRef eMut row host.key host.micros host.built 0#u64 = ok (1#u8, row, built)) :
     let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
     let built : output.Built := { plan := plan, header := 20#usize, window := 8192#u16 }
     Tcp.offer vecTcpMemory host slot 0#u64 =

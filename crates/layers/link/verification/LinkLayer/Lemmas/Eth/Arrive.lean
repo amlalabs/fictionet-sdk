@@ -20,7 +20,7 @@ Proves the Ethernet reception dispatch of `ArrayLink` (`Link Mem`) against
 3. `eth_decode_typed_bounds`: valid slice bounds for `ethernet.decode` typed spans.
 4. `arrive_eth_dispatch_spec`: complete Ethernet `arrive` wrapper over every branch
    (`decode = Err`, unrecognized unicast, `Payload.Llc`, non-IP/ARP typed frames,
-   IPv4, ARP via `LinkLayerArp.arp_frame_spec` / full-queue callback, and IPv6 via
+   IPv4, ARP via `LinkLayerArp.arp_spec_kept` / full-queue callback, and IPv6 via
    discovery callback + `envelope_none_not_carriesNd`).
 5. Trivial `Takes` / `Layer` / `Holds` trait methods:
    `refused_spec`, `held_spec`, `held_refused_spec`, `release_spec`,

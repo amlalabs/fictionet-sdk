@@ -710,7 +710,8 @@ pub struct RetransLimits {
     pub(crate) retry_since: u64,
     /// Time of the first unanswered transmission of SND.UNA since the last
     /// processed ACK while `send.window == 0`, or `FAR` if none (RFC 9293
-    /// section 3.8.6.1 MUST-37, `probeTransmissions`).
+    /// section 3.8.6.1 MUST-37, `probeTransmissions`). R2 and the user
+    /// timeout run from it then.
     pub(crate) probe_since: u64,
     /// Retransmission timeouts of the current SND.UNA or unanswered
     /// zero-window probe. R1 is reached at [`R1_RETRANSMISSIONS`]
@@ -1044,7 +1045,7 @@ pub struct Incarnation {
     pub(crate) recv_cold: RecvCold,
     /// Congestion control algorithm selection and RFC 9438 CUBIC state.
     pub(crate) cc: Cc,
-    /// Millisecond clock at which the initial send sequence was selected.
+    /// Clock in microseconds at which the initial send sequence was selected.
     pub(crate) isn_chosen_at: u64,
     /// SND.MAX at the last retransmission timeout with data outstanding in
     /// this sequence space (the ISS before any): the check of the Lean

@@ -31,7 +31,7 @@ private theorem allowed {ms t : Nat}
     (setting : userTimeoutNow ((putOffEnd ms t).take 4) = some ms)
     (oldest : earliestRtoPosition agreed ((putOffEnd ms t).take 4) = some 5000)
     (counted : 0 < retransmissionTimeouts agreed ((putOffEnd ms t).take 4) 5000)
-    (since : ordinaryRtoStallSince agreed ((putOffEnd ms t).take 4) 5000 = some 0)
+    (since : rtoStallSince agreed ((putOffEnd ms t).take 4) 5000 = some 0)
     (reported : inResponse (putOffEnd ms t) 4 5 = true) (out : ms ≤ t) :
     TimeoutCloseOk ecfg agreed (putOffEnd ms t) ∧ UserTimeoutOk agreed (putOffEnd ms t) := by
   have entry {i : Nat} {e : Entry Unit} (at_ : (putOffEnd ms t)[i]? = some e) :

@@ -67,13 +67,13 @@ structure Http1NewFields (config : Config) (isServer : Bool) (clock : C)
 /-- Exact run relation of `Http1.new`. -/
 inductive Http1NewRun (config : Config) (isServer : Bool) (knowledge : K) (clock : C)
     (out : Option (Http1 B H K C HEAD LINES PENDING USER WIRE)) : Prop where
-  | unfit (hfit : Http1.fits HEAD LINES PENDING USER WIRE aR aM cB hH kK cC config = ok false)
+  | unfit (hfit : Http1.fits HEAD LINES PENDING USER WIRE aR aM cB hH kK cC config isServer = ok false)
       (ho : out = none)
-  | noDecoder (hfit : Http1.fits HEAD LINES PENDING USER WIRE aR aM cB hH kK cC config = ok true)
+  | noDecoder (hfit : Http1.fits HEAD LINES PENDING USER WIRE aR aM cB hH kK cC config isServer = ok true)
       (hdec : (if isServer then fictionet_proto_http1.http1.decoder.Decoder.impl.server HEAD LINES config.decoder
         else fictionet_proto_http1.http1.decoder.Decoder.client HEAD LINES config.decoder) = ok none)
       (ho : out = none)
-  | created (hfit : Http1.fits HEAD LINES PENDING USER WIRE aR aM cB hH kK cC config = ok true)
+  | created (hfit : Http1.fits HEAD LINES PENDING USER WIRE aR aM cB hH kK cC config isServer = ok true)
       (d0 : fictionet_proto_http1.http1.decoder.Decoder HEAD LINES)
       (hdec : (if isServer then fictionet_proto_http1.http1.decoder.Decoder.impl.server HEAD LINES config.decoder
         else fictionet_proto_http1.http1.decoder.Decoder.client HEAD LINES config.decoder) = ok (some d0))

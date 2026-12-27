@@ -1,10 +1,12 @@
-import StackProofs.Top.Glue.PollPublicClockContextObservationsSource4
-import IpLayer.Top.Routes.SelectSource6Loop
+import FictionetStack
+import CoreProofs.Lemmas.Loop.For
+import IpLayer.Lemmas.Host.IsDirect4Loop
+import IpLayer.Top.HostAddresses
 
 /-! # What a caller reads from an interface and its context
 
-`now`, `addressing`, `context`, `context_ref` and the context's device MTU,
-source choice and directed broadcast, at any interface state. Every read answers
+`now`, `addressing`, `context`, `context_ref` and the context's device MTU
+and directed broadcast, at any interface state. Every read answers
 from the requested addressing and writes nothing. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -114,50 +116,6 @@ theorem directed_broadcast_eq (cx : iface.context.Context) (remote : U32) :
     rw [ite_eq_right less, Std.bind_ok, broadcast_loop _ _ _ (by omega), size,
       List.take_of_length_le (by omega), List.take_of_length_le (by omega)]; rfl
 
-/-- The source for an IPv4 destination. -/
-theorem source_for_v4 (cx : iface.context.Context) (remote : Array U8 4#usize) :
-    iface.context.Context.source_for cx (.V4 remote) =
-      ok ((sourceChoice4 (requested4 cx.addressing) (core.num.U32.from_be_bytes remote)).map
-        fun a => .V4 (core.num.U32.to_be_bytes a)) := by
-  unfold iface.context.Context.source_for
-  simp only [lift, Std.bind_ok, select_source4_eq, Array.val_to_slice]
-  unfold requested4
-  cases sourceChoice4 (cx.addressing.v4.val.take cx.addressing.n4.val) (core.num.U32.from_be_bytes remote) <;> rfl
-
-/-- The source for the unspecified IPv6 destination: the first requested address. -/
-theorem source_for_v6_unspecified (cx : iface.context.Context) (remote : Array U8 16#usize)
-    (zero : core.num.U128.from_be_bytes remote = 0#u128) :
-    iface.context.Context.source_for cx (.V6 remote) =
-      ok ((requested6 cx.addressing).head?.map fun c => .V6 (core.num.U128.to_be_bytes c.address)) := by
-  unfold iface.context.Context.source_for requested6
-  simp only [lift, Std.bind_ok, zero, ↓reduceIte]
-  have whole : cx.addressing.v6.val.length = 8 := cx.addressing.v6.property
-  by_cases empty : cx.addressing.n6 = 0#usize
-  · rw [ite_eq_left empty, empty]; rfl
-  · have held : cx.addressing.n6.val ≠ 0 := fun h => empty (UScalar.eq_of_val_eq h)
-    obtain ⟨c, read, value⟩ := Library.ok_of_spec
-      (Array.index_usize_spec cx.addressing.v6 0#usize (by simp))
-    rw [ite_eq_right empty, read, Std.bind_ok]
-    have head : (cx.addressing.v6.val.take cx.addressing.n6.val).head? = some c := by
-      rw [List.head?_take, ite_eq_right held, List.head?_eq_getElem?, value]
-      exact List.getElem?_eq_getElem (by omega)
-    rw [head]; rfl
-
-/-- The source for any other IPv6 destination: the RFC 6724 choice. -/
-theorem source_for_v6 (cx : iface.context.Context) (remote : Array U8 16#usize)
-    (nonzero : core.num.U128.from_be_bytes remote ≠ 0#u128) :
-    ∃ choice : Option U128, iface.context.Context.source_for cx (.V6 remote) =
-        ok (choice.map fun a => .V6 (core.num.U128.to_be_bytes a)) ∧
-      FictionetSpec.Ip.Rfc6724SourceSelect6
-        ((requested6 cx.addressing).map fun c => ⟨c.address.bv, c.prefix.val, false⟩)
-        (core.num.U128.from_be_bytes remote).bv (choice.map UScalar.bv) := by
-  obtain ⟨choice, run, selected⟩ := IpLayerRoutes.select_source6_rfc (Array.to_slice cx.addressing.v6)
-    cx.addressing.n6 (core.num.U128.from_be_bytes remote)
-  refine ⟨choice, ?_, by simpa only [Array.val_to_slice, requested6] using selected⟩
-  unfold iface.context.Context.source_for select_source6
-  simp only [lift, Std.bind_ok, ite_eq_right nonzero, run]
-  cases choice <;> rfl
-
 /-- Every read a caller has of an interface and its context, at one state. -/
 structure PublicContextReads {R MB : Usize} (s : iface.InterfaceOf R MB) : Prop where
   now : iface.InterfaceOf.now s = s.now
@@ -166,18 +124,6 @@ structure PublicContextReads {R MB : Usize} (s : iface.InterfaceOf R MB) : Prop 
   /-- The borrow lends the context; given back as it was, the interface is as it was. -/
   context : ∃ back, iface.InterfaceOf.context s = ok (s.cx, back) ∧ back s.cx = s
   deviceMtu : iface.context.Context.device_ip_mtu s.cx = s.cx.device_ip_mtu
-  source4 : ∀ remote, iface.context.Context.source_for s.cx (.V4 remote) =
-    ok ((sourceChoice4 (requested4 s.cx.addressing) (core.num.U32.from_be_bytes remote)).map
-      fun a => .V4 (core.num.U32.to_be_bytes a))
-  source6Unspecified : ∀ remote, core.num.U128.from_be_bytes remote = 0#u128 →
-    iface.context.Context.source_for s.cx (.V6 remote) =
-      ok ((requested6 s.cx.addressing).head?.map fun c => .V6 (core.num.U128.to_be_bytes c.address))
-  source6 : ∀ remote, core.num.U128.from_be_bytes remote ≠ 0#u128 →
-    ∃ choice : Option U128, iface.context.Context.source_for s.cx (.V6 remote) =
-        ok (choice.map fun a => .V6 (core.num.U128.to_be_bytes a)) ∧
-      FictionetSpec.Ip.Rfc6724SourceSelect6
-        ((requested6 s.cx.addressing).map fun c => ⟨c.address.bv, c.prefix.val, false⟩)
-        (core.num.U128.from_be_bytes remote).bv (choice.map UScalar.bv)
   broadcast : ∀ remote, iface.context.Context.directed_broadcast s.cx remote =
     ok ((requested4 s.cx.addressing).any (broadcastOf4 remote))
 
@@ -188,22 +134,9 @@ theorem public_context_reads {R MB : Usize} (s : iface.InterfaceOf R MB) : Publi
   contextRef := rfl
   context := ⟨_, rfl, rfl⟩
   deviceMtu := rfl
-  source4 := source_for_v4 s.cx
-  source6Unspecified := source_for_v6_unspecified s.cx
-  source6 := source_for_v6 s.cx
   broadcast := directed_broadcast_eq s.cx
-
-/-- IPv4 has no source exactly when no address is requested: an address off every
-network still answers the first one. -/
-theorem sourceChoice4_none_iff (addrs : List Cidr4) (destination : U32) :
-    sourceChoice4 addrs destination = none ↔ addrs = [] := by
-  unfold sourceChoice4
-  cases addrs with
-  | nil => simp
-  | cons head rest => cases (head :: rest).find? (sourceOnNetwork4 destination) <;> simp
 
 #print axioms directed_broadcast_eq
 #print axioms public_context_reads
-#print axioms sourceChoice4_none_iff
 
 end StackGlue.Poll

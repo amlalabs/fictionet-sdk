@@ -19,8 +19,9 @@ theorem loopback_hot_mask_projection {n : Nat}
     n &&& bits = 0 := by
   rw [← subset, ← Nat.and_assoc, hot, Nat.zero_and]
 
-/-- Actual SYN acknowledgment recomputes the TX and RX flags and retains the
-limited-transmit bit from the native SYN-ACK row. -/
+/-- Actual SYN acknowledgment recomputes the TX and RX flags, retains the
+limited-transmit bit from the native SYN-ACK row and puts ssthresh at its
+initial value. -/
 theorem loopback_server_ack_of_syn_hot_mask
     (before opened : LoopbackTcpRow) (wireSeq : U32) (ack : U64)
     (state : before.incarnation.state = .SynReceived)
@@ -30,7 +31,8 @@ theorem loopback_server_ack_of_syn_hot_mask
     (hot : before.incarnation.cold_mask.val &&& 19 = 0)
     (openCall : arrive.Conn.ack_of_syn bRef bMut eRef eMut before wireSeq 8192#u64 ack = ok opened) :
     opened.incarnation.cold_mask.val &&& 19 = 0 ∧
-      opened.incarnation.congestion = before.incarnation.congestion := by
+      opened.incarnation.congestion =
+        { before.incarnation.congestion with ssthresh := 1073725440#u64 } := by
   match (TcpEffect.ack_of_syn_effect bRef bMut eRef eMut before wireSeq 8192#u64 ack opened).mp
     openCall with
   | .finWait1 _ queued _ _ => exact False.elim (queued fin)
@@ -40,6 +42,7 @@ theorem loopback_server_ack_of_syn_hot_mask
       { before with
         incarnation := { before.incarnation with
           state := .Established
+          congestion := { before.incarnation.congestion with ssthresh := 1073725440#u64 }
           send := TcpEffect.ackOfSynSend before.incarnation.send 8192#u64 pos ack }
         changed := true }
     have sent : TcpLayerTopInv.coldTx input = TcpLayerTopInv.coldTx before := by
@@ -52,7 +55,7 @@ theorem loopback_server_ack_of_syn_hot_mask
       TcpLayerArrive.refresh_cold_mask_only_mask bRef bMut eRef eMut _ _ refresh
     refine ⟨loopback_refresh_hot_mask input opened refresh (sent.trans tx) rx limited, ?_⟩
     obtain ⟨_, same⟩ := retained
-    rw [same]
+    exact congrArg (fun row => row.incarnation.congestion) same
 
 /-- The native progressing final ACK keeps the exact hot mask projection from
 the opened row, while its initial-window marker can still change. -/

@@ -52,9 +52,9 @@ inductive UdpRowGained (mem : memory.Memory UM U P Rows Addr) (before after : Ro
       (quiet : udpGainedOn gained i = [] → new.rx = old.rx)
       (grew : ∀ es met pay, View mem.coreconvertAsRefSelf_MetaSliceMetaInst
           mem.coreconvertAsRefSelf_PayloadSliceU8Inst old.rx es met pay →
-        ∃ ms met', ∃ pay' : Slice U8, View mem.coreconvertAsRefSelf_MetaSliceMetaInst
-            mem.coreconvertAsRefSelf_PayloadSliceU8Inst new.rx (es ++ ms) met' pay' ∧
-          (∀ e ∈ es, octetsOf pay'.val e = octetsOf pay.val e) ∧
+        ∃ kept ms met', ∃ pay' : Slice U8, View mem.coreconvertAsRefSelf_MetaSliceMetaInst
+            mem.coreconvertAsRefSelf_PayloadSliceU8Inst new.rx (kept ++ ms) met' pay' ∧
+          kept.map (waitingOf pay'.val) = es.map (waitingOf pay.val) ∧
           ms.map (.of i pay'.val) = udpGainedOn gained i) : UdpRowGained mem before after gained i
 
 structure UdpRxGained (mem : memory.Memory UM U P Rows Addr) (before after : Rows) (gained : List UdpRxGain) :
@@ -82,7 +82,7 @@ theorem UdpRxGained.refl {mem : memory.Memory UM U P Rows Addr} (rows : RowsOk (
   cases o with
   | none => exact .none access.row access.row rfl
   | some sock => exact .some access.row access.row rfl (fun _ => rfl) fun es met pay view =>
-      ⟨[], met, pay, by rwa [List.append_nil], fun _ _ => rfl, rfl⟩
+      ⟨es, [], met, pay, by rwa [List.append_nil], rfl, rfl⟩
 
 theorem UdpRxGained.trans {mem : memory.Memory UM U P Rows Addr} {a b c : Rows} {gained more : List UdpRxGain}
     (left : UdpRxGained mem a b gained) (right : UdpRxGained mem b c more) :
@@ -101,14 +101,19 @@ theorem UdpRxGained.trans {mem : memory.Memory UM U P Rows Addr} {a b c : Rows} 
       refine .some old new (by rw [fields', fields]) (fun none_ => ?_) fun es met pay view => ?_
       · rw [udpGainedOn_append, List.append_eq_nil_iff] at none_
         exact (quiet' none_.2).trans (quiet none_.1)
-      · obtain ⟨ms, _, pay₁, view₁, older, gains⟩ := grew es met pay view
-        obtain ⟨ms', met₂, pay₂, view₂, older', gains'⟩ := grew' _ _ _ view₁
-        refine ⟨ms ++ ms', met₂, pay₂, by rwa [← List.append_assoc], fun e he =>
-          (older' e (List.mem_append_left _ he)).trans (older e he), ?_⟩
-        rw [udpGainedOn_append, ← gains, ← gains', List.map_append]
-        congr 1
-        exact List.map_congr_left fun m hm => by
-          simp only [UdpRxGain.of, older' m (List.mem_append_right _ hm)]
+      · obtain ⟨kept₁, ms, _, pay₁, view₁, older₁, gains₁⟩ := grew es met pay view
+        obtain ⟨kept₂, ms', met₂, pay₂, view₂, older₂, gains₂⟩ := grew' _ _ _ view₁
+        refine ⟨kept₂.take kept₁.length, kept₂.drop kept₁.length ++ ms', met₂, pay₂, ?_, ?_, ?_⟩
+        · rwa [← List.append_assoc, List.take_append_drop]
+        · rw [List.map_take, older₂, List.map_append, List.take_left' (by simp)]
+          exact older₁
+        · have hdrop : (kept₂.drop kept₁.length).map (UdpRxGain.of i pay₂.val) = ms.map (UdpRxGain.of i pay₁.val) := by
+            have hw : (kept₂.drop kept₁.length).map (waitingOf pay₂.val) = ms.map (waitingOf pay₁.val) := by
+              rw [List.map_drop, older₂, List.map_append, List.drop_left' (by simp)]
+            have hm := congrArg (List.map fun w : Waiting => UdpRxGain.mk i w.remote w.local w.port w.entry w.data) hw
+            rw [List.map_map, List.map_map] at hm
+            exact hm
+          rw [udpGainedOn_append, ← gains₁, ← gains₂, List.map_append, hdrop]
 
 /-- A write of one row's receive queue that added `gained`. -/
 private theorem UdpRxGained.of_write {mem : memory.Memory UM U P Rows Addr} (rows : RowsOk (rowsTr mem))
@@ -117,9 +122,9 @@ private theorem UdpRxGained.of_write {mem : memory.Memory UM U P Rows Addr} (row
     (access : (rowsTr mem).row_mut r slot = ok (some sock, back))
     (view : View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
       sock.rx es met pay) (quiet : gained = [] → rx' = sock.rx) (one : ∀ g ∈ gained, g.slot = slot)
-    (grew : ∃ ms met', ∃ pay' : Slice U8, View mem.coreconvertAsRefSelf_MetaSliceMetaInst
-        mem.coreconvertAsRefSelf_PayloadSliceU8Inst rx' (es ++ ms) met' pay' ∧
-      (∀ e ∈ es, octetsOf pay'.val e = octetsOf pay.val e) ∧ ms.map (.of slot pay'.val) = gained) :
+    (grew : ∃ kept ms met', ∃ pay' : Slice U8, View mem.coreconvertAsRefSelf_MetaSliceMetaInst
+        mem.coreconvertAsRefSelf_PayloadSliceU8Inst rx' (kept ++ ms) met' pay' ∧
+      kept.map (waitingOf pay'.val) = es.map (waitingOf pay.val) ∧ ms.map (.of slot pay'.val) = gained) :
     UdpRxGained mem r (back (some { sock with rx := rx' })) gained := by
   have write := rows.law.write r slot sock back access { sock with rx := rx' }
   obtain ⟨_, _, old⟩ := rows.law.agree r slot
@@ -140,20 +145,27 @@ private theorem UdpRxGained.of_write {mem : memory.Memory UM U P Rows Addr} (row
     cases o with
     | none => exact .none other.row (same_.trans other.row) none_
     | some sk => exact .some other.row (same_.trans other.row) rfl (fun _ => rfl) fun es met pay view =>
-        ⟨[], met, pay, by rwa [List.append_nil], fun _ _ => rfl, none_.symm⟩
+        ⟨es, [], met, pay, by rwa [List.append_nil], rfl, none_.symm⟩
 
 /-- One native arrival. -/
 theorem UdpArrivalFate.gained {mem : memory.Memory UM U P Rows Addr} (rows : RowsOk (rowsTr mem))
     {s next : UdpState} {record : Bl} {result : UdpEffect.TakeArrival} {gain : Option UdpRxGain}
     (fate : UdpArrivalFate mem s record result next gain) :
     UdpRxGained mem s.rows next.rows gain.toList := by
+  have stay : ∀ {q : Queue U P} {es : List Meta} {met : Slice Meta} {pay : Slice U8} {slot : Usize},
+      View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
+        q es met pay →
+      ∃ kept ms met', ∃ pay' : Slice U8, View mem.coreconvertAsRefSelf_MetaSliceMetaInst
+          mem.coreconvertAsRefSelf_PayloadSliceU8Inst q (kept ++ ms) met' pay' ∧
+        kept.map (waitingOf pay'.val) = es.map (waitingOf pay.val) ∧
+        ms.map (UdpRxGain.of slot pay'.val) = [] :=
+    fun {_ es met pay _} v => ⟨es, [], met, pay, by rwa [List.append_nil], rfl, rfl⟩
   cases fate with
   | bad | noRow | control => exact .refl rows _
   | full _ _ access view =>
-    exact .of_write rows access view (fun _ => rfl) (by simp)
-      ⟨[], _, _, by rwa [List.append_nil], fun _ _ => rfl, rfl⟩
+    exact .of_write rows access view (fun _ => rfl) (by simp) (stay view)
   | queued _ _ access view after older =>
-    exact .of_write rows access view (by simp) (by simp [UdpRxGain.of]) ⟨_, _, _, after, older, rfl⟩
+    exact .of_write rows access view (by simp) (by simp [UdpRxGain.of]) ⟨_, _, _, _, after, older, rfl⟩
 
 private theorem UdpUnblocked.gained {mem : memory.Memory UM U P Rows Addr} (rows : RowsOk (rowsTr mem))
     {s next : UdpState} (read : UdpUnblocked mem s next) : UdpRxGained mem s.rows next.rows [] := by
@@ -164,7 +176,7 @@ private theorem UdpUnblocked.gained {mem : memory.Memory UM U P Rows Addr} (rows
   cases o with
   | none => exact .none access.row now rfl
   | some sock => exact .some access.row now rfl (fun _ => rfl) fun es met pay view =>
-      ⟨[], met, pay, by rwa [List.append_nil], fun _ _ => rfl, rfl⟩
+      ⟨es, [], met, pay, by rwa [List.append_nil], rfl, rfl⟩
 
 theorem UdpRxTrace.gained {mem : memory.Memory UM U P Rows Addr} (rows : RowsOk (rowsTr mem)) {n : Usize}
     {s next : UdpState} {pulls : List UdpPullHistoryItem} {gained : List UdpRxGain}

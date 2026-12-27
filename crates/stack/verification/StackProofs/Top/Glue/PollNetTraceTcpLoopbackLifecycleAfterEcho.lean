@@ -250,6 +250,7 @@ theorem after_echo (echo : LoopbackTcpEchoFourthFifth ifc ss packet serverSent (
     entries := named.entries
     count := named.count
     clock := by rw [host, reached]; exact echo.fourth.clock
+    micros := by rw [host, reached]; exact echo.fourth.readback.hostMicros
     turn := by rw [host, reached]; exact echo.fourth.turn
     mtu := by rw [host, reached]; exact echo.fourth.mtu
     owed := by rw [host, reached]; exact echo.fourth.owed

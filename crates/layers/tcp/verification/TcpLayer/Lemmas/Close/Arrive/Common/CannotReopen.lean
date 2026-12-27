@@ -706,7 +706,7 @@ theorem timeWaitFarGuard_false {B E : Type} {row : conn.Conn B E} {now : U64}
 /-- A TIME-WAIT row's arrival at the device MTU `mtu` is its open-row receive: the
 row is not LISTEN, so the MTU is not read. -/
 theorem arrive_row_with_mtu_time_wait_reduce (row live : conn.Conn B E)
-    (key : Array U8 32#usize) (decoded : fictionet_proto_tcp.segment.Decoded)
+    (key : Array U8 32#usize) {micros : Std.U64} (decoded : fictionet_proto_tcp.segment.Decoded)
     (seg : arrive.Seg) (bytes : Slice U8) (net : fictionet_proto_tcp.segment.Network)
     (ce twOffers : Bool) (now : U64) (mtu : U32)
     (time : row.now = now) (state : live.incarnation.state = .TimeWait)
@@ -714,7 +714,7 @@ theorem arrive_row_with_mtu_time_wait_reduce (row live : conn.Conn B E)
     (tick : (if decide (row.incarnation.timers.wake.val < seq.FAR.val ∧ row.incarnation.timers.wake.val ≤ now.val)
       then output.Conn.tick iR iM eR eM { row with now := now } now
       else ok { row with now := now }) = ok live) :
-    arrive_row_with_mtu iR iM eR eM row key decoded seg bytes net
+    arrive_row_with_mtu iR iM eR eM row key micros decoded seg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce twOffers now mtu =
       TcpEffect.thenWaits (arrive.Conn.arrive_open_with iR iM eR eM live decoded seg bytes ce twOffers) := by
   simp only [TcpEffect.arrive_row_with_mtu_eq]
@@ -725,7 +725,7 @@ theorem arrive_row_with_mtu_time_wait_reduce (row live : conn.Conn B E)
 
 /-- `arrive_row_with_mtu_time_wait_reduce` at MTU 0. -/
 theorem arrive_row_with_time_wait_reduce (row live : conn.Conn B E)
-    (key : Array U8 32#usize) (decoded : fictionet_proto_tcp.segment.Decoded)
+    (key : Array U8 32#usize) {micros : Std.U64} (decoded : fictionet_proto_tcp.segment.Decoded)
     (seg : arrive.Seg) (bytes : Slice U8) (net : fictionet_proto_tcp.segment.Network)
     (ce twOffers : Bool) (now : U64)
     (time : row.now = now) (state : live.incarnation.state = .TimeWait)
@@ -733,7 +733,7 @@ theorem arrive_row_with_time_wait_reduce (row live : conn.Conn B E)
     (tick : (if decide (row.incarnation.timers.wake.val < seq.FAR.val ∧ row.incarnation.timers.wake.val ≤ now.val)
       then output.Conn.tick iR iM eR eM { row with now := now } now
       else ok { row with now := now }) = ok live) :
-    arrive_row_with iR iM eR eM row key decoded seg bytes net
+    arrive_row_with iR iM eR eM row key micros decoded seg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce twOffers now =
       TcpEffect.thenWaits (arrive.Conn.arrive_open_with iR iM eR eM live decoded seg bytes ce twOffers) :=
   arrive_row_with_mtu_time_wait_reduce iR iM eR eM row live key decoded seg bytes net ce twOffers now

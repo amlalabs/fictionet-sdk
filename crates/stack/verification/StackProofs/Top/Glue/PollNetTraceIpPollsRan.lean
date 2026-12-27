@@ -56,7 +56,7 @@ theorem poll_egress_steps {start out : p.State} {timestamp : time.Instant} {answ
   obtain ⟨_, routes, ran₁⟩ := routes_steps native.routes
   obtain ⟨_, egress, ran₃⟩ := egress_steps native.loop
   obtain ⟨_, first, _, sockets_, pull, ran₂⟩ : ∃ acquiring first steps,
-      EntrySockets p cfg (clockedSockets start.sockets timed.stack.last_now) acquiring first ∧
+      EntrySockets p cfg (clockedSockets start.sockets timed.stack.last_now timed.clockMicros) acquiring first ∧
       PullSteps p cfg.stack first steps ∧ IpCallsRan (ipCallsOf steps) cfg.stack.ip entry.ifaceState.stack.ip := by
     cases native.entered with
     | matched same pull =>
@@ -107,7 +107,7 @@ theorem poll_ingress_single_steps {start out : p.State} {timestamp : time.Instan
   obtain ⟨_, routes, ran₁⟩ := routes_steps native.routes
   obtain ⟨_, single, ran₃⟩ := single_frame_steps native.receive
   obtain ⟨first, _, sockets_, pull, ran₂⟩ : ∃ first steps,
-      EntrySockets p cfg (clockedSockets start.sockets timed.stack.last_now) acquiring first ∧
+      EntrySockets p cfg (clockedSockets start.sockets timed.stack.last_now timed.clockMicros) acquiring first ∧
       PullSteps p cfg.stack first steps ∧ IpCallsRan (ipCallsOf steps) cfg.stack.ip ready.ifaceState.stack.ip := by
     cases native.entry with
     | matched same pull =>

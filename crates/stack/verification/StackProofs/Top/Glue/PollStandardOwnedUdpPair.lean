@@ -74,7 +74,7 @@ theorem standard_owned_interface_and_udp_pair
     (id : U32) (tcpKey udpKey : Array U8 32#usize)
     {caps : device.DeviceCapabilities} {medium : fictionet_layer_link.Medium} {mac : Array U8 6#usize}
     (capabilities : driver.capabilities dev = ok caps)
-    (linkConfig : iface.link_of caps address = ok (medium, mac, 1500#usize))
+    (linkConfig : iface.link_of caps address = ok (some (medium, mac, 1500#usize)))
     (valid : LinkEffect.isInvalidEthAddress medium mac = false) :
     ∃ (s : iface.InterfaceOf 7172#usize 6000#usize) (ss s₁ s₂ : AppVecSockets) (a b : sockets.UdpHandle),
       iface.InterfaceOf.new 7172#usize 6000#usize driver address sources ports ipv4Ids dev now =

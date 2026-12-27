@@ -140,7 +140,7 @@ theorem take_general_open_after_kept_tick_row
     (hst : IsOpenDataState row1.state)
     (harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row1 s2.key decoded sg bytes net
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row1 s2.key s2.micros decoded sg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row1 sg) now1 =
         ok (arrive.Reply.None, final))
     (hfinal : final.state ≠ .Closed ∧ final.state ≠ .Listen) :
@@ -188,7 +188,7 @@ theorem take_general_open_after_kept_tick_closed
     (hst : IsOpenDataState row1.state)
     (harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row1 s2.key decoded sg bytes net
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row1 s2.key s2.micros decoded sg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row1 sg) now1 =
         ok (arrive.Reply.None, final))
     (hfinal : final.state = .Closed) :

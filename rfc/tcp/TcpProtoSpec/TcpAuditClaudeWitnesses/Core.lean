@@ -178,13 +178,13 @@ theorem claude_m5_neg :
     ¬ IsnFormulaOk net exWireConfig agreed m5ReopenP0 m5FastSynTx := by
   intro h
   have h1 := (h (by decide +kernel) (by decide +kernel)).2
-  have hisn : UInt32.ofNat (exWireConfig.isnClock 100 + exWireConfig.isnOffset net lp rp) = 25750 := by
+  have hisn : UInt32.ofNat (exWireConfig.isnClock (1000 * 100) + exWireConfig.isnOffset net lp rp) = 25750 := by
     have h0 : exWireOffset 0 exNet 12345 80 = 0 := exWireOffset_zero _ _ _
-    change UInt32.ofNat (100 * 250 + (2 ^ 32 + 750 - exWireOffset 0 exNet 12345 80) +
+    change UInt32.ofNat (1000 * 100 / 4 + (2 ^ 32 + 750 - exWireOffset 0 exNet 12345 80) +
       exWireOffset 0 exNet 12345 80) = 25750
     rw [h0]
     decide
-  change (1000000 : UInt32) = UInt32.ofNat (exWireConfig.isnClock 100 + exWireConfig.isnOffset net lp rp) at h1
+  change (1000000 : UInt32) = UInt32.ofNat (exWireConfig.isnClock (1000 * 100) + exWireConfig.isnOffset net lp rp) at h1
   rw [hisn] at h1
   exact absurd h1 (by decide)
 

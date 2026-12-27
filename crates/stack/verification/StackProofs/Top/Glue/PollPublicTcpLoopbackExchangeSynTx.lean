@@ -94,8 +94,8 @@ theorem loopback_choose_len_two (h h1 : AppVecTcpHost) (r0 r1 : LoopbackTcpRow)
 
 /-- Deterministic native row calls common to both SYN scheduler capacities. -/
 structure LoopbackClientSynTxRun (source seated after : LoopbackTcpRow)
-    (key : Array U8 32#usize) (iss : U64) (built : output.Built) : Prop where
-  seat : seat_syn_iss bRef bMut eRef eMut source key 0#u64 = ok seated
+    (key : Array U8 32#usize) (micros : U64) (iss : U64) (built : output.Built) : Prop where
+  seat : seat_syn_iss bRef bMut eRef eMut source key micros 0#u64 = ok seated
   seatedIss : seated.incarnation.send.iss = iss
   plan : built = {
     plan := { seq := iss, text := 0#u64, flags := arrive.SYN }
@@ -161,7 +161,8 @@ structure BareIpLoopbackSynTxOutcome
   prepareQuiet :
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       vecTcpMemory hostAfter 0#u64 = ok (none, hostAfter)
-  rowRun : LoopbackClientSynTxRun opened.synSentRow rowSeated rowAfter tcpKey iss64 synBuilt
+  rowRun : LoopbackClientSynTxRun opened.synSentRow rowSeated rowAfter tcpKey opened.ssConnect.tcp.host.micros iss64
+      synBuilt
 
 
 /-- Physical TCP rows with the optional closed slot carried through both writes. -/
@@ -264,7 +265,7 @@ structure BareIpLoopbackNativeSynTxOutcome
       vecTcpMemory hostAfter 0#u64 = ok (none, hostAfter)
   rowRun : ∃ source,
     host.rows = loopbackSynTable listenRow source extra ∧
-    LoopbackClientSynTxRun source rowSeated rowAfter host.key iss64 synBuilt
+    LoopbackClientSynTxRun source rowSeated rowAfter host.key host.micros iss64 synBuilt
 
 
 /-- The native SYN transition uses the same row and wire argument for either
@@ -284,7 +285,7 @@ theorem bare_ip_loopback_native_syn_tx
     ∃ tx : BareIpLoopbackNativeSynTxOutcome host listenRow extra serverPort clientPort,
       LoopbackClientSynAckRowReady tx.rowAfter := by
   obtain ⟨iss32, iss64, rowSeated, hSeat, hIssVal, hCycLe, hStartLt, -, -, hSeatedEq⟩ :=
-    TcpLayerTopTimersEmitRow.seat_syn_iss_spec bRef bMut eRef eMut synSentRow tcpKey 0#u64
+    TcpLayerTopTimersEmitRow.seat_syn_iss_spec bRef bMut eRef eMut synSentRow tcpKey host.micros 0#u64
   have hWireIss : seq.wire iss64 = ok iss32 := loopback_seq_wire_of_cycle_add iss32 iss64 hIssVal
   let synPlan : output.Plan := { seq := iss64, text := 0#u64, flags := arrive.SYN }
   let synBuilt : output.Built := { plan := synPlan, header := 32#usize, window := 8192#u16 }
@@ -324,7 +325,7 @@ theorem bare_ip_loopback_native_syn_tx
         refine (TcpEffect.full_header_len_effect bRef bMut eRef eMut rowSeated synPlan 8192#u16
           0#usize (some 32#usize)).mpr ?_
         exact .mk hSeatedOut (by rw [hSeatedNet]; exact loopback_syn_header_len serverPort clientPort iss32))
-  have hPlanRow : plan_row bRef bMut eRef eMut synSentRow tcpKey
+  have hPlanRow : plan_row bRef bMut eRef eMut synSentRow tcpKey host.micros
       host.built 0#u64 = ok (1#u8, rowSeated, synBuilt) := by
     rw [TcpEffect.plan_row_eq, loopback_clock_kept hS.now, Std.bind_ok]
     have hUnsent : user.Conn.syn_unsent bRef bMut eRef eMut synSentRow = ok true := by

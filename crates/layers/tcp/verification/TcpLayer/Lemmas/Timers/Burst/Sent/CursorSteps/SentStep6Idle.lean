@@ -231,10 +231,15 @@ private theorem sent_idle_deadline_step {B E : Type}
                         · left; split <;> omega
                         · right; left; split <;> omega
                 · rw [ite_eq_right hho] at hup
-                  by_cases hcm : TcpEffect.undelivered c = true
+                  have four : HasFourTuple c.state := by
+                    change HasFourTuple c.incarnation.state
+                    cases state : c.incarnation.state <;> trivial
+                  rcases userClock.since four hgt with started | off | ⟨hcm, kept⟩
+                  rotate_left
+                  · right; left; rw [hup, off]; omega
                   · rw [ite_eq_left hcm, ite_eq_right hho] at huc
-                    right; right; rw [hup, huc, userClock.keeps hcm]
-                  · rw [userClock.starts hgt hcm] at hup
+                    right; right; rw [hup, huc, kept]
+                  · rw [started] at hup
                     rw [hup]
                     rcases hut_ms hntw_c with hfar | hpos
                     · exact absurd hfar hums_eq

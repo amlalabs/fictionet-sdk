@@ -22,7 +22,7 @@ variable (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slic
 theorem finish_server_iff (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) :
     rules.Http1.finish_server aR aM cB hH kK cC s = ok s' ↔
       ∃ s2, rules.Http1.half_close aR aM cB hH kK cC s = ok s2 ∧
-        rules.Http1.finish_closure aR aM cB hH kK cC s2 = ok s' := by
+        rules.Http1.finish_closure aR aM cB hH kK cC s2 false = ok s' := by
   unfold rules.Http1.finish_server
   constructor
   · intro h; ok_simp h; exact h
@@ -31,7 +31,7 @@ theorem finish_server_iff (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) :
 theorem finish_server_effect (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (h : rules.Http1.finish_server aR aM cB hH kK cC s = ok s') :
     ∃ s2, rules.Http1.half_close aR aM cB hH kK cC s = ok s2 ∧
-      rules.Http1.finish_closure aR aM cB hH kK cC s2 = ok s' :=
+      rules.Http1.finish_closure aR aM cB hH kK cC s2 false = ok s' :=
   (finish_server_iff aR aM cB hH kK cC s s').mp h
 
 end Http1EngineRuns

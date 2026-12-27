@@ -166,7 +166,7 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
   let s1 : ArrayLink := { s with neighbours := s1_nb }
   let arpOut : ArpOut := { operation := 1#u16, target_link := Std.Array.repeat 6#usize 0#u8, target := n0.address, sender := sender }
   obtain ⟨out', hwa, hout'_len, hwa_bytes⟩ := write_arp_spec s1 arpOut out hout_len
-  obtain ⟨due1, hdue1, -, hdue1_pos⟩ := next_arp_spec s1
+  obtain ⟨due1, hdue1, rearmed⟩ := rearm_arp_spec s1
   let s' : ArrayLink := { s1 with arp_due := due1 }
   have hrun : (do
     let n' ← s.neighbours.to_slice.index_usize idx
@@ -178,8 +178,8 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
     let t := as_mut_back (index_mut_back { n1' with kept := .Unresolved, sent, asked := .At s.now })
     let out1 ← fictionet_layer_link.Link.write_arp Mem { s with neighbours := t }
       { operation := 1#u16, target_link := a, target := n'.address, sender := i1 } out
-    let i2 ← fictionet_layer_link.Link.next_arp Mem { s with neighbours := t }
-    ok ({ s with neighbours := t, arp_due := i2 }, out1)) = ok (s', out') := by
+    let s2 ← fictionet_layer_link.Link.rearm_arp Mem { s with neighbours := t }
+    ok (s2, out1)) = ok (s', out') := by
     rw [hn0, Std.bind_ok]
     change (do
       let (n1', index_mut_back) ← s.neighbours.to_slice.index_mut_usize idx
@@ -189,8 +189,8 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
       let t := arrayMutBack s.neighbours (index_mut_back { n1' with kept := .Unresolved, sent, asked := .At s.now })
       let out1 ← fictionet_layer_link.Link.write_arp Mem { s with neighbours := t }
         { operation := 1#u16, target_link := a, target := n0.address, sender := i1 } out
-      let i2 ← fictionet_layer_link.Link.next_arp Mem { s with neighbours := t }
-      ok ({ s with neighbours := t, arp_due := i2 }, out1)) = ok (s', out')
+      let s2 ← fictionet_layer_link.Link.rearm_arp Mem { s with neighbours := t }
+      ok (s2, out1)) = ok (s', out')
     rw [hidx_mut, Std.bind_ok]
     change (do
       let counted ← n0.sent + 1#u8
@@ -199,8 +199,8 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
       let t := arrayMutBack s.neighbours (back_nb { n0 with kept := .Unresolved, sent := counted, asked := .At s.now })
       let out1 ← fictionet_layer_link.Link.write_arp Mem { s with neighbours := t }
         { operation := 1#u16, target_link := a, target := n0.address, sender := i1 } out
-      let i2 ← fictionet_layer_link.Link.next_arp Mem { s with neighbours := t }
-      ok ({ s with neighbours := t, arp_due := i2 }, out1)) = _
+      let s2 ← fictionet_layer_link.Link.rearm_arp Mem { s with neighbours := t }
+      ok (s2, out1)) = _
     simp only [countRun, Bind.bind, Std.bind_ok]
     change (do
       let a := Std.Array.repeat 6#usize 0#u8
@@ -208,13 +208,13 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
       let t := arrayMutBack s.neighbours (back_nb n_new)
       let out1 ← fictionet_layer_link.Link.write_arp Mem { s with neighbours := t }
         { operation := 1#u16, target_link := a, target := n0.address, sender := i1 } out
-      let i2 ← fictionet_layer_link.Link.next_arp Mem { s with neighbours := t }
-      ok ({ s with neighbours := t, arp_due := i2 }, out1)) = ok (s', out')
+      let s2 ← fictionet_layer_link.Link.rearm_arp Mem { s with neighbours := t }
+      ok (s2, out1)) = ok (s', out')
     rw [hsender, Std.bind_ok]
     change (do
       let out1 ← fictionet_layer_link.Link.write_arp Mem s1 arpOut out
-      let i2 ← fictionet_layer_link.Link.next_arp Mem s1
-      ok ({ s1 with arp_due := i2 }, out1)) = ok (s', out')
+      let s2 ← fictionet_layer_link.Link.rearm_arp Mem s1
+      ok (s2, out1)) = ok (s', out')
     rw [hwa, Std.bind_ok, hdue1, Std.bind_ok]
   -- Flush expired ARP table entries first, then the target's pair the cache
   -- did not keep
@@ -451,7 +451,7 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
                 exact inv1.nb_empty_cleared _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) he
         case arpDueBound =>
           exact fun hp n member kept want =>
-              (hdue1_pos hp).below n member kept want
+              rearmed.retry hp n member kept want
         case nbWantUnicast =>
           exact fun m hm hmk hmw => by
               rw [hs1_nb_val] at hm
@@ -463,11 +463,11 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
               · rw [List.getElem_set_ne (Ne.symm hji)] at hmk hmw ⊢
                 exact inv1.nb_want_unicast _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) hmk hmw
         case nbArpUnresolvedWanted =>
-          exact fun row member unresolved => by
-              rw [hs1_nb_val] at member
-              rcases List.mem_or_eq_of_mem_set member with old | rfl
-              · exact inv1.nb_arp_unresolved_wanted row old unresolved
-              · exact hwy
+          intro row member unresolved
+          rw [hs1_nb_val] at member
+          rcases List.mem_or_eq_of_mem_set member with old | rfl
+          · exact inv1.nb_arp_unresolved_wanted row old unresolved
+          · exact hwy
         case nbTold =>
           rw [hs1_nb_val]
           exact inv1.nb_told.set fun _ => inv1.nb_told n0 hn0_mem hku

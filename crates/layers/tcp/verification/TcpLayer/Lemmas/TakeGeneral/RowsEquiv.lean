@@ -125,7 +125,8 @@ theorem arrive_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStora
         obtain ⟨owedA, oweA, equiv⟩ := owe_with_ts_equiv reported _ _ _ _ _ _ _ owe
         exact ⟨owedA, .reset replied readEnds oweA, equiv⟩
     have sameKey : a.key = b.key := hobs.key
-    exact ⟨owedA, .live slotA (by rw [sameKey]; exact arrived) finish fields oweA, owedEquiv⟩
+    have sameMicros : a.micros = b.micros := hobs.micros
+    exact ⟨owedA, .live slotA (by rw [sameKey, sameMicros]; exact arrived) finish fields oweA, owedEquiv⟩
 
 /-- Updating the same observed donor row preserves row equivalence. -/
 theorem handoff_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)

@@ -1,3 +1,4 @@
+import AddressOctets
 import FictionetStack.Groups.sockets_udp_calls_sourced
 import FictionetStack.Groups.sockets_udp_calls_ends_of
 import IpLayer.Top.Routes.SelectSource4Loop
@@ -110,9 +111,10 @@ private theorem left_eq : sockets.udp_calls.left_to_host bound permission (udpNa
   rcases udpNamed asked with _ | a | a <;> rcases asked.remote.address with r | r <;> cases permission <;>
     simp [lift]
 
-private theorem chosen_iff {remote : addresses.Address} {source : Option addresses.Address} :
-    sockets.udp_calls.chosen st remote = ok source ↔ UdpSourceFor st remote source := by
-  unfold sockets.udp_calls.chosen UdpSourceFor
+/-- `Stack::source_for`, exactly. -/
+theorem source_for_iff {remote : addresses.Address} {source : Option addresses.Address} :
+    Stack.source_for st remote = ok source ↔ UdpSourceFor st remote source := by
+  unfold Stack.source_for UdpSourceFor
   cases remote <;> simp only [lift, Std.bind_ok] <;> constructor
   all_goals first
     | intro run
@@ -134,7 +136,7 @@ theorem sourced_iff {source : Option addresses.Address} :
     split at run
     next left =>
       obtain ⟨answer, picked, run⟩ := Library.bind_ok_inv run
-      have picked := chosen_iff.mp picked
+      have picked := source_for_iff.mp picked
       cases answer <;> obtain rfl := Library.ok_inj run
       · exact .nothing left picked
       · exact .chosen left picked
@@ -144,20 +146,24 @@ theorem sourced_iff {source : Option addresses.Address} :
   · intro sourced
     cases sourced with
     | named own => rw [own]; rfl
-    | chosen left picked | nothing left picked => simp only [left, ↓reduceIte, chosen_iff.mpr picked, Std.bind_ok]
+    | chosen left picked | nothing left picked => simp only [left, ↓reduceIte, source_for_iff.mpr picked, Std.bind_ok]
+
+/-- `Stack::source_for` returns while IP's configured addresses fit their places. -/
+theorem source_for_returns (small : st.ip.host.six.len.val ≤ 8) (remote : addresses.Address) :
+    ∃ source, Stack.source_for st remote = ok source := by
+  suffices picks : ∃ source, UdpSourceFor st remote source from picks.imp fun _ => source_for_iff.mpr
+  unfold UdpSourceFor
+  split
+  · obtain ⟨answer, run, _⟩ := IpLayerRoutes.select_source4_rfc (Array.to_slice st.ip.host.v4) st.ip.host.v4_len _
+    exact ⟨_, answer, run, rfl⟩
+  · obtain ⟨answer, run, _⟩ := IpLayerRoutes.source_for6_spec (mem := ipMem R MB) (h := st.ip.host) rfl small _
+    exact ⟨_, answer, run, rfl⟩
 
 /-- `sourced` returns while IP's configured addresses fit their places. -/
 theorem sourced_returns (small : st.ip.host.six.len.val ≤ 8) (bound : Option addresses.Address)
     (permission : Bootstrap) (asked : sockets.udp.UdpTo) :
     ∃ source, sockets.udp_calls.sourced st bound permission asked = ok source := by
-  have picks : ∃ source, UdpSourceFor st asked.remote.address source := by
-    unfold UdpSourceFor
-    split
-    · obtain ⟨answer, run, _⟩ := IpLayerRoutes.select_source4_rfc (Array.to_slice st.ip.host.v4) st.ip.host.v4_len _
-      exact ⟨_, answer, run, rfl⟩
-    · obtain ⟨answer, run, _⟩ := IpLayerRoutes.source_for6_spec (mem := ipMem R MB) (h := st.ip.host) rfl small _
-      exact ⟨_, answer, run, rfl⟩
-  obtain ⟨source, picked⟩ := picks
+  obtain ⟨source, picked⟩ := (source_for_returns small asked.remote.address).imp fun _ => source_for_iff.mp
   cases left : udpSourceLeft bound permission asked with
   | false => exact ⟨_, sourced_iff.mpr (.named left)⟩
   | true =>
@@ -234,13 +240,13 @@ theorem explicit_address_nonzero : ∀ {source : addresses.Address},
     | .V4 a => core.num.U32.from_be_bytes a ≠ 0#u32
     | .V6 a => core.num.U128.from_be_bytes a ≠ 0#u128
   | .V4 a, h => fun h0 => by
-      have hBytes : a = core.num.U32.to_be_bytes 0#u32 := by rw [← h0, UdpLayerRfc.to_from_u32]
+      have hBytes : a = core.num.U32.to_be_bytes 0#u32 := by rw [← h0, AddressOctets.u32_to_from]
       have hZero : (core.num.U32.to_be_bytes 0#u32).val = [0#u8, 0#u8, 0#u8, 0#u8] := by
         rw [CodecMeaning.u32_to_be_bytes]; decide
       subst hBytes
       simp [toAddress, Udp.Host.Address.zero, Udp.Host.Address.octets, hZero] at h
   | .V6 a, h => fun h0 => by
-      have hBytes : a = core.num.U128.to_be_bytes 0#u128 := by rw [← h0, UdpLayerRfc.to_from_u128]
+      have hBytes : a = core.num.U128.to_be_bytes 0#u128 := by rw [← h0, AddressOctets.u128_to_from]
       have hZero : (core.num.U128.to_be_bytes 0#u128).val = List.replicate 16 0#u8 := by
         rw [CodecMeaning.u128_to_be_bytes]; decide
       subst hBytes

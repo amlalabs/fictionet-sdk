@@ -1,6 +1,7 @@
 import LinkLayer.Effect.ReceiveLimit.EgressBase
 import LinkLayer.Effect.ReceiveLimit.EgressReady
 import LinkLayer.Effect.ReceiveLimit.EgressArp
+import LinkLayer.Effect.ReceiveLimit.RearmArp
 import LinkLayer.Effect.ReceiveLimit.TimersDue
 
 /-! # The frames the link writes: no read of the receive limit
@@ -73,6 +74,6 @@ def writeRequestN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N
 theorem writeRequest_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (f0 : Medium) (f2 : U32) (f3 : Array U8 6#usize) (f4 : A) (f5 : Usize) (f6 : A) (f7 : Usize) (f8 : Usize) (f9 : N) (f10 : Usize) (f11 : NeighbourHint) (f12 : U64) (f13 : U64) (f14 : nd.Nd M A N O N6 R6 D6 Ow OU) (f15 : Ow) (f16 : Usize) (f17 : Usize) (f18 : OU) (f19 : Usize) (f20 : Usize) (f21 : Usize) (f22 : U64) (f23 : U64) (f24 : U64) (f25 : When) (f26 : When) (f27 : When) (d : Usize) (out : Slice U8) :
     Link.write_request mem (Link.mk f0 d f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) out = (writeRequestN mem (Link.mk f0 0#usize f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) out >>= fun r => ok (limitFst d r)) := by
   unfold writeRequestN
-  limit_free [limitFst, Link.write_request, Link.wanted, Link.neighbours_len, writeArp_limit, nextArp_limit]
+  limit_free [limitFst, Link.write_request, Link.wanted, Link.neighbours_len, writeArp_limit, rearmArp_limit]
 
 end LinkReceiveLimit

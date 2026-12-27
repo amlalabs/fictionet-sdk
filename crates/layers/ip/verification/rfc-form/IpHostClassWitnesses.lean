@@ -54,6 +54,12 @@ theorem frag4a_aligned : Aligned (piece4 frag4a) := by
 theorem frag4b_aligned : Aligned (piece4 frag4b) := by
   unfold Aligned piece4 frag4b frag4bHdr udp16Payload; decide +kernel
 
+theorem frag4a_data : (piece4 frag4a).bytes ≠ [] := by
+  unfold piece4 frag4a frag4aHdr udp16Payload; decide +kernel
+
+theorem frag4b_data : (piece4 frag4b).bytes ≠ [] := by
+  unfold piece4 frag4b frag4bHdr udp16Payload; decide +kernel
+
 theorem frag4a_more : (piece4 frag4a).more = true := by
   unfold piece4 frag4a frag4aHdr udp16Payload; decide +kernel
 
@@ -117,11 +123,12 @@ theorem r4_1_negative_valid_first_fragment_not_dropped :
     ¬ Step testCfg testCh initState (.recv4 frag4a .unicast .none) initState := by
   intro step
   rcases step.left with ⟨_, _, _, hdrop⟩ | ⟨forbidden, _⟩
-  · rcases hdrop frag4a_input with hmis | hbig
+  · rcases hdrop frag4a_input with hmis | hbig | hempty
     · exact hmis frag4a_aligned
     · exact absurd hbig (by
         change ¬ (limit4 testCfg < 20 + (piece4 frag4a).finish)
         unfold limit4 testCfg piece4 Fragment.finish frag4a frag4aHdr udp16Payload; decide +kernel)
+    · exact frag4a_data hempty.1
   · exact forbidden trivial
 
 /-- Negative: a fragment of a datagram that already has a slot cannot be
@@ -131,11 +138,12 @@ theorem r4_1_negative_joining_fragment_not_dropped :
       { q4aInit with slots := 1 } := by
   intro step
   rcases step.left with ⟨_, _, _, hdrop⟩ | ⟨forbidden, _⟩
-  · rcases hdrop frag4b_input with hmis | hbig
+  · rcases hdrop frag4b_input with hmis | hbig | hempty
     · exact hmis frag4b_aligned
     · exact absurd hbig (by
         change ¬ (limit4 testCfg < 20 + (piece4 frag4b).finish)
         unfold limit4 testCfg piece4 Fragment.finish frag4b frag4bHdr udp16Payload; decide +kernel)
+    · exact frag4b_data hempty.1
   · exact forbidden trivial
 
 /-- Positive: the same fragment is taken by `frag4` and opens a slot. -/
@@ -159,7 +167,7 @@ theorem r4_2_positive_completed_slot_held :
     Step testCfg testCh q4aInit (.frag4 10 frag4b .unicast) q4abHeld := by
   refine ⟨rfl, frag4b_input.left, ⟨frag4b_input.right.left, trivial⟩,
     frag4b_input.right.right.left, frag4b_input.right.right.right,
-    frag4b_aligned, r4ab, Or.inr ⟨r4a, ?_, ?_, by simp [testCh], ?_⟩,
+    ⟨frag4b_aligned, frag4b_data⟩, r4ab, Or.inr ⟨r4a, ?_, ?_, by simp [testCh], ?_⟩,
     Or.inr ⟨⟨16, zero4of testCfg frag4a .unicast, finished_r4ab⟩, ?_⟩⟩
   · simp [q4aInit, key4_frag4b]
   · decide +kernel
@@ -227,7 +235,7 @@ theorem r4_3_positive_late_fragment_opens_fresh_slot :
     cases hz
   refine ⟨rfl, frag4b_input.left, ⟨frag4b_input.right.left, trivial⟩,
     frag4b_input.right.right.left, frag4b_input.right.right.right,
-    frag4b_aligned, rFresh4b, Or.inl ⟨?_, by simp [qExp4, initState], ?_⟩, Or.inl ⟨hnf, ?_⟩⟩
+    ⟨frag4b_aligned, frag4b_data⟩, rFresh4b, Or.inl ⟨?_, by simp [qExp4, initState], ?_⟩, Or.inl ⟨hnf, ?_⟩⟩
   · intro r hr
     simp [qExp4, initState] at hr
   · simp [rFresh4b, frag4b_more, frag4b_finish, frag4b_not_zero]; simp [timeout, testCfg]; split <;> rfl
@@ -656,7 +664,7 @@ theorem frag4b_opens (now : Nat) (q0 : State) (hheld : q0.held = none) (hre : q0
   have hnf := rB_open now
   refine ⟨hheld, frag4b_input.left, ⟨frag4b_input.right.left, trivial⟩,
     frag4b_input.right.right.left, frag4b_input.right.right.right,
-    frag4b_aligned, rB now, Or.inl ⟨?_, by simp [hre], ?_⟩, Or.inl ⟨hnf, ?_⟩⟩
+    ⟨frag4b_aligned, frag4b_data⟩, rB now, Or.inl ⟨?_, by simp [hre], ?_⟩, Or.inl ⟨hnf, ?_⟩⟩
   · intro r hr
     simp [hre] at hr
   · simp [rB, frag4b_more, frag4b_finish, frag4b_not_zero]; simp [timeout, testCfg]; split <;> rfl

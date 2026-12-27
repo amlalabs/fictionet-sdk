@@ -27,7 +27,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 theorem general_row_takes_data (laws : TcpStorageLaws mem) {b : conn.Conn Bf Rn}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {bytes : Slice U8}
-    {window : U16} {clock : U64} {key : Std.Array U8 32#usize}
+    {window : U16} {clock : U64} {key : Std.Array U8 32#usize} {micros : Std.U64}
     {net : fictionet_proto_tcp.segment.Network} {sp dp : U16} {twOffers : Bool}
     (state : b.state = .Established) (fin : b.send.fin = .None) (idle : b.idle = .Off)
     (keepAlive : b.last_keep_alive = seq.FAR) (early : b.early.len = 0#usize)
@@ -47,7 +47,8 @@ theorem general_row_takes_data (laws : TcpStorageLaws mem) {b : conn.Conn Bf Rn}
     (wake : clock.val < b.timers.wake.val) :
     ∃ a, arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst { b with now := rowTime b clock } key decoded sg bytes net sp dp
+        mem.coreconvertAsMutSelf_RunsSliceRunInst { b with now := rowTime b clock } key micros decoded sg bytes net sp
+            dp
         false twOffers clock = ok (.None, a) ∧
       DataTaken laws b (bytes.val.drop 20) window clock a := by
   set c : conn.Conn Bf Rn := { b with now := rowTime b clock } with hc

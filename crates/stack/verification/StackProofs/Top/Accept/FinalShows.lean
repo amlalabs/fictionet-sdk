@@ -97,7 +97,6 @@ theorem reads (c : CallRan codeOffsets s n call m next seen entries calls items 
   have context := contextReadsTrue codeOffsets (s := s) c.stood.with_.reached c.stood.with_.holds.medium
     c.stood.with_.holds.mtu
     call c.ran.shown
-  have source := sourceReadTrue codeOffsets s c.stood.settings.addresses call c.ran.shown
   have stored := storedReadsTrue codeOffsets c.there c.holds.link c.holds.ip c.holds.medium c.starts.toStartsAtStation c.records call
     c.ran.shown
   cases what with
@@ -112,9 +111,8 @@ theorem reads (c : CallRan codeOffsets s n call m next seen entries calls items 
   | hardware answer => exact stored.hardware answer said hold g
   | reassemblyTimeout wait => exact stored.timeout wait said hold g
   | source remote answer =>
-    cases answer with
-    | some a => exact source _ g remote _ said
-    | none => exact c.readsRest said rfl
+    exact sourceReadTrue codeOffsets call c.there (c.stood.settings.addresses.step call) c.holds.ip c.records.ipLog
+      c.ran.shown g said
   | _ => exact c.readsRest said rfl
 
 theorem callShows (c : CallRan codeOffsets s n call m next seen entries calls items g r step)

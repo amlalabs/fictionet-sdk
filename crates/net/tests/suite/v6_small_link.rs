@@ -64,7 +64,12 @@ fn config(medium: Medium) -> Config {
 
 /// Connects on a link of IP MTU `mtu`, with the IPv6 address given to the
 /// interface (`held`) or not, and with it named as the source or not.
-fn connects<TM: TcpMemory, UM: UdpMemory>(net: &mut Net<TM, UM>, mtu: usize, held: bool) {
+fn connects<TM: TcpMemory, UM: UdpMemory>(
+    net: &mut Net<TM, UM>,
+    medium: Medium,
+    mtu: usize,
+    held: bool,
+) {
     let ours = IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 1);
     let peer = IpEndpoint::new(IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 2), 80);
     let v4 = IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap();
@@ -91,10 +96,13 @@ fn connects<TM: TcpMemory, UM: UdpMemory>(net: &mut Net<TM, UM>, mtu: usize, hel
             assert_eq!(net.tcp(&s).status().unwrap().state, State::SynSent);
             net.abort(s).unwrap();
         }
+        // On Ethernet the address is under test, so the host has no source
+        // to choose (RFC 4862 section 5.4).
         let unnamed = net.connect(peer, 0);
+        let none = small || !held || matches!(medium, Medium::Ethernet);
         assert_eq!(
             unnamed.as_ref().err(),
-            (small || !held).then_some(&Error::Unaddressable)
+            none.then_some(&Error::Unaddressable)
         );
         if let Ok(s) = unnamed {
             net.abort(s).unwrap();
@@ -129,7 +137,7 @@ fn on_each_memory(medium: Medium, mtu: usize) {
             .limits(LIMITS)
             .build(&mut port, Instant::ZERO)
             .unwrap();
-        connects(&mut net, mtu, held);
+        connects(&mut net, medium, mtu, held);
         joins(&mut net, mtu);
 
         let mut buffers = ram::Buffers::new();
@@ -138,7 +146,7 @@ fn on_each_memory(medium: Medium, mtu: usize) {
             .limits(LIMITS)
             .build_in(rows.storage(&mut buffers), &mut port, Instant::ZERO)
             .unwrap();
-        connects(&mut net, mtu, held);
+        connects(&mut net, medium, mtu, held);
         joins(&mut net, mtu);
     }
 }

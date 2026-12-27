@@ -196,7 +196,8 @@ theorem bare_ip_loopback_three_tcp_poll1
     rw [poll_medium_dispatch true bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
       f.iface1 f.iface1 f.iface1 loopbackZeroInstant loopbackZeroInstant ⟨[], none⟩ opened.ssConnect
       hAdv (by simp [hChg0])]
-    rw [hQuiet0.lastNow, clockedSockets_self _ opened.tcpNow, opened.configGenEq]
+    rw [hQuiet0.lastNow, clock_micros_zero hNow0,
+      clockedSockets_self _ opened.tcpNow opened.hostMicros, opened.configGenEq]
     have hBne : ((0#u64 : U64) != f.iface1.stack.config_gen) = true := by
       simp [bne_iff_ne, Ne.symm hGenNe0]
     rw [ite_eq_left hBne]

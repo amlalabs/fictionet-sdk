@@ -58,7 +58,7 @@ theorem sent_row_progress {B E : Type}
     (hka_ms : c.incarnation.state ≠ .TimeWait → c.settings.keep_alive_ms = seq.FAR ∨ 1 ≤ c.settings.keep_alive_ms.val)
     (hut_ms : c.incarnation.state ≠ .TimeWait → c.settings.user_timeout_ms = seq.FAR ∨ 1 ≤ c.settings.user_timeout_ms.val)
     (hidle : IdleDeadlineOk c)
-    (armed : ArmedFirstHandoff c)
+    (armed : QuietClocks c)
     (hpf : PlanFacts c built.plan)
     (hno_fin : c.incarnation.state = .SynReceived → c.incarnation.send.fin = .None → (built.plan.flags &&& arrive.FIN) = 0#u8)
     (h : output.Conn.sent iR iM eR eM c built now = ok c1) :

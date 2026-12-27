@@ -76,19 +76,16 @@ theorem same_ack_hold_later (lwE : PoolProofs.Lawful eR eM)
     (eceCut c seg → c.congestion.cwnd.val ≤ c.congestion.mss.val →
       (core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)).val ≤ c2.ecn.hold_end.val) := by
   obtain ⟨s1, s2, s3, ece, newSack, e1ecn, e1tim, e1cong, e1una, e1max, e1fin, e1now, e1rtt,
-      ⟨-, e1iss⟩, hecev, hcall, hskip, hframe, -, -, -, -, -, hdup, hnodup, hkeep, later, -⟩ :=
+      ⟨-, e1iss⟩, hecev, hcall, hskip, hframe, -, -, -, -, -, stage, hkeep, later, -⟩ :=
     same_ack_ecn_walk lwE hsacked hlim hwf hopen hgo hlift hle
   obtain ⟨kept, started⟩ := same_ack_handle_ece_hold_end (iR := iR) (iM := iM) (eR := eR)
     (eM := eM) (sg := seg) e1ecn e1tim e1cong e1una e1max e1fin e1now e1rtt e1iss hecev hcall hskip
   have mss : s2.congestion.mss.val ≤ 65535 := by rw [hframe.mss_kept]; exact hwf.1
   have third : s3.ecn.hold_end = s2.ecn.hold_end ∧
       s3.timers.retransmit = s2.timers.retransmit := by
-    by_cases quiet : a = c.send.una ∧ (seg.text = 0#usize ∧
-        ((seg.flags &&& arrive.FIN) != 0#u8) = false ∧
-        c.send.una.val < c.send.max.val ∧ c.send.iss.val < c.send.una.val)
-    · have run := hdup quiet.1 quiet.2
-      exact ⟨TcpLayerTopCloseArriveCcSpec.duplicate_hold_end mss run, (duplicate_ecn mss run).1⟩
-    · rw [hnodup fun same test => quiet ⟨same, test⟩]
+    rcases stage with ⟨_, run⟩ | ⟨same, _⟩
+    · exact ⟨TcpLayerTopCloseArriveCcSpec.duplicate_hold_end mss run, (duplicate_ecn mss run).1⟩
+    · rw [same]
       exact ⟨rfl, rfl⟩
   have last : c2.ecn.hold_end = s3.ecn.hold_end ∧
       c2.timers.retransmit = s3.timers.retransmit := by

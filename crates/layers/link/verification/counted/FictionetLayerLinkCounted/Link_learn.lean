@@ -6,8 +6,8 @@ public import FictionetLayerLinkCounted.Link_arp_group4
 public import FictionetLayerLinkCounted.Link_forget_failure_loop
 public import FictionetLayerLinkCounted.Link_held
 public import FictionetLayerLinkCounted.Link_neighbours_len
-public import FictionetLayerLinkCounted.Link_place_for
 public import FictionetLayerLinkCounted.Link_place_of_loop0
+public import FictionetLayerLinkCounted.Link_place_to_add
 public import FictionetLayerLinkCounted.Link_place_to_teach
 public import FictionetLayerLinkCounted.Link_remember_neighbour
 public import CoreProofs.Lemmas.CountedBound
@@ -95,10 +95,9 @@ def Link.learn
           if «at» = count
           then
             match insert with
-            | Insert.No =>
-              Link.place_for memoryMemoryInst self2 now Origin.Peer
+            | Insert.No => Link.place_to_add memoryMemoryInst self2 address now
             | Insert.Peer =>
-              Link.place_for memoryMemoryInst self2 now Origin.Peer
+              Link.place_to_add memoryMemoryInst self2 address now
             | Insert.Yes => Link.place_to_teach memoryMemoryInst self2 now
           else _root_.Counted.C.pure «at»
         if at1 = count
@@ -152,7 +151,7 @@ theorem Link.learn.up
   have := @fictionet_layer_link.Counted.Link.held.up
   have := @fictionet_layer_link.Counted.Link.remember_neighbour.up
   have := @fictionet_layer_link.Counted.Link.forget_failure.up
-  have := @fictionet_layer_link.Counted.Link.place_for.up
+  have := @fictionet_layer_link.Counted.Link.place_to_add.up
   have := @fictionet_layer_link.Counted.Link.place_to_teach.up
   unfold fictionet_layer_link.Link.learn Link.learn
   count_walk
@@ -175,7 +174,7 @@ theorem Link.learn.down
   have := @fictionet_layer_link.Counted.Link.held.down
   have := @fictionet_layer_link.Counted.Link.remember_neighbour.down
   have := @fictionet_layer_link.Counted.Link.forget_failure.down
-  have := @fictionet_layer_link.Counted.Link.place_for.down
+  have := @fictionet_layer_link.Counted.Link.place_to_add.down
   have := @fictionet_layer_link.Counted.Link.place_to_teach.down
   unfold fictionet_layer_link.Link.learn Link.learn
   count_walk

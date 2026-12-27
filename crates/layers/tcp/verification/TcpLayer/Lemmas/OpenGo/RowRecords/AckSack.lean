@@ -405,7 +405,7 @@ theorem ack_sack {ds : fictionet_proto_tcp.segment.Summary}
       rcases henv.state with h | h | h | h | h | h <;> rw [h] <;> nofun
     have haccept_row : ∃ c0 : conn.Conn Bf Rn,
         c0.state = c.state ∧ c0.sacked = c.sacked ∧ c0.agreed = c.agreed ∧
-        c0.congestion = c.congestion ∧ c0.cc = c.cc ∧
+        c0.congestion = TcpEffect.ackCongestion c ack ∧ c0.cc = c.cc ∧
         c0.send.iss = c.send.iss ∧ c0.send.una = c.send.una ∧ c0.send.max = c.send.max ∧
         c0.send_cold = c.send_cold ∧ ColdMaskSound c0 ∧
         arrive.Conn.accept_ack mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -423,16 +423,16 @@ theorem ack_sack {ds : fictionet_proto_tcp.segment.Summary}
           _ _ _ _ c sg henv.send_shift
         obtain ⟨cm, -, -, hcms0, hacc0⟩ := hinit hsyn0 wnd pos hpos hwnd
         rw [hacc0] at hack
-        exact ⟨{ c with incarnation.cold_mask := cm, incarnation.send := TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack },
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcms0, hack⟩
+        exact ⟨{ c with incarnation.cold_mask := cm, incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack },
+          rfl, rfl, rfl, (TcpEffect.ackCongestion_of_syn hsyn0).symm, rfl, rfl, rfl, rfl, rfl, hcms0, hack⟩
       · rw [hnormal hsyn0] at hack
-        exact ⟨c, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, henv.cold, hack⟩
+        exact ⟨c, rfl, rfl, rfl, (TcpEffect.ackCongestion_of_not_syn hsyn0).symm, rfl, rfl, rfl, rfl, rfl, henv.cold, hack⟩
     obtain ⟨c0, hc0st, hc0sk, hc0ag, hc0cg, hc0cc, hc0iss, hc0una, hc0max, hc0cold, hc0cms, hacc⟩ := haccept_row
     cases (TcpEffect.accept_ack_effect _ _ _ _ c0 sg sack sack_len ack (.Go, c2)).mp hacc with
     | time_wait _ is_tw => exact False.elim (hntw (hc0st.symm.trans is_tw))
     | @active offered newSack eceBlock self1 self2 self3 self4 self5 self6 self7 _ _ _
         sack_step ece_step ack_step recovery_step window_step zwp_step idle_step after_ok =>
-      have hself1 : self1.congestion = c.congestion ∧ self1.send.una = c.send.una ∧
+      have hself1 : self1.congestion = TcpEffect.ackCongestion c ack ∧ self1.send.una = c.send.una ∧
           self1.send.max = c.send.max ∧ self1.send.iss = c.send.iss ∧ self1.cc = c.cc ∧
           self1.send_cold.sack_dups = c.send_cold.sack_dups ∧
           (coldRx self1 = true → (self1.cold_mask.val &&& conn.COLD_RX.val) ≠ 0) ∧
@@ -758,7 +758,7 @@ theorem ack_sack {ds : fictionet_proto_tcp.segment.Summary}
               have h1v : (1#u8 : U8).val = 1 := rfl
               refine ⟨by change nextDups.val ≤ _; rw [hspec1]; omega,
                 fun hidle => False.elim (by rw [hu2, smax] at hidle; omega)⟩
-      | duplicate at_una _ _ _ _ dup_ok =>
+      | duplicate at_una _ _ _ dup_ok =>
         have hnadv : ack.val ≤ c.send.una.val := by
           have h2 : ack.val = c.send.una.val := (congrArg UScalar.val at_una).trans (congrArg UScalar.val p2una)
           omega

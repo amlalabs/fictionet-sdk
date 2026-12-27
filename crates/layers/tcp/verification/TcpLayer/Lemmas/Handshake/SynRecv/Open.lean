@@ -284,14 +284,14 @@ def finNone : conn.Fin → Bool
 /-- The row `arrive_ack_with` makes of a `SYN-RECEIVED` row whose ACK passes
 SND.UNA (RFC 9293 section 3.10.7.4, fifth check, SYN-RECEIVED STATE):
 ESTABLISHED, or FIN-WAIT-1 when a CLOSE queued a FIN (section 3.10.4); the
-send window `w`, MAX.SND.WND `mw`, SND.WL1 `wl1` and SND.WL2 `wl2` taken, and the cold
-mask `cm` refreshed. -/
+send window `w`, MAX.SND.WND `mw`, SND.WL1 `wl1` and SND.WL2 `wl2` taken, ssthresh at its
+initial value (RFC 5681 section 3.1), and the cold mask `cm` refreshed. -/
 def synAckedRow (c : conn.Conn B E) (w mw wl1 wl2 : U64) (cm : U8) : conn.Conn B E :=
   { c with
     incarnation.state := if finNone c.incarnation.send.fin then .Established else .FinWait1,
     changed := true,
     incarnation.cold_mask := cm,
-    incarnation.send := { TcpEffect.ackOfSynSend c.incarnation.send w wl1 wl2 with max_window := mw } }
+    incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := { TcpEffect.ackOfSynSend c.incarnation.send w wl1 wl2 with max_window := mw } }
 
 theorem synAckedRow_state (c : conn.Conn B E) (w mw wl1 wl2 : U64) (cm : U8) :
     (synAckedRow c w mw wl1 wl2 cm).state = .Established ∨
@@ -352,7 +352,7 @@ theorem arrive_ack_syn_received_accept (c : conn.Conn B E) (sg : arrive.Seg)
         incarnation.state := match c.incarnation.send.fin with | .None => .Established | _ => .FinWait1
         changed := true
         incarnation.cold_mask := cm
-        incarnation.send := { TcpEffect.ackOfSynSend c.incarnation.send w wl1 ack with max_window := mw } } := by
+        incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := { TcpEffect.ackOfSynSend c.incarnation.send w wl1 ack with max_window := mw } } := by
     unfold synAckedRow finNone
     cases c.incarnation.send.fin <;> rfl
   refine ⟨w, mw, wl1, cm,

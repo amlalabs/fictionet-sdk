@@ -34,10 +34,12 @@ local notation "RowsInst" => mem.fictionet_corelayerRowsSelf_RowsSocketInst
 theorem UdpRxGrown.trans {a b c : Queue U P} (first : UdpRxGrown mem a b) (second : UdpRxGrown mem b c) :
     UdpRxGrown mem a c := by
   intro es met pay view
-  obtain ⟨more, met, pay, view, kept⟩ := first es met pay view
-  obtain ⟨later, met, pay, view, kept'⟩ := second _ met pay view
-  exact ⟨more ++ later, met, pay, by rwa [← List.append_assoc],
-    fun m here => (kept' m (List.mem_append_left _ here)).trans (kept m here)⟩
+  obtain ⟨old₁, more, met₁, pay₁, view₁, kept₁⟩ := first es met pay view
+  obtain ⟨old₂, later, met₂, pay₂, view₂, kept₂⟩ := second _ met₁ pay₁ view₁
+  refine ⟨old₂.take old₁.length, old₂.drop old₁.length ++ later, met₂, pay₂, ?_, ?_⟩
+  · rwa [← List.append_assoc, List.take_append_drop]
+  · rw [List.map_take, kept₂, List.map_append, List.take_left' (by simp)]
+    exact kept₁
 
 /-- A datagram pushed goes behind what waits, or the queue is as it was. -/
 theorem UdpRxGrown.pushed (storage : UdpStorageLaws mem) {row : Socket U P} {octets options : Slice U8}
@@ -59,7 +61,12 @@ theorem UdpRxGrown.pushed (storage : UdpStorageLaws mem) {row : Socket U P} {oct
       exact UdpRxGrown.refl _ es met pay view
     | true =>
       obtain ⟨_, done⟩ := out.queued rfl
-      exact ⟨_, _, _, done.view, done.keeps⟩
+      refine ⟨_, _, _, _, done.view, ?_⟩
+      rw [List.map_map]
+      refine List.map_congr_left fun e he => ?_
+      show UdpLayerTop.Waiting.mk _ _ _ _ _ _ = UdpLayerTop.Waiting.mk _ _ _ _ _ _
+      rw [done.keeps e he]
+      rfl
 
 theorem UdpRowPolled.refl (row : Socket U P) : UdpRowPolled mem row row := ⟨⟨rfl, rfl, rfl, .refl _⟩, .refl _⟩
 
@@ -319,13 +326,11 @@ theorem udpDeferredChosen_aged (storage : UdpStorageLaws mem) {u next : Udp} {ti
   pop run
   split at run
   · obtain ⟨⟨o, back⟩, row, run⟩ := Library.bind_ok_inv run
-    obtain ⟨mid, wrote, run⟩ := Library.bind_ok_inv run
-    pop run
-    have step : UdpRowsAged mem u.rows mid := by
-      cases o with
-      | none => cases Library.ok_inj wrote; exact .missing storage.rows row
-      | some old => cases Library.ok_inj wrote; exact .write storage.rows row ⟨⟨rfl, rfl, rfl, .refl _⟩, .refl _⟩
-    split at run <;> (cases Library.ok_inj run; exact .of_rows step)
+    cases o with
+    | none => cases Library.ok_inj run; exact .of_rows (.missing storage.rows row)
+    | some old =>
+      cases Library.ok_inj run
+      exact .of_rows (.write storage.rows row ⟨⟨rfl, rfl, rfl, .refl _⟩, .refl _⟩)
   · cases Library.ok_inj run; exact .of_rows (.refl _)
 
 theorem udpNextSenderMaybeDeferred_aged (storage : UdpStorageLaws mem) {u next : Udp} {now : U64}

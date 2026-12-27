@@ -1371,7 +1371,8 @@ impl<M: Memory> Host<M> {
     /// Adds `cidr` to the IPv4 addresses if the table has room and a host
     /// may hold it beside the addresses held: the held addresses with
     /// `cidr` after them pass [`Ip::addrs_valid`], the rule `Ip::build`
-    /// applies. Otherwise changes nothing and returns `false`.
+    /// applies. The next hop kept for the last destination goes, which may
+    /// be on the new network. Otherwise changes nothing and returns `false`.
     pub fn add4(&mut self, cidr: Cidr4) -> bool {
         let places = self.v4.as_mut();
         if (self.v4_len >= places.len()) | (self.v4_len >= self.address_limits.0) {
@@ -1385,6 +1386,8 @@ impl<M: Memory> Host<M> {
             return false;
         }
         self.v4_len += 1;
+        self.last4 = (0, None);
+        self.last4_until = u64::MAX;
         true
     }
 
@@ -1826,7 +1829,11 @@ impl<M: Memory> Host<M> {
             return Err(Sending::Never(SendRefusal::Arguments));
         }
         let scope = ((destination >> 112) as u8) & 0x0f;
-        if (destination == 0) | (destination == 1) | ((destination >> 120 == 0xff) & (scope == 0)) {
+        // RFC 4291 2.7: scope 0 is reserved, and an interface-local group "is
+        // useful only for loopback transmission of multicast" (Linux
+        // `ip6_finish_output2` frees a packet to one on another link).
+        let nowhere = (scope == 0) | ((scope == 1) & !self.config.loopback);
+        if (destination == 0) | (destination == 1) | ((destination >> 120 == 0xff) & nowhere) {
             return Err(Sending::Never(SendRefusal::Arguments));
         }
         let source = u128::from_be_bytes(s);
@@ -2287,7 +2294,7 @@ impl<M: Memory> Ip<M> {
     /// Sets whether the link loops the host's own transmissions back: with
     /// it on, one of the host's IPv4 addresses may be the source of an
     /// arriving datagram, and an IPv6 packet to an interface-local group
-    /// (`ff01::/16`) may arrive; with it off, both are dropped.
+    /// (`ff01::/16`) may arrive and be sent; with it off, all are dropped.
     pub const fn set_loopback(&mut self, loopback: bool) {
         self.host.config.loopback = loopback;
     }

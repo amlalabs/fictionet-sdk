@@ -1,4 +1,6 @@
 import LinkLayer.Effect.Arp
+import LinkLayer.Effect.ArpFrame
+import LinkLayer.Effect.AskedBy
 import LinkLayer.Inv.State.FrameTactic
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
@@ -54,7 +56,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
     (hrec : _root_.Link.Eth.Receives b (.ok f))
     (hrecog : c.station.recog.Recognizes f.dst) (htag : f.tag = none)
     (hpay : f.payload = .typed _root_.Link.Eth.etherTypeArp (p.val.map _root_.Link.ofWire))
-    (howed_lt : s.owed_len.val < 8) :
+    (read : ¬ ArpUnread s p) :
     ∃ s' es q', ArpSpecPost c s q b p s' es q' := by
   have hof : _root_.Link.Arp.ofFrame f = some (_root_.Link.Arp.decode (p.val.map _root_.Link.ofWire)) := by
     simp [_root_.Link.Arp.ofFrame, _root_.Link.Eth.Frame.client, hpay, htag]
@@ -510,6 +512,13 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
           by_cases hop1 : core.num.U16.from_be_bytes decoded.header.operation = 1#u16
           · have hpkt_op1 : pkt.op = 1 := by simp [pkt, hop1]
             let arpOut : ArpOut := { operation := 2#u16, target_link := sender_link, target := sender, sender := target }
+            have howed_lt : s.owed_len.val < 8 := by
+              have own : fictionet_layer_link.Link.ours Mem s target = ok true := by
+                rw [ours_spec s target inv.addrs4_len]
+                exact congrArg ok (decide_eq_true ht_ours)
+              have room : s.owed_len ≠ 8#usize := fun full =>
+                read ⟨full, asked_by_request hdec hop1 hgood_pln htp own⟩
+              exact lt_of_le_of_ne inv.owed_len_le fun full => room (UScalar.eq_of_val_eq (full.trans (by simp)))
             obtain ⟨s4, owe_spec_post⟩ :=
               owe_spec s3 (.Arp arpOut) (by rw [hs3_st]; exact inv1.owed_start_lt) (by rw [hs3_len]; exact howed_lt)
             have howe := owe_spec_post.run

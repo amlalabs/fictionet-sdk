@@ -396,7 +396,7 @@ theorem arrive_open_total_of_sync {M B E Rw Ow : Type}
     refine exists_ite (fun _ => ?_) (fun _ => ?_)
     · obtain ⟨_, hres, -⟩ :=
         TcpLayerTopCloseArriveSyncSpec.reset_sync_spec (iR := iR) (iM := iM) (eR := eR) (eM := eM)
-          self2 hself2_ns
+          self2 hself2_ns rfl
       exact exists_bind_ok hres ⟨_, rfl⟩
     · obtain ⟨i18, hi18, -⟩ :=
         TcpLayerTopCloseArriveSyncSpec.conn_unsent_spec (iR := iR) (iM := iM) (eR := eR) (eM := eM)
@@ -484,7 +484,7 @@ theorem arrive_open_total_of_sync {M B E Rw Ow : Type}
     refine exists_ite (fun _ => ?_) (fun _ => ?_)
     · obtain ⟨_, hres, -⟩ :=
         TcpLayerTopCloseArriveSyncSpec.reset_sync_spec (iR := iR) (iM := iM) (eR := eR) (eM := eM)
-          self2_ts hself2_ns
+          self2_ts hself2_ns rfl
       exact exists_bind_ok hres ⟨_, rfl⟩
     · obtain ⟨i12, hi12, -⟩ :=
         TcpLayerTopCloseArriveSyncSpec.conn_unsent_spec (iR := iR) (iM := iM) (eR := eR) (eM := eM) self2_ts

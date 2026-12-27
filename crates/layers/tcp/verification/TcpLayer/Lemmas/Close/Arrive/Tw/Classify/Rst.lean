@@ -114,7 +114,7 @@ theorem tw_branch_rst
       c1 seg.seq (by
         change c1.state ≠ .SynReceived
         rw [hnr_st]
-        exact conn.State.noConfusion) hnr_rxl (by rw [hnr_W]; exact env.hW_le)
+        exact conn.State.noConfusion) (congrArg TcpLayerReset.closeReport hnr_st) hnr_rxl (by rw [hnr_W]; exact env.hW_le)
   rw [h2_rst] at har'; obtain rfl := Result.ok_injective har'
   have hpos_row : seq.lift_seq row.recv.next seg.seq = ok pos := by rw [← hnr_rnext]; exact hpos
   have hlim62 : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
@@ -201,7 +201,7 @@ theorem tw_branch_rst
         keep_alive_owed := rfl,
         reopen_tw_far := rfl,
         rtt_config := hnr_core.rtt_config.trans env.hc1_pres.rtt_config,
-        reports := by dsimp only; rw [hnr_core.reports, env.hc1_pres.reports],
+        reports := by dsimp only; rw [hnr_core.reports, env.hc1_pres.reports]; rfl,
         retrans := congrArg (fun r : conn.RetransLimits => { r with first_handoff := .None })
           (hnr_core.retrans.trans env.hc1_pres.retrans),
         next_rtt_config := hnr_core.next_rtt_config.trans env.hc1_pres.next_rtt_config,

@@ -254,7 +254,7 @@ theorem offerTail_none_quiet
         let (code, next, built) ←
           plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-            mem.coreconvertAsMutSelf_RunsSliceRunInst row3 s.key b5_built eff2
+            mem.coreconvertAsMutSelf_RunsSliceRunInst row3 s.key s.micros b5_built eff2
         ok (built, next, code)
       else ok (b5_built, row3, res)) = ok (built4, row4, flags) at replanned
       simp only [uncurry_apply_pair] at h

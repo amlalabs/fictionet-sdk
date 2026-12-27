@@ -71,7 +71,7 @@ theorem peer_fin_runs : PeerFinRuns := by
       (by rw [t.clientSlot]; exact UScalar.eq_of_val_eq (by scalar_tac)) entryAt t.clientTag
   -- the close and the poll that sends the FIN
   obtain ⟨first⟩ := bare_ip_loopback_tcp_client_close_poll ss t.quiet t.rows t.room client a.clientEntry entryAt lookup
-    c.state c.owned a.clientFin.1 c.reports (c.fin_ready (by decide) a.clientBound a.clientEmpty a.clientHot) t.clock t.tableNow
+    c.state c.owned a.clientFin.1 c.reports (c.fin_ready (by decide) a.clientBound a.clientEmpty a.clientHot) t.clock t.micros t.tableNow
     (.inr t.turn) t.owed t.deferred t.reportsOwed c.retransmitTimer (a.clientWaits ▸ far) (c.idleTimer ▸ far) c.rto
     s.wake s.owes spareQuiet t.pending t.ifaceNow t.unchanged t.config t.udpError t.udpCount
   have frame := first.sentReadback
@@ -132,13 +132,15 @@ theorem peer_fin_runs : PeerFinRuns := by
   have serverAfter := s.close_wait received readback first.sent.incarnation.send.max (by rw [sentAt])
   have clientAfter := c.fin_wait_two frame ack first.sent.incarnation.send.max rfl
   have quiet := ack.quiet
-  obtain ⟨last⟩ := bare_ip_loopback_tcp_fin_ack_taken_poll _ ingress rfl second.clock second.hostTurn second.owed
+  obtain ⟨last⟩ := bare_ip_loopback_tcp_fin_ack_taken_poll _ ingress rfl second.clock second.hostMicros second.hostTurn
+      second.owed
     second.deferred (by change (second.socketsAfter.tcp.host.reports_owed || after.reports.pending) = false
                         rw [second.reports, ack.noReports]; rfl) second.prepared
     ⟨quiet.state, quiet.sent, quiet.empty, quiet.drained, quiet.past, quiet.ack, quiet.resend, quiet.keepAlive,
       quiet.noPathRetry, quiet.warm, quiet.reset, quiet.wake, quiet.now⟩
     serverAfter.wake serverAfter.owes spareQuiet second.quiet second.pending second.room second.now second.changed
-    second.config (by rw [second.udp, first.udp]; exact t.udpError) (by rw [second.udp, first.udp]; exact t.udpCount)
+    second.config second.hostMicros
+        (by rw [second.udp, first.udp]; exact t.udpError) (by rw [second.udp, first.udp]; exact t.udpCount)
     second.reports second.udpQuiet
   refine ⟨second.ifcAfter, last.socketsAfter, ⟨{
     iface4 := first.ifcAfter
@@ -193,6 +195,7 @@ theorem peer_fin_runs : PeerFinRuns := by
       exact entries_after_close _ _ _ _ _ t.entries
     count := by rw [last.readback.tcpCount, second.count, first.count]; exact t.count
     clock := by rw [last.host]; exact second.clock
+    micros := by rw [last.host]; exact second.hostMicros
     turn := by rw [last.host]; exact second.hostTurn
     mtu := by rw [last.host]; exact second.mtu.trans (first.mtu.trans t.mtu)
     owed := by rw [last.host]; exact second.owed

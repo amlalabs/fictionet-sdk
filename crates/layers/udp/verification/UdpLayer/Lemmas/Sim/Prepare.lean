@@ -1,3 +1,4 @@
+import AddressOctets
 import UdpLayer.Lemmas.Sim.Errored
 import UdpLayer.Effect.Unsendable
 import UdpLayer.Lemmas.Rfc.OtherAddr
@@ -89,11 +90,11 @@ theorem unicast_valid {a : fictionet_core.addresses.Address} (h : Unicast a) :
   | V4 o =>
     have hg := hostAddr4_not_group (s4 := core.num.U32.from_be_bytes o) (by rw [UdpEffect.group4_eq, h.2])
     have hz := hostAddr4_not_zero h.1
-    rw [to_from_u32] at hg hz; exact ⟨hg, hz⟩
+    rw [AddressOctets.u32_to_from] at hg hz; exact ⟨hg, hz⟩
   | V6 o =>
     have hg := hostAddr6_not_group (s6 := core.num.U128.from_be_bytes o) (by rw [UdpEffect.group6_eq, h.2])
     have hz := hostAddr6_not_zero h.1
-    rw [to_from_u128] at hg hz; exact ⟨hg, hz⟩
+    rw [AddressOctets.u128_to_from] at hg hz; exact ⟨hg, hz⟩
 
 /-- The configuration's `Udp.Host.Facts` are coherent (`Facts.Coherent`)
 whenever `CfgOk c`, `facts.ephemeral.Permitted`, and every environment draw

@@ -61,24 +61,21 @@ structure Keeps (row out : conn.Conn B E) : Prop where
   ecn : out.incarnation.ecn = row.incarnation.ecn
   sack_dups : out.incarnation.send_cold.sack_dups = row.incarnation.send_cold.sack_dups
 
-/-- `duplicate` starts a fast retransmit when the ACK repeats the last window heard at
+/-- `duplicate` starts a fast retransmit when the ACK counts as a duplicate at
 `DupFirstGuard`, and keeps the recovery state otherwise. -/
-theorem duplicate_cases {row out : conn.Conn B E} {window : U16} {ece newSack : Bool}
+theorem duplicate_cases {row out : conn.Conn B E} {seg : arrive.Seg} {ece newSack : Bool}
     (mss : row.incarnation.congestion.mss.val ≤ 65535)
-    (h : arrive.Conn.duplicate iR iM eR eM row window ece newSack = ok out) :
-    (row.incarnation.has_rx_ack_window = true ∧ row.incarnation.last_rx_ack_window = window ∧
-      Retransmits row out) ∨
-    ((row.incarnation.has_rx_ack_window = true → row.incarnation.last_rx_ack_window = window →
+    (h : arrive.Conn.duplicate iR iM eR eM row seg ece newSack = ok out) :
+    (TcpEffect.CountsDuplicate row seg ∧ Retransmits row out) ∨
+    ((TcpEffect.CountsDuplicate row seg →
         ¬ DupFirstGuard row.incarnation.congestion row.incarnation.send.una) ∧ Keeps row out) := by
   cases TcpEffect.duplicate_to_run iR iM eR eM h with
-  | window_update ep changed tail =>
+  | uncounted ep other tail =>
     obtain ⟨_, rfl, -⟩ := ep.writes
     obtain ⟨_, _, _, _, rfl, -, first, resend⟩ := tail.writes
-    refine .inr ⟨fun heard same => ?_, rfl, first, fun other => resend.resolve_right other, rfl, rfl, rfl⟩
-    rcases changed with unheard | differs
-    · exact absurd (heard.symm.trans unheard) (by decide)
-    · exact absurd same differs
-  | duplicate ep heard same _ _ cc limited resend tail =>
+    exact .inr ⟨fun counts => (other { counts with }).elim, rfl, first,
+      fun slow => resend.resolve_right slow, rfl, rfl, rfl⟩
+  | duplicate ep counts _ _ cc limited resend tail =>
     obtain ⟨sent, rfl, -⟩ := ep.writes
     obtain ⟨-, asks, enter, keep⟩ := duplicate_cc_spec (by exact mss) cc
     obtain ⟨_, _, rfl⟩ := limited.writes
@@ -89,19 +86,19 @@ theorem duplicate_cases {row out : conn.Conn B E} {window : U16} {ece newSack : 
       unfold TcpEffect.duplicateCapCongestion
       split <;> rfl
     obtain ⟨other, rfl⟩ | ⟨is, _, _, _, _, _, _, _, _, rfl⟩ := resend.changes
-    · refine .inr ⟨fun _ _ guard => other (asks.mpr guard), (capped _).trans (keep other), first,
+    · refine .inr ⟨fun _ guard => other (asks.mpr guard), (capped _).trans (keep other), first,
         fun slow => kept.resolve_right fun fast => slow ?_, rfl, rfl, rfl⟩
       exact ((capped _).trans (keep other)).symm.trans fast
-    · exact .inl ⟨heard, same, asks.mp is, first.mpr rfl, (capped _).trans (enter is).1, rfl, rfl⟩
+    · exact .inl ⟨{ counts with }, asks.mp is, first.mpr rfl, (capped _).trans (enter is).1, rfl, rfl⟩
 
 /-- `duplicate` leaves the end of the hold alone. -/
 theorem duplicate_hold_end {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {x d : conn.Conn B E} {window : U16} {ece newSack : Bool}
+    {x d : conn.Conn B E} {seg : arrive.Seg} {ece newSack : Bool}
     (mss : x.congestion.mss.val ≤ 65535)
-    (run : arrive.Conn.duplicate iR iM eR eM x window ece newSack = ok d) :
+    (run : arrive.Conn.duplicate iR iM eR eM x seg ece newSack = ok d) :
     d.ecn.hold_end = x.ecn.hold_end := by
-  rcases duplicate_cases mss run with ⟨-, -, starts⟩ | ⟨-, keeps⟩
+  rcases duplicate_cases mss run with ⟨-, starts⟩ | ⟨-, keeps⟩
   · have ecn : d.ecn = TcpEffect.duplicateEcnState x := starts.ecn
     rw [ecn]
     unfold TcpEffect.duplicateEcnState

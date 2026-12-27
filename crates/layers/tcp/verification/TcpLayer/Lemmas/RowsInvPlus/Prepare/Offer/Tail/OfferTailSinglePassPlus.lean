@@ -126,7 +126,7 @@ theorem offer_tail_single_pass_plus
     (∃ flags selected nextBuilt length after events,
       plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.built (effNow s now) =
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.micros s.built (effNow s now) =
           ok (flags, selected, nextBuilt) ∧
       (flags = 0#u8 ∨ flags = 1#u8) ∧
       (flags = 0#u8 → nextBuilt = s.built ∧ length = none ∧
@@ -150,7 +150,7 @@ theorem offer_tail_single_pass_plus
         mem.coreconvertAsMutSelf_RunsSliceRunInst row (effNow s now) = ok (true, restarted) ∧
       plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.built (effNow s now) =
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.micros s.built (effNow s now) =
           ok (PLAN_AGAIN, restarted, s.built) ∧
       restarted.incarnation.congestion.cwnd.val = initialWindow restarted.incarnation.congestion.mss.val ∧
       restarted.incarnation.congestion.mss = row.incarnation.congestion.mss ∧
@@ -227,7 +227,7 @@ theorem offer_tail_single_pass_plus
           (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl (Nat.le_refl _)))
       have hPlanRun : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.built (effNow s now) =
+          mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.micros s.built (effNow s now) =
             ok (0#u8, { row with owes := false }, s.built) := by
         obtain ⟨_, kept, planned⟩ :=
           TcpLayerTopTimersPlan.plan_row_nothing_any_time (key := s.key) (built := s.built) (effNow s now)
@@ -285,7 +285,7 @@ theorem offer_tail_single_pass_plus
         { s with rows := back (some nextRow), clock := effNow s now }
       have hPlanRun : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.built (effNow s now) =
+          mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.micros s.built (effNow s now) =
             ok (0#u8, nextRow, s.built) := by
         simp only [TcpEffect.plan_row_eq]
         have hPlanEq : output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -370,7 +370,7 @@ theorem offer_tail_single_pass_plus
               mem.coreconvertAsMutSelf_RunsSliceRunInst row (effNow s now) = ok (true, restarted) ∧
             plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
               mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-              mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.built (effNow s now) =
+              mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.micros s.built (effNow s now) =
                 ok (PLAN_AGAIN, restarted, s.built) ∧
             restarted.incarnation.congestion.cwnd.val = initialWindow restarted.incarnation.congestion.mss.val ∧
             restarted.incarnation.congestion.mss = row.incarnation.congestion.mss ∧
@@ -391,7 +391,7 @@ theorem offer_tail_single_pass_plus
               obtain ⟨hcw, hme, how, hrs, hnw⟩ := hTrue rfl
               have hPlanAgain : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
                   mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-                  mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.built (effNow s now) =
+                  mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.micros s.built (effNow s now) =
                     ok (PLAN_AGAIN, row2, s.built) := by
                 simp only [TcpEffect.plan_row_eq]
                 rw [TcpEffect.plan_row_clock atTime, bind_ok]
@@ -424,16 +424,16 @@ theorem offer_tail_single_pass_plus
               match ob with
               | none => plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
                   mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-                  mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.built (effNow s now) =
+                  mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.micros s.built (effNow s now) =
                     ok (0#u8, { row2 with now := effNow s now }, s.built)
               | some b => plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
                   mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-                  mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.built (effNow s now) =
+                  mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.micros s.built (effNow s now) =
                     ok (1#u8, { row2 with now := effNow s now }, b)) →
             ∃ flags selected nextBuilt length after events,
               plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
                 mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-                mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.built (effNow s now) =
+                mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.micros s.built (effNow s now) =
                   ok (flags, selected, nextBuilt) ∧
               (flags = 0#u8 ∨ flags = 1#u8) ∧
               (flags = 0#u8 → nextBuilt = s.built ∧ length = none ∧
@@ -589,7 +589,7 @@ theorem offer_tail_single_pass_plus
               | none =>
                 have hPlanRun : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
                     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-                    mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.built (effNow s now) =
+                    mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.micros s.built (effNow s now) =
                       ok (0#u8, { current with owes := false }, s.built) := by
                   rw [hDeniedPlan, hAckRun, bind_ok]
                 have hNoAckOwed : row2.state ≠ .Closed → row2.state ≠ .Listen → row2.state ≠ .SynSent →
@@ -687,7 +687,7 @@ theorem offer_tail_single_pass_plus
                 | none =>
                   have hPlanRun : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
                       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-                      mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.built (effNow s now) =
+                      mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.micros s.built (effNow s now) =
                         ok (0#u8, nextRow, s.built) := by
                     rw [hDeniedPlan, hAckRun, bind_ok]
                     dsimp only
@@ -747,7 +747,7 @@ theorem offer_tail_single_pass_plus
                     nextRow ack built hCold hTx hob
                   have hPlanRun : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
                       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-                      mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.built (effNow s now) =
+                      mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.micros s.built (effNow s now) =
                         ok (1#u8, nextRow, built) := by
                     rw [hDeniedPlan, hAckRun, bind_ok]
                     dsimp only

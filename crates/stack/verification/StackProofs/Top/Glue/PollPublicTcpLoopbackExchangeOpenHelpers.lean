@@ -22,6 +22,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
+variable {R MB : Usize} {stack : Stack R MB}
+
 private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Result β} {target : Result β}
     (first : run = ok a) (rest : f a = target) :
     (do let x ← run; f x) = target := by
@@ -39,9 +41,9 @@ private abbrev bMut := vecTcpMemory.coreconvertAsMutSelf_BufferSliceU8Inst
 private abbrev eRef := vecTcpMemory.coreconvertAsRefSelf_RunsSliceRunInst
 private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
 
-/-- A successful native owned TCP construction has no sent-cookie record.
-The ordinary device MTU write preserves that exact field. -/
-theorem loopback_native_tcp_new_cookie_sent_at
+/-- A successful native owned TCP construction has no sent-cookie record and its
+microseconds at zero. The ordinary device MTU write preserves both fields. -/
+theorem loopback_native_tcp_new_start
     (config : fictionet_layer_tcp.memory.Config)
     (arenas : fictionet_layer_tcp.memory.Arenas Unit (alloc.vec.Vec U8)
       (alloc.vec.Vec fictionet_layer_tcp.assemble.Run) (alloc.vec.Vec LoopbackTcpRow)
@@ -49,7 +51,7 @@ theorem loopback_native_tcp_new_cookie_sent_at
     (key : Array U8 32#usize) {tcp host : AppVecTcpHost}
     (created : fictionet_layer_tcp.Tcp.new vecTcpMemory config arenas key = ok (some tcp))
     (mtu : fictionet_layer_tcp.Tcp.set_device_mtu vecTcpMemory tcp 1500#u32 = ok host) :
-    host.cookie_sent_at = none := by
+    host.cookie_sent_at = none ∧ host.micros = 0#u64 := by
   rw [TcpEffect.Tcp.new_eq] at created
   obtain ⟨_, _, created⟩ := Library.bind_ok_inv created
   split at created
@@ -67,30 +69,29 @@ theorem loopback_native_tcp_new_cookie_sent_at
   swap
   · cases Result.ok_injective created
   obtain ⟨_, _, returned⟩ := Library.bind_ok_inv created
-  have initial : tcp.cookie_sent_at = none :=
-    (congrArg (fun h : AppVecTcpHost => h.cookie_sent_at)
-      (Option.some.inj (Result.ok_injective returned))).symm
-  unfold fictionet_layer_tcp.Tcp.set_device_mtu at mtu
-  exact (congrArg (fun h : AppVecTcpHost => h.cookie_sent_at) (Result.ok_injective mtu)).symm.trans initial
+  obtain rfl := Option.some.inj (Result.ok_injective returned)
+  rw [TcpEffect.Tcp.set_device_mtu_eq] at mtu
+  obtain rfl := Result.ok_injective mtu
+  exact ⟨rfl, rfl⟩
 
-theorem BareIpLoopbackTcpPairFixture.cookie_sent_at_none
+theorem BareIpLoopbackTcpPairFixture.host_start
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
     (fixture : BareIpLoopbackTcpPairFixture sources ports ipv4Ids stamp id tcpKey udpKey) :
-    fixture.ss2.tcp.host.cookie_sent_at = none := by
+    fixture.ss2.tcp.host.cookie_sent_at = none ∧ fixture.ss2.tcp.host.micros = 0#u64 := by
   rw [fixture.tcpHostEq]
   obtain ⟨row, created⟩ := fixture.tcpNew
-  exact loopback_native_tcp_new_cookie_sent_at loopbackTcpConfig
+  exact loopback_native_tcp_new_start loopbackTcpConfig
     { rows := loopbackTwoTcpRows row row, owed := loopbackTcpOwed } tcpKey created fixture.tcpMtu
 
-theorem BareIpLoopbackTcpThreeFixture.cookie_sent_at_none
+theorem BareIpLoopbackTcpThreeFixture.host_start
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
     (fixture : BareIpLoopbackTcpThreeFixture sources ports ipv4Ids stamp id tcpKey udpKey) :
-    fixture.ss2.tcp.host.cookie_sent_at = none := by
+    fixture.ss2.tcp.host.cookie_sent_at = none ∧ fixture.ss2.tcp.host.micros = 0#u64 := by
   rw [fixture.tcpHostEq]
   obtain ⟨row, created⟩ := fixture.tcpNew
-  exact loopback_native_tcp_new_cookie_sent_at loopbackTcpThreeConfig
+  exact loopback_native_tcp_new_start loopbackTcpThreeConfig
     { rows := loopbackThreeTcpRows row row row, owed := loopbackTcpOwed } tcpKey created fixture.tcpMtu
 
 /-- `192.0.2.1` as four network-order octets. -/
@@ -111,11 +112,11 @@ def ownedTcpListen (ss : AppVecSockets) (h : sockets.TcpHandle)
 
 /-- Public mutable-view wrapper for `TcpSockets.connect`. -/
 def ownedTcpConnect (ss : AppVecSockets) (h : sockets.TcpHandle)
-    (cx : iface.context.Context) (remote : sockets.Endpoint) (loc : sockets.ListenEndpoint) :
+    (cx : iface.context.Context) (stack : Stack R MB) (remote : sockets.Endpoint) (loc : sockets.ListenEndpoint) :
     Result (core.result.Result Unit sockets.tcp.ConnectError × AppVecSockets × iface.context.Context) := do
   let (tcp, put) ← sockets.SocketSet.tcp_mut vecTcpSocketsMemory (vecUdpSocketsMemory .Off) ss
   let (answer, next, cx') ←
-    sockets.tcp_calls.TcpSockets.connect vecTcpSocketsMemory tcp h cx remote loc
+    sockets.tcp_calls.TcpSockets.connect vecTcpSocketsMemory tcp h cx stack remote loc
   ok (answer, put next, cx')
 
 theorem loopback_ipv4_u32 :
@@ -296,7 +297,7 @@ theorem loopback_give_ack_delay_10 (ts : sockets.tcp.TcpSockets Unit (alloc.vec.
 theorem loopback_active_ends (cx : iface.context.Context)
     (hAddr : cx.addressing = bareIpLoopbackAddressing)
     (serverPort clientPort : U16) (hS : serverPort ≠ 0#u16) (hC : clientPort ≠ 0#u16) :
-    sockets.tcp_calls.active_ends cx ⟨loopbackIpv4Addr, serverPort⟩
+    sockets.tcp_calls.active_ends cx stack ⟨loopbackIpv4Addr, serverPort⟩
       ⟨some loopbackIpv4Addr, clientPort⟩ = ok (.Ok (loopbackIpv4Addr, false)) := by
   have hDir : iface.context.Context.directed_broadcast cx bareIpLoopbackCidr.address = ok false := by
     unfold iface.context.Context.directed_broadcast
@@ -424,7 +425,7 @@ theorem loopback_recv_slice_pre_established
         rw [hMap, hEq]
     · rfl
 
-#print axioms loopback_native_tcp_new_cookie_sent_at
+#print axioms loopback_native_tcp_new_start
 #print axioms loopbackIpv4Octets
 #print axioms loopbackIpv4Addr
 #print axioms ownedTcpListen

@@ -106,7 +106,7 @@ theorem offerTail_silent_le
           plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst
             mem.coreconvertAsRefSelf_RunsSliceRunInst
-            mem.coreconvertAsMutSelf_RunsSliceRunInst row3 s.key b5 eff2
+            mem.coreconvertAsMutSelf_RunsSliceRunInst row3 s.key s.micros b5 eff2
         ok (built, next, code)
       else ok (b5, row3, res)) = ok (finalBuilt, row4, finalCode) at selected
       simp only [uncurry_apply_pair] at h

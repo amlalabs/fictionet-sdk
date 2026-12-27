@@ -335,8 +335,14 @@ theorem listen_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l :
     finite oldest logicalClock preCount hr2.2.1
   have relisten := relistens_of_passive_row hm hst
     (TcpLayerTopNoWireClose.no_wire_close_of_hostReads hR onlyLogged hnm hmem) hback
-  have hut_false := TcpLayerTopTimersTickRow.unexpired_at_retransmit hold hm hft hntw
-    (.of_outstanding hmax oldest logicalClock preCount)
+  have unacked : (sndState inc.agreed (proj (entries inc.log))).synAcked = false :=
+    (TcpLayerTopTimersTickReturnRfc.synAcked_iff hm hst huna_iss hmax).mpr huna_iss
+  have waits : TcpLayerTopTimersTickRow.WaitsAgree row inc :=
+    ⟨fun _ => ⟨oldest, .inl (by
+      rw [TcpEffect.undeliveredSince_of_syn huna_iss, ← logicalClock]
+      simp [rtoStallSince, zeroWindowRegime, unacked]), preCount⟩,
+      fun idle => absurd (TcpEffect.undelivered_of_outstanding hmax) (Bool.eq_false_iff.mp idle)⟩
+  have hut_false := TcpLayerTopTimersTickRow.unexpired_at_retransmit hold hm hft hntw waits
     (TcpLayerTopNoWireClose.no_wire_close_of_hostReads hR onlyLogged hnm hmem) hno.1 hno.2.1 hrt
   refine ⟨pre, inc, net, hcs, hm, hnet, htr0, hnreop, hlistens, hprojlc, haw_l, hph,
     fun fresh => ?_⟩

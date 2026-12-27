@@ -22,6 +22,7 @@ import TcpLayer.Effect.Conn.SetRetransmit
 import TcpLayer.Effect.Arrive.ObserveRtt
 import TcpLayer.Effect.Arrive.SampleFromAck
 import TcpLayer.Lemmas.Congestion.HyStartOnly
+import TcpLayer.Effect.Arrive.DuplicateRun
 import TcpLayer.Effect.Arrive.RecordWindow
 
 open Aeneas Aeneas.Std Result
@@ -745,13 +746,12 @@ theorem DupFast.step {x y z : conn.Conn B E} (h : DupFast x y)
   · exact Or.inl (by rw [sent, budget]; exact left)
   · exact Or.inr right
 
-/-- A duplicate that retains credit either bypassed duplicate counting on a window
-change, or counted below three and carried new SACK information if SACK is on. -/
-def DuplicateCredit (x d : conn.Conn B E) (window : U16) (newSack : Bool) : Prop :=
+/-- A duplicate that retains credit either was not counted, or counted below three and carried new SACK information if SACK is on. -/
+def DuplicateCredit (x d : conn.Conn B E) (seg : arrive.Seg) (newSack : Bool) : Prop :=
   d.send_cold.limited_credit ≠ 0#u8 →
-    (¬ (x.has_rx_ack_window = true ∧ x.last_rx_ack_window = window) ∧
+    (¬ TcpEffect.CountsDuplicate x seg ∧
       d.send_cold.limited_credit = x.send_cold.limited_credit) ∨
-    ((x.has_rx_ack_window = true ∧ x.last_rx_ack_window = window) ∧
+    (TcpEffect.CountsDuplicate x seg ∧
       d.congestion.duplicate_acks.val < 3 ∧ (x.agreed.sack = .Off ∨ newSack = true))
 
 /-- A step that leaves SND.NXT, the resend owed, the cold send fields, the `COLD_LIMITED` and `COLD_IW` bits,

@@ -227,12 +227,12 @@ theorem plan_nothing_any_time (t : U64)
 
 /-- `plan_row` at any time on a row with nothing to plan, no SYN left to seat and its wait settled
 settles the row and moves only its clock, not at all at its own time. -/
-theorem plan_row_nothing_any_time {key : Array U8 32#usize} {built : output.Built} (now : U64)
+theorem plan_row_nothing_any_time {key : Array U8 32#usize} {micros : Std.U64} {built : output.Built} (now : U64)
     (seated : user.Conn.syn_unsent iR iM eR eM row = ok false)
     (settled : output.Conn.resume_wait iR iM eR eM row = ok row)
     (run : output.Conn.plan iR iM eR eM row = ok .Nothing) :
     ∃ t, (row.now = now → t = row.now) ∧
-      plan_row iR iM eR eM row key built now = ok (0#u8, { row with owes := false, now := t }, built) := by
+      plan_row iR iM eR eM row key micros built now = ok (0#u8, { row with owes := false, now := t }, built) := by
   have seatedAt (t : U64) : user.Conn.syn_unsent iR iM eR eM { row with now := t } = ok false := by
     rw [syn_unsent_eq] at seated ⊢
     exact seated

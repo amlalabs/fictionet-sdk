@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollReturnsTcpOpen
 import StackProofs.Top.Glue.PollReturnsInterface
+import StackProofs.Top.Glue.PollReturnsIp
 import StackProofs.Top.Glue.PollReturnsDrawPort
 import StackProofs.Top.Glue.PollTcpTableRanConnect
 
@@ -111,14 +112,15 @@ private theorem unspecified_returns (address : addresses.Address) :
   unfold sockets.udp_calls.unspecified
   cases address <;> simp [lift]
 
-private theorem active_ends_returns (state : p.State) (remote : sockets.Endpoint) (endpoint : sockets.ListenEndpoint) :
-    ∃ r, sockets.tcp_calls.active_ends state.ifaceState.cx remote endpoint = ok r ∧
+private theorem active_ends_returns {state : p.State} (reached : PublicReached p state m) (remote : sockets.Endpoint)
+    (endpoint : sockets.ListenEndpoint) :
+    ∃ r, sockets.tcp_calls.active_ends state.ifaceState.cx state.ifaceState.stack remote endpoint = ok r ∧
       ∀ chosen, r = .Ok chosen → chosen.2 = decide (endpoint.port = 0#u16) := by
   have refused : ∀ chosen, (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable :
       core.result.Result (addresses.Address × Bool) sockets.tcp.ConnectError) = .Ok chosen →
       chosen.2 = decide (endpoint.port = 0#u16) := nofun
   unfold sockets.tcp_calls.active_ends iface.context.Context.impl.device_ip_mtu
-  obtain ⟨source, sources⟩ := PublicAsk.sourceFor_returns (p := p) (before := state) remote.address
+  obtain ⟨source, sources⟩ := reached.sourceFor_returns remote.address
   obtain ⟨bad, bads⟩ := bad_remote_returns remote.address
   have tail : ∀ address : addresses.Address, ∃ b, sockets.udp_calls.unspecified address = ok b := unspecified_returns
   cases peer : remote.address with
@@ -169,7 +171,7 @@ theorem PublicReached.connect_returns (reached : PublicReached p before m) (hand
     (minted : handle.tag ≠ 0#u64) (remote : sockets.Endpoint) (endpoint : sockets.ListenEndpoint)
     (ports : endpoint.port = 0#u16 → PortsLeft before.ifaceState.cx) :
     (PublicAsk.connect handle minted remote endpoint : PublicAsk p).Returns before := by
-  suffices returns : ∃ r, sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState.cx
+  suffices returns : ∃ r, sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState.cx before.ifaceState.stack
       remote endpoint = ok r by
     obtain ⟨⟨answer, next, context⟩, run⟩ := returns
     exact ⟨answer, next, context, run⟩
@@ -180,7 +182,7 @@ theorem PublicReached.connect_returns (reached : PublicReached p before m) (hand
   | Err _ => exact ⟨_, rfl⟩
   | Ok slot =>
     obtain ⟨state, states⟩ := tcp_state_at_returns before.sockets.tcp slot
-    obtain ⟨ends, chosen, drawnOnly⟩ := active_ends_returns before remote endpoint
+    obtain ⟨ends, chosen, drawnOnly⟩ := active_ends_returns reached remote endpoint
     obtain ⟨aborted, aborts, live1⟩ := reached.tcpLive.abort_before_open slot
     -- What `connect` does once the ends, the port and the table are chosen.
     have rest : ∀ (table : p.TcpTable) (cx : iface.context.Context) (source : addresses.Address) (port : U16)

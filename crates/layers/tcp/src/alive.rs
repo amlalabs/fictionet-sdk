@@ -16,7 +16,8 @@
 //! than the first transmission of the oldest octet outstanding: "If data is
 //! not successfully delivered to the destination within the timeout period,
 //! the TCP endpoint will abort the connection". It does not end the
-//! connection while the peer answers zero-window probes (MUST-37). With
+//! connection while the peer answers zero-window probes (MUST-37): with the
+//! window closed it runs from the first probe the peer has not answered. With
 //! keep-alives on and nothing outstanding, it ends a connection that
 //! answered none of two keep-alives or more within the timeout of when it
 //! was last heard. The connection is deleted
@@ -193,9 +194,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 return self.half_open_user_timeout_deadline();
             }
             return self
-                .incarnation
-                .retrans
-                .retry_since
+                .undelivered_since()
                 .saturating_add(self.settings.user_timeout_ms);
         }
         if (self.settings.keep_alive_ms != FAR) & (self.incarnation.probes_unanswered >= 2) {
@@ -210,6 +209,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return max64(by_idle, by_rto);
         }
         FAR
+    }
+
+    /// Since when the user timeout of what is undelivered runs, the clock R2
+    /// has: with the peer's window closed, from the first probe it has not
+    /// answered, `FAR` while there is none (RFC 9293 section 3.8.6.1, MUST-37).
+    const fn undelivered_since(&self) -> u64 {
+        if (self.incarnation.send.window == 0)
+            & (self.incarnation.send.una > self.incarnation.send.iss)
+        {
+            self.incarnation.retrans.probe_since
+        } else {
+            self.incarnation.retrans.retry_since
+        }
     }
 
     /// Whether a SYN, text or a FIN waits for its acknowledgment, or for the
@@ -415,8 +427,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             & !zwp_answered
             & !(self.half_open_passive() & (self.incarnation.retrans.retransmissions == 0))
             & self.undelivered()
-            & (crate::seq::sub0(now, self.incarnation.retrans.retry_since)
-                >= self.settings.user_timeout_ms);
+            & (crate::seq::sub0(now, self.undelivered_since()) >= self.settings.user_timeout_ms);
         let ut_due = reached(self.incarnation.user_timeout_at, now) | ut_at_far;
         if !reached(self.incarnation.timers.idle, now) && !ut_due {
             return false;

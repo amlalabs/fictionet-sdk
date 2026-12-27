@@ -215,16 +215,12 @@ theorem tick_row_idle_rel_with_timing
       rw [hut_eq] at hlt; unfold userTimeoutDeadline at hlt; simp [htws] at hlt
     exact TcpLayerTopTimersTickRow.idle_due_true_rfc now hrmi hidle_on hle hlt hut_eq
       (hS.user_timeout_valid hne).1 hft hnot_tw (hsyn_no_pa hnot_tw)
-      hrel_ho (waits inc hlast)
-  · have hft4 := hS.slot_wf.connected
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hos, _⟩ :=
-      hft4 hft
-    have hrnow := hS.row_now_le
-    rw [hnow] at hrnow
-    have waiting : TcpEffect.undelivered row = true := hfar.2.2.2.2.2.2.1
+      (fun half => (hS.syn_una_iss_sync hft).1 (.inr ((TcpEffect.halfOpenPassive_iff row).mp half).1)) hrel_ho (waits inc hlast)
+  · have waiting : TcpEffect.undelivered row = true := hfar.2.2.2.2.2.2.1
     simp only [waiting, ↓reduceIte]
     exact TcpLayerTopTimersTickBridges.idle_due_true_far_rfc now hrmi hfar (p1 hft)
-      (Nat.le_trans hos hrnow) (hsyn_no_pa hfar.2.2.2.1) hrel_ho (waits inc hlast)
+      (hS.slot_wf.user_timeout_ms_ok.resolve_left fun off => absurd hfar.2.1 (by rw [← off]; exact lt_irrefl _)).1
+      (hsyn_no_pa hfar.2.2.2.1) hrel_ho (waits inc hlast)
 
 #print axioms tick_row_idle_rel_with_timing
 /-- The orphan deadline closes the selected row and preserves its pending reports. -/

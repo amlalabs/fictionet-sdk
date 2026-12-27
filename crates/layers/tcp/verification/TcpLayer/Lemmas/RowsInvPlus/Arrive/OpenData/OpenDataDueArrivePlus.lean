@@ -559,7 +559,7 @@ theorem openData_due_arrive_plus
     have hrow_arr := TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      cT0 cT0 after1.key decoded sg bytes net decoded.fields.source_port
+      cT0 cT0 after1.key (micros := after1.micros) decoded sg bytes net decoded.fields.source_port
       decoded.fields.destination_port ce (TcpEffect.rowSynOffer cT0 sg) now1 hrowTick1
       (open_data_open_with_state hopen1)
     obtain ⟨final, hopen_with, hrun⟩ :=
@@ -570,7 +570,7 @@ theorem openData_due_arrive_plus
     rw [hcT0_now_eq] at hopen_with
     have harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst cT0 after1.key decoded sg bytes net
+        mem.coreconvertAsMutSelf_RunsSliceRunInst cT0 after1.key after1.micros decoded sg bytes net
         decoded.fields.source_port decoded.fields.destination_port ce
         (TcpEffect.rowSynOffer cT0 sg) now1 =
           ok (.None, TcpEffect.waitedRow final) := by
@@ -637,7 +637,7 @@ theorem openData_due_arrive_plus
             obtain ⟨-, -, -, hread⟩ := curSlot
             have hne := open_data_state_ne hopen1
             refine ⟨rfl, cT0, hread, hne.2.2.1, hne.2.1, ?_⟩
-            intro k d sg2 by2 nw sp dp c tw m m'
+            intro k _ d sg2 by2 nw sp dp c tw m m'
             rw [TcpLayerTopDataGeneralRowWith.arrive_row_with_mtu_open_spec _ _ _ _ cT0 cT0 k d sg2
                 by2 nw sp dp c tw now1 m hrowTick1 (open_data_open_with_state hopen1),
               TcpLayerTopDataGeneralRowWith.arrive_row_with_mtu_open_spec _ _ _ _ cT0 cT0 k d sg2

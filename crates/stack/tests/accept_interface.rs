@@ -601,9 +601,10 @@ fn poll_at_says_now_after_new_addresses() {
         address: None,
         port: 49152,
     };
+    let (cx, stack) = iface.context_and_stack();
     sockets
         .tcp_mut()
-        .connect(stream, iface.context(), to, from)
+        .connect(stream, cx, stack, to, from)
         .expect("connects");
     iface.poll(now, &mut wire, &mut sockets);
     assert_eq!(wire.frame[12..14], [8, 6], "the SYN waits for ARP");

@@ -55,7 +55,7 @@ theorem bare_ip_loopback_tcp_third_close_poll_after_client_ack
     (receive :
       let closed := loopbackServerCloseSockets second.socketsAfter (loopbackPureAckSentRow receiver) client extra entry
       iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
-        second.ifcAfter loopbackZeroInstant ⟨[second.frame], none⟩ (clockedSockets closed 0#u64) =
+        second.ifcAfter loopbackZeroInstant ⟨[second.frame], none⟩ (tableClocked closed 0#u64) =
           ok (true, second.ifcAfter, ⟨[], none⟩, loopbackPeerFinReceivedSockets closed receivedHost))
     (rows : receivedHost.rows =
       loopbackTcpRowsOf (loopbackServerCloseRow (loopbackPureAckSentRow receiver)) { after with owes := true } extra)

@@ -134,13 +134,13 @@ at every MTU. -/
 theorem arrive_row_with_mtu_quiet {B E : Type} (i1 : core.convert.AsRef B (Slice U8))
     (i2 : core.convert.AsMut B (Slice U8)) (i3 : core.convert.AsRef E (Slice assemble.Run))
     (i4 : core.convert.AsMut E (Slice assemble.Run)) (row : conn.Conn B E)
-    (key : Std.Array U8 32#usize) (decoded : fictionet_proto_tcp.segment.Decoded)
+    (key : Std.Array U8 32#usize) {micros : Std.U64} (decoded : fictionet_proto_tcp.segment.Decoded)
     (sg : arrive.Seg) (bytes : Slice U8) (network : fictionet_proto_tcp.segment.Network)
     (sp dp : U16) (ce twOffers : Bool) (now : U64) (mtu mtu' : U32)
     (noTick : seq.reached row.incarnation.timers.wake now = ok false)
     (nl : row.incarnation.state ≠ .Listen) :
-    arrive_row_with_mtu i1 i2 i3 i4 row key decoded sg bytes network sp dp ce twOffers now mtu =
-      arrive_row_with_mtu i1 i2 i3 i4 row key decoded sg bytes network sp dp ce twOffers now mtu' := by
+    arrive_row_with_mtu i1 i2 i3 i4 row key micros decoded sg bytes network sp dp ce twOffers now mtu =
+      arrive_row_with_mtu i1 i2 i3 i4 row key micros decoded sg bytes network sp dp ce twOffers now mtu' := by
   unfold arrive_row_with_mtu
   simp only [noTick, bind_ok, Bool.false_eq_true, ↓reduceIte]
   split <;> simp only [bind_ok] <;>
@@ -149,22 +149,22 @@ theorem arrive_row_with_mtu_quiet {B E : Type} (i1 : core.convert.AsRef B (Slice
 /-- What makes `arrive_row_with_mtu` on `row` at `now` read no MTU: it answers
 alike at every MTU, whatever the segment. -/
 def ArriveFree (row : conn.Conn Bf Rn) (now : U64) : Prop :=
-  ∀ (key : Std.Array U8 32#usize) (decoded : fictionet_proto_tcp.segment.Decoded)
+  ∀ (key : Std.Array U8 32#usize) {micros : Std.U64} (decoded : fictionet_proto_tcp.segment.Decoded)
     (sg : arrive.Seg) (bytes : Slice U8) (network : fictionet_proto_tcp.segment.Network)
     (sp dp : U16) (ce twOffers : Bool) (mtu mtu' : U32),
     arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row key decoded sg bytes network sp dp ce
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row key micros decoded sg bytes network sp dp ce
         twOffers now mtu =
       arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row key decoded sg bytes network sp dp ce
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row key micros decoded sg bytes network sp dp ce
         twOffers now mtu'
 
 theorem arriveFree_of_noTick {row : conn.Conn Bf Rn} {now : U64}
     (noTick : seq.reached row.incarnation.timers.wake now = ok false)
     (nl : row.incarnation.state ≠ .Listen) : ArriveFree mem row now :=
-  fun key decoded sg bytes network sp dp ce twOffers mtu mtu' =>
+  fun key _ decoded sg bytes network sp dp ce twOffers mtu mtu' =>
     arrive_row_with_mtu_quiet _ _ _ _ row key decoded sg bytes network sp dp ce twOffers now mtu
       mtu' noTick nl
 

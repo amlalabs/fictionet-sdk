@@ -27,6 +27,12 @@ theorem bare_ip_loopback_tcp_poll3_cookie_sent_at_none
   rw [p3.ss3TcpHost, p3.ackTx.hostAfterEq, p2.synAckTx.hostAfterEq, p1.synTx.hostAfterEq]
   exact opened.hostCookieSentAt
 
+/-- The first three polls keep the host's microseconds at zero. -/
+theorem bare_ip_loopback_tcp_poll3_micros (p3 : BareIpLoopbackPoll3AckOutcome p2) :
+    p3.ss3.tcp.host.micros = 0#u64 := by
+  rw [p3.ss3TcpHost, p3.ackTx.hostAfterEq, p2.synAckTx.hostAfterEq, p1.synTx.hostAfterEq]
+  exact opened.hostMicros
+
 /-- Actual prepare on the reached pair when both native rows are quiet. -/
 theorem bare_ip_loopback_tcp_prepare_quiet_pair
     (p3 : BareIpLoopbackPoll3AckOutcome p2) (server : LoopbackTcpRow) (host : AppVecTcpHost)
@@ -96,7 +102,7 @@ theorem bare_ip_loopback_tcp_poll4_after_ack
     have segmentEq : segment = bytes := Slice.ext segment bytes (same.trans payload.symm)
     rw [segmentEq]
     exact nativeTake
-  have received := bare_ip_loopback_receive_one_tcp_frame p3.iface3 { clockedSockets p3.ss3 0#u64 with udp_quiet := true } p3.ackFrame p3.ipDatagram
+  have received := bare_ip_loopback_receive_one_tcp_frame p3.iface3 { tableClocked p3.ss3 0#u64 with udp_quiet := true } p3.ackFrame p3.ipDatagram
     (.Row 0#usize) ackedHost p3.quiet3
     (by rw [p3.ss3TcpCount]; decide)
     (by rw [p3.frameLen]; decide) (by rw [p3.frameLen]; decide)
@@ -106,7 +112,7 @@ theorem bare_ip_loopback_tcp_poll4_after_ack
     { p3.ss3 with
       tcp := { p3.ss3.tcp with host := ackedHost, now := 0#u64, due_at := 0#u64, input := true, touched := true },
       arrived_changed := true }
-  have prePulled := bare_ip_loopback_pull_phase_quiet p3.iface3 (clockedSockets p3.ss3 0#u64) p3.quiet3
+  have prePulled := bare_ip_loopback_pull_phase_quiet p3.iface3 (tableClocked p3.ss3 0#u64) p3.quiet3
     (by rw [p3.ss3TcpHost, p3.ackTx.hostAfterEq, p2.synAckTx.hostAfterEq, p1.synTx.hostAfterEq]; exact opened.hostReportsOwed)
     p3.ss3UdpSendErr p3.ss3UdpCount
   have pulled := bare_ip_loopback_pull_phase_quiet p3.iface3 { receivedSockets with udp_quiet := true } p3.quiet3
@@ -133,10 +139,10 @@ theorem bare_ip_loopback_tcp_poll4_after_ack
       loopbackZeroInstant ⟨[p3.ackFrame], none⟩ p3.ss3 =
       ok (.SocketStateChanged, p3.iface3, ⟨[], none⟩, finalSockets) :=
     bare_ip_loopback_poll_synced p3.iface3 p3.iface3 p3.iface3 p3.iface3
-      ⟨[p3.ackFrame], none⟩ ⟨[], none⟩ ⟨[], none⟩ p3.ss3 { clockedSockets p3.ss3 0#u64 with udp_quiet := true }
+      ⟨[p3.ackFrame], none⟩ ⟨[], none⟩ ⟨[], none⟩ p3.ss3 { tableClocked p3.ss3 0#u64 with udp_quiet := true }
       { receivedSockets with udp_quiet := true } pulledSockets finalSockets
       true true .SocketStateChanged p3.quiet3 p3.iface3Now p3.iface3Changed p3.ss3ConfigGen
-      prePulled received pulled finished
+      (bare_ip_loopback_tcp_poll3_micros p3) prePulled received pulled finished
   exact ⟨finalSockets, poll, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, p3.ss3TcpPending, p3.ss3TcpRoomGiven⟩
 
 /-- The two actual established rows and final public poll are tied to
@@ -160,6 +166,7 @@ structure BareIpLoopbackTcpEstablishedOutcome (p3 : BareIpLoopbackPoll3AckOutcom
   hostPrepared : host.prepared = .Nothing
   hostReportsOwed : host.reports_owed = false
   hostCookieSentAt : host.cookie_sent_at = none
+  hostMicros : host.micros = 0#u64
 
 /-- The fourth public poll executes the actual emitted final ACK on the
 reached host, completes native egress, and returns both established rows. -/
@@ -221,10 +228,12 @@ theorem bare_ip_loopback_tcp_poll4_ack_with_timers
     calc
       host.cookie_sent_at = p3.ss3.tcp.host.cookie_sent_at := by nth_rw 1 [shape]
       _ = none := bare_ip_loopback_tcp_poll3_cookie_sent_at_none p3
+  have micros : host.micros = 0#u64 :=
+    (congrArg (·.micros) shape).trans (bare_ip_loopback_tcp_poll3_micros p3)
   have prepare := bare_ip_loopback_tcp_prepare_quiet_pair p3 server host rows clock owed deferred turn
     prepared quiet.wake quiet.twAtFar quiet.owes
   obtain ⟨polled⟩ := bare_ip_loopback_tcp_poll4_after_ack p3 bytes host payload take noReports prepare
-  exact ⟨⟨host, server, polled, (by rw [polled.tcpHost]; exact rows), state, una, max, recv, quiet, timers, clock, turn, mtu, owed, deferred, prepared, noReports, cookie⟩, timers⟩
+  exact ⟨⟨host, server, polled, (by rw [polled.tcpHost]; exact rows), state, una, max, recv, quiet, timers, clock, turn, mtu, owed, deferred, prepared, noReports, cookie, micros⟩, timers⟩
 
 theorem bare_ip_loopback_tcp_poll4_ack
     (p3 : BareIpLoopbackPoll3AckOutcome p2)

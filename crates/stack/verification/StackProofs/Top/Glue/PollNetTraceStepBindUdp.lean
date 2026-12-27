@@ -383,7 +383,7 @@ private theorem public_bind_valid {p : PublicProfile} {before : p.State} {model 
   refine ⟨follows, .none follows (.same rfl) rfl rfl rfl grows links,
     reached.of_same_link rfl rfl rfl { reached.lower with } reached.tcp udp ?_
       (reached.synced.imp_left (·.withUdp sizes))⟩
-  · obtain ⟨lower, ip, tcp, _, crossed, H, below, written, linked, merge⟩ := reached.crossed
+  · obtain ⟨lower, ip, tcp, _, crossed, H, below, written, linked, merge, answered⟩ := reached.crossed
     obtain ⟨_, _, state, _⟩ := udp.aligned
     have through := below.items (items.map PublicUdpHistoryItem.layerEvent)
       (udpRan_host_items_taken host)
@@ -391,7 +391,8 @@ private theorem public_bind_valid {p : PublicProfile} {before : p.State} {model 
     refine ⟨lower, ip, tcp, state.kept.toKept, _, _, ?_, terminal written, ?_,
       .second (items.map PublicUdpHistoryItem.layerEvent) merge
         (fun b here => by rw [(udpRan_host_items_below host).1] at here; cases here)
-        (udpRan_host_items_below host).2⟩
+        (udpRan_host_items_below host).2,
+      answered.on_second (udpRan_host_items_lifted host _ _ _ _ _ _)⟩
     · change PublicUdpCrossing [] history.log (crossed ++ items.map PublicUdpHistoryItem.layerEvent)
       rw [logEq]
       exact through

@@ -1,5 +1,6 @@
 import LinkLayer.Inv.State.NewTick.Construction
 import LinkLayer.Effect.PopOwed
+import LinkLayer.Effect.WriteRequest
 import LinkLayer.Top.Form.OnlyTime
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
@@ -678,12 +679,10 @@ private theorem write_nd_ready_owed_up_eq (s next : ArrayLink) (now : U64)
 private theorem write_request_owed_up_eq (s next : ArrayLink) (out written : Slice U8)
     (run : Link.write_request Mem s out = ok (next, written)) :
     next.owed_up_len = s.owed_up_len := by
-  unfold Link.write_request at run
-  repeat' obtain ⟨_, _, run⟩ := bind_success run
-  split at run
-  · exact (congrArg (fun result => result.1.owed_up_len) (Result.ok_injective run)).symm
-  · repeat' obtain ⟨_, _, run⟩ := bind_success run
-    exact (congrArg (fun result => result.1.owed_up_len) (Result.ok_injective run)).symm
+  obtain ⟨at_, count, -, -, same, other⟩ := LinkEffect.write_request_effect Mem run
+  by_cases none_ : at_ = count
+  · rw [same none_]
+  · exact (other none_).keeps.owed_up_len
 
 private theorem pop_owed_up_eq (s next : ArrayLink) (offset : Usize) (item : Owed)
     (run : Link.pop_owed Mem s offset = ok (item, next)) :

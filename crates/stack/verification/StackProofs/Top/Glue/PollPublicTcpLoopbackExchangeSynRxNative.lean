@@ -588,7 +588,7 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask_and_reports
       (.accepted hPseudo hAddLocal hAddRemote hMaxLen hStartSending hCapStarted hShift0
         hAddIrs hAddNext hAgree hEce hCwr hRefrFinal hOfferWin)
   have hAgreedEq : serverSynRcvd.incarnation.agreed = agreedRow.incarnation.agreed := hSynAgreedEq
-  have hArriveRow : arrive_row_with_mtu bRef bMut eRef eMut listenRow host.key
+  have hArriveRow : arrive_row_with_mtu bRef bMut eRef eMut listenRow host.key host.micros
       decoded seg synBytes net decoded.fields.source_port decoded.fields.destination_port
       false (TcpEffect.rowSynOffer listenRow seg) 0#u64 1500#u32 =
       ok (.None, serverSynRcvd) := by

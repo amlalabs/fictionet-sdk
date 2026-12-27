@@ -1,11 +1,11 @@
 import IpLayer.Lemmas.V4.Reasm.FragmentPlacement
 import IpLayer.Lemmas.V4.Arrive.V4FragmentSlot
+import IpLayer.Lemmas.V4.Arrive.V4FragmentEmpty
+import IpLayer.Lemmas.V4.SlotFor4
 import IpLayer.Lemmas.SpecFields.FragEvent4
 import Library
 import IpLayer.Effect.Reasm.PlaceIpv4
 import IpLayer.Effect.V4.Reassembled
-import IpLayer.Lemmas.Arrive.FragmentSlot
-import IpLayer.Lemmas.Arrive.IpMoves
 import IpLayer.Lemmas.Reassemble.PlaceWriteStep
 import IpLayer.Lemmas.Reassemble.ReasmFreeWfExc
 import IpLayer.Lemmas.Reassemble.SlotCalls
@@ -158,7 +158,7 @@ theorem v4_fragment_spec
         inv := hinv,
         sent4 := rfl,
         limit_last := rfl,
-        body := Or.inl ⟨rfl, rfl, hstep_drop_frag q (Or.inr hfd)⟩ }⟩ }⟩
+        body := Or.inl ⟨rfl, rfl, hstep_drop_frag q (.inr (.inl hfd))⟩ }⟩ }⟩
   have hdl_le_dm : data.length ≤ s.reasm.data_max.val := by
     have : ¬ (s.reasm.data_max.val < data.length) := fun hc => hgt_dm (by scalar_tac)
     omega
@@ -184,7 +184,7 @@ theorem v4_fragment_spec
         inv := hinv,
         sent4 := rfl,
         limit_last := rfl,
-        body := Or.inl ⟨rfl, rfl, hstep_drop_frag q (Or.inr hfd)⟩ }⟩ }⟩
+        body := Or.inl ⟨rfl, rfl, hstep_drop_frag q (.inr (.inl hfd))⟩ }⟩ }⟩
   have hfit_dm_o : startU.val + data.length ≤ s.reasm.data_max.val := by
     have : ¬ (remU.val < startU.val) := fun hc => hgt_rem (by scalar_tac)
     rw [hrem_val, Slice.len_val] at this; omega
@@ -270,6 +270,40 @@ theorem v4_fragment_spec
       after_pre := ⟨s, q, pre, {
         arrival_pre := hpre, inv := hinv, sent4 := hs4x, limit_last := hfr.limit_last,
         body := hfr.body }⟩ }⟩
+  -- A fragment with no data ends the reassembly of its key, and without one changes nothing.
+  by_cases hno_data : data.length = 0
+  · have hbytes : (piece4 (wire p.val)).bytes = [] :=
+      List.eq_nil_of_length_eq_zero ((congrArg List.length hdata_w.symm).trans ((wire_length _).trans hno_data))
+    obtain ⟨_, _, found, hfind⟩ := reasm_find_spec mem (hostOf c e4 e6 g4 g6) s.reasm q.reasm key hinv.reasm hcanon
+    have hrun := v4_fragment_no_data_run link hot hstart_op hdata_op hno_data (by omega) heff_ok hexp_op hfind.ok_eq
+    by_cases hfound : found < s.reasm.count
+    · obtain ⟨r, base, hfree, hbase, hinv'⟩ :=
+        v4_fragment_ends hinv hkey_eq heff_ge heff_lt hfind.ok_eq (by scalar_tac)
+      refine fin ⟨.Done, { s with host := { s.host with now := eff }, reasm := r }, {
+        run := by rw [hrun]; simp only [hfound, ↓reduceIte, hfree, bind_ok],
+        limit_last := rfl,
+        body := .inr (.inr (.inr ⟨rfl, heff_val, _, {
+          step := StepDiscardOverlap4Facts.step {
+            held_none := hinv.heldNone
+            input := ⟨hwf, hclean, haddr, hnwh⟩
+            source_route_allowed := allowed
+            aligned := haligned
+            reassembly := base
+            mem := hbase
+            before_deadline := heff_val ▸ hkey_fresh base (hkey_eq ▸ hbase)
+            ends := .inl hbytes
+            state_eq := rfl }
+          inv := hinv', sent4_eq := rfl, errors6_eq := rfl }⟩)) }⟩
+    · have hnone : ∀ r, (Host.key4 (wire p.val), r) ∉ q.reasm := fun r hm =>
+        hfind.missing (UScalar.eq_of_val_eq (by have := hfind.le_count; scalar_tac)) r (hkey_eq ▸ hm)
+      exact fin ⟨.Done, s, {
+        run := by rw [hrun]; simp only [hfound, ↓reduceIte],
+        limit_last := rfl,
+        body := .inl ⟨rfl, rfl, hstep_drop_frag q (.inr (.inr ⟨hbytes, hnone⟩))⟩ }⟩
+  have hempty : core.slice.Slice.is_empty data = ok false := by
+    simp only [core.slice.Slice.is_empty, hno_data, decide_false]
+  have hdata_ne : (piece4 (wire p.val)).bytes ≠ [] := fun none_ =>
+    hno_data ((wire_length data.val).symm.trans ((congrArg List.length hdata_w).trans (congrArg List.length none_)))
   obtain ⟨atIdx, r0, hslot_post⟩ :=
     v4_slot_for_spec mem (hostOf c e4 e6 g4 g6) s.reasm q.reasm key eff s.host.config.reassembly_timeout_ms
       hinv.reasm hcanon hinv.holdNone hdm_pos (by rw [hinv.cfgEq]; exact hinv.timeoutHalf)
@@ -335,7 +369,7 @@ theorem v4_fragment_spec
       rw [← hkey_eq]; exact hmem0
     obtain ⟨hkeep_eq, hstep1_un, hstep1_fin, discard_overlap, hrest_sub, hrest_ne⟩ :=
       Whole.frag4_event (cfg := hostOf c e4 e6 g4 g6) (ch := ipChoices) (link := castOf link) rfl
-        hinv.heldNone hwf hclean allowed haddr hnwh haligned qr0 q_base hmem0' hcases
+        hinv.heldNone hwf hclean allowed haddr hnwh haligned hdata_ne qr0 q_base hmem0' hcases
         (fun qx hm => by
           have hfr := hkey_fresh qx (by rw [hkey_eq]; exact hm)
           rw [heff_val] at hfr; exact hfr)
@@ -462,7 +496,7 @@ theorem v4_fragment_spec
       rewrite [hbmul_op, bind_ok]; simp only [hbad_align_f, Bool.false_eq_true, ↓reduceIte, hgt_dm]
       rewrite [hrem_op, bind_ok]; simp only [hgt_rem, ↓reduceIte]
       rewrite [heff_ok, bind_ok]; rewrite [hend_op, bind_ok]
-      rewrite [hexp_op, bind_ok]
+      rewrite [hexp_op, bind_ok]; rewrite [hempty, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
       rewrite [hslot_for, bind_ok]
       change (if atIdx = r0.count then _ else _) = _
       simp only [hat_eq, ↓reduceIte]; rfl
@@ -922,67 +956,3 @@ theorem v4_fragment_spec
               errors6_eq := hfh.errors6_eq }⟩))
 
 end IpLayerV4
-
-/-! ### What these calls may do to IP -/
-
-namespace IpLayerMoves
-
-variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-  {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
-
-theorem v4_fragment_moves (laws : MemLaws mem) {link : fictionet_interface_packets.LinkCast}
-    {p : Slice U8} {out} (ran : v4.fragment mem ip now link p = ok out) :
-    IpMoves mem now ip out.2 (out.1 = .Done) True := by
-  unfold v4.fragment at ran
-  obtain ⟨o, _, ran⟩ := Library.bind_ok_inv ran
-  split at ran
-  · cases Library.ok_inj ran; exact .refl _
-  iterate 4 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  rcases ite_inv ran with ⟨_, ran⟩ | ⟨_, ran⟩
-  · cases Library.ok_inj ran; exact .refl _
-  rcases ite_inv ran with ⟨_, ran⟩ | ⟨_, ran⟩
-  · cases Library.ok_inj ran; exact .refl _
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  rcases ite_inv ran with ⟨_, ran⟩ | ⟨_, ran⟩
-  · cases Library.ok_inj ran; exact .refl _
-  obtain ⟨eff, pick, ran⟩ := Library.bind_ok_inv ran
-  iterate 4 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨ip1, expire, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨⟨i, r⟩, slot, ran⟩ := Library.bind_ok_inv ran
-  simp only [Std.uncurry_apply_pair] at ran
-  obtain ⟨later, count, within, used, moved⟩ := fragment_slot laws pick expire rfl slot fun _ => trivial
-  rcases ite_inv ran with ⟨none_, ran⟩ | ⟨some_, ran⟩
-  · cases Library.ok_inj ran
-    exact moved (.refl _)
-  have whole : ∀ {r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {out},
-      SlotsEdited mem r.slots r'.slots →
-      v4.reassembled mem { ip1 with host := { ip1.host with now := eff }, reasm := r' } eff i = ok out →
-      IpMoves mem now ip out.2 (out.1 = .Done) True := fun edits ran =>
-    (moved edits.kept).trans (((v4_reassembled_moves laws (edits.slotOf (used some_)) ran).at_time
-      (Nat.le_max_left _ _)).imp id False.elim)
-  have zero_quote : ∀ {slots : Sl} {table : Slice reasm.Slot} {back : Slice reasm.Slot → Sl}
-      {old : reasm.Slot} {put : reasm.Slot → Slice reasm.Slot} {zero : Usize} {quote : Array U8 8#usize},
-      mem.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut slots = ok (table, back) →
-      Slice.index_mut_usize table i = ok (old, put) →
-      SlotsEdited mem slots (back (put { old with zero, cast := link, zero_quote := quote })) :=
-    fun taken index => slot_edited laws taken index ⟨rfl, rfl, rfl, rfl⟩ rfl
-  clear pick expire slot
-  refine (?_ : ∀ r, _ = Result.ok r → IpMoves mem now ip r.2 (r.1 = .Done) True) _ ran
-  answer_steps
-  all_goals first
-    | (intro _ ran
-       refine whole ?_ ran
-       moves_back [reasm_ends_slots laws (by assumption), reasm_mark_ecn_slots laws (by assumption),
-         reasm_place_ipv4_slots laws (by assumption),
-         reasm_keep_headers_slots laws (by assumption), zero_quote (by assumption) (by assumption)])
-    | (refine moved (SlotsEdited.kept ?_)
-       moves_back [reasm_ends_slots laws (by assumption), reasm_mark_ecn_slots laws (by assumption),
-         reasm_place_ipv4_slots laws (by assumption),
-         reasm_keep_headers_slots laws (by assumption), zero_quote (by assumption) (by assumption)]
-       done)
-    | (refine moved (SlotsKept.trans (SlotsEdited.kept ?_) (reasm_free_slots laws (by assumption)).1)
-       moves_back [reasm_ends_slots laws (by assumption), reasm_mark_ecn_slots laws (by assumption),
-         reasm_place_ipv4_slots laws (by assumption)])
-
-end IpLayerMoves

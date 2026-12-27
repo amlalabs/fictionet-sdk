@@ -1,3 +1,4 @@
+import AddressOctets
 import UdpLayer.Effect.Resolved
 import UdpLayer.Effect.SourceOk
 import UdpLayer.Lemmas.Sim.Bind
@@ -211,7 +212,7 @@ theorem v4_eq_zero_iff (a : Std.Array U8 4#usize) :
     core.num.U32.from_be_bytes a = 0#u32 ↔ toAddress (.V4 a) = .v4 [0, 0, 0, 0] rfl := by
   constructor
   · intro h
-    have ha : a = core.num.U32.to_be_bytes 0#u32 := by rw [← h, to_from_u32]
+    have ha : a = core.num.U32.to_be_bytes 0#u32 := by rw [← h, AddressOctets.u32_to_from]
     subst ha
     simp only [toAddress, Udp.Host.Address.v4.injEq]
     exact u32_zero_to_be_bytes

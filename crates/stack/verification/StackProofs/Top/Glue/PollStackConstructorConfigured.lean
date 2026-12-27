@@ -1,3 +1,4 @@
+import StackProofs.Effect.Iface.New
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 import StackProofs.Top.Glue.PollStackConstructor
 import StackProofs.Effect.SetLoopback
@@ -35,37 +36,28 @@ theorem iface_new_configured {D : Type} {driver : device.Device D} {address : Op
     ∃ (before out : Stack R MB) (addrs4 : Std.Array Cidr4 8#usize) (addrs6 : Std.Array Cidr6 8#usize) (loopback : Bool),
       Stack.configure before addrs4 0#usize addrs6 0#usize given.Routing.NONE = ok (true, out) ∧
       before.config_gen = 1#u64 ∧ before.lookups = .Last ∧ s.stack = { out with ip := IpLayerBuild.withLoopback out.ip loopback } := by
-  unfold iface.InterfaceOf.new at made
-  obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
-  obtain ⟨⟨_, _, _⟩, _, made⟩ := Library.bind_ok_inv made
-  iterate 3 obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
-  obtain ⟨stack, new, made⟩ := Library.bind_ok_inv made
-  cases stack with
-  | none => cases (Prod.mk.inj (Library.ok_inj made)).1
-  | some stack =>
-    obtain ⟨_, loop, made⟩ := Library.bind_ok_inv made
-    iterate 2 obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
-    cases Option.some.inj (Prod.mk.inj (Library.ok_inj made)).1
-    rw [StackEffect.set_loopback_eq] at loop
-    cases Library.ok_inj loop
-    rw [StackEffect.new_eq] at new
-    iterate 2 obtain ⟨_, _, new⟩ := Library.bind_ok_inv new
-    split at new
-    · cases Library.ok_inj new
-    obtain ⟨_, _, new⟩ := Library.bind_ok_inv new
-    obtain ⟨link, _, new⟩ := Library.bind_ok_inv new
-    cases link with
+  obtain ⟨_, _, _, _, _, _, _, stack, _, _, _, _, _, _, _, new, loop, _, rfl, _⟩ :=
+    StackEffect.iface_new_some_iff.mp made
+  rw [StackEffect.set_loopback_eq] at loop
+  cases Library.ok_inj loop
+  rw [StackEffect.new_eq] at new
+  iterate 2 obtain ⟨_, _, new⟩ := Library.bind_ok_inv new
+  split at new
+  · cases Library.ok_inj new
+  obtain ⟨_, _, new⟩ := Library.bind_ok_inv new
+  obtain ⟨link, _, new⟩ := Library.bind_ok_inv new
+  cases link with
+  | none => cases Library.ok_inj new
+  | some _ =>
+    obtain ⟨ip, _, new⟩ := Library.bind_ok_inv new
+    cases ip with
     | none => cases Library.ok_inj new
     | some _ =>
-      obtain ⟨ip, _, new⟩ := Library.bind_ok_inv new
-      cases ip with
-      | none => cases Library.ok_inj new
-      | some _ =>
-        obtain ⟨_, _, new⟩ := Library.bind_ok_inv new
-        obtain ⟨⟨_, _⟩, configure, new⟩ := Library.bind_ok_inv new
-        cases Option.some.inj (Library.ok_inj new)
-        obtain rfl := stack_configure_empty_taken configure
-        exact ⟨_, _, _, _, _, configure, rfl, rfl, rfl⟩
+      obtain ⟨_, _, new⟩ := Library.bind_ok_inv new
+      obtain ⟨⟨_, _⟩, configure, new⟩ := Library.bind_ok_inv new
+      cases Option.some.inj (Library.ok_inj new)
+      obtain rfl := stack_configure_empty_taken configure
+      exact ⟨_, _, _, _, _, configure, rfl, rfl, rfl⟩
 
 #print axioms iface_new_configured
 

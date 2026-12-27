@@ -510,7 +510,7 @@ theorem fw2_kept_join_procRowOk
     (bts := tcpOcts bytes.val) (arv := arv) (m := m) (sg := sg) hrel hR hRows hslot (Or.inl hopen)
     hcs_nm hmatch0 hrec hnet hsyn
   have hsent : TcpLayerTopDataGeneralGoReactCong.SackRoundRead c c2 := by
-    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, oldRound, sameRound⟩ :=
+    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, oldRound, sameRound⟩ :=
       TcpLayerTopDataGeneralGoReactCong.same_ack_congestion
         (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
         (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim

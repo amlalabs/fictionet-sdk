@@ -439,46 +439,106 @@ structure DirectlyInside (n : Nat) (org : Nat → Dns.Name) (cl : Nat → Fin (2
   inside : StrictlyBelow (org k) on
   nearest : ∀ i, i < n → cl i = cls → StrictlyBelow (org i) on → ¬ StrictlyBelow (org k) (org i)
 
-/-- An NS RR of zone `k` at `m` is at a cut a new zone at `on` shares: at `on`,
-or at the origin of `k` when `k` is directly inside `on`. -/
-def SharesCut (n : Nat) (org : Nat → Dns.Name) (cl : Nat → Fin (2 ^ 16)) (cls : Fin (2 ^ 16))
-    (on : Dns.Name) (k : Nat) (m : Dns.Name) : Prop :=
-  Dns.Name.Equiv m on ∨ (Dns.Name.Equiv m (org k) ∧ DirectlyInside n org cl cls on k)
+theorem StrictlyBelow.congr {a b on : Dns.Name} (he : Dns.Name.Equiv a b) (h : StrictlyBelow a on) :
+    StrictlyBelow b on :=
+  ⟨below_cg he (eqv_rf _) h.1, fun hb => h.2 (eqv_tr he hb)⟩
 
-/-- `c` is an NS RR of zone `j` and CLASS `cls` at a cut a new zone at `on`
-shares. -/
+/-- `m` is the origin of zone `k`, `k` is directly inside `on`, and the zone
+`up` around `on`, if any, holds no NS RR at `m`. -/
+structure InnerCut (n : Nat) (org : Nat → Dns.Name) (cl : Nat → Fin (2 ^ 16)) (rrs : Nat → List Dns.RR)
+    (cls : Fin (2 ^ 16)) (on : Dns.Name) (up : Option Nat) (k : Nat) (m : Dns.Name) : Prop where
+  apex : Dns.Name.Equiv m (org k)
+  inside : DirectlyInside n org cl cls on k
+  free : ∀ p, up = some p → ∀ a ∈ rrs p, a.type.val = Dns.RRType.ns → ¬ Dns.Name.Equiv a.name m
+
+/-- A new zone at `on` takes a copy of an NS RR of zone `k` at `m`: at `on`
+itself, or where `k` begins (`InnerCut`). -/
+def SharesCut (n : Nat) (org : Nat → Dns.Name) (cl : Nat → Fin (2 ^ 16)) (rrs : Nat → List Dns.RR)
+    (cls : Fin (2 ^ 16)) (on : Dns.Name) (up : Option Nat) (k : Nat) (m : Dns.Name) : Prop :=
+  Dns.Name.Equiv m on ∨ InnerCut n org cl rrs cls on up k m
+
+/-- `c` is an NS RR of zone `j` and CLASS `cls` that a new zone at `on` takes a
+copy of. -/
 structure CutRR (n : Nat) (org : Nat → Dns.Name) (cl : Nat → Fin (2 ^ 16)) (rrs : Nat → List Dns.RR)
-    (cls : Fin (2 ^ 16)) (on : Dns.Name) (c : Dns.RR) (j : Nat) : Prop where
+    (cls : Fin (2 ^ 16)) (on : Dns.Name) (up : Option Nat) (c : Dns.RR) (j : Nat) : Prop where
   lt : j < n
   mem : c ∈ rrs j
   ns : c.type.val = Dns.RRType.ns
   rclass : c.rclass = cls
-  shares : SharesCut n org cl cls on j c.name
+  shares : SharesCut n org cl rrs cls on up j c.name
 
-/-- `on` may become a zone of CLASS `cls` (`Server::zone_place_ok`): it is not
-one, a zone of the CLASS above it has a cut at or above it, and a zone whose
-origin is not below it holds only NS and DS RRs there, at `on` itself. -/
+/-- An RR `r` of zone `j` moves to a new zone at `on`: `j` is the zone `up`
+around `on`, and `r` is strictly below `on`. -/
+def Moves (on : Dns.Name) (up : Option Nat) (j : Nat) (r : Dns.RR) : Prop :=
+  up = some j ∧ StrictlyBelow r.name on
+
+/-- A new zone at `on` holds the RR `r` of zone `j`: a copy, or moved. -/
+def Takes (n : Nat) (org : Nat → Dns.Name) (cl : Nat → Fin (2 ^ 16)) (rrs : Nat → List Dns.RR)
+    (cls : Fin (2 ^ 16)) (on : Dns.Name) (up : Option Nat) (r : Dns.RR) (j : Nat) : Prop :=
+  CutRR n org cl rrs cls on up r j ∨ (r ∈ rrs j ∧ Moves on up j r)
+
+/-- `r` is an NS RR of CLASS `cls` that zone `j` holds. -/
+structure TakenRR (n : Nat) (rrs : Nat → List Dns.RR) (cls : Fin (2 ^ 16)) (r : Dns.RR) (j : Nat) :
+    Prop where
+  lt : j < n
+  mem : r ∈ rrs j
+  ns : r.type.val = Dns.RRType.ns
+  rclass : r.rclass = cls
+
+/-- Zone `p` of CLASS `cls` is around `on`. -/
+structure Around (n : Nat) (org : Nat → Dns.Name) (cl : Nat → Fin (2 ^ 16)) (cls : Fin (2 ^ 16))
+    (on : Dns.Name) (p : Nat) : Prop where
+  lt : p < n
+  cls_eq : cl p = cls
+  below : Dns.Name.AtOrBelow on (org p)
+
+/-- `on` may become a zone of CLASS `cls` inside the zone `up`, if any
+(`Server::zone_place_ok`): it is not one, a zone of the CLASS above it has a cut
+at or above it, and a zone whose origin is not below it holds there only NS and
+DS RRs at `on` itself and NS RRs that move. -/
 structure Place (n : Nat) (org : Nat → Dns.Name) (cl : Nat → Fin (2 ^ 16)) (rrs : Nat → List Dns.RR)
-    (cuts : Nat → List Dns.Name) (cls : Fin (2 ^ 16)) (on : Dns.Name) : Prop where
+    (cuts : Nat → List Dns.Name) (cls : Fin (2 ^ 16)) (on : Dns.Name) (up : Option Nat) : Prop where
+  around : ∀ p, up = some p → Around n org cl cls on p
   fresh : ∀ j, j < n → cl j = cls → ¬ Dns.Name.Equiv (org j) on
   delegated : ∀ i, i < n → cl i = cls → Dns.Name.AtOrBelow on (org i) →
     ∃ c ∈ cuts i, Dns.Name.AtOrBelow on c
   outer : ∀ j, j < n → ∀ a ∈ rrs j, a.rclass = cls → Dns.Name.AtOrBelow a.name on →
     ¬ Dns.Name.AtOrBelow (org j) on →
-    (a.type.val = Dns.RRType.ns ∨ a.type.val = 43) ∧ Dns.Name.Equiv a.name on
+    ((a.type.val = Dns.RRType.ns ∨ a.type.val = 43) ∧ Dns.Name.Equiv a.name on) ∨
+      (a.type.val = Dns.RRType.ns ∧ Moves on up j a)
+
+variable {cuts : Nat → List Dns.Name} {cls : Fin (2 ^ 16)} {on : Dns.Name} {up : Option Nat}
 
 /-- An RR of the CLASS at a place for a new zone is an NS or DS RR. -/
-theorem Place.type_at (hB : Base n org cl rrs) {cuts : Nat → List Dns.Name} {cls : Fin (2 ^ 16)}
-    {on : Dns.Name} (hP : Place n org cl rrs cuts cls on) {j : Nat} (hj : j < n) {a : Dns.RR}
-    (ha : a ∈ rrs j) (hc : a.rclass = cls) (he : Dns.Name.Equiv a.name on) :
+theorem Place.type_at (hB : Base n org cl rrs) (hP : Place n org cl rrs cuts cls on up) {j : Nat}
+    (hj : j < n) {a : Dns.RR} (ha : a ∈ rrs j) (hc : a.rclass = cls) (he : Dns.Name.Equiv a.name on) :
     a.type.val = Dns.RRType.ns ∨ a.type.val = 43 := by
   obtain ⟨hac, hai⟩ := hB.inZone j hj a ha
   exact (hP.outer j hj a ha hc (below_eqv he) fun h =>
-    hP.fresh j hj (hac.symm.trans hc) (below_anti h (below_cg he (eqv_rf _) hai))).1
+    hP.fresh j hj (hac.symm.trans hc) (below_anti h (below_cg he (eqv_rf _) hai))).elim (·.1)
+      fun h => absurd he h.2.2.2
+
+/-- An RR at the origin of its zone does not move. -/
+theorem Place.apex_stays (hP : Place n org cl rrs cuts cls on up) {p : Nat} {r : Dns.RR}
+    (he : Dns.Name.Equiv r.name (org p)) : ¬ Moves on up p r := by
+  intro h
+  have ha := hP.around p h.1
+  exact hP.fresh p ha.lt ha.cls_eq (below_anti (below_cg he (eqv_rf _) h.2.1) ha.below)
+
+/-- What a new zone takes is an NS RR of the CLASS another zone holds. -/
+theorem Place.taken (hB : Base n org cl rrs) (hP : Place n org cl rrs cuts cls on up) {r : Dns.RR}
+    {j : Nat} (h : Takes n org cl rrs cls on up r j) : TakenRR n rrs cls r j := by
+  rcases h with h | ⟨hr, hm⟩
+  · exact { lt := h.lt, mem := h.mem, ns := h.ns, rclass := h.rclass }
+  · have ha := hP.around j hm.1
+    have hc : r.rclass = cls := (hB.inZone j ha.lt r hr).1.trans ha.cls_eq
+    refine { lt := ha.lt, mem := hr, ns := ?_, rclass := hc }
+    exact (hP.outer j ha.lt r hr hc hm.2.1 fun h => hP.fresh j ha.lt ha.cls_eq
+      (below_anti h ha.below)).elim (fun h => absurd h.2 hm.2.2) (·.1)
 
 /-- A zone of the CLASS strictly inside `on` is at or below one directly
 inside it. -/
-theorem exists_directlyInside {cls : Fin (2 ^ 16)} {on : Dns.Name} :
+theorem exists_directlyInside :
     ∀ l j, (org j).length ≤ l → j < n → cl j = cls → StrictlyBelow (org j) on →
       ∃ k, k < n ∧ cl k = cls ∧ Dns.Name.AtOrBelow (org j) (org k) ∧
         DirectlyInside n org cl cls on k := by
@@ -501,34 +561,44 @@ theorem exists_directlyInside {cls : Fin (2 ^ 16)} {on : Dns.Name} :
       obtain ⟨k, hk, hck, hik, hdk⟩ := ih i (by omega) hi hci hio
       exact ⟨k, hk, hck, below_tr hji.1 hik, hdk⟩
 
-/-- An NS RR another zone holds where a new zone shares a cut is one of the
-cut's RRs: at `on` itself, or, at the origin of a zone directly inside, held
-there too (`MirrorV`). -/
-theorem CutRR.of_same (hB : Base n org cl rrs) (hS : Share n org cl rrs) {cls : Fin (2 ^ 16)}
-    {on : Dns.Name} {a b : Dns.RR} {k j : Nat} (hc : CutRR n org cl rrs cls on a k) (hj : j < n)
-    (hb : b ∈ rrs j) (hab : Dns.SameRRSet a b) :
-    ∃ c i, CutRR n org cl rrs cls on c i ∧ Dns.SameRR c b := by
-  have hbt : b.type.val = Dns.RRType.ns := by rw [← hab.2.2.1]; exact hc.ns
-  have hbc : b.rclass = cls := by rw [← hab.2.1]; exact hc.rclass
-  rcases hc.shares with he | ⟨he, hd⟩
-  · exact ⟨b, j, { lt := hj, mem := hb, ns := hbt, rclass := hbc,
-                   shares := Or.inl (eqv_tr (eqv_sy hab.1) he) }, DnsResponderStore.sameRR_refl b⟩
-  have hbe := eqv_tr (eqv_sy hab.1) he
-  by_cases hjk : j = k
-  · subst hjk
-    exact ⟨b, j, { lt := hj, mem := hb, ns := hbt, rclass := hbc, shares := Or.inr ⟨hbe, hd⟩ },
+/-- An RR of the RRSet of one a new zone takes is taken too, from its own zone
+or, at the origin of a zone directly inside, from there (`MirrorV`). -/
+theorem Takes.of_same (hB : Base n org cl rrs) (hS : Share n org cl rrs)
+    (hP : Place n org cl rrs cuts cls on up) {a b : Dns.RR} {k j : Nat}
+    (ha : Takes n org cl rrs cls on up a k) (hj : j < n) (hb : b ∈ rrs j) (hstay : ¬ Moves on up j b)
+    (hab : Dns.SameRRSet a b) : ∃ c i, Takes n org cl rrs cls on up c i ∧ Dns.SameRR c b := by
+  have hk := hP.taken hB ha
+  have hbt : b.type.val = Dns.RRType.ns := by rw [← hab.2.2.1]; exact hk.ns
+  have hbc : b.rclass = cls := by rw [← hab.2.1]; exact hk.rclass
+  have self : SharesCut n org cl rrs cls on up j b.name → ∃ c i, Takes n org cl rrs cls on up c i ∧
+      Dns.SameRR c b := fun h =>
+    ⟨b, j, Or.inl { lt := hj, mem := hb, ns := hbt, rclass := hbc, shares := h },
       DnsResponderStore.sameRR_refl b⟩
-  · have hck : cl k = cls := by rw [← (hB.inZone k hc.lt a hc.mem).1]; exact hc.rclass
-    obtain ⟨c, hcm, hcb⟩ := hS.mirror k j hc.lt hj hjk b hb hbt (hbc.trans hck.symm) hbe
-    exact ⟨c, k, { lt := hc.lt, mem := hcm, ns := by rw [hcb.1.2.2.1]; exact hbt,
-                   rclass := by rw [hcb.1.2.1]; exact hbc,
-                   shares := Or.inr ⟨eqv_tr hcb.1.1 hbe, hd⟩ }, hcb⟩
+  rcases ha with hc | ⟨ham, hm⟩
+  · rcases hc.shares with he | hi
+    · exact self (Or.inl (eqv_tr (eqv_sy hab.1) he))
+    have hbe := eqv_tr (eqv_sy hab.1) hi.apex
+    have hfree := fun p hp r hr ht he => hi.free p hp r hr ht (eqv_tr he (eqv_sy hab.1))
+    by_cases hjk : j = k
+    · subst hjk
+      exact self (Or.inr { apex := hbe, inside := hi.inside, free := hfree })
+    · have hck : cl k = cls := by rw [← (hB.inZone k hc.lt a hc.mem).1]; exact hc.rclass
+      obtain ⟨c, hcm, hcb⟩ := hS.mirror k j hc.lt hj hjk b hb hbt (hbc.trans hck.symm) hbe
+      exact ⟨c, k, Or.inl {
+        lt := hc.lt, mem := hcm, ns := by rw [hcb.1.2.2.1]; exact hbt,
+        rclass := by rw [hcb.1.2.1]; exact hbc,
+        shares := Or.inr {
+          apex := eqv_tr hcb.1.1 hbe, inside := hi.inside,
+          free := fun p hp r hr ht he => hfree p hp r hr ht (eqv_tr he hcb.1.1) } }, hcb⟩
+  · have hjk : k ≠ j := fun h => hstay ⟨h ▸ hm.1, hm.2.congr hab.1⟩
+    obtain ⟨-, c, hcm, hcb⟩ := hS.rrsets k j hk.lt hj hjk a ham b hb hab
+    exact ⟨c, k, Or.inr ⟨hcm, hm.1, hm.2.congr (eqv_tr hab.1 (eqv_sy hcb.1.1))⟩, hcb⟩
 
-/-- One RR at shared cuts of two zones: they are the same zone. -/
-theorem CutRR.same_zone (hB : Base n org cl rrs) (hO : OwnedV n org cl rrs) {cuts : Nat → List Dns.Name}
-    {cls : Fin (2 ^ 16)} {on : Dns.Name} (hP : Place n org cl rrs cuts cls on) {a b : Dns.RR} {i j : Nat}
-    (ha : CutRR n org cl rrs cls on a i) (hb : CutRR n org cl rrs cls on b j) (hab : Dns.SameRR a b) :
-    i = j := by
+/-- One RR a new zone copies from two zones: they are the same zone. -/
+theorem CutRR.same_zone (hB : Base n org cl rrs) (hO : OwnedV n org cl rrs)
+    (hP : Place n org cl rrs cuts cls on up) {a b : Dns.RR} {i j : Nat}
+    (ha : CutRR n org cl rrs cls on up a i) (hb : CutRR n org cl rrs cls on up b j)
+    (hab : Dns.SameRR a b) : i = j := by
   by_contra hij
   have hci : cl i = cls := by rw [← (hB.inZone i ha.lt a ha.mem).1]; exact ha.rclass
   have hcj : cl j = cls := by rw [← (hB.inZone j hb.lt b hb.mem).1]; exact hb.rclass
@@ -536,23 +606,24 @@ theorem CutRR.same_zone (hB : Base n org cl rrs) (hO : OwnedV n org cl rrs) {cut
     (holder_at hB hO ha.lt hb.lt hij ha.mem hb.mem hab.1.1 hab.1.2.1).elim
       (fun h => hP.fresh i ha.lt hci (eqv_tr (eqv_sy h) he))
       (fun h => hP.fresh j hb.lt hcj (eqv_tr (eqv_sy h) he))
-  rcases ha.shares with h | ⟨h, -⟩
+  rcases ha.shares with h | h
   · exact hne h
-  · rcases hb.shares with h' | ⟨h', -⟩
+  · rcases hb.shares with h' | h'
     · exact hne (eqv_tr hab.1.1 h')
-    · exact hB.distinct i j ha.lt hb.lt hij (hci.trans hcj.symm) (eqv_tr (eqv_sy h) (eqv_tr hab.1.1 h'))
+    · exact hB.distinct i j ha.lt hb.lt hij (hci.trans hcj.symm)
+        (eqv_tr (eqv_sy h.apex) (eqv_tr hab.1.1 h'.apex))
 
 /-- Zone `n`, made at a place for it (`Place`) with its SOA RR `soa` at its
-origin `on` and the NS RRs `copies` of the cuts it shares. -/
-theorem Share.add_zone (hB : Base n org cl rrs) (hS : Share n org cl rrs) {cuts : Nat → List Dns.Name}
-    {on : Dns.Name} {cls : Fin (2 ^ 16)} (hP : Place n org cl rrs cuts cls on)
-    (soa : Dns.RR) (copies : List Dns.RR)
+origin `on` and the NS RRs it takes (`Takes`); the other zones keep the RRs that
+do not move. -/
+theorem Share.add_zone (hB : Base n org cl rrs) (hS : Share n org cl rrs)
+    (hP : Place n org cl rrs cuts cls on up) (soa : Dns.RR)
     (org' : Nat → Dns.Name) (cl' : Nat → Fin (2 ^ 16)) (rrs' : Nat → List Dns.RR)
     (horg : ∀ k, k < n → org' k = org k) (horg' : org' n = on)
     (hcl : ∀ k, k < n → cl' k = cl k) (hcl' : cl' n = cls)
-    (hrrs : ∀ k, k < n → rrs' k = rrs k) (hrrs' : rrs' n = soa :: copies)
-    (hsoa : Dns.Name.Equiv soa.name on ∧ soa.type.val = Dns.RRType.soa ∧ soa.rclass = cls)
-    (hcopy : ∀ c, c ∈ copies ↔ ∃ j, CutRR n org cl rrs cls on c j) :
+    (hrrs : ∀ k, k < n → ∀ r, r ∈ rrs' k ↔ r ∈ rrs k ∧ ¬ Moves on up k r)
+    (hrrs' : ∀ r, r ∈ rrs' n ↔ r = soa ∨ ∃ j, Takes n org cl rrs cls on up r j)
+    (hsoa : Dns.Name.Equiv soa.name on ∧ soa.type.val = Dns.RRType.soa ∧ soa.rclass = cls) :
     Share (n + 1) org' cl' rrs' := by
   have hsoa_ns : ¬ soa.type.val = Dns.RRType.ns := by rw [hsoa.2.1, soa_eq, ns_eq]; omega
   -- no zone below `n` holds an RR of the SOA RR's RRSet
@@ -564,28 +635,33 @@ theorem Share.add_zone (hB : Base n org cl rrs) (hS : Share n org cl rrs) {cuts 
   refine ⟨?_, ?_, ?_⟩
   · intro i j hi hj hij a ha b hb hab
     rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hi) with hin' | hin
-    · rw [hrrs i hin'] at ha ⊢
+    · obtain ⟨ha, hma⟩ := (hrrs i hin' a).mp ha
+      have keep : ∀ c ∈ rrs i, Dns.SameRR c b → c ∈ rrs' i := fun c hc hcb =>
+        (hrrs i hin' c).mpr ⟨hc, fun hm => hma ⟨hm.1, hm.2.congr (eqv_tr hcb.1.1 (eqv_sy hab.1))⟩⟩
+      have old : ∀ k, k < n → i ≠ k → b ∈ rrs k →
+          a.type.val = Dns.RRType.ns ∧ ∃ c ∈ rrs' i, Dns.SameRR c b := fun k hk hik hb =>
+        have ⟨ht, c, hc, hcb⟩ := hS.rrsets i k hin' hk hik a ha b hb hab
+        ⟨ht, c, keep c hc hcb, hcb⟩
       rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hj) with hjn' | hjn
-      · rw [hrrs j hjn'] at hb
-        exact hS.rrsets i j hin' hjn' hij a ha b hb hab
-      · rw [hjn, hrrs'] at hb
-        rcases List.mem_cons.mp hb with hbs | hb
+      · exact old j hjn' hij ((hrrs j hjn' b).mp hb).1
+      · rw [hjn] at hb
+        rcases (hrrs' b).mp hb with hbs | ⟨k, hk⟩
         · exact absurd (hbs ▸ hab) (nosoa i hin' a ha)
-        · obtain ⟨k, hk⟩ := (hcopy b).mp hb
-          by_cases hki : k = i
-          · exact ⟨by rw [hab.2.2.1]; exact hk.ns, b, hki ▸ hk.mem, DnsResponderStore.sameRR_refl b⟩
-          · exact hS.rrsets i k hin' hk.lt (Ne.symm hki) a ha b hk.mem hab
+        · have hk := hP.taken hB hk
+          by_cases hki : i = k
+          · have hr := DnsResponderStore.sameRR_refl b
+            exact ⟨by rw [hab.2.2.1]; exact hk.ns, b, keep b (hki ▸ hk.mem) hr, hr⟩
+          · exact old k hk.lt hki hk.mem
     · have hjn : j < n := by omega
-      rw [hin, hrrs'] at ha ⊢
-      rw [hrrs j hjn] at hb
-      rcases List.mem_cons.mp ha with has | ha
+      rw [hin] at ha ⊢
+      obtain ⟨hb, hmb⟩ := (hrrs j hjn b).mp hb
+      rcases (hrrs' a).mp ha with has | ⟨k, hk⟩
       · exact absurd (DnsResponderStore.sameRRSet_symm (has ▸ hab)) (nosoa j hjn b hb)
-      · obtain ⟨k, hk⟩ := (hcopy a).mp ha
-        obtain ⟨c, i', hc, hcb⟩ := CutRR.of_same hB hS hk hjn hb hab
-        exact ⟨hk.ns, c, List.mem_cons_of_mem _ ((hcopy c).mpr ⟨i', hc⟩), hcb⟩
+      · obtain ⟨c, i', hc, hcb⟩ := hk.of_same hB hS hP hjn hb hmb hab
+        exact ⟨(hP.taken hB hk).ns, c, (hrrs' c).mpr (Or.inr ⟨i', hc⟩), hcb⟩
   · intro i j hi hj hij hcij hji a ha haj
     rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hi) with hin' | hin
-    · rw [hrrs i hin'] at ha
+    · obtain ⟨ha, hma⟩ := (hrrs i hin' a).mp ha
       rw [horg i hin'] at hji
       rw [hcl i hin'] at hcij
       rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hj) with hjn' | hjn
@@ -594,48 +670,52 @@ theorem Share.add_zone (hB : Base n org cl rrs) (hS : Share n org cl rrs) {cuts 
         exact hS.owned i j hin' hjn' hij hcij hji a ha haj
       · rw [hjn, horg'] at haj hji ⊢
         rw [hjn, hcl'] at hcij
-        obtain ⟨h1, h2⟩ := hP.outer i hin' a ha (by rw [(hB.inZone i hin' a ha).1, hcij]) haj
-          fun h => hP.fresh i hin' hcij (below_anti h hji)
-        exact ⟨h2, h1⟩
+        exact (hP.outer i hin' a ha (by rw [(hB.inZone i hin' a ha).1, hcij]) haj
+          fun h => hP.fresh i hin' hcij (below_anti h hji)).elim And.symm fun h => absurd h.2 hma
     · have hjn : j < n := by omega
       rw [hin, hcl', hcl j hjn] at hcij
       rw [horg j hjn] at haj ⊢
       rw [hin, horg', horg j hjn] at hji
-      rw [hin, hrrs'] at ha
+      rw [hin] at ha
       have hne := hP.fresh j hjn hcij.symm
-      rcases List.mem_cons.mp ha with has | ha
+      rcases (hrrs' a).mp ha with has | ⟨k, hk | ⟨ham, hm⟩⟩
       · exact absurd (below_anti hji (below_cg (has ▸ hsoa.1) (eqv_rf _) haj)) hne
-      · obtain ⟨k, hk⟩ := (hcopy a).mp ha
-        rcases hk.shares with he | ⟨he, hd⟩
+      · rcases hk.shares with he | hc
         · exact absurd (below_anti hji (below_cg he (eqv_rf _) haj)) hne
-        · have hkj := below_cg he (eqv_rf _) haj
+        · have hkj := below_cg hc.apex (eqv_rf _) haj
           have hkj' : Dns.Name.Equiv (org k) (org j) := by
             by_contra hno
-            exact hd.nearest j hjn hcij.symm ⟨hji, hne⟩ ⟨hkj, hno⟩
-          exact ⟨eqv_tr he hkj', Or.inl hk.ns⟩
+            exact hc.inside.nearest j hjn hcij.symm ⟨hji, hne⟩ ⟨hkj, hno⟩
+          exact ⟨eqv_tr hc.apex hkj', Or.inl hk.ns⟩
+      · have hk := hP.around k hm.1
+        refine hS.owned k j hk.lt hjn (fun h => hne ?_) (hk.cls_eq.trans hcij) (below_tr hji hk.below)
+          a ham haj
+        exact below_anti hji (h ▸ hk.below)
   · intro p j hp hj hjp b hb hbt hbc hbe
     rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hp) with hpn' | hpn
     · rw [hcl p hpn'] at hbc
       rw [horg p hpn'] at hbe
-      rw [hrrs p hpn']
+      have keep : ∀ c ∈ rrs p, Dns.SameRR c b → ∃ c ∈ rrs' p, Dns.SameRR c b := fun c hc hcb =>
+        ⟨c, (hrrs p hpn' c).mpr ⟨hc, hP.apex_stays (eqv_tr hcb.1.1 hbe)⟩, hcb⟩
+      have old : ∀ k, k < n → b ∈ rrs k → ∃ c ∈ rrs' p, Dns.SameRR c b := fun k hk hb => by
+        by_cases hkp : k = p
+        · exact keep b (hkp ▸ hb) (DnsResponderStore.sameRR_refl b)
+        · obtain ⟨c, hc, hcb⟩ := hS.mirror p k hpn' hk hkp b hb hbt hbc hbe
+          exact keep c hc hcb
       rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hj) with hjn' | hjn
-      · rw [hrrs j hjn'] at hb
-        exact hS.mirror p j hpn' hjn' hjp b hb hbt hbc hbe
-      · rw [hjn, hrrs'] at hb
-        rcases List.mem_cons.mp hb with hbs | hb
+      · exact old j hjn' ((hrrs j hjn' b).mp hb).1
+      · rw [hjn] at hb
+        rcases (hrrs' b).mp hb with hbs | ⟨k, hk⟩
         · exact absurd (hbs ▸ hbt) hsoa_ns
-        · obtain ⟨k, hk⟩ := (hcopy b).mp hb
-          by_cases hkp : k = p
-          · exact ⟨b, hkp ▸ hk.mem, DnsResponderStore.sameRR_refl b⟩
-          · exact hS.mirror p k hpn' hk.lt hkp b hk.mem hbt hbc hbe
+        · have hk := hP.taken hB hk
+          exact old k hk.lt hk.mem
     · have hjn : j < n := by omega
-      rw [hrrs j hjn] at hb
       rw [hpn, hcl'] at hbc
       rw [hpn, horg'] at hbe
-      rw [hpn, hrrs']
-      have hc : CutRR n org cl rrs cls on b j :=
-        { lt := hjn, mem := hb, ns := hbt, rclass := hbc, shares := Or.inl hbe }
-      exact ⟨b, List.mem_cons_of_mem _ ((hcopy b).mpr ⟨j, hc⟩), DnsResponderStore.sameRR_refl b⟩
+      rw [hpn]
+      exact ⟨b, (hrrs' b).mpr (Or.inr ⟨j, Or.inl {
+        lt := hjn, mem := ((hrrs j hjn b).mp hb).1, ns := hbt, rclass := hbc, shares := Or.inl hbe }⟩),
+        DnsResponderStore.sameRR_refl b⟩
 
 /-! ## Nested zones -/
 
@@ -649,28 +729,29 @@ theorem NestedV.grow {cuts cuts' : Nat → List Dns.Name} (h : NestedV n org cl 
   exact ⟨c', hc', below_tr hjc hcc⟩
 
 /-- A new zone `n` at a place for it (`Place`), with a cut at or above the
-origin of each zone directly inside it (`hnew`). -/
-theorem NestedV.add_zone {cuts : Nat → List Dns.Name} (h : NestedV n org cl cuts)
-    {on : Dns.Name} {cls : Fin (2 ^ 16)} (hP : Place n org cl rrs cuts cls on)
+origin of each zone directly inside it (`hnew`); the cuts of the other zones
+cover what they did (`hcuts`). -/
+theorem NestedV.add_zone (h : NestedV n org cl cuts) (hP : Place n org cl rrs cuts cls on up)
     (org' : Nat → Dns.Name) (cl' : Nat → Fin (2 ^ 16)) (cuts' : Nat → List Dns.Name)
     (horg : ∀ k, k < n → org' k = org k) (horg' : org' n = on)
     (hcl : ∀ k, k < n → cl' k = cl k) (hcl' : cl' n = cls)
-    (hcuts : ∀ k, k < n → cuts' k = cuts k)
+    (hcuts : ∀ k, k < n → ∀ c ∈ cuts k, ∃ c' ∈ cuts' k, Dns.Name.AtOrBelow c c')
     (hnew : ∀ k, k < n → cl k = cls → DirectlyInside n org cl cls on k →
       ∃ c ∈ cuts' n, Dns.Name.AtOrBelow (org k) c) :
     NestedV (n + 1) org' cl' cuts' := by
   intro i j hi hj hij hcij hji
   rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hi) with hin' | hin
-  · rw [hcuts i hin']
-    rw [hcl i hin'] at hcij
+  · rw [hcl i hin'] at hcij
     rw [horg i hin'] at hji
     rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hj) with hjn' | hjn
     · rw [horg j hjn'] at hji ⊢
       rw [hcl j hjn'] at hcij
-      exact h i j hin' hjn' hij hcij hji
+      exact h.grow hcuts i j hin' hjn' hij hcij hji
     · rw [hjn, horg'] at hji ⊢
       rw [hjn, hcl'] at hcij
-      exact hP.delegated i hin' hcij hji
+      obtain ⟨c, hc, honc⟩ := hP.delegated i hin' hcij hji
+      obtain ⟨c', hc', hcc⟩ := hcuts i hin' c hc
+      exact ⟨c', hc', below_tr honc hcc⟩
   · have hjn : j < n := by omega
     rw [hin, hcl', hcl j hjn] at hcij
     rw [hin, horg', horg j hjn] at hji

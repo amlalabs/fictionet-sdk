@@ -45,6 +45,6 @@ def rules.Http1.discard_eof
         with
         read := Read.Ended,
         connection := { self.connection with peer_ended := true }
-    }
+    } false
 
 end fictionet_engine_http1

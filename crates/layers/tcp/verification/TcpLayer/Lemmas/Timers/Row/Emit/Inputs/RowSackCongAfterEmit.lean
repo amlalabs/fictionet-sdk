@@ -339,11 +339,11 @@ theorem emit_isn_seated_at_clock (rb : Usize) (key : Std.Array U8 32#usize)
     (ends : conn.Ends) (a : Agreed) (p : List Event) (tx : Tx) (start clock : U64)
     (hsrc : tx.seg.header.srcPort = UInt16.ofNat ends.local_port.val)
     (hdst : tx.seg.header.dstPort = UInt16.ofNat ends.remote_port.val)
-    (hchosen : tx.isnChosenAt.getD tx.t = clock.val)
-    (htime : clock.val ≤ tx.t)
+    (hchosen : tx.isnChosenAt.getD (1000 * tx.t) = clock.val)
+    (htime : clock.val / 1000 ≤ tx.t)
     (hseq : tx.seg.header.seq = UInt32.ofNat start.val)
     (hseat : UInt32.ofNat start.val =
-      UInt32.ofNat (250 * clock.val +
+      UInt32.ofNat (clock.val / 4 +
         tcpIsnOffset key (rowNet ends.network)
           (UInt16.ofNat ends.local_port.val)
           (UInt16.ofNat ends.remote_port.val))) :
@@ -366,7 +366,7 @@ theorem emit_isn_of_selected_row {B E : Type}
     (wire_iss : tx.seg.header.flags.syn = true → tx.seg.header.seq = UInt32.ofNat row.send.iss.val)
     (recorded : tx.isnChosenAt = TcpLayerTopTimersRowEmit.emitIsnChosenAt row tx.seg)
     (selection : tx.seg.header.flags.syn = true → row.send.max = row.send.iss →
-      TcpLayerTopTimersEmitRow.FreshIssSelected key row ∧ row.incarnation.isn_chosen_at.val ≤ tx.t) :
+      TcpLayerTopTimersEmitRow.FreshIssSelected key row ∧ row.incarnation.isn_chosen_at.val / 1000 ≤ tx.t) :
     IsnFormulaOk (rowNet row.ends.network) (tcpLocalConfigOf rb deviceMtu key) a p tx := by
   intro syn unsent
   have first : row.send.max = row.send.iss := by
@@ -376,7 +376,7 @@ theorem emit_isn_of_selected_row {B E : Type}
     rw [unsent] at sent
     cases sent
   obtain ⟨formula, before_send⟩ := selection syn first
-  have chosen : tx.isnChosenAt.getD tx.t = row.incarnation.isn_chosen_at.val := by
+  have chosen : tx.isnChosenAt.getD (1000 * tx.t) = row.incarnation.isn_chosen_at.val := by
     rw [recorded]
     simp [TcpLayerTopTimersRowEmit.emitIsnChosenAt, syn, first]
   exact emit_isn_seated_at_clock rb key row.ends a p tx

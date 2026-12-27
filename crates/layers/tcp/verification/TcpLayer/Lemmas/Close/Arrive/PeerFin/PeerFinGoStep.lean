@@ -345,7 +345,7 @@ theorem take_general_open_ticked
     (harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
-      { row with now := now1 } s.key decoded sg bytes net
+      { row with now := now1 } s.key s.micros decoded sg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce
       (TcpEffect.rowSynOffer { row with now := now1 } sg) now1 =
         ok (arrive.Reply.None, final))
@@ -402,7 +402,7 @@ theorem take_general_open_ticked_closed
     (harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
-      { row with now := now1 } s.key decoded sg bytes net
+      { row with now := now1 } s.key s.micros decoded sg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce
       (TcpEffect.rowSynOffer { row with now := now1 } sg) now1 =
         ok (arrive.Reply.None, final))

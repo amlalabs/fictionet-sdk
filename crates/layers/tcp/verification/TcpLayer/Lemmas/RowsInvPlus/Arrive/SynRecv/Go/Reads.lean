@@ -186,16 +186,16 @@ theorem goRowReads : (GoRowReads cookieKey deviceMtu) := by
   case fast_una_le => exact TcpLayerTopRowReads.fastUnaLe_of_not_fast cg.not_fast
   case cwnd_le_largest =>
     intro _
-    obtain ⟨h1, h2⟩ := oldE.cwnd_le_largest hftE
-    exact ⟨Nat.le_trans cg.cwnd_le h1, Nat.le_trans cg.ssthresh_le h2⟩
+    obtain ⟨h1, -⟩ := oldE.cwnd_le_largest hftE
+    exact ⟨Nat.le_trans cg.cwnd_le h1, cg.ssthresh_le⟩
   case cwnd_floor =>
     intro _
-    obtain ⟨fss, fcw, fpr⟩ := oldE.cwnd_floor hftE
+    obtain ⟨-, fcw, fpr⟩ := oldE.cwnd_floor hftE
     have hcw : row.congestion.mss.val ≤ row.congestion.cwnd.val := fcw (Or.inl freshR.not_fast)
     obtain ⟨m', cw', ss'⟩ := TcpLayerTopRowIwAck.synRecv_go_floor
       (c := ({ row with now := eff } : conn.Conn Bf Rn)) hsr timedSlot hlo hwnd hruns hroomR hnotB
       hseg hflags.1 past hflags.2 hgv hrfin hnoKept hbytes hgoA hgen freshR.not_fast
-      freshR.prev_loss_zero env.una_iss (oldReads.synrecv_max hsr) hcw fss
+      freshR.prev_loss_zero env.una_iss (oldReads.synrecv_max hsr) hcw
     have hpa : c'.retrans.probe_at = seq.FAR := by
       rw [k.probe_at]
       rcases fpr with h | ⟨h, -⟩

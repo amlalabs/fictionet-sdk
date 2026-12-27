@@ -47,7 +47,7 @@ private theorem new_stack : ∃ (s : Stack R0 MB0) (c₀ : Config) (ctor : Whole
     ipNativeUnifiedRel_start_of_iface_new driver none sources _ _ () () _ s made
   obtain ⟨cfg, _, _, ⟨_, _, _, _, reads, linked, -⟩, -, moved, -, -, related, _, silent⟩ := made_link_pack_of_iface_new made
   obtain rfl := Library.ok_inj (capable.symm.trans reads)
-  have bare : s.stack.link.medium = .Ip := (congrArg (·.1) (Library.ok_inj linked)).symm
+  have bare : s.stack.link.medium = .Ip := (congrArg (·.1) (Option.some.inj (Library.ok_inj linked))).symm
   have link := silent.rel
   rw [related, bare, ← moved] at link
   exact ⟨s.stack, _, _, ⟨_, linkRequestsRun_bareIp cfg _, _, _, link.1⟩, rel⟩

@@ -130,7 +130,7 @@ theorem arm_idle_full_spec {B E : Type}
       cases hst : c.state <;> simp [hst, HasFourTuple] at hut_lt ⊢
     obtain ⟨hut_f, -, hnot_pa, hwait, later⟩ := userTimeoutDeadline_lt_far c hut_lt hft
       (fun on => (hut_ms.resolve_left on).1)
-    exact ⟨hut_f, hft, hnot_pa, hwait, _, (Nat.min_le_left _ _).trans (htimes hft).2.1, later⟩
+    exact ⟨hut_f, hft, hnot_pa, hwait, _, ((Nat.min_le_left _ _).trans (Nat.min_le_left _ _)).trans (htimes hft).2.1, later⟩
   refine ⟨ka, ut, idle1, w, harm, hmin, hw, hcl, hka_ow, hoff, hka_dl, hut_dl,
     fun hut_ne => by
       have hidle_on : c.idle = conn.Idle.On := by

@@ -123,7 +123,8 @@ theorem released_end (run : LoopbackTcpReleasedCloseRun (spare := spare) release
     rw [fifth.reuse.sweptEntries]
     cases spare <;> rfl
   have received := run.lastAck.receive
-  rw [clockedSockets_self _ (fourth_poll_table_clock run)] at received
+  rw [show tableClocked run.fourth.socketsAfter 0#u64 = run.fourth.socketsAfter by
+    rw [tableClocked, ← fourth_poll_table_clock run]] at received
   let e : ReleasedEnd server client hello out echo.fourth.ifcAfter echo.fifth.socketsAfter := {
     mintedServer, mintedClient
     iface1 := two.first.ifcAfter, iface2 := two.second.ifcAfter, iface3 := run.third.ifcAfter

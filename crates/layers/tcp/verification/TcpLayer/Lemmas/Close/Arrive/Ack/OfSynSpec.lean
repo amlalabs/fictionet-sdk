@@ -26,7 +26,8 @@ import TcpLayer.Effect.Conn.RefreshColdMask
 3.10.7.4, SYN-RECEIVED): in SYN-RECEIVED it moves the row to ESTABLISHED, or
 to FIN-WAIT-1 when a CLOSE queued a FIN, and in every state it takes the
 window from the segment (SND.WND <- SEG.WND, SND.WL1 <- SEG.SEQ,
-SND.WL2 <- SEG.ACK), then refreshes the cold mask. `arrive_ack_with` calls it
+SND.WL2 <- SEG.ACK) and puts ssthresh at its initial value, then refreshes the
+cold mask. `arrive_ack_with` calls it
 in SYN-RECEIVED, and in any other state while SND.UNA = ISS, for an ACK that
 advances SND.UNA; the rest of the fifth check is `accept_ack`.
 
@@ -110,24 +111,24 @@ theorem offeredWindow_flags (shift : U8) (seg : arrive.Seg) :
   unfold TcpEffect.offeredWindow
   rw [flag]
 
-/-- `ack_of_syn` writes SND.WND, SND.WL1, SND.WL2 and MAX.SND.WND (and, in
+/-- `ack_of_syn` puts ssthresh at its initial value and writes SND.WND, SND.WL1, SND.WL2 and MAX.SND.WND (and, in
 SYN-RECEIVED, the state and the changed flag), then refreshes the cold mask. -/
 theorem ack_of_syn_spec (c : conn.Conn B E) (q : U32) (wnd ack pos : U64)
     (hpos : seq.lift_seq c.incarnation.recv.next q = ok pos) :
     (c.incarnation.state ≠ .SynReceived →
       arrive.Conn.ack_of_syn iR iM eR eM c q wnd ack =
         conn.Conn.refresh_cold_mask iR iM eR eM
-          { c with incarnation.send := TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack }) ∧
+          { c with incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack }) ∧
     (c.incarnation.state = .SynReceived →
       arrive.Conn.ack_of_syn iR iM eR eM c q wnd ack =
         conn.Conn.refresh_cold_mask iR iM eR eM
           { c with
             incarnation.state := match c.incarnation.send.fin with | .None => .Established | _ => .FinWait1,
             changed := true,
-            incarnation.send := TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack }) := by
+            incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack }) := by
   refine ⟨fun hns => ?_, fun hsr => ?_⟩
   · obtain ⟨m, refresh⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM
-      { c with incarnation.send := TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack }
+      { c with incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack }
     exact ((TcpEffect.ack_of_syn_effect iR iM eR eM _ _ _ _ _).mpr (.other hns hpos refresh)).trans
       refresh.symm
   · cases hf : c.incarnation.send.fin with
@@ -135,14 +136,14 @@ theorem ack_of_syn_spec (c : conn.Conn B E) (q : U32) (wnd ack pos : U64)
       obtain ⟨m, refresh⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM
         { c with
           incarnation.state := .Established, changed := true
-          incarnation.send := TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack }
+          incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack }
       exact ((TcpEffect.ack_of_syn_effect iR iM eR eM _ _ _ _ _).mpr
         (.established hsr hf hpos refresh)).trans refresh.symm
     | Queued | Sent _ =>
       obtain ⟨m, refresh⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM
         { c with
           incarnation.state := .FinWait1, changed := true
-          incarnation.send := TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack }
+          incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack }
       exact ((TcpEffect.ack_of_syn_effect iR iM eR eM _ _ _ _ _).mpr
         (.finWait1 hsr (by rw [hf]; nofun) hpos refresh)).trans refresh.symm
 
@@ -162,15 +163,15 @@ theorem ack_of_syn_other_spec (c : conn.Conn B E) (q : U32) (wnd ack pos : U64)
       mw = (if wnd > c.incarnation.send.max_window then wnd else c.incarnation.send.max_window) ∧
       mw.val = max c.incarnation.send.max_window.val wnd.val ∧
       arrive.Conn.ack_of_syn iR iM eR eM c q wnd ack =
-        ok { c with incarnation.cold_mask := cm, incarnation.send := { TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack with max_window := mw } } ∧
+        ok { c with incarnation.cold_mask := cm, incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := { TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack with max_window := mw } } ∧
       conn.Conn.refresh_cold_mask iR iM eR eM
-          { c with incarnation.send := { TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack with max_window := mw } } =
-        ok { c with incarnation.cold_mask := cm, incarnation.send := { TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack with max_window := mw } } ∧
+          { c with incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := { TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack with max_window := mw } } =
+        ok { c with incarnation.cold_mask := cm, incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := { TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack with max_window := mw } } ∧
       (cm.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-      ColdMaskSound { c with incarnation.cold_mask := cm, incarnation.send := { TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack with max_window := mw } } := by
+      ColdMaskSound { c with incarnation.cold_mask := cm, incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := { TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack with max_window := mw } } := by
   obtain ⟨hother, -⟩ := ack_of_syn_spec iR iM eR eM c q wnd ack pos hpos
   obtain ⟨cm, hcm, hdef, hsound⟩ := refresh_cold_mask_spec iR iM eR eM
-    { c with incarnation.send := TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack }
+    { c with incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack }
   exact ⟨_, cm, rfl, max_if_val wnd c.incarnation.send.max_window, (hother hns).trans hcm, hcm, hdef, hsound⟩
 
 /-- `ack_of_syn` in SYN-RECEIVED: ESTABLISHED, or FIN-WAIT-1 when a FIN is
@@ -185,25 +186,25 @@ theorem ack_of_syn_syn_recv_spec (c : conn.Conn B E) (q : U32) (wnd ack pos : U6
       arrive.Conn.ack_of_syn iR iM eR eM c q wnd ack =
         ok { c with
           incarnation.state := match c.incarnation.send.fin with | .None => .Established | _ => .FinWait1,
-          changed := true, incarnation.cold_mask := cm, incarnation.send := { TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack with max_window := mw } } ∧
+          changed := true, incarnation.cold_mask := cm, incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := { TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack with max_window := mw } } ∧
       conn.Conn.refresh_cold_mask iR iM eR eM
           { c with
             incarnation.state := match c.incarnation.send.fin with | .None => .Established | _ => .FinWait1,
             changed := true,
-            incarnation.send := { TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack with max_window := mw } } =
+            incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := { TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack with max_window := mw } } =
         ok { c with
           incarnation.state := match c.incarnation.send.fin with | .None => .Established | _ => .FinWait1,
-          changed := true, incarnation.cold_mask := cm, incarnation.send := { TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack with max_window := mw } } ∧
+          changed := true, incarnation.cold_mask := cm, incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := { TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack with max_window := mw } } ∧
       (cm.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       ColdMaskSound { c with
           incarnation.state := match c.incarnation.send.fin with | .None => .Established | _ => .FinWait1,
-          changed := true, incarnation.cold_mask := cm, incarnation.send := { TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack with max_window := mw } } := by
+          changed := true, incarnation.cold_mask := cm, incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := { TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack with max_window := mw } } := by
   obtain ⟨-, hsyn⟩ := ack_of_syn_spec iR iM eR eM c q wnd ack pos hpos
   obtain ⟨cm, hcm, hdef, hsound⟩ := refresh_cold_mask_spec iR iM eR eM
     { c with
       incarnation.state := match c.incarnation.send.fin with | .None => .Established | _ => .FinWait1,
       changed := true,
-      incarnation.send := TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack }
+      incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack }
   exact ⟨_, cm, rfl, max_if_val wnd c.incarnation.send.max_window, (hsyn hsr).trans hcm, hcm, hdef, hsound⟩
 
 /-- An in-range ACK outside SYN-RECEIVED reaches `accept_ack`: with the row as
@@ -223,13 +224,13 @@ theorem arrive_ack_with_accept_spec (c : conn.Conn B E) (seg : arrive.Seg)
         arrive.Conn.offered_by iR iM eR eM c seg = ok wnd →
       ∃ cm : U8,
         conn.Conn.refresh_cold_mask iR iM eR eM
-            { c with incarnation.send := TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack } =
-          ok { c with incarnation.cold_mask := cm, incarnation.send := TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack } ∧
+            { c with incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack } =
+          ok { c with incarnation.cold_mask := cm, incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack } ∧
         (cm.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-        ColdMaskSound { c with incarnation.cold_mask := cm, incarnation.send := TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack } ∧
+        ColdMaskSound { c with incarnation.cold_mask := cm, incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack } ∧
         arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len =
           arrive.Conn.accept_ack iR iM eR eM
-            { c with incarnation.cold_mask := cm, incarnation.send := TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack }
+            { c with incarnation.cold_mask := cm, incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack }
             seg sack sack_len ack) := by
   refine ⟨fun hnt => ?_, fun ht wnd pos hpos hwnd => ?_⟩
   · have notDue : ¬ TcpEffect.AckOfSynDue c ack := fun h => hnt ⟨h.1.resolve_left hns, h.2⟩
@@ -260,19 +261,19 @@ theorem arrive_ack_with_syn_recv_accept_spec (c : conn.Conn B E) (seg : arrive.S
           { c with
             incarnation.state := match c.incarnation.send.fin with | .None => .Established | _ => .FinWait1,
             changed := true,
-            incarnation.send := { TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack with max_window := mw } } =
+            incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := { TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack with max_window := mw } } =
         ok { c with
           incarnation.state := match c.incarnation.send.fin with | .None => .Established | _ => .FinWait1,
-          changed := true, incarnation.cold_mask := cm, incarnation.send := { TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack with max_window := mw } } ∧
+          changed := true, incarnation.cold_mask := cm, incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := { TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack with max_window := mw } } ∧
       (cm.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       ColdMaskSound { c with
           incarnation.state := match c.incarnation.send.fin with | .None => .Established | _ => .FinWait1,
-          changed := true, incarnation.cold_mask := cm, incarnation.send := { TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack with max_window := mw } } ∧
+          changed := true, incarnation.cold_mask := cm, incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := { TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack with max_window := mw } } ∧
       arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len =
         arrive.Conn.accept_ack iR iM eR eM
           { c with
             incarnation.state := match c.incarnation.send.fin with | .None => .Established | _ => .FinWait1,
-            changed := true, incarnation.cold_mask := cm, incarnation.send := { TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack with max_window := mw } }
+            changed := true, incarnation.cold_mask := cm, incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := { TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack with max_window := mw } }
           seg sack sack_len ack := by
   obtain ⟨mw, cm, hmw, -, hrun, hcm, hdef, hsound⟩ :=
     ack_of_syn_syn_recv_spec iR iM eR eM c seg.seq wnd ack pos hsr hpos

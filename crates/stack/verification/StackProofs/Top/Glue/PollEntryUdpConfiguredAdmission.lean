@@ -1,3 +1,4 @@
+import StackProofs.Effect.Iface.New
 import StackProofs.Top.Glue.PollEntryUdpConfiguredBootstrap
 import StackProofs.Top.Glue.PollInitialIface
 import StackProofs.Lemmas.StackStorageSliceVec
@@ -304,98 +305,84 @@ theorem iface_new_udpSourcesValid {D : Type} {driver : device.Device D}
       rw [hIpEq]
       simp only [hCfgRun.outEq, IpEffect.clearedHost, hHostEq, hHostRun.outEq,
         IpEffect.hostNewState, and_self]
-  unfold iface.InterfaceOf.new at hNew
-  obtain ⟨_, _, hNew⟩ := Library.bind_ok_inv hNew
-  obtain ⟨⟨_, _, _⟩, _, hNew⟩ := Library.bind_ok_inv hNew
-  obtain ⟨_, _, hNew⟩ := Library.bind_ok_inv hNew
-  obtain ⟨_, _, hNew⟩ := Library.bind_ok_inv hNew
-  obtain ⟨_, _, hNew⟩ := Library.bind_ok_inv hNew
-  obtain ⟨oStack, hStackNew, hNew⟩ := Library.bind_ok_inv hNew
-  cases oStack with
-  | none => cases (Prod.mk.inj (Library.ok_inj hNew)).1
-  | some st0 =>
-    obtain ⟨_, hSetLb, hNew⟩ := Library.bind_ok_inv hNew
-    obtain ⟨_, hMtu32, hNew⟩ := Library.bind_ok_inv hNew
-    simp only [lift, ok.injEq] at hMtu32; subst hMtu32
-    obtain ⟨_, _, hNew⟩ := Library.bind_ok_inv hNew
-    obtain ⟨hSome, _⟩ := Prod.mk.inj (Library.ok_inj hNew)
-    cases Option.some.inj hSome
-    rw [StackEffect.set_loopback_eq] at hSetLb; cases Library.ok_inj hSetLb
-    rw [StackEffect.new_eq] at hStackNew
-    obtain ⟨_, _, hStackNew⟩ := Library.bind_ok_inv hStackNew
-    obtain ⟨_, _, hStackNew⟩ := Library.bind_ok_inv hStackNew
-    split at hStackNew
-    · cases Library.ok_inj hStackNew
-    · obtain ⟨_, _, hStackNew⟩ := Library.bind_ok_inv hStackNew
-      obtain ⟨oLink, _, hStackNew⟩ := Library.bind_ok_inv hStackNew
-      cases oLink with
+  obtain ⟨_, _, _, _, _, _, _, st0, _, _, _, _, _, _, _, hStackNew, hSetLb, _, rfl, _⟩ :=
+    StackEffect.iface_new_some_iff.mp hNew
+  rw [StackEffect.set_loopback_eq] at hSetLb; cases Library.ok_inj hSetLb
+  rw [StackEffect.new_eq] at hStackNew
+  obtain ⟨_, _, hStackNew⟩ := Library.bind_ok_inv hStackNew
+  obtain ⟨_, _, hStackNew⟩ := Library.bind_ok_inv hStackNew
+  split at hStackNew
+  · cases Library.ok_inj hStackNew
+  · obtain ⟨_, _, hStackNew⟩ := Library.bind_ok_inv hStackNew
+    obtain ⟨oLink, _, hStackNew⟩ := Library.bind_ok_inv hStackNew
+    cases oLink with
+    | none => cases Library.ok_inj hStackNew
+    | some _ =>
+      obtain ⟨oIp, _, hStackNew⟩ := Library.bind_ok_inv hStackNew
+      cases oIp with
       | none => cases Library.ok_inj hStackNew
       | some _ =>
-        obtain ⟨oIp, _, hStackNew⟩ := Library.bind_ok_inv hStackNew
-        cases oIp with
-        | none => cases Library.ok_inj hStackNew
-        | some _ =>
-          obtain ⟨_, _, hStackNew⟩ := Library.bind_ok_inv hStackNew
-          obtain ⟨⟨_, stCfg⟩, hCfg, hStackNew⟩ := Library.bind_ok_inv hStackNew
-          cases Option.some.inj (Library.ok_inj hStackNew)
-          rw [fictionet_stack.Stack.configure] at hCfg
-          obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
-          obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
-          obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
-          obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
-          obtain ⟨valid, _, hCfg⟩ := Library.bind_ok_inv hCfg
-          cases valid with
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hCfg
-            cases hCfg.2
-            refine ⟨fun h => (h rfl).elim, fun h => (h rfl).elim, ?_, ?_⟩
-            · intro x hx
-              have hx0 : x = 0#u32 := by
-                simpa [addressListsOf, memory.AddressesArrayU324ArrayU1284.NONE,
-                  Std.Array.val_to_slice] using hx
-              subst hx0; exact ⟨group4_zero_ok, fun _ => rfl⟩
-            · intro x hx
-              have hx0 : x = 0#u128 := by
-                simpa [addressListsOf, memory.AddressesArrayU324ArrayU1284.NONE,
-                  Std.Array.val_to_slice] using hx
-              subst hx0; exact group6_zero_ok
-          | true =>
-            simp only [↓reduceIte] at hCfg
-            iterate 3 obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
-            obtain ⟨⟨_, _, _, _⟩, _, hCfg⟩ := Library.bind_ok_inv hCfg
-            iterate 10 obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
-            obtain ⟨stCopied, hCopied, hCfg⟩ := Library.bind_ok_inv hCfg
-            rw [StackEffect.sync_link_due_eq] at hCfg
-            have hKeepCop : stCopied.ip = st0.ip ∧ stCopied.sources = st0.sources ∧
-                stCopied.addresses = st0.addresses := by
-              split at hCfg
-              · simp only [Std.bind_ok, ok.injEq, Prod.mk.injEq] at hCfg
-                rw [← hCfg.2]; exact ⟨rfl, rfl, rfl⟩
-              · simp only [Std.bind_ok, ok.injEq, Prod.mk.injEq] at hCfg
-                rw [← hCfg.2]; exact ⟨rfl, rfl, rfl⟩
-            have hCopIp : ∀ {stIn : Stack R MB}, Stack.copied stIn = ok stCopied → stIn.ip = stCopied.ip := by
-              intro stIn hc
-              unfold Stack.copied at hc
-              obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
-              obtain ⟨⟨_, _⟩, _, hc⟩ := Library.bind_ok_inv hc
-              obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
-              obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
-              obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
-              obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
-              obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
-              obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
-              cases Library.ok_inj hc; rfl
-            have hInIp := (hCopIp hCopied).trans hKeepCop.1
-            have hLens0 : st0.ip.host.v4_len = 0#usize ∧ st0.ip.host.v6_len = 0#usize := by
-              simpa [IpLayerBuild.withLoopback] using hLensS
-            have hValid := stack_copied_udpSourcesValid
-              (fun _ hi => by rw [hInIp, hLens0.1] at hi; exact (Nat.not_lt_zero _ hi).elim)
-              (fun _ hi => by rw [hInIp, hLens0.2] at hi; exact (Nat.not_lt_zero _ hi).elim)
-              hCopied
-            exact ⟨by simpa [← hKeepCop.2.1] using hValid.s4_not_group,
-              by simpa [← hKeepCop.2.1] using hValid.s6_not_group,
-              by simpa [← hKeepCop.2.1, ← hKeepCop.2.2] using hValid.addrs4,
-              by simpa [← hKeepCop.2.2] using hValid.addrs6_not_group⟩
+        obtain ⟨_, _, hStackNew⟩ := Library.bind_ok_inv hStackNew
+        obtain ⟨⟨_, stCfg⟩, hCfg, hStackNew⟩ := Library.bind_ok_inv hStackNew
+        cases Option.some.inj (Library.ok_inj hStackNew)
+        rw [fictionet_stack.Stack.configure] at hCfg
+        obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
+        obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
+        obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
+        obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
+        obtain ⟨valid, _, hCfg⟩ := Library.bind_ok_inv hCfg
+        cases valid with
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hCfg
+          cases hCfg.2
+          refine ⟨fun h => (h rfl).elim, fun h => (h rfl).elim, ?_, ?_⟩
+          · intro x hx
+            have hx0 : x = 0#u32 := by
+              simpa [addressListsOf, memory.AddressesArrayU324ArrayU1284.NONE,
+                Std.Array.val_to_slice] using hx
+            subst hx0; exact ⟨group4_zero_ok, fun _ => rfl⟩
+          · intro x hx
+            have hx0 : x = 0#u128 := by
+              simpa [addressListsOf, memory.AddressesArrayU324ArrayU1284.NONE,
+                Std.Array.val_to_slice] using hx
+            subst hx0; exact group6_zero_ok
+        | true =>
+          simp only [↓reduceIte] at hCfg
+          iterate 3 obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
+          obtain ⟨⟨_, _, _, _⟩, _, hCfg⟩ := Library.bind_ok_inv hCfg
+          iterate 10 obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
+          obtain ⟨stCopied, hCopied, hCfg⟩ := Library.bind_ok_inv hCfg
+          rw [StackEffect.sync_link_due_eq] at hCfg
+          have hKeepCop : stCopied.ip = st0.ip ∧ stCopied.sources = st0.sources ∧
+              stCopied.addresses = st0.addresses := by
+            split at hCfg
+            · simp only [Std.bind_ok, ok.injEq, Prod.mk.injEq] at hCfg
+              rw [← hCfg.2]; exact ⟨rfl, rfl, rfl⟩
+            · simp only [Std.bind_ok, ok.injEq, Prod.mk.injEq] at hCfg
+              rw [← hCfg.2]; exact ⟨rfl, rfl, rfl⟩
+          have hCopIp : ∀ {stIn : Stack R MB}, Stack.copied stIn = ok stCopied → stIn.ip = stCopied.ip := by
+            intro stIn hc
+            unfold Stack.copied at hc
+            obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
+            obtain ⟨⟨_, _⟩, _, hc⟩ := Library.bind_ok_inv hc
+            obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
+            obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
+            obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
+            obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
+            obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
+            obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
+            cases Library.ok_inj hc; rfl
+          have hInIp := (hCopIp hCopied).trans hKeepCop.1
+          have hLens0 : st0.ip.host.v4_len = 0#usize ∧ st0.ip.host.v6_len = 0#usize := by
+            simpa [IpLayerBuild.withLoopback] using hLensS
+          have hValid := stack_copied_udpSourcesValid
+            (fun _ hi => by rw [hInIp, hLens0.1] at hi; exact (Nat.not_lt_zero _ hi).elim)
+            (fun _ hi => by rw [hInIp, hLens0.2] at hi; exact (Nat.not_lt_zero _ hi).elim)
+            hCopied
+          exact ⟨by simpa [← hKeepCop.2.1] using hValid.s4_not_group,
+            by simpa [← hKeepCop.2.1] using hValid.s6_not_group,
+            by simpa [← hKeepCop.2.1, ← hKeepCop.2.2] using hValid.addrs4,
+            by simpa [← hKeepCop.2.2] using hValid.addrs6_not_group⟩
 
 /-- Exact queued-source compatibility condition required by dynamic UDP
 source reconfiguration (`c → c'`): every queued send `p ∈ q.sending` is either

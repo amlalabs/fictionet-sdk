@@ -92,7 +92,7 @@ theorem take_general_lastAck_closed
     (htw : ¬ (row.now = seq.FAR ∧ row.tw_at_far = true))
     (harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key decoded sg bytes net
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.micros decoded sg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row sg) row.now =
         ok (arrive.Reply.None, closed))
     (hclose : LastAckCloseRel laws config deviceMtu i row closed row.now) :

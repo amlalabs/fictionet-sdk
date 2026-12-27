@@ -916,6 +916,13 @@ fn closing_at_iss(ecn: bool, after_rto: bool) -> (Host, u64, u32, u64) {
 /// The peer's first sequence number in `closing_at_iss`.
 const IRS: u32 = 7000;
 
+/// ssthresh after an ACK of ISS + `k` at SND.UNA = ISS, `before` the ACK: an
+/// ACK of our SYN puts it back to its initial value (RFC 5681 section 3.1),
+/// an ACK of nothing leaves it.
+const fn ssthresh_at_iss(k: u64, before: u64) -> u64 {
+    if k == 0 { before } else { 65535 << 14 }
+}
+
 /// A segment from the peer of `closing_at_iss`.
 fn peer(seq: u32, ack: u32, flags: u8) -> Vec<u8> {
     let o = Outgoing {
@@ -959,7 +966,11 @@ fn class_s_ack_of_our_syn_in_closing() {
             if !after_rto {
                 assert_eq!(g.recovery, Recovery::None, "{l}");
             }
-            assert_eq!(g.ssthresh, before.inc.congestion.ssthresh, "{l}");
+            assert_eq!(
+                g.ssthresh,
+                ssthresh_at_iss(k, before.inc.congestion.ssthresh),
+                "{l}"
+            );
             let iw = (4 * g.mss).min((2 * g.mss).max(4380));
             assert!(
                 g.cwnd >= g.mss && g.cwnd <= iw,
@@ -1086,8 +1097,8 @@ fn class_s_ece_at_iss_never_cuts() {
                 after.inc.ecn.reduced_until, r.ecn.reduced_until,
                 "{l}: no cut"
             );
-            assert_eq!(g.ssthresh, g0.ssthresh, "{l}");
-            assert!(g.cwnd >= g0.cwnd, "{l}");
+            assert_eq!(g.ssthresh, ssthresh_at_iss(k, g0.ssthresh), "{l}: no cut");
+            assert!(g.cwnd >= g0.cwnd, "{l}: no cut");
         }
     }
 }

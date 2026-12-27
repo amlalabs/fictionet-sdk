@@ -12,6 +12,8 @@ set_option autoImplicit false
 
 namespace StackEffect
 
+variable {R MB : Usize} {stack : Stack R MB}
+
 variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
   {s b : sockets.tcp.TcpSockets TM TE B G C O} {i : Usize} {ends : sockets.tcp_calls.Active}
 
@@ -142,25 +144,25 @@ def tcpConnectError : TcpError → sockets.tcp.ConnectError
 
 /-- `connect`, with one case for each place it ends. -/
 inductive ConnectRan (tcp : sockets.TcpMemory TM TE B G C O) (s : TcpSocks) (h : sockets.TcpHandle)
-    (cx : iface.context.Context) (remote : sockets.Endpoint) (endpoint : sockets.ListenEndpoint) :
+    (cx : iface.context.Context) (stack : Stack R MB) (remote : sockets.Endpoint) (endpoint : sockets.ListenEndpoint) :
     core.result.Result Unit sockets.tcp.ConnectError → TcpSocks → iface.context.Context → Prop
   /-- The handle names no socket. -/
   | stale (row : sockets.tcp.TcpSockets.row_of tcp s h = ok (.Err ())) :
-      ConnectRan tcp s h cx remote endpoint (.Err .InvalidHandle) s cx
+      ConnectRan tcp s h cx stack remote endpoint (.Err .InvalidHandle) s cx
   /-- The socket is in a state `connect` does not open from. -/
   | busy {slot state} (row : sockets.tcp.TcpSockets.row_of tcp s h = ok (.Ok slot))
       (read : sockets.tcp.TcpSockets.state_at tcp s slot = ok state) (past : tcpConnectFrom state = false) :
-      ConnectRan tcp s h cx remote endpoint (.Err .InvalidState) s cx
+      ConnectRan tcp s h cx stack remote endpoint (.Err .InvalidState) s cx
   /-- There are no ends to open. -/
   | ends {slot state e} (row : sockets.tcp.TcpSockets.row_of tcp s h = ok (.Ok slot))
       (read : sockets.tcp.TcpSockets.state_at tcp s slot = ok state) (from_ : tcpConnectFrom state = true)
-      (none_ : sockets.tcp_calls.active_ends cx remote endpoint = ok (.Err e)) :
-      ConnectRan tcp s h cx remote endpoint (.Err e) s cx
+      (none_ : sockets.tcp_calls.active_ends cx stack remote endpoint = ok (.Err e)) :
+      ConnectRan tcp s h cx stack remote endpoint (.Err e) s cx
   /-- The open between the ends chosen, on the host with the interface's device MTU, was answered `opened`. -/
   | asked {slot state source drawn context port mid host opened last answer b}
       (row : sockets.tcp.TcpSockets.row_of tcp s h = ok (.Ok slot))
       (read : sockets.tcp.TcpSockets.state_at tcp s slot = ok state) (from_ : tcpConnectFrom state = true)
-      (chosen : sockets.tcp_calls.active_ends cx remote endpoint = ok (.Ok (source, drawn)))
+      (chosen : sockets.tcp_calls.active_ends cx stack remote endpoint = ok (.Ok (source, drawn)))
       (port_ : tcpConnectPort cx endpoint drawn = ok (context, port))
       (aborted : (if tcpConnectAborts state then sockets.tcp_calls.TcpSockets.abort_before_open tcp s slot else ok s) =
         ok mid)
@@ -172,12 +174,12 @@ inductive ConnectRan (tcp : sockets.TcpMemory TM TE B G C O) (s : TcpSocks) (h :
         | .Ok nm => answer = .Ok () ∧
             sockets.tcp.TcpSockets.finish_open tcp last slot nm { address := none, port := 0#u16 } = ok b
         | .Err why => answer = .Err (tcpConnectError why) ∧ b = last) :
-      ConnectRan tcp s h cx remote endpoint answer b context
+      ConnectRan tcp s h cx stack remote endpoint answer b context
 
 theorem tcpSockets_connect_ran {h : sockets.TcpHandle} {cx cx' : iface.context.Context} {remote : sockets.Endpoint}
     {endpoint : sockets.ListenEndpoint} {answer}
-    (run : sockets.tcp_calls.TcpSockets.connect tcp s h cx remote endpoint = ok (answer, b, cx')) :
-    ConnectRan tcp s h cx remote endpoint answer b cx' := by
+    (run : sockets.tcp_calls.TcpSockets.connect tcp s h cx stack remote endpoint = ok (answer, b, cx')) :
+    ConnectRan tcp s h cx stack remote endpoint answer b cx' := by
   unfold sockets.tcp_calls.TcpSockets.connect at run
   obtain ⟨found, row, run⟩ := Library.bind_ok_inv run
   cases found with

@@ -127,7 +127,7 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
               exact silent.latest.trans (by rw [← linkEq]; exact link_now_of_made facts) }
         link := rfl, ring, ipLog := rfl, ip := rfl, tcpLog := rfl, tcp := rfl, udp := udp.log, udpOrdinary := udp.ordinary
         accepted := rfl, ended := rfl, owed := by rw [ipEq] }
-  · refine ⟨?_, ⟨tcpLive, StackAccept.LeftOnly.nil _⟩, udpReached, ?_, ?_, StackAccept.LeftOnly.nil _⟩
+  · refine ⟨?_, ⟨tcpLive, StackAccept.LeftOnly.nil _, rfl⟩, udpReached, ?_, ?_, StackAccept.LeftOnly.nil _⟩
     · exact
         { lower := by
             rw [fresh]
@@ -182,7 +182,8 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
             rw [← facts.addressingNone, ← unlimited] at made
             rw [whole]
             exact made.of_same }
-    · refine ⟨⟨?_, ipKept, ⟨rfl, rfl⟩⟩, ipKept, tcpKept, ?_, [], [], ?_, List.Forall₂.nil, ⟨rfl, rfl⟩, .nil⟩
+    · refine ⟨⟨?_, ipKept, ⟨rfl, rfl⟩⟩, ipKept, tcpKept, ?_, [], [], ?_, List.Forall₂.nil, ⟨rfl, rfl⟩, .nil,
+        trivial, trivial, trivial⟩
       · change Kept pack.r₁ _ events []
         exact linkKept
       · change Kept (retainedUdpForm udp.udpFacts udp.udpCfg) publicUdpReading udp.history.ordinary

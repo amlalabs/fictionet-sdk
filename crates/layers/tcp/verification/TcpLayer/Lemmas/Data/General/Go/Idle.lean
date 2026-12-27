@@ -125,7 +125,7 @@ theorem IdleClauses.congr {c d : conn.Conn B E} (v : IdleView c d) (h : IdleClau
     rw [hsd, hrt0]
   have hut : userTimeoutDeadline d = userTimeoutDeadline c := by
     simp only [userTimeoutDeadline, v.state, v.user_timeout_ms, v.send, v.probe_answered,
-      v.retry_since, v.keep_alive_ms, v.probes_unanswered, v.last_heard, v.keep_alive_from,
+      TcpEffect.undeliveredSince_congr v.send v.retrans, v.retry_since, v.keep_alive_ms, v.probes_unanswered, v.last_heard, v.keep_alive_from,
       v.rtt, hho_eq, hrt, hret, hund]
     by_cases passive : TcpEffect.halfOpenPassive c = true
     · rw [hleft passive]

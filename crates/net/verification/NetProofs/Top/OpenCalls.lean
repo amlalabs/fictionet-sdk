@@ -86,7 +86,7 @@ private theorem connect_runs (p : PublicProfile) {T S : Type} (toRemote : core.c
       let remote ← toRemote.into remote
       let named ← toLocal.into from_
       onNewTcp n fun n h _ => do
-        let (answer, tcp, cx) ← sockets.tcp_calls.TcpSockets.connect p.tcp n.sockets.tcp h n.iface.core.cx
+        let (answer, tcp, cx) ← sockets.tcp_calls.TcpSockets.connect p.tcp n.sockets.tcp h n.iface.core.cx n.iface.core.stack
           (stackEndpoint remote) (stackListenEndpoint named)
         ok (told connectRefused (fun _ => { h }) answer,
           { withTcp n tcp with iface := { core := { n.iface.core with cx } } })) := by

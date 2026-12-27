@@ -98,7 +98,7 @@ theorem second_send (distinct : serverPort ≠ clientPort)
         decide]
       exact plain)) rare)
     build t.quiet t.ifaceNow t.unchanged t.config t.udpError t.udpCount t.pending t.room t.rows lookup t.owed t.deferred
-    t.reportsOwed t.clock t.tableNow t.turn t.mtu e.again.sendStart e.client.sendEmpty
+    t.reportsOwed t.clock t.micros t.tableNow t.turn t.mtu e.again.sendStart e.client.sendEmpty
     ((loopback_ring_view_length e.clientRow.send_buffer).symm.trans e.again.sendCapacity)
     (by
       have past : e.clientRow.incarnation.send.iss.val < e.clientRow.incarnation.send.una.val := e.client.pastIss
@@ -134,7 +134,8 @@ theorem second_send (distinct : serverPort ≠ clientPort)
     (first.readback.socketConfig.trans (t.config.trans first.readback.stackConfig.symm))
     (by rw [first.readback.udp]; exact t.udpError) (by rw [first.readback.udp]; exact t.udpCount)
     (by rwa [first.readback.tcpCount]) (first.readback.pending.trans t.pending) first.readback.room
-    rfl first.hostOwed first.hostDeferred first.hostReports first.hostReports first.hostClock first.hostTurn first.hostMtu
+    rfl first.hostOwed first.hostDeferred first.hostReports first.hostReports first.hostClock
+    first.readback.hostMicros first.readback.hostMicros first.hostTurn first.hostMtu
     first.sentQuiet.1 first.sentQuiet.2 spareQuiet
   -- the client takes the ACK
   have nextEnd : next = first.endSeq := UScalar.eq_of_val_eq (advance.trans first.sentEnd.symm)
@@ -173,7 +174,8 @@ theorem second_send (distinct : serverPort ≠ clientPort)
       intro seg fromFrame
       rw [show seg = segmentOf second.frame from Slice.ext _ _ (fromFrame.trans (Slice.from_val _ _).symm)]
       exact took)
-    rfl second.owed second.deferred second.reports second.reports second.clock second.turn second.readback.hostPrepared
+    rfl second.owed second.deferred second.reports second.reports second.clock
+    second.readback.hostMicros second.readback.hostMicros second.turn second.readback.hostPrepared
     (second.readback.now.trans (first.readback.now.trans t.ifaceNow))
     (second.readback.changed.trans (first.readback.changed.trans t.unchanged))
     (second.readback.socketConfig.trans (first.readback.socketConfig.trans
@@ -220,6 +222,7 @@ theorem second_send (distinct : serverPort ≠ clientPort)
     entries := by rw [entries]; exact t.entries
     count := by rw [third.readback.tcpCount, second.readback.tcpCount, first.readback.tcpCount]; exact t.count
     clock := by rw [third.host]; exact second.clock
+    micros := third.readback.hostMicros
     turn := by rw [third.host]; exact second.turn
     mtu := by rw [third.host]; exact second.mtu
     owed := by rw [third.host]; exact second.owed

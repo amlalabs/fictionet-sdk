@@ -56,7 +56,7 @@ private theorem udp_protocol {m : PublicModel p} (crossed : PublicCrossed p m) {
 /-- TCP's units are those of IP's that have TCP's protocol number. -/
 theorem tcp_units {m : PublicModel p} (crossed : PublicCrossed p m) :
     writtenUnitsDown m.tcpEvents = m.transportUnits.filter (·.1.protocol = 6#u8) := by
-  obtain ⟨items, _, crossing, _, linked, merged⟩ := crossed.upper
+  obtain ⟨items, _, crossing, _, linked, merged, -⟩ := crossed.upper
   refine (filter_first (linked.written_transport_units merged) (fun (request, octets) gave => ?_)
     (fun (request, octets) gave => ?_)).symm
   · obtain ⟨o, _, read⟩ := LinkMtu.forall₂_mem_left crossed.tcp.down (mem_writtenUnits.mp gave)

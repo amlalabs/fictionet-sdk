@@ -99,12 +99,12 @@ theorem PlanRowFlightFrame.preserves_planning_flight {B E : Type}
 theorem plan_row_burst_and_mss {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (clk now : U64) (key : Std.Array U8 32#usize)
+    (clk now : U64) (key : Std.Array U8 32#usize) {micros : Std.U64}
     (row row' : conn.Conn B E) (built built' : output.Built) (res : U8)
     (unsent : row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived →
       row.incarnation.send.max = row.incarnation.send.iss →
       row.incarnation.send.next.val ≤ row.incarnation.send.una.val)
-    (h : plan_row iR iM eR eM row key built now = ok (res, row', built')) :
+    (h : plan_row iR iM eR eM row key micros built now = ok (res, row', built')) :
     rowBurstLe clk row row' ∧ rowMssBudget row' = rowMssBudget row ∧
     PlanRowFlightFrame row row' := by
   simp only [TcpEffect.plan_row_eq] at h
@@ -286,12 +286,12 @@ theorem plan_row_burst_and_mss {B E : Type}
 theorem plan_row_burst_le {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (clk now : U64) (key : Std.Array U8 32#usize)
+    (clk now : U64) (key : Std.Array U8 32#usize) {micros : Std.U64}
     (row row' : conn.Conn B E) (built built' : output.Built) (res : U8)
     (unsent : row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived →
       row.incarnation.send.max = row.incarnation.send.iss →
       row.incarnation.send.next.val ≤ row.incarnation.send.una.val)
-    (h : plan_row iR iM eR eM row key built now = ok (res, row', built')) :
+    (h : plan_row iR iM eR eM row key micros built now = ok (res, row', built')) :
     rowBurstLe clk row row' :=
   (plan_row_burst_and_mss iR iM eR eM clk now key row row' built built' res unsent h).1
 

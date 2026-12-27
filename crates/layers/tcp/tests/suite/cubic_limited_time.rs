@@ -247,3 +247,124 @@ fn the_next_connection_has_no_old_period() {
     assert!(!cubic.epoch_active);
     assert_eq!(cubic.limited_since, u64::MAX);
 }
+
+/// A public OPEN with a peer that advertises the given MSS, and the peer's
+/// next ACK ready to fill in with a cumulative acknowledgment.
+fn small_cubic_peer(
+    mss: u16,
+) -> (
+    crate::common::two_hosts::World,
+    fictionet_interface_streams::tcp::TcpName,
+    fictionet_proto_tcp::segment::Outgoing,
+) {
+    use crate::common::two_hosts::{World, address};
+    use crate::common::{F_ACK, F_SYN, bytes_of, seq_of};
+    use fictionet_core::Address;
+    use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall};
+    use fictionet_proto_tcp::segment::{Outgoing, Summary};
+
+    let mut w = World::new(5);
+    let TcpHostAnswer::Named(name) = w.call(
+        0,
+        TcpHostCall::OpenActive {
+            row: 0,
+            local_address: Address::v4(address(0)),
+            local_port: 10000,
+            remote_address: Address::v4(address(1)),
+            remote_port: 80,
+        },
+    ) else {
+        panic!("the active OPEN");
+    };
+    let setting = TcpSetting::Cubic(true);
+    assert_eq!(
+        w.call(0, TcpHostCall::Set { name, setting }),
+        TcpHostAnswer::Taken
+    );
+
+    let syn = w.send_one(0).expect("the SYN");
+    let first = seq_of(&syn).wrapping_add(1);
+    let mut peer = Outgoing {
+        source_port: 80,
+        destination_port: 10000,
+        sequence: 5000,
+        acknowledgment: first,
+        flags: F_SYN | F_ACK,
+        window: 4000,
+        urgent: 0,
+        options: Summary {
+            mss: Some(mss),
+            ..Summary::absent()
+        },
+    };
+    w.now = 10;
+    let _ = w.arrive(0, &bytes_of(&B_TO_A, &peer, &[]));
+    let _ = w.send_one(0).expect("the handshake ACK");
+    peer.sequence += 1;
+    peer.flags = F_ACK;
+    peer.options = Summary::absent();
+    (w, name, peer)
+}
+
+#[test]
+fn idle_within_the_restart_window_keeps_the_avoidance_stage() {
+    use crate::common::two_hosts::World;
+    use crate::common::{bytes_of, seq_of, text_len};
+    use fictionet_core::layer::Layer;
+    use fictionet_interface_streams::tcp::TcpHostAnswer;
+
+    const SMALL_MSS: usize = 64;
+    let (mut w, name, peer) = small_cubic_peer(SMALL_MSS as u16);
+    let first = peer.acknowledgment;
+    let ack = |w: &mut World, segments: u32| {
+        let mut peer = peer;
+        peer.acknowledgment = first.wrapping_add(segments * SMALL_MSS as u32);
+        w.now += 50;
+        let _ = w.arrive(0, &bytes_of(&B_TO_A, &peer, &[]));
+    };
+    let send = |w: &mut World, segments: usize| {
+        assert_eq!(
+            w.send(0, name, &vec![7; SMALL_MSS * segments], false),
+            TcpHostAnswer::Taken
+        );
+    };
+
+    // Lose a one-segment flight to start slow start below the restart window.
+    send(&mut w, 1);
+    let _ = w.send_one(0).expect("the lost segment");
+    w.now = w.hosts[0].wake();
+    let retry = w.send_one(0).expect("the timeout retransmission");
+    assert_eq!(seq_of(&retry), first);
+    send(&mut w, 5);
+    for acknowledged in [1, 2, 3] {
+        ack(&mut w, acknowledged);
+        while let Some(data) = w.send_one(0) {
+            assert_eq!(text_len(&data), SMALL_MSS);
+        }
+    }
+    ack(&mut w, 6);
+
+    let before = w.hosts[0].rows[0].incarnation;
+    assert!(before.cc.cubic.epoch_active, "the sender is in avoidance");
+    assert!(before.congestion.cwnd <= 4 * SMALL_MSS as u64);
+    assert_eq!(before.send.una, before.send.max);
+    w.now += w.hosts[0].rows[0].rto_ms() + 1;
+    send(&mut w, 1);
+    assert_eq!(
+        text_len(&w.send_one(0).expect("data after the idle")),
+        SMALL_MSS
+    );
+
+    let after = w.hosts[0].rows[0].incarnation;
+    assert_eq!(after.congestion.cwnd, before.congestion.cwnd);
+    assert!(after.cc.cubic.epoch_active, "the window did not restart");
+    assert_eq!(after.cc.cubic.w_est, before.cc.cubic.w_est);
+    assert_eq!(after.cc.cubic.est_rem, before.cc.cubic.est_rem);
+
+    let elapsed = before.cc.cubic.limited_since - before.cc.cubic.t_epoch;
+    send(&mut w, 5);
+    ack(&mut w, 7);
+    let resumed = w.hosts[0].rows[0].incarnation.cc.cubic;
+    assert_eq!(w.now - resumed.t_epoch, elapsed);
+    assert_eq!(resumed.limited_since, u64::MAX);
+}

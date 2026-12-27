@@ -84,7 +84,7 @@ def offerTail (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (row : conn.Conn
           mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst
-          { row with reset := r } s.key s.built eff
+          { row with reset := r } s.key s.micros s.built eff
       let (built, selected, flags) ← offerReplan mem s eff c b1 res
       if flags != 1#u8
       then
@@ -452,7 +452,7 @@ theorem offer_tail_held_spec
       mem.coreconvertAsMutSelf_RunsSliceRunInst initial = ok seats)
     (selected : (if seats then seat_syn_iss mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst initial s.key (effNow s now) else ok initial) = ok row)
+      mem.coreconvertAsMutSelf_RunsSliceRunInst initial s.key s.micros (effNow s now) else ok initial) = ok row)
     (settled : output.Conn.resume_wait mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok row)
@@ -467,7 +467,7 @@ theorem offer_tail_held_spec
       ok (none, { s with rows := back (some heldRow), clock := effNow s now }) := by
   have planner : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst initial s.key s.built (effNow s now) =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst initial s.key s.micros s.built (effNow s now) =
         ok (0#u8, heldRow, s.built) := by
     simp only [TcpEffect.plan_row_eq]
     rw [TcpEffect.plan_row_clock atTime, bind_ok, syn, bind_ok, selected, bind_ok, settled, bind_ok, planned, bind_ok, holding, bind_ok]

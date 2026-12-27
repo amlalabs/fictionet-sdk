@@ -292,7 +292,8 @@ theorem echoRepPkt_echoReplyFor :
     refine ⟨Or.inl (Or.inr ⟨⟨1500, 4, none, ll0⟩, by simp [r3Cfg], rfl⟩),
       by decide +kernel, by unfold v6Unspecified; decide +kernel,
       by simp only [v6IsMulticast, v6MulticastScope]; decide +kernel,
-      fun _ => ⟨by unfold v6Loopback; decide +kernel, by unfold v6Loopback; decide +kernel⟩⟩
+      fun _ => ⟨by unfold v6Loopback; decide +kernel, by unfold v6Loopback; decide +kernel,
+        fun scope => absurd scope (by simp only [v6IsMulticast, v6MulticastScope]; decide +kernel)⟩⟩
   · rw [hsrc]
     have hrbody : echoRepPacket.body = echoRepMsg := by decide +kernel
     rw [hrbody]
@@ -537,7 +538,8 @@ theorem paramProbPkt_error6 :
       rw [hpsrc, hpdst]
       refine ⟨Or.inl (Or.inl rfl), by decide +kernel, by unfold v6Unspecified; decide +kernel,
         by simp only [v6IsMulticast, v6MulticastScope]; decide +kernel,
-        fun _ => ⟨by unfold v6Loopback; decide +kernel, by unfold v6Loopback; decide +kernel⟩⟩
+        fun _ => ⟨by unfold v6Loopback; decide +kernel, by unfold v6Loopback; decide +kernel,
+          fun scope => absurd scope (by simp only [v6IsMulticast, v6MulticastScope]; decide +kernel)⟩⟩
     · rw [paramProbPkt_addrs.1, paramProbPkt_addrs.2]
       have hpbody : paramProbPacket.body = paramProbMsg := by decide +kernel
       rw [hpbody]

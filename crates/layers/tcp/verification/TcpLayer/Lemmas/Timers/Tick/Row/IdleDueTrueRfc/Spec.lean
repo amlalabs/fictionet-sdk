@@ -97,7 +97,7 @@ theorem userTimeoutDeadline_of_hasFourTuple {B E : Type} (row : conn.Conn B E)
           else if TcpEffect.resendLeft row then min (row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
             else max (min (row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val) seq.FAR.val)
               (TcpEffect.resendUntil row).val
-        else min (row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
+        else min ((TcpEffect.undeliveredSince row).val + row.settings.user_timeout_ms.val) seq.FAR.val
       else if row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val
       then max (min (row.incarnation.last_heard.val + row.settings.user_timeout_ms.val) seq.FAR.val)
                (min (row.incarnation.keep_alive_from.val + TcpEffect.fullMs (min row.incarnation.rtt.rto.val seq.FAR.val)) seq.FAR.val)
@@ -217,7 +217,7 @@ theorem arm_idle_notBefore {B E : Type} (row row' : conn.Conn B E)
     have hne : ut ≠ seq.FAR := fun h => by rw [h] at hlt; omega
     obtain ⟨-, hft, -⟩ := hut_valid hne
     rw [hut_val] at hlt ⊢
-    exact ⟨_, (Nat.min_le_left _ _).trans (hft_bounds hft).2.2.1,
+    exact ⟨_, ((Nat.min_le_left _ _).trans (Nat.min_le_left _ _)).trans (hft_bounds hft).2.2.1,
       (userTimeoutDeadline_lt_far row hlt hft (fun on => (hut_ms.resolve_left on).1)).2.2.2.2⟩
   constructor
   · refine ⟨hidle_on, ?_⟩
@@ -464,7 +464,7 @@ theorem idle_due_spec {B E : Type}
          ¬ KeepAliveAbortDue row now) ∧
         ((¬ (row.incarnation.timers.idle.val ≤ now.val ∧ row.incarnation.timers.idle.val < seq.FAR.val) ∧ row' = row) ∨
          IdleRearmed row row' now)) := by
-  obtain ⟨el, hel, helv⟩ := seq_sub0_spec now row.incarnation.retrans.retry_since
+  obtain ⟨el, hel, helv⟩ := seq_sub0_spec now (TcpEffect.undeliveredSince row)
   have atFarIff := userTimeoutAtFar_iff row now el helv
   have utReached := TcpLayerTier1.seq_reached_eq row.incarnation.user_timeout_at now
   have idleReached := TcpLayerTier1.seq_reached_eq row.incarnation.timers.idle now

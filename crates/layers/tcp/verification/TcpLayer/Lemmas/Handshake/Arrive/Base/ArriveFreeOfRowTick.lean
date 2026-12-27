@@ -25,7 +25,7 @@ theorem arriveFree_of_rowTick {row row1 : conn.Conn Bf Rn} {now : U64}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row now = ok row1)
     (nl : row1.incarnation.state ≠ .Listen) : ArriveFree mem row now := by
-  intro key decoded sg bytes network sp dp ce twOffers mtu mtu'
+  intro key micros decoded sg bytes network sp dp ce twOffers mtu mtu'
   rw [TcpEffect.arrive_row_with_mtu_eq, TcpEffect.arrive_row_with_mtu_eq]
   have hi : (if now > row.now then ok now else ok row.now) =
       (ok (if now > row.now then now else row.now) : Result U64) := by

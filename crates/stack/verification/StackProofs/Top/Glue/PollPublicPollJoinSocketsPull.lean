@@ -6,7 +6,7 @@ import StackProofs.Top.Glue.SocketUdpDrains
 
 /-! # The law of `pull_all`
 
-Each pull is a step of `PublicUdpLawfulSince`, and the loop is a run of pulls. No pull
+Each pull is a step of `public_udp_lawful`, and the loop is a run of pulls. No pull
 crosses the side between IP and UDP. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -29,7 +29,7 @@ theorem PublicUdpAboveSince.pull {m : PublicModel p} {h : List PublicUdpHistoryI
     (since : PublicUdpAboveSince m h u)
     (run : (udpLayerTakes p.udp.fictionet_layer_udpmemoryMemoryInst).pull u now = ok (report, next)) :
     PublicUdpAboveSince m (h ++ pulled report) next := by
-  obtain ⟨answer, _, again, after⟩ := (public_udp_lawful_since p m).1.pull now trivial since.1
+  obtain ⟨answer, _, again, after⟩ := (public_udp_lawful m).pull now trivial since.1
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (again.symm.trans run)
   refine ⟨after, fun e here => ?_⟩
   rcases List.mem_append.mp here with here | here

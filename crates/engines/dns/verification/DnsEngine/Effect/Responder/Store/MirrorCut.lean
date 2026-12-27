@@ -3,8 +3,8 @@ import DnsEngine.Effect.Responder.Store.Scan
 /-! # `Server::mirror_cut`, the one place proofs read it
 
 `mirror_cut` walks the record rows held before it started, carrying the
-server: each row a new zone at `origin` in CLASS `class` takes a copy of
-(`shares_cut`) is pushed again with zone `z` (`push_row`).
+server: each row a new zone at `origin` in CLASS `class`, inside zone `outer`
+if any, takes a copy of (`shares_cut`) is pushed again with zone `z` (`push_row`).
 `mirror_cut_effect` states the walk as a `Fold` whose index steps are
 `MirrorCut.Step`. -/
 
@@ -15,27 +15,27 @@ namespace DnsEffect.Responder.Store
 variable {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
 
 /-- What record row `i` does to the server. -/
-inductive MirrorCut.Step (z : Usize) (origin : Slice U8) («class» : U16) (i : Usize) :
+inductive MirrorCut.Step (z : Usize) (origin : Slice U8) («class» : U16) (outer : Option Usize) (i : Usize) :
     responder.Server M Z R B O S X → responder.Server M Z R B O S X → Prop
   | pass {s : responder.Server M Z R B O S X}
-      (shares : responder.store.Server.shares_cut MI s i origin «class» = ok false) :
-      MirrorCut.Step z origin «class» i s s
+      (shares : responder.store.Server.shares_cut MI s i origin «class» outer = ok false) :
+      MirrorCut.Step z origin «class» outer i s s
   | copy {s s' : responder.Server M Z R B O S X} {row : responder.RecordRow}
-      (shares : responder.store.Server.shares_cut MI s i origin «class» = ok true)
+      (shares : responder.store.Server.shares_cut MI s i origin «class» outer = ok true)
       (read : responder.store.Server.record MI s i = ok row)
       (push : responder.store.Server.push_row MI s { row with zone := z } = ok s') :
-      MirrorCut.Step z origin «class» i s s'
+      MirrorCut.Step z origin «class» outer i s s'
 
 /-- The walk of `mirror_cut` over the first `before` rows from row `i`. -/
-def MirrorCut (z : Usize) (origin : Slice U8) («class» : U16) (before : Usize) :
+def MirrorCut (z : Usize) (origin : Slice U8) («class» : U16) (outer : Option Usize) (before : Usize) :
     Usize → responder.Server M Z R B O S X → responder.Server M Z R B O S X → Prop :=
-  Fold before.val (MirrorCut.Step MI z origin «class») id
+  Fold before.val (MirrorCut.Step MI z origin «class» outer) id
 
-private theorem mirror_cut_step (z : Usize) (origin : Slice U8) («class» : U16) (before : Usize)
-    (i : Usize) (s v : responder.Server M Z R B O S X) (hi : i.val < before.val) :
-    responder.store.Server.mirror_cut_loop MI s z origin «class» before i = ok v ↔
-      ∃ s', ∃ i1 : Usize, FoldPast (MirrorCut.Step MI z origin «class») i s s' i1 (
-        responder.store.Server.mirror_cut_loop MI s' z origin «class» before i1 = ok v) := by
+private theorem mirror_cut_step (z : Usize) (origin : Slice U8) («class» : U16) (outer : Option Usize)
+    (before : Usize) (i : Usize) (s v : responder.Server M Z R B O S X) (hi : i.val < before.val) :
+    responder.store.Server.mirror_cut_loop MI s z origin «class» outer before i = ok v ↔
+      ∃ s', ∃ i1 : Usize, FoldPast (MirrorCut.Step MI z origin «class» outer) i s s' i1 (
+        responder.store.Server.mirror_cut_loop MI s' z origin «class» outer before i1 = ok v) := by
   obtain ⟨i1, hi1, hi1v⟩ := usize_succ_lt i before hi
   have hlt : i < before := by scalar_tac
   rw [responder.store.Server.mirror_cut_loop]
@@ -60,9 +60,9 @@ private theorem mirror_cut_step (z : Usize) (origin : Slice U8) («class» : U16
     | pass hb => simp only [hb, bind_ok, Bool.false_eq_true, ↓reduceIte, hi1, hpast.rest]
     | copy hb hrow hs => simp only [hb, bind_ok, ↓reduceIte, hrow, hs, hi1, hpast.rest]
 
-private theorem mirror_cut_stop (z : Usize) (origin : Slice U8) («class» : U16) (before : Usize)
-    (i : Usize) (s : responder.Server M Z R B O S X) (hi : before.val ≤ i.val) :
-    responder.store.Server.mirror_cut_loop MI s z origin «class» before i = ok s := by
+private theorem mirror_cut_stop (z : Usize) (origin : Slice U8) («class» : U16) (outer : Option Usize)
+    (before : Usize) (i : Usize) (s : responder.Server M Z R B O S X) (hi : before.val ≤ i.val) :
+    responder.store.Server.mirror_cut_loop MI s z origin «class» outer before i = ok s := by
   rw [responder.store.Server.mirror_cut_loop]
   have : ¬ i < before := by simp only [UScalar.lt_equiv]; omega
   simp [this]
@@ -70,12 +70,12 @@ private theorem mirror_cut_stop (z : Usize) (origin : Slice U8) («class» : U16
 /-- The effect of `Server::mirror_cut`: its walk from row 0 over the rows held
 when it started. -/
 theorem mirror_cut_effect (s : responder.Server M Z R B O S X) (z : Usize) (origin : Slice U8)
-    («class» : U16) (s' : responder.Server M Z R B O S X) :
-    responder.store.Server.mirror_cut MI s z origin «class» = ok s' ↔
-      MirrorCut MI z origin «class» s.records_len 0#usize s s' :=
+    («class» : U16) (outer : Option Usize) (s' : responder.Server M Z R B O S X) :
+    responder.store.Server.mirror_cut MI s z origin «class» outer = ok s' ↔
+      MirrorCut MI z origin «class» outer s.records_len 0#usize s s' :=
   fold_effect _ _ _
-    (fun t i => responder.store.Server.mirror_cut_loop MI t z origin «class» s.records_len i)
-    (fun i t v hi => mirror_cut_step MI z origin «class» s.records_len i t v hi)
-    (fun i t hi => mirror_cut_stop MI z origin «class» s.records_len i t hi) s 0#usize s'
+    (fun t i => responder.store.Server.mirror_cut_loop MI t z origin «class» outer s.records_len i)
+    (fun i t v hi => mirror_cut_step MI z origin «class» outer s.records_len i t v hi)
+    (fun i t hi => mirror_cut_stop MI z origin «class» outer s.records_len i t hi) s 0#usize s'
 
 end DnsEffect.Responder.Store

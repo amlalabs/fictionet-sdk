@@ -129,14 +129,15 @@ fn one_arena<const R: usize, const MB: usize>(
     }
 
     // What the RFCs and the documentation say.
-    let on_ethernet = medium == Medium::Ethernet && ethernet;
+    let on_ethernet = medium == Medium::Ethernet;
     let device_mtu = if on_ethernet {
         near.saturating_sub(14)
     } else {
         near
     };
     let mtu = device_mtu.min(holds(R) + 20).min(MB / 4);
-    let station = !on_ethernet || (mac[0].is_multiple_of(2) && mac != [0; 6]);
+    // RFC 894: on an Ethernet, IP datagrams go in Ethernet frames, so the station has an address.
+    let station = !on_ethernet || (ethernet && mac[0].is_multiple_of(2) && mac != [0; 6]);
     let serves = mtu >= 68
         && holds(R) + 20 >= mtu.max(576)
         && (mtu < 1280 || holds(R) + 40 >= 1500)

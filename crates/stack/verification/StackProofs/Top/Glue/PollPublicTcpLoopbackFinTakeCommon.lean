@@ -79,7 +79,7 @@ theorem loopback_take_general_write_closing_row
     (hfar : ((c.now = seq.FAR) && c.incarnation.tw_at_far) = false)
     (hrw : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c s.key decoded sg bytes netR
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c s.key s.micros decoded sg bytes netR
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer c sg) c.now = ok (.None, c')) :
     ∃ rows', Tcp.take_general mem s netR bytes sy ce now =
         ok (.Row at_, { s with

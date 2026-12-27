@@ -408,7 +408,7 @@ namespace TcpLayerAcceptance
     rcases h with ⟨_, hdrop, _, _⟩ | ⟨_, hacc, _⟩
     · cases hdrop
     · have h20 := hacc.1; simp [TcpProtoSpec.fixedHeaderLen, sl] at h20)
-  (pin := 1911083214317800372)
+  (pin := 13615113997665693562)
 
 
 #rfc_acceptance TcpLayerCalls.prepare_emit_reset_rfc

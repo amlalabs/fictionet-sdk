@@ -44,6 +44,7 @@ theorem bare_ip_loopback_tcp_echo_quiet_poll
     (rows : hostRx.rows = loopbackTcpRowsOf server client extra)
     (owed : hostRx.owed_len = 0#usize) (deferred : hostRx.deferred_mask = 0#u8)
     (reports : hostRx.reports_owed = false) (reportsBefore : ss.tcp.host.reports_owed = false) (clock : hostRx.clock = 0#u64)
+    (fine : ss.tcp.host.micros = 0#u64) (fineRx : hostRx.micros = 0#u64)
     (turn : hostRx.turn = loopbackEchoAfterAckTurn clientAck extra) (prepared : hostRx.prepared = .Nothing)
     (now : ack.ifcAfter.now = loopbackZeroInstant) (unchanged : ack.ifcAfter.changed = false)
     (synced : ss.config_gen = ack.ifcAfter.stack.config_gen)
@@ -78,9 +79,9 @@ theorem bare_ip_loopback_tcp_echo_quiet_poll
     { beforeFinish with
       tcp := { beforeFinish.tcp with touched := false, called := false, reported := false }
       arrived_changed := false }
-  have prePull := bare_ip_loopback_pull_phase_quiet ack.ifcAfter (clockedSockets ss 0#u64) ack.quiet reportsBefore
+  have prePull := bare_ip_loopback_pull_phase_quiet ack.ifcAfter (tableClocked ss 0#u64) ack.quiet reportsBefore
     udpErr udpCount
-  have receive := bare_ip_loopback_receive_one_tcp_frame ack.ifcAfter { clockedSockets ss 0#u64 with udp_quiet := true } ack.frame ack.datagram
+  have receive := bare_ip_loopback_receive_one_tcp_frame ack.ifcAfter { tableClocked ss 0#u64 with udp_quiet := true } ack.frame ack.datagram
     (.Row slot) hostRx ack.quiet tcpCount (by rw [ack.frameLength]; decide) (by rw [ack.frameLength]; decide)
     ack.ipv4 ack.ihl (by rw [ack.total, ack.frameLength]) ack.tos ack.mf ack.offset ack.protocol
     ack.source ack.destination take
@@ -90,12 +91,12 @@ theorem bare_ip_loopback_tcp_echo_quiet_poll
   have egress := bare_ip_loopback_egress_quiet_multi ack.ifcAfter pulled socketsAfter
     (beforeFinish.arrived_changed || (beforeFinish.tcp.called || beforeFinish.tcp.reported)) ack.quiet rfl rfl postQuiet finish
   have poll := bare_ip_loopback_poll_synced ack.ifcAfter ack.ifcAfter ack.ifcAfter ack.ifcAfter
-    ⟨[ack.frame], none⟩ ⟨[], none⟩ ⟨[], none⟩ ss { clockedSockets ss 0#u64 with udp_quiet := true }
+    ⟨[ack.frame], none⟩ ⟨[], none⟩ ⟨[], none⟩ ss { tableClocked ss 0#u64 with udp_quiet := true }
     { received with udp_quiet := true } pulled socketsAfter true true
     .SocketStateChanged ack.quiet now unchanged
-    synced prePull receive pull egress
+    synced fine prePull receive pull egress
   exact ⟨⟨socketsAfter, poll, ack.quiet,
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, room, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, prepared, rfl⟩,
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, room, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, prepared, rfl, fineRx⟩,
     rfl, rows⟩⟩
 
 /-- After the client receives the echoed bytes, take the exact final client
@@ -114,7 +115,8 @@ theorem bare_ip_loopback_tcp_echo_fifth_poll_from_take
     (rows : hostRx.rows = loopbackTcpRowsOf serverAcked (loopbackEchoClearedReceive (loopbackPureAckSentRow receiver)) extra)
     (owed : hostRx.owed_len = 0#usize) (deferred : hostRx.deferred_mask = 0#u8)
     (reports : hostRx.reports_owed = false) (clock : hostRx.clock = 0#u64)
-    (turn : hostRx.turn = loopbackEchoClientTurn extra) (prepared : hostRx.prepared = .Nothing)
+    (fine : hostRx.micros = 0#u64) (turn : hostRx.turn = loopbackEchoClientTurn extra)
+    (prepared : hostRx.prepared = .Nothing)
     (now : ifc.now = loopbackZeroInstant) (unchanged : ifc.changed = false)
     (synced : ss.config_gen = ifc.stack.config_gen)
     (udpErr : ss.udp.udp.send_error = none) (udpCount : ss.udp.count = 0#usize)
@@ -126,7 +128,8 @@ theorem bare_ip_loopback_tcp_echo_fifth_poll_from_take
       serverAcked (loopbackEchoClearedReceive (loopbackPureAckSentRow receiver)) extra) :=
   bare_ip_loopback_tcp_echo_quiet_poll fourth app.read 0#usize hostRx serverAcked
     (loopbackEchoClearedReceive (loopbackPureAckSentRow receiver)) take rows owed deferred reports
-    (by rw [app.host]; exact fourth.reports) clock turn prepared
+    (by rw [app.host]; exact fourth.reports) clock
+    (by rw [app.host]; exact fourth.readback.hostMicros) fine turn prepared
     (fourth.readback.now.trans now) (fourth.readback.changed.trans unchanged)
     (by rw [app.otherSockets]
         exact fourth.readback.socketConfig.trans (synced.trans fourth.readback.stackConfig.symm))

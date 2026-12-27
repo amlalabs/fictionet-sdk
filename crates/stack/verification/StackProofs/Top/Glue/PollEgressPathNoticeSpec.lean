@@ -146,7 +146,7 @@ theorem udp_deferred_keeps_too_big
   unfold fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
     fictionet_layer_udp.Udp.deferred_chosen at h
   pop h; split at h
-  · pop2 h; pop h; pop h; split at h <;> (cases Library.ok_inj h; rfl)
+  · pop2 h; split at h <;> (cases Library.ok_inj h; rfl)
   · cases Library.ok_inj h; rfl
 
 /-- `Udp.waiting_for_v6` preserves `too_big` unconditionally. -/

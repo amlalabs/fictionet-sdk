@@ -291,7 +291,7 @@ theorem arrive_ack_with_sync_hold_source
       have := hir.1; omega
     obtain ⟨step, c', hacc, hold⟩ :=
       accept_ack_sync_hold_source_any iR iM eR eM lwB lwE
-        { c with incarnation.cold_mask := cm, incarnation.send := { TcpEffect.ackOfSynSend c.send wnd pos ack with max_window := mw } }
+        { c with incarnation.cold_mask := cm, incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := { TcpEffect.ackOfSynSend c.send wnd pos ack with max_window := mw } }
         seg sack sack_len ack hir1 hstate hcms1 hsend_buf ⟨flightWf.bounds, flightWf.beforeSyn⟩ hsacked hiss_lo hiss_hi huna_ge
         huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
     exact ⟨step, c', hrun.trans hacc, hold⟩

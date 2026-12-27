@@ -168,7 +168,7 @@ theorem fast_recovery_kept (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     rcases H.st with h0 | h0 | h0 <;> simp [h0]
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt H.env.una_le_max H.env.max_lim
   -- the ACK check: the recovery state kept, the round's send count read
-  obtain ⟨cg0, c30, hframe0, -, hdupq0, hnodup0, hentry0, -, -, -⟩ :=
+  obtain ⟨cg0, c30, hframe0, -, hdupq0, hnodup0, hentry0, -, -⟩ :=
     TcpLayerTopDataGeneralGoReactCong.same_ack_congestion
       (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
       (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) H.env.sacked hlim H.env.cong
@@ -413,7 +413,7 @@ theorem classB_nonadv_cong (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       ¬ TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window :=
     fun _ _ _ _ g => g.2.2.1 hf
   -- the ACK check: the recovery state kept, the round's send count read
-  obtain ⟨cg0, c30, hframe0, -, hdupq0, hnodup0, hentry0, -, -, quietRound⟩ :=
+  obtain ⟨cg0, c30, hframe0, -, hdupq0, hnodup0, hentry0, -, quietRound⟩ :=
     TcpLayerTopDataGeneralGoReactCong.same_ack_congestion
       (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
       (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) H.env.sacked hlim H.env.cong

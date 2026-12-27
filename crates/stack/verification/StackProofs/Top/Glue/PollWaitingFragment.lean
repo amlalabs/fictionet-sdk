@@ -1,3 +1,4 @@
+import StackProofs.Effect.Iface.New
 import IpLayer.Top.RouteEnds
 import IpLayer.Top.LoopedFragment
 import LinkLayer.Top.WakeClock
@@ -34,24 +35,10 @@ theorem loopback_new_any {R MB : Usize} {sources : fictionet_layer_link.Sources}
     {dev : BareIpLoopbackState} {now : time.Instant} {s : iface.InterfaceOf R MB} (other : BareIpLoopbackState)
     (run : iface.InterfaceOf.new R MB bareIpLoopbackDevice none sources ports ipv4Ids dev now = ok (some s, dev)) :
     iface.InterfaceOf.new R MB bareIpLoopbackDevice none sources ports ipv4Ids other now = ok (some s, other) := by
-  unfold iface.InterfaceOf.new at run ⊢
-  obtain ⟨_, caps, run⟩ := Library.bind_ok_inv run
-  obtain ⟨⟨_, _, _⟩, link, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, arena, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, mtu, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, clock, run⟩ := Library.bind_ok_inv run
-  obtain ⟨made, new, run⟩ := Library.bind_ok_inv run
-  have caps : bareIpLoopbackDevice.capabilities other = ok _ := caps
-  simp only [caps, link, arena, mtu, clock, new, Std.bind_ok, Std.uncurry_apply_pair]
-  cases made with
-  | none => cases (Library.ok_pair_inj run).1
-  | some stack =>
-    obtain ⟨_, loop, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, cast, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, stream, run⟩ := Library.bind_ok_inv run
-    obtain ⟨same, _⟩ := Library.ok_pair_inj run
-    simp only [loop, cast, stream, Std.bind_ok]
-    rw [same]
+  obtain ⟨caps, medium, mac, mtu, most, used, clock, stack, looped, stream, capable, linked, arena, uses, timed, made,
+    loop, streamed, whole, _⟩ := StackEffect.iface_new_some_iff.mp run
+  exact StackEffect.iface_new_some_iff.mpr ⟨caps, medium, mac, mtu, most, used, clock, stack, looped, stream, capable,
+    linked, arena, uses, timed, made, loop, streamed, whole, rfl⟩
 
 /-- The fragment is kept: no transport is handed anything. -/
 theorem looped_fragment_deliver {R MB : Usize} {U : Type} (upper : Upper U) (s : Stack R MB) (u u' : U)
@@ -173,8 +160,9 @@ theorem looped_fragment_poll (sources : fictionet_layer_link.Sources) (ports : e
   cases entry with
   | regular apart | acquiring apart => exact absurd current apart
   | matched _ pull =>
-    generalize clocked : clockedSockets told next.stack.last_now = synced at pull
-    have idle : SyncedIdle (routedCheckedRow x) synced := by rw [← clocked]; exact { quietSockets with }
+    generalize clocked : clockedSockets told next.stack.last_now next.clockMicros = synced at pull
+    have idle : SyncedIdle (routedCheckedRow x) synced := by
+      rw [← clocked]; exact { quietSockets with tcpIdle := { quietSockets.tcpIdle with } }
     have pulled := bare_ip_loopback_pull_after_receive next synced _ _ idle.rows empty empty idle.udpError idle.tcpReports idle.tcpDeferred
       noNotices linkLater sixCurrent
     obtain ⟨rfl, same⟩ := Library.ok_pair_inj (pulled.symm.trans pull)

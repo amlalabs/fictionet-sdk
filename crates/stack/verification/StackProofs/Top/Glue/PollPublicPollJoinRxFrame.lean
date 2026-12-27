@@ -40,7 +40,7 @@ private theorem PublicJoinedSince.at_rest {m : PublicModel p} {host : fictionet_
     {heard takes : Prop} {state : p.State} {control : Control}
     (link : PublicLinkSince m T takes (unlimitedStack state.ifaceState.stack).link [])
     (ip : PublicIpKept m state.ifaceState.stack.ip m.ipLog m.ipEvents) (ready : clock state.ifaceState.stack.ip [])
-    (pair : PairInv ipUpRouted (PublicTcpSince m host T) (PublicUdpOn m) (publicView state control).upper []) :
+    (pair : PairInv ipUpRouted (PublicTcpSince m host T) (PublicUdpSince m) (publicView state control).upper []) :
     PublicJoinedSince m host T clock heard takes (publicView state control) [] := by
   exact ⟨[], [], ⟨[], ⟨[], [], link,
     ⟨.start ip, ready⟩, Linked.nil, rfl, rfl, rfl, rfl, rfl, .inl rfl,
@@ -49,9 +49,9 @@ private theorem PublicJoinedSince.at_rest {m : PublicModel p} {host : fictionet_
 /-- Both transports where a step starts. -/
 private theorem PublicPollAt.transports {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m)
     (synced : PublicSynced p state m) (control : Control) {T : U64} :
-    PairInv ipUpRouted (PublicTcpSince m (tcpAtMtu state.sockets.tcp.host m.base.mtu) T) (PublicUdpOn m)
+    PairInv ipUpRouted (PublicTcpSince m (tcpAtMtu state.sockets.tcp.host m.base.mtu) T) (PublicUdpSince m)
       (publicView state control).upper [] :=
-  ⟨[], [], at_.tcp.since synced.1 T, ⟨_, _, _, _, at_.udpSince⟩, .nil⟩
+  ⟨[], [], at_.tcp.since synced.1 T, ⟨⟨_, _, _, _, at_.udpSince⟩, .nil⟩, .nil⟩
 
 /-- Where a frame was delivered, the facts the layers do not say. -/
 private theorem PublicPollAt.deliver_frame_facts {before : p.State} {m : PublicModel p} (at_ : PublicPollAt p before m)

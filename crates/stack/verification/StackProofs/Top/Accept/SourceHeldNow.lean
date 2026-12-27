@@ -121,6 +121,13 @@ private theorem ipHas_shown (reached : PublicReached p state m) {a : Std.Array U
   exact ⟨_, List.mem_map_of_mem asked, (natBytes16_inj _ _ (by scalar_tac) (by scalar_tac)
     (congrArg Prod.fst same')).trans (congrArg (·.val) (of_decide_eq_true same))⟩
 
+/-- An address IP has is one the interface shows. -/
+theorem holdsNow_of_ipHas (reached : PublicReached p state m) {a : addresses.Address}
+    (has : IpHas state.ifaceState.stack.ip a) : HoldsNow state.ifaceState.cx.addressing a := by
+  cases a with
+  | V4 a => exact (ipHas_four reached a).mp has
+  | V6 a => exact ipHas_shown reached has
+
 /-- **IP has the addresses the interface shows**, but for an IPv6 one that is under test. -/
 theorem ipHas_iff (reached : PublicReached p state m) (ip : s.ip = m.base.ipCfg) (log : r.ipLog = m.ipLog)
     (a : addresses.Address) : IpHas state.ifaceState.stack.ip a ↔

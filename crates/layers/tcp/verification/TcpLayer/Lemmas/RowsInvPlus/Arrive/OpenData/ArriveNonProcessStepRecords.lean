@@ -720,7 +720,7 @@ theorem arrive_reset_step_records
     hstate hgen howes hreset
     (fun hadv => by rw [hadv_row]; exact hrel.host_queue.advice_owed_sound hadv at_ row hslot)
     hr2_syn htimers hut_at hka_at hka_owed hrtt_cfg hut_ms hka_ms hidle hack_delay hchal htw_far
-    (Or.inl ⟨rfl, rfl⟩) (by unfold resetReport; rw [hph_sync]; rfl) hreports
+    (Or.inl ⟨rfl, rfl⟩) (by rw [hph_sync]; rfl) hreports
     (congrArg (·.edge) hrecv_edge) (congrArg (·.next) hrecv_edge)
     hring_recv hring_send hrx_st htx_st hearly_rows hsacked_rows hearly_len hsacked_len
     hdef0 hcold' hnow' hs'_gen hnext_rtt hsettings (hflight := hflight)

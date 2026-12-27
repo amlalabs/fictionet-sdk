@@ -344,7 +344,7 @@ impl Tree {
             if !generated && !library.lint && library.name != "FragileLint" {
                 problems.push(format!(
                     "lakefile.lean: library {} loads no lint plugin; add \
-                     `plugins := #[`@fictionet/FragileLint:shared]`",
+                     `plugins := #[`@fictionet/lintPlugin]`",
                     library.name
                 ));
             }

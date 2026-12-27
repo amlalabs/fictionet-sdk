@@ -171,7 +171,7 @@ theorem OpensAway.step {step : Step} (away : OpensAway r) (reached : PublicReach
   rw [shown.said] at connect
   cases call <;> cases connect
   rename_i ran
-  obtain ⟨_, chosen⟩ : ∃ ends, sockets.tcp_calls.active_ends before.ifaceState.cx _ _ = ok (.Ok ends) := by
+  obtain ⟨_, chosen⟩ : ∃ ends, sockets.tcp_calls.active_ends before.ifaceState.cx before.ifaceState.stack _ _ = ok (.Ok ends) := by
     cases StackEffect.tcpSockets_connect_ran ran with
     | asked _ _ _ chosen => exact ⟨_, chosen⟩
   exact (active_ends_pair chosen).2

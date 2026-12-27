@@ -734,7 +734,7 @@ theorem client_half_close_finish_raw {ch : Choices} {config : Config}
     (hseg : ∀ held, s.segment = some held → olen held.bytes ≤ config.stream_segment.val)
     (hml : ∀ m ∈ outstandingMethods log, m.length ≤ Usize.max)
     (hhc : rules.Http1.half_close aR aM cB hH kK cC s = ok s1)
-    (hfc : rules.Http1.finish_closure aR aM cB hH kK cC s1 = ok s') :
+    {waited : Bool} (hfc : rules.Http1.finish_closure aR aM cB hH kK cC s1 waited = ok s') :
     ∃ evs, ClientCloseStepPost ctx s s' log evs := by
   have hc := half_close_core aR aM cB hH kK cC s s1 hhc
   have hhc_r := hc.rules

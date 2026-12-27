@@ -266,7 +266,7 @@ theorem listen_tick_records
     have take := TcpLayerListenTakeMtu.takeOut_of_lookup mem laws (ce := ce) (wr := false) hs0_clk hdec hseg
       hign_seg (.kept hfind_s0' htick') quietRun stampMarks mutate (fun timeWait => nomatch hlistens.symm.trans timeWait) readEnds (fun _ => hwrF) (fun _ _ => howF)
     let ready : conn.Conn Bf Rn := { current with now := eff }
-    have answered0 : arrive_row_with bR bM eR eM current after.key decoded seg bytes net
+    have answered0 : arrive_row_with bR bM eR eM current after.key after.micros decoded seg bytes net
         decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer current seg) eff = ok (.None, ready) := by
       refine TcpLayerListenMtu.listener_row_reads bR bM eR eM current after.key decoded seg bytes net ce eff ends
         readEnds hlistens wakeFar localTime (TcpLayerListenMtu.listener_still (row := current) rows0 hslot_after hlistens) ?_
@@ -275,7 +275,7 @@ theorem listen_tick_records
       rcases ignore with hr | ⟨hnr, hna, hdrop⟩
       · exact ls.1 (bne_iff_ne.mpr hr)
       · exact ls.2.2.2 hnr hna (hdrop.imp id (fun hf => bne_iff_ne.mpr hf))
-    have answered : arrive_row_with_mtu bR bM eR eM current after.key decoded seg bytes net
+    have answered : arrive_row_with_mtu bR bM eR eM current after.key after.micros decoded seg bytes net
         decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer current seg) eff
         deviceMtu = ok (.None, ready) := by
       rw [TcpLayerListenIgnoredMtu.arrive_row_with_mtu_ignored _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ deviceMtu 0#u32
@@ -362,7 +362,7 @@ theorem listen_tick_records
           hign_seg (.kept hfind_s0' htick') quietRun stampMarks mutate (fun timeWait => nomatch hlistens.symm.trans timeWait) readEnds (fun full => (roomNe full).elim)
           (fun full _ => (roomNe full).elim)
         let ready : conn.Conn Bf Rn := { current with now := eff }
-        have answered : arrive_row_with_mtu bR bM eR eM current after.key decoded seg bytes net
+        have answered : arrive_row_with_mtu bR bM eR eM current after.key after.micros decoded seg bytes net
             decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer current seg) eff
             deviceMtu = ok (.Reset seg.ack, ready) := by
           rw [TcpLayerCookieListenMtu.arrive_row_with_mtu_free _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ deviceMtu 0#u32
@@ -511,7 +511,7 @@ theorem listen_tick_records
             TcpLayerListenMtu.listen_with_mtu_initial_syn_of_accept _ _ _ _ offsetRun
               (TcpLayerMappedPeer.mapped_peer_of_source (by cases net <;> exact endsNet) unmapped) noRst noAck
               (bne_iff_ne.mpr synSet) noFin acceptRun nonzeroMss
-          have answered : arrive_row_with_mtu bR bM eR eM current after.key decoded seg bytes net
+          have answered : arrive_row_with_mtu bR bM eR eM current after.key after.micros decoded seg bytes net
               decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer current seg) eff
               deviceMtu = ok (.None, stamped) :=
             TcpLayerListenMtu.listener_row_reads_with_mtu bR bM eR eM current after.key decoded seg bytes

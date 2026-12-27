@@ -199,7 +199,7 @@ theorem arrive_ack_with_karn_kept
 
 /-- **The Karn marker an ACK of our SYN does not cover stays** (RFC 6298 section 3): the
 same as `arrive_ack_with_karn_kept` when SND.UNA = ISS, where `arrive_ack_with` first runs
-`ack_of_syn`, which writes only the send window and the cold mask, and then `accept_ack`
+`ack_of_syn`, which writes only ssthresh, the send window and the cold mask, and then `accept_ack`
 (`TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec`). -/
 theorem arrive_ack_with_karn_kept_syn
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
@@ -238,7 +238,7 @@ theorem arrive_ack_with_karn_kept_syn
   obtain ⟨cm, -, -, hcms1, hrun⟩ := initial ⟨synEdge, advancing⟩ wnd pos hpos hwnd
   obtain ⟨step, actual, accepted, _, _, _, _, _, _, _, _, _, _, _, _, _, kept, _⟩ :=
     accept_ack_sync_detail_spec iR iM eR eM lwB lwE
-      { c with incarnation.cold_mask := cm, incarnation.send := TcpEffect.ackOfSynSend c.send wnd pos ack }
+      { c with incarnation.cold_mask := cm, incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := TcpEffect.ackOfSynSend c.send wnd pos ack }
       seg sack sack_len ack ⟨Nat.le_trans (Nat.sub_le _ _) (Nat.le_of_lt advancing), hack_le⟩
       hstate hcms1 hsend_buf ⟨flightWf.bounds, flightWf.beforeSyn⟩ hsacked hiss_lo hiss_hi huna_ge
       huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize

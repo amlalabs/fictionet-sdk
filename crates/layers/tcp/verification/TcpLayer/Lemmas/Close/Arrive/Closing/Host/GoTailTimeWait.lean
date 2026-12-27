@@ -400,7 +400,7 @@ theorem take_general_closing_row
     (htw : ¬ (row.now = seq.FAR ∧ row.tw_at_far = true))
     (harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key decoded sg bytes net
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.micros decoded sg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row sg) row.now =
         ok (arrive.Reply.None, final))
     (hfinal : final.state ≠ .Closed ∧ final.state ≠ .Listen) :

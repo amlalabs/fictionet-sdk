@@ -223,7 +223,7 @@ theorem PutOffOnly.deferred (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsS
     (run : deferred mem s now = ok s') : PutOffOnly mem t Q s' := by
   unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred at run
   obtain ⟨sock, there, _, live, head⟩ := offers.asks
-  rcases deferred_chosen_run mem run with ⟨slot, back, turn, early, row, rfl⟩ | rfl
+  rcases deferred_chosen_run mem run with ⟨slot, back, early, row, rfl⟩ | rfl
   · obtain ⟨_, _, access⟩ := laws.law.agree s.rows s.chosen
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (access.row_mut.symm.trans row))
     obtain rfl := Library.ok_inj (access.row.symm.trans there)

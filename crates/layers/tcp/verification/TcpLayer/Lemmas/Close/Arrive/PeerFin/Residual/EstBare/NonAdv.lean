@@ -552,7 +552,7 @@ theorem peerFin_est_bare_nonAdv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat �
       hrb.ecn_off_quiet hrb.ecn_may_mark
       g_iss (by rw [hcw_st]; intro h; cases h) hrec.2.1.fin_past_iss
       (open_fin_lt_max hR hRows hslot hcs_nm hmatch0 hrec.2.1.recv_fin_state env.state)
-      hrec.2.1.fast_una_le htk.congestion (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg)
+      hrec.2.1.fast_una_le hrec.2.1.cwnd_le_largest htk.congestion (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg)
   -- The urgent report of the run (any URG): `peerFin_in_order_urgent`.
   obtain ⟨hurgOk, hurgNew, -, -⟩ := TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_urgent
     (bts := bts) hRows hslot hmatch0 env (Or.inl hest) hfresh hnoKept hseg hrst hsyn hack hfin hverd

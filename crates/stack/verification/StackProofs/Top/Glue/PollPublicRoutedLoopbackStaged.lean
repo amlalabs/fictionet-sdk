@@ -93,6 +93,8 @@ theorem routed_loopback_set_addressing_poll (r0 r1 : routes.Route4)
   have clockEq : configured.stack.last_now = staged.stack.last_now := by
     rw [configuredEq]
     exact ((stack_configure_return_fields stackRun).2 rfl).2.1
+  have microsEq : configured.clockMicros = staged.clockMicros :=
+    congrArg (fun at_ : time.Instant => IScalar.hcast .U64 at_.micros) (now.trans freshNow.symm)
   refine ⟨fresh, staged, configured, make, staging, rfl, rfl, rfl, committed, configure, ready, now,
     unchanged, ?_⟩
   intro dev sockets
@@ -105,7 +107,7 @@ theorem routed_loopback_set_addressing_poll (r0 r1 : routes.Route4)
       poll_medium_dispatch true bareIpLoopbackDevice vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
         configured configured configured stamp stamp dev sockets advanceConfigured
         (by simp [unchanged])]
-  rw [clockEq]
+  rw [clockEq, microsEq]
 
 #print axioms routed_loopback_set_addressing_poll
 

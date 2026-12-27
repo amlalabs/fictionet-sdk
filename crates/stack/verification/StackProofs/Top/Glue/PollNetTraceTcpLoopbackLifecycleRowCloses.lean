@@ -56,7 +56,7 @@ theorem row_closes_runs : RowClosesRuns := by
   let closedSockets := loopbackServerCloseSockets ss a.serverRow a.clientRow (spare.map Prod.fst) a.serverEntry
   -- the FIN
   obtain ⟨third⟩ := bare_ip_loopback_tcp_server_fin_poll i closedSockets a.serverRow a.clientRow (spare.map Prod.fst)
-    a.serverReady (by decide) (by decide) rfl rfl table.quiet table.clock table.turn table.owed table.deferred
+    a.serverReady (by decide) (by decide) rfl rfl table.quiet table.clock table.micros table.turn table.owed table.deferred
     table.reportsOwed a.client.wake a.client.owes spareQuiet a.server.retransmitTimer
     (by rw [a.serverWaits]; exact far) (by rw [a.server.idleTimer]; exact far) a.server.rto table.pending table.room
     table.ifaceNow table.unchanged table.config table.udpError table.udpCount
@@ -107,7 +107,8 @@ theorem row_closes_runs : RowClosesRuns := by
   -- and answers from TIME-WAIT
   obtain ⟨fourth⟩ := bare_ip_loopback_tcp_fourth_close_poll_of_sockets third.ifcAfter third.socketsAfter third.frame
     third.sent a.clientRow (spare.map Prod.fst) third.quiet third.turn sentState third.sentWake third.sentOwes
-    receiver received.state received.ack fields ingress a.client.now third.owed third.deferred third.reports
+    receiver received.state received.ack fields ingress a.client.now third.hostMicros third.owed third.deferred
+        third.reports
     clientReports receiverReports third.room (.inl third.pending) third.now third.changed third.config
     ((congrArg (fun u => u.udp.send_error) third.udp).trans table.udpError)
     ((congrArg (fun u => u.count) third.udp).trans table.udpCount) third.udpQuiet spareQuiet
@@ -170,6 +171,7 @@ theorem row_closes_runs : RowClosesRuns := by
       entries
       count := (congrArg UScalar.val (fourth.count.trans third.count)).trans table.count
       clock := fourth.hostClock
+      micros := fourth.hostMicros
       turn := fourth.hostTurn
       mtu := fourth.mtu.trans (third.mtu.trans table.mtu)
       owed := fourth.owed

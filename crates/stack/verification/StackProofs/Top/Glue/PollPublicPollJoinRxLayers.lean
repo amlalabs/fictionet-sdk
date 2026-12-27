@@ -41,7 +41,7 @@ abbrev PublicIpSince (s : StackDriven.IpState p.R p.MB) (h : List PollIpEv) : Pr
 local notation "PTcp" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "PUdp" => p.udp.fictionet_layer_udpmemoryMemoryInst
 local notation:max "NetInv" takes:max => ChainInv linkTakes (ipStill p.R p.MB) (PublicLinkSince m T takes) (PublicIpSince m T)
-local notation "PairSince" => PairInv ipUpRouted (PublicTcpSince m host T) (PublicUdpOn m)
+local notation "PairSince" => PairInv ipUpRouted (PublicTcpSince m host T) (PublicUdpSince m)
 
 variable {m T} {takes : Prop}
 
@@ -252,7 +252,7 @@ theorem publicOuter_lookups : JoinResolution (receiving (networkStill p.R p.MB))
     obtain rfl : now = T := time
     obtain ⟨next, es, run, kept, timed, onTime⟩ := tcp_lookup_failed_grows now token
       (link_ip_failed_token (ipMem p.R p.MB) linkTold (ipLearns (ipMem p.R p.MB)) took).2 rel
-    exact ⟨next, run, .grow stamped kept timed onTime, none_.append (by simp [NoCallAbove])⟩
+    exact ⟨next, run, .grow stamped kept timed onTime, none_.append (by simp [NoCallAbove, StackAccept.Answered])⟩
   · intro _ _ _ _ _ now token _ _ _ related
     exact (udpLaws m).2.2.1 now token related
   · rintro _ _ _ _ _ _ _ _ now hd token _ receipt time ⟨⟨_, before, _⟩, _⟩ prepared ⟨⟨l, ready, stamped⟩, none_⟩ _
@@ -260,7 +260,8 @@ theorem publicOuter_lookups : JoinResolution (receiving (networkStill p.R p.MB))
     obtain ⟨marked, next, es, marks, defers, kept, timed, onTime⟩ := tcp_lookup_waiting_grows token
       (link_ip_resolution_token (ipMem p.R p.MB) linkTold (ipLearns (ipMem p.R p.MB)) hd.requested receipt).1
       before prepared ready
-    exact ⟨marked, next, marks, defers, .grow stamped kept timed onTime, none_.append (by simp [NoCallAbove])⟩
+    exact ⟨marked, next, marks, defers, .grow stamped kept timed onTime,
+      none_.append (by simp [NoCallAbove, StackAccept.Answered])⟩
   · intro _ _ _ _ _ _ _ _ _ hd token _ receipt _ before prepared ready _
     exact (udpLaws m).2.2.2.1 token before prepared
       (link_ip_resolution_token (ipMem p.R p.MB) linkTold (ipLearns (ipMem p.R p.MB)) hd.requested receipt).2 ready

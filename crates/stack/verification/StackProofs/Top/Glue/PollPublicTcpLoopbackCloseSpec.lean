@@ -105,6 +105,7 @@ structure LoopbackTcpCloseWireSteps {serverPort clientPort : U16}
   host1Def : host1After.deferred_mask = 0#u8
   host1Rep : host1After.reports_owed = false
   host1Mtu : host1After.device_mtu = 1500#u32
+  host1Micros : host1After.micros = 0#u64
   poll1Quiet : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory host1After 0#u64 =
     ok (none, host1After)
   -- Second close poll: server receives client FIN (Established -> CloseWait), emits 20-byte ACK
@@ -130,6 +131,7 @@ structure LoopbackTcpCloseWireSteps {serverPort clientPort : U16}
   host2Def : host2After.deferred_mask = 0#u8
   host2Rep : host2After.reports_owed = false
   host2Mtu : host2After.device_mtu = 1500#u32
+  host2Micros : host2After.micros = 0#u64
   host2Clock : host2After.clock = 0#u64
   poll2Quiet : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory host2After 0#u64 =
     ok (none, host2After)
@@ -175,6 +177,7 @@ structure LoopbackTcpCloseWireSteps {serverPort clientPort : U16}
   host3Def : host3After.deferred_mask = 0#u8
   host3Rep : host3After.reports_owed = false
   host3Mtu : host3After.device_mtu = 1500#u32
+  host3Micros : host3After.micros = 0#u64
   poll3Quiet : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory host3After 0#u64 =
     ok (none, host3After)
   poll3NotClosed : serverRowLastAck.incarnation.state = .LastAck
@@ -201,6 +204,7 @@ structure LoopbackTcpCloseWireSteps {serverPort clientPort : U16}
   host4Def : host4After.deferred_mask = 0#u8
   host4Rep : host4After.reports_owed = false
   host4Mtu : host4After.device_mtu = 1500#u32
+  host4Micros : host4After.micros = 0#u64
   poll4Quiet : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory host4After 0#u64 =
     ok (none, host4After)
   -- Fifth close poll (settling poll): server receives final ACK (LastAck -> Closed), quiet egress

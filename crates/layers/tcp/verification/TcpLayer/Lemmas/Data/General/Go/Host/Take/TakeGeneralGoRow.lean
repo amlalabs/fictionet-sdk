@@ -157,7 +157,7 @@ theorem take_general_write_open_row
     (hfar : ((c.now = seq.FAR) && c.incarnation.tw_at_far) = false)
     (hrw : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c s.key decoded sg bytes netR
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c s.key s.micros decoded sg bytes netR
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer c sg) c.now = ok (.None, c')) :
     ∃ rows', Tcp.take_general mem s netR bytes sy ce now =
         ok (.Row at_, { s with
@@ -283,7 +283,7 @@ theorem take_general_go_row
     simp only [hquiet, Bool.false_eq_true, ↓reduceIte, hng]
   have hrw : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c s.key decoded sg bytes netR
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c s.key s.micros decoded sg bytes netR
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer c sg) c.now =
         ok (arrive.Reply.None, TcpEffect.waitedRow c') := by
     rw [TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec _ _ _ _ c c s.key decoded sg bytes

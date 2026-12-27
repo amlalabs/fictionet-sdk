@@ -67,7 +67,7 @@ private def hoClampCs (rx : Rx) (iss : UInt32) : Nat → List (Inc Unit)
 
 private def cfgWrapClamp : LocalConfig :=
   { exWireConfig with
-    isnClock := fun t => t * 250
+    isnClock := fun t => t / 4
     isnOffset := fun _ _ _ => 2 ^ 32 - 1 - 60 * 250 }
 
 private theorem hostHandedOff_singleton_iff {M : Type} (log : List (HostEv M))
@@ -142,7 +142,7 @@ theorem tw_handoff_isn_clamp_necessary_and_allowed :
     let log := hoClampLog rx (1 : UInt32)
     let cs := hoClampCs rx (1 : UInt32)
     let inc := hoNewInc rx (1 : UInt32)
-    let formulaIss := UInt32.ofNat (cfgWrapClamp.isnClock 60 + cfgWrapClamp.isnOffset net12 12345 80)
+    let formulaIss := UInt32.ofNat (cfgWrapClamp.isnClock (1000 * 60) + cfgWrapClamp.isnOffset net12 12345 80)
     formulaIss = (0xFFFFFFFF : UInt32) ∧
     (sndState TcpAuditR3Witnesses.agreedTs oldProto).nxt = (0 : UInt32) ∧
     (sndState TcpAuditR3Witnesses.agreedTs oldProto).nxt - 1 = (0xFFFFFFFF : UInt32) ∧
@@ -302,7 +302,7 @@ theorem ordinary_passive_open_isn_formula_binds :
     rcases hpe with rfl | rfl | rfl | rfl
     all_goals dsimp only
     intro _ _
-    refine ⟨Nat.le_refl _, ?_⟩
+    refine ⟨by decide, ?_⟩
     decide +kernel
   · have hb := (h hfb) rfl rfl (entries incBad.log |>.take 3, .sent (hoSynAckAt 60 (1 : UInt32)) sendMore1) (by
       have hpre : entries incBad.log =

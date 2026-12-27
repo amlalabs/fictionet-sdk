@@ -521,3 +521,86 @@ fn path_refusal_keeps_the_initial_window_of_the_new_smss() {
         "{sent} octets in the first flight for SMSS {smss}: {sizes:?}"
     );
 }
+
+/// The host on the `way` side sends 40 segments' worth of text and the other
+/// host acknowledges it. Answers the segments outstanding on the wire before
+/// the first ACK of text and after each of the first `acks` of them.
+fn outstanding_after_each_ack(w: &mut World, way: Dir, acks: usize) -> Vec<u32> {
+    let mut now = w.now;
+    let (from, to, there, back) = match way {
+        Dir::AtoB => (&mut w.a, &mut w.b, &AB, &BA),
+        Dir::BtoA => (&mut w.b, &mut w.a, &BA, &AB),
+    };
+    let word = |p: &[u8], at: usize| u32::from_be_bytes([p[at], p[at + 1], p[at + 2], p[at + 3]]);
+    let mut out = vec![0u8; 70_000];
+    crate::common::row_send(from, 0, &vec![7u8; 58_400]).unwrap();
+    let (mut end, mut full) = (0, 0);
+    let mut acked = None;
+    let mut counts = Vec::new();
+    let mut on_the_way = std::collections::VecDeque::new();
+    loop {
+        while let Some((n, _)) = crate::common::pull(from, &mut out, now) {
+            let len = shape(&out[..n]).1 as u32;
+            assert!(len > 0, "only text goes");
+            full = full.max(len);
+            acked.get_or_insert_with(|| word(&out, 4));
+            end = word(&out, 4).wrapping_add(len);
+            on_the_way.push_back(out[..n].to_vec());
+        }
+        let una = acked.expect("the first text went");
+        counts.push(end.wrapping_sub(una).div_ceil(full));
+        if counts.len() > acks {
+            return counts;
+        }
+        // The peer takes one segment at a time until it answers; when it has
+        // them all and owes nothing yet, its delayed ACK comes.
+        now += DELAY;
+        let n = loop {
+            if let Some((n, _)) = crate::common::pull(to, &mut out, now) {
+                break n;
+            }
+            if let Some(bytes) = on_the_way.pop_front() {
+                let _ = to.take(there, &bytes, Syns::Taken, now);
+            } else {
+                now = to.earliest();
+                assert!(now < FAR, "no ACK comes: {counts:?}");
+            }
+        };
+        assert!(word(&out, 8) != una, "an ACK of new text");
+        acked = Some(word(&out, 8));
+        now += DELAY;
+        let _ = from.take(back, &out[..n], Syns::Taken, now);
+    }
+}
+
+/// RFC 5681 section 3.1: "The initial value of ssthresh SHOULD be set
+/// arbitrarily high". A lost SYN or SYN,ACK makes the initial window one
+/// segment and says nothing of ssthresh, so the connection still opens in
+/// slow start: cwnd grows by one segment with every ACK of new data, and one
+/// more segment is outstanding after each. Linux puts ssthresh back when the
+/// connection opens (`tcp_init_metrics`).
+#[test]
+fn after_a_lost_syn_or_syn_ack_the_connection_opens_in_slow_start() {
+    let check = |who: &str, w: &mut World, way: Dir, first: u32| {
+        let counts = outstanding_after_each_ack(w, way, 10);
+        let slow_start: Vec<u32> = (first..=first + 10).collect();
+        assert_eq!(counts, slow_start, "{who}: segments outstanding");
+    };
+    for way in [Dir::AtoB, Dir::BtoA] {
+        let mut w = World::new();
+        active_open(&mut w);
+        w.handshake(&mut lose_first(Dir::BtoA, syn_ack));
+        check(&format!("SYN,ACK lost, {way:?}"), &mut w, way, 1);
+
+        let mut w = World::new();
+        simultaneous_open(&mut w);
+        let mut a_lost = lose_first(Dir::AtoB, initial_syn);
+        let mut b_lost = lose_first(Dir::BtoA, initial_syn);
+        w.handshake(&mut |dir, flags| a_lost(dir, flags) | b_lost(dir, flags));
+        check(&format!("both SYNs lost, {way:?}"), &mut w, way, 1);
+    }
+    let mut w = World::new();
+    active_open(&mut w);
+    w.handshake(&mut lose_first(Dir::AtoB, initial_syn));
+    check("SYN lost, the active side", &mut w, Dir::AtoB, 1);
+}

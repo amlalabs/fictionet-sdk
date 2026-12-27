@@ -793,6 +793,8 @@ inductive Ev where
   sent (RFC 8201 4, 5.4). -/
   | outTooBig (now : Nat) (f : StackBoundary.Frame)
   | frag4 (now : Nat) (p : List UInt8) (link : StackBoundary.LinkCast)
+  /-- An IPv4 fragment is discarded, and the reassembly of its datagram ends with it: it overlaps the stored octets in part, or it
+  carries no data. -/
   | discardOverlap4 (now : Nat) (p : List UInt8) (link : StackBoundary.LinkCast)
   | completeReasm4 (k : Key) (full : List UInt8) (link : StackBoundary.LinkCast) (out : Upward)
   | completeReasmIcmp4 (now : Nat) (k : Key) (full : List UInt8) (link : StackBoundary.LinkCast)

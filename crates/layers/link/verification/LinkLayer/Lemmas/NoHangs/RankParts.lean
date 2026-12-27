@@ -3,12 +3,12 @@ import LinkLayer.Lemmas.Arp.Cache
 
 /-! # The parts of `nhRank`, and what leaves each as it was
 
-`nhRank s = 4 * (coreWakeRank s + unresolvedCount s) + 2 * arpFlag s +
+`nhRank s = 4 * (coreWakeRank s + arpAsksLeft s) + 2 * arpFlag s +
 dueFlag s` (`nhRank_eq`). A move lowers or keeps it when it lowers or keeps
 each part (`nhRank_le`), or when it fails an ARP resolution and keeps the
-core and the ND flag (`nhRank_lt_of_unresolved`: one failed row outweighs
-the ARP flag). Each part reads a few fields (`coreWakeRank_congr`,
-`unresolvedCount_congr`, `arpFlag_congr`, `dueFlag_congr`). The ND flag is
+core and the ND flag (`nhRank_lt_of_asks`: one failed row, or one request
+written, outweighs the ARP flag). Each part reads a few fields (`coreWakeRank_congr`,
+`arpAsksLeft_congr`, `arpFlag_congr`, `dueFlag_congr`). The ND flag is
 down once `due` is `next_due` (`dueFlag_zero`), the ARP flag once `arp_due`
 is `next_arp` or `U64.max - 1` (`arpFlag_zero`, `next_arp_val`). -/
 
@@ -28,7 +28,7 @@ noncomputable def dueFlag (s : ArrayLink) : Nat :=
   if s.due.val < pureNextDue s then 1 else 0
 
 theorem nhRank_eq (s : ArrayLink) :
-    nhRank s = 4 * (coreWakeRank s + unresolvedCount s) + 2 * arpFlag s + dueFlag s := rfl
+    nhRank s = 4 * (coreWakeRank s + arpAsksLeft s) + 2 * arpFlag s + dueFlag s := rfl
 
 theorem arpFlag_le (s : ArrayLink) : arpFlag s ≤ 1 := by
   unfold arpFlag; split <;> omega
@@ -37,13 +37,13 @@ theorem dueFlag_le (s : ArrayLink) : dueFlag s ≤ 1 := by
   unfold dueFlag; split <;> omega
 
 theorem nhRank_le {s s' : ArrayLink} (core : coreWakeRank s' ≤ coreWakeRank s)
-    (unres : unresolvedCount s' ≤ unresolvedCount s) (arp : arpFlag s' ≤ arpFlag s)
+    (unres : arpAsksLeft s' ≤ arpAsksLeft s) (arp : arpFlag s' ≤ arpFlag s)
     (due : dueFlag s' ≤ dueFlag s) : nhRank s' ≤ nhRank s := by
   rw [nhRank_eq, nhRank_eq]; omega
 
-/-- A failed ARP resolution outweighs the ARP flag. -/
-theorem nhRank_lt_of_unresolved {s s' : ArrayLink} (core : coreWakeRank s' ≤ coreWakeRank s)
-    (unres : unresolvedCount s' < unresolvedCount s) (due : dueFlag s' ≤ dueFlag s) :
+/-- A failed ARP resolution, or a request written, outweighs the ARP flag. -/
+theorem nhRank_lt_of_asks {s s' : ArrayLink} (core : coreWakeRank s' ≤ coreWakeRank s)
+    (unres : arpAsksLeft s' < arpAsksLeft s) (due : dueFlag s' ≤ dueFlag s) :
     nhRank s' < nhRank s := by
   have := arpFlag_le s'
   rw [nhRank_eq, nhRank_eq]; omega
@@ -60,9 +60,9 @@ theorem coreWakeRank_congr {s s' : ArrayLink} (nd : s'.nd = s.nd) (owed : s'.owe
     coreWakeRank s' = coreWakeRank s := by
   unfold coreWakeRank knownNdCount; rw [nd, owed, start, len]
 
-theorem unresolvedCount_congr {s s' : ArrayLink} (nb : s'.neighbours = s.neighbours) :
-    unresolvedCount s' = unresolvedCount s := by
-  unfold unresolvedCount; rw [nb]
+theorem arpAsksLeft_congr {s s' : ArrayLink} (nb : s'.neighbours = s.neighbours) :
+    arpAsksLeft s' = arpAsksLeft s := by
+  unfold arpAsksLeft; rw [nb]
 
 theorem pureExactArpDue_congr {s s' : ArrayLink} (addr : s'.addresses_len = s.addresses_len)
     (nb : s'.neighbours = s.neighbours) : pureExactArpDue s' = pureExactArpDue s := by
@@ -86,7 +86,7 @@ theorem nhRank_congr {s s' : ArrayLink} (nd : s'.nd = s.nd) (owed : s'.owed = s.
     (nb : s'.neighbours = s.neighbours) (arp : s'.arp_due = s.arp_due)
     (addr : s'.addresses_len = s.addresses_len) (due : s'.due = s.due) :
     nhRank s' = nhRank s := by
-  rw [nhRank_eq, nhRank_eq, coreWakeRank_congr nd owed start len, unresolvedCount_congr nb,
+  rw [nhRank_eq, nhRank_eq, coreWakeRank_congr nd owed start len, arpAsksLeft_congr nb,
     arpFlag_congr arp addr nb, dueFlag_congr due nd]
 
 /-! ## `next_arp` is `pureExactArpDue` -/

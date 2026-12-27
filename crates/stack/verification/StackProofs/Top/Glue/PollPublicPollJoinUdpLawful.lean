@@ -46,8 +46,13 @@ theorem public_udp_answers (m : PublicModel p) :
 
 /-- Every part of UDP's law, with no premise on the table. -/
 theorem public_udp_lawful_since (p : PublicProfile) : PublicUdpLawfulSince p := fun m =>
-  ⟨public_udp_lawful m, public_udp_answers m, fun now token on => on.failed now token,
-    fun token start prepare v6 on => publicUdp_waiting token start prepare v6 on, fun on => on.learned⟩
+  ⟨lawful_no_call (fun rq => nomatch rq) (public_udp_lawful m), answers_no_call (public_udp_answers m),
+    fun now token on => (on.1.failed now token).imp fun _ kept =>
+      ⟨kept.1, kept.2, on.2.append (by simp [NoCallAbove, StackAccept.Answered])⟩,
+    fun token start prepare v6 on =>
+      let ⟨w, d, waits, defers, kept⟩ := publicUdp_waiting token start.1 prepare v6 on.1
+      ⟨w, d, waits, defers, kept, on.2.append (by simp [NoCallAbove, StackAccept.Answered])⟩,
+    fun on => ⟨on.1.learned, on.2⟩⟩
 
 #print axioms public_udp_lawful_since
 

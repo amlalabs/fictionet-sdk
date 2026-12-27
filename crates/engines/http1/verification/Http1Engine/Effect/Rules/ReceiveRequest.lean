@@ -93,7 +93,7 @@ structure ReceiveRequestPost (r r1 r' : connection.Rules P) (info : connection.I
   first : r'.first = r1.first
   next_number : r'.next_number = r1.next_number
   errors : r'.errors = r1.errors
-  unrepeatable : r'.unrepeatable = r1.unrepeatable
+  last : r'.last = r1.last
   stop_requests : r'.stop_requests = info.close
   stop_processing : r'.stop_processing = r.stop_processing
 
@@ -115,7 +115,7 @@ theorem receive_request_ok (r : connection.Rules P) (info : connection.Info)
       exact Or.inr ⟨r1, {
         was_open := hsr, number := ho, inserted := hI
         rows := rfl, start := rfl, pending := rfl, first := rfl
-        next_number := rfl, errors := rfl, unrepeatable := rfl
+        next_number := rfl, errors := rfl, last := rfl
         stop_requests := hcl.symm, stop_processing := hI.stopProc
       }⟩
   | closeErr hsr n r1 hins hcl _ ho hr =>
@@ -126,7 +126,7 @@ theorem receive_request_ok (r : connection.Rules P) (info : connection.Info)
       exact Or.inr ⟨r1, {
         was_open := hsr, number := ho, inserted := hI
         rows := rfl, start := rfl, pending := rfl, first := rfl
-        next_number := rfl, errors := rfl, unrepeatable := rfl
+        next_number := rfl, errors := rfl, last := rfl
         stop_requests := hcl.symm, stop_processing := hI.stopProc
       }⟩
   | open_ hsr n r1 hins hcl ho hr =>
@@ -137,7 +137,7 @@ theorem receive_request_ok (r : connection.Rules P) (info : connection.Info)
       exact Or.inr ⟨r1, {
         was_open := hsr, number := ho, inserted := hI
         rows := rfl, start := rfl, pending := rfl, first := rfl
-        next_number := rfl, errors := rfl, unrepeatable := rfl
+        next_number := rfl, errors := rfl, last := rfl
         stop_requests := by rw [hI.stopReq, hsr, hcl]
         stop_processing := hI.stopProc
       }⟩

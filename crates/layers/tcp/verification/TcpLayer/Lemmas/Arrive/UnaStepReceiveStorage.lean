@@ -278,9 +278,9 @@ theorem advance_una_inner_frame (x d : conn.Conn B E) (ack : U64)
     true h (fun h => Bool.noConfusion h)
   exact ⟨recv, state, flightPost.una⟩
 
-private theorem duplicate_receive_frame (x d : conn.Conn B E) (window : U16)
+private theorem duplicate_receive_frame (x d : conn.Conn B E) (seg : arrive.Seg)
     (ece_block new_sack : Bool)
-    (h : arrive.Conn.duplicate iR iM eR eM x window ece_block new_sack = ok d) :
+    (h : arrive.Conn.duplicate iR iM eR eM x seg ece_block new_sack = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send.una = x.incarnation.send.una ∧
       ackReceiveStorage full d = ackReceiveStorage full x ∧
       (d.generation.val, d.incarnation.wait_v6, d.orphaned) = (x.generation.val, x.incarnation.wait_v6, x.orphaned) := by
@@ -292,6 +292,7 @@ private theorem duplicate_receive_frame (x d : conn.Conn B E) (window : U16)
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
   obtain ⟨first, firstRun, h⟩ := bind_ok_inv h
+  rw [TcpLayerHas.has_eq, bind_ok] at h
   have firstFrame : frame first := by
     split at firstRun
     · obtain ⟨_, rfl⟩ := ep_round_check_result iR iM eR eM _ first false firstRun
@@ -388,15 +389,15 @@ private theorem duplicate_receive_frame (x d : conn.Conn B E) (window : U16)
     · rw [← ok_inj h]
       exact thirdFrame
 
-theorem duplicate_waiter (x d : conn.Conn B E) (window : U16) (eceBlock newSack : Bool)
-    (run : arrive.Conn.duplicate iR iM eR eM x window eceBlock newSack = ok d) :
+theorem duplicate_waiter (x d : conn.Conn B E) (seg : arrive.Seg) (eceBlock newSack : Bool)
+    (run : arrive.Conn.duplicate iR iM eR eM x seg eceBlock newSack = ok d) :
     (d.generation.val, d.incarnation.wait_v6, d.orphaned) = (x.generation.val, x.incarnation.wait_v6, x.orphaned) :=
-  (duplicate_receive_frame iR iM eR eM true x d window eceBlock newSack run).2.2.2.2
+  (duplicate_receive_frame iR iM eR eM true x d seg eceBlock newSack run).2.2.2.2
 
-theorem duplicate_frame (x d : conn.Conn B E) (window : U16) (ece_block new_sack : Bool)
-    (h : arrive.Conn.duplicate iR iM eR eM x window ece_block new_sack = ok d) :
+theorem duplicate_frame (x d : conn.Conn B E) (seg : arrive.Seg) (ece_block new_sack : Bool)
+    (h : arrive.Conn.duplicate iR iM eR eM x seg ece_block new_sack = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send.una = x.incarnation.send.una := by
-  obtain ⟨hr, hs, hu, _⟩ := duplicate_receive_frame iR iM eR eM true x d window ece_block new_sack h
+  obtain ⟨hr, hs, hu, _⟩ := duplicate_receive_frame iR iM eR eM true x d seg ece_block new_sack h
   exact ⟨hr, hs, hu⟩
 
 theorem advance_una_inner_ack_storage (x d : conn.Conn B E) (ack : U64)
@@ -407,10 +408,10 @@ theorem advance_una_inner_ack_storage (x d : conn.Conn B E) (ack : U64)
   obtain ⟨_, _, storage, _⟩ := advance_una_inner_reads iR iM eR eM x d ack stamps ece_block full h hfull
   exact storage
 
-private theorem duplicate_ack_storage (x d : conn.Conn B E) (window : U16) (ece_block new_sack : Bool)
-    (h : arrive.Conn.duplicate iR iM eR eM x window ece_block new_sack = ok d) :
+private theorem duplicate_ack_storage (x d : conn.Conn B E) (seg : arrive.Seg) (ece_block new_sack : Bool)
+    (h : arrive.Conn.duplicate iR iM eR eM x seg ece_block new_sack = ok d) :
     ackReceiveStorage full d = ackReceiveStorage full x :=
-  (duplicate_receive_frame iR iM eR eM full x d window ece_block new_sack h).2.2.2.1
+  (duplicate_receive_frame iR iM eR eM full x d seg ece_block new_sack h).2.2.2.1
 
 end frames
 
@@ -418,48 +419,40 @@ section ackcheck
 variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 variable (full : Bool)
 
-/-- The first step after a passed ACK check: SND.UNA moves, or a
-duplicate is counted, or nothing. -/
-theorem una_step_frame (x0 : conn.Conn B E) (sg : arrive.Seg) (p : U64) (c1 : Bool) (c2 : Bool → Bool) (bece new_sack : Bool)
+/-- The first step after a passed ACK check: SND.UNA moves, or `duplicate`
+runs, or nothing. -/
+theorem una_step_frame (x0 : conn.Conn B E) (sg : arrive.Seg) (p : U64) (c1 c2 : Bool) (bece new_sack : Bool)
     (y : conn.Conn B E)
     (h : (if c1 = true then
         arrive.Conn.advance_una_inner iR iM eR eM x0 p sg.stamps bece
-      else do
-        let b5 ← arrive.has sg.flags arrive.FIN
-        if c2 b5 = true then arrive.Conn.duplicate iR iM eR eM x0 sg.window bece new_sack else ok x0) = ok y) :
+      else if c2 = true then arrive.Conn.duplicate iR iM eR eM x0 sg bece new_sack else ok x0) = ok y) :
     y.incarnation.recv = x0.incarnation.recv ∧ y.incarnation.state = x0.incarnation.state := by
   split at h
   · obtain ⟨a, b, -⟩ := advance_una_inner_frame iR iM eR eM _ _ _ _ _ h; exact ⟨a, b⟩
-  · obtain ⟨b5, -, h⟩ := bind_ok_inv h
-    split at h
+  · split at h
     · obtain ⟨a, b, -⟩ := duplicate_frame iR iM eR eM _ _ _ _ _ h; exact ⟨a, b⟩
     · rw [← ok_inj h]; exact ⟨rfl, rfl⟩
 
-theorem una_step_ack_storage (x0 : conn.Conn B E) (sg : arrive.Seg) (p : U64) (c1 : Bool) (c2 : Bool → Bool) (bece new_sack : Bool)
+theorem una_step_ack_storage (x0 : conn.Conn B E) (sg : arrive.Seg) (p : U64) (c1 c2 : Bool) (bece new_sack : Bool)
     (y : conn.Conn B E)
     (h : (if c1 = true then
         arrive.Conn.advance_una_inner iR iM eR eM x0 p sg.stamps bece
-      else do
-        let b5 ← arrive.has sg.flags arrive.FIN
-        if c2 b5 = true then arrive.Conn.duplicate iR iM eR eM x0 sg.window bece new_sack else ok x0) = ok y)
+      else if c2 = true then arrive.Conn.duplicate iR iM eR eM x0 sg bece new_sack else ok x0) = ok y)
     (hfull : full = false → c1 = true → p.val < x0.incarnation.send.max.val) :
     ackReceiveStorage full y = ackReceiveStorage full x0 := by
   split at h
   · rename_i hc1
     exact advance_una_inner_ack_storage iR iM eR eM full _ _ _ _ _ h (fun hf => hfull hf hc1)
-  · obtain ⟨b5, -, h⟩ := bind_ok_inv h
-    split at h
+  · split at h
     · exact duplicate_ack_storage iR iM eR eM full _ _ _ _ _ h
     · rw [← ok_inj h]
 
 /-- ACK advancement and duplicate handling leave receive storage in place. -/
 theorem una_step_receive_storage (x : conn.Conn B E) (sg : arrive.Seg) (p : U64)
-    (advancing : Bool) (duplicate : Bool → Bool) (ece newSack : Bool) (y : conn.Conn B E)
+    (advancing duplicate ece newSack : Bool) (y : conn.Conn B E)
     (run : (if advancing then
         arrive.Conn.advance_una_inner iR iM eR eM x p sg.stamps ece
-      else do
-        let fin ← arrive.has sg.flags arrive.FIN
-        if duplicate fin then arrive.Conn.duplicate iR iM eR eM x sg.window ece newSack else ok x) = ok y) :
+      else if duplicate then arrive.Conn.duplicate iR iM eR eM x sg ece newSack else ok x) = ok y) :
     y.recv_buffer = x.recv_buffer ∧ y.early = x.early :=
   have e := Prod.mk.inj (Prod.mk.inj (una_step_ack_storage iR iM eR eM true x sg p advancing duplicate ece newSack y run
     (fun h => Bool.noConfusion h))).2

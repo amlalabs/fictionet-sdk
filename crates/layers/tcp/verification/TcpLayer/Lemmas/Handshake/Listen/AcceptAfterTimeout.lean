@@ -286,7 +286,7 @@ theorem listener_accept_run_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     TcpLayerListenMtu.listen_with_mtu_initial_syn_of_accept _ _ _ _ offsetRun
       (TcpLayerMappedPeer.mapped_peer_of_source (by cases net <;> exact endsNet) unmapped)
       noRst noAck (bne_iff_ne.mpr synSet) noFin acceptRun nonzeroMss
-  have answered : arrive_row_with_mtu bR bM eR eM row after.key decoded seg bytes net
+  have answered : arrive_row_with_mtu bR bM eR eM row after.key after.micros decoded seg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row seg) clock
       deviceMtu = ok (.None, stamped) :=
     TcpLayerListenMtu.listener_row_reads_with_mtu bR bM eR eM row after.key decoded seg bytes net ce

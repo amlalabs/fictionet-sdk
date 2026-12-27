@@ -1483,17 +1483,50 @@ fn a_full_reply_queue_never_holds_up_reassembly_timeouts() {
     );
 }
 
+/// An IPv4 fragment with no data is dropped, as Linux drops one
+/// (`ip_frag_queue`, `end == offset`), so it never becomes the head a Time
+/// Exceeded quotes: RFC 1122 section 3.2.2 has the error quote the header
+/// and at least the first eight data octets.
 #[test]
-fn a_fragment_with_no_data_is_reassembled() {
-    // RFC 791 3.2: a fragment's data is a multiple of eight octets; none is
-    // a multiple too.
+fn an_ipv4_fragment_with_no_data_is_dropped() {
+    let mut l = ip();
+    assert!(done(l.arrive(1000, v4in(&frag4(17, 13, 0, true, 0, &[])))));
+    assert!(l.reasm.slots.iter().all(|s| s.phase == Phase::Free));
+    let first = frag4(17, 13, 0, true, 0, &counting(16));
+    l.arrive(1000, v4in(&first));
+    let out = drain(&mut l, 61_000);
+    assert_eq!(out.len(), 1);
+    assert_eq!((out[0][20], out[0][21]), (11, 1));
+    assert_eq!(&out[0][28..], &first[..28], "its header and eight octets");
+}
+
+/// One that comes while fragments of its datagram are on hand ends that
+/// reassembly, with no message, as Linux ends the queue.
+#[test]
+fn an_ipv4_fragment_with_no_data_ends_its_reassembly() {
     let mut l = ip();
     let data = counting(16);
     assert!(done(l.arrive(0, v4in(&frag4(17, 41, 0, true, 0, &data)))));
-    held(l.arrive(0, v4in(&frag4(17, 41, 2, false, 0, &[]))));
-    let (protocol, d) = transport(l.held());
-    assert_eq!((protocol, d.end - d.start), (17, 16));
-    l.release(0, None);
+    assert!(done(l.arrive(0, v4in(&frag4(17, 41, 2, false, 0, &[])))));
+    assert!(l.reasm.slots.iter().all(|s| s.phase == Phase::Free));
+    assert!(drain(&mut l, 61_000).is_empty());
+}
+
+/// With every slot in use, one of a datagram that has none gives up no
+/// other datagram: each of the four still completes.
+#[test]
+fn an_ipv4_fragment_with_no_data_takes_no_slot_from_a_full_table() {
+    let mut l = ip();
+    for id in 1..=4 {
+        assert!(done(
+            l.arrive(0, v4in(&frag4(17, id, 0, true, 0, &counting(8))))
+        ));
+    }
+    assert!(done(l.arrive(1, v4in(&frag4(17, 5, 0, true, 0, &[])))));
+    for id in 1..=4 {
+        held(l.arrive(2, v4in(&frag4(17, id, 1, false, 0, &counting(8)))));
+        l.release(2, None);
+    }
 }
 
 #[test]

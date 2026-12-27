@@ -402,7 +402,7 @@ theorem fresh_open_dynamicClockInv {mem : memory.Memory M Bf Rn Rw Ow}
     (hr'_ecn : EcnHoldClock row' eff)
     (hr'_isn : FreshIsnClock key row' eff) :
     DynamicClockInv mem laws config key cookieKey curMtu s' (l ++ [ev]) := by
-  obtain ⟨hi_o, hi_os, hi_ol, hi_k, hi_t, _, _, _, _, hi_dm, hi_da, hi_clk, _, _, _, hi_ck, ⟨_, hi_am, hi_dev⟩⟩ := heq_in
+  obtain ⟨hi_o, hi_os, hi_ol, hi_k, hi_t, _, _, _, _, hi_dm, hi_da, hi_clk, _, _, _, hi_ck, ⟨_, hi_am, hi_dev, _⟩⟩ := heq_in
   let r := tcpHostForm config.receive_bytes 0#u32 key (tcpCookieTags cookieKey)
   have ht_ge : r.latest l ≤ r.clock l now := Nat.le_max_right _ _
   have hnd' : NonDecreasing (l ++ [ev]) :=

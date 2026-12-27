@@ -226,7 +226,7 @@ theorem peerFin_retransmit_armed {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
     have hkeep : c.ecn.timer_hold = true → c2.ecn.timer_hold = true := by
       intro hh
       obtain ⟨s1, s2, s3, ece, newSack, e1ecn, e1tim, e1cong, e1una, e1max, e1fin, e1now, e1rtt, ⟨-, e1iss⟩,
-          hecev, hcall, hskip, hframe, -, -, -, -, -, hdup0, hnodup0, hk30, -⟩ :=
+          hecev, hcall, hskip, hframe, -, -, -, -, -, stage, hk30, -⟩ :=
         TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_walk (runsLaw laws) env.sacked
           huna_lim env.cong env.state hgo hlift' hle
       have hk3 := (hk30.imp_left (Or.imp_left And.left)).resolve_right (fun h => hc2_ne.2 h.2)
@@ -236,12 +236,9 @@ theorem peerFin_retransmit_armed {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
           e1una e1max e1fin e1now e1rtt e1iss hecev hcall hskip
       have hmss2 : s2.congestion.mss.val ≤ 65535 := by rw [fmss]; exact env.cong.1
       have h32 : s3.ecn.timer_hold = s2.ecn.timer_hold := by
-        by_cases hB : ack = c.send.una ∧ sg.text = 0#usize ∧
-            ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
-            c.send.una.val < c.send.max.val ∧ c.send.iss.val < c.send.una.val
-        · exact (TcpLayerTopDataGeneralGoSameAckFields.duplicate_ecn hmss2 (hdup0 hB.1 hB.2)).2.1
-        · have e3 := hnodup0 (fun hA hc => hB ⟨hA, hc⟩)
-          rw [e3]
+        rcases stage with ⟨_, run⟩ | ⟨same, _⟩
+        · exact (TcpLayerTopDataGeneralGoSameAckFields.duplicate_ecn hmss2 run).2.1
+        · rw [same]
       have hc3 : c2.ecn.timer_hold = s3.ecn.timer_hold := by
         rcases hk3 with k | k
         · rw [k.1]

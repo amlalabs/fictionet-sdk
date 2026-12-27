@@ -86,7 +86,7 @@ theorem frag4_event {cfg : HostConfig} {ch : Choices} {q : State} {t : Nat} {p :
     (hch : ch.dropPartialOverlap4 = true)
     (hheld : q.held = none) (hwf : WellFormed4 p) (hclean : Clean4 p ch.timestampOption)
     (hallowed : SourceRouteAllowed4 ch p) (haddr : Addressed4 cfg p link) (hnwh : ¬ Whole4 p)
-    (haligned : Aligned (piece4 p))
+    (haligned : Aligned (piece4 p)) (hdata : (piece4 p).bytes ≠ [])
     (qr0 : List (Key × Reassembly)) (q_base : Reassembly) (hmem0 : (Host.key4 p, q_base) ∈ qr0)
     (hcases : SlotTable4 cfg q (Host.key4 p) t qr0)
     (hlive : ∀ qx, (Host.key4 p, qx) ∈ q.reasm → t < qx.deadline) :
@@ -116,20 +116,19 @@ theorem frag4_event {cfg : HostConfig} {ch : Choices} {q : State} {t : Nat} {p :
     have hbase : (Host.key4 p, q_base) ∈ q.reasm := hmem0
     refine ⟨hkeep, fun disjoint hun => ?_, fun disjoint hfin => ?_,
       fun overlap => ?_, fun e he => (List.mem_filter.mp he).1, hrest_ne⟩
-    · exact ⟨hheld, hwf, ⟨hclean, hallowed⟩, haddr, hnwh, haligned, r_new,
+    · exact ⟨hheld, hwf, ⟨hclean, hallowed⟩, haddr, hnwh, ⟨haligned, hdata⟩, r_new,
         Or.inr ⟨q_base, hbase, hlive q_base hbase, fun _ => disjoint, rfl⟩, Or.inl ⟨hun, by rw [hkeep]⟩⟩
-    · exact ⟨hheld, hwf, ⟨hclean, hallowed⟩, haddr, hnwh, haligned, r_new,
+    · exact ⟨hheld, hwf, ⟨hclean, hallowed⟩, haddr, hnwh, ⟨haligned, hdata⟩, r_new,
         Or.inr ⟨q_base, hbase, hlive q_base hbase, fun _ => disjoint, rfl⟩, Or.inr ⟨hfin, by rw [hkeep]⟩⟩
     · exact StepDiscardOverlap4Facts.step {
         held_none := hheld
-        enabled := hch
         input := ⟨hwf, hclean, haddr, hnwh⟩
         source_route_allowed := hallowed
         aligned := haligned
         reassembly := q_base
         mem := hbase
         before_deadline := hlive q_base hbase
-        overlaps := overlap
+        ends := .inr ⟨hch, overlap⟩
         state_eq := rfl }
   · -- A new reassembly, in a free or evicted slot.
     have hmem_base : ∀ e ∈ (if q.slots ≤ q.reasm.length then q.reasm.tail else q.reasm), e ∈ q.reasm := by
@@ -149,9 +148,9 @@ theorem frag4_event {cfg : HostConfig} {ch : Choices} {q : State} {t : Nat} {p :
       simp only [r_new, List.nil_append]
     refine ⟨hkeep, fun _ hun => ?_, fun _ hfin => ?_, fun overlap => ?_,
       fun e he => ?_, hrest_ne⟩
-    · exact ⟨hheld, hwf, ⟨hclean, hallowed⟩, haddr, hnwh, haligned, r_new,
+    · exact ⟨hheld, hwf, ⟨hclean, hallowed⟩, haddr, hnwh, ⟨haligned, hdata⟩, r_new,
         Or.inl ⟨hfresh, hlive_all, hentry⟩, Or.inl ⟨hun, by rw [hkeep]⟩⟩
-    · exact ⟨hheld, hwf, ⟨hclean, hallowed⟩, haddr, hnwh, haligned, r_new,
+    · exact ⟨hheld, hwf, ⟨hclean, hallowed⟩, haddr, hnwh, ⟨haligned, hdata⟩, r_new,
         Or.inl ⟨hfresh, hlive_all, hentry⟩, Or.inr ⟨hfin, by rw [hkeep]⟩⟩
     · obtain ⟨_, _, _, fragment, present, _, _⟩ := overlap.1
       exact absurd present List.not_mem_nil

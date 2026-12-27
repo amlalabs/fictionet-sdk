@@ -135,8 +135,8 @@ structure Live {P : Usize} (ch : Choices) (r : connection.Rules P)
     RowOk ch log (finalCount log + k) info
   errors : r.errors.val = ((List.range r.pending.val).filter fun k =>
     match rowAt r k with | some info => info.error.isSome | none => false).length
-  unrepeatable : r.unrepeatable.val = ((List.range r.pending.val).filter fun k =>
-    match rowAt r k with | some info => !info.traits.idempotent | none => false).length
+  last : r.last.val = ((List.range r.pending.val).filter fun k =>
+    match rowAt r k with | some info => isLast info | none => false).length
   answered : ∀ j, ServerEvent.answered log j ↔ j < finalCount log
   /-- A request after which the connection closes is the last one read. -/
   lastClose : ∀ k < r.pending.val, ∀ info, rowAt r k = some info → info.close = true →
@@ -521,7 +521,7 @@ theorem Live.flags {P : Usize} {r : connection.Rules P} {log : List ServerEvent}
   next := L.next
   rows := L.rows
   errors := L.errors
-  unrepeatable := L.unrepeatable
+  last := L.last
   answered := L.answered
   lastClose k hk info hr hc :=
     ⟨h (L.lastClose k hk info hr hc).1, (L.lastClose k hk info hr hc).2⟩
@@ -681,15 +681,15 @@ theorem offOf_num {P : Usize} {r : connection.Rules P} {log : List ServerEvent}
 def errF {P : Usize} (r : connection.Rules P) (k : Nat) : Bool :=
   match rowAt r k with | some info => info.error.isSome | none => false
 
-/-- Whether pending row `k`'s method is not idempotent. -/
-def idemF {P : Usize} (r : connection.Rules P) (k : Nat) : Bool :=
-  match rowAt r k with | some info => !info.traits.idempotent | none => false
+/-- Whether nothing may be sent behind pending row `k`. -/
+def lastF {P : Usize} (r : connection.Rules P) (k : Nat) : Bool :=
+  match rowAt r k with | some info => isLast info | none => false
 
 theorem Live.errors' {P : Usize} {r : connection.Rules P} {log : List ServerEvent}
     (L : Live ch r log) : r.errors.val = cnt r.pending.val (errF r) := L.errors
 
-theorem Live.unrepeatable' {P : Usize} {r : connection.Rules P} {log : List ServerEvent}
-    (L : Live ch r log) : r.unrepeatable.val = cnt r.pending.val (idemF r) := L.unrepeatable
+theorem Live.last' {P : Usize} {r : connection.Rules P} {log : List ServerEvent}
+    (L : Live ch r log) : r.last.val = cnt r.pending.val (lastF r) := L.last
 
 /-- Per-row correspondence for `Live.transfer`. -/
 structure RowTransfer {P : Usize} (ch : Choices) (r r' : connection.Rules P)
@@ -697,7 +697,7 @@ structure RowTransfer {P : Usize} (ch : Choices) (r r' : connection.Rules P)
   old_row : rowAt r k = some info
   new_row : rowAt r' k = some info'
   error : info'.error = info.error
-  traits : info'.traits = info.traits
+  last : isLast info' = isLast info
   close : info'.close = info.close
   row_ok : RowOk ch log' (finalCount log + k) info'
 
@@ -706,7 +706,7 @@ theorem Live.transfer {P : Usize} {r r' : connection.Rules P} {log log' : List S
     (L : Live ch r log)
     (hrc : recvCount log' = recvCount log) (hfc : finalCount log' = finalCount log)
     (hp : r'.pending = r.pending) (hf : r'.first = r.first) (hn : r'.next_number = r.next_number)
-    (he : r'.errors = r.errors) (hu : r'.unrepeatable = r.unrepeatable)
+    (he : r'.errors = r.errors) (hu : r'.last = r.last)
     (hsr : r.stop_requests = true → r'.stop_requests = true)
     (hrows : ∀ k < r.pending.val, ∃ info info', RowTransfer ch r r' log log' k info info')
     (hans : ∀ j, ServerEvent.answered log' j ↔ ServerEvent.answered log j)
@@ -725,13 +725,13 @@ theorem Live.transfer {P : Usize} {r r' : connection.Rules P} {log log' : List S
     intro k hk
     obtain ⟨info, info', htr⟩ := hrows k hk
     simp only [errF, htr.old_row, htr.new_row, htr.error]
-  unrepeatable := by
-    show r'.unrepeatable.val = cnt r'.pending.val (idemF r')
-    rw [hu, hp, L.unrepeatable']
+  last := by
+    show r'.last.val = cnt r'.pending.val (lastF r')
+    rw [hu, hp, L.last']
     apply cnt_congr
     intro k hk
     obtain ⟨info, info', htr⟩ := hrows k hk
-    simp only [idemF, htr.old_row, htr.new_row, htr.traits]
+    simp only [lastF, htr.old_row, htr.new_row, htr.last]
   answered j := by rw [hans, hfc]; exact L.answered j
   lastClose k hk inf hr hc := by
     rw [hp] at hk ⊢

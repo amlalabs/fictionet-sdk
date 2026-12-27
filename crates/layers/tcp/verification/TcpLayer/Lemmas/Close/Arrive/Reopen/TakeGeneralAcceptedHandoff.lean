@@ -79,7 +79,7 @@ structure AcceptedHandoff (host final : Tcp M B E R O) (donor listener : Usize)
     ok (some accepted)
   listener_arrives : arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-    mem.coreconvertAsMutSelf_RunsSliceRunInst next host.key decoded seg bytes net
+    mem.coreconvertAsMutSelf_RunsSliceRunInst next host.key host.micros decoded seg bytes net
     decoded.fields.source_port decoded.fields.destination_port ce next.settings.offer_timestamps clock
     host.device_mtu = ok (.None, prepared)
   prepared_state : prepared.incarnation.state = .SynReceived
@@ -120,7 +120,7 @@ theorem time_wait_handoff_accepts {host : Tcp M B E R O} {donor listener : Usize
 
 /-- The listener clock advances before the SYN is taken. Its wake is disarmed,
 so the packet runs the ordinary native listener arrival; nothing on the accepted row starts to wait. -/
-private theorem arrive_on_listener {next accepted : conn.Conn B E} {key : Array U8 32#usize}
+private theorem arrive_on_listener {next accepted : conn.Conn B E} {key : Array U8 32#usize} {micros : Std.U64}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg} {ce offers : Bool}
     {clock : U64} {ends : conn.Ends} {mtu : U32}
@@ -137,7 +137,7 @@ private theorem arrive_on_listener {next accepted : conn.Conn B E} {key : Array 
     arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      next key decoded seg bytes net decoded.fields.source_port decoded.fields.destination_port
+      next key micros decoded seg bytes net decoded.fields.source_port decoded.fields.destination_port
       ce offers clock mtu = ok (.None, accepted) := by
   rw [← TcpEffect.waitedRow_idle still.1 (TcpEffect.finUnsent_none accepted still.2), ← TcpEffect.thenWaits_ok,
     ← listenRun, TcpEffect.arrive_row_with_mtu_eq]
@@ -218,7 +218,7 @@ theorem accepted_handoff (laws : TcpStorageLaws mem)
   obtain ⟨_, putListener, read, editListener⟩ := laws.read_row_mut afterDonor.rows listener
   rw [keptListener] at read
   obtain rfl := Result.ok_injective read
-  have arrival := arrive_on_listener mem (bytes := bytes) (ce := ce)
+  have arrival := arrive_on_listener mem (micros := host.micros) (bytes := bytes) (ce := ce)
     (offers := next.settings.offer_timestamps) listenerState listenerWake listenerClock readEnds still listenRun
   obtain ⟨mask, refresh⟩ := TcpLayerTier1.refresh_cold_mask_eq
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst

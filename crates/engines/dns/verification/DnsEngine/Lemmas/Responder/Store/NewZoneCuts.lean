@@ -1,14 +1,16 @@
 import DnsEngine.Lemmas.Responder.Store.AddZone2
+import DnsEngine.Lemmas.Responder.Store.MoveBelow
 
 /-! # The policy after a new zone is written
 
 `Cuts.new_zone`: a store with one more zone at a place for it (`Place`), its
 SOA row and a copy of each NS row of the cuts it shares (`cutsTo`), keeps the
-policy `Cuts`. -/
+policy `Cuts` once the zone has the rows strictly below it of the zone around it
+(`Moved`). -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun
-open DnsResponderStoreShare (Place CutRR below_cg eqv_rf eqv_tr eqv_sy)
+open DnsResponderStoreShare (Place CutRR Moves below_cg eqv_rf eqv_tr eqv_sy)
 
 namespace DnsResponderStore
 
@@ -39,25 +41,19 @@ theorem rrs_extend {config : responder.Config} {s s2 : responder.Server M Z R B 
     (hm : ∀ r ∈ more, (DnsResponderRun.zoneRows MI s).length ≤ r.zone.val)
     (hf : Frame (octetsOf MI s) (octetsOf MI s2) s.octets_len.val) :
     ∀ k, k < (DnsResponderRun.zoneRows MI s).length → zoneRRs MI s2 k = zoneRRs MI s k := by
-  intro k hk
-  simp only [zoneRRs]
-  rw [hr, List.filter_append]
-  have : more.filter (fun r => decide (r.zone.val = k)) = [] := by
-    rw [List.filter_eq_nil_iff]; intro r hr'; have := hm r hr'; simp; omega
-  rw [this, List.append_nil]
-  apply List.filterMap_congr
-  intro r hr'
-  obtain ⟨x, hx⟩ := hg.rows r (List.mem_of_mem_filter hr')
+  refine fun k hk => zoneRRs_append MI hr (fun r h => ((hm r h).trans_lt' hk).ne') fun r h => ?_
+  obtain ⟨x, hx⟩ := hg.rows r h
   exact rrOf_frame hx hf
 
 /-- The store `t`: `s` with the zone row `zrow` of zone `z` at `on`, its SOA row
 `srow` and the copies of the NS rows at the cuts it shares. -/
-structure NewZone (s : responder.Server M Z R B O S X) (z : Usize) (cls : U16) (on : Dns.Name)
-    (zrow : responder.ZoneRow) (srow : responder.RecordRow) (t : responder.Server M Z R B O S X) : Prop where
+structure NewZone (s : responder.Server M Z R B O S X) (z : Usize) (cls : U16)
+    (outer : Option Usize) (on : Dns.Name) (zrow : responder.ZoneRow) (srow : responder.RecordRow)
+    (t : responder.Server M Z R B O S X) : Prop where
   last : z.val = (zoneRows MI s).length
   zones : zoneRows MI t = zoneRows MI s ++ [zrow]
   rows : recordRows MI t = recordRows MI s ++
-    srow :: (cutsTo MI s cls on s.records_len.val).map (copyRow MI s z)
+    srow :: (cutsTo MI s cls outer on s.records_len.val).map (copyRow MI s z)
   octets : Frame (octetsOf MI s) (octetsOf MI t) s.octets_len.val
   org : orgOf MI t z.val = on
   cls : clOf MI t z.val = fin16 cls
@@ -65,18 +61,23 @@ structure NewZone (s : responder.Server M Z R B O S X) (z : Usize) (cls : U16) (
   soa_kind : srow.kind = responder.store.SOA
   soa_name : ∀ x, rrOf (octetsOf MI t) srow = some x → x.name = on
 
-/-- The policy after the new zone, its SOA row and its copies. -/
-theorem Cuts.new_zone {config : responder.Config} {s t : responder.Server M Z R B O S X} {w : Option Nat}
-    (hg : StoreGood MI config s) (hgt : StoreGoodW MI w config t) {z : Usize} {cls : U16} {on : Dns.Name}
-    (hP : Place (zoneRows MI s).length (orgOf MI s) (clOf MI s) (zoneRRs MI s) (cutsAt MI s) (fin16 cls) on)
-    {zrow : responder.ZoneRow} {srow : responder.RecordRow} (h : NewZone MI s z cls on zrow srow t) :
+/-- The policy after the new zone, its SOA row and its copies (`u`), and the
+rows it takes from the zone around it (`t`). -/
+theorem Cuts.new_zone {config : responder.Config} {s u t : responder.Server M Z R B O S X} {w : Option Nat}
+    (hg : StoreGood MI config s) (hgt : StoreGoodW MI w config u) {z : Usize} {cls : U16} {on : Dns.Name}
+    {outer : Option Usize} (hP : Place (zoneRows MI s).length (orgOf MI s) (clOf MI s) (zoneRRs MI s)
+      (cutsAt MI s) (fin16 cls) on (outer.map UScalar.val))
+    {zrow : responder.ZoneRow} {srow : responder.RecordRow} (h : NewZone MI s z cls outer on zrow srow u)
+    (hm : Moved MI u on (outer.map UScalar.val) z t) (hgive : ∀ p, outer.map UScalar.val = some p →
+      Gives MI u on z p) :
     Cuts MI t := by
   have hgw := hg.toW MI none
   have hcs := Cuts.of_good MI hg
   have hB := base_of MI hgw
-  have hlen : (zoneRows MI t).length = (zoneRows MI s).length + 1 := by rw [h.zones]; simp
+  have hlen : (zoneRows MI u).length = (zoneRows MI s).length + 1 := by rw [h.zones]; simp
+  have hv := hm.view
   have hview := org_extend MI hgw [zrow] h.zones h.octets
-  have hcz : ∀ q ∈ srow :: (cutsTo MI s cls on s.records_len.val).map (copyRow MI s z),
+  have hcz : ∀ q ∈ srow :: (cutsTo MI s cls outer on s.records_len.val).map (copyRow MI s z),
       q.zone.val = (zoneRows MI s).length := by
     intro q hq
     rcases List.mem_cons.mp hq with rfl | hq
@@ -86,7 +87,7 @@ theorem Cuts.new_zone {config : responder.Config} {s t : responder.Server M Z R 
   have hold := rrs_extend MI hgw _ h.rows (fun q hq => (hcz q hq).ge) h.octets
   -- a copy reads as the row it copies
   have hread : ∀ j (hj : j < (recordRows MI s).length),
-      rrOf (octetsOf MI t) (copyRow MI s z j) = rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) := by
+      rrOf (octetsOf MI u) (copyRow MI s z j) = rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) := by
     intro j hj
     obtain ⟨y, hy⟩ := hgw.rows _ (List.getElem_mem hj)
     rw [← rrOf_frame hy h.octets]
@@ -95,9 +96,9 @@ theorem Cuts.new_zone {config : responder.Config} {s t : responder.Server M Z R 
   obtain ⟨soa, hsoa⟩ := hgt.rows srow (by rw [h.rows]; simp)
   have hsoat : soa.type.val = Dns.RRType.soa := by
     rw [(rrOf_fields hsoa.rr).1, fin16_val, h.soa_kind, SOA_val]; rfl
-  let copies := (cutsTo MI s cls on s.records_len.val).filterMap
-    fun j => rrOf (octetsOf MI t) (copyRow MI s z j)
-  have hnew : zoneRRs MI t (zoneRows MI s).length = soa :: copies := by
+  let copies := (cutsTo MI s cls outer on s.records_len.val).filterMap
+    fun j => rrOf (octetsOf MI u) (copyRow MI s z j)
+  have hnew : zoneRRs MI u (zoneRows MI s).length = soa :: copies := by
     simp only [zoneRRs]
     rw [h.rows, List.filter_append, List.filter_eq_nil_iff.mpr, List.filter_eq_self.mpr, List.nil_append,
       List.filterMap_cons_some hsoa.rr, List.filterMap_map]
@@ -107,9 +108,10 @@ theorem Cuts.new_zone {config : responder.Config} {s t : responder.Server M Z R 
       obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hr
       have := (zone_of_row MI hgw hj).1
       simp; omega
-  have hcutrr : ∀ j c, CutMatch MI s cls on j → rrOf (octetsOf MI t) (copyRow MI s z j) = some c →
+  have hcutrr : ∀ j c, CutMatch MI s cls outer on j → rrOf (octetsOf MI u) (copyRow MI s z j) = some c →
       ∃ hj : j < (recordRows MI s).length, rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some c ∧
-        CutRR (zoneRows MI s).length (orgOf MI s) (clOf MI s) (zoneRRs MI s) (fin16 cls) on c
+        CutRR (zoneRows MI s).length (orgOf MI s) (clOf MI s) (zoneRRs MI s) (fin16 cls) on
+          (outer.map UScalar.val) c
           ((recordRows MI s)[j]'hj).zone.val := by
     rintro j c ⟨y, hm⟩ hc
     rw [hread j hm.lt, hm.rr, Option.some.injEq] at hc
@@ -120,7 +122,7 @@ theorem Cuts.new_zone {config : responder.Config} {s t : responder.Server M Z R 
       ns := by rw [(rrOf_fields hm.rr).1, fin16_val, hk, NS_val]; rfl,
       rclass := by rw [(rrOf_fields hm.rr).2.1, hcl], shares := hs }⟩
   have hcopy : ∀ c, c ∈ copies ↔ ∃ k, CutRR (zoneRows MI s).length (orgOf MI s) (clOf MI s) (zoneRRs MI s)
-      (fin16 cls) on c k := by
+      (fin16 cls) on (outer.map UScalar.val) c k := by
     intro c
     rw [List.mem_filterMap]
     constructor
@@ -137,45 +139,87 @@ theorem Cuts.new_zone {config : responder.Config} {s t : responder.Server M Z R 
         by rw [hread j hj]; exact hjr⟩
   have horg := h.last ▸ h.org
   have hcl := h.last ▸ h.cls
-  refine { share := ?_, nested := ?_, nodup := ?_ }
-  · rw [hlen]
-    exact hcs.share.add_zone hB hP soa copies _ _ _ (fun k hk => (hview k hk).1) horg
-      (fun k hk => (hview k hk).2) hcl hold hnew
+  have hsoans : ¬ soa.type.val = Dns.RRType.ns := by rw [hsoat]; simp [Dns.RRType.ns, Dns.RRType.soa]
+  -- what the zones hold after the move
+  have hup : outer.map UScalar.val ≠ some z.val := fun hu => (hgive _ hu).ne rfl
+  have hmem := mem_moved MI hm
+  have hmemk : ∀ k, k < (zoneRows MI s).length → ∀ r, r ∈ zoneRRs MI t k ↔
+      r ∈ zoneRRs MI s k ∧ ¬ Moves on (outer.map UScalar.val) k r := by
+    intro k hk r
+    rw [hmem, hold k hk]
+    exact or_iff_left fun h' => by have := h'.1; rw [h.last] at this; omega
+  have hmemn : ∀ r, r ∈ zoneRRs MI t (zoneRows MI s).length ↔ r = soa ∨ ∃ j,
+      DnsResponderStoreShare.Takes (zoneRows MI s).length (orgOf MI s) (clOf MI s) (zoneRRs MI s) (fin16 cls) on
+        (outer.map UScalar.val) r j := by
+    intro r
+    rw [hmem, hnew, List.mem_cons, hcopy, and_iff_left fun h' => hup (h.last ▸ h'.1),
+      and_iff_right h.last.symm, or_assoc, ← exists_or]
+    refine or_congr_right (exists_congr fun j => or_congr_right (and_congr_left fun h' => ?_))
+    rw [hold j (hP.around j h'.1).lt]
+  refine { share := ?_, nested := ?_, nodup := fun k _ => ?_ }
+  · rw [hv.zones, hv.org, hv.cls, hlen]
+    exact hcs.share.add_zone hB hP soa _ _ _ (fun k hk => (hview k hk).1) horg
+      (fun k hk => (hview k hk).2) hcl hmemk hmemn
       ⟨by rw [h.soa_name soa hsoa.rr]; exact eqv_rf _, hsoat, by
-        rw [← hcl]; exact ((base_of MI hgt).inZone _ (by omega) soa (by rw [hnew]; simp)).1⟩ hcopy
-  · rw [hlen]
+        rw [← hcl]; exact ((base_of MI hgt).inZone _ (by omega) soa (by rw [hnew]; simp)).1⟩
+  · have hcutst : ∀ k, k < (zoneRows MI u).length → cutsAt MI t k = cutsOf (orgOf MI u k) (zoneRRs MI t k) :=
+      fun k hk => by rw [cutsAt_of MI t (by rw [hv.zones]; exact hk), hv.org]
+    rw [hv.zones, hv.org, hv.cls, hlen]
     refine hcs.nested.add_zone hP _ _ _ (fun k hk => (hview k hk).1) horg (fun k hk => (hview k hk).2) hcl
-      (fun k hk => by rw [cutsAt_of MI t (by omega), cutsAt_of MI s hk, (hview k hk).1, hold k hk])
-      fun k hk hck hd => ?_
-    -- a zone directly inside holds its apex NS RRs, so a copy is there
+      (fun k hk c hc => ?_) fun k hk hck hd => ?_
+    · -- a zone keeps its cuts: it lost only RRs below them
+      rw [cutsAt_of MI s hk] at hc
+      rw [hcutst k (by omega), (hview k hk).1]
+      have hgone : ∀ r ∈ zoneRRs MI s k, r ∉ zoneRRs MI t k →
+          ∃ c ∈ cutsOf (orgOf MI s k) (zoneRRs MI s k), DnsResponderStoreShare.StrictlyBelow r.name c := by
+        intro r hr hno
+        rw [← hold k hk] at hr ⊢
+        have hmv := hm.lost MI hr hno
+        rw [← (hview k hk).1]
+        exact (hgive k hmv.1).below MI (by omega) hmv.2
+      obtain ⟨c', hc', he⟩ := cut_stays (fun r hr => ((hmemk k hk r).mp hr).1) hgone ⟨c, hc, eqv_rf _⟩
+      exact ⟨c', hc', below_of_eqv he⟩
+    -- the new zone holds an NS RR where a zone directly inside begins
     obtain ⟨r, hr⟩ := apexNs_iff.mp ((zoneRules_iff _ _ _).mp (hg.zones _ (zoneOf_mem MI s k hk))).1
     have hre : Dns.Name.Equiv r.name (orgOf MI s k) := by rw [orgOf_eq MI s hk]; exact hr.owner
-    have hcr : CutRR (zoneRows MI s).length (orgOf MI s) (clOf MI s) (zoneRRs MI s) (fin16 cls) on r k :=
-      { lt := hk, mem := hr.mem, ns := hr.type, rclass := by rw [(hB.inZone k hk r hr.mem).1, hck],
-        shares := Or.inr ⟨hre, hd⟩ }
-    have hmem : r ∈ copies := (hcopy r).mpr ⟨k, hcr⟩
-    obtain ⟨c, hc, hrc⟩ := (cutsOf_source on (zoneRRs MI t (zoneRows MI s).length)).cover r
-      (by rw [hnew]; exact List.mem_cons_of_mem _ hmem) hr.type (below_cg (eqv_sy hre) (eqv_rf _) hd.inside.1)
-      (fun he => hd.inside.2 (eqv_tr (eqv_sy hre) he))
-    exact ⟨c, by rw [cutsAt_of MI t (by omega), horg]; exact hc, below_cg hre (eqv_rf _) hrc⟩
-  · intro k hk
-    rw [hlen] at hk
-    rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hk) with hk | rfl
-    · rw [hold k hk]; exact hcs.nodup k hk
-    rw [hnew, List.pairwise_cons]
-    refine ⟨fun c hc hsc => ?_, List.pairwise_filterMap.mpr ?_⟩
-    · obtain ⟨_, hc⟩ := (hcopy c).mp hc
-      have := hc.ns
-      rw [← hsc.1.2.2.1, hsoat] at this
-      simp [Dns.RRType.ns, Dns.RRType.soa] at this
-    · refine List.Pairwise.imp_of_mem (fun {a b} ha hb hlt x hx y hy hxy => ?_)
-        (List.pairwise_lt_range.filter _)
-      obtain ⟨hja, hrx, hcx⟩ := hcutrr a x ((mem_cutsTo MI).mp ha).2 hx
-      obtain ⟨hjb, hry, hcy⟩ := hcutrr b y ((mem_cutsTo MI).mp hb).2 hy
-      have hnd := hcs.nodup _ hcx.lt
-      simp only [zoneRRs] at hnd
-      rw [List.pairwise_filterMap, List.pairwise_filter, List.pairwise_iff_getElem] at hnd
-      exact hnd a b hja hjb hlt (by simp) (by simp [hcx.same_zone hB hcs.share.owned hP hcy hxy])
-        x hrx y hry hxy
+    obtain ⟨q, j, hq, hqe⟩ : ∃ q j, DnsResponderStoreShare.Takes (zoneRows MI s).length (orgOf MI s) (clOf MI s)
+        (zoneRRs MI s) (fin16 cls) on (outer.map UScalar.val) q j ∧ Dns.Name.Equiv q.name (orgOf MI s k) := by
+      by_cases hfree : ∀ p, outer.map UScalar.val = some p → ∀ a ∈ zoneRRs MI s p,
+          a.type.val = Dns.RRType.ns → ¬ Dns.Name.Equiv a.name r.name
+      · exact ⟨r, k, Or.inl { lt := hk, mem := hr.mem, ns := hr.type,
+                              rclass := by rw [(hB.inZone k hk r hr.mem).1, hck],
+                              shares := Or.inr { apex := hre, inside := hd, free := hfree } }, hre⟩
+      · simp only [not_forall, not_not] at hfree
+        obtain ⟨p, hp, a, ha, -, he⟩ := hfree
+        have hae := eqv_tr he hre
+        exact ⟨a, p, Or.inr ⟨ha, hp, hd.inside.congr (eqv_sy hae)⟩, hae⟩
+    have hqb := hd.inside.congr (eqv_sy hqe)
+    obtain ⟨c, hc, hqc⟩ := (cutsOf_source on (zoneRRs MI t (zoneRows MI s).length)).cover q
+      ((hmemn q).mpr (Or.inr ⟨j, hq⟩)) (hP.taken hB hq).ns hqb.1 hqb.2
+    exact ⟨c, by rw [hcutst _ (by omega), horg]; exact hc, below_cg hqe (eqv_rf _) hqc⟩
+  · refine moved_nodup MI hgt hm (fun k hk => ?_) (fun p x hx hmv y hy hxy => ?_) k
+    · rw [hlen] at hk
+      rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hk) with hk | rfl
+      · rw [hold k hk]; exact hcs.nodup k hk
+      rw [hnew, List.pairwise_cons]
+      refine ⟨fun c hc hsc => ?_, List.pairwise_filterMap.mpr ?_⟩
+      · obtain ⟨_, hc⟩ := (hcopy c).mp hc
+        exact hsoans (hsc.1.2.2.1 ▸ hc.ns)
+      · refine List.Pairwise.imp_of_mem (fun {a b} ha hb hlt x hx y hy hxy => ?_)
+          (List.pairwise_lt_range.filter _)
+        obtain ⟨hja, hrx, hcx⟩ := hcutrr a x ((mem_cutsTo MI).mp ha).2 hx
+        obtain ⟨hjb, hry, hcy⟩ := hcutrr b y ((mem_cutsTo MI).mp hb).2 hy
+        exact (pairwise_zoneRRs MI s _ _).mp (hcs.nodup _ hcx.lt) a b hja hjb hlt rfl
+          (hcx.same_zone hB hcs.share.owned hP hcy hxy).symm x hrx y hry hxy
+    · -- an RR that moves is an NS RR, and the zone took no copy where one is
+      have hxs : x ∈ zoneRRs MI s p := by rw [← hold p (hP.around p hmv.1).lt]; exact hx
+      have hxt := (hP.taken hB (Or.inr ⟨hxs, hmv⟩)).ns
+      rw [h.last, hnew, List.mem_cons] at hy
+      rcases hy with rfl | hy
+      · exact hsoans (hxy.1.2.2.1 ▸ hxt)
+      · obtain ⟨j, hc⟩ := (hcopy y).mp hy
+        rcases hc.shares with he | hi
+        · exact hmv.2.2 (eqv_tr hxy.1.1 he)
+        · exact hi.free p hmv.1 x hxs hxt hxy.1.1
 
 end DnsResponderStore

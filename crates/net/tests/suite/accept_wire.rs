@@ -100,7 +100,7 @@ pub struct Segment {
 }
 
 /// The TCP segment in a packet of the host, whose port is the first of the pair.
-fn read(packet: &[u8]) -> Option<(u16, Segment)> {
+pub fn read(packet: &[u8]) -> Option<(u16, Segment)> {
     if packet[0] != 0x45 || packet[9] != 6 {
         return None;
     }
@@ -118,16 +118,17 @@ fn read(packet: &[u8]) -> Option<(u16, Segment)> {
     ))
 }
 
-/// The packet the peer sends from port 80.
-fn from_peer(port: u16, segment: &Segment) -> Vec<u8> {
+/// The packet the peer sends from port 80, with `options` of whole words.
+pub fn from_peer(port: u16, segment: &Segment, options: &[u8]) -> Vec<u8> {
     let mut s = Vec::new();
     s.extend(80u16.to_be_bytes());
     s.extend(port.to_be_bytes());
     s.extend(segment.seq.to_be_bytes());
     s.extend(segment.ack.to_be_bytes());
-    s.extend([0x50, segment.flags]);
+    s.extend([0x50 + ((options.len() as u8 / 4) << 4), segment.flags]);
     s.extend(segment.window.to_be_bytes());
     s.extend([0, 0, 0, 0]);
+    s.extend(options);
     s.extend(&segment.text);
     let len = (s.len() as u16).to_be_bytes();
     let check = sum(&[&PEER, &HOST, &[0, 6], &len, &s]);
@@ -211,6 +212,7 @@ pub fn peer(port: u16, seq: u32, ack: u32, flags: u8, window: u16, text: &[u8]) 
             window,
             text: text.to_vec(),
         },
+        &[],
     )
 }
 
@@ -362,6 +364,50 @@ fn accept_wire_probes_a_zero_window() {
     assert!(at[0].0 <= 1003);
     for pair in at.windows(2) {
         assert!(pair[1].0 - pair[0].0 <= 60_002);
+    }
+}
+
+/// RFC 9293 3.8.6.1 (MUST-37): "As long as the receiving TCP peer continues to send acknowledgments
+/// in response to the probe segments, the sending TCP peer MUST allow the connection to stay
+/// open", also with a user timeout shorter than the time between two probes. The timeout ends the
+/// connection once a probe goes unanswered for that long.
+#[test]
+fn accept_wire_user_timeout_waits_while_probes_are_answered() {
+    for timeout in [100, 500, 5000] {
+        let mut host = Host::new();
+        let (stream, port, nxt) = host.open(0, 0);
+        let mut options = host.net.tcp(&stream).options().unwrap();
+        options.timeout = Some(Duration::from_millis(timeout));
+        host.net.tcp_mut(&stream).set_options(&options).unwrap();
+        host.net.tcp_mut(&stream).send(b"abcdefghij").unwrap();
+        let mut t = 0;
+        let mut probes = 0;
+        while probes < 7 {
+            t += 1;
+            for _ in host.poll(t) {
+                probes += 1;
+                host.wire.rx.push(peer(port, ISS + 1, nxt, ACK, 0, b""));
+            }
+            let read = host.net.tcp_mut(&stream).recv(&mut [0; 4]);
+            assert!(
+                read.is_ok(),
+                "timeout {timeout} ms, at {t} ms after {probes} probes: {read:?}"
+            );
+        }
+        // The peer answers the seventh probe, and none after it.
+        let mut unanswered = None;
+        let ended = loop {
+            t += 1;
+            if !host.poll(t).is_empty() {
+                unanswered.get_or_insert(t);
+            }
+            if let Err(Error::TimedOut) = host.net.tcp_mut(&stream).recv(&mut [0; 4]) {
+                break t;
+            }
+            assert!(t < 200_000, "timeout {timeout} ms: never ended");
+        };
+        // One more, since a clock of whole milliseconds has the start up to one early.
+        assert_eq!(ended - unanswered.unwrap(), timeout as i64 + 1);
     }
 }
 

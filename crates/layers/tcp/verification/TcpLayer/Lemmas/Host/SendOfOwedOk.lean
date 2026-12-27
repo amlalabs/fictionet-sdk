@@ -234,9 +234,7 @@ private theorem destination_group_eq
     | V4 dst =>
       simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at network
       subst n
-      have octets : dst = core.num.U32.to_be_bytes (core.num.U32.from_be_bytes dst) :=
-        AddressOctets.u32_from_be_bytes_inj _ _ (AddressOctets.u32_from_to _).symm
-      conv_lhs => rw [octets]
+      conv_lhs => rw [← AddressOctets.u32_to_from dst]
       exact group_v4 _
     | V6 _ => simp [TcpEffect.network_of_eq] at network
   | V6 src =>
@@ -245,9 +243,7 @@ private theorem destination_group_eq
     | V6 dst =>
       simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at network
       subst n
-      have octets : dst = core.num.U128.to_be_bytes (core.num.U128.from_be_bytes dst) :=
-        AddressOctets.u128_from_be_bytes_inj _ _ (AddressOctets.u128_from_to _).symm
-      conv_lhs => rw [octets]
+      conv_lhs => rw [← AddressOctets.u128_to_from dst]
       exact group_v6 _
 
 /-! ## SYNs the address rules ignore -/

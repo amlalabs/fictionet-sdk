@@ -44,9 +44,9 @@ inductive RowTaken (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8
         Tcp.syn_would_owe_reset mem s i sg decoded.options.mss net mtu = ok true) :
       RowTaken net bytes syns decoded row ticked
   /-- The row, still open after its timers, takes the segment. -/
-  | taken {ticked next reply offers sg now mtu ce key} (seg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
+  | taken {ticked next reply offers sg now mtu ce key micros} (seg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
       (tick : TickRun bR bM eR eM row now ticked) (live : ticked.incarnation.state ≠ .Closed)
-      (take : arrive_row_with_mtu bR bM eR eM ticked key decoded sg bytes net decoded.fields.source_port
+      (take : arrive_row_with_mtu bR bM eR eM ticked key micros decoded sg bytes net decoded.fields.source_port
         decoded.fields.destination_port ce offers now mtu = ok (reply, next)) :
       RowTaken net bytes syns decoded row next
   /-- Header prediction answers the segment. -/

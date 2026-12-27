@@ -52,6 +52,7 @@ structure Tcp (M : Type _) (Clause0_Buffer : Type _) (Clause0_Runs : Type _)
   advice_owed : Bool
   too_big : Option fictionet_interface_datagrams.TooBig
   device_mtu : Std.U32
+  micros : Std.U64
   deferred_mask : Std.U8
   deferred_at : Std.U64
   text_untimed : Bool

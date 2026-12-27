@@ -23,12 +23,6 @@ theorem now_shown : state.ifaceState.now = start.now := by
   obtain ⟨_, _, _, _, now, _⟩ := interface_new_some start.ifaceNew
   exact (congrArg (·.now) start.iface).trans now
 
-/-- The device answered, and the MTU is what it and the hardware address give. -/
-theorem mtu_shown : ∃ caps, p.driver.capabilities start.device = ok caps ∧
-    state.ifaceState.cx.device_ip_mtu.val = usedMtu p.R p.MB caps start.address := by
-  obtain ⟨caps, capable, _, _, _, mtu⟩ := interface_new_some start.ifaceNew
-  exact ⟨caps, capable, (congrArg (·.cx.device_ip_mtu.val) start.iface).trans mtu⟩
-
 theorem limit_shown : state.ifaceState.stack.link.receive_limit = start.receiveLimit := by
   have ran := start.limited
   simp only [Stack.set_receive_limit, fictionet_layer_link.Link.set_receive_limit, Std.bind_ok] at ran

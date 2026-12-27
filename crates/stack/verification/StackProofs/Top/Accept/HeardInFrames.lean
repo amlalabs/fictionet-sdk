@@ -114,8 +114,8 @@ theorem heard_le_upwards (before : PublicReached p state m) (after : PublicReach
   refine (took_le_arrivals (P := FromPeer) (R := isUp) (fun _ up h => by cases up <;> first | rfl | exact h.elim)
     (fun _ f h => by cases f <;> exact h)
     (fun t => by refine ⟨fun b is h => ?_, fun b is h => ?_, fun b is h => ?_⟩ <;> cases is <;> exact h) _ _).trans ?_
-  obtain ⟨_, H, _, _, linked, merged⟩ := before.crossed.upper
-  obtain ⟨_, H', _, _, linked', merged'⟩ := after.crossed.upper
+  obtain ⟨_, H, _, _, linked, merged, -⟩ := before.crossed.upper
+  obtain ⟨_, H', _, _, linked', merged', -⟩ := after.crossed.upper
   have was := merged.arrivals_first
   have is := merged'.arrivals_first
   rw [← handedUp_eq linked.up] at was

@@ -31,7 +31,7 @@ private theorem endpointTraceUntimed_and_noPending_tick {cookie : Bool}    {Secr
       probesAnswered a (proj tr) = false ∧
       ∃ ms y f, userTimeoutNow tr = some ms ∧ earliestRtoPosition a tr = some y ∧
         (relistens a (proj tr) = false ∨ 0 < retransmissionTimeouts a tr y) ∧
-        ordinaryRtoStallSince a tr y = some f ∧ f + ms ≤ t)
+        rtoStallSince a tr y = some f ∧ f + ms ≤ t)
     (hr2_close : kind = .r2Close →
       userTimeoutExpiredAt a tr t = false ∧
       relistens a (proj tr) = false ∧
@@ -738,7 +738,7 @@ theorem endpointTraceUntimed_tick_userTimeoutClose {cookie : Bool}    {Secret M 
     (hms : userTimeoutNow tr = some ms)
     (heo : earliestRtoPosition a tr = some y)
     (hho : relistens a (proj tr) = false ∨ 0 < retransmissionTimeouts a tr y)
-    (hst : ordinaryRtoStallSince a tr y = some f)
+    (hst : rtoStallSince a tr y = some f)
     (hle : f + ms ≤ t) :
     let tr' : List (Entry M) := tr ++ [.wire (.closed t .timeout), .report t .userTimeout]
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr' reopened (cookie := cookie) ∧

@@ -22,7 +22,7 @@ theorem tcp_left {p : PublicProfile} {state : p.State} {m : PublicModel p} {n : 
     LeftOnly (tcpRules o s) TcpLayerTopJoin.tcpReadingWithSettle (fun log _ => ¬ (tcpRules o s).Finished log)
       r.tcpLog r.tcpEvents := by
   rw [rules, config, mtu, key, cookieKey, records.tcpLog, records.tcpEvents]
-  exact reached.tcp.2
+  exact reached.tcp.2.1
 
 #print axioms tcp_left
 

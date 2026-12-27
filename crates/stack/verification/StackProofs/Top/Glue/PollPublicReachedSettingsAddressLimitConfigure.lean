@@ -1,3 +1,4 @@
+import StackProofs.Effect.Iface.New
 import StackProofs.Effect.Stack.ConfigureLoops
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 import StackProofs.Top.Glue.PollNativeSetGateway4Stages
@@ -195,48 +196,38 @@ theorem iface_new_table_limits {D : Type} {driver : device.Device D} {address so
     {dev dev' : D} {now : time.Instant} {made : iface.InterfaceOf R MB}
     (ran : iface.InterfaceOf.new R MB driver address sources ports ipv4Ids dev now = ok (some made, dev')) :
     tableLimits made.stack.ip.host = ((4#usize, 4#usize), (8#usize, 8#usize)) := by
-  unfold iface.InterfaceOf.new at ran
-  pop ran
-  obtain ⟨⟨_, _, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-  simp only [Std.uncurry_apply_pair] at ran
-  pop ran; pop ran; pop ran
-  obtain ⟨o, stacked, ran⟩ := Library.bind_ok_inv ran
-  cases o with
-  | none => cases (Library.ok_pair_inj ran).1
-  | some stack =>
-    obtain ⟨looped, loopback, ran⟩ := Library.bind_ok_inv ran
-    pop ran; pop ran
-    cases (Library.ok_pair_inj ran).1
-    rw [StackEffect.set_loopback_eq, ok.injEq] at loopback
-    subst loopback
-    change tableLimits stack.ip.host = _
-    rw [StackEffect.new_eq] at stacked
-    pop stacked; pop stacked
-    split at stacked
-    · cases Library.ok_inj stacked
-    · pop stacked
-      obtain ⟨o, _, stacked⟩ := Library.bind_ok_inv stacked
+  obtain ⟨_, _, _, _, _, _, _, stack, _, _, _, _, _, _, _, stacked, loopback, _, rfl, _⟩ :=
+    StackEffect.iface_new_some_iff.mp ran
+  rw [StackEffect.set_loopback_eq, ok.injEq] at loopback
+  subst loopback
+  change tableLimits stack.ip.host = _
+  rw [StackEffect.new_eq] at stacked
+  pop stacked; pop stacked
+  split at stacked
+  · cases Library.ok_inj stacked
+  · pop stacked
+    obtain ⟨o, _, stacked⟩ := Library.bind_ok_inv stacked
+    cases o with
+    | none => cases Library.ok_inj stacked
+    | some link =>
+      obtain ⟨o, made, stacked⟩ := Library.bind_ok_inv stacked
       cases o with
       | none => cases Library.ok_inj stacked
-      | some link =>
-        obtain ⟨o, made, stacked⟩ := Library.bind_ok_inv stacked
-        cases o with
-        | none => cases Library.ok_inj stacked
-        | some ip =>
-          pop stacked
-          obtain ⟨⟨_, _⟩, configured, stacked⟩ := Library.bind_ok_inv stacked
-          cases Library.ok_inj stacked
-          refine (stack_configure_keeps_table_limits configured).trans ?_
-          change tableLimits ip.host = _
-          obtain ⟨limits, _, layout, asked, _, laid, _, addressesEq, routesEq, _⟩ := StackDifftest.configuredIpLayout_of_ip_layer made
-          unfold StackDifftest.configuredIpLimits at asked
-          pop asked; pop asked
-          unfold memory.Limits.new at asked
-          cases Library.ok_inj asked
-          have sized := IpLayerTop.layout_of laid
-          rw [tableLimits, addressesEq, routesEq, sized.addresses4, sized.addresses6, sized.routes4, sized.routes6]
-          unfold ADDRESSES routes.ROUTES
-          rfl
+      | some ip =>
+        pop stacked
+        obtain ⟨⟨_, _⟩, configured, stacked⟩ := Library.bind_ok_inv stacked
+        cases Library.ok_inj stacked
+        refine (stack_configure_keeps_table_limits configured).trans ?_
+        change tableLimits ip.host = _
+        obtain ⟨limits, _, layout, asked, _, laid, _, addressesEq, routesEq, _⟩ := StackDifftest.configuredIpLayout_of_ip_layer made
+        unfold StackDifftest.configuredIpLimits at asked
+        pop asked; pop asked
+        unfold memory.Limits.new at asked
+        cases Library.ok_inj asked
+        have sized := IpLayerTop.layout_of laid
+        rw [tableLimits, addressesEq, routesEq, sized.addresses4, sized.addresses6, sized.routes4, sized.routes6]
+        unfold ADDRESSES routes.ROUTES
+        rfl
 
 #print axioms stack_configure_keeps_table_limits
 #print axioms iface_new_table_limits

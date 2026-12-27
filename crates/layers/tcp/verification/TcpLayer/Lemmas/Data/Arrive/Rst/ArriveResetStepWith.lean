@@ -140,7 +140,7 @@ theorem arrive_reset_step_with
     (hchal : row'.challenge = row.challenge)
     (hreopen_tw : row'.tw_at_far = false)
     (hcrep : (crep = .Aborted ∧ rep = .aborted) ∨ (crep = .Refused ∧ rep = .refused))
-    (hrep_ph : rep = resetReport inc.agreed inc.proto)
+    (hrep_ph : rep = if phase inc.agreed inc.proto = .synReceived then .refused else .aborted)
     (hreports : row'.reports = { row.reports with close := crep, pending := true })
     (hrx_edge : row'.recv.edge = row.recv.edge)
     (hrx_next : row'.recv.next = row.recv.next)
@@ -370,7 +370,10 @@ theorem arrive_reset_step_with
       have hi_eq : i = (entries inc.log).length := by simp at hi_end; omega
       subst hi_eq
       refine ⟨fun _ _ _ _ => ⟨t, ?_⟩, fun t0 c0 hi _ => by simp at hi⟩
-      rw [hrep_ph, List.take_left]; rfl
+      rw [hrep_ph, List.take_left, resetReport]
+      change timeWait inc.agreed (proj (entries inc.log)) = false at hntw_p
+      rw [hntw_p]
+      rfl
     · -- hicmp_tail
       intro i _ _ hi_end hi; have : i = (entries inc.log).length := by simp at hi_end; omega
       subst this; simp at hi
@@ -412,12 +415,12 @@ theorem arrive_reset_step_with
         rw [hlen]
         exact TcpProtoSpec.inResponse_next _ _
       rcases hcrep with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr] at hresp ⊢
-      · exact Or.inl ⟨(entries inc.log).length, x, m, hresp, by simp, hrst⟩
+      · exact Or.inl ⟨(entries inc.log).length, x, m, hresp, by simp, hrst,
+          by rw [List.take_left]; exact hntw_p⟩
       · refine ⟨(entries inc.log).length, x, m, hresp, by simp, hrst, ?_⟩
         rw [List.take_left]
         have hph := hrep_ph
         rw [hr] at hph
-        unfold resetReport at hph
         split at hph
         · assumption
         · cases hph

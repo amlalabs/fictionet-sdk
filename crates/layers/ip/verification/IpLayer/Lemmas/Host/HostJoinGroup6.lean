@@ -34,7 +34,6 @@ structure HostAdd4Post
   config_mtu : h'.config = h.config ∧ h'.link_mtu6 = h.link_mtu6
   v6_eq : h'.v6 = h.v6
   v6_len_eq : h'.v6_len = h.v6_len
-  last4_eq : h'.last4 = h.last4
   last6_eq : h'.last6 = h.last6
   limit_eq : h'.limit = h.limit
   limit4_eq : h'.limit4 = h.limit4
@@ -69,7 +68,7 @@ theorem host_add4_spec
   by_cases full : (decide (h.v4_len >= Slice.len s4) ||
       decide (h.v4_len >= h.address_limits.fst)) = true
   · refine ⟨false, { h with v4 := back s4 },
-      { run := ?_, config_mtu := ⟨rfl, rfl⟩, v6_eq := rfl, v6_len_eq := rfl, last4_eq := rfl,
+      { run := ?_, config_mtu := ⟨rfl, rfl⟩, v6_eq := rfl, v6_len_eq := rfl,
         last6_eq := rfl, limit_eq := rfl, limit4_eq := rfl, icmp_eq := rfl, payload_max_eq := rfl,
         routes4_len_eq := rfl, routes6_len_eq := rfl, now_eq := rfl, want_wake_eq := rfl,
         path_mtu_eq := rfl, redirect4_set_eq := rfl, redirect4_gw_eq := rfl, groups4_len_eq := rfl,
@@ -100,7 +99,8 @@ theorem host_add4_spec
       ok_of_spec (addrs_valid_spec mem held (Array.to_slice (Std.Array.empty Cidr6)))
     have hlt' : h.v4_len.val < s4'.length := by omega
     obtain ⟨s4'', hupd', _⟩ := ok_of_spec (Slice.update_spec s4' h.v4_len kept hlt')
-    have hrun : Host.add4 mem h cidr = (if valid then ok (true, { h with v4 := back s4', v4_len := i1 })
+    have hrun : Host.add4 mem h cidr = (if valid then ok (true, { h with
+          v4 := back s4', v4_len := i1, last4 := (0#u32, none), last4_until := core.num.U64.MAX })
         else ok (false, { h with v4 := back s4'' })) := by
       rw [IpEffect.add4_eq, hmut, bind_ok]
       change (if (decide (h.v4_len >= Slice.len s4) ||
@@ -111,14 +111,14 @@ theorem host_add4_spec
     | false =>
       exact ⟨false, { h with v4 := back s4'' },
         { run := by rw [hrun]; rfl, config_mtu := ⟨rfl, rfl⟩, v6_eq := rfl, v6_len_eq := rfl,
-          last4_eq := rfl, last6_eq := rfl, limit_eq := rfl, limit4_eq := rfl, icmp_eq := rfl,
+          last6_eq := rfl, limit_eq := rfl, limit4_eq := rfl, icmp_eq := rfl,
           payload_max_eq := rfl, routes4_len_eq := rfl, routes6_len_eq := rfl, now_eq := rfl,
           want_wake_eq := rfl, path_mtu_eq := rfl, redirect4_set_eq := rfl, redirect4_gw_eq := rfl,
           groups4_len_eq := rfl, groups6_len_eq := rfl, groups4_eq := rfl, groups6_eq := rfl,
           ident4_eq := rfl, acquiring4_eq := rfl, added := fun hc => Bool.noConfusion hc }⟩
     | true =>
-      refine ⟨true, { h with v4 := back s4', v4_len := i1 },
-          { run := by rw [hrun]; rfl, config_mtu := ⟨rfl, rfl⟩, v6_eq := rfl, v6_len_eq := rfl, last4_eq := rfl,
+      refine ⟨true, { h with v4 := back s4', v4_len := i1, last4 := (0#u32, none), last4_until := core.num.U64.MAX },
+          { run := by rw [hrun]; rfl, config_mtu := ⟨rfl, rfl⟩, v6_eq := rfl, v6_len_eq := rfl,
             last6_eq := rfl, limit_eq := rfl, limit4_eq := rfl, icmp_eq := rfl, payload_max_eq := rfl,
             routes4_len_eq := rfl, routes6_len_eq := rfl, now_eq := rfl, want_wake_eq := rfl,
             path_mtu_eq := rfl, redirect4_set_eq := rfl, redirect4_gw_eq := rfl, groups4_len_eq := rfl,

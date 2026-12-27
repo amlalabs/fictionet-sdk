@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicUdpSplitSendCommit
 import StackProofs.Top.Glue.PollPublicUdpLifecycleOccupancy
+import UdpLayer.Top.SendQueue
 
 /-! # A UDP reservation between `send_room` and `send_written`
 
@@ -64,9 +65,9 @@ octets, and arrivals go behind it. -/
 def UdpRxGrown (mem : memory.Memory UM U P Rows Addr) (before after : Queue U P) : Prop :=
   ∀ es met pay, UdpQueue.View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
       before es met pay →
-    ∃ more met' pay', UdpQueue.View mem.coreconvertAsRefSelf_MetaSliceMetaInst
-      mem.coreconvertAsRefSelf_PayloadSliceU8Inst after (es ++ more) met' pay' ∧
-      ∀ m ∈ es, UdpQueue.octetsOf pay'.val m = UdpQueue.octetsOf pay.val m
+    ∃ old more met' pay', UdpQueue.View mem.coreconvertAsRefSelf_MetaSliceMetaInst
+      mem.coreconvertAsRefSelf_PayloadSliceU8Inst after (old ++ more) met' pay' ∧
+      old.map (UdpLayerTop.waitingOf pay'.val) = es.map (UdpLayerTop.waitingOf pay.val)
 
 /-- What a poll or a sync may make of a row: it aged, and its receive queue only grew. -/
 structure UdpRowPolled (mem : memory.Memory UM U P Rows Addr) (before after : Socket U P) : Prop

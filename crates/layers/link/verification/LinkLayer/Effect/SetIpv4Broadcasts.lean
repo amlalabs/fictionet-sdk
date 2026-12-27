@@ -4,13 +4,14 @@ import LinkLayer.Effect.Emptied
 import LinkLayer.Effect.ForgetNeighbourHint
 import LinkLayer.Effect.TrimNeighbours
 import LinkLayer.Effect.Spaced
+import LinkLayer.Lemmas.Arp.Rearm
 import LinkLayer.Lemmas.StationSend
 
 /-! # `Link::set_ipv4_broadcasts`, the one place proofs read it
 
 Effect relation characterizing the broadcast-copy loop, neighbour-clearing loop
 (including `forget_neighbour_hint`), trailing-empty `trim_neighbours`, and
-`next_arp` recomputation performed by `Link.set_ipv4_broadcasts`. Also
+`rearm_arp` call made by `Link.set_ipv4_broadcasts`. Also
 includes capacity and shortening-tail theorems for `Link.set_ipv4_broadcasts`. -/
 
 open Aeneas Aeneas.Std Result
@@ -211,7 +212,7 @@ structure SetIpv4BroadcastsRun
     { link with ipv4_broadcasts := w.placesBack w.places1, broadcasts_len := w.broadcastsLen }
     0#usize w.afterLoop
   trimCall : Link.trim_neighbours mem w.afterLoop = ok w.afterTrim
-  nextArpCall : Link.next_arp mem w.afterTrim = ok w.arpDue
+  rearmCall : Link.rearm_arp mem w.afterTrim = ok { w.afterTrim with arp_due := w.arpDue }
   outEq : out = { w.afterTrim with arp_due := w.arpDue }
 
 private theorem loop1_of_run
@@ -442,8 +443,7 @@ theorem set_ipv4_broadcasts_to_run
       upward_notices := upn, now := now_, due := due_, arp_due := arpd, deferred := dfr,
       last_deferral := ldf, prior_deferral := pdf }
   obtain ⟨afterTrim, htrim, h⟩ := Library.bind_ok_inv h
-  obtain ⟨arpDue, harp, h⟩ := Library.bind_ok_inv h
-  obtain rfl := Result.ok_injective h
+  obtain ⟨arpDue, rfl⟩ := LinkLayerArp.rearm_arp_frame mem h
   exact ⟨{ places := places, placesBack := back, places1 := places1, broadcastsLen := len,
            afterLoop := afterLoop, afterTrim := afterTrim, arpDue := arpDue }, {
     bcastMut := hmut
@@ -452,7 +452,7 @@ theorem set_ipv4_broadcasts_to_run
       { self with ipv4_broadcasts := back places1, broadcasts_len := len } afterLoop 0#usize
       (by omega) hloop
     trimCall := htrim
-    nextArpCall := harp
+    rearmCall := h
     outEq := rfl
   }⟩
 
@@ -469,7 +469,7 @@ theorem set_ipv4_broadcasts_of_run
   rw [r.copyRun, Std.bind_ok]
   simp only [Std.uncurry_apply_pair]
   rw [loop1_of_run mem r.loopRun, Std.bind_ok]
-  simp only [packLink, Std.uncurry_apply_pair, r.trimCall, Std.bind_ok, r.nextArpCall, r.outEq]
+  simp only [packLink, Std.uncurry_apply_pair, r.trimCall, Std.bind_ok, r.rearmCall, r.outEq]
 
 /-- Characterization of `Link::set_ipv4_broadcasts` in terms of `SetIpv4BroadcastsRun`. -/
 theorem set_ipv4_broadcasts_effect

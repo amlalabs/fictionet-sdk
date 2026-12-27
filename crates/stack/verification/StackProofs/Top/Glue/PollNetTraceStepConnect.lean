@@ -14,7 +14,7 @@ theorem PublicCall.connect_steps {p : PublicProfile} {before : p.State} {model :
     {handle : sockets.TcpHandle} {minted : handle.tag ≠ 0#u64} {remote : sockets.Endpoint}
     {endpoint : sockets.ListenEndpoint} {answer : core.result.Result Unit sockets.tcp.ConnectError}
     {next : p.TcpTable} {context : iface.context.Context}
-      (ran : sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState.cx remote
+      (ran : sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState.cx before.ifaceState.stack remote
         endpoint = ok (answer, next, context)) :
     (PublicCall.connect (p := p) (before := before) handle minted remote endpoint answer next context ran :
       PublicCall p before ({ before with ifaceState := { before.ifaceState with cx := context }, sockets :=

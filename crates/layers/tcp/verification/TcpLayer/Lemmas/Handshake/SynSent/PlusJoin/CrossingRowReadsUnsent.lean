@@ -119,7 +119,7 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
       (slotRecordId at_ row) after
       (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m))
     (hfreshSeat : row.reopen.from_tw = false →
-      FreshIssSelected key row ∧ row.incarnation.isn_chosen_at.val ≤ s'.clock.val)
+      FreshIssSelected key row ∧ row.incarnation.isn_chosen_at.val / 1000 ≤ s'.clock.val)
     (hopen_a : row.incarnation.opened = .Active) :
     TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws config key cookieKey deviceMtu s'
       (l ++ [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m])
@@ -305,7 +305,7 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
       have user : after.user_timeout_at ≠ seq.FAR := fun far => runs (UScalar.eq_of_val_eq (by rw [e_idle, far]))
       obtain ⟨on, four, unprobed, waits, later⟩ := live user
       exact ⟨⟨n_idle.trans hidr, .inr ⟨user, on, four, unprobed, waits⟩⟩,
-        min after.retrans.retry_since.val after.last_heard.val, by omega, by rw [e_idle, e_ut]; exact later⟩
+        min (min after.retrans.retry_since.val after.retrans.probe_since.val) after.last_heard.val, by omega, by rw [e_idle, e_ut]; exact later⟩
   exact {
     toRowClauses := (hRows.rows at_ row hslot).frame [.coldMask, .coldTx, .coldRx, .state, .reset,
         .closeReport, .sendFin, .sendUna, .sendIss, .sendMax, .sendLen, .recvFin, .recvNext,

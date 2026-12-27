@@ -87,7 +87,7 @@ theorem r2_cond_snoc_r1 {M : Type} (cfg : EndpointConfig) (a : Agreed)
     (wirePosition : ∀ y, earliestRtoPosition a tr = some y →
       earliestOutstanding a (proj tr) = some y) :
     let tr1 := tr ++ [.negativeAdvice t, .report t .excessiveRetransmission]
-    userTimeoutExpiredAt a tr1 t = userTimeoutExpiredAt a tr t ∧
+    (userTimeoutExpiredAt a tr t = false → userTimeoutExpiredAt a tr1 t = false) ∧
     (∀ kind, (kind = .r2Timeout ∨ kind = .r2ToListen) →
       TimerCloseCond cfg a tr t kind →
       TimerCloseCond cfg a tr1 t kind) := by
@@ -141,7 +141,7 @@ theorem r2_cond_snoc_r1 {M : Type} (cfg : EndpointConfig) (a : Agreed)
       trAdvice ++ [.report t .excessiveRetransmission] :=
     (List.append_assoc tr [.negativeAdvice t] [.report t .excessiveRetransmission]).symm
   rw [entries]
-  exact ⟨timeoutReport.trans timeoutAdvice,
+  exact ⟨fun runs => timeoutReport (timeoutAdvice runs),
     fun kind kindOk close => closeReport kind kindOk (closeAdvice kind kindOk close)⟩
 
 theorem reportR1_after_negativeAdvice {M : Type}
@@ -178,7 +178,8 @@ theorem user_timeout_waited_rfc {Bf Rn : Type}
     (hnz : ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes ∧ row.send.iss.val < row.send.una.val))
     (hnot_first : ¬ (TcpEffect.halfOpenPassive row = true ∧ row.incarnation.retrans.retransmissions = 0#u8))
     (waiting : TcpEffect.undelivered row = true)
-    (hwaited : row.retrans.retry_since.val + row.settings.user_timeout_ms.val ≤ now.val)
+    (positive : 1 ≤ row.settings.user_timeout_ms.val)
+    (hwaited : (TcpEffect.undeliveredSince row).val + row.settings.user_timeout_ms.val ≤ now.val)
     (hiss : row.send.iss.val ≤ row.send.una.val)
     (hsyn_no_pa : row.send.una = row.send.iss → probesAnswered inc.agreed inc.proto = false)
     (hrel_ho : relistens inc.agreed inc.proto = true → TcpEffect.halfOpenPassive row = true)
@@ -211,8 +212,11 @@ theorem user_timeout_waited_rfc {Bf Rn : Type}
       have hnz_cnt : row.incarnation.retrans.retransmissions ≠ 0#u8 := fun hz => hnot_first ⟨hho_t, hz⟩
       exact Or.inr (Nat.pos_of_ne_zero (mt (waits.counted waiting).mpr hnz_cnt))
   exact ⟨htw_f, TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_eq_true_of inc.agreed (entries inc.log) now.val
-    row.settings.user_timeout_ms.val row.retrans.retry_since.val (UInt32.ofNat row.send.una.val)
-    hpa_f hset position hho since hwaited⟩
+    row.settings.user_timeout_ms.val (TcpEffect.undeliveredSince row).val (UInt32.ofNat row.send.una.val)
+    hpa_f hset position hho (since.resolve_right fun never => by
+      have := congrArg UScalar.val never.1
+      have := u64_val_le_far now
+      omega) hwaited⟩
 
 theorem idle_due_true_far_rfc {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
@@ -223,16 +227,16 @@ theorem idle_due_true_far_rfc {Bf Rn : Type}
     (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hfar : idleUtAtFar row now)
     (hiss : row.send.iss.val ≤ row.send.una.val)
-    (hout_le : row.retrans.retry_since.val ≤ now.val)
+    (positive : 1 ≤ row.settings.user_timeout_ms.val)
     (hsyn_no_pa : row.send.una = row.send.iss → probesAnswered inc.agreed inc.proto = false)
     (hrel_ho : relistens inc.agreed inc.proto = true → TcpEffect.halfOpenPassive row = true)
     (waits : WaitsAgree row inc) :
     CloseOk inc.agreed inc.proto now.val .timeout ∧
     TimerCloseCond tcpEndpointConfig inc.agreed (entries inc.log) now.val .idleUserTimeout := by
   obtain ⟨_, hms_lt, hft, hnot_tw, hnz, hnot_first, waiting, hle_sub⟩ := hfar
-  change row.settings.user_timeout_ms.val ≤ now.val - row.retrans.retry_since.val at hle_sub
+  change row.settings.user_timeout_ms.val ≤ now.val - (TcpEffect.undeliveredSince row).val at hle_sub
   exact user_timeout_waited_rfc now hrm (fun h => by rw [h] at hms_lt; omega) hft hnot_tw hnz hnot_first waiting
-    (by omega) hiss hsyn_no_pa hrel_ho waits
+    positive (by omega) hiss hsyn_no_pa hrel_ho waits
 
 /-! ## 3. `una_eq_nxt_cong_clean`: when `st.una = st.nxt`, `dupAcks = 0`, `inRecovery = false`, `(lossEpisode).1 = none` -/
 

@@ -163,7 +163,7 @@ theorem set_ipv4_broadcasts_withMtu (mtu : U32) {s s' : ArrayLink} {bs : Slice U
       copyRun := hw.copyRun
       loopRun := set_ipv4_broadcasts_loop_withMtu mtu hw.loopRun
       trimCall := trim_neighbours_withMtu mtu hw.trimCall
-      nextArpCall := (next_arp_withMtu mtu w.afterTrim).trans hw.nextArpCall
+      rearmCall := rearm_arp_same (s := w.afterTrim) (t := withMtu mtu w.afterTrim) rfl rfl rfl hw.rearmCall
       outEq := by rw [hw.outEq]; rfl }
 
 /-! ## Direct `address4`, `set_ipv4_broadcasts` and `request6` -/
@@ -182,60 +182,73 @@ private theorem disabledV6EthConfigKept_append_silent {c₀ : _root_.Link.Calls.
     up := by simpa [Machines.Rfc.madeUp, List.flatMap_append, hu] using hkept.up
     down := by simpa [Machines.Rfc.madeDown, List.flatMap_append, hd] using hkept.down }
 
-/-- Unconditional direct `Link.address4` step under `DisabledV6EthConfigRel c₀`,
-leaving Link-to-IP history `h` and `s.now` unchanged. -/
-theorem DisabledV6EthConfigRel.address4_step {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
-    (rel : DisabledV6EthConfigRel c₀ s l h) (rq : fictionet_interface_packets.Address4Request) :
-    ∃ s', Link.address4 Mem s rq = ok s' ∧
-      DisabledV6EthConfigRel c₀ s' (l ++ [.directAddress4 (readAddress4Request rq)]) h := by
+/-- Direct `Link.address4` under `DisabledV6EthConfigRel c₀`, made while the Link's own clock stands
+at `clock`, leaving Link-to-IP history `h` unchanged. -/
+theorem DisabledV6EthConfigRel.address4_step_at {c₀ : _root_.Link.Calls.Config}
+    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed} {clock : U64}
+    (rel : DisabledV6EthConfigRel c₀ s l h)
+    (rq : fictionet_interface_packets.Address4Request) :
+    ∃ s', Link.address4 Mem { s with now := clock } rq = ok s' ∧
+      DisabledV6EthConfigRel c₀ { s' with now := s.now } (l ++ [.directAddress4 (readAddress4Request rq)]) h := by
   obtain ⟨cs, body⟩ := rel
   have inv := body.inv
-  obtain ⟨s2_sh, q2_sh, post⟩ := address4_spec_with_frame inv.shadow rq
+  obtain ⟨s0_sh, q2_sh, run, step, valid, frame⟩ := address4_spec_at inv.shadow rq
+  let s2_sh : ArrayLink := { s0_sh with now := s.now }
   let s2 : ArrayLink := withMtu s.device_mtu s2_sh
   obtain ⟨ha4_real, hd2, hnd2, hdue2⟩ :=
-    address4_withMtu s.device_mtu (shadowLink s) rq s2_sh post.run
-  rw [withMtu_withMtu, withMtu_self inv.s_link_mtu] at ha4_real
+    address4_withMtu s.device_mtu { shadowLink s with now := clock } rq s0_sh run
+  have own : withMtu s.device_mtu { shadowLink s with now := clock } = { s with now := clock } :=
+    congrArg (fun link : ArrayLink => { link with now := clock }) (withMtu_self inv.s_link_mtu)
+  rw [own] at ha4_real
   have hsh_s2 : shadowLink s2 = s2_sh := by
     dsimp only [s2]; rw [shadowLink_withMtu]; dsimp only [shadowLink]
     have hdm : s2_sh.device_mtu = 1500#u32 := hd2
     rw [← hdm]; exact withMtu_self (by rw [hdm, hnd2]; rfl)
   obtain ⟨hstep2, hdis2, hmiss2, hmtu2, hown2, hdups2, hcache2, hrouters2, hona2, hons2, hen2, hrs2⟩ :=
-    unshadow_address4 inv post.step
+    unshadow_address4 inv step
   let q2 := unshadowState s.device_mtu.val q2_sh
   have hsh_q2 : shadowState q2 = q2_sh := shadowState_unshadowState hdis2 hmiss2 hmtu2
-  have hnow2 : s2.now = s.now := by
-    change s2_sh.now = s.now
-    have hf : s2_sh.now = (shadowLink s).now := by rw [post.frame]
-    exact hf
+  have hnow2 : s2.now = s.now := rfl
   have hfresh2 : ∀ ea ∈ q2.arp.table, q2.arp.clock < ea.2 + (effectiveConfig c₀ cs).station.timeout := by
-    obtain ⟨-, table, clock⟩ := address4_step_keeps post.step
+    obtain ⟨-, table, clock⟩ := address4_step_keeps step
     change ∀ ea ∈ q2_sh.arp.table, q2_sh.arp.clock < _
     rw [table, clock]
     exact inv.fresh
   have hcap2 : ResolutionCapacity (shadowLink s2) := by
     rw [hsh_s2]
-    exact inv.cap.frame (by rw [post.frame]) (by rw [post.frame]) (by rw [post.frame])
+    exact inv.cap.frame (congrArg (·.neighbours) frame) (congrArg (·.nd.cache) frame) (congrArg (·.owed_up_len.val) frame).le
   have hs2_nd : s2.nd = s.nd := by
     have h1 : s2.nd = { s2_sh.nd with link_mtu := s.device_mtu } := rfl
     have h2 : (shadowLink s).nd = { s.nd with link_mtu := 1500#u32 } := rfl
-    rw [h1, hnd2, h2]
+    have h3 : s2_sh.nd = (shadowLink s).nd := hnd2
+    rw [h1, h3, h2]
     have hlm := inv.s_link_mtu
     generalize s.nd = nd0 at hlm ⊢
     cases nd0; simp only at hlm ⊢; subst hlm; rfl
   have inv2 : DisabledV6EthInv (effectiveConfig c₀ cs) s2 q2 :=
     mk_disabled_inv inv rfl hs2_nd hdue2 (by rw [hnow2]; exact inv.now_lt_max)
-      (address4_no_nd (s' := s2_sh) inv.shadow.addrs4_len inv.shadow.owed_start_lt inv.shadow.owed_len_le post.run
-        inv.nd_empty.owed_no_nd)
+      (address4_no_nd (s := { shadowLink s with now := clock }) (s' := s0_sh) inv.shadow.addrs4_len
+        inv.shadow.owed_start_lt inv.shadow.owed_len_le run inv.nd_empty.owed_no_nd)
       rfl rfl rfl hown2 hdups2 hcache2 hrouters2 hona2 hons2 hen2 hrs2
-      (by rw [hsh_s2, hsh_q2]; exact post.inv) hcap2 hfresh2
+      (by rw [hsh_s2, hsh_q2]; exact valid) hcap2 hfresh2
   let cs' : LinkConfigState := { cs with state := q2 }
   have hstep' : LinkConfigStep c₀ cs (.directAddress4 (readAddress4Request rq)) cs' := ⟨hstep2, rfl, rfl⟩
-  exact ⟨s2, ha4_real, cs',
+  exact ⟨withMtu s.device_mtu s0_sh, ha4_real, cs',
     { runs := .snoc body.runs hstep'
       kept := disabledV6EthConfigKept_append_silent body.runs body.kept hstep' rfl rfl rfl rfl
       plain := body.plain.direct
       inv := inv2 }⟩
+
+/-- The same at the Link's own clock. -/
+theorem DisabledV6EthConfigRel.address4_step {c₀ : _root_.Link.Calls.Config}
+    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    (rel : DisabledV6EthConfigRel c₀ s l h) (rq : fictionet_interface_packets.Address4Request) :
+    ∃ s', Link.address4 Mem s rq = ok s' ∧
+      DisabledV6EthConfigRel c₀ s' (l ++ [.directAddress4 (readAddress4Request rq)]) h := by
+  obtain ⟨s', hrun, after⟩ := rel.address4_step_at (clock := s.now) rq
+  have hrun : Link.address4 Mem s rq = ok s' := hrun
+  have whole : ({ s' with now := s.now } : ArrayLink) = s' := by rw [← (LinkEffect.address4_keeps_parts Mem hrun).now]
+  exact ⟨s', hrun, whole ▸ after⟩
 
 /-- A step that keeps what `DisabledV6EthInv` reads outside the shadow link keeps it, given
 the shadow's invariant and room. -/

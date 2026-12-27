@@ -15,6 +15,7 @@ public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Wire
 public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_send
+public import FictionetEngineHttp1.Groups.rules_Http1_date
 public import FictionetEngineHttp1.Groups.rules_Http1_resume_after_connect
 public import FictionetEngineHttp1.Groups.rules_Http1_start_response
 public import FictionetEngineHttp1.Groups.rules_Http1_drop_oldest
@@ -70,7 +71,10 @@ def rules.Http1.send_error
     match o with
     | none => ok self
     | some request =>
-      let date ← ClockInst.date self.clock self.now
+      let date ←
+        rules.Http1.date coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+          fictionet_proto_http1http1sendKnowledgeInst ClockInst self
       let (o1, e) ←
         rules.error_head fictionet_proto_http1http1sendKnowledgeInst
           self.encoder request.request date exchange.received status kind

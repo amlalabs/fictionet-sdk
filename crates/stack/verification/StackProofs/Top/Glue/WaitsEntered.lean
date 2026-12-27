@@ -72,16 +72,16 @@ theorem WaitsIntake.entered (kept : WaitsIntake p Before Waits) {s timed cfg : p
     (later : ∀ t : U64, s.stack.last_now.val < t.val → Before { s.stack with last_now := t } ss)
     (advance : iface.InterfaceOf.advance_time s timestamp = ok (eff, timed))
     (routes : (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg) :
-    WaitsEntered Before cfg.stack (clockedSockets ss timed.stack.last_now) := by
+    WaitsEntered Before cfg.stack (clockedSockets ss timed.stack.last_now timed.clockMicros) := by
   have frame := iface_advance_time_stack advance
   have count : timed.stack.config_gen = s.stack.config_gen := congrArg (·.config_gen) frame
-  have waits : Before timed.stack (clockedSockets ss timed.stack.last_now) := by
-    refine kept.first.table ?_ rfl
+  have waits : Before timed.stack (clockedSockets ss timed.stack.last_now timed.clockMicros) := by
+    refine kept.first.clock ?_
     rcases (advance_time_keeps_ready advance ready).2.1.eq_or_lt with same | less
     · exact kept.first.untold (kept.before stands.waits) (.copy (congrArg (·.link) frame) (congrArg (·.ip) frame)
         (UScalar.eq_of_val_eq same.symm) (congrArg (·.lookups) frame))
     · exact frame ▸ later _ less
-  have still : WaitsEntered Before timed.stack (clockedSockets ss timed.stack.last_now) :=
+  have still : WaitsEntered Before timed.stack (clockedSockets ss timed.stack.last_now timed.clockMicros) :=
     ⟨count ▸ stands.marked, ⟨_, waits⟩, .inl waits⟩
   split at routes
   · unfold iface.InterfaceOf.routes_due at routes
@@ -93,7 +93,7 @@ theorem WaitsIntake.entered (kept : WaitsIntake p Before Waits) {s timed cfg : p
       have marked := stack_configure_preserves_config_gen_marked still.marked configured
       have counted := WaitsStand.counted (Waits := Before) ⟨stands.marked, kept.before stands.waits, stands.inStep⟩ marked
         (count ▸ stack_configure_config_gen_changes configured)
-      exact ⟨marked, ⟨_, waits⟩, counted.now_.imp_left (kept.first.table · rfl)⟩
+      exact ⟨marked, ⟨_, waits⟩, counted.now_.imp_left kept.first.clock⟩
   · cases Library.ok_inj routes; exact still
 
 #print axioms WaitsIntake.entered

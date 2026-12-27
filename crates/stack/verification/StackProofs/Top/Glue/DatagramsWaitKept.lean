@@ -23,6 +23,7 @@ private theorem EachPutOff.carried {Q : Stack p.R p.MB → U64 → Address → A
   sync waits run _ := fun _ => (waits 0#u64).sync run
   marks := id
   table waits _ := waits
+  clock := id
 
 /-- What each call of a poll does to the datagrams UDP put off. Until UDP is asked for its reports, some may have been put
 off before. -/

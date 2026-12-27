@@ -982,11 +982,21 @@ impl Episode {
             // + 3 SMSS; a cut never grows cwnd; an ACK of nothing new grows
             // cwnd only in recovery (inflation, one SMSS); an advancing ACK
             // grows cwnd by at most one SMSS outside CUBIC avoidance.
+            // One exception: the ACK of our SYN may put ssthresh back to its
+            // initial value, and to no other (RFC 5681 section 3.1; the spec
+            // has no congestion record before that ACK). The rest is checked
+            // at that ACK too.
+            let ssthresh_restored = p.send.una == p.send.iss
+                && q.send.una > q.send.iss
+                && q.congestion.ssthresh == INITIAL_SSTHRESH;
             if !matches!(p.state, State::SynSent | State::SynReceived)
                 && (q.congestion.cwnd != p.congestion.cwnd
                     || q.congestion.ssthresh != p.congestion.ssthresh)
             {
                 rep.reach("congestion_step_ok");
+                if ssthresh_restored && p.congestion.ssthresh != INITIAL_SSTHRESH {
+                    rep.reach("ssthresh_restored");
+                }
                 let flight = p.send.max - p.send.una;
                 let in_rec = matches!(p.congestion.recovery, Recovery::Fast | Recovery::Timeout);
                 let (ok, what) = if entered {
@@ -1001,7 +1011,7 @@ impl Episode {
                             && q.congestion.ssthresh <= p.congestion.ssthresh,
                         "cut",
                     )
-                } else if q.congestion.ssthresh > p.congestion.ssthresh {
+                } else if q.congestion.ssthresh > p.congestion.ssthresh && !ssthresh_restored {
                     (false, "ssthresh grew")
                 } else if ack > p.send.una {
                     let ca_cubic = cubic && p.congestion.cwnd > p.congestion.ssthresh;
@@ -1453,6 +1463,9 @@ fn loss_threshold_for(cubic: bool, flight: u64, mss: u64) -> u64 {
     }
 }
 
+/// ssthresh before any loss (RFC 5681 section 3.1: "arbitrarily high").
+const INITIAL_SSTHRESH: u64 = 65535 << 14;
+
 fn entry_msg(p: &Incarnation, q: &Incarnation) -> String {
     format!(
         "entry: cwnd {}->{} ssthresh {}->{} recover {} max {} ru {} flight {}",
@@ -1668,6 +1681,10 @@ fn close_go_open_classes_search() {
 fn congestion_step_ok_search() {
     let rep = search();
     holds(&rep, "congestion_step_ok");
+    assert!(
+        rep.reached.contains_key("ssthresh_restored"),
+        "no ACK of our SYN after a timeout"
+    );
 }
 
 /// The PlanFacts keep-alive clause: a bare segment is the keep-alive plan

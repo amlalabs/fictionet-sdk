@@ -43,7 +43,7 @@ theorem row_unsent_lt
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {c a : conn.Conn B E} {built : output.Built} {len : Usize} {now : U64} {marks : Bool}
     (ready : PreparedRowReady iR iM eR eM c built len)
-    (armed : ArmedFirstHandoff c)
+    (armed : QuietClocks c)
     (run : output.Conn.sent iR iM eR eM c built now = ok a)
     (unaNext : c.incarnation.send.una.val ≤ c.incarnation.send.next.val)
     (span : c.incarnation.send.max.val ≤ c.incarnation.send.una.val + rowFlight c)

@@ -1,3 +1,4 @@
+import StackProofs.Effect.Iface.New
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Glue.PollNativeGivenSetters
 import StackProofs.Top.Glue.PollNetTraceReplay
@@ -104,28 +105,14 @@ private theorem PublicTrace.drawn (calls : PublicTrace p before after) :
 /-- A new network has drawn no port. -/
 private theorem PublicNetStart.drawn {state : p.State} (start : PublicNetStart p state) :
     Drawn state.ifaceState.cx.ports 0 := by
-  have made := start.ifaceNew
-  unfold iface.InterfaceOf.new at made
-  obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
-  obtain ⟨⟨_, _, _⟩, _, made⟩ := Library.bind_ok_inv made
-  simp only [uncurry_apply_pair] at made
-  obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
-  obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
-  obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
-  obtain ⟨stack, _, made⟩ := Library.bind_ok_inv made
-  cases stack with
-  | none => cases (Library.ok_pair_inj made).1
-  | some _ =>
-    obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
-    obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
-    obtain ⟨ports, streams, made⟩ := Library.bind_ok_inv made
-    have fresh := Option.some.inj (Library.ok_pair_inj made).1
-    obtain ⟨first, news, good, zero⟩ := with_generator_spec _ _ () chacha20_computes start.ports.seed
-    have same : first = ports := Library.ok_inj (news.symm.trans streams)
-    rw [start.iface, ← fresh]
-    change Drawn ports 0
-    rw [← same]
-    exact ⟨good, by rw [zero]; exact Nat.le_refl _⟩
+  obtain ⟨_, _, _, _, _, _, _, _, _, ports, _, _, _, _, _, _, _, streams, fresh, _⟩ :=
+    StackEffect.iface_new_some_iff.mp start.ifaceNew
+  obtain ⟨first, news, good, zero⟩ := with_generator_spec _ _ () chacha20_computes start.ports.seed
+  have same : first = ports := Library.ok_inj (news.symm.trans streams)
+  rw [start.iface, fresh]
+  change Drawn ports 0
+  rw [← same]
+  exact ⟨good, by rw [zero]; exact Nat.le_refl _⟩
 
 /-- The next port can be drawn. -/
 theorem public_net_ports_left {initial final : p.State} (start : PublicNetStart p initial)

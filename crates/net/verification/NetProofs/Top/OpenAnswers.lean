@@ -41,7 +41,7 @@ private theorem connect_answers {p : PublicProfile} {T S : Type} {toRemote : cor
     (fun zero => by change PortsLeft made.iface.core.cx; rw [same]; exact ports zero)
   have left : Live (stateOf { withTcp made tcp with iface := { core := { made.iface.core with cx } } } dev) :=
     live.step (.connect h minted _ _ answer tcp cx run)
-  have run : sockets.tcp_calls.TcpSockets.connect p.tcp made.sockets.tcp h made.iface.core.cx (stackEndpoint remote)
+  have run : sockets.tcp_calls.TcpSockets.connect p.tcp made.sockets.tcp h made.iface.core.cx made.iface.core.stack (stackEndpoint remote)
     (stackListenEndpoint named) = ok (answer, tcp, cx) := run
   rw [run, Std.bind_ok]
   exact ⟨_, _, rfl, left⟩

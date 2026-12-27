@@ -9,9 +9,9 @@ import RttProofs
 import TcpProtoSpec.Endpoint
 import TcpProtoSpec.Lookup
 import Sockets.Spec.Core
+import TcpLayer.Effect.Arrive.AckOfSyn
 import TcpLayer.Effect.Alive.ZwpAcked
 import TcpLayer.Lemmas.Acceptable
-import TcpLayer.Effect.Arrive.AckOfSyn
 import TcpLayer.Effect.Arrive.ArriveAckWith
 import TcpLayer.Effect.Arrive.AdvanceUnaCold
 import TcpLayer.Effect.Arrive.HoldForRto

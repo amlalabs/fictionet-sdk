@@ -1,4 +1,5 @@
 module
+public import Http1Engine.Effect.Http1.Active
 public import Http1Engine.Effect.Http1.Send
 public import Http1Engine.Effect.Rules.HalfClose
 import all FictionetEngineHttp1.Groups.rules_Http1_half_close
@@ -30,7 +31,9 @@ inductive HalfCloseRun (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) : Pro
   | sendFinish (hw : s.write ≠ .Ended) (r1 : connection.Rules PENDING)
       (hr1 : connection.Rules.half_close s.rules = ok r1)
       (hsend : rules.Http1.send aR aM cB hH kK cC
-        { s with read := halfCloseRead s.connection.peer_ended, write := .Ended, rules := r1 }
+        { s with
+          read := halfCloseRead s.connection.peer_ended, write := .Ended, rules := r1
+          last_activity := s.now }
         Wire.Finish = ok s')
 
 /-- Two-way effect lemma for `rules.Http1.half_close`. -/
@@ -49,7 +52,7 @@ theorem half_close_iff (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) :
       ok_simp h; obtain ⟨r1, hr1, hs'⟩ := h
       exact .alreadyEnded hw r1 hr1 hs'.symm
     | Ready | Body _ =>
-      rw [hw] at h; simp only [bind_ok, hread, Bool.false_eq_true, ↓reduceIte] at h
+      rw [hw] at h; simp only [bind_ok, hread, Bool.false_eq_true, ↓reduceIte, active_eq] at h
       ok_simp h; obtain ⟨r1, hr1, hsend⟩ := h
       exact .sendFinish (by rw [hw]; simp) r1 hr1 hsend
   · intro h
@@ -59,7 +62,7 @@ theorem half_close_iff (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) :
     | sendFinish hw r1 hr1 hsend =>
       cases hw' : s.write with
       | Ended => exact absurd hw' hw
-      | Ready | Body _ => simp [hread, hr1, hsend]
+      | Ready | Body _ => simp [hread, hr1, active_eq, hsend]
 
 /-- Postcondition of `rules.Http1.half_close`. -/
 structure HalfClosePost (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) : Prop where

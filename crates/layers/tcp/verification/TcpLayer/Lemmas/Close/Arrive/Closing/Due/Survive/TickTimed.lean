@@ -200,7 +200,7 @@ theorem take_general_closing_after_tick
     (hst : row0.state = .Closing ∨ row0.state = .LastAck)
     (harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row0 s2.key decoded sg bytes net
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row0 s2.key s2.micros decoded sg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row0 sg) now1 =
         ok (arrive.Reply.None, final))
     (hfinal : final.state = .Closed ∨ (final.state ≠ .Closed ∧ final.state ≠ .Listen)) :

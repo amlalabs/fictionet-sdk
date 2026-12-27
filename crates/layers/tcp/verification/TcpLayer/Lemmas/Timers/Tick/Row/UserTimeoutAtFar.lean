@@ -24,7 +24,7 @@ theorem inactive_eq_false_iff (st : conn.State) :
   cases st <;> simp [TcpEffect.inactive, HasFourTuple]
 
 theorem userTimeoutAtFar_iff {B E : Type} (row : conn.Conn B E) (now gap : U64)
-    (gapVal : gap.val = now.val - row.incarnation.retrans.retry_since.val) :
+    (gapVal : gap.val = now.val - (TcpEffect.undeliveredSince row).val) :
     TcpEffect.UserTimeoutAtFar row now gap ↔ idleUtAtFar row now := by
   unfold idleUtAtFar
   constructor

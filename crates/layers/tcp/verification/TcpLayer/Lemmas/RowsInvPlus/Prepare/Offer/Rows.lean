@@ -153,8 +153,9 @@ theorem offer_tail_records_plus_at_time
       ⟨_, selected2, nextBuilt2, _, after2, events2, hPlan2, hF01, hF0, hF1, _, hPlusF, hAtF, hOnF⟩ |
       ⟨_, _, _, _, _, hRest2, _, _, _, _, _, _⟩
     · have hS2Key : s2.key = s.key := by unfold s2 stepped; split <;> rfl
+      have hS2Micros : s2.micros = s.micros := by unfold s2 stepped; split <;> rfl
       have hS2Built : s2.built = s.built := by unfold s2 stepped; split <;> rfl
-      rw [hEff2, hS2Key, hS2Built, ← plans] at hPlan2
+      rw [hEff2, hS2Key, hS2Micros, hS2Built, ← plans] at hPlan2
       rw [hClk2] at hAtF hOnF
       obtain ⟨sameCount1, readBack1⟩ := laws.rows.2.1 s.rows i row back mutable selected2
       obtain ⟨sameCount2, readBack2⟩ := laws.rows.2.1 s2.rows i waited back2 mut2 selected2
@@ -289,6 +290,7 @@ theorem offer_tail_records_plus
       change callTime now ≤ (stepped s now).clock.val
       rw [nextClock, effNow_val]; exact Nat.le_max_left _ _)).trans nextClock
   have sameKey : t.key = s.key := by unfold t stepped; split <;> rfl
+  have sameMicros : t.micros = s.micros := by unfold t stepped; split <;> rfl
   have sameBuilt : t.built = s.built := by unfold t stepped; split <;> rfl
   obtain ⟨length, after, events, run, plus, atEvents, onEvents⟩ :=
     offer_tail_records_plus_at_time now H_t.toRel readsT rowsT nbT dueT slotT mutT idleRestart
@@ -324,7 +326,7 @@ theorem offer_tail_records_plus
   have samePrepared : t.prepared = s.prepared := by unfold t stepped; split <;> rfl
   obtain ⟨selected, built, ⟨tail, rfl⟩ | ⟨tail, rfl⟩⟩ :=
     TcpLayerTopTimersProgress.offer_tail_moved mem (back := back) owes noReset owesT noResetT
-      ((TcpEffect.plan_row_moved before).trans (plans s.key s.built)) sameKey sameBuilt sameTime run
+      ((TcpEffect.plan_row_moved before).trans (plans s.key s.micros s.built)) sameKey sameMicros sameBuilt sameTime run
   · refine ⟨length, _, es ++ events, tail, ?_, allAt, allOn⟩
     have same := sameHost selected s.prepared built
     rw [← List.append_assoc]

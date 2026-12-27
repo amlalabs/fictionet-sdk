@@ -21,7 +21,7 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Reset.TimerResetColdFallbackPlus
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.StepClock.StepClockPlus
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
-import TcpLayer.Lemmas.RowsInvPlus.WithPrepared
+import TcpLayer.Lemmas.RowsInvPlus.WithUnread
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Finished.PrepareNoneContinuations
 import TcpLayer.Lemmas.Timers.Progress.Wrap.PrepareFullDeferredOwedResetStep
@@ -188,7 +188,7 @@ theorem prepare_records_of_deferred_owed_offers_at_prior_plus
           intro recoverable
           simpa only [List.append_assoc] using onTime (priorOnTime recoverable)
         exact ⟨length, next, actual, ⟨_, kept', timed', onTime'⟩,
-          fun _ _ _ => ⟨_, TcpLayerTopRowsInvPlus.TcpTopInvPlus.with_prepared kept' .Nothing, timed', onTime'⟩, fun _ _ _ _ => trivial⟩)
+          fun _ _ _ => ⟨_, TcpLayerTopRowsInvPlus.TcpTopInvPlus.with_unread kept' .Nothing _, timed', onTime'⟩, fun _ _ _ _ => trivial⟩)
   have selected := TcpLayerTopTimersProgressWrap.choose_len_of_deferred_owed_of_cold_walk
     mem now H.toRel positive mask deferred scan
   have finish (len : Usize) (prepared : Prepared)

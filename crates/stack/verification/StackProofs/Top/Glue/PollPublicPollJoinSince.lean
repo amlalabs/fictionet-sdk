@@ -72,6 +72,11 @@ def PublicUdpOn (m : PublicModel p) (u : fictionet_layer_udp.Udp p.UM p.U p.P p.
     (h : List PublicUdpHistoryItem) : Prop :=
   ∃ next log accepted ends owing q tagged, PublicUdpAt m u h next log accepted ends owing q tagged
 
+/-- The UDP host went on so, and no socket called it. -/
+abbrev PublicUdpSince (m : PublicModel p) (u : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr)
+    (h : List PublicUdpHistoryItem) : Prop :=
+  PublicUdpOn m u h ∧ NoCallAbove h
+
 /-- Between calls UDP keeps the payload sizes of the interface's MTU. -/
 theorem PublicUdpAt.sizes {m : PublicModel p} {u : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr}
     {h : List PublicUdpHistoryItem} {next : PublicSourceHistory} {log : PublicUdpLog}
@@ -123,22 +128,22 @@ def PublicIpSpec (p : PublicProfile) : Prop := ∀ m : PublicModel p,
 185 have each native call; this puts them in the form the composition takes. -/
 def PublicUdpLawfulSince (p : PublicProfile) : Prop := ∀ m : PublicModel p,
   Lawful (StackHeadlineJoin.udpTakes p.udp.fictionet_layer_udpmemoryMemoryInst) (publicUdpPollApi p) Udp.maxLength
-      TcpProtoSpec.HostCalls.tcpBack (fun _ _ => True) (PublicUdpOn m) (fun _ _ => True)
+      TcpProtoSpec.HostCalls.tcpBack (fun _ _ => True) (PublicUdpSince m) (fun _ _ => True)
       (fun rq len => len = rq.payload.val) (fun _ => True) (fun _ _ => False)
       (evidenceOk (some Udp.Host.udpArrivalEvidence)) ∧
     Answers (StackHeadlineJoin.udpTakes p.udp.fictionet_layer_udpmemoryMemoryInst) (fun _ _ => True)
-      (PublicUdpOn m) (fun _ => True) (evidenceOk (some Udp.Host.udpArrivalEvidence)) ∧
-    (∀ {u h} (now : U64) (token : U128), PublicUdpOn m u h →
+      (PublicUdpSince m) (fun _ => True) (evidenceOk (some Udp.Host.udpArrivalEvidence)) ∧
+    (∀ {u h} (now : U64) (token : U128), PublicUdpSince m u h →
       ∃ u', (StackHeadlineJoin.udpTakes p.udp.fictionet_layer_udpmemoryMemoryInst).LayerInst.failed_v6 u now token =
-        ok u' ∧ PublicUdpOn m u' (h ++ [.failed token.val])) ∧
-    (∀ {u₀ u h₀ h now hd} (token : U128), PublicUdpOn m u₀ h₀ →
+        ok u' ∧ PublicUdpSince m u' (h ++ [.failed token.val])) ∧
+    (∀ {u₀ u h₀ h now hd} (token : U128), PublicUdpSince m u₀ h₀ →
       (StackHeadlineJoin.udpTakes p.udp.fictionet_layer_udpmemoryMemoryInst).LayerInst.prepare u₀ now =
-        ok (some hd, u) → (∃ a, hd.requested.destination = .V6 a) → PublicUdpOn m u h →
+        ok (some hd, u) → (∃ a, hd.requested.destination = .V6 a) → PublicUdpSince m u h →
       ∃ w d, (StackHeadlineJoin.udpTakes p.udp.fictionet_layer_udpmemoryMemoryInst).LayerInst.waiting_for_v6 u token =
           ok w ∧
         (StackHeadlineJoin.udpTakes p.udp.fictionet_layer_udpmemoryMemoryInst).LayerInst.deferred w now = ok d ∧
-        PublicUdpOn m d (h ++ [.waiting token.val, .deferred (callTime now)])) ∧
-    ∀ {u h}, PublicUdpOn m u h → PublicUdpOn m { u with too_big := none } h
+        PublicUdpSince m d (h ++ [.waiting token.val, .deferred (callTime now)])) ∧
+    ∀ {u h}, PublicUdpSince m u h → PublicUdpSince m { u with too_big := none } h
 
 /-- A record IP hands up is TCP's only where `heard`. -/
 abbrev TcpHears (heard : Prop) (record : fictionet_interface_datagrams.Up
@@ -167,7 +172,8 @@ def PublicJoinedSince (m : PublicModel p) (host : fictionet_layer_tcp.Tcp p.TM p
       (ChainInv linkTakes (ipStill p.R p.MB)
         (PublicLinkSince m T takes)
         (fun ip h => LayerTimed (PublicIpKept m) m.ipRules T m.ipLog m.ipEvents ip h ∧ clock ip h)))
-    (fun pair h => PairInv ipUpRouted (PublicTcpSince m host T) (PublicUdpOn m) pair h ∧ FromBelow (TcpHears heard) h) s H
+    (fun pair h => PairInv ipUpRouted (PublicTcpSince m host T) (PublicUdpSince m) pair h ∧
+      FromBelow (TcpHears heard) h) s H
 
 /-- UDP keeps the payload sizes it had where the step began. -/
 theorem PublicJoinedSince.sizes {m : PublicModel p} {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} {T : U64}
@@ -176,7 +182,7 @@ theorem PublicJoinedSince.sizes {m : PublicModel p} {host : fictionet_layer_tcp.
     (joined : PublicJoinedSince m host T clock heard takes s H) {state : p.State} (at_ : PublicPollAt p state m)
     (was : PayloadsAt m.base.mtu.val (udpSizes state.sockets.udp.udp)) :
     PayloadsAt m.base.mtu.val (udpSizes s.upper.second) := by
-  obtain ⟨_, _, _, ⟨⟨_, _, _, ⟨_, _, _, _, _, _, _, since⟩, _⟩, _⟩, _⟩ := joined
+  obtain ⟨_, _, _, ⟨⟨_, _, _, ⟨⟨_, _, _, _, _, _, _, since⟩, _⟩, _⟩, _⟩, _⟩ := joined
   exact since.sizes at_ was
 
 end StackGlue.Poll

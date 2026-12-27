@@ -312,8 +312,8 @@ private theorem tick_step_ends {B E : Type}
 private theorem seat_syn_iss_step_ends {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {row out : conn.Conn B E} {key : Std.Array U8 32#usize} {now : U64}
-    (run : seat_syn_iss iR iM eR eM row key now = ok out) : StepEnds row out := by
+    {row out : conn.Conn B E} {key : Std.Array U8 32#usize} {micros : Std.U64} {now : U64}
+    (run : seat_syn_iss iR iM eR eM row key micros now = ok out) : StepEnds row out := by
   rw [TcpEffect.seat_syn_iss_eq] at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨iss, _, run⟩ := Library.bind_ok_inv run
@@ -333,9 +333,9 @@ private theorem hold_step_ends {B E : Type}
 private theorem plan_row_step_ends {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {row out : conn.Conn B E} {key : Std.Array U8 32#usize}
+    {row out : conn.Conn B E} {key : Std.Array U8 32#usize} {micros : Std.U64}
     {built next : output.Built} {now : U64} {result : U8}
-    (run : plan_row iR iM eR eM row key built now = ok (result, out, next)) : StepEnds row out := by
+    (run : plan_row iR iM eR eM row key micros built now = ok (result, out, next)) : StepEnds row out := by
   have segTail : ∀ {cur : conn.Conn B E} {plan : output.Plan},
       (if plan.seq < cur.incarnation.send.max then do
         let i3 ← lift (arrive.SYN ||| arrive.FIN)

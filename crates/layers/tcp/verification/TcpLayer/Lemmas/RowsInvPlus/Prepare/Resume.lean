@@ -58,12 +58,12 @@ theorem resumed_row {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
         mem.coreconvertAsMutSelf_RunsSliceRunInst waited = ok waited ∧
       waited.owes = true ∧ waited.reset = .None ∧ waited.now = s.clock ∧
       waited.incarnation.congestion = row.incarnation.congestion ∧
-      (∀ key built, plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      (∀ key micros built, plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst row key built s.clock =
+          mem.coreconvertAsMutSelf_RunsSliceRunInst row key micros built s.clock =
         plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst waited key built s.clock) ∧
+          mem.coreconvertAsMutSelf_RunsSliceRunInst waited key micros built s.clock) ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu { s with rows := back (some waited) } l h ∧
       SlotSome mem { s with rows := back (some waited) } i waited ∧
       ∃ back', mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut (back (some waited)) i =
@@ -78,8 +78,8 @@ theorem resumed_row {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
   obtain ⟨waited, wait⟩ :=
     TcpLayerTopTimersOfferRow.resume_wait_total reads rows.1 notBefore slot owes noReset
   have synced := rows.1.syn_una_iss_sync i row slot
-  have plans := fun key built => TcpLayerTopTimersOfferRow.plan_row_resumed (key := key) (built := built)
-    atClock wait
+  have plans := fun key micros built => TcpLayerTopTimersOfferRow.plan_row_resumed (key := key) (micros := micros)
+    (built := built) atClock wait
     (unsent_syn_waits_not inputs (fun syn => (synced (by rcases syn with st | st <;> rw [st] <;> trivial)).1 syn) wait)
   have settled := TcpLayerTopTimersOfferRow.resume_wait_settled wait
   -- A segment the layer below put off was put off at a time in the log.

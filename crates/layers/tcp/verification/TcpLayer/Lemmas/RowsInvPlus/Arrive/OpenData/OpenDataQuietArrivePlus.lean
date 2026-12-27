@@ -354,7 +354,7 @@ theorem openData_quiet_arrive_plus
     have hrow_arr := TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row0 row0 base.key decoded sg bytes net decoded.fields.source_port
+      row0 row0 base.key (micros := base.micros) decoded sg bytes net decoded.fields.source_port
       decoded.fields.destination_port (dgCeBit dg) (TcpEffect.rowSynOffer row0 sg) now1 htick
       (open_data_open_with_state openRow)
     obtain ⟨final, hopen_with, hrun⟩ :=
@@ -362,7 +362,7 @@ theorem openData_quiet_arrive_plus
         openRow hwf1b hsound1b env0 hsyn_est (by omega) (by omega)
     have harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row0 base.key decoded sg bytes net
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row0 base.key base.micros decoded sg bytes net
         decoded.fields.source_port decoded.fields.destination_port (dgCeBit dg)
         (TcpEffect.rowSynOffer row0 sg) now1 =
           ok (.None, TcpEffect.waitedRow final) := by

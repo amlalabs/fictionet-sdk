@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetInterfacePackets.Groups.Address4Request
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.Link_next_arp_loop
+public import FictionetLayerLink.Groups.Link_rearm_arp
 public import FictionetLayerLink.Groups.Link_place4_loop
 public import FictionetLayerLink.Groups.close_up_loop
 public import FictionetLayerLink.Groups.Link_withdraw4
@@ -62,10 +62,8 @@ def Link.address4
         let places1 ← Slice.update places self.addresses_len address
         let i1 ← self.addresses_len + 1#usize
         let t := as_mut_back places1
-        let i2 ←
-          Link.next_arp memoryMemoryInst
-            { self with addresses := t, addresses_len := i1 }
-        ok { self with addresses := t, addresses_len := i1, arp_due := i2 }
+        Link.rearm_arp memoryMemoryInst
+          { self with addresses := t, addresses_len := i1 }
       else let t := as_mut_back places
            ok { self with addresses := t }
   | fictionet_interface_packets.Address4Request.Withdraw address =>

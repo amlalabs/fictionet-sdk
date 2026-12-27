@@ -23,16 +23,17 @@ namespace TcpLayerSentFrame
 
 theorem plan_row_pf {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (pm : U64) (row : conn.Conn B E) (key : Array U8 32#usize) (built : output.Built) (now : U64) :
-    plan_row iR iM eR eM (setPath pm row) key built now =
-      mapMid (setPath pm) <$> plan_row iR iM eR eM row key built now := by
+    (pm : U64) (row : conn.Conn B E) (key : Array U8 32#usize) {micros : Std.U64} (built : output.Built) (now : U64) :
+    plan_row iR iM eR eM (setPath pm row) key micros built now =
+      mapMid (setPath pm) <$> plan_row iR iM eR eM row key micros built now := by
   unfold plan_row
   repeat frame_sim pm
 
 theorem plan_row_sm {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {pm : U64} {x y : conn.Conn B E} {key : Array U8 32#usize} {built : output.Built} {now : U64} (h : x = setPath pm y) :
-    plan_row iR iM eR eM x key built now = mapMid (setPath pm) <$> plan_row iR iM eR eM y key built now := by
+    {pm : U64} {x y : conn.Conn B E} {key : Array U8 32#usize} {micros : Std.U64} {built : output.Built} {now : U64} (h : x = setPath pm y) :
+    plan_row iR iM eR eM x key micros built now =
+        mapMid (setPath pm) <$> plan_row iR iM eR eM y key micros built now := by
   subst h
   exact plan_row_pf iR iM eR eM pm y key built now
 

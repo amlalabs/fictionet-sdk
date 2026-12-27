@@ -1,3 +1,4 @@
+import AddressOctets
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryState
 import StackProofs.Top.Glue.UdpSourced
 
@@ -22,11 +23,11 @@ private theorem from_be_zero6' : core.num.U128.from_be_bytes (Array.repeat 16#us
 
 private theorem v4_is_zero {a : Std.Array U8 4#usize} (h : core.num.U32.from_be_bytes a = 0#u32) :
     a = Array.repeat 4#usize 0#u8 := by
-  rw [← to_from_u32 a, h, ← from_be_zero4', to_from_u32]
+  rw [← AddressOctets.u32_to_from a, h, ← from_be_zero4', AddressOctets.u32_to_from]
 
 private theorem v6_is_zero {a : Std.Array U8 16#usize} (h : core.num.U128.from_be_bytes a = 0#u128) :
     a = Array.repeat 16#usize 0#u8 := by
-  rw [← to_from_u128 a, h, ← from_be_zero6', to_from_u128]
+  rw [← AddressOctets.u128_to_from a, h, ← from_be_zero6', AddressOctets.u128_to_from]
 
 /-- An address whose octets are all zero is the wildcard of its family. -/
 theorem zero_address_wildcard {l : addresses.Address} (zero : (toAddress l).zero = true) :

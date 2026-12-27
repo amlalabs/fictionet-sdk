@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
-public import FictionetEngineHttp1.Groups.Write
 public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_may_close_locally
 public import FictionetEngineHttp1.Groups.rules_later
@@ -45,16 +44,10 @@ def rules.Http1.timed_out
     match o with
     | none => ok false
     | some due =>
-      let (w, b) ←
-        match self.write with
-        | Write.Ready => ok (Write.Ready, false)
-        | Write.Body _ => ok (self.write, false)
-        | Write.Ended => ok (Write.Ended, true)
-      let b1 ←
+      let b ←
         rules.Http1.may_close_locally coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-          fictionet_proto_http1http1sendKnowledgeInst ClockInst
-          { self with write := w }
-      ok (((due <= self.now) && (¬ b)) && b1)
+          fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+      ok ((due <= self.now) && b)
 
 end fictionet_engine_http1

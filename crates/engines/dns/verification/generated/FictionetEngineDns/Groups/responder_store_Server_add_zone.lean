@@ -10,6 +10,7 @@ public import FictionetEngineDns.Groups.responder_store_Server_is_blocked_loop
 public import FictionetEngineDns.Groups.responder_Refusal
 public import FictionetEngineDns.Groups.responder_store_Data
 public import FictionetEngineDns.Groups.responder_store_Server_add_record
+public import FictionetEngineDns.Groups.responder_store_Server_move_below_loop
 public import FictionetEngineDns.Groups.responder_store_Server_mirror_cut_loop
 public import FictionetEngineDns.Groups.responder_store_Server_zone_rows
 public import FictionetEngineDns.Groups.responder_store_Server_zone_place_ok
@@ -69,9 +70,10 @@ def responder.store.Server.add_zone
               «class»
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r
           match cf with
-          | core.ops.control_flow.ControlFlow.Continue _ =>
+          | core.ops.control_flow.ControlFlow.Continue val =>
             let i ←
               responder.store.Server.cut_rows MemoryInst self origin «class»
+                val
             let rows ← 3#usize + i
             let s ←
               MemoryInst.coreconvertAsRefSelf_ZonesSliceZoneRowInst.as_ref
@@ -95,22 +97,41 @@ def responder.store.Server.add_zone
                 let self2 ←
                   responder.store.Server.mirror_cut MemoryInst
                     { self1 with zones_len := i4, records_len := i5 }
-                    self.zones_len origin «class»
-                let (r1, self3) ←
-                  responder.store.Server.add_record MemoryInst self2
+                    self.zones_len origin «class» val
+                let self3 ←
+                  match val with
+                  | none => ok self2
+                  | some p =>
+                    responder.store.Server.move_below MemoryInst self2 p
+                      self.zones_len origin
+                let (r1, self4) ←
+                  responder.store.Server.add_record MemoryInst self3
                     self.zones_len ns
                 match r1 with
                 | core.result.Result.Ok _ =>
-                  ok (core.result.Result.Ok self.zones_len, self3)
+                  ok (core.result.Result.Ok self.zones_len, self4)
                 | core.result.Result.Err why =>
-                  ok (core.result.Result.Err why,
-                    {
-                      self3
-                        with
-                        zones_len := self.zones_len,
-                        records_len := self.records_len,
-                        octets_len := self.octets_len
-                    })
+                  match val with
+                  | none =>
+                    ok (core.result.Result.Err why,
+                      {
+                        self4
+                          with
+                          zones_len := self.zones_len,
+                          records_len := self.records_len,
+                          octets_len := self.octets_len
+                      })
+                  | some p =>
+                    let self5 ←
+                      responder.store.Server.move_below MemoryInst
+                        {
+                          self4
+                            with
+                            zones_len := self.zones_len,
+                            records_len := self.records_len,
+                            octets_len := self.octets_len
+                        } self.zones_len p origin
+                    ok (core.result.Result.Err why, self5)
               | core.result.Result.Err why =>
                 ok (core.result.Result.Err why,
                   { self1 with octets_len := self.octets_len })

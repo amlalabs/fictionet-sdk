@@ -42,6 +42,7 @@ structure LoopbackTcpSecondClosePoll (ifc : iface.InterfaceOf R0 MB0) (ss : AppV
   clock : socketsAfter.tcp.host.clock = 0#u64
   tcpNow : socketsAfter.tcp.now = 0#u64
   cookie : socketsAfter.tcp.host.cookie_sent_at = ss.tcp.host.cookie_sent_at
+  hostMicros : socketsAfter.tcp.host.micros = 0#u64
   mtu : socketsAfter.tcp.host.device_mtu = ss.tcp.host.device_mtu
   owed : socketsAfter.tcp.host.owed_len = 0#usize
   deferred : socketsAfter.tcp.host.deferred_mask = 0#u8
@@ -79,7 +80,7 @@ theorem bare_ip_loopback_tcp_second_close_poll
     (first : LoopbackTcpFirstClosePoll ifc ss handle server client extra)
     (receiver : LoopbackTcpRow)
     (receive : iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice
-      vecTcpSocketsMemory udpSockMem first.ifcAfter loopbackZeroInstant ⟨[first.frame], none⟩ (clockedSockets first.socketsAfter 0#u64) =
+      vecTcpSocketsMemory udpSockMem first.ifcAfter loopbackZeroInstant ⟨[first.frame], none⟩ (tableClocked first.socketsAfter 0#u64) =
       ok (true, first.ifcAfter, ⟨[], none⟩,
         loopbackPeerFinReceivedSockets first.socketsAfter
           (loopbackPeerFinHost first.socketsAfter.tcp.host server receiver first.sent extra)))
@@ -169,22 +170,22 @@ theorem bare_ip_loopback_tcp_second_close_poll
       prepare emit rfl first.owed first.deferred quiet finish
   let ifcAfter : iface.InterfaceOf R0 MB0 := { first.ifcAfter with stack := { first.ifcAfter.stack with ip, turn := .Second } }
   have prePull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem first.ifcAfter
-      (clockedSockets first.socketsAfter 0#u64) =
-      ok (true, first.ifcAfter, clockedSockets first.socketsAfter 0#u64) := by
-    have hEq : { clockedSockets first.socketsAfter 0#u64 with udp_quiet := true } =
-        clockedSockets first.socketsAfter 0#u64 :=
+      (tableClocked first.socketsAfter 0#u64) =
+      ok (true, first.ifcAfter, tableClocked first.socketsAfter 0#u64) := by
+    have hEq : { tableClocked first.socketsAfter 0#u64 with udp_quiet := true } =
+        tableClocked first.socketsAfter 0#u64 :=
       (show ∀ s : AppVecSockets, s.udp_quiet = true → { s with udp_quiet := true } = s from
-        fun s h => by cases s; dsimp only at h; subst h; rfl) (clockedSockets first.socketsAfter 0#u64) first.udpQuiet
-    have h := bare_ip_loopback_pull_phase_quiet first.ifcAfter (clockedSockets first.socketsAfter 0#u64) first.quiet
+        fun s h => by cases s; dsimp only at h; subst h; rfl) (tableClocked first.socketsAfter 0#u64) first.udpQuiet
+    have h := bare_ip_loopback_pull_phase_quiet first.ifcAfter (tableClocked first.socketsAfter 0#u64) first.quiet
       reportsBefore udpErr udpCount
     rwa [hEq] at h
   have poll := bare_ip_loopback_poll_synced first.ifcAfter first.ifcAfter first.ifcAfter ifcAfter
     ⟨[first.frame], none⟩ ⟨[], none⟩ ⟨[frame], none⟩ first.socketsAfter _ received pulled socketsAfter
-    true true .SocketStateChanged first.quiet now unchanged synced prePull receive pull egress
+    true true .SocketStateChanged first.quiet now unchanged synced first.hostMicros prePull receive pull egress
   exact ⟨{
     ifcAfter, socketsAfter, frame, datagram := arp, sequence, acknowledgment, poll, quiet := afterQuiet
     rows := rfl, hostTurn := rfl, entries := rfl, tcpSet := rfl, count := rfl
-    clock, tcpNow := rfl, cookie := rfl, mtu := rfl
+    clock, tcpNow := rfl, cookie := rfl, hostMicros := first.hostMicros, mtu := rfl
     owed := first.owed, deferred := first.deferred, prepared := rfl, reports
     pending := first.pending, room := first.room, now, changed := unchanged, config := synced, udp := rfl, udpQuiet := rfl
     seqWire, ackWire

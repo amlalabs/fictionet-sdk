@@ -145,7 +145,7 @@ theorem tested_interface (sources : fictionet_layer_link.Sources) (ports : entro
   cases Library.ok_inj caps
   have ethernet : medium = .Ethernet := by
     simp only [iface.link_of, lift, Std.bind_ok] at linkOf
-    exact (congrArg Prod.fst (Library.ok_inj linkOf)).symm
+    exact (congrArg Prod.fst (Option.some.inj (Library.ok_inj linkOf))).symm
   obtain ⟨linkMedium, linkMtu, _, _, _, _, _, noOwn, _⟩ := link_new_initial_fields _ _ _ _ _ _ linkNew
   have same := same zero
   exact ⟨s, make, zero, by rw [same]; exact linkMedium.trans ethernet, by rw [same]; exact linkMtu.trans mtu, mtu,

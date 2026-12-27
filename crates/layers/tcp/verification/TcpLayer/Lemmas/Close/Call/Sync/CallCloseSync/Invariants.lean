@@ -533,7 +533,7 @@ theorem close_sync_invariants
                   KaOwedDue.frame hdue0 rfl rfl rfl rfl rfl rfl rfl hX.1
                   (ready := fun _ _ => .inl rfl)⟩
                 · unfold keepAliveDeadline; simp
-                · exact finWait1UserTimeout_val_eq_userTimeoutDeadline r _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl b2_iss_le
+                · exact finWait1UserTimeout_val_eq_userTimeoutDeadline r _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl b2_iss_le
             · have hr1_s := (hsr_cw_sp hfin_none (Or.inr hst)).2
               rw [TcpLayerTopCloseSpec.queuedIdle_of_ne { r with now := X }
                 (by change r.state ≠ _; rw [hst]; nofun)] at hr1_s

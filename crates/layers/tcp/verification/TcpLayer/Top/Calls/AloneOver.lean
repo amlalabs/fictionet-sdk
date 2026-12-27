@@ -203,7 +203,7 @@ theorem closed_alone {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : 
         (r2_kept fun e member _ _ is => (is ▸ alone e (List.mem_of_mem_take member)).2.2.2 _ rfl) limit hit
       exact ⟨e, List.mem_of_mem_take inside, starts, .inl (late.trans (times _ _ before _ _ expired here))⟩
     · rw [cut] at set stalled
-      obtain ⟨e, inside, starts, early⟩ := ordinaryStall_went (List.take_length (l := pre) ▸ shape)
+      obtain ⟨e, inside, starts, early⟩ := rtoStall_went (List.take_length (l := pre) ▸ shape)
         (List.take_length (l := pre) ▸ timesAt le_rfl) stalled
       exact ⟨e, inside, starts, .inr ⟨ms, set, by omega⟩⟩
     · rw [cut] at on two

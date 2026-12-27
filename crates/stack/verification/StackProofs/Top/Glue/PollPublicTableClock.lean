@@ -32,7 +32,7 @@ theorem PublicReached.standalone_entry_clock (reached : PublicReached p before m
   rw [same] at entered
   have rows := p.storage.tcpLayer.rows
   obtain ⟨polled, clock⟩ : TcpSocketsPolled p.tcp cfg.stack.last_now
-      (clockedSockets before.sockets cfg.stack.last_now).tcp entry.sockets.tcp ∧
+      (clockedSockets before.sockets cfg.stack.last_now timed.clockMicros).tcp entry.sockets.tcp ∧
       entry.ifaceState.stack.last_now = cfg.stack.last_now := by
     cases entered with
     | matched _ pull => exact pull_phase_tcp_polled rows p.storage.tcpEntries bound pull

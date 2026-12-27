@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Handshake.Reclaim.EndpointTraceUntimedAndNoPendingSnocRec
 import TcpLayer.Lemmas.Timers.AuxRfc.ValidTraceUntimedSnocCwndReduced
 import TcpLayer.Lemmas.Timers.IdleRestart.RestartAfterIdleFullFrame
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
+import TcpLayer.Lemmas.Recoverable.ReportSound
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -681,81 +682,7 @@ theorem endpointTraceUntimed_snoc_idleRestart     {Secret M : Type} (cfgOf : Sec
     · intro i ti r hi
       have hilt := lt_of_getElem?_snoc_ne_local hi (fun h => by cases h)
       rw [List.getElem?_append_left hilt] at hi
-      have hrs := hRepSound i ti r hi
-      cases r with
-      | closedNormally =>
-        obtain ⟨j, tc, cl, hir, hj, hfin⟩ := hrs
-        have hji := lt_of_inResponse hir
-        exact ⟨j, tc, cl, by rwa [TcpLayerTopTimersUserTimeout.inResponse_append_of_lt tr [e] hilt],
-          by rwa [List.getElem?_append_left (by omega)], hfin⟩
-      | aborted =>
-        rcases hrs with ⟨j, y, n, hir, hj, hact⟩ | ⟨j, tc, hir, hj⟩ | ⟨j, tc, hir, hj⟩ |
-          ⟨j, tu, hir, hj⟩ | ⟨j, trc, hir, hj⟩
-        · have hji := lt_of_inResponse hir
-          exact Or.inl ⟨j, y, n, by rwa [TcpLayerTopTimersUserTimeout.inResponse_append_of_lt tr [e] hilt],
-            by rwa [List.getElem?_append_left (by omega)], hact⟩
-        · have hji := lt_of_inResponse hir
-          exact Or.inr (Or.inl ⟨j, tc, by rwa [TcpLayerTopTimersUserTimeout.inResponse_append_of_lt tr [e] hilt],
-            by rwa [List.getElem?_append_left (by omega)]⟩)
-        · have hji := lt_of_inResponse hir
-          exact Or.inr (Or.inr (Or.inl ⟨j, tc, by rwa [TcpLayerTopTimersUserTimeout.inResponse_append_of_lt tr [e] hilt],
-            by rwa [List.getElem?_append_left (by omega)]⟩))
-        · have hji := lt_of_inResponse hir
-          exact Or.inr (Or.inr (Or.inr (Or.inl ⟨j, tu, by rwa [TcpLayerTopTimersUserTimeout.inResponse_append_of_lt tr [e] hilt],
-            by rwa [List.getElem?_append_left (by omega)]⟩)))
-        · have hji := lt_of_inResponse hir
-          exact Or.inr (Or.inr (Or.inr (Or.inr ⟨j, trc, by rwa [TcpLayerTopTimersUserTimeout.inResponse_append_of_lt tr [e] hilt],
-            by rwa [List.getElem?_append_left (by omega)]⟩)))
-      | refused =>
-        obtain ⟨j, x, m, hir, hj, hact, hph⟩ := hrs
-        have hji := lt_of_inResponse hir
-        exact ⟨j, x, m, by rwa [TcpLayerTopTimersUserTimeout.inResponse_append_of_lt tr [e] hilt],
-          by rwa [List.getElem?_append_left (by omega)], hact,
-          by rwa [List.take_append_of_le_length (by omega)]⟩
-      | closing =>
-        obtain ⟨j, tu, hir, hj, hph, hq⟩ := hrs
-        have hji := lt_of_inResponse hir
-        exact ⟨j, tu, by rwa [TcpLayerTopTimersUserTimeout.inResponse_append_of_lt tr [e] hilt],
-          by rwa [List.getElem?_append_left (by omega)], by rwa [List.take_append_of_le_length (by omega)],
-          by rwa [List.take_append_of_le_length (by omega)]⟩
-      | urgent n =>
-        obtain ⟨j, y, o, hji, hire, hj, hact, hest, hfin, uOff, huo, hcu, hup, hn⟩ := hrs
-        have hjlt : j < tr.length := by omega
-        have hre_le := reactionEnd_le_snoc tr (.idleRestart t cv) hjlt
-        exact ⟨j, y, o, hji, by omega,
-          by rwa [List.getElem?_append_left hjlt], hact,
-          by rwa [List.take_append_of_le_length (by omega)], by rwa [List.take_append_of_le_length (by omega)],
-          uOff, by rwa [List.take_append_of_le_length (by omega)], by rwa [List.take_append_of_le_length (by omega)],
-          by rwa [List.take_append_of_le_length (by omega)], by rwa [List.take_append_of_le_length (by omega)]⟩
-      | icmp ipv6 typ code =>
-        obtain ⟨j, t0, ie, hir, hj, h1, h2, h3, h4, h5⟩ := hrs
-        have hji := lt_of_inResponse hir
-        exact ⟨j, t0, ie, by rwa [TcpLayerTopTimersUserTimeout.inResponse_append_of_lt tr [e] hilt],
-          by rwa [List.getElem?_append_left (by omega)], h1, h2, h3, h4,
-          by rwa [List.take_append_of_le_length (by omega)]⟩
-      | excessiveRetransmission =>
-        rw [List.take_append_of_le_length (by omega)]; exact hrs
-      | userTimeout =>
-        rcases hrs with ⟨j, te, hir, hj, hexp⟩ | ⟨j, tc, hir, hj, hexp⟩
-        · have hji := lt_of_inResponse hir
-          exact Or.inl ⟨j, te, by rwa [TcpLayerTopTimersUserTimeout.inResponse_append_of_lt tr [e] hilt],
-            by rwa [List.getElem?_append_left (by omega)], by rwa [List.take_append_of_le_length (by omega)]⟩
-        · have hji := lt_of_inResponse hir
-          exact Or.inr ⟨j, tc, by rwa [TcpLayerTopTimersUserTimeout.inResponse_append_of_lt tr [e] hilt],
-            by rwa [List.getElem?_append_left (by omega)], by rwa [List.take_append_of_le_length (by omega)]⟩
-      | abandoned n =>
-        rcases hrs with ⟨j, x, m, hir, hj, hact, hposq, hleq⟩ |
-            ⟨j, tc, c, hir, hj, hc, hposq, hleq⟩
-        · have hji := lt_of_inResponse hir
-          exact Or.inl ⟨j, x, m, by rwa [TcpLayerTopTimersUserTimeout.inResponse_append_of_lt tr [e] hilt],
-            by rwa [List.getElem?_append_left (by omega)], hact,
-            by rwa [List.take_append_of_le_length (by omega)],
-            by rwa [List.take_append_of_le_length (by omega)]⟩
-        · have hji := lt_of_inResponse hir
-          exact Or.inr ⟨j, tc, c, by rwa [TcpLayerTopTimersUserTimeout.inResponse_append_of_lt tr [e] hilt],
-            by rwa [List.getElem?_append_left (by omega)], hc,
-            by rwa [List.take_append_of_le_length (by omega)],
-            by rwa [List.take_append_of_le_length (by omega)]⟩
+      exact TcpLayerReportSound.append (hRepSound i ti r hi) hi
     · exact timestampOfferOkWith_snoc (fun x m same => (hne_sent x m same).elim)
         (fun x m same => (hne_recv x m same).elim) hTsOffer
     · exact hChallenge.snoc_nonReceive hne_recv

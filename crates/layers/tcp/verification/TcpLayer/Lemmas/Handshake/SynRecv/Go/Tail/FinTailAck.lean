@@ -486,7 +486,8 @@ theorem idleClauses_of_rearm {B E : Type} (c' : conn.Conn B E)
   have user := fun runs : c'.user_timeout_at ≠ seq.FAR =>
     TcpLayerTopTimersRowEmitResidual.userTimeoutDeadline_lt_far c' (hut_val ▸ early runs) hfour
       fun on => (hutm.resolve_left on).1
-  have start : min c'.retrans.retry_since.val c'.last_heard.val ≤ c'.now.val := (Nat.min_le_left _ _).trans hos
+  have start : min (min c'.retrans.retry_since.val c'.retrans.probe_since.val) c'.last_heard.val ≤ c'.now.val :=
+    ((Nat.min_le_left _ _).trans (Nat.min_le_left _ _)).trans hos
   refine ⟨hidl_eq, hka_val, hut_val, fun runs => ⟨(user runs).1, hfour, (user runs).2.2.2.1⟩, fun runs => ?_⟩
   by_cases keeps : c'.keep_alive_at = seq.FAR
   · have idle : c'.timers.idle.val = c'.user_timeout_at.val := by

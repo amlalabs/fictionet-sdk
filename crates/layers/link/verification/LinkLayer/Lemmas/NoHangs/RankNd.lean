@@ -86,7 +86,7 @@ theorem own_update_rank {s s' : ArrayLink}
     (states : s'.nd.own.val.map (·.state) = s.nd.own.val.map (·.state)) (zero : dueFlag s' = 0) :
     nhRank s' ≤ nhRank s :=
   nhRank_le (le_of_eq (core_own_states hnd owed start len states))
-    (le_of_eq (unresolvedCount_congr nb)) (le_of_eq (arpFlag_congr arp addr nb))
+    (le_of_eq (arpAsksLeft_congr nb)) (le_of_eq (arpFlag_congr arp addr nb))
     (by rw [zero]; exact Nat.zero_le _)
 
 /-- **`emit_dad` keeps the rank's core and puts the ND flag down.** -/
@@ -173,7 +173,7 @@ theorem emit_rs_rank {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     have hb : (s.nd.solicit_at == core.num.U64.MAX) = false := beq_false_of_ne timed
     simp only [hb, Bool.false_eq_true, ↓reduceIte]
     split <;> omega
-  exact nhRank_le core (le_of_eq (unresolvedCount_congr (by rw [← hs'])))
+  exact nhRank_le core (le_of_eq (arpAsksLeft_congr (by rw [← hs'])))
     (le_of_eq (arpFlag_congr (by rw [← hs']) (by rw [← hs']) (by rw [← hs'])))
     (by rw [zero]; exact Nat.zero_le _)
 

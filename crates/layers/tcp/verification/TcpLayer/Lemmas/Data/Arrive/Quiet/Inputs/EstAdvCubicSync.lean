@@ -521,7 +521,7 @@ theorem est_adv_cubic_sync {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)
       exact establishedRx
   have retained : c'.congestion.recovery ≠ .Fast := by rwa [congestion]
   change rowCubicSync c' inc'
-  rcases TcpLayerTopDataGeneralGoAdvCongCc.adv_open_epoch (runsLaw laws) env.sacked limit env.cong
+  rcases TcpEffect.ackCongestion_of_past_iss (ack := ack) issued ▸ TcpLayerTopDataGeneralGoAdvCongCc.adv_open_epoch (runsLaw laws) env.sacked limit env.cong
       notSynReceived live env.next_lim env.send_shift go lifted advances within fast quiet env.cold
       noCut with ⟨epoch, window⟩ | ⟨reno, epoch⟩ | ⟨hoff, -, -⟩ | ⟨bytes, cubic, bound, ack', rtt, now', app, call⟩
   · exact TcpLayerTopCubicSync.rowCubicSync_ack_record (inc' := inc') (t := x.t)

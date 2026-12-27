@@ -206,7 +206,7 @@ theorem nonadv_cong_rq (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       ¬ TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window :=
     fun ha ht hf hfl g => hnf2 (close_go_third_fast H hiu H.lift ⟨ha, ht, hf, hfl, g⟩)
   -- the ACK check: the recovery state kept, the round's send count read
-  obtain ⟨cg0, c30, hframe0, -, hdupq0, hnodup0, hentry0, -, -, quietRound⟩ :=
+  obtain ⟨cg0, c30, hframe0, -, hdupq0, hnodup0, hentry0, -, quietRound⟩ :=
     TcpLayerTopDataGeneralGoReactCong.same_ack_congestion
       (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
       (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) H.env.sacked hlim H.env.cong
@@ -684,17 +684,18 @@ theorem classE3_third_cong (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c s
   obtain ⟨-, -, -, hlf, hrecovery, hrecover, hmssB, -⟩ := hfirst hdupT (hg.mpr hgd)
   -- the walk: three duplicate ACKs, the round, the episode's sends and budget
   obtain ⟨self2, self3, self4, ece, newSack, hframe2, hround2, hcold2, huna2, hmax2, hkeep2, hhas2,
-    hlast2, hdupC, -, hentry4, hc2cold, hc2cong⟩ :=
+    hlast2, stage, hentry4, hc2cold, hc2cong⟩ :=
     TcpLayerTopDataGeneralGoSameAckCong.same_ack_walk (runsLaw laws) H.env.sacked hlim H.env.cong
       H.env.cold (Nat.le_trans H.env.iss_lo H.env.iss_le_una) (Nat.le_of_lt H.env.max_lim) hopen
-      hiu H.go hlift
+      H.go hlift
   obtain ⟨fmss, frec, frecov, fdup, -, -, -⟩ := hframe2
   obtain ⟨gh, gl, g1, g2, g3⟩ := hgd
   have hguard2 : TcpLayerTopCloseArriveCcSpec.DupFirstGuard self2.congestion self2.send.una := by
     refine ⟨by rw [frecov]; exact g1, by rw [fdup]; exact g2, by rw [frec, huna2]; exact g3⟩
   obtain ⟨d1, d2, d3, d5, d6, d7, d8, -⟩ :=
     TcpLayerTopDataGeneralGoSameAckCong.duplicate_first_cold (by rw [fmss]; exact H.env.cong.1)
-      (by rw [hhas2]; exact gh) (by rw [hlast2]; exact gl) hguard2 (hdupC ⟨ht, hfinB, hfl⟩)
+      ⟨ht, bne_eq_false_iff_eq.mp hfinB, hhas2.trans gh, hlast2.trans gl⟩ hguard2 
+      (stage.run_of_plain ⟨rfl, hfl, hiu⟩ ht (bne_eq_false_iff_eq.mp hfinB))
   -- the log
   have hack_una : (X).seg.header.ack = (sndState inc.agreed inc.proto).una :=
     hak.trans H.env.snd_una.symm

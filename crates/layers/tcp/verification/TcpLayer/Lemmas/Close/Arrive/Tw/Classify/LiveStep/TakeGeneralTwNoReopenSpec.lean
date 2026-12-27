@@ -188,7 +188,7 @@ theorem tick_timeWait_live_step {B E : Type}
         ok (false, s2) := by
       rw [howed]
       obtain ⟨gap, gapCall, -⟩ :=
-        TcpLayerTopTimersTickRow.seq_sub0_spec now1 c.incarnation.retrans.retry_since
+        TcpLayerTopTimersTickRow.seq_sub0_spec now1 (TcpEffect.undeliveredSince c)
       exact TcpEffect.idle_due_quiet_eq iR iM eR eM _ now1 gap gapCall
         (by rw [TcpLayerTier1.reached_eq_set_first, decide_eq_false hnot_ut])
         (by rw [TcpLayerTier1.reached_eq_set_first, decide_eq_false hnot_idle])

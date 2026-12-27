@@ -75,12 +75,13 @@ theorem advance_una_inner_kc (x d : conn.Conn B E) (ack : U64)
     obtain ⟨set⟩ := timer
     exact (set_retransmit_kc iR iM eR eM _ _ _ set).trans ((congestion second).trans (edge first))
 
-theorem duplicate_kc (x d : conn.Conn B E) (window : U16) (ece_block new_sack : Bool)
-    (h : arrive.Conn.duplicate iR iM eR eM x window ece_block new_sack = ok d) : Kc d = Kc x := by
+theorem duplicate_kc (x d : conn.Conn B E) (seg : arrive.Seg) (ece_block new_sack : Bool)
+    (h : arrive.Conn.duplicate iR iM eR eM x seg ece_block new_sack = ok d) : Kc d = Kc x := by
   unfold arrive.Conn.duplicate at h
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
   obtain ⟨first, firstRun, h⟩ := bind_ok_inv h
+  rw [TcpLayerHas.has_eq, bind_ok] at h
   have firstFrame : Kc first = Kc x := by
     split at firstRun
     · obtain ⟨_, rfl⟩ := TcpLayerArrive.ep_round_check_result iR iM eR eM _ first false firstRun
@@ -165,18 +166,15 @@ theorem duplicate_kc (x d : conn.Conn B E) (window : U16) (ece_block new_sack : 
     · rw [← ok_inj h]
       exact thirdFrame
 
-theorem una_step_kc (x0 : conn.Conn B E) (sg : arrive.Seg) (p : U64) (c1 : Bool) (c2 : Bool → Bool)
+theorem una_step_kc (x0 : conn.Conn B E) (sg : arrive.Seg) (p : U64) (c1 c2 : Bool)
     (bece new_sack : Bool) (y : conn.Conn B E)
     (h : (if c1 = true then
         arrive.Conn.advance_una_inner iR iM eR eM x0 p sg.stamps bece
-      else do
-        let b5 ← arrive.has sg.flags arrive.FIN
-        if c2 b5 = true then arrive.Conn.duplicate iR iM eR eM x0 sg.window bece new_sack else ok x0) = ok y) :
+      else if c2 = true then arrive.Conn.duplicate iR iM eR eM x0 sg bece new_sack else ok x0) = ok y) :
     Kc y = Kc x0 := by
   split at h
   · exact advance_una_inner_kc iR iM eR eM _ _ _ _ _ h
-  · obtain ⟨b5, -, h⟩ := bind_ok_inv h
-    split at h
+  · split at h
     · exact duplicate_kc iR iM eR eM _ _ _ _ _ h
     · rw [← ok_inj h]
 
@@ -220,6 +218,7 @@ theorem accept_ack_keeps (x d : conn.Conn B E) (seg : arrive.Seg)
       · rw [← ok_inj eceRun]; exact recordedStorage
     obtain ⟨advanced, advanceRun, h⟩ := bind_ok_inv h
     obtain ⟨stepped, advanceRun, held⟩ := TcpEffect.start_ece_hold_choice_inv advanceRun
+    simp only [TcpLayerHas.has_eq, bind_ok] at advanceRun
     have steppedStorage : Kc stepped = Kc x :=
       (una_step_kc iR iM eR eM eceRow seg ack _ _ _ learned stepped advanceRun).trans eceStorage
     have advanceStorage : Kc advanced = Kc x := by

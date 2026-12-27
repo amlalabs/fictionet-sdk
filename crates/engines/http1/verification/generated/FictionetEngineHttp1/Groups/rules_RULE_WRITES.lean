@@ -6,6 +6,8 @@ public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Config
 public import FictionetEngineHttp1.Groups.ConnectionStatus
+public import FictionetEngineHttp1.Groups.rules_ERROR_FIELDS
+public import FictionetEngineHttp1.Groups.rules_ERROR_LINE
 public import FictionetEngineHttp1.Groups.rules_READ_WRITES
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -39,7 +41,7 @@ def Http1.fits
   (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
   (fictionet_proto_http1http1sendKnowledgeInst :
   fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
-  (config : Config) :
+  (config : Config) (server : Bool) :
   Result Bool
   := do
   if PENDING < 1#usize
@@ -67,6 +69,13 @@ def Http1.fits
               else
                 if config.transport_octets < config.piece
                 then ok false
-                else ok true
+                else
+                  if server
+                  then
+                    ok (((LINES >= 3#usize) &&
+                      (config.decoder.limits.max_field_line >=
+                      rules.ERROR_LINE)) && (config.decoder.limits.max_header
+                      >= rules.ERROR_FIELDS))
+                  else ok true
 
 end fictionet_engine_http1

@@ -8,6 +8,7 @@ public import FictionetEngineDns.Groups.responder_ZoneRow
 public import FictionetEngineDns.Groups.responder_store_Server_record
 public import FictionetEngineDns.Groups.responder_store_Server_octets
 public import FictionetEngineDns.Groups.responder_store_Server_owned_by
+public import FictionetEngineDns.Groups.responder_store_Server_first_at_loop
 public import FictionetEngineDns.Groups.responder_store_Server_zone
 public import FictionetEngineDns.Groups.responder_store_Server_directly_inside_loop
 public section
@@ -37,7 +38,7 @@ def responder.store.Server.shares_cut
   Clause0_Sections)
   (self : responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
   Clause0_Octets Clause0_Stage Clause0_Sections) (i : Std.Usize)
-  (x : Slice Std.U8) («class» : Std.U16) :
+  (x : Slice Std.U8) («class» : Std.U16) (outer : Option Std.Usize) :
   Result Bool
   := do
   let row ← responder.store.Server.record MemoryInst self i
@@ -53,8 +54,19 @@ def responder.store.Server.shares_cut
       let b1 ← zones.same_name o row.owner o zr.origin
       if b1
       then
-        responder.store.Server.directly_inside MemoryInst self row.zone x
-          «class»
+        let b2 ←
+          responder.store.Server.directly_inside MemoryInst self row.zone x
+            «class»
+        if b2
+        then
+          match outer with
+          | none => ok true
+          | some p =>
+            let o1 ←
+              responder.store.Server.first_at MemoryInst self p o row.owner
+                (some responder.store.NS)
+            ok (core.option.Option.is_none o1)
+        else ok false
       else ok false
 
 end fictionet_engine_dns

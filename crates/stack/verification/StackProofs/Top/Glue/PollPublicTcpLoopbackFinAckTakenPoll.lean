@@ -23,10 +23,11 @@ theorem bare_ip_loopback_tcp_fin_ack_taken_poll
     {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {pkt : Slice U8}
     {server after : LoopbackTcpRow} {extra : Option LoopbackTcpRow} (receivedHost : AppVecTcpHost)
     (receive : iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory
-      udpSockMem ifc loopbackZeroInstant ⟨[pkt], none⟩ (clockedSockets ss 0#u64) =
+      udpSockMem ifc loopbackZeroInstant ⟨[pkt], none⟩ (tableClocked ss 0#u64) =
         ok (true, ifc, ⟨[], none⟩, loopbackPeerFinReceivedSockets ss receivedHost))
     (rows : receivedHost.rows = loopbackTcpRowsOf server { after with owes := true } extra)
-    (clock : receivedHost.clock = 0#u64) (turn : receivedHost.turn = 1#usize)
+    (clock : receivedHost.clock = 0#u64) (micros : receivedHost.micros = 0#u64)
+    (turn : receivedHost.turn = 1#usize)
     (owed : receivedHost.owed_len = 0#usize) (deferred : receivedHost.deferred_mask = 0#u8)
     (reports : receivedHost.reports_owed = false) (prepared : receivedHost.prepared = .Nothing)
     (clientFields : LoopbackFinWaitTwoQuietFields { after with owes := true })
@@ -35,7 +36,7 @@ theorem bare_ip_loopback_tcp_fin_ack_taken_poll
     (quiet : BareIpLoopbackStackQuiet ifc.stack)
     (pending : ss.tcp.pending = false) (room : ss.tcp.room_given = false)
     (now : ifc.now = loopbackZeroInstant) (unchanged : ifc.changed = false)
-    (synced : ss.config_gen = ifc.stack.config_gen)
+    (synced : ss.config_gen = ifc.stack.config_gen) (fine : ss.tcp.host.micros = 0#u64)
     (udpErr : ss.udp.udp.send_error = none) (udpCount : ss.udp.count = 0#usize)
     (reportsBefore : ss.tcp.host.reports_owed = false) (udpQuiet : ss.udp_quiet = true) :
     Nonempty (LoopbackTcpEchoFifthPoll ifc ss pkt
@@ -75,18 +76,18 @@ theorem bare_ip_loopback_tcp_fin_ack_taken_poll
   have egress := bare_ip_loopback_egress_quiet_after ifc pulled socketsAfter hostAfter
     (beforeFinish.arrived_changed || (beforeFinish.tcp.called || beforeFinish.tcp.reported)) quiet rfl rfl scan finish
   have prePull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem ifc
-      (clockedSockets ss 0#u64) =
-      ok (true, ifc, clockedSockets ss 0#u64) := by
-    have hEq : { clockedSockets ss 0#u64 with udp_quiet := true } =
-        clockedSockets ss 0#u64 :=
+      (tableClocked ss 0#u64) =
+      ok (true, ifc, tableClocked ss 0#u64) := by
+    have hEq : { tableClocked ss 0#u64 with udp_quiet := true } =
+        tableClocked ss 0#u64 :=
       (show ∀ s : AppVecSockets, s.udp_quiet = true → { s with udp_quiet := true } = s from
-        fun s h => by cases s; dsimp only at h; subst h; rfl) (clockedSockets ss 0#u64) udpQuiet
-    have h := bare_ip_loopback_pull_phase_quiet ifc (clockedSockets ss 0#u64) quiet reportsBefore udpErr udpCount
+        fun s h => by cases s; dsimp only at h; subst h; rfl) (tableClocked ss 0#u64) udpQuiet
+    have h := bare_ip_loopback_pull_phase_quiet ifc (tableClocked ss 0#u64) quiet reportsBefore udpErr udpCount
     rwa [hEq] at h
   have poll := bare_ip_loopback_poll_synced ifc ifc ifc ifc ⟨[pkt], none⟩ ⟨[], none⟩ ⟨[], none⟩
-    ss _ received pulled socketsAfter true true .SocketStateChanged quiet now unchanged synced prePull receive pull egress
+    ss _ received pulled socketsAfter true true .SocketStateChanged quiet now unchanged synced fine prePull receive pull egress
   exact ⟨⟨socketsAfter, poll, quiet,
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, room, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, prepared, rfl⟩,
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, room, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, prepared, rfl, micros⟩,
     rfl, rfl⟩⟩
 
 #print axioms bare_ip_loopback_tcp_fin_ack_taken_poll

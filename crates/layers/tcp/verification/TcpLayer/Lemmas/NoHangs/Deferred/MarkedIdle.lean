@@ -28,9 +28,23 @@ def ArmedOf {B E : Type} (now : U64) (c armed : conn.Conn B E) : Prop :=
   armed = c ∨
     c.incarnation.send.una = c.incarnation.send.max ∧ c.incarnation.timers.retransmit = seq.FAR ∧
     ∃ (retrans : conn.RetransLimits) (timers : conn.Timers),
-      retrans.retry_since = now ∧ retrans.retransmissions = 0#u8 ∧ retrans.first_handoff = .Deferred ∧
+      TcpEffect.undeliveredSince { c with incarnation.retrans := retrans } = now ∧ retrans.retransmissions = 0#u8 ∧ retrans.first_handoff = .Deferred ∧
       timers.idle = c.incarnation.timers.idle ∧
       armed = TcpEffect.rearmed { c with incarnation.retrans := retrans, incarnation.timers := timers }
+
+/-- What `arm_deferred_first` leaves has that shape. -/
+theorem ArmedOf.of_run {B E : Type} {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {now : U64} {c armed : conn.Conn B E} {plan : output.Plan}
+    (run : output.Conn.arm_deferred_first bR bM eR eM c plan now = ok armed) : ArmedOf now c armed := by
+  obtain ⟨_, again, fields⟩ := TcpLayerTopTimersChosen.arm_deferred_first_fields bR bM eR eM c plan now
+  obtain rfl := Result.ok_injective (run.symm.trans again)
+  rcases fields with same | ⟨una, far, _, _, eq, _, _⟩
+  · exact .inl same
+  · refine .inr ⟨una, far, _, _, ?_, ?_, ?_, ?_, eq⟩
+    · unfold TcpEffect.undeliveredSince
+      grind
+    all_goals rfl
 
 theorem deferRow_idle {B E : Type} {now : U64} {c armed : conn.Conn B E} (held : TcpLayerRowTimers.RowTimers c)
     (inputs : TcpLayerRowTimers.TimerInputs c) (lt : now.val < seq.FAR.val)
@@ -110,7 +124,8 @@ theorem deferRow_idle {B E : Type} {now : U64} {c armed : conn.Conn B E} (held :
           · right
             have hne : c.settings.user_timeout_ms ≠ seq.FAR := fun hfar => h1 (.inl hfar)
             have hpos : 1 ≤ c.settings.user_timeout_ms.val := (inputs.user_timeout_ms.resolve_left hne).1
-            change now.val < min (retrans.retry_since.val + c.settings.user_timeout_ms.val) seq.FAR.val
+            change now.val < min ((TcpEffect.undeliveredSince { c with incarnation.retrans := retrans }).val +
+              c.settings.user_timeout_ms.val) seq.FAR.val
             rw [hsince]
             omega
         rcases hutCase with hfar | hfut

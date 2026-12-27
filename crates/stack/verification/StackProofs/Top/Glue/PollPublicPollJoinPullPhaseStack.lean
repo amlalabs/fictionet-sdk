@@ -31,7 +31,7 @@ private theorem same_tables_ran {before : p.State} {m : PublicModel p} {next : p
       (fun last => PublicSynced p (before.withSockets next) last ∧ PublicBookStill m last) := by
   refine .of_same_model rfl rfl rfl rfl (at_.sameTables synced tcp udp)
     ⟨synced.sameTables tcp udp, .same⟩ rfl ⟨marks, congrArg (·.entries) tcp, congrArg (·.entries) udp⟩
-    (host := congrArg (·.host) tcp)
+    (texts := .same (congrArg (·.host) tcp))
 
 /-- TCP's reports, then UDP's unless it owes none and nothing waits. -/
 theorem public_reports_ran {before : p.State} {pulled : p.Sockets}

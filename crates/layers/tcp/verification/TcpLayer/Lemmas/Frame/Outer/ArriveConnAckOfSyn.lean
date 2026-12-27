@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Frame.Outer.Run
 import TcpLayer.Lemmas.Frame.Outer.ConnConnRefreshColdMask
+import TcpLayer.Effect.Arrive.AckOfSyn
 
 /-! # `arrive.Conn.ack_of_syn` keeps the row's bound address and listener port
 
@@ -26,7 +27,9 @@ theorem arrive_Conn_ack_of_syn_out
     (ack : Std.U64)
     {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} {n : Std.U64} (h : Has b l m n self) :
     Out b l m n (arrive.Conn.ack_of_syn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg_seq offered ack) id := by
-  unfold arrive.Conn.ack_of_syn
-  outer_run [conn_Conn_refresh_cold_mask_out]
+  refine ⟨fun r run => ?_⟩
+  cases (TcpEffect.ack_of_syn_effect _ _ _ _ self seg_seq offered ack r).mp run with
+  | established _ _ _ refresh | finWait1 _ _ _ refresh | other _ _ refresh =>
+    exact (conn_Conn_refresh_cold_mask_out _ _ _ _ _ (by exact h)).run r refresh
 
 end TcpLayerOuter

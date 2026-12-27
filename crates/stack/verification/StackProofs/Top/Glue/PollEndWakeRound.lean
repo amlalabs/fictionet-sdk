@@ -119,7 +119,7 @@ omit laws in
 /-- A round reads whether a transport is due, and gives TCP's table the clock. -/
 theorem egress_round_reads_sockets {s : p.State} {set : p.Sockets} {due waits : Bool}
     (reads : egressRoundReads udpEmpty tcpIdle p.tcp p.udp s = ok (due, waits, set)) :
-    set = clockedSockets s.sockets s.ifaceState.stack.last_now := by
+    set = { s.sockets with tcp := { s.sockets.tcp with now := s.ifaceState.stack.last_now } } := by
   unfold egressRoundReads at reads
   obtain ⟨_, clock, reads⟩ := Library.bind_ok_inv reads
   cases Library.ok_inj clock

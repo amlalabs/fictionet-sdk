@@ -87,8 +87,9 @@ theorem Received.of_open_with {decoded : fictionet_proto_tcp.segment.Decoded} {c
     · cases awaited
 
 /-- **A segment for a row**: the clock and the timers first, then the segment, then the row starts to wait. -/
-theorem Received.of_row {key decoded network src dst ce tw} {now : U64} {mtu}
-    (run : arrive_row_with_mtu iR iM eR eM row key decoded seg bytes network src dst ce tw now mtu = ok (reply, next)) :
+theorem Received.of_row {key micros decoded network src dst ce tw} {now : U64} {mtu}
+    (run : arrive_row_with_mtu iR iM eR eM row key micros decoded seg bytes network src dst ce tw now mtu =
+        ok (reply, next)) :
     Received row next := by
   rw [arrive_row_with_mtu_eq] at run
   obtain ⟨handled, run, waits⟩ := thenWaits_inv run

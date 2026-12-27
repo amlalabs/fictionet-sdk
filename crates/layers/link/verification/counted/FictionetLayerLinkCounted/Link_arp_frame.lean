@@ -3,6 +3,7 @@ module
 public import FictionetLayerLink.Groups.Link_arp_frame
 import all FictionetLayerLink.Groups.Link_arp_frame
 public import FictionetLayerLinkCounted.Link_arp
+public import FictionetLayerLinkCounted.Link_asked_by
 public import FictionetLayerLinkCounted.discovery_Link_prune_owed
 public import FictionetLayerLinkCounted.discovery_Link_timers_loop0
 public import CoreProofs.Lemmas.CountedBound
@@ -49,7 +50,11 @@ def Link.arp_frame
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self1.owed)
   let i1 := Slice.len s1
   if self1.owed_len = i1
-  then _root_.Counted.C.pure self1
+  then
+    let b ← Link.asked_by memoryMemoryInst self1 p
+    if b
+    then _root_.Counted.C.pure self1
+    else Link.arp memoryMemoryInst self1 self.now p
   else Link.arp memoryMemoryInst self1 self.now p
 
 theorem Link.arp_frame.up
@@ -65,6 +70,7 @@ theorem Link.arp_frame.up
     Up (fictionet_layer_link.Link.arp_frame memoryMemoryInst self p) (Link.arp_frame memoryMemoryInst self p) := by
   have := @fictionet_layer_link.Counted.discovery.Link.timers.up
   have := @fictionet_layer_link.Counted.discovery.Link.prune_owed.up
+  have := @fictionet_layer_link.Counted.Link.asked_by.up
   have := @fictionet_layer_link.Counted.Link.arp.up
   unfold fictionet_layer_link.Link.arp_frame Link.arp_frame
   count_walk
@@ -82,6 +88,7 @@ theorem Link.arp_frame.down
     Down (fictionet_layer_link.Link.arp_frame memoryMemoryInst self p) (Link.arp_frame memoryMemoryInst self p) := by
   have := @fictionet_layer_link.Counted.discovery.Link.timers.down
   have := @fictionet_layer_link.Counted.discovery.Link.prune_owed.down
+  have := @fictionet_layer_link.Counted.Link.asked_by.down
   have := @fictionet_layer_link.Counted.Link.arp.down
   unfold fictionet_layer_link.Link.arp_frame Link.arp_frame
   count_walk

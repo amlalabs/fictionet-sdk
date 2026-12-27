@@ -90,17 +90,20 @@ structure RxRoom (opts : Nat) (s : Socket M P) (met : Slice Meta) (pay : Slice U
   len_le : s.rx.len.val ≤ met.length
   /-- Its tail is within the octets. -/
   tail_le : s.rx.tail.val ≤ pay.length
-  /-- A queue that holds a datagram starts within its entries, its front
-  entry within the octets. -/
+  /-- An empty queue has tail zero. -/
+  empty_tail : s.rx.len.val = 0 → s.rx.tail.val = 0
+  /-- A queue that holds a datagram starts within its entries, and each queued
+  entry lies within the octets. -/
   front : s.rx.len.val ≠ 0 → s.rx.start.val < met.length ∧
-    ∀ m ∈ met.val[s.rx.start.val]?, m.offset.val ≤ pay.length
+    ∀ j, j < s.rx.len.val → ∀ m ∈ met.val[(s.rx.start.val + j) % met.length]?, m.offset.val ≤ pay.length
 
 theorem rxRoom_iff {opts : Nat} {s : Socket M P} {met : Slice Meta} {pay : Slice U8} :
     (0 < met.length ∧ opts + (Udp.maxLength - Udp.headerLen) ≤ pay.length ∧
       pay.length + pay.length ≤ Usize.max ∧ met.length + met.length ≤ Usize.max ∧
       s.rx.len.val ≤ met.length ∧ s.rx.tail.val ≤ pay.length ∧
+      (s.rx.len.val = 0 → s.rx.tail.val = 0) ∧
       (s.rx.len.val ≠ 0 → s.rx.start.val < met.length ∧
-        ∀ m ∈ met.val[s.rx.start.val]?, m.offset.val ≤ pay.length)) ↔
+        ∀ j, j < s.rx.len.val → ∀ m ∈ met.val[(s.rx.start.val + j) % met.length]?, m.offset.val ≤ pay.length)) ↔
       RxRoom opts s met pay := by
   simp only [rxRoom_fields]
 

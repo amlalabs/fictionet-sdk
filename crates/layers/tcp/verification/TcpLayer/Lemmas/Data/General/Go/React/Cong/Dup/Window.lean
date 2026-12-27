@@ -88,14 +88,13 @@ private theorem ep_check_round {c rounded : conn.Conn B E}
     obtain ⟨count, same⟩ := TcpLayerArrive.ep_round_check_result iR iM eR eM c rounded false checked
     exact ⟨count, same, fun slow => absurd fast slow, ep_round_check_false_repair checked⟩
 
-/-- A changed ACK window bypasses duplicate counting. During fast recovery it
+/-- An ACK that is not counted as a duplicate. During fast recovery it
 still refreshes the recovery round and can reduce the SACK send window; cwnd falls only there,
 in SACK loss recovery (`arrive.rs`: only `Fast` with `Repair::Sack` calls `sack_recovery`). -/
-theorem duplicate_window_changed_frame {c d : conn.Conn B E} {window : U16}
+theorem duplicate_uncounted_frame {c d : conn.Conn B E} {seg : arrive.Seg}
     {ece newSack : Bool}
-    (moved : c.incarnation.has_rx_ack_window = false ∨
-      c.incarnation.last_rx_ack_window ≠ window)
-    (run : arrive.Conn.duplicate iR iM eR eM c window ece newSack = ok d) :
+    (other : ¬ TcpEffect.CountsDuplicate c seg)
+    (run : arrive.Conn.duplicate iR iM eR eM c seg ece newSack = ok d) :
     (c.incarnation.congestion.recovery ≠ .Fast → d = c) ∧
     d.congestion = { c.congestion with cwnd := d.congestion.cwnd } ∧
     (d.congestion.cwnd.val ≤ c.congestion.cwnd.val ∧
@@ -103,12 +102,10 @@ theorem duplicate_window_changed_frame {c d : conn.Conn B E} {window : U16}
     d.cc = c.cc ∧ RowFrame c d ∧
     RoundRepair c d := by
   cases TcpEffect.duplicate_to_run iR iM eR eM run with
-  | duplicate ep heard same =>
+  | duplicate ep counts =>
     obtain ⟨_, rfl, -⟩ := ep.writes
-    rcases moved with unheard | differs
-    · exact absurd (heard.symm.trans unheard) (by decide)
-    · exact absurd same differs
-  | window_update ep _ tail =>
+    exact (other { counts with }).elim
+  | uncounted ep _ tail =>
     obtain ⟨count, rfl, kept, round⟩ := ep_check_round ep
     cases tail with
     | keep =>
@@ -149,26 +146,24 @@ private theorem dupQuiet_sack {c0 c' c'' : congestion.Congestion}
   refine ⟨?_, by rw [heq]; exact hdup, by omega, fun hn => absurd hfast hn, by omega⟩
   rw [heq]; conv_lhs => rw [heq']
 
-/-- A duplicate ACK with an unchanged window keeps the quiet congestion
+/-- A counted duplicate ACK keeps the quiet congestion
 bounds when it does not request the first fast retransmission; cwnd falls below the old cwnd
 capped at LARGEST_WINDOW only in SACK fast recovery (`sack_recovery`). -/
-theorem duplicate_quiet_same_window {c d : conn.Conn B E} {window : U16}
+theorem duplicate_counted_quiet {c d : conn.Conn B E} {seg : arrive.Seg}
     {ece newSack : Bool} (hmss : c.congestion.mss.val ≤ 65535)
-    (heard : c.has_rx_ack_window = true) (lastWindow : c.last_rx_ack_window = window)
+    (counts : TcpEffect.CountsDuplicate c seg)
     (hguard : ¬ TcpLayerTopCloseArriveCcSpec.DupFirstGuard c.congestion c.send.una)
-    (h : arrive.Conn.duplicate iR iM eR eM c window ece newSack = ok d) :
+    (h : arrive.Conn.duplicate iR iM eR eM c seg ece newSack = ok d) :
     DupQuiet c.congestion d.congestion ∧ d.cc = c.cc ∧ RowFrame c d ∧
     (c.congestion.recovery ≠ .Fast → d.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent) ∧
     (d.congestion.cwnd.val < min c.congestion.cwnd.val 1073725440 →
       c.congestion.recovery = .Fast ∧ c.congestion.repair = .Sack) ∧
     RoundRepair c d := by
   cases TcpEffect.duplicate_to_run iR iM eR eM h with
-  | window_update ep changed =>
+  | uncounted ep other =>
     obtain ⟨_, rfl, -⟩ := ep.writes
-    rcases changed with unheard | differs
-    · exact absurd (heard.symm.trans unheard) (by decide)
-    · exact absurd lastWindow differs
-  | @duplicate _ _ cA controller _ _ _ _ _ ep _ _ _ _ cc limited resend tail =>
+    exact (other { counts with }).elim
+  | @duplicate _ _ cA controller _ _ _ _ _ ep _ _ _ cc limited resend tail =>
     obtain ⟨count, rfl, kept, round⟩ := ep_check_round ep
     have hnf := fun is => hguard
       ((TcpLayerTopCloseArriveCcSpec.duplicate_cc_spec (by exact hmss) cc).2.1.mp is)
@@ -222,52 +217,47 @@ theorem duplicate_quiet_same_window {c d : conn.Conn B E} {window : U16}
       exact round
 
 /-- `duplicate` on a row whose congestion state does not pass `DupFirstGuard`
-at SND.UNA: an ACK with a window other than the last one heard changes only
+at SND.UNA: an ACK that is not counted changes only
 cwnd, never raising it, and changes nothing outside fast recovery; otherwise
 the congestion state takes a quiet duplicate step and the CUBIC state is
 kept. -/
-theorem duplicate_quiet {c d : conn.Conn B E} {window : U16} {ece newSack : Bool}
+theorem duplicate_quiet {c d : conn.Conn B E} {seg : arrive.Seg} {ece newSack : Bool}
     (hmss : c.congestion.mss.val ≤ 65535)
-    (h : arrive.Conn.duplicate iR iM eR eM c window ece newSack = ok d) :
-    ((c.has_rx_ack_window = false ∨ c.last_rx_ack_window ≠ window) →
+    (h : arrive.Conn.duplicate iR iM eR eM c seg ece newSack = ok d) :
+    (¬ TcpEffect.CountsDuplicate c seg →
       (c.congestion.recovery ≠ .Fast → d = c) ∧
       d.congestion = { c.congestion with cwnd := d.congestion.cwnd } ∧
       (d.congestion.cwnd.val ≤ c.congestion.cwnd.val ∧
         (d.congestion.cwnd.val < c.congestion.cwnd.val → c.congestion.repair = .Sack)) ∧
       d.cc = c.cc ∧ RowFrame c d) ∧
-    (c.has_rx_ack_window = true → c.last_rx_ack_window = window →
+    (TcpEffect.CountsDuplicate c seg →
       ¬ TcpLayerTopCloseArriveCcSpec.DupFirstGuard c.congestion c.send.una →
       DupQuiet c.congestion d.congestion ∧ d.cc = c.cc ∧ RowFrame c d) :=
-  ⟨fun moved =>
-    let f := duplicate_window_changed_frame moved h
+  ⟨fun other =>
+    let f := duplicate_uncounted_frame other h
     ⟨f.1, f.2.1, f.2.2.1, f.2.2.2.1, f.2.2.2.2.1⟩,
-    fun heard lastWindow guard => by
-      obtain ⟨quiet, cc, frame, _⟩ := duplicate_quiet_same_window hmss heard lastWindow guard h
+    fun counts guard => by
+      obtain ⟨quiet, cc, frame, _⟩ := duplicate_counted_quiet hmss counts guard h
       exact ⟨quiet, cc, frame⟩⟩
 
 /-- `duplicate` in fast recovery keeps fast recovery, and ends the round only on time
 (`RoundRepair`). -/
-theorem duplicate_fast_round {c d : conn.Conn B E} {window : U16} {ece newSack : Bool}
+theorem duplicate_fast_round {c d : conn.Conn B E} {seg : arrive.Seg} {ece newSack : Bool}
     (hmss : c.congestion.mss.val ≤ 65535) (hf : c.congestion.recovery = .Fast)
-    (h : arrive.Conn.duplicate iR iM eR eM c window ece newSack = ok d) :
+    (h : arrive.Conn.duplicate iR iM eR eM c seg ece newSack = ok d) :
     d.congestion.recovery = .Fast ∧ RoundRepair c d := by
-  by_cases hw : c.has_rx_ack_window = true ∧ c.last_rx_ack_window = window
+  by_cases counts : TcpEffect.CountsDuplicate c seg
   · have hg : ¬ TcpLayerTopCloseArriveCcSpec.DupFirstGuard c.congestion c.send.una :=
       fun g => g.1 hf
-    obtain ⟨hq, -, -, -, -, rep⟩ := duplicate_quiet_same_window hmss hw.1 hw.2 hg h
+    obtain ⟨hq, -, -, -, -, rep⟩ := duplicate_counted_quiet hmss counts hg h
     exact ⟨(congrArg congestion.Congestion.recovery hq.1).trans hf, rep⟩
-  · have moved : c.incarnation.has_rx_ack_window = false ∨
-        c.incarnation.last_rx_ack_window ≠ window := by
-      cases hh : c.incarnation.has_rx_ack_window
-      · exact Or.inl rfl
-      · exact Or.inr (fun hl => hw ⟨hh, hl⟩)
-    have fr := duplicate_window_changed_frame moved h
+  · have fr := duplicate_uncounted_frame counts h
     exact ⟨(congrArg congestion.Congestion.recovery fr.2.1).trans hf, fr.2.2.2.2.2⟩
 
 /-- The duplicate stage of the ACK check (`duplicate` or nothing) in fast recovery. -/
-theorem dup_stage_fast {x d : conn.Conn B E} {cond : Bool} {window : U16} {ece newSack : Bool}
+theorem dup_stage_fast {x d : conn.Conn B E} {cond : Bool} {seg : arrive.Seg} {ece newSack : Bool}
     (hmss : x.congestion.mss.val ≤ 65535) (hf : x.congestion.recovery = .Fast)
-    (h : (if cond = true then arrive.Conn.duplicate iR iM eR eM x window ece newSack
+    (h : (if cond = true then arrive.Conn.duplicate iR iM eR eM x seg ece newSack
       else ok x) = ok d) :
     d.congestion.recovery = .Fast ∧ RoundRepair x d := by
   split at h

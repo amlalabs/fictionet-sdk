@@ -5,6 +5,7 @@ public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetLayerUdp.Groups.Queue
 public import FictionetLayerUdp.Groups.Queue_place
 public import FictionetLayerUdp.Groups.wrap_slot
+public import FictionetLayerUdp.Groups.Queue_wrap_runs_loop
 public import FictionetLayerUdp.Groups.total
 public import FictionetLayerUdp.Groups.Queue_put
 public section
@@ -50,23 +51,30 @@ def Queue.push_parts
     match o1 with
     | none => ok (false, self)
     | some «at» =>
-      let (next, self1) ←
+      let self1 ←
+        if «at» < self.tail
+        then
+          Queue.wrap_runs coreconvertAsRefMSliceMetaInst
+            coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
+            coreconvertAsMutPSliceU8Inst self
+        else ok self
+      let (next, self2) ←
         Queue.put coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
-          coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self «at»
-          first
-      let (next1, self2) ←
+          coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self1
+          «at» first
+      let (next1, self3) ←
         Queue.put coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
-          coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self1 next
+          coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self2 next
           second
-      let s1 ← coreconvertAsRefMSliceMetaInst.as_ref self2.meta
+      let s1 ← coreconvertAsRefMSliceMetaInst.as_ref self3.meta
       let entries := Slice.len s1
-      let i2 ← self2.start + self2.len
+      let i2 ← self3.start + self3.len
       let slot ← wrap_slot i2 entries
       let (s2, as_mut_back) ←
-        coreconvertAsMutMSliceMetaInst.as_mut self2.meta
+        coreconvertAsMutMSliceMetaInst.as_mut self3.meta
       let s3 ← Slice.update s2 slot { m with offset := «at», len }
-      let i3 ← self2.len + 1#usize
+      let i3 ← self3.len + 1#usize
       let t := as_mut_back s3
-      ok (true, { self2 with «meta» := t, len := i3, tail := next1 })
+      ok (true, { self3 with «meta» := t, len := i3, tail := next1 })
 
 end fictionet_layer_udp

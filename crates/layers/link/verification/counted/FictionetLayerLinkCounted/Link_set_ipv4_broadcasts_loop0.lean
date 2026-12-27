@@ -4,7 +4,7 @@ public import FictionetLayerLink.Groups.Link_set_ipv4_broadcasts_loop0
 import all FictionetLayerLink.Groups.Link_set_ipv4_broadcasts_loop0
 public import FictionetLayerLinkCounted.Link_broadcast_hop4
 public import FictionetLayerLinkCounted.Link_forget_neighbour_hint
-public import FictionetLayerLinkCounted.Link_next_arp_loop
+public import FictionetLayerLinkCounted.Link_rearm_arp
 public import FictionetLayerLinkCounted.Link_trim_neighbours_loop
 public import FictionetLayerLinkCounted.emptied
 public import FictionetLayerLinkCounted.spaced
@@ -389,8 +389,7 @@ def Link.set_ipv4_broadcasts
         last_deferral := w1,
         prior_deferral := w2
       }
-  let i16 ← Link.next_arp memoryMemoryInst self1
-  _root_.Counted.C.pure { self1 with arp_due := i16 }
+  Link.rearm_arp memoryMemoryInst self1
 
 theorem Link.set_ipv4_broadcasts_loop0.up
   (i : Std.Usize) (broadcasts : Slice Std.U32) (places : Slice Std.U32)
@@ -540,7 +539,7 @@ theorem Link.set_ipv4_broadcasts.up
   have := @fictionet_layer_link.Counted.Link.set_ipv4_broadcasts_loop0.up
   have := @fictionet_layer_link.Counted.Link.set_ipv4_broadcasts_loop1.up
   have := @fictionet_layer_link.Counted.Link.trim_neighbours.up
-  have := @fictionet_layer_link.Counted.Link.next_arp.up
+  have := @fictionet_layer_link.Counted.Link.rearm_arp.up
   unfold fictionet_layer_link.Link.set_ipv4_broadcasts Link.set_ipv4_broadcasts
   count_walk
 
@@ -558,7 +557,7 @@ theorem Link.set_ipv4_broadcasts.down
   have := @fictionet_layer_link.Counted.Link.set_ipv4_broadcasts_loop0.down
   have := @fictionet_layer_link.Counted.Link.set_ipv4_broadcasts_loop1.down
   have := @fictionet_layer_link.Counted.Link.trim_neighbours.down
-  have := @fictionet_layer_link.Counted.Link.next_arp.down
+  have := @fictionet_layer_link.Counted.Link.rearm_arp.down
   unfold fictionet_layer_link.Link.set_ipv4_broadcasts Link.set_ipv4_broadcasts
   count_walk
 

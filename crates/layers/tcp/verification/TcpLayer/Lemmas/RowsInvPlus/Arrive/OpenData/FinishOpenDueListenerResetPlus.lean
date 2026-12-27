@@ -311,7 +311,7 @@ theorem finish_open_due_listener_reset_ack_plus
     (by rw [show row.incarnation.state = .Listen from listens]; exact conn.State.noConfusion) readEnds
     (fun full => (roomNe full).elim) (fun full => (roomNe full).elim)
   let ready : conn.Conn Bf Rn := { row with now := clock }
-  have answered : arrive_row_with bR bM eR eM row after.key decoded seg bytes net
+  have answered : arrive_row_with bR bM eR eM row after.key after.micros decoded seg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row seg) clock =
         ok (.Reset seg.ack, ready) := by
     exact TcpLayerListenMtu.listener_row_reads bR bM eR eM row after.key decoded seg bytes net ce clock ends readEnds
@@ -330,7 +330,7 @@ theorem finish_open_due_listener_reset_ack_plus
       prior.clock_inv.owed_start_lt room ends (.Reset seg.ack) 0#u8 none present 0#u32 echo
   have marks : TcpLayerTopHandshakeSynRecvTake.ResetMarks bR bM eR eM ready 0#u8 none :=
     ⟨fun _ => ⟨rfl, rfl⟩, fun state => absurd listens state.2⟩
-  have answeredMtu : arrive_row_with_mtu bR bM eR eM row after.key decoded seg bytes net
+  have answeredMtu : arrive_row_with_mtu bR bM eR eM row after.key after.micros decoded seg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row seg) clock
       deviceMtu = ok (.Reset seg.ack, ready) := by
     rw [TcpLayerCookieListenMtu.arrive_row_with_mtu_free _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ deviceMtu 0#u32

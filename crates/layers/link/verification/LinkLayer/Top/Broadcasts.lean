@@ -158,7 +158,7 @@ theorem set_ipv4_broadcasts_returns (s : ArrayLink) (broadcasts : Slice U32) (sm
     rw [LinkLayerBroadcasts.loop_frame loop]; exact small
   obtain ⟨final, trim⟩ := LinkLayerBroadcasts.trim_returns afterLoop.neighbours.to_slice
     (by simp [Array.val_to_slice, afterLoop.neighbours.property]) 8 afterLoop.neighbours_used used used
-  obtain ⟨due, next, _, _⟩ := LinkLayerArp.next_arp_spec { afterLoop with neighbours_used := final }
+  obtain ⟨due, rearm, _⟩ := LinkLayerArp.rearm_arp_spec { afterLoop with neighbours_used := final }
   exact ⟨_, set_ipv4_broadcasts_of_run Mem s broadcasts _
     (w :=
       { places := s.ipv4_broadcasts.to_slice
@@ -168,7 +168,7 @@ theorem set_ipv4_broadcasts_returns (s : ArrayLink) (broadcasts : Slice U32) (sm
         afterLoop := afterLoop
         afterTrim := { afterLoop with neighbours_used := final }
         arpDue := due })
-    ⟨rfl, copy, loop, (trim_neighbours_effect Mem afterLoop _).mpr (.ok rfl trim), next, rfl⟩⟩
+    ⟨rfl, copy, loop, (trim_neighbours_effect Mem afterLoop _).mpr (.ok rfl trim), rearm, rfl⟩⟩
 
 /-- The literal broadcast write keeps the request time of each retained address. -/
 theorem set_ipv4_broadcasts_keeps_requests {q : _root_.Link.Calls.State}

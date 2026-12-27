@@ -224,8 +224,8 @@ theorem reset_syn_recv_spec (c next : conn.Conn B E) (state : c.incarnation.stat
         { c with
           incarnation.ended := some (TcpLayerReset.endReason c)
           reports := { c.reports with close := conn.CloseReport.Refused, pending := true } } := by
-      unfold TcpLayerReset.reported TcpLayerReset.closeReport
-      simp [TcpLayerStateRead.synReceived, state]
+      rw [TcpLayerReset.reported, state]
+      rfl
     rw [reportedRow] at closeRow
     obtain ⟨rs, initial, _, close, shape, deferred, floor, fromTw, _⟩ :=
       TcpLayerTopTimersTickRow.close_row_spec iR iM eR eM

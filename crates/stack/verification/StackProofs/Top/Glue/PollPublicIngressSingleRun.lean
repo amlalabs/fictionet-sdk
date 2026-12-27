@@ -88,7 +88,8 @@ structure IngressSingleRun (driver : device.Device D) (tcp : sockets.TcpMemory T
     (frame : Option (Slice U8)) (answer : iface.PollIngressSingleResult) (out : State) : Prop where
   advance : iface.InterfaceOf.advance_time start.ifaceState timestamp = ok (eff, timed)
   routes : (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg
-  entry : IngressSingleEntry tcp udp cfg (clockedSockets start.sockets timed.stack.last_now) acquiring active
+  entry : IngressSingleEntry tcp udp cfg (clockedSockets start.sockets timed.stack.last_now timed.clockMicros)
+      acquiring active
     ready.ifaceState ready.sockets
   device : ready.dev = start.dev
   receive : IngressSingleReceive driver tcp udp acquiring active eff ready frame answer out

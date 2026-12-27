@@ -138,7 +138,7 @@ theorem general_takes_fin {c row5 : conn.Conn B E} {sg : arrive.Seg} {bytes : Sl
       ok (.Go, windowed c offered sg.window) :=
     TcpEffect.accept_ack_of_run iR iM eR eM (.active ((TcpEffect.offeredBy_of_no_syn c sg
       (Library.ok_inj ((TcpLayerHas.has_eq _ _).symm.trans syn))).trans shifted) notTw (.skip (Or.inl rfl))
-      (.plain (Or.inl ecn)) (.keep (Or.inl (Nat.le_refl _)) (Or.inr (Or.inr (Or.inl finBit))))
+      (.plain (Or.inl ecn)) (.keep (Or.inl (Nat.le_refl _)) (.inr (.inl (·.elim (Nat.lt_irrefl _ ·.1) (finBit ·.2)))))
       (.keep (Or.inl rfl)) (.take (Nat.le_refl _) unaMax atSeq windowRun)
       (.of_open _ _ _ _ sending windowOpen) (.off idleOff) afterAck)
   have ackRun : arrive.Conn.arrive_ack_with iR iM eR eM c sg

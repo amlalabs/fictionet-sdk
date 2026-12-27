@@ -662,7 +662,7 @@ theorem arrive_text_returns_with_held_fin {B E : Type}
     positionRun urgentEff textEff finEff
   rw [run]
   split
-  · obtain ⟨mask, resetRun, _⟩ := TcpLayerTopCloseArriveSyncSpec.reset_sync_spec bR bM eR eM after afterState
+  · obtain ⟨mask, resetRun, _⟩ := TcpLayerTopCloseArriveSyncSpec.reset_sync_spec bR bM eR eM after afterState rfl
     exact ⟨_, resetRun⟩
   · exact ⟨_, rfl⟩
 

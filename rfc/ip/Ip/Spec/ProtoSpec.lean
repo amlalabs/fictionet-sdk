@@ -2400,8 +2400,8 @@ structure Ipv6NodeAddresses where
   /-- Multicast groups the node has joined on the interface the packet arrived on
   ("Multicast addresses of all other groups to which the node belongs", 2.8). -/
   memberOf : BitVec 128 → Prop
-  /-- Whether the interface the packet arrived on is a loopback interface: what
-  arrives on it was sent by this node. -/
+  /-- Whether the interface the packet arrived on, or goes out on, is a loopback
+  interface: what arrives on it was sent by this node. -/
   loopback : Prop
 
 /- RFC text (verbatim):
@@ -2561,6 +2561,10 @@ RFC 4291 2.7:
   such a packet is sent or received, it must be treated the same as
   packets destined to a global (scop E) multicast address.
 
+RFC 4291 2.7:
+  Interface-Local scope spans only a single interface on a node
+  and is useful only for loopback transmission of multicast.
+
 RFC 4291 2.5.3:
   The loopback address must not be used as the source address in IPv6
   packets that are sent outside of a single node.  An IPv6 packet with
@@ -2569,30 +2573,63 @@ RFC 4291 2.5.3:
   received on an interface with a destination address of loopback must
   be dropped.
 -/
-/-- Address rules for a packet this node originates, handed to an interface
-(`toNetwork = true`) or looped back inside the node (`false`):
+/--
+WHAT THIS IS
+  Which source and destination addresses a node may put in a packet that it
+  creates itself.
 
-* The source is "the originator of the packet" (RFC 8200 3): one of this node's
-  addresses; or the unspecified address, used by "an initializing host before it
-  has learned its own address" (RFC 4291 2.5.2); or, inside the node, the loopback address
-  ("It may be used by a node to send an IPv6 packet to itself", RFC 4291 2.5.3).
-* "Multicast addresses must not be used as source addresses" (RFC 4291 2.7).
-* "The unspecified address must not be used as the destination address" (RFC 4291 2.5.2).
-* "Nodes must not originate a packet to a multicast address whose scop field
-  contains the reserved value 0" (RFC 4291 2.7).
-* "The loopback address must not be used as the source address in IPv6 packets
-  that are sent outside of a single node. An IPv6 packet with a destination
-  address of loopback must never be sent outside of a single node" (RFC 4291 2.5.3).
-* "Nodes should not originate a packet to a multicast address whose scop field
-  contains the reserved value F" (RFC 4291 2.7) is a "should", so not part of this predicate. -/
+WHY IT EXISTS
+  The receiver answers to the source address, so it must be one that leads back
+  to this node. And some destinations are never right.
+
+THE SOURCE
+  RFC 8200 3 calls it the "address of the originator of the packet". So it is
+  one of the node's own addresses. There are two other cases:
+    ::, for a host that does not have an address yet (RFC 4291, 2.5.2);
+    ::1, for a packet that stays inside the machine: "It may be used by a node
+    to send an IPv6 packet to itself" (RFC 4291, 2.5.3).
+  It is never a group (2.7).
+
+THE DESTINATION
+  Not :: (2.5.2). Not a group with scope 0: "Nodes must not originate a packet
+  to a multicast address whose scop field contains the reserved value 0" (2.7).
+  Not ::1 for a packet that leaves the machine: it "must never be sent outside
+  of a single node" (2.5.3).
+  Not a group with scope 1, such as ff01::1, on an interface that leads to other
+  machines: that scope "spans only a single interface on a node and is useful
+  only for loopback transmission of multicast" (2.7). On a loopback interface it
+  is allowed.
+
+LINUX (v7.4)
+  Frees such a packet to scope 1 when the interface is not a loopback one:
+  `ip6_finish_output2` (net/ipv6/ip6_output.c).
+
+WHAT IT DOES NOT SAY
+  The node "should not" send to a group with scope F (2.7). That is a should,
+  so this rule leaves it out.
+  :: as a source is allowed here at any time, also for a host that does have an
+  address.
+
+READING THE LINES BELOW
+  `toNetwork` is true for a packet that goes out on an interface and false for
+  one that stays inside the machine. `n.loopback` says whether that interface is
+  a loopback one. `h` is the packet's header.
+-/
 def Ipv6NodeMaySend (n : Ipv6NodeAddresses) (toNetwork : Bool) (h : Ipv6Header) : Prop :=
   let s := h.src.toNat
   let d := h.dst.toNat
+  -- The source is an own address, or ::, or ::1 inside the machine.
   (n.ownUnicast h.src ∨ s = v6Unspecified ∨ (toNetwork = false ∧ s = v6Loopback)) ∧
+  -- The source is not a group.
   v6IsMulticast s = false ∧
+  -- The destination is not ::, and not a group with scope 0.
   d ≠ v6Unspecified ∧
   ¬ (v6IsMulticast d = true ∧ v6MulticastScope d = 0) ∧
-  (toNetwork = true → s ≠ v6Loopback ∧ d ≠ v6Loopback)
+  (toNetwork = true →
+    -- ::1 never goes out on a network, neither as source nor as destination.
+    s ≠ v6Loopback ∧ d ≠ v6Loopback ∧
+    -- A group with scope 1 goes out only on a loopback interface.
+    (v6IsMulticast d = true ∧ v6MulticastScope d = 1 → n.loopback))
 
 /- RFC text (verbatim):
 RFC 8200 4.2:

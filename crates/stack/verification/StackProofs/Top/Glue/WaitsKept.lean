@@ -34,6 +34,8 @@ structure WaitsCarried (p : PublicProfile) (Waits : Stack p.R p.MB → p.Sockets
   marks : ∀ {a ss} {gen : U64} {arrived : Bool}, Waits a ss → Waits a { ss with config_gen := gen, arrived_changed := arrived }
   /-- The table around TCP may change. -/
   table : ∀ {a ss} {next : p.TcpTable}, Waits a ss → next.host = ss.tcp.host → Waits a { ss with tcp := next }
+  /-- The host may give the sockets its clock. -/
+  clock : ∀ {a ss now micros}, Waits a ss → Waits a (clockedSockets ss now micros)
 
 /-- What the calls of a poll that sends nothing do to it. -/
 structure WaitsIntake (p : PublicProfile) (Before Waits : Stack p.R p.MB → p.Sockets → Prop) : Prop extends WaitsCarried p Waits where

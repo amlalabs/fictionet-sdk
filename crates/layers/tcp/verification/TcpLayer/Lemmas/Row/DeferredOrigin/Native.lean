@@ -79,13 +79,13 @@ theorem zeroWindowRegime_iff_window_zero {l : List (CallsEv Msg)} {nm : Nat}
     {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hntw : row.state ≠ .TimeWait)
-    (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
+    (hiss : row.send.iss.val ≤ row.send.una.val) (unaMax : row.send.una.val ≤ row.send.max.val)
     (hnotSyn : row.send.una ≠ row.send.iss) :
     zeroWindowRegime inc.agreed inc.proto = true ↔ row.send.window = 0#u64 := by
   have hlt : row.send.iss.val < row.send.una.val := by
     have hne : row.send.una.val ≠ row.send.iss.val := fun h => hnotSyn (UScalar.eq_of_val_eq h)
     omega
-  have hltMax : row.send.iss.val < row.send.max.val := by rw [← huna]; exact hlt
+  have hltMax : row.send.iss.val < row.send.max.val := hlt.trans_le unaMax
   have hsnd := hrm.snd_sync hft hltMax
   have hack : (sndState inc.agreed inc.proto).synAcked = true := by
     rw [hsnd.2.2.2.1]; exact decide_eq_true hlt

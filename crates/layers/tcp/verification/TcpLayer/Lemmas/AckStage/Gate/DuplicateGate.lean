@@ -39,19 +39,19 @@ variable {B E : Type}
 /-- `duplicate`, a duplicate ACK (RFC 5681 section 3.2, RFC 6675 section 5): SND.NXT kept, the
 credit and its bit in step (`LimitedMask`), in fast recovery `DupFast`, and a new fast recovery
 `Entered`. -/
-structure DuplicateGate (x d : conn.Conn B E) (window : U16) (newSack : Bool) : Prop where
+structure DuplicateGate (x d : conn.Conn B E) (seg : arrive.Seg) (newSack : Bool) : Prop where
   send_next : d.send.next = x.send.next
   limited : LimitedMask x → LimitedMask d
   fast : x.congestion.recovery = .Fast → DupFast x d
   entered : x.congestion.recovery ≠ .Fast → d.congestion.recovery = .Fast → Entered d
   outside_fast : d.congestion.recovery ≠ .Fast →
     (iwBit d = iwBit x ∧ d.send_cold.iw_sent = x.send_cold.iw_sent) ∧
-      DuplicateCredit x d window newSack
+      DuplicateCredit x d seg newSack
 
-theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
+theorem duplicate_gate (x d : conn.Conn B E) (seg : arrive.Seg) (ece newSack : Bool)
     (hmss : x.congestion.mss.val ≤ 65535)
-    (h : arrive.Conn.duplicate iR iM eR eM x window ece newSack = ok d) :
-    DuplicateGate x d window newSack := by
+    (h : arrive.Conn.duplicate iR iM eR eM x seg ece newSack = ok d) :
+    DuplicateGate x d seg newSack := by
   have epFacts : ∀ {s1 : conn.Conn B E}, TcpEffect.DuplicateEpCheck iR iM eR eM x s1 →
       s1.congestion = x.congestion ∧ s1.send.next = x.send.next ∧
         (LimitedMask x → LimitedMask s1) ∧ DupFast x s1 ∧
@@ -95,8 +95,8 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
         fun _ hy => hy.sack_step iR iM eR eM repair sackOk, fun he => he.sack_step iR iM eR eM sackOk,
         sackFacts.recovery, fun nf => (nf (sackFacts.recovery.trans (rIff.mp fast))).elim⟩
     | keep _ => exact ⟨rfl, id, fun _ hy => hy, id, rfl, fun _ => rfl⟩
-  cases (TcpEffect.duplicate_effect iR iM eR eM x window ece newSack d).mp h with
-  | @window_update s1 _ ep winChg tail =>
+  cases (TcpEffect.duplicate_effect iR iM eR eM x seg ece newSack d).mp h with
+  | @uncounted s1 _ ep other tail =>
     obtain ⟨s1rec, s1next, s1lim, fast1, s1iw, s1iws, s1has, s1last, s1cred, _⟩ := epFacts ep
     obtain ⟨fn, fl, fd, _, frec, equal⟩ := tailFacts
       (show x.incarnation.congestion.recovery = .Fast ↔ s1.congestion.recovery = .Fast by rw [s1rec]) tail
@@ -105,12 +105,9 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
       fast := fun _ => fd x fast1, entered := fun nf df => absurd (s1rec ▸ frec ▸ df) nf,
       outside_fast := fun nf => ?_ }
     rw [equal nf]
-    refine ⟨⟨s1iw, s1iws⟩, fun _ => Or.inl ⟨?_, s1cred⟩⟩
-    intro same
-    rcases winChg with h0 | hdiff
-    · rw [s1has] at h0; cases h0.symm.trans same.1
-    · rw [s1last] at hdiff; exact hdiff same.2
-  | @duplicate flight lossFlight cg cc resend s1 self2 self3 _ ep s1has s1last _ _ ccStep limited resendStep tail =>
+    exact ⟨⟨s1iw, s1iws⟩, fun _ => Or.inl ⟨fun counts => other
+      { counts with heard := s1has.trans counts.heard, same_window := s1last.trans counts.same_window }, s1cred⟩⟩
+  | @duplicate flight lossFlight cg cc resend s1 self2 self3 _ ep counts _ _ ccStep limited resendStep tail =>
     obtain ⟨s1rec, s1next, s1lim, fast1, s1iw, s1iws, s1has_x, s1last_x, _, s1ag⟩ := epFacts ep
     have hmss1 : s1.incarnation.congestion.mss.val ≤ 65535 := by
       have e : s1.incarnation.congestion.mss.val = x.incarnation.congestion.mss.val :=
@@ -280,7 +277,9 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
           (hc2'.2.1.trans (resThree rf).2)))
       rw [equal nf, eq3 notFirst]
       refine ⟨by rw [iw2, iwSent2, s1iw, s1iws]; exact ⟨rfl, rfl⟩, fun credit => Or.inr ⟨?_, ?_⟩⟩
-      · exact ⟨s1has_x.symm.trans s1has, s1last_x.symm.trans s1last⟩
+      · exact { counts with
+          heard := s1has_x.symm.trans counts.heard
+          same_window := s1last_x.symm.trans counts.same_window }
       · have hcr := credit2 credit
         exact ⟨hcr.1, hcr.2.imp (fun h => s1ag ▸ h) id⟩
 

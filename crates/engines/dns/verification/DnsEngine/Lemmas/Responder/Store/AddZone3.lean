@@ -22,23 +22,52 @@ theorem good_of_kept {config : responder.Config} {s t : responder.Server M Z R B
   · rw [hk.records]
   · rw [hk.blocked]
 
+/-- The rows `add_zone` takes from the zone around the new one, if any. -/
+theorem took_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
+    {s t : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s) (origin : Slice U8)
+    (on : Dns.Name) (hv : Dns.Name.Valid on)
+    (hx : (origin.val.drop (0#usize).val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = on.flat ++ [])
+    (z : Usize) (outer : Option Usize) (h : DnsEffect.Responder.Store.AddZone.Took MI origin z outer s t) :
+    Moved MI s on (outer.map UScalar.val) z t := by
+  cases outer with
+  | none => obtain rfl : s = t := h; exact Moved.none MI s on z
+  | some p =>
+    exact move_below_spec MI hlaw hg.sizes.records (fun r hr => by
+      obtain ⟨y, hy⟩ := hg.rows r hr
+      exact ⟨y, _, hy.rr, hy.owner⟩) p z origin on hv hx h
+
+/-- The rows `add_zone` gives back. -/
+theorem gave_back_spec (hlaw : DnsResponderArena.MemoryLawful MI) {s t : responder.Server M Z R B O S X}
+    (hcap : s.records_len.val ≤
+      (listOf MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst s.arenas.records).length)
+    (hread : ∀ r ∈ recordRows MI s, ∃ y lim, rrOf (octetsOf MI s) r = some y ∧
+      NameAt (octetsOf MI s) lim r.owner.val r.owner_len.val y.name) (origin : Slice U8)
+    (on : Dns.Name) (hv : Dns.Name.Valid on)
+    (hx : (origin.val.drop (0#usize).val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = on.flat ++ [])
+    (z : Usize) (outer : Option Usize) (h : DnsEffect.Responder.Store.AddZone.GaveBack MI origin z outer s t) :
+    Moved MI s on (outer.map fun _ => z.val) (outer.getD z) t := by
+  cases outer with
+  | none => obtain rfl : s = t := h; exact Moved.none MI s on z
+  | some p => exact move_below_spec MI hlaw hcap hread z p origin on hv hx h
+
 /-- `add_zone` past its checks: the zone and SOA rows refused leave the
-invariant; written, `mirror_cut` and `add_record` of `ns` keep it, whether
-`add_record` accepts or refuses. -/
+invariant; written, `mirror_cut`, `move_below` and `add_record` of `ns` keep it,
+and so does what `add_zone` puts back when `add_record` refuses. -/
 theorem add_zone_after (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {s : responder.Server M Z R B O S X} (hg : StoreGood MI config s)
     (origin : Slice U8) (cls : U16) (soa_ttl : U32) (soa : Slice U8) (ns : responder.store.Data)
-    (placed : DnsEffect.Responder.Store.AddZone.Placed MI s origin cls soa_ttl ns)
-    (room : DnsEffect.Responder.Store.AddZone.Room MI s origin cls false) :
+    (outer : Option Usize) (placed : DnsEffect.Responder.Store.AddZone.Placed MI s origin cls soa_ttl ns outer)
+    (room : DnsEffect.Responder.Store.AddZone.Room MI s origin cls outer false) :
     (∀ why (s1 : responder.Server M Z R B O S X),
       responder.store.Server.zone_rows MI s s.zones_len origin cls soa_ttl soa = ok (.Err why, s1) →
       StoreGood MI config { s1 with octets_len := s.octets_len }) ∧
     (∀ (s2 : responder.Server M Z R B O S X) r1 (s3 : responder.Server M Z R B O S X),
-      DnsEffect.Responder.Store.AddZone.Made MI s origin cls soa_ttl soa s2 →
+      DnsEffect.Responder.Store.AddZone.Made MI s origin cls soa_ttl soa outer s2 →
       responder.store.Server.add_record MI s2 s.zones_len ns = ok (r1, s3) →
       (∀ u, r1 = .Ok u → StoreGood MI config s3) ∧
-      (∀ why, r1 = .Err why → StoreGood MI config
-        { s3 with zones_len := s.zones_len, records_len := s.records_len, octets_len := s.octets_len })) := by
+      (∀ why, r1 = .Err why → ∀ s4, DnsEffect.Responder.Store.AddZone.GaveBack MI origin s.zones_len outer
+        { s3 with zones_len := s.zones_len, records_len := s.records_len, octets_len := s.octets_len } s4 →
+        StoreGood MI config s4)) := by
   have hgw := hg.toW MI none
   have hmark := hg.sizes.octets
   match placed with
@@ -67,7 +96,7 @@ theorem add_zone_after (hlaw : DnsResponderArena.MemoryLawful MI)
   rw [hb2, ok.injEq] at hb2'
   subst hb2'
   have hblk0 := hb2v rfl
-  have hP := zone_place_ok_spec MI hlaw hgw (Cuts.of_good MI hg).nested origin cls on hv hx hr
+  have hP := zone_place_ok_spec MI hlaw hgw (Cuts.of_good MI hg) origin cls on hv hx outer hr
   match room with
   | .mk (c := i) (n := rows) (m := i2) (zs := sl) (rs := sl1) (cut := hcr) (rows := hrows) (zones := hsl)
       (need := hi2) (records := hsl1) (verdict := verdict) .. =>
@@ -104,7 +133,8 @@ theorem add_zone_after (hlaw : DnsResponderArena.MemoryLawful MI)
     exact StoreGood.ofCuts MI (good_of_kept MI hgw (hzerr why rfl)) (fun _ _ h => by cases h)
       (Cuts.of_kept MI hgw (hzerr why rfl) (Cuts.of_good MI hg))
   match made with
-  | .mk (u := u2) (s1 := s1) (z1 := i4) (n1 := i5) (rows := hzr) (zones := hi4) (records := hi5) (mirror := hm) .. =>
+  | .mk (u := u2) (s1 := s1) (s2 := sm) (z1 := i4) (n1 := i5) (rows := hzr) (zones := hi4) (records := hi5)
+      (mirror := hm) (took := took) =>
   obtain ⟨-, hzok⟩ := zone_rows_spec MI hlaw hgw s.zones_len origin cls soa_ttl soa _ hzroom
     hrroom on hv hx hzr
   obtain ⟨dat, hout⟩ := hzok (by cases u2; rfl)
@@ -158,8 +188,8 @@ theorem add_zone_after (hlaw : DnsResponderArena.MemoryLawful MI)
         List.getElem_append_right (by omega)]
       simp [hsrow, SOA_val]
   -- `mirror_cut` copies the rows `cut_rows` counted in `s`
-  have hcuts : cutsTo MI s1' cls on s1'.records_len.val = cutsTo MI s cls on s.records_len.val := by
-    have hlast : ¬ CutMatch MI s1' cls on s.records_len.val := by
+  have hcuts : cutsTo MI s1' cls outer on s1'.records_len.val = cutsTo MI s cls outer on s.records_len.val := by
+    have hlast : ¬ CutMatch MI s1' cls outer on s.records_len.val := by
       rintro ⟨y, hm⟩
       have := hm.hit.1
       rw [List.getElem_of_eq hrows1 hm.lt, List.getElem_append_right (by omega)] at this
@@ -169,32 +199,73 @@ theorem add_zone_after (hlaw : DnsResponderArena.MemoryLawful MI)
     refine List.filter_congr fun j hj => ?_
     have hjs : j < (recordRows MI s).length := by rw [hrl0]; exact List.mem_range.mp hj
     obtain ⟨y, hy⟩ := hgw.rows _ (List.getElem_mem hjs)
-    have := cutMatch_kept (cls := cls) (on := on) MI (s := s) (t := s1') (by rw [hzrows1]; simp)
+    have := cutMatch_kept (cls := cls) (outer := outer) (on := on) MI (s := s) (t := s1') (by rw [hzrows1]; simp)
       (org_extend MI hgw [zrow] hzrows1 hout.octets)
       (fun k h1 h2 => by
         rw [hzrows1, List.length_append, List.length_singleton] at h2
         rw [show k = s.zones_len.val by omega, horg1]
         exact fun h => h.2 (eqv_refl _))
+      (fun p hp => rrs_extend MI hgw [srow] hrows1 (by simp [hsrow, hzl0]) hout.octets p.val
+        (hP.around p.val (by rw [hp]; rfl)).lt)
       hjs (hget j hjs).1 (hget j hjs).2 (rrOf_frame hy hout.octets) (zone_of_row MI hgw hjs).1
     simp [this]
-  have hci := cut_rows_spec MI hlaw hgw origin cls on hv hy0 i hcr
-  have hmir := mirror_walk MI hlaw (recordRows_length MI hg1) s.zones_len hzn1 origin cls on hv hy0 horg1 hcl1
-    hsoa1 (by
+  have hci := cut_rows_spec MI hlaw hgw origin cls outer on hv hy0 i hcr
+  have hzout : outer ≠ some s.zones_len := fun h => by
+    have := (hP.around s.zones_len.val (by rw [h]; rfl)).lt
+    omega
+  have hmir := mirror_walk MI hlaw (recordRows_length MI hg1) s.zones_len hzn1 origin cls outer hzout on hv hy0
+    horg1 hcl1 hsoa1 (by
       rw [hcuts, ← hci, show s1'.records_len.val = s.records_len.val + 1 from hi5v]
       show _ ≤ (listOf _ s1.arenas.records).length
       rw [hout.records, List.length_set]; omega)
-    ((DnsEffect.Responder.Store.mirror_cut_effect MI s1' s.zones_len origin cls s2).mp hm) (by simp)
+    ((DnsEffect.Responder.Store.mirror_cut_effect MI s1' s.zones_len origin cls outer sm).mp hm) (by simp)
     { good := hg1, rows := by simp [cutsTo], kept := ⟨_, _, rfl⟩, cap := rfl }
-  have hg2 := hmir.good
-  obtain ⟨ri, ra, hs2⟩ := hmir.kept
-  have hrows2 : recordRows MI s2 = recordRows MI s ++
-      srow :: (cutsTo MI s cls on s.records_len.val).map (copyRow MI s s.zones_len) := by
+  have hgm := hmir.good
+  obtain ⟨ri, ra, hsm⟩ := hmir.kept
+  have hrowsm : recordRows MI sm = recordRows MI s ++
+      srow :: (cutsTo MI s cls outer on s.records_len.val).map (copyRow MI s s.zones_len) := by
     rw [hmir.rows, hcuts, hrows1, List.append_assoc, List.singleton_append]
     congr 2
     refine List.map_congr_left fun j hj => ?_
     have hjs : j < (recordRows MI s).length := by rw [hrl0]; exact ((mem_cutsTo MI).mp hj).1
     simp only [copyRow, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hjs,
       List.getElem?_eq_getElem (hget j hjs).1, (hget j hjs).2]
+  have hZm : zoneRows MI sm = zoneRows MI s1' := by rw [hsm]; rfl
+  have hOm : octetsOf MI sm = octetsOf MI s1 := by rw [hsm]; rfl
+  have horgm : orgOf MI sm = orgOf MI s1' := by rw [hsm]; rfl
+  have hclm : clOf MI sm = clOf MI s1' := by rw [hsm]; rfl
+  have hnzm : NewZone MI s s.zones_len cls outer on zrow srow sm := {
+    last := hzl0.symm, zones := by rw [hZm, hzrows1], rows := hrowsm,
+    octets := by rw [hOm]; exact hout.octets,
+    org := by rw [horgm]; exact horg1, cls := by rw [hclm]; exact hcl1,
+    soa_zone := rfl, soa_kind := rfl,
+    soa_name := fun x hx => by
+      obtain ⟨y, hy⟩ := hgm.rows srow (by rw [hrowsm]; simp)
+      rw [hy.rr, Option.some.injEq] at hx
+      rw [← hx]
+      exact nameAt_unique hy.owner (by rw [hOm]; exact honA) }
+  -- the rows below the origin move from the zone around it
+  have hmv := took_spec MI hlaw hgm origin on hv hy0 s.zones_len outer took
+  have hgive : ∀ p, outer.map UScalar.val = some p → Gives MI sm on s.zones_len p := by
+    intro p hp
+    have ha := hP.around p hp
+    have hview := org_extend MI hgw [zrow] hnzm.zones hnzm.octets p ha.lt
+    have hold := rrs_extend MI hgw _ hrowsm (fun q hq => by
+      rcases List.mem_cons.mp hq with rfl | hq
+      · exact hzl0.le
+      · obtain ⟨j, -, rfl⟩ := List.mem_map.mp hq
+        exact hzl0.le) hnzm.octets p ha.lt
+    refine { ne := by have := ha.lt; omega, cls := by rw [hview.2, hnzm.cls, ha.cls_eq], ns := fun r hr hb => ?_,
+             cut := ?_ }
+    · rw [hold] at hr
+      exact (hP.taken (base_of MI hgw) (Or.inr ⟨hr, hp, hb⟩)).ns
+    · rw [cutsAt_of MI sm (by rw [hnzm.zones, List.length_append]; have := ha.lt; omega), hview.1, hold,
+        ← cutsAt_of MI s ha.lt]
+      exact hP.delegated p ha.lt ha.cls_eq ha.below
+  have hg2 := good_moved MI hgm hmv (by rw [hZm]; exact hzn1) hnzm.org (hmir.soa_or_ns MI hsoa1) hgive
+  have hc2 := Cuts.new_zone MI hg hgm hP hnzm hmv hgive
+  obtain ⟨rm, hs2⟩ := hmv.kept
+  rw [hsm] at hs2
   obtain ⟨hg3, hout3, hcut3⟩ := add_record_goodW MI hlaw hg2 s.zones_len ns r1 har
   -- the zone rows and the origin of the new zone, through to `s3`
   have hzs3 : s3.arenas.zones = s1.arenas.zones := by rw [hout3.grows.zones, hs2]
@@ -204,18 +275,6 @@ theorem add_zone_after (hlaw : DnsResponderArena.MemoryLawful MI)
   have hon2 : NameAt (octetsOf MI s2) s2.octets_len.val s.octets_len.val (Slice.len origin).val on := by
     rw [hoct2, hoctl2]; exact honA
   have hon3 := nameAt_frame hon2 hout3.grows.octets hout3.grows.mark
-  have hZ2 : zoneRows MI s2 = zoneRows MI s1' := by rw [hs2]; rfl
-  have hc2 : Cuts MI s2 := Cuts.new_zone MI hg hg2 hP (zrow := zrow) (srow := srow) {
-    last := hzl0.symm, zones := by rw [hZ2, hzrows1], rows := hrows2,
-    octets := by rw [hoct2]; exact hout.octets,
-    org := by rw [← horg1]; simp only [orgOf, hZ2, zoneOf, hoct2]; rfl,
-    cls := by rw [← hcl1]; simp only [clOf, hZ2],
-    soa_zone := rfl, soa_kind := rfl,
-    soa_name := fun x hx => by
-      obtain ⟨y, hy⟩ := hg2.rows srow (by rw [hrows2]; simp)
-      rw [hy.rr, Option.some.injEq] at hx
-      rw [← hx]
-      exact nameAt_unique hy.owner hon2 }
   refine ⟨fun u3 hu3 => ?_, fun why hwhy => ?_⟩
   · subst hu3
     refine StoreGood.ofCuts MI hg3 (fun p hp hw => ?_) (hcut3 hc2)
@@ -249,28 +308,58 @@ theorem add_zone_after (hlaw : DnsResponderArena.MemoryLawful MI)
     · exact (hrules.in_zone y hy).1
     · rw [hyt, fin16_val, hnsk, NS_val]; rfl
   · subst hwhy
+    intro s4 back
     have hk3 := hout3.kept why rfl
-    have eZ : DnsResponderRun.zoneRows MI { s3 with zones_len := s.zones_len, records_len := s.records_len, octets_len := s.octets_len } = DnsResponderRun.zoneRows MI s := by
-      show (listOf _ s3.arenas.zones).take s.zones_len.val = (listOf _ s.arenas.zones).take s.zones_len.val
-      rw [hzs3, hout.zones, List.take_set_of_le (le_refl _)]
-    have eR : recordRows MI { s3 with zones_len := s.zones_len, records_len := s.records_len, octets_len := s.octets_len } = recordRows MI s := by
-      show (listOf _ s3.arenas.records).take s.records_len.val =
-        (listOf _ s.arenas.records).take s.records_len.val
-      rw [hk3.records]
-      have hle : s.records_len.val ≤ s2.records_len.val := by
-        rw [← recordRows_length MI hg2, hrows2, List.length_append, hrl0]; omega
-      have := congrArg (List.take s.records_len.val) hrows2
-      rw [List.take_left' hrl0] at this
-      refine Eq.trans ?_ this
-      rw [recordRows, List.take_take, Nat.min_eq_left hle]
-    have eF : Frame (octetsOf MI s) (octetsOf MI { s3 with zones_len := s.zones_len, records_len := s.records_len, octets_len := s.octets_len }) s.octets_len.val := by
-      show Frame (octetsOf MI s) (octetsOf MI s3) s.octets_len.val
+    set s3' : responder.Server M Z R B O S X :=
+      { s3 with zones_len := s.zones_len, records_len := s.records_len, octets_len := s.octets_len } with hs3'
+    have hle : s.records_len.val ≤ s2.records_len.val := by
+      rw [← recordRows_length MI hg2, hmv.rows, hrowsm, List.length_map, List.length_append, hrl0]; omega
+    have hcap3 : (listOf MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst s3.arenas.records).length =
+        (listOf MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst s.arenas.records).length := by
+      rw [hk3.records, hmv.cap, hmir.cap]
+      show (listOf _ s1.arenas.records).length = _
+      rw [hout.records, List.length_set]
+    -- the first rows of `s3` are those of `s`, some of them moved
+    have hrows3 : recordRows MI s3' = (recordRows MI s).map
+        (moveRow (octetsOf MI sm) on (outer.map UScalar.val) s.zones_len) := by
+      show (listOf _ s3.arenas.records).take s.records_len.val = _
+      have := congrArg (List.take s.records_len.val) hmv.rows
+      rw [hrowsm, List.map_append, List.take_left' (by rw [List.length_map]; exact hrl0)] at this
+      rw [hk3.records, ← this, recordRows, List.take_take, Nat.min_eq_left hle]
+    have eF : Frame (octetsOf MI s) (octetsOf MI s3) s.octets_len.val := by
       have h13 := hk3.octets
       rw [hoct2, hoctl2] at h13
       exact frame_trans hout.octets h13 (by rw [hout.octets_len]; omega)
-    refine StoreGood.ofCuts MI (good_of_view MI hgw ?_ ?_ eZ eR ?_ rfl rfl ?_ rfl ?_ ?_ ?_ eF ?_ ?_ ?_)
-      (fun _ _ h => by cases h)
-      (Cuts.of_view MI (SameView.of_frame MI hgw eZ eR eF) (Cuts.of_good MI hg))
+    have hread : ∀ {r}, r ∈ recordRows MI s → ∃ y, rrOf (octetsOf MI sm) r = some y ∧ rrOf (octetsOf MI s3) r = some y ∧
+        NameAt (octetsOf MI s3) s.octets_len.val r.owner.val r.owner_len.val y.name := fun hr =>
+      have ⟨y, hy⟩ := hgw.rows _ hr
+      ⟨y, (rrOf_frame hy (by rw [hOm]; exact hout.octets)).trans hy.rr, (rrOf_frame hy eF).trans hy.rr,
+        nameAt_frame hy.owner eF (le_refl _)⟩
+    have hback := gave_back_spec MI hlaw (s := s3') (hcap3 ▸ hg.sizes.records) (fun r' hr' => by
+      rw [hrows3] at hr'
+      obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hr'
+      obtain ⟨y, -, hy, hn⟩ := hread hr
+      exact ⟨y, _, (rrOf_moveRow _ _ _ _ _ r).trans hy, by unfold moveRow; split <;> exact hn⟩)
+      origin on hv hy0 s.zones_len outer back
+    obtain ⟨rb, hs4⟩ := hback.kept
+    have eZ : DnsResponderRun.zoneRows MI s4 = DnsResponderRun.zoneRows MI s := by
+      rw [hs4]
+      show (listOf _ s3.arenas.zones).take s.zones_len.val = (listOf _ s.arenas.zones).take s.zones_len.val
+      rw [hzs3, hout.zones, List.take_set_of_le (le_refl _)]
+    have eR : recordRows MI s4 = recordRows MI s := by
+      rw [hback.rows, hrows3, List.map_map]
+      refine (List.map_congr_left fun r hr => ?_).trans (List.map_id _)
+      obtain ⟨y, hy, hy3, -⟩ := hread hr
+      refine moveRow_back (fun h => ?_) hy hy3
+      obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hr
+      have := (zone_of_row MI hgw hj).1
+      rw [h] at this
+      omega
+    have eF4 : Frame (octetsOf MI s) (octetsOf MI s4) s.octets_len.val := by rw [hs4]; exact eF
+    refine StoreGood.ofCuts MI (good_of_view MI hgw ?_ ?_ eZ eR ?_ (by rw [hs4]) (by rw [hs4]) ?_ (by rw [hs4]) ?_
+      (hback.cap.trans hcap3) ?_ eF4 ?_ ?_ ?_) (fun _ _ h => by cases h)
+      (Cuts.of_view MI (SameView.of_frame MI hgw eZ eR eF4) (Cuts.of_good MI hg))
+    all_goals rw [hs4]
     · show s3.config = s.config
       rw [hk3.config, hs2]; exact hout.config
     · show s3.truncate = s.truncate
@@ -283,10 +372,6 @@ theorem add_zone_after (hlaw : DnsResponderArena.MemoryLawful MI)
       rw [hk3.blocked_len, hs2]; exact hout.blocked_len
     · show (listOf _ s3.arenas.zones).length = _
       rw [hzs3, hout.zones, List.length_set]
-    · show (listOf _ s3.arenas.records).length = _
-      rw [hk3.records, hmir.cap]
-      show (listOf _ s1.arenas.records).length = _
-      rw [hout.records, List.length_set]
     · show (listOf _ s3.arenas.blocked).length = _
       rw [hk3.blocked, hs2]
       show (listOf _ s1.arenas.blocked).length = _
@@ -317,11 +402,11 @@ theorem add_zone_good (hlaw : DnsResponderArena.MemoryLawful MI)
   | .misplaced .. => exact hg
   | .noRoom .. => exact hg
   | .rowsFail (placed := placed) (room := room) (rows := rows) .. =>
-    exact (add_zone_after MI hlaw hg origin cls soa_ttl soa ns placed room).1 _ _ rows
-  | .nsFails (placed := placed) (room := room) (made := made) (add := add) .. =>
-    exact ((add_zone_after MI hlaw hg origin cls soa_ttl soa ns placed room).2 _ _ _ made add).2 _ rfl
+    exact (add_zone_after MI hlaw hg origin cls soa_ttl soa ns _ placed room).1 _ _ rows
+  | .nsFails (placed := placed) (room := room) (made := made) (add := add) (back := back) =>
+    exact ((add_zone_after MI hlaw hg origin cls soa_ttl soa ns _ placed room).2 _ _ _ made add).2 _ rfl _ back
   | .added (placed := placed) (room := room) (made := made) (add := add) .. =>
-    exact ((add_zone_after MI hlaw hg origin cls soa_ttl soa ns placed room).2 _ _ _ made add).1 _ rfl
+    exact ((add_zone_after MI hlaw hg origin cls soa_ttl soa ns _ placed room).2 _ _ _ made add).1 _ rfl
 
 end AddZone
 

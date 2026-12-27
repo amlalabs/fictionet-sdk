@@ -102,10 +102,9 @@ theorem arrive_ack_with_resend_idle
     have notAdvancing : ¬ c.send.una.val < ack.val := by
       rw [idle]; exact Nat.not_lt.mpr hir.2
     have ackedPrepared : acked = prepared := by
-      refine (nonAdvancing notAdvancing).2 fun duplicate => ?_
-      unfold duplicateAckTest at duplicate
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at duplicate
-      have outstanding : prepared.send.una.val < prepared.send.max.val := duplicate.1.2
+      obtain ⟨_, stage, _⟩ := nonAdvancing notAdvancing
+      refine stage.row_of_not fun atUna => ?_
+      have outstanding : prepared.send.una.val < prepared.send.max.val := atUna.2.1
       rw [preparedUna, preparedMax, idle] at outstanding
       exact Nat.lt_irrefl _ outstanding
     have selectedAcked : selected.incarnation.resend = acked.incarnation.resend := by

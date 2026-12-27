@@ -221,13 +221,17 @@ theorem closeReportOk_noProc (a a' : Agreed) {tr : List (Entry Message)}
   unfold CloseReportOk resetReport at hR ⊢
   have hp : ∀ j, phase a (proj (tr.take j)) = phase a' (proj (tr.take j)) :=
     fun j => phase_noProc a a' (noProc_take h j)
-  simpa only [hp] using hR
+  have hw : ∀ (b : Agreed) j, timeWait b (proj (tr.take j)) = false :=
+    fun b j => TcpLayerTopHandshakeSynSentAgreedEventCommon.timeWait_false b (noProc_take h j)
+  simpa only [hp, hw] using hR
 
 theorem reportSoundOk_noProc (cfg : EndpointConfig) (a a' : Agreed) {tr : List (Entry Message)}
     (h : NoProc (proj tr)) (hR : ReportSoundOk cfg a tr) : ReportSoundOk cfg a' tr := by
   unfold ReportSoundOk at hR ⊢
   have hp : ∀ j, phase a (proj (tr.take j)) = phase a' (proj (tr.take j)) :=
     fun j => phase_noProc a a' (noProc_take h j)
+  have hw : ∀ (b : Agreed) j, timeWait b (proj (tr.take j)) = false :=
+    fun b j => TcpLayerTopHandshakeSynSentAgreedEventCommon.timeWait_false b (noProc_take h j)
   have hq : ∀ j, queued a (tr.take j) = queued a' (tr.take j) :=
     fun j => queued_noProc a a' (noProc_take h j)
   have hs : ∀ j (e : IcmpError Message),
@@ -250,7 +254,7 @@ theorem reportSoundOk_noProc (cfg : EndpointConfig) (a a' : Agreed) {tr : List (
   | urgent _ =>
     obtain ⟨j, x, m, _, _, hj, hproc, _⟩ := this
     exact absurd hproc (action_ne_process h hj)
-  | _ => simpa only [hp, hq, hs, hst, hre, hth, hpa, hu, he] using this
+  | _ => simpa only [hp, hw, hq, hs, hst, hre, hth, hpa, hu, he] using this
 
 /-! ## No pending obligations -/
 

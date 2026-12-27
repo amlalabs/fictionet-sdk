@@ -464,24 +464,24 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- The native planner runs that produced a prepared row. -/
 def PreparedPlanRuns (mem : memory.Memory M Bf Rn Rw Ow)
-    (before after : conn.Conn Bf Rn) (key : Array U8 32#usize)
+    (before after : conn.Conn Bf Rn) (key : Array U8 32#usize) (micros : U64)
     (built built' : output.Built) (clock : U64) (flags : U8) : Prop :=
   let plan := plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst
-  plan before key built clock = ok (flags, after, built') ∨
+  plan before key micros built clock = ok (flags, after, built') ∨
     ∃ middle middleBuilt,
-      plan before key built clock = ok (PLAN_AGAIN, middle, middleBuilt) ∧
-      plan middle key middleBuilt clock = ok (flags, after, built')
+      plan before key micros built clock = ok (PLAN_AGAIN, middle, middleBuilt) ∧
+      plan middle key micros middleBuilt clock = ok (flags, after, built')
 
 theorem PreparedPlanRuns.last_run {mem : memory.Memory M Bf Rn Rw Ow}
-    {before after : conn.Conn Bf Rn} {key : Array U8 32#usize}
+    {before after : conn.Conn Bf Rn} {key : Array U8 32#usize} {micros : U64}
     {built built' : output.Built} {clock : U64} {flags : U8}
-    (runs : PreparedPlanRuns mem before after key built built' clock flags) :
+    (runs : PreparedPlanRuns mem before after key micros built built' clock flags) :
     ∃ finalRow finalBuilt,
       plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        finalRow key finalBuilt clock = ok (flags, after, built') := by
+        finalRow key micros finalBuilt clock = ok (flags, after, built') := by
   rcases runs with single | ⟨middle, middleBuilt, _, last⟩
   · exact ⟨before, built, single⟩
   · exact ⟨middle, middleBuilt, last⟩

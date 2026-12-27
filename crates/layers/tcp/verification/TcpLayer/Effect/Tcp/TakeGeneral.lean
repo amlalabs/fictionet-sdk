@@ -33,32 +33,66 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 open TakeGeneralInternal
 
+/-- What the check of a full reset ring lets a segment do: the ring has no room for the `first` or the `second` answer
+and `refused` runs, or `taken` runs. -/
+private inductive RingCheck {A : Type} (full : Prop) (first second : Result Bool) (refused taken : Result A) (out : A) :
+    Prop
+  | first (isFull : full) (owes : first = ok true) (run : refused = ok out) :
+      RingCheck full first second refused taken out
+  | second (isFull : full) (fits : first = ok false) (owes : second = ok true) (run : refused = ok out) :
+      RingCheck full first second refused taken out
+  | room (free : full → first = ok false ∧ second = ok false) (run : taken = ok out) :
+      RingCheck full first second refused taken out
+
+private theorem ring_check {A : Type} {len most : Usize} {first second : Result Bool} {refused taken : Result A}
+    {out : A}
+    (run : (if len = most then do
+        let would ← first
+        if would then refused
+        else do
+          let synWould ← second
+          if synWould then refused else taken
+      else taken) = ok out) :
+    RingCheck (len = most) first second refused taken out := by
+  split at run
+  · next full =>
+    obtain ⟨would, firstRun, run⟩ := Library.bind_ok_inv run
+    cases would with
+    | true => exact .first full firstRun run
+    | false =>
+      obtain ⟨synWould, secondRun, run⟩ := Library.bind_ok_inv run
+      cases synWould with
+      | true => exact .second full firstRun secondRun run
+      | false => exact .room (fun _ => ⟨firstRun, secondRun⟩) run
+  · next free => exact .room (fun full => absurd full free) run
+
 set_option hygiene false in
 /-- A run's hand-off step read back into `HandOff`. -/
 local macro "hand_off_mp" targetSlot:ident : tactic => `(tactic| (
     obtain ⟨⟨t, b4, prevMax⟩, handInner, h⟩ := Library.bind_ok_inv h
     try simp only [uncurry_apply_pair] at h
     have handRes : ∃ (h1 : Tcp M Bf Rn Rw Ow),
-        t = h1.rows ∧ b4 = h1.reports_owed ∧ h1.key = s2.key ∧ HandOff mem s2 $targetSlot handed h1 prevMax ∧
+        t = h1.rows ∧ b4 = h1.reports_owed ∧ h1.key = s2.key ∧ h1.micros = s2.micros ∧
+          HandOff mem s2 $targetSlot handed h1 prevMax ∧
           (∀ r rep, ({ s2 with rows := r, reports_owed := rep } : Tcp M Bf Rn Rw Ow) =
             { h1 with rows := r, reports_owed := rep }) := by
       cases handed with
       | none =>
         obtain ⟨rfl, rfl, rfl⟩ := Library.ok_triple_inj handInner
-        exact ⟨s2, rfl, rfl, rfl, .none rfl, fun _ _ => rfl⟩
+        exact ⟨s2, rfl, rfl, rfl, rfl, .none rfl, fun _ _ => rfl⟩
       | some listener =>
         obtain ⟨⟨o3, back0⟩, slotH, handInner⟩ := Library.bind_ok_inv handInner
         try simp only [uncurry_apply_pair] at handInner
         cases o3 with
         | none =>
           obtain ⟨rfl, rfl, rfl⟩ := Library.ok_triple_inj handInner
-          exact ⟨{ s2 with rows := back0 none }, rfl, rfl, rfl, .vacant rfl slotH, fun _ _ => rfl⟩
+          exact ⟨{ s2 with rows := back0 none }, rfl, rfl, rfl, rfl, .vacant rfl slotH, fun _ _ => rfl⟩
         | some twRow =>
           obtain ⟨twRow1, ended, handInner⟩ := Library.bind_ok_inv handInner
           obtain ⟨rfl, rfl, rfl⟩ := Library.ok_triple_inj handInner
-          exact ⟨{ s2 with rows := back0 (some twRow1), reports_owed := true }, rfl, rfl, rfl,
+          exact ⟨{ s2 with rows := back0 (some twRow1), reports_owed := true }, rfl, rfl, rfl, rfl,
             .live rfl slotH ended, fun _ _ => rfl⟩
-    obtain ⟨h1, rfl, rfl, h1_key, handProof, h1_upd⟩ := handRes))
+    obtain ⟨h1, rfl, rfl, h1_key, h1_micros, handProof, h1_upd⟩ := handRes))
 
 set_option hygiene false in
 /-- A run's `FinishHandoff` step read back into `FinishHandoff`. -/
@@ -76,8 +110,7 @@ local macro "owe_mp" targetSlot:ident : tactic => `(tactic| (
       | None =>
         try simp only [bind_ok, ↓reduceIte, h1_upd, tcp_reports_owed_eta] at h
         obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-        exact .taken handoff view (by first | exact fun _ => ⟨wouldRun, synRun⟩ | exact fun hf => absurd hf full)
-          handProof (.live slot arrived finishProof fields (by
+        exact .taken handoff view room handProof (.live slot arrived finishProof fields (by
             simp only [pending, Bool.false_eq_true, ↓reduceIte]
             exact .none rfl))
       | _ =>
@@ -85,10 +118,9 @@ local macro "owe_mp" targetSlot:ident : tactic => `(tactic| (
         obtain ⟨ends, readEnds, h⟩ := Library.bind_ok_inv h
         obtain ⟨owed', oweRun, h⟩ := Library.bind_ok_inv h
         obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-        exact .taken handoff view (by first | exact fun _ => ⟨wouldRun, synRun⟩ | exact fun hf => absurd hf full)
-          handProof (.live slot arrived finishProof fields (by
+        exact .taken handoff view room handProof (.live slot arrived finishProof fields (by
             simp only [pending, Bool.false_eq_true, ↓reduceIte]
-            exact .reset (fun e => by cases e) readEnds (by simpa [stampEcr] using oweRun)))))
+            exact .reset (fun e => by cases e) readEnds oweRun))))
 
 set_option hygiene false in
 /-- A run's row arrival, read back into `Arrive`; closes `AtRow.taken`. -/
@@ -105,8 +137,7 @@ local macro "arrive_mp" targetSlot:ident : tactic => `(tactic| (
       simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, h1_upd] at h
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
       have := hat1_eq; subst this
-      exact .taken handoff view (by first | exact fun _ => ⟨wouldRun, synRun⟩ | exact fun hf => absurd hf full)
-        handProof (.vacant slot)
+      exact .taken handoff view room handProof (.vacant slot)
     | some row =>
       try simp only [] at inner
       obtain ⟨⟨row1, r1⟩, swapped, inner⟩ := Library.bind_ok_inv inner
@@ -116,7 +147,7 @@ local macro "arrive_mp" targetSlot:ident : tactic => `(tactic| (
       obtain ⟨sameRow, sameReply⟩ := Library.ok_pair_inj hswap
       subst next
       subst reply
-      rw [← h1_key] at arrived
+      rw [← h1_key, ← h1_micros] at arrived
       try simp only [uncurry_apply_pair] at inner
       finish_mp
       obtain ⟨noReply, replyRun, inner⟩ := Library.bind_ok_inv inner
@@ -157,29 +188,14 @@ local macro "at_row_mp" targetSlot:ident : tactic => `(tactic| (
     have hat1_eq : at1 = handoffSlot handed $targetSlot := by
       cases handed <;> simp only [handoffSlot, Option.some.injEq] at hat1 ⊢ <;> exact (Result.ok_injective hat1).symm
     obtain ⟨owed, view, h⟩ := Library.bind_ok_inv h
-    by_cases full : s2.owed_len = Slice.len owed
-    · try simp only [eq_true full, ↓reduceIte] at h
-      obtain ⟨would, wouldRun, h⟩ := Library.bind_ok_inv h
-      cases would with
-      | true =>
-        try simp only [↓reduceIte] at h
-        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-        rw [hat1_eq] at wouldRun
-        exact .refused handoff view full wouldRun
-      | false =>
-        try simp only [Bool.false_eq_true, ↓reduceIte] at h
-        obtain ⟨synWould, synRun, h⟩ := Library.bind_ok_inv h
-        cases synWould with
-        | true =>
-          try simp only [↓reduceIte] at h
-          obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-          rw [hat1_eq] at wouldRun synRun
-          exact .refusedSyn handoff view full wouldRun synRun
-        | false =>
-          try simp only [Bool.false_eq_true, ↓reduceIte] at h
-          arrive_mp $targetSlot
-    · try simp only [eq_false full, ↓reduceIte] at h
-      arrive_mp $targetSlot))
+    cases ring_check h with
+    | first full wouldRun same =>
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj same
+      exact .refused handoff view full (hat1_eq ▸ wouldRun)
+    | second full wouldRun synRun same =>
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj same
+      exact .refusedSyn handoff view full (hat1_eq ▸ wouldRun) (hat1_eq ▸ synRun)
+    | room room h => arrive_mp $targetSlot))
 
 set_option hygiene false in
 /-- A run where the first lookup named no row (`find`), read back into `Found`. -/
@@ -204,7 +220,7 @@ local macro "found_none_mp" : tactic => `(tactic| (
         obtain ⟨reply, resetFor, h⟩ := Library.bind_ok_inv h
         obtain ⟨s3, oweRun, h⟩ := Library.bind_ok_inv h
         obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-        exact .closed find overflow view full readEnds resetFor (by simpa [stampEcr] using oweRun)))
+        exact .closed find overflow view full readEnds resetFor oweRun))
 
 set_option hygiene false in
 /-- A run past the row the first lookup named, read back into `Found`. -/
@@ -250,87 +266,12 @@ local macro "found_some_mp" atCur:ident : tactic => `(tactic| (
             obtain ⟨s3, oweRun, h⟩ := Library.bind_ok_inv h
             obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
             exact .goneClosed find tick findAgain overflow view readRst refuse readEnds resetFor
-              (by simpa [stampEcr] using oweRun)
+              oweRun
       | some at2 =>
         try simp only [] at h
         obtain ⟨s2, confirm, h⟩ := Library.bind_ok_inv h
         refine .moved find tick findAgain confirm ?_
         at_row_mp at2))
-
-set_option hygiene false in
-/-- A run past the segment's timestamps, read back into `Found`. -/
-local macro "found_mp" : tactic => `(tactic| (
-    obtain ⟨o1, find, h⟩ := Library.bind_ok_inv h
-    cases o1 with
-    | none => found_none_mp
-    | some atCur => found_some_mp atCur))
-
-/-- A run of `take_general_with_mtu` at `mtu` is a `Run` at `mtu`. -/
-theorem to_run_with_mtu {s : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Network}
-    {bytes : Slice U8} {syns : Syns} {ce : Bool} {now : U64} {mtu : U32} {r : Arrived}
-    {s' : Tcp M Bf Rn Rw Ow}
-    (h : Tcp.take_general_with_mtu mem s network bytes syns ce now mtu = ok (r, s')) :
-    Run mem s network bytes syns ce now mtu r s' := by
-  unfold Tcp.take_general_with_mtu Tcp.take_general_looked at h
-  obtain ⟨⟨eff, s1⟩, clock, h⟩ := Library.bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨dec, decode, h⟩ := Library.bind_ok_inv h
-  cases dec with
-  | Err err =>
-    try simp only [] at h
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-    exact .dropped clock decode
-  | Ok decoded =>
-    try simp only [] at h
-    obtain ⟨sg, seg, h⟩ := Library.bind_ok_inv h
-    obtain ⟨ignored, ignore, h⟩ := Library.bind_ok_inv h
-    cases ignored with
-    | true =>
-      simp only [↓reduceIte] at h
-      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-      exact .ignored clock decode seg ignore
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at h
-      refine .kept clock decode seg ignore ?_
-      obtain ⟨sq, sa, sf, sw, su, sat, stx, sst⟩ := sg
-      cases sst with
-      | none =>
-        simp only [bind_ok, uncurry_apply_pair] at h
-        found_mp
-      | some p =>
-        obtain ⟨v, e⟩ := p
-        simp only [bind_ok, uncurry_apply_pair] at h
-        found_mp
-
-/-- `take_general_with_mtu`, stated once: a run at `mtu` answers `(r, s')`
-exactly when `Run` at `mtu` says so. -/
-theorem take_general_with_mtu_effect (s : Tcp M Bf Rn Rw Ow)
-    (network : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
-    (now : U64) (mtu : U32) (r : Arrived) (s' : Tcp M Bf Rn Rw Ow) :
-    Tcp.take_general_with_mtu mem s network bytes syns ce now mtu = ok (r, s') ↔
-      Run mem s network bytes syns ce now mtu r s' :=
-  ⟨to_run_with_mtu mem, of_run_with_mtu mem⟩
-
-/-- A `Run` at MTU 0 is a run of `take_general`. -/
-theorem of_run {s : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Network}
-    {bytes : Slice U8} {syns : Syns} {ce : Bool} {now : U64} {r : Arrived} {s' : Tcp M Bf Rn Rw Ow}
-    (run : Run mem s network bytes syns ce now 0#u32 r s') :
-    Tcp.take_general mem s network bytes syns ce now = ok (r, s') :=
-  of_run_with_mtu mem run
-
-/-- A run of `take_general` is a `Run` at MTU 0. -/
-theorem to_run {s : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Network}
-    {bytes : Slice U8} {syns : Syns} {ce : Bool} {now : U64} {r : Arrived} {s' : Tcp M Bf Rn Rw Ow}
-    (h : Tcp.take_general mem s network bytes syns ce now = ok (r, s')) :
-    Run mem s network bytes syns ce now 0#u32 r s' :=
-  to_run_with_mtu mem h
-
-/-- `take_general`, stated once: a run answers `(r, s')` exactly when `Run` at MTU 0 says so. -/
-theorem take_general_effect (s : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (syns : Syns) (ce : Bool) (now : U64) (r : Arrived) (s' : Tcp M Bf Rn Rw Ow) :
-    Tcp.take_general mem s network bytes syns ce now = ok (r, s') ↔
-      Run mem s network bytes syns ce now 0#u32 r s' :=
-  ⟨to_run mem, of_run mem⟩
 
 /-- The first row lookup of `take_general_looked`, for the lookup its caller made. -/
 def lookOf (s1 : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Network) (sp dp : U16) :
@@ -363,75 +304,84 @@ inductive LookedRun (s1 : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segm
         (lookOf mem s1 network decoded.fields.source_port decoded.fields.destination_port looked) r s') :
       LookedRun s1 network bytes syns ce eff mtu looked r s'
 
-set_option hygiene false in
-/-- A run of `take_general_looked` at `mtu`, read back into `LookedRun`. -/
-local macro "looked_run_mp" found:tactic : tactic => `(tactic| (
-  unfold Tcp.take_general_looked at h
-  obtain ⟨dec, decode, h⟩ := Library.bind_ok_inv h
-  cases dec with
-  | Err err =>
-    try simp only [] at h
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-    exact .dropped decode
-  | Ok decoded =>
-    try simp only [] at h
-    obtain ⟨sg, seg, h⟩ := Library.bind_ok_inv h
-    obtain ⟨ignored, ignore, h⟩ := Library.bind_ok_inv h
-    cases ignored with
-    | true =>
-      simp only [↓reduceIte] at h
-      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-      exact .ignored decode seg ignore
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at h
-      refine .kept decode seg ignore ?_
-      obtain ⟨sq, sa, sf, sw, su, sat, stx, sst⟩ := sg
-      cases sst with
-      | none =>
-        simp only [bind_ok, uncurry_apply_pair] at h
-        $found
-      | some p =>
-        obtain ⟨v, e⟩ := p
-        simp only [bind_ok, uncurry_apply_pair] at h
-        $found))
-
-private theorem looked_to_run_found {s1 : Tcp M Bf Rn Rw Ow}
-    {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
-    {eff : U64} {mtu : U32} {at0 : Usize} {r : Arrived} {s' : Tcp M Bf Rn Rw Ow}
-    (h : Tcp.take_general_looked mem s1 network bytes syns ce eff mtu (.Found at0) = ok (r, s')) :
-    LookedRun mem s1 network bytes syns ce eff mtu (.Found at0) r s' := by
-  looked_run_mp (
-    have find : lookOf mem s1 network decoded.fields.source_port decoded.fields.destination_port
-        (.Found at0) = ok (some at0) := rfl
-    found_some_mp at0)
-
-private theorem looked_to_run_missing {s1 : Tcp M Bf Rn Rw Ow}
-    {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
-    {eff : U64} {mtu : U32} {r : Arrived} {s' : Tcp M Bf Rn Rw Ow}
-    (h : Tcp.take_general_looked mem s1 network bytes syns ce eff mtu .Missing = ok (r, s')) :
-    LookedRun mem s1 network bytes syns ce eff mtu .Missing r s' := by
-  looked_run_mp (
-    have find : lookOf mem s1 network decoded.fields.source_port decoded.fields.destination_port
-        .Missing = ok none := rfl
-    found_none_mp)
-
-private theorem looked_to_run_unlooked {s1 : Tcp M Bf Rn Rw Ow}
-    {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
-    {eff : U64} {mtu : U32} {r : Arrived} {s' : Tcp M Bf Rn Rw Ow}
-    (h : Tcp.take_general_looked mem s1 network bytes syns ce eff mtu .Unlooked = ok (r, s')) :
-    LookedRun mem s1 network bytes syns ce eff mtu .Unlooked r s' := by
-  looked_run_mp found_mp
-
 /-- A run of `take_general_looked` at `mtu` is a `LookedRun` at `mtu`. -/
 theorem looked_to_run {s1 : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {syns : Syns} {ce : Bool} {eff : U64} {mtu : U32} {looked : Lookup} {r : Arrived}
     {s' : Tcp M Bf Rn Rw Ow}
     (h : Tcp.take_general_looked mem s1 network bytes syns ce eff mtu looked = ok (r, s')) :
     LookedRun mem s1 network bytes syns ce eff mtu looked r s' := by
-  cases looked with
-  | Found at0 => exact looked_to_run_found mem h
-  | Missing => exact looked_to_run_missing mem h
-  | Unlooked => exact looked_to_run_unlooked mem h
+  unfold Tcp.take_general_looked at h
+  obtain ⟨dec, decode, h⟩ := Library.bind_ok_inv h
+  cases dec with
+  | Err err =>
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
+    exact .dropped decode
+  | Ok decoded =>
+    obtain ⟨sg, seg, h⟩ := Library.bind_ok_inv h
+    obtain ⟨ignored, ignore, h⟩ := Library.bind_ok_inv h
+    cases ignored with
+    | true =>
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
+      exact .ignored decode seg ignore
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at h
+      refine .kept decode seg ignore ?_
+      obtain ⟨stamp, stamped, h⟩ := Library.bind_ok_inv h
+      have stampEq : stamp = (sg.stamps, sg.stamps.isSome, stampEcr sg) := by
+        revert stamped; unfold stampEcr
+        cases sg.stamps <;> intro stamped <;> exact (Result.ok_injective stamped).symm
+      subst stampEq
+      simp only [uncurry_apply_pair] at h
+      obtain ⟨o1, looking, h⟩ := Library.bind_ok_inv h
+      have find : lookOf mem s1 network decoded.fields.source_port decoded.fields.destination_port
+          looked = ok o1 := by cases looked <;> exact looking
+      cases o1 with
+      | none => found_none_mp
+      | some atCur => found_some_mp atCur
+
+/-- A run of `take_general_with_mtu` at `mtu` is a `Run` at `mtu`. -/
+theorem to_run_with_mtu {s : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Network}
+    {bytes : Slice U8} {syns : Syns} {ce : Bool} {now : U64} {mtu : U32} {r : Arrived}
+    {s' : Tcp M Bf Rn Rw Ow}
+    (h : Tcp.take_general_with_mtu mem s network bytes syns ce now mtu = ok (r, s')) :
+    Run mem s network bytes syns ce now mtu r s' := by
+  unfold Tcp.take_general_with_mtu at h
+  obtain ⟨⟨eff, s1⟩, clock, h⟩ := Library.bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  cases looked_to_run mem h with
+  | dropped decode => exact .dropped clock decode
+  | ignored decode seg ignore => exact .ignored clock decode seg ignore
+  | kept decode seg keep found => exact .kept clock decode seg keep found
+
+/-- `take_general_with_mtu`, stated once: a run at `mtu` answers `(r, s')`
+exactly when `Run` at `mtu` says so. -/
+theorem take_general_with_mtu_effect (s : Tcp M Bf Rn Rw Ow)
+    (network : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
+    (now : U64) (mtu : U32) (r : Arrived) (s' : Tcp M Bf Rn Rw Ow) :
+    Tcp.take_general_with_mtu mem s network bytes syns ce now mtu = ok (r, s') ↔
+      Run mem s network bytes syns ce now mtu r s' :=
+  ⟨to_run_with_mtu mem, of_run_with_mtu mem⟩
+
+/-- A `Run` at MTU 0 is a run of `take_general`. -/
+theorem of_run {s : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Network}
+    {bytes : Slice U8} {syns : Syns} {ce : Bool} {now : U64} {r : Arrived} {s' : Tcp M Bf Rn Rw Ow}
+    (run : Run mem s network bytes syns ce now 0#u32 r s') :
+    Tcp.take_general mem s network bytes syns ce now = ok (r, s') :=
+  of_run_with_mtu mem run
+
+/-- A run of `take_general` is a `Run` at MTU 0. -/
+theorem to_run {s : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Network}
+    {bytes : Slice U8} {syns : Syns} {ce : Bool} {now : U64} {r : Arrived} {s' : Tcp M Bf Rn Rw Ow}
+    (h : Tcp.take_general mem s network bytes syns ce now = ok (r, s')) :
+    Run mem s network bytes syns ce now 0#u32 r s' :=
+  to_run_with_mtu mem h
+
+/-- `take_general`, stated once: a run answers `(r, s')` exactly when `Run` at MTU 0 says so. -/
+theorem take_general_effect (s : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Network)
+    (bytes : Slice U8) (syns : Syns) (ce : Bool) (now : U64) (r : Arrived) (s' : Tcp M Bf Rn Rw Ow) :
+    Tcp.take_general mem s network bytes syns ce now = ok (r, s') ↔
+      Run mem s network bytes syns ce now 0#u32 r s' :=
+  ⟨to_run mem, of_run mem⟩
 
 /-- Reassemble a live row's decision with the packet's earlier reads. -/
 theorem take_general_of_live_row {s clocked ticked confirmed final : Tcp M Bf Rn Rw Ow}
@@ -456,7 +406,8 @@ at the clock that step answers, on the host that step leaves. -/
 theorem take_general_step (s : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now : U64) :
     Tcp.take_general mem s network bytes syns ce now =
-      Tcp.take_general mem { s with clock := TcpLayerStepClock.effNow s now } network bytes syns ce (TcpLayerStepClock.effNow s now) := by
+      Tcp.take_general mem { s with clock := TcpLayerStepClock.effNow s now } network bytes syns ce
+        (TcpLayerStepClock.effNow s now) := by
   rw [← TcpLayerStepClock.stepped_eq]
   unfold Tcp.take_general Tcp.take_general_with_mtu Tcp.take_general_looked
   simp only [↓reduceIte]
@@ -596,7 +547,7 @@ theorem take_general_with_mtu_row_eq
       ok (some row, back))
     (arrived : arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row s3.key decoded sg bytes network
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s3.key s3.micros decoded sg bytes network
       decoded.fields.source_port decoded.fields.destination_port ce twOffers eff mtu = ok (reply, row'))
     (fields : ResetFields mem row' reply tos hop tsVal) :
     Tcp.take_general_with_mtu mem s network bytes syns ce now mtu =
@@ -657,7 +608,7 @@ theorem take_general_row_eq
       ok (some row, back))
     (arrived : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row s3.key decoded sg bytes network
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s3.key s3.micros decoded sg bytes network
       decoded.fields.source_port decoded.fields.destination_port ce twOffers eff = ok (reply, row'))
     (fields : ResetFields mem row' reply tos hop tsVal) :
     Tcp.take_general mem s network bytes syns ce now =

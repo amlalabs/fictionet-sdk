@@ -483,13 +483,9 @@ theorem bare_address4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     rcases done.due with ⟨-, due⟩ | set
     · rw [due]
       exact inv.arp_due_max
-    · apply UScalar.eq_of_val_eq
-      rw [u64_max_val]
-      rcases Nat.eq_zero_or_pos s'.addresses_len.val with none | some
-      · exact set.none none
-      · rcases (set.some some).reached with never | ⟨n, member, waits, -⟩
-        · exact never
-        · exact absurd waits (inv.nb_idle n (by rw [← kept.neighbours]; exact member)).1
+    · exact set.idle fun n member =>
+        have closed := inv.nb_idle n (by rw [← kept.neighbours]; exact member)
+        ⟨closed.1, closed.2.2⟩
   refine ⟨s', _, { run := done.run, step := step, inv := ?_ }⟩
   exact LinkBareIpFrame.inv_frame inv [.addresses, .addressesLen, .arpDue, .owed, .owedStart, .owedLen]
     [.addrs4, .arpOwed] kept

@@ -265,7 +265,7 @@ def offerReplan (s : Tcp M Bf Rn Rw Ow) (eff : U64)
       plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key built eff
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.micros built eff
     ok (nextBuilt, next, nextFlags)
   else ok (built, row, flags)
 
@@ -273,7 +273,7 @@ theorem offer_replan_facts (s : Tcp M Bf Rn Rw Ow) (eff : U64)
     (initial row next : conn.Conn Bf Rn) (built nextBuilt : output.Built) (flags nextFlags : U8)
     (planned : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst initial s.key s.built eff = ok (flags, row, built))
+      mem.coreconvertAsMutSelf_RunsSliceRunInst initial s.key s.micros s.built eff = ok (flags, row, built))
     (replanned : offerReplan mem s eff row built flags = ok (nextBuilt, next, nextFlags)) :
     next.timers.retransmit = initial.timers.retransmit ∧
       (nextFlags = 1#u8 → eff.val ≤ next.now.val) := by
@@ -414,11 +414,11 @@ theorem plan_nothing_not_initial_syn (row : conn.Conn Bf Rn)
 not at all when it is at the call's time. -/
 theorem plan_row_nothing_spec {row : conn.Conn Bf Rn} (sound : TcpTop.RowSound row) (owes : row.owes = true)
     (noReset : row.reset = .None) (nothing : planOf mem row = ok .Nothing)
-    (key : Std.Array U8 32#usize) (built : output.Built) (now : U64) :
+    (key : Std.Array U8 32#usize) {micros : Std.U64} (built : output.Built) (now : U64) :
     ∃ time, (row.now = now → time = row.now) ∧
       plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        row key built now = ok (0#u8, { row with owes := false, now := time }, built) := by
+        row key micros built now = ok (0#u8, { row with owes := false, now := time }, built) := by
   have seated : TcpEffect.synUnsent row = false := by
     classical
     by_contra due

@@ -6,6 +6,7 @@ import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollEntryIpSettingNative
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuOps
 import StackProofs.Top.Glue.PollReturnsCopied
+import StackProofs.Top.Glue.UdpSourced
 
 /-! # `set_any_ip` and `udp_max_sizes` return
 
@@ -68,6 +69,10 @@ variable {p : PublicProfile} {before : p.State} {m : PublicModel p}
 theorem PublicReached.ipRead (reached : PublicReached p before m) : IpTablesRead before.ifaceState.stack.ip :=
   IpNativeUnifiedRel.tablesRead (ip := before.ifaceState.stack.ip) reached.lower.lower.ip
 
+theorem PublicReached.sourceFor_returns (reached : PublicReached p before m) (remote : addresses.Address) :
+    (PublicAsk.sourceFor remote : PublicAsk p).Returns before :=
+  source_for_returns reached.ipRead.bounds.sixLen remote
+
 theorem PublicReached.setAnyIp_returns (reached : PublicReached p before m) (set : AddressesSet p) (on : Bool) :
     (PublicAsk.setAnyIp on : PublicAsk p).Returns before := by
   change ∃ next told, iface.InterfaceOf.set_any_ip p.tcp p.udp before.ifaceState on before.sockets = ok (next, told)
@@ -99,5 +104,6 @@ theorem PublicReached.udpMaxSizes_returns (reached : PublicReached p before m) (
 
 #print axioms PublicReached.setAnyIp_returns
 #print axioms PublicReached.udpMaxSizes_returns
+#print axioms PublicReached.sourceFor_returns
 
 end StackGlue.Poll

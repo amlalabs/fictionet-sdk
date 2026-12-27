@@ -62,13 +62,14 @@ type Queue = Rc<RefCell<VecDeque<Vec<u8>>>>;
 
 /// One end of a link in memory, bare IP unless a test sets another
 /// `medium`; `short` lends one octet fewer than asked, as a faulty device
-/// might.
+/// might; `loopback` says that it gives the host its own packets back.
 pub struct Link {
     rx: Queue,
     tx: Queue,
     frame: Vec<u8>,
     pub medium: Medium,
     pub short: bool,
+    pub loopback: bool,
     pub sent: usize,
 }
 
@@ -96,7 +97,7 @@ impl Device for Link {
         DeviceCapabilities {
             medium: self.medium,
             max_transmission_unit: 1500,
-            loopback: false,
+            loopback: self.loopback,
         }
     }
 }
@@ -110,6 +111,7 @@ pub fn links() -> (Link, Link) {
         frame: Vec::new(),
         medium: Medium::Ip,
         short: false,
+        loopback: false,
         sent: 0,
     };
     let b = Link {
@@ -118,6 +120,7 @@ pub fn links() -> (Link, Link) {
         frame: Vec::new(),
         medium: Medium::Ip,
         short: false,
+        loopback: false,
         sent: 0,
     };
     (a, b)

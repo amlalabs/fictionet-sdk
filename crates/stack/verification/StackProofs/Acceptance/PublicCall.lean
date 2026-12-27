@@ -102,7 +102,7 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
       PublicCall p before (before.withIface { before.ifaceState with cx := next })
   -- What reads the interface.
   | sourceFor (remote : fictionet_core.addresses.Address) (answer : Option fictionet_core.addresses.Address)
-      (ran : iface.context.Context.source_for before.ifaceState.cx remote = ok answer) :
+      (ran : Stack.source_for before.ifaceState.stack remote = ok answer) :
       PublicCall p before before
   | directedBroadcast (remote : U32) (answer : Bool)
       (ran : iface.context.Context.directed_broadcast before.ifaceState.cx remote = ok answer) :
@@ -172,8 +172,8 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
   | connect (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (remote : sockets.Endpoint)
     (endpoint : sockets.ListenEndpoint) (answer : core.result.Result Unit sockets.tcp.ConnectError)
     (next : p.TcpTable) (context : iface.context.Context)
-      (ran : sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState.cx remote
-        endpoint = ok (answer, next, context)) :
+      (ran : sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState.cx
+        before.ifaceState.stack remote endpoint = ok (answer, next, context)) :
       PublicCall p before ({ before with ifaceState := { before.ifaceState with cx := context }, sockets :=
         { before.sockets with tcp := next } })
   | setTcpOptions (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (options : sockets.tcp.TcpOptions)

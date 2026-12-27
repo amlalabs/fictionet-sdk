@@ -1,6 +1,6 @@
 import StackProofs.Lemmas.StackStorageSliceVec
 import UdpLayer.Effect.Arrive
-import UdpLayer.Lemmas.QueueEntries
+import UdpLayer.Top.SendQueue
 import UdpLayer.Inv.Sim
 
 /-! # What one native UDP arrival did to the receive queues
@@ -108,15 +108,15 @@ inductive UdpArrivalFate (mem : memory.Memory UM U P Rows Addr) (s : UdpState) :
       {source destination : addresses.Address} {whole options : Slice U8} {port to_ : U16}
       {specific : Option addresses.Address} {checksum : Checksummed}
       {slot : Usize} {sock : Socket U P} {back : Option (Socket U P) → Rows} {rx' : Queue U P}
-      {es : List Meta} {m : Meta} {met met' : Slice Meta} {pay pay' : Slice U8}
+      {es old : List Meta} {m : Meta} {met met' : Slice Meta} {pay pay' : Slice U8}
       (record : UdpRecordRead d source destination whole options port to_ specific checksum)
       (row : UdpRowSearch mem s d source port to_ specific (some slot))
       (access : (rowsAf mem).row_mut s.rows slot = ok (some sock, back))
       (before : View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
         sock.rx es met pay)
       (after : View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-        rx' (es ++ [m]) met' pay')
-      (older : ∀ e ∈ es, octetsOf pay'.val e = octetsOf pay.val e)
+        rx' (old ++ [m]) met' pay')
+      (older : old.map (UdpLayerTop.waitingOf pay'.val) = es.map (UdpLayerTop.waitingOf pay.val))
       (gain : UdpRxGain.of slot pay'.val m = ⟨slot, source, destination, port,
         .Datagram specific checksum (Slice.len options), options.val ++ whole.val.drop HEADER.val⟩)
       (datagram : DatagramAt m specific checksum (Slice.len options)) :
@@ -237,7 +237,14 @@ private theorem queue_arrival_fate {mem : memory.Memory UM U P Rows Addr} (stora
         have gain := congrArg (UdpRxGain.mk slot source destination port
           (.Datagram specific c (Slice.len options))) (done.reads.trans (congrArg (options.val ++ ·) tail))
         have fits : (Slice.len options).val ≤ place.len.val := by rw [done.len_val, slice_len_val]; omega
-        exact ⟨_, .queued record search row view done.view done.keeps gain ⟨rfl, fits⟩⟩
+        have older : (es.map (moved place.gap)).map (UdpLayerTop.waitingOf place.octets.val) =
+            es.map (UdpLayerTop.waitingOf pay.val) := by
+          rw [List.map_map]
+          refine List.map_congr_left fun e he => ?_
+          show UdpLayerTop.Waiting.mk _ _ _ _ _ _ = UdpLayerTop.Waiting.mk _ _ _ _ _ _
+          rw [done.keeps e he]
+          rfl
+        exact ⟨_, .queued record search row view done.view older gain ⟨rfl, fits⟩⟩
 
 /-- Every returned arrival, for every record of IP. -/
 theorem udp_arrival_fate_of_run {mem : memory.Memory UM U P Rows Addr} (storage : UdpStorageLaws mem)

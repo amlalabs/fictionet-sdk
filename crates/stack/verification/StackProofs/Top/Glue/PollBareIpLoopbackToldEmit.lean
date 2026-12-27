@@ -39,7 +39,8 @@ structure LoopbackFrame (portA portB : U16) (data frame : Slice U8) (packet : Ip
 structure LoopbackEmitted {R MB : Usize} (s : iface.InterfaceOf R MB) (queued emitted : AppVecSockets)
     (rowA sender rowB : Row) : Prop where
   tcp : emitted.tcp = { queued.tcp with
-    now := s.stack.last_now, input := false, touched := false, called := false, reported := false }
+    now := s.stack.last_now, host := { queued.tcp.host with micros := s.clockMicros }
+    input := false, touched := false, called := false, reported := false }
   noError : emitted.udp.udp.send_error = none
   entries : emitted.udp.entries = queued.udp.entries
   generation : emitted.config_gen = s.stack.config_gen
@@ -67,7 +68,7 @@ theorem bare_ip_loopback_told_emit {s : iface.InterfaceOf 7172#usize 6000#usize}
         ok (.SocketStateChanged, next, ⟨[frame], none⟩, emitted) ∧
       LoopbackReady next stamp ∧ next.stack.config_gen = s.stack.config_gen ∧ next.stack.last_now = s.stack.last_now ∧
       LoopbackFrame portA portB data frame packet ∧ LoopbackEmitted s queued emitted rowA sender rowB := by
-  let set : AppVecSockets := { clockedSockets queued s.stack.last_now with udp_quiet := false }
+  let set : AppVecSockets := { clockedSockets queued s.stack.last_now s.clockMicros with udp_quiet := false }
   have len : m.len.val = data.length := congrArg UScalar.val sent.len
   have count : queued.udp.count ≠ 0#usize := by rw [sent.count]; decide
   have noError : queued.udp.udp.send_error = none := (congrArg Udp.send_error sent.udp).trans sent.idle.udpError
@@ -93,7 +94,7 @@ theorem bare_ip_loopback_told_emit {s : iface.InterfaceOf 7172#usize 6000#usize}
   have waiting := bare_ip_loopback_udp_waiting set rowA rowB sent.rows count
     (by change 0 < rowA.tx.len.val; simp [sent.view.len])
   have egress := bare_ip_loopback_egress_sends_one s _ set out stamp frame
-    ready.lower ready.turn (by exact ready.lower.lookups) tcpIdle
+    ready.lower ready.turn (by exact ready.lower.lookups) { tcpIdle with }
     (by change queued.tcp.due_at = _; rw [sent.tcp]) (by change queued.tcp.input = _; rw [sent.tcp]) noError waiting step
     (bare_ip_loopback_empty_udp_step _ out stamp _ sender rowB rows drained sent.idleB (by rw [udp]; exact noDeferred)
       (by rw [udp]))

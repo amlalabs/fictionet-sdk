@@ -30,9 +30,16 @@ variable {B E : Type}
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
 /-- The close report of a reset that closes the row: `Refused` from
-SYN-RECEIVED ("signal the user "connection refused""), else `Aborted`. -/
-def closeReport (st : conn.State) : conn.CloseReport :=
-  if synReceived st then .Refused else .Aborted
+SYN-RECEIVED ("signal the user "connection refused""), `Normal` from
+TIME-WAIT, where both sides have closed, else `Aborted`. -/
+def closeReport : conn.State → conn.CloseReport
+  | .SynReceived => .Refused
+  | .TimeWait => .Normal
+  | _ => .Aborted
+
+theorem closeReport_aborted {st : conn.State} (notSynRcvd : st ≠ .SynReceived)
+    (notTimeWait : st ≠ .TimeWait) : closeReport st = .Aborted := by
+  cases st <;> first | rfl | contradiction
 
 /-- What a RECEIVE after the last octet answers on a connection a reset
 ended: refused while this end's SYN was not acknowledged, else reset. -/
@@ -68,14 +75,6 @@ inductive ResetRun (row : conn.Conn B E) : conn.Conn B E → Prop
         { c with sacked := sa, send_buffer := sb, early := ea } = ok r) :
       ResetRun row { r with changed := true }
 
-/-- The close report the translation picks from the flag it read. -/
-private theorem report_of (b : Bool) (st : conn.State) (hb : b = synReceived st) :
-    (if b then ok conn.CloseReport.Refused else ok conn.CloseReport.Aborted :
-      Result conn.CloseReport) = ok (closeReport st) := by
-  subst hb
-  unfold closeReport
-  cases synReceived st <;> rfl
-
 /-- The end reason the translation picks from SND.UNA and ISS. -/
 private theorem endReason_of (row : conn.Conn B E) :
     (if row.incarnation.send.una > row.incarnation.send.iss
@@ -101,11 +100,10 @@ theorem reset_to_run {row r : conn.Conn B E} (h : arrive.Conn.reset iR iM eR eM 
     exact .listen (synReceived_of hs) hback hr1 hr2
   | false =>
     simp only [goes, Bool.false_eq_true, ↓reduceIte] at hr1
-    obtain ⟨b4, hb4, h7⟩ := Library.bind_ok_inv hr1
-    obtain rfl := Result.ok_injective ((flag_of row.incarnation.state).symm.trans hb4)
-    obtain ⟨cr, hcr, h8⟩ := Library.bind_ok_inv h7
-    obtain rfl := Result.ok_injective
-      ((report_of _ row.incarnation.state rfl).symm.trans hcr)
+    obtain ⟨cr, hcr, h8⟩ := Library.bind_ok_inv hr1
+    obtain rfl : closeReport row.incarnation.state = cr := by
+      revert hcr
+      cases row.incarnation.state <;> exact fun told => Result.ok_injective told
     obtain ⟨ce, hce, h8⟩ := Library.bind_ok_inv h8
     obtain rfl := Result.ok_injective ((endReason_of row).symm.trans hce)
     obtain ⟨c, hc, h9⟩ := Library.bind_ok_inv h8
@@ -130,8 +128,8 @@ theorem reset_of_run {row r : conn.Conn B E} (run : ResetRun iR iM eR eM row r) 
     refine Library.bind_eq_ok.mpr ⟨_, stays, ?_⟩
     simp only [notBack, Bool.false_eq_true, ↓reduceIte]
     refine Library.bind_eq_ok.mpr ⟨_, ?_, Library.bind_eq_ok.mpr ⟨_, refresh, rfl⟩⟩
-    refine Library.bind_eq_ok.mpr ⟨_, flag_of row.incarnation.state, ?_⟩
-    refine Library.bind_eq_ok.mpr ⟨_, report_of _ row.incarnation.state rfl, ?_⟩
+    refine Library.bind_eq_ok.mpr ⟨closeReport row.incarnation.state,
+      by cases row.incarnation.state <;> rfl, ?_⟩
     refine Library.bind_eq_ok.mpr ⟨_, endReason_of row, ?_⟩
     refine Library.bind_eq_ok.mpr ⟨_, closeRow, ?_⟩
     simp only [sendClear, earlyClear, sackedClear, bind_ok]

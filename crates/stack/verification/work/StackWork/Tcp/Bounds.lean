@@ -37,18 +37,19 @@ and `R + 4`. Each term:
 * `303 * L` and `82 * E * L`: the segment's text written into the receive
   buffer, around each early run it overlaps (one copy of at most `L` octets
   for each run, and one more);
-* `57654`: the fixed steps, the sizes' growth (`E + 1`, `R + 4`) included,
+* `57736`: the fixed steps, the sizes' growth (`E + 1`, `R + 4`) included,
   the floor a peer's MSS option is raised to (`conn::floored_send_mss`), the
   pacing of the reply to an empty segment past a closed window, CUBIC's
   one cut of a window of data and its application-limited time, the ECN
   setting of an old SYN,ACK, the persist timer started for text that waits,
-  the user timeout of a listener's half-open connection, and the millisecond
-  more of the time limits (`seq::full_limit`).
+  the user timeout of a listener's half-open connection, the millisecond
+  more of the time limits (`seq::full_limit`), and the microsecond an ISN is
+  chosen at.
 
 The buffers' sizes (`S`, `V`) do not enter: the step copies only the
 segment's text. -/
 def arriveRowBound (R E F _S _V L : Nat) : Nat :=
-  57654 + 3112 * R + 1353 * E + 144 * F + 303 * L + 82 * E * L
+  57736 + 3112 * R + 1353 * E + 144 * F + 303 * L + 82 * E * L
 
 /-! ## Arrive-host lane -/
 
@@ -125,7 +126,7 @@ def statusBound : Nat := 11
 def closeAtBound : Nat := 37
 
 /-- `abort_at`: an ABORT on one row. -/
-def abortAtBound : Nat := 168
+def abortAtBound : Nat := 169
 
 /-- `row_ready`: one row read, by `row_unread`. -/
 def rowReadyBound : Nat := 3
@@ -179,9 +180,9 @@ its fixed steps, the build's included, at most `450`. -/
 def planRowBound (R E F S : Nat) : Nat := 450 + planBound R F S + 8 * E
 
 /-- One `Tcp.offer`: the row read, ticked unless it was put off below and its
-user timeout is not reached (`144` steps), planned at most twice (a restart
+user timeout is not reached (`151` steps), planned at most twice (a restart
 after idle plans again) or its owed reset moved (`10`). -/
-def offerBound (R E F S : Nat) : Nat := 165 + 2 * planRowBound R E F S
+def offerBound (R E F S : Nat) : Nat := 166 + 2 * planRowBound R E F S
 
 /-- `Tcp.choose_len`: the clock and the deferred rows cleared (a walk over
 the `n` rows), then a walk over the `n` rows offering each at most twice (a

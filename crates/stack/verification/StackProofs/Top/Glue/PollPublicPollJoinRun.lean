@@ -93,7 +93,7 @@ theorem PublicPollAt.joined {state : p.State} {m : PublicModel p} (at_ : PublicP
       · exact ⟨_, .inl rfl, fun _ => rfl, aligned.link, aligned.ip⟩
   refine ⟨link, from_, native, [], [], ⟨[], ⟨[], [], LayerTimed.start ⟨⟨⟨rel, .refl⟩, at_.linkLeft⟩, at_.link_arp_at from_ rel, fun _ => .same rfl⟩,
     ⟨LayerTimed.start ⟨⟨ip, .refl⟩, rfl⟩, ready⟩, Linked.nil, rfl, rfl, rfl, rfl, rfl, .inl rfl,
-    KeepsDeferrals.nil⟩, rfl⟩, ⟨⟨[], [], at_.tcp.since synced.1 T, ⟨_, _, _, _, at_.udpSince⟩, .nil⟩,
+    KeepsDeferrals.nil⟩, rfl⟩, ⟨⟨[], [], at_.tcp.since synced.1 T, ⟨⟨_, _, _, _, at_.udpSince⟩, .nil⟩, .nil⟩,
     fromBelow_nil⟩, Linked.nil, rfl, rfl, rfl, rfl, rfl, .inl rfl, KeepsDeferrals.nil⟩
 
 /-- What a step leaves that the four layers do not say: the facts of the interface and
@@ -282,7 +282,8 @@ theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
         (unlimitedStack after.ifaceState.stack) next.linkLog next.linkEvents next.ipLog next.ipEvents ∧
       (takes → LinkPlaced m next.linkLog) := by
   obtain ⟨_, pairCrossed, ⟨netCrossed, ⟨link, ip, ⟨linkLog, ⟨linkRel, arp, placed⟩, linkStamped⟩, ⟨⟨ipLog, ⟨ipRel, sent⟩, ipStamped⟩, passedIp⟩, inner, _, cameLink,
-    downLink, upIp, aboveIp, held, _⟩, rfl⟩, ⟨⟨tcp, udp, ⟨⟨tcpLog, ⟨tcpRel, texts⟩, tcpStamped⟩, noCall⟩, udpSince, merged⟩, hears⟩,
+    downLink, upIp, aboveIp, held, _⟩, rfl⟩, ⟨⟨tcp, udp, ⟨⟨tcpLog, ⟨tcpRel, texts⟩, tcpStamped⟩, noCall⟩,
+      ⟨udpSince, noUdp⟩, merged⟩, hears⟩,
       outer, _,
       cameNet, downNet, outNet,
     _⟩ := reached
@@ -312,7 +313,12 @@ theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
   rw [outNet] at written
   obtain ⟨tcpReports, udpErrors⟩ := written.merged merged
   have linkKept := m.base.link.m₁.kept linkRel.1.1
-  obtain ⟨crossedBefore, Hbefore, wasCrossing, wasRead, wasLinked, wasMerged⟩ := at_.crossed.upper
+  obtain ⟨crossedBefore, Hbefore, wasCrossing, wasRead, wasLinked, wasMerged, wasAnswered⟩ := at_.crossed.upper
+  have answered : StackAccept.Answered pairCrossed := .of_merge merged noCall.2 noUdp.2 fun asked here => by
+    have there : .request asked ∈ aboves (unlesson ipLessonCall ipLessonAnswer ip) :=
+      passed.down ▸ List.mem_map.mpr ⟨_, List.mem_filterMap.mpr ⟨_, here, rfl⟩, rfl⟩
+    rw [aboves_unlesson] at there
+    exact (unasked passedIp).2 asked (mem_aboves.mp (List.mem_of_mem_filter there))
   refine ⟨{ m with
       linkLog := m.linkLog ++ linkLog, linkEvents := m.linkEvents ++ link, ipLog := m.ipLog ++ ipLog
       ipEvents := m.ipEvents ++ ip, tcpLog := m.tcpLog ++ tcpLog, tcpEvents := m.tcpEvents ++ tcp, udp := next
@@ -330,7 +336,7 @@ theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
         (fun record here isTcp => still (hears.arrivals record here isTcp)) (outNet.symm.trans silent)),
       by rwa [publicStepSeen_tcps dev], ⟨_, by rwa [publicStepSeen_udps dev], udpErrors⟩,
       by rw [publicStepSeen_tcpSteps dev, publicStepSeen_tcps dev, publicStepSeen_ipSteps dev, publicStepSeen_linkSteps dev]
-         exact at_.crossed.segments_placed linkKept ipRel.1.kept tcpRel.1.1 inner.records passed merged noCall.2
+         exact at_.crossed.segments_placed linkKept ipRel.1.kept tcpRel.1.1 inner.records passed merged noCall.2.refused
            (.inl (unasked passedIp)),
       by rw [publicStepSeen_tcpSteps dev, PublicTextStood, frame.synced.tcp_at_mtu]; exact texts⟩,
     ⟨?_, linkStamped, ipStamped, tcpStamped⟩, ?_, frame.synced, ?_⟩
@@ -353,7 +359,8 @@ theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
     · exact ⟨⟨linkKept, ipRel.1.kept, LinkedRecords.append at_.crossed.lower.linked inner.records⟩, ipRel.1.kept,
         tcpRel.1.1, st.kept.toKept,
         _, _, by rw [nextLog]; exact wasCrossing.append crossing, at_.endsRead nextLog aligned wasRead read_,
-        by rw [unlesson_append]; exact LinkedRecords.append wasLinked passed, Merge.append wasMerged merged⟩
+        by rw [unlesson_append]; exact LinkedRecords.append wasLinked passed, Merge.append wasMerged merged,
+        wasAnswered.append ⟨answered, noCall.2, noUdp.2⟩⟩
     · exact .inl frame.synced
     · exact linkRel.2
   · exact ⟨sent, ⟨ip, rfl, passedIp⟩, ⟨linkRel.1.1, ipRel.1,

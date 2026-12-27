@@ -153,7 +153,7 @@
 //! # let limits = Limits::new().tcp(2, 2048, 2048).udp(2, 2, 2048);
 //! # let mut net = Net::builder(config(1)).limits(limits).build(&mut device, Instant::ZERO).unwrap();
 //! # let mut other = Net::builder(config(2)).limits(limits).build(&mut device, Instant::ZERO).unwrap();
-//! let _ = net.iface_mut().context();
+//! let _ = net.iface_mut().context_and_stack();
 //! ```
 //!
 //! A poll of this network's interface over another's sockets:

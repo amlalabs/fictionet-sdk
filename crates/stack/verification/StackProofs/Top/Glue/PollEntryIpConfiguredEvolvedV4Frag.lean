@@ -145,7 +145,7 @@ theorem v4_fragment_evolved
   · refine hdrop0 (by
       unfold v4.fragment; rw [hot, bind_ok]; simp only [lift, bind_ok]
       rw [hstart_op, bind_ok, hdata_op, bind_ok, hbmul_op, bind_ok]
-      simp only [hbad_align_f, Bool.false_eq_true, ↓reduceIte, hgt_dm]) (Or.inr ?_)
+      simp only [hbad_align_f, Bool.false_eq_true, ↓reduceIte, hgt_dm]) (Or.inr (Or.inl ?_))
     unfold BeyondReassemblyData4; rw [hinv.reassemblyData4, hpiece_finish]
     have : s.reasm.data_max.val < data.length := by scalar_tac
     omega
@@ -156,7 +156,7 @@ theorem v4_fragment_evolved
   · refine hdrop0 (by
       unfold v4.fragment; rw [hot, bind_ok]; simp only [lift, bind_ok]
       rw [hstart_op, bind_ok, hdata_op, bind_ok, hbmul_op, bind_ok]
-      simp only [hbad_align_f, Bool.false_eq_true, ↓reduceIte, hgt_dm, hrem_op, bind_ok, hgt_rem]) (Or.inr ?_)
+      simp only [hbad_align_f, Bool.false_eq_true, ↓reduceIte, hgt_dm, hrem_op, bind_ok, hgt_rem]) (Or.inr (Or.inl ?_))
     unfold BeyondReassemblyData4; rw [hinv.reassemblyData4, hpiece_finish]
     have : remU.val < startU.val := by scalar_tac
     rw [hrem_val, Slice.len_val] at this; omega
@@ -230,6 +230,46 @@ theorem v4_fragment_evolved
     rw [hto_m, hto_eq_o, hinv_o.cfgEq, hinv.cfgEq]
   have hdm_pos : 0 < s.reasm.data_max.val := by
     have h1 := hinv.dataRoom.1; have h2 : 576 ≤ limit4 (hostOf c e4 e6 g4 g6) := IpLayerV4.hostOf_limit4_ge hinv.cfgOk; omega
+  -- A fragment with no data ends the reassembly of its key, and without one changes nothing.
+  by_cases hno_data : data.length = 0
+  · have hbytes : (piece4 (wire p.val)).bytes = [] :=
+      List.eq_nil_of_length_eq_zero ((congrArg List.length hdata_w.symm).trans ((wire_length _).trans hno_data))
+    obtain ⟨ss0, bs0, found, hfind⟩ := reasm_find_spec mem mCfg s.reasm q.reasm key hrinv_s hcanon
+    have hrun := IpLayerV4.v4_fragment_no_data_run link hot hstart_op hdata_op hno_data (by omega) heff_ok hexp.run hfind.ok_eq
+    by_cases hfound : found < s.reasm.count
+    · obtain ⟨hvl0, base, hslot⟩ := hfind.found (by scalar_tac)
+      have hbase : (Host.key4 (wire p.val), base) ∈ q.reasm := hkey_eq ▸ hslot.mem
+      obtain ⟨r, hfree, hinv'⟩ := reasm_free_drop_evolved hinv eff hexp.now_le heff_lt
+        found s.reasm s.reasm q.reasm (q.reasm.filter fun e => decide (e.1 ≠ Host.key4 (wire p.val))) key _ ss0 bs0
+        (by scalar_tac) rfl rfl rfl hrinv_s hfind.slots_ref hfind.memory_ref hvl0
+        (hslot.gathering (hinv.v4Live _ _ _ _ base hbase)) hslot.key_eq hkey_eq
+        (fun _ he => (List.mem_filter.mp he).1) (fun _ he => by simpa using (List.mem_filter.mp he).2)
+        (fun _ _ hne => by simp [hne]) (pairwise_filter hrinv_s.pairwise _) hrinv_s.wf rfl rfl rfl rfl
+        (fun ssx hssx => by
+          obtain rfl := Result.ok_injective (hssx.symm.trans hfind.slots_ref)
+          exact ⟨rfl, fun _ _ _ => rfl, fun _ => rfl⟩) rfl
+      exact fin .Done { s with host := { s.host with now := eff }, reasm := r }
+        (by rw [hrun]; simp only [hfound, ↓reduceIte, hfree, bind_ok]) trivial rfl
+        (.inr (.inr (.inr ⟨rfl, heff_val, _, _, rfl,
+          StepDiscardOverlap4Facts.step {
+            held_none := hinv.heldNone
+            input := ⟨hwf, hclean, haddr, hnwh⟩
+            source_route_allowed := allowed
+            aligned := haligned
+            reassembly := base
+            mem := hbase
+            before_deadline := heff_val ▸ hexp.ends.unexpired base hslot.mem
+            ends := .inl hbytes
+            state_eq := rfl },
+          hinv', fun k0 r0 hm hk0 => hinv6 k0 r0 (List.mem_filter.mp hm).1 hk0, rfl, rfl, rfl, rfl⟩)))
+    · have hnone : ∀ r, (Host.key4 (wire p.val), r) ∉ q.reasm := fun r hm =>
+        hfind.missing (UScalar.eq_of_val_eq (by have := hfind.le_count; scalar_tac)) r (hkey_eq ▸ hm)
+      exact fin .Done s (by rw [hrun]; simp only [hfound, ↓reduceIte]) trivial rfl
+        (.inl ⟨rfl, rfl, hstep_drop_frag q (.inr (.inr ⟨hbytes, hnone⟩))⟩)
+  have hempty : core.slice.Slice.is_empty data = ok false := by
+    simp only [core.slice.Slice.is_empty, hno_data, decide_false]
+  have hdata_ne : (piece4 (wire p.val)).bytes ≠ [] := fun none_ =>
+    hno_data ((wire_length data.val).symm.trans ((congrArg List.length hdata_w).trans (congrArg List.length none_)))
   obtain ⟨atIdx, r0, hslot_post⟩ := v4_slot_for_spec mem mCfg s.reasm q.reasm key eff
     s.host.config.reassembly_timeout_ms hrinv_s hcanon hinv.holdNone hdm_pos
     (by rw [hinv.cfgEq]; exact hinv.timeoutHalf)
@@ -274,7 +314,7 @@ theorem v4_fragment_evolved
     have hmem0' : (k, q_base) ∈ qr0 := by show (Host.key4 (wire p.val), q_base) ∈ qr0; rw [← hkey_eq]; exact hmem0
     obtain ⟨hkeep_eq, hstep1_un, hstep1_fin, discard_overlap, hrest_sub, hrest_ne⟩ :=
       Whole.frag4_event (cfg := hostOf c e4 e6 g4 g6) (ch := ipChoices) (link := castOf link) rfl
-        hinv.heldNone hwf hclean allowed haddr hnwh haligned qr0 q_base hmem0' hcases
+        hinv.heldNone hwf hclean allowed haddr hnwh haligned hdata_ne qr0 q_base hmem0' hcases
         (fun qx hm => by
           have hfr := hexp.ends.unexpired qx (by rw [hkey_eq]; exact hm)
           rw [heff_val] at hfr; exact hfr)
@@ -365,7 +405,7 @@ theorem v4_fragment_evolved
       unfold v4.fragment; rw [hot, bind_ok]; dsimp only
       rw [hl0, bind_ok, hstart_op, bind_ok, hdata_op, bind_ok, hbmul_op, bind_ok]
       rw [hbad_align_f, hif_f, hif_n hgt_dm, hrem_op, bind_ok, hif_n hgt_rem, heff_ok, bind_ok, hend_op, bind_ok]
-      rw [hl1, bind_ok, hl2, bind_ok, hl3, bind_ok, hexp_run, bind_ok, hslot_run, bind_ok]
+      rw [hl1, bind_ok, hl2, bind_ok, hl3, bind_ok, hexp_run, bind_ok, hempty, bind_ok, hif_f, hslot_run, bind_ok]
       change (if atIdx = r0.count then _ else _) = _; rw [hif_n hat_eq]; congr 1
     have hgath_fn0 : ∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r0.slots = ok ss →
         ∀ (h : atIdx.val < ss.val.length), (ss.val[atIdx.val]'h).phase = .Gathering := by

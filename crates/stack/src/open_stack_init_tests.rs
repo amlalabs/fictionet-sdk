@@ -1,5 +1,4 @@
-//! The open-API stack built the way `NetOpenStackInit` (crates/net/verification/NetProofs/Lemmas/TopCore.lean)
-//! says, on the real Rust code: `Stack::new` for a medium, address, MTU and seed;
+//! The open-API stack built by hand on the real Rust code: `Stack::new` for a medium, address, MTU and seed;
 //! the MTU between IPv4's minimum reassembly size and ICMP's `MESSAGE_MAX`;
 //! TCP's ISN key, its own secret; `Tcp::new` and `Udp::new` on lawful storage.
 //! Two such stacks then run a TCP connection (handshake, data both ways, close
@@ -57,7 +56,7 @@ impl UdpMemory for UdpHeap {
     const BOOTSTRAP: Bootstrap = Bootstrap::Off;
 }
 
-/// The transports above one stack: `tcp₀` and `udp₀` of `netStackOf st tcp₀ udp₀`.
+/// The transports above one stack.
 struct Transports {
     tcp: Tcp<TcpHeap>,
     udp: Udp<UdpHeap>,
@@ -106,7 +105,7 @@ fn lawful<T, S: AsRef<[T]> + AsMut<[T]>>(s: &mut S) {
 const MTU: usize = 1500;
 const TCP_BYTES: usize = 8192;
 
-/// Builds one stack as `NetOpenStackInit` describes and checks each of its facts.
+/// Builds one stack as the head of this file says and checks each of its facts.
 fn node(last: u8, seed: u64) -> Node {
     let address = [2, 0, 0, 0, 0, last];
     let ip = u32::from_be_bytes([10, 0, 0, last]);
@@ -447,8 +446,8 @@ fn udp_receive(n: &mut Node, handle: usize) -> Option<Vec<u8>> {
     }
 }
 
-/// `hinit` of `net_meets_rfc_open` / `net_on_time_open`: the stack and both
-/// transports built as `NetOpenStackInit` says, then a TCP connection driven
+/// The stack and both transports built as the head of this file says, then a
+/// TCP connection driven
 /// through SYN-RECEIVED to ESTABLISHED (`synRecvGoInputs`), data arriving on
 /// a quiet connection (`dataQuietLeaf`), the peer's FIN (`peerFinLeaf`), the
 /// close of both ends (`closeGoInputs`), the rows and resets the layer emits

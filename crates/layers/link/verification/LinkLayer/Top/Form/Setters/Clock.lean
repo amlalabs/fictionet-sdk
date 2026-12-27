@@ -5,9 +5,9 @@ import LinkLayer.Top.Address4
 
 /-! # The setters and the link's clock
 
-1. `link_address4_with_now`, `link_request6_with_now`: neither entry point
-   reads `self.now`, so replacing `.now` commutes with execution.
-   `Link.set_ipv4_broadcasts` reads it, for the second between ARP requests.
+1. `link_request6_with_now`: it does not read `self.now`, so replacing `.now`
+   commutes with execution. `Link.address4` and `Link.set_ipv4_broadcasts` read
+   it, for the second between ARP requests.
 2. `request6_bareIp_ignores_now`: on bare IP `discovery.Link.request` does not read the
    clock it is given.
 3. `request6_valid_unicast_due_and_enabled`: on any valid fitting Ethernet
@@ -49,18 +49,6 @@ private theorem with_now_iff_of_dir
     cases s'; simp only at hs'_now; subst hs'_now; rfl
   · rintro ⟨s0, h0, rfl⟩
     exact hDir s t s0 h0
-
-/-- Native `Link.address4` never reads `self.now`: running on `{ s with now := t }`
-is equivalent to running on `s` and setting `.now := t` afterwards. -/
-theorem link_address4_with_now (s : ArrayLink) (t : U64)
-    (rq : fictionet_interface_packets.Address4Request) (s' : ArrayLink) :
-    Link.address4 Mem { s with now := t } rq = ok s' ↔
-      ∃ s0, Link.address4 Mem s rq = ok s0 ∧ s' = { s0 with now := t } := by
-  refine with_now_iff_of_dir (fun a => Link.address4 Mem a rq) (fun a u out h => ?_) s t s'
-  obtain ⟨due, again, same⟩ := LinkAddress4.address4_reads (s := a) (t := { a with now := u }) rfl rfl rfl rfl rfl h
-  cases same rfl rfl
-  exact again.trans (congrArg (fun link : ArrayLink => ok { link with now := u })
-    (LinkAddress4.address4_frame Mem h).symm)
 
 private theorem pop_owed_with_now {s s' : ArrayLink} {off : Usize} {item : Owed}
     (u : U64) (h : Link.pop_owed Mem s off = ok (item, s')) :

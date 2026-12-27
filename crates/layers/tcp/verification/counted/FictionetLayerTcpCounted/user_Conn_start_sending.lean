@@ -3,7 +3,7 @@ module
 public import FictionetLayerTcp.Groups.user_Conn_start_sending
 import all FictionetLayerTcp.Groups.user_Conn_start_sending
 public import FictionetCoreCounted.rtt_Tcp_new
-public import FictionetLayerTcpCounted.ISS_PER_MS
+public import FictionetLayerTcpCounted.ISN_TICK_MICROS
 public import FictionetLayerTcpCounted.alive_Conn_settle_idle
 public import FictionetLayerTcpCounted.alive_Conn_start_idle
 public import FictionetLayerTcpCounted.assemble_Runs_clear

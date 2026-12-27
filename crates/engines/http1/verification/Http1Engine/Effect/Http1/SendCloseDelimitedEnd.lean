@@ -29,7 +29,7 @@ inductive SendCloseDelimitedEndRun (s : Http1 B H K C HEAD LINES PENDING USER WI
       (hsrv : s.server = true)
       (s1 s2 : Http1 B H K C HEAD LINES PENDING USER WIRE)
       (hhc : rules.Http1.half_close aR aM cB hH kK cC s = ok s1)
-      (hfc : rules.Http1.finish_closure aR aM cB hH kK cC s1 = ok s2)
+      (hfc : rules.Http1.finish_closure aR aM cB hH kK cC s1 false = ok s2)
       (hres : res = (true, s2))
 
 /-- Exact two-way effect lemma for `rules.Http1.send_close_delimited_end`. -/
@@ -61,7 +61,7 @@ theorem send_close_delimited_end_server (s s' : Http1 B H K C HEAD LINES PENDING
     (hsrv : s.server = true) (d : Bool)
     (h : rules.Http1.send_close_delimited_end aR aM cB hH kK cC s = ok (d, s')) :
     d = true ∧ ∃ s_hc, rules.Http1.half_close aR aM cB hH kK cC s = ok s_hc ∧
-      rules.Http1.finish_closure aR aM cB hH kK cC s_hc = ok s' := by
+      rules.Http1.finish_closure aR aM cB hH kK cC s_hc false = ok s' := by
   cases (send_close_delimited_end_iff aR aM cB hH kK cC s (d, s')).mp h with
   | client hcl _ => rw [hsrv] at hcl; cases hcl
   | server _ s1 s2 hhc hfc hres =>

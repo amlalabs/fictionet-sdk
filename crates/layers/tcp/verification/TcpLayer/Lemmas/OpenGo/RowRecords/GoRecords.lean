@@ -254,8 +254,8 @@ theorem ack_cwndLe
             unaLimit henv.cong nsr ntw henv.next_lim henv.send_shift hack lifted advA hle cf
             echo.1 echo.2
         have fm := frame.mss_kept
-        have fcw := frame.cwnd_le
-        have fss := frame.ssthresh_le
+        have fcw : ce.cwnd.val ≤ c.congestion.cwnd.val := frame.cwnd_le
+        have fss := Nat.le_trans frame.ssthresh_le (TcpEffect.ackCongestion_ssthresh_le old.2)
         have bmss : before.congestion.mss = c.congestion.mss := by rw [bcong]; exact fm
         have ble : before.congestion.cwnd.val ≤ 1073725440 ∧
             before.congestion.ssthresh.val ≤ 1073725440 := by
@@ -275,16 +275,19 @@ theorem ack_cwndLe
           TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_cc (runsLaw laws) henv.sacked
             unaLimit henv.cong.1 nsr ntw henv.next_lim henv.send_shift hack lifted advA hle cf
             noEcho henv.cold
-        have hcwHy := TcpLayerTopDataGeneralGoAdvCong.hyAcked_cwnd c.congestion ack c.send.max pass r
-        have hmsHy := TcpLayerTopDataGeneralGoAdvCong.hyAcked_mss c.congestion ack c.send.max pass r
-        have hrecHy := TcpLayerTopDataGeneralGoAdvCong.hyAcked_recovery c.congestion ack c.send.max pass r
-        have hssHy := TcpLayerTopDataGeneralGoAdvCong.hyAcked_ssthresh_le c.congestion ack c.send.max pass r
-        have cgLe : cg.cwnd.val ≤ 1073725440 ∧ cg.ssthresh.val ≤ c.congestion.ssthresh.val ∧
+        have hcwHy : (TcpEffect.hyAcked (TcpEffect.ackCongestion c ack) ack c.send.max pass r).cwnd = c.congestion.cwnd :=
+          TcpLayerTopDataGeneralGoAdvCong.hyAcked_cwnd _ ack c.send.max pass r
+        have hmsHy : (TcpEffect.hyAcked (TcpEffect.ackCongestion c ack) ack c.send.max pass r).mss = c.congestion.mss :=
+          TcpLayerTopDataGeneralGoAdvCong.hyAcked_mss _ ack c.send.max pass r
+        have hrecHy : (TcpEffect.hyAcked (TcpEffect.ackCongestion c ack) ack c.send.max pass r).recovery = c.congestion.recovery :=
+          TcpLayerTopDataGeneralGoAdvCong.hyAcked_recovery _ ack c.send.max pass r
+        have hssHy := TcpLayerTopDataGeneralGoAdvCong.hyAcked_ssthresh_le (TcpEffect.ackCongestion c ack) ack c.send.max pass r
+        have cgLe : cg.cwnd.val ≤ 1073725440 ∧ cg.ssthresh.val ≤ (TcpEffect.ackCongestion c ack).ssthresh.val ∧
             cg.mss = c.congestion.mss := by
           rcases step with h | ⟨alg, sh⟩
           · obtain ⟨c1, h1, m1, -, -, s1, -, -⟩ :=
               TcpLayerTopCloseArriveCcSpec.open_ack_total_spec
-                (TcpEffect.hyAcked c.congestion ack c.send.max pass r) bytes c.send.una c.send.max
+                (TcpEffect.hyAcked (TcpEffect.ackCongestion c ack) ack c.send.max pass r) bytes c.send.una c.send.max
             rw [h] at h1
             obtain rfl := TcpLayerArrive.ok_inj h1
             exact ⟨open_ack_le_largest h (by rw [hcwHy]; exact old.1), by rw [s1]; exact hssHy, m1.trans hmsHy⟩
@@ -296,7 +299,7 @@ theorem ack_cwndLe
         have ble : before.congestion.cwnd.val ≤ 1073725440 ∧
             before.congestion.ssthresh.val ≤ 1073725440 := by
           rw [bcong]
-          exact ⟨cgLe.1, cgLe.2.1.trans old.2⟩
+          exact ⟨cgLe.1, cgLe.2.1.trans (TcpEffect.ackCongestion_ssthresh_le old.2)⟩
         rw [tail.1]
         rcases branch with ⟨same, -⟩ | ⟨-, -, entered⟩
         · rw [same]; exact ble

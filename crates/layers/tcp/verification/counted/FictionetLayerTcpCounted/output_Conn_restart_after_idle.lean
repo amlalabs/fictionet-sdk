@@ -4,6 +4,7 @@ public import FictionetLayerTcp.Groups.output_Conn_restart_after_idle
 import all FictionetLayerTcp.Groups.output_Conn_restart_after_idle
 public import FictionetLayerTcpCounted.congestion_cubic_idle_restart
 public import FictionetLayerTcpCounted.congestion_idle_restart
+public import FictionetLayerTcpCounted.congestion_initial_window
 public import FictionetLayerTcpCounted.conn_Conn_rto_ms
 public import FictionetLayerTcpCounted.seq_sub0
 public import CoreProofs.Lemmas.CountedBound
@@ -27,28 +28,33 @@ def output.Conn.restart_after_idle
   C (Bool × (conn.Conn B E))
   := counted_do
   _root_.Counted.tick.{0}
-  let idle ← seq.sub0 now self.incarnation.last_send
-  let rto ←
-    conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self
-  let (c, c1) ←
-    match self.settings.algorithm with
-    | congestion.Algorithm.Reno =>
-      counted_do
-      let c2 ← congestion.idle_restart self.incarnation.congestion idle rto
-      _root_.Counted.C.pure (c2, self.incarnation.cc)
-    | congestion.Algorithm.Cubic =>
-      counted_do
-      let (c2, cb) ←
-        congestion.cubic_idle_restart self.incarnation.congestion
-          self.incarnation.cc.cubic idle rto
-      _root_.Counted.C.pure (c2, ({ cubic := cb } : conn.Cc))
-  _root_.Counted.C.pure (c.cwnd < self.incarnation.congestion.cwnd,
-    {
-      self
-        with
-        incarnation := { self.incarnation with congestion := c, cc := c1 }
-    })
+  let i ← congestion.initial_window self.incarnation.congestion.mss
+  if self.incarnation.congestion.cwnd <= i
+  then _root_.Counted.C.pure (false, self)
+  else
+    let idle ← seq.sub0 now self.incarnation.last_send
+    let rto ←
+      conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self
+    let (c, c1) ←
+      match self.settings.algorithm with
+      | congestion.Algorithm.Reno =>
+        counted_do
+        let c2 ← congestion.idle_restart self.incarnation.congestion idle rto
+        _root_.Counted.C.pure (c2, self.incarnation.cc)
+      | congestion.Algorithm.Cubic =>
+        counted_do
+        let (c2, cb) ←
+          congestion.cubic_idle_restart self.incarnation.congestion
+            self.incarnation.cc.cubic idle rto
+        _root_.Counted.C.pure (c2, ({ cubic := cb } : conn.Cc))
+    _root_.Counted.C.pure (c.cwnd < self.incarnation.congestion.cwnd,
+      {
+        self
+          with
+          incarnation := { self.incarnation with congestion := c, cc := c1 }
+      })
 
 theorem output.Conn.restart_after_idle.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
@@ -57,6 +63,7 @@ theorem output.Conn.restart_after_idle.up
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (now : Std.U64)  :
     Up (fictionet_layer_tcp.output.Conn.restart_after_idle coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self now) (output.Conn.restart_after_idle coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self now) := by
+  have := @fictionet_layer_tcp.Counted.congestion.initial_window.up
   have := @fictionet_layer_tcp.Counted.seq.sub0.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.rto_ms.up
   have := @fictionet_layer_tcp.Counted.congestion.idle_restart.up
@@ -71,6 +78,7 @@ theorem output.Conn.restart_after_idle.down
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (now : Std.U64)  :
     Down (fictionet_layer_tcp.output.Conn.restart_after_idle coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self now) (output.Conn.restart_after_idle coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self now) := by
+  have := @fictionet_layer_tcp.Counted.congestion.initial_window.down
   have := @fictionet_layer_tcp.Counted.seq.sub0.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.rto_ms.down
   have := @fictionet_layer_tcp.Counted.congestion.idle_restart.down

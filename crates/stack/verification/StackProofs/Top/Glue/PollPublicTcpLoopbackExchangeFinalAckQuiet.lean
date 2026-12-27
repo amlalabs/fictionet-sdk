@@ -108,7 +108,8 @@ private theorem final_ack_open_keeps_output_fields
     (before opened : LoopbackTcpRow) (seq32 : U32) (offered : U64) (ack : U64)
     (openCall : arrive.Conn.ack_of_syn bRef bMut eRef eMut before seq32 offered ack = ok opened) :
     opened.incarnation.resend = before.incarnation.resend ∧
-    opened.incarnation.congestion = before.incarnation.congestion ∧
+    opened.incarnation.congestion =
+      { before.incarnation.congestion with ssthresh := 1073725440#u64 } ∧
     opened.incarnation.ecn = before.incarnation.ecn ∧
     opened.incarnation.ack_owed = before.incarnation.ack_owed ∧
     opened.incarnation.keep_alive_owed = before.incarnation.keep_alive_owed ∧

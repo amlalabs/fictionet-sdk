@@ -52,6 +52,7 @@ structure LoopbackTcpFirstClosePoll (ifc : iface.InterfaceOf R0 MB0)
   mtu : socketsAfter.tcp.host.device_mtu = ss.tcp.host.device_mtu
   clock : socketsAfter.tcp.host.clock = 0#u64
   cookie : socketsAfter.tcp.host.cookie_sent_at = ss.tcp.host.cookie_sent_at
+  hostMicros : socketsAfter.tcp.host.micros = 0#u64
   turn : socketsAfter.tcp.host.turn = loopbackEchoClientTurn extra
   reports : socketsAfter.tcp.host.reports_owed = false
   now : ifcAfter.now = loopbackZeroInstant
@@ -93,7 +94,7 @@ theorem bare_ip_loopback_tcp_client_close_poll
     (established : client.incarnation.state = .Established) (owned : client.orphaned = false)
     (noFin : client.incarnation.send.fin = .None) (noReports : client.reports.pending = false)
     (ready : LoopbackFinOperativeReady (loopbackClientCloseRow client))
-    (clock : ss.tcp.host.clock = 0#u64)
+    (clock : ss.tcp.host.clock = 0#u64) (fine : ss.tcp.host.micros = 0#u64)
     (tcpNow : ss.tcp.now = 0#u64)
     (turn : ss.tcp.host.turn = loopbackEchoClientTurn extra ∨ ss.tcp.host.turn = 1#usize)
     (owed : ss.tcp.host.owed_len = 0#usize)
@@ -163,7 +164,7 @@ theorem bare_ip_loopback_tcp_client_close_poll
         (spareQuiet spare rfl).1 (spareQuiet spare rfl).2
   have quietAfter := loopback_echo_prepare_after_client hostAfter server sent extra
     rfl owed deferred rfl rfl quiet0 quiet2 quiet1
-  let pulled : AppVecSockets := { clockedSockets closed 0#u64 with udp_quiet := true }
+  let pulled : AppVecSockets := { tableClocked closed 0#u64 with udp_quiet := true }
   let beforeFinish : AppVecSockets := { pulled with tcp := { pulled.tcp with
     host := hostAfter, now := 0#u64, input := false, touched := true } }
   let socketsAfter : AppVecSockets :=
@@ -172,7 +173,7 @@ theorem bare_ip_loopback_tcp_client_close_poll
       arrived_changed := false }
   have room : beforeFinish.tcp.room_given = false := noRoom
   have finish := finish_egress_poll_no_pending beforeFinish rfl room pending
-  have pull := bare_ip_loopback_pull_phase_quiet ifc (clockedSockets closed 0#u64) stackQuiet reports udpErr udpCount
+  have pull := bare_ip_loopback_pull_phase_quiet ifc (tableClocked closed 0#u64) stackQuiet reports udpErr udpCount
   have pull2 := bare_ip_loopback_pull_phase_quiet ifc pulled stackQuiet reports udpErr udpCount
   let bytes := TcpProtoSpec.WireRoundTrip.encode (TcpSegmentRfc.netOf client.incarnation.ends.network)
     (TcpSegmentRfc.segOf (loopbackFinOutgoing queued sequence acknowledgment) [] [])
@@ -184,7 +185,7 @@ theorem bare_ip_loopback_tcp_client_close_poll
       (by decide) prepare emit rfl owed deferred quietAfter finish
   let after : iface.InterfaceOf R0 MB0 := { ifc with stack := { ifc.stack with ip, turn := .Second } }
   have poll := bare_ip_loopback_poll_synced ifc ifc ifc after ⟨[], none⟩ ⟨[], none⟩ ⟨[frame], none⟩
-    closed pulled pulled pulled socketsAfter false true .SocketStateChanged stackQuiet now unchanged synced
+    closed pulled pulled pulled socketsAfter false true .SocketStateChanged stackQuiet now unchanged synced fine
     pull (bare_ip_loopback_receive_empty ifc pulled) pull2 egress
   exact ⟨{
     closed, ifcAfter := after, socketsAfter, sent, frame, datagram := d, sequence, acknowledgment
@@ -196,7 +197,7 @@ theorem bare_ip_loopback_tcp_client_close_poll
     otherEntry := fun slot other =>
       slice_set_opt_some_getElem?_ne ss.tcp.entries.slice 1#usize slot { entry with room := 0#usize } other.symm
     tcpSet := rfl, count := rfl, pending, room, quiet, prepared := rfl
-    owed, deferred, mtu := rfl, clock, cookie := rfl, turn := rfl
+    owed, deferred, mtu := rfl, clock, cookie := rfl, hostMicros := fine, turn := rfl
     reports, now, changed := unchanged, config := synced, udp := rfl, udpQuiet := rfl
     sentFin := fin, sentReadback, sentOwes, sentWake := wake
     frameLength := length, ipv4 := encoded, ihl, total, tos, mf, offset := off, protocol := proto
@@ -215,7 +216,7 @@ theorem bare_ip_loopback_tcp_first_close_poll_operative
     (established : client.incarnation.state = .Established) (owned : client.orphaned = false)
     (noFin : client.incarnation.send.fin = .None) (noReports : client.reports.pending = false)
     (ready : LoopbackFinOperativeReady (loopbackClientCloseRow client))
-    (clock : last.socketsAfter.tcp.host.clock = 0#u64)
+    (clock : last.socketsAfter.tcp.host.clock = 0#u64) (fine : last.socketsAfter.tcp.host.micros = 0#u64)
     (tcpNow : last.socketsAfter.tcp.now = 0#u64)
     (turn : last.socketsAfter.tcp.host.turn = loopbackEchoClientTurn extra)
     (owed : last.socketsAfter.tcp.host.owed_len = 0#usize)
@@ -232,7 +233,8 @@ theorem bare_ip_loopback_tcp_first_close_poll_operative
     (udpErr : last.socketsAfter.udp.udp.send_error = none) (udpCount : last.socketsAfter.udp.count = 0#usize) :
     Nonempty (LoopbackTcpFirstClosePoll ifc last.socketsAfter handle server client extra) :=
   bare_ip_loopback_tcp_client_close_poll last.socketsAfter last.quiet last.rows last.readback.room handle entry entryAt
-    lookup established owned noFin noReports ready clock tcpNow (Or.inl turn) owed deferred reports retrans timeWait
+    lookup established owned noFin noReports ready clock fine tcpNow (Or.inl turn) owed deferred reports retrans
+        timeWait
     idleTimer rto serverWake serverQuiet spareQuiet pending now unchanged synced udpErr udpCount
 
 theorem bare_ip_loopback_tcp_first_close_poll
@@ -245,7 +247,7 @@ theorem bare_ip_loopback_tcp_first_close_poll
     (established : client.incarnation.state = .Established) (owned : client.orphaned = false)
     (noFin : client.incarnation.send.fin = .None) (noReports : client.reports.pending = false)
     (ready : LoopbackFinReady (loopbackClientCloseRow client))
-    (clock : last.socketsAfter.tcp.host.clock = 0#u64)
+    (clock : last.socketsAfter.tcp.host.clock = 0#u64) (fine : last.socketsAfter.tcp.host.micros = 0#u64)
     (tcpNow : last.socketsAfter.tcp.now = 0#u64)
     (turn : last.socketsAfter.tcp.host.turn = loopbackEchoClientTurn extra)
     (owed : last.socketsAfter.tcp.host.owed_len = 0#usize)
@@ -262,7 +264,7 @@ theorem bare_ip_loopback_tcp_first_close_poll
     (udpErr : last.socketsAfter.udp.udp.send_error = none) (udpCount : last.socketsAfter.udp.count = 0#usize) :
     Nonempty (LoopbackTcpFirstClosePoll ifc last.socketsAfter handle server client extra) :=
   bare_ip_loopback_tcp_first_close_poll_operative last handle entry entryAt lookup established owned noFin
-    noReports ready.toOperative clock tcpNow turn owed deferred reports retrans timeWait idleTimer rto
+    noReports ready.toOperative clock fine tcpNow turn owed deferred reports retrans timeWait idleTimer rto
     serverWake serverQuiet spareQuiet pending now unchanged synced udpErr udpCount
 
 #print axioms bare_ip_loopback_tcp_client_close_poll

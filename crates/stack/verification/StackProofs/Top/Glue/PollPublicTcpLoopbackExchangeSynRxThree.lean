@@ -281,7 +281,7 @@ theorem bare_ip_loopback_three_tcp_syn_ingress_with_mask_and_reports
           arrived_changed := true }
       iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice
         vecTcpSocketsMemory (vecUdpSocketsMemory .Off) p1.iface1 loopbackZeroInstant
-        ⟨[p1.synFrame], none⟩ (clockedSockets p1.ss1 0#u64) = ok (true, p1.iface1, ⟨[], none⟩, ssRx) ∧
+        ⟨[p1.synFrame], none⟩ (tableClocked p1.ss1 0#u64) = ok (true, p1.iface1, ⟨[], none⟩, ssRx) ∧
       cliIss.val = seq.CYCLE.val + p1.synTx.iss32.val ∧
       cliNext.val = cliIss.val + 1 ∧ cliEdge.val = cliNext.val + 8192 ∧
       LoopbackSynRcvdReadyFields server serverPort clientPort cliIss cliNext cliEdge ∧
@@ -310,7 +310,7 @@ theorem bare_ip_loopback_three_tcp_syn_ingress_with_mask_and_reports
     rw [p1.ss1TcpHost, p1.synTx.hostAfterEq]
     exact opened.hostDeviceMtu
   refine ⟨server, cliIss, cliNext, cliEdge, ?_, iss, next, edge, ready, early, keepAlive, storage, hot, reports⟩
-  apply bare_ip_loopback_receive_one_tcp_frame p1.iface1 (clockedSockets p1.ss1 0#u64) p1.synFrame p1.ipDatagram
+  apply bare_ip_loopback_receive_one_tcp_frame p1.iface1 (tableClocked p1.ss1 0#u64) p1.synFrame p1.ipDatagram
     (.Row 0#usize) _ p1.quiet1 (by rw [p1.ss1TcpCount]; decide)
     (by rw [p1.frameLen]; decide) (by rw [p1.frameLen]; decide)
     p1.ipv4Encodes p1.ipIhl (by rw [p1.ipTotalLen, p1.frameLen])
@@ -337,7 +337,7 @@ theorem bare_ip_loopback_three_tcp_syn_ingress_with_mask
           arrived_changed := true }
       iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice
         vecTcpSocketsMemory (vecUdpSocketsMemory .Off) p1.iface1 loopbackZeroInstant
-        ⟨[p1.synFrame], none⟩ (clockedSockets p1.ss1 0#u64) = ok (true, p1.iface1, ⟨[], none⟩, ssRx) ∧
+        ⟨[p1.synFrame], none⟩ (tableClocked p1.ss1 0#u64) = ok (true, p1.iface1, ⟨[], none⟩, ssRx) ∧
       cliIss.val = seq.CYCLE.val + p1.synTx.iss32.val ∧
       cliNext.val = cliIss.val + 1 ∧ cliEdge.val = cliNext.val + 8192 ∧
       LoopbackSynRcvdReadyFields server serverPort clientPort cliIss cliNext cliEdge ∧
@@ -362,7 +362,7 @@ theorem bare_ip_loopback_three_tcp_syn_ingress
           arrived_changed := true }
       iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice
         vecTcpSocketsMemory (vecUdpSocketsMemory .Off) p1.iface1 loopbackZeroInstant
-        ⟨[p1.synFrame], none⟩ (clockedSockets p1.ss1 0#u64) = ok (true, p1.iface1, ⟨[], none⟩, ssRx) ∧
+        ⟨[p1.synFrame], none⟩ (tableClocked p1.ss1 0#u64) = ok (true, p1.iface1, ⟨[], none⟩, ssRx) ∧
       cliIss.val = seq.CYCLE.val + p1.synTx.iss32.val ∧
       cliNext.val = cliIss.val + 1 ∧ cliEdge.val = cliNext.val + 8192 ∧
       LoopbackSynRcvdReadyFields server serverPort clientPort cliIss cliNext cliEdge ∧

@@ -97,7 +97,8 @@ settled socket set whose generation the new configuration changes, with the
 synchronized fields it leaves in the socket set. -/
 theorem routed_readdress_poll_synced (s reconfigured : iface.InterfaceOf R0 MB0) (r0 r1 : routes.Route4)
     (ss : AppVecSockets) (stamp : time.Instant)
-    (clock : s.now = stamp) (changed : s.changed = true) (medium : s.stack.link.medium = .Ip)
+    (clock : s.now = stamp) (fine : ss.tcp.host.micros = s.clockMicros) (changed : s.changed = true)
+    (medium : s.stack.link.medium = .Ip)
     (due : iface.InterfaceOf.routes_due s = ok reconfigured)
     (ready : RoutedLoopbackReady r0 r1 reconfigured.stack) (mtu : reconfigured.cx.device_ip_mtu = 1500#u32)
     (settled : RoutedSettledSockets ss) (moved : ss.config_gen ≠ reconfigured.stack.config_gen) :
@@ -117,12 +118,13 @@ theorem routed_readdress_poll_synced (s reconfigured : iface.InterfaceOf R0 MB0)
     exact tcp_loopback_has_aux_flag_false_of_clear _ settled.clear
   obtain ⟨x, rowsNow, addr, empty, fixed⟩ := settled.rows
   obtain ⟨rows, gen, syncRun, genCall, rowsVal⟩ :=
-    routed_sync_rows reconfigured (clockedSockets ss s.stack.last_now) x ready.sources ready.sizes settled.tcpDeferred settled.clear
+    routed_sync_rows reconfigured (clockedSockets ss s.stack.last_now s.clockMicros) x ready.sources ready.sizes settled.tcpDeferred settled.clear
       settled.udpDeferred rowsNow addr empty
   rw [fixed] at rowsVal
-  let synced : AppVecSockets := { clockedSockets ss s.stack.last_now with
-    tcp := { (clockedSockets ss s.stack.last_now).tcp with
-      host := { ss.tcp.host with device_mtu := reconfigured.cx.device_ip_mtu }
+  let synced : AppVecSockets := { clockedSockets ss s.stack.last_now s.clockMicros with
+    tcp := { (clockedSockets ss s.stack.last_now s.clockMicros).tcp with
+      host := { (clockedSockets ss s.stack.last_now s.clockMicros).tcp.host with
+        device_mtu := reconfigured.cx.device_ip_mtu }
       due_at := 0#u64
       input := true
       touched := true },
@@ -155,8 +157,9 @@ theorem routed_readdress_poll_synced (s reconfigured : iface.InterfaceOf R0 MB0)
     arrived_changed := false }
   have sameMtu : reconfigured.cx.device_ip_mtu = ss.tcp.host.device_mtu := mtu.trans settled.mtu.symm
   have hostSame : out.tcp.host = ss.tcp.host := by
-    change ({ ss.tcp.host with device_mtu := reconfigured.cx.device_ip_mtu } : AppVecTcpHost) = _
-    rw [sameMtu]
+    change ({ ss.tcp.host with device_mtu := reconfigured.cx.device_ip_mtu, micros := s.clockMicros } :
+        AppVecTcpHost) = _
+    rw [sameMtu, ← fine]
   refine ⟨out, ?_, ?_, genCall, rfl, vec_ext _ _ (rowsVal.trans rowsNow.symm), hostSame,
     ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
   · rw [poll_dispatch, medium]
@@ -189,7 +192,8 @@ theorem routed_readdress_poll_synced (s reconfigured : iface.InterfaceOf R0 MB0)
 settled socket set whose generation the new configuration changes. -/
 theorem routed_readdress_poll (s reconfigured : iface.InterfaceOf R0 MB0) (r0 r1 : routes.Route4)
     (ss : AppVecSockets) (stamp : time.Instant)
-    (clock : s.now = stamp) (changed : s.changed = true) (medium : s.stack.link.medium = .Ip)
+    (clock : s.now = stamp) (fine : ss.tcp.host.micros = s.clockMicros) (changed : s.changed = true)
+    (medium : s.stack.link.medium = .Ip)
     (due : iface.InterfaceOf.routes_due s = ok reconfigured)
     (ready : RoutedLoopbackReady r0 r1 reconfigured.stack) (mtu : reconfigured.cx.device_ip_mtu = 1500#u32)
     (settled : RoutedSettledSockets ss) (moved : ss.config_gen ≠ reconfigured.stack.config_gen) :
@@ -200,7 +204,7 @@ theorem routed_readdress_poll (s reconfigured : iface.InterfaceOf R0 MB0) (r0 r1
       facade.aux_gen_set reconfigured.stack.config_gen false = ok out.config_gen ∧
       out.udp.entries = ss.udp.entries ∧ out.udp.udp.rows = ss.udp.udp.rows ∧ out.tcp.host = ss.tcp.host := by
   obtain ⟨out, run, settled', gen, entries, rows, host, _⟩ :=
-    routed_readdress_poll_synced s reconfigured r0 r1 ss stamp clock changed medium due ready mtu settled moved
+    routed_readdress_poll_synced s reconfigured r0 r1 ss stamp clock fine changed medium due ready mtu settled moved
   exact ⟨out, run, settled', gen, entries, rows, host⟩
 
 #print axioms routed_readdress_poll_synced

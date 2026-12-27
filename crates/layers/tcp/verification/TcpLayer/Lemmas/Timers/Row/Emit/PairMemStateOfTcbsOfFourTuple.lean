@@ -92,7 +92,7 @@ private theorem offer_row_origin {mem : memory.Memory M Bf Rn Rw Ow}
         flags = 1#u8 ∧
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row) ∧
         s1.clock.val ≤ row.now.val ∧
-        PreparedPlanRuns mem r0 row s1.key built0 s1.built s1.clock flags := by
+        PreparedPlanRuns mem r0 row s1.key s1.micros built0 s1.built s1.clock flags := by
   have tailOrigin (base : Tcp M Bf Rn Rw Ow) (r_in : conn.Conn Bf Rn)
       (back : Option (conn.Conn Bf Rn) → Rw)
       (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut base.rows at0 = ok (some r_in, back))
@@ -106,13 +106,13 @@ private theorem offer_row_origin {mem : memory.Memory M Bf Rn Rw Ow}
             mem.coreconvertAsMutSelf_BufferSliceU8Inst
             mem.coreconvertAsRefSelf_RunsSliceRunInst
             mem.coreconvertAsMutSelf_RunsSliceRunInst
-            { r_in with reset := r } base.key base.built eff1
+            { r_in with reset := r } base.key base.micros base.built eff1
           let (b2, c2, planned1) ←
             if planned = PLAN_AGAIN then do
               let (planned2, c3, b3) ← plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
                 mem.coreconvertAsMutSelf_BufferSliceU8Inst
                 mem.coreconvertAsRefSelf_RunsSliceRunInst
-                mem.coreconvertAsMutSelf_RunsSliceRunInst c base.key b1 eff1
+                mem.coreconvertAsMutSelf_RunsSliceRunInst c base.key base.micros b1 eff1
               ok (b3, c3, planned2)
             else ok (b1, c, planned)
           if planned1 != 1#u8 then
@@ -128,7 +128,7 @@ private theorem offer_row_origin {mem : memory.Memory M Bf Rn Rw Ow}
           flags = 1#u8 ∧
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row) ∧
           s1.clock.val ≤ row.now.val ∧
-          PreparedPlanRuns mem r0 row s1.key built0 s1.built s1.clock flags := by
+          PreparedPlanRuns mem r0 row s1.key s1.micros built0 s1.built s1.clock flags := by
     split at htail
     · obtain ⟨⟨r, b⟩, _, htail⟩ := bind_ok_inv htail; simp only [uncurry_apply_pair] at htail
       cases b with
@@ -148,7 +148,8 @@ private theorem offer_row_origin {mem : memory.Memory M Bf Rn Rw Ow}
             exact ⟨rfl, by omega⟩
         obtain ⟨⟨planned, c, b1⟩, hpr1, htail⟩ := bind_ok_inv htail; simp only [uncurry_apply_pair] at htail
         obtain ⟨⟨b2, c2, planned1⟩, hpr_step, htail⟩ := bind_ok_inv htail; simp only [uncurry_apply_pair] at htail
-        have runs : PreparedPlanRuns mem { r_in with reset := r } c2 base.key base.built b2 eff1 planned1 := by
+        have runs : PreparedPlanRuns mem { r_in with reset := r } c2 base.key base.micros base.built b2 eff1
+            planned1 := by
           split at hpr_step
           · rename_i again
             obtain ⟨⟨planned2, c3, b3⟩, hpr2, hpr_step⟩ := bind_ok_inv hpr_step
@@ -180,7 +181,7 @@ private theorem offer_row_origin {mem : memory.Memory M Bf Rn Rw Ow}
           · refine ⟨rfl, hclk_eq.2, { r_in with reset := r }, c2, base.built, planned1, hpl1,
               hrow_c, ?_, ?_⟩
             · rw [← hclk_eq.1] at hle_now; exact hle_now
-            · change PreparedPlanRuns mem { r_in with reset := r } c2 base.key base.built b2 i_clk planned1
+            · change PreparedPlanRuns mem { r_in with reset := r } c2 base.key base.micros base.built b2 i_clk planned1
               rw [hclk_eq.1]; exact runs
           · rw [hpl1] at hpa; rewrite [PLAN_AGAIN_eq] at hpa; exact absurd hpa (by decide)
     · cases (Prod.mk.inj (ok_inj htail)).1
@@ -224,7 +225,7 @@ theorem choose_rows_cold_loop_origin {mem : memory.Memory M Bf Rn Rw Ow}
           flags = 1#u8 ∧
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row) ∧
           s1.clock.val ≤ row.now.val ∧
-          PreparedPlanRuns mem r0 row s1.key built0 s1.built s1.clock flags := by
+          PreparedPlanRuns mem r0 row s1.key s1.micros built0 s1.built s1.clock flags := by
   intro fuel s s1 now count at0 seen at_ len hfuel h
   obtain ⟨-, hans⟩ := TcpLayerColdWalk.keeps mem (fun _ => True) (TcpLayerStepClock.clockAt now) count
     (fun _ _ _ _ _ _ => trivial) (fun _ _ => trivial) fuel s s1 at0 seen _ hfuel trivial h
@@ -244,7 +245,7 @@ theorem choose_len_loop0_origin {mem : memory.Memory M Bf Rn Rw Ow}
           flags = 1#u8 ∧
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row) ∧
           s1.clock.val ≤ row.now.val ∧
-          PreparedPlanRuns mem r0 row s1.key built0 s1.built s1.clock flags
+          PreparedPlanRuns mem r0 row s1.key s1.micros built0 s1.built s1.clock flags
   | 0, _, _, _, count, start, at0, _, _, hs, ha, hfuel, _, _ => by
     have := TcpEffect.Tcp.chooseLenRem_pos hs ha; omega
   | fuel + 1, s, s1, now, count, start, at0, at_, len, hs, ha, hfuel, h, hsel => by
@@ -279,7 +280,7 @@ theorem choose_len_loop1_origin {mem : memory.Memory M Bf Rn Rw Ow}
           flags = 1#u8 ∧
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row) ∧
           s1.clock.val ≤ row.now.val ∧
-          PreparedPlanRuns mem r0 row s1.key built0 s1.built s1.clock flags
+          PreparedPlanRuns mem r0 row s1.key s1.micros built0 s1.built s1.clock flags
   | 0, _, _, _, count, start, at0, _, _, hs, ha, hfuel, _, _ => by
     have := TcpEffect.Tcp.chooseLenRem_pos hs ha; omega
   | fuel + 1, s, s1, now, count, start, at0, at_, len, hs, ha, hfuel, h, hsel => by

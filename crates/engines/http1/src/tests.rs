@@ -2319,3 +2319,144 @@ PUT /b HTTP/1.1\r\nHost: h\r\nExpect: 100-continue\r\nContent-Length: 5\r\n\r\n"
             .collect::<Vec<_>>()
     );
 }
+
+/// What a server whose clock gives `date` answers to a request without a
+/// Host, if there is such a server.
+fn refuses_with(config: Config, date: [u8; 29]) -> Option<Vec<u8>> {
+    struct Gives([u8; 29]);
+    impl crate::Clock for Gives {
+        fn date(&self, _: Time) -> Option<[u8; 29]> {
+            Some(self.0)
+        }
+    }
+    type Server = Http1<Buf, Parts, HEAD, LINES, PENDING, USER, WIRE, AppKnowledge, Gives>;
+    let mut server = Server::new(config, true, AppKnowledge, Gives(date))?;
+    let request = Octets::new(Buf::of(b"GET / HTTP/1.1\r\n\r\n"));
+    server.take_event(Time(0), StreamEvent::Data { span: request });
+    let mut answer = Vec::new();
+    while let Some(StreamCommand::Write { span }) = server.stream_command() {
+        answer.extend_from_slice(span.bytes());
+    }
+    Some(answer)
+}
+
+/// The limits hold for what the engine writes too, so a server has none
+/// that its own error response does not fit in.
+#[test]
+fn a_server_takes_no_limits_its_error_response_is_over() {
+    let limits: [fn(&mut Limits) -> &mut usize; 2] =
+        [|l| &mut l.max_header, |l| &mut l.max_field_line];
+    for (limit, least) in limits.into_iter().zip([77, 35]) {
+        let mut config = config();
+        *limit(&mut config.decoder.limits) = least;
+        let answer = refuses_with(config, *b"Mon, 27 Jul 2009 12:28:53 GMT").unwrap();
+        assert_eq!(status_of(&answer), b"400");
+        *limit(&mut config.decoder.limits) = least - 1;
+        assert!(Engine::new(config, true, AppKnowledge, NoClock).is_none());
+        assert!(Engine::new(config, false, AppKnowledge, NoClock).is_some());
+    }
+}
+
+/// RFC 9110 6.6.1: what is no date goes in no Date field.
+#[test]
+fn a_clock_without_a_date_does_not_stop_an_error_response() {
+    let answer = refuses_with(config(), [b'x'; 29]).unwrap();
+    assert_eq!(status_of(&answer), b"400");
+    assert!(!answer.windows(5).any(|name| name == b"Date:"));
+}
+
+/// A server that has answered a bad request, whose client keeps its side
+/// open.
+fn half_closed(idle_timeout: Option<u64>) -> (End, Raw, Pipe<Buf, 8>) {
+    let mut settings = config();
+    settings.idle_timeout = idle_timeout;
+    let mut server = End::new(settings, true);
+    let mut pipe = Pipe::new(CAPACITY, CAPACITY, 4096).expect("a pipe");
+    let mut raw = Raw::new(vec![b"GET / HTTP/1.1\r\n\r\n".to_vec()], false);
+    for _ in 0..50 {
+        raw.round(&mut pipe);
+        server.round(&mut pipe, true, Time(5));
+    }
+    assert_eq!(status_of(&raw.got), b"400");
+    assert!(raw.ended & server.engine.live());
+    (server, raw, pipe)
+}
+
+#[test]
+fn a_half_closed_connection_times_out() {
+    let (mut server, _, mut pipe) = half_closed(Some(30));
+    assert_eq!(server.engine.wake(), Some(Time(35)));
+    server.round(&mut pipe, true, Time(34));
+    assert!(server.engine.live());
+    server.round(&mut pipe, true, Time(35));
+    assert_eq!(server.seen.last(), Some(&Seen::Closed));
+}
+
+#[test]
+fn an_application_close_ends_a_half_closed_connection() {
+    let (mut server, _, mut pipe) = half_closed(None);
+    server.commands.0.push_back(Command::Close);
+    server.round(&mut pipe, true, Time(5));
+    assert_eq!(server.seen.last(), Some(&Seen::Closed));
+}
+
+/// RFC 9110 7.8: a client sends its whole request before it uses the new
+/// protocol, so a server hands nothing over while content is to come.
+#[test]
+fn no_connection_is_handed_over_inside_a_request() {
+    let switch = pairs(&[("Connection", "upgrade"), ("Upgrade", "websocket")]);
+    let mut server = End::new(config(), true);
+    let mut pipe = Pipe::new(CAPACITY, CAPACITY, 4096).expect("a pipe");
+    let head = b"POST / HTTP/1.1\r\nHost: h\r\nConnection: upgrade\r\n\
+        Upgrade: websocket\r\nContent-Length: 5\r\n\r\nhe";
+    let mut raw = Raw::new(vec![head.to_vec()], false);
+    for left in [b"llo".to_vec(), Vec::new()] {
+        for _ in 0..50 {
+            raw.round(&mut pipe);
+            server.round(&mut pipe, true, Time(0));
+        }
+        let answer = response(101, &switch, &Body::None, BodyKind::Switched);
+        server.commands.0.push_back(answer);
+        server.round(&mut pipe, true, Time(0));
+        assert_eq!(server.engine.live(), !left.is_empty());
+        raw.left.push_back(left);
+    }
+    assert_eq!(content_of(&server.seen, 0), b"hello");
+    assert!(server.engine.rest().is_none());
+}
+
+/// RFC 9110 7.8: what follows an accepted offer to upgrade is the new
+/// protocol's, so no request is sent behind one.
+#[test]
+fn nothing_is_pipelined_behind_an_offer_to_upgrade() {
+    let mut pair = Pair::new(4096);
+    let offer = pairs(&[
+        ("Host", "h"),
+        ("Connection", "upgrade"),
+        ("Upgrade", "websocket"),
+    ]);
+    pair.ask("GET", "/chat", &offer, &Body::None);
+    pair.ask("GET", "/next", &pairs(&[("Host", "h")]), &Body::None);
+    pair.settle();
+    assert!(
+        pair.client
+            .seen
+            .iter()
+            .any(|seen| matches!(seen, Seen::Refused(_)))
+    );
+    let requests = |seen: &[Seen]| {
+        seen.iter()
+            .filter(|seen| matches!(seen, Seen::Request { .. }))
+            .count()
+    };
+    assert_eq!(requests(&pair.server.seen), 1);
+    let sized = pairs(&[("Content-Length", "0")]);
+    pair.server
+        .commands
+        .0
+        .push_back(response(200, &sized, &Body::None, BodyKind::Length(0)));
+    pair.settle();
+    pair.ask("GET", "/next", &pairs(&[("Host", "h")]), &Body::None);
+    pair.settle();
+    assert_eq!(requests(&pair.server.seen), 2);
+}

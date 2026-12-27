@@ -590,8 +590,10 @@ fn wrong_syn_ack(seen: &[Seen]) -> bool {
 /// 9293 3.10.7.2), whoever sent it, and the peer's text that overlaps
 /// RCV.NXT then is trimmed as old (3.10.7.4); Linux's `tcp_check_req`
 /// takes it the same way, by `tcp_in_window` against the request's
-/// `rcv_nxt`. DST 1427000035373: a forged SYN ten octets on, and the first
-/// ten octets were lost to the read.
+/// `rcv_nxt`. Not so when it had answered the peer's SYN under the same
+/// number: then the peer's ACK of that answer opened the other connection,
+/// and two choices of an ISN must differ (3.4.1). DST 1427000035373: a
+/// forged SYN ten octets on, and the first ten octets were lost to the read.
 pub(super) fn irs_not_the_peers(s: &Scenario, out: &Outcome, i: usize) -> bool {
     synchronized_at(&out.subject[i].states)
         .is_some_and(|at| irs_from_another_syn(&read(s, out, i).0, at))
@@ -614,16 +616,17 @@ fn irs_from_another_syn(seen: &[Seen], established: i64) -> bool {
     }) else {
         return false;
     };
-    seen.iter()
-        .rev()
-        .find(|x| {
-            x.way == Direction::Out
-                && x.sent
-                && x.at <= established
-                && x.tcp.has(flag::SYN)
-                && x.tcp.has(flag::ACK)
-        })
-        .is_some_and(|x| x.tcp.ack != syn.tcp.seq.wrapping_add(1))
+    let peers = syn.tcp.seq.wrapping_add(1);
+    let mut answers = seen.iter().filter(|x| {
+        x.way == Direction::Out
+            && x.sent
+            && x.at <= established
+            && x.tcp.has(flag::SYN)
+            && x.tcp.has(flag::ACK)
+    });
+    answers.clone().next_back().is_some_and(|last| {
+        last.tcp.ack != peers && !answers.any(|x| x.tcp.ack == peers && x.tcp.seq == last.tcp.seq)
+    })
 }
 
 /// The peer sent a FIN under the number of an octet it had sent before: it
@@ -2261,22 +2264,25 @@ mod tests {
 
     #[test]
     fn a_listener_whose_irs_came_from_another_syn_is_known() {
-        // 1427000035373 (ours>smol): a forged SYN ten octets on opens the
-        // listener after the peer's own; the peer's text is trimmed by ten.
-        let run = |ack: u32| {
+        // A forged SYN ten octets on opens the listener after the peer's
+        // own; the peer's text is trimmed by ten.
+        let run = |seq: u32, ack: u32| {
             vec![
                 seen(1, In, true, (100, 0, flag::SYN, 0)),
                 seen(2, Out, true, (500, 101, flag::SYN | flag::ACK, 0)),
-                seen(3, Out, true, (500, ack, flag::SYN | flag::ACK, 0)),
-                seen(4, In, true, (101, 501, flag::ACK, 17)),
+                seen(3, Out, true, (seq, ack, flag::SYN | flag::ACK, 0)),
+                seen(4, In, true, (101, seq + 1, flag::ACK, 17)),
             ]
         };
-        assert!(irs_from_another_syn(&run(111), 4_000));
-        assert!(!irs_from_another_syn(&run(101), 4_000), "control");
+        assert!(irs_from_another_syn(&run(600, 111), 4_000));
+        assert!(!irs_from_another_syn(&run(600, 101), 4_000), "control");
         assert!(
-            !irs_from_another_syn(&run(111), 2_000),
+            !irs_from_another_syn(&run(600, 111), 2_000),
             "control: the later SYN,ACK came after ESTABLISHED"
         );
+        // 1427000035373 (ours>smol): both answers under one number, so the
+        // ACK of the first opened the connection of the second.
+        assert!(!irs_from_another_syn(&run(500, 111), 4_000));
     }
 
     #[test]

@@ -73,7 +73,7 @@ theorem opening_idle_close_tick
   have closes := TcpLayerTopTimersTickCloseIdle.tick_row_out_close_with_timing reads rows.1 nb due rel rfl
     selected (.inr (.inr ⟨wake, fun tw => other (state := .TimeWait) nofun nofun tw.1,
       TcpEffect.not_fin_wait_2_due_of_state (other (state := .FinWait2) nofun nofun), .inl timeout,
-      fun _ last => TcpLayerTopTimersTickRecordInputs.waitsAgree_of_rowsInvPlus rows selected four last⟩)) tick
+      fun _ last => TcpLayerTopTimersTickRecordInputs.waitsAgree_of_rowsInvPlus reads rows selected four last⟩)) tick
   obtain rfl := closes.1
   obtain ⟨out, events, kept, atNow, _, cs', reads', rows', nb', due', _, onTime⟩ :=
     tick_row_out_close_with_timing_plus selected closes rows.2

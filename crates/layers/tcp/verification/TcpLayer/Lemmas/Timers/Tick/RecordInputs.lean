@@ -156,12 +156,15 @@ theorem waitsAgree_of_rowsInvPlus
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {r : conn.Conn Bf Rn} {inc : Inc Msg}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (toHostLog l) cs (tcpCookieTags cookieKey))
     (rowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (slot : SlotSome mem s i r) (four : HasFourTuple r.state)
     (last : (cs (slotRecordId i r)).getLast? = some inc) :
     TcpLayerTopTimersTickRow.WaitsAgree r inc := by
   obtain ⟨issUna, unaMax, flight, matched⟩ := rowMatchesInc_of_last rowsPlus.rows slot four last
-  exact (rowsPlus.recovery slot last).waits matched four issUna unaMax flight
+  obtain ⟨_, _, _, trace⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc (List.mem_of_getLast? last)
+  exact (rowsPlus.recovery slot last).waits matched four issUna unaMax flight trace
 
 /-- An established protocol log cannot belong to a `SynSent` row. -/
 theorem not_synSent_of_established {Bf Rn : Type}
@@ -544,6 +547,8 @@ theorem r2RetryMatchesCs_of_rowsInvPlus
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {r : conn.Conn Bf Rn} {clk : U64}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (toHostLog l) cs (tcpCookieTags cookieKey))
     (rowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (slot : SlotSome mem s i r)
     (four : HasFourTuple r.state)
@@ -564,7 +569,7 @@ theorem r2RetryMatchesCs_of_rowsInvPlus
   have hstall := rtoStallSince_of_rowRecovery rmi hrec four issUna flight huna_ne
   have hcnt := rtoExpiryCount_after_timeout clk rmi hrec four issUna flight flightLe hstall
   rw [ite_eq_right hsince_ne] at hstall
-  refine ⟨?_, hcnt, waitsAgree_of_rowsInvPlus rowsPlus slot four last⟩
+  refine ⟨?_, hcnt, waitsAgree_of_rowsInvPlus reads rowsPlus slot four last⟩
   rw [hstall]
   apply congrArg some
   unfold rtoSince
@@ -644,11 +649,11 @@ theorem tickRecordInputsCs_of_rowsInvPlus
         (TcpLayerTopTimersTickRtoOk.outstanding_pos_of_row rmi four issUna flightLe start finish),
       hcnt, hstall, hsyn1, hsyn2,
       smss_le_smssCap_of_rowsInvPlus rel reads rowsPlus slot four flight last,
-      waitsAgree_of_rowsInvPlus rowsPlus slot four last⟩
+      waitsAgree_of_rowsInvPlus reads rowsPlus slot four last⟩
   · intro four flight hit
     exact ⟨synRetryMatches_of_rowsInvPlus_flight rowsPlus slot four flight,
-      r2RetryMatchesCs_of_rowsInvPlus rowsPlus slot four flight hit⟩
-  · exact fun four _ last => waitsAgree_of_rowsInvPlus rowsPlus slot four last
+      r2RetryMatchesCs_of_rowsInvPlus reads rowsPlus slot four flight hit⟩
+  · exact fun four _ last => waitsAgree_of_rowsInvPlus reads rowsPlus slot four last
 
 /-- Direct producer of `TickRecordInputsCs` at `effNow s now` from `RowsInvPlus`. -/
 theorem timerTickRecordInputsCs_of_rowsInvPlus

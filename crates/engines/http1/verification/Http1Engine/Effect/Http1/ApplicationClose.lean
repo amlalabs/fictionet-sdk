@@ -1,5 +1,6 @@
 module
 public import Http1Engine.Effect.Http1.MayCloseLocally
+public import Http1Engine.Effect.Http1.Stop
 import all FictionetEngineHttp1.Groups.rules_Http1_application_close
 @[expose] public section
 
@@ -26,12 +27,10 @@ inductive ApplicationCloseRun (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
       (hmay : rules.Http1.may_close_locally aR aM cB hH kK cC s = ok false)
       (hres : res = (false, s))
   | closed
-      (s_ab s_hc s_fc : Http1 B H K C HEAD LINES PENDING USER WIRE)
+      (s1 : Http1 B H K C HEAD LINES PENDING USER WIRE)
       (hmay : rules.Http1.may_close_locally aR aM cB hH kK cC s = ok true)
-      (hab : rules.Http1.abandon_response aR aM cB hH kK cC s = ok s_ab)
-      (hhc : rules.Http1.half_close aR aM cB hH kK cC s_ab = ok s_hc)
-      (hfc : rules.Http1.finish_closure aR aM cB hH kK cC s_hc = ok s_fc)
-      (hres : res = (true, s_fc))
+      (hstop : rules.Http1.stop aR aM cB hH kK cC s = ok s1)
+      (hres : res = (true, s1))
 
 /-- Exact two-way effect lemma for `rules.Http1.application_close`. -/
 theorem application_close_iff (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
@@ -49,49 +48,38 @@ theorem application_close_iff (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
       exact .refused hmay h.symm
     | true =>
       simp only [↓reduceIte] at h; ok_simp h
-      obtain ⟨s_ab, hab, h⟩ := h
-      obtain ⟨s_hc, hhc, h⟩ := h
-      obtain ⟨s_fc, hfc, h⟩ := h
-      exact .closed s_ab s_hc s_fc hmay hab hhc hfc h.symm
+      obtain ⟨s1, hstop, h⟩ := h
+      exact .closed s1 hmay hstop h.symm
   · intro h
     unfold rules.Http1.application_close
     cases h with
     | refused hmay hres => rw [hmay]; simp [hres]
-    | closed s_ab s_hc s_fc hmay hab hhc hfc hres =>
-      rw [hmay]; simp only [bind_ok, ↓reduceIte]; rw [hab]; simp only [bind_ok]
-      rw [hhc]; simp only [bind_ok]; rw [hfc]; simp [hres]
-
-/-- Postcondition of `rules.Http1.application_close` when closing is permitted. -/
-structure AppClosePost (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) where
-  s_ab : Http1 B H K C HEAD LINES PENDING USER WIRE
-  s_hc : Http1 B H K C HEAD LINES PENDING USER WIRE
-  abandon : rules.Http1.abandon_response aR aM cB hH kK cC s = ok s_ab
-  half_close : rules.Http1.half_close aR aM cB hH kK cC s_ab = ok s_hc
-  finish_closure : rules.Http1.finish_closure aR aM cB hH kK cC s_hc = ok s'
+    | closed s1 hmay hstop hres =>
+      rw [hmay]; simp only [bind_ok, ↓reduceIte]; rw [hstop]; simp [hres]
 
 /-- Effect lemma for `rules.Http1.application_close`. -/
 theorem application_close_effect (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) (d : Bool)
     (h : rules.Http1.application_close aR aM cB hH kK cC s = ok (d, s')) :
     (d = false ∧ s' = s) ∨
-    (d = true ∧ Nonempty (AppClosePost aR aM cB hH kK cC s s')) := by
+    (d = true ∧ rules.Http1.stop aR aM cB hH kK cC s = ok s') := by
   cases (application_close_iff aR aM cB hH kK cC s (d, s')).mp h with
   | refused _ hres =>
     simp only [Prod.mk.injEq] at hres; exact Or.inl hres
-  | closed s_ab s_hc s_fc _ hab hhc hfc hres =>
+  | closed s1 _ hstop hres =>
     simp only [Prod.mk.injEq] at hres; obtain ⟨rfl, rfl⟩ := hres
-    exact Or.inr ⟨rfl, ⟨{ s_ab := s_ab, s_hc := s_hc, abandon := hab, half_close := hhc, finish_closure := hfc }⟩⟩
+    exact Or.inr ⟨rfl, hstop⟩
 
 /-- Client `application_close` always closes locally (`done = true`). -/
 theorem application_close_client_effect (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (hcl : s.server = false) (d : Bool)
     (h : rules.Http1.application_close aR aM cB hH kK cC s = ok (d, s')) :
-    d = true ∧ Nonempty (AppClosePost aR aM cB hH kK cC s s') := by
+    d = true ∧ rules.Http1.stop aR aM cB hH kK cC s = ok s' := by
   cases (application_close_iff aR aM cB hH kK cC s (d, s')).mp h with
   | refused hmay _ =>
     rw [may_close_locally_eq, hcl] at hmay; simp at hmay
-  | closed s_ab s_hc s_fc _ hab hhc hfc hres =>
+  | closed s1 _ hstop hres =>
     simp only [Prod.mk.injEq] at hres; obtain ⟨rfl, rfl⟩ := hres
-    exact ⟨rfl, ⟨{ s_ab := s_ab, s_hc := s_hc, abandon := hab, half_close := hhc, finish_closure := hfc }⟩⟩
+    exact ⟨rfl, hstop⟩
 
 end ApplicationCloseEffect
 

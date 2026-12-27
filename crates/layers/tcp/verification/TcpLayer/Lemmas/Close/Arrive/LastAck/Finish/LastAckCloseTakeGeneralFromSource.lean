@@ -70,7 +70,7 @@ the actual `arrive_row_with` result, after the preceding checks passed. -/
 theorem lastAck_arrive_row_closed
     {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem) (config : memory.Config)
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {i : Usize}
-    (row : conn.Conn Bf Rn) (key : Std.Array U8 32#usize)
+    (row : conn.Conn Bf Rn) (key : Std.Array U8 32#usize) {micros : Std.U64}
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (bytes : Slice U8)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ce : Bool) (ends : conn.Ends)
     {a : Agreed} {p : List Event} {rs : ReceiveState} {ack : U64}
@@ -108,7 +108,7 @@ theorem lastAck_arrive_row_closed
         reply = .None ∧ final = { ackRow with owes := ackRow.ack_owed || ackRow.owes } ∧
         arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst row key decoded sg bytes net sp dp ce (TcpEffect.rowSynOffer row sg) row.now =
+          mem.coreconvertAsMutSelf_RunsSliceRunInst row key micros decoded sg bytes net sp dp ce (TcpEffect.rowSynOffer row sg) row.now =
             ok (.None, final) ∧ LastAckCloseRel laws config deviceMtu i row final row.now := by
   intro useWith sack sack_len ce' reply final run
   have inactive : row.state ≠ .SynReceived := by
@@ -139,7 +139,7 @@ theorem lastAck_arrive_row_closed
   have hrow := TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    row row key decoded sg bytes net sp dp ce (TcpEffect.rowSynOffer row sg) row.now htick
+    row row key (micros := micros) decoded sg bytes net sp dp ce (TcpEffect.rowSynOffer row sg) row.now htick
     (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr hla))))))
   have hroute := TcpLayerTopCloseArriveSyncSpec.arrive_open_with_reduce_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -228,7 +228,7 @@ theorem lastAck_close_take_general
     (htw : ¬ (row.now = seq.FAR ∧ row.tw_at_far = true))
     (harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key decoded sg bytes net
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.micros decoded sg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row sg) row.now =
         ok (arrive.Reply.None, c'))
     {ackRow : conn.Conn Bf Rn} {ack : U64} {ackState : ReceiveState}

@@ -60,13 +60,13 @@ def OpenWithState (st : conn.State) : Prop :=
 
 /-- `arrive_row_with_mtu` at any device MTU on a row whose tick leaves it in a
 state `arrive_open_with` takes: the MTU is read only in LISTEN. -/
-theorem arrive_row_with_mtu_open_spec (row row1 : conn.Conn B E) (key : Std.Array U8 32#usize)
+theorem arrive_row_with_mtu_open_spec (row row1 : conn.Conn B E) (key : Std.Array U8 32#usize) {micros : Std.U64}
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (bytes : Slice U8)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ce twOffers : Bool) (now : U64)
     (mtu : U32)
     (htick : rowTick bR bM eR eM row now = ok row1)
     (hst : OpenWithState row1.incarnation.state) :
-    arrive_row_with_mtu bR bM eR eM row key decoded seg bytes net sp dp ce twOffers now mtu =
+    arrive_row_with_mtu bR bM eR eM row key micros decoded seg bytes net sp dp ce twOffers now mtu =
       TcpEffect.thenWaits (arrive.Conn.arrive_open_with bR bM eR eM row1 decoded seg bytes ce twOffers) := by
   rw [TcpEffect.arrive_row_with_mtu_eq]
   have hi : (if now > row.now then ok now else ok row.now) =
@@ -79,12 +79,12 @@ theorem arrive_row_with_mtu_open_spec (row row1 : conn.Conn B E) (key : Std.Arra
   rcases hst with h | h | h | h | h | h | h <;> rw [h]
 
 /-- `arrive_row_with_mtu_open_spec` at MTU 0. -/
-theorem arrive_row_with_open_spec (row row1 : conn.Conn B E) (key : Std.Array U8 32#usize)
+theorem arrive_row_with_open_spec (row row1 : conn.Conn B E) (key : Std.Array U8 32#usize) {micros : Std.U64}
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (bytes : Slice U8)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ce twOffers : Bool) (now : U64)
     (htick : rowTick bR bM eR eM row now = ok row1)
     (hst : OpenWithState row1.incarnation.state) :
-    arrive_row_with bR bM eR eM row key decoded seg bytes net sp dp ce twOffers now =
+    arrive_row_with bR bM eR eM row key micros decoded seg bytes net sp dp ce twOffers now =
       TcpEffect.thenWaits (arrive.Conn.arrive_open_with bR bM eR eM row1 decoded seg bytes ce twOffers) :=
   arrive_row_with_mtu_open_spec bR bM eR eM row row1 key decoded seg bytes net sp dp ce twOffers now
     0#u32 htick hst

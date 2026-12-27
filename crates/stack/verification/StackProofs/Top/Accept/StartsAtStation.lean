@@ -48,7 +48,7 @@ theorem made_station {R MB : Usize} {D : Type} {driver : device.Device D} {addre
   obtain ⟨caps', medium', mac', _, arenas, link, _, _, _, capable', ⟨_, linked'⟩, _, linkNew, linkEq, _, _⟩ :=
     (iface_new_initial_facts driver address sources ports ipv4Ids dev dev' now s made).readback
   obtain rfl := Library.ok_inj (capable.symm.trans capable')
-  obtain rfl : mac = mac' := congrArg (·.2.1) (Library.ok_inj (linked.symm.trans linked'))
+  obtain rfl : mac = mac' := congrArg (·.2.1) (Option.some.inj (Library.ok_inj (linked.symm.trans linked')))
   have same : s.stack.link.address = mac := by
     rw [linkEq]; exact (LinkLayerTop.link_new_settings linkNew).2.1
   rw [same]; rfl

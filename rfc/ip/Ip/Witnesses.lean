@@ -4,6 +4,7 @@ import Ip.Witnesses.ExtWire
 import Ip.Witnesses.HostPaths
 import Ip.Witnesses.HostRules
 import Ip.Witnesses.Icmp6Report
+import Ip.Witnesses.InterfaceLocalSend
 import Ip.Witnesses.Paths
 import Ip.Witnesses.Pmtu
 import Ip.Witnesses.ProtoSpec

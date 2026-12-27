@@ -1,3 +1,4 @@
+import StackProofs.Effect.Iface.Addresses
 import LinkLayer.Top.Address4
 import StackProofs.Effect.Stack.KeptAddrs4
 import StackProofs.Top.Glue.PollBareIpLoopbackDevice
@@ -164,22 +165,8 @@ theorem iface_new_given_routes {R MB : Usize} {D : Type} {driver : device.Device
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
     {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
     (ran : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
-    s.cx.given_routes = fictionet_layer_ip.given.GivenRoutes.NONE := by
-  unfold iface.InterfaceOf.new at ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨⟨_, _, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨stack, _, ran⟩ := Library.bind_ok_inv ran
-  cases stack with
-  | none => cases (Prod.mk.inj (Library.ok_inj ran)).1
-  | some _ =>
-    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-    cases Option.some.inj (Prod.mk.inj (Library.ok_inj ran)).1
-    rfl
+    s.cx.given_routes = fictionet_layer_ip.given.GivenRoutes.NONE :=
+  (StackEffect.iface_new_addresses ran).2.2
 
 private theorem singleton_prefix {s : Slice Cidr4} (length : 1 ≤ s.length)
     (head : s.val[0]? = some bareIpLoopbackCidr) :
@@ -218,7 +205,8 @@ theorem bare_ip_loopback_address_valid (R MB : Usize) :
 private theorem install_host4 {R MB : Usize} (h : StackHost R MB)
     (empty : h.v4_len = 0#usize) (capacity : 0#usize < h.address_limits.1) :
     ∃ places,
-      Host.add4 (ipMem R MB) h bareIpLoopbackCidr = ok (true, { h with v4 := places, v4_len := 1#usize }) ∧
+      Host.add4 (ipMem R MB) h bareIpLoopbackCidr = ok (true, { h with
+        v4 := places, v4_len := 1#usize, last4 := (0#u32, none), last4_until := core.num.U64.MAX }) ∧
       places.val[0]? = some bareIpLoopbackCidr := by
   have inside : (0#usize : Usize).val < h.v4.to_slice.length := by
     rw [Slice.length, Array.val_to_slice, h.v4.property]
@@ -276,7 +264,7 @@ theorem bare_ip_loopback_install_address {R MB : Usize} (h : StackHost R MB)
       kept_addrs4 link bareIpLoopbackAddressing.v4 bareIpLoopbackAddressing.n4 = ok kept ∧
       Stack.configure_loop1 bareIpLoopbackAddressing.v4 bareIpLoopbackAddressing.n4 h link kept
         broadcasts 0#usize 0#usize =
-      ok ({ h with v4 := hostPlaces, v4_len := 1#usize },
+      ok ({ h with v4 := hostPlaces, v4_len := 1#usize, last4 := (0#u32, none), last4_until := core.num.U64.MAX },
         { link with addresses := linkPlaces, addresses_len := 1#usize, arp_due := core.num.U64.MAX },
         broadcasts, 0#usize) ∧
       hostPlaces.val[0]? = some bareIpLoopbackCidr ∧
@@ -295,7 +283,7 @@ theorem bare_ip_loopback_install_address {R MB : Usize} (h : StackHost R MB)
       rw [neighbours, List.mem_replicate] at member
       rw [member.2]
       unfold fictionet_layer_link.NO_NEIGHBOUR
-      exact fun unresolved => nomatch unresolved
+      exact ⟨(nomatch ·), rfl⟩
     · next stays =>
       have held : place.val < kept.val := Nat.lt_of_not_le fun past => stays ⟨rfl, past⟩
       rcases places with none | ⟨one, head, quiet⟩

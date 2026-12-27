@@ -171,7 +171,7 @@ private theorem ut_body_eq {B E : Type} (c : conn.Conn B E) (hfar : c.settings.u
           else if TcpEffect.resendLeft c then min (c.incarnation.retrans.retry_since.val + c.settings.user_timeout_ms.val) seq.FAR.val
             else max (min (c.incarnation.retrans.retry_since.val + c.settings.user_timeout_ms.val) seq.FAR.val)
               (TcpEffect.resendUntil c).val
-        else min (c.incarnation.retrans.retry_since.val + c.settings.user_timeout_ms.val) seq.FAR.val
+        else min ((TcpEffect.undeliveredSince c).val + c.settings.user_timeout_ms.val) seq.FAR.val
       else if c.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c.incarnation.probes_unanswered.val then
         max (min (c.incarnation.last_heard.val + c.settings.user_timeout_ms.val) seq.FAR.val)
             (min (c.incarnation.keep_alive_from.val + TcpEffect.fullMs (min c.incarnation.rtt.rto.val seq.FAR.val)) seq.FAR.val)
@@ -393,7 +393,7 @@ theorem flush_row_reset_none_spec {mem : memory.Memory M Bf Rn Rw Ow}
     · rw [ho] at hr'; obtain rfl := Option.some.inj (ok_inj hr')
       simp only [hrst]
       obtain ⟨hcnt', hrow'⟩ := hRows.2.1 s.rows at_ row back hmut row
-      refine ⟨{ s with rows := back (some row) }, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt', fun j => ?_, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+      refine ⟨{ s with rows := back (some row) }, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt', fun j => ?_, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
       rw [hrow' j]
       by_cases hja : j = at_
       · subst hja; simp [ho]

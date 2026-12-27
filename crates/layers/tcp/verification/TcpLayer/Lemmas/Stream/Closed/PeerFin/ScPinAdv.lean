@@ -299,7 +299,7 @@ theorem sc_adv_entry {rs0 : ReceiveState}
 
 #print axioms sc_adv_entry
 
-/-- **The ACK check on an ACK of nothing new with no duplicate step** (text or a `<FIN>`):
+/-- **The ACK check on an ACK of nothing new that counts no duplicate** (text or a `<FIN>`):
 a SACK entry with ECN on leaves the entry's marker (CWR owed, `reduced_until` at SND.MAX,
 `sackEntryEcn`); without the entry the row keeps its recovery state and, after an ECN-Echo cut,
 the cut's marker (`reduced_until` past the data sent). -/
@@ -321,19 +321,21 @@ theorem nonAdv_fin_walk {rs0 : ReceiveState}
   have hle : ack.val ≤ row.send.una.val := Nat.le_of_not_lt hnadv
   have hlim : row.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
   obtain ⟨s1, s2, s3, ece, nsack, e1ecn, e1tim, e1cong, e1una, e1max, e1fin, e1now, e1rtt,
-      ⟨-, e1iss⟩, hecev, hcall, hskip, hframe2, -, e2max, -, -, e2agr, -, hnodup3, hkeep3,
+      ⟨-, e1iss⟩, hecev, hcall, hskip, hframe2, -, e2max, -, -, e2agr, stage, hkeep3,
       -, -⟩ :=
     TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_walk lwR env.sacked hlim env.cong
       env.state hgo hlift hle
   obtain ⟨hcut2, -⟩ :=
     TcpLayerTopDataGeneralGoSameAckFields.same_ack_handle_ece e1ecn e1tim e1cong e1una e1max
       e1fin e1now e1rtt e1iss hecev hcall hskip
-  have h32 : s3 = s2 := hnodup3 (fun _ hcond => by
-    rcases hnd with h | h
-    · exact h hcond.1
-    · rw [h] at hcond; exact Bool.noConfusion hcond.2.1)
-  subst h32
-  have hrec3 : s3.congestion.recovery = row.congestion.recovery := hframe2.recovery_kept
+  obtain ⟨keep32, rec32, send32⟩ := TcpLayerTopDataGeneralGoSameAckFields.duplicate_stage_quiet
+    (by rw [hframe2.mss_kept]; exact env.cong.1)
+    (fun _ counts => by
+      rcases hnd with h | h
+      · exact absurd counts.no_text h
+      · rw [bne_eq_false_iff_eq.mpr counts.no_fin] at h; cases h)
+    stage
+  have hrec3 : s3.congestion.recovery = row.congestion.recovery := rec32.trans hframe2.recovery_kept
   rcases hkeep3 with (⟨⟨ke, -, -⟩, kr⟩ | ⟨ke, -, -, kn, kf⟩) | ⟨hcl, -⟩
   · -- the ACK check keeps the ECN state and the congestion state
     have hrc : c2.congestion.recovery = row.congestion.recovery := by rw [kr, hrec3]
@@ -341,14 +343,14 @@ theorem nonAdv_fin_walk {rs0 : ReceiveState}
     · exfalso
       have hfast : row.congestion.recovery = .Fast := by rw [← hrc]; exact hE.1
       exact hE.2 ⟨hfast, Nat.le_trans hle (hrd.fast_una_le hft hfast)⟩
-    · rw [ke, (hcut2 hcut).2]
+    · rw [ke, keep32.1, (hcut2 hcut).2]
   · -- the SACK entry
     refine ⟨fun _ hon => ?_, fun hE => ?_⟩
-    · have hag : s3.agreed.ecn = .On := e2agr.trans hon
+    · have hag : s3.agreed.ecn = .On := (congrArg (·.ecn) keep32.2.2).trans (e2agr.trans hon)
       rw [ke]
       unfold TcpLayerArrive.sackEntryEcn
       rw [hag]
-      exact ⟨rfl, e2max⟩
+      exact ⟨rfl, (congrArg (·.max) send32).trans e2max⟩
     · exfalso
       apply hE
       refine ⟨kf, fun ⟨hf, _⟩ => ?_⟩

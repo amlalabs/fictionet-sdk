@@ -24,6 +24,7 @@ private theorem PutOffUpToNow.carried {Q : Stack p.R p.MB → U64 → Option fic
   sync waits run _ := fun _ _ => SegmentsPutOff.sync (waits 0#u64 (Nat.zero_le _)) run
   marks := id
   table waits same := fun t past => by unfold SegmentsPutOff; rw [same]; exact waits t past
+  clock waits := fun t past => (waits t past).at_micros
 
 /-- What each call on the sockets does to the segments TCP put off. The pull of the reports leaves none of an earlier time. -/
 theorem PathsWait.kept (p : PublicProfile) : WaitsKept p (PathsMayWait p) (PathsWait p) where

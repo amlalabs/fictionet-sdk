@@ -142,7 +142,8 @@ private theorem clear_tx {row : LoopbackTcpRow} (fields : LoopbackFinReady row) 
   decide
 
 private theorem plan_fin_row (host : AppVecTcpHost) (row : LoopbackTcpRow) {window : U16} (fields : LoopbackFinCandidateFields row window) :
-    plan_row bRef bMut eRef eMut row host.key host.built 0#u64 = ok (1#u8, row, loopbackFinBuiltWindow row window) := by
+    plan_row bRef bMut eRef eMut row host.key host.micros host.built 0#u64 =
+        ok (1#u8, row, loopbackFinBuiltWindow row window) := by
   have syn : user.Conn.syn_unsent bRef bMut eRef eMut row = ok false := by
     unfold user.Conn.syn_unsent
     rcases fields.state with h | h <;> rw [h] <;> cases row.incarnation.isn <;> simp

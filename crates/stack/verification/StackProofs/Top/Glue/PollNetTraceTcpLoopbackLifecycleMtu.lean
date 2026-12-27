@@ -30,6 +30,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
+variable {R MB : Usize} {stack : Stack R MB}
+
 variable {TM UM TE UE B G C O U P Rows Addr : Type} {tcp : sockets.TcpMemory TM TE B G C O}
   {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
@@ -337,8 +339,8 @@ private theorem abort_before_open_at_mtu {ts next : TcpSocks} {at_ : Usize}
 connection returns the same table. -/
 theorem tcp_connect_at_mtu {ts next : TcpSocks} {handle : sockets.TcpHandle} {cx cx' : iface.context.Context}
     {remote : sockets.Endpoint} {local_ : sockets.ListenEndpoint}
-    (run : sockets.tcp_calls.TcpSockets.connect tcp ts handle cx remote local_ = ok (.Ok (), next, cx')) (mtu : U32) :
-    sockets.tcp_calls.TcpSockets.connect tcp (tableAtMtu ts mtu) handle cx remote local_ = ok (.Ok (), next, cx') := by
+    (run : sockets.tcp_calls.TcpSockets.connect tcp ts handle cx stack remote local_ = ok (.Ok (), next, cx')) (mtu : U32) :
+    sockets.tcp_calls.TcpSockets.connect tcp (tableAtMtu ts mtu) handle cx stack remote local_ = ok (.Ok (), next, cx') := by
   unfold sockets.tcp_calls.TcpSockets.connect at run ⊢
   obtain ⟨found, lookup, run⟩ := Library.bind_ok_inv run
   have same_ : sockets.tcp.TcpSockets.row_of tcp (tableAtMtu ts mtu) handle = ok found := lookup

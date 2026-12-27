@@ -78,15 +78,13 @@ fn the_hardware_address_is_the_links() {
     assert_eq!(net.hardware_addr(), HardwareAddress::Ip);
     assert_eq!(net.set_hardware_addr(other), Err(Error::HardwareAddress));
     assert_eq!(net.hardware_addr(), HardwareAddress::Ip);
-    // An Ethernet device given no hardware address runs IP as well.
+    // An Ethernet device given no hardware address is refused: on an
+    // Ethernet, IP datagrams go in Ethernet frames (RFC 894).
     let (mut d, _) = FixedPipe::pair();
-    let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
+    let built = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
         .limits(Limits::new())
-        .build(&mut d, Instant::ZERO)
-        .unwrap();
-    assert_eq!(net.hardware_addr(), HardwareAddress::Ip);
-    assert_eq!(net.set_hardware_addr(other), Err(Error::HardwareAddress));
-    assert_eq!(net.hardware_addr(), HardwareAddress::Ip);
+        .build(&mut d, Instant::ZERO);
+    assert_eq!(built.err(), Some(Error::Device));
 }
 
 #[test]

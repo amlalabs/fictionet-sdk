@@ -560,6 +560,7 @@ theorem receive_taken
               show row1.probe_answered = row.probe_answered from by rw [hrow'_eq],
               show row1.user_timeout_ms = row.user_timeout_ms from by rw [hrow'_eq], hr_send, hund,
               show row1.retrans.retry_since = row.retrans.retry_since from by rw [hrow'_eq],
+              TcpEffect.undeliveredSince_congr hr_send (show row1.incarnation.retrans = row.incarnation.retrans from by rw [hrow'_eq]),
               show row1.keep_alive_ms = row.keep_alive_ms from by rw [hrow'_eq],
               show row1.probes_unanswered = row.probes_unanswered from by rw [hrow'_eq],
               show row1.last_heard = row.last_heard from by rw [hrow'_eq],

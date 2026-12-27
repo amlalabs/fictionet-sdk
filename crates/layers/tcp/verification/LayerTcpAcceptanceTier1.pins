@@ -1,5 +1,5 @@
 theorem TcpLayerDispatch.cookie_confirmation_lowest_listener_rfc
-statement 2899041416
+statement 3786073934
 spec AddressesRoutes AddressesRoutes.Address 3747170724010421218
 spec StackBoundary StackBoundary.Arrival 4774754915297068959
 spec TcpProtoSpec.Core.Segment TcpProtoSpec.Arrival 16480120939635424168
@@ -164,7 +164,7 @@ spec TcpProtoSpec.Lookup TcpProtoSpec.Lookup.Went.rec 1254222764526486784
 spec TcpProtoSpec.Lookup TcpProtoSpec.Lookup.Went.tcb 2991816035974813870
 
 theorem TcpLayerTier1.challenge_ack_and_tw_reopen_rfc
-statement 2859025671
+statement 180629588
 spec SerialArithmetic SerialArithmetic.Comparison 16143433015946422129
 spec SerialArithmetic SerialArithmetic.Valid 16578348737108389969
 spec SerialArithmetic SerialArithmetic.classify 15415133448961051440
@@ -829,7 +829,7 @@ spec TcpProtoSpec.Core.Log TcpProtoSpec.RxAction.toListen 10135124298730955253
 spec TcpProtoSpec.Core.Options TcpProtoSpec.TsClock.mk 653330659922955793
 
 theorem TcpLayerTier1.plan_row_reopen_isn_rfc
-statement 2222632934
+statement 109920219
 spec SerialArithmetic SerialArithmetic.Comparison 16143433015946422129
 spec SerialArithmetic SerialArithmetic.Valid 16578348737108389969
 spec SerialArithmetic SerialArithmetic.classify 15415133448961051440
@@ -1040,7 +1040,7 @@ spec TcpWireSpec TcpProtoSpec.Flags.syn 10190794488152031331
 spec TcpWireSpec TcpProtoSpec.Flags.urg 15467541201668657659
 
 theorem TcpLayerTier1.upward_reports_and_urgent_rfc
-statement 3457965729
+statement 100083224
 spec AddressesRoutes AddressesRoutes.Address 3747170724010421218
 framework RfcRefines Machines.callTime 4795810085234508592
 spec TcpWireSpec TcpProtoSpec.Flags 7229718005569620015

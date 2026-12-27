@@ -20,6 +20,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll.TcpLoopback
 
+variable {R MB : Usize} {stack : Stack R MB}
+
 theorem listen_run {ss ssListen : AppVecSockets} {server : sockets.TcpHandle} {at_ : sockets.ListenEndpoint}
     (listen : ownedTcpListen ss server at_ = ok (.Ok (), ssListen)) :
     sockets.tcp_calls.TcpSockets.listen Net.tcp ss.tcp server at_ = ok (.Ok (), ssListen.tcp) ∧
@@ -33,8 +35,8 @@ theorem listen_run {ss ssListen : AppVecSockets} {server : sockets.TcpHandle} {a
 
 theorem connect_run {ss ssConnect : AppVecSockets} {client : sockets.TcpHandle} {cx cx' : iface.context.Context}
     {remote : sockets.Endpoint} {local_ : sockets.ListenEndpoint}
-    (connect : ownedTcpConnect ss client cx remote local_ = ok (.Ok (), ssConnect, cx')) :
-    sockets.tcp_calls.TcpSockets.connect Net.tcp ss.tcp client cx remote local_ = ok (.Ok (), ssConnect.tcp, cx') ∧
+    (connect : ownedTcpConnect ss client cx stack remote local_ = ok (.Ok (), ssConnect, cx')) :
+    sockets.tcp_calls.TcpSockets.connect Net.tcp ss.tcp client cx stack remote local_ = ok (.Ok (), ssConnect.tcp, cx') ∧
       ssConnect = { ss with tcp := ssConnect.tcp } := by
   unfold ownedTcpConnect sockets.SocketSet.tcp_mut at connect
   rw [Std.bind_ok] at connect
@@ -63,7 +65,7 @@ structure Began (rows : Usize) (sources : fictionet_layer_link.Sources) (ports :
   addClient : sockets.SocketSet.add_tcp Net.tcp Net.udp added₁ = ok (.Ok client, added₂)
   listen : sockets.tcp_calls.TcpSockets.listen Net.tcp added₂.tcp server ⟨none, serverPort⟩ =
     ok (.Ok (), listening)
-  connect : sockets.tcp_calls.TcpSockets.connect Net.tcp listening client iface1.cx (ended serverPort)
+  connect : sockets.tcp_calls.TcpSockets.connect Net.tcp listening client iface1.cx iface1.stack (ended serverPort)
     ⟨some (.V4 home), clientPort⟩ = ok (.Ok (), connecting, iface1.cx)
   first : iface.InterfaceOf.poll Net.driver Net.tcp Net.udp iface1 ⟨0#i64⟩ ⟨[], none⟩ connected =
     iface.InterfaceOf.poll Net.driver Net.tcp Net.udp iface1 ⟨0#i64⟩ ⟨[], none⟩ { added₂ with tcp := connecting }
@@ -100,13 +102,13 @@ private theorem began_of_runs {rows : Usize} {sources : fictionet_layer_link.Sou
     (addServer : sockets.SocketSet.add_tcp vecTcpSocketsMemory (vecUdpSocketsMemory .Off) ss0 = ok (.Ok server, ss1))
     (addClient : sockets.SocketSet.add_tcp vecTcpSocketsMemory (vecUdpSocketsMemory .Off) ss1 = ok (.Ok client, ss2))
     (listen : ownedTcpListen ss2 server ⟨none, serverPort⟩ = ok (.Ok (), ssListen))
-    (connect : ownedTcpConnect ssListen client iface1.cx ⟨loopbackIpv4Addr, serverPort⟩
+    (connect : ownedTcpConnect ssListen client iface1.cx iface1.stack ⟨loopbackIpv4Addr, serverPort⟩
       ⟨some loopbackIpv4Addr, clientPort⟩ = ok (.Ok (), ssConnect, iface1.cx))
     (quiet : BareIpLoopbackStackQuiet iface1.stack ∧ iface1.now = loopbackZeroInstant ∧ iface1.changed = false)
     (synced : ∃ synced, iface.InterfaceOf.sync_sockets_slow vecTcpSocketsMemory (vecUdpSocketsMemory .Off) iface1
       ssConnect = ok synced ∧ synced.tcp = ssConnect.tcp)
     (cold : ss2.tcp.host.deferred_mask = 0#u8) (fresh : ssConnect.config_gen = 0#u64)
-    (clock : ssConnect.tcp.now = 0#u64) :
+    (clock : ssConnect.tcp.now = 0#u64) (fine : ssConnect.tcp.host.micros = 0#u64) :
     Nonempty (Began rows sources ports ipv4Ids id tcpKey serverPort clientPort server client iface1 ssConnect) := by
   have same_ : tcp0 = { tcp1 with device_mtu := tcp0.device_mtu } := by
     cases Library.ok_inj tcpMtu; rfl
@@ -151,7 +153,7 @@ private theorem began_of_runs {rows : Usize} {sources : fictionet_layer_link.Sou
     rw [tcp_listen_marks listenRun]
     exact run
   · refine (poll_after_sync (told := synced) zero unchanged fresh marked ?_).trans ?_
-    · rw [quiet.lastNow, clockedSockets_self _ clock]
+    · rw [quiet.lastNow, clockedSockets_self _ clock (fine.trans (clock_micros_zero zero).symm)]
       exact sync
     · rw [← keeps]
       rfl
@@ -169,7 +171,7 @@ theorem began_two {sources : fictionet_layer_link.Sources} {ports : entropy.Port
     (connected_synced quiet.1 f.deviceMtu o.hostDeviceMtu o.hostDeferredMask o.tcpDueAt o.tcpInput o.tcpTouched
       o.configGenEq (by rw [o.udpEq]; exact f.udpSendErr) (by rw [o.udpEq]; exact f.udpDeferredAt)
       (by rw [o.udpEq]; exact f.udpRowsEq))
-    (by rw [f.tcpHostEq]; exact f.tcpDeferredMask) o.configGenEq o.tcpNow
+    (by rw [f.tcpHostEq]; exact f.tcpDeferredMask) o.configGenEq o.tcpNow o.hostMicros
 
 /-- Three rows. -/
 theorem began_three {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {id : U32}
@@ -184,7 +186,7 @@ theorem began_three {sources : fictionet_layer_link.Sources} {ports : entropy.Po
     (connected_synced quiet.1 f.deviceMtu o.hostDeviceMtu o.hostDeferredMask o.tcpDueAt o.tcpInput o.tcpTouched
       o.configGenEq (by rw [o.udpEq]; exact f.udpSendErr) (by rw [o.udpEq]; exact f.udpDeferredAt)
       (by rw [o.udpEq]; exact f.udpRowsEq))
-    (by rw [f.tcpHostEq]; exact f.tcpDeferredMask) o.configGenEq o.tcpNow
+    (by rw [f.tcpHostEq]; exact f.tcpDeferredMask) o.configGenEq o.tcpNow o.hostMicros
 
 #print axioms began_two
 #print axioms began_three

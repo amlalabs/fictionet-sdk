@@ -2,6 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.arrive_Conn_ack_of_syn
 import all FictionetLayerTcp.Groups.arrive_Conn_ack_of_syn
+public import FictionetLayerTcpCounted.congestion_LARGEST_WINDOW
 public import FictionetLayerTcpCounted.conn_COLD_LIMITED
 public import FictionetLayerTcpCounted.seq_HALF
 public import CoreProofs.Lemmas.CountedBound
@@ -54,14 +55,15 @@ def arrive.Conn.ack_of_syn
         else _root_.Counted.C.pure conn.State.FinWait1
       _root_.Counted.C.pure (s3, { self.incarnation.send with fin := f }, true)
     else _root_.Counted.C.pure (s, self.incarnation.send, self.changed)
+  let i ← congestion.LARGEST_WINDOW
   let edge ← _root_.Counted.lift (lift (core.num.U64.saturating_add ack offered))
-  let i ← if edge > s2.edge
-            then _root_.Counted.C.pure edge
-            else _root_.Counted.C.pure s2.edge
-  let i1 ← if offered > s2.max_window
+  let i1 ← if edge > s2.edge
+             then _root_.Counted.C.pure edge
+             else _root_.Counted.C.pure s2.edge
+  let i2 ← if offered > s2.max_window
              then _root_.Counted.C.pure offered
              else _root_.Counted.C.pure s2.max_window
-  let i2 ← seq.lift_seq self.incarnation.recv.next seg_seq
+  let i3 ← seq.lift_seq self.incarnation.recv.next seg_seq
   conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
     coreconvertAsMutESliceRunInst
@@ -78,12 +80,13 @@ def arrive.Conn.ack_of_syn
                   s2
                     with
                     window := offered,
-                    wl1 := i2,
+                    wl1 := i3,
                     wl2 := ack,
-                    max_window := i1,
+                    max_window := i2,
                     taken := offered,
-                    edge := i
-                }
+                    edge := i1
+                },
+              congestion := { self.incarnation.congestion with ssthresh := i }
           },
         changed := b1
     }
@@ -96,6 +99,7 @@ theorem arrive.Conn.ack_of_syn.up
   assemble.Run)) (self : conn.Conn B E) (seg_seq : Std.U32) (offered : Std.U64)
   (ack : Std.U64)  :
     Up (fictionet_layer_tcp.arrive.Conn.ack_of_syn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg_seq offered ack) (arrive.Conn.ack_of_syn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg_seq offered ack) := by
+  have := @fictionet_layer_tcp.Counted.congestion.LARGEST_WINDOW.up
   have := @fictionet_layer_tcp.Counted.seq.lift_seq.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.refresh_cold_mask.up
   unfold fictionet_layer_tcp.arrive.Conn.ack_of_syn arrive.Conn.ack_of_syn
@@ -109,6 +113,7 @@ theorem arrive.Conn.ack_of_syn.down
   assemble.Run)) (self : conn.Conn B E) (seg_seq : Std.U32) (offered : Std.U64)
   (ack : Std.U64)  :
     Down (fictionet_layer_tcp.arrive.Conn.ack_of_syn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg_seq offered ack) (arrive.Conn.ack_of_syn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg_seq offered ack) := by
+  have := @fictionet_layer_tcp.Counted.congestion.LARGEST_WINDOW.down
   have := @fictionet_layer_tcp.Counted.seq.lift_seq.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.refresh_cold_mask.down
   unfold fictionet_layer_tcp.arrive.Conn.ack_of_syn arrive.Conn.ack_of_syn

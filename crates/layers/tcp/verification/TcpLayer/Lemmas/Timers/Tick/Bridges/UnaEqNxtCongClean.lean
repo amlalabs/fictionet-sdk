@@ -181,7 +181,7 @@ theorem r2_r1_prefix_rfc {Secret M : Type}
     NoPendingEndpointObligations cfg a tr1 reopened (cookie := cookie) ∧
     proj tr1 = proj tr ∧
     (∀ y ∈ tr1, y.time ≤ t) ∧
-    (userTimeoutExpiredAt a tr1 t = userTimeoutExpiredAt a tr t) ∧
+    (userTimeoutExpiredAt a tr t = false → userTimeoutExpiredAt a tr1 t = false) ∧
     (∀ kind, (kind = .r2Timeout ∨ kind = .r2ToListen) →
       TimerCloseCond cfg a tr t kind →
       TimerCloseCond cfg a tr1 t kind) := by

@@ -53,8 +53,8 @@ def responder.store.Server.data_below_loop
       if b && (¬ inner)
       then
         let b1 ← responder.store.Server.owned_by MemoryInst self i x 0#usize
-        if ((row.kind = responder.store.NS) || (row.kind = responder.store.DS))
-          && b1
+        if (row.kind = responder.store.NS) || ((row.kind = responder.store.DS)
+          && b1)
         then
           let i1 ← i + 1#usize
           responder.store.Server.data_below_loop MemoryInst self x «class» i1

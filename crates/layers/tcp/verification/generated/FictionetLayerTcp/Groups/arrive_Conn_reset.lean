@@ -66,23 +66,19 @@ def arrive.Conn.reset
         { self with incarnation := { self.incarnation with state := s } }
     else
       do
-      let b2 ←
-        match s with
-        | conn.State.Closed => ok false
-        | conn.State.Listen => ok false
-        | conn.State.SynSent => ok false
-        | conn.State.SynReceived => ok true
-        | conn.State.Established => ok false
-        | conn.State.FinWait1 => ok false
-        | conn.State.FinWait2 => ok false
-        | conn.State.CloseWait => ok false
-        | conn.State.Closing => ok false
-        | conn.State.LastAck => ok false
-        | conn.State.TimeWait => ok false
       let cr ←
-        if b2
-        then ok conn.CloseReport.Refused
-        else ok conn.CloseReport.Aborted
+        match s with
+        | conn.State.Closed => ok conn.CloseReport.Aborted
+        | conn.State.Listen => ok conn.CloseReport.Aborted
+        | conn.State.SynSent => ok conn.CloseReport.Aborted
+        | conn.State.SynReceived => ok conn.CloseReport.Refused
+        | conn.State.Established => ok conn.CloseReport.Aborted
+        | conn.State.FinWait1 => ok conn.CloseReport.Aborted
+        | conn.State.FinWait2 => ok conn.CloseReport.Aborted
+        | conn.State.CloseWait => ok conn.CloseReport.Aborted
+        | conn.State.Closing => ok conn.CloseReport.Aborted
+        | conn.State.LastAck => ok conn.CloseReport.Aborted
+        | conn.State.TimeWait => ok conn.CloseReport.Normal
       let ce ←
         if self.incarnation.send.una > self.incarnation.send.iss
         then ok user.CallError.ConnectionReset

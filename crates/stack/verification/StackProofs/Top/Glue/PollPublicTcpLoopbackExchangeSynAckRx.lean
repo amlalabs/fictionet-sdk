@@ -184,7 +184,7 @@ theorem bare_ip_loopback_tcp_syn_ack_rx_in_table_and_mask
       ok (some clientRow, fun v =>
         alloc.vec.Vec.mk (hostTicked.rows.slice.set_opt 1#usize v)) := hMut1
   obtain ⟨clientEstab, srvEdge64, hSrvEdgeVal, hArriveRow0, hEstabFields, receivedMask⟩ :=
-    loopback_conn_syn_ack_rx_and_mask clientRow tcpKey serverPort clientPort
+    loopback_conn_syn_ack_rx_and_mask clientRow tcpKey host.micros serverPort clientPort
       cliIss32 cliAck32 srvIss32
       cliIss64 cliNext64 srvIss64 srvNext64
       hC cliIssVal cliNextVal cliAckVal
@@ -192,11 +192,11 @@ theorem bare_ip_loopback_tcp_syn_ack_rx_in_table_and_mask
       decoded seg synAckBytes hMss hWs hSack hSegSeq hSegAck hSegFlags hSegWin hSegText hSegStamps
       (TcpEffect.rowSynOffer clientRow seg)
   have hArriveRow : arrive_row_with_mtu bRef bMut eRef eMut clientRow
-      hostTicked.key decoded seg synAckBytes net
+      hostTicked.key hostTicked.micros decoded seg synAckBytes net
       decoded.fields.source_port decoded.fields.destination_port false
       (TcpEffect.rowSynOffer clientRow seg) 0#u64 1500#u32 = ok (.None, clientEstab) := by
     change arrive_row_with_mtu bRef bMut eRef eMut clientRow
-      host.key decoded seg synAckBytes net _ _ _ _ _ _ = _
+      host.key host.micros decoded seg synAckBytes net _ _ _ _ _ _ = _
     rw [hHostKey, hSrc, hDst]; exact hArriveRow0
   have hTakeGen : Tcp.take_general_with_mtu vecTcpMemory host net synAckBytes
       .Taken false 0#u64 1500#u32 =

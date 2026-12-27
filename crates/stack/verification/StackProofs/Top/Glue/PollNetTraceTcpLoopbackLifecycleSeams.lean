@@ -101,6 +101,7 @@ structure TableBetween (server client : sockets.TcpHandle) (spare : Option (Loop
   entries : ss.tcp.entries.val = loopbackEntriesList serverEntry clientEntry (spare.map Prod.snd)
   count : ss.tcp.count.val = 2 + spare.toList.length
   clock : ss.tcp.host.clock = 0#u64
+  micros : ss.tcp.host.micros = 0#u64
   turn : ss.tcp.host.turn = turn
   mtu : ss.tcp.host.device_mtu = 1500#u32
   owed : ss.tcp.host.owed_len = 0#usize

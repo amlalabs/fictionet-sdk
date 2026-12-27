@@ -65,7 +65,7 @@ def Host.route6_for
       let scope ← _root_.Counted.lift (lift (i1 &&& 15#u8))
       let i2 ← _root_.Counted.lift (destination >>> 120#i32)
       if ((destination = 0#u128) || (destination = 1#u128)) || ((i2 = 255#u128)
-        && (scope = 0#u8))
+        && ((scope = 0#u8) || ((scope = 1#u8) && (¬ self.config.loopback))))
       then
         _root_.Counted.C.pure (core.result.Result.Err (fictionet_core.layer.Sending.Never
           fictionet_interface_datagrams.SendRefusal.Arguments))

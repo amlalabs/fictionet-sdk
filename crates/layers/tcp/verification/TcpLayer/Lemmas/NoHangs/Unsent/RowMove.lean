@@ -2,7 +2,7 @@ import TcpLayer.Lemmas.NoHangs.Unsent.ResetMove
 import TcpLayer.Lemmas.NoHangs.Mss.SizeLowered
 import TcpLayer.Lemmas.NoHangs.Unsent.RowUnsent
 import TcpLayer.Lemmas.NoHangs.Unsent.PrepareRowQuiet
-import TcpLayer.Lemmas.Timers.Tick.Residual.DeferredHostInputsOfRowsInvPlus
+import TcpLayer.Lemmas.Timers.Burst.Host.QuietClocks
 import TcpLayer.Lemmas.Timers.Row.Deferred.PrepareRowDeferredFacts
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitRowWireSpec
 import TcpLayer.Top.Assembly.Discharges.TimerRowUnsentPlusOfMinimal
@@ -62,12 +62,11 @@ theorem unsent_row_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Calls
   obtain ⟨n, hcnt, hlt, hrow⟩ := slot
   have slotC : SlotSome mem s₁ at_ c := ⟨n, hcnt, hlt, hrow⟩
   -- The relation before the move.
-  obtain ⟨cs, reads, rowsPlus, _, _⟩ := nextRel.witness
+  obtain ⟨cs, _, rowsPlus, _, _⟩ := nextRel.witness
   have rows := rowsPlus.1
   have conn0 := (rows.slot_wf at_ c slotC).connected ready.live
   obtain ⟨inc, hgl, _, _⟩ := conn0.matched
-  have armed : ArmedFirstHandoff c :=
-    (TcpLayerTopTimersTickResidual.deferredOriginFacts_of_rowsInvPlus reads rowsPlus slotC hgl).unheld_deferred ready.live
+  have armed : QuietClocks c := .of_slot nextRel slotC ready.live
   have atClock0 : rowAtClock (effNow s₁ now) c = c := rowAtClock_same (hcnow.trans heff.symm)
   -- A refusal can change fields of the selected row before the lost send.
   -- Neither those fields nor the upward report flag affect the silent rank.

@@ -18,7 +18,9 @@ Kinds:
 
 - **Does:** the user timeout counts from when TCP first handed the segment to the
   layer below, or from the last time an ACK moved SND.UNA forward, not from when
-  the data was submitted (`ordinaryRtoStallSince`). A connection that keeps making partial progress is not aborted.
+  the data was submitted (`rtoStallSince`). A connection that keeps making partial progress is not aborted.
+  While the peer's window is closed the timeout counts from the first window
+  probe that the peer has not answered.
 - **RFC 9293 3.9.1.1 (OPEN):** "If data is not successfully delivered to the
   destination within the timeout period, the TCP endpoint will abort the
   connection."
@@ -28,6 +30,12 @@ Kinds:
   retransmission (`retrans_stamp`, set in `tcp_retransmit_skb`), and here the time
   in the layer below counts too, as the RFC's words ask. For a SYN both count
   from when it is handed down (`tcp_connect`).
+  With a closed window Linux counts from the first probe, answered or not
+  (`tcp_probe_timer`, 6.12, by its source, not run), and ends a connection whose
+  peer answers every probe. RFC 9293 3.8.6.1 does not let it: "As long as the
+  receiving TCP peer continues to send acknowledgments in response to the probe
+  segments, the sending TCP peer MUST allow the connection to stay open
+  (MUST-37)."
 - **Goes away:** yes. Not yet reverted. The
   R1/R2 counting beside it is a faithful reading and stays.
 

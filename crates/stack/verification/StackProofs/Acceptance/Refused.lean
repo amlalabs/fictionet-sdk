@@ -56,13 +56,13 @@ has completed successfully" (RFC 4862 5.4). -/
 def Tentative (a : addresses.Address) : Prop :=
   isV6 a = true ∧ HoldsNow addressing a ∧ NotHeld s r (RfcFormIpReading.ipAddrOf a)
 
-/-- The source for a packet to `remote`: an address of the interface in the family of `remote`, for
-IPv4 one on its network when there is one, and none only when the interface has none, or for
-IPv6 when the host does not have those it was given: "A tentative address is not considered "assigned to an
+/-- The source for a packet to `remote`: an address of the interface in the family of `remote` that the
+host has, for IPv4 one on its network when there is one, and none only when the interface has none, or
+for IPv6 when the host does not have those it was given: "A tentative address is not considered "assigned to an
 interface"" (RFC 4862 5.4). -/
 def SourceFor (remote : addresses.Address) : Option addresses.Address → Prop
   | none => ∀ c ∈ heldBy addressing (isV6 remote), isV6 remote = true ∧ NotHeld s r (FictionetSpec.Ip.natBytes 16 c.1)
-  | some a => isV6 a = isV6 remote ∧ HoldsNow addressing a ∧
+  | some a => isV6 a = isV6 remote ∧ HoldsNow addressing a ∧ ¬ Tentative s r addressing a ∧
       (isV6 remote = false → OnNetwork addressing remote →
         ∃ c ∈ heldBy addressing false, c.1 = valueOf a ∧ Shares false c (valueOf remote))
 
@@ -147,7 +147,7 @@ inductive ConnectRefused (h : sockets.TcpHandle) (remote : sockets.Endpoint) (fr
       ConnectRefused h remote from_ .Unaddressable
   | source (bad : ∃ a, from_.address = some a ∧ (Unspecified a ∨ isV6 a ≠ isV6 remote.address)) :
       ConnectRefused h remote from_ .Unaddressable
-  | noSource (unnamed : from_.address = none) (none_ : heldBy addressing (isV6 remote.address) = []) :
+  | noSource (unnamed : from_.address = none) (none_ : SourceFor s r addressing remote.address none) :
       ConnectRefused h remote from_ .Unaddressable
   /-- "IPv6 requires that every link in the Internet have an MTU of 1280 octets or greater"
   (RFC 8200 5). -/

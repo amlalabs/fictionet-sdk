@@ -45,7 +45,7 @@ def connection.Rules.process_loop0
           first := i2,
           next_number := i3,
           errors := i4,
-          unrepeatable := i5,
+          last := i5,
           process_limit := none,
           stop_requests := b,
           stop_processing := b1,
@@ -80,7 +80,7 @@ def connection.Rules.process_loop1
           first := i2,
           next_number := i3,
           errors := i4,
-          unrepeatable := i5,
+          last := i5,
           process_limit := (some limit),
           stop_requests := b,
           stop_processing := b1,
@@ -120,7 +120,7 @@ def connection.Rules.process
         else
           let allowed ←
             connection.Rules.process_loop0 self.rows self.start self.pending
-              self.first self.next_number self.errors self.unrepeatable
+              self.first self.next_number self.errors self.last
               self.stop_requests self.stop_processing self.recovery_gate number
               wanted.traits true 0#usize
           if allowed
@@ -149,7 +149,7 @@ def connection.Rules.process
           else
             let allowed ←
               connection.Rules.process_loop1 self.rows self.start self.pending
-                self.first self.next_number self.errors self.unrepeatable limit
+                self.first self.next_number self.errors self.last limit
                 self.stop_requests self.stop_processing self.recovery_gate
                 number wanted.traits true 0#usize
             if allowed

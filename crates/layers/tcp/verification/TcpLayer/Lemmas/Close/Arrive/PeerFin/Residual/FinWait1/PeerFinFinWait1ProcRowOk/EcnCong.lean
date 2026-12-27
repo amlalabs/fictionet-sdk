@@ -488,7 +488,7 @@ theorem peerFin_fw1_ecn_cong_epoch {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
         hrb.ecn_off_quiet hrb.ecn_may_mark
         g_iss (by rcases hcl_tw with h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1) hrec.2.1.fin_past_iss
         (open_fin_lt_max hR hRows hslot hcs_nm hmatch0 hrec.2.1.recv_fin_state env.state)
-        hrec.2.1.fast_una_le htk.congestion (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg)
+        hrec.2.1.fast_una_le hrec.2.1.cwnd_le_largest htk.congestion (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg)
   -- `cong_sync`: past our SYN from `hleaf`; at SND.UNA = ISS the ACK of our SYN on an
   -- unestablished log (`synRecv_go_cong_sync`), which takes no SACK entry (`peerFin_fw1_iss_ack`).
   have hcong' : Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'

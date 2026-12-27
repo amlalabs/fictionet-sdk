@@ -261,7 +261,7 @@ theorem RowTimers.firstArm {row : conn.Conn B E} (h : RowTimers row) (retrans : 
         cases hs : set.state <;> simp [hs, HasFourTuple] at hlt ⊢
       obtain ⟨hms, hft', hnz, hact, hprog⟩ := TcpLayerTopTimersRowEmitResidual.userTimeoutDeadline_lt_far set hlt hft
         (fun hfar => (inputs.user_timeout_ms.resolve_left hfar).1)
-      exact ⟨hms, hft', hnz, hact, min set.retrans.retry_since.val set.last_heard.val,
+      exact ⟨hms, hft', hnz, hact, _,
         (Nat.min_le_right _ _).trans (inputs.clocks hft').2.2.2.1, hut ▸ hprog⟩
     have kaInfo : ∀ (hlt : (TcpEffect.keepAliveAt set).val < seq.FAR.val),
         TcpEffect.keepAliveAt set ≠ seq.FAR ∧

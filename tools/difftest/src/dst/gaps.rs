@@ -369,7 +369,7 @@ fn half_window_cut(mss: u64, max_window: u64, options: usize, timestamps: bool) 
 /// to half the largest window the peer offered), sent while an earlier
 /// short segment of new data is unacknowledged (Linux's `tcp_nagle_check`
 /// with Minshall's change, `tcp_minshall_check`: "after(tp->snd_sml,
-/// tp->snd_una)", as the stack since next-like-linux-3 d70f5d4ed83; RFC
+/// tp->snd_una)", as the stack since next-like-linux-3 17164f3d037; RFC
 /// 9293 holds it while any data is outstanding), at the instant of an arrival or of an application write
 /// (so no override timer sent it), that is not a zero-window probe and
 /// not followed at that instant by more new data (so the queue held no

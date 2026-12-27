@@ -220,7 +220,8 @@ theorem apply_add4_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb : IpL
     obtain ⟨valid, hvalid, hvalidSpec⟩ := Library.ok_of_spec (addrs_valid_spec (StackEffect.Tx.ipMem R MB) held (Array.to_slice (Std.Array.empty Cidr6)))
     obtain ⟨s4'', hupd', hs4''_eq⟩ := Library.ok_of_spec (Slice.update_spec s4' ip.host.v4_len kept (by omega))
     have hrun : Host.add4 (StackEffect.Tx.ipMem R MB) ip.host cidr =
-        (if valid then ok (true, { ip.host with v4 := back s4', v4_len := i1 })
+        (if valid then ok (true, { ip.host with
+          v4 := back s4', v4_len := i1, last4 := (0#u32, none), last4_until := core.num.U64.MAX })
          else ok (false, { ip.host with v4 := back s4'' })) := by
       rw [IpEffect.add4_eq, hmut, bind_ok]; simp only [Std.uncurry_apply_pair]
       change (if (decide (ip.host.v4_len >= Slice.len ip.host.v4.to_slice) ||
@@ -246,7 +247,8 @@ theorem apply_add4_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb : IpL
         fun hc => Bool.noConfusion hc, fun _ => htake,
         fun _ _ hV => by have hT := hV held hheldVal; rw [hvalid, ok.injEq] at hT; exact hT⟩
     | true =>
-      let ip' : StackDriven.IpState R MB := { ip with host := { ip.host with v4 := back s4', v4_len := i1 } }
+      let ip' : StackDriven.IpState R MB := { ip with host := { ip.host with
+        v4 := back s4', v4_len := i1, last4 := (0#u32, none), last4_until := core.num.U64.MAX } }
       have href : (back s4').to_slice = s4' := Result.ok_injective (hback s4' hlen')
       have hv : (back s4').val = s4'.val := by simpa only [Array.val_to_slice] using congrArg Slice.val href
       have htake : liveAddrs4 ip' = liveAddrs4 ip ++ [cidr] := by

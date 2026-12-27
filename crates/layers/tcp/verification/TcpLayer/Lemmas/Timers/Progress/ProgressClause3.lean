@@ -75,7 +75,7 @@ theorem offer_tail_held_timers_spec
       mem.coreconvertAsMutSelf_RunsSliceRunInst initial = ok seats)
     (selected : (if seats then seat_syn_iss mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst initial s.key (effNow s now) else ok initial) = ok row)
+      mem.coreconvertAsMutSelf_RunsSliceRunInst initial s.key s.micros (effNow s now) else ok initial) = ok row)
     (settled : output.Conn.resume_wait mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok row)

@@ -124,22 +124,22 @@ fn from_the_first_probe() {
     ends_at(w, probed + 700);
 }
 
-/// An answer to the probe stops the timeout, and the next probe has it run
-/// again, from that answer.
+/// An answer to the probe stops the timeout, and the next probe starts it
+/// anew (RFC 9293 3.8.6.1, MUST-37).
 #[test]
-fn again_from_the_answer_to_a_probe() {
+fn anew_from_the_probe_after_an_answer() {
     let (mut w, name, first) = connected(9000, 0);
     assert_eq!(w.send(0, name, &[7; 100], false), TcpHostAnswer::Taken);
     assert_eq!(w.send_one(0), None);
     w.now = Layer::wake(&w.hosts[0]);
     let _ = w.send_one(0).expect("the probe");
     w.now += 10;
-    let answered = w.now;
     answer(&mut w, F_ACK, 5001, first, 0);
     while w.send_one(0).is_none() {
         w.now = Layer::wake(&w.hosts[0]);
     }
-    ends_at(w, answered + 9000);
+    let probed = w.now;
+    ends_at(w, probed + 9000);
 }
 
 #[test]

@@ -1,11 +1,15 @@
 import Library
+import TcpLayer.Effect.Result.BindCongrOk
+import TcpLayer.Top.Calls.SetMicros
 import FictionetStack.Groups.iface_InterfaceOf_advance_clocks
 import FictionetStack.Groups.Stack_impl_last_now
+import StackProofs.Effect.Time.FromMicros
+import StackProofs.Effect.Time.TotalMicros
 
 /-! # The socket set a clock move returns
 
-`advance_clocks` moves the interface's clock with `advance_time` and then sets the
-TCP table's clock to the stack's. Nothing else in the socket set changes. -/
+`advance_clocks` moves the interface's clock with `advance_time` and then sets the TCP table's clock
+to the stack's and gives TCP the microseconds. Nothing else in the socket set changes. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack
@@ -16,18 +20,38 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize} {TM UM TE B G C O UE U P Rows Addr : Type}
 
-/-- The socket set with its TCP table's clock at `now`, the rest as it was. -/
-abbrev clockedSockets (ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) (now : U64) :
+/-- The interface's clock as TCP is given it: in microseconds. -/
+abbrev _root_.fictionet_stack.iface.InterfaceOf.clockMicros (self : iface.InterfaceOf R MB) : U64 :=
+  IScalar.hcast .U64 self.now.micros
+
+/-- The socket set with its TCP table's clock at `now` and TCP's microseconds at `micros`, the rest as
+it was. -/
+abbrev clockedSockets (ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) (now micros : U64) :
     sockets.SocketSet TM UM TE B G C O UE U P Rows Addr :=
-  { ss with tcp := { ss.tcp with now := now } }
+  { ss with tcp := { ss.tcp with now := now, host := { ss.tcp.host with micros } } }
 
 /-- The UDP table is the one it was. -/
-theorem clockedSockets_udp (ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) (now : U64) :
-    (clockedSockets ss now).udp = ss.udp := rfl
+theorem clockedSockets_udp (ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) (now micros : U64) :
+    (clockedSockets ss now micros).udp = ss.udp := rfl
 
 /-- The configuration generation is the one it was. -/
-theorem clockedSockets_config_gen (ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) (now : U64) :
-    (clockedSockets ss now).config_gen = ss.config_gen := rfl
+theorem clockedSockets_config_gen (ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) (now micros : U64) :
+    (clockedSockets ss now micros).config_gen = ss.config_gen := rfl
+
+/-- The time `advance_time` returns is the interface's clock after it. -/
+theorem advance_time_gives_now {self timed : iface.InterfaceOf R MB} {timestamp eff : time.Instant}
+    (run : iface.InterfaceOf.advance_time self timestamp = ok (eff, timed)) : timed.now = eff := by
+  unfold iface.InterfaceOf.advance_time at run
+  simp only [StackTime.total_micros_eq, StackTime.from_micros_eq, Std.bind_ok] at run
+  split at run
+  · rename_i same
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+    exact congrArg time.Instant.mk same.symm
+  · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+    rfl
 
 /-- `advance_clocks` is `advance_time` and then the socket set at the stack's clock. -/
 theorem advance_clocks_eq (tcp : sockets.TcpMemory TM TE B G C O)
@@ -35,9 +59,11 @@ theorem advance_clocks_eq (tcp : sockets.TcpMemory TM TE B G C O)
     (timestamp : time.Instant) (ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) :
     iface.InterfaceOf.advance_clocks tcp udp self timestamp ss = (do
       let (eff, self1) ← iface.InterfaceOf.advance_time self timestamp
-      ok (eff, self1, clockedSockets ss self1.stack.last_now)) := by
+      ok (eff, self1, clockedSockets ss self1.stack.last_now self1.clockMicros)) := by
   unfold iface.InterfaceOf.advance_clocks Stack.impl.last_now
-  simp only [Std.bind_ok]
+  refine TcpEffect.bind_congr_of_ok _ _ _ fun ⟨eff, timed⟩ advanced => ?_
+  simp only [Std.bind_ok, Std.uncurry_apply_pair, StackTime.total_micros_eq, TcpTop.set_micros, lift,
+    iface.InterfaceOf.clockMicros, advance_time_gives_now advanced]
 
 /-- What `advance_clocks` returns when `advance_time` returned `(eff, self1)`. -/
 theorem advance_clocks_ok {tcp : sockets.TcpMemory TM TE B G C O}
@@ -45,7 +71,7 @@ theorem advance_clocks_ok {tcp : sockets.TcpMemory TM TE B G C O}
     {timestamp eff : time.Instant} (ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr)
     (advanced : iface.InterfaceOf.advance_time self timestamp = ok (eff, self1)) :
     iface.InterfaceOf.advance_clocks tcp udp self timestamp ss =
-      ok (eff, self1, clockedSockets ss self1.stack.last_now) := by
+      ok (eff, self1, clockedSockets ss self1.stack.last_now self1.clockMicros) := by
   rw [advance_clocks_eq, advanced]
   simp only [Std.bind_ok, Std.uncurry_apply_pair]
 
@@ -55,7 +81,7 @@ theorem advance_clocks_inv {tcp : sockets.TcpMemory TM TE B G C O}
     {timestamp eff : time.Instant} {ss ss1 : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     (ran : iface.InterfaceOf.advance_clocks tcp udp self timestamp ss = ok (eff, self1, ss1)) :
     iface.InterfaceOf.advance_time self timestamp = ok (eff, self1) ∧
-      ss1 = clockedSockets ss self1.stack.last_now := by
+      ss1 = clockedSockets ss self1.stack.last_now self1.clockMicros := by
   rw [advance_clocks_eq] at ran
   obtain ⟨⟨eff', self1'⟩, advanced, ran⟩ := Library.bind_ok_inv ran
   simp only [Std.uncurry_apply_pair] at ran

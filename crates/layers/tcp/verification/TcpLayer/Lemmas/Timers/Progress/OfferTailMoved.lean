@@ -23,11 +23,11 @@ theorem offer_tail_moved {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw 
     (nextOwes : next.owes = true) (nextNoReset : next.reset = .None)
     (samePlan : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.built (effNow s now) =
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.micros s.built (effNow s now) =
       plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst next s.key s.built (effNow s now))
-    (sameKey : t.key = s.key) (sameBuilt : t.built = s.built)
+        mem.coreconvertAsMutSelf_RunsSliceRunInst next s.key s.micros s.built (effNow s now))
+    (sameKey : t.key = s.key) (sameMicros : t.micros = s.micros) (sameBuilt : t.built = s.built)
     (sameTime : effNow t now = effNow s now)
     (run : offerTail mem t i (TcpLayerStepClock.clockAt now) next back' =
       ok (length, after)) :
@@ -52,7 +52,7 @@ theorem offer_tail_moved {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw 
     rw [← nextOwes, ← nextNoReset]
   unfold offerTail at run ⊢
   simp only [owes, noReset, nextOwes, nextNoReset, ↓reduceIte, bind_ok, uncurry_apply_pair, clocks, sameTime,
-    sameKey, sameBuilt, offerReplan, same, sameNext] at run ⊢
+    sameKey, sameMicros, sameBuilt, offerReplan, same, sameNext] at run ⊢
   rw [samePlan]
   obtain ⟨⟨flags, first, firstBuilt⟩, planned, run⟩ := bind_ok_inv run
   rw [planned]

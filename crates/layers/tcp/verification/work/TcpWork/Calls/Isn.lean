@@ -1,4 +1,4 @@
-import FictionetLayerTcpCounted.ISS_PER_MS
+import FictionetLayerTcpCounted.ISN_TICK_MICROS
 import CoreWork.EndpointsIsnHash
 
 /-! # The work of `isn`

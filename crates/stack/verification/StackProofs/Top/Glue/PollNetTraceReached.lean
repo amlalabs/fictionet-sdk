@@ -1,3 +1,4 @@
+import StackProofs.Lemmas.SidesAnswered
 import LinkLayer.Top.Form.Agree
 import StackProofs.Top.Glue.PollPublicReachedSettingsLinkPolls
 import StackProofs.Top.Glue.PollAppliedHeld
@@ -115,7 +116,8 @@ structure PublicCrossed (p : PublicProfile) (m : PublicModel p) : Prop where
   udp : Kept (retainedUdpForm m.base.udpFacts m.base.udpCfg) publicUdpReading m.udp.ordinary m.udp.log.model
   upper : ∃ crossed H, PublicUdpCrossing [] m.udp.log crossed ∧ UdpEndsRead m.accepted m.ended crossed ∧
     LinkedRecords (unlesson ipLessonCall ipLessonAnswer m.ipEvents) H ∧
-    Merge (Bl := PollIpUp) ipUpRouted fictionet_layer_tcp.PROTOCOL fictionet_layer_udp.PROTOCOL H m.tcpEvents crossed
+    Merge (Bl := PollIpUp) ipUpRouted fictionet_layer_tcp.PROTOCOL fictionet_layer_udp.PROTOCOL H m.tcpEvents crossed ∧
+    StackAccept.SidesAnswered H m.tcpEvents crossed
 
 /-- The transports hold what the interface's MTU gives: TCP the device MTU, and UDP the payload sizes. The first sync
 gives both, and nothing takes them away. -/

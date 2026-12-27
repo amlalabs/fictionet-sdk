@@ -181,8 +181,10 @@ theorem waiting_backoff_idle_bounds
       (fun on => by rw [hkaMsEq] at on ⊢; exact (hkaMs.resolve_left on).1)
       (fun _ => .inr (Nat.le_trans (by decide) hrtoLo))).2.2.2.2
   have hutPos : after.user_timeout_at ≠ seq.FAR →
-      min after.last_heard.val after.retrans.retry_since.val < after.user_timeout_at.val := by
+      min after.last_heard.val (min after.retrans.retry_since.val after.retrans.probe_since.val) < after.user_timeout_at.val := by
     intro hutNe
+    have since := TcpEffect.le_undeliveredSince after
+    change min after.retrans.retry_since.val after.retrans.probe_since.val ≤ _ at since
     obtain ⟨hutMsNe, _, _, _⟩ := hutValid hutNe
     have hutLt := (u64_lt_far_iff _).mpr hutNe
     have hutGe1 : 1 ≤ after.user_timeout_ms.val := by
@@ -225,7 +227,7 @@ theorem waiting_backoff_idle_bounds
         rw [hkaEq, h] at hidleLt; simp at hidleLt
       obtain ⟨h1, h2, h3, h4⟩ := hutValid hutNe
       exact Or.inr ⟨hutNe, h1, h2, h3, h4⟩
-  · refine ⟨min after.keep_alive_from.val (min after.last_heard.val after.retrans.retry_since.val),
+  · refine ⟨min after.keep_alive_from.val (min after.last_heard.val (min after.retrans.retry_since.val after.retrans.probe_since.val)),
       by rw [hnow]; exact le_trans (Nat.min_le_left _ _) hkaFromLe, ?_⟩
     rw [hidleVal]
     refine lt_min ?_ ?_

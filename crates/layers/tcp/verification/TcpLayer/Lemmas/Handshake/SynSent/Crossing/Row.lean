@@ -430,8 +430,8 @@ theorem crossing_preserves_fresh_iss {B E : Type}
       ok (.None, after))
     {key : Array U8 32#usize} {cutoff : Nat}
     (selected : TcpLayerTopTimersEmitRow.FreshIssSelected key c)
-    (before : c.incarnation.isn_chosen_at.val ≤ cutoff) :
-    TcpLayerTopTimersEmitRow.FreshIssSelected key after ∧ after.incarnation.isn_chosen_at.val ≤ cutoff := by
+    (before : c.incarnation.isn_chosen_at.val / 1000 ≤ cutoff) :
+    TcpLayerTopTimersEmitRow.FreshIssSelected key after ∧ after.incarnation.isn_chosen_at.val / 1000 ≤ cutoff := by
   obtain ⟨native, result, _, _, ends, _, _, _, _, _, _, iss, _⟩ :=
     arrive_syn_sent_crossing_facts bR bM eR eM c mss ws sackPerm seg bytes shift mssSize
       noAck noRst synSet room positive shiftBound

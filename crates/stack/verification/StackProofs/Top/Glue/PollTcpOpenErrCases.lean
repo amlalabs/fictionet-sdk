@@ -11,6 +11,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
+variable {R MB : Usize} {stack : Stack R MB}
+
 variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
 
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
@@ -89,38 +91,38 @@ theorem listen_err_cases {ts ts' : TcpSocks} {h : sockets.TcpHandle} {endpoint :
           exact .refused row port bound_ first second
 
 inductive ConnectErr (tcp : sockets.TcpMemory TM TE B G C O) (ts : TcpSocks) (h : sockets.TcpHandle)
-    (cx : iface.context.Context) (remote : sockets.Endpoint) (endpoint : sockets.ListenEndpoint) :
+    (cx : iface.context.Context) (stack : Stack R MB) (remote : sockets.Endpoint) (endpoint : sockets.ListenEndpoint) :
     sockets.tcp.ConnectError → TcpSocks → iface.context.Context → Prop
   /-- The handle names no socket. -/
   | stale (row : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Err ())) :
-      ConnectErr tcp ts h cx remote endpoint .InvalidHandle ts cx
+      ConnectErr tcp ts h cx stack remote endpoint .InvalidHandle ts cx
   /-- The socket is in a state `connect` does not open from. -/
   | busy {at_ : Usize} {state : sockets.tcp.State} (row : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_))
       (read : sockets.tcp.TcpSockets.state_at tcp ts at_ = ok state) (past : StackEffect.tcpConnectFrom state = false) :
-      ConnectErr tcp ts h cx remote endpoint .InvalidState ts cx
+      ConnectErr tcp ts h cx stack remote endpoint .InvalidState ts cx
   /-- There are no ends to open. -/
   | ends {at_ : Usize} {state : sockets.tcp.State} {e : sockets.tcp.ConnectError}
       (row : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_))
       (read : sockets.tcp.TcpSockets.state_at tcp ts at_ = ok state) (from_ : StackEffect.tcpConnectFrom state = true)
-      (none_ : sockets.tcp_calls.active_ends cx remote endpoint = ok (.Err e)) :
-      ConnectErr tcp ts h cx remote endpoint e ts cx
+      (none_ : sockets.tcp_calls.active_ends cx stack remote endpoint = ok (.Err e)) :
+      ConnectErr tcp ts h cx stack remote endpoint e ts cx
   /-- The host refused the OPEN between the ends chosen. -/
   | refused {at_ : Usize} {state : sockets.tcp.State} {chosen : addresses.Address × Bool} {port : U16}
       {one last : TcpSocks} {context : iface.context.Context} {why : fictionet_interface_streams.tcp.TcpError}
       {e : sockets.tcp.ConnectError}
       (row : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_))
       (read : sockets.tcp.TcpSockets.state_at tcp ts at_ = ok state) (from_ : StackEffect.tcpConnectFrom state = true)
-      (ends_ : sockets.tcp_calls.active_ends cx remote endpoint = ok (.Ok chosen))
+      (ends_ : sockets.tcp_calls.active_ends cx stack remote endpoint = ok (.Ok chosen))
       (port_ : StackEffect.tcpConnectPort cx endpoint chosen.2 = ok (context, port))
       (opened : sockets.tcp_calls.TcpSockets.open_active tcp one at_
         { «local» := { address := chosen.1, port := port }, remote := remote } chosen.2 = ok (.Err why, last))
       (said : e = .InvalidState ↔ why = .ConnectionAlreadyExists ∨ why = .InsufficientResources) :
-      ConnectErr tcp ts h cx remote endpoint e last context
+      ConnectErr tcp ts h cx stack remote endpoint e last context
 
 theorem connect_err_cases {ts ts' : TcpSocks} {h : sockets.TcpHandle} {cx cx' : iface.context.Context}
     {remote : sockets.Endpoint} {endpoint : sockets.ListenEndpoint} {e : sockets.tcp.ConnectError}
-    (run : sockets.tcp_calls.TcpSockets.connect tcp ts h cx remote endpoint = ok (.Err e, ts', cx')) :
-    ConnectErr tcp ts h cx remote endpoint e ts' cx' := by
+    (run : sockets.tcp_calls.TcpSockets.connect tcp ts h cx stack remote endpoint = ok (.Err e, ts', cx')) :
+    ConnectErr tcp ts h cx stack remote endpoint e ts' cx' := by
   generalize said : core.result.Result.Err e = answer at run
   cases StackEffect.tcpSockets_connect_ran run with
   | stale row => cases said; exact .stale row

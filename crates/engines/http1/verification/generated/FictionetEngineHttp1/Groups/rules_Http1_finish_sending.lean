@@ -9,8 +9,8 @@ public import FictionetEngineHttp1.Groups.SendClose
 public import FictionetEngineHttp1.Groups.Write
 public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_finish_closure
-public import FictionetEngineHttp1.Groups.rules_Http1_half_close
 public import FictionetEngineHttp1.Groups.rules_Http1_active
+public import FictionetEngineHttp1.Groups.rules_Http1_half_close
 public import FictionetEngineHttp1.Groups.rules_Http1_hand_over
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -62,7 +62,7 @@ def rules.Http1.finish_sending
         { self1 with rules := r }
     rules.Http1.finish_closure coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-      fictionet_proto_http1http1sendKnowledgeInst ClockInst self2
+      fictionet_proto_http1http1sendKnowledgeInst ClockInst self2 false
   else
     let (o, o1) := core.option.Option.take self1.pending_handoff
     match o with

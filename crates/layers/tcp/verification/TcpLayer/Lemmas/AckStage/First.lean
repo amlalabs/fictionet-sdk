@@ -364,14 +364,14 @@ theorem advance_una_inner_first (x d : conn.Conn B E) (ack : U64) (stamps : Opti
 
 /-- `duplicate`, a duplicate ACK: a first resend owed after it was owed before, or the row
 entered fast recovery from outside it; and outside fast recovery after it, `HighRxt` is kept. -/
-theorem duplicate_kept (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
+theorem duplicate_kept (x d : conn.Conn B E) (seg : arrive.Seg) (ece newSack : Bool)
     (hmss : x.congestion.mss.val ≤ 65535)
-    (h : arrive.Conn.duplicate iR iM eR eM x window ece newSack = ok d) :
+    (h : arrive.Conn.duplicate iR iM eR eM x seg ece newSack = ok d) :
     (d.incarnation.resend = .First →
       x.incarnation.resend = .First ∨
         (x.congestion.recovery ≠ .Fast ∧ d.congestion.recovery = .Fast)) ∧
       (d.congestion.recovery ≠ .Fast → d.send_cold.rxt = x.send_cold.rxt) := by
-  rcases TcpLayerTopCloseArriveCcSpec.duplicate_cases hmss h with ⟨_, _, starts⟩ | ⟨-, keeps⟩
+  rcases TcpLayerTopCloseArriveCcSpec.duplicate_cases hmss h with ⟨_, starts⟩ | ⟨-, keeps⟩
   · exact ⟨fun _ => .inr ⟨starts.guard.1, starts.recovery⟩, fun slow => absurd starts.recovery slow⟩
   · exact ⟨fun first => .inl (keeps.first.mp first), fun _ => keeps.rxt⟩
 
@@ -409,10 +409,10 @@ owed before and the recovery state is kept; or the ACK advanced and the row is i
 with the resend owed before or `HighRxt` at or below the new SND.UNA; or the ACK advanced and
 the resend was owed before, outside fast recovery. Or the window closed after an expiry, which took
 SND.NXT back to SND.UNA. -/
-theorem AckSackStage.first {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E}
+theorem AckSackStage.first {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E} {threshold : U64}
     {seg : arrive.Seg} {ack : U64}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (stage : AckSackStage iR iM eR eM lwE before row seg ack sack sack_len)
+    (stage : AckSackStage iR iM eR eM lwE before threshold row seg ack sack sack_len)
     (mss : before.congestion.mss.val ≤ 65535) (unaPos : 0 < before.send.una.val)
     (hf : row.incarnation.resend = .First) :
     (row.congestion.recovery = .Fast ∧
@@ -501,17 +501,15 @@ theorem AckSackStage.first {lwE : PoolProofs.Lawful eR eM} {before row : conn.Co
       · obtain ⟨recoverK, recovK⟩ := (nadvSpec adv).2 en
         have kept : (acked.incarnation.resend = .First → prepared.incarnation.resend = .First) ∧
             acked.send_cold.rxt = prepared.send_cold.rxt := by
-          by_cases test : duplicateAckTest prepared seg ack = true
-          · obtain ⟨ns, drun, _⟩ := (dupRun adv).1 test
-            obtain ⟨p1, p2⟩ := duplicate_kept iR iM eR eM prepared acked _ _ _ pMss drun
+          obtain ⟨_, ⟨_, drun⟩ | ⟨e, _⟩, _⟩ := dupRun adv
+          · obtain ⟨p1, p2⟩ := duplicate_kept iR iM eR eM prepared acked _ _ _ pMss drun
             obtain ⟨d1, -⟩ := duplicate_retx iR iM eR eM prepared acked _ _ _ pMss drun
             refine ⟨fun af => (p1 af).elim id
               (fun nf => absurd (recovK.symm.trans nf.2) nf.1), ?_⟩
             by_cases pf : prepared.congestion.recovery = .Fast
             · exact d1.elim id (fun nf => absurd pf nf)
             · exact p2 (fun f => pf (recovK.symm.trans f))
-          · have e := (dupRun adv).2 test
-            subst e
+          · subst e
             exact ⟨id, rfl⟩
         exact Or.inr ⟨kr'.rxt_kept.trans (kept.2.trans kp.rxt_kept),
           by rw [rowCong, same.congestion, recoverK]; exact frame.recover_kept,

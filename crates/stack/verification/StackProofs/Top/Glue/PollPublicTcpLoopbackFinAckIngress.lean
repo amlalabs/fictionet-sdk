@@ -223,7 +223,7 @@ theorem bare_ip_loopback_tcp_first_fin_ack_ingress_of_sockets_with_quiet
         reports_owed := closed.tcp.host.reports_owed || out.reports.pending
         flows }
       iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
-        second.ifcAfter loopbackZeroInstant ⟨[second.frame], none⟩ (clockedSockets closed 0#u64) =
+        second.ifcAfter loopbackZeroInstant ⟨[second.frame], none⟩ (tableClocked closed 0#u64) =
           ok (true, second.ifcAfter, ⟨[], none⟩, loopbackPeerFinReceivedSockets closed receivedHost) := by
   have bound : (second.frame.val.drop 20).length ≤ Usize.max :=
     Nat.le_trans (by rw [List.length_drop]; omega) second.frame.length_ineq
@@ -237,7 +237,7 @@ theorem bare_ip_loopback_tcp_first_fin_ack_ingress_of_sockets_with_quiet
       ends queuedPort portsNe listener reads ready empty clock cookie bytes second.sequence second.acknowledgment
       wireAt sequence seqLift ackLift opened
   refine ⟨after, flows, moved, una, next, fin, sendLen, readback, ?_⟩
-  apply bare_ip_loopback_receive_one_tcp_frame second.ifcAfter (clockedSockets closed 0#u64) second.frame second.datagram
+  apply bare_ip_loopback_receive_one_tcp_frame second.ifcAfter (tableClocked closed 0#u64) second.frame second.datagram
     (.Row 1#usize) _ second.quiet count (by rw [second.packetLength]; decide) (by rw [second.packetLength]; decide)
     second.ipv4 second.ihl (second.total.trans second.packetLength.symm) second.tos second.mf second.offset
     second.protocol second.source second.destination
@@ -281,7 +281,7 @@ theorem bare_ip_loopback_tcp_first_fin_ack_ingress_of_sockets
         reports_owed := closed.tcp.host.reports_owed || out.reports.pending
         flows }
       iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
-        second.ifcAfter loopbackZeroInstant ⟨[second.frame], none⟩ (clockedSockets closed 0#u64) =
+        second.ifcAfter loopbackZeroInstant ⟨[second.frame], none⟩ (tableClocked closed 0#u64) =
           ok (true, second.ifcAfter, ⟨[], none⟩, loopbackPeerFinReceivedSockets closed receivedHost) := by
   obtain ⟨after, flows, status, una, next, fin, length, _, run⟩ :=
     bare_ip_loopback_tcp_first_fin_ack_ingress_of_sockets_with_quiet second closed queued clientPort serverPort
@@ -326,7 +326,7 @@ theorem bare_ip_loopback_tcp_first_fin_ack_ingress
         reports_owed := closed.tcp.host.reports_owed || out.reports.pending
         flows }
       iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
-        second.ifcAfter loopbackZeroInstant ⟨[second.frame], none⟩ (clockedSockets closed 0#u64) =
+        second.ifcAfter loopbackZeroInstant ⟨[second.frame], none⟩ (tableClocked closed 0#u64) =
           ok (true, second.ifcAfter, ⟨[], none⟩, loopbackPeerFinReceivedSockets closed receivedHost) := by
   let server := loopbackPureAckSentRow receiver
   let queued := loopbackServerCloseRow server

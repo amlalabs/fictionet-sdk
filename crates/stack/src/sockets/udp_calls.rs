@@ -539,36 +539,8 @@ const fn left_to_host(
     }
 }
 
-/// Of the addresses the host holds now, the one to send to `remote` from (RFC
-/// 1122 sections 3.3.4.3 and 4.1.3.5, RFC 6724 section 5), if it holds one of
-/// the family.
-#[allow(
-    clippy::inline_always,
-    reason = "keeps the send fused in the caller's loop"
-)]
-#[cfg_attr(not(feature = "small"), inline(always))]
-fn chosen<const R: usize, const MB: usize>(
-    stack: &Stack<R, MB>,
-    remote: Address,
-) -> Option<Address> {
-    let host = &stack.ip.host;
-    match remote {
-        Address::V4(o) => {
-            let remote = u32::from_be_bytes(o);
-            match fictionet_layer_ip::select_source4(&host.v4, host.v4_len, remote) {
-                Some(source) => Some(Address::V4(source.to_be_bytes())),
-                None => None,
-            }
-        }
-        Address::V6(o) => match host.source_for6(u128::from_be_bytes(o)) {
-            Some(source) => Some(Address::V6(source.to_be_bytes())),
-            None => None,
-        },
-    }
-}
-
 /// The source of a send to `to` from a socket bound to `bound`: the one it
-/// names, or `chosen` when it leaves it to the host and the host has one. It is
+/// names, or [`Stack::source_for`] when it leaves it to the host and the host has one. It is
 /// chosen once, at the call, as Linux chooses it in `sendmsg`.
 #[allow(
     clippy::inline_always,
@@ -585,7 +557,7 @@ fn sourced<const R: usize, const MB: usize>(
     if !left_to_host(bound, permission, named, &to.remote.address) {
         return named;
     }
-    match chosen(stack, to.remote.address) {
+    match stack.source_for(to.remote.address) {
         Some(source) => Some(source),
         None => named,
     }

@@ -250,8 +250,11 @@ theorem est_adv_cut_congestion
     unfold eceBlock at hb
     rw [← ece_bit]
     exact ((Bool.and_eq_true _ _).mp hb).2
+  -- the cut needs our SYN acknowledged before this ACK
+  have past : c.send.iss.val < c.send.una.val :=
+    Nat.lt_of_le_of_ne env.iss_le_una fun same => hcut.2 (Or.inl same.symm)
   obtain ⟨ce, frame, -, round, hc2, -⟩ :=
-    adv_ece_congestion (runsLaw laws) env.sacked hlim env.cong notSynReceived notTimeWait
+    TcpEffect.ackCongestion_of_past_iss (ack := ack) past ▸ adv_ece_congestion (runsLaw laws) env.sacked hlim env.cong notSynReceived notTimeWait
       env.next_lim env.send_shift hgo hlift hadv hle hnf hon hece hquiet
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, cubic, -⟩ :=
     TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_ece (runsLaw laws) env.sacked hlim

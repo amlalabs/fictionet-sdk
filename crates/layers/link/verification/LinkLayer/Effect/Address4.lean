@@ -1,7 +1,7 @@
 import FictionetLayerLink
 import Library
 import LinkLayer.Effect.DropOwedArp
-import LinkLayer.Lemmas.Arp.NextArp
+import LinkLayer.Lemmas.Arp.Rearm
 import LinkLayer.Record.SameTactic
 
 /-! # `Link::address4`, the one place proofs read it
@@ -36,8 +36,8 @@ theorem install4_frame (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
     cases Library.ok_inj run
     rfl
   · split at run
-    · iterate 3 obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-      cases Library.ok_inj run
+    · iterate 2 obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
+      obtain ⟨_, rfl⟩ := rearm_arp_frame mem run
       rfl
     · cases Library.ok_inj run
       rfl
@@ -67,8 +67,7 @@ theorem address4_frame (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
       obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-      cases Library.ok_inj run
+      obtain ⟨_, rfl⟩ := rearm_arp_frame mem run
       rfl
 
 /-- With no frame owed `Link::address4` changes the IPv4 addresses, their count and the ARP timer alone. -/
@@ -89,8 +88,8 @@ theorem address4_frame_none (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
       rfl
     · obtain ⟨⟨_, _⟩, -, run⟩ := Library.bind_ok_inv run
       simp only [Std.uncurry_apply_pair] at run
-      iterate 4 obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-      cases Library.ok_inj run
+      iterate 3 obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
+      obtain ⟨_, rfl⟩ := rearm_arp_frame mem run
       rfl
 
 theorem address4_keeps_parts (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
@@ -117,11 +116,6 @@ def owedAfter (owed : List Owed) : fictionet_interface_packets.Address4Request �
   | .Install _ => owed
   | .Withdraw address => owed.filter fun item => !claims address item
 
-/-- The ARP timer is at the next request due: never while the link has no address. -/
-structure ArpDueSet (s : ArrayLink) : Prop where
-  none : s.addresses_len.val = 0 → s.arp_due.val = U64.max
-  some : 0 < s.addresses_len.val → NextArpAddressed s s.arp_due
-
 /-- `Link::address4` on `s` answers `s'`. The ARP timer is set again when the count of addresses changes. -/
 structure Address4Done (s : ArrayLink) (rq : fictionet_interface_packets.Address4Request) (s' : ArrayLink) :
     Prop where
@@ -131,7 +125,7 @@ structure Address4Done (s : ArrayLink) (rq : fictionet_interface_packets.Address
   owed : owedRing s' = owedAfter (owedRing s) rq
   owedStart : s.owed_start.val < 8 → s'.owed_start.val < 8
   owedLen : s'.owed_len.val ≤ s.owed_len.val
-  due : (s'.addresses_len = s.addresses_len ∧ s'.arp_due = s.arp_due) ∨ ArpDueSet s'
+  due : (s'.addresses_len = s.addresses_len ∧ s'.arp_due = s.arp_due) ∨ ArpRearmed s'
   /-- One held already, or one more than four, changes at most the order of the addresses. -/
   again : ∀ address, rq = .Install address → address ∈ held4 s ∨ (held4 s).length = 4 →
     s'.addresses_len = s.addresses_len ∧ s'.arp_due = s.arp_due ∧
@@ -196,12 +190,6 @@ private theorem close_up_spec (len : Usize) (hlen : len.val ≤ 4) :
     have hsub : len.val - 1 - at'.val = (len.val - 1 - (at'.val + 1)) + 1 := by omega
     rw [hsub, List.take_succ_cons]
     rfl
-
-private theorem arpDueSet_of {s : ArrayLink} (addresses : Std.Array U32 4#usize) (len : Usize) :
-    ∃ due, Link.next_arp Mem { s with addresses := addresses, addresses_len := len } = ok due ∧
-      ArpDueSet { s with addresses := addresses, addresses_len := len, arp_due := due } := by
-  obtain ⟨due, run, none, some⟩ := next_arp_spec { s with addresses := addresses, addresses_len := len }
-  exact ⟨due, run, none, fun pos => ⟨(some pos).below, (some pos).reached⟩⟩
 
 private theorem held4_length {s : ArrayLink} (len : s.addresses_len.val ≤ 4) :
     (held4 s).length = s.addresses_len.val := by
@@ -297,7 +285,8 @@ theorem install_held (s : ArrayLink) (a : U32) (len : s.addresses_len.val ≤ 4)
           (by simp [Slice.length, Array.val_to_slice]; omega))
       obtain ⟨more, sum, moreVal⟩ := LinkStationSend.ok_of_spec
         (Usize.add_spec (x := s.addresses_len) (y := 1#usize) (by scalar_tac))
-      obtain ⟨due, next, set⟩ := arpDueSet_of (s := s) (arrayMutBack s.addresses table) more
+      obtain ⟨due, next, set⟩ := rearm_arp_spec
+        { s with addresses := arrayMutBack s.addresses table, addresses_len := more }
       refine ⟨_, { run := ?_, held := ?_, len := ?_, owed := ?_, owedStart := ?_, owedLen := ?_, due := .inr set
                    again := fun other named stays => by
                      cases named
@@ -345,8 +334,9 @@ private theorem withdraw_done (s : ArrayLink) (a : U32) (len : s.addresses_len.v
       (Usize.sub_spec (x := s.addresses_len) (y := 1#usize) (by scalar_tac))
     obtain ⟨table, clear, tableVal⟩ := LinkStationSend.ok_of_spec
       (Slice.update_spec moved fewer 0#u32 (by simp [Slice.length, closed.size]; scalar_tac))
-    obtain ⟨due, next, set⟩ := arpDueSet_of
-      (s := { s with owed := owed, owed_start := first, owed_len := count }) (arrayMutBack s.addresses table) fewer
+    obtain ⟨due, next, set⟩ := rearm_arp_spec
+      { s with owed := owed, owed_start := first, owed_len := count
+               addresses := arrayMutBack s.addresses table, addresses_len := fewer }
     refine ⟨{ s with owed := owed, owed_start := first, owed_len := count
                      addresses := arrayMutBack s.addresses table, addresses_len := fewer, arp_due := due },
       { run := ?_, held := ?_, len := ?_, owed := dropped.owed, owedStart := fun _ => dropped.start,
@@ -406,10 +396,8 @@ theorem withdraw4_held {s s' : ArrayLink} {a : U32} (len : s.addresses_len.val �
     obtain ⟨table, clear, run⟩ := Library.bind_ok_inv run
     obtain ⟨table0, clear0, other⟩ := Library.bind_ok_inv other
     obtain rfl := Library.ok_inj (clear.symm.trans clear0)
-    obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, -, other⟩ := Library.bind_ok_inv other
-    cases Library.ok_inj run
-    cases Library.ok_inj other
+    obtain ⟨_, rfl⟩ := rearm_arp_frame Mem run
+    obtain ⟨_, rfl⟩ := rearm_arp_frame Mem other
     exact ⟨rfl, rfl⟩
 
 theorem address4_held (s : ArrayLink) (rq : fictionet_interface_packets.Address4Request)
@@ -438,8 +426,7 @@ theorem address4_queue {s s' : ArrayLink} {rq : fictionet_interface_packets.Addr
     · split at run
       · obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
         obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-        obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-        cases Library.ok_inj run
+        obtain ⟨_, rfl⟩ := rearm_arp_frame Mem run
         exact ⟨start, queued⟩
       · cases Library.ok_inj run
         exact ⟨start, queued⟩
@@ -460,19 +447,19 @@ theorem address4_queue {s s' : ArrayLink} {rq : fictionet_interface_packets.Addr
       obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-      cases Library.ok_inj run
+      obtain ⟨_, rfl⟩ := rearm_arp_frame Mem run
       exact bounds
 
-/-- `Link::next_arp` after a change of the addresses, on two links. -/
-private theorem next_due_same {s t : ArrayLink} {places : Std.Array U32 4#usize} {len : Usize} {due : U64}
-    (ran : Link.next_arp Mem { s with addresses := places, addresses_len := len } = ok due) :
-    ∃ due', Link.next_arp Mem { t with addresses := places, addresses_len := len } = ok due' ∧
-      (t.neighbours = s.neighbours → due' = due) := by
-  obtain ⟨due', ran', -⟩ := next_arp_spec { t with addresses := places, addresses_len := len }
-  refine ⟨due', ran', fun rows => Library.ok_inj ?_⟩
-  rw [← ran', ← ran]
-  exact next_arp_same rows rfl
+/-- `Link::rearm_arp` after a change of the addresses, on two links. -/
+private theorem rearm_same {s t s' : ArrayLink} {places : Std.Array U32 4#usize} {len : Usize}
+    (ran : Link.rearm_arp Mem { s with addresses := places, addresses_len := len } = ok s') :
+    ∃ due, Link.rearm_arp Mem { t with addresses := places, addresses_len := len } =
+        ok { t with addresses := places, addresses_len := len, arp_due := due } ∧
+      (t.neighbours = s.neighbours → t.now = s.now → due = s'.arp_due) := by
+  obtain ⟨due, again, -⟩ := rearm_arp_spec { t with addresses := places, addresses_len := len }
+  exact ⟨due, again, fun rows now =>
+    congrArg (·.arp_due) (Library.ok_inj (again.symm.trans
+      (rearm_arp_same (s := { s with addresses := places, addresses_len := len }) rows rfl now ran)))⟩
 
 /-- What `address4_reads` says of the links `s'` and `t'` that one request leaves of `s` and `t`. -/
 structure Address4Same (s t s' t' : ArrayLink) : Prop where
@@ -481,9 +468,9 @@ structure Address4Same (s t s' t' : ArrayLink) : Prop where
   owed : t'.owed = s'.owed
   owedStart : t'.owed_start = s'.owed_start
   owedLen : t'.owed_len = s'.owed_len
-  due : t.neighbours = s.neighbours → t.arp_due = s.arp_due → t'.arp_due = s'.arp_due
+  due : t.neighbours = s.neighbours → t.now = s.now → t.arp_due = s.arp_due → t'.arp_due = s'.arp_due
 
-/-- What it does depends on the addresses and the queue alone; the new ARP timer also on the ARP table. -/
+/-- What it does depends on the addresses and the queue alone; the new ARP timer also on the ARP table and the clock. -/
 theorem address4_reads {s t s' : ArrayLink} {rq : fictionet_interface_packets.Address4Request}
     (table : t.addresses = s.addresses) (count : t.addresses_len = s.addresses_len) (owed : t.owed = s.owed)
     (first : t.owed_start = s.owed_start) (queued : t.owed_len = s.owed_len)
@@ -504,20 +491,19 @@ theorem address4_reads {s t s' : ArrayLink} {rq : fictionet_interface_packets.Ad
       obtain ⟨_, put, run⟩ := Library.bind_ok_inv run
       cases Library.ok_inj run
       rw [shift, Std.bind_ok, less, Std.bind_ok, put, Std.bind_ok]
-      exact ⟨_, rfl, rfl, rfl, owed, first, queued, fun _ due => due⟩
+      exact ⟨_, rfl, rfl, rfl, owed, first, queued, fun _ _ due => due⟩
     · rw [ite_eq_right below] at run ⊢
       by_cases room : s.addresses_len < s.addresses.to_slice.len
       · simp only [room, ↓reduceIte] at run ⊢
         obtain ⟨_, put, run⟩ := Library.bind_ok_inv run
         obtain ⟨_, sum, run⟩ := Library.bind_ok_inv run
-        obtain ⟨_, due, run⟩ := Library.bind_ok_inv run
-        obtain ⟨_, due', same⟩ := next_due_same (t := t) due
-        cases Library.ok_inj run
-        rw [put, Std.bind_ok, sum, Std.bind_ok, due', Std.bind_ok]
-        exact ⟨_, rfl, rfl, rfl, owed, first, queued, fun rows _ => same rows⟩
+        obtain ⟨_, again, same⟩ := rearm_same (t := t) run
+        obtain ⟨_, rfl⟩ := rearm_arp_frame Mem run
+        rw [put, Std.bind_ok, sum, Std.bind_ok, again]
+        exact ⟨_, rfl, rfl, rfl, owed, first, queued, fun rows now _ => same rows now⟩
       · simp only [room, ↓reduceIte] at run ⊢
         cases Library.ok_inj run
-        exact ⟨_, rfl, rfl, rfl, owed, first, queued, fun _ due => due⟩
+        exact ⟨_, rfl, rfl, rfl, owed, first, queued, fun _ _ due => due⟩
   | Withdraw a =>
     dsimp only at run ⊢
     unfold Link.withdraw4 at run ⊢
@@ -540,19 +526,18 @@ theorem address4_reads {s t s' : ArrayLink} {rq : fictionet_interface_packets.Ad
     by_cases absent : idx = s.addresses_len
     · rw [ite_eq_left absent] at run ⊢
       cases Library.ok_inj run
-      exact ⟨_, rfl, table, rfl, rfl, rfl, rfl, fun _ due => due⟩
+      exact ⟨_, rfl, table, rfl, rfl, rfl, rfl, fun _ _ due => due⟩
     · rw [ite_eq_right absent] at run ⊢
       simp only [array_as_mut_eq, Std.bind_ok, Std.uncurry_apply_pair, table] at run ⊢
       obtain ⟨_, shift, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, less, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, clear, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, due, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, due', same⟩ :=
-        next_due_same (s := { s with owed := ring, owed_start := start, owed_len := len })
-          (t := { t with owed := ring, owed_start := start, owed_len := len }) due
-      cases Library.ok_inj run
-      rw [shift, Std.bind_ok, less, Std.bind_ok, clear, Std.bind_ok, due', Std.bind_ok]
-      exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, fun rows _ => same rows⟩
+      obtain ⟨_, again, same⟩ :=
+        rearm_same (s := { s with owed := ring, owed_start := start, owed_len := len })
+          (t := { t with owed := ring, owed_start := start, owed_len := len }) run
+      obtain ⟨_, rfl⟩ := rearm_arp_frame Mem run
+      rw [shift, Std.bind_ok, less, Std.bind_ok, clear, Std.bind_ok, again]
+      exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, fun rows now _ => same rows now⟩
 
 /-- Withdrawing an address the link holds leaves it one address fewer, and no more frames owed. -/
 theorem withdraw4_fewer {s s' : ArrayLink} {a : U32} (holds : a ∈ held4 s)
@@ -581,8 +566,7 @@ theorem withdraw4_fewer {s s' : ArrayLink} {a : U32} (holds : a ∈ held4 s)
     obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
     obtain ⟨count, less, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run
+    obtain ⟨_, rfl⟩ := rearm_arp_frame Mem run
     obtain ⟨down, sub, value⟩ := Library.ok_of_spec
       (Usize.sub_spec (x := s.addresses_len) (y := 1#usize) (by scalar_tac))
     cases Library.ok_inj (sub.symm.trans less)

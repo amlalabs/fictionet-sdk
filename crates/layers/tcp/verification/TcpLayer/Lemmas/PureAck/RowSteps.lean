@@ -180,7 +180,8 @@ private theorem transported {laws : TcpStorageLaws mem} {b x : conn.Conn Bf Rn}
     (nextB : x.send.next = b.send.next) (finB : x.send.fin = b.send.fin)
     (keptB : x.recv = b.recv ∧ x.recv_buffer = b.recv_buffer ∧ x.send_buffer = b.send_buffer ∧
       x.sacked = b.sacked ∧ x.flight = b.flight ∧ x.agreed = b.agreed ∧
-      x.congestion = b.congestion ∧ x.cc = b.cc ∧ x.rtt_config = b.rtt_config ∧ x.rtt = b.rtt) :
+      (x.congestion = b.congestion ∨ x.congestion = TcpEffect.initialThreshold b.congestion) ∧
+      x.cc = b.cc ∧ x.rtt_config = b.rtt_config ∧ x.rtt = b.rtt) :
     RingWf (bufLaw laws) x.send_buffer ∧ PlanningFlightWf (runsLaw laws) x ∧
       TcpLayerSackInv.RunsInv (runsLaw laws) x.sacked (x.send.una.val + 1) x.send.max.val ∧
       seq.CYCLE.val ≤ x.send.iss.val ∧ x.send.iss.val ≤ x.send.una.val ∧
@@ -203,8 +204,13 @@ private theorem transported {laws : TcpStorageLaws mem} {b x : conn.Conn Bf Rn}
   · rw [maxB]; exact sound.maxLimit
   · rw [recvB]; exact sound.recvLimit
   · rw [agreedB]; exact sound.shift
-  · rw [congB, ccB]; exact sound.congestion
-  · rw [congB]; exact sound.windowCap
+  · rw [ccB]
+    rcases congB with same | initial
+    · rw [same]; exact sound.congestion
+    · rw [initial]; exact sound.congestion
+  · rcases congB with same | initial
+    · rw [same]; exact sound.windowCap
+    · rw [initial]; exact ⟨sound.windowCap.1, Nat.le_refl _⟩
   · rw [unaB, maxB]; exact sound.sendRoom
   · rw [rttConfigB]; exact sound.rttConfig
   · rw [rttB]; exact sound.rtt
@@ -219,7 +225,8 @@ private theorem advancing (laws : TcpStorageLaws mem) {b x : conn.Conn Bf Rn} {a
     (nextB : x.send.next = b.send.next) (finB : x.send.fin = b.send.fin)
     (keptB : x.recv = b.recv ∧ x.recv_buffer = b.recv_buffer ∧ x.send_buffer = b.send_buffer ∧
       x.sacked = b.sacked ∧ x.flight = b.flight ∧ x.agreed = b.agreed ∧
-      x.congestion = b.congestion ∧ x.cc = b.cc ∧ x.rtt_config = b.rtt_config ∧ x.rtt = b.rtt)
+      (x.congestion = b.congestion ∨ x.congestion = TcpEffect.initialThreshold b.congestion) ∧
+      x.cc = b.cc ∧ x.rtt_config = b.rtt_config ∧ x.rtt = b.rtt)
     (finX : x.state = .Established → x.send.fin = .None)
     (freshX : (x.state = .SynReceived ∨ x.state = .Established ∨ x.state = .FinWait1 ∨
       x.state = .FinWait2) → x.recv.fin = false)
@@ -249,7 +256,7 @@ private theorem advancing (laws : TcpStorageLaws mem) {b x : conn.Conn Bf Rn} {a
   have outer : arrive.Conn.advance_una bR bM eR eM x ack none = ok y := by
     rw [TcpEffect.advance_una_eq]; exact run
   have storage := TcpLayerArrive.una_step_receive_storage bR bM eR eM e
-    ⟨0#u32, 0#u32, 0#u8, 0#u16, 0#u16, 0#usize, 0#usize, none⟩ ack true (fun _ => false) false false y run
+    ⟨0#u32, 0#u32, 0#u8, 0#u16, 0#u16, 0#usize, 0#usize, none⟩ ack true false false false y run
   obtain ⟨sentKept, settled, tail⟩ := advance_tail bR bM eR eM run ecn max new.2
   have binding := TcpLayerOuter.Out.kept
     (TcpLayerOuter.arrive_Conn_advance_una_inner_out bR bM eR eM e ack none false) run
@@ -422,7 +429,12 @@ private theorem taking (laws : TcpStorageLaws mem) {b : conn.Conn Bf Rn} {seqWir
     rw [zero] at value
     exact absurd value (Nat.mul_pos opened (Nat.two_pow_pos _)).ne
   obtain ⟨x, open_, o⟩ := opening (mem := mem) (ack := ack) clock sound.mask sound.recvLimit at_ shifted
-  obtain ⟨st, sent, mask, changed, shape⟩ := o.shape
+  have congestion := o.congestion
+  have slowX : x.congestion.ssthresh.val ≤ 1073725440 := by
+    rcases congestion with same | initial
+    · rw [same]; exact slow
+    · rw [initial]; exact Nat.le_refl _
+  obtain ⟨st, sent, mask, changed, cong, shape⟩ := o.shape
   let n := noted x window scaled
   have acked : textAcked n ack = textAcked b ack := by
     change min ack.val (match x.send.fin with | .None => seq.FAR.val | .Queued => seq.FAR.val | .Sent at_ => at_.val) -
@@ -463,9 +475,9 @@ private theorem taking (laws : TcpStorageLaws mem) {b : conn.Conn Bf Rn} {seqWir
     cases b.state <;> simp
     cases b.send.fin <;> simp
   obtain ⟨y, advance, d⟩ := advancing (x := n) laws sound o.mask o.iss o.una o.max o.next o.fin
-    (by subst shape; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩) finN fresh ackedN (ack := ack)
+    (by subst shape; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, congestion, rfl, rfl, rfl⟩) finN fresh ackedN (ack := ack)
     (by change x.send.una.val < _ ∧ _ ≤ x.send.max.val; rw [o.una, o.max]; exact new)
-    (by rw [acked]; exact fits) (by subst shape; exact slow)
+    (by rw [acked]; exact fits) slowX
   rw [acked] at d
   have yRecv : y.recv = b.recv := d.receiver.1.trans (by subst shape; rfl)
   have ySent := d.sent

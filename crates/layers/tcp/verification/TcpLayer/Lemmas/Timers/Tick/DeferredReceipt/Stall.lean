@@ -341,7 +341,7 @@ theorem deferred_rtoStallSince_and_count {Secret : Type} {cfgOf : Secret → Loc
       rw [hzw]; simp only [Bool.false_eq_true, ↓reduceIte]; rw [hord]
       simp only [hsyn, decide_true, Bool.not_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
         hunaNeFar]
-    · have hzwIff := zeroWindowRegime_iff_window_zero hrm hft hntw hiss huna hsyn
+    · have hzwIff := zeroWindowRegime_iff_window_zero hrm hft hntw hiss (Nat.le_of_eq (congrArg UScalar.val huna)) hsyn
       by_cases hw0 : row.send.window = 0#u64
       · have hzw : zeroWindowRegime inc.agreed inc.proto = true := hzwIff.mpr hw0
         have hlt : row.send.iss.val < row.send.max.val := by
@@ -387,7 +387,7 @@ theorem deferred_rtoStallSince_and_count {Secret : Type} {cfgOf : Secret → Loc
     · have hzw : zeroWindowRegime inc.agreed inc.proto = false := by
         unfold zeroWindowRegime; rw [hsynIff.mpr hsyn]; rfl
       simp [hzw, hsyn, hunaNeFar, hunaFin]
-    · have hzwIff := zeroWindowRegime_iff_window_zero hrm hft hntw hiss huna hsyn
+    · have hzwIff := zeroWindowRegime_iff_window_zero hrm hft hntw hiss (Nat.le_of_eq (congrArg UScalar.val huna)) hsyn
       by_cases hw0 : row.send.window = 0#u64
       · have hzw : zeroWindowRegime inc.agreed inc.proto = true := hzwIff.mpr hw0
         have hpaEq : probesAnswered inc.agreed inc.proto =

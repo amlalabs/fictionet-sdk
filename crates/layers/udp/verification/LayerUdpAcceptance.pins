@@ -138,7 +138,7 @@ spec Udp.Spec.HostSpec Udp.Host.Address.multicast.match_1 610231963720291934
 spec Udp.Spec.HostSpec Udp.Host.Address.octets.match_1 3799844147109484917
 
 theorem UdpLayerRfc.take_rfc
-statement 2712522162
+statement 2294280094
 spec StackBoundary StackBoundary.AddressFacts 1948774591167920401
 spec StackBoundary StackBoundary.Datagram 15444022993841244797
 spec StackBoundary StackBoundary.LinkCast 11351226671165401011

@@ -21,10 +21,10 @@ theorem arrive.Conn.duplicate.keeps {B : Type _} {E : Type _} (coreconvertAsRefB
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) (window : Std.U16) (ece_block : Bool)
+  assemble.Run)) (self : conn.Conn B E) (seg : arrive.Seg) (ece_block : Bool)
   (new_sack : Bool)
     (out : conn.Conn B E) (c : Nat)
-    (h : (arrive.Conn.duplicate coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self window ece_block new_sack).run = ok (out, c)) :
+    (h : (arrive.Conn.duplicate coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg ece_block new_sack).run = ok (out, c)) :
     Grows self out 0 0 0 := by
   have hbase : Base self := trivial
   unfold arrive.Conn.duplicate at h

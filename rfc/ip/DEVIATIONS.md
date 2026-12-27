@@ -146,6 +146,22 @@
   overlapping octets.
 - **Goes away** No.
 
+## An IPv4 fragment with no data ends its reassembly
+
+- **Does** A fragment that carries no data is discarded, and so is the
+  incomplete datagram it belongs to, if other fragments of it are on hand. No
+  ICMP error goes out.
+- **RFC 791 section 3.2** The example reassembly procedure would take such a
+  fragment in. The example fragmentation procedure makes none: it cuts a
+  datagram only when "the total length is" not "less than or equal the maximum
+  transmission unit", so data is left for the second fragment.
+- **Kind** Adds a limit.
+- **Why** Linux does the same: `ip_frag_queue` (net/ipv4/ip_fragment.c) drops
+  the queue when `end == offset`. Kept as the first fragment, it would also leave
+  a Time Exceeded without the "at least the first 8 data octets of the datagram"
+  that RFC 1122 section 3.2.2 asks for.
+- **Goes away** No.
+
 ## Path MTU lowers only on transport-validated feedback
 
 - **Does** IP does not lower an IPv4 or IPv6 path MTU estimate when an ICMP

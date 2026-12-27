@@ -48,12 +48,12 @@ theorem listen_with_mtu_ignored {B E : Type} (i1 : core.convert.AsRef B (Slice U
 theorem arrive_row_with_mtu_ignored {B E : Type} (i1 : core.convert.AsRef B (Slice U8))
     (i2 : core.convert.AsMut B (Slice U8)) (i3 : core.convert.AsRef E (Slice assemble.Run))
     (i4 : core.convert.AsMut E (Slice assemble.Run)) (row : conn.Conn B E)
-    (key : Std.Array U8 32#usize) (decoded : fictionet_proto_tcp.segment.Decoded)
+    (key : Std.Array U8 32#usize) {micros : Std.U64} (decoded : fictionet_proto_tcp.segment.Decoded)
     (sg : arrive.Seg) (bytes : Slice U8) (network : fictionet_proto_tcp.segment.Network)
     (sp dp : U16) (ce twOffers : Bool) (now : U64) (mtu mtu' : U32)
     (ignore : ListenIgnores sg) :
-    arrive_row_with_mtu i1 i2 i3 i4 row key decoded sg bytes network sp dp ce twOffers now mtu =
-      arrive_row_with_mtu i1 i2 i3 i4 row key decoded sg bytes network sp dp ce twOffers now mtu' := by
+    arrive_row_with_mtu i1 i2 i3 i4 row key micros decoded sg bytes network sp dp ce twOffers now mtu =
+      arrive_row_with_mtu i1 i2 i3 i4 row key micros decoded sg bytes network sp dp ce twOffers now mtu' := by
   have toMtu : ∀ (r : conn.Conn B E) (ends : conn.Ends),
       fictionet_layer_tcp.listen i1 i2 i3 i4 r key decoded.options.mss decoded.options.window_scale
         decoded.options.sack_permitted sg ends now =

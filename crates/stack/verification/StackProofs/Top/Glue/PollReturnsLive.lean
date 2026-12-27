@@ -133,7 +133,7 @@ theorem PollLive.finish {s : p.State} (live : PollLive b s) (tick : U64) : ∃ s
   obtain ⟨swept, next, run⟩ := sweep_returns p (ss := { s.sockets with tcp := { s.sockets.tcp with now := tick } })
     ⟨reached.pollTables.tcp.of_host rfl, reached.pollTables.udp⟩
   have clocked : PublicPollAt p (s.withSockets { s.sockets with tcp := { s.sockets.tcp with now := tick } }) m :=
-    reached.clocked tick
+    reached.clocked tick s.sockets.tcp.host.micros
   obtain ⟨after, same, there, mtu⟩ := public_swept_reached
     (before := s.withSockets { s.sockets with tcp := { s.sockets.tcp with now := tick } }) run clocked synced
   have run : sockets.upper.SocketSet.finish_poll p.tcp p.udp s.sockets tick = ok (swept, next) := by
@@ -172,7 +172,7 @@ theorem PublicReached.enters {before : p.State} {m : PublicModel p} (reached : P
     (premises : PollPremises p) (timestamp : time.Instant) : ∃ eff timed ready,
       iface.InterfaceOf.advance_time before.ifaceState timestamp = ok (eff, timed) ∧
       (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok ready ∧
-      PollEntered m.base ((before.withIface ready).withSockets (clockedSockets before.sockets timed.stack.last_now)) := by
+      PollEntered m.base ((before.withIface ready).withSockets (clockedSockets before.sockets timed.stack.last_now timed.clockMicros)) := by
   obtain ⟨eff, timed, ready, next, clock, configured, there, base⟩ :=
     reached.poll_enters premises.routes timestamp
   exact ⟨eff, timed, ready, clock, configured, next, base, there⟩

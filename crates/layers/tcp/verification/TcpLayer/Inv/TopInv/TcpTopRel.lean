@@ -65,7 +65,7 @@ from `key` at its recorded clock, no later than the host clock `clock`
 (RFC 9293 section 3.4.1: the ISN is chosen when the connection is initiated). -/
 def FreshIsnClock {B E : Type} (key : Std.Array U8 32#usize) (row : conn.Conn B E) (clock : U64) : Prop :=
   row.reopen.from_tw = false → row.incarnation.isn = .Seated → FirstSynPending row →
-    FreshIssSelected key row ∧ row.incarnation.isn_chosen_at.val ≤ clock.val
+    FreshIssSelected key row ∧ row.incarnation.isn_chosen_at.val / 1000 ≤ clock.val
 
 theorem FreshIsnClock.of_step {B E : Type} {key : Std.Array U8 32#usize}
     {before after : conn.Conn B E}

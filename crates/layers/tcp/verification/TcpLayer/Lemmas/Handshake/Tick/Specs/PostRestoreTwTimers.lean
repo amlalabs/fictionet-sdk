@@ -229,7 +229,8 @@ theorem idle_due_syn_spec {B E : Type}
               (min c.timers.time_wait.val (min c.timers.ack.val idle1.val))))) := by
   have hsyn' : c.incarnation.state = .SynSent ∨ c.incarnation.state = .SynReceived := hsyn
   have huna' : c.incarnation.send.una = c.incarnation.send.iss := huna_eq
-  obtain ⟨el, hel, helv⟩ := sub0_spec now c.incarnation.retrans.retry_since
+  obtain ⟨el, hel, helv⟩ := sub0_spec now (TcpEffect.undeliveredSince c)
+  rw [TcpEffect.undeliveredSince_of_syn huna'] at helv
   have notAnswered : ¬ TcpEffect.ProbeAnswered c := fun answered => by
     obtain ⟨-, -, above⟩ := answered
     rw [huna'] at above

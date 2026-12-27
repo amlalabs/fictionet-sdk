@@ -392,19 +392,6 @@ theorem fin_ne_prev_of_seq {sg : Segment} {r : UInt32}
     simp only [UInt32.toNat_add, UInt32.toNat_sub, hd, UInt32.toNat_one, Nat.reducePow] at h2 <;>
     omega
 
-theorem upsertReport_aborted (prs : List (Nat × Report)) (nm : Nat) :
-    upsertReport prs nm .aborted = prs ++ [(nm, .aborted)] := by
-  unfold upsertReport
-  have hgo : ∀ xs : List (Nat × Report), upsertReport.go nm .aborted xs = (false, xs) := by
-    intro xs
-    induction xs with
-    | nil => rfl
-    | cons x rest ih =>
-      rcases x with ⟨n, r'⟩
-      have hsame : sameReportSlot r' .aborted = false := by cases r' <;> rfl
-      simp [upsertReport.go, hsame, ih]
-  rw [hgo]; rfl
-
 private theorem coldMaskSound_of_mono {B E : Type} {c1 c2 : conn.Conn B E}
     (hs1 : ColdMaskSound c1)
     (hcm : c2.cold_mask = c1.cold_mask)

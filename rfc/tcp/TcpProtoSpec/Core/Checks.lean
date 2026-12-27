@@ -409,11 +409,11 @@ theorem exWireOffset_one (net : Network) (lp rp : UInt16) :
   simp [h0, hk]
 
 /-- Pick the timer's origin so this example retains wire ISN 1000 for the
-    secret 0. The timer still advances by 250 counts per millisecond. -/
+    secret 0. The timer still advances by one count every 4 microseconds. -/
 def exWireConfig : LocalConfig :=
   { initialPathLimit := 1500, mmsR := 1500, rcvBuff := 65535, rcvShiftWanted := 7,
     clock := { ticks := fun t => t, offset := 0 },
-    isnClock := fun t => t * 250 + (2 ^ 32 + 750 - exWireOffset 0 exNet 12345 80),
+    isnClock := fun t => t / 4 + (2 ^ 32 + 750 - exWireOffset 0 exNet 12345 80),
     isnOffset := exWireOffset 0,
     rfc5961Rst := false, rfc5961Syn := false, rfc5961Ack := false,
     maxSndWndCap := none }
@@ -496,7 +496,7 @@ theorem exWireOffset_lt (secret : Nat) : exWireOffset secret exNet 12345 80 < 2 
 /-- The former configuration: the timer subtracts each secret's own F(). -/
 def exCancelCfgOf (secret : Nat) : LocalConfig :=
   { exWireConfig with
-    isnClock := fun t => t * 250 + (2 ^ 32 + 750 - exWireOffset secret exNet 12345 80),
+    isnClock := fun t => t / 4 + (2 ^ 32 + 750 - exWireOffset secret exNet 12345 80),
     isnOffset := exWireOffset secret }
 
 /-- RFC 9293 section 3.4.1: the cancelling timer still passes the clock
@@ -504,15 +504,15 @@ def exCancelCfgOf (secret : Nat) : LocalConfig :=
 private theorem cancellingClock_public (secret : Nat) :
     IsnClockOk (exCancelCfgOf secret).isnClock 0 ∧
     ∀ t, UInt32.ofNat ((exCancelCfgOf secret).isnClock t +
-      (exCancelCfgOf secret).isnOffset exNet 12345 80) = UInt32.ofNat (t * 250 + 750) := by
+      (exCancelCfgOf secret).isnOffset exNet 12345 80) = UInt32.ofNat (t / 4 + 750) := by
   constructor
   · exact isnClockOk_exact _
   · intro t
     have bound := exWireOffset_lt secret
-    change UInt32.ofNat (t * 250 + (2 ^ 32 + 750 - exWireOffset secret exNet 12345 80) +
+    change UInt32.ofNat (t / 4 + (2 ^ 32 + 750 - exWireOffset secret exNet 12345 80) +
       exWireOffset secret exNet 12345 80) = _
-    rw [show t * 250 + (2 ^ 32 + 750 - exWireOffset secret exNet 12345 80) +
-      exWireOffset secret exNet 12345 80 = 2 ^ 32 + (t * 250 + 750) by omega]
+    rw [show t / 4 + (2 ^ 32 + 750 - exWireOffset secret exNet 12345 80) +
+      exWireOffset secret exNet 12345 80 = 2 ^ 32 + (t / 4 + 750) by omega]
     simp [UInt32.ofNat_add]
 
 /-- RFC 9293 section 3.4.1: the keyed obligation rejects that cancelling
@@ -536,7 +536,7 @@ def exWireAgreed : Agreed :=
   { sendMss := 536, rcvShift := 0, sndShift := 0, tsOk := false }
 
 theorem exWireIsn :
-    UInt32.ofNat (exWireConfig.isnClock 1 + exWireConfig.isnOffset exNet 12345 80) = 1000 := by
+    UInt32.ofNat (exWireConfig.isnClock 1000 + exWireConfig.isnOffset exNet 12345 80) = 1000 := by
   have bound := exWireOffset_lt 0
   change UInt32.ofNat (250 + (2 ^ 32 + 750 - exWireOffset 0 exNet 12345 80) +
     exWireOffset 0 exNet 12345 80) = 1000

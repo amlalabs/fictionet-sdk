@@ -31,7 +31,7 @@ inductive FinishSendingRun (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
       (hr : (if s1.server then ok s1.rules else connection.Rules.request_sent s1.rules w.number) = ok r)
       (hcl : w.close.closing = true)
       (hhc : rules.Http1.half_close aR aM cB hH kK cC { s1 with rules := r } = ok s2)
-      (hfc : rules.Http1.finish_closure aR aM cB hH kK cC s2 = ok s')
+      (hfc : rules.Http1.finish_closure aR aM cB hH kK cC s2 false = ok s')
   | ready
       (s1 : Http1 B H K C HEAD LINES PENDING USER WIRE) (r : connection.Rules PENDING)
       (hact : rules.Http1.active aR aM cB hH kK cC s = ok s1)

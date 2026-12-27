@@ -233,16 +233,16 @@ theorem noBind_refuted : ¬ OpenCallsMeet noBind := by
 /-- A real use: a network the constructors make, with a free row and a program that names port 80. Its stack
 takes a listen on that port and a connect to it. The native run beside this file makes the calls of `net`. -/
 theorem open_calls_real_use : ∃ (n : NetOf Lo) (server client : sockets.TcpHandle) (first both : Lo.Sockets)
-    (listening connecting : Lo.TcpTable) (cx : iface.context.Context), Reached n ∧ TcpRoom n ∧
+    (listening connecting : Lo.TcpTable) (cx : iface.context.Context) (stack : Stack Lo.R Lo.MB), Reached n ∧ TcpRoom n ∧
       (asIs : core.convert.Into LocalEnd LocalEnd).into (port 80#u16) = ok (port 80#u16) ∧
       sockets.SocketSet.add_tcp Lo.tcp Lo.udp n.sockets = ok (.Ok server, first) ∧
       sockets.SocketSet.add_tcp Lo.tcp Lo.udp first = ok (.Ok client, both) ∧
       sockets.tcp_calls.TcpSockets.listen Lo.tcp both.tcp server (stackListenEndpoint (port 80#u16)) = ok (.Ok (), listening) ∧
-      sockets.tcp_calls.TcpSockets.connect Lo.tcp listening client cx ⟨.V4 home, 80#u16⟩ ⟨some (.V4 home), 1024#u16⟩ =
+      sockets.tcp_calls.TcpSockets.connect Lo.tcp listening client cx stack ⟨.V4 home, 80#u16⟩ ⟨some (.V4 home), 1024#u16⟩ =
         ok (.Ok (), connecting, cx) := by
   obtain ⟨i, ss, start, run, _⟩ := tcp_loopback_rearmed_runs ⟨⟨zeros⟩, ⟨zeros⟩⟩ ⟨zeros⟩ ⟨zeros⟩ 1#u32 zeros 80#u16 1024#u16
     (by decide) (by decide) (by decide) six six (by decide) (by decide)
-  exact ⟨_, _, _, _, _, _, _, _, addressed start run, room run.addServer, rfl,
+  exact ⟨_, _, _, _, _, _, _, _, _, addressed start run, room run.addServer, rfl,
     run.addServer, run.addClient, run.listen, run.connect⟩
 
 #print axioms alwaysCloses_refuted

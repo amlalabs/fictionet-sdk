@@ -1,5 +1,6 @@
 import FictionetLayerTcp.Groups.arrive_Conn_ack_of_syn
 import Library
+import TcpLayer.Effect.Congestion.Constants
 
 /-! # `Conn::ack_of_syn`, the one place proofs read it
 
@@ -12,8 +13,11 @@ section 3.10.7.4, SYN-RECEIVED):
   and sets `changed` to `true`.
 - In any other state, the state and `changed` remain unchanged.
 
-In all cases it updates `SND.WND` (to `offered`, the window the ACK offers, see
-`offered_by`), `SND.WL1` (lifted from `RCV.NXT` via `seq.lift_seq`), `SND.WL2`, and
+In all cases it sets `ssthresh` to its initial value, `LARGEST_WINDOW` (RFC 5681
+section 3.1: "The initial value of ssthresh SHOULD be set arbitrarily high"),
+whatever the loss of our SYN left there, updates `SND.WND` (to `offered`, the
+window the ACK offers, see `offered_by`), `SND.WL1` (lifted from `RCV.NXT` via
+`seq.lift_seq`), `SND.WL2`, and
 `MAX.SND.WND` (raised to the new `SND.WND`), and refreshes the cold mask via
 `conn.Conn.refresh_cold_mask`.
 
@@ -43,6 +47,53 @@ def ackOfSynSend (send : conn.Sending) (wnd wl1 wl2 : U64) : conn.Sending :=
     edge := if core.num.U64.saturating_add wl2 wnd > send.edge then core.num.U64.saturating_add wl2 wnd
       else send.edge }
 
+/-- The congestion state with `ssthresh` at its initial value, `LARGEST_WINDOW`. -/
+def initialThreshold (c : congestion.Congestion) : congestion.Congestion :=
+  { c with ssthresh := 1073725440#u64 }
+
+/-- The congestion state an in-range ACK `ack` is processed on: `ssthresh` at its
+initial value when the ACK is the first of our SYN (`ack_of_syn` ran), the row's
+own state otherwise. -/
+abbrev ackCongestion {B E : Type} (c : conn.Conn B E) (ack : U64) : congestion.Congestion :=
+  { c.incarnation.congestion with
+    ssthresh := if c.incarnation.send.una = c.incarnation.send.iss ∧
+        c.incarnation.send.una.val < ack.val then 1073725440#u64
+      else c.incarnation.congestion.ssthresh }
+
+theorem ackCongestion_of_syn {B E : Type} {c : conn.Conn B E} {ack : U64}
+    (h : c.incarnation.send.una = c.incarnation.send.iss ∧ c.incarnation.send.una.val < ack.val) :
+    ackCongestion c ack = initialThreshold c.incarnation.congestion := by
+  unfold ackCongestion initialThreshold; rw [ite_eq_left h]
+
+theorem ackCongestion_of_not_syn {B E : Type} {c : conn.Conn B E} {ack : U64}
+    (h : ¬ (c.incarnation.send.una = c.incarnation.send.iss ∧
+      c.incarnation.send.una.val < ack.val)) :
+    ackCongestion c ack = c.incarnation.congestion := by
+  unfold ackCongestion; rw [ite_eq_right h]
+
+/-- SND.UNA past ISS: our SYN was acknowledged before. -/
+theorem ackCongestion_of_past_iss {B E : Type} {c : conn.Conn B E} {ack : U64}
+    (h : c.incarnation.send.iss.val < c.incarnation.send.una.val) :
+    ackCongestion c ack = c.incarnation.congestion :=
+  ackCongestion_of_not_syn fun syn => absurd (congrArg UScalar.val syn.1) (Nat.ne_of_gt h)
+
+/-- The initial value is the largest window, so a row's `ssthresh` within it stays within it. -/
+theorem ackCongestion_ssthresh_le {B E : Type} {c : conn.Conn B E} {ack : U64}
+    (h : c.incarnation.congestion.ssthresh.val ≤ 1073725440) :
+    (ackCongestion c ack).ssthresh.val ≤ 1073725440 := by
+  by_cases syn : c.incarnation.send.una = c.incarnation.send.iss ∧
+      c.incarnation.send.una.val < ack.val
+  · rw [ackCongestion_of_syn syn]; exact Nat.le_refl _
+  · rw [ackCongestion_of_not_syn syn]; exact h
+
+theorem le_ackCongestion_ssthresh {B E : Type} {c : conn.Conn B E} {ack : U64} {floor : Nat}
+    (old : floor ≤ c.incarnation.congestion.ssthresh.val) (initial : floor ≤ 1073725440) :
+    floor ≤ (ackCongestion c ack).ssthresh.val := by
+  by_cases syn : c.incarnation.send.una = c.incarnation.send.iss ∧
+      c.incarnation.send.una.val < ack.val
+  · rw [ackCongestion_of_syn syn]; exact initial
+  · rw [ackCongestion_of_not_syn syn]; exact old
+
 /-- What a run of `arrive.Conn.ack_of_syn` produces. -/
 inductive AckOfSynRun (self : conn.Conn B E) (seg_seq : U32) (offered : U64) (ack : U64) :
     conn.Conn B E → Prop
@@ -57,6 +108,7 @@ inductive AckOfSynRun (self : conn.Conn B E) (seg_seq : U32) (offered : U64) (ac
           incarnation :=
             { self.incarnation with
               state := conn.State.Established
+              congestion := initialThreshold self.incarnation.congestion
               send := ackOfSynSend self.incarnation.send offered pos ack }
           changed := true } = ok out) :
       AckOfSynRun self seg_seq offered ack out
@@ -71,6 +123,7 @@ inductive AckOfSynRun (self : conn.Conn B E) (seg_seq : U32) (offered : U64) (ac
           incarnation :=
             { self.incarnation with
               state := conn.State.FinWait1
+              congestion := initialThreshold self.incarnation.congestion
               send := ackOfSynSend self.incarnation.send offered pos ack }
           changed := true } = ok out) :
       AckOfSynRun self seg_seq offered ack out
@@ -83,6 +136,7 @@ inductive AckOfSynRun (self : conn.Conn B E) (seg_seq : U32) (offered : U64) (ac
         { self with
           incarnation :=
             { self.incarnation with
+              congestion := initialThreshold self.incarnation.congestion
               send := ackOfSynSend self.incarnation.send offered pos ack } } = ok out) :
       AckOfSynRun self seg_seq offered ack out
 
@@ -148,6 +202,7 @@ private def body (self : conn.Conn B E) (seg_seq : U32) (offered : U64) (ack : U
           incarnation :=
             { self.incarnation with
               state := conn.State.Established
+              congestion := initialThreshold self.incarnation.congestion
               send := ackOfSynSend self.incarnation.send offered pos ack }
           changed := true }
     else
@@ -156,6 +211,7 @@ private def body (self : conn.Conn B E) (seg_seq : U32) (offered : U64) (ack : U
           incarnation :=
             { self.incarnation with
               state := conn.State.FinWait1
+              congestion := initialThreshold self.incarnation.congestion
               send := ackOfSynSend self.incarnation.send offered pos ack }
           changed := true }
   else
@@ -163,16 +219,17 @@ private def body (self : conn.Conn B E) (seg_seq : U32) (offered : U64) (ack : U
       { self with
         incarnation :=
           { self.incarnation with
+            congestion := initialThreshold self.incarnation.congestion
             send := ackOfSynSend self.incarnation.send offered pos ack } }
 
 private theorem ack_of_syn_body (self : conn.Conn B E) (seg_seq : U32) (offered : U64)
     (ack : U64) :
     arrive.Conn.ack_of_syn iR iM eR eM self seg_seq offered ack =
       body iR iM eR eM self seg_seq offered ack := by
-  unfold arrive.Conn.ack_of_syn body ackOfSynSend
+  unfold arrive.Conn.ack_of_syn body ackOfSynSend initialThreshold
   cases hstate : self.incarnation.state <;>
-    simp only [hstate, stateFlag, lift, bind_ok, uncurry_apply_pair, Bool.false_eq_true,
-      ↓reduceIte, if_ok_eq]
+    simp only [hstate, stateFlag, lift, bind_ok, congestion.LARGEST_WINDOW_eq, uncurry_apply_pair,
+      Bool.false_eq_true, ↓reduceIte, if_ok_eq]
   cases self.incarnation.send.fin <;>
     simp only [finNoneFlag, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
 

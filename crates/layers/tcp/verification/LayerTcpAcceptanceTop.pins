@@ -141,8 +141,8 @@ spec TcpProtoSpec.Core.Segment TcpProtoSpec.IpVersion 4570608075572283569
 spec TcpProtoSpec.Endpoint.Mandatory TcpProtoSpec.IsnClockDrivenOk 6802016125277933287
 spec TcpProtoSpec.Endpoint.Mandatory TcpProtoSpec.IsnClockDrivenOkWith 7633038384477464266
 spec TcpProtoSpec.Core.Config TcpProtoSpec.IsnClockIndependent 6299615667285063461
-spec TcpProtoSpec.Core.Config TcpProtoSpec.IsnClockOk 15299162756653161568
-spec TcpProtoSpec.Core.Should TcpProtoSpec.IsnFormulaOk 18309663316977923264
+spec TcpProtoSpec.Core.Config TcpProtoSpec.IsnClockOk 262792446113023202
+spec TcpProtoSpec.Core.Should TcpProtoSpec.IsnFormulaOk 17290713156236687676
 spec TcpProtoSpec.Core.Config TcpProtoSpec.IsnKeyedOk 12989544662000921970
 spec TcpProtoSpec.Endpoint.KeepAlive TcpProtoSpec.KeepAliveOk 6568512520049800909
 framework RfcFormTcp TcpProtoSpec.Linked 2658819973338061799
@@ -194,7 +194,7 @@ spec TcpProtoSpec.Core.Trace TcpProtoSpec.ReopenTsForNewOk 6959508045611279880
 spec TcpProtoSpec.Core.Log TcpProtoSpec.Reply 13973674105594743532
 spec TcpProtoSpec.Core.RecvReply TcpProtoSpec.ReplyOk 17728933749665819911
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Report 8156818565382096348
-spec TcpProtoSpec.Endpoint.Mandatory TcpProtoSpec.ReportSoundOk 6852179892052293075
+spec TcpProtoSpec.Endpoint.Mandatory TcpProtoSpec.ReportSoundOk 1106591826378093123
 spec TcpProtoSpec.Endpoint.RetransmitTiming TcpProtoSpec.RetransmitTimingAtSend 13291906785742918868
 spec TcpProtoSpec.Endpoint.RetransmitTiming TcpProtoSpec.RetransmitTimingOkFor 15140086358765473558
 spec TcpProtoSpec.Endpoint.Finished TcpProtoSpec.RetransmittedOnExpiry 12713933035486865525
@@ -238,7 +238,7 @@ spec TcpProtoSpec.Endpoint.ApplicationCalls TcpProtoSpec.SynRequiresOpenOk 38263
 spec TcpProtoSpec.Core.RecvOk TcpProtoSpec.SyncedActionOk 6784864318607030375
 spec TcpWireSpec TcpProtoSpec.TcpOption 17423789427543869417
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Threshold 9525176213369282987
-spec TcpProtoSpec.Endpoint.TimeoutClose TcpProtoSpec.TimeoutCloseOk 7080867255104692717
+spec TcpProtoSpec.Endpoint.TimeoutClose TcpProtoSpec.TimeoutCloseOk 7322010208281328720
 spec TcpProtoSpec.Endpoint.RetransmitTiming TcpProtoSpec.TimeoutResendOk 15947022708059862736
 spec TcpProtoSpec.Core.Log TcpProtoSpec.TimesOk 6157826442752183364
 spec TcpProtoSpec.Endpoint.Settings TcpProtoSpec.TimestampOfferOkWith 15633619013633532448
@@ -385,7 +385,7 @@ spec TcpProtoSpec.Core.RecvState TcpProtoSpec.isProbe 11717884514997259752
 spec TcpProtoSpec.Endpoint.Ecn TcpProtoSpec.isRecoveryDeflation 17200582570910854646
 spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.isSackDupAck 15796750722918227068
 spec TcpProtoSpec.Endpoint.Settings TcpProtoSpec.isTwSynDrop 14081220623024702490
-spec TcpProtoSpec.Core.Config TcpProtoSpec.isnCountsPerMs 69349287075693338
+spec TcpProtoSpec.Core.Config TcpProtoSpec.isnMicrosPerCount 7308589242456108156
 spec TcpProtoSpec.Core.Log TcpProtoSpec.keepAliveForm 552796911466544530
 spec TcpProtoSpec.Endpoint.Settings TcpProtoSpec.keepAliveNow 10537976184440537017
 spec TcpProtoSpec.Endpoint.TimeoutClose TcpProtoSpec.keepAlivesUnanswered 10443038429026838874
@@ -525,7 +525,7 @@ spec TcpProtoSpec.Core.TsEcnState TcpProtoSpec.repeatsOpeningSyn 118404664717490
 spec TcpProtoSpec.Endpoint.Ecn TcpProtoSpec.repeatsOutstandingSynAck 11246944184451593683
 spec TcpProtoSpec.Endpoint.Settings TcpProtoSpec.reportsOn 7751316082725197487
 spec TcpProtoSpec.Endpoint.Congestion TcpProtoSpec.resentByTimer 4266593332014404754
-spec TcpProtoSpec.Endpoint.ApplicationReports TcpProtoSpec.resetReport 14252454794908072371
+spec TcpProtoSpec.Endpoint.ApplicationReports TcpProtoSpec.resetReport 2219296769293156364
 spec TcpProtoSpec.Core.RecvState TcpProtoSpec.restartsTimeWait 3289628618662367176
 framework RfcFormTcp TcpProtoSpec.resumedOwn 13045333000602750210
 spec TcpProtoSpec.Endpoint.RetryClocks TcpProtoSpec.retransmissionTimeouts 17366202122197394632
@@ -608,7 +608,7 @@ spec TcpProtoSpec.Core.Log TcpProtoSpec.txs 7425896576131112145
 spec TcpProtoSpec.Lookup TcpProtoSpec.unspecifiedSource 6015985795078381042
 spec TcpProtoSpec.Endpoint.ApplicationReports TcpProtoSpec.urgentEndOffset 8979885145002517419
 spec TcpProtoSpec.Endpoint.Settings TcpProtoSpec.userRoute 11955262819894596588
-spec TcpProtoSpec.Endpoint.ApplicationReports TcpProtoSpec.userTimeoutExpiredAt 17098071503564843862
+spec TcpProtoSpec.Endpoint.ApplicationReports TcpProtoSpec.userTimeoutExpiredAt 7033177607519887418
 spec TcpProtoSpec.Endpoint.Settings TcpProtoSpec.userTimeoutNow 13483591041745614474
 spec TcpProtoSpec.Core.Log TcpProtoSpec.windowScaleSeen 10414507098284211795
 spec TcpProtoSpec.Core.Trace TcpProtoSpec.windowUpdate 1665980866592892487

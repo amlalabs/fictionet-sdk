@@ -82,6 +82,7 @@ private theorem accept_ack_go_storage (x d : conn.Conn B E) (seg : arrive.Seg)
       · rw [← ok_inj eceRun]; exact recordedStorage
     obtain ⟨advanced, advanceRun, h⟩ := bind_ok_inv h
     obtain ⟨stepped, advanceRun, held⟩ := TcpEffect.start_ece_hold_choice_inv advanceRun
+    simp only [TcpLayerHas.has_eq, bind_ok] at advanceRun
     have steppedStorage : ackReceiveStorage full stepped = ackReceiveStorage full x :=
       (una_step_ack_storage iR iM eR eM full eceRow seg ack _ _ _ learned stepped advanceRun
         (fun hf _ => by

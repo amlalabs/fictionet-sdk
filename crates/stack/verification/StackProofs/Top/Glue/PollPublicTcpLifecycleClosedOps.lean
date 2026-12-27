@@ -29,6 +29,7 @@ namespace StackGlue.Poll
 section ClosedTcpLifecycleOps
 
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {stack : Stack R MB}
 variable {driver : device.Device D}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 variable {E₁ B₁ U₁ W₁ D₁ E₂ B₂ U₂ W₂ D₂ E₃ B₃ U₃ W₃ D₃ E₄ B₄ U₄ W₄ D₄ : Type}
@@ -126,7 +127,7 @@ theorem tcpSockets_connect_moves_ports
     {ts ts' : TcpSocks} {cx cx' : iface.context.Context}
     {h : sockets.TcpHandle} {remote : sockets.Endpoint} {ep : sockets.ListenEndpoint}
     {res : core.result.Result Unit sockets.tcp.ConnectError}
-    (run : sockets.tcp_calls.TcpSockets.connect tcp ts h cx remote ep = ok (res, ts', cx')) :
+    (run : sockets.tcp_calls.TcpSockets.connect tcp ts h cx stack remote ep = ok (res, ts', cx')) :
     cx' = { cx with ports := cx'.ports } := by
   unfold sockets.tcp_calls.TcpSockets.connect at run
   obtain ⟨r, _, run⟩ := Library.bind_ok_inv run
@@ -188,7 +189,7 @@ theorem tcpSockets_connect_keeps_addressing_and_mtu
     {ts ts' : TcpSocks} {cx cx' : iface.context.Context}
     {h : sockets.TcpHandle} {remote : sockets.Endpoint} {ep : sockets.ListenEndpoint}
     {res : core.result.Result Unit sockets.tcp.ConnectError}
-    (run : sockets.tcp_calls.TcpSockets.connect tcp ts h cx remote ep = ok (res, ts', cx')) :
+    (run : sockets.tcp_calls.TcpSockets.connect tcp ts h cx stack remote ep = ok (res, ts', cx')) :
     cx'.device_ip_mtu = cx.device_ip_mtu ∧ cx'.addressing = cx.addressing :=
   have moved := tcpSockets_connect_moves_ports run
   ⟨congrArg (·.device_ip_mtu) moved, congrArg (·.addressing) moved⟩

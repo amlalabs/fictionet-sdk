@@ -126,9 +126,11 @@ theorem server_drive_step {ch : Choices} {config : Config}
       no_req := fun e he => by rcases hcp.evs_eq with rfl | rfl <;> simp at he; subst he; trivial
       inv := hcp.inv, user_push := ⟨es, hp, fun e he => noReqHead_of_benign (hb e he)⟩
     }⟩
-  | timeout s2 s3 hab hhc hfc =>
-    obtain ⟨sc, es1, hp1, hb1⟩ := abandon_response_core aR aM cB hH kK cC s s2 hab
-    obtain ⟨evs, hcp⟩ := server_half_close_finish aR aM cB hH kK cC (hI.of_sameCore sc) hhc hfc
+  | timeout hstop =>
+    obtain ⟨run⟩ := stop_effect aR aM cB hH kK cC s s' hstop
+    obtain ⟨sc, es1, hp1, hb1⟩ := abandon_response_core aR aM cB hH kK cC s run.s_ab run.abandon
+    obtain ⟨evs, hcp⟩ := server_half_close_finish aR aM cB hH kK cC (hI.of_sameCore sc)
+      run.half_close run.finish_closure
     obtain ⟨es2, hp2, hb2⟩ := hcp.user_benign
     refine ⟨evs, {
       no_req := fun e he => by rcases hcp.evs_eq with rfl | rfl <;> simp at he; subst he; trivial
@@ -563,12 +565,14 @@ theorem server_command_step {ch : Choices} {config : Config}
           Or.inr ⟨k, hwp.mod_eq, rfl⟩⟩
     | close hcmd hac =>
       rcases application_close_effect aR aM cB hH kK cC s s1 done1 hac with
-        ⟨hf, rfl⟩ | ⟨ht, ⟨hap⟩⟩
+        ⟨hf, rfl⟩ | ⟨ht, hstop⟩
       · obtain ⟨hI', href'⟩ := hcancel rfl hI hf
         exact ⟨[], by simp, by simpa using hI', Or.inl href'⟩
       · have heq := hdone ht; subst heq
-        obtain ⟨sc, -⟩ := abandon_response_core aR aM cB hH kK cC s hap.s_ab hap.abandon
-        obtain ⟨evs, hcp⟩ := server_half_close_finish aR aM cB hH kK cC (hI.of_sameCore sc) hap.half_close hap.finish_closure
+        obtain ⟨run⟩ := stop_effect aR aM cB hH kK cC s _ hstop
+        obtain ⟨sc, -⟩ := abandon_response_core aR aM cB hH kK cC s run.s_ab run.abandon
+        obtain ⟨evs, hcp⟩ := server_half_close_finish aR aM cB hH kK cC (hI.of_sameCore sc)
+          run.half_close run.finish_closure
         subst hcmd
         exact ⟨evs, fun e he => by rcases hcp.evs_eq with rfl | rfl <;> simp at he; subst he; trivial,
           hcp.inv, Or.inr hcp.mem_close⟩

@@ -1,5 +1,4 @@
-import LinkLayer.Lemmas.Progress.StateAgree
-import LinkLayer.Lemmas.Nd.NowRs
+import LinkLayer.Lemmas.Progress.SolicitDue
 import LinkLayer.Effect.Wake
 import LinkLayer.Effect.DeferredNow
 
@@ -27,25 +26,10 @@ theorem solicitation_not_owed {c : _root_.Link.Calls.Config} {s : ArrayLink}
     (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake Mem s = ok w)
     (later : s.now.val < w.val) : ¬ q.SolicitationOwed s.now.val := by
   rintro ⟨-, ⟨e, enabled, rs, -, over⟩, notDeferred⟩
-  have on : s.nd.enabled = .Yes ∧ s.nd.enabled_at.val = e := by
-    have read := inv.enabled_eq
-    rw [enabled] at read
-    cases h : s.nd.enabled <;> rw [h] at read
-    · cases read
-    · exact ⟨rfl, (Option.some.inj read).symm⟩
-  have none_sent : s.nd.solicitations = 0#u8 :=
-    UScalar.eq_of_val_eq (by have := inv.rs_len.1; rw [rs] at this; exact this.symm)
-  have planned := inv.rs_asked on.1 none_sent
-  have at_delay : s.nd.solicit_at.val = activeAt (s.nd.enabled_at.val + s.nd.rs_delay.val) := by
-    rcases sol planned with first | ⟨some_sent, -⟩
-    · exact first.2
-    · rw [none_sent] at some_sent; exact absurd some_sent (by decide)
-  have delay := (inv.enabled_inv.2 on.1).2.2
-  have due := inv.due_bound.1
+  have due := due_by_solicitation inv sol enabled rs
   have reached : s.due.val ≤ s.now.val := by
     simp only [_root_.Link.Nd.Host.maxRtrSolicitationDelay] at over
-    unfold activeAt at at_delay
-    omega
+    exact due.trans ((activeAt_le _).trans over)
   obtain ⟨w', run', answer⟩ := LinkEffect.wake_effect Mem s
   rw [run, ok.injEq] at run'
   subst run'

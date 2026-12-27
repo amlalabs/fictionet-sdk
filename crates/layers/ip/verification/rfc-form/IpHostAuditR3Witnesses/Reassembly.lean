@@ -67,7 +67,7 @@ theorem r3_c1_positive_frag4_first :
     unfold Addressed4 testCfg frag4a frag4aHdr udp16Payload hostIp4 dirBcast4; decide +kernel
   have hnw : ¬ Whole4 frag4a := by
     unfold Whole4 frag4a frag4aHdr udp16Payload; decide +kernel
-  have hal : Aligned (piece4 frag4a) := by
+  have hal : Aligned (piece4 frag4a) ∧ (piece4 frag4a).bytes ≠ [] := by
     unfold Aligned piece4 frag4a frag4aHdr udp16Payload; decide +kernel
   have hm : (piece4 frag4a).more = true := by
     unfold piece4 frag4a frag4aHdr udp16Payload; decide +kernel
@@ -220,7 +220,7 @@ theorem r3_c3_positive_2frag_udp4_complete :
       unfold Addressed4 testCfg frag4a frag4aHdr udp16Payload hostIp4 dirBcast4; decide +kernel
     have hnw : ¬ Whole4 frag4a := by
       unfold Whole4 frag4a frag4aHdr udp16Payload; decide +kernel
-    have hal : Aligned (piece4 frag4a) := by
+    have hal : Aligned (piece4 frag4a) ∧ (piece4 frag4a).bytes ≠ [] := by
       unfold Aligned piece4 frag4a frag4aHdr udp16Payload; decide +kernel
     have hm : (piece4 frag4a).more = true := by
       unfold piece4 frag4a frag4aHdr udp16Payload; decide +kernel
@@ -235,7 +235,7 @@ theorem r3_c3_positive_2frag_udp4_complete :
       unfold Addressed4 testCfg frag4b frag4bHdr udp16Payload hostIp4 dirBcast4; decide +kernel
     have hnw : ¬ Whole4 frag4b := by
       unfold Whole4 frag4b frag4bHdr udp16Payload; decide +kernel
-    have hal : Aligned (piece4 frag4b) := by
+    have hal : Aligned (piece4 frag4b) ∧ (piece4 frag4b).bytes ≠ [] := by
       unfold Aligned piece4 frag4b frag4bHdr udp16Payload; decide +kernel
     have hkeq : Host.key4 frag4b = Host.key4 frag4a := by
       unfold Host.key4 frag4a frag4aHdr frag4b frag4bHdr udp16Payload; decide +kernel

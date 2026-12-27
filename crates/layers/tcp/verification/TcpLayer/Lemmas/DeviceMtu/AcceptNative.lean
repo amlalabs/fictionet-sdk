@@ -258,7 +258,7 @@ theorem mtu_arrive_listen_syn_native {mem : memory.Memory M Bf Rn Rw Ow}
   have harr_row1 :
       arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        row1 s0.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port ce
+        row1 s0.key s0.micros decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port ce
         (TcpEffect.rowSynOffer row1 sg) eff curMtu = ok (.None, row_ts) := by
     rw [TcpEffect.arrive_row_with_mtu_eq]
     refine TcpLayerAnswers.no_wait_answer ?_ (row := row_ts) hr'_text (.of_none hr'_fin)

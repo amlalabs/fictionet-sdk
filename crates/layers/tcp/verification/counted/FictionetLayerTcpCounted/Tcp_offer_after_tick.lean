@@ -79,7 +79,7 @@ def Tcp.offer_after_tick
               memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
               memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
               memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-              { row2 with reset := r } self.key self.built eff1
+              { row2 with reset := r } self.key self.micros self.built eff1
           let (b4, row4, planned1) ←
             if planned = PLAN_AGAIN
             then
@@ -90,7 +90,7 @@ def Tcp.offer_after_tick
                   memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                   memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                   memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row3
-                  self.key b3 eff1
+                  self.key self.micros b3 eff1
               _root_.Counted.C.pure (b5, row5, planned2)
             else _root_.Counted.C.pure (b3, row3, planned)
           if planned1 != 1#u8

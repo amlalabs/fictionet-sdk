@@ -208,6 +208,7 @@ theorem sweep_leaving (frame : TcpPollFrame tcp I) {a b : TcpSocks} {now : U64} 
 /-- An entries-and-sizes fact supplies the native TCP phase frame. -/
 theorem phase (frame : TcpPollFrame tcp I) : TcpPhaseFrame tcp I where
   same start entries _ _ := frame.same start entries
+  clocked _ _ start := frame.same start ⟨rfl, rfl, rfl⟩
   marked start entries _ := frame.same start entries
   learned start _ := frame.same start ⟨rfl, rfl, rfl⟩
   failed start _ := frame.same start ⟨rfl, rfl, rfl⟩

@@ -1,4 +1,4 @@
-import LinkLayer.Effect.PlaceFor
+import LinkLayer.Effect.PlaceToAdd
 import LinkLayer.Effect.PlaceToTeach
 import LinkLayer.Effect.ReceiveLimit.EgressArp
 import LinkLayer.Effect.ReceiveLimit.TimersBase
@@ -24,7 +24,7 @@ theorem learn_withLimit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A
       Link.forget_failure mem s address >>= fun r => ok (withLimit limit r) := by
     limit_free_lite [Link.forget_failure, nextArp_limit]
   have offered (t : Link M A N O N6 R6 D6 Ow OU) :=
-    place_for_same mem (s := t) (t := withLimit limit t) rfl now .Peer
+    place_to_add_same mem (s := t) (t := withLimit limit t) rfl rfl rfl address now
   have taught (t : Link M A N O N6 R6 D6 Ow OU) := place_to_teach_same mem (s := t) (t := withLimit limit t) rfl now
   unfold withLimit at forgets offered taught
   limit_free_lite [Link.learn, Link.arp_group4, Link.broadcast4, Link.neighbours_len, Link.place_of, Link.held,

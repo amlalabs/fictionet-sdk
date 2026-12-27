@@ -96,7 +96,7 @@ theorem loopback_native_fin_wait_two_skip (host : AppVecTcpHost) (server client 
     rw [fields.state]
     cases client.incarnation.isn <;> simp
   have plan := loopback_native_fin_wait_two_plan_none client fields
-  have planned : plan_row bRef bMut eRef eMut client host.key host.built 0#u64 =
+  have planned : plan_row bRef bMut eRef eMut client host.key host.micros host.built 0#u64 =
       ok (0#u8, quiet, host.built) := by
     rw [TcpEffect.plan_row_eq, loopback_clock_kept fields.now, Std.bind_ok, ready, Std.bind_ok]
     simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok, loopback_wait_kept fields.empty (.inr fields.finGone), plan, quiet]

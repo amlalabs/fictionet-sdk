@@ -49,7 +49,7 @@ theorem accept_ack_nothing_new {row : conn.Conn B E} {seg : arrive.Seg}
     exacts [first.symm, second.symm]
   exact (accept_ack_effect iR iM eR eM _ _ _ _ _ _).mpr
     (.active offer (other nofun nofun) (.skip (.inl rfl)) (.plain (.inl ecn))
-      (.keep (.inl (Nat.le_refl _)) (.inr (.inr (.inr (.inl (Nat.le_of_eq (congrArg UScalar.val acked)))))))
+      (.keep (.inl (Nat.le_refl _)) (.inr (.inr (.inl (Nat.le_of_eq (congrArg UScalar.val acked))))))
       (.keep (.inl rfl))
       (.take (Nat.le_refl _) (Nat.le_of_eq (congrArg UScalar.val acked.symm)) lifted take)
       (.of_open iR iM eR eM (by change row.incarnation.send.window ≠ _; rwa [same]) (by rwa [window]))

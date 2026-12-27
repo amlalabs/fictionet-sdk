@@ -144,7 +144,7 @@ theorem deferred_r2_iff {Secret : Type} {cfgOf : Secret → LocalConfig}
       have hel : conn.r2SynMs.val ≤ now.val - row.retrans.retry_since.val := hr2.2.2.2.1
       have := conn.r2SynMs_val
       exact ⟨hcnt4, by omega⟩
-  · have hzwIff := zeroWindowRegime_iff_window_zero hrm hft hntw hiss huna hsyn
+  · have hzwIff := zeroWindowRegime_iff_window_zero hrm hft hntw hiss (Nat.le_of_eq (congrArg UScalar.val huna)) hsyn
     by_cases hr2Far : row.settings.r2_ms = seq.FAR
     · rw [hth2]; simp only [hsyn, hr2Far, ↓reduceIte]
       constructor
@@ -269,7 +269,7 @@ theorem deferred_r2_cond_snoc_metadata {M : Type} (cfg : EndpointConfig) (a : Ag
     earliestOutstanding a (proj (tr ++ [e])) = none ∧
     deferredRtoOrigin a (tr ++ [e]) = some o ∧
     earliestRtoPosition a (tr ++ [e]) = some o.seq ∧
-    userTimeoutExpiredAt a (tr ++ [e]) t = userTimeoutExpiredAt a tr t ∧
+    (userTimeoutExpiredAt a tr t = false → userTimeoutExpiredAt a (tr ++ [e]) t = false) ∧
     thresholds cfg a (tr ++ [e]) o.seq = thresholds cfg a tr o.seq ∧
     rtoStallSince a (tr ++ [e]) o.seq = rtoStallSince a tr o.seq ∧
     retransmissionTimeouts a (tr ++ [e]) o.seq = retransmissionTimeouts a tr o.seq ∧
@@ -292,9 +292,9 @@ theorem deferred_r2_cond_snoc_metadata {M : Type} (cfg : EndpointConfig) (a : Ag
     cases e with
     | user t' uc => cases uc with | setR2 r => exact absurd rfl (hnr2 t' r) | _ => rfl
     | _ => rfl
-  have hutEq : userTimeoutExpiredAt a (tr ++ [e]) t = userTimeoutExpiredAt a tr t :=
+  have hut : userTimeoutExpiredAt a tr t = false → userTimeoutExpiredAt a (tr ++ [e]) t = false :=
     TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_snoc_nonTxRx a tr e t hnt (horig.trans ho.symm)
-      (by rw [hproj]) hnexp hnut
+      (by rw [hproj]) (.inr hnexp) hnut
   have hth : thresholds cfg a (tr ++ [e]) o.seq = thresholds cfg a tr o.seq := by
     unfold thresholds; rw [hsnd, hr2Eq, horig, ho]
   have hordVal : ∀ xs : List (Entry M), deferredRtoOrigin a xs = some o →
@@ -361,7 +361,7 @@ theorem deferred_r2_cond_snoc_metadata {M : Type} (cfg : EndpointConfig) (a : Ag
     rw [hreact i r m' hi0]
     exact hold i r m' hi0 ha hece hmay hred c hc hcw (fun j hj1 hj2 e' he' =>
       hno j hj1 (by simp; omega) e' (by rwa [List.getElem?_append_left hj2]))
-  refine ⟨heo', horig, hpos, hutEq, hth, hclock, htime, hr1Eq, hr2Eq', fun kind hkind hr2Shape hcond => ?_⟩
+  refine ⟨heo', horig, hpos, hut, hth, hclock, htime, hr1Eq, hr2Eq', fun kind hkind hr2Shape hcond => ?_⟩
   have hcore :
       TimerR2CloseCond cfg a tr t → TimerR2CloseCond cfg a (tr ++ [e]) t := by
     rintro ⟨hut0, ⟨episode⟩, hece0⟩
@@ -369,7 +369,7 @@ theorem deferred_r2_cond_snoc_metadata {M : Type} (cfg : EndpointConfig) (a : Ag
       Option.some.inj (episode.selected_position.symm.trans hpos0)
     obtain ⟨n, ms, thresholdEq⟩ := hr2Shape episode.threshold
       (by rw [← posEq]; exact episode.selected_threshold)
-    refine ⟨hutEq.trans hut0, ⟨{
+    refine ⟨hut hut0, ⟨{
       sequence := o.seq, threshold := .timeoutsAndElapsed n ms
       probes_unanswered := by rw [hproj]; exact episode.probes_unanswered
       selected_position := hpos
@@ -704,7 +704,7 @@ theorem deferred_r2_meta_helpers {Secret : Type} {cfgOf : Secret → LocalConfig
       unfold zeroWindowRegime at hzw
       rw [hsynIff.mpr hs] at hzw; cases hzw
     have hw0 : row.send.window = 0#u64 :=
-      (zeroWindowRegime_iff_window_zero hrm hft hntw hiss huna hnotSyn).mp hzw
+      (zeroWindowRegime_iff_window_zero hrm hft hntw hiss (Nat.le_of_eq (congrArg UScalar.val huna)) hnotSyn).mp hzw
     have hpFin : row.retrans.probe_since.val < seq.FAR.val := by
       have h1 := hr2.1
       simpa [hnotSyn, hw0] using h1

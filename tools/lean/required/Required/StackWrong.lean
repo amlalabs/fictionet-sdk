@@ -7,6 +7,7 @@ import StackProofs.Acceptance.WrongTakenBack
 import StackProofs.Acceptance.WrongBackOff
 import StackProofs.Acceptance.WrongWake
 import StackProofs.Acceptance.WrongData
+import StackProofs.Acceptance.WrongCrossed
 import StackProofs.Acceptance.WrongFirstHop
 import StackProofs.Acceptance.WrongSendRefused
 import StackProofs.Acceptance.WrongEcho
@@ -53,6 +54,13 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.replies_across
   StackAccept.no_routers
   StackAccept.routers
+  StackAccept.swapped_joins
+  StackAccept.swappedRoute_taken
+  StackAccept.swappedPath_taken
+  StackAccept.swappedUdp_joins
+  StackAccept.swappedUdp_taken
+  StackAccept.right_segments
+  StackAccept.right_answered
 
 #rests_on_foundations
   StackAccept.refusesEvery_refuted
@@ -138,3 +146,6 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.waits_for_hop
   StackAccept.far_source_refuted
   StackAccept.zero_source_refuted
+  StackAccept.swappedRoute_refuted
+  StackAccept.swappedPath_refuted
+  StackAccept.swappedUdp_refuted

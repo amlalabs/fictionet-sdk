@@ -34,7 +34,7 @@ def connection.Rules.tunnel_allowed
     | none => ok false
     | some info =>
       let b := core.option.Option.is_some info.error
-      if b
+      if b || (¬ info.received)
       then ok false
       else connection.Rules.may_close self
 

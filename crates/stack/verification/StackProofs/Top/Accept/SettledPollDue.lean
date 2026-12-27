@@ -98,7 +98,7 @@ theorem TcpDueKept.at_begun (kept : TcpDueKept before) {isIp udpEmpty received :
   | poll entry => exact (tcp_due_covers_frame _).before_egress entry kept.covers
   | egress run =>
     exact (tcp_due_covers_frame _).egress_entry run.entered
-      ((tcp_due_covers_frame _).same kept.covers ⟨rfl, rfl, rfl⟩ rfl rfl)
+      ((tcp_due_covers_frame _).clocked _ _ kept.covers)
 
 /-- `poll` starts its loop at a public state, and the deadline holds there. -/
 theorem TcpDueKept.at_loop (kept : TcpDueKept before) (reached : PublicReached p before m)
@@ -173,7 +173,7 @@ theorem TcpDueKept.poll_maintenance (kept : TcpDueKept before) (reached : Public
   refine .of_poll (reached.poll_maintenance_sets_tcp_clock ran) (covers_later ?_ (kept.behind.trans later))
   obtain ⟨_, _, _, _, _, -, -, told, pull⟩ := poll_maintenance_ran ran
   exact (tcp_due_covers_frame _).pull_phase pull ((tcp_due_covers_frame _).sync_sockets told
-    ((tcp_due_covers_frame _).same kept.covers ⟨rfl, rfl, rfl⟩ rfl rfl))
+    ((tcp_due_covers_frame _).clocked _ _ kept.covers))
 
 /-- A call that does not poll marks the table due, or leaves TCP as idle as it was. -/
 private theorem TcpDueKept.no_poll (kept : TcpDueKept before) (reached : PublicReached p before m)

@@ -49,10 +49,11 @@ def arrive_row_with_mtu
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (row : conn.Conn B E) (key : Array Std.U8 32#usize)
-  (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
-  (bytes : Slice Std.U8) (network : fictionet_proto_tcp.segment.Network)
-  (source_port : Std.U16) (destination_port : Std.U16) (ce : Bool)
-  (tw_offers : Bool) (now : Std.U64) (mtu : Std.U32) :
+  (micros : Std.U64) (decoded : fictionet_proto_tcp.segment.Decoded)
+  (seg : arrive.Seg) (bytes : Slice Std.U8)
+  (network : fictionet_proto_tcp.segment.Network) (source_port : Std.U16)
+  (destination_port : Std.U16) (ce : Bool) (tw_offers : Bool) (now : Std.U64)
+  (mtu : Std.U32) :
   Result (arrive.Reply × (conn.Conn B E))
   := do
   let i ← if now > row.now
@@ -105,7 +106,7 @@ def arrive_row_with_mtu
         then
           seat_syn_iss coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst row1 key now
+            coreconvertAsMutESliceRunInst row1 key micros now
         else ok row1
       let (reply1, row4) ←
         arrive.Conn.arrive_syn_sent coreconvertAsRefBSliceU8Inst

@@ -50,7 +50,7 @@ def plan_row
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (row : conn.Conn B E) (key : Array Std.U8 32#usize)
-  (built : output.Built) (now : Std.U64) :
+  (micros : Std.U64) (built : output.Built) (now : Std.U64) :
   Result (Std.U8 × (conn.Conn B E) × output.Built)
   := do
   let i ← if now > row.now
@@ -65,7 +65,7 @@ def plan_row
     then
       seat_syn_iss coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
         coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst
-        { row with now := i } key now
+        { row with now := i } key micros now
     else ok { row with now := i }
   let row2 ←
     output.Conn.resume_wait coreconvertAsRefBSliceU8Inst

@@ -121,7 +121,7 @@ private structure Ready (b x : conn.Conn B E) : Prop where
   iw : x.cold_mask.val &&& conn.COLD_IW.val = b.cold_mask.val &&& conn.COLD_IW.val
   una : x.send.una = b.send.una
   iss : x.send.iss = b.send.iss
-  congestion : x.congestion = b.congestion
+  cwnd : x.congestion.cwnd = b.congestion.cwnd
   flight : x.flight = b.flight
 
 private theorem shifted_pos {window : U16} {shift : U8} {wnd : U64} (small : shift.val ≤ 14)
@@ -137,11 +137,11 @@ private theorem opened_ready {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn
     (small : x.agreed.send_shift.val ≤ 14) (positive : 0 < window.val)
     (tx : x.state = .SynReceived ∨ x.send.una = x.send.iss ∨ x.cold_mask.val &&& conn.COLD_TX.val = 0)
     (mask : x.cold_mask = b.cold_mask) (una : x.send.una = b.send.una) (iss : x.send.iss = b.send.iss)
-    (congestion : x.congestion = b.congestion) (flight : x.flight = b.flight)
+    (cong : x.congestion = b.congestion) (flight : x.flight = b.flight)
     (opened : TcpEffect.PredictedOpened mem x seqWire window ack y) : Ready b y := by
   cases opened with
   | kept notDue =>
-    refine ⟨off, ?_, by rw [mask], una, iss, congestion, flight⟩
+    refine ⟨off, ?_, by rw [mask], una, iss, congrArg congestion.Congestion.cwnd cong, flight⟩
     rcases tx with h | h | h
     · exact absurd (Or.inl h) notDue
     · exact absurd (Or.inr h) notDue
@@ -156,7 +156,8 @@ private theorem opened_ready {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn
         ?_, ?_, ?_, ?_⟩
       · rw [row]; exact una
       · rw [row]; exact iss
-      · rw [row]; exact congestion
+      · rw [row]
+        exact (congrArg congestion.Congestion.cwnd cong : x.congestion.cwnd = b.congestion.cwnd)
       · rw [row]; exact flight
 
 /-! ## SND.UNA moves -/
@@ -398,8 +399,8 @@ private theorem calls_plain {b row1 row2 row3 row4 : conn.Conn Bf Rn} {window : 
       (mask2 _ (by rw [conn.COLD_RX_val, conn.COLD_LIMITED_val, conn.COLD_IW_val]; decide) ready.plain.mask),
     mask2 _ (by rw [conn.COLD_TX_val, conn.COLD_IW_val]; decide) ready.tx, ?_, ?_, ?_⟩
   · intro capped
-    rw [c3, c2, ← ready.congestion]
-    exact grows (by change row1.congestion.cwnd.val ≤ _; rw [ready.congestion]; exact capped)
+    rw [c3, c2, ← ready.cwnd]
+    exact grows (by change row1.congestion.cwnd.val ≤ _; rw [ready.cwnd]; exact capped)
   · intro alive
     unfold IwAfter at iw ⊢
     rw [(live alive).1, m2, ← ready.una, ← ready.iss, ← ready.iw]

@@ -46,6 +46,11 @@ gvisor = []
 # (`RATTLE_NETWORK_DIR` names the directory of its built C library; see
 # README.md). Off by default.
 rattle = []
+# Formal-TCPIP (github.com/briliant-ben/Formal-TCPIP, commit c712455af280) as
+# another stack in-process (`FORMAL_TCPIP_SRC` names its source tree). It is
+# somebody else's native code in this process: run it as a user without
+# rights, with no network and no secrets in reach. Off by default.
+formal-tcpip = ["dep:cc"]
 # smoltcp's main branch (`smoltcp-main` below) as the `smol` stack in place
 # of 0.14.0, to see which of smoltcp's failures its later fixes clear. Off by
 # default; the benches stay on 0.14.0.
