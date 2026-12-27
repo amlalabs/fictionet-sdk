@@ -4,8 +4,8 @@ import DnsEngine.Effect.Responder.Store.Scan
 
 `zone_place_ok` is whether `origin` may become a zone of CLASS `class`. With
 no zone of the class above it (`best_zone`), it is refused as `Outside` when
-another zone holds data at or below it other than a cut's NS and DS records
-(`data_below`). Under a zone `p`, it is refused as `Conflict` when it is
+a zone not inside it holds data at or below it other than a cut's NS and DS
+records (`data_below`). Under a zone `p`, it is refused as `Conflict` when it is
 `p`'s origin (`zones::same_name`), as `Outside` when `p` has no cut above it
 (`cut_of`), and else as `data_below` says. `zone_place_ok_effect` states it
 as `ZonePlaceOk.Run`. -/
@@ -29,10 +29,10 @@ inductive ZonePlaceOk.Outer (s : responder.Server M Z R B O S X) (origin : Slice
 inductive ZonePlaceOk.Run (s : responder.Server M Z R B O S X) (origin : Slice U8) («class» : U16) :
     core.result.Result Unit responder.Refusal → Prop
   | topData (best : responder.store.Server.best_zone MI s origin 0#usize «class» = ok none)
-      (data : responder.store.Server.data_below MI s origin 0#usize «class» none true = ok true) :
+      (data : responder.store.Server.data_below MI s origin «class» = ok true) :
       ZonePlaceOk.Run s origin «class» (core.result.Result.Err responder.Refusal.Outside)
   | topClear (best : responder.store.Server.best_zone MI s origin 0#usize «class» = ok none)
-      (data : responder.store.Server.data_below MI s origin 0#usize «class» none true = ok false) :
+      (data : responder.store.Server.data_below MI s origin «class» = ok false) :
       ZonePlaceOk.Run s origin «class» (core.result.Result.Ok ())
   | apex {p : Usize} (best : responder.store.Server.best_zone MI s origin 0#usize «class» = ok (some p))
       (outer : ZonePlaceOk.Outer MI s origin p true) :
@@ -46,13 +46,13 @@ inductive ZonePlaceOk.Run (s : responder.Server M Z R B O S X) (origin : Slice U
       (best : responder.store.Server.best_zone MI s origin 0#usize «class» = ok (some p))
       (outer : ZonePlaceOk.Outer MI s origin p false)
       (cut : responder.store.Server.cut_of MI s p origin 0#usize = ok (some c))
-      (data : responder.store.Server.data_below MI s origin 0#usize «class» none true = ok true) :
+      (data : responder.store.Server.data_below MI s origin «class» = ok true) :
       ZonePlaceOk.Run s origin «class» (core.result.Result.Err responder.Refusal.Outside)
   | delegatedClear {p c : Usize}
       (best : responder.store.Server.best_zone MI s origin 0#usize «class» = ok (some p))
       (outer : ZonePlaceOk.Outer MI s origin p false)
       (cut : responder.store.Server.cut_of MI s p origin 0#usize = ok (some c))
-      (data : responder.store.Server.data_below MI s origin 0#usize «class» none true = ok false) :
+      (data : responder.store.Server.data_below MI s origin «class» = ok false) :
       ZonePlaceOk.Run s origin «class» (core.result.Result.Ok ())
 
 /-- The effect of `Server::zone_place_ok`. -/

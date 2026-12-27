@@ -45,8 +45,7 @@ def responder.store.Server.zone_place_ok
   match o with
   | none =>
     let b ←
-      responder.store.Server.data_below MemoryInst self origin 0#usize
-        «class» none true
+      responder.store.Server.data_below MemoryInst self origin «class»
     if b
     then ok (core.result.Result.Err responder.Refusal.Outside)
     else ok (core.result.Result.Ok ())
@@ -64,8 +63,7 @@ def responder.store.Server.zone_place_ok
       if delegated
       then
         let b1 ←
-          responder.store.Server.data_below MemoryInst self origin 0#usize
-            «class» none true
+          responder.store.Server.data_below MemoryInst self origin «class»
         if b1
         then ok (core.result.Result.Err responder.Refusal.Outside)
         else ok (core.result.Result.Ok ())

@@ -36,7 +36,7 @@ import DnsEngine.Lemmas.Responder.Store.SpecFields
   holds every RR of it the second holds (an NS RRSet at a cut whose two sides
   are both held is kept in both, `cut_partner` and `mirror_cut`).
 * `nested`: a zone of the CLASS with another zone's origin strictly below its
-  own has a cut at or above that origin (`zone_place_ok`).
+  own has a cut at or above that origin (`zone_place_ok`, `mirror_cut`).
 * `owned`: such an outer zone holds nothing at or below the inner origin but
   NS and DS RRs at it (`DnsResponderStoreShare.OwnedV`, the store's policy
   the two fields above are kept by).

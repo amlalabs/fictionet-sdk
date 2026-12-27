@@ -2,10 +2,9 @@ import DnsEngine.Effect.Responder.Store.Scan
 
 /-! # `Server::cut_rows`, the one place proofs read it
 
-`cut_rows` walks the record rows in order and counts the NS rows of CLASS
-`class`, of any zone, owned by the name `x` (`owned_by`): the cut a new zone
-there shares. `cut_rows_effect` states the walk as a `Fold` whose index
-steps are `CutRows.Step`. -/
+`cut_rows` walks the record rows in order and counts those a new zone at the
+name `x` in CLASS `class` takes a copy of (`shares_cut`). `cut_rows_effect`
+states the walk as a `Fold` whose index steps are `CutRows.Step`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
@@ -16,19 +15,9 @@ variable {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
 /-- What record row `i` does to the count. -/
 inductive CutRows.Step (s : responder.Server M Z R B O S X) (x : Slice U8) («class» : U16)
     (i : Usize) : Usize → Usize → Prop
-  | other {row : responder.RecordRow} {n : Usize}
-      (read : responder.store.Server.record MI s i = ok row)
-      (cond : ((row.kind = responder.store.NS) && (row.class = «class»)) ≠ true) :
+  | pass {n : Usize} (shares : responder.store.Server.shares_cut MI s i x «class» = ok false) :
       CutRows.Step s x «class» i n n
-  | notOwned {row : responder.RecordRow} {n : Usize}
-      (read : responder.store.Server.record MI s i = ok row)
-      (cond : ((row.kind = responder.store.NS) && (row.class = «class»)) = true)
-      (owned : responder.store.Server.owned_by MI s i x 0#usize = ok false) :
-      CutRows.Step s x «class» i n n
-  | counted {row : responder.RecordRow} {n n' : Usize}
-      (read : responder.store.Server.record MI s i = ok row)
-      (cond : ((row.kind = responder.store.NS) && (row.class = «class»)) = true)
-      (owned : responder.store.Server.owned_by MI s i x 0#usize = ok true)
+  | counted {n n' : Usize} (shares : responder.store.Server.shares_cut MI s i x «class» = ok true)
       (add : n + 1#usize = ok n') :
       CutRows.Step s x «class» i n n'
 
@@ -48,36 +37,22 @@ private theorem cut_rows_step (s : responder.Server M Z R B O S X) (x : Slice U8
   simp only [hlt, ↓reduceIte]
   constructor
   · intro h
-    obtain ⟨row, hrow, h⟩ := bind_ok_iff.mp h
-    obtain ⟨n1, hp, h⟩ := bind_ok_iff.mp h
-    obtain ⟨j, hj, h⟩ := bind_ok_iff.mp h
-    rw [hi1] at hj
-    have hj' := DnsEffect.Lib.ok_inj hj
-    subst hj'
+    obtain ⟨b, hb, h⟩ := bind_ok_iff.mp h
+    obtain ⟨n1, hn, h⟩ := bind_ok_iff.mp h
+    rw [hi1, bind_ok] at h
     refine ⟨n1, i1, { step := ?_, succ := hi1v, rest := h }⟩
-    by_cases hc : ((row.kind = responder.store.NS) && (row.class = «class»)) = true
-    · rw [ite_yes hc] at hp
-      obtain ⟨b, hb, hp⟩ := bind_ok_iff.mp hp
-      cases b
-      · rw [ite_no Bool.false_ne_true] at hp
-        rw [← DnsEffect.Lib.ok_inj hp]
-        exact CutRows.Step.notOwned hrow hc hb
-      · rw [ite_yes rfl] at hp
-        exact CutRows.Step.counted hrow hc hb hp
-    · rw [ite_no hc] at hp
-      rw [← DnsEffect.Lib.ok_inj hp]
-      exact CutRows.Step.other hrow hc
+    cases b
+    · rw [ite_no Bool.false_ne_true] at hn
+      rw [← DnsEffect.Lib.ok_inj hn]
+      exact .pass hb
+    · rw [ite_yes rfl] at hn
+      exact .counted hb hn
   · rintro ⟨n', j, hpast⟩
-    have step := hpast.step; have hj := hpast.succ; have hf := hpast.rest
-    have he : j = i1 := usize_eq (hj.trans hi1v.symm)
+    have he : j = i1 := usize_eq (hpast.succ.trans hi1v.symm)
     subst he
-    cases step with
-    | other hrow hc =>
-      simp only [hrow, bind_ok, ite_no hc, hi1, hf]
-    | notOwned hrow hc hb =>
-      simp only [hrow, bind_ok, ite_yes hc, hb, Bool.false_eq_true, ↓reduceIte, hi1, hf]
-    | counted hrow hc hb hadd =>
-      simp only [hrow, bind_ok, ite_yes hc, hb, ↓reduceIte, hadd, hi1, hf]
+    cases hpast.step with
+    | pass hb => simp only [hb, bind_ok, Bool.false_eq_true, ↓reduceIte, hi1, hpast.rest]
+    | counted hb hn => simp only [hb, bind_ok, ↓reduceIte, hn, hi1, hpast.rest]
 
 private theorem cut_rows_stop (s : responder.Server M Z R B O S X) (x : Slice U8) («class» : U16)
     (i : Usize) (n : Usize) (hi : s.records_len.val ≤ i.val) :

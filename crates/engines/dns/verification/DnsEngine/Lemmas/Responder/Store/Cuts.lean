@@ -396,6 +396,24 @@ theorem newDS_ns (origin : Dns.Name) (cls : Fin (2 ^ 16)) (rs : List Dns.RR)
     have := hall y hy (by rw [hyt]; rfl) hyb hyn (below_congr (eqv_refl _) (eqv_symm hye) hab)
     exact hne2 (eqv_trans this hye)
 
+/-- An NS RR for a zone that holds only SOA and NS RRs meets the code's checks
+against that zone. -/
+theorem newRR_ns_only {rs : List Dns.RR} (h : ∀ r ∈ rs, r.type.val = 6 ∨ r.type.val = 2) {x : Dns.RR}
+    (hxt : x.type.val = 2) : NewRR rs x where
+  cname hc := by rw [hxt] at hc; simp [Dns.RRType.cname] at hc
+  noCname _ _ a ha hac := by have := h a ha; rw [hac] at this; simp [Dns.RRType.cname] at this
+  dnameAbove d hd hdt := by have := h d hd; omega
+  dname hd := by omega
+  nxt hn := by omega
+  notSoa := by rw [hxt]; simp [Dns.RRType.soa]
+
+/-- `newRR_ns_only` for RFC 4034 5. -/
+theorem newDS_ns_only {origin : Dns.Name} {rs : List Dns.RR}
+    (h : ∀ r ∈ rs, r.type.val = 6 ∨ r.type.val = 2) {x : Dns.RR} (hxt : x.type.val = 2) :
+    NewDS origin rs x where
+  atCut h43 := by omega
+  noOcclude _ _ _ d hd hdt := by have := h d hd; omega
+
 /-- A zone's rules but its apex NS RRs after one more RR the code accepted. -/
 theorem rulesSans_snoc (origin : Dns.Name) (cls : Fin (2 ^ 16)) (rs : List Dns.RR) (x : Dns.RR)
     (h : RulesSans ⟨origin, cutsOf origin rs⟩ cls rs) (hvalid : ∀ r ∈ rs, Dns.Name.Valid r.name)

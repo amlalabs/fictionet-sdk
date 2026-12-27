@@ -339,24 +339,20 @@ impl<M: Memory> Server<M> {
         false
     }
 
-    /// Whether any record of class `class` other than those of zone `skip`
-    /// is owned by the name or a name below it; with `ns_at` set, NS and DS
-    /// records owned by the name itself (a cut's, RFC 4034 section 5) do
-    /// not count.
-    fn data_below(&self, x: &[u8], a: usize, class: u16, skip: Option<usize>, ns_at: bool) -> bool {
+    /// Whether a zone of class `class` whose origin is not itself at or
+    /// below the name `x` holds a record owned by `x` or a name below it;
+    /// NS and DS records owned by `x` (a cut's, RFC 4034 section 5) do not
+    /// count.
+    fn data_below(&self, x: &[u8], class: u16) -> bool {
         let mut i = 0;
         while i < self.records_len {
             let row = self.record(i);
-            let other = match skip {
-                None => true,
-                Some(z) => row.zone != z,
-            };
-            if other & (row.class == class) {
+            if row.class == class {
                 let o = self.octets();
-                if zones::below(o, row.owner, x, a) {
+                let inner = zones::below(o, self.zone(row.zone).origin, x, 0);
+                if zones::below(o, row.owner, x, 0) & !inner {
                     let cut_kind = (row.kind == NS) | (row.kind == DS);
-                    let at_cut = cut_kind & zones::same_name(o, row.owner, x, a);
-                    if !(ns_at & at_cut) {
+                    if !(cut_kind & self.owned_by(i, x, 0)) {
                         return true;
                     }
                 }
@@ -452,12 +448,14 @@ impl<M: Memory> Server<M> {
     /// Where an outer zone held here delegates the origin, the NS records
     /// of that cut and of the new origin are the same RRSet and are kept in
     /// both. The DS records of that cut stay in the outer zone, which is
-    /// authoritative for them (RFC 4035 section 3.1.4.1), so zones are
-    /// added in any order. Refused when the origin is blocked or already a
-    /// zone of the class, when the origin is in an outer zone held here
-    /// that does not delegate it, or when another zone holds data at or
-    /// below the origin (other than that cut's NS and DS records). Returns
-    /// the zone's index.
+    /// authoritative for them (RFC 4035 section 3.1.4.1). The new zone
+    /// delegates the zones held here that are directly inside it, with their
+    /// apex NS records, so a zone is added before or after its parent.
+    /// Refused when the origin is blocked or already a zone of the class,
+    /// when the origin is in an outer zone held here that does not delegate
+    /// it, or when an outer zone holds data at or below the origin (other
+    /// than that cut's NS and DS records), its delegation of a zone further
+    /// down among it. Returns the zone's index.
     pub fn add_zone(
         &mut self,
         origin: &[u8],
@@ -495,7 +493,7 @@ impl<M: Memory> Server<M> {
         }
         self.zones_len = z + 1;
         self.records_len = before + 1;
-        self.mirror_cut(z);
+        self.mirror_cut(z, origin, class);
         match self.add_record(z, ns) {
             Ok(()) => Ok(z),
             Err(why) => {
@@ -507,17 +505,55 @@ impl<M: Memory> Server<M> {
         }
     }
 
-    /// The NS records of class `class` that other zones hold at the name:
-    /// the cut a new zone there shares.
+    /// Whether the origin of zone `k` is strictly below the name `x` with no
+    /// zone of class `class` between them.
+    fn directly_inside(&self, k: usize, x: &[u8], class: u16) -> bool {
+        let o = self.octets();
+        let inner = self.zone(k).origin;
+        if !names::strictly_below(o, inner, x, 0) {
+            return false;
+        }
+        let mut i = 0;
+        while i < self.zones_len {
+            let z = self.zone(i);
+            if z.class == class {
+                if names::strictly_below(o, z.origin, x, 0)
+                    & names::strictly_below(o, inner, o, z.origin)
+                {
+                    return false;
+                }
+            }
+            i += 1;
+        }
+        true
+    }
+
+    /// Whether a new zone at `x` takes a copy of row `i`: an NS record of
+    /// class `class` at `x` (the cut an outer zone has there), or at the
+    /// origin of its own zone when that is directly inside the new one (the
+    /// cut the new zone has there).
+    fn shares_cut(&self, i: usize, x: &[u8], class: u16) -> bool {
+        let row = self.record(i);
+        if (row.kind != NS) | (row.class != class) {
+            return false;
+        }
+        if self.owned_by(i, x, 0) {
+            return true;
+        }
+        let o = self.octets();
+        if !zones::same_name(o, row.owner, o, self.zone(row.zone).origin) {
+            return false;
+        }
+        self.directly_inside(row.zone, x, class)
+    }
+
+    /// The number of records a new zone at `x` takes a copy of.
     fn cut_rows(&self, x: &[u8], class: u16) -> usize {
         let mut n = 0;
         let mut i = 0;
         while i < self.records_len {
-            let row = self.record(i);
-            if (row.kind == NS) & (row.class == class) {
-                if self.owned_by(i, x, 0) {
-                    n += 1;
-                }
+            if self.shares_cut(i, x, class) {
+                n += 1;
             }
             i += 1;
         }
@@ -525,7 +561,7 @@ impl<M: Memory> Server<M> {
     }
 
     /// The origin may become a zone of `class`: not one already, not in an
-    /// outer zone that does not delegate it, and no data of another zone
+    /// outer zone that does not delegate it, and no data of an outer zone
     /// at or below it but the delegation's NS and DS records.
     fn zone_place_ok(&self, origin: &[u8], class: u16) -> Result<(), Refusal> {
         match self.best_zone(origin, 0, class) {
@@ -544,7 +580,7 @@ impl<M: Memory> Server<M> {
                 }
             }
         }
-        if self.data_below(origin, 0, class, None, true) {
+        if self.data_below(origin, class) {
             return Err(Refusal::Outside);
         }
         Ok(())
@@ -584,25 +620,16 @@ impl<M: Memory> Server<M> {
         Ok(())
     }
 
-    /// Copies into the new zone `z` the NS records at its origin that an
-    /// outer zone holds (the cut), so the RRSet is the same in both. The
-    /// caller checked the room (`cut_rows`).
-    fn mirror_cut(&mut self, z: usize) {
+    /// Copies into the new zone `z` at `origin` the NS records of the cuts
+    /// it shares (`shares_cut`), so each RRSet is the same in both zones.
+    /// The caller checked the room (`cut_rows`).
+    fn mirror_cut(&mut self, z: usize, origin: &[u8], class: u16) {
         let before = self.records_len;
-        let origin = self.zone(z).origin;
-        let class = self.zone(z).class;
         let mut i = 0;
         while i < before {
-            let row = self.record(i);
-            if (row.zone != z) & (row.kind == NS) & (row.class == class) {
-                let o = self.octets();
-                if zones::same_name(o, row.owner, o, origin) {
-                    if self.records_len < self.arenas.records.as_ref().len() {
-                        let n = self.records_len;
-                        self.arenas.records.as_mut()[n] = RecordRow { zone: z, ..row };
-                        self.records_len = n + 1;
-                    }
-                }
+            if self.shares_cut(i, origin, class) {
+                let row = self.record(i);
+                self.push_row(RecordRow { zone: z, ..row });
             }
             i += 1;
         }
