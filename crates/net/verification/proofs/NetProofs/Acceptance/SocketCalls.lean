@@ -1,7 +1,5 @@
 import NetProofs.Lemmas.Calls.Base
-import NetProofs.Lemmas.Calls.Endpoints
 import NetProofs.Lemmas.Calls.References
-import NetProofs.Lemmas.Calls.ShownList
 
 /-! # What a program reads and sets of a socket
 
@@ -17,8 +15,7 @@ A line like `net.tcp(stream).status()` is two calls of the crate, joined here as
 table is reached through a reference; `sharedRef` and `mutRef` stand for core's `Deref` of one. They
 are written by hand and assumed to be what Rust does (`Lemmas/Calls/References.lean`).
 
-Named from the proofs beside the calls: `PublicProfile` and `NetOf` (a network on any memory and device),
-and `stackEndpoint`, `givenAddress`, `shownAddress` (the same address in the types of `net` and the stack).
+Named from the proofs beside the calls: `PublicProfile` and `NetOf` (a network on any memory and device).
 
 Not here: the calls that take a
 function (`send_to_with` and its kind), which are not translated. After a reset or a timeout that
@@ -67,10 +64,10 @@ structure SocketCalls where
     Result (SocketGives fictionet_net.net.handles.BootstrapSocket fictionet_net.net.handles.UdpSocket × NetOf p)
   endBootstrap : ∀ p : PublicProfile, NetOf p → fictionet_net.net.handles.BootstrapSocket →
     Result (SocketGives fictionet_net.net.handles.UdpSocket fictionet_net.net.handles.BootstrapSocket × NetOf p)
-  metadata : fictionet_net.wire.IpEndpoint → Option fictionet_net.wire.IpAddress →
+  metadata : sockets.Endpoint → Option addresses.Address →
     Result fictionet_net.net.view.UdpMetadata
-  endpoint : fictionet_net.net.view.UdpMetadata → Result fictionet_net.wire.IpEndpoint
-  localAddress : fictionet_net.net.view.UdpMetadata → Result (Option fictionet_net.wire.IpAddress)
+  endpoint : fictionet_net.net.view.UdpMetadata → Result sockets.Endpoint
+  localAddress : fictionet_net.net.view.UdpMetadata → Result (Option addresses.Address)
 
 /-- The ones that run. -/
 def nativeSockets : SocketCalls where
@@ -280,15 +277,15 @@ structure ChangesMeet (calls : SocketCalls) : Prop where
       let (answer, next) ← sockets.SocketSet.end_ipv4_bootstrap p.tcp p.udp n.sockets socket.h
       ok (gives socket dead { h := socket.h } answer, { n with sockets := next })
 
-/-- The addresses of a datagram: the stack gets the ones the program names, the same family and octets,
-and the program reads the ones the stack tells. -/
+/-- The addresses of a datagram: the stack gets the ones the program names, and the program
+reads the ones the stack tells. -/
 structure AddressesMeet (calls : SocketCalls) : Prop where
-  metadata : ∀ (endpoint : fictionet_net.wire.IpEndpoint) («local» : Option fictionet_net.wire.IpAddress),
-    calls.metadata endpoint «local» = ok { remote := stackEndpoint endpoint, «local» := «local».map givenAddress }
+  metadata : ∀ (endpoint : sockets.Endpoint) («local» : Option addresses.Address),
+    calls.metadata endpoint «local» = ok { remote := endpoint, «local» := «local» }
   endpoint : ∀ metadata : fictionet_net.net.view.UdpMetadata,
-    calls.endpoint metadata = ok { addr := shownAddress metadata.remote.address, port := metadata.remote.port }
+    calls.endpoint metadata = ok metadata.remote
   localAddress : ∀ metadata : fictionet_net.net.view.UdpMetadata,
-    calls.localAddress metadata = ok (metadata.local.map shownAddress)
+    calls.localAddress metadata = ok metadata.local
 
 /-- The statement, for the calls `calls`. -/
 def SocketCallsMeet (calls : SocketCalls) : Prop := ReadsMeet calls ∧ ChangesMeet calls ∧ AddressesMeet calls

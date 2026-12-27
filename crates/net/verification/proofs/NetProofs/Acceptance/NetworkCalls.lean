@@ -27,8 +27,8 @@ the same in the stack's type. The stack holds four addresses of a family and eig
 for is refused (`ListFits`), and a refused call changes nothing, as the documentation of the three calls that refuse says.
 
 Named from the proofs beside the calls: `PublicProfile` and `NetOf` (a network on any memory and
-device), and `givenCidr`, `givenRoute`, `givenAddress`, `shownCidr`, `shownRoute`, `shownAddress` (the
-same address, network or route in the types of `net` and the stack, field by field).
+device), and `givenCidr`, `givenRoute`, `shownCidr`, `shownRoute` (the
+same network or route in the types of `net` and the stack, field by field).
 
 An IPv6 address needs a record of the link to reach IP. The link's queue for them holds sixteen, and one more is lost:
 a defect, "IP is not told of an address with 16 records waiting" in `rfc/link/DEVIATIONS.md`. `set_ip_addrs` empties
@@ -49,12 +49,11 @@ namespace NetAccept
 
 abbrev Refusable (α : Type) := core.result.Result α fictionet_net.net.error.Error
 abbrev Instant := time.Instant
-abbrev IpAddress := fictionet_net.wire.IpAddress
 abbrev IpCidr := fictionet_net.wire.IpCidr
 abbrev Route := fictionet_net.iface.types.Route
 abbrev Hardware := fictionet_net.wire.HardwareAddress
 /-- A group is named by any value that turns into an address. -/
-abbrev NamesGroup (A : Type) := core.convert.Into A IpAddress
+abbrev NamesGroup (A : Type) := core.convert.Into A addresses.Address
 
 /-- The calls. -/
 structure NetworkCalls where
@@ -81,8 +80,8 @@ structure NetworkCalls where
   anyIp : ∀ p : PublicProfile, NetOf p → Result Bool
   receiveLimit : ∀ p : PublicProfile, NetOf p → Result Usize
   reassemblyTimeout : ∀ p : PublicProfile, NetOf p → Result time.Duration
-  udpMaxSizes : ∀ p : PublicProfile, NetOf p → IpAddress → IpAddress → U8 → Result (Usize × Usize)
-  sourceAddress : ∀ p : PublicProfile, NetOf p → IpAddress → Result (Option IpAddress)
+  udpMaxSizes : ∀ p : PublicProfile, NetOf p → addresses.Address → addresses.Address → U8 → Result (Usize × Usize)
+  sourceAddress : ∀ p : PublicProfile, NetOf p → addresses.Address → Result (Option addresses.Address)
 
 /-- The ones that run. The two lists are read as slices, as a program reads them. -/
 def nativeNetwork : NetworkCalls where
@@ -133,8 +132,8 @@ abbrev ofSockets (p : PublicProfile) := sockets.SocketSet.Insts.Fictionet_stackU
 def refusal (why : fictionet_net.net.error.Error) (taken : Bool) : Refusable Unit := if taken then .Ok () else .Err why
 
 /-- An address as one number, its first octet the highest (RFC 791 appendix B, RFC 4291 2.2). -/
-def number4 (address : fictionet_net.core.net.ip_addr.Ipv4Addr) : U32 := core.num.U32.from_be_bytes address.octets
-def number6 (address : fictionet_net.core.net.ip_addr.Ipv6Addr) : U128 := core.num.U128.from_be_bytes address.octets
+def number4 (octets : Std.Array U8 4#usize) : U32 := core.num.U32.from_be_bytes octets
+def number6 (octets : Std.Array U8 16#usize) : U128 := core.num.U128.from_be_bytes octets
 
 /-- The hardware address of a link: an Ethernet one, or none on a medium of bare IP packets. -/
 def hardware : Option (Std.Array U8 6#usize) → Hardware
@@ -188,7 +187,7 @@ structure ListsMeet (calls : NetworkCalls) : Prop where
   that no router has may be refused too: the two reasons that the whole-stack statement has (`SettingsAsked.noRoutes`). -/
   routesFit : ∀ (p : PublicProfile) (n next : NetOf p) (routes : Slice Route) (why : fictionet_net.net.error.Error),
     calls.setRoutes p n routes = ok (.Err why, next) → 8 < routes.length ∨
-      ∃ route ∈ routes.val, StackAccept.NotForRouters (givenAddress route.via_router)
+      ∃ route ∈ routes.val, StackAccept.NotForRouters route.via_router
   /-- Both reads return on any network, and the program is shown the stack's list. -/
   ipAddrs : ∀ (p : PublicProfile) (n : NetOf p), ∃ held shown, iface.InterfaceOf.ip_addrs n.iface.core = ok held ∧
     calls.ipAddrs p n = ok shown ∧ shown.val = held.val.map shownCidr
@@ -202,19 +201,19 @@ section
 variable {p : PublicProfile}
 
 /-- A UDP bind to `address` and `port`. -/
-def bindTo (n : NetOf p) (address : IpAddress) (port : U16) :
+def bindTo (n : NetOf p) (address : addresses.Address) (port : U16) :
     Result (Refusable fictionet_net.net.handles.UdpSocket × NetOf p) :=
-  fictionet_net.net.Net.bind_udp p.tcp p.udp ⟨ok⟩ n { addr := some address, port }
+  fictionet_net.net.Net.bind_udp p.tcp p.udp ⟨ok⟩ n { address := some address, port }
 
 /-- The program can use `address` as its own: a send that names it as the source has a source the host holds, and no
 bind to it is refused as one to another's address. -/
-structure Usable (n : NetOf p) (address : IpAddress) : Prop where
-  sends : Stack.holds_source n.iface.core.stack (givenAddress address) = ok true
+structure Usable (n : NetOf p) (address : addresses.Address) : Prop where
+  sends : Stack.holds_source n.iface.core.stack address = ok true
   binds : ∀ port left, bindTo n address port ≠ ok (.Err .NotLocal, left)
 
 /-- It cannot: a send that names it is refused, and no bind to it is taken. -/
-structure Unusable (n : NetOf p) (address : IpAddress) : Prop where
-  sends : Stack.holds_source n.iface.core.stack (givenAddress address) = ok false
+structure Unusable (n : NetOf p) (address : addresses.Address) : Prop where
+  sends : Stack.holds_source n.iface.core.stack address = ok false
   binds : ∀ port left socket, bindTo n address port ≠ ok (.Ok socket, left)
 
 /-- The link tests an IPv6 address before the host uses it (RFC 4862 5.4): Ethernet, with one probe or more. -/
@@ -225,14 +224,9 @@ def Tests (n : NetOf p) : Prop :=
 def Tells (n : NetOf p) : Prop :=
   n.iface.core.stack.link.owed_up_len.val + 4 ≤ n.iface.core.stack.link.upward_notices.val
 
-def IsIpv4 : IpAddress → Prop
-  | .Ipv4 _ => True
-  | .Ipv6 _ => False
-
-/-- The address no host has: 0.0.0.0 or `::`. -/
-def IsUnspecified : IpAddress → Prop
-  | .Ipv4 a => ∀ o ∈ a.octets.val, o = 0#u8
-  | .Ipv6 a => ∀ o ∈ a.octets.val, o = 0#u8
+def IsIpv4 : addresses.Address → Prop
+  | .V4 _ => True
+  | .V6 _ => False
 
 /-- The lists the stack takes, if a host may hold each address: four of a family at most, and IPv6 addresses only on a
 link whose IP MTU is 1280 or more (RFC 8200 5). It is the condition the stack's own text of `set_ip_addrs` calls
@@ -281,7 +275,7 @@ structure AddressesMeetTheirUse (calls : NetworkCalls) : Prop where
   /-- An address the list leaves out is the host's no more. With `any_ip` on, others may be used too. -/
   leftOut : ∀ (p : PublicProfile) (n next : NetOf p) (cidrs : Slice IpCidr), ReachedInStamps n (2 ^ 61) →
     calls.setIpAddrs p n cidrs = ok (.Ok (), next) → calls.anyIp p n = ok false → ∀ address,
-      ¬ IsUnspecified address → (∀ cidr ∈ cidrs.val, cidr.address ≠ address) → Unusable next address
+      ¬ Unspecified address → (∀ cidr ∈ cidrs.val, cidr.address ≠ address) → Unusable next address
   /-- "And from the poll at which its Duplicate Address Detection passes on Ethernet. Until then a send naming it as
   the source is refused and a bind to it is refused": an address that was not in the list before the call. -/
   tested : ∀ (p : PublicProfile) (n next : NetOf p) (cidrs before : Slice IpCidr), ReachedInStamps n (2 ^ 61) →
@@ -327,8 +321,8 @@ structure NeighbourMeetsItsUse (calls : NetworkCalls) : Prop where
   /-- A neighbour whose link address was not known: a send to it now goes to `link`. -/
   known : ∀ (p : PublicProfile) (n next : NetOf p) (address : fictionet_net.core.net.ip_addr.Ipv4Addr)
     (link : fictionet_net.wire.EthernetAddress), Reached n → calls.learnNeighbour4 p n address link = ok next →
-      n.iface.core.stack.link.medium = .Ethernet → OfStation n (number4 address) → HasPlace n (number4 address) →
-      linkOf n (number4 address) = ok none → linkOf next (number4 address) = ok (some link)
+      n.iface.core.stack.link.medium = .Ethernet → OfStation n (number4 address.octets) → HasPlace n (number4 address.octets) →
+      linkOf n (number4 address.octets) = ok none → linkOf next (number4 address.octets) = ok (some link)
   /-- What waited may go, whatever the link did with the pair. -/
   waits : ∀ (p : PublicProfile) (n next : NetOf p) (address : fictionet_net.core.net.ip_addr.Ipv4Addr)
     (link : fictionet_net.wire.EthernetAddress), calls.learnNeighbour4 p n address link = ok next → NothingWaits next
@@ -372,21 +366,21 @@ structure SettingsMeet (calls : NetworkCalls) : Prop where
       ok (withStack n stack)
   learnNeighbour4 : ∀ (p : PublicProfile) (n : NetOf p) (address : fictionet_net.core.net.ip_addr.Ipv4Addr)
     (link : fictionet_net.wire.EthernetAddress), calls.learnNeighbour4 p n address link = do
-      let (stack, sockets) ← Stack.learn_neighbour4 (ofSockets p) n.iface.core.stack n.sockets (number4 address) link
+      let (stack, sockets) ← Stack.learn_neighbour4 (ofSockets p) n.iface.core.stack n.sockets (number4 address.octets) link
       ok { withStack n stack with sockets }
   joinGroup : ∀ (p : PublicProfile) {A : Type} (names : NamesGroup A) (n : NetOf p) (group : A),
     calls.joinGroup p names n group = do
       let address ← names.into group
       let (joined, stack) ← match address with
-        | .Ipv4 a => Stack.join_group4 n.iface.core.stack (number4 a)
-        | .Ipv6 a => Stack.join_group6 n.iface.core.stack (number6 a)
+        | .V4 a => Stack.join_group4 n.iface.core.stack (number4 a)
+        | .V6 a => Stack.join_group6 n.iface.core.stack (number6 a)
       ok (joined, withStack n stack)
   leaveGroup : ∀ (p : PublicProfile) {A : Type} (names : NamesGroup A) (n : NetOf p) (group : A),
     calls.leaveGroup p names n group = do
       let address ← names.into group
       let (had, stack) ← match address with
-        | .Ipv4 a => Stack.leave_group4 n.iface.core.stack (number4 a)
-        | .Ipv6 a => Stack.leave_group6 n.iface.core.stack (number6 a)
+        | .V4 a => Stack.leave_group4 n.iface.core.stack (number4 a)
+        | .V6 a => Stack.leave_group6 n.iface.core.stack (number6 a)
       ok (had, withStack n stack)
 
 /-- The reads. -/
@@ -395,8 +389,8 @@ structure InterfaceReadsMeet (calls : NetworkCalls) : Prop where
     calls.hasGroup p names n group = do
       let address ← names.into group
       match address with
-        | .Ipv4 a => Stack.has_group4 n.iface.core.stack (number4 a)
-        | .Ipv6 a => Stack.has_group6 n.iface.core.stack (number6 a)
+        | .V4 a => Stack.has_group4 n.iface.core.stack (number4 a)
+        | .V6 a => Stack.has_group6 n.iface.core.stack (number6 a)
   hardwareAddr : ∀ (p : PublicProfile) (n : NetOf p), calls.hardwareAddr p n = do
     let address ← Stack.hardware_addr n.iface.core.stack
     ok (hardware address)
@@ -404,13 +398,11 @@ structure InterfaceReadsMeet (calls : NetworkCalls) : Prop where
   receiveLimit : ∀ (p : PublicProfile) (n : NetOf p), calls.receiveLimit p n = Stack.receive_limit n.iface.core.stack
   reassemblyTimeout : ∀ (p : PublicProfile) (n : NetOf p),
     calls.reassemblyTimeout p n = Stack.reassembly_timeout n.iface.core.stack
-  udpMaxSizes : ∀ (p : PublicProfile) (n : NetOf p) («local» remote : IpAddress) (tos : U8),
+  udpMaxSizes : ∀ (p : PublicProfile) (n : NetOf p) («local» remote : addresses.Address) (tos : U8),
     calls.udpMaxSizes p n «local» remote tos =
-      Stack.udp_max_sizes n.iface.core.stack (givenAddress «local») (givenAddress remote) tos
-  sourceAddress : ∀ (p : PublicProfile) (n : NetOf p) (destination : IpAddress),
-    calls.sourceAddress p n destination = do
-      let source ← Stack.source_for n.iface.core.stack (givenAddress destination)
-      ok (source.map shownAddress)
+      Stack.udp_max_sizes n.iface.core.stack «local» remote tos
+  sourceAddress : ∀ (p : PublicProfile) (n : NetOf p) (destination : addresses.Address),
+    calls.sourceAddress p n destination = Stack.source_for n.iface.core.stack destination
 
 /-- The statement, for the calls `calls`. -/
 def NetworkCallsMeet (calls : NetworkCalls) : Prop :=

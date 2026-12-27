@@ -34,10 +34,9 @@ such a start is not said here.
 unreachable remote", but a connect to an IPv4 remote that no address held and no route reaches is taken
 and waits in SYN-SENT. The run beside this file shows it.
 
-Named from the proofs beside the calls: `PublicProfile`, `PublicNetStart`, `PublicTrace`, `NetOf`,
-`stateOf`, and `stackEndpoint`, `stackListenEndpoint` (the same endpoint in the stack's types). Not public are
-the entries of a table with their `state`, `tag` and `generation`, and, for a refused open of TCP, the rows and the count of
-resets of the TCP layer. "The row is free again" is about them, and no call shows them.
+Named from the proofs beside the calls: `PublicProfile`, `PublicNetStart`, `PublicTrace`, `NetOf` and `stateOf`.
+Not public are the entries of a table with their `state`, `tag` and `generation`, and, for a refused open of TCP, the
+rows and the count of resets of the TCP layer. "The row is free again" is about them, and no call shows them.
 
 Not said here:
 * what the stack's own `listen`, `connect`, `bind`, `accept` and removals put on the wire and give the
@@ -56,8 +55,8 @@ set_option autoImplicit false
 
 namespace NetAccept
 
-abbrev LocalEnd := fictionet_net.wire.IpListenEndpoint
-abbrev RemoteEnd := fictionet_net.wire.IpEndpoint
+abbrev LocalEnd := sockets.ListenEndpoint
+abbrev RemoteEnd := sockets.Endpoint
 abbrev BoundSocket := fictionet_net.net.handles.UdpSocket
 abbrev BroadcastSocket := fictionet_net.net.handles.BootstrapSocket
 
@@ -193,8 +192,8 @@ structure RunsMeet (calls : OpenCalls) : Prop where
     (options : TcpOptions), calls.listenWith p into n at_ options = do
       let named ← into.into at_
       onNewTcp n options fun n h => do
-        let (answer, tcp) ← sockets.tcp_calls.TcpSockets.listen p.tcp n.sockets.tcp h (stackListenEndpoint named)
-        ok (told listenRefused (fun _ => { listening := { row := some h, «local» := stackListenEndpoint named, options } })
+        let (answer, tcp) ← sockets.tcp_calls.TcpSockets.listen p.tcp n.sockets.tcp h named
+        ok (told listenRefused (fun _ => { listening := { row := some h, «local» := named, options } })
           answer, withTcp n tcp)
   /-- What `connect_with` draws, a port, is drawn from the interface's source. -/
   connectWith : ∀ (p : PublicProfile) {T S : Type} (toRemote : core.convert.Into T RemoteEnd)
@@ -204,14 +203,14 @@ structure RunsMeet (calls : OpenCalls) : Prop where
       let named ← toLocal.into from_
       onNewTcp n options fun n h => do
         let (answer, tcp, cx) ← sockets.tcp_calls.TcpSockets.connect p.tcp n.sockets.tcp h n.iface.core.cx
-          n.iface.core.stack (stackEndpoint remote) (stackListenEndpoint named)
+          n.iface.core.stack remote named
         ok (told connectRefused (fun _ => { h }) answer,
           { withTcp n tcp with iface := { core := { n.iface.core with cx } } })
   bindUdpWith : ∀ (p : PublicProfile) {T : Type} (into : core.convert.Into T LocalEnd) (n : NetOf p) (at_ : T)
     (options : UdpOptions), calls.bindUdpWith p into n at_ options = do
       let named ← into.into at_
       onNewUdp n options fun n h => do
-        let (answer, ss) ← iface.InterfaceOf.bind_udp p.tcp p.udp n.iface.core n.sockets h (stackListenEndpoint named)
+        let (answer, ss) ← iface.InterfaceOf.bind_udp p.tcp p.udp n.iface.core n.sockets h named
         ok (told bindRefused (fun _ => { h }) answer, withSockets n ss)
   /-- A stream is given only when the stack gives its row; the listener is the one the stack left. -/
   accept : ∀ (p : PublicProfile) (n : NetOf p) (listener : TcpListener), calls.accept p n listener = do
@@ -296,10 +295,10 @@ structure OpensMeet (calls : OpenCalls) : Prop where
   listens : ∀ {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd} {n left : NetOf p} {at_ : T}
     {options : TcpOptions} {named : LocalEnd} {listener : TcpListener}, Reached n → into.into at_ = ok named →
     calls.listenWith p into n at_ options = ok (.Ok listener, left) →
-      named.port ≠ 0#u16 ∧ ¬ NoHops options ∧ listener.listening.local = stackListenEndpoint named ∧
+      named.port ≠ 0#u16 ∧ ¬ NoHops options ∧ listener.listening.local = named ∧
       listener.listening.options = options ∧
       ∃ h, listener.listening.row = some h ∧ NoTcp n h ∧
-        TcpIs left h fun s => s.state = .Listen ∧ s.listen = stackListenEndpoint named
+        TcpIs left h fun s => s.state = .Listen ∧ s.listen = named
   listenRefuses : ∀ {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd} {n left : NetOf p} {at_ : T}
     {options : TcpOptions} {named : LocalEnd} {e : Error}, Reached n → into.into at_ = ok named →
     calls.listenWith p into n at_ options = ok (.Err e, left) →
@@ -311,11 +310,16 @@ structure OpensMeet (calls : OpenCalls) : Prop where
     {remote : RemoteEnd} {named : LocalEnd} {stream : TcpStream}, Reached n → toRemote.into to_ = ok remote →
     toLocal.into from_ = ok named →
     calls.connectWith p toRemote toLocal n to_ from_ options = ok (.Ok stream, left) →
-      remote.port ≠ 0#u16 ∧ ¬ NoHops options ∧ ¬ NoPeer (stackEndpoint remote).address ∧
-      ¬ NoWay n (stackEndpoint remote).address ∧ NoTcp n stream.h ∧
-      TcpIs left stream.h fun s => s.state = .SynSent ∧ s.remote = some (stackEndpoint remote) ∧
+      remote.port ≠ 0#u16 ∧ ¬ NoHops options ∧ ¬ NoPeer remote.address ∧
+      ¬ NoWay n remote.address ∧ NoTcp n stream.h ∧
+      TcpIs left stream.h fun s => s.state = .SynSent ∧ s.remote = some remote ∧
         ∃ here, s.local = some here ∧ here.port ≠ 0#u16 ∧ (named.port ≠ 0#u16 → here.port = named.port) ∧
-          ∀ a, (stackListenEndpoint named).address = some a → here.address = a
+          ∀ a, named.address = some a → here.address = a
+  /-- `InvalidOption` is for a hop limit of 0, and such a limit gets no other refusal but `Full`. -/
+  connectRefuses : ∀ {p : PublicProfile} {T S : Type} {toRemote : core.convert.Into T RemoteEnd}
+    {toLocal : core.convert.Into S LocalEnd} {n left : NetOf p} {to_ : T} {from_ : S} {options : TcpOptions}
+    {e : Error}, Reached n → calls.connectWith p toRemote toLocal n to_ from_ options = ok (.Err e, left) →
+      (e = .InvalidOption → NoHops options) ∧ (NoHops options → e = .Full ∨ e = .InvalidOption)
   /-- A bind to 0.0.0.0 or `::`, if it is taken, may be shown as one to every address: whether it must be
   taken is open. -/
   binds : ∀ {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd} {n left : NetOf p} {at_ : T}
@@ -324,8 +328,13 @@ structure OpensMeet (calls : OpenCalls) : Prop where
       options.hop_limit ≠ some 0#u8 ∧ NoUdp n socket.h ∧
       UdpIs left socket.h fun s => s.is_open = true ∧ s.endpoint.port ≠ 0#u16 ∧
         (named.port ≠ 0#u16 → s.endpoint.port = named.port) ∧
-        (s.endpoint.address = (stackListenEndpoint named).address ∨
-          s.endpoint.address = none ∧ ∃ a, (stackListenEndpoint named).address = some a ∧ Unspecified a)
+        (s.endpoint.address = named.address ∨
+          s.endpoint.address = none ∧ ∃ a, named.address = some a ∧ Unspecified a)
+  /-- The same of `bind_udp`. -/
+  bindRefuses : ∀ {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd} {n left : NetOf p} {at_ : T}
+    {options : UdpOptions} {e : Error}, Reached n → calls.bindUdpWith p into n at_ options = ok (.Err e, left) →
+      (e = .InvalidOption → options.hop_limit = some 0#u8) ∧
+        (options.hop_limit = some 0#u8 → e = .Full ∨ e = .InvalidOption)
   /-- The calls return. `AddressesSet`: the program's memory takes the list of the interface's addresses. -/
   listenReturns : ∀ {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd} {n : NetOf p} {at_ : T}
     {options : TcpOptions} {named : LocalEnd}, Reached n → into.into at_ = ok named →

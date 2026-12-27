@@ -66,8 +66,8 @@ structure DataCalls where
   udpCommit : ∀ (p : PublicProfile) {S : Type}, BoundUdp S → NetOf p → S → Result (SocketAnswer Unit × NetOf p)
   sendBroadcast : ∀ p : PublicProfile, NetOf p → BootstrapSocket → U16 → Slice U8 → Result (SocketAnswer Unit × NetOf p)
   /-- The three things a datagram's addresses are made of. -/
-  ofEndpoint : fictionet_net.wire.IpEndpoint → Result UdpMetadata
-  ofPair : ∀ {T : Type}, core.convert.Into T fictionet_net.wire.IpAddress → T × U16 → Result UdpMetadata
+  ofEndpoint : sockets.Endpoint → Result UdpMetadata
+  ofPair : ∀ {T : Type}, core.convert.Into T addresses.Address → T × U16 → Result UdpMetadata
   ofUdpTo : sockets.udp.UdpTo → Result UdpMetadata
 
 /-- What goes back into the room: what the program left there, if there was one. -/
@@ -143,7 +143,7 @@ def nativeData : DataCalls where
     let (answer, view) ← fictionet_net.net.view.UdpSocketsOnSShared0Stack.commit p.udp (mutRef _) view
     ok (answer, back view)
   sendBroadcast p := fictionet_net.net.Net.send_broadcast p.tcp p.udp
-  ofEndpoint := fictionet_net.net.view.UdpMetadata.Insts.CoreConvertFromIpEndpoint.from
+  ofEndpoint := fictionet_net.net.view.UdpMetadata.Insts.CoreConvertFromEndpoint.from
   ofPair into := fictionet_net.net.view.UdpMetadata.Insts.CoreConvertFromPairTU16.from into
   ofUdpTo := fictionet_net.net.view.UdpMetadata.Insts.CoreConvertFromUdpTo.from
 
@@ -273,11 +273,11 @@ structure DatagramsMeet (calls : DataCalls) : Prop where
         (everyHost port)
       ok (told udpSendRefused id answer, withUdp n udp)
   /-- A datagram goes to the address and port the program names, and the source is left to the network. -/
-  ofEndpoint : ∀ endpoint : fictionet_net.wire.IpEndpoint,
-    calls.ofEndpoint endpoint = ok { remote := stackEndpoint endpoint, «local» := none }
-  ofPair : ∀ {T : Type} (into : core.convert.Into T fictionet_net.wire.IpAddress) (address : T) (port : U16),
+  ofEndpoint : ∀ endpoint : sockets.Endpoint,
+    calls.ofEndpoint endpoint = ok { remote := endpoint, «local» := none }
+  ofPair : ∀ {T : Type} (into : core.convert.Into T addresses.Address) (address : T) (port : U16),
     calls.ofPair into (address, port) =
-      showing (into.into address) fun addr => { remote := stackEndpoint { addr, port }, «local» := none }
+      showing (into.into address) fun address => { remote := { address, port }, «local» := none }
   ofUdpTo : ∀ to_ : sockets.udp.UdpTo, calls.ofUdpTo to_ = ok to_
 
 /-- The statement, for the calls `calls`. -/
