@@ -96,7 +96,7 @@ theorem RoutedInv.ends6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (long : 40
 
 /-- What the rules take in depends on the host, its IPv6 routes, the addresses of the link and the destination. -/
 theorem takenFor6_same {st' : IpEvolvedState} (host : st'.hostConfig c₀ = st.hostConfig c₀) (anyIp : st'.anyIp = st.anyIp)
-    (routes : st'.routes6 = st.routes6) (six : st'.q.six = st.q.six) {packet : List UInt8}
+    (routes : st'.tried6 = st.tried6) (six : st'.q.six = st.q.six) {packet : List UInt8}
     (to_ : destination6 packet = destination6 p) (at_now : U64) :
     st'.takenFor6 c₀ at_now packet = st.takenFor6 c₀ at_now p := by
   unfold IpEvolvedState.takenFor6 IpEvolvedState.takes6
@@ -117,9 +117,10 @@ theorem RoutedAt.taken6 (at_ : RoutedAt mem c₀ h s st) {now : U64} (clock : h.
     · have left : st.takes6 now destination = false := by
         unfold IpEvolvedState.takes6; rw [at_.routes6, none_, selectRoute6_nil]; simp
       have right : view.takes6 destination = false := by
-        unfold IpAdmissionView.takes6; rw [viewIs]; dsimp only [hostView]; rw [none_, selectRoute6_nil]; simp
+        unfold IpAdmissionView.takes6; rw [viewIs, at_.inv.tried6, none_, selectRoute6_nil]; simp
       rw [left, right]
-    · exact (IpEvolvedState.takes6_view (view := view) at_.anyIp.symm at_.inv.six.held at_.routes6.symm destination).trans
+    · exact (IpEvolvedState.takes6_view (view := view) at_.anyIp.symm at_.inv.six.held
+        ((at_.inv.tried6 _).trans at_.routes6.symm) destination).trans
         (view.sends6_eq destination)
   unfold IpEvolvedState.takenFor6 IpAdmissionView.taken
   dsimp only

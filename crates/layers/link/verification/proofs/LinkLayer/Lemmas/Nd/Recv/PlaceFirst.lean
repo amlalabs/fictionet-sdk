@@ -204,7 +204,7 @@ theorem evict_before_observed {c : _root_.Link.Calls.Config} {q q1 : _root_.Link
   | router =>
     rcases body with ⟨en, found, unresolved, room, rfl⟩ | ⟨en, found, resolved, rfl⟩ | ⟨found, failed, rfl⟩
     · exact finish { q.nd.setEntry q.arp.clock v none false with
-          owedUp := q.nd.owedUp ++ [.unreachable v.toList], missedDeadline := m }
+          owedUp := q.nd.owedUp ++ [.unreachable v.toList false], missedDeadline := m }
         (.inl ⟨en, cacheV ▸ found, unresolved, room, rfl⟩) rfl (gone _) rfl (removed _)
     · exact finish { q.nd.setEntry q.arp.clock v none false with missedDeadline := m }
         (.inr (.inl ⟨en, cacheV ▸ found, resolved, rfl⟩)) rfl (gone q.nd.owedUp) rfl

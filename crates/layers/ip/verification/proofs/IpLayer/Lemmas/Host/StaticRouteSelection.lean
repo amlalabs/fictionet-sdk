@@ -93,10 +93,10 @@ theorem next_hop4_for_spec
 
 theorem next_hop6_at_loop_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (len : Usize) (r6 : R6) (dst : U128) (now : U64) (s : Slice Cidr6)
+    (c : Config) (len first : Usize) (r6 : R6) (dst : U128) (now : U64) (s : Slice Cidr6)
     (hle : len.val ≤ s.length) :
     ∀ (n : Nat) (k : Usize), len.val - k.val ≤ n →
-      Host.next_hop6_at_loop mem c len 0#usize r6 dst now s k ⦃ r =>
+      Host.next_hop6_at_loop mem c len 0#usize first r6 dst now s k ⦃ r =>
         r = (if ((s.val.take len.val).drop k.val).any
             (fun cidr => (cidr.address.bv &&& mask6Of cidr.«prefix».val) ==
               (dst.bv &&& mask6Of cidr.«prefix».val))
@@ -192,7 +192,7 @@ theorem next_hop6_at_spec
       | false =>
         unfold onNetwork6 at near
         simp only [near, Bool.or_false, Bool.false_eq_true, ↓reduceIte, href, bind_ok, hr6]
-        have := next_hop6_at_loop_spec mem h.config h.v6_len h.routes6 dst now s6 hle h.v6_len.val 0#usize (by simp)
+        have := next_hop6_at_loop_spec mem h.config h.v6_len h.default6 h.routes6 dst now s6 hle h.v6_len.val 0#usize (by simp)
         simpa using this
 
 theorem next_hop6_spec
@@ -242,7 +242,7 @@ theorem next_hop4_for_at_reads (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4
     (s d : U32) (tos : U8) (now : U64) :
     Host.next_hop4_for_at mem a s d tos now = Host.next_hop4_for_at mem b s d tos now := by
   unfold Host.next_hop4_for_at
-  simp only [is_direct4_reads mem same, gateway4_hop_reads mem same, same.config, same.routes4, same.routes4_len,
+  simp only [is_direct4_reads mem same, gateway4_hop_reads mem same, same.config, same.routes4, same.routes4_len, same.default4,
     same.redirect4_set, same.redirect4_src, same.redirect4_dst, same.redirect4_tos, same.redirect4_gw]
 
 theorem next_hop4_for_reads (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -255,7 +255,7 @@ theorem next_hop6_at_reads (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     {a b : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (same : SameRouting a b)
     (d : U128) (now : U64) : Host.next_hop6_at mem a d now = Host.next_hop6_at mem b d now := by
   unfold Host.next_hop6_at
-  simp only [same.config, same.v6, same.v6_len, same.routes6, same.routes6_len, on_link_run, same.networks]
+  simp only [same.config, same.v6, same.v6_len, same.routes6, same.routes6_len, same.default6, on_link_run, same.networks]
 
 theorem next_hop6_reads (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     {a b : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (same : SameRouting a b) (d : U128) :
@@ -314,7 +314,7 @@ theorem next_hop4_for_at_static_taken_spec
     (src dst : U32) (tos : U8) (now : U64) {taken : Bool}
     (ours : v4.Host.any_ip_ours4 mem h src = ok taken) :
     ∃ staticGateway : Option U32,
-      routes.lookup4 table h.routes4_len dst now = ok staticGateway ∧
+      routes.lookup4 table h.routes4_len h.default4 dst now = ok staticGateway ∧
       LongestPrefixRoute4
         ((table.val.take h.routes4_len.val).map fun r =>
           ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
@@ -323,7 +323,7 @@ theorem next_hop4_for_at_static_taken_spec
         r = if taken && takenDirect4 (addresses.val.take h.v4_len.val) src dst then some dst
           else hop4WithStatic h.config (addresses.val.take h.v4_len.val)
             (redirOf h) staticGateway src dst tos ⦄ := by
-  obtain ⟨staticGateway, lookup, longest⟩ := IpLayerRoutes.lookup4_rfc table h.routes4_len dst now
+  obtain ⟨staticGateway, lookup, longest⟩ := IpLayerRoutes.lookup4_rfc table h.routes4_len h.default4 dst now
   refine ⟨staticGateway, lookup, longest, ?_⟩
   have gatewaySpec := gateway4_hop_spec mem h addresses readAddresses addressBound
   have defaultSpec :
@@ -405,7 +405,7 @@ theorem next_hop4_for_at_static_lookup_spec
     (readTable : mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref h.routes4 = ok table)
     (src dst : U32) (tos : U8) (now : U64) (own : OwnSource4 mem h src) :
     ∃ staticGateway : Option U32,
-      routes.lookup4 table h.routes4_len dst now = ok staticGateway ∧
+      routes.lookup4 table h.routes4_len h.default4 dst now = ok staticGateway ∧
       LongestPrefixRoute4
         ((table.val.take h.routes4_len.val).map fun r =>
           ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
@@ -468,18 +468,18 @@ theorem hop4WithStatic_of_remote_of_redirect_miss
 whose default router it is. -/
 theorem next_hop6_loop_static_eq
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (addressLen routeLen : Usize) (routes : R6)
+    (c : Config) (addressLen routeLen first : Usize) (routes : R6)
     (addresses : Slice Cidr6) (table : Slice fictionet_layer_ip.routes.Route6)
     (addressBound : addressLen.val ≤ addresses.length)
     (readTable : mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref routes = ok table)
     (dst : U128) (now : U64) (selected : Option U128)
-    (lookup : fictionet_layer_ip.routes.lookup6 table routeLen dst now = ok selected)
+    (lookup : fictionet_layer_ip.routes.lookup6 table routeLen first dst now = ok selected)
     (whenEmpty : routeLen.val = 0 → selected = none)
     (nonzero : ∀ gateway, selected = some gateway → gateway ≠ 0#u128)
     (cursor : Usize) :
-    Host.next_hop6_at_loop mem c addressLen routeLen routes dst now addresses cursor =
+    Host.next_hop6_at_loop mem c addressLen routeLen first routes dst now addresses cursor =
       Host.next_hop6_at_loop mem { c with gateway6 := selected.getD c.gateway6 }
-        addressLen 0#usize routes dst now addresses cursor := by
+        addressLen 0#usize first routes dst now addresses cursor := by
   conv_lhs => rw [Host.next_hop6_at_loop]
   conv_rhs => rw [Host.next_hop6_at_loop]
   by_cases inside : cursor < addressLen
@@ -492,7 +492,7 @@ theorem next_hop6_loop_static_eq
     · obtain ⟨next, increment, increased⟩ := ok_of_spec
         (Usize.add_spec (x := cursor) (y := 1#usize) (by scalar_tac))
       simp only [increment, bind_ok]
-      exact next_hop6_loop_static_eq mem c addressLen routeLen routes addresses table addressBound readTable
+      exact next_hop6_loop_static_eq mem c addressLen routeLen first routes addresses table addressBound readTable
         dst now selected lookup whenEmpty nonzero next
   · have noRoutes : ¬ (0#usize > 0#usize) := by scalar_tac
     simp only [inside, noRoutes, ↓reduceIte]
@@ -526,7 +526,7 @@ theorem next_hop6_at_static_spec
         r = (hop6Of (staticGateway.getD h.config.gateway6)
           ⟨addresses.val.take h.v6_len.val, configuredCidrs h.six⟩ dst).map
             (fun gateway => .V6 (core.num.U128.to_be_bytes gateway)) ⦄ := by
-  obtain ⟨selected, lookup, longest⟩ := IpLayerRoutes.lookup6_rfc table h.routes6_len dst now
+  obtain ⟨selected, lookup, longest⟩ := IpLayerRoutes.lookup6_rfc table h.routes6_len h.default6 dst now
   refine ⟨selected, longest, ?_⟩
   have whenEmpty : h.routes6_len.val = 0 → selected = none := by
     intro zero
@@ -554,7 +554,7 @@ theorem next_hop6_at_static_spec
         funext near
         split
         · rfl
-        · exact next_hop6_loop_static_eq mem h.config h.v6_len h.routes6_len h.routes6 addresses table
+        · exact next_hop6_loop_static_eq mem h.config h.v6_len h.routes6_len h.default6 h.routes6 addresses table
             addressBound readTable dst now selected lookup whenEmpty nonzero 0#usize
   rw [same]
   exact next_hop6_at_spec mem model addresses readAddresses addressBound rfl dst now

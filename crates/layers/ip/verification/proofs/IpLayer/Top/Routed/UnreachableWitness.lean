@@ -19,7 +19,7 @@ def other : U32 := 3221225988#u32
 def destination : U32 := 3325256705#u32
 
 def notice (hop : U32) : fictionet_interface_packets.AddressUnreachable (Slice U8) :=
-  { next_hop := .V4 (core.num.U32.to_be_bytes hop), packet := slOf [] }
+  { next_hop := .V4 (core.num.U32.to_be_bytes hop), silent := false, packet := slOf [] }
 
 theorem redirect_ends : ∃ (ip : Ip Unit (Slice Cidr4) (Slice Cidr6) (Slice routes.Route4) (Slice routes.Route6)
       (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) (Slice PathMtu4) (Slice Pmtu6))
@@ -57,16 +57,16 @@ theorem redirect_ends : ∃ (ip : Ip Unit (Slice Cidr4) (Slice Cidr6) (Slice rou
             exact .inl ⟨_, _, _, _, rfl, rfl, rfl⟩
           inForce := fun _ _ _ _ held => by cases held; simp [paths, HostPaths.route, entry, ip] }
         case pmtu => exact old.pmtu)
-  obtain ⟨ended, run, host, left⟩ := inv.arrive_unreachable 0#u64 (notice router)
-  obtain ⟨stays, run', host', _⟩ := inv.arrive_unreachable 0#u64 (notice other)
+  obtain ⟨ended, run, ⟨_, host⟩, left⟩ := inv.arrive_unreachable ⟨_, rfl, rfl⟩ ⟨_, rfl, rfl⟩ 0#u64 (notice router)
+  obtain ⟨stays, run', ⟨_, host'⟩, _⟩ := inv.arrive_unreachable ⟨_, rfl, rfl⟩ ⟨_, rfl, rfl⟩ 0#u64 (notice other)
   have gone : ended.host.redirect4_set = false :=
-    (congrArg (·.redirect4_set) host).trans (by simp [IpLayerDropTo.holdsPast, notice, addrOf_v4, ip])
+    (congrArg (·.redirect4_set) (show ended.host = _ from host)).trans (by simp [IpLayerDropTo.holdsPast, notice, addrOf_v4, ip])
   refine ⟨ip, { q with paths }, ended, stays, rfl, run, gone, fun wrong => ?_, run', ?_⟩
   · rcases wrong.entries4 entry (List.mem_singleton_self _) rfl with ⟨_, _, _, _, held, _⟩ | ⟨default, _⟩
     · simp [redirOf, gone] at held
     · rw [left.cfgEq] at default
       exact default rfl
-  · refine (congrArg (·.redirect4_set) host').trans ?_
+  · refine (congrArg (·.redirect4_set) (show stays.host = _ from host')).trans ?_
     simp only [IpLayerDropTo.holdsPast, notice, addrOf_v4, ip]
     decide
 

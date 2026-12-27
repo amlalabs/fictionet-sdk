@@ -33,9 +33,11 @@ def ChosenAt (c₀ : Config) (log : List IpNativeRoutedEv) (f : StackBoundary.Fr
   ∃ before e after done late rest, log = before ++ e :: after ∧ (∃ g ∈ owedMade e, owedWire g = owedWire f) ∧
     e :: after = done ++ late :: rest ∧ ChoosesAt c₀ (before ++ done) late t
 
-/-- The next hop of `f` is the host's at `t`, if `f` is from an address the host holds. -/
+/-- The next hop of `f` is the host's at `t` with one of its default routes in use, if `f` is from an address the host
+holds. Which one was in use then the state does not say: a router that did not answer is passed over later. -/
 def HopOf4 (c₀ : Config) (st : IpEvolvedState) (f : StackBoundary.Frame) (t : U64) : Prop :=
-  st.holds4 (wireSource4 f.bytes) = true → ∃ hop, st.hop4 c₀ t f.bytes = some hop ∧ f.nextHop = natBytes 4 hop.val
+  st.holds4 (wireSource4 f.bytes) = true → ∃ first hop, { st with default4 := first }.hop4 c₀ t f.bytes = some hop ∧
+    f.nextHop = natBytes 4 hop.val
 
 /-- An owed IPv4 message goes to the group it names, or to the host's next hop at a time when one was chosen. -/
 def OwedHops4 (c₀ : Config) (log : List IpNativeRoutedEv) (st : IpEvolvedState) : Prop :=
@@ -65,15 +67,15 @@ theorem ChosenAt.again {old : U64} (chosen : ChosenAt c₀ log f old) (same : ow
 
 theorem HopOf4.of_host (fits : HopOf4 c₀ st f t) (same : SameHost4 st st') : HopOf4 c₀ st' f t := by
   obtain ⟨addresses, routes, gateway⟩ := same
-  unfold HopOf4 IpEvolvedState.holds4 IpEvolvedState.hop4 at *
-  rwa [addresses, routes, gateway]
+  simpa only [HopOf4, IpEvolvedState.holds4, IpEvolvedState.hop4, IpEvolvedState.tried4, addresses, routes, gateway]
+    using fits
 
 /-- A first hop for a message, the host counting `address` as its own if it does not hold it. -/
 theorem HopOf4.of_first {address : TakenAddress} (routes : DefaultRoutes4 st) (long : 20 ≤ f.bytes.length)
     (own : ∀ a, st.holds4 a = true → address.names4 (natBytes 4 a.val) = false)
-    (first : OrderedFirstHopWithStatic (hostConfigTaking (st.hostConfig c₀) address) st.routes4 st.routes6 st.q.paths
+    (first : OrderedFirstHopWithStatic (hostConfigTaking (st.hostConfig c₀) address) st.tried4 st.tried6 st.q.paths
       t.val (Whole.key4 f.bytes) f.nextHop) : HopOf4 c₀ st f t :=
-  fun held => first.hop4 long routes (own _ held)
+  fun held => ⟨st.default4, first.hop4 long routes (own _ held)⟩
 
 /-- Events that leave the messages and the host's IPv4 side leave the hops. -/
 theorem OwedHops4.left (hops : OwedHops4 c₀ log st) (same : SameHost4 st st') (left : Left4 st.q.owed st'.q.owed) :
@@ -109,7 +111,7 @@ theorem OwedHops4.quiet_run {es : List IpNativeRoutedEv} (hops : OwedHops4 c₀ 
 
 /-- For a source the host holds, `any_ip` does not matter. -/
 theorem IpAdmissionView.hop4_held {view : IpAdmissionView} (addresses : view.addresses4 = st'.addrs4)
-    (routes : view.routes4 = st'.routes4) (free : view.redirect4 = none)
+    (routes : view.tried4 = st'.tried4) (free : view.redirect4 = none)
     (settings : view.config.gateway4 = st'.gateway4) {bytes : List UInt8}
     (held : st'.holds4 (wireSource4 bytes) = true) : view.hop4 t bytes = st'.hop4 c₀ t bytes := by
   have own : takenDirect4 view.addresses4 (wireSource4 bytes) (wireDestination4 bytes) = false := by
@@ -132,7 +134,7 @@ theorem IpAdmissionView.hop4_group {view : IpAdmissionView} {bytes : List UInt8}
 theorem OwedHops4.again {view : IpAdmissionView} (hops : OwedHops4 c₀ log st) (clock : e.settingClock = some t)
     (last : ∀ x ∈ log, ∀ time, ipNativeRoutedTime c₀ x = some time → time ≤ t.val)
     (owed : st'.q.owed = st.q.owed.filterMap (view.recheckBoth t))
-    (addresses : view.addresses4 = st'.addrs4) (routes : view.routes4 = st'.routes4) (free : view.redirect4 = none)
+    (addresses : view.addresses4 = st'.addrs4) (routes : view.tried4 = st'.tried4) (free : view.redirect4 = none)
     (settings : view.config.gateway4 = st'.gateway4) : OwedHops4 c₀ (log ++ [e]) st' := by
   intro f inside four
   rw [owed] at inside
@@ -160,6 +162,6 @@ theorem OwedHops4.again {view : IpAdmissionView} (hops : OwedHops4 c₀ log st) 
     cases hopIs
     rw [next, wireDestination4_val]
   · exact .inr ⟨t, chosen.again wire clock last, fun held =>
-      ⟨hop, (IpAdmissionView.hop4_held addresses routes free settings held).symm.trans hopIs, next⟩⟩
+      ⟨st'.default4, hop, (IpAdmissionView.hop4_held addresses routes free settings held).symm.trans hopIs, next⟩⟩
 
 end IpLayerTop

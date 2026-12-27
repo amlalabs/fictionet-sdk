@@ -535,7 +535,7 @@ theorem disabled_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         subst hs2_sh_eq
         obtain ⟨es_sh, q_sh2, post_a⟩ := arp_failure_scan_runs trace_sh inv1.shadow rfl
         have hring_sh := arpFailureScan_ring trace_sh
-        have hou_v4 : ∀ u ∈ q_sh2.nd.owedUp.drop q1.nd.owedUp.length, ∃ nh, u = .unreachable nh ∧ nh.length = 4 := by
+        have hou_v4 : ∀ u ∈ q_sh2.nd.owedUp.drop q1.nd.owedUp.length, ∃ nh silent, u = .unreachable nh silent ∧ nh.length = 4 := by
           intro u hu
           have hq1_ou : q1.nd.owedUp = (ringElems (shadowLink s1).owed_up.val (shadowLink s1).owed_up_start.val (shadowLink s1).owed_up_len.val 32).map readOwedUp :=
             inv1.shadow.owed_up_eq
@@ -544,7 +544,7 @@ theorem disabled_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
           obtain ⟨item, hmem_i, rfl⟩ := hu
           rw [List.mem_map] at hmem_i
           obtain ⟨addr, -, rfl⟩ := hmem_i
-          exact ⟨bytes4 addr, rfl, by simp [bytes4]⟩
+          exact ⟨bytes4 addr, _, rfl, by simp [bytes4]⟩
         obtain ⟨es_a, hrun_a, hba, haa, hua, hda, hta⟩ :=
           project_arp_runs (c := c) inv1.shadow.bareIp_false inv1.q_ipv6_disabled inv1.q_missed_false
             (List.flatMap_eq_nil_iff.mpr fun e he => (post_a.silent e he).above_nil)
@@ -759,7 +759,7 @@ theorem disabled_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       · cases item with
         | Address report => cases report <;> rfl
         | Parameters _ => rfl
-        | Unreachable hop =>
+        | Unreachable hop | GivenUp hop =>
           simp [queuedNotice, readOwedUp, _root_.Link.Calls.linkReading,
             _root_.Link.Calls.linkAddressOf, LinkLayerNdWire.to_be_bytes16_eq]
         | Unreachable4 hop =>

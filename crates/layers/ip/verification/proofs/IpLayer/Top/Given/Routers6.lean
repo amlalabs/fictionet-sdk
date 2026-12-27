@@ -13,9 +13,9 @@ namespace IpGiven
 
 /-- **What holds of the router of each IPv6 route holds of each router in the table**, but for a default gateway of zero,
 which is none. -/
-theorem routing_routers6 {P : U128 → Prop} (own : List fictionet_core.addresses.Cidr) (rs : List given.GivenRoute)
+theorem routing_routers6 {P : U128 → Prop} (own : List fictionet_core.addresses.Cidr) (all rs : List given.GivenRoute)
     (each : ∀ r ∈ rs, ∀ via, r.via_router = .V6 via → P (core.num.U128.from_be_bytes via)) :
-    let table := rs.foldl (routeStep own) given.Routing.NONE
+    let table := rs.foldl (routeStep own all) given.Routing.NONE
     (table.gateway6 = 0#u128 ∨ P table.gateway6) ∧
       ∀ row ∈ table.routes6.val.take table.routes6_len.val, P row.gateway := by
   induction rs using List.reverseRecOn with
@@ -24,7 +24,7 @@ theorem routing_routers6 {P : U128 → Prop} (own : List fictionet_core.addresse
     have ⟨gateway, rows⟩ := ih fun r here => each r (List.mem_append_left _ here)
     replace each := each r (by simp)
     rw [List.foldl_append, List.foldl_cons, List.foldl_nil]
-    generalize done.foldl (routeStep own) given.Routing.NONE = table at gateway rows
+    generalize done.foldl (routeStep own all) given.Routing.NONE = table at gateway rows
     obtain ⟨⟨net, len⟩, via, pref, expires⟩ := r
     cases net <;> cases via <;> simp only [routeStep]
     case V4.V4 => split_ifs <;> exact ⟨gateway, rows⟩

@@ -136,6 +136,9 @@ structure SameHost4 (st st' : IpEvolvedState) : Prop where
 
 theorem SameHost4.of_q {st : IpEvolvedState} {q : Whole.State} : SameHost4 st { st with q := q } := ⟨rfl, rfl, rfl⟩
 
+theorem SameHost4.after {st : IpEvolvedState} {ev : Whole.Ev} {q : Whole.State} : SameHost4 st (st.after ev q) :=
+  ⟨rfl, rfl, rfl⟩
+
 theorem recheck_six_left4 {view : IpAdmissionView} {now : U64} (owed : List StackBoundary.Frame) :
     Left4 owed (owed.filterMap (view.recheck .V6 now)) := by
   intro f' inside four
@@ -164,7 +167,7 @@ theorem ipNativeRoutedStep_left4 {c₀ : Config} {st st' : IpEvolvedState} {e : 
     cases ev with
     | normal ev =>
       obtain ⟨⟨_, _, ⟨⟨_, host, rfl⟩, -⟩, rfl⟩, -⟩ := step
-      refine ⟨.of_q, ?_⟩
+      refine ⟨.after, ?_⟩
       by_cases settings : ev.Reconfig
       · cases ev with
         | linkMtu | linkAddress =>
@@ -176,10 +179,10 @@ theorem ipNativeRoutedStep_left4 {c₀ : Config} {st st' : IpEvolvedState} {e : 
       · exact (takenStep_left4 leaves (takenStep_self.2 ((hostStep_iff settings).1 host)) :)
     | routed =>
       obtain ⟨_, _, _, _, _, _, ⟨⟨_, whole, rfl⟩, -⟩, rfl⟩ := step
-      exact ⟨.of_q, (takenStep_left4 leaves (takenStep_self.2 whole) :)⟩
+      exact ⟨.after, (takenStep_left4 leaves (takenStep_self.2 whole) :)⟩
     | taken =>
       obtain ⟨_, _, _, _, _, _, _, ⟨⟨_, taken, rfl⟩, -⟩, rfl⟩ := step
-      exact ⟨.of_q, (takenStep_left4 leaves taken :)⟩
+      exact ⟨.after, (takenStep_left4 leaves taken :)⟩
     | routedWrap4 =>
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, ⟨_, ⟨⟨_, whole, rfl⟩, -⟩, rfl⟩, rfl⟩ := step
       have left := takenStep_left4 leaves (takenStep_self.2 whole)

@@ -30,8 +30,8 @@ theorem TableAlike.of_kept {a b a' b' : IpEvolvedState} (alike : TableAlike a b)
 theorem ipEvolvedStart_alike {ctor : Whole.State → Prop} {a b : IpEvolvedState}
     (first : ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor a) (second : ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor b) :
     TableAlike a b :=
-  ⟨first.2.2.2.2.2.1.1.trans second.2.2.2.2.2.1.1.symm,
-    first.1.2.2.2.2.2.trans second.1.2.2.2.2.2.symm⟩
+  ⟨first.2.2.2.2.2.2.2.1.1.trans second.2.2.2.2.2.2.2.1.1.symm,
+    first.1.2.2.2.2.2.1.trans second.1.2.2.2.2.2.1.symm⟩
 
 theorem IpEvolvedStep.move {st st' : IpEvolvedState} {ev : IpEvolvedEv} (step : IpEvolvedStep c₀ st ev st') :
     IpEvolvedMove c₀ st ev st' := by

@@ -3,6 +3,8 @@ import Ip.Facts.Routing
 import IpLayer.Lemmas.SpecFields.Routing
 import IpLayer.Lemmas.Host.IsDirect4Loop
 import IpLayer.Effect.Host.AnyIp
+import IpLayer.Top.Routes.Select4
+import IpLayer.Top.Routes.Select6
 
 /-! # Static CIDR Routing (LPM + Expiry), `any_ip`, and RFC 6724 Source Selection
 
@@ -27,10 +29,6 @@ theorem mask4_bv (p : U8) :
     mask4 p ⦃ r => r.bv = cidrMask4 p.val ⦄ := by
   exact WP.spec_mono (IpLayerHost.mask4_spec p) fun _ value => value
 
-private theorem mask6_bv (p : U8) :
-    mask6 p ⦃ r => r.bv = cidrMask6 p.val ⦄ := by
-  exact WP.spec_mono (IpLayerHost.mask6_spec p) fun _ value => value
-
 theorem is_unicast4_spec (a : U32) :
     routes.is_unicast4 a ⦃ b => b = true ↔ validUnicast4 a.bv ⦄ := by
   unfold routes.is_unicast4 validUnicast4
@@ -50,455 +48,27 @@ theorem is_unicast4_spec (a : U32) :
              fun e => h127 (by rw [← h1, e]; rfl)⟩,
             by scalar_tac⟩
 
-/-! ## Static IPv4 CIDR Routing (LPM + Expiry, RFC 1812 §5.2.4.3 / RFC 4632 §5.1) -/
-
-private def toRoute4 (r : routes.Route4) : StaticRoute4 :=
-  ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩
-
-/-- The best route `r` the IPv4 lookup loop has found so far, by name. -/
-private structure LpmBest4 (rs : List StaticRoute4) (dst : BitVec 32) (now : Nat)
-    (bestLen : U8) (bestGw : U32) (r : StaticRoute4) : Prop where
-  mem : r ∈ rs
-  route_matches : routeMatches4 now dst r
-  gateway_eq : r.gateway = bestGw.bv
-  prefix_len_eq : r.prefixLen = bestLen.val
-  longest : ∀ r' ∈ rs, routeMatches4 now dst r' → r'.prefixLen ≤ bestLen.val
-
-private def LpmInv4 (rs : List StaticRoute4) (dst : BitVec 32) (now : Nat)
-    (found : Bool) (bestLen : U8) (bestGw : U32) : Prop :=
-  (found = false → ∀ r ∈ rs, ¬ routeMatches4 now dst r) ∧
-  (found = true → ∃ r, LpmBest4 rs dst now bestLen bestGw r)
-
-private theorem lookup4_loop_spec (s : Slice routes.Route4) (dst : U32) (now : U64)
-    (lim : Usize) (hlim : lim.val ≤ s.length) :
-    ∀ (n : Nat) (k : Usize) (found : Bool) (bl : U8) (bg : U32),
-      lim.val - k.val ≤ n →
-      k.val ≤ lim.val →
-      LpmInv4 ((s.val.take k.val).map toRoute4) dst.bv now.val found bl bg →
-      routes.lookup4_loop s dst now lim found bl bg k ⦃ p =>
-        LongestPrefixRoute4 ((s.val.take lim.val).map toRoute4) dst.bv now.val
-          (if p.1 then some p.2.bv else none) ⦄ := by
-  intro n
-  induction n with
-  | zero =>
-    intro k found bl bg hn hkle hinv
-    rw [routes.lookup4_loop]
-    have hge : ¬ k < lim := by scalar_tac
-    have hkeq : k.val = lim.val := by omega
-    simp only [hge, ↓reduceIte, WP.spec_ok]
-    rw [← hkeq]
-    cases found with
-    | false => exact hinv.1 rfl
-    | true =>
-      obtain ⟨r, hbest⟩ := hinv.2 rfl
-      exact LongestPrefixRoute4Best.spec (r := r)
-          { mem := hbest.mem, route_matches := hbest.route_matches,
-            gateway_eq := hbest.gateway_eq,
-            longest := fun r' hr' hm' => by rw [hbest.prefix_len_eq]; exact hbest.longest r' hr' hm' }
-  | succ n ih =>
-    intro k found bl bg hn hkle hinv
-    rw [routes.lookup4_loop]
-    by_cases hlt : k < lim
-    · simp only [hlt, ↓reduceIte]
-      have hklt : k.val < lim.val := by scalar_tac
-      have hks : k.val < s.length := by omega
-      step with Slice.index_usize_spec s k hks as ⟨r, hr⟩
-      have htake_succ : (s.val.take (k.val + 1)).map toRoute4 =
-          (s.val.take k.val).map toRoute4 ++ [toRoute4 r] := by
-        rw [List.take_succ_eq_append_getElem (by simpa [Slice.length] using hks),
-          List.map_append, List.map_singleton, ← hr]
-      have hcond :
-          (((r.expires_at > now) && (r.prefix_len <= 32#u8)) && (r.gateway != 0#u32)) = true ↔
-            now.val < r.expires_at.val ∧ r.prefix_len.val ≤ 32 ∧ r.gateway.bv ≠ 0#32 := by
-        simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne]
-        constructor
-        · rintro ⟨⟨h1, h2⟩, h3⟩
-          exact ⟨by scalar_tac, by scalar_tac,
-            fun e => h3 (UScalar.eq_of_val_eq (by show r.gateway.bv.toNat = (0#32).toNat; rw [e]))⟩
-        · rintro ⟨h1, h2, h3⟩
-          exact ⟨⟨by scalar_tac, by scalar_tac⟩, fun e => h3 (by rw [e]; rfl)⟩
-      have hstep :
-          (if ((r.expires_at > now) && (r.prefix_len <= 32#u8)) && (r.gateway != 0#u32) then do
-            let mask ← mask4 r.prefix_len
-            let i ← lift (r.prefix &&& mask)
-            let i1 ← lift (dst &&& mask)
-            if i = i1 then
-              if (¬ found) || (r.prefix_len > bl)
-              then ok (true, r.prefix_len, r.gateway)
-              else ok (found, bl, bg)
-            else ok (found, bl, bg)
-           else ok (found, bl, bg)) ⦃ st =>
-            LpmInv4 ((s.val.take (k.val + 1)).map toRoute4) dst.bv now.val st.1 st.2.1 st.2.2 ⦄ := by
-        by_cases hc : (((r.expires_at > now) && (r.prefix_len <= 32#u8)) && (r.gateway != 0#u32)) = true
-        · simp only [hc, ↓reduceIte]
-          obtain ⟨hexp, hplen, hgwne⟩ := hcond.mp hc
-          step with mask4_bv r.prefix_len as ⟨mask, hmask⟩
-          simp only [lift, bind_ok]
-          have hbv1 : (r.«prefix» &&& mask).bv = r.«prefix».bv &&& cidrMask4 r.prefix_len.val := by
-            rw [← hmask]; rfl
-          have hbv2 : (dst &&& mask).bv = dst.bv &&& cidrMask4 r.prefix_len.val := by
-            rw [← hmask]; rfl
-          have heq_iff : (r.«prefix» &&& mask) = (dst &&& mask) ↔
-              (r.«prefix».bv &&& cidrMask4 r.prefix_len.val) = (dst.bv &&& cidrMask4 r.prefix_len.val) := by
-            rw [← hbv1, ← hbv2]
-            exact ⟨fun h => congrArg UScalar.bv h, fun h => UScalar.eq_of_val_eq (congrArg BitVec.toNat h)⟩
-          by_cases hm : (r.«prefix» &&& mask) = (dst &&& mask)
-          · have hrm : routeMatches4 now.val dst.bv (toRoute4 r) :=
-              ⟨hexp, hplen, hgwne, heq_iff.mp hm⟩
-            simp only [hm, ↓reduceIte]
-            by_cases hbetter : ((¬ found) || (r.prefix_len > bl)) = true
-            · simp only [hbetter, ↓reduceIte, WP.spec_ok, LpmInv4, htake_succ]
-              refine ⟨fun h => Bool.noConfusion h, fun _ => ⟨toRoute4 r,
-                  { mem := by simp, route_matches := hrm, gateway_eq := rfl,
-                    prefix_len_eq := rfl, longest := ?_ }⟩⟩
-              intro r' hr' hm'
-              simp only [List.mem_append, List.mem_singleton] at hr'
-              rcases hr' with hprev | rfl
-              · cases found with
-                | false => exact absurd hm' (hinv.1 rfl r' hprev)
-                | true =>
-                  have hgt : bl.val < r.prefix_len.val := by
-                    simp only [Bool.or_eq_true, decide_eq_true_eq] at hbetter
-                    rcases hbetter with hnf | hgt'
-                    · exact absurd trivial hnf
-                    · scalar_tac
-                  obtain ⟨_, hbest⟩ := hinv.2 rfl
-                  have := hbest.longest r' hprev hm'
-                  omega
-              · exact le_refl _
-            · simp only [hbetter, Bool.false_eq_true, ↓reduceIte, WP.spec_ok, LpmInv4, htake_succ]
-              have hft : found = true := by
-                cases found with
-                | false => simp at hbetter
-                | true => rfl
-              have hle_bl : r.prefix_len.val ≤ bl.val := by
-                subst hft
-                simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hbetter
-                scalar_tac
-              refine ⟨fun hf => Bool.noConfusion (hft.symm.trans hf), fun _ => ?_⟩
-              obtain ⟨r0, hb0⟩ := hinv.2 hft
-              refine ⟨r0,
-                  { mem := List.mem_append_left _ hb0.mem, route_matches := hb0.route_matches,
-                    gateway_eq := hb0.gateway_eq, prefix_len_eq := hb0.prefix_len_eq, longest := ?_ }⟩
-              intro r' hr' hm'
-              simp only [List.mem_append, List.mem_singleton] at hr'
-              rcases hr' with hprev | rfl
-              · exact hb0.longest r' hprev hm'
-              · exact hle_bl
-          · have hnrm : ¬ routeMatches4 now.val dst.bv (toRoute4 r) :=
-              fun h => hm (heq_iff.mpr h.2.2.2)
-            simp only [hm, ↓reduceIte, WP.spec_ok, LpmInv4, htake_succ]
-            refine ⟨fun hf r' hr' => ?_, fun ht => ?_⟩
-            · simp only [List.mem_append, List.mem_singleton] at hr'
-              rcases hr' with hprev | rfl
-              · exact hinv.1 hf r' hprev
-              · exact hnrm
-            · obtain ⟨r0, hb0⟩ := hinv.2 ht
-              refine ⟨r0,
-                  { mem := List.mem_append_left _ hb0.mem, route_matches := hb0.route_matches,
-                    gateway_eq := hb0.gateway_eq, prefix_len_eq := hb0.prefix_len_eq, longest := ?_ }⟩
-              intro r' hr' hm'
-              simp only [List.mem_append, List.mem_singleton] at hr'
-              rcases hr' with hprev | rfl
-              · exact hb0.longest r' hprev hm'
-              · exact absurd hm' hnrm
-        · have hnrm : ¬ routeMatches4 now.val dst.bv (toRoute4 r) := by
-            intro h; exact hc (hcond.mpr ⟨h.1, h.2.1, h.2.2.1⟩)
-          simp only [hc, Bool.false_eq_true, ↓reduceIte, WP.spec_ok, LpmInv4, htake_succ]
-          refine ⟨fun hf r' hr' => ?_, fun ht => ?_⟩
-          · simp only [List.mem_append, List.mem_singleton] at hr'
-            rcases hr' with hprev | rfl
-            · exact hinv.1 hf r' hprev
-            · exact hnrm
-          · obtain ⟨r0, hb0⟩ := hinv.2 ht
-            refine ⟨r0,
-                { mem := List.mem_append_left _ hb0.mem, route_matches := hb0.route_matches,
-                  gateway_eq := hb0.gateway_eq, prefix_len_eq := hb0.prefix_len_eq, longest := ?_ }⟩
-            intro r' hr' hm'
-            simp only [List.mem_append, List.mem_singleton] at hr'
-            rcases hr' with hprev | rfl
-            · exact hb0.longest r' hprev hm'
-            · exact absurd hm' hnrm
-      step with hstep as ⟨f1, bl1, bg1, hst⟩
-      step as ⟨k1, hk1⟩
-      have hinv1 : LpmInv4 ((s.val.take k1.val).map toRoute4) dst.bv now.val f1 bl1 bg1 := by
-        rw [hk1]; exact hst
-      exact ih k1 f1 bl1 bg1 (by omega) (by omega) hinv1
-    · have hkeq : k.val = lim.val := by scalar_tac
-      simp only [hlt, ↓reduceIte, WP.spec_ok]
-      rw [← hkeq]
-      cases found with
-      | false => exact hinv.1 rfl
-      | true =>
-        obtain ⟨r, hbest⟩ := hinv.2 rfl
-        exact LongestPrefixRoute4Best.spec (r := r)
-            { mem := hbest.mem, route_matches := hbest.route_matches,
-              gateway_eq := hbest.gateway_eq,
-              longest := fun r' hr' hm' => by rw [hbest.prefix_len_eq]; exact hbest.longest r' hr' hm' }
+/-! ## Static CIDR Routing (LPM + Expiry) -/
 
 /-- RFC 1812 §5.2.4.3 & RFC 4632 §5.1: `routes.lookup4` finds a longest-prefix
 unexpired static IPv4 route, or `none` when no active route matches. -/
-theorem lookup4_rfc (s : Slice routes.Route4) (len : Usize) (dst : U32) (now : U64) :
-    ∃ res, routes.lookup4 s len dst now = ok res ∧
+theorem lookup4_rfc (s : Slice routes.Route4) (len first : Usize) (dst : U32) (now : U64) :
+    ∃ res, routes.lookup4 s len first dst now = ok res ∧
       LongestPrefixRoute4
         ((s.val.take len.val).map (fun r =>
           ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩))
-        dst.bv now.val (res.map UScalar.bv) := by
-  have hspec : routes.lookup4 s len dst now ⦃ res =>
-      LongestPrefixRoute4
-        ((s.val.take len.val).map toRoute4) dst.bv now.val (res.map UScalar.bv) ⦄ := by
-    unfold routes.lookup4
-    dsimp only
-    let lim : Usize := if len < Slice.len s then len else Slice.len s
-    have hlim_le : lim.val ≤ s.length := by
-      dsimp only [lim]; split_ifs with h <;> [scalar_tac; exact le_refl _]
-    have htake_eq : s.val.take lim.val = s.val.take len.val := by
-      dsimp only [lim]
-      split_ifs with h
-      · rfl
-      · have hge : s.val.length ≤ len.val := by
-          have : s.length ≤ len.val := by scalar_tac
-          simpa [Slice.length] using this
-        show s.val.take s.val.length = s.val.take len.val
-        rw [List.take_length, List.take_of_length_le hge]
-    have hlim_step : (if len < Slice.len s then ok len else ok (Slice.len s)) ⦃ r => r = lim ⦄ := by
-      dsimp only [lim]; split_ifs <;> simp [WP.spec_ok]
-    step with hlim_step as ⟨lim', hlim'⟩
-    have hinit : LpmInv4 ((s.val.take (0#usize).val).map toRoute4) dst.bv now.val false 0#u8 0#u32 := by
-      simp [LpmInv4]
-    have hlim'_le : lim'.val ≤ s.length := by rw [hlim']; exact hlim_le
-    step with lookup4_loop_spec s dst now lim' hlim'_le lim'.val 0#usize false 0#u8 0#u32
-      (by simp) (by simp) hinit as ⟨pf, pg, hp⟩
-    rw [hlim', htake_eq] at hp
-    cases pf with
-    | false => simpa [WP.spec_ok] using hp
-    | true => simpa [WP.spec_ok] using hp
-  exact ok_of_spec hspec
+        dst.bv now.val (res.map UScalar.bv) :=
+  ⟨_, IpLayerTop.lookup4_eq_selectRoute4 .., IpLayerTop.selectRoute4_longest_of_mem (fun _ => IpLayerTop.mem_triedOrder) ..⟩
 
-/-! ## Static IPv6 CIDR Routing (LPM + Expiry, RFC 4632 §5.1) -/
-
-private def toRoute6 (r : routes.Route6) : StaticRoute6 :=
-  ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩
-
-/-- The best route `r` the IPv6 lookup loop has found so far, by name. -/
-private structure LpmBest6 (rs : List StaticRoute6) (dst : BitVec 128) (now : Nat)
-    (bestLen : U8) (bestGw : U128) (r : StaticRoute6) : Prop where
-  mem : r ∈ rs
-  route_matches : routeMatches6 now dst r
-  gateway_eq : r.gateway = bestGw.bv
-  prefix_len_eq : r.prefixLen = bestLen.val
-  longest : ∀ r' ∈ rs, routeMatches6 now dst r' → r'.prefixLen ≤ bestLen.val
-
-private def LpmInv6 (rs : List StaticRoute6) (dst : BitVec 128) (now : Nat)
-    (found : Bool) (bestLen : U8) (bestGw : U128) : Prop :=
-  (found = false → ∀ r ∈ rs, ¬ routeMatches6 now dst r) ∧
-  (found = true → ∃ r, LpmBest6 rs dst now bestLen bestGw r)
-
-private theorem lookup6_loop_spec (s : Slice routes.Route6) (dst : U128) (now : U64)
-    (lim : Usize) (hlim : lim.val ≤ s.length) :
-    ∀ (n : Nat) (k : Usize) (found : Bool) (bl : U8) (bg : U128),
-      lim.val - k.val ≤ n →
-      k.val ≤ lim.val →
-      LpmInv6 ((s.val.take k.val).map toRoute6) dst.bv now.val found bl bg →
-      routes.lookup6_loop s dst now lim found bl bg k ⦃ p =>
-        LongestPrefixRoute6 ((s.val.take lim.val).map toRoute6) dst.bv now.val
-          (if p.1 then some p.2.bv else none) ⦄ := by
-  intro n
-  induction n with
-  | zero =>
-    intro k found bl bg hn hkle hinv
-    rw [routes.lookup6_loop]
-    have hge : ¬ k < lim := by scalar_tac
-    have hkeq : k.val = lim.val := by omega
-    simp only [hge, ↓reduceIte, WP.spec_ok]
-    rw [← hkeq]
-    cases found with
-    | false => exact hinv.1 rfl
-    | true =>
-      obtain ⟨r, hbest⟩ := hinv.2 rfl
-      exact LongestPrefixRoute6Best.spec (r := r)
-          { mem := hbest.mem, route_matches := hbest.route_matches,
-            gateway_eq := hbest.gateway_eq,
-            longest := fun r' hr' hm' => by rw [hbest.prefix_len_eq]; exact hbest.longest r' hr' hm' }
-  | succ n ih =>
-    intro k found bl bg hn hkle hinv
-    rw [routes.lookup6_loop]
-    by_cases hlt : k < lim
-    · simp only [hlt, ↓reduceIte]
-      have hklt : k.val < lim.val := by scalar_tac
-      have hks : k.val < s.length := by omega
-      step with Slice.index_usize_spec s k hks as ⟨r, hr⟩
-      have htake_succ : (s.val.take (k.val + 1)).map toRoute6 =
-          (s.val.take k.val).map toRoute6 ++ [toRoute6 r] := by
-        rw [List.take_succ_eq_append_getElem (by simpa [Slice.length] using hks),
-          List.map_append, List.map_singleton, ← hr]
-      have hcond :
-          (((r.expires_at > now) && (r.prefix_len <= 128#u8)) && (r.gateway != 0#u128)) = true ↔
-            now.val < r.expires_at.val ∧ r.prefix_len.val ≤ 128 ∧ r.gateway.bv ≠ 0#128 := by
-        simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne]
-        constructor
-        · rintro ⟨⟨h1, h2⟩, h3⟩
-          exact ⟨by scalar_tac, by scalar_tac,
-            fun e => h3 (UScalar.eq_of_val_eq (by show r.gateway.bv.toNat = (0#128).toNat; rw [e]))⟩
-        · rintro ⟨h1, h2, h3⟩
-          exact ⟨⟨by scalar_tac, by scalar_tac⟩, fun e => h3 (by rw [e]; rfl)⟩
-      have hstep :
-          (if ((r.expires_at > now) && (r.prefix_len <= 128#u8)) && (r.gateway != 0#u128) then do
-            let mask ← mask6 r.prefix_len
-            let i ← lift (r.prefix &&& mask)
-            let i1 ← lift (dst &&& mask)
-            if i = i1 then
-              if (¬ found) || (r.prefix_len > bl)
-              then ok (true, r.prefix_len, r.gateway)
-              else ok (found, bl, bg)
-            else ok (found, bl, bg)
-           else ok (found, bl, bg)) ⦃ st =>
-            LpmInv6 ((s.val.take (k.val + 1)).map toRoute6) dst.bv now.val st.1 st.2.1 st.2.2 ⦄ := by
-        by_cases hc : (((r.expires_at > now) && (r.prefix_len <= 128#u8)) && (r.gateway != 0#u128)) = true
-        · simp only [hc, ↓reduceIte]
-          obtain ⟨hexp, hplen, hgwne⟩ := hcond.mp hc
-          step with mask6_bv r.prefix_len as ⟨mask, hmask⟩
-          simp only [lift, bind_ok]
-          have hbv1 : (r.«prefix» &&& mask).bv = r.«prefix».bv &&& cidrMask6 r.prefix_len.val := by
-            rw [← hmask]; rfl
-          have hbv2 : (dst &&& mask).bv = dst.bv &&& cidrMask6 r.prefix_len.val := by
-            rw [← hmask]; rfl
-          have heq_iff : (r.«prefix» &&& mask) = (dst &&& mask) ↔
-              (r.«prefix».bv &&& cidrMask6 r.prefix_len.val) = (dst.bv &&& cidrMask6 r.prefix_len.val) := by
-            rw [← hbv1, ← hbv2]
-            exact ⟨fun h => congrArg UScalar.bv h, fun h => UScalar.eq_of_val_eq (congrArg BitVec.toNat h)⟩
-          by_cases hm : (r.«prefix» &&& mask) = (dst &&& mask)
-          · have hrm : routeMatches6 now.val dst.bv (toRoute6 r) :=
-              ⟨hexp, hplen, hgwne, heq_iff.mp hm⟩
-            simp only [hm, ↓reduceIte]
-            by_cases hbetter : ((¬ found) || (r.prefix_len > bl)) = true
-            · simp only [hbetter, ↓reduceIte, WP.spec_ok, LpmInv6, htake_succ]
-              refine ⟨fun h => Bool.noConfusion h, fun _ => ⟨toRoute6 r,
-                  { mem := by simp, route_matches := hrm, gateway_eq := rfl,
-                    prefix_len_eq := rfl, longest := ?_ }⟩⟩
-              intro r' hr' hm'
-              simp only [List.mem_append, List.mem_singleton] at hr'
-              rcases hr' with hprev | rfl
-              · cases found with
-                | false => exact absurd hm' (hinv.1 rfl r' hprev)
-                | true =>
-                  have hgt : bl.val < r.prefix_len.val := by
-                    simp only [Bool.or_eq_true, decide_eq_true_eq] at hbetter
-                    rcases hbetter with hnf | hgt'
-                    · exact absurd trivial hnf
-                    · scalar_tac
-                  obtain ⟨_, hbest⟩ := hinv.2 rfl
-                  have := hbest.longest r' hprev hm'
-                  omega
-              · exact le_refl _
-            · simp only [hbetter, Bool.false_eq_true, ↓reduceIte, WP.spec_ok, LpmInv6, htake_succ]
-              have hft : found = true := by
-                cases found with
-                | false => simp at hbetter
-                | true => rfl
-              have hle_bl : r.prefix_len.val ≤ bl.val := by
-                subst hft
-                simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hbetter
-                scalar_tac
-              refine ⟨fun hf => Bool.noConfusion (hft.symm.trans hf), fun _ => ?_⟩
-              obtain ⟨r0, hb0⟩ := hinv.2 hft
-              refine ⟨r0,
-                  { mem := List.mem_append_left _ hb0.mem, route_matches := hb0.route_matches,
-                    gateway_eq := hb0.gateway_eq, prefix_len_eq := hb0.prefix_len_eq, longest := ?_ }⟩
-              intro r' hr' hm'
-              simp only [List.mem_append, List.mem_singleton] at hr'
-              rcases hr' with hprev | rfl
-              · exact hb0.longest r' hprev hm'
-              · exact hle_bl
-          · have hnrm : ¬ routeMatches6 now.val dst.bv (toRoute6 r) :=
-              fun h => hm (heq_iff.mpr h.2.2.2)
-            simp only [hm, ↓reduceIte, WP.spec_ok, LpmInv6, htake_succ]
-            refine ⟨fun hf r' hr' => ?_, fun ht => ?_⟩
-            · simp only [List.mem_append, List.mem_singleton] at hr'
-              rcases hr' with hprev | rfl
-              · exact hinv.1 hf r' hprev
-              · exact hnrm
-            · obtain ⟨r0, hb0⟩ := hinv.2 ht
-              refine ⟨r0,
-                  { mem := List.mem_append_left _ hb0.mem, route_matches := hb0.route_matches,
-                    gateway_eq := hb0.gateway_eq, prefix_len_eq := hb0.prefix_len_eq, longest := ?_ }⟩
-              intro r' hr' hm'
-              simp only [List.mem_append, List.mem_singleton] at hr'
-              rcases hr' with hprev | rfl
-              · exact hb0.longest r' hprev hm'
-              · exact absurd hm' hnrm
-        · have hnrm : ¬ routeMatches6 now.val dst.bv (toRoute6 r) := by
-            intro h; exact hc (hcond.mpr ⟨h.1, h.2.1, h.2.2.1⟩)
-          simp only [hc, Bool.false_eq_true, ↓reduceIte, WP.spec_ok, LpmInv6, htake_succ]
-          refine ⟨fun hf r' hr' => ?_, fun ht => ?_⟩
-          · simp only [List.mem_append, List.mem_singleton] at hr'
-            rcases hr' with hprev | rfl
-            · exact hinv.1 hf r' hprev
-            · exact hnrm
-          · obtain ⟨r0, hb0⟩ := hinv.2 ht
-            refine ⟨r0,
-                { mem := List.mem_append_left _ hb0.mem, route_matches := hb0.route_matches,
-                  gateway_eq := hb0.gateway_eq, prefix_len_eq := hb0.prefix_len_eq, longest := ?_ }⟩
-            intro r' hr' hm'
-            simp only [List.mem_append, List.mem_singleton] at hr'
-            rcases hr' with hprev | rfl
-            · exact hb0.longest r' hprev hm'
-            · exact absurd hm' hnrm
-      step with hstep as ⟨f1, bl1, bg1, hst⟩
-      step as ⟨k1, hk1⟩
-      have hinv1 : LpmInv6 ((s.val.take k1.val).map toRoute6) dst.bv now.val f1 bl1 bg1 := by
-        rw [hk1]; exact hst
-      exact ih k1 f1 bl1 bg1 (by omega) (by omega) hinv1
-    · have hkeq : k.val = lim.val := by scalar_tac
-      simp only [hlt, ↓reduceIte, WP.spec_ok]
-      rw [← hkeq]
-      cases found with
-      | false => exact hinv.1 rfl
-      | true =>
-        obtain ⟨r, hbest⟩ := hinv.2 rfl
-        exact LongestPrefixRoute6Best.spec (r := r)
-            { mem := hbest.mem, route_matches := hbest.route_matches,
-              gateway_eq := hbest.gateway_eq,
-              longest := fun r' hr' hm' => by rw [hbest.prefix_len_eq]; exact hbest.longest r' hr' hm' }
-
-/-- RFC 4632 §5.1: `routes.lookup6` finds a longest-prefix unexpired static IPv6
-route, or `none` when no active route matches. -/
-theorem lookup6_rfc (s : Slice routes.Route6) (len : Usize) (dst : U128) (now : U64) :
-    ∃ res, routes.lookup6 s len dst now = ok res ∧
+/-- RFC 4632 §5.1: `routes.lookup6` finds a longest-prefix
+unexpired static IPv6 route, or `none` when no active route matches. -/
+theorem lookup6_rfc (s : Slice routes.Route6) (len first : Usize) (dst : U128) (now : U64) :
+    ∃ res, routes.lookup6 s len first dst now = ok res ∧
       LongestPrefixRoute6
         ((s.val.take len.val).map (fun r =>
           ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩))
-        dst.bv now.val (res.map UScalar.bv) := by
-  have hspec : routes.lookup6 s len dst now ⦃ res =>
-      LongestPrefixRoute6
-        ((s.val.take len.val).map toRoute6) dst.bv now.val (res.map UScalar.bv) ⦄ := by
-    unfold routes.lookup6
-    dsimp only
-    let lim : Usize := if len < Slice.len s then len else Slice.len s
-    have hlim_le : lim.val ≤ s.length := by
-      dsimp only [lim]; split_ifs with h <;> [scalar_tac; exact le_refl _]
-    have htake_eq : s.val.take lim.val = s.val.take len.val := by
-      dsimp only [lim]
-      split_ifs with h
-      · rfl
-      · have hge : s.val.length ≤ len.val := by
-          have : s.length ≤ len.val := by scalar_tac
-          simpa [Slice.length] using this
-        show s.val.take s.val.length = s.val.take len.val
-        rw [List.take_length, List.take_of_length_le hge]
-    have hlim_step : (if len < Slice.len s then ok len else ok (Slice.len s)) ⦃ r => r = lim ⦄ := by
-      dsimp only [lim]; split_ifs <;> simp [WP.spec_ok]
-    step with hlim_step as ⟨lim', hlim'⟩
-    have hinit : LpmInv6 ((s.val.take (0#usize).val).map toRoute6) dst.bv now.val false 0#u8 0#u128 := by
-      simp [LpmInv6]
-    have hlim'_le : lim'.val ≤ s.length := by rw [hlim']; exact hlim_le
-    step with lookup6_loop_spec s dst now lim' hlim'_le lim'.val 0#usize false 0#u8 0#u128
-      (by simp) (by simp) hinit as ⟨pf, pg, hp⟩
-    rw [hlim', htake_eq] at hp
-    cases pf with
-    | false => simpa [WP.spec_ok] using hp
-    | true => simpa [WP.spec_ok] using hp
-  exact ok_of_spec hspec
+        dst.bv now.val (res.map UScalar.bv) :=
+  ⟨_, IpLayerTop.lookup6_eq_selectRoute6 .., IpLayerTop.selectRoute6_longest_of_mem (fun _ => IpLayerTop.mem_triedOrder) ..⟩
 
 /-! ## `any_ip` non-local routed unicast acceptance (IPv4 & IPv6) -/
 
@@ -533,7 +103,7 @@ theorem any_ip_ours4_rfc
           ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩))
         dst.bv h.now.val false b := by
   obtain ⟨unicast, isUnicast, valid⟩ := ok_of_spec (is_unicast4_spec dst)
-  obtain ⟨gateway, lookedUp, longest⟩ := lookup4_rfc sr4 h.routes4_len dst h.now
+  obtain ⟨gateway, lookedUp, longest⟩ := lookup4_rfc sr4 h.routes4_len h.default4 dst h.now
   choose own holds held using fun g => ok_of_spec (IpLayerHost.holds4_spec mem h s4 hs4 hle4 g)
   refine ⟨_, IpEffect.any_ip_ours4_answers mem isUnicast hsr4 lookedUp fun g _ => holds g, ?_⟩
   refine AnyIpAccepts4Fields.spec ⟨fun accepted => ?_, fun routed => ?_⟩
@@ -570,7 +140,7 @@ theorem any_ip_ours6_rfc
           ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩))
         dst.bv h.now.val b := by
   obtain ⟨unicast, isUnicast, valid⟩ := ok_of_spec (IpLayerHost.is_unicast6_spec dst)
-  obtain ⟨gateway, lookedUp, longest⟩ := lookup6_rfc sr6 h.routes6_len dst h.now
+  obtain ⟨gateway, lookedUp, longest⟩ := lookup6_rfc sr6 h.routes6_len h.default6 dst h.now
   choose own holds held using fun g => ok_of_spec (IpLayerHost.own6_spec mem h s6 hs6 hle6 g)
   refine ⟨_, IpEffect.any_ip_ours6_answers mem isUnicast hsr6 lookedUp fun g _ => holds g, ?_⟩
   refine AnyIpAccepts6Fields.spec ⟨fun accepted => ?_, fun routed => ?_⟩

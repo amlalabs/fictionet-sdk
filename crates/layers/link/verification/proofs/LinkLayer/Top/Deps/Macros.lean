@@ -143,7 +143,7 @@ local macro "linkReading!" : term =>
                   nextHop := readAddress! fl.next_hop })
           | .Address r => _root_.Link.Calls.Up.report (readAddressReport! r)
           | .Parameters p => _root_.Link.Calls.Up.parameters (readParameters! p)
-          | .Unreachable un => _root_.Link.Calls.Up.unreachable (readAddress! un.next_hop)
+          | .Unreachable un => _root_.Link.Calls.Up.unreachable (readAddress! un.next_hop) un.silent
         | .answer a => u = match a with
           | .Done => _root_.Link.Calls.Up.answerDone
           | .Reported r => _root_.Link.Calls.Up.answerReport (some (readAddressReport! r))

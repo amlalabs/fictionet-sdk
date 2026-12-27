@@ -6,6 +6,7 @@ import IpWork.Loops.ReassemblyNew
 import IpWork.NewParts
 import IpWork.New
 import IpWork.Loops.RouteLookup
+import IpWork.Loops.DefaultRoute
 import IpWork.Loops.MoreLists
 import IpWork.ScanCalls
 import IpWork.Loops.NextHop
@@ -71,6 +72,7 @@ import IpWork.ReleaseCapacity
 import IpWork.RefusedDecode
 import IpWork.VersionArriveWork
 import IpWork.ArriveCapacity
+import IpWork.SilentRouter
 import IpWork.ReassemblyAllocate
 import IpWork.ReassemblyWork
 import IpWork.ExpirySizes

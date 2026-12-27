@@ -362,7 +362,7 @@ theorem arp_failure_scan_runs {c : _root_.Link.Calls.Config} {now : U64}
       { q0 with
         failed4 := (bytes4 row.address, min (2 ^ 64 - 1) (q0.arp.clock + c.unreachableMs)) ::
           q0.failed4.filter (fun entry => entry.1 != bytes4 row.address)
-        nd := { q0.nd with owedUp := q0.nd.owedUp ++ [.unreachable (bytes4 row.address)] } }
+        nd := { q0.nd with owedUp := q0.nd.owedUp ++ [.unreachable (bytes4 row.address) true] } }
     have failedInv : StateInv c updated failedState := inv1
     obtain ⟨rest, q', restRun, quietRest, inv', frame, ndRest, keepRest⟩ := ih failedInv clock'
     let ev : _root_.Link.Calls.Ev := .arpResolutionFailed (bytes4 row.address)

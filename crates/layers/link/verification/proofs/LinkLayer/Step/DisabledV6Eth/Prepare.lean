@@ -146,7 +146,7 @@ theorem disabled_prepare {c : _root_.Link.Calls.Config} {s l h} (now : U64)
     have hnow2 : s2.now = s1.now := congrArg (·.now) post_rh.frame
     -- `owed_up` only gains 4-byte `.unreachable` notices from `fail_due_arp`!
     have howedUp_v4 : ∀ u ∈ q2_sh.nd.owedUp.drop q1.nd.owedUp.length,
-        ∃ nh, u = .unreachable nh ∧ nh.length = 4 := by
+        ∃ nh silent, u = .unreachable nh silent ∧ nh.length = 4 := by
       cases (LinkEffect.request_header_effect Mem (shadowLink s1) o s2_sh).mp post_rh.run with
       | early _ =>
         have : q2_sh.nd.owedUp = q1.nd.owedUp :=
@@ -173,7 +173,7 @@ theorem disabled_prepare {c : _root_.Link.Calls.Config} {s l h} (now : U64)
             have hst_y : sy'.owed_up_start.val < 32 := by rw [u'.fields]; exact hst_x
             have hlen_y : sy'.owed_up_len.val ≤ 32 := by have := u'.length; have := u'.room; omega
             obtain ⟨ex', hex'⟩ := ih2 hst_y hlen_y
-            refine ⟨[.unreachable (bytes4 r'.address)] ++ ex', ?_⟩
+            refine ⟨[.unreachable (bytes4 r'.address) true] ++ ex', ?_⟩
             rw [hex', u'.queue, List.map_append, List.append_assoc]
             simp [readOwedUp]
         have htr_ring : ∀ {idx : Nat} {a b : ArrayLink} {fs : List U32},
@@ -181,7 +181,7 @@ theorem disabled_prepare {c : _root_.Link.Calls.Config} {s l h} (now : U64)
             a.owed_up_start.val < 32 → a.owed_up_len.val ≤ 32 →
             ∀ u ∈ ((ringElems b.owed_up.val b.owed_up_start.val b.owed_up_len.val 32).map readOwedUp).drop
               ((ringElems a.owed_up.val a.owed_up_start.val a.owed_up_len.val 32).map readOwedUp).length,
-            ∃ nh, u = .unreachable nh ∧ nh.length = 4 := by
+            ∃ nh silent, u = .unreachable nh silent ∧ nh.length = 4 := by
           intro idx a b fs tr
           induction tr with
           | done _ => intro _ _ u hu; rw [List.drop_length] at hu; cases hu
@@ -193,11 +193,11 @@ theorem disabled_prepare {c : _root_.Link.Calls.Config} {s l h} (now : U64)
             have hlen_u : su.owed_up_len.val ≤ 32 := by have := upd.length; have := upd.room; omega
             have hl_u_eq : (ringElems su.owed_up.val su.owed_up_start.val su.owed_up_len.val 32).map readOwedUp =
                 (ringElems sa.owed_up.val sa.owed_up_start.val sa.owed_up_len.val 32).map readOwedUp ++
-                  [.unreachable (bytes4 row.address)] := by
+                  [.unreachable (bytes4 row.address) true] := by
               rw [hring_u, List.map_append]; simp [readOwedUp]
             have hu_or : u ∈ ((ringElems sf.owed_up.val sf.owed_up_start.val sf.owed_up_len.val 32).map readOwedUp).drop
                   ((ringElems su.owed_up.val su.owed_up_start.val su.owed_up_len.val 32).map readOwedUp).length ∨
-                u = .unreachable (bytes4 row.address) := by
+                u = .unreachable (bytes4 row.address) true := by
               obtain ⟨ex, hex⟩ := hscan_pref htail_tr hst_u hlen_u
               rw [hex, hl_u_eq, List.append_assoc, List.drop_left] at hu
               rcases List.mem_cons.mp hu with rfl | hmem
@@ -205,7 +205,7 @@ theorem disabled_prepare {c : _root_.Link.Calls.Config} {s l h} (now : U64)
               · exact Or.inl (by rw [hex, List.drop_left]; exact hmem)
             rcases hu_or with htail | rfl
             · exact ih hst_u hlen_u u htail
-            · exact ⟨bytes4 row.address, rfl, by simp [bytes4, Wire.beBytes]⟩
+            · exact ⟨bytes4 row.address, true, rfl, by simp [bytes4, Wire.beBytes]⟩
         change ∀ u ∈ List.drop (shadowState q1).nd.owedUp.length q2_sh.nd.owedUp, _
         rw [post_rh.inv.owed_up_eq, inv1.shadow.owed_up_eq, hup_s2.1, hup_s2.2.1, hup_s2.2.2]
         exact htr_ring htrace inv1.shadow.owed_up_start_lt inv1.shadow.owed_up_len_le

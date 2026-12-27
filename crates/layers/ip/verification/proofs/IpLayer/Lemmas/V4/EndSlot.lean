@@ -30,7 +30,7 @@ structure Reported4 (c : Config) (cfg : HostConfig) (view : IpAdmissionView) (pa
   ours : cfg.local4 (destination4 z.header) = true ∨
     (view.arrivesFor4 (wireSource4 z.invoking) (wireDestination4 z.invoking)).v4.isSome = true
   reply : TakenExpire4ReplyOk c cfg paths (view.arrivesFor4 (wireSource4 z.invoking) (wireDestination4 z.invoking))
-    (selectRoute4 view.routes4 (wireSource4 z.invoking) view.stored) z [f]
+    (selectRoute4 view.tried4 (wireSource4 z.invoking) view.stored) z [f]
   small : f.bytes.length ≤ 96
   sent : ∃ from_ next meaning quote cut out, view.nextHop4 view.stored from_ (wireSource4 z.invoking) 0#u8 = some next ∧
     SentFrame4 c from_ (wireSource4 z.invoking) meaning quote cut next f out
@@ -134,7 +134,7 @@ theorem end_slot4_routed {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
       outcome := .inr ⟨z, f, rfl, zero, lives, ?_, {
         ours := ?_
         reply := by
-          rw [sourceIs, destinationIs]
+          rw [sourceIs, destinationIs, now_.tried4]
           exact now_.reply4 fresh kept alone named notClassE noError valid own which found frame
         small := by have := kept.short; have := cutSent.length_le; have := frame.length_eq; omega
         sent := ⟨from_, next, _, quote, cut, out, by rw [sourceIs]; exact found, by rw [sourceIs]; exact frame⟩ }⟩ }⟩
@@ -218,7 +218,7 @@ theorem EndedSlot4.routed_step (ended : EndedSlot4 mem c e4 e6 r4 r6 g4 g6 table
     (four : (ss.val[atIdx.val]'hvl).key.version = .V4)
     (entry : (keyOf (ss.val[atIdx.val]'hvl).key, r) ∈ q.reasm) (unfinished : ¬ ∃ n z, Finished r n z)
     (due : r.deadline ≤ eff.val) {st : IpEvolvedState} (state : st.q = q) (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
-    (anyIp : st.anyIp = c.any_ip) (addresses : st.addrs4 = e4) (rows4 : st.routes4 = r4) (rows6 : st.routes6 = r6) :
+    (anyIp : st.anyIp = c.any_ip) (addresses : st.addrs4 = e4) (rows4 : st.tried4 = r4) :
     ∃ ev, ReasonedStep c₀ st ev
         { st with q := { q with owed := q.owed ++ owe
                                 reasm := q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key)) } } ∧
@@ -229,13 +229,13 @@ theorem EndedSlot4.routed_step (ended : EndedSlot4 mem c e4 e6 r4 r6 g4 g6 table
   have key : ∃ a b p i, keyOf (ss.val[atIdx.val]'hvl).key = .v4 a b p i := by
     unfold keyOf; rw [four]; exact ⟨_, _, _, _, rfl⟩
   have takes (p : List UInt8) : st.takenFor4 eff p = view.arrivesFor4 (wireSource4 p) (wireDestination4 p) :=
-    IpEvolvedState.takenFor4_view (view := view) anyIp.symm addresses.symm rows4.symm hinv.loopback.symm p
+    IpEvolvedState.takenFor4_view (view := view) anyIp.symm addresses.symm ((now_.tried4 _).trans rows4.symm) hinv.loopback.symm p
   have mtu : c₀.mtu.val = c.mtu.val := congrArg HostConfig.mtu4 host
   have ordered (why : (owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ st.q.ring ≤ st.q.owed.length ∨
         ∃ z, r.zero = some z ∧ st.QuietEnd4 c₀ eff.val z)) ∨
       ∃ z, r.zero = some z ∧ r.abandoned = false ∧ st.q.owed.length < st.q.ring ∧
         (st.hostConfig c₀).local4 (destination4 z.header) = true ∧
-        OrderedExpire4ReplyOk c₀ (st.hostConfig c₀) st.routes4 st.routes6 st.q.paths eff.val z owe) :
+        OrderedExpire4ReplyOk c₀ (st.hostConfig c₀) st.tried4 st.routes6 st.q.paths eff.val z owe) :
       ReasonedStep c₀ st (.orderedExpire4 eff.val (keyOf (ss.val[atIdx.val]'hvl).key) owe)
         { st with q := { st.q with owed := st.q.owed ++ owe
                                    reasm := st.q.reasm.filter
@@ -243,10 +243,11 @@ theorem EndedSlot4.routed_step (ended : EndedSlot4 mem c e4 e6 r4 r6 g4 g6 table
     ⟨⟨r, entry, key, due, unfinished, why, by simp [hinv.heldNone]⟩, trivial, fun _ _ rule => by cases rule⟩
   rcases ended.outcome with ⟨none_, why⟩ | ⟨z, f, one, zero, live, room, report⟩
   · exact ⟨_, ordered (.inl ⟨none_, why.imp id (.imp id (.imp id fun ⟨z, zero, quiet⟩ =>
-      ⟨z, zero, quiet.quietEnd4 now_ fresh host rows4 rows6 rfl (takes _)⟩))⟩), rfl⟩
+      ⟨z, zero, quiet.quietEnd4 now_ fresh host rows4 rfl (takes _)⟩))⟩), rfl⟩
   have reply : TakenExpire4ReplyOk c₀ (st.hostConfig c₀) st.q.paths (st.takenFor4 eff z.invoking)
-      (selectRoute4 st.routes4 (wireSource4 z.invoking) eff) z owe := by
+      (selectRoute4 st.tried4 (wireSource4 z.invoking) eff) z owe := by
     have given := report.reply
+    rw [now_.tried4] at given
     rw [host, takes, rows4, one]
     unfold TakenExpire4ReplyOk at given ⊢
     rw [mtu]; exact given
@@ -258,7 +259,7 @@ theorem EndedSlot4.routed_step (ended : EndedSlot4 mem c e4 e6 r4 r6 g4 g6 table
     cases rule
     obtain rfl := List.append_cancel_left owed
     obtain ⟨_, _, _, _, _, _, _, sent⟩ := report.sent
-    obtain ⟨_, _, _, _, _, _, _, _, each⟩ := (ordered_reply4_iff (r6 := st.routes6) hinv.paths.failed _ _ _ _).mpr reply
+    obtain ⟨_, _, _, _, _, _, _, _, each⟩ := (ordered_reply4_iff (r6 := st.tried6) hinv.paths.failed _ _ _ _).mpr reply
     refine ⟨eff.val, .inr rfl, ?_⟩
     rw [ite_eq_right (by obtain rfl := List.mem_singleton.mp (one ▸ inside); rw [sent.version]; decide)]
     exact (each f inside).2.2

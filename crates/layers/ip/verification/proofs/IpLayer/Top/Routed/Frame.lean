@@ -48,8 +48,8 @@ def RoutedFld.reads : RoutedFld → List Part
   | .reasm => Fld.reasm.reads
   | .owedWire => []
   | .paths => Fld.paths.reads
-  | .routes4Take => [.routes4, .routes4Len]
-  | .routes6Take => [.routes6, .routes6Len]
+  | .routes4Take => [.routes4, .routes4Len, .default4]
+  | .routes6Take => [.routes6, .routes6Len, .default6]
   | .six => [.six]
   | .sixValid => [.six]
   | .holdNone => [.reasmHolding, .reasmCount]
@@ -85,9 +85,11 @@ def RoutedFld.holds (f : RoutedFld)
   | .owedWire => ∀ f ∈ q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ (byteAt f.bytes 0 / 16 = 4 → OwedHeader4 f.bytes)
   | .paths => RoutedPaths c (redirOf s.host) q.paths
   | .routes4Take => ∃ rows, mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref s.host.routes4 = ok rows ∧
-      s.host.routes4_len.val ≤ rows.length ∧ rows.val.take s.host.routes4_len.val = r4
+      s.host.routes4_len.val ≤ rows.length ∧
+      triedOrder (·.prefix_len) s.host.default4.val (rows.val.take s.host.routes4_len.val) = r4
   | .routes6Take => ∃ rows, mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref s.host.routes6 = ok rows ∧
-      s.host.routes6_len.val ≤ rows.length ∧ rows.val.take s.host.routes6_len.val = r6
+      s.host.routes6_len.val ≤ rows.length ∧
+      triedOrder (·.prefix_len) s.host.default6.val (rows.val.take s.host.routes6_len.val) = r6
   | .six => RoutedSix s.host.six e6 c.gateway6 q.six
   | .sixValid => ∀ e ∈ s.host.six.addresses.val.take s.host.six.len.val,
       e.«prefix».val ≤ 128 ∧ e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1
@@ -253,11 +255,13 @@ theorem RoutedFld.frame (f : RoutedFld) (ha : IpAgree f.reads s s') (hq : SpecAg
   | routes4Take =>
     have e0 : s'.host.routes4 = s.host.routes4 := ha .routes4 (by decide)
     have e1 : s'.host.routes4_len = s.host.routes4_len := ha .routes4Len (by decide)
-    simpa only [RoutedFld.holds, e0, e1] using h
+    have e2 : s'.host.default4 = s.host.default4 := ha .default4 (by decide)
+    simpa only [RoutedFld.holds, e0, e1, e2] using h
   | routes6Take =>
     have e0 : s'.host.routes6 = s.host.routes6 := ha .routes6 (by decide)
     have e1 : s'.host.routes6_len = s.host.routes6_len := ha .routes6Len (by decide)
-    simpa only [RoutedFld.holds, e0, e1] using h
+    have e2 : s'.host.default6 = s.host.default6 := ha .default6 (by decide)
+    simpa only [RoutedFld.holds, e0, e1, e2] using h
   | six =>
     have e0 : s'.host.six = s.host.six := ha .six (by decide)
     have g0 : q'.six = q.six := hq .six (by decide)

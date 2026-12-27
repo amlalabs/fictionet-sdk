@@ -3,19 +3,16 @@ import IpLayer.Top.Rfc.NoticeDone
 import IpLayer.Top.Rfc.IpRelDeferred
 import IpLayer.Top.Rfc.IpReadingBridge
 import IpLayer.Effect.Router6
-import IpLayer.Step.DropTo
 import IpLayer.Step.Send
 import IpLayer.Lemmas.SpecFields.HostStep
 
-/-! # The link's notices of a failed frame, an unresolved next hop, and its parameters, exactly
+/-! # The link's notices of a failed frame and its parameters, exactly
 
 Each theorem names what the notice does (`NoticeDone`): IP answers it `Done`, and the RFC host
 takes exactly one event, given as a term of the notice, and reaches exactly the RFC state given as
 a term of the state before it; the IP state after it is given field by field (native
-`Takes::arrive` for `ToIp::Packet(IpInput::Failure)`, `ToIp::Unreachable` and `ToIp::Parameters`).
+`Takes::arrive` for `ToIp::Packet(IpInput::Failure)` and `ToIp::Parameters`).
 * `notice_failure_done`: a frame the link could not send changes nothing.
-* `notice_unreachable_done`: a next hop the link could not resolve (`Ip::unreachable`, RFC 4861
-  7.2.2): IP owes what it owed less the messages to that hop, and only its ICMP queue changes.
 * `notice_parameters_same_done`: the link's parameters naming the default router IP has
   (`Host::link_parameters`, RFC 4861 6.3.4): the IPv6 link MTU becomes the notice's, capped by the
   configured MTU, when it is at least 1280 octets, and nothing else changes. -/
@@ -70,96 +67,6 @@ theorem notice_failure_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
   show Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive mem s now (.Packet (.Failure f)) = ok (.Done, s)
   unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
   rw [call_time_eq, bind_ok]
-
-/-- A next hop the link could not resolve (`ToIp::Unreachable`, RFC 4861 7.2.2): IP answers
-`Done`; the RFC host takes `linkUnreachable` of the hop, and owes exactly what it owed less the
-messages to that hop, and routes nothing through it (`IpLayerDropTo.hopLost`); IP changes only its ICMP
-queue, whether it holds a Redirect, and the deferral `lower_progress` may clear. -/
-theorem notice_unreachable_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (H : Whole.Hosts) {c : Config} {e4 : List Cidr4}
-    {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop}
-    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv} {q : Whole.State}
-    (hrq : IpRelAt mem H c e4 e6 g4 g6 ct (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) s l h q)
-    (now : U64) (u_ : fictionet_interface_packets.AddressUnreachable (Slice U8)) :
-    ∃ s', NoticeDone mem H c e4 e6 g4 g6 ct s l h now (.Unreachable u_)
-        (.linkUnreachable (RfcFormIpReading.ipAddrOf u_.next_hop)) s'
-        (IpLayerDropTo.hopLost u_.next_hop q) ∧
-      s' = { s with
-        host := { s.host with icmp := s'.host.icmp, redirect4_set := IpLayerDropTo.holdsPast s.host u_.next_hop }
-        deferred_at := s'.deferred_at
-        retry := s'.retry
-        failed_v6 := match u_.next_hop with
-          | .V4 _ => s.failed_v6
-          | .V6 hop => core.num.U128.from_be_bytes hop } := by
-  have hrun := hrq.runsInit
-  have hinv := hrq.inv
-  obtain ⟨s1, hunr, hnow1, hinv1⟩ :=
-    IpLayerDropTo.unreachable_spec mem c e4 e6 g4 g6 s q hinv u_.next_hop
-  obtain ⟨s', hlower, hhost, hinv'⟩ := ipInv_lower_progress hinv1
-  have hnow' : s'.host.now = s.host.now := by rw [hhost]; exact hnow1
-  obtain ⟨_, _, hs1⟩ := IpLayerDropTo.unreachable_ran hunr
-  obtain ⟨hrun'C, hrun'CH⟩ := hrq.snoc (step_hopLost _ q u_.next_hop) (by not_reconfig) (by not_sets_host)
-  have hrun' := hrun'C.runs
-  refine ⟨s', { arrive := ?_, at_ := ?_, onTime := ?_, rel := ?_ }, ?_⟩
-  · show Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive mem s now (.Unreachable u_) = ok (.Done, s')
-    unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
-    rw [call_time_eq, bind_ok]
-    change (do
-      let s1 ← Ip.unreachable mem s u_.next_hop
-      let s2 ← Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem s1
-      ok (fictionet_core.layer.Arrival.Done, s2)) = _
-    rw [hunr, bind_tc_ok, hlower, bind_tc_ok]
-  · exact fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'
-  · exact onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q _ hrun hinv hrun'CH.now hrun' hinv' _
-      (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht')
-  · refine
-      { runs := hrun'C
-        host := hrun'CH
-        inv := hinv'
-        v6_entries := hrq.v6_entries
-        aged := (by show q.aged = s'.host.now.val; rw [hnow']; exact hrq.aged)
-        kept := ?_
-        now_eq := ?_ }
-    · exact kept_step hrun' hrq.kept
-        (by simp [Machines.Calls.tookBelow, Machines.Calls.answer, RfcFormIpReading.ipReading, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
-        (by simp [Machines.Calls.tookAbove, Machines.Calls.answer, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
-        (by simp [Machines.Calls.ups, Machines.Calls.answer, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
-        (by simp [Machines.Calls.downs, Machines.Calls.answer, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
-    · rw [hnow', latest_append, latest_singleton_none _ _ rfl, ← hrq.now_eq]; simp
-  · rw [lower_progress_shape mem hlower, hs1]
-    rfl
-
-/-- Immediately after IP takes an IPv6 unreachable notice, taking the
-pending failure reads that notice's next hop and records it on the same history. -/
-theorem notice_unreachable_take_failed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (H : Whole.Hosts)
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
-    {ct : Whole.State → Prop} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {l : List Whole.Ev} {h : List IpEv} {q : Whole.State}
-    (related : IpRelAt mem H c e4 e6 g4 g6 ct (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) s l h q)
-    (gateway : GatewayOf c₀ c) (now : U64)
-    (notice : fictionet_interface_packets.AddressUnreachable (Slice U8))
-    {address : Std.Array U8 16#usize} (hop : notice.next_hop = .V6 address)
-    (nonzero : core.num.U128.from_be_bytes address ≠ 0#u128) :
-    let record := fictionet_interface_packets.ToIp.Unreachable notice
-    let event := Whole.Ev.linkUnreachable (RfcFormIpReading.ipAddrOf notice.next_hop)
-    ∃ received next,
-      NoticeDone mem H c e4 e6 g4 g6 ct s l h now record event received
-        (IpLayerDropTo.hopLost notice.next_hop q) ∧
-      Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.take_failed_v6 mem received =
-        ok (some (core.num.U128.from_be_bytes address), next) ∧
-      IpRelHosts mem H c₀ e4 g4 g6 ct next (l ++ [event])
-        ((h ++ .below record :: Machines.Calls.answer .Done) ++
-          [.failedUp (core.num.U128.from_be_bytes address).val]) := by
-  dsimp only
-  obtain ⟨received, taken, fields⟩ := notice_unreachable_done mem H related now notice
-  have slot : received.failed_v6 = core.num.U128.from_be_bytes address := by
-    simpa only [hop] using congrArg Ip.failed_v6 fields
-  have read := IpEffect.ip_take_failed_v6_effect mem received
-  rw [slot, ite_eq_right nonzero] at read
-  obtain ⟨token, next, found, kept⟩ := (taken.hosts gateway).take_failed_v6
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (read.symm.trans found)
-  exact ⟨received, _, taken, read, kept⟩
 
 /-- The link's parameters naming the default router IP has (`ToIp::Parameters`, RFC 4861 6.3.4;
 `Ip::router6` then changes nothing): IP answers `Done`; the RFC host takes `linkMtu` of the

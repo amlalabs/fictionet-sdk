@@ -31,8 +31,8 @@ structure KeepsRouting (before after : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : P
 
 /-- What the reading of IP has of the routing: the addresses, the routes and the Redirect in force. -/
 def routing (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :=
-  (host.config, (host.v4, host.v4_len), (host.v6, host.v6_len), (host.routes4, host.routes4_len),
-    (host.routes6, host.routes6_len), host.six, redirOf host)
+  (host.config, (host.v4, host.v4_len), (host.v6, host.v6_len), (host.routes4, host.routes4_len, host.default4),
+    (host.routes6, host.routes6_len, host.default6), host.six, redirOf host)
 
 local macro "same_routing" : tactic => `(tactic| exact ⟨by constructor <;> rfl, rfl⟩)
 
@@ -52,6 +52,8 @@ theorem trans (first : KeepsRouting a b) (second : KeepsRouting b c) : KeepsRout
   routes4_len := second.routes4_len.trans first.routes4_len
   routes6 := second.routes6.trans first.routes6
   routes6_len := second.routes6_len.trans first.routes6_len
+  default4 := second.default4.trans first.default4
+  default6 := second.default6.trans first.default6
   redirect4_set := second.redirect4_set.trans first.redirect4_set
   redirect4_src := second.redirect4_src.trans first.redirect4_src
   redirect4_dst := second.redirect4_dst.trans first.redirect4_dst
@@ -63,8 +65,8 @@ theorem trans (first : KeepsRouting a b) (second : KeepsRouting b c) : KeepsRout
 /-- What the reading of IP has of the routing is as it was. -/
 theorem routing (same : KeepsRouting a b) : IpLayerTop.routing b = IpLayerTop.routing a := by
   simp only [IpLayerTop.routing, redirOf, same.config, same.v4, same.v4_len, same.v6, same.v6_len, same.routes4,
-    same.routes4_len, same.routes6, same.routes6_len, same.six, same.redirect4_set, same.redirect4_src,
-    same.redirect4_dst, same.redirect4_tos, same.redirect4_gw]
+    same.routes4_len, same.default4, same.routes6, same.routes6_len, same.default6, same.six, same.redirect4_set,
+    same.redirect4_src, same.redirect4_dst, same.redirect4_tos, same.redirect4_gw]
 
 /-- A call that writes only what the host owes keeps the routing. -/
 theorem of_owed {x : Result (Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)}

@@ -1,3 +1,4 @@
+import IpWork.Loops.DefaultRoute
 import IpWork.Loops.Lists
 import IpWork.Loops.MoreLists
 import IpWork.Loops.RouteLookup
@@ -16,8 +17,8 @@ counted_work fictionet_layer_ip.Counted.reasm.Reassembly.first_free
 namespace fictionet_layer_ip.Counted
 
 theorem routes.lookup4.work (table : Slice routes.Route4)
-    (len : Usize) (destination : U32) (now : U64) :
-    Bounded (routes.lookup4 table len destination now) (1 + len.val * 2) := by
+    (len first : Usize) (destination : U32) (now : U64) :
+    Bounded (routes.lookup4 table len first destination now) (2 + len.val * 3) := by
   unfold routes.lookup4
   bound_walk_split
   all_goals
@@ -25,8 +26,8 @@ theorem routes.lookup4.work (table : Slice routes.Route4)
     scalar_tac
 
 theorem routes.lookup6.work (table : Slice routes.Route6)
-    (len : Usize) (destination : U128) (now : U64) :
-    Bounded (routes.lookup6 table len destination now) (1 + len.val * 2) := by
+    (len first : Usize) (destination : U128) (now : U64) :
+    Bounded (routes.lookup6 table len first destination now) (2 + len.val * 3) := by
   unfold routes.lookup6
   bound_walk_split
   all_goals

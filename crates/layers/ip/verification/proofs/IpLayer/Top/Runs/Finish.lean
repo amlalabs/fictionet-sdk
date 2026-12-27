@@ -111,7 +111,7 @@ private theorem drain_routed_reasm :
           by_cases taken : ∃ at_ : U64, at_.val = d ∧ (st.takenFor4 at_ z.invoking).v4.isSome = true
           · obtain ⟨at_, isD, taken⟩ := taken
             by_cases reply : ∃ fs, TakenExpire4ReplyOk c₀ (st.hostConfig c₀) st.q.paths (st.takenFor4 at_ z.invoking)
-                (selectRoute4 st.routes4 (wireSource4 z.invoking) at_) z fs
+                (selectRoute4 st.tried4 (wireSource4 z.invoking) at_) z fs
             · obtain ⟨fs, reply⟩ := reply
               refine ⟨_, _, expire4_owes_step hmem ⟨s, dst, pr, id, hk⟩ (by omega) (hunf (k, r) hmem)
                 hz hab taken reply, ⟨⟨rfl, rfl⟩, rfl⟩, congrArg some isD, rfl, by simp [hheld], fun f inside => ?_⟩
@@ -124,7 +124,7 @@ private theorem drain_routed_reasm :
             cases hloc : (st.hostConfig c₀).local4 (destination4 z.header) with
             | false => exact silent (Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr ⟨free, Or.inl hloc⟩)⟩)))
             | true =>
-              by_cases reply : ∃ fs, OrderedExpire4ReplyOk c₀ (st.hostConfig c₀) st.routes4 st.routes6 st.q.paths d z fs
+              by_cases reply : ∃ fs, OrderedExpire4ReplyOk c₀ (st.hostConfig c₀) st.tried4 st.routes6 st.q.paths d z fs
               · obtain ⟨fs, reply⟩ := reply
                 refine ⟨.orderedExpire4 d k fs, _,
                   ⟨r, hmem, ⟨s, dst, pr, id, hk⟩, le_refl _, hunf (k, r) hmem,

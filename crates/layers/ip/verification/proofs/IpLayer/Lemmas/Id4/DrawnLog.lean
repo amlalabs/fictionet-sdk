@@ -38,7 +38,7 @@ theorem draws4_next_drawn {H : Hosts} {ch : Choices} {q q' : State} {e : Ev} (a 
   | out now f => simp [Draws4.next, draws4_out_drawn, Ev.draws4, Ev.owes]
   | outUnsent f why => simp [Draws4.next, Ev.draws4, Ev.owes]
   | outTooBig now f => simp [Draws4.next, Ev.draws4, Ev.owes]
-  | linkUnreachable nh => simp [Draws4.next, Ev.draws4, Ev.owes]
+  | linkUnreachable nh silent => simp [Draws4.next, Ev.draws4, Ev.owes]
   | linkMtu l => simp only [Draws4.next]; split <;> simp [Ev.draws4, Ev.owes]
   | linkAddress r => simp only [Draws4.next]; split <;> simp [Ev.draws4, Ev.owes]
   | setGateway4 g learned => simp [Draws4.next, Ev.draws4, Ev.owes]

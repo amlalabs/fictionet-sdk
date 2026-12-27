@@ -148,7 +148,7 @@ theorem ipNativeRoutedRuns_floor4 {c₀ : Config} {e4₀ : List Cidr4} {g4 : Lis
     {log : List IpNativeRoutedEv} {st : IpEvolvedState}
     (runs : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log st) : KeepsFloor4 c₀.mtu.val st.q.pmtu4 := by
   induction runs with
-  | nil start => rw [start.2.2.2.2.1.fields.pmtu4_empty]; exact fun _ _ _ found => nomatch found
+  | nil start => rw [start.2.2.2.2.2.2.1.fields.pmtu4_empty]; exact fun _ _ _ found => nomatch found
   | snoc _ step ih => exact ipNativeRoutedStep_floor4 step ih
 
 end IpLayerTop

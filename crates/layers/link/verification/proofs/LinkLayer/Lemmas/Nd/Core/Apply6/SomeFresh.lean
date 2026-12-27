@@ -384,12 +384,12 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
               have hm_mono : m = true → m_ev = true := fun h => hm_ev.mpr (Or.inl h)
               cases hbr : before.entry.reach with
               | Incomplete =>
-                -- Resolving row: only a router's claim takes it; `give_up_place` queues `Unreachable`
+                -- Resolving row: only a router's claim takes it; `give_up_place` queues `GivenUp`
                 have hcl : claim = .Router := by
                   cases hcl : claim <;>
                     simp [hcl, hbf, hbr, LinkEffect.placeRankValue, LinkEffect.mayTake] at takes ⊢
                 have hroom : s2.owed_up_len.val < 32 := hgiveup_room at1 hat1 before hbef_get2 hbnz hbr hbf
-                obtain ⟨s2', qpost⟩ := queue_up_spec s2 (.Unreachable before.address) 32#usize
+                obtain ⟨s2', qpost⟩ := queue_up_spec s2 (.GivenUp before.address) 32#usize
                   h12.hs2_ust (by decide) hroom
                 have hgive : discovery.Link.give_up_place Mem s2 before = ok (true, s2') :=
                   (LinkEffect.give_up_place_effect Mem s2 before true s2').mpr
@@ -407,7 +407,7 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
                 let n1 := q_base.nd.setEntry s.now.val (ip6Of before.address) none false
                 let q_col : _root_.Link.Calls.State :=
                   { q_base.at s.now.val with nd := { n1 with
-                      owedUp := n1.owedUp ++ [_root_.Link.Calls.Up.unreachable (ip6Of before.address).toList]
+                      owedUp := n1.owedUp ++ [_root_.Link.Calls.Up.unreachable (ip6Of before.address).toList false]
                       missedDeadline := m_ev } }
                 have hstep_ev : _root_.Link.Calls.Step c q_base (.evict s.now.val (readEvictClaim (ip6Of address) claim) (ip6Of before.address)) q_col := by
                   refine LinkStep.evict_iff.mpr ⟨m_ev, {
@@ -420,7 +420,7 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
                   rw [hcl]
                   exact Or.inl ⟨readEntry before.entry, hbef_q, by simp [readEntry, readReach, hbr], hroom_q, rfl⟩
                 have hs3_upeq : q_col.nd.owedUp = (ringElems s3.owed_up.val s3.owed_up_start.val s3.owed_up_len.val 32).map readOwedUp := by
-                  change q_base.nd.owedUp ++ [_root_.Link.Calls.Up.unreachable (ip6Of before.address).toList] = _
+                  change q_base.nd.owedUp ++ [_root_.Link.Calls.Up.unreachable (ip6Of before.address).toList false] = _
                   rw [h12.hs2_upeq]
                   have hs3_ring : (ringElems s3.owed_up.val s3.owed_up_start.val s3.owed_up_len.val 32).map readOwedUp =
                       (ringElems s2'.owed_up.val s2'.owed_up_start.val s2'.owed_up_len.val 32).map readOwedUp := rfl

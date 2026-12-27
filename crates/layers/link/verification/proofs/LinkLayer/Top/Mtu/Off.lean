@@ -20,7 +20,7 @@ open _root_.Link.Calls
 
 /-- An address report, link parameters or an unreachable next hop. -/
 def Notice : Up → Prop
-  | .report _ | .parameters _ | .unreachable _ => True
+  | .report _ | .parameters _ | .unreachable .. => True
   | _ => False
 
 /-- A notice is no packet. -/
@@ -32,7 +32,7 @@ theorem Notice.no_packet {u : Up} (notice : Notice u) : ∀ x, u ≠ .ip x := by
 def Off (n : NdState) : Prop :=
   n.ipv6Disabled = true ∧ ∀ u ∈ n.owedUp, ∀ x, u ≠ .ip x
 
-theorem unreachable_notice (hop : List UInt8) : ∀ u ∈ [Up.unreachable hop], Notice u :=
+theorem unreachable_notice (hop : List UInt8) {silent : Bool} : ∀ u ∈ [Up.unreachable hop silent], Notice u :=
   fun _ mem => List.mem_singleton.mp mem ▸ trivial
 
 theorem reports_notice (reports : List StackBoundary.AddressReport) : ∀ u ∈ reports.map Up.report, Notice u := by

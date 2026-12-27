@@ -16,9 +16,9 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
-theorem lookup4_none (table : Slice routes.Route4) (a : U32) (now : U64) :
-    routes.lookup4 table 0#usize a now = ok none := by
-  obtain ⟨found, run, longest⟩ := lookup4_rfc table 0#usize a now
+theorem lookup4_none (table : Slice routes.Route4) (first : Usize) (a : U32) (now : U64) :
+    routes.lookup4 table 0#usize first a now = ok none := by
+  obtain ⟨found, run, longest⟩ := lookup4_rfc table 0#usize first a now
   cases found with
   | none => exact run
   | some gateway => obtain ⟨_, inside, _⟩ := longest; simp at inside
@@ -28,12 +28,12 @@ theorem any_ip_ours4_noRoutes (laws : MemLaws mem) {h : Host M A4 A6 R4 R6 Sl Re
   obtain ⟨table, _, read, _⟩ := laws.lawR4 h.routes4
   obtain ⟨b, unicast, _⟩ := Library.ok_of_spec (is_unicast4_spec a)
   rw [IpEffect.any_ip_ours4_answers mem (own := fun _ => false) unicast read
-    (by rw [empty]; exact lookup4_none table a h.now) (by simp)]
+    (by rw [empty]; exact lookup4_none table h.default4 a h.now) (by simp)]
   simp
 
-theorem lookup6_none (table : Slice routes.Route6) (a : U128) (now : U64) :
-    routes.lookup6 table 0#usize a now = ok none := by
-  obtain ⟨found, run, longest⟩ := lookup6_rfc table 0#usize a now
+theorem lookup6_none (table : Slice routes.Route6) (first : Usize) (a : U128) (now : U64) :
+    routes.lookup6 table 0#usize first a now = ok none := by
+  obtain ⟨found, run, longest⟩ := lookup6_rfc table 0#usize first a now
   cases found with
   | none => exact run
   | some gateway => obtain ⟨_, inside, _⟩ := longest; simp at inside
@@ -43,7 +43,7 @@ theorem any_ip_ours6_noRoutes (laws : MemLaws mem) {h : Host M A4 A6 R4 R6 Sl Re
   obtain ⟨table, _, read, _⟩ := laws.lawR6 h.routes6
   obtain ⟨b, unicast, _⟩ := Library.ok_of_spec (IpLayerHost.is_unicast6_spec a)
   rw [IpEffect.any_ip_ours6_answers mem (own := fun _ => false) unicast read
-    (by rw [empty]; exact lookup6_none table a h.now) (by simp)]
+    (by rw [empty]; exact lookup6_none table h.default6 a h.now) (by simp)]
   simp
 
 /-- With no static route no address is only taken in. -/

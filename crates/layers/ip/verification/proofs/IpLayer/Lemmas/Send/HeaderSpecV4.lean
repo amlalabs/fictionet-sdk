@@ -504,7 +504,8 @@ theorem header_spec_v4
                         result_up := rfl, ident_unique := (Whole.uniqueEach_single _ _ _).2 (hostOf_mdl_pos c e4 e6 g4 g6),
                         state_eq := rfl })
                 have hinv' : IpInv mem c e4 e6 g4 g6 s' q' :=
-                  IpInvFrame.inv_frame hinv [.ident4, .last4, .now, .last4Until, .last6Until, .routes4, .routes6, .wantWake, .redirect4Src,
+                  IpInvFrame.inv_frame hinv [.ident4, .last4, .now, .last4Until, .last6Until, .routes4, .routes6,
+                        .default4, .default6, .wantWake, .redirect4Src,
                         .redirect4Dst, .redirect4Tos, .redirect4Set, .redirect4Gw] [.paths, .sent4]
                       (by ip_frame_same [hw4.config, hw4.v4, hw4.v4_len, hw4.v6, hw4.v6_len,
                             hw4.last6, hw4.limit, hw4.limit4, hw4.icmp, hw4.payload_max,

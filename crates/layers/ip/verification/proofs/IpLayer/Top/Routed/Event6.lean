@@ -52,9 +52,10 @@ theorem routedEv_step {destination : U128} (to_ : destination6 p = natBytes 16 d
     {q : Whole.State}
     (step : TakenStep (hostConfigTaking (hostConfigWithStatic (st.hostConfig c₀) none router) (st.takenFor6 c₀ now p))
       (hostConfigWithStatic (st.hostConfig c₀) none router) ipChoices st.q ev q)
-    (silent : ev.readsIds4 = false := by reads_no_ids4) :
+    (silent : ev.readsIds4 = false := by reads_no_ids4) (stays : st.after ev q = { st with q } := by rfl) :
     IpNativeRoutedStep c₀ st (routedEv ev now (st.takenFor6 c₀ now p) router) { st with q } := by
   have there : (⟨addr6 (destination6 p)⟩ : U128) = destination := by rw [to_, addr6_natBytes]
+  rw [← stays]
   unfold routedEv
   unfold IpEvolvedState.takenFor6 at step clock ⊢
   dsimp only at step clock ⊢

@@ -86,7 +86,7 @@ theorem IpAdmissionView.taking_local4 (view : IpAdmissionView) (e6 : Addresses6)
 
 /-- The state of the rules takes in at the host's clock what the host does. -/
 theorem IpEvolvedState.takenFor4_view {st : IpEvolvedState} (anyIp : view.config.any_ip = st.anyIp)
-    (addresses : view.addresses4 = st.addrs4) (routes : view.routes4 = st.routes4)
+    (addresses : view.addresses4 = st.addrs4) (routes : view.tried4 = st.tried4)
     (loopback : view.config.loopback = st.q.loopback) (p : List UInt8) :
     st.takenFor4 view.stored p = view.arrivesFor4 (wireSource4 p) (wireDestination4 p) := by
   have holds (a : U32) : view.holds4 a = st.holds4 a := by

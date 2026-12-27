@@ -134,7 +134,7 @@ theorem silentAt_step_preserves_not_overdue_evict {c : _root_.Link.Calls.Config}
   | router =>
     rcases hb with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩
     · exact hset_pres (q.nd.setEntry t a none false).owedUp
-    · exact hset_pres ((q.nd.setEntry t a none false).owedUp ++ [.unreachable a.toList])
+    · exact hset_pres ((q.nd.setEntry t a none false).owedUp ++ [.unreachable a.toList false])
     · exact ⟨hmf, hnod, hnd_own, hmatch⟩
 
 /-- Refreshing the queued link-layer address of a solicited reply. -/

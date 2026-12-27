@@ -18,9 +18,9 @@ namespace LinkLayerTop
 
 variable {a b c popped : ArrayLink} {now : U64} {item : OwedUp}
 
-/-- What goes up to IP is that an IPv6 address is unreachable. -/
-def Unreachable6 (up : fictionet_interface_packets.ToIp (Slice U8)) : Prop :=
-  ∃ hop packet, up = .Unreachable { next_hop := .V6 hop, packet }
+/-- What goes up to IP is that the lookup of an IPv6 address was given up. No router was silent. -/
+def GivenUp6 (up : fictionet_interface_packets.ToIp (Slice U8)) : Prop :=
+  ∃ hop packet, up = .Unreachable { next_hop := .V6 hop, silent := false, packet }
 
 namespace LinkSettled
 
@@ -36,8 +36,8 @@ private theorem took (kept : LinkSettled now a b) (notice : TookNotice b item po
   rw [told, List.length_cons] at few
   exact (Nat.add_le_add_right (Nat.le_succ _) _).trans few
 
-/-- **A pull keeps it**, and what it hands up is that an IPv6 address is unreachable. -/
-theorem pull {answer} (kept : LinkSettled now a b) (run : linkTakes.pull b now = ok (answer, c)) : LinkSettled now a c ∧ ∀ up, answer = .Up up → Unreachable6 up := by
+/-- **A pull keeps it**, and what it hands up is that the lookup of an IPv6 address was given up. -/
+theorem pull {answer} (kept : LinkSettled now a b) (run : linkTakes.pull b now = ok (answer, c)) : LinkSettled now a c ∧ ∀ up, answer = .Up up → GivenUp6 up := by
   by_cases quiet : Quiet b now
   · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ((pull_quiet Mem quiet).symm.trans run)
     exact ⟨kept, nofun⟩

@@ -378,7 +378,8 @@ theorem sentAligned_step {H : Hosts} {ch : Choices} {q q' : State} {e : Ev} {a :
   | expireReasm6 now k owe => exact sentAligned_keep al (sent4_kept (keeps_expireReasm6 H ch _ _ now k owe s))
   | advice sense k => exact sentAligned_keep al (sent4_kept (keeps_advice H ch _ _ sense k s))
   | linkFailure f => exact sentAligned_keep al (sent4_kept (keeps_linkFailure H ch _ _ f s))
-  | linkUnreachable nextHop => exact sentAligned_keep al (sent4_kept (keeps_linkUnreachable H ch _ _ nextHop s))
+  | linkUnreachable nextHop silent =>
+      exact sentAligned_keep al (sent4_kept (keeps_linkUnreachable H ch _ _ nextHop silent s))
   | raise now k pmtu => exact sentAligned_keep al (sent4_kept (keeps_raise H ch _ _ now k pmtu s))
   | forget now k => exact sentAligned_keep al (sent4_kept (keeps_forget H ch _ _ now k s))
   | maxSizes k mmsR mmsS => exact sentAligned_keep al (sent4_kept (keeps_maxSizes H ch _ _ k mmsR mmsS s))

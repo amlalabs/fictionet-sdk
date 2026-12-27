@@ -51,7 +51,7 @@ private theorem routerOf_length {a : U128} {g : List UInt8} (is_ : routerOf a = 
 theorem OwnHops.start {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
     {ctor : Whole.State → Prop} (start : ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor st)
     (router : ∀ g, six₀.table.defaultRouter = some g → g.length = 16) : OwnHops st := by
-  obtain ⟨-, -, -, -, ⟨paths, owed, -⟩, ⟨six, gateway, -⟩, -⟩ := start
+  obtain ⟨-, -, -, -, -, -, ⟨paths, owed, -⟩, ⟨six, gateway, -⟩, -⟩ := start
   exact ⟨fun g named => ipGateway4_length (gateway.symm.trans named), six ▸ router,
     fun _ => by rw [Routes, paths.1]; nofun, by rw [owed]; nofun⟩
 

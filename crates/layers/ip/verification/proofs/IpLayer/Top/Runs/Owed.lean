@@ -247,7 +247,7 @@ theorem ipNativeRoutedRuns_owed
     ((log.flatMap owedSent ++ st.q.owed).map owedWire).Sublist
       ((log.flatMap owedMade).map owedWire) := by
   induction runs with
-  | nil start => simp [start.2.2.2.2.1.2.1]
+  | nil start => simp [start.2.2.2.2.2.2.1.2.1]
   | snoc _ step ih =>
     have now := ipNativeRoutedStep_owed step
     simp only [List.flatMap_append, List.flatMap_singleton, List.map_append, List.append_assoc] at ih now ⊢

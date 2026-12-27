@@ -1,6 +1,6 @@
 import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Step.Driven.Tick
-import IpLayer.Top.Rfc.IpRelClose
+import IpLayer.Top.Rfc.IpRelAged
 import IpLayer.Lemmas.SpecFields.HostStep
 
 /-! # The path-MTU clock keeps the host relation
@@ -51,30 +51,14 @@ theorem ip_tick_keeps
       rw [← hrq.now_eq, hval]
       unfold Machines.callTime
       omega
-    obtain ⟨hrun1C, hH1⟩ := hrq.snoc A.step
-      (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) A.below_nil A.above_nil) (Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) A.above_nil)
-      (owedAtomic_of_ok A.inv.owedOk)
-    have hrun1 := hrun1C.runs
+    have at_ := hrq.aged_to A (by dsimp only; omega)
     have hat : r.At (r.clock l now) [ev] := by
       intro x hx t' ht'
       simp only [List.mem_singleton] at hx
       subst hx
       rw [Whole.io_time A.time_eq, Option.some.injEq] at ht'
       rw [hclk, ht']
-    have hkept1 := kept_step (xs := []) hrun1 hrq.kept
-      (by simp [Machines.Calls.tookBelow, Whole.io_below A.below_nil])
-      (by simp [Machines.Calls.tookAbove, Whole.io_above A.above_nil])
-      (by simp [Machines.Calls.ups, Whole.io_up A.up_nil])
-      (by simp [Machines.Calls.downs, Whole.io_down A.down_nil])
-    refine ⟨[ev], ⟨qa,
-      { runs := hrun1C, host := hH1, inv := A.inv, v6_entries := ?_, kept := by simpa using hkept1, now_eq := ?_,
-        aged := A.aged_eq }⟩, hat, ?_⟩
-    · rw [A.state_eq]
-      exact hrq.v6_entries
-    · change host'.now.val = r.latest (l ++ [ev])
-      rw [latest_append, latest_singleton_some _ _ _ (Whole.io_time A.time_eq), ← hrq.now_eq, hval]
-      omega
-    · exact onTime_of_runs_sound mem H c e4 e6 g4 g6 { s with host := host' } l [ev] q qa hrq.runsInit
-        (fun k r hm _ => hrq.inv.sound k r hm) hH1.now hrun1 A.inv.toIpInv0 _ hat
+    exact ⟨[ev], ⟨qa, at_⟩, hat, onTime_of_runs_sound mem H c e4 e6 g4 g6 { s with host := host' } l [ev] q qa hrq.runsInit
+      (fun k r hm _ => hrq.inv.sound k r hm) at_.host.now at_.runsInit A.inv.toIpInv0 _ hat⟩
 
 end IpLayerDriven

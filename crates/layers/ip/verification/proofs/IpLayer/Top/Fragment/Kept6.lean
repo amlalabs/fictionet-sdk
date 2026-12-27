@@ -99,9 +99,10 @@ theorem reasonedStep6 {p : List UInt8} {destination : U128} (to_ : destination6 
     (other : endsReasm4 ev = false) (plain : sendsError6 ev = false) {q : Whole.State}
     (step : Whole.Step (hostConfigTaking (st.hostConfig c₀) (st.takenFor6 c₀ now p)) ipChoices st.q ev q)
     (owed : q.owed = st.q.owed) (reason : Reasoned6 c₀ st (routedEv ev now (st.takenFor6 c₀ now p) none))
-    (reads : ev.readsIds4 = false := by reads_no_ids4) :
+    (reads : ev.readsIds4 = false := by reads_no_ids4) (stays : st.after ev q = { st with q } := by rfl) :
     ReasonedStep c₀ st (routedEv ev now (st.takenFor6 c₀ now p) none) { st with q } :=
-  ⟨routedEv_step (router := none) to_ silent ordinary other (fun _ => .inl aged.symm) nofun (takenStep_of_plain plain step) reads,
+  ⟨routedEv_step (router := none) to_ silent ordinary other (fun _ => .inl aged.symm) nofun (takenStep_of_plain plain step) reads
+    stays,
     reason, owedByRoute_none owed⟩
 
 /-- A fragment that is kept in a slot had no reason to be dropped. -/

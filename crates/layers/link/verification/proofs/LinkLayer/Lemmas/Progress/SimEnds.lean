@@ -43,7 +43,7 @@ theorem sim_step_nsEnds (si : SimInv c dom rdom q t) (answered : q.nd.owedNa = [
   obtain ⟨en, found, waits⟩ : ∃ en, q.nd.cache a = some en ∧ (en.reach = .incomplete ∨ en.reach = .probe) := by
     rcases kind with ⟨-, en, found, reach⟩ | ⟨-, en, found, reach⟩
     exacts [⟨en, found, .inl reach⟩, ⟨en, found, .inr reach⟩]
-  let told : List _root_.Link.Calls.Up := if en.reach = .incomplete then [.unreachable a.toList] else []
+  let told : List _root_.Link.Calls.Up := if en.reach = .incomplete then [.unreachable a.toList false] else []
   let q' : _root_.Link.Calls.State := { q.at t with nd := { q.nd.setEntry t a none false with
     owedUp := q.nd.owedUp ++ told, missedDeadline := false } }
   have step : _root_.Link.Calls.Step c q (.nsEnds t a) q' := LinkStep.nsEnds_iff.mpr ⟨false, en,

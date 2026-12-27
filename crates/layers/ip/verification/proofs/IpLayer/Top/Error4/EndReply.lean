@@ -1,5 +1,6 @@
 import IpLayer.Lemmas.V4.Timeout
 import IpLayer.Top.Admission.ErrorSource4
+import IpLayer.Top.Admission.InOrder
 import IpLayer.Top.Admission.Named4
 import IpLayer.Top.Error4.Key
 import IpLayer.Top.Error4.Send
@@ -21,7 +22,7 @@ namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
-/-- The reading of the host `host` with these settings, addresses and routes. -/
+/-- The reading of the host `host` with these settings and addresses, and these routes in the order it tries them. -/
 def hostView (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (r4 : List routes.Route4) (r6 : List routes.Route6)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : IpAdmissionView where
   config := c
@@ -36,6 +37,17 @@ variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c c₀ : Config}
   {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
   {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
 
+/-- The routes of the reading are in the order tried. -/
+theorem RoutedInv.tried4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
+    (hostView c e4 e6 r4 r6 host).tried4 = r4 := by
+  obtain ⟨_, _, _, rfl⟩ := inv.routes4Take
+  exact triedOrder_again _ _
+
+theorem RoutedInv.tried6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
+    (hostView c e4 e6 r4 r6 host).tried6 = r6 := by
+  obtain ⟨_, _, _, rfl⟩ := inv.routes6Take
+  exact triedOrder_again _ _
+
 theorem RoutedInv.reads (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) :
     IpAdmissionReads mem s.host (hostView c e4 e6 r4 r6 s.host) := by
   obtain ⟨a4, run4, fits4, is4⟩ := inv.addr4
@@ -44,11 +56,12 @@ theorem RoutedInv.reads (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) :
   obtain ⟨t6, table6, _, rows6⟩ := inv.routes6Take
   exact ⟨inv.cfgEq.symm, rfl, rfl, ⟨a4, run4, fits4, is4.symm⟩,
     ⟨a6, run6, fits6, congrArg₂ Addresses6.mk is6.symm inv.six.networks⟩,
-        ⟨t4, table4, rows4.symm⟩, ⟨t6, table6, rows6.symm⟩⟩
+        ⟨t4, table4, (inv.tried4 _).trans rows4.symm⟩, ⟨t6, table6, (inv.tried6 _).trans rows6.symm⟩⟩
 
-/-- Any reading of the host is that one. -/
+/-- Any reading of the host is that one, once its routes are listed in the order tried. -/
 theorem RoutedInv.view_eq (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) {view : IpAdmissionView}
-    (reads : IpAdmissionReads mem s.host view) : view = hostView c e4 e6 r4 r6 s.host := by
+    (reads : IpAdmissionReads mem s.host view) :
+    view.inOrder = hostView c e4 e6 r4 r6 s.host := by
   obtain ⟨config, stored, redirect, ⟨_, a4, _, is4⟩, ⟨_, a6, _, is6⟩, ⟨_, t4, rows4⟩, ⟨_, t6, rows6⟩⟩ := reads
   obtain ⟨config', stored', redirect', ⟨_, a4', _, is4'⟩, ⟨_, a6', _, is6'⟩, ⟨_, t4', rows4'⟩, ⟨_, t6', rows6'⟩⟩ :=
     inv.reads
@@ -58,7 +71,7 @@ theorem RoutedInv.view_eq (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) {view : 
   cases Library.ok_inj (t6.symm.trans t6')
   cases view
   exact (IpAdmissionView.mk.injEq ..).mpr ⟨config.trans config'.symm, is4.trans is4'.symm, is6.trans is6'.symm,
-    rows4.trans rows4'.symm, rows6.trans rows6'.symm, redirect.trans redirect'.symm, stored.trans stored'.symm⟩
+    (rows4.trans rows4'.symm).trans (inv.tried4 _), (rows6.trans rows6'.symm).trans (inv.tried6 _), rfl, rfl, redirect.trans redirect'.symm, stored.trans stored'.symm⟩
 
 /-- The host with the router its routes give for `source`, and with the destination it takes in for a datagram from
 there among its own. -/
@@ -89,6 +102,7 @@ theorem RoutedInv.first_hop4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
   have held := firstHop_hostConfigWithStatic_iff_hop4WithStatic_routed (e6 := e6) (g4 := g4) (g6 := g6) inv.paths
     (redirUnicast_of_host inv.redirGateway) fresh (selectRoute4 r4 source s.host.now) (fun none_ => by rw [none_]; rfl)
     from_ source tos hop
+  rw [← inv.tried4 s.host, ← viewIs] at held ⊢
   refine nextHop4_firstHop_taking (view := view) ?_ held
   rcases own with holds | named
   · -- an address held is no address taken in

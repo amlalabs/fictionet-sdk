@@ -155,7 +155,7 @@ theorem hostStep_reasm_entry {H : Whole.Hosts} {ch : Whole.Choices} {q0 q1 : Who
     intro kr hm; rw [hf.state_eq] at hm; exact Or.inl hm
   | setAcquiring4 _ | linkMtu _ | linkAddress _ | setGateway4 _ _ =>
     intro kr hm; rw [hstep] at hm; exact Or.inl hm
-  | linkUnreachable _ | advice _ _ | linkFailure _ | raise _ _ _ | forget _ _ =>
+  | linkUnreachable _ _ | advice _ _ | linkFailure _ | raise _ _ _ | forget _ _ =>
     obtain ⟨_, _, hq1⟩ := hstep
     intro kr hm; rw [hq1] at hm; exact Or.inl hm
   | pathTooBig _ _ =>

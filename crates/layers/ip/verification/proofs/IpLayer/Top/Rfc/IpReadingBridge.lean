@@ -36,8 +36,9 @@ theorem ipAddrOf_eq (a : fictionet_core.addresses.Address) :
   cases a <;> rfl
 
 /-- A host that forgets the routes through a next hop its link gave up takes `linkUnreachable`. -/
-theorem step_hopLost (cfg : HostConfig) (q : Whole.State) (hop : fictionet_core.addresses.Address) :
-    Whole.Step cfg ipChoices q (.linkUnreachable (RfcFormIpReading.ipAddrOf hop)) (IpLayerDropTo.hopLost hop q) := by
+theorem step_hopLost (cfg : HostConfig) (q : Whole.State) (hop : fictionet_core.addresses.Address)
+    (silent : Bool) :
+    Whole.Step cfg ipChoices q (.linkUnreachable (RfcFormIpReading.ipAddrOf hop) silent) (IpLayerDropTo.hopLost hop q) := by
   rw [ipAddrOf_eq]
   exact ⟨_, ⟨.inl rfl, fun _ => rfl⟩, rfl⟩
 

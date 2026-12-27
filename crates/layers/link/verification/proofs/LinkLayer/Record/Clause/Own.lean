@@ -34,7 +34,7 @@ structure ArpRequest (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (t
   missed : missedAt c q.nd t m
   next : q' = { q with arp := arp', nd := { q.nd with missedDeadline := m } }
   ethernet : c.bareIp = false
-  told : Up.unreachable target ∉ q.nd.owedUp
+  told : ∀ silent, Up.unreachable target silent ∉ q.nd.owedUp
 
 theorem request_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {t : Nat} {target : Bytes} {req : Arp.Packet} {r : Request} {w : Bytes} :
     Link.Calls.StepOwn c q (.request t target req r w) q' ↔ ∃ arp' m, ArpRequest c q t target req r w arp' m q' := by

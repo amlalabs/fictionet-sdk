@@ -24,7 +24,7 @@ inductive GiveUpPlaceRun (s : Link M A N O N6 R6 D6 Ow OU) (evicted : nd.Neighbo
       (incomplete : evicted.entry.reach = .Incomplete)
       (notFailed : evicted.failed = false)
       (capacity : Link.up_capacity mem s = ok cap)
-      (queue : Link.queue_up mem s (.Unreachable evicted.address) cap = ok (queued, s')) :
+      (queue : Link.queue_up mem s (.GivenUp evicted.address) cap = ok (queued, s')) :
       GiveUpPlaceRun s evicted queued s'
   | idle (notResolving : ¬ (evicted.entry.reach = .Incomplete ∧ evicted.failed = false)) :
       GiveUpPlaceRun s evicted true s

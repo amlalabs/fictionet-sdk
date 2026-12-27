@@ -24,12 +24,20 @@ def AssignedOwed (link : ArrayLink) (address : U128) : Prop := .Address (.Assign
 def testParts (link : ArrayLink) :=
   (link.now, link.nd.own, link.nd.own_len, link.nd.retrans_ms, link.nd.dad_transmits)
 
+/-- `item` tells IP that `address` is unreachable: it did not answer, or its lookup was given up. -/
+def ToldFailed (address : U128) (item : OwedUp) : Prop := item = .Unreachable address ∨ item = .GivenUp address
+
 /-- Link has queued for IP that `address` is unreachable. -/
-def FailureOwed (link : ArrayLink) (address : U128) : Prop := .Unreachable address ∈ toldUp link
+def FailureOwed (link : ArrayLink) (address : U128) : Prop := ∃ item ∈ toldUp link, ToldFailed address item
+
+theorem FailureOwed.mono {a b : ArrayLink} {address : U128} (told : ∀ item ∈ toldUp a, item ∈ toldUp b)
+    (owed : FailureOwed a address) : FailureOwed b address :=
+  owed.imp fun _ => .imp_left (told _)
 
 theorem FailureOwed.owed {link : ArrayLink} {address : U128} (owed : FailureOwed link address) :
     0 < link.owed_up_len.val := by
-  obtain ⟨_, inside, -⟩ := List.mem_map.mp owed
+  obtain ⟨_, here, -⟩ := owed
+  obtain ⟨_, inside, -⟩ := List.mem_map.mp here
   exact Nat.zero_lt_of_lt (List.mem_range.mp inside)
 
 /-- A step that writes no part of the queue to IP. -/
@@ -77,7 +85,7 @@ theorem assigned (step : TellsNone a b) (ready : LinkReady a) {address : U128} (
 theorem failure (step : TellsNone a b) (ready : LinkReady a) {address : U128} (owed : FailureOwed a address) :
     FailureOwed b address := by
   obtain ⟨more, told, -⟩ := step.told ready
-  exact show _ ∈ toldUp b from told ▸ List.mem_append_left more owed
+  exact owed.imp fun _ => .imp_left fun here => told ▸ List.mem_append_left more here
 
 private theorem silent (kept : StepKept a b) (tests : testParts b = testParts a)
     (mtu : b.nd.link_mtu = a.nd.link_mtu) (told : toldUp b = toldUp a) : TellsNone a b := ⟨kept, tests, mtu, fun _ => ⟨[], by simp [told], by simp⟩⟩
@@ -205,7 +213,7 @@ theorem _root_.LinkLayerTop.FailureOwed.of_failed {address : U128} (ready : Link
   | false => cases (queue_up_effect Mem _ _ _ _ _).mp queue; exact .inl rest
   | true =>
     refine .inr (TellsNone.failure rest ((queue_up_step_kept queue fun _ => places).ready ready) ?_)
-    exact show _ ∈ toldUp _ by rw [told_of_queue ready.owed_up_start places queue]; simp
+    exact ⟨_, by rw [told_of_queue ready.owed_up_start places queue]; simp, .inl rfl⟩
 
 /-- So is one whose place is given up. -/
 theorem _root_.LinkLayerTop.FailureOwed.of_given_up {row : nd.Neighbour6} (ready : LinkReady a)
@@ -213,7 +221,7 @@ theorem _root_.LinkLayerTop.FailureOwed.of_given_up {row : nd.Neighbour6} (ready
     FailureOwed b row.address := by
   cases (give_up_place_effect Mem _ _ _ _).mp run with
   | resolving _ _ capacity queue =>
-    exact show _ ∈ toldUp _ by rw [told_of_queue ready.owed_up_start (up_capacity_places capacity) queue]; simp
+    exact ⟨_, by rw [told_of_queue ready.owed_up_start (up_capacity_places capacity) queue]; simp, .inr rfl⟩
   | idle not => exact absurd looks not
 
 /-- The entry whose place a new lookup takes. -/

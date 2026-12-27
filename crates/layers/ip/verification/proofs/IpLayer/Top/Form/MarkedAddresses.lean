@@ -123,7 +123,7 @@ theorem held_marked {e4 : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ :
     ∀ cidr ∈ st.q.six.held, Marked st.q.six cidr.1 := by
   induction log using List.reverseRecOn generalizing st with
   | nil =>
-    obtain ⟨_, -, -, -, -, ⟨six, -⟩, -⟩ := ipNativeRoutedRuns_nil_inv runs
+    obtain ⟨_, -, -, -, -, -, -, ⟨six, -⟩, -⟩ := ipNativeRoutedRuns_nil_inv runs
     intro _ here
     rw [six] at here
     cases none_ ▸ (here : _ ∈ six₀.table.held)

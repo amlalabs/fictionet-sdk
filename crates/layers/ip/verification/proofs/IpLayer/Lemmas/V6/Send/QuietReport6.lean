@@ -37,7 +37,7 @@ theorem QuietError6.of_report {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {
   · exact .inl (.inr (.inr (.inl ⟨rfl, many.imp_right fun other => by simpa using other⟩)))
   · exact .inr (.inr (.inr (.inr (no_own_unicast6 c e4 none_ g4 g6))))
   · obtain rfl : src = source := UScalar.eq_of_val_eq (value.trans from_.symm)
-    have never := inv.paths.no_ordered_hop6 (inv.longest6 src now) noHop e4 r4 g4 g6 (destination6 p) 0
+    have never := inv.paths.no_ordered_hop6 (selectRoute6_longest _ src now) noHop e4 r4 g4 g6 (destination6 p) 0
     rw [from_, ← source6_eq p long] at never
     exact .inr (.inr (.inr (.inl never)))
   · exact .inr (.inr (.inl (by rw [inv.ringFrozen, inv.owed.frames_len, full])))

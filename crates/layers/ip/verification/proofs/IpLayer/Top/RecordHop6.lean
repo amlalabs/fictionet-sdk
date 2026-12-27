@@ -20,14 +20,15 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
 
 /-- What the reading of IP has of the IPv6 routes is what the invariant names. -/
 theorem RoutedInv.reads6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads : IpReads mem ip view) :
-    view.config = c ∧ view.addresses6 = e6 ∧ view.routes6 = r6 := by
+    view.config = c ∧ view.addresses6 = e6 ∧ view.tried6 = r6 := by
   obtain ⟨_, read6, _, held⟩ := inv.addr6
   obtain ⟨_, readR6, _, rfl⟩ := inv.routes6Take
   obtain ⟨_, table6, is6⟩ := reads.addresses6
   obtain ⟨_, tableR6, isR6⟩ := reads.routes6
   cases Library.ok_inj (read6.symm.trans table6)
   cases Library.ok_inj (readR6.symm.trans tableR6)
-  exact ⟨reads.config.trans inv.cfgEq, by rw [is6, held, ← inv.six.networks], isR6⟩
+  exact ⟨reads.config.trans inv.cfgEq, by rw [is6, held, ← inv.six.networks],
+    by rw [IpAdmissionView.tried6, isR6, reads.default6]⟩
 
 /-- The host of the record holds the IPv6 addresses that the reading of IP holds. -/
 theorem RoutedInv.record_holds6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads : IpReads mem ip view)
@@ -48,7 +49,7 @@ theorem RoutedInv.record_hop6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q)
     | none => ¬ ∃ hop, OrderedFirstHopWithStatic (hostOf c e4 e6 g4 g6) r4 r6 q.paths now.val
         ⟨true, source, natBytes 16 destination.val, tos⟩ hop := by
   obtain ⟨rfl, rfl, rfl⟩ := inv.reads6 reads
-  exact inv.paths.first_hop6 entries (inv.longest6 destination now) e4 _ r4 g4 g6 source tos
+  exact inv.paths.first_hop6 entries (selectRoute6_longest _ destination now) e4 _ r4 g4 g6 source tos
 
 /-- The next hop of a destination stays. -/
 theorem IpHostView.Routed.next_hop6 {after : IpHostView} (routed : view.Routed after) (clock : U64) (destination : U128) :

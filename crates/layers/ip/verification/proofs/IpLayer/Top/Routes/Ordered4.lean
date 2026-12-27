@@ -77,16 +77,6 @@ theorem OrderedRoute4Match.toLongestPrefixRoute4 {r4 : List routes.Route4}
     obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hrow'
     exact w.longest j hj hm'
 
-private theorem route4MatchesAt_iff {now : U64} {dst : U32} {r : routes.Route4} :
-    route4MatchesAt now dst r = true ↔ routeMatches4 now.val dst.bv (toSpecRoute4 r) := by
-  unfold route4MatchesAt routeMatches4 toSpecRoute4
-  simp only [Bool.and_eq_true, decide_eq_true_eq]
-  constructor
-  · rintro ⟨⟨⟨live, width⟩, named⟩, inside⟩
-    exact ⟨live, width, fun zero => named (UScalar.eq_of_val_eq (congrArg BitVec.toNat zero)), inside⟩
-  · rintro ⟨live, width, named, inside⟩
-    exact ⟨⟨⟨live, width⟩, fun zero => named (congrArg UScalar.bv zero)⟩, inside⟩
-
 /-- A later route that is no longer leaves the winner. -/
 private theorem OrderedRoute4Winner.keep {rows : List routes.Route4} {dst : BitVec 32} {now i : Nat}
     {row r : routes.Route4} (w : OrderedRoute4Winner rows dst now i row)
@@ -174,18 +164,18 @@ theorem selectRoute4_longest (rows : List routes.Route4) (dst : U32) (now : U64)
     LongestPrefixRoute4 (rows.map toSpecRoute4) dst.bv now.val ((selectRoute4 rows dst now).map UScalar.bv) :=
   (selectRoute4_ordered rows dst now).toLongestPrefixRoute4
 
-/-- `routes.lookup4` answers with the earliest of the longest live routes. -/
-theorem lookup4_ordered_spec (s : Slice routes.Route4) (len : Usize) (dst : U32) (now : U64) :
-    ∃ selected, routes.lookup4 s len dst now = ok selected ∧
-      OrderedRoute4Match (s.val.take len.val) dst.bv now.val selected :=
-  ⟨_, lookup4_eq_selectRoute4 s len dst now, selectRoute4_ordered ..⟩
+/-- `routes.lookup4` answers with the earliest of the longest live routes in the order they are tried. -/
+theorem lookup4_ordered_spec (s : Slice routes.Route4) (len first : Usize) (dst : U32) (now : U64) :
+    ∃ selected, routes.lookup4 s len first dst now = ok selected ∧
+      OrderedRoute4Match (triedOrder (·.prefix_len) first.val (s.val.take len.val)) dst.bv now.val selected :=
+  ⟨_, lookup4_eq_selectRoute4 s len first dst now, selectRoute4_ordered ..⟩
 
-/-- `routes.lookup4` answers with whatever is the earliest of the longest live routes. -/
-theorem lookup4_eq_of_orderedRoute4Match (s : Slice routes.Route4) (len : Usize)
+/-- `routes.lookup4` answers with whatever is the earliest of the longest live routes in the order they are tried. -/
+theorem lookup4_eq_of_orderedRoute4Match (s : Slice routes.Route4) (len first : Usize)
     (dst : U32) (now : U64) {expected : Option U32}
-    (h : OrderedRoute4Match (s.val.take len.val) dst.bv now.val expected) :
-    routes.lookup4 s len dst now = ok expected := by
-  obtain ⟨selected, hrun, hord⟩ := lookup4_ordered_spec s len dst now
+    (h : OrderedRoute4Match (triedOrder (·.prefix_len) first.val (s.val.take len.val)) dst.bv now.val expected) :
+    routes.lookup4 s len first dst now = ok expected := by
+  obtain ⟨selected, hrun, hord⟩ := lookup4_ordered_spec s len first dst now
   rw [hord.unique h] at hrun
   exact hrun
 

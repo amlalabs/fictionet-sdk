@@ -364,7 +364,7 @@ private theorem configured_from_commit {e4₀ : List fictionet_layer_ip.Cidr4} {
   induction runs with
   | nil init =>
     obtain ⟨entry, inCfg, _⟩ := mem
-    obtain ⟨_, -, -, -, -, ⟨six, -⟩, -⟩ := init
+    obtain ⟨-, -, -, -, -, -, -, ⟨six, -⟩, -⟩ := init
     simp only [hostsOfConfig] at six
     rw [six, none_] at inCfg
     cases inCfg

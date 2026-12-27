@@ -109,7 +109,7 @@ theorem native_sends_from4_source (mem : Mem) {host : HostState} {source : U32}
         routes.is_unicast4 source = ok true ∧
         ∃ table gateway,
           mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref host.routes4 = ok table ∧
-          routes.lookup4 table host.routes4_len source host.now = ok (some gateway) ∧
+          routes.lookup4 table host.routes4_len host.default4 source host.now = ok (some gateway) ∧
           Host.holds4 mem host gateway = ok true) := by
   unfold Host.sends_from4 at admitted
   obtain ⟨held, holds, accepted⟩ := Library.bind_ok_inv admitted

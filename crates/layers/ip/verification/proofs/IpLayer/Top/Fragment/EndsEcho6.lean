@@ -146,7 +146,7 @@ theorem HeldAt.message (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ 
       ⟨entry, n, z, body, code, with_.mem, key, live, fits, finished, bytes, ecn, same, link, ?_, offset.val, q.paths,
         q.sent6Frag, (accepted6_hostConfigWithStatic_iff _ none _ _ _ _).mpr accepted, ?_, ?_⟩)
     (fun qx with_ host_ => ?_) (fun more owed => ?_) left redirect time' rfl rfl
-  · have := at2.inv.longest6 header.source now
+  · have := selectRoute6_longest h.routes6 header.source now
     rwa [picked] at this
   · cases act <;> first | rfl | exact absurd rfl (told.alone _ _)
   · have answer := told.answer now.val fits_

@@ -133,6 +133,8 @@ theorem add_route4_reads {mem : Mem} (laws : MemLaws mem) {ip : IpState} {next :
         rw [isCount, value, sameRoutes]
         exact (IpLayerSix.take_set_succ places.val ip.host.routes4_len.val route fits).symm⟩
       routes6 := reads.routes6
+      default4 := reads.default4
+      default6 := reads.default6
       routeCount := by rw [reads.routeCount, isCount]; rfl
       routeRoom := reads.routeRoom
       addressRoom := reads.addressRoom
@@ -193,6 +195,8 @@ theorem add_route6_reads {mem : Mem} (laws : MemLaws mem) {ip : IpState} {next :
         rw [isCount, value, sameRoutes]
         exact (IpLayerSix.take_set_succ places.val ip.host.routes6_len.val route fits).symm⟩
       routes4 := reads.routes4
+      default4 := reads.default4
+      default6 := reads.default6
       routeCount := by rw [reads.routeCount, isCount]; rfl
       routeRoom := reads.routeRoom
       addressRoom := reads.addressRoom

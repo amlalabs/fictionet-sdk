@@ -1,4 +1,5 @@
 import IpWork.QueueDropCalls
+import IpWork.SilentRouter
 import FictionetLayerIpCounted.cast6
 import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8Err_f4d41eff4a1c01bb
 
@@ -34,13 +35,20 @@ theorem Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASli
     (h4 : ∀ st t l p, Bounded (v4.arrive memoryMemoryInst st t l p) A4)
     (h6 : ∀ st t l p, Bounded (v6.arrive memoryMemoryInst st t l p) A6) :
     Bounded (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive memoryMemoryInst self now below)
-      (100 + addressWork + routerWork + self.host.icmp.len.val * (2 + 2 * icmp.Icmp.place.cost + icmp.same_hop.cost + (3 + 3 * N)) + A4 + A6) := by
+      (100 + addressWork + routerWork + self.host.icmp.len.val * (2 + 2 * icmp.Icmp.place.cost + icmp.same_hop.cost + (3 + 3 * N)) + A4 + A6 +
+        self.host.routes4_len.val + self.host.routes6_len.val) := by
   have hU := Ip.unreachable_capacity_work memoryMemoryInst self
   have hU' : ∀ hop, Bounded (Ip.unreachable memoryMemoryInst self hop)
       (20 + self.host.icmp.len.val * (2 + 2 * icmp.Icmp.place.cost + icmp.same_hop.cost + (3 + 3 * N))) :=
     fun hop => hU hop N hCap
+  have passed := fun ip => Ip.pass_default.work (mem := memoryMemoryInst) (self := ip)
   unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
-  bound_done_split
+  bound_walk_split
+  bound_prep
+  all_goals first
+    | scalar_tac
+    | have := silent_routes (by assumption) (by assumption)
+      scalar_tac
 
 end fictionet_layer_ip.Counted
 

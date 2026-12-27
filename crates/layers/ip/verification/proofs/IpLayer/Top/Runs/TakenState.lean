@@ -36,7 +36,7 @@ open IpEvolvedState in
 /-- The host's own reading takes in the same IPv4 addresses. -/
 theorem IpEvolvedState.takes4_view {st : IpEvolvedState} {view : IpAdmissionView}
     (anyIp : view.config.any_ip = st.anyIp) (addresses : view.addresses4 = st.addrs4)
-    (routes : view.routes4 = st.routes4) (address : U32) :
+    (routes : view.tried4 = st.tried4) (address : U32) :
     st.takes4 view.stored address = view.takes4 address := by
   unfold takes4 IpAdmissionView.takes4
   rw [anyIp, routes, ← addresses]
@@ -46,7 +46,7 @@ open IpEvolvedState in
 theorem IpEvolvedState.takes6_view {st : IpEvolvedState} {view : IpAdmissionView}
     (anyIp : view.config.any_ip = st.anyIp)
     (addresses : st.q.six.held = view.addresses6.held.map cidr6Of)
-    (routes : view.routes6 = st.routes6) (address : U128) :
+    (routes : view.tried6 = st.tried6) (address : U128) :
     (view.holds6 address || st.takes6 view.stored address) = view.sends6 address := by
   have fits (a : U128) : a.val < 256 ^ 16 := by have := u128_lt a; norm_num at *; omega
   have names (router : U128) : (st.q.six.held.any fun held => held.1 == natBytes 16 router.val) =
@@ -122,7 +122,7 @@ theorem IpEvolvedState.controlOnlyAt_off {c₀ : Config} {st : IpEvolvedState} {
 /-- Of an IPv4 datagram it reads the IPv4 addresses and routes of the state, and no more. -/
 theorem IpEvolvedState.controlOnlyAt_ipv4 {c₀ : Config} {st st' : IpEvolvedState} {t : Nat}
     {p : List UInt8} {link} (anyIp : st'.anyIp = st.anyIp)
-    (addresses : st'.addrs4 = st.addrs4) (routes : st'.routes4 = st.routes4)
+    (addresses : st'.addrs4 = st.addrs4) (routes : st'.tried4 = st.tried4)
     (control : st.ControlOnlyAt c₀ t (.input (.ipv4 p link))) :
     st'.ControlOnlyAt c₀ t (.input (.ipv4 p link)) := by
   obtain ⟨four, _, takes, _, whole, icmp, long, valid, echo, own⟩ := control

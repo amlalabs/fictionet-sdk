@@ -16,7 +16,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 def configuredCidrs (six : Configured6) : List Cidr6 := six.addresses.val.take six.len.val
 
 /-- Two hosts agree on every field the choice of a route or a source reads: the configuration, the
-addresses, the routes, the redirect, the configured IPv6 addresses and the clock. -/
+addresses, the routes and where the choice of a default route begins, the redirect, the configured IPv6 addresses and the clock. -/
 structure SameRouting (a b : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   config : a.config = b.config
   now : a.now = b.now
@@ -28,6 +28,8 @@ structure SameRouting (a b : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   routes4_len : a.routes4_len = b.routes4_len
   routes6 : a.routes6 = b.routes6
   routes6_len : a.routes6_len = b.routes6_len
+  default4 : a.default4 = b.default4
+  default6 : a.default6 = b.default6
   redirect4_set : a.redirect4_set = b.redirect4_set
   redirect4_src : a.redirect4_src = b.redirect4_src
   redirect4_dst : a.redirect4_dst = b.redirect4_dst

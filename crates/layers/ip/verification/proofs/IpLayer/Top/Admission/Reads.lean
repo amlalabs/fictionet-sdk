@@ -31,9 +31,9 @@ structure IpAdmissionReads (mem : Mem) (host : HostState) (view : IpAdmissionVie
   addresses6 : ∃ slice, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok slice ∧
     host.v6_len.val ≤ slice.length ∧ view.addresses6 = ⟨slice.val.take host.v6_len.val, configuredCidrs host.six⟩
   routes4 : ∃ slice, mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref host.routes4 = ok slice ∧
-    view.routes4 = slice.val.take host.routes4_len.val
+    view.tried4 = triedOrder (·.prefix_len) host.default4.val (slice.val.take host.routes4_len.val)
   routes6 : ∃ slice, mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref host.routes6 = ok slice ∧
-    view.routes6 = slice.val.take host.routes6_len.val
+    view.tried6 = triedOrder (·.prefix_len) host.default6.val (slice.val.take host.routes6_len.val)
 
 /-- The part of the reading an IPv6 check uses. -/
 structure IpAdmissionReads6 (mem : Mem) (host : HostState) (view : IpAdmissionView) : Prop where
@@ -42,7 +42,7 @@ structure IpAdmissionReads6 (mem : Mem) (host : HostState) (view : IpAdmissionVi
   addresses6 : ∃ slice, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok slice ∧
     host.v6_len.val ≤ slice.length ∧ view.addresses6 = ⟨slice.val.take host.v6_len.val, configuredCidrs host.six⟩
   routes6 : ∃ slice, mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref host.routes6 = ok slice ∧
-    view.routes6 = slice.val.take host.routes6_len.val
+    view.tried6 = triedOrder (·.prefix_len) host.default6.val (slice.val.take host.routes6_len.val)
 
 theorem IpAdmissionReads.six {mem : Mem} {host : HostState} {view : IpAdmissionView}
     (reads : IpAdmissionReads mem host view) : IpAdmissionReads6 mem host view :=
@@ -113,7 +113,7 @@ theorem IpAdmissionReads.takes4_run {mem : Mem}
     | false => simp
     | true =>
       simp only [↓reduceIte, readTable, bind_ok, lookup4_eq_selectRoute4, ← sameTable, ← reads.stored]
-      cases selectRoute4 view.routes4 address view.stored with
+      cases selectRoute4 view.tried4 address view.stored with
       | none => rfl
       | some gateway => simp [reads.holds4_run]
 
@@ -163,7 +163,7 @@ theorem IpAdmissionReads6.sends6_run {mem : Mem} {host : HostState} {view : IpAd
       | false => simp
       | true =>
         simp only [↓reduceIte, readTable, bind_ok, lookup6_eq_selectRoute6, ← sameTable, ← reads.stored]
-        cases selectRoute6 view.routes6 source view.stored with
+        cases selectRoute6 view.tried6 source view.stored with
         | none => rfl
         | some gateway => simp [owns]
 
@@ -181,9 +181,9 @@ theorem IpAdmissionReads.next_hop4_run {mem : Mem} {host : HostState} {view : Ip
   obtain ⟨selected, lookup, _, spec⟩ := next_hop4_for_at_static_taken_spec mem host addresses table
     readAddresses fits readTable source destination tos clock (reads.takes4_run source)
   obtain ⟨answer, run, meaning⟩ := ok_of_spec spec
-  have chosen : selected = selectRoute4 view.routes4 destination clock := by
+  have chosen : selected = selectRoute4 view.tried4 destination clock := by
     rw [sameTable]
-    exact Result.ok_injective (lookup.symm.trans (lookup4_eq_selectRoute4 table _ destination clock))
+    exact Result.ok_injective (lookup.symm.trans (lookup4_eq_selectRoute4 table _ _ destination clock))
   rw [run, meaning, chosen, IpAdmissionView.nextHop4, sameAddresses, reads.config, reads.redirect4]
 
 /-- `Host::next_hop6_at` is the function of the reading. -/

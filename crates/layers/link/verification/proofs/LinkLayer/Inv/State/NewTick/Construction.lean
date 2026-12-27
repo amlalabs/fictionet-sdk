@@ -288,7 +288,7 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
                 rw [hnbv] at member
                 obtain ⟨-, rfl⟩ := List.mem_replicate.mp member
                 simp [hno_nb_kept] at unresolved
-              nb_told := fun _ _ _ => List.not_mem_nil
+              nb_told := fun _ _ _ _ => List.not_mem_nil
               nb_arp_attempts := by
                 intro row member unresolved
                 change row ∈ (arrayMutBack arenas.neighbours nb1).val at member

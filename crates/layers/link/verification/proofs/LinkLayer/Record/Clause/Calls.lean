@@ -38,7 +38,7 @@ structure StationEvent (c : Link.Calls.Config) (q : Link.Calls.State) (e : Stati
         ¬ (c.station.recog.Recognizes f.dst ∧ ∃ ip icmp, CarriesNd b f ip icmp) ∧
         (q.nd.ipv6Disabled = false ∨ ¬ ∃ data, f.payload = .typed etherTypeIPv6 data))
   medium : (e = .taken ∨ c.bareIp = false)
-  told : ∀ t target p r w, e = .request t target p r w → Up.unreachable target ∉ q.nd.owedUp := by nofun
+  told : ∀ t target p r w, e = .request t target p r w → ∀ silent, Up.unreachable target silent ∉ q.nd.owedUp := by nofun
 
 theorem station_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {e : Station.Ev} :
     Link.Calls.Step c q (.station e) q' ↔ ∃ arp' m, StationEvent c q e arp' m q' := by
@@ -78,7 +78,7 @@ structure ArpResolutionFailed (c : Link.Calls.Config) (q : Link.Calls.State) (ne
     q' = { q with
         failed4 := (nextHop, min (2 ^ 64 - 1) (q.arp.clock + c.unreachableMs)) ::
           q.failed4.filter (fun row => row.1 != nextHop)
-        nd := { q.nd with owedUp := q.nd.owedUp ++ [.unreachable nextHop] } }
+        nd := { q.nd with owedUp := q.nd.owedUp ++ [.unreachable nextHop true] } }
 
 theorem arpResolutionFailed_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {nextHop : Bytes} :
     Link.Calls.Step c q (.arpResolutionFailed nextHop) q' ↔ ArpResolutionFailed c q nextHop q' := by
@@ -262,7 +262,7 @@ structure NsEnds (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (targe
   room : en.reach = .incomplete → !(c.resolutionOwedUp.any (· ≤ q.nd.owedUp.length))
   next :
     q' = { q.at t with nd := { q.nd.setEntry t target none false with
-        owedUp := q.nd.owedUp ++ if en.reach = .incomplete then [Up.unreachable target.toList] else []
+        owedUp := q.nd.owedUp ++ if en.reach = .incomplete then [Up.unreachable target.toList false] else []
         missedDeadline := m } }
 
 theorem nsEnds_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {t : Nat} {target : Ip6} :
@@ -400,7 +400,7 @@ structure Resolve (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (a : 
   ipv6_on : q.nd.ipv6Disabled = false
   uncached : q.nd.cache a = none
   not_cooling : ¬ q.nd.CoolingDown a t
-  told : Up.unreachable a.toList ∉ q.nd.owedUp
+  told : ∀ silent, Up.unreachable a.toList silent ∉ q.nd.owedUp
   specified : isUnspecified a = false
   not_loopback : isLoopback a = false
   not_multicast : isMulticast a = false

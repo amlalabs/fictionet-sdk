@@ -82,7 +82,7 @@ theorem Echoed6.goes (told : Echoed6 mem h.config h.addresses4 h.addresses6 h.ro
         (if byteAt f.bytes 0 / 16 = 6 then key6 f.bytes else key4 f.bytes) f.nextHop := by
   intro f member
   have goes := (told.sent f member).2.2.2.1
-  have first := goes.first_hop at_.inv.paths at_.entries6 (at_.inv.longest6 header.source s.host.now) h.addresses4
+  have first := goes.first_hop at_.inv.paths at_.entries6 (selectRoute6_longest _ header.source s.host.now) h.addresses4
     h.routes4 h.groups4 h.groups6
   rw [ite_eq_left goes.version] at first ⊢
   exact (ordered_first_hop6_taking rfl).mpr first
@@ -139,7 +139,7 @@ theorem arrive_echo6 {c₀ : Config} {h : Hosted}
   refine ⟨_, run, .inl ⟨{ st with q }, _, .icmp6 (callNow now).val (wire p.val) group .none act owe,
     selectRoute6 h.routes6 header.source (callNow now), quiet.answered at1 redirect message accepted
       (fun gw picked => ⟨header.source.bv, by
-        have := at2.inv.longest6 header.source (callNow now); rwa [picked] at this⟩)
+        have := selectRoute6_longest h.routes6 header.source (callNow now); rwa [picked] at this⟩)
       (StepIcmp6Facts.step
         { upward := ?_, accepted := (accepted6_hostConfigWithStatic_iff _ none _ _ _ _).mpr accepted, state_eq := rfl
           answer := ?_ }) (fun _ => ?_) (fun f member => ?_)

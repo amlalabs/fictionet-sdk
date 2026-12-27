@@ -92,9 +92,13 @@ theorem ip_arrive_moves (laws : MemLaws mem) {below : fictionet_interface_packet
     cases Library.ok_inj ran
     exact ⟨(ip_address6_moves first).after (ip_lower_progress_moves next), rfl, IpEffect.ip_lower_progress_timed next⟩
   · obtain ⟨_, first, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨_, silence, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨_, next, ran⟩ := Library.bind_ok_inv ran
     cases Library.ok_inj ran
-    exact ⟨(((ip_unreachable_moves first).progressed (learns := (IpLayerHost.redirOf · = none)) next).imp (⟨·, rfl⟩) id).link,
+    have silence := ip_silence_moves silence
+    have ended := LinkMoves.before ((ip_unreachable_moves first).imp silence.moves.host.keeps.trans id) silence
+    have moved := ended.progressed (learns := (IpLayerHost.redirOf · = none)) next
+    exact ⟨⟨moved.moves.imp (⟨·, rfl⟩) id, moved.places⟩,
       rfl, IpEffect.ip_lower_progress_timed next⟩
   · obtain ⟨h, link, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨_, first, ran⟩ := Library.bind_ok_inv ran

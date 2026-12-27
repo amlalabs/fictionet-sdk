@@ -32,7 +32,7 @@ private theorem resolve6_insert_helper {c : _root_.Link.Calls.Config} {s : Array
     (haddr_nm : address.val / 2 ^ 120 ≠ 0xff)
     (hno_cache_s : ∀ nb ∈ s.nd.cache.val, nb.address ≠ address)
     (hcredit : s.owed_up_len.val < 32)
-    (told : _root_.Link.Calls.Up.unreachable (ip6Of address).toList ∉ q.nd.owedUp) {v : Usize}
+    (told : ∀ silent, _root_.Link.Calls.Up.unreachable (ip6Of address).toList silent ∉ q.nd.owedUp) {v : Usize}
     (hv_exec : nd.Nd.victim Mem s.nd (apply6ClaimVal s address .Multicast) = ok v)
     (hv_lt : v.val < 8) :
     ∃ s' es q',
@@ -283,7 +283,7 @@ theorem resolve6_now_spec_full {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
     obtain ⟨s', es, q', run, runs, silent, now_eq, own_eq, own_len_eq, _, owed_eq, owed_start_eq,
       owed_len_eq, others, target, _, ⟨addresses_eq, neighbours_eq, keep_eq, arp_due_eq, due_le,
       due_lt, rs_kept, shape, events⟩, inv'⟩ :=
-      resolve6_insert_helper inv address haddr_nz haddr_ne1 haddr_nm hno hcredit (mt owes_iff.mpr Bool.false_ne_true) victim hv_lt
+      resolve6_insert_helper inv address haddr_nz haddr_ne1 haddr_nm hno hcredit (not_exists.mp (mt owes_iff.mpr Bool.false_ne_true)) victim hv_lt
     refine ⟨s', es, q', {
       run := (LinkEffect.resolve6_now_effect Mem s s.now address s').mpr
         (.asks allowed (claim_of_spec s address .Multicast) victim full (is_router_iff inv address) run)

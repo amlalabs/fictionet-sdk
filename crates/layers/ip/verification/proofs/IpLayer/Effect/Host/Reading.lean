@@ -31,8 +31,10 @@ structure HostReads (mem : Mem) (host : HostState) (view : IpHostView) : Prop wh
     view.addresses6 = ⟨slice.val.take host.v6_len.val, configuredCidrs host.six⟩
   routes4 : ∃ slice, mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref host.routes4 = ok slice ∧
     view.routes4 = slice.val.take host.routes4_len.val
+  default4 : view.default4 = host.default4.val
   routes6 : ∃ slice, mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref host.routes6 = ok slice ∧
     view.routes6 = slice.val.take host.routes6_len.val
+  default6 : view.default6 = host.default6.val
   routeCount : view.routeCount = (host.routes4_len.val, host.routes6_len.val)
   routeRoom : view.routeRoom = (host.route_limits.1.val, host.route_limits.2.val)
   addressRoom : view.addressRoom = (host.address_limits.1.val, host.address_limits.2.val)
@@ -58,7 +60,9 @@ theorem HostReads.of_tables {mem : Mem} {host : HostState} {addresses4 : Slice C
   addresses4 := ⟨addresses4, read4, rfl⟩
   addresses6 := ⟨addresses6, read6, rfl⟩
   routes4 := ⟨routes4, readRoutes4, rfl⟩
+  default4 := rfl
   routes6 := ⟨routes6, readRoutes6, rfl⟩
+  default6 := rfl
   routeCount := rfl
   routeRoom := rfl
   addressRoom := rfl
@@ -81,11 +85,11 @@ theorem HostReads.exists {mem : Mem} (laws : MemLaws mem) (host : HostState) : �
 /-- A host has at most one reading. -/
 theorem HostReads.unique {mem : Mem} {host : HostState} {view other : IpHostView}
     (first : HostReads mem host view) (second : HostReads mem host other) : view = other := by
-  rcases view with ⟨⟨_, _, _, _, _, _, _⟩, _, _, _, _, _, _, _, _, _, _⟩
-  rcases other with ⟨⟨_, _, _, _, _, _, _⟩, _, _, _, _, _, _, _, _, _, _⟩
-  obtain ⟨c, s, d, ⟨a4, read4, is4⟩, ⟨a6, read6, is6⟩, ⟨r4, readR4, isR4⟩, ⟨r6, readR6, isR6⟩, n, room, places, six,
-    g4, g6, joined, e, acquiring, hop⟩ := first
-  obtain ⟨c', s', d', ⟨b4, read4', is4'⟩, ⟨b6, read6', is6'⟩, ⟨q4, readR4', isR4'⟩, ⟨q6, readR6', isR6'⟩, n', room',
+  rcases view with ⟨⟨_, _, _, _, _, _, _, _, _⟩, _, _, _, _, _, _, _, _, _, _⟩
+  rcases other with ⟨⟨_, _, _, _, _, _, _, _, _⟩, _, _, _, _, _, _, _, _, _, _⟩
+  obtain ⟨c, s, d, ⟨a4, read4, is4⟩, ⟨a6, read6, is6⟩, ⟨r4, readR4, isR4⟩, d4, ⟨r6, readR6, isR6⟩, d6, n, room, places,
+    six, g4, g6, joined, e, acquiring, hop⟩ := first
+  obtain ⟨c', s', d', ⟨b4, read4', is4'⟩, ⟨b6, read6', is6'⟩, ⟨q4, readR4', isR4'⟩, d4', ⟨q6, readR6', isR6'⟩, d6', n', room',
     places', six', g4', g6', joined', e', acquiring', hop'⟩ := second
   cases Library.ok_inj (read4.symm.trans read4')
   cases Library.ok_inj (read6.symm.trans read6')

@@ -80,15 +80,15 @@ theorem expire4_owes_step {k : Key} {r : Reassembly} {z : Zero} {now : U64} {owe
     (zero : r.zero = some z) (live : r.abandoned = false)
     (taken : (st.takenFor4 now z.invoking).v4.isSome = true)
     (reply : TakenExpire4ReplyOk c₀ (st.hostConfig c₀) st.q.paths (st.takenFor4 now z.invoking)
-      (selectRoute4 st.routes4 (wireSource4 z.invoking) now) z owe) :
+      (selectRoute4 st.tried4 (wireSource4 z.invoking) now) z owe) :
     IpNativeRoutedStep c₀ st (.evolved (.taken (.expireReasm4 now.val k owe) now (st.takenFor4 now z.invoking)
-        (selectRoute4 st.routes4 (wireSource4 z.invoking) now) none))
+        (selectRoute4 st.tried4 (wireSource4 z.invoking) now) none))
       { st with q := { st.q with
           owed := st.q.owed ++ owe, reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ k))
           held := if st.q.held = some k then none else st.q.held } } := by
   refine ⟨⟨id, (fun no => by cases no), .inr rfl, IpEvolvedState.takenFor4_taking now _,
     fun gw chosen => ⟨_, by
-      have longest := selectRoute4_longest st.routes4 (wireSource4 z.invoking) now
+      have longest := selectRoute4_longest_of_mem (order := st.tried4) (rows := st.routes4) (fun _ => mem_triedOrder) (wireSource4 z.invoking) now
       rwa [chosen] at longest⟩, (fun _ no => by cases no), _, .quietTaken ?_, rfl⟩,
     rfl, rfl, r, z, entry, zero, rfl, taken, rfl, reply⟩
   obtain ⟨some_, owed, full, out, x, response, cut, fits, _⟩ := reply

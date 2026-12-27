@@ -48,9 +48,9 @@ theorem Queues.keeps {more : List OwedUp} {changed : List LinkRecord.Part} (queu
 
 theorem Queues.refl (a : ArrayLink) : Queues a a [] := fun _ => ⟨rfl, (List.append_nil _).symm⟩
 
-/-- What IP is told when the entry `row` goes: its address is unreachable, if it is looked up. -/
+/-- What IP is told when the entry `row` goes: the lookup of its address was given up, if it was looked up. -/
 def gone (row : nd.Neighbour6) : List OwedUp :=
-  if row.address ≠ 0#u128 ∧ LooksUp row then [.Unreachable row.address] else []
+  if row.address ≠ 0#u128 ∧ LooksUp row then [.GivenUp row.address] else []
 
 theorem gone_idle (idle : ¬ LooksUp row) : gone row = [] := ite_eq_right fun looks => idle looks.2
 

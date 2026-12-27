@@ -24,14 +24,14 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
 
 /-- What the reading of IP has of the IPv4 routes is what the invariant names. -/
 theorem RoutedInv.reads4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads : IpReads mem ip view) :
-    view.config = c ∧ view.addresses4 = e4 ∧ view.routes4 = r4 := by
+    view.config = c ∧ view.addresses4 = e4 ∧ view.tried4 = r4 := by
   obtain ⟨_, read4, _, rfl⟩ := inv.addr4
   obtain ⟨_, readR4, _, rfl⟩ := inv.routes4Take
   obtain ⟨_, table4, is4⟩ := reads.addresses4
   obtain ⟨_, tableR4, isR4⟩ := reads.routes4
   cases Library.ok_inj (read4.symm.trans table4)
   cases Library.ok_inj (readR4.symm.trans tableR4)
-  exact ⟨reads.config.trans inv.cfgEq, is4, isR4⟩
+  exact ⟨reads.config.trans inv.cfgEq, is4, by rw [IpAdmissionView.tried4, isR4, reads.default4]⟩
 
 /-- The host of the record holds the IPv4 addresses that the reading of IP holds. -/
 theorem RoutedInv.record_holds4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads : IpReads mem ip view)
@@ -47,10 +47,13 @@ theorem RoutedInv.admission_reads (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q)
   obtain ⟨_, read6, fits6, _⟩ := inv.addr6
   obtain ⟨_, table4, is4⟩ := reads.addresses4
   obtain ⟨_, table6, is6⟩ := reads.addresses6
+  obtain ⟨_, rows4, isRows4⟩ := reads.routes4
+  obtain ⟨_, rows6, isRows6⟩ := reads.routes6
   cases Library.ok_inj (read4.symm.trans table4)
   cases Library.ok_inj (read6.symm.trans table6)
-  exact ⟨reads.config, reads.stored, reads.redirect4, ⟨_, table4, fits4, is4⟩, ⟨_, table6, fits6, is6⟩, reads.routes4,
-    reads.routes6⟩
+  exact ⟨reads.config, reads.stored, reads.redirect4, ⟨_, table4, fits4, is4⟩, ⟨_, table6, fits6, is6⟩,
+    ⟨_, rows4, by rw [IpAdmissionView.tried4, isRows4, reads.default4]⟩,
+    ⟨_, rows6, by rw [IpAdmissionView.tried6, isRows6, reads.default6]⟩⟩
 
 /-- No address the host holds is one it only takes in. -/
 theorem IpHostView.not_taken (view : IpHostView) {source : U32} (held : view.holds4 source = true) {destination : U32} :
@@ -80,7 +83,7 @@ theorem RoutedInv.record_taken_hop4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip 
       ∃ y, at_.nextHop4 now source destination tos = some y ∧ hop = natBytes 4 y.val := by
   obtain ⟨rfl, rfl, rfl⟩ := inv.reads4 reads
   let at_ := { view.toIpAdmissionView with stored := now }
-  have order := selectRoute4_ordered view.routes4 destination now
+  have order := selectRoute4_ordered view.tried4 destination now
   have first := orderedFirstHop4_iff (cfg := hostOf view.config view.addresses4 e6 g4 g6)
     (r6 := r6) (tos := tos.val) (source := natBytes 4 source.val) (destination := natBytes 4 destination.val) (hop := hop)
     inv.paths.failed (by rw [addr4_natBytes]; exact order)
@@ -116,7 +119,8 @@ theorem keeps_routed (laws : MemLaws mem) (same : routing next.host = routing ip
   obtain ⟨after, read⟩ := IpReads.exists laws next
   refine ⟨after, read, ?_⟩
   simp only [routing, Prod.mk.injEq] at same
-  obtain ⟨config, ⟨v4, v4_len⟩, ⟨v6, v6_len⟩, ⟨routes4, routes4_len⟩, ⟨routes6, routes6_len⟩, six, redirect⟩ := same
+  obtain ⟨config, ⟨v4, v4_len⟩, ⟨v6, v6_len⟩, ⟨routes4, routes4_len, default4⟩, ⟨routes6, routes6_len, default6⟩, six,
+    redirect⟩ := same
   obtain ⟨_, table4, is4⟩ := reads.addresses4
   obtain ⟨_, table6, is6⟩ := reads.addresses6
   obtain ⟨_, tableR4, isR4⟩ := reads.routes4
@@ -130,12 +134,14 @@ theorem keeps_routed (laws : MemLaws mem) (same : routing next.host = routing ip
   cases Library.ok_inj (table6.symm.trans table6')
   cases Library.ok_inj (tableR4.symm.trans tableR4')
   cases Library.ok_inj (tableR6.symm.trans tableR6')
-  refine (IpAdmissionView.mk.injEq ..).mpr ⟨?_, ?_, ?_, ?_, ?_, ?_, rfl⟩
+  refine (IpAdmissionView.mk.injEq ..).mpr ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl⟩
   · rw [read.config, reads.config, config]
   · rw [is4', is4, v4_len]
   · rw [is6', is6, v6_len, six]
   · rw [isR4', isR4, routes4_len]
   · rw [isR6', isR6, routes6_len]
+  · rw [read.default4, reads.default4, default4]
+  · rw [read.default6, reads.default6, default6]
   · rw [read.redirect4, reads.redirect4, redirect]
 
 /-- How long a packet has to be whole is no part of a next hop. -/

@@ -28,12 +28,12 @@ theorem ipNativeRoutedStep_host4 (setting : e.settingClock = none) (quiet : Send
     cases ev with
     | normal ev =>
       obtain ⟨⟨_, _, ⟨⟨_, host, rfl⟩, -⟩, rfl⟩, -⟩ := step
-      refine ⟨.of_q, host.gateway4.trans ?_⟩
+      refine ⟨.after, host.gateway4.trans ?_⟩
       cases ev <;> first | rfl | exact absurd trivial (quiet _ _ rfl)
-    | routed => obtain ⟨_, _, _, _, _, _, ⟨⟨_, whole, rfl⟩, -⟩, rfl⟩ := step; exact ⟨.of_q, (Whole.step_gateway4 whole :)⟩
+    | routed => obtain ⟨_, _, _, _, _, _, ⟨⟨_, whole, rfl⟩, -⟩, rfl⟩ := step; exact ⟨.after, (Whole.step_gateway4 whole :)⟩
     | taken =>
       obtain ⟨_, _, _, _, _, _, _, ⟨⟨_, taken, rfl⟩, -⟩, rfl⟩ := step
-      exact ⟨.of_q, (ipEvolved_takenStep_gateway4 taken :)⟩
+      exact ⟨.after, (ipEvolved_takenStep_gateway4 taken :)⟩
     | routedWrap4 => obtain ⟨_, _, _, _, _, _, _, rfl, _⟩ := step; exact absurd trivial (quiet _ _ rfl)
     | routedWrap6 => obtain ⟨_, _, _, _, rfl, _⟩ := step; exact absurd trivial (quiet _ _ rfl)
     | commit => cases setting
@@ -65,13 +65,13 @@ theorem DefaultRoutes4.step (routes : DefaultRoutes4 st) (stored : ReasmNoRedire
 /-- With no Redirect in force, the IPv4 routes the host remembers are those by the default router. -/
 theorem _root_.IpLayerTop.RoutedPaths.default4 {c : Config} {redirect : Option (U32 × U32 × U8 × U32)} {q : Whole.State}
     {r4 : List routes.Route4} (paths : RoutedPaths c redirect q.paths) (fresh : r4 = [] ∨ NoStaleRoute4 redirect q.paths)
-    (none_ : redirect = none) (routes : st.routes4 = r4) (router : c.gateway4 = st.gateway4)
+    (none_ : redirect = none) (routes : st.tried4 = r4) (router : c.gateway4 = st.gateway4)
     (gateway : q.gateway4 = RfcFormIpReading.ipGateway4 c.gateway4) : DefaultRoutes4 { st with q := q } := by
   subst none_ routes
   refine ⟨router ▸ gateway, fun entry member four => ?_⟩
   rcases paths.entries4 entry member four with ⟨_, _, _, _, learned, _⟩ | ⟨some_, by_⟩
   · cases learned
-  · refine ⟨fresh.resolve_right fun fresh => ?_, router ▸ some_, router ▸ by_⟩
+  · refine ⟨triedOrder_eq_nil.mp (fresh.resolve_right fun fresh => ?_), router ▸ some_, router ▸ by_⟩
     obtain ⟨_, _, _, _, learned, _⟩ := fresh entry member four
     cases learned
 

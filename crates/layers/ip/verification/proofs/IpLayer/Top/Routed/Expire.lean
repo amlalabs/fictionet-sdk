@@ -193,7 +193,7 @@ theorem RoutedAt.end_slot (at_ : RoutedAt mem c₀ h s st) (later : s.host.now.v
     obtain ⟨host, r1, owe, ended⟩ := end_slot4_routed at_.inv fresh table later small below found.slots_ref
       found.memory_ref inside active version entry.slot_matches
     obtain ⟨e, step, named⟩ := ended.routed_step at_.inv later small fresh version entry.mem unfinished
-      entry.past_timeout rfl at_.host at_.anyIp at_.addresses4 at_.routes4 at_.routes6
+      entry.past_timeout rfl at_.host at_.anyIp at_.addresses4 at_.routes4
     exact ⟨_, e, _, ended.run, .one at_ ended.toFreedSlot entry.mem entry.past_timeout rfl step named
       (ended.routed_inv at_.inv later small) (fun f member => Nat.le_trans (ended.frame member).1 (by decide))
       (by rw [ended.kept]) (fun _ => by rw [ended.kept]), named, ended.slots_freed⟩

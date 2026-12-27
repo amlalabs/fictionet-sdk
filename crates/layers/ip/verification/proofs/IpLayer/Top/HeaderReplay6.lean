@@ -22,9 +22,9 @@ private theorem takes6_kept (routed : v.Routed w)
     w.takes6 source = v.takes6 source := by
   have select {ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {u : IpHostView}
       (at_ : RoutesAt mem ip tick) (read : IpReads mem ip u) :
-      selectRoute6 u.routes6 source u.stored = selectRoute6 u.routes6 source tick := by
+      selectRoute6 u.tried6 source u.stored = selectRoute6 u.tried6 source tick := by
     rcases at_ u read with ⟨_, empty⟩ | same
-    · simp [empty, selectRoute6]
+    · simp [IpAdmissionView.tried6, triedOrder_nil, empty, selectRoute6]
     · rw [same]
   unfold IpAdmissionView.takes6
   rw [select beforeAt old, select afterAt new]

@@ -495,19 +495,20 @@ def readToIp : fictionet_interface_packets.ToIp (Slice U8) → _root_.Link.Calls
   | .Packet i => .ip (readIpInput i)
   | .Address r => .report (readAddressReport r)
   | .Parameters p => .parameters (readParameters p)
-  | .Unreachable u => .unreachable (readAddress u.next_hop)
+  | .Unreachable u => .unreachable (readAddress u.next_hop) u.silent
 
 /-- `OwedUp` to `Link.Calls.Up`. -/
 def readOwedUp : OwedUp → _root_.Link.Calls.Up
   | .Address r => .report (readAddressReport r)
   | .Parameters p => .parameters (readParameters p)
-  | .Unreachable h => .unreachable (bytes16 h)
-  | .Unreachable4 h => .unreachable (bytes4 h)
+  | .Unreachable h => .unreachable (bytes16 h) true
+  | .GivenUp h => .unreachable (bytes16 h) false
+  | .Unreachable4 h => .unreachable (bytes4 h) true
 
 theorem read_queuedNotice (item : OwedUp) : readToIp (queuedNotice item) = readOwedUp item := by
   cases item with
   | Address _ | Parameters _ => rfl
-  | Unreachable hop =>
+  | Unreachable hop | GivenUp hop =>
     simp only [queuedNotice, readToIp, readOwedUp, readAddress, bytes16]
     rw [CodecMeaning.u128_to_be_bytes]
   | Unreachable4 hop =>

@@ -2,6 +2,7 @@ import AddressOctets
 import CidrFacts
 import IpLayer.Top.Given.Lists
 import FictionetLayerIp.Groups.given_GivenAddrs_holds_loop
+import FictionetLayerIp.Groups.given_GivenRoutes_default_routers_loop
 import FictionetLayerIp.Groups.given_GivenRoutes_routing_loop
 import FictionetLayerIp.Groups.given_Routing_NONE
 import FictionetLayerIp.Groups.given_same_address
@@ -12,7 +13,8 @@ import FictionetLayerIp.Groups.routes_Route4
 `GivenRoutes.routing` reads the routes in the order given and builds IP's
 routing from them, one route at a time. `routeStep` says what one route does:
 a default route that never expires, through a router that is not one of the
-host's own addresses, is the family's default gateway if it has none yet;
+host's own addresses, is the family's default gateway if it is the only
+default route of the family through such a router;
 any other route goes at the end of the family's static routes while there is
 room; a route of one family through a router of the other is left out. -/
 
@@ -38,14 +40,26 @@ def expiry (expires_at : Option I64) : U64 :=
   | some t => core.num.U64.saturating_add (microsMs t) 1#u64
   | none => core.num.U64.MAX
 
-/-- What one given route does to IP's routing, for a host holding `own`. -/
-def routeStep (own : List fictionet_core.addresses.Cidr) (acc : given.Routing) (route : given.GivenRoute) :
-    given.Routing :=
+/-- Whether two addresses are of one family. -/
+def sameFamily : fictionet_core.addresses.Address → fictionet_core.addresses.Address → Bool
+  | .V4 _, .V4 _ | .V6 _, .V6 _ => true
+  | _, _ => false
+
+/-- `route` is a default route of the family of `like`, through a router that is not one of the host's own addresses. -/
+def isDefault (own : List fictionet_core.addresses.Cidr) (like : fictionet_core.addresses.Address)
+    (route : given.GivenRoute) : Bool :=
+  sameFamily route.cidr.address like && sameFamily route.via_router like && route.cidr.length.val == 0 &&
+    !own.any fun c => sameAddr c.address route.via_router
+
+/-- What one of the routes `all` does to IP's routing, for a host holding `own`. -/
+def routeStep (own : List fictionet_core.addresses.Cidr) (all : List given.GivenRoute) (acc : given.Routing)
+    (route : given.GivenRoute) : given.Routing :=
   let held := own.any fun c => sameAddr c.address route.via_router
-  let gateway := !held && route.expires_at.isNone
+  let gateway := !held && route.expires_at.isNone && route.cidr.length.val == 0 &&
+    all.countP (isDefault own route.via_router) == 1
   match route.cidr.address, route.via_router with
   | .V4 p, .V4 via =>
-    if gateway && route.cidr.length.val == 0 && acc.gateway4.val == 0 then
+    if gateway then
       { acc with gateway4 := core.num.U32.from_be_bytes via }
     else if acc.routes4_len.val < 8 then
       { acc with
@@ -55,7 +69,7 @@ def routeStep (own : List fictionet_core.addresses.Cidr) (acc : given.Routing) (
         routes4_len := ⟨acc.routes4_len.bv + BitVec.ofNat _ 1⟩ }
     else acc
   | .V6 p, .V6 via =>
-    if gateway && route.cidr.length.val == 0 && acc.gateway6.val == 0 then
+    if gateway then
       { acc with gateway6 := core.num.U128.from_be_bytes via }
     else if acc.routes6_len.val < 8 then
       { acc with
@@ -175,11 +189,42 @@ theorem succ_ok (a : Usize) (h : a.val < 8) :
   generalize 2 ^ System.Platform.numBits = N at hN ⊢
   rw [Nat.mod_eq_of_lt (by omega : 1 < N), Nat.mod_eq_of_lt (by omega)]
 
-private theorem routing_loop_ok (own : given.GivenAddrs) (list : Slice given.GivenRoute) :
+private theorem default_routers_loop_ok (own : given.GivenAddrs) (like : fictionet_core.addresses.Address)
+    (list : Slice given.GivenRoute) (count i : Usize) (read : i.val ≤ list.length) (few : count.val ≤ i.val) :
+    given.GivenRoutes.default_routers_loop own like list count i ⦃ n =>
+      n.val = count.val + (list.val.drop i.val).countP (isDefault own.list like) ⦄ := by
+  unfold given.GivenRoutes.default_routers_loop
+  by_cases more : i < Slice.len list
+  · simp only [more, ↓reduceIte]
+    step as ⟨route, isRoute⟩
+    have rest : list.val.drop i.val = route :: list.val.drop (i.val + 1) := by
+      rw [isRoute]; exact List.drop_eq_getElem_cons _
+    rw [holds_ok own, rest, List.countP_cons]
+    obtain ⟨⟨net, width⟩, via, _, _⟩ := route
+    have width_ : width = 0#u8 ↔ width.val = 0 := u8_zero width
+    cases net <;> cases via <;> cases like <;>
+      simp only [bind_ok, CidrFacts.address_eq, CidrFacts.length_eq, isDefault, sameFamily, width_] <;> split <;> step*
+  · have done : list.val.length ≤ i.val := by scalar_tac
+    simp [more, List.drop_eq_nil_of_le done]
+termination_by list.length - i.val
+decreasing_by all_goals scalar_tac
+
+private theorem default_routers_ok (given_ : given.GivenRoutes) (own : given.GivenAddrs)
+    (like : fictionet_core.addresses.Address) :
+    ∃ n, given.GivenRoutes.default_routers given_ own like = ok n ∧
+      (n = 1#usize ↔ given_.list.countP (isDefault own.list like) = 1) := by
+  obtain ⟨list, read, is⟩ := given_routes_as_slice given_
+  obtain ⟨n, run, counted⟩ := ok_of_spec (default_routers_loop_ok own like list 0#usize 0#usize (by simp) (by simp))
+  refine ⟨n, by simp only [given.GivenRoutes.default_routers, read, bind_ok, run], ?_⟩
+  simp only [show (0#usize).val = 0 from rfl, List.drop_zero, Nat.zero_add, is] at counted
+  rw [← counted]
+  exact ⟨fun one => by rw [one]; rfl, fun one => UScalar.eq_of_val_eq one⟩
+
+private theorem routing_loop_ok (given_ : given.GivenRoutes) (own : given.GivenAddrs) (list : Slice given.GivenRoute) :
     ∀ (n : Nat) (acc : given.Routing) (i : Usize), list.length - i.val ≤ n →
       i.val ≤ list.length →
-      given.GivenRoutes.routing_loop own acc list i =
-        ok ((list.val.drop i.val).foldl (routeStep own.list) acc) := by
+      given.GivenRoutes.routing_loop given_ own acc list i =
+        ok ((list.val.drop i.val).foldl (routeStep own.list given_.list) acc) := by
   intro n
   induction n with
   | zero =>
@@ -197,13 +242,14 @@ private theorem routing_loop_ok (own : given.GivenAddrs) (list : Slice given.Giv
       obtain ⟨i2, hi2r, hi2⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
       have hdrop : list.val.drop i.val = x :: list.val.drop i2.val := by
         rw [hx, hi2]; exact List.drop_eq_getElem_cons (by simpa [Slice.length] using hil)
-      rw [hdrop, List.foldl_cons, ← ih (routeStep own.list acc x) i2 (by simp at hi2; omega)
+      rw [hdrop, List.foldl_cons, ← ih (routeStep own.list given_.list acc x) i2 (by simp at hi2; omega)
         (by simp at hi2; scalar_tac)]
-      simp only [hlt, ↓reduceIte, hxr, bind_ok, holds_ok own, hi2r]
-      clear ih
+      obtain ⟨n, counted, one⟩ := default_routers_ok given_ own x.via_router
+      simp only [hlt, ↓reduceIte, hxr, bind_ok, holds_ok own, counted, hi2r]
+      clear ih counted
       rcases x with ⟨⟨addr, pl⟩, via, pu, ea⟩
       cases ea <;> cases addr <;> cases via <;>
-        simp [routeStep, expiry, micros_to_ms_ok, lift, route_count, u8_zero, u32_zero, u128_zero]
+        simp [routeStep, expiry, micros_to_ms_ok, lift, route_count, u8_zero, one]
       all_goals
         split_ifs <;> simp_all [update_ok, succ_ok]
     · have heq : i.val = list.val.length := by simp [Slice.length] at hle; scalar_tac
@@ -213,10 +259,10 @@ private theorem routing_loop_ok (own : given.GivenAddrs) (list : Slice given.Giv
 `routeStep` says, from no gateway and no static route. -/
 theorem given_routes_routing_spec (r : given.GivenRoutes) (own : given.GivenAddrs) :
     given.GivenRoutes.routing r own =
-      ok (r.list.foldl (routeStep own.list) given.Routing.NONE) := by
+      ok (r.list.foldl (routeStep own.list r.list) given.Routing.NONE) := by
   obtain ⟨s, hs, hv⟩ := given_routes_as_slice r
   unfold given.GivenRoutes.routing
-  rw [hs, bind_ok, routing_loop_ok own s s.length _ 0#usize (by simp) (by simp)]
+  rw [hs, bind_ok, routing_loop_ok r own s s.length _ 0#usize (by simp) (by simp)]
   simp [hv]
 
 /-- With no route given there is no gateway and no static route. -/

@@ -78,7 +78,8 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       exact ⟨s, { run := ofRun s (.failed groupRead (.owed failedRead owesRead)), frame := rfl, inv := inv, requests_recorded := id, rows := .inl rfl,
                   scheduled := fun _ _ _ _ => .inl (LinkLayerOwesFailure.owes_failure_waits owesRead) }⟩
     | false =>
-    have told : _root_.Link.Calls.Up.unreachable (bytes4 addr) ∉ q.nd.owedUp := fun here => Bool.false_ne_true (owed.mpr here)
+    have told : ∀ silent, _root_.Link.Calls.Up.unreachable (bytes4 addr) silent ∉ q.nd.owedUp :=
+      fun silent here => Bool.false_ne_true (owed.mpr ⟨silent, here⟩)
     have notGroup : ¬ (addr.val / 2 ^ 28 = 14 ∨ addr = core.num.U32.MAX ∨
         (addr &&& 3#u32) = 3#u32 ∧ addr ∈ s.ipv4_broadcasts.val.take s.broadcasts_len.val) :=
       fun group => Bool.noConfusion (groupOf.mpr (by simpa only [Array.val_to_slice] using group))

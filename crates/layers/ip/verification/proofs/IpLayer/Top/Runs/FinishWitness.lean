@@ -40,7 +40,9 @@ def start : IpEvolvedState where
   gateway4 := 0#u32
   addrs4 := addresses
   routes4 := []
+  default4 := 0
   routes6 := []
+  default6 := 0
   places6 := 4
   q := { initState with timeout4 := 60000 }
 
@@ -72,7 +74,7 @@ theorem waiting_sound : IpLayerRuns.Sound waiting where
     cases final
 
 theorem start_reached : IpNativeRoutedRuns settings addresses [] [] noAddress6 [] start :=
-  .nil ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl,
+  .nil ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl,
     ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by decide, by decide, rfl, rfl, rfl, rfl⟩,
     ⟨rfl, rfl, rfl, rfl, rfl⟩, trivial⟩
 

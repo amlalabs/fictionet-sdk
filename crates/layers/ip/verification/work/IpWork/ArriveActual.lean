@@ -2,6 +2,7 @@ import IpWork.QueueDropCalls
 import IpWork.V4ArriveActual
 import IpWork.V6ArriveActual
 import IpWork.ClockCapacityFrame
+import IpWork.SilentRouter
 import FictionetLayerIpCounted.cast6
 import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8Err_f4d41eff4a1c01bb
 
@@ -50,13 +51,14 @@ theorem Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASli
           self.host.v4_len.val self.host.routes4_len.val self.host.groups4_len.val self.host.v6_len.val
           self.host.routes6_len.val self.host.groups6_len.val + v6.arriveBound N (toIpInputLength below) self.reasm.count.val self.host.icmp.size.val self.host.icmp.len.val
           self.host.v4_len.val self.host.routes4_len.val self.host.groups4_len.val self.host.v6_len.val
-          self.host.routes6_len.val self.host.groups6_len.val) := by
+          self.host.routes6_len.val self.host.groups6_len.val + self.host.routes4_len.val + self.host.routes6_len.val) := by
   have h4 := fun st t l p => v4.arrive_actual_work memoryMemoryInst st t l p N hRead hMut
   have h6 := fun st t l p => v6.arrive_actual_work laws st t l p N hRead hMut
   have hU := Ip.unreachable_capacity_work memoryMemoryInst self
   have hU' : ∀ hop, Bounded (Ip.unreachable memoryMemoryInst self hop)
       (20 + self.host.icmp.len.val * (2 + 2 * icmp.Icmp.place.cost + icmp.same_hop.cost + (3 + 3 * N))) :=
     fun hop => hU hop N hCap
+  have passed := fun ip => Ip.pass_default.work (mem := memoryMemoryInst) (self := ip)
   have hnLen : ∀ st t result c, (Host.set_now memoryMemoryInst st t).run = ok (result, c) →
     result.icmp.len = st.icmp.len :=
     fun st t result c eq => (Host.set_now_capacity_sizes memoryMemoryInst st t eq).1
@@ -85,7 +87,10 @@ theorem Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASli
   unfold toIpInputLength
   bound_walk_split
   bound_prep
-  all_goals scalar_tac
+  all_goals first
+    | scalar_tac
+    | have := silent_routes (by assumption) (by assumption)
+      scalar_tac
 
 end fictionet_layer_ip.Counted
 

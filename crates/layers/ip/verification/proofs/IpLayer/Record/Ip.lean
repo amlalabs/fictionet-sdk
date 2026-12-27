@@ -20,7 +20,7 @@ namespace IpRecord
 split into their fields). -/
 inductive Part where
   | config | v4 | v4Len | v6 | v6Len | last4 | last6 | limit | limit4 | icmpQueue | icmpBytes
-  | icmpCount | icmpSize | icmpStart | icmpLen | payloadMax | routes4Len | routes6Len | now
+  | icmpCount | icmpSize | icmpStart | icmpLen | payloadMax | routes4Len | routes6Len | default4 | default6 | now
   | last4Until | last6Until | routes4 | routes6 | wantWake | redirect4Src | redirect4Dst
   | redirect4Tos | redirect4Set | redirect4Gw | groups4Len | groups6Len | groups4 | groups6
   | pmtu6 | pathMtuEntries | hasPmtu4 | hasPmtu6 | linkMtu6 | acquiring4 | pmtu4 | reasmMemory | reasmSlots | reasmCount
@@ -52,6 +52,8 @@ def Part.Same : Part → Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Ip M A4 A6 R4 R6
   | .payloadMax, s, s' => s'.host.payload_max = s.host.payload_max
   | .routes4Len, s, s' => s'.host.routes4_len = s.host.routes4_len
   | .routes6Len, s, s' => s'.host.routes6_len = s.host.routes6_len
+  | .default4, s, s' => s'.host.default4 = s.host.default4
+  | .default6, s, s' => s'.host.default6 = s.host.default6
   | .now, s, s' => s'.host.now = s.host.now
   | .last4Until, s, s' => s'.host.last4_until = s.host.last4_until
   | .last6Until, s, s' => s'.host.last6_until = s.host.last6_until

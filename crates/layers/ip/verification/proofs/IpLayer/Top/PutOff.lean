@@ -195,15 +195,11 @@ theorem unreachable_put_off {failed : fictionet_interface_packets.AddressUnreach
     (run : (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
       mem).arrive ip now (.Unreachable failed) = ok (a, ip')) : ¬ PutOff ip' t (addrOf failed.next_hop) := by
   intro put
-  replace run : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
-    mem ip now (.Unreachable failed) = ok (a, ip') := run
-  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive at run
-  rw [Machines.call_time_eq, bind_ok] at run
-  obtain ⟨_, lost, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, next, run⟩ := Library.bind_ok_inv run
-  cases Library.ok_inj run
+  obtain ⟨_, _, lost, silence, next, -⟩ := IpEffect.arrive_unreachable_ran run
+  have put := (lower_progress_put_off next put).1
+  have put := ((ip_silence_moves silence).moves.deferral.put_off put t).mp put
   obtain ⟨_, -, rfl⟩ := IpLayerDropTo.unreachable_ran lost
-  obtain ⟨_, _, waits, same, -⟩ := (lower_progress_put_off next put).1
+  obtain ⟨_, _, waits, same, -⟩ := put
   replace waits : (if ip.retry.any (fun wait => decide (addrOf wait.1 = addrOf failed.next_hop)) then none else ip.retry) =
     some _ := waits
   split at waits

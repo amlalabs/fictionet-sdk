@@ -183,7 +183,7 @@ theorem drawnSent_step {H : Hosts} {ch : Choices} {q q' : State} {e : Ev} {a : D
 the same octets (`outTooBig` drops an IPv6 one). The others let one leave, or
 drop or reroute some. -/
 def Ev.KeepsOwed4 : Ev → Prop
-  | .out _ _ | .outUnsent _ _ | .linkUnreachable _ | .linkMtu _ | .linkAddress _
+  | .out _ _ | .outUnsent _ _ | .linkUnreachable _ _ | .linkMtu _ | .linkAddress _
   | .setGateway4 _ _ => False
   | _ => True
 
@@ -194,7 +194,7 @@ theorem keepsOwed4_of_silent {H : Hosts} {ch : Choices} {e : Ev} (below : (whole
   cases e with
   | out now f => exact absurd down (List.cons_ne_nil _ _)
   | outUnsent f why => exact absurd down (List.cons_ne_nil _ _)
-  | linkUnreachable nextHop => exact absurd below (List.cons_ne_nil _ _)
+  | linkUnreachable nextHop silent => exact absurd below (List.cons_ne_nil _ _)
   | linkMtu l => exact absurd below (List.cons_ne_nil _ _)
   | linkAddress r => exact absurd below (List.cons_ne_nil _ _)
   | setGateway4 g learned => exact absurd above (List.cons_ne_nil _ _)

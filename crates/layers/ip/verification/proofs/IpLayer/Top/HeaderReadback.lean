@@ -92,10 +92,10 @@ theorem RoutedInv.reoffer_held4
 
 private theorem taken4_at (at_ : RoutesAt mem before t) (read : IpReads mem before v) (src : U32) :
     v.takes4 src =
-      (v.config.any_ip && unicastSource4 src && (selectRoute4 v.routes4 src t).any v.holds4) := by
+      (v.config.any_ip && unicastSource4 src && (selectRoute4 v.tried4 src t).any v.holds4) := by
   unfold IpAdmissionView.takes4
   rcases at_ v read with ⟨empty, _⟩ | same
-  · simp [empty, selectRoute4]
+  · simp [IpAdmissionView.tried4, triedOrder_nil, empty, selectRoute4]
   · rw [same]
 
 /-- A short IPv4 request from an address taken by any-IP gets the same header when its routing reading is kept. -/

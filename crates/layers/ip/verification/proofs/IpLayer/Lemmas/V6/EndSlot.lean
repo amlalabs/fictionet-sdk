@@ -167,7 +167,7 @@ theorem EndedSlot6.routed_step {tableCfg : HostConfig} {st : IpEvolvedState} {c�
     (hinv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s st.q)
     (entries : r6 ≠ [] → ∀ e ∈ st.q.paths.routes, e.key.ipv6 = false)
     (entry : (keyOf (ss.val[atIdx.val]'hvl).key, r) ∈ st.q.reasm) (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
-    (rows4 : st.routes4 = r4) (rows6 : st.routes6 = r6) :
+    (rows4 : st.tried4 = r4) (rows6 : st.tried6 = r6) :
     ReasonedStep c₀ st (.evolved (.normal (.expireReasm6 eff.val (keyOf (ss.val[atIdx.val]'hvl).key) owe)))
       { st with q := { st.q.owe st.q.paths owe with
         reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key))
@@ -182,7 +182,7 @@ theorem EndedSlot6.routed_step {tableCfg : HostConfig} {st : IpEvolvedState} {c�
     obtain ⟨_, _, dst, goes⟩ := ended.sent f (by simpa using inside)
     refine ⟨eff.val, .inr rfl, ?_⟩
     rw [hostConfigTaking_none, host, rows4, rows6]
-    exact goes.first_hop hinv.paths entries (hinv.longest6 dst eff) e4 r4 g4 g6
+    exact goes.first_hop hinv.paths entries (selectRoute6_longest _ dst eff) e4 r4 g4 g6
 
 /-- Without static routes too. -/
 theorem EndedSlot6.inv

@@ -32,7 +32,7 @@ theorem native_sends_from4_longest_prefix (mem : Mem) {host : HostState} {source
           Host.holds4 mem host gateway = ok true) := by
   rcases native_sends_from4_source mem admitted with held | ⟨_, _, cfg, unicast, table, gateway, read, call, localGw⟩
   · exact .inl held
-  · obtain ⟨found, lookup, longest⟩ := IpLayerRoutes.lookup4_rfc table host.routes4_len source host.now
+  · obtain ⟨found, lookup, longest⟩ := IpLayerRoutes.lookup4_rfc table host.routes4_len host.default4 source host.now
     have result := Library.ok_inj (lookup.symm.trans call)
     rw [result] at longest
     exact .inr ⟨cfg, unicast, table, gateway, read, longest, localGw⟩
@@ -52,7 +52,7 @@ theorem native_sends_from6_longest_prefix (mem : Mem) {host : HostState} {source
           v6.Host.own6 mem host gateway = ok true) := by
   rcases native_sends_from6_source mem admitted with held | ⟨_, cfg, unicast, table, gateway, read, call, localGw⟩
   · exact .inl held
-  · obtain ⟨found, lookup, longest⟩ := IpLayerRoutes.lookup6_rfc table host.routes6_len source host.now
+  · obtain ⟨found, lookup, longest⟩ := IpLayerRoutes.lookup6_rfc table host.routes6_len host.default6 source host.now
     have result := Library.ok_inj (lookup.symm.trans call)
     rw [result] at longest
     exact .inr ⟨cfg, unicast, table, gateway, read, longest, localGw⟩

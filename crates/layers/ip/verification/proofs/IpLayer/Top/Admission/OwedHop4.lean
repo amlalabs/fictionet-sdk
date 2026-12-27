@@ -19,7 +19,7 @@ namespace IpLayerTop
 
 /-- The next hop at `clock` of an IPv4 datagram from an address the host holds, with no Redirect in force. -/
 def IpEvolvedState.hop4 (c₀ : Config) (st : IpEvolvedState) (clock : U64) (bytes : List UInt8) : Option U32 :=
-  hop4WithStatic { c₀ with gateway4 := st.gateway4 } st.addrs4 none (selectRoute4 st.routes4 (wireDestination4 bytes) clock)
+  hop4WithStatic { c₀ with gateway4 := st.gateway4 } st.addrs4 none (selectRoute4 st.tried4 (wireDestination4 bytes) clock)
     (wireSource4 bytes) (wireDestination4 bytes) (wireTos4 bytes)
 
 /-- The IPv4 routes learned go by the default router, and with static routes there is none. -/
@@ -32,7 +32,7 @@ variable {c₀ : Config} {st : IpEvolvedState} {address : TakenAddress} {clock :
 
 /-- **While no Redirect was taken, a first hop of a datagram from an address the host holds is `IpEvolvedState.hop4`.** -/
 theorem OrderedFirstHopWithStatic.hop4
-    (first : OrderedFirstHopWithStatic (hostConfigTaking (st.hostConfig c₀) address) st.routes4 st.routes6 st.q.paths
+    (first : OrderedFirstHopWithStatic (hostConfigTaking (st.hostConfig c₀) address) st.tried4 st.tried6 st.q.paths
       clock.val (Whole.key4 bytes) hop)
     (long : 20 ≤ bytes.length) (routes : DefaultRoutes4 st)
     (own : address.names4 (natBytes 4 (wireSource4 bytes).val) = false) :
@@ -48,23 +48,23 @@ theorem OrderedFirstHopWithStatic.hop4
         (natBytes 4 (wireSource4 bytes).val) (natBytes 4 (wireDestination4 bytes).val) = false)
       (legal : LinkBroadcastLegal (hostConfigTaking (st.hostConfig c₀) address) ⟨false, natBytes 4 (wireSource4 bytes).val,
         natBytes 4 (wireDestination4 bytes).val, (wireTos4 bytes).val⟩ (natBytes 4 gateway.val))
-      (chosen : (selectRoute4 st.routes4 (wireDestination4 bytes) clock).getD st.gateway4 = gateway)
-      (set_ : selectRoute4 st.routes4 (wireDestination4 bytes) clock = none → gateway ≠ 0#u32) :
+      (chosen : (selectRoute4 st.tried4 (wireDestination4 bytes) clock).getD st.gateway4 = gateway)
+      (set_ : selectRoute4 st.tried4 (wireDestination4 bytes) clock = none → gateway ≠ 0#u32) :
       ∃ next, st.hop4 c₀ clock bytes = some next ∧ natBytes 4 gateway.val = natBytes 4 next.val := by
     have open_ := not_bcastHop4_of_legal { c₀ with gateway4 := st.gateway4 } st.addrs4 ⟨[], []⟩ [] []
       ⟨false, natBytes 4 (wireSource4 bytes).val, natBytes 4 (wireDestination4 bytes).val, (wireTos4 bytes).val⟩ rfl far gateway legal
     refine ⟨gateway, ?_, rfl⟩
     unfold IpEvolvedState.hop4 hop4WithStatic
     rw [far]
-    change (match selectRoute4 st.routes4 (wireDestination4 bytes) clock with
+    change (match selectRoute4 st.tried4 (wireDestination4 bytes) clock with
       | none => if st.gateway4 = 0#u32 then none else gatewayHop4 st.addrs4 st.gateway4
       | some gateway => gatewayHop4 st.addrs4 gateway) = some gateway
-    cases selected : selectRoute4 st.routes4 (wireDestination4 bytes) clock with
+    cases selected : selectRoute4 st.tried4 (wireDestination4 bytes) clock with
     | none =>
       obtain rfl : st.gateway4 = gateway := by rwa [selected] at chosen
       exact (ite_eq_right (set_ selected)).trans (ite_eq_right (by simp [open_]))
     | some _ => rw [selected] at chosen; cases chosen; exact ite_eq_right (by simpa using open_)
-  have ordered := selectRoute4_ordered st.routes4 (wireDestination4 bytes) clock
+  have ordered := selectRoute4_ordered st.tried4 (wireDestination4 bytes) clock
   cases first with
   | onLink here => exact ⟨_, ite_eq_left (near.symm.trans here), rfl⟩
   | cached entry far found _ legal =>
@@ -73,7 +73,8 @@ theorem OrderedFirstHopWithStatic.hop4
       simp at is
       rw [is])
     rw [same] at legal ⊢
-    have none_ : selectRoute4 st.routes4 (wireDestination4 bytes) clock = none := by rw [empty]; rfl
+    have none_ : selectRoute4 st.tried4 (wireDestination4 bytes) clock = none := by
+      rw [IpEvolvedState.tried4, empty, triedOrder_nil]; rfl
     exact router (near.symm.trans far) legal (by rw [none_]; rfl) fun _ => set_
   | static4 gateway _ far _ matched legal =>
     rw [addr4_natBytes] at matched
@@ -81,7 +82,7 @@ theorem OrderedFirstHopWithStatic.hop4
     exact router (near.symm.trans far) legal (by rw [selected]; rfl) (by simp [selected])
   | static6 _ six => cases six
   | byDefault _ far _ none_ listed _ legal =>
-    replace none_ : OrderedRoute4Match st.routes4 (addr4 (natBytes 4 (wireDestination4 bytes).val)) clock.val none := none_
+    replace none_ : OrderedRoute4Match st.tried4 (addr4 (natBytes 4 (wireDestination4 bytes).val)) clock.val none := none_
     rw [addr4_natBytes] at none_
     have selected := ordered.unique none_
     replace listed : hop ∈ st.q.gateway4.toList := listed

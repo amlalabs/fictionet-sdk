@@ -37,7 +37,7 @@ private theorem RoutedInv.cached_hop6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 i
   obtain ⟨-, _, early, goes, lasts⟩ := inv.routeCache.last6_valid _ _ _ last
   obtain ⟨rfl, rfl, rfl⟩ := inv.reads6 reads
   rw [IpAdmissionView.nextHop6]
-  by_cases none_ : view.routes6 = []
+  by_cases none_ : view.tried6 = []
   · rw [none_] at goes ⊢
     exact goes
   · rwa [selectRoute6_before_deadline _ destination early fresh (lasts none_).2]
@@ -172,7 +172,7 @@ theorem RoutedInv.header_now_hop6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q)
           simp only [IpAdmissionView.sends6, Bool.or_eq_true, Bool.and_eq_true] at allowed
           rcases allowed with held | ⟨_, routed⟩
           · exact ⟨_, held⟩
-          · cases selected : selectRoute6 view.routes6 (core.num.U128.from_be_bytes source) view.stored with
+          · cases selected : selectRoute6 view.tried6 (core.num.U128.from_be_bytes source) view.stored with
             | none => simp [selected] at routed
             | some a => exact ⟨a, by simpa [selected] using routed⟩
   cases (IpEffect.header_for_effect mem _ _ _).mp run with

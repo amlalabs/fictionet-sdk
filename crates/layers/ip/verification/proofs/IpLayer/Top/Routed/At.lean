@@ -39,8 +39,8 @@ structure RoutedAt (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c₀ :
   host : st.hostConfig c₀ = h.host
   anyIp : st.anyIp = h.config.any_ip
   addresses4 : st.addrs4 = h.addresses4
-  routes4 : st.routes4 = h.routes4
-  routes6 : st.routes6 = h.routes6
+  routes4 : st.tried4 = h.routes4
+  routes6 : st.tried6 = h.routes6
   /-- With IPv4 routes, an IPv4 entry of the rules is the Redirect in force. -/
   entries4 : h.routes4 ≠ [] → ∀ e ∈ st.q.paths.routes, e.key.ipv6 = false →
     ∃ rs rd rt rg, redirOf s.host = some (rs, rd, rt, rg) ∧

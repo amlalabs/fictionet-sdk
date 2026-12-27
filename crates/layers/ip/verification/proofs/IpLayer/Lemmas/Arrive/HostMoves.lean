@@ -23,10 +23,10 @@ theorem call_time_le {now t : U64} (ran : fictionet_core.layer.call_time now = o
   · scalar_tac
 
 /-- What the program sets of a host or configures it with, and what the link reported of its IPv6
-addresses and router. -/
+addresses and router and of its default routes. -/
 abbrev hostSettings (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :=
   (h.config, (h.v4, h.v4_len),
-    (h.routes4, h.routes4_len), (h.routes6, h.routes6_len), (h.route_limits, h.address_limits),
+    (h.routes4, h.routes4_len, h.default4), (h.routes6, h.routes6_len, h.default6), (h.route_limits, h.address_limits),
     (h.groups4, h.groups4_len), (h.groups6, h.groups6_len), h.six, h.ident4, (h.v6, h.v6_len))
 
 /-- What a call at `now` that is no setting and no report of the link may do to a host: its settings stay, its clock goes on
@@ -46,7 +46,7 @@ structure HostMoves (now : U64) (h h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       ∀ redirect, redirOf h' = some redirect → redirect.2.2.2 ≠ h.config.gateway4)
 
 namespace HostMoves
-variable {now : U64} {a b c h h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {learns : Prop}
+variable {now : U64} {a b c h h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {learns first_ next_ : Prop}
 
 theorem same (settings : hostSettings h' = hostSettings h) (clock : h'.now = h.now)
     (last6 : h'.last6 = h.last6 ∧ h'.last6_until = h.last6_until)
@@ -60,8 +60,10 @@ theorem refl (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : HostMoves now h h lear
 theorem learning (moves : HostMoves now h h') : HostMoves now h h' learns :=
   { moves with redirect := .inl (moves.redirect.resolve_right (·.1)) }
 
-/-- Only the last step may learn a Redirect. -/
-theorem trans (first : HostMoves now a b) (next : HostMoves now b c learns) :
+/-- Two steps in a row, with what they did to the Redirect. -/
+private theorem chain (first : HostMoves now a b first_) (next : HostMoves now b c next_)
+    (redirect : redirOf c = redirOf a ∨ learns ∧ (redirOf a = none → a.routes4_len = 0#usize →
+      ∀ redirect, redirOf c = some redirect → redirect.2.2.2 ≠ a.config.gateway4)) :
     HostMoves now a c learns where
   settings := next.settings.trans first.settings
   clock := first.clock.trans next.clock
@@ -73,11 +75,21 @@ theorem trans (first : HostMoves now a b) (next : HostMoves now b c learns) :
       · exact .inr ⟨l.trans l', u.trans u'⟩
     · exact .inr cleared
   limit4 := next.limit4.trans first.limit4
-  redirect := by
+  redirect
+
+theorem keeps (moves : HostMoves now h h') : redirOf h' = redirOf h := moves.redirect.resolve_right (·.1)
+
+/-- Only the last step may learn a Redirect. -/
+theorem trans (first : HostMoves now a b) (next : HostMoves now b c learns) : HostMoves now a c learns :=
+  first.chain next (by
     have same := first.settings
     simp only [hostSettings, Prod.mk.injEq] at same
-    rw [← first.redirect.resolve_right (·.1), ← same.1, ← same.2.2.1.2]
-    exact next.redirect
+    rw [← first.keeps, ← same.1, ← same.2.2.1.2.1]
+    exact next.redirect)
+
+/-- Only the first step may learn a Redirect. -/
+theorem then_ (first : HostMoves now a b learns) (next : HostMoves now b c) : HostMoves now a c learns :=
+  first.chain next (next.keeps ▸ first.redirect)
 
 theorem at_time {t : U64} (moves : HostMoves t h h' learns) (le : t.val ≤ max h.now.val now.val) :
     HostMoves now h h' learns :=

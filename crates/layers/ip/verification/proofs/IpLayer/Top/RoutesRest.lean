@@ -34,13 +34,13 @@ theorem RoutesRest.of_wake {wake : U64}
 
 private theorem RoutesRest.select_route4 (rest : RoutesRest mem ip u) {view : IpHostView} (reads : IpReads mem ip view)
     (clock : ip.host.now.val ≤ t.val) (later : t.val ≤ u.val) (destination : U32) :
-    selectRoute4 view.routes4 destination u = selectRoute4 view.routes4 destination t := by
+    selectRoute4 view.tried4 destination u = selectRoute4 view.tried4 destination t := by
   have ⟨rest4, _⟩ := rest view reads
   rw [reads.stored] at rest4
   refine congrArg (Option.map Prod.snd) (List.foldl_ext _ _ _ fun _ route listed => ?_)
   have : route4MatchesAt u destination route = route4MatchesAt t destination route := by
     unfold route4MatchesAt
-    rw [decide_eq_decide.mpr ⟨later.trans_lt, fun on => rest4 route listed (clock.trans_lt on)⟩]
+    rw [decide_eq_decide.mpr ⟨later.trans_lt, fun on => rest4 route (mem_triedOrder.1 listed) (clock.trans_lt on)⟩]
   unfold selectRoute4Step
   rw [this]
 
@@ -73,11 +73,11 @@ theorem RoutesRest.next_hop6 (rest : RoutesRest mem ip u) {view : IpHostView} (r
     view.nextHop6 u destination = view.nextHop6 t destination := by
   have ⟨_, rest6⟩ := rest view reads
   rw [reads.stored] at rest6
-  have same : selectRoute6 view.routes6 destination u = selectRoute6 view.routes6 destination t := by
+  have same : selectRoute6 view.tried6 destination u = selectRoute6 view.tried6 destination t := by
     refine congrArg (Option.map Prod.snd) (List.foldl_ext _ _ _ fun _ route listed => ?_)
     have : route6MatchesAt u destination route = route6MatchesAt t destination route := by
       unfold route6MatchesAt
-      rw [decide_eq_decide.mpr ⟨later.trans_lt, fun on => rest6 route listed (clock.trans_lt on)⟩]
+      rw [decide_eq_decide.mpr ⟨later.trans_lt, fun on => rest6 route (mem_triedOrder.1 listed) (clock.trans_lt on)⟩]
     unfold selectRoute6Step
     rw [this]
   unfold IpAdmissionView.nextHop6

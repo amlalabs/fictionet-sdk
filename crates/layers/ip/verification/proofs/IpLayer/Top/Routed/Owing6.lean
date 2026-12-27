@@ -41,7 +41,7 @@ theorem Owing6.goes {taken : TakenAddress} (at_ : RoutedAt mem c₀ h s st)
         (if byteAt f.bytes 0 / 16 = 6 then key6 f.bytes else key4 f.bytes) f.nextHop := by
   intro f inside
   obtain ⟨_, _, dst, goes⟩ := owing.sent f (by simpa using inside)
-  have first := goes.first_hop at_.inv.paths at_.entries6 (at_.inv.longest6 dst now) h.addresses4 h.routes4 h.groups4
+  have first := goes.first_hop at_.inv.paths at_.entries6 (selectRoute6_longest _ dst now) h.addresses4 h.routes4 h.groups4
     h.groups6
   rw [ite_eq_left goes.version] at first ⊢
   exact (ordered_first_hop6_taking rfl).mpr first
@@ -61,7 +61,7 @@ theorem Owing6.answered (owing : Owing6 mem h.config h.addresses6 h.routes6 { s1
   refine ⟨_, {
     first := ⟨[], .nil rfl, List.forall_mem_nil _, .inr (owing.core.now_eq.trans clock)⟩
     step := ⟨routedEv_step (router := none) to_ quiet ordinary other (fun _ => .inr time) nofun
-      (by rw [at_.host]; exact step) silent, reasoned, ?_⟩
+      (by rw [at_.host]; exact step) silent (by cases ev <;> first | rfl | cases time), reasoned, ?_⟩
     left := owing.at_ wrote at_ clock
     same := ⟨rfl, rfl, rfl, rfl⟩
     redirect := (hostSameCore_redirOf owing.core).trans redirect }⟩

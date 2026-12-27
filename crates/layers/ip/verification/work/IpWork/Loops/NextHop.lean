@@ -58,7 +58,8 @@ theorem Host.next_hop4_v4_at_loop_rounds_le
   (i2 : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (p1 : (Std.U32 × Std.U32)) (i3 : Std.Usize) (i4 : Std.Usize) (i5 : Std.U64)
+  (p1 : (Std.U32 × Std.U32)) (i3 : Std.Usize) (i4 : Std.Usize)
+  (default4 default6 : Std.Usize) (i5 : Std.U64)
   (i6 : Std.U64) (i7 : Std.U64) (t3 : Clause0_Routes4) (t4 : Clause0_Routes6)
   (i8 : Std.U64) (i9 : Std.U32) (i10 : Std.U32) (i11 : Std.U8) (b : Bool)
   (i12 : Std.U32) (i13 : Std.Usize) (i14 : Std.Usize)
@@ -70,9 +71,9 @@ theorem Host.next_hop4_v4_at_loop_rounds_le
   (destination : Std.U32) (now : Std.U64) (addresses : Slice Cidr4)
   (j : Std.Usize) :
     Bounded (Host.next_hop4_v4_at_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3
-        i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15
+        i4 default4 default6 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15
         i16 c1 a2 t6 p3 p4 destination now addresses j)
-      ((i.val - j.val) * 3 + 3 + 2 * i3.val + (i.val * 4 + 8)) := by
+      ((i.val - j.val) * 3 + 4 + 3 * i3.val + (i.val * 4 + 8)) := by
   generalize hk : i.val - j.val = k
   induction k using Nat.strong_induction_on generalizing j with
   | _ k ih =>
@@ -82,9 +83,9 @@ theorem Host.next_hop4_v4_at_loop_rounds_le
     · rename_i h
       obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next j i (by scalar_tac)
       have IH : Bounded (Host.next_hop4_v4_at_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3
-          i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15
+          i4 default4 default6 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15
           i16 c1 a2 t6 p3 p4 destination now addresses nxt)
-          ((i.val - nxt.val) * 3 + 3 + 2 * i3.val + (i.val * 4 + 8)) :=
+          ((i.val - nxt.val) * 3 + 4 + 3 * i3.val + (i.val * 4 + 8)) :=
         ih _ (by scalar_tac) nxt rfl
       clear ih
       bound_done
@@ -99,10 +100,11 @@ theorem Host.next_hop6_at_loop_rounds_le
   Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
   Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
   Clause0_PathMtu6) (c : Config) (i : Std.Usize) (i1 : Std.Usize)
+  (default6 : Std.Usize)
   (t : Clause0_Routes6) (destination : Std.U128) (now : Std.U64)
   (addresses : Slice Cidr6) (j : Std.Usize) :
-    Bounded (Host.next_hop6_at_loop memoryMemoryInst c i i1 t destination now addresses j)
-      ((i.val - j.val) * 3 + 3 + 2 * i1.val) := by
+    Bounded (Host.next_hop6_at_loop memoryMemoryInst c i i1 default6 t destination now addresses j)
+      ((i.val - j.val) * 3 + 4 + 3 * i1.val) := by
   generalize hk : i.val - j.val = k
   induction k using Nat.strong_induction_on generalizing j with
   | _ k ih =>
@@ -111,8 +113,8 @@ theorem Host.next_hop6_at_loop_rounds_le
     bound_ite
     · rename_i h
       obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next j i (by scalar_tac)
-      have IH : Bounded (Host.next_hop6_at_loop memoryMemoryInst c i i1 t destination now addresses nxt)
-          ((i.val - nxt.val) * 3 + 3 + 2 * i1.val) :=
+      have IH : Bounded (Host.next_hop6_at_loop memoryMemoryInst c i i1 default6 t destination now addresses nxt)
+          ((i.val - nxt.val) * 3 + 4 + 3 * i1.val) :=
         ih _ (by scalar_tac) nxt rfl
       clear ih
       bound_done

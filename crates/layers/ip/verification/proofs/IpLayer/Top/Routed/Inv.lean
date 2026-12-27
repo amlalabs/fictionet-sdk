@@ -1,6 +1,7 @@
 import IpLayer.Inv.IpInv
 import IpLayer.Top.Routed.Config
 import IpLayer.Top.Form.SelectRoute
+import IpLayer.Top.Routes.Tried
 
 /-! # What holds of IP's state after every call, with static routes and any MTU
 
@@ -98,9 +99,11 @@ structure RoutedInv (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (IpLayerId4.counters s.host.ident4) q.sent4
   heldNone : q.held = none
   routes4Take : ∃ rows, mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref s.host.routes4 = ok rows ∧
-    s.host.routes4_len.val ≤ rows.length ∧ rows.val.take s.host.routes4_len.val = r4
+    s.host.routes4_len.val ≤ rows.length ∧
+    triedOrder (·.prefix_len) s.host.default4.val (rows.val.take s.host.routes4_len.val) = r4
   routes6Take : ∃ rows, mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref s.host.routes6 = ok rows ∧
-    s.host.routes6_len.val ≤ rows.length ∧ rows.val.take s.host.routes6_len.val = r6
+    s.host.routes6_len.val ≤ rows.length ∧
+    triedOrder (·.prefix_len) s.host.default6.val (rows.val.take s.host.routes6_len.val) = r6
   expiry6Min : 300000 ≤ c.path_mtu_expiry_ms.2.val
   expiry4Min : 600000 ≤ c.path_mtu_expiry_ms.1.val
   agedLe : q.aged ≤ s.host.now.val
@@ -137,8 +140,8 @@ theorem RoutedInv.of_ipInv {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     owedWire := fun f member => ⟨(inv.owedOk f member).1, (inv.owedOk f member).2.1, (inv.owedOk f member).header4⟩
     paths := ⟨inv.paths.1, inv.paths.2.1, fun e member => (inv.paths.2.2.1 e member).1,
       fun e member => (inv.paths.2.2.1 e member).2, fun rs rd rt rg same => (inv.paths.2.2.2 rs rd rt rg same).2⟩
-    routes4Take := ⟨rows4, table4, by rw [inv.routes4Empty]; exact Nat.zero_le _, by rw [inv.routes4Empty]; rfl⟩
-    routes6Take := ⟨rows6, table6, by rw [inv.routes6Empty]; exact Nat.zero_le _, by rw [inv.routes6Empty]; rfl⟩
+    routes4Take := ⟨rows4, table4, by rw [inv.routes4Empty]; exact Nat.zero_le _, by simp [inv.routes4Empty, triedOrder_nil]⟩
+    routes6Take := ⟨rows6, table6, by rw [inv.routes6Empty]; exact Nat.zero_le _, by simp [inv.routes6Empty, triedOrder_nil]⟩
     six := { inv.six with }
     sixValid := inv.sixFit.valid }
 

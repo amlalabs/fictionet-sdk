@@ -38,7 +38,7 @@ theorem RoutedAt.arrive6 (at_ : RoutedAt mem c₀ h s st) (forward : s.host.now.
   · refine ⟨s, at_, .inl ⟨?_, rfl⟩, forward, rfl, id, arrive_ipv6 none_ now p group⟩
     obtain ⟨_, _, _, taken⟩ := at_.inv.routes6Take
     rw [← taken, none_]
-    rfl
+    exact triedOrder_nil
   · have again : callNow (callNow now) = callNow now := UScalar.eq_of_val_eq (by rw [callNow_val, callNow_val]; omega)
     have run := set_now_route_cache_eq_of_le mem s.host (callNow now) (by rw [again]; exact forward)
     refine ⟨_, at_.set_now run, .inr again, le_of_eq (congrArg _ again), rfl, fun left => ?_, called.trans ?_⟩
@@ -90,7 +90,7 @@ theorem RoutedAt.recv6 (at_ : RoutedAt mem c₀ h s st) (clock : h.routes6 = [] 
       rw [at_.taken6 clock to_] at taken
       obtain ⟨_, named⟩ := Option.isSome_iff_exists.mp taken
       have takes := (IpAdmissionView.taken_v6 named).2.1
-      simp [IpAdmissionView.takes6, hostView, none_, selectRoute6_nil] at takes
+      simp [IpAdmissionView.takes6, IpAdmissionView.tried6, hostView, none_, triedOrder_nil, selectRoute6_nil] at takes
     have clocked := clock.resolve_left routes
     obtain ⟨e, q, ages, between, here, same⟩ := at_.ages
     refine ⟨[e], { st with q }, .snoc (log := []) (.nil rfl) ages, by simpa [clocked] using between, .inr clocked,

@@ -59,15 +59,15 @@ theorem WaitsUntil6.pull {hop : Std.Array U8 16#usize} {up} (waits : WaitsUntil6
   obtain ⟨_, _, item, popped, passes, rfl, took, tells, cache, routers, -⟩ := pull_owed_up ((pull_busy Mem quiet).symm.trans ran)
   have swept := (swept_advanced waitsUntil6Keeper waits passes).holds
   obtain ⟨parts, told, ready⟩ := took swept.ready
-  by_cases failed : item = .Unreachable (core.num.U128.from_be_bytes hop)
-  · subst failed
-    exact .inr ⟨_, rfl, congrArg _ (AddressOctets.u128_to_from _)⟩
+  by_cases failed : ToldFailed (core.num.U128.from_be_bytes hop) item
+  · rcases failed with rfl | rfl <;>
+      exact .inr ⟨_, rfl, congrArg _ (AddressOctets.u128_to_from _)⟩
   have kept : WaitsUntil6 popped _ t := ⟨by rw [parts]; exact swept.distinct, ready, fun le => by
     rw [parts] at le ⊢
     refine (swept.waits le).imp (fun owed => ?_) (.imp id (.imp (·.same rfl) (·.kept le_rfl rfl rfl rfl fun _ => .inl)))
-    have owed : _ ∈ toldUp _ := owed
-    rw [told] at owed
-    exact parts ▸ (List.mem_cons.mp owed).resolve_left (Ne.symm failed)⟩
+    obtain ⟨other, here, fails⟩ := owed
+    rw [told] at here
+    exact ⟨other, parts ▸ (List.mem_cons.mp here).resolve_left fun is => failed (is ▸ fails), fails⟩⟩
   exact .inl (kept.at_.unread tells cache routers).until
 
 /-- A pull learns no link address. -/

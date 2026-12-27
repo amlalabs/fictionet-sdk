@@ -24,14 +24,14 @@ theorem assigned_iff : n.assigned a = true ↔ ∃ o ∈ n.own, o.address = a �
 /-- What an event may add to what waits for IP, when it leaves the interface as `n`. -/
 def Notice (n : NdState) : Up → Prop
   | .report (.assigned address) => ∃ a : Ip6, a.toList = address ∧ n.assigned a = true
-  | .report _ | .parameters _ | .unreachable _ => True
+  | .report _ | .parameters _ | .unreachable .. => True
   | _ => False
 
 /-- A notice that is no report. -/
-private def Other (u : Up) : Prop := (∃ hop, u = .unreachable hop) ∨ ∃ told, u = .parameters told
+private def Other (u : Up) : Prop := (∃ hop silent, u = .unreachable hop silent) ∨ ∃ told, u = .parameters told
 
 private theorem Other.notice (other : Other u) : Notice n u := by
-  rcases other with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial
+  rcases other with ⟨_, _, rfl⟩ | ⟨_, rfl⟩ <;> trivial
 
 /-- The change from `n` to `n'` keeps each assigned address, if none is held twice and none has a lifetime that ends, and
 adds only notices to what waits for IP. It gives none a lifetime that ends. -/
@@ -46,9 +46,9 @@ private theorem Tells.of_own (own : n'.own = n.own) (owed : ∀ u ∈ n'.owedUp,
 private theorem Tells.still (own : n'.own = n.own := by rfl) (owed : n'.owedUp = n.owedUp := by rfl) : Tells n n' :=
   .of_own own fun _ here => .inl (owed ▸ here)
 
-private theorem Tells.failed {hop : List UInt8} (own : n'.own = n.own := by rfl)
-    (owed : n'.owedUp = n.owedUp ++ [.unreachable hop] := by rfl) : Tells n n' :=
-  .of_own own fun _ here => (List.mem_append.mp (owed ▸ here)).imp_right fun new => .inl ⟨_, List.mem_singleton.mp new⟩
+private theorem Tells.failed {hop : List UInt8} {silent : Bool} (own : n'.own = n.own := by rfl)
+    (owed : n'.owedUp = n.owedUp ++ [.unreachable hop silent] := by rfl) : Tells n n' :=
+  .of_own own fun _ here => (List.mem_append.mp (owed ▸ here)).imp_right fun new => .inl ⟨_, _, List.mem_singleton.mp new⟩
 
 /-- A change to neither. -/
 private theorem Tells.unread {m : NdState} (tells : Tells n m) (own : n'.own = m.own := by rfl)
@@ -85,7 +85,7 @@ private theorem act_owed {actions : List Action} {cap : Option Nat} (here : u �
     u ∈ n.owedUp ∨ Other u := by
   refine (mem_push here).imp_right fun new => ?_
   split at new
-  · exact .inl ⟨_, List.mem_singleton.mp new⟩
+  · exact .inl ⟨_, _, List.mem_singleton.mp new⟩
   · exact (List.not_mem_nil new).elim
 
 private theorem afterNud_tells (n : NdState) (t : Nat) (a : Ip6) (ev : Event) (router : Option Ip6) :
@@ -304,7 +304,7 @@ theorem tells_of_step {q q' : State} {e : Ev} (step : Step c q e q')
     rw [ended.next]
     refine .of_own rfl fun _ here => (List.mem_append.mp here).imp_right fun new => ?_
     split at new
-    · exact .inl ⟨_, List.mem_singleton.mp new⟩
+    · exact .inl ⟨_, _, List.mem_singleton.mp new⟩
     · cases new
   | collectRouter => obtain ⟨-, -, _, -, _, changed, rfl⟩ := step; exact changed_tells changed
   | routerExpires =>

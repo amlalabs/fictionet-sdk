@@ -26,13 +26,13 @@ theorem RoutesAt.next_hop4 (at_ : RoutesAt mem ip t) {view : IpHostView} (reads 
     (source destination : U32) (tos : U8) :
     view.nextHop4 ip.host.now source destination tos = view.nextHop4 t source destination tos := by
   rcases at_ view reads with none_ | clock
-  · simp [IpAdmissionView.nextHop4, none_.1, selectRoute4]
+  · simp [IpAdmissionView.nextHop4, IpAdmissionView.tried4, triedOrder_nil, none_.1, selectRoute4]
   · rw [← clock, reads.stored]
 
 theorem RoutesAt.next_hop6 (at_ : RoutesAt mem ip t) {view : IpHostView} (reads : IpReads mem ip view) (destination : U128) :
     view.nextHop6 ip.host.now destination = view.nextHop6 t destination := by
   rcases at_ view reads with none_ | clock
-  · simp [IpAdmissionView.nextHop6, none_.2, selectRoute6]
+  · simp [IpAdmissionView.nextHop6, IpAdmissionView.tried6, triedOrder_nil, none_.2, selectRoute6]
   · rw [← clock, reads.stored]
 
 private theorem path_mtu_clock_moves {host after : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}

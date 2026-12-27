@@ -46,6 +46,8 @@ structure HostSameCore
   has_pmtu6 : h2.has_pmtu6 = h1.has_pmtu6
   routes4_len : h2.routes4_len = h1.routes4_len
   routes6_len : h2.routes6_len = h1.routes6_len
+  default4 : h2.default4 = h1.default4 := by rfl
+  default6 : h2.default6 = h1.default6 := by rfl
   payload_max : h2.payload_max = h1.payload_max
   now : h2.now = h1.now
   limit4 : h2.limit4 = h1.limit4
@@ -146,7 +148,8 @@ theorem ipInv_of_hostSameCore
           .routes4, .routes6] [.owed, .errors6, .sent6, .sent6Frag]
         (by ip_frame_same [hcore.config, hcore.v4, hcore.v4_len, hcore.v6, hcore.v6_len,
               hcore.last4, hcore.last6, hcore.limit4, hcore.icmp_count, hsz, hcore.payload_max,
-              hcore.routes4_len, hcore.routes6_len, hcore.now, hcore.want_wake, hcore.redirect4_src,
+              hcore.routes4_len, hcore.routes6_len, hcore.default4, hcore.default6, hcore.now,
+              hcore.want_wake, hcore.redirect4_src,
               hcore.redirect4_dst, hcore.redirect4_tos, hcore.redirect4_set, hcore.redirect4_gw,
               hcore.groups4_len, hcore.groups6_len, hcore.groups4, hcore.groups6, hcore.pmtu6,
               hlinkMtu, hacquiring4, hcore.ident4, hcore.pmtu4, hcore.path_mtu_entries, hcore.has_pmtu4, hcore.has_pmtu6, hcore.six, hcore.address_limits])

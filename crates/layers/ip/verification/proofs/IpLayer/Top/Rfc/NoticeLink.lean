@@ -1,5 +1,6 @@
 import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Top.Rfc.NoticeReconfig
+import IpLayer.Top.Rfc.NoticeSilent
 import IpLayer.Top.Rfc.IpReadingBridge
 import IpLayer.Step.DropTo
 import IpLayer.Lemmas.SpecFields.HostStep
@@ -71,41 +72,32 @@ theorem notice_unreachable (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     {h : List IpEv} (now : U64) (u_ : fictionet_interface_packets.AddressUnreachable (Slice U8))
     (hrel : IpRelHosts mem H c₀ e4 g4 g6 ct s l h) :
     IpArrives mem H c₀ e4 g4 g6 ct s l h now (.Unreachable u_) := by
-  obtain ⟨c, e6, hc, q, hrq⟩ := hrel
-  set m := Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem
-  have hrun := hrq.runsInit
-  have hinv := hrq.inv
-  have hinv6 := hrq.v6_entries
-  have hkept := hrq.kept
-  have hnow_eq := hrq.now_eq
-  unfold IpArrives
-  obtain ⟨s1, hunr, hnow1, hinv1⟩ :=
-    IpLayerDropTo.unreachable_spec mem c e4 e6 g4 g6 s q hinv u_.next_hop
-  obtain ⟨s', hlower, hhost, hinv'⟩ := ipInv_lower_progress hinv1
-  have hnow' : s'.host.now = s.host.now := by rw [hhost]; exact hnow1
-  obtain ⟨hrun'C, hrun'CH⟩ := hrq.snoc (step_hopLost _ q u_.next_hop) (by not_reconfig) (by not_sets_host)
-  have hrun' := hrun'C.runs
-  have harr : m.arrive s now (.Unreachable u_) = ok (.Done, s') := by
-    show Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive mem s now (.Unreachable u_) = ok (.Done, s')
-    unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
-    rw [call_time_eq, bind_ok]
-    change (do
-      let s1 ← Ip.unreachable mem s u_.next_hop
-      let s2 ← Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem s1
-      ok (fictionet_core.layer.Arrival.Done, s2)) = _
-    rw [hunr, bind_tc_ok, hlower, bind_tc_ok]
-  refine ⟨.Done, s', harr, trivial, Or.inl ⟨[.linkUnreachable (RfcFormIpReading.ipAddrOf u_.next_hop)],
-    ⟨fun _ => ⟨c, e6, hc, _, { aged := by show q.aged = s'.host.now.val; rw [hnow']; exact hrq.aged, runs := hrun'C, host := hrun'CH, inv := hinv', v6_entries := hinv6, kept := ?_, now_eq := ?_ }⟩,
-    (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'),
-    (onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q _ hrun hinv (HostIs.now (by assumption)) hrun' hinv' _
-        (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht')),
-    (fun h => by cases h), (fun _ h => by cases h), (fun h => by cases h)⟩⟩⟩
-  · exact kept_step hrun' hkept
-      (by simp [Machines.Calls.tookBelow, Machines.Calls.answer, RfcFormIpReading.ipReading, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
-      (by simp [Machines.Calls.tookAbove, Machines.Calls.answer, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
-      (by simp [Machines.Calls.ups, Machines.Calls.answer, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
-      (by simp [Machines.Calls.downs, Machines.Calls.answer, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
-  · rw [hnow', latest_append, latest_singleton_none _ _ rfl, ← hnow_eq]; simp
+  obtain ⟨c, e6, gateway, q, rel⟩ := hrel
+  let ev := Whole.Ev.linkUnreachable (RfcFormIpReading.ipAddrOf u_.next_hop) u_.silent
+  obtain ⟨s1, given, clock, inv⟩ := IpLayerDropTo.unreachable_spec mem c e4 e6 g4 g6 s q rel.inv u_.next_hop
+  obtain ⟨runs, host⟩ := rel.snoc (step_hopLost _ q u_.next_hop u_.silent) (by not_reconfig) (by not_sets_host)
+  have latest : (Whole.wholeAnyIds4 H ipChoices).latest (l ++ [ev]) = (Whole.wholeAnyIds4 H ipChoices).latest l := by
+    rw [latest_append, latest_singleton_none _ _ rfl]; simp
+  have rel1 : IpRelAt mem H c e4 e6 g4 g6 ct _ s1 (l ++ [ev]) (h ++ .below (.Unreachable u_) :: Machines.Calls.answer .Done)
+      (IpLayerDropTo.hopLost u_.next_hop q) :=
+    { runs, host, inv, v6_entries := rel.v6_entries, now_eq := by rw [clock, latest]; exact rel.now_eq
+      aged := by rw [clock]; exact rel.aged
+      kept := kept_step runs.runs rel.kept
+        (by simp [Machines.Calls.tookBelow, Machines.Calls.answer, RfcFormIpReading.ipReading, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps, ev])
+        (by simp [Machines.Calls.tookAbove, Machines.Calls.answer, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps, ev])
+        (by simp [Machines.Calls.ups, Machines.Calls.answer, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps, ev])
+        (by simp [Machines.Calls.downs, Machines.Calls.answer, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps, ev]) }
+  obtain ⟨s2, es, q2, left, rel2, at_⟩ := rel1.after_silence u_.silent now u_.next_hop
+  obtain ⟨s', lower, same, inv'⟩ := ipInv_lower_progress rel2.inv
+  have at_ : (Whole.wholeAnyIds4 H ipChoices).At ((Whole.wholeAnyIds4 H ipChoices).clock l now) (ev :: es) := by
+    rw [Machines.Rfc.clock, latest] at at_
+    exact fun x here t timed => (List.mem_cons.mp here).elim (fun is => by subst is; cases timed) (at_ x · t timed)
+  rw [List.append_assoc, List.singleton_append] at rel2
+  have runs2 := rel2.runsInit
+  refine ⟨.Done, s', ?_, trivial, .inl ⟨ev :: es, fun _ => ⟨c, e6, gateway, q2,
+    { rel2 with inv := inv', now_eq := by rw [same]; exact rel2.now_eq, aged := by rw [same]; exact rel2.aged }⟩, at_,
+    onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q q2 rel.runsInit rel.inv rel2.host.now runs2 inv' _ at_, nofun, nofun, nofun⟩⟩
+  exact (IpEffect.arrive_unreachable_effect u_).trans (by simp only [given, left, lower, Std.bind_ok])
 
 /-- The link's parameters (`ToIp::Parameters`, RFC 4861 6.3.4, 6.3.6). -/
 theorem notice_parameters (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)

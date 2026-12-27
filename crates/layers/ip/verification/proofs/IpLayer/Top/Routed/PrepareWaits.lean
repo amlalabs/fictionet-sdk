@@ -32,11 +32,9 @@ private theorem RoutedAt.no_routes_iff {st : IpEvolvedState} (at_ : RoutedAt mem
     IpEffect.NoRoutes s.host ↔ h.routes4 = [] ∧ h.routes6 = [] := by
   obtain ⟨rows4, _, most4, take4⟩ := at_.inv.routes4Take
   obtain ⟨rows6, _, most6, take6⟩ := at_.inv.routes6Take
-  have length4 := congrArg List.length take4
-  have length6 := congrArg List.length take6
-  rw [List.length_take] at length4 length6
   unfold IpEffect.NoRoutes
-  rw [← List.length_eq_zero_iff, ← List.length_eq_zero_iff]
+  rw [← take4, ← take6, triedOrder_eq_nil, triedOrder_eq_nil, ← List.length_eq_zero_iff, ← List.length_eq_zero_iff,
+    List.length_take, List.length_take]
   constructor <;> rintro ⟨_, _⟩ <;> constructor <;> scalar_tac
 
 /-- No static route ends between the host's clock and the call's. -/

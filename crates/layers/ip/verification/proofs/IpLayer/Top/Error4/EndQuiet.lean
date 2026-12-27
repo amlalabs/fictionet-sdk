@@ -159,7 +159,7 @@ theorem RoutedInv.quiet4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) {z : Zero
 /-- The rule for a host with static routes: the end at the host's clock brings no error. -/
 theorem Quiet4.quietEnd4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
     (fresh : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths) {st : IpEvolvedState}
-    (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6) (rows4 : st.routes4 = r4) (rows6 : st.routes6 = r6)
+    (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6) (rows4 : st.tried4 = r4)
     (paths : st.q.paths = q.paths) {z : Zero}
     (takes : st.takenFor4 s.host.now z.invoking =
       (hostView c e4 e6 r4 r6 s.host).arrivesFor4 (wireSource4 z.invoking) (wireDestination4 z.invoking))
@@ -181,20 +181,21 @@ theorem Quiet4.quietEnd4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
       refine .inr (.inr ⟨fun clock same => by rw [at_ same]; exact taken, .inr ?_⟩)
       rw [takes] at taken
       rw [((hostView c e4 e6 r4 r6 s.host).arrivesFor4_named _ _).2.1 taken] at no
-      rw [host, rows4, rows6, paths]
-      simpa only [← ordered_reply4_iff (r6 := r6) inv.paths.failed, hostConfigTaking_none] using no
+      rw [host, rows4, paths]
+      simpa only [← ordered_reply4_iff (r6 := st.routes6) inv.paths.failed, hostConfigTaking_none] using no
 
 /-- Without static routes the host takes nothing in. -/
 theorem hostView_arrives_noRoutes {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (source destination : U32) :
     (hostView c e4 e6 [] r6 host).arrivesFor4 source destination = {} := by
-  simp [IpAdmissionView.arrivesFor4, IpAdmissionView.takenFrom4, IpAdmissionView.takes4, hostView, selectRoute4_nil]
+  simp [IpAdmissionView.arrivesFor4, IpAdmissionView.takenFrom4, IpAdmissionView.takes4, IpAdmissionView.tried4, hostView,
+    triedOrder_nil, selectRoute4_nil]
 
 /-- Without static routes a next hop is on-link, by a Redirect or by the default router. -/
 theorem hostView_nextHop4_noRoutes {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (clock : U64) (source destination : U32)
     (tos : U8) : (hostView c e4 e6 [] r6 host).nextHop4 clock source destination tos =
       hop4For c e4 (redirOf host) source destination tos := by
-  simp only [IpAdmissionView.nextHop4, IpAdmissionView.takes4, hostView, selectRoute4_nil, Option.any_none, Bool.and_false,
-    Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+  simp only [IpAdmissionView.nextHop4, IpAdmissionView.takes4, IpAdmissionView.tried4, hostView, triedOrder_nil,
+    selectRoute4_nil, Option.any_none, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
   rfl
 
 /-- The rule for a host without static routes: the end brings no error. -/

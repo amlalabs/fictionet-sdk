@@ -29,7 +29,7 @@ answers does not depend on the path-MTU ones. -/
 theorem addressed4_loop_paths {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {c : Config} {t : A4} {i : Usize} {t1 : A6} {i1 : Usize} {p : U32 × Option U32}
     {t2 : U128 × U128 × Option U128} {l l1 : icmp.Limit}
-    {i2 : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {p1 : U32 × U32} {i3 i4 : Usize}
+    {i2 : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {p1 : U32 × U32} {i3 i4 d4 d6 : Usize}
     {i5 i6 i7 : U64} {t3 : R4} {t4 : R6} {i8 : U64} {i9 i10 : U32} {i11 : U8} {b : Bool}
     {i12 : U32} {i13 i14 : Usize} {a : Array U32 8#usize} {a1 : Array U128 8#usize}
     {t5 t5' : P6} {p2 : Usize × Usize} {b1 b1' b2 b2' : Bool} {i15 : id4.Identifications}
@@ -37,17 +37,17 @@ theorem addressed4_loop_paths {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 
     {p3 p4 : Usize × Usize} {source destination : U32}
     {link : fictionet_interface_packets.LinkCast} {addresses : Slice Cidr4} :
     ∀ (n : Nat) (k : Usize), Usize.max - k.val ≤ n → ∀ cast : v4.Cast4,
-      v4.Host.addressed4_loop mem c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10
+      v4.Host.addressed4_loop mem c t i t1 i1 p t2 l l1 i2 p1 i3 i4 d4 d6 i5 i6 i7 t3 t4 i8 i9 i10
           i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15 i17 c1 a2 t6 p3 p4 source destination link
           cast addresses k =
-        v4.Host.addressed4_loop mem c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10
+        v4.Host.addressed4_loop mem c t i t1 i1 p t2 l l1 i2 p1 i3 i4 d4 d6 i5 i6 i7 t3 t4 i8 i9 i10
           i11 b i12 i13 i14 a a1 t5' p2 b1' b2' i15 i17 c1 a2 t6' p3 p4 source destination
           link cast addresses k := by
   have last : ∀ (k : Usize) (cast : v4.Cast4), ¬ k < i →
-      v4.Host.addressed4_loop mem c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10
+      v4.Host.addressed4_loop mem c t i t1 i1 p t2 l l1 i2 p1 i3 i4 d4 d6 i5 i6 i7 t3 t4 i8 i9 i10
           i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15 i17 c1 a2 t6 p3 p4 source destination link
           cast addresses k =
-        v4.Host.addressed4_loop mem c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10
+        v4.Host.addressed4_loop mem c t i t1 i1 p t2 l l1 i2 p1 i3 i4 d4 d6 i5 i6 i7 t3 t4 i8 i9 i10
           i11 b i12 i13 i14 a a1 t5' p2 b1' b2' i15 i17 c1 a2 t6' p3 p4 source destination
           link cast addresses k := by
     intro k cast done

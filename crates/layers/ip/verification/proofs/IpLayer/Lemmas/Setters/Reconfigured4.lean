@@ -58,7 +58,7 @@ theorem inv_reconfigured4
     dsimp only [q', Whole.State.cfg6, HostConfig.withLinkMtu6]; cases q.linkMtu6 <;> simp [hostOf, RfcFormIpReading.ipHostOf, hMtu]
   refine IpInvFrame.inv_frame_addrs hBase
     [.config, .v4, .v4Len, .last4, .last6, .payloadMax, .routes4Len, .routes6Len, .last4Until,
-      .last6Until, .routes4, .routes6, .wantWake, .redirect4Src, .redirect4Dst, .redirect4Tos,
+      .last6Until, .routes4, .routes6, .default4, .default6, .wantWake, .redirect4Src, .redirect4Dst, .redirect4Tos,
       .redirect4Set, .redirect4Gw, .deferredAt] [.paths]
     (by ip_frame_same [hV6, hV6l, hLim, hLim4, hIcmp, hG4, hG4l, hG6, hG6l, hPmtu6, hPmtuE, hHasP4,
       hHasP6, hLinkMtu6, hAcq, hPmtu4, hReasm, hId4, hSix, hAddrLim, hNow])

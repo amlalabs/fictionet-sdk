@@ -1,3 +1,4 @@
+import IpLayer.Top.Routed.Longest6
 import IpLayer.Lemmas.V6.Icmp.V6Told
 import IpLayer.Top.AsksEcho6
 import IpLayer.Top.Routed.Arrival6
@@ -99,7 +100,7 @@ theorem Quiet6.answered {host host' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q :
     rw [destination6_eq _ (by simpa [wire_length] using message.long), message.destination]
   have moved := routedEv_step (c₀ := c₀) (st := { st with q }) (now := now) (router := router)
     (ev := .icmp6 now.val (wire p.val) group out act owe) there (by not_sets_host) id rfl (fun _ => .inr rfl)
-    (by dsimp only; rw [at_.routes6]; exact selected) (by rw [taken, quiet.left.host]; exact step)
+    (at_.longest6 selected) (by rw [taken, quiet.left.host]; exact step)
   obtain ⟨before, run, between⟩ := quiet.first
   refine ⟨⟨before, run, between, .inr late⟩, ⟨by rw [taken] at moved; exact moved, ?_, ?_⟩, left, ⟨rfl, quiet.same⟩,
     kept.trans (quiet.redirect.trans redirect)⟩

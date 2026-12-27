@@ -31,7 +31,8 @@ theorem v4.Host.addressed4_loop_rounds_le
   (i2 : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (p1 : (Std.U32 × Std.U32)) (i3 : Std.Usize) (i4 : Std.Usize) (i5 : Std.U64)
+  (p1 : (Std.U32 × Std.U32)) (i3 : Std.Usize) (i4 : Std.Usize)
+  (default4 default6 : Std.Usize) (i5 : Std.U64)
   (i6 : Std.U64) (i7 : Std.U64) (t3 : Clause0_Routes4) (t4 : Clause0_Routes6)
   (i8 : Std.U64) (i9 : Std.U32) (i10 : Std.U32) (i11 : Std.U8) (b : Bool)
   (i12 : Std.U32) (i13 : Std.Usize) (i14 : Std.Usize)
@@ -42,7 +43,7 @@ theorem v4.Host.addressed4_loop_rounds_le
   (source : Std.U32) (destination : Std.U32)
   (link : fictionet_interface_packets.LinkCast) (cast : v4.Cast4)
   (addresses : Slice Cidr4) (j : Std.Usize) :
-    Bounded (v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 ids4 i15 configured a2 t6 p3 p4 source destination link cast addresses j)
+    Bounded (v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 default4 default6 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 ids4 i15 configured a2 t6 p3 p4 source destination link cast addresses j)
       ((i.val - j.val) * (40 + 4 * i3.val + 2 * i13.val + 2 * i.val) + (40 + 4 * i3.val + 2 * i13.val + 2 * i.val)) := by
   generalize hk : i.val - j.val = k
   induction k using Nat.strong_induction_on generalizing cast j with
@@ -54,7 +55,7 @@ theorem v4.Host.addressed4_loop_rounds_le
       obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next j i (by scalar_tac)
       have hstep := Counted.mul_step (40 + 4 * i3.val + 2 * i13.val + 2 * i.val) hnxtv (by scalar_tac : j.val < i.val)
       have IH : ∀ cast1, Bounded
-          (v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 ids4 i15 configured a2 t6 p3 p4 source destination link cast1 addresses nxt)
+          (v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 default4 default6 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 ids4 i15 configured a2 t6 p3 p4 source destination link cast1 addresses nxt)
           ((i.val - nxt.val) * (40 + 4 * i3.val + 2 * i13.val + 2 * i.val) + (40 + 4 * i3.val + 2 * i13.val + 2 * i.val)) :=
         fun cast1 => ih _ (by scalar_tac) cast1 nxt rfl
       clear ih
@@ -79,7 +80,8 @@ theorem v6.Host.for_us6_loop_rounds_le
   (i2 : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (p1 : (Std.U32 × Std.U32)) (i3 : Std.Usize) (i4 : Std.Usize) (i5 : Std.U64)
+  (p1 : (Std.U32 × Std.U32)) (i3 : Std.Usize) (i4 : Std.Usize)
+  (default4 default6 : Std.Usize) (i5 : Std.U64)
   (i6 : Std.U64) (i7 : Std.U64) (t3 : Clause0_Routes4) (t4 : Clause0_Routes6)
   (i8 : Std.U64) (i9 : Std.U32) (i10 : Std.U32) (i11 : Std.U8) (b : Bool)
   (i12 : Std.U32) (i13 : Std.Usize) (i14 : Std.Usize)
@@ -88,7 +90,7 @@ theorem v6.Host.for_us6_loop_rounds_le
   (b2 : Bool) (ids4 : id4.Identifications) (i15 : Std.U32) (configured : Configured6) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
   (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
   (destination : Std.U128) (addresses : Slice Cidr6) (j : Std.Usize) :
-    Bounded (v6.Host.for_us6_loop memoryMemoryInst gw4 gw6 hops mtu expiry patience any own key t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 ids4 i15 configured a2 t6 p3 p4 destination addresses j)
+    Bounded (v6.Host.for_us6_loop memoryMemoryInst gw4 gw6 hops mtu expiry patience any own key t i t1 i1 p t2 l l1 i2 p1 i3 i4 default4 default6 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 ids4 i15 configured a2 t6 p3 p4 destination addresses j)
       ((i1.val - j.val) * (40 + 2 * i14.val + 4 * i4.val + 2 * i1.val) + (40 + 2 * i14.val + 4 * i4.val + 2 * i1.val)) := by
   generalize hk : i1.val - j.val = k
   induction k using Nat.strong_induction_on generalizing j with
@@ -100,7 +102,7 @@ theorem v6.Host.for_us6_loop_rounds_le
       obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next j i1 (by scalar_tac)
       have hstep := Counted.mul_step (40 + 2 * i14.val + 4 * i4.val + 2 * i1.val) hnxtv (by scalar_tac : j.val < i1.val)
       have IH : Bounded
-          (v6.Host.for_us6_loop memoryMemoryInst gw4 gw6 hops mtu expiry patience any own key t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 ids4 i15 configured a2 t6 p3 p4 destination addresses nxt)
+          (v6.Host.for_us6_loop memoryMemoryInst gw4 gw6 hops mtu expiry patience any own key t i t1 i1 p t2 l l1 i2 p1 i3 i4 default4 default6 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 ids4 i15 configured a2 t6 p3 p4 destination addresses nxt)
           ((i1.val - nxt.val) * (40 + 2 * i14.val + 4 * i4.val + 2 * i1.val) + (40 + 2 * i14.val + 4 * i4.val + 2 * i1.val)) :=
         ih _ (by scalar_tac) nxt rfl
       clear ih

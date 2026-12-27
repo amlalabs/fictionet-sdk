@@ -247,7 +247,7 @@ theorem v6_timed_out_routed
       · refine .inr (.inr (.inr (.inl ?_)))
         have : src_ = source := UScalar.eq_of_val_eq (by rw [from_, source_val])
         rw [this] at noHop
-        have never := hinv.paths.first_hop6 entries (hinv.longest6 source now) e4 e6 r4 g4 g6
+        have never := hinv.paths.first_hop6 entries (selectRoute6_longest _ source now) e4 e6 r4 g4 g6
           (destination6 z.invoking) 0
         rw [noHop, source_val, ← source6_eq z.invoking hzok.inv40] at never
         exact never

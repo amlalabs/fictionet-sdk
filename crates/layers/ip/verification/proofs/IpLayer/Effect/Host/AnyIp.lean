@@ -21,7 +21,7 @@ theorem any_ip_ours4_answers (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
     {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {a : U32} {unicast : Bool} {table : Slice routes.Route4}
     {gateway : Option U32} {own : U32 → Bool} (isUnicast : routes.is_unicast4 a = ok unicast)
     (tableRead : mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref h.routes4 = ok table)
-    (lookedUp : routes.lookup4 table h.routes4_len a h.now = ok gateway)
+    (lookedUp : routes.lookup4 table h.routes4_len h.default4 a h.now = ok gateway)
     (holds : ∀ g, gateway = some g → Host.holds4 mem h g = ok (own g)) :
     v4.Host.any_ip_ours4 mem h a = ok (h.config.any_ip && unicast && gateway.any own) := by
   unfold v4.Host.any_ip_ours4
@@ -33,7 +33,7 @@ theorem any_ip_ours6_answers (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
     {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {a : U128} {unicast : Bool} {table : Slice routes.Route6}
     {gateway : Option U128} {own : U128 → Bool} (isUnicast : routes.is_unicast6 a = ok unicast)
     (tableRead : mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref h.routes6 = ok table)
-    (lookedUp : routes.lookup6 table h.routes6_len a h.now = ok gateway)
+    (lookedUp : routes.lookup6 table h.routes6_len h.default6 a h.now = ok gateway)
     (holds : ∀ g, gateway = some g → v6.Host.own6 mem h g = ok (own g)) :
     v6.Host.any_ip_ours6 mem h a = ok (h.config.any_ip && unicast && gateway.any own) := by
   unfold v6.Host.any_ip_ours6
@@ -70,7 +70,7 @@ theorem any_ip_ours4_taken (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (taken : v4.Host.any_ip_ours4 mem h a = ok true) :
     h.config.any_ip = true ∧ routes.is_unicast4 a = ok true ∧
       ∃ table gateway, mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref h.routes4 = ok table ∧
-        routes.lookup4 table h.routes4_len a h.now = ok (some gateway) ∧
+        routes.lookup4 table h.routes4_len h.default4 a h.now = ok (some gateway) ∧
         Host.holds4 mem h gateway = ok true := by
   unfold v4.Host.any_ip_ours4 at taken
   split at taken
@@ -95,7 +95,7 @@ theorem any_ip_ours6_taken (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (taken : v6.Host.any_ip_ours6 mem h a = ok true) :
     h.config.any_ip = true ∧ routes.is_unicast6 a = ok true ∧
       ∃ table gateway, mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref h.routes6 = ok table ∧
-        routes.lookup6 table h.routes6_len a h.now = ok (some gateway) ∧
+        routes.lookup6 table h.routes6_len h.default6 a h.now = ok (some gateway) ∧
         v6.Host.own6 mem h gateway = ok true := by
   unfold v6.Host.any_ip_ours6 at taken
   split at taken
@@ -123,12 +123,12 @@ theorem any_ip_ours4_reads (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     {a b : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (same : SameRouting a b) (x : U32) :
     v4.Host.any_ip_ours4 mem a x = v4.Host.any_ip_ours4 mem b x := by
   unfold v4.Host.any_ip_ours4
-  simp only [same.config, same.routes4, same.routes4_len, same.now, holds4_reads mem same]
+  simp only [same.config, same.routes4, same.routes4_len, same.default4, same.now, holds4_reads mem same]
 
 theorem any_ip_ours6_reads (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     {a b : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (same : SameRouting a b) (x : U128) :
     v6.Host.any_ip_ours6 mem a x = v6.Host.any_ip_ours6 mem b x := by
   unfold v6.Host.any_ip_ours6
-  simp only [same.config, same.routes6, same.routes6_len, same.now, own6_reads mem same]
+  simp only [same.config, same.routes6, same.routes6_len, same.default6, same.now, own6_reads mem same]
 
 end IpLayerHost

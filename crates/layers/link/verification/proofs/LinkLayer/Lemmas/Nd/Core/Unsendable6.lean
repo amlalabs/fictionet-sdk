@@ -29,11 +29,11 @@ theorem unsendable6_ok (s : ArrayLink) (now : U64) (place : Usize) {row : nd.Nei
       if told then discovery.Link.forget6 Mem s₁ place else ok s₁) = ok s' := by
     by_cases looked : row.entry.reach = .Incomplete ∧ row.failed = false
     · by_cases room : s.owed_up_len.val < 32
-      · obtain ⟨told, post⟩ := queue_up_spec s (.Unreachable row.address) 32#usize start (by decide) room
+      · obtain ⟨told, post⟩ := queue_up_spec s (.GivenUp row.address) 32#usize start (by decide) room
         rw [(give_up_place_effect Mem s row true told).mpr (.resolving looked.1 looked.2 (up_capacity_spec s) post.run)]
         obtain ⟨_, -, forget⟩ := forget6_spec told place (row := row) (by rw [post.frame]; exact read)
         exact ⟨_, by simpa using forget⟩
-      · have full := (queue_up_effect Mem s (.Unreachable row.address) 32#usize false s).mpr
+      · have full := (queue_up_effect Mem s (.GivenUp row.address) 32#usize false s).mpr
           (.full (Nat.le_of_not_lt room))
         rw [(give_up_place_effect Mem s row false s).mpr (.resolving looked.1 looked.2 (up_capacity_spec s) full)]
         exact ⟨s, by simp⟩
@@ -53,7 +53,7 @@ structure LetGo (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
   room : (readEntry row.entry).reach = .incomplete → !(c.resolutionOwedUp.any (· ≤ q.nd.owedUp.length))
   inv : StateInv c told { q with nd := { q.nd with
     owedUp := q.nd.owedUp ++ if (readEntry row.entry).reach = .incomplete
-      then [_root_.Link.Calls.Up.unreachable (ip6Of row.address).toList] else [] } }
+      then [_root_.Link.Calls.Up.unreachable (ip6Of row.address).toList false] else [] } }
 
 variable {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State} {row : nd.Neighbour6}
 
@@ -69,7 +69,7 @@ theorem let_go {told : ArrayLink} (inv : StateInv c s q) (live : row.failed = fa
     obtain rfl := Library.ok_inj ((up_capacity_spec s).symm.trans capacity)
     have room : s.owed_up_len.val < 32 := by
       cases (queue_up_effect Mem _ _ _ _ _).mp queue with | queued room => exact room
-    obtain ⟨_, post⟩ := queue_up_spec s (.Unreachable row.address) 32#usize inv.owed_up_start_lt
+    obtain ⟨_, post⟩ := queue_up_spec s (.GivenUp row.address) 32#usize inv.owed_up_start_lt
       (by decide) room
     obtain ⟨-, rfl⟩ := Prod.mk.inj (Library.ok_inj (queue.symm.trans post.run))
     have longer := post.len_eq
@@ -119,7 +119,7 @@ theorem unsendable6_spec (inv : StateInv c s q) {place : Usize} (inside : place.
     obtain ⟨m, missed⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
     have missedTold : _root_.Link.Calls.missedAt c { q.nd with
         owedUp := q.nd.owedUp ++ if (readEntry row.entry).reach = .incomplete
-          then [_root_.Link.Calls.Up.unreachable (ip6Of row.address).toList] else [] } told.now.val m := sameNow ▸ missed
+          then [_root_.Link.Calls.Up.unreachable (ip6Of row.address).toList false] else [] } told.now.val m := sameNow ▸ missed
     obtain ⟨first⟩ := apply6_step12 gone.inv row.address none nd.NO_ACTIONS .No m missedTold held
       (by simp [no_actions_eq]) (by simp [no_actions_eq])
     obtain ⟨_, forgets, left⟩ := apply6_without_entry gone.inv row.address nd.NO_ACTIONS .No m missedTold held

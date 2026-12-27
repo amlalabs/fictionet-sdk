@@ -39,6 +39,11 @@ private theorem QuietEv.ordinary {ev : Whole.Ev} (quiet : QuietEv t ev) :
     ¬ ev.Reconfig ∧ sendsError6 ev = false ∧ ev.readsIds4 = false := by
   rcases quiet with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ <;> exact ⟨id, rfl, rfl⟩
 
+/-- Such an event moves no default route. -/
+private theorem QuietEv.after {ev : Whole.Ev} (quiet : QuietEv t ev) {st : IpEvolvedState} {q : Whole.State} :
+    st.after ev q = { st with q } := by
+  rcases quiet with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ <;> rfl
+
 private theorem Between.quietEv {ev : Whole.Ev} (between : Between t (.evolved (.normal ev)) ∨
     ∃ at_ address four six, Between t (.evolved (.taken ev at_ address four six))) : QuietEv t ev := by
   rcases between with between | ⟨_, _, _, _, between⟩ <;> cases ev <;> first
@@ -133,25 +138,28 @@ theorem HeldAt.step (h : HeldAt k r stx sty) {e : IpNativeRoutedEv} (between : B
     | normal ev =>
       obtain ⟨⟨silent, q', went, rfl⟩, -⟩ := step
       have quiet := Between.quietEv (.inl between)
+      rw [quiet.after]
       obtain ⟨qx', lifted, held', fewer⟩ := held.quiet quiet ((Whole.hostStep_iff quiet.ordinary.1).1
         (went.silentHost quiet.ordinary.2.2))
       refine ⟨{ sty with q := qx' }, ⟨?_, untimed, trivial⟩, held', rfl, ends fewer⟩
       have moved := IpEvolvedStep.normal (c₀ := c₀) (st := stx) silent qx' quiet.ordinary.1
         (by rw [same, state] at lifted ⊢; exact lifted) quiet.ordinary.2.2
-      rw [same] at moved ⊢; exact moved
+      rw [quiet.after, same] at moved; rw [same]; exact moved
     | routed ev at_ four six =>
       obtain ⟨silent, ordinary, clock, four_, six_, q', went, rfl⟩ := step
       have quiet := Between.quietEv (.inl between)
+      rw [quiet.after]
       obtain ⟨qx', lifted, held', fewer⟩ := held.quiet quiet (went.silentStep ordinary quiet.ordinary.2.2)
       refine ⟨{ sty with q := qx' }, ⟨⟨silent, ordinary, ?_, ?_, ?_, qx', ?_, ?_⟩, untimed, trivial⟩, held', rfl, ends fewer⟩
       · rw [state]; exact clock
       · rw [same]; exact four_
       · rw [same]; exact six_
       · rw [same, state] at lifted ⊢; exact .quiet lifted quiet.ordinary.2.2
-      · rw [same]
+      · rw [quiet.after, same]
     | taken ev at_ address four six =>
       obtain ⟨silent, ordinary, clock, takes, four_, six_, q', went, rfl⟩ := step
       have quiet := Between.quietEv (.inr ⟨_, _, _, _, between⟩)
+      rw [quiet.after]
       obtain ⟨qx', lifted, held', fewer⟩ := held.quiet quiet
         ((went.plain quiet.ordinary.2.1).silentStep ordinary quiet.ordinary.2.2)
       refine ⟨{ sty with q := qx' }, ⟨⟨silent, ordinary, ?_, ?_, ?_, ?_, qx', ?_, ?_⟩, untimed, ?_⟩, held', rfl, ends fewer⟩
@@ -162,7 +170,7 @@ theorem HeldAt.step (h : HeldAt k r stx sty) {e : IpNativeRoutedEv} (between : B
       · rw [same, state] at lifted ⊢
         refine .quietTaken ?_ quiet.ordinary.2.2
         rcases quiet with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ <;> exact lifted
-      · rw [same]
+      · rw [quiet.after, same]
       · rcases quiet with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ <;> try trivial
         obtain ⟨time, r', z, inside, about⟩ := named
         refine ⟨time, r', z, there inside, ?_⟩

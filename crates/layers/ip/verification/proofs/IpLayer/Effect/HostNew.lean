@@ -60,6 +60,8 @@ noncomputable def hostNewState {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type _} (confi
     payload_max := w.payloadMax
     routes4_len := 0#usize
     routes6_len := 0#usize
+    default4 := 0#usize
+    default6 := 0#usize
     now := 0#u64
     last4_until := core.num.U64.MAX
     last6_until := core.num.U64.MAX

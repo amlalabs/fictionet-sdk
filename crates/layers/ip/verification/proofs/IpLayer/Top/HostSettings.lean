@@ -81,6 +81,20 @@ def Ev.timeout4After : Ev → Nat → Nat
   | .setReassemblyTimeout ms true, _ => ms
   | _, t => t
 
+/-- The clock of the estimates after an event: only `age` moves it. -/
+def Ev.agedAfter : Ev → Nat → Nat
+  | .age now _ _, _ => now
+  | _, t => t
+
+theorem step_agedAfter {cfg : HostConfig} {ch : Choices} {q q' : State} {e : Ev}
+    (step : Step cfg ch q e q') : q'.aged = e.agedAfter q.aged := by
+  cases e
+  all_goals
+    simp only [Step, State.owe, Aged] at step
+    repeat' (first | subst q' | (obtain ⟨_, step⟩ := step) | split at step |
+      (rcases step with step | step))
+    all_goals first | rfl | (rename_i branch; rw [branch.2]; rfl)
+
 /-- A `Step` sets the loopback setting only by `setLoopback`. -/
 theorem step_loopback {cfg : HostConfig} {ch : Choices} {q q' : State} {e : Ev}
     (step : Step cfg ch q e q') : q'.loopback = e.loopbackAfter q.loopback := by

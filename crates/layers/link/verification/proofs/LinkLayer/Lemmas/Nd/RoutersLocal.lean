@@ -48,8 +48,8 @@ private theorem pushed {owed extra : List Up} {p : StackBoundary.LinkParameters}
   · exact (List.mem_append.mp is).resolve_right no
 
 /-- One more notice that a neighbour does not answer names no router. -/
-private theorem failed_fewer (n : NdState) (a : Ip6) (m : Bool) :
-    Fewer n { n with owedUp := n.owedUp ++ [Up.unreachable a.toList], missedDeadline := m } :=
+private theorem failed_fewer (n : NdState) (a : Ip6) (silent m : Bool) :
+    Fewer n { n with owedUp := n.owedUp ++ [Up.unreachable a.toList silent], missedDeadline := m } :=
   ⟨fun _ => id, fun _ is => (List.mem_append.mp is).resolve_right (by simp)⟩
 
 private theorem act_fewer (n : NdState) (a : Ip6) (acts : List Action) (cap : Option Nat) : Fewer n (n.act a acts cap) where
@@ -281,7 +281,7 @@ theorem RoutersLocal.step {q q' : _root_.Link.Calls.State} {e : _root_.Link.Call
     | peer | send => rcases next with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact { was with }
     | router =>
       rcases next with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩
-      · exact was.fewer (.trans .of_eq (failed_fewer (q.nd.setEntry _ _ none false) _ _))
+      · exact was.fewer (.trans .of_eq (failed_fewer (q.nd.setEntry _ _ none false) _ _ _))
       all_goals exact { was with }
   | collectDest => subst step; exact { was with }
   | age =>

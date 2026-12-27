@@ -49,7 +49,7 @@ private theorem source_for_error4_loop_sends (reads : IpAdmissionReads mem host 
     ∀ (fuel : Nat) (cursor : Usize), host.v4_len.val - cursor.val ≤ fuel →
       v4.source_for_error4_loop mem host.config host.v4 host.v4_len
         host.v6 host.v6_len host.last4 host.last6 host.limit host.limit4
-        host.icmp host.payload_max host.routes4_len host.routes6_len host.now
+        host.icmp host.payload_max host.routes4_len host.routes6_len host.default4 host.default6 host.now
         host.last4_until host.last6_until host.routes4 host.routes6
         host.want_wake host.redirect4_src host.redirect4_dst host.redirect4_tos
         host.redirect4_set host.redirect4_gw host.groups4_len host.groups6_len
@@ -111,7 +111,7 @@ theorem IpAdmissionReads.source_for_error4_run (reads : IpAdmissionReads mem hos
   have walk : ∀ (fuel : Nat) (cursor : Usize), host.v4_len.val - cursor.val ≤ fuel →
       ∃ picked, v4.source_for_error4_loop mem host.config host.v4 host.v4_len
         host.v6 host.v6_len host.last4 host.last6 host.limit host.limit4
-        host.icmp host.payload_max host.routes4_len host.routes6_len host.now
+        host.icmp host.payload_max host.routes4_len host.routes6_len host.default4 host.default6 host.now
         host.last4_until host.last6_until host.routes4 host.routes6
         host.want_wake host.redirect4_src host.redirect4_dst host.redirect4_tos
         host.redirect4_set host.redirect4_gw host.groups4_len host.groups6_len
@@ -156,7 +156,7 @@ private theorem source_for_error4_loop_silent (reads : IpAdmissionReads mem host
     ∀ (fuel : Nat) (cursor : Usize), host.v4_len.val - cursor.val ≤ fuel →
       v4.source_for_error4_loop mem host.config host.v4 host.v4_len
         host.v6 host.v6_len host.last4 host.last6 host.limit host.limit4
-        host.icmp host.payload_max host.routes4_len host.routes6_len host.now
+        host.icmp host.payload_max host.routes4_len host.routes6_len host.default4 host.default6 host.now
         host.last4_until host.last6_until host.routes4 host.routes6
         host.want_wake host.redirect4_src host.redirect4_dst host.redirect4_tos
         host.redirect4_set host.redirect4_gw host.groups4_len host.groups6_len

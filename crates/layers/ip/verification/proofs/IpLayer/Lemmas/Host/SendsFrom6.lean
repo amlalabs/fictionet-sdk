@@ -60,7 +60,7 @@ theorem native_sends_from6_source (mem : Mem) {host : HostState} {source : U128}
         routes.is_unicast6 source = ok true ∧
         ∃ table gateway,
           mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref host.routes6 = ok table ∧
-          routes.lookup6 table host.routes6_len source host.now = ok (some gateway) ∧
+          routes.lookup6 table host.routes6_len host.default6 source host.now = ok (some gateway) ∧
           v6.Host.own6 mem host gateway = ok true) := by
   unfold Host.sends_from6 at admitted
   obtain ⟨held, holds, accepted⟩ := Library.bind_ok_inv admitted

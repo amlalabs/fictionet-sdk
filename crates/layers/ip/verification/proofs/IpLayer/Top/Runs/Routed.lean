@@ -52,7 +52,7 @@ theorem ipNativeRoutedStep_specInv {st st' : IpEvolvedState} {e : IpNativeRouted
 theorem ipNativeRoutedRuns_specInv {l : List IpNativeRoutedEv} {st : IpEvolvedState}
     (h : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st) : IpLayerRuns.SpecInv st.q := by
   induction h with
-  | nil hi => exact IpLayerRuns.specInv_init hi.2.2.2.2.1
+  | nil hi => exact IpLayerRuns.specInv_init hi.2.2.2.2.2.2.1
   | snoc _ hs ih => exact ipNativeRoutedStep_specInv ih hs
 
 /-- `any_ip` after an event. -/
@@ -125,7 +125,7 @@ theorem ipNativeRoutedStep_slots {st st' : IpEvolvedState} {e : IpNativeRoutedEv
 theorem ipNativeRoutedRuns_slots {l : List IpNativeRoutedEv} {st : IpEvolvedState}
     (h : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st) : st.q.slots = six₀.slots := by
   induction h with
-  | nil hi => exact hi.2.2.2.2.2.1.2.2.2.2
+  | nil hi => exact hi.2.2.2.2.2.2.2.1.2.2.2.2
   | snoc _ hs ih => exact (ipNativeRoutedStep_slots hs).trans ih
 
 private theorem ipNativeRoutedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpNativeRoutedEv}
@@ -172,13 +172,13 @@ theorem ipNativeRoutedRuns_det_all {l : List IpNativeRoutedEv} {s1 s2 : IpEvolve
   | nil hi1 =>
     have hi2 := ipNativeRoutedRuns_nil_inv h2
     exact ⟨hi1.1.1.trans hi2.1.1.symm, hi1.2.1.trans hi2.2.1.symm,
-      hi1.2.2.1.trans hi2.2.2.1.symm, hi1.2.2.2.1.trans hi2.2.2.2.1.symm,
-      hi1.2.2.2.2.1.fields.reasm_nil.trans hi2.2.2.2.2.1.fields.reasm_nil.symm,
-      hi1.2.2.2.2.1.fields.held_none.trans hi2.2.2.2.2.1.fields.held_none.symm,
-      hi1.2.2.2.2.2.1.1.trans hi2.2.2.2.2.2.1.1.symm,
-      hi1.2.2.2.2.2.1.2.2.1.trans hi2.2.2.2.2.2.1.2.2.1.symm,
-      hi1.2.2.2.2.2.1.2.2.2.1.trans hi2.2.2.2.2.2.1.2.2.2.1.symm,
-      hi1.2.2.2.2.2.1.2.1.trans hi2.2.2.2.2.2.1.2.1.symm⟩
+      hi1.2.2.1.trans hi2.2.2.1.symm, hi1.2.2.2.2.1.trans hi2.2.2.2.2.1.symm,
+      hi1.2.2.2.2.2.2.1.fields.reasm_nil.trans hi2.2.2.2.2.2.2.1.fields.reasm_nil.symm,
+      hi1.2.2.2.2.2.2.1.fields.held_none.trans hi2.2.2.2.2.2.2.1.fields.held_none.symm,
+      hi1.2.2.2.2.2.2.2.1.1.trans hi2.2.2.2.2.2.2.2.1.1.symm,
+      hi1.2.2.2.2.2.2.2.1.2.2.1.trans hi2.2.2.2.2.2.2.2.1.2.2.1.symm,
+      hi1.2.2.2.2.2.2.2.1.2.2.2.1.trans hi2.2.2.2.2.2.2.2.1.2.2.2.1.symm,
+      hi1.2.2.2.2.2.2.2.1.2.1.trans hi2.2.2.2.2.2.2.2.1.2.1.symm⟩
   | snoc hprev1 hs1 ih =>
     obtain ⟨s0, hprev2, hs2⟩ := ipNativeRoutedRuns_snoc_inv h2
     obtain ⟨a, b, c, d, e, f, g, lb, tm, qg⟩ := ih hprev2

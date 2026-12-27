@@ -56,12 +56,18 @@ theorem of_kept (host : HostMoves now a.host b.host learns)
 
 theorem refl (a : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : IpMoves mem now a a learns opens4 := of_host (.refl _) rfl
 
-theorem trans (first : IpMoves mem now a b False opens4) (next : IpMoves mem now b c learns opens4) :
-    IpMoves mem now a c learns opens4 := by
-  refine ⟨first.host.trans next.host, ?_, first.deferral.trans next.deferral⟩
+private theorem chain {first_ next_ : Prop} (first : IpMoves mem now a b first_ opens4) (next : IpMoves mem now b c next_ opens4)
+    (host : HostMoves now a.host c.host learns) : IpMoves mem now a c learns opens4 := by
+  refine ⟨host, ?_, first.deferral.trans next.deferral⟩
   have same : b.host.config.reassembly_timeout_ms = a.host.config.reassembly_timeout_ms :=
     congrArg (·.1.reassembly_timeout_ms) first.host.settings
   exact first.slots.trans (same ▸ next.slots) first.host.clock next.host.clock
+
+theorem trans (first : IpMoves mem now a b False opens4) (next : IpMoves mem now b c learns opens4) :
+    IpMoves mem now a c learns opens4 := first.chain next (first.host.trans next.host)
+
+theorem then_ (first : IpMoves mem now a b learns opens4) (next : IpMoves mem now b c False opens4) :
+    IpMoves mem now a c learns opens4 := first.chain next (first.host.then_ next.host)
 
 theorem imp {brings brings4 : Prop} (moves : IpMoves mem now a b learns opens4) (gives : learns → brings)
     (gives4 : opens4 → brings4) : IpMoves mem now a b brings brings4 :=
@@ -87,26 +93,28 @@ theorem IpMoves.of_found {a b c : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {at_ : U64
     · exact .inl kept
     · exact .inr ⟨{ o with after := clock.trans o.after }, four⟩
 
-/-- `ip` with the IPv6 table `six`, gateway `gateway6`, and held IPv6 addresses `v6`, `v6_len`, which
-the link reports. -/
+/-- `ip` with the IPv6 table `six`, gateway `gateway6`, held IPv6 addresses `v6`, `v6_len`, and the places
+`default4`, `default6` its default routes are tried from, which the link reports. -/
 abbrev reported (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (six : Configured6) (gateway6 : U128)
-    (v6 : A6) (v6_len : Usize) : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
-  { ip with host := { ip.host with six, v6, v6_len, config := { ip.host.config with gateway6 } } }
+    (v6 : A6) (v6_len default4 default6 : Usize) : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
+  { ip with host := { ip.host with six, v6, v6_len, default4, default6, config := { ip.host.config with gateway6 } } }
 
 theorem IpMoves.reported (moves : IpMoves mem now ip ip' learns opens4) (six : Configured6) (gateway6 : U128)
-    (v6 : A6) (v6_len : Usize) :
-    IpMoves mem now (reported ip six gateway6 v6 v6_len) (reported ip' six gateway6 v6 v6_len) learns opens4 := by
+    (v6 : A6) (v6_len default4 default6 : Usize) :
+    IpMoves mem now (reported ip six gateway6 v6 v6_len default4 default6)
+      (reported ip' six gateway6 v6 v6_len default4 default6) learns opens4 := by
   refine ⟨{ moves.host with settings := ?_ }, moves.slots, moves.deferral⟩
   have same := moves.host.settings
   simp only [hostSettings, Prod.mk.injEq] at same ⊢
-  exact ⟨by rw [same.1], same.2.1, same.2.2.1, same.2.2.2.1, same.2.2.2.2.1, same.2.2.2.2.2.1,
+  exact ⟨by rw [same.1], same.2.1, ⟨same.2.2.1.1, same.2.2.1.2.1, trivial⟩, ⟨same.2.2.2.1.1, same.2.2.2.1.2.1, trivial⟩, same.2.2.2.2.1, same.2.2.2.2.2.1,
     same.2.2.2.2.2.2.1, trivial, same.2.2.2.2.2.2.2.2.1, trivial⟩
 
 /-- What a report of the link at `now` may do to IP: it sets the marks of the IPv6 table, the router,
-the gateway, and the held IPv6 addresses, not the addresses configured, and the rest is as in `IpMoves`. -/
+the gateway, the held IPv6 addresses, and where the default routes are tried from, not the addresses configured, and the rest is as in `IpMoves`. -/
 structure LinkMoves (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
     (ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (learns : Prop := False) (opens4 : Prop := False) : Prop where
-  moves : IpMoves mem now (reported ip ip'.host.six ip'.host.config.gateway6 ip'.host.v6 ip'.host.v6_len) ip' learns opens4
+  moves : IpMoves mem now (reported ip ip'.host.six ip'.host.config.gateway6 ip'.host.v6 ip'.host.v6_len ip'.host.default4
+    ip'.host.default6) ip' learns opens4
   places : ip'.host.six.addresses = ip.host.six.addresses ∧ ip'.host.six.len = ip.host.six.len
 
 theorem IpMoves.kept (moves : IpMoves mem now ip ip' learns opens4) :
@@ -121,23 +129,32 @@ theorem IpMoves.kept_v6 (moves : IpMoves mem now ip ip' learns opens4) :
   simp only [hostSettings, Prod.mk.injEq] at same
   exact same.2.2.2.2.2.2.2.2.2
 
+theorem IpMoves.kept_defaults (moves : IpMoves mem now ip ip' learns opens4) :
+    ip'.host.default4 = ip.host.default4 ∧ ip'.host.default6 = ip.host.default6 := by
+  have same := moves.host.settings
+  simp only [hostSettings, Prod.mk.injEq] at same
+  exact ⟨same.2.2.1.2.2, same.2.2.2.1.2.2⟩
+
 theorem IpMoves.link (moves : IpMoves mem now ip ip' learns opens4) : LinkMoves mem now ip ip' learns opens4 := by
   obtain ⟨config, six⟩ := moves.kept
   obtain ⟨v6, v6_len⟩ := moves.kept_v6
+  obtain ⟨default4, default6⟩ := moves.kept_defaults
   refine ⟨?_, by rw [six]; exact ⟨rfl, rfl⟩⟩
-  rw [config, six, v6, v6_len]; exact moves
+  rw [config, six, v6, v6_len, default4, default6]; exact moves
 
 namespace LinkMoves
 variable {a b c : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
-theorem before (first : IpMoves mem now a b) (next : LinkMoves mem now b c) : LinkMoves mem now a c :=
-  ⟨(first.reported _ _ _ _).trans next.moves, by rw [← first.kept.2]; exact next.places⟩
+/-- Only the first step may learn a Redirect. -/
+theorem before (first : IpMoves mem now a b learns) (next : LinkMoves mem now b c) : LinkMoves mem now a c learns :=
+  ⟨(first.reported _ _ _ _ _ _).then_ next.moves, by rw [← first.kept.2]; exact next.places⟩
 
 theorem after (first : LinkMoves mem now a b) (next : IpMoves mem now b c learns) : LinkMoves mem now a c learns := by
   obtain ⟨config, six⟩ := next.kept
   obtain ⟨v6, v6_len⟩ := next.kept_v6
+  obtain ⟨default4, default6⟩ := next.kept_defaults
   refine ⟨?_, by rw [six]; exact first.places⟩
-  rw [config, six, v6, v6_len]; exact first.moves.trans next
+  rw [config, six, v6, v6_len, default4, default6]; exact first.moves.trans next
 
 theorem marked {six : Configured6}
     (places : six.addresses = a.host.six.addresses ∧ six.len = a.host.six.len)

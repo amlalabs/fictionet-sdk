@@ -1,3 +1,4 @@
+import IpLayer.Top.Routed.Longest6
 import IpLayer.Top.Fragment.HeldTurn6
 import IpLayer.Top.Routed.Event6
 import IpLayer.Top.Routed.Room6
@@ -68,8 +69,9 @@ theorem HeldAt.ends (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ h s
   have host_ : ({ sty with q := qx } : IpEvolvedState).hostConfig c₀ = h.host := by rw [state]; exact quiet.left.host
   have time : qx.aged = now.val := by rw [state]; exact aged
   have moved := routedEv_step (c₀ := c₀) (st := { sty with q := qx }) (router := router) to_ silent ordinary other
-    (fun _ => .inl time.symm) (by dsimp only; rw [at_.routes6]; exact selected)
+    (fun _ => .inl time.symm) (at_.longest6 selected)
     (by rw [taken, host_]; exact step qx with_) (by cases ev <;> first | rfl | exact ends.elim)
+    (by cases ev <;> first | rfl | exact ends.elim)
   rw [taken] at moved
   have rule : (routedEv ev now (sty.takenFor6 c₀ now p) router).rule = some (ev, sty.takenFor6 c₀ now p) := by
     rw [← taken]; exact routedEv_rule

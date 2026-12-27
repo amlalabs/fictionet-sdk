@@ -1,4 +1,5 @@
 import IpLayer.Top.Form.SelectRoute
+import IpLayer.Top.Routes.DefaultPlace
 
 /-! The IPv4 static route the native table scan selects, as a function of the
 ordered route list, the destination and the clock. -/
@@ -77,7 +78,7 @@ private theorem lookup4_loop_eq_fold (table : Slice routes.Route4) (dst : U32) (
       let acc : Option (U8 × U32) := if found then some (bestLen, bestGw) else none
       let final := ((table.val.take limit.val).drop k.val).foldl (selectRoute4Step now dst) acc
       routes.lookup4_loop table dst now limit found bestLen bestGw k =
-        match final with | none => ok (false, bestGw) | some (_, gw) => ok (true, gw) := by
+        match final with | none => ok (false, bestLen, bestGw) | some (len, gw) => ok (true, len, gw) := by
   intro n; induction n with
   | zero =>
     intro k found bestLen bestGw hn hle
@@ -140,7 +141,7 @@ private theorem lookup4_loop_eq_fold (table : Slice routes.Route4) (dst : U32) (
             simp only [hlt, ↓reduceIte, hr, hc, hmaskRun, hmeq, hbetter, hk1, lift, bind_ok,
               uncurry_apply_pair]
             rw [hdrop, List.foldl_cons, hstep]
-            obtain ⟨⟨_, gw⟩, hsome⟩ := foldl_selectRoute4Step_some now dst
+            obtain ⟨⟨len, gw⟩, hsome⟩ := foldl_selectRoute4Step_some now dst
               ((table.val.take limit.val).drop k1.val) (r.prefix_len, r.gateway)
             rw [hsome] at hrec ⊢; exact hrec
           · have hft : found = true := by cases found with | false => simp at hbetter | true => rfl
@@ -182,27 +183,90 @@ private theorem lookup4_loop_eq_fold (table : Slice routes.Route4) (dst : U32) (
         have : ¬ k.val < limit.val := hlt; rw [List.drop_eq_nil_iff, List.length_take]; omega
       rw [routes.lookup4_loop]; simp only [hlt, ↓reduceIte, hdrop, List.foldl_nil]; cases found <;> rfl
 
-theorem lookup4_eq_selectRoute4 (table : Slice routes.Route4) (len : Usize) (dst : U32) (now : U64) :
-    routes.lookup4 table len dst now = ok (selectRoute4 (table.val.take len.val) dst now) := by
-  unfold routes.lookup4 selectRoute4; dsimp only
-  let lim : Usize := if len < Slice.len table then len else Slice.len table
-  have hlim_le : lim.val ≤ table.length := by dsimp only [lim]; split_ifs with h <;> [scalar_tac; exact le_refl _]
-  have htake_eq : table.val.take lim.val = table.val.take len.val := by
-    dsimp only [lim]; split_ifs with h
-    · rfl
-    · have hge : table.val.length ≤ len.val := by
-        have : table.length ≤ len.val := by scalar_tac
-        simpa [Slice.length] using this
-      show table.val.take table.val.length = table.val.take len.val
-      rw [List.take_length, List.take_of_length_le hge]
-  have hlim_eq : (if len < Slice.len table then ok len else ok (Slice.len table)) = ok lim := by dsimp only [lim]; split_ifs <;> rfl
-  rw [hlim_eq, bind_ok]
-  have hloop := lookup4_loop_eq_fold table dst now lim hlim_le lim.val 0#usize false 0#u8 0#u32 (by simp) (Nat.zero_le _)
-  dsimp only at hloop
-  simp only [show (0#usize).val = 0 from rfl, List.drop_zero, Bool.false_eq_true, ↓reduceIte, htake_eq] at hloop
-  rw [hloop]
-  cases (table.val.take len.val).foldl (selectRoute4Step now dst) none with
-  | none => simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, Option.map_none]
-  | some p => simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, Option.map_some]
+private theorem liveDefault4_eq (now : U64) (dst : U32) (row : routes.Route4) :
+    liveDefault4 now.val row = (row.prefix_len = 0#u8 && route4MatchesAt now dst row) := by
+  unfold liveDefault4 route4MatchesAt
+  by_cases default : row.prefix_len = 0#u8
+  · simp [default, RfcFormIpReading.ipMask4, Bool.and_comm]
+  · simp [default]
+
+private theorem selectRoute4Step_eq (now : U64) (dst : U32) :
+    selectRoute4Step now dst = longerStep (route4MatchesAt now dst) (·.prefix_len) (·.gateway) := by
+  funext best row
+  cases best <;> rfl
+
+/-- `routes.lookup4` selects among the routes in the order they are tried: a longer route as the table has it, else
+the default route in use. -/
+theorem lookup4_eq_selectRoute4 (table : Slice routes.Route4) (len first : Usize) (dst : U32) (now : U64) :
+    routes.lookup4 table len first dst now =
+      ok (selectRoute4 (triedOrder (·.prefix_len) first.val (table.val.take len.val)) dst now) := by
+  have limit : (if len < Slice.len table then ok len else ok (Slice.len table)) ⦃ limit =>
+      limit.val ≤ table.length ∧ table.val.take limit.val = table.val.take len.val ⦄ := by
+    split <;> simp <;> scalar_tac
+  obtain ⟨limit, isLimit, bound, same⟩ := ok_of_spec limit
+  obtain ⟨place, isPlace, used⟩ := ok_of_spec (default4_spec table len first now)
+  have scan := lookup4_loop_eq_fold table dst now limit bound limit.val 0#usize false 0#u8 0#u32 (by simp) (Nat.zero_le _)
+  simp only [show (0#usize).val = 0 from rfl, List.drop_zero, Bool.false_eq_true, ↓reduceIte, same] at scan
+  have longest := foldl_longest (fits := route4MatchesAt now dst) (width := (·.prefix_len)) (router := (·.gateway))
+    (table.val.take len.val)
+  have order := foldl_triedOrder (fits := route4MatchesAt now dst) (width := (·.prefix_len)) (router := (·.gateway))
+    first.val (table.val.take len.val)
+  rw [← selectRoute4Step_eq] at longest order
+  unfold routes.lookup4 selectRoute4
+  simp only [isLimit, bind_ok, scan, order]
+  cases found : (table.val.take len.val).foldl (selectRoute4Step now dst) none with
+  | none => simp
+  | some best =>
+    obtain ⟨length, gateway⟩ := best
+    by_cases default : length = 0#u8
+    · rw [found] at longest
+      obtain ⟨row, inside, fit, wide, -⟩ := longest
+      have live : liveDefault4 now.val row = true := by simp [liveDefault4_eq now dst, wide, default, fit]
+      rcases used with ⟨-, nothing⟩ | used
+      · simp [nothing row inside] at live
+      · have first := used.find
+        obtain ⟨row, at_, -⟩ := used.is_live
+        rw [funext (liveDefault4_eq now dst), at_] at first
+        obtain ⟨inside, is⟩ := List.getElem?_eq_some_iff.mp at_
+        have within : place.val < table.length := by simp at inside; scalar_tac
+        obtain ⟨got, read, isGot⟩ := ok_of_spec (Slice.index_usize_spec table place within)
+        rw [List.getElem_take] at is
+        simp [default, isPlace, read, first, isGot, is]
+    · simp [default]
+
+/-- The scan's test of a row is the match of the rules. -/
+theorem route4MatchesAt_iff {now : U64} {dst : U32} {r : routes.Route4} :
+    route4MatchesAt now dst r = true ↔ routeMatches4 now.val dst.bv ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩ := by
+  unfold route4MatchesAt routeMatches4
+  simp only [Bool.and_eq_true, decide_eq_true_eq]
+  constructor
+  · rintro ⟨⟨⟨live, width⟩, named⟩, inside⟩
+    exact ⟨live, width, fun zero => named (UScalar.eq_of_val_eq (congrArg BitVec.toNat zero)), inside⟩
+  · rintro ⟨live, width, named, inside⟩
+    exact ⟨⟨⟨live, width⟩, fun zero => named (congrArg UScalar.bv zero)⟩, inside⟩
+
+/-- The route selected from `order` is a longest route of the table that has the same routes. -/
+theorem selectRoute4_longest_of_mem {order rows : List routes.Route4} (same : ∀ row, row ∈ order ↔ row ∈ rows)
+    (dst : U32) (now : U64) :
+    LongestPrefixRoute4
+      (rows.map fun r => ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
+      dst.bv now.val ((selectRoute4 order dst now).map UScalar.bv) := by
+  have longest := foldl_longest (fits := route4MatchesAt now dst) (width := (·.prefix_len)) (router := (·.gateway)) order
+  rw [← selectRoute4Step_eq] at longest
+  unfold selectRoute4
+  generalize List.foldl _ _ _ = best at longest ⊢
+  simp only [same] at longest
+  cases best with
+  | none =>
+    intro r member live
+    obtain ⟨row, inside, rfl⟩ := List.mem_map.mp member
+    exact absurd (route4MatchesAt_iff.mpr live) (by simp [longest row inside])
+  | some best =>
+    obtain ⟨row, inside, fit, wide, gateway, longest⟩ := longest
+    refine ⟨_, List.mem_map_of_mem inside, route4MatchesAt_iff.mp fit, congrArg UScalar.bv gateway, fun r other live => ?_⟩
+    obtain ⟨row', inside', rfl⟩ := List.mem_map.mp other
+    show row'.prefix_len.val ≤ row.prefix_len.val
+    rw [wide]
+    exact longest row' inside' (route4MatchesAt_iff.mpr live)
 
 end IpLayerTop

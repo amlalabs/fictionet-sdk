@@ -46,7 +46,7 @@ variable {R : List UInt8 → Prop} {c : Config} {st st' : IpEvolvedState} {e : I
 theorem Routers6.start {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop}
     (start : ipEvolvedStart c e4₀ g4 g6 six₀ ctor st) (gateway : six₀.table.gateway = none)
     (router : six₀.table.router = none) : Routers6 R st := by
-  obtain ⟨-, -, -, static, ⟨paths, -⟩, ⟨six, -⟩, -⟩ := start
+  obtain ⟨-, -, -, -, static, -, ⟨paths, -⟩, ⟨six, -⟩, -⟩ := start
   replace six : st.q.six = six₀.table := six
   exact ⟨by rw [six, gateway]; nofun, by rw [six, router]; nofun, by rw [static]; nofun, by rw [Routes, paths.1]; nofun⟩
 

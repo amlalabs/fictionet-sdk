@@ -30,7 +30,7 @@ private theorem for_us6_loop_any_ip {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms 
         host.config.mtu host.config.path_mtu_expiry_ms host.config.reassembly_timeout_ms
         false host.config.loopback host.config.ipv4_id_key host.v4 host.v4_len host.v6 host.v6_len
         host.last4 host.last6 host.limit host.limit4 host.icmp host.payload_max host.routes4_len
-        host.routes6_len host.now host.last4_until host.last6_until host.routes4 host.routes6 host.want_wake
+        host.routes6_len host.default4 host.default6 host.now host.last4_until host.last6_until host.routes4 host.routes6 host.want_wake
         host.redirect4_src host.redirect4_dst host.redirect4_tos host.redirect4_set host.redirect4_gw
         host.groups4_len host.groups6_len host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries
         host.has_pmtu4 host.has_pmtu6 host.ident4 host.link_mtu6 host.six host.acquiring4
@@ -39,7 +39,7 @@ private theorem for_us6_loop_any_ip {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms 
         host.config.mtu host.config.path_mtu_expiry_ms host.config.reassembly_timeout_ms
         host.config.any_ip host.config.loopback host.config.ipv4_id_key host.v4 host.v4_len host.v6 host.v6_len
         host.last4 host.last6 host.limit host.limit4 host.icmp host.payload_max host.routes4_len
-        host.routes6_len host.now host.last4_until host.last6_until host.routes4 host.routes6 host.want_wake
+        host.routes6_len host.default4 host.default6 host.now host.last4_until host.last6_until host.routes4 host.routes6 host.want_wake
         host.redirect4_src host.redirect4_dst host.redirect4_tos host.redirect4_set host.redirect4_gw
         host.groups4_len host.groups6_len host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries
         host.has_pmtu4 host.has_pmtu6 host.ident4 host.link_mtu6 host.six host.acquiring4
@@ -49,7 +49,7 @@ private theorem for_us6_loop_any_ip {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms 
         host.config.mtu host.config.path_mtu_expiry_ms host.config.reassembly_timeout_ms
         false host.config.loopback host.config.ipv4_id_key host.v4 host.v4_len host.v6 host.v6_len
         host.last4 host.last6 host.limit host.limit4 host.icmp host.payload_max host.routes4_len
-        host.routes6_len host.now host.last4_until host.last6_until host.routes4 host.routes6 host.want_wake
+        host.routes6_len host.default4 host.default6 host.now host.last4_until host.last6_until host.routes4 host.routes6 host.want_wake
         host.redirect4_src host.redirect4_dst host.redirect4_tos host.redirect4_set host.redirect4_gw
         host.groups4_len host.groups6_len host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries
         host.has_pmtu4 host.has_pmtu6 host.ident4 host.link_mtu6 host.six host.acquiring4
@@ -58,7 +58,7 @@ private theorem for_us6_loop_any_ip {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms 
         host.config.mtu host.config.path_mtu_expiry_ms host.config.reassembly_timeout_ms
         host.config.any_ip host.config.loopback host.config.ipv4_id_key host.v4 host.v4_len host.v6 host.v6_len
         host.last4 host.last6 host.limit host.limit4 host.icmp host.payload_max host.routes4_len
-        host.routes6_len host.now host.last4_until host.last6_until host.routes4 host.routes6 host.want_wake
+        host.routes6_len host.default4 host.default6 host.now host.last4_until host.last6_until host.routes4 host.routes6 host.want_wake
         host.redirect4_src host.redirect4_dst host.redirect4_tos host.redirect4_set host.redirect4_gw
         host.groups4_len host.groups6_len host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries
         host.has_pmtu4 host.has_pmtu6 host.ident4 host.link_mtu6 host.six host.acquiring4

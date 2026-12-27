@@ -153,7 +153,7 @@ theorem ipNativeRoutedRuns_notTcp {e4₀ : List Cidr4} {g4 : List U32} {g6 : Lis
     {log : List IpNativeRoutedEv} (runs : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log st) :
     ∀ f ∈ st.q.owed, NotTcp f.bytes := by
   induction runs with
-  | nil start => rw [start.2.2.2.2.1.2.1]; nofun
+  | nil start => rw [start.2.2.2.2.2.2.1.2.1]; nofun
   | snoc _ step ih =>
     intro f member
     have among := ((List.sublist_append_right ..).map _ |>.trans (ipNativeRoutedStep_owed step)).subset

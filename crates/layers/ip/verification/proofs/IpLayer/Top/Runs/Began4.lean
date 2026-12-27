@@ -139,7 +139,7 @@ theorem ipNativeRoutedRuns_began4 {c₀ : fictionet_layer_ip.Config} {e4₀ : Li
     {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {log : List IpNativeRoutedEv} {st : IpEvolvedState}
     (runs : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log st) : Began4 (log.flatMap (ipNativeRoutedBelow c₀)) st.q := by
   induction runs with
-  | nil start => intro k r held; rw [start.2.2.2.2.1.fields.reasm_nil] at held; cases held
+  | nil start => intro k r held; rw [start.2.2.2.2.2.2.1.fields.reasm_nil] at held; cases held
   | snoc _ step ih => simpa using ipNativeRoutedStep_began4 ih step
 
 /-- The header of a datagram put together keeps the octets of the first fragment's header that rejoining does

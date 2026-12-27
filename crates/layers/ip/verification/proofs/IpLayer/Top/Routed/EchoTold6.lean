@@ -250,7 +250,7 @@ theorem v6_echo_told (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
   have means : icmp6Meaning m = some (.echoRequest code echo.identifier.bv echo.sequence.bv (wire data.val)) := by
     have same : ∀ u : U16, BitVec.ofNat 16 u.val = u.bv := fun u => BitVec.eq_of_toNat_eq (by simp)
     rw [carried, ← same, ← same]; exact means
-  have hop := fun entries => inv.paths.first_hop6 entries (inv.longest6 header.source s.host.now) e4 e6 r4 g4 g6
+  have hop := fun entries => inv.paths.first_hop6 entries (selectRoute6_longest r6 header.source s.host.now) e4 e6 r4 g4 g6
     (destination6 (wire p.val)) 0
   have made : ∀ {act owe}, Owes mem host.icmp (q.owed ++ owe) → _ → _ → _ → _ → _ → _ → _ →
       ∃ host act owe, Echoed6 mem c e4 e6 r4 r6 g4 g6 taken s q header offset echo p fragments host act owe :=

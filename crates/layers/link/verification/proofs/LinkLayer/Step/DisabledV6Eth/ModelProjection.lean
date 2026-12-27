@@ -14,7 +14,7 @@ namespace LinkLayerDisabledV6Eth
 private theorem act_owedUp_cases (n : _root_.Link.Calls.NdState) (a : Ip6)
     (acts : List Action) (cap : Option Nat) :
     (n.act a acts cap).owedUp = n.owedUp ∨
-    (n.act a acts cap).owedUp = n.owedUp ++ [.unreachable a.toList] := by
+    (n.act a acts cap).owedUp = n.owedUp ++ [.unreachable a.toList true] := by
   dsimp only [_root_.Link.Calls.NdState.act, _root_.Link.Calls.pushOwedUp]
   split_ifs
   · exact Or.inl rfl
@@ -24,7 +24,7 @@ private theorem act_owedUp_cases (n : _root_.Link.Calls.NdState) (a : Ip6)
 private theorem applyNud_owedUp_cases (n : _root_.Link.Calls.NdState) (cap : Option Nat)
     (hold t : Nat) (a : Ip6) (ev : Event) :
     (n.applyNud cap hold t a ev).owedUp = n.owedUp ∨
-    (n.applyNud cap hold t a ev).owedUp = n.owedUp ++ [.unreachable a.toList] := by
+    (n.applyNud cap hold t a ev).owedUp = n.owedUp ++ [.unreachable a.toList true] := by
   unfold _root_.Link.Calls.NdState.applyNud
   dsimp only
   split_ifs
@@ -37,14 +37,14 @@ unreachable notice and the link's parameters. -/
 private theorem afterNud_owedUp_extra (n : _root_.Link.Calls.NdState) (c : _root_.Link.Calls.Config)
     (t : Nat) (a : Ip6) (ev : Event) (router : Option Ip6) :
     ∃ extra, (n.afterNud c t a ev router).owedUp = n.owedUp ++ extra ∧
-      ∀ u ∈ extra, u = .unreachable a.toList ∨ ∃ p, u = .parameters p := by
+      ∀ u ∈ extra, u = .unreachable a.toList true ∨ ∃ p, u = .parameters p := by
   have passed : (n.passedNud c t a ev).owedUp =
       (n.applyNud c.resolutionOwedUp c.unreachableMs t a ev).owedUp := by
     unfold _root_.Link.Calls.NdState.passedNud
     dsimp only
     split <;> rfl
   have base : ∃ e1, (n.applyNud c.resolutionOwedUp c.unreachableMs t a ev).owedUp = n.owedUp ++ e1 ∧
-      ∀ u ∈ e1, u = .unreachable a.toList ∨ ∃ p, u = .parameters p := by
+      ∀ u ∈ e1, u = .unreachable a.toList true ∨ ∃ p, u = .parameters p := by
     rcases applyNud_owedUp_cases n c.resolutionOwedUp c.unreachableMs t a ev with h | h
     · exact ⟨[], by simp [h], by simp⟩
     · exact ⟨_, h, by simp⟩
@@ -68,7 +68,7 @@ private theorem evict_frame {c : _root_.Link.Calls.Config}
     (run : _root_.Link.Calls.Step c q (.evict t claim a) q') :
     q.arp.clock ≤ t ∧ q'.arp = (q.at t).arp ∧ q'.addrs4 = q.addrs4 ∧
       q'.dups = q.dups ∧ q'.failed4 = q.failed4 ∧
-      (q'.nd.owedUp = q.nd.owedUp ∨ q'.nd.owedUp = q.nd.owedUp ++ [.unreachable a.toList]) := by
+      (q'.nd.owedUp = q.nd.owedUp ∨ q'.nd.owedUp = q.nd.owedUp ++ [.unreachable a.toList false]) := by
   obtain ⟨_, step⟩ := LinkStep.evict_iff.mp run
   have body := step.body
   refine ⟨step.clock_le, ?_⟩
@@ -113,7 +113,7 @@ private theorem step_owedUp_prefix {c : _root_.Link.Calls.Config}
     rcases hbelow_ok with hnil | ⟨b', f', hbe, -, -⟩
     · simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hnil
     · simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hbe
-  | arpResolutionFailed nh => obtain ⟨-, -, -, -, -, -, -, -, hq'⟩ := hst; subst hq'; exact ⟨[.unreachable nh], rfl⟩
+  | arpResolutionFailed nh => obtain ⟨-, -, -, -, -, -, -, -, hq'⟩ := hst; subst hq'; exact ⟨[.unreachable nh true], rfl⟩
   | nd b f _ _ _ _ _ =>
     exfalso
     obtain ⟨-, -, hcar, -⟩ := hst
@@ -170,7 +170,7 @@ private theorem step_owedUp_prefix {c : _root_.Link.Calls.Config}
     let stp := nudStep none (.send (q_a.nd.routers a).isSome)
     rcases act_owedUp_cases (q_a.nd.setEntry t a stp.1 false) a stp.2 none with h1 | h2
     · exact ⟨[], by simpa [_root_.Link.Calls.NdState.setEntry] using h1⟩
-    · exact ⟨[.unreachable a.toList], by simpa [_root_.Link.Calls.NdState.setEntry] using h2⟩
+    · exact ⟨[.unreachable a.toList true], by simpa [_root_.Link.Calls.NdState.setEntry] using h2⟩
   | send6 _ _ _ _ _ => simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at habove
   | collect _ _ =>
     obtain ⟨_, _, step⟩ := LinkStep.collect_iff.mp hst
@@ -183,7 +183,7 @@ private theorem step_owedUp_prefix {c : _root_.Link.Calls.Config}
   | evict _ _ a =>
     obtain ⟨_, _, _, _, _, kept | reported⟩ := evict_frame hst
     · exact ⟨[], by simpa using kept⟩
-    · exact ⟨[.unreachable a.toList], reported⟩
+    · exact ⟨[.unreachable a.toList false], reported⟩
   | collectDest _ => subst hst; exact ⟨[], by simp⟩
   | collectRouter _ _ _ =>
     rcases hst with ⟨-, -, _, -, _, changed, rfl⟩
@@ -251,7 +251,7 @@ theorem project_arp_runs {c : _root_.Link.Calls.Config}
     (hdown_ok : ∀ e ∈ es, (_root_.Link.Calls.rfc (shadowCfg c)).down e = [] ∨
       ∃ w, (_root_.Link.Calls.rfc (shadowCfg c)).down e = [.frame w] ∧ w.length = 60)
     (howedUp_v4 : ∀ u ∈ q_sh'.nd.owedUp.drop q.nd.owedUp.length,
-      ∃ nh, u = .unreachable nh ∧ nh.length = 4)
+      ∃ nh silent, u = .unreachable nh silent ∧ nh.length = 4)
     (hrun : Machines.Rfc.Runs (fun x => x = shadowState q)
       (_root_.Link.Calls.Step (shadowCfg c)) es q_sh') :
     ∃ es',
@@ -273,7 +273,7 @@ theorem project_arp_runs {c : _root_.Link.Calls.Config}
           _root_.Link.Eth.Receives b (.ok f) ∧ (_root_.Link.Arp.ofFrame f).isSome) →
       (∀ e ∈ es1, (_root_.Link.Calls.rfc (shadowCfg c)).down e = [] ∨
         ∃ w, (_root_.Link.Calls.rfc (shadowCfg c)).down e = [.frame w] ∧ w.length = 60) →
-      (∀ u ∈ qm.nd.owedUp.drop q.nd.owedUp.length, ∃ nh, u = .unreachable nh ∧ nh.length = 4) →
+      (∀ u ∈ qm.nd.owedUp.drop q.nd.owedUp.length, ∃ nh silent, u = .unreachable nh silent ∧ nh.length = 4) →
       ∃ es',
         Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es'
           { qm with nd := { q.nd with owedUp := qm.nd.owedUp } } ∧
@@ -301,27 +301,27 @@ theorem project_arp_runs {c : _root_.Link.Calls.Config}
       obtain ⟨ex_e, hqf_ou⟩ := step_owedUp_prefix he_ab he_up he_bel hst
       have hsh_ou : (shadowState q).nd.owedUp = q.nd.owedUp := rfl
       rw [hsh_ou] at hqm_ou
-      have hv4_m : ∀ u ∈ qm.nd.owedUp.drop q.nd.owedUp.length, ∃ nh, u = .unreachable nh ∧ nh.length = 4 := by
+      have hv4_m : ∀ u ∈ qm.nd.owedUp.drop q.nd.owedUp.length, ∃ nh silent, u = .unreachable nh silent ∧ nh.length = 4 := by
         intro u hu
         apply hv4 u
         rw [hqf_ou, hqm_ou, List.append_assoc, List.drop_left]
         rw [hqm_ou, List.drop_left] at hu
         exact List.mem_append_left _ hu
-      have hv4_ex : ∀ u ∈ ex_e, ∃ nh, u = .unreachable nh ∧ nh.length = 4 := by
+      have hv4_ex : ∀ u ∈ ex_e, ∃ nh silent, u = .unreachable nh silent ∧ nh.length = 4 := by
         intro u hu
         apply hv4 u
         rw [hqf_ou, hqm_ou, List.append_assoc, List.drop_left]
         exact List.mem_append_right _ hu
-      have onlyIPv4 (a : Ip6)
+      have onlyIPv4 (a : Ip6) {silent : Bool}
           (frames : qf.nd.owedUp = qm.nd.owedUp ∨
-            qf.nd.owedUp = qm.nd.owedUp ++ [.unreachable a.toList]) :
+            qf.nd.owedUp = qm.nd.owedUp ++ [.unreachable a.toList silent]) :
           qf.nd.owedUp = qm.nd.owedUp := by
         rcases frames with keep | report
         · exact keep
         · exfalso
-          have added : ex_e = [.unreachable a.toList] :=
+          have added : ex_e = [.unreachable a.toList silent] :=
             List.append_cancel_left (hqf_ou.symm.trans report)
-          obtain ⟨nh, same, four⟩ := hv4_ex (.unreachable a.toList) (by simp [added])
+          obtain ⟨nh, _, same, four⟩ := hv4_ex (.unreachable a.toList silent) (by simp [added])
           cases same
           have sixteen : a.toList.length = 16 := by simp
           omega
@@ -330,7 +330,7 @@ theorem project_arp_runs {c : _root_.Link.Calls.Config}
         rcases frames with kept | ⟨p, reported⟩
         · exact kept
         · have added := List.append_cancel_left (hqf_ou.symm.trans reported)
-          obtain ⟨_, impossible, _⟩ := hv4_ex (.parameters p) (by simp [added])
+          obtain ⟨_, _, impossible, _⟩ := hv4_ex (.parameters p) (by simp [added])
           cases impossible
       obtain ⟨es_m, hrun_m, hbm, ham, hum, hdm, htm⟩ :=
         ih hab.1 hup'.1
@@ -459,7 +459,7 @@ theorem project_arp_runs {c : _root_.Link.Calls.Config}
         obtain ⟨_, _, step⟩ := LinkStep.nsEnds_iff.mp hst
         have clock := step.clock_le
         have next := step.next
-        have kept : qf.nd.owedUp = qm.nd.owedUp := onlyIPv4 a (by rw [next]; dsimp only; split <;> simp)
+        have kept : qf.nd.owedUp = qm.nd.owedUp := onlyIPv4 a (silent := false) (by rw [next]; dsimp only; split <;> simp)
         subst next
         exact htick_proj t rfl rfl rfl clock rfl rfl rfl rfl kept
       | resolve t a =>
@@ -512,7 +512,7 @@ theorem project_arp_runs {c : _root_.Link.Calls.Config}
               exfalso
               have hex_eq : ex_e = (r :: rs).map _root_.Link.Calls.Up.report := by
                 rw [hreps] at hqf_ou; exact List.append_cancel_left hqf_ou.symm
-              obtain ⟨nh, hcon, -⟩ := hv4_ex (.report r) (by rw [hex_eq]; exact List.mem_cons_self)
+              obtain ⟨_, _, hcon, -⟩ := hv4_ex (.report r) (by rw [hex_eq]; exact List.mem_cons_self)
               cases hcon
         subst hq' hnd'
         exact htick_proj t rfl rfl rfl hclk rfl rfl rfl rfl hou_eq
@@ -529,7 +529,7 @@ theorem project_arp_runs {c : _root_.Link.Calls.Config}
               exfalso
               have hex_eq : ex_e = (r :: rs).map _root_.Link.Calls.Up.report := by
                 rw [hreps] at hqf_ou; exact List.append_cancel_left hqf_ou.symm
-              obtain ⟨nh, hcon, -⟩ := hv4_ex (.report r) (by rw [hex_eq]; exact List.mem_cons_self)
+              obtain ⟨_, _, hcon, -⟩ := hv4_ex (.report r) (by rw [hex_eq]; exact List.mem_cons_self)
               cases hcon
         subst hq'
         exact htick_proj t rfl rfl rfl hclk rfl rfl rfl rfl hou_eq
@@ -543,7 +543,7 @@ theorem project_arp_runs {c : _root_.Link.Calls.Config}
           | nil => simpa using hext
           | cons u us =>
             exfalso
-            obtain ⟨nh, hu, four⟩ := hv4_ex u (by rw [← same]; exact List.mem_cons_self)
+            obtain ⟨nh, _, hu, four⟩ := hv4_ex u (by rw [← same]; exact List.mem_cons_self)
             rcases kinds u List.mem_cons_self with h | ⟨p, h⟩
             · rw [h] at hu
               cases hu

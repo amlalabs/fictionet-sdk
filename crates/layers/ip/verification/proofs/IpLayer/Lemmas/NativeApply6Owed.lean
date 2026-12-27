@@ -42,7 +42,7 @@ private theorem add6_address_frame (mem : Mem) {host after : HostState}
 private def hold6Fields (host : HostState) :=
   (host.config, host.v4, host.v4_len, host.v6, host.v6_len, host.last4,
     host.last6, host.limit, host.limit4, host.icmp, host.payload_max,
-    host.routes4_len, host.routes6_len, host.now, host.last4_until,
+    host.routes4_len, host.routes6_len, host.default4, host.default6, host.now, host.last4_until,
     host.last6_until, host.routes4, host.routes6, host.want_wake,
     host.redirect4_src, host.redirect4_dst, host.redirect4_tos,
     host.redirect4_set, host.redirect4_gw, host.groups4_len,

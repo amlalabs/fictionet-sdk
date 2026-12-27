@@ -24,13 +24,10 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 abbrev router6 (c : Config) (r6 : List routes.Route6) (dst : U128) (now : U64) : U128 :=
   (selectRoute6 r6 dst now).getD c.gateway6
 
-/-- `selectRoute6` over a list of routes picks the longest that matches. -/
-theorem selectRoute6_longest (table : Slice routes.Route6) (len : Usize) {r6 : List routes.Route6}
-    (rows : table.val.take len.val = r6) (dst : U128) (now : U64) :
-    LongestPrefixRoute6 (r6.map toSpecRoute6) dst.bv now.val ((selectRoute6 r6 dst now).map UScalar.bv) := by
-  have longest := selectRoute6_longest_prefix table len dst now
-  rw [rows] at longest
-  exact longest
+/-- `selectRoute6` picks a longest live route. -/
+theorem selectRoute6_longest (rows : List routes.Route6) (dst : U128) (now : U64) :
+    LongestPrefixRoute6 (rows.map toSpecRoute6) dst.bv now.val ((selectRoute6 rows dst now).map UScalar.bv) :=
+  selectRoute6_longest_of_mem (fun _ => Iff.rfl) dst now
 
 /-- IPv6 has no broadcast: every next hop is one RFC 1122 3.3.6 allows. -/
 private theorem legal6 (cfg : HostConfig) (src dst hop : List UInt8) (tos : Nat) :
@@ -134,12 +131,6 @@ theorem no_own_unicast6 (c : Config) (e4 : List Cidr4) {e6 : Addresses6} (none_ 
 variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
     {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
-
-/-- The routes IP holds, in the rules. -/
-theorem RoutedInv.longest6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (dst : U128) (now : U64) :
-    LongestPrefixRoute6 (r6.map toSpecRoute6) dst.bv now.val ((selectRoute6 r6 dst now).map UScalar.bv) := by
-  obtain ⟨table, _, _, rows⟩ := inv.routes6Take
-  exact selectRoute6_longest table _ rows dst now
 
 /-- The next hop of a host with static routes. -/
 theorem RoutedInv.next_hop6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (dst : U128) :

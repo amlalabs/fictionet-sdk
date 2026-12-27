@@ -139,7 +139,7 @@ theorem of_nd (held : WaitsAt now a address t) (nd : b.nd = a.nd) (ready : LinkR
   waits le := by
     unfold RowOpen6
     rw [nd]
-    exact (held.waits le).imp (told _) (.imp_right (.imp (·.same (by simp only [testParts, nd, clock]))
+    exact (held.waits le).imp (.mono told) (.imp_right (.imp (·.same (by simp only [testParts, nd, clock]))
       (·.kept clock.symm.le (by rw [nd]) (by rw [nd]) (by rw [nd]) fun _ => .inl ∘ (nd ▸ ·))))
 
 /-- A step of ARP writes neither. -/
@@ -179,7 +179,7 @@ theorem own_written {i : Nat} {own new : nd.Own} (held : WaitsAt now a address t
   waits le := by
     unfold RowOpen6
     rw [keeps.nd_cache]
-    refine (held.waits le).imp (show _ ∈ toldUp b from told_of_keeps keeps ▸ ·) (.imp_right (.imp (fun none_ => ?_)
+    refine (held.waits le).imp (.mono fun _ told => told_of_keeps keeps ▸ told) (.imp_right (.imp (fun none_ => ?_)
       (·.kept keeps.now.symm.le keeps.nd_routers keeps.nd_retrans_ms keeps.nd_own_len fun _ => .inl ∘ (keeps.nd_cache ▸ ·))))
     have rows {j row} (there : b.nd.own.val[j]? = some row) :
         i = j ∧ row = new ∨ a.nd.own.val[j]? = some row := by
@@ -301,8 +301,8 @@ theorem timers (held : WaitsAt now a address t) (run : discovery.Link.timers Mem
           fun le => ?_⟩
         unfold RowOpen6
         rw [kept.nd_cache]
-        refine (before.waits le).imp (show _ ∈ toldUp (assignOwn _ _ _) → _ ∈ toldUp next from told_stays (a := assignOwn _ _ _) before.ready.owed_up_start
-          (before.ready.upward_notices.trans (by decide)) queue) (.imp_right (.imp (fun none_ => ?_) (·.kept kept.now.symm.le
+        refine (before.waits le).imp (show FailureOwed (assignOwn _ _ _) _ → FailureOwed next _ from .mono fun _ =>
+          told_stays (a := assignOwn _ _ _) before.ready.owed_up_start (before.ready.upward_notices.trans (by decide)) queue) (.imp_right (.imp (fun none_ => ?_) (·.kept kept.now.symm.le
             kept.nd_routers kept.nd_retrans_ms kept.nd_own_len fun _ => .inl ∘ (kept.nd_cache ▸ ·))))
         obtain ⟨_, ran, over⟩ := LinkNdHostRfc.dad_done_once timed.nd.retrans_ms _ now _
         rw [before.ready.dad_transmits] at test
@@ -343,7 +343,7 @@ private theorem evicted (ready : LinkReady a) (step : Apply6Evict Mem a true bef
     have kept := (give_up_told giveUp).1
     have spaced := (note_ns_evicted_kept note).1
     exact ⟨spaced.nd_cache.trans kept.nd_cache, spaced.nd_routers.trans kept.nd_routers,
-      fun _ looks => show _ ∈ toldUp s2 from told_of_keeps spaced ▸ FailureOwed.of_given_up ready looks giveUp⟩
+      fun _ looks => .mono (fun _ told => told_of_keeps spaced ▸ told) (.of_given_up ready looks giveUp)⟩
 
 /-- A new lookup goes on. -/
 theorem opened (clock : a.now = now) (distinct : CacheNodup a) (ready : LinkReady a) (some_ : other ≠ 0#u128)

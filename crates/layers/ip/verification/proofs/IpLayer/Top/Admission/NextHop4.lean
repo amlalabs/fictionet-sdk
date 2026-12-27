@@ -88,17 +88,17 @@ it is, which its invariant gives. -/
 theorem nextHop4_firstHop {view : IpAdmissionView} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {source destination : U32} {tos : U8} {clock : U64} {paths : HostPaths} {hop : List UInt8}
     (held : FirstHop (hostConfigWithStatic (hostOf view.config view.addresses4 e6 g4 g6)
-        (selectRoute4 view.routes4 destination clock) none) paths
+        (selectRoute4 view.tried4 destination clock) none) paths
         ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩ hop ↔
       ∃ next, hop4WithStatic view.config view.addresses4 view.redirect4
-        (selectRoute4 view.routes4 destination clock) source destination tos = some next ∧
+        (selectRoute4 view.tried4 destination clock) source destination tos = some next ∧
         hop = natBytes 4 next.val) :
     FirstHop (hostConfigTaking (hostConfigWithStatic (hostOf view.config view.addresses4 e6 g4 g6)
-        (selectRoute4 view.routes4 destination clock) none) (view.takenFrom4 source destination)) paths
+        (selectRoute4 view.tried4 destination clock) none) (view.takenFrom4 source destination)) paths
       ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩ hop ↔
     ∃ next, view.nextHop4 clock source destination tos = some next ∧ hop = natBytes 4 next.val := by
   set cfg := hostConfigWithStatic (hostOf view.config view.addresses4 e6 g4 g6)
-    (selectRoute4 view.routes4 destination clock) none with cfgIs
+    (selectRoute4 view.tried4 destination clock) none with cfgIs
   unfold IpAdmissionView.takenFrom4 IpAdmissionView.nextHop4
   cases takes : view.takes4 source with
   | false => simpa [hostConfigTaking_none] using held
@@ -162,19 +162,19 @@ theorem nextHop4_firstHop_taking {view : IpAdmissionView} {e6 : Addresses6} {g4 
     {address : TakenAddress} {source destination : U32} {tos : U8} {clock : U64} {paths : HostPaths} {hop : List UInt8}
     (from_ : view.SendsFrom4 address source destination)
     (held : FirstHop (hostConfigWithStatic (hostOf view.config view.addresses4 e6 g4 g6)
-        (selectRoute4 view.routes4 destination clock) none) paths
+        (selectRoute4 view.tried4 destination clock) none) paths
         ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩ hop ↔
       ∃ next, hop4WithStatic view.config view.addresses4 view.redirect4
-        (selectRoute4 view.routes4 destination clock) source destination tos = some next ∧
+        (selectRoute4 view.tried4 destination clock) source destination tos = some next ∧
         hop = natBytes 4 next.val) :
     FirstHop (hostConfigTaking (hostConfigWithStatic (hostOf view.config view.addresses4 e6 g4 g6)
-        (selectRoute4 view.routes4 destination clock) none) address) paths
+        (selectRoute4 view.tried4 destination clock) none) address) paths
       ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩ hop ↔
     ∃ next, view.nextHop4 clock source destination tos = some next ∧ hop = natBytes 4 next.val := by
   have onLink : direct4 (hostConfigTaking (hostConfigWithStatic (hostOf view.config view.addresses4 e6 g4 g6)
-      (selectRoute4 view.routes4 destination clock) none) address) (natBytes 4 source.val) (natBytes 4 destination.val) =
+      (selectRoute4 view.tried4 destination clock) none) address) (natBytes 4 source.val) (natBytes 4 destination.val) =
     direct4 (hostConfigTaking (hostConfigWithStatic (hostOf view.config view.addresses4 e6 g4 g6)
-      (selectRoute4 view.routes4 destination clock) none) (view.takenFrom4 source destination))
+      (selectRoute4 view.tried4 destination clock) none) (view.takenFrom4 source destination))
       (natBytes 4 source.val) (natBytes 4 destination.val) := by
     rcases from_ with ⟨holds, other⟩ | ⟨named, takes, holds, connected⟩
     · have nothing : view.takenFrom4 source destination = {} := by simp [IpAdmissionView.takenFrom4, holds]

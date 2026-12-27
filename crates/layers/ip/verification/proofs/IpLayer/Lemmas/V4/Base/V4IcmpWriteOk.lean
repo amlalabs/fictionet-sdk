@@ -26,7 +26,7 @@ private theorem addressed4_loop_spec
     ∀ (n : Nat) (at' : Usize) (cast : v4.Cast4), host.v4_len.val - at'.val ≤ n →
       v4.Host.addressed4_loop mem host.config host.v4 host.v4_len host.v6 host.v6_len
         host.last4 host.last6 host.limit host.limit4 host.icmp host.payload_max
-        host.routes4_len host.routes6_len host.now host.last4_until host.last6_until
+        host.routes4_len host.routes6_len host.default4 host.default6 host.now host.last4_until host.last6_until
         host.routes4 host.routes6 host.want_wake host.redirect4_src host.redirect4_dst
         host.redirect4_tos host.redirect4_set host.redirect4_gw host.groups4_len host.groups6_len
         host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries host.has_pmtu4 host.has_pmtu6 host.ident4 host.link_mtu6 host.six host.acquiring4 host.pmtu4 host.address_limits host.route_limits s d link cast a at' ⦃ r =>
@@ -105,7 +105,7 @@ private theorem addressed4_loop_spec
         cases link <;> simp [h14, none4 d, final4F, hnd14, WP.spec_ok]
   have hhost_eta : Host.mk host.config host.v4 host.v4_len host.v6 host.v6_len host.last4 host.last6
       host.limit host.limit4 host.icmp host.payload_max host.routes4_len
-      host.routes6_len host.now host.last4_until host.last6_until host.routes4 host.routes6
+      host.routes6_len host.default4 host.default6 host.now host.last4_until host.last6_until host.routes4 host.routes6
       host.want_wake host.redirect4_src host.redirect4_dst host.redirect4_tos host.redirect4_set
       host.redirect4_gw host.groups4_len host.groups6_len host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries host.has_pmtu4 host.has_pmtu6 host.ident4 host.link_mtu6 host.six host.acquiring4 host.pmtu4 host.address_limits host.route_limits = host := by
     cases host; rfl
@@ -260,7 +260,7 @@ theorem addressed4_spec
           let addresses ← mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4
           v4.Host.addressed4_loop mem host.config host.v4 host.v4_len host.v6 host.v6_len
             host.last4 host.last6 host.limit host.limit4 host.icmp host.payload_max
-            host.routes4_len host.routes6_len host.now host.last4_until host.last6_until
+            host.routes4_len host.routes6_len host.default4 host.default6 host.now host.last4_until host.last6_until
             host.routes4 host.routes6 host.want_wake host.redirect4_src host.redirect4_dst
             host.redirect4_tos host.redirect4_set host.redirect4_gw host.groups4_len host.groups6_len
             host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries host.has_pmtu4 host.has_pmtu6 host.ident4 host.link_mtu6 host.six host.acquiring4 host.pmtu4 host.address_limits host.route_limits s d link c0 addresses 0#usize) ⦃ r =>

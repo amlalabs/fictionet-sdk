@@ -1,5 +1,5 @@
 import IpLayer.Top.Runs.CachedRoutes
-import IpLayer.Top.Runs.Routed
+import IpLayer.Top.Runs.Places
 
 /-! # Every run of a record has the same next hops
 
@@ -187,7 +187,7 @@ structure SameChoice4 (c₀ : Config) (s t : IpEvolvedState) : Prop where
   host : s.hostConfig c₀ = t.hostConfig c₀
   gateway4 : s.gateway4 = t.gateway4
   addrs4 : s.addrs4 = t.addrs4
-  routes4 : s.routes4 = t.routes4
+  tried4 : s.tried4 = t.tried4
 
 /-- The event sends a packet by the rule that leaves a route for it, or takes advice of a router. -/
 def IpNativeRoutedEv.leavesRoute : IpNativeRoutedEv → Bool
@@ -269,7 +269,7 @@ private theorem SameRoute4.evolved {ev : IpEvolvedEv} (same : SameRoute4 s.q.pat
     obtain ⟨-, rfl⟩ := one
     obtain ⟨-, rfl⟩ := two
     obtain ⟨_, one, two⟩ := same
-    simp only [IpCommit.state, host.settings, host.gateway4, host.addrs4, host.routes4]
+    simp only [IpCommit.state, host.settings, host.gateway4, host.addrs4, host.tried4]
     exact ⟨_, .of_redirect _ one.alive, .of_redirect _ two.alive⟩
   | setting ev => exact same.of_same (setting_routing one) (setting_routing two)
   | configuredOut => obtain ⟨_, _, _, _, _, rfl⟩ := one; obtain ⟨_, _, _, _, _, rfl⟩ := two; exact same
@@ -304,7 +304,7 @@ variable {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSi
 
 private theorem sameHost4_of_runs (one : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log s)
     (two : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log t) : SameChoice4 c₀ s t := by
-  obtain ⟨gateway4, addrs4, routes4, -, -, -, six, loopback, timeout4, qGateway4⟩ := ipNativeRoutedRuns_det_all one two
+  obtain ⟨gateway4, addrs4, -, -, -, -, six, loopback, timeout4, qGateway4⟩ := ipNativeRoutedRuns_det_all one two
   obtain ⟨anyIp, groups4, groups6, timeout⟩ := ipNativeRoutedRuns_settings one
   obtain ⟨anyIp', groups4', groups6', timeout'⟩ := ipNativeRoutedRuns_settings two
   have slots := (ipNativeRoutedRuns_slots one).trans (ipNativeRoutedRuns_slots two).symm
@@ -312,7 +312,8 @@ private theorem sameHost4_of_runs (one : IpNativeRoutedRuns c₀ e4₀ g4 g6 six
     simp only [IpEvolvedState.settings, anyIp, anyIp', timeout, timeout']
   exact ⟨settings, by
     simp only [IpEvolvedState.hostConfig, IpEvolvedState.hosts, hostsOfConfig, Whole.Hosts.now, gateway4, addrs4,
-      groups4, groups4', groups6, groups6', six, loopback, timeout4, qGateway4, slots], gateway4, addrs4, routes4⟩
+      groups4, groups4', groups6, groups6', six, loopback, timeout4, qGateway4, slots], gateway4, addrs4,
+    (ipNativeRoutedRuns_tried_det one two).1⟩
 
 /-- Two runs of a record in which no packet sent leaves a route keep the same route. -/
 theorem ipNativeRoutedRuns_route4_det (one : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log s)
@@ -322,7 +323,7 @@ theorem ipNativeRoutedRuns_route4_det (one : IpNativeRoutedRuns c₀ e4₀ g4 g6
   induction one generalizing t with
   | nil made =>
     have made' := ipNativeRoutedRuns_nil_inv two
-    exact ⟨none, .of_initial made.2.2.2.2.1.1, .of_initial made'.2.2.2.2.1.1⟩
+    exact ⟨none, .of_initial made.2.2.2.2.2.2.1.1, .of_initial made'.2.2.2.2.2.2.1.1⟩
   | snoc one last ih =>
     obtain ⟨_, two, last'⟩ := ipNativeRoutedRuns_snoc_inv two
     have here {xs : List IpNativeRoutedEv} {x} : x ∈ xs ++ [x] := List.mem_append_right _ (List.mem_singleton_self _)
@@ -334,12 +335,11 @@ theorem ipNativeRoutedRuns_route4_det (one : IpNativeRoutedRuns c₀ e4₀ g4 g6
 theorem same_hops (one : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log s) (two : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log t)
     (quiet : ∀ e ∈ log, e.leavesRoute = false)
     (told : ∀ e ∈ log, ∀ f, .input (.failure f) ∉ ipNativeRoutedBelow c₀ e) {now : Nat}
-    (first : OrderedFirstHopWithStatic (s.hostConfig c₀) s.routes4 s.routes6 s.q.paths now k hop) :
-    OrderedFirstHopWithStatic (t.hostConfig c₀) t.routes4 t.routes6 t.q.paths now k hop := by
+    (first : OrderedFirstHopWithStatic (s.hostConfig c₀) s.tried4 s.tried6 s.q.paths now k hop) :
+    OrderedFirstHopWithStatic (t.hostConfig c₀) t.tried4 t.tried6 t.q.paths now k hop := by
   obtain ⟨_, keeps, keeps'⟩ := ipNativeRoutedRuns_route4_det one two quiet told
   have host := sameHost4_of_runs one two
-  obtain ⟨-, -, -, routes6, -⟩ := ipNativeRoutedRuns_det one two
-  rw [← host.host, ← host.routes4, ← routes6]
+  rw [← host.host, ← host.tried4, ← (ipNativeRoutedRuns_tried_det one two).2]
   exact keeps.next_hop keeps' first
 
 end IpLayerTop

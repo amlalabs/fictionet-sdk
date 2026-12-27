@@ -64,7 +64,7 @@ theorem project_arp_runs_with_forget {c : _root_.Link.Calls.Config}
     (down : ∀ e ∈ observed, (_root_.Link.Calls.rfc (shadowCfg c)).down e = [] ∨
       ∃ w, (_root_.Link.Calls.rfc (shadowCfg c)).down e = [.frame w] ∧ w.length = 60)
     (notices : ∀ u ∈ mid.nd.owedUp.drop q.nd.owedUp.length,
-      ∃ nh, u = .unreachable nh ∧ nh.length = 4)
+      ∃ nh silent, u = .unreachable nh silent ∧ nh.length = 4)
     (received : Machines.Rfc.Runs (· = shadowState q) (_root_.Link.Calls.Step (shadowCfg c)) observed mid)
     (suffix : Machines.Rfc.Runs (· = mid) (_root_.Link.Calls.Step (shadowCfg c)) forgot out)
     (onlyForget : ∀ ev ∈ forgot, ∃ entry time, ev = .station (.forget entry time)) :

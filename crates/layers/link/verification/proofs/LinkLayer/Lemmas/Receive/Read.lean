@@ -51,7 +51,7 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
     let cooldown := min (2 ^ 64 - 1) (q.arp.clock + c.unreachableMs)
     let q' : _root_.Link.Calls.State := { q with
       failed4 := (target, cooldown) :: q.failed4.filter (fun entry => entry.1 != target)
-      nd := { q.nd with owedUp := q.nd.owedUp ++ [.unreachable target] } }
+      nd := { q.nd with owedUp := q.nd.owedUp ++ [.unreachable target true] } }
     _root_.Link.Calls.Step c q (.arpResolutionFailed target) q' ∧
       StateInv c after q' ∧
       (∃ cooled, after.neighbours.val[index]? = some cooled ∧ cooled.failed.address = row.address ∧
@@ -158,11 +158,11 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
       · exact absurd (congrArg Prod.fst head) different
       · exact inv.nb_unfailed n prior kept expiry (List.mem_of_mem_filter tail)
     case nbTold =>
-      intro n member unresolved owed
+      intro n member unresolved silent owed
       obtain ⟨prior, different⟩ := others n member (LinkEffect.isPending_ne_empty unresolved)
       rcases List.mem_append.mp owed with old | new
-      · exact inv.nb_told n prior unresolved old
-      · exact different (_root_.Link.Calls.Up.unreachable.inj (List.mem_singleton.mp new))
+      · exact inv.nb_told n prior unresolved silent old
+      · exact different (_root_.Link.Calls.Up.unreachable.inj (List.mem_singleton.mp new)).1
     case nbArpUnresolvedWanted =>
       exact fun row member unresolved =>
         inv.nb_arp_unresolved_wanted row (oldMember row member (LinkEffect.isPending_ne_empty unresolved)) unresolved

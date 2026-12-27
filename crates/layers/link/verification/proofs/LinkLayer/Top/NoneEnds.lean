@@ -81,7 +81,7 @@ structure NoneEnds (now : U64) (a b : ArrayLink) : Prop where
   rows : RowsRest now b
   asks : ∀ row ∈ b.nd.cache.val, ¬ Spent b.nd now row
   lives : ∀ router ∈ b.nd.routers.val, lifetimeOver now router = false
-  told : ∀ item ∈ toldUp b, ∃ address, item = .Unreachable address
+  told : ∀ item ∈ toldUp b, ∃ address, item = .GivenUp address
   few : (toldUp b).length + placesLeft b.nd ≤ 8
   failed : ∀ row ∈ b.nd.cache.val, row.address ≠ 0#u128 → row.failed = true →
     ∃ old ∈ a.nd.cache.val, old.address = row.address ∧ old.failed = true
@@ -110,7 +110,7 @@ theorem same (kept : NoneEnds now a b) (ready : LinkReady b) (cache : c.nd.cache
 private theorem written (kept : NoneEnds now a b) (rows : RowsRest now c)
     (write : c.nd.cache.val = b.nd.cache.val.set slot new) (retrans : c.nd.retrans_ms = b.nd.retrans_ms)
     (routers : c.nd.routers = b.nd.routers) {more : List OwedUp} (told : toldUp c = toldUp b ++ more)
-    (unreachable : ∀ item ∈ more, ∃ address, item = .Unreachable address)
+    (given_up : ∀ item ∈ more, ∃ address, item = .GivenUp address)
     (few : more.length + placesLeft c.nd ≤ placesLeft b.nd)
     (asks : ¬ Spent c.nd now new)
     (failed : new.address ≠ 0#u128 → new.failed = true → ∃ old ∈ b.nd.cache.val, old.address = new.address ∧ old.failed = true) :
@@ -121,7 +121,7 @@ private theorem written (kept : NoneEnds now a b) (rows : RowsRest now c)
     · exact kept.asks row old (unspent retrans spent)
     · exact asks spent
   lives := routers ▸ kept.lives
-  told item owed := (List.mem_append.mp (told ▸ owed)).elim (kept.told item) (unreachable item)
+  told item owed := (List.mem_append.mp (told ▸ owed)).elim (kept.told item) (given_up item)
   few := by
     have := kept.few
     rw [told, List.length_append]
@@ -132,7 +132,7 @@ private theorem written (kept : NoneEnds now a b) (rows : RowsRest now c)
     · obtain ⟨old, there, named, was⟩ := failed some_ is
       exact named ▸ kept.failed old there (named ▸ some_) was
 
-private theorem gone_unreachable (row : nd.Neighbour6) : ∀ item ∈ gone row, ∃ address, item = .Unreachable address := by
+private theorem gone_given_up (row : nd.Neighbour6) : ∀ item ∈ gone row, ∃ address, item = .GivenUp address := by
   unfold gone
   split <;> simp
 
@@ -173,7 +173,7 @@ theorem step (kept : NoneEnds now a b) (ready : LinkReady b) (tested : Tested b 
     | goes some_ empty why queues =>
       have none_ : new.address = 0#u128 := by rw [empty, no_neighbour6_eq]
       obtain ⟨routers, told⟩ := queues ready
-      refine kept.written rows write retrans routers told (gone_unreachable row) ?_ (absurd none_ ·.1) (absurd none_)
+      refine kept.written rows write retrans routers told (gone_given_up row) ?_ (absurd none_ ·.1) (absurd none_)
       cases sourced : noSource b.nd with
       | true =>
         simp only [placesLeft, source, sourced, ↓reduceIte, write]
@@ -202,7 +202,7 @@ theorem takes {slot : Usize} (kept : NoneEnds now a b) (ready : LinkReady b) (ta
   have some_ : new.address ≠ 0#u128 := takes.named ▸ takes.specified
   have rows := kept.rows.set takes.write (takes.distinct kept.rows.distinct) retrans (fun _ _ => reach)
     (fun _ probe => by rw [reach] at probe; cases probe) ready.retrans
-  refine kept.written rows takes.write retrans routers told (gone_unreachable row) ?_ (fun ⟨_, looks, out, _⟩ => ?_)
+  refine kept.written rows takes.write retrans routers told (gone_given_up row) ?_ (fun ⟨_, looks, out, _⟩ => ?_)
     fun _ failed => by rw [takes.looks.2] at failed; cases failed
   swap
   · have wait := ready.retrans

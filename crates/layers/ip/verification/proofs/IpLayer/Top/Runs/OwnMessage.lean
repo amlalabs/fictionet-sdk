@@ -256,8 +256,8 @@ theorem ipNativeRoutedRuns_owesOwn {l : List IpNativeRoutedEv} {st : IpEvolvedSt
     OwesOwn kept st.q ∧ ∀ u, .upward u ∉ l.flatMap (ipNativeRoutedUp c₀) := by
   induction run with
   | nil start =>
-    have initial := start.2.2.2.2.1.fields
-    exact ⟨⟨initial.reasm_nil, by rw [start.2.2.2.2.1.2.1]; exact fun _ _ member => absurd member List.not_mem_nil⟩,
+    have initial := start.2.2.2.2.2.2.1.fields
+    exact ⟨⟨initial.reasm_nil, by rw [start.2.2.2.2.2.2.1.2.1]; exact fun _ _ member => absurd member List.not_mem_nil⟩,
       fun _ => List.not_mem_nil⟩
   | @snoc log st e st' run step ih =>
     simp only [List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil] at none_ ⊢
