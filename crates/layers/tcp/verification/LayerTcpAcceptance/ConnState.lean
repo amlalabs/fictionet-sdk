@@ -41,6 +41,13 @@ theorem connState_same {Message : Type} {a₁ a₂ : Agreed} {tr₁ tr₂ : List
     same.peerFin, Uniq.ourFinAcked_protoRel a₁ a₂ rel, Uniq.ourFinSeq_protoRel rel]
   rfl
 
+/-- A connection past LISTEN is never told as listening. -/
+theorem connState_ne_listen {Message : Type} (a : Agreed) (tr : List (Entry Message)) : connState a tr ≠ .Listen := by
+  unfold connState
+  dsimp only
+  split <;> repeat' split
+  all_goals nofun
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {deviceMtu : U32} {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
 

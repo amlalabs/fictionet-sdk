@@ -25,7 +25,7 @@ It does not cover, and says nothing of:
 * a SEND whose room is asked for in one call and whose octets are sent in a later one, as the stack
   does it: here asking, writing and sending are one step;
 * the reads of a row: `stream::status`, `row_state`, `row_unread`, `row_ready`, `row_may_send`,
-  `row_may_recv`, `row_can_send`, `read_refusal`; and `stream::readable` and `stream::send_room`
+  `row_may_recv`, `row_can_send`, `row_syn_acknowledged`, `read_refusal`; and `stream::readable` and `stream::send_room`
   when no RECEIVE or SEND follows them in the same step;
 * `Layer::failed_v6`, `Layer::waiting_for_v6`, `Learns::learned`, `Tcp::single_row_idle_wake`,
   `Tcp::waits_below`, `Tcp::in_use`, `Tcp::memory` and `user::ephemeral_port`.

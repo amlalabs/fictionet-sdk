@@ -108,7 +108,7 @@ private theorem rearmed_accept_added_handle
     core.result.Result (Option sockets.TcpHandle) sockets.listener.AcceptError) = answer at arm
   generalize after.sockets = ss' at arm
   cases arm with
-  | handover _ _ _ _ run =>
+  | handover _ _ _ _ _ run =>
     have rowEq := congrArg sockets.listener.Listening.row keptEq
     cases run with
     | listening _ add _ _ =>
@@ -199,8 +199,8 @@ theorem bare_ip_loopback_three_tcp_rearm_with_continuity
       fixture.server fixture.client established.server handshake.third.ackTx.clientQuiet fixture.closedRow
       first second serverPort rfl rfl rfl serverNonzero serverIndex clientIndex actualServerTag clientTag
       established.rows actualEntries firstNamed secondNamed actualCount actualClock established.polled.tcpNow
-      actualGeneration established.serverState fixture.closedState fixture.closedPending fixture.closedReset
-      fixture.closedNow established.serverQuiet.sendRing (three_fixture_spare_send_ring fixture)
+      actualGeneration established.serverState handshake.serverTimers.reply.issBelow fixture.closedState
+      fixture.closedPending fixture.closedReset fixture.closedNow established.serverQuiet.sendRing (three_fixture_spare_send_ring fixture)
   refine ⟨after, fresh, listening, status, first, second, accepted, index, freshServer, freshClient, tag,
     rows, entriesAfter, generation, count, rowServer, rowClient, listenState, listenPort, listenGeneration,
     delay, nativeStatus, state, ?_⟩

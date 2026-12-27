@@ -46,7 +46,7 @@ theorem TcpTableReady.accept {ss after : Socks} {listener : sockets.listener.Lis
   | pending => exact ready
   | relisten row _ _ _ listen => exact ready.call (minted _ row) (tcp_listen_kept tcpEntries listen)
   | relistenRefused row _ _ _ listen _ => exact ready.call (minted _ row) (tcp_listen_kept tcpEntries listen)
-  | handover _ _ _ _ arm => exact ready.listen_fresh tcpEntries arm
+  | handover _ _ _ _ _ arm => exact ready.listen_fresh tcpEntries arm
 
 #print axioms TcpTableReady.accept
 

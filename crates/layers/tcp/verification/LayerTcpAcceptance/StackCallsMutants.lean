@@ -4,9 +4,11 @@ import RfcFormTcpR3Fixtures
 /-! # Wrong functions that `StackCalls` refuses
 
 On a new host without a place: a CLOSE by place that is always taken, a write that takes octets, a read that
-gives one, a place said to be in LISTEN, a host always in use, one with no name left, one that always waits,
-a wake that is not the wake, and a lesson no ICMP error taught. On written-out logs: a write that takes fewer octets than fit, octets ready that are not given, a
-wrong state, a host with a reset to send that is not in use, and one that gave its last name.
+gives one, a place said to be in LISTEN, a place said to have its SYN acknowledged, a host always in use, one
+with no name left, one that always waits, a wake that is not the wake, and a lesson no ICMP error taught. On
+written-out logs: a write that takes fewer octets than fit, octets ready that are not given, a wrong state, a
+SYN said to be acknowledged before the handshake is done or not after it, a host with a reset to send that is
+not in use, and one that gave its last name.
 `the_reads_can_be_met` shows that the right answers meet the rules. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
@@ -82,6 +84,24 @@ theorem listens_everywhere_refused : ¬ StackCalls tcpTakes Tcp.settle inPlaceCa
   have nothing := free fun nm given => absurd given given_nil
   rw [← Library.ok_inj run] at nothing
   cases congrArg PlaceReads.state nothing
+
+/-- `Tcp::row_syn_acknowledged` that says yes for every place: `accept` would hand over a row whose handshake is
+not done. -/
+def acknowledgedEverywhere : Fns := fun mem =>
+  { stackFns mem with
+    places := fun s slot => do
+      let r ← (stackFns mem).places s slot
+      ok { r with synAcknowledged := true } }
+
+theorem acknowledged_everywhere_refused :
+    ¬ StackCalls tcpTakes Tcp.settle inPlaceCall acknowledgedEverywhere := by
+  intro claim
+  obtain ⟨Rel, ⟨-, places, -⟩, -⟩ := of_new_host claim
+  obtain ⟨r, run, free, -⟩ := places 0#usize
+  obtain ⟨r₀, -, run⟩ := Library.bind_ok_inv run
+  have nothing := free fun nm given => absurd given given_nil
+  rw [← Library.ok_inj run] at nothing
+  cases congrArg PlaceReads.synAcknowledged nothing
 
 /-- `Tcp::in_use` that always says yes: no new host could be given to the stack. -/
 def alwaysInUse : Fns := fun mem => { stackFns mem with inUse := fun _ => ok true }
@@ -193,6 +213,16 @@ theorem wrong_octets_refused :
 /-- Any other state than ESTABLISHED. -/
 theorem wrong_state_refused : stateNow agreed twoIn .connected ≠ some .CloseWait := by
   rw [established]; exact nofun
+
+/-- A SYN said to be acknowledged when only the SYN has gone: the handshake is not done. -/
+theorem early_acknowledged_refused (buffer : Nat) (r : PlaceReads) (said : r.synAcknowledged = true) :
+    ¬ r.Say buffer agreed (twoIn.take 2) .connected := fun say =>
+  absurd (say.2.2.2.2.2.2.mp said).2 (by decide +kernel)
+
+/-- A SYN said not to be acknowledged after the handshake is done. -/
+theorem late_unacknowledged_refused (buffer : Nat) (r : PlaceReads) (said : r.synAcknowledged = false) :
+    ¬ r.Say buffer agreed twoIn .connected := fun say =>
+  Bool.false_ne_true (said.symm.trans (say.2.2.2.2.2.2.mpr ⟨rfl, by decide +kernel⟩))
 
 end Logs
 

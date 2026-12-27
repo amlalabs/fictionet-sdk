@@ -26,8 +26,8 @@ theorem tellsCall_accept (listener kept : sockets.listener.Listening)
       ⟨_, tellsTcp_accept_option zero r' step⟩
   | stale row status => exact tellsCall_accept_unknown row status ran
   | unarmed | pending | relisten => exact tellsCall_accept_none ..
-  | handover row status state closed arm usable =>
-    exact tellsCall_accept_handover row status state closed arm usable ran
+  | handover row status state closed acked arm usable =>
+    exact tellsCall_accept_handover row status state closed acked arm usable ran
   | relistenRefused row status closed nothing listen mapped usable =>
     -- The handle names a socket and the port is not zero, so TCP refused.
     cases listen_err_cases listen with

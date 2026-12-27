@@ -263,13 +263,14 @@ theorem StandsWith.opened_unset (stands : StandsWith o s n before m g r) {table 
   rw [stands.records.tcpLog] at named
   exact lt_irrefl _ ((ran.1.opened_above split opening stands.reached.tcp.1).2 nm named)
 
-/-- The state STATUS tells is that of the row of the connection. -/
+/-- The state STATUS tells is that of the row of the connection, which the socket names. -/
 theorem StandsWith.status_row (stands : StandsWith codeOffsets s n before m g r)
     {h : sockets.TcpHandle} (minted : h.tag ≠ 0#u64) (has : g.nm h = some nm) {st : sockets.tcp.TcpStatus}
     (status : sockets.tcp.TcpSockets.status p.tcp before.sockets.tcp h = ok (.Ok st)) :
     ∃ row, p.tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
         before.sockets.tcp.host.rows nm.row = ok (some row) ∧ TcpEffect.ownsName row nm.generation ∧
-      st.state = tcpSocketState row.incarnation.state := by
+      st.state = tcpSocketState row.incarnation.state ∧
+      sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp h = ok (.Ok nm.row) := by
   have rel := tcpRel_of_reached stands.reached stands.records stands.holds
   obtain ⟨-, row, read, same, held⟩ := stands.program.row_owns stands.table has
   obtain ⟨held_, row_⟩ := stands.program.tcpTable.name_row has
@@ -286,7 +287,7 @@ theorem StandsWith.status_row (stands : StandsWith codeOffsets s n before m g r)
       opened := by rw [isOpened, same, ← named], rowAt := here ▸ read, owned := held }
   obtain ⟨_, answered, fields⟩ := tcpSockets_status_live p.storage.tcpLayer at_ (TcpTop.row_wf_of_rel rel read).1
   obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (answered.symm.trans status))
-  exact ⟨row, read, ⟨same, held⟩, fields.state⟩
+  exact ⟨row, read, ⟨same, held⟩, fields.state, here ▸ selected.selected⟩
 
 #print axioms StandsWith.over_kept
 #print axioms StandsWith.over_after

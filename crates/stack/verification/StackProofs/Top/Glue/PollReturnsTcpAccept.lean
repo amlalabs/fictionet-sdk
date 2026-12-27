@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollReturnsTcpReads
 import StackProofs.Top.Glue.PollReturnsTcpSettings
 import StackProofs.Top.Glue.PollPublicNetAcceptCases
 import StackProofs.Effect.AddTcp
+import StackProofs.Effect.Sockets.SynAcknowledged
 import StackProofs.Top.Glue.PollNetTraceStepAddTcp
 import StackProofs.Top.Glue.PollNetTraceStepSetTcpOptions
 import StackProofs.Top.Glue.PollReturnsTcpTable
@@ -81,18 +82,22 @@ theorem PublicReached.accept_returns (reached : PublicReached p before m)
     cases status with
     | Err u => cases u; exact ⟨_, _, _, .stale row statusRun usable⟩
     | Ok st =>
+      obtain ⟨_, named, -⟩ := tcpSockets_status_ok_spec statusRun
+      obtain ⟨said, asked⟩ := StackEffect.tcpSockets_syn_acknowledged_returns p.storage.tcpLayer named
       have handover := fun (state : st.state ≠ .Listen ∧ st.state ≠ .SynReceived)
           (closed : st.state = .Closed →
-            sockets.listener.SocketSet.nothing_to_hand_over p.tcp p.udp before.sockets h = ok false) =>
-        (⟨_, _, _, .handover row statusRun state closed (listen_fresh_run run) usable⟩ :
+            sockets.listener.SocketSet.nothing_to_hand_over p.tcp p.udp before.sockets h = ok false)
+          (acked : st.state ≠ .Closed → said = true) =>
+        (⟨_, _, _, .handover row statusRun state closed (fun open_ => acked open_ ▸ asked)
+            (listen_fresh_run run) usable⟩ :
           ∃ answer ss' kept, AcceptRun p.tcp p.udp before.sockets listener answer ss' kept)
       cases hs : st.state
       case Listen => exact ⟨_, _, _, .pending row statusRun (.inl hs) usable⟩
-      case SynReceived => exact ⟨_, _, _, .pending row statusRun (.inr hs) usable⟩
+      case SynReceived => exact ⟨_, _, _, .pending row statusRun (.inr (.inl hs)) usable⟩
       case Closed =>
         obtain ⟨b, nothing⟩ := reached.nothingToHandOver_returns h tagged
         cases b with
-        | false => exact handover (by rw [hs]; exact ⟨nofun, nofun⟩) (fun _ => nothing)
+        | false => exact handover (by rw [hs]; exact ⟨nofun, nofun⟩) (fun _ => nothing) fun open_ => (open_ hs).elim
         | true =>
           obtain ⟨listened, ts, listenRun⟩ := reached.listen_returns h tagged listener.«local»
           cases listened with
@@ -100,7 +105,12 @@ theorem PublicReached.accept_returns (reached : PublicReached p before m)
           | Err e =>
             obtain ⟨refusal, mapped⟩ := listen_refusal_returns e
             exact ⟨_, _, _, .relistenRefused row statusRun hs nothing listenRun mapped usable⟩
-      all_goals exact handover (by rw [hs]; exact ⟨nofun, nofun⟩) (fun closed => by rw [hs] at closed; cases closed)
+      all_goals
+        cases said with
+        | true =>
+          exact handover (by rw [hs]; exact ⟨nofun, nofun⟩) (fun closed => by rw [hs] at closed; cases closed)
+            fun _ => rfl
+        | false => exact ⟨_, _, _, .pending row statusRun (.inr (.inr ⟨by rw [hs]; nofun, asked⟩)) usable⟩
 
 #print axioms PublicReached.listenFresh_returns
 #print axioms PublicReached.accept_returns

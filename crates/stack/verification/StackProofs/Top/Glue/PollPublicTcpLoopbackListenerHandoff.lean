@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.SynAcknowledged
 import StackProofs.Top.Glue.PollTcpRowReads
 import StackProofs.Top.Glue.PollPublicNetAcceptLaws
 import StackProofs.Top.Glue.PollPublicTcpLoopbackPollRunners
@@ -219,6 +220,7 @@ theorem bare_ip_loopback_tcp_listener_handoff_full {D : Type}
     (entries : before.sockets.tcp.entries.slice.val = [first, second])
     (firstNamed : first.state = .Named) (secondNamed : second.state = .Named)
     (established : server.incarnation.state = .Established)
+    (acknowledged : server.incarnation.send.iss.val < server.incarnation.send.una.val)
     (fits : RingWf (bufLaw vecTcpStorageLaws) server.send_buffer) :
     sockets.listener.SocketSet.accept vecTcpSocketsMemory udpMem before.sockets listener =
         ok (.Ok (some serverHandle), before.sockets, { listener with row := none }) ∧
@@ -238,6 +240,8 @@ theorem bare_ip_loopback_tcp_listener_handoff_full {D : Type}
     serverHandle 0#usize server first .Established getHandle getRow getEntry nativeState fits
   refine ⟨accept_handoff hListener queried
     (by rw [openedState]; exact ⟨nofun, nofun⟩) (fun closed => by rw [openedState] at closed; cases closed)
+    (fun _ => ((StackEffect.tcpSockets_syn_acknowledged_at getHandle).trans
+      (TcpTop.row_syn_acknowledged_some getRow)).trans (by rw [established, decide_eq_true acknowledged]; rfl))
     (listen_fresh_full (loopback_add_tcp_full_of_two_named before.sockets server client first second
       hRows entries firstNamed secondNamed)) usable, rfl, rfl⟩
 
@@ -719,6 +723,7 @@ theorem bare_ip_loopback_tcp_listener_handoff_rearmed_with_continuity {D : Type}
     (clock : before.sockets.tcp.host.clock = 0#u64) (time : before.sockets.tcp.now = 0#u64)
     (generation : before.sockets.tcp.host.generation = 2#u64)
     (established : server.incarnation.state = .Established)
+    (acknowledged : server.incarnation.send.iss.val < server.incarnation.send.una.val)
     (spareClosed : spare.incarnation.state = .Closed) (sparePending : spare.reports.pending = false)
     (spareReset : spare.reset = .None) (spareNow : spare.now = 0#u64)
     (serverFits : RingWf (bufLaw vecTcpStorageLaws) server.send_buffer)
@@ -780,6 +785,8 @@ theorem bare_ip_loopback_tcp_listener_handoff_rearmed_with_continuity {D : Type}
   refine ⟨after, fresh, listening, status,
     ⟨accept_handoff hListener oldRead
       (by rw [acceptedState]; exact ⟨nofun, nofun⟩) (fun closed => by rw [acceptedState] at closed; cases closed)
+      (fun _ => ((StackEffect.tcpSockets_syn_acknowledged_at getHandle).trans
+        (TcpTop.row_syn_acknowledged_some getRow)).trans (by rw [established, decide_eq_true acknowledged]; rfl))
       rearms ⟨by rw [endpoint]; exact usablePort, by rw [options]; exact nofun⟩, rfl, rfl⟩,
     rfl, ?_, ?_, tagRun, afterRows, afterEntries, afterGen, afterCount,
     row_of_named_entry after.sockets.tcp serverHandle 0#usize first cast0 afterFirst serverTag,
@@ -831,6 +838,7 @@ theorem bare_ip_loopback_tcp_listener_handoff_rearmed {D : Type}
     (clock : before.sockets.tcp.host.clock = 0#u64) (time : before.sockets.tcp.now = 0#u64)
     (generation : before.sockets.tcp.host.generation = 2#u64)
     (established : server.incarnation.state = .Established)
+    (acknowledged : server.incarnation.send.iss.val < server.incarnation.send.una.val)
     (spareClosed : spare.incarnation.state = .Closed) (sparePending : spare.reports.pending = false)
     (spareReset : spare.reset = .None) (spareNow : spare.now = 0#u64)
     (serverFits : RingWf (bufLaw vecTcpStorageLaws) server.send_buffer)
@@ -857,7 +865,7 @@ theorem bare_ip_loopback_tcp_listener_handoff_rearmed {D : Type}
     bare_ip_loopback_tcp_listener_handoff_rearmed_with_continuity before listener serverHandle
       clientHandle server client spare first second port hListener endpoint options usablePort serverIndex
       clientIndex serverTag clientTag rows entries firstNamed secondNamed busy clock time generation
-      established spareClosed sparePending spareReset spareNow serverFits spareFits
+      established acknowledged spareClosed sparePending spareReset spareNow serverFits spareFits
   exact ⟨after, fresh, listening, status, accepted, index, freshServer, freshClient, tag, afterRows,
     afterEntries, afterGeneration, afterCount, rowServer, rowClient, listenState, listenPort,
     listenGeneration, delay, nativeStatus, statusState⟩

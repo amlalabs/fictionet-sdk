@@ -46,7 +46,8 @@ theorem bare_ip_loopback_tcp_accept_full_with_allocation
     ⟨some fixture.server, ⟨none, serverPort⟩, options⟩ fixture.server
     established.server third.ackTx.clientQuiet serverEntry clientEntry rfl ⟨serverNonzero, hopLimit⟩
     (by rw [fixture.serverEq]) (by rw [tag, fixture.serverEq])
-    established.rows reachedEntries serverNamed clientNamed established.serverState established.serverQuiet.sendRing
+    established.rows reachedEntries serverNamed clientNamed established.serverState established.serverTimers.reply.issBelow
+    established.serverQuiet.sendRing
   exact ⟨fixture, opened, first, second, third, established, accept, same,
     loopback_add_tcp_full_of_two_named established.polled.ss4 established.server
       third.ackTx.clientQuiet serverEntry clientEntry established.rows reachedEntries serverNamed clientNamed⟩

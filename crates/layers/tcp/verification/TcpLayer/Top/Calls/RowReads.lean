@@ -1,11 +1,12 @@
+import FictionetLayerTcp.Groups.stream_Tcp_row_syn_acknowledged
 import StorageLaws
 import TcpLayer.Effect.Ring.Room
 import TcpLayer.Effect.Tcp.TcpStateOf
 
 /-! # What the reads by place read
 
-`Tcp::row_state`, `row_unread`, `row_ready`, `row_may_send`, `row_may_recv` and `row_can_send` of a
-place, from the row it holds. No other proof unfolds them. -/
+`Tcp::row_state`, `row_unread`, `row_ready`, `row_may_send`, `row_may_recv`, `row_can_send` and
+`row_syn_acknowledged` of a place, from the row it holds. No other proof unfolds them. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 
@@ -25,6 +26,11 @@ def receivesIn : conn.State → Bool
   | .Established | .FinWait1 | .FinWait2 => true
   | _ => false
 
+/-- The states of a connection that has a SYN of its own: all but CLOSED and LISTEN. -/
+def hasSyn : conn.State → Bool
+  | .Closed | .Listen => false
+  | _ => true
+
 /-- The state told of a connection in each state of a row (RFC 9293 3.3.2): a CLOSED row has none to tell. -/
 def stateTold : conn.State → Option fictionet_interface_streams.tcp.TcpState
   | .Closed => none
@@ -43,7 +49,8 @@ def stateTold : conn.State → Option fictionet_interface_streams.tcp.TcpState
 def SaysNothing (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (slot : Usize) : Prop :=
   stream.Tcp.row_state mem s slot = ok none ∧ stream.Tcp.row_unread mem s slot = ok 0#usize ∧
     stream.Tcp.row_ready mem s slot = ok false ∧ stream.Tcp.row_may_send mem s slot = ok false ∧
-    stream.Tcp.row_may_recv mem s slot = ok false ∧ stream.Tcp.row_can_send mem s slot = ok false
+    stream.Tcp.row_may_recv mem s slot = ok false ∧ stream.Tcp.row_can_send mem s slot = ok false ∧
+    stream.Tcp.row_syn_acknowledged mem s slot = ok false
 
 /-- The answer is that of the row the place holds, or none. -/
 private theorem row_state_found {found : Option (conn.Conn Bf Rn)}
@@ -64,7 +71,7 @@ theorem row_reads_none
     SaysNothing mem s slot := by
   refine ⟨row_state_found read, ?_⟩
   unfold stream.Tcp.row_ready stream.Tcp.row_unread stream.Tcp.row_may_send stream.Tcp.row_may_recv
-    stream.Tcp.row_can_send
+    stream.Tcp.row_can_send stream.Tcp.row_syn_acknowledged
   simp [read]
 
 /-- The answer is LISTEN exactly when a row is there and listens. -/
@@ -121,5 +128,13 @@ theorem row_can_send_some {room : Usize}
   unfold stream.Tcp.row_can_send
   simp only [read, free, Std.bind_ok]
   cases row.incarnation.state <;> cases row.incarnation.send.fin <;> simp [sendsIn]
+
+/-- The SYN of a row is acknowledged once SND.UNA is past ISS (RFC 9293 3.10.7.4). -/
+theorem row_syn_acknowledged_some : stream.Tcp.row_syn_acknowledged mem s slot =
+    ok (hasSyn row.incarnation.state &&
+      decide (row.incarnation.send.iss.val < row.incarnation.send.una.val)) := by
+  unfold stream.Tcp.row_syn_acknowledged
+  simp only [read, Std.bind_ok]
+  cases row.incarnation.state <;> simp [hasSyn]
 
 end TcpTop

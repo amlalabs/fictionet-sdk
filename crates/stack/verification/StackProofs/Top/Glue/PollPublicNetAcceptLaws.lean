@@ -59,11 +59,11 @@ private theorem something_of_peek {ss : Socks} {h : sockets.TcpHandle}
   · simp only [p, Std.bind_ok]
   · cases e <;> simp_all [Std.bind_ok]
 
-/-- A row in LISTEN or SYN-RECEIVED gives nothing (native check: `status(h).state`). -/
+/-- A row whose handshake is not over gives nothing (native checks: `status(h).state`, `syn_acknowledged`). -/
 theorem accept_pending {ss : Socks} {l : Listening} {h : sockets.TcpHandle}
     {st : sockets.tcp.TcpStatus} (row : l.row = some h)
     (status : sockets.tcp.TcpSockets.status tcp ss.tcp h = ok (.Ok st))
-    (state : st.state = .Listen ∨ st.state = .SynReceived) (usable : ListenerUsable l) :
+    (state : AcceptWaits tcp ss.tcp h st) (usable : ListenerUsable l) :
     sockets.listener.SocketSet.accept tcp udp ss l = ok (.Ok none, ss, l) :=
   (AcceptRun.pending row status state usable).run
 
@@ -89,7 +89,7 @@ theorem accept_relisten {ss : Socks} {l : Listening} {h : sockets.TcpHandle}
   · subst err; exact (AcceptRun.relistenRefused row status closed nothing listen mapped usable).run
 
 /-- Any other state, or a CLOSED row with something to hand over (native checks:
-`status(h).state`, and on `Closed` `nothing_to_hand_over`: `peek h 1` gives octets or a refusal
+`status(h).state`, `syn_acknowledged`, and on `Closed` `nothing_to_hand_over`: `peek h 1` gives octets or a refusal
 other than `InvalidState`, `Refused`, `TimedOut`): the row is handed over and the listener goes on
 on `listen_fresh`'s row, or on none. -/
 theorem accept_handoff {ss ss' : Socks} {l : Listening} {h : sockets.TcpHandle}
@@ -100,11 +100,12 @@ theorem accept_handoff {ss ss' : Socks} {l : Listening} {h : sockets.TcpHandle}
       (∃ s, sockets.tcp_data.TcpSockets.peek tcp ss.tcp h 1#usize = ok (.Ok s)) ∨
       ∃ e, sockets.tcp_data.TcpSockets.peek tcp ss.tcp h 1#usize = ok (.Err e) ∧
         e ≠ .InvalidState ∧ e ≠ .Refused ∧ e ≠ .TimedOut)
+    (acked : st.state ≠ .Closed → sockets.tcp.TcpSockets.syn_acknowledged tcp ss.tcp h = ok true)
     (run : sockets.listener.SocketSet.listen_fresh tcp udp ss l.«local» l.options = ok (fresh, ss'))
     (usable : ListenerUsable l) :
     sockets.listener.SocketSet.accept tcp udp ss l =
       ok (.Ok (some h), ss', { l with row := fresh }) :=
-  (AcceptRun.handover row status state (fun c => something_of_peek (closed c))
+  (AcceptRun.handover row status state (fun c => something_of_peek (closed c)) acked
     (listen_fresh_run run) usable).run
 
 /-- A listener with no row takes `listen_fresh`'s row, or none (native check: `listener.row`). -/
@@ -198,7 +199,7 @@ theorem accept_handoff_fresh_distinct_and_live
     hFresh.row ≠ h.row ∧ hFresh ≠ h ∧
     sockets.tcp.TcpSockets.row_of tcp ss'.tcp h = ok (.Ok (UScalar.cast .Usize h.row)) := by
   cases accept_run run with
-  | handover _ hStatus _ _ arm =>
+  | handover _ hStatus _ _ _ arm =>
     obtain ⟨liveSlot, hLiveRow, _⟩ := tcpSockets_status_ok_spec hStatus
     obtain ⟨_, _, _, hSlotEq, _, _⟩ := tcpSockets_row_of_ok_iff.mp hLiveRow
     cases arm with

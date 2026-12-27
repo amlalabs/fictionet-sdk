@@ -179,7 +179,7 @@ theorem _root_.StackGlue.Poll.PublicReached.leaving_kept (reached : PublicReache
     | releaseTcp _ _ _ _ ran => exact kept.release_tcp ran
     | accept _ minted _ _ _ ran =>
       cases accept_run ran with
-      | unarmed _ arm | handover _ _ _ _ arm =>
+      | unarmed _ arm | handover _ _ _ _ _ arm =>
         exact reached.tcpLive.leaving_listen_fresh table.ready table.toTcpRowsNumbered kept arm
       | port | hopLimit | stale | pending => exact kept
       | relisten row _ _ _ listen | relistenRefused row _ _ _ listen _ =>

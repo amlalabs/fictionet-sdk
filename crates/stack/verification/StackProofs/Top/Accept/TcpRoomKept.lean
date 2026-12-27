@@ -105,7 +105,7 @@ theorem TcpRoomStands.kept_or_over (stands : TcpRoomStands p.tcp p.storage.tcpLa
     exact (socketSet_release_tcp_keeps_or_ends laws entries stands ran).imp stands.of_frame (·.2.2)
   | accept _ _ _ _ _ ran =>
     cases accept_run ran with
-    | unarmed _ run | handover _ _ _ _ run => exact keep (listen_fresh_frame stands run fresh)
+    | unarmed _ run | handover _ _ _ _ _ run => exact keep (listen_fresh_frame stands run fresh)
     | port | hopLimit | stale | pending => exact .inl stands
     | relisten _ _ _ _ listen | relistenRefused _ _ _ _ listen => exact keep (listen_frame stands listen)
   | listen _ _ _ _ _ ran => exact keep (listen_frame stands ran)
