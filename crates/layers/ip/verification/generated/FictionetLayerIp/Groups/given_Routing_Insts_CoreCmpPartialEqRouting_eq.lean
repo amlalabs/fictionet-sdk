@@ -20,9 +20,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::given::{impl core::cmp::PartialEq<fictionet_layer_ip::given::Routing> for fictionet_layer_ip::given::Routing}::eq]:
     Source: 'crates/layers/ip/src/given.rs'

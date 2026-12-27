@@ -405,7 +405,7 @@ pub struct Cidr6 {
 
 /// The interface's routes and settings; its addresses are in the
 /// layer's address arenas ([`Host::v4`], [`Host::v6`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Eq)]
 pub struct Config {
     /// The IPv4 default gateway, or zero.
     pub gateway4: u32,
@@ -436,6 +436,33 @@ pub struct Config {
     /// counter a datagram without DF draws from and where a counter starts
     /// (Linux `ip_id_key`). The stack sets it from the caller's source.
     pub ipv4_id_key: [u8; 32],
+}
+
+/// Written out: the comparison of a pair has no translation.
+impl PartialEq for Config {
+    fn eq(&self, other: &Self) -> bool {
+        let Self {
+            gateway4,
+            gateway6,
+            hop_limit,
+            mtu,
+            path_mtu_expiry_ms,
+            reassembly_timeout_ms,
+            any_ip,
+            loopback,
+            ipv4_id_key,
+        } = *other;
+        self.gateway4 == gateway4
+            && self.gateway6 == gateway6
+            && self.hop_limit == hop_limit
+            && self.mtu == mtu
+            && self.path_mtu_expiry_ms.0 == path_mtu_expiry_ms.0
+            && self.path_mtu_expiry_ms.1 == path_mtu_expiry_ms.1
+            && self.reassembly_timeout_ms == reassembly_timeout_ms
+            && self.any_ip == any_ip
+            && self.loopback == loopback
+            && self.ipv4_id_key == ipv4_id_key
+    }
 }
 
 impl Config {

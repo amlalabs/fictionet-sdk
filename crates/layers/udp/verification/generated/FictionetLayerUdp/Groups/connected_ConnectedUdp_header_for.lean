@@ -6,7 +6,6 @@ public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceDatagrams.Groups.DfMode
 public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
-public import FictionetLayerUdp.Groups.Pair_Insts_CoreCmpPartialEqPair_ne
 public import FictionetLayerUdp.Groups.connected_UDP
 public import FictionetLayerUdp.Groups.HEADER
 public import FictionetLayerUdp.Groups.connected_ConnectedUdp
@@ -27,9 +26,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::connected::{fictionet_layer_udp::connected::ConnectedUdp}::header_for]:
     Source: 'crates/layers/udp/src/connected.rs'
@@ -46,88 +42,96 @@ def connected.ConnectedUdp.header_for
       fictionet_interface_datagrams.SendRefusal.Arguments)
   else
     let b ←
-      Pair.Insts.CoreCmpPartialEqPair.ne
+      core.cmp.PartialEq.ne.trait_default
         fictionet_core.addresses.Address.Insts.CoreCmpPartialEqAddress
-        fictionet_core.addresses.Address.Insts.CoreCmpPartialEqAddress
-        (request.source, request.destination) (self.inner_source,
-        self.inner_destination)
+        request.source self.inner_source
     if b
     then
       ok (fictionet_core.layer.Sending.Never
         fictionet_interface_datagrams.SendRefusal.Arguments)
     else
-      if request.initializing
+      let b1 ←
+        core.cmp.PartialEq.ne.trait_default
+          fictionet_core.addresses.Address.Insts.CoreCmpPartialEqAddress
+          request.destination self.inner_destination
+      if b1
       then
         ok (fictionet_core.layer.Sending.Never
           fictionet_interface_datagrams.SendRefusal.Arguments)
       else
-        let b1 := core.option.Option.is_some request.receiver_limit
-        if b1
+        if request.initializing
         then
           ok (fictionet_core.layer.Sending.Never
             fictionet_interface_datagrams.SendRefusal.Arguments)
         else
-          let (o, b2) ←
-            match request.hop_limit with
-            | none => ok (none, false)
-            | some i =>
-              do
-              let b3 ← match i with
-                         | 0#uscalar => ok true
-                         | _ => ok false
-              ok (request.hop_limit, b3)
+          let b2 := core.option.Option.is_some request.receiver_limit
           if b2
           then
             ok (fictionet_core.layer.Sending.Never
               fictionet_interface_datagrams.SendRefusal.Arguments)
           else
-            let i ← lift (request.tos &&& 3#u8)
-            if i = 3#u8
+            let (o, b3) ←
+              match request.hop_limit with
+              | none => ok (none, false)
+              | some i =>
+                do
+                let b4 ← match i with
+                           | 0#uscalar => ok true
+                           | _ => ok false
+                ok (request.hop_limit, b4)
+            if b3
             then
               ok (fictionet_core.layer.Sending.Never
                 fictionet_interface_datagrams.SendRefusal.Arguments)
             else
-              let b3 ←
-                match request.df_mode with
-                | fictionet_interface_datagrams.DfMode.Dont => ok true
-                | fictionet_interface_datagrams.DfMode.Want => ok false
-                | fictionet_interface_datagrams.DfMode.Do => ok false
-              if b3
+              let i ← lift (request.tos &&& 3#u8)
+              if i = 3#u8
               then
                 ok (fictionet_core.layer.Sending.Never
                   fictionet_interface_datagrams.SendRefusal.Arguments)
               else
-                let max ← connected.inner_capacity self.outer_limit
-                let i1 ← connected.HEADER_OCTETS
-                if self.outer_limit < i1
+                let b4 ←
+                  match request.df_mode with
+                  | fictionet_interface_datagrams.DfMode.Dont => ok true
+                  | fictionet_interface_datagrams.DfMode.Want => ok false
+                  | fictionet_interface_datagrams.DfMode.Do => ok false
+                if b4
                 then
                   ok (fictionet_core.layer.Sending.Never
-                    (fictionet_interface_datagrams.SendRefusal.TooLarge max))
+                    fictionet_interface_datagrams.SendRefusal.Arguments)
                 else
-                  if request.payload > max
+                  let max ← connected.inner_capacity self.outer_limit
+                  let i1 ← connected.HEADER_OCTETS
+                  if self.outer_limit < i1
                   then
                     ok (fictionet_core.layer.Sending.Never
                       (fictionet_interface_datagrams.SendRefusal.TooLarge max))
                   else
-                    let i2 ← request.payload + i1
-                    ok (fictionet_core.layer.Sending.Now
-                      {
-                        len := HEADER,
-                        requested :=
-                          {
-                            request
-                              with
-                              source := self.local.address,
-                              destination := self.remote.address,
-                              protocol := connected.UDP,
-                              hop_limit := o,
-                              df_mode :=
-                                fictionet_interface_datagrams.DfMode.Do,
-                              options := (),
-                              payload := i2,
-                              receiver_limit := none
-                          },
-                        least := 0#usize
-                      })
+                    if request.payload > max
+                    then
+                      ok (fictionet_core.layer.Sending.Never
+                        (fictionet_interface_datagrams.SendRefusal.TooLarge
+                        max))
+                    else
+                      let i2 ← request.payload + i1
+                      ok (fictionet_core.layer.Sending.Now
+                        {
+                          len := HEADER,
+                          requested :=
+                            {
+                              request
+                                with
+                                source := self.local.address,
+                                destination := self.remote.address,
+                                protocol := connected.UDP,
+                                hop_limit := o,
+                                df_mode :=
+                                  fictionet_interface_datagrams.DfMode.Do,
+                                options := (),
+                                payload := i2,
+                                receiver_limit := none
+                            },
+                          least := 0#usize
+                        })
 
 end fictionet_layer_udp

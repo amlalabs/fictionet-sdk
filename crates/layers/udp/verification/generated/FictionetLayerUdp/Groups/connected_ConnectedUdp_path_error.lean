@@ -7,7 +7,6 @@ public import FictionetInterfaceDatagrams.Groups.ErroredSharedASliceU8_quoted
 public import FictionetInterfaceDatagrams.Groups.ErroredSharedASliceU8_transport_limit
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.TooBig
-public import FictionetLayerUdp.Groups.Pair_Insts_CoreCmpPartialEqPair_ne
 public import FictionetLayerUdp.Groups.connected_ConnectedUdp
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -25,9 +24,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::connected::{fictionet_layer_udp::connected::ConnectedUdp}::path_error]:
     Source: 'crates/layers/udp/src/connected.rs' -/
@@ -36,57 +32,64 @@ def connected.ConnectedUdp.path_error
   (error : fictionet_interface_datagrams.Errored (Slice Std.U8)) :
   Result connected.ConnectedUdp
   := do
-  let p ←
+  let (source, destination) ←
     fictionet_interface_datagrams.DatagramEndpoints.addresses
       error.quoted_endpoints
   let b ←
-    Pair.Insts.CoreCmpPartialEqPair.ne
-      fictionet_core.addresses.Address.Insts.CoreCmpPartialEqAddress
-      fictionet_core.addresses.Address.Insts.CoreCmpPartialEqAddress p
-      (self.local.address, self.remote.address)
+    core.cmp.PartialEq.ne.trait_default
+      fictionet_core.addresses.Address.Insts.CoreCmpPartialEqAddress source
+      self.local.address
   if b
   then ok self
   else
-    let (_, a) ←
-      fictionet_interface_datagrams.DatagramEndpoints.addresses
-        error.control_endpoints
     let b1 ←
       core.cmp.PartialEq.ne.trait_default
-        fictionet_core.addresses.Address.Insts.CoreCmpPartialEqAddress a
-        self.local.address
+        fictionet_core.addresses.Address.Insts.CoreCmpPartialEqAddress
+        destination self.remote.address
     if b1
     then ok self
     else
-      let quoted ←
-        fictionet_interface_datagrams.ErroredSharedASliceU8.quoted error
-      let i := Slice.len quoted
-      if i < 4#usize
+      let (_, a) ←
+        fictionet_interface_datagrams.DatagramEndpoints.addresses
+          error.control_endpoints
+      let b2 ←
+        core.cmp.PartialEq.ne.trait_default
+          fictionet_core.addresses.Address.Insts.CoreCmpPartialEqAddress a
+          self.local.address
+      if b2
       then ok self
       else
-        let i1 ← Slice.index_usize quoted 0#usize
-        let i2 ← Slice.index_usize quoted 1#usize
-        let i3 ←
-          lift (core.num.U16.from_be_bytes (Array.make 2#usize [ i1, i2 ]))
-        let i4 ← Slice.index_usize quoted 2#usize
-        let i5 ← Slice.index_usize quoted 3#usize
-        let i6 ←
-          lift (core.num.U16.from_be_bytes (Array.make 2#usize [ i4, i5 ]))
-        let b2 ←
-          Pair.Insts.CoreCmpPartialEqPair.ne core.cmp.PartialEqU16
-            core.cmp.PartialEqU16 (i3, i6) (self.local.port, self.remote.port)
-        if b2
+        let quoted ←
+          fictionet_interface_datagrams.ErroredSharedASliceU8.quoted error
+        let i := Slice.len quoted
+        if i < 4#usize
         then ok self
         else
-          let o ←
-            fictionet_interface_datagrams.ErroredSharedASliceU8.transport_limit
-              error
-          let i7 ←
-            match o with
-            | none => ok self.outer_limit
-            | some limit =>
-              ok (core.cmp.impls.OrdU32.min self.outer_limit limit)
-          let o1 ←
-            fictionet_interface_datagrams.ErroredSharedASliceU8.too_big error
-          ok { self with outer_limit := i7, outer_lesson := o1 }
+          let i1 ← Slice.index_usize quoted 0#usize
+          let i2 ← Slice.index_usize quoted 1#usize
+          let i3 ←
+            lift (core.num.U16.from_be_bytes (Array.make 2#usize [ i1, i2 ]))
+          if i3 != self.local.port
+          then ok self
+          else
+            let i4 ← Slice.index_usize quoted 2#usize
+            let i5 ← Slice.index_usize quoted 3#usize
+            let i6 ←
+              lift (core.num.U16.from_be_bytes (Array.make 2#usize [ i4, i5 ]))
+            if i6 != self.remote.port
+            then ok self
+            else
+              let o ←
+                fictionet_interface_datagrams.ErroredSharedASliceU8.transport_limit
+                  error
+              let i7 ←
+                match o with
+                | none => ok self.outer_limit
+                | some limit =>
+                  ok (core.cmp.impls.OrdU32.min self.outer_limit limit)
+              let o1 ←
+                fictionet_interface_datagrams.ErroredSharedASliceU8.too_big
+                  error
+              ok { self with outer_limit := i7, outer_lesson := o1 }
 
 end fictionet_layer_udp

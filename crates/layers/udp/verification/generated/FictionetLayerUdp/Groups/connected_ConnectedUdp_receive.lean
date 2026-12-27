@@ -11,7 +11,6 @@ public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetProtoUdp.Groups.datagram_verify
 public import FictionetProtoUdp.Groups.udp_HEADER_LEN
 public import FictionetPz.Groups.byteorder_U16_get
-public import FictionetLayerUdp.Groups.Pair_Insts_CoreCmpPartialEqPair_ne
 public import FictionetLayerUdp.Groups.connected_endpoints
 public import FictionetLayerUdp.Groups.connected_ConnectedUdp
 public import FictionetLayerUdp.Groups.udp_addresses
@@ -31,9 +30,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::connected::{fictionet_layer_udp::connected::ConnectedUdp}::receive]:
     Source: 'crates/layers/udp/src/connected.rs'
@@ -43,93 +39,102 @@ def connected.ConnectedUdp.receive
   (incoming : fictionet_interface_datagrams.Datagram (Slice Std.U8)) :
   Result (Option (fictionet_interface_datagrams.Datagram (Slice Std.U8)))
   := do
-  let p ←
+  let (source, destination) ←
     fictionet_interface_datagrams.DatagramEndpoints.addresses
       incoming.endpoints
   let b ←
-    Pair.Insts.CoreCmpPartialEqPair.ne
-      fictionet_core.addresses.Address.Insts.CoreCmpPartialEqAddress
-      fictionet_core.addresses.Address.Insts.CoreCmpPartialEqAddress p
-      (self.remote.address, self.local.address)
+    core.cmp.PartialEq.ne.trait_default
+      fictionet_core.addresses.Address.Insts.CoreCmpPartialEqAddress source
+      self.remote.address
   if b
   then ok none
   else
-    let (dd, b1) ←
-      match incoming.delivery with
-      | fictionet_interface_datagrams.DatagramDelivery.Unicast =>
-        ok (fictionet_interface_datagrams.DatagramDelivery.Unicast, true)
-      | fictionet_interface_datagrams.DatagramDelivery.Broadcast =>
-        ok (fictionet_interface_datagrams.DatagramDelivery.Broadcast, false)
-      | fictionet_interface_datagrams.DatagramDelivery.Multicast =>
-        ok (fictionet_interface_datagrams.DatagramDelivery.Multicast, false)
+    let b1 ←
+      core.cmp.PartialEq.ne.trait_default
+        fictionet_core.addresses.Address.Insts.CoreCmpPartialEqAddress
+        destination self.local.address
     if b1
-    then
-      let (ds, b2) ←
-        match incoming.source_class with
-        | fictionet_interface_datagrams.DatagramSource.Unicast =>
-          ok (fictionet_interface_datagrams.DatagramSource.Unicast, true)
-        | fictionet_interface_datagrams.DatagramSource.Unspecified =>
-          ok (fictionet_interface_datagrams.DatagramSource.Unspecified, false)
-        | fictionet_interface_datagrams.DatagramSource.Broadcast =>
-          ok (fictionet_interface_datagrams.DatagramSource.Broadcast, false)
-        | fictionet_interface_datagrams.DatagramSource.Multicast =>
-          ok (fictionet_interface_datagrams.DatagramSource.Multicast, false)
-        | fictionet_interface_datagrams.DatagramSource.Anycast =>
-          ok (fictionet_interface_datagrams.DatagramSource.Anycast, false)
+    then ok none
+    else
+      let (dd, b2) ←
+        match incoming.delivery with
+        | fictionet_interface_datagrams.DatagramDelivery.Unicast =>
+          ok (fictionet_interface_datagrams.DatagramDelivery.Unicast, true)
+        | fictionet_interface_datagrams.DatagramDelivery.Broadcast =>
+          ok (fictionet_interface_datagrams.DatagramDelivery.Broadcast, false)
+        | fictionet_interface_datagrams.DatagramDelivery.Multicast =>
+          ok (fictionet_interface_datagrams.DatagramDelivery.Multicast, false)
       if b2
       then
-        let o ← udp_addresses self.remote.address self.local.address
-        match o with
-        | none => ok none
-        | some addresses =>
-          let s ←
-            fictionet_interface_datagrams.DatagramSharedASliceU8.datagram
-              { incoming with delivery := dd, source_class := ds }
-          let r ← fictionet_proto_udp.datagram.read s
-          match r with
-          | core.result.Result.Ok d =>
-            let i ← fictionet_pz.byteorder.U16.get d.header.source
-            let i1 ← fictionet_pz.byteorder.U16.get d.header.destination
-            let b3 ←
-              Pair.Insts.CoreCmpPartialEqPair.ne core.cmp.PartialEqU16
-                core.cmp.PartialEqU16 (i, i1) (self.remote.port,
-                self.local.port)
-            if b3
-            then ok none
-            else
-              let b4 ← fictionet_proto_udp.datagram.verify addresses d.octets
-              if b4
-              then
-                let o1 ←
-                  connected.endpoints self.inner_destination self.inner_source
-                match o1 with
-                | none => ok none
-                | some endpoints =>
-                  let i2 := Slice.len d.data
-                  let i3 ← lift (UScalar.cast .U32 i2)
-                  ok (some
-                    {
-                      incoming
-                        with
-                        packet := d.data,
-                        endpoints,
-                        delivery :=
-                          fictionet_interface_datagrams.DatagramDelivery.Unicast,
-                        source_class :=
-                          fictionet_interface_datagrams.DatagramSource.Unicast,
-                        start := 0#u32,
-                        «end» := i3,
-                        specific :=
-                          fictionet_interface_datagrams.Specific.Destination,
-                        link := fictionet_interface_packets.LinkCast.Unicast,
-                        reply_allowed := false,
-                        directed_broadcast := false,
-                        source_directed_broadcast := false,
-                        source_anycast := false
-                    })
-              else ok none
-          | core.result.Result.Err _ => ok none
+        let (ds, b3) ←
+          match incoming.source_class with
+          | fictionet_interface_datagrams.DatagramSource.Unicast =>
+            ok (fictionet_interface_datagrams.DatagramSource.Unicast, true)
+          | fictionet_interface_datagrams.DatagramSource.Unspecified =>
+            ok (fictionet_interface_datagrams.DatagramSource.Unspecified,
+              false)
+          | fictionet_interface_datagrams.DatagramSource.Broadcast =>
+            ok (fictionet_interface_datagrams.DatagramSource.Broadcast, false)
+          | fictionet_interface_datagrams.DatagramSource.Multicast =>
+            ok (fictionet_interface_datagrams.DatagramSource.Multicast, false)
+          | fictionet_interface_datagrams.DatagramSource.Anycast =>
+            ok (fictionet_interface_datagrams.DatagramSource.Anycast, false)
+        if b3
+        then
+          let o ← udp_addresses self.remote.address self.local.address
+          match o with
+          | none => ok none
+          | some addresses =>
+            let s ←
+              fictionet_interface_datagrams.DatagramSharedASliceU8.datagram
+                { incoming with delivery := dd, source_class := ds }
+            let r ← fictionet_proto_udp.datagram.read s
+            match r with
+            | core.result.Result.Ok d =>
+              let i ← fictionet_pz.byteorder.U16.get d.header.source
+              if i != self.remote.port
+              then ok none
+              else
+                let i1 ← fictionet_pz.byteorder.U16.get d.header.destination
+                if i1 != self.local.port
+                then ok none
+                else
+                  let b4 ←
+                    fictionet_proto_udp.datagram.verify addresses d.octets
+                  if b4
+                  then
+                    let o1 ←
+                      connected.endpoints self.inner_destination
+                        self.inner_source
+                    match o1 with
+                    | none => ok none
+                    | some endpoints =>
+                      let i2 := Slice.len d.data
+                      let i3 ← lift (UScalar.cast .U32 i2)
+                      ok (some
+                        {
+                          incoming
+                            with
+                            packet := d.data,
+                            endpoints,
+                            delivery :=
+                              fictionet_interface_datagrams.DatagramDelivery.Unicast,
+                            source_class :=
+                              fictionet_interface_datagrams.DatagramSource.Unicast,
+                            start := 0#u32,
+                            «end» := i3,
+                            specific :=
+                              fictionet_interface_datagrams.Specific.Destination,
+                            link :=
+                              fictionet_interface_packets.LinkCast.Unicast,
+                            reply_allowed := false,
+                            directed_broadcast := false,
+                            source_directed_broadcast := false,
+                            source_anycast := false
+                        })
+                  else ok none
+            | core.result.Result.Err _ => ok none
+        else ok none
       else ok none
-    else ok none
 
 end fictionet_layer_udp

@@ -3,10 +3,10 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Layer, Sending, Takes};
+use fictionet_core::layer::{Arrival, Layer, Learns, Sending, Takes};
 use fictionet_interface_datagrams::{
-    Datagram, DatagramDelivery, DatagramEndpoints, DatagramSource, DfMode, IpSend, LinkCast,
-    SendRefusal, Specific, Up, Upward,
+    Datagram, DatagramDelivery, DatagramEndpoints, DatagramSource, DfMode, Errored, IcmpMessage,
+    IpSend, LinkCast, SendRefusal, Specific, TooBig, Up, Upward,
 };
 use fictionet_layer_udp::{ConnectedUdp, Peer};
 
@@ -141,5 +141,74 @@ fn refusals_carry_the_inner_capacity() {
     assert!(matches!(
         Layer::header(&mut left, &wrong),
         Sending::Never(SendRefusal::Arguments)
+    ));
+}
+
+/// Hands `left` a router's Fragmentation Needed about a datagram from `from`
+/// to `to`, with next-hop MTU 60, and takes what `left` learned of the path.
+fn fragmentation_needed(left: &mut ConnectedUdp, from: Peer, to: Peer) -> Option<TooBig> {
+    let mut quoted = vec![0u8; 36];
+    quoted[28..30].copy_from_slice(&from.port.to_be_bytes());
+    quoted[30..32].copy_from_slice(&to.port.to_be_bytes());
+    let ends = |source: Address, destination: Address| match (source, destination) {
+        (Address::V4(source), Address::V4(destination)) => DatagramEndpoints::V4 {
+            source: u32::from_be_bytes(source),
+            destination: u32::from_be_bytes(destination),
+        },
+        _ => panic!("IPv4 only"),
+    };
+    let arrival = Takes::arrive(
+        left,
+        1,
+        Up::Upward(Upward::Error {
+            protocol: 17,
+            e: Errored {
+                packet: &quoted,
+                control_endpoints: ends(Address::V4([10, 0, 0, 9]), OUTER_LEFT.address),
+                quoted_endpoints: ends(from.address, to.address),
+                quoted_ip_len: 100,
+                quoted_header_len: 20,
+                icmp: IcmpMessage {
+                    kind: 3,
+                    code: 4,
+                    rest: [0, 0, 0, 60],
+                },
+                start: 0,
+                upper: 28,
+                end: 36,
+                protocol: 17,
+                hop_limit: 64,
+                fragment_header: false,
+                specific: Specific::Destination,
+            },
+        }),
+    );
+    assert!(matches!(arrival, Arrival::Done));
+    left.learned()
+}
+
+#[test]
+fn a_path_error_lowers_the_limit_of_its_own_flow_alone() {
+    let (mut left, _) = pair(1_000);
+    let port = |peer: Peer| Peer { port: 9, ..peer };
+    let address = |peer: Peer| Peer {
+        address: LEFT,
+        ..peer
+    };
+    for (from, to) in [
+        (port(OUTER_LEFT), OUTER_RIGHT),
+        (OUTER_LEFT, port(OUTER_RIGHT)),
+        (address(OUTER_LEFT), OUTER_RIGHT),
+        (OUTER_LEFT, address(OUTER_RIGHT)),
+    ] {
+        assert!(fragmentation_needed(&mut left, from, to).is_none());
+        assert!(matches!(left.header(&request(992)), Sending::Now(_)));
+    }
+    let lesson = fragmentation_needed(&mut left, OUTER_LEFT, OUTER_RIGHT).unwrap();
+    assert_eq!((lesson.destination, lesson.mtu), (OUTER_RIGHT.address, 60));
+    assert!(left.learned().is_none(), "the lesson is taken once");
+    assert!(matches!(
+        left.header(&request(33)),
+        Sending::Never(SendRefusal::TooLarge(32))
     ));
 }

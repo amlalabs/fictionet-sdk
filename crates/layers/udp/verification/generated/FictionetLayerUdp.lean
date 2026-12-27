@@ -2,9 +2,6 @@
 module
 public import FictionetLayerUdp.Groups.Array_Insts_CoreCmpPartialEqArray
 public import FictionetLayerUdp.Groups.core_marker_PhantomData
-public import FictionetLayerUdp.Groups.core_mem_take
-public import FictionetLayerUdp.Groups.core_option_Option_Insts_CoreDefaultDefault_default
-public import FictionetLayerUdp.Groups.Pair_Insts_CoreCmpPartialEqPair_ne
 public import FictionetLayerUdp.Groups.connected_UDP
 public import FictionetLayerUdp.Groups.HEADER
 public import FictionetLayerUdp.Groups.connected_MAX_PAYLOAD

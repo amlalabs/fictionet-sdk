@@ -102,7 +102,9 @@ impl ConnectedUdp {
     }
 
     fn path_error(&mut self, error: Errored<&[u8]>) {
-        if error.quoted_endpoints.addresses() != (self.local.address, self.remote.address)
+        let (source, destination) = error.quoted_endpoints.addresses();
+        if source != self.local.address
+            || destination != self.remote.address
             || error.control_endpoints.addresses().1 != self.local.address
         {
             return;
@@ -111,11 +113,9 @@ impl ConnectedUdp {
         if quoted.len() < 4 {
             return;
         }
-        let ports = (
-            u16::from_be_bytes([quoted[0], quoted[1]]),
-            u16::from_be_bytes([quoted[2], quoted[3]]),
-        );
-        if ports != (self.local.port, self.remote.port) {
+        if u16::from_be_bytes([quoted[0], quoted[1]]) != self.local.port
+            || u16::from_be_bytes([quoted[2], quoted[3]]) != self.remote.port
+        {
             return;
         }
         if let Some(limit) = error.transport_limit() {
@@ -127,7 +127,9 @@ impl ConnectedUdp {
     /// Validates a datagram from the peer and lends its payload to the inner transport.
     #[must_use]
     pub fn receive<'a>(&self, incoming: Datagram<&'a [u8]>) -> Option<Datagram<&'a [u8]>> {
-        if incoming.endpoints.addresses() != (self.remote.address, self.local.address)
+        let (source, destination) = incoming.endpoints.addresses();
+        if source != self.remote.address
+            || destination != self.local.address
             || !matches!(incoming.delivery, DatagramDelivery::Unicast)
             || !matches!(incoming.source_class, DatagramSource::Unicast)
         {
@@ -139,11 +141,8 @@ impl ConnectedUdp {
         let Ok(received) = datagram::read(incoming.datagram()) else {
             return None;
         };
-        let ports = (
-            received.header.source.get(),
-            received.header.destination.get(),
-        );
-        if ports != (self.remote.port, self.local.port)
+        if received.header.source.get() != self.remote.port
+            || received.header.destination.get() != self.local.port
             || !datagram::verify(&addresses, received.octets)
         {
             return None;
@@ -173,9 +172,14 @@ impl ConnectedUdp {
     /// the datagram bytes.
     #[must_use]
     pub fn header_for(&self, request: &ToIp) -> Sending<ToIp, SendRefusal> {
-        let endpoints = (request.source, request.destination);
+        let ToIp {
+            source,
+            destination,
+            ..
+        } = *request;
         if request.protocol != self.protocol
-            || endpoints != (self.inner_source, self.inner_destination)
+            || source != self.inner_source
+            || destination != self.inner_destination
             || request.initializing
             || request.receiver_limit.is_some()
             || matches!(request.hop_limit, Some(0))
@@ -288,7 +292,7 @@ impl Learns for ConnectedUdp {
     type Lesson = TooBig;
 
     fn learned(&mut self) -> Option<TooBig> {
-        core::mem::take(&mut self.outer_lesson)
+        self.outer_lesson.take()
     }
 }
 

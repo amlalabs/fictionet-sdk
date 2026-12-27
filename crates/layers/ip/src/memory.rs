@@ -46,7 +46,7 @@ pub trait Memory: Sized {
 }
 
 /// The limits the user sets.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Eq)]
 pub struct Limits {
     /// How many IPv4 addresses the interface holds.
     pub addresses4: usize,
@@ -73,6 +73,33 @@ pub struct Limits {
     pub message_bytes: usize,
 }
 
+/// Written out: the comparison of a pair has no translation.
+impl PartialEq for Limits {
+    fn eq(&self, other: &Self) -> bool {
+        let Self {
+            addresses4,
+            addresses6,
+            routes4,
+            routes6,
+            path_mtu_entries,
+            slots,
+            data_max,
+            messages,
+            message_bytes,
+        } = *other;
+        self.addresses4 == addresses4
+            && self.addresses6 == addresses6
+            && self.routes4 == routes4
+            && self.routes6 == routes6
+            && self.path_mtu_entries.0 == path_mtu_entries.0
+            && self.path_mtu_entries.1 == path_mtu_entries.1
+            && self.slots == slots
+            && self.data_max == data_max
+            && self.messages == messages
+            && self.message_bytes == message_bytes
+    }
+}
+
 impl Limits {
     /// Four addresses and eight static routes of each family, four datagrams
     /// of `data_max` data octets reassembled at once, two ICMP messages of up
@@ -95,7 +122,7 @@ impl Limits {
 
 /// What the limits need: one count per arena, places for a table arena,
 /// octets for a byte arena.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Eq)]
 pub struct Layout {
     /// Places for IPv4 addresses.
     pub addresses4: usize,
@@ -121,6 +148,37 @@ pub struct Layout {
     pub messages_bytes: usize,
     /// Places for learned IPv4 and IPv6 path MTUs, in that order.
     pub path_mtu_entries: (usize, usize),
+}
+
+/// Written out: the comparison of a pair has no translation.
+impl PartialEq for Layout {
+    fn eq(&self, other: &Self) -> bool {
+        let Self {
+            addresses4,
+            addresses6,
+            routes4,
+            routes6,
+            slots,
+            data_max,
+            reassembly_bytes,
+            messages,
+            message_bytes,
+            messages_bytes,
+            path_mtu_entries,
+        } = *other;
+        self.addresses4 == addresses4
+            && self.addresses6 == addresses6
+            && self.routes4 == routes4
+            && self.routes6 == routes6
+            && self.slots == slots
+            && self.data_max == data_max
+            && self.reassembly_bytes == reassembly_bytes
+            && self.messages == messages
+            && self.message_bytes == message_bytes
+            && self.messages_bytes == messages_bytes
+            && self.path_mtu_entries.0 == path_mtu_entries.0
+            && self.path_mtu_entries.1 == path_mtu_entries.1
+    }
 }
 
 /// What `limits` need.
