@@ -7,6 +7,7 @@ public import FictionetLayerTcp.Groups.congestion_Algorithm
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 public import FictionetLayerTcp.Groups.seq_sub0
+public import FictionetLayerTcp.Groups.congestion_initial_window
 public import FictionetLayerTcp.Groups.congestion_idle_restart
 public import FictionetLayerTcp.Groups.congestion_cubic_idle_restart
 public section
@@ -36,27 +37,32 @@ def output.Conn.restart_after_idle
   assemble.Run)) (self : conn.Conn B E) (now : Std.U64) :
   Result (Bool × (conn.Conn B E))
   := do
-  let idle ← seq.sub0 now self.incarnation.last_send
-  let rto ←
-    conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self
-  let (c, c1) ←
-    match self.settings.algorithm with
-    | congestion.Algorithm.Reno =>
-      do
-      let c2 ← congestion.idle_restart self.incarnation.congestion idle rto
-      ok (c2, self.incarnation.cc)
-    | congestion.Algorithm.Cubic =>
-      do
-      let (c2, cb) ←
-        congestion.cubic_idle_restart self.incarnation.congestion
-          self.incarnation.cc.cubic idle rto
-      ok (c2, ({ cubic := cb } : conn.Cc))
-  ok (c.cwnd < self.incarnation.congestion.cwnd,
-    {
-      self
-        with
-        incarnation := { self.incarnation with congestion := c, cc := c1 }
-    })
+  let i ← congestion.initial_window self.incarnation.congestion.mss
+  if self.incarnation.congestion.cwnd <= i
+  then ok (false, self)
+  else
+    let idle ← seq.sub0 now self.incarnation.last_send
+    let rto ←
+      conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self
+    let (c, c1) ←
+      match self.settings.algorithm with
+      | congestion.Algorithm.Reno =>
+        do
+        let c2 ← congestion.idle_restart self.incarnation.congestion idle rto
+        ok (c2, self.incarnation.cc)
+      | congestion.Algorithm.Cubic =>
+        do
+        let (c2, cb) ←
+          congestion.cubic_idle_restart self.incarnation.congestion
+            self.incarnation.cc.cubic idle rto
+        ok (c2, ({ cubic := cb } : conn.Cc))
+    ok (c.cwnd < self.incarnation.congestion.cwnd,
+      {
+        self
+          with
+          incarnation := { self.incarnation with congestion := c, cc := c1 }
+      })
 
 end fictionet_layer_tcp

@@ -469,6 +469,10 @@ theorem idle_plan_frame
     exact ⟨limit, window, by have : cwnd.val < row.incarnation.congestion.cwnd.val := decreased; omega⟩
   generalize hres : (lowered, after) = res at run
   match (TcpEffect.restart_after_idle_effect _ _ _ _ row now res).mp run with
+  | .unchanged .. =>
+    obtain ⟨hl, ha⟩ := Prod.mk.inj hres
+    refine ⟨_, _, ha, Nat.le_refl _, ?_, fun yes => by rw [yes] at hl; contradiction⟩
+    simpa using hl
   | .reno (restart_ok := hrest) .. =>
     obtain ⟨hl, ha⟩ := Prod.mk.inj hres
     cases (TcpEffect.Congestion.idle_restart_effect _ _ _ _).mp hrest with
