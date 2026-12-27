@@ -24,9 +24,8 @@ theorem answered (c : CallRan codeOffsets s n call m next seen entries calls ite
       (recordsSeen seen items) step.addressing (msOf step.now) a who := sorry
 
 theorem answeredMessage (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
-    (sending : sends step.call = true) (room : ¬ step.noRoom) :
-    IpNow s r fun st => IpNow s (r.and (recordsSeen seen items)) fun new =>
-      ∀ a f rest rest', GaveUp s r (recordsSeen seen items) a → st.q.owed = f :: rest → new.q.owed = f :: rest' →
-        f.nextHop = a.toList → SentTo (recordsSeen seen items) a := sorry
+    (sending : sends step.call = true) (room : ¬ step.noRoom) (a : _root_.Link.Nd.Ip6)
+    (gaveUp : GaveUp s r (recordsSeen seen items) a) : ∃ part, part <+: (recordsSeen seen items).ipLog ∧
+      IpNow s { r with ipLog := r.ipLog ++ part } fun st => ∀ f rest, st.q.owed = f :: rest → f.nextHop ≠ a.toList := sorry
 
 end StackAccept.FinalOpen

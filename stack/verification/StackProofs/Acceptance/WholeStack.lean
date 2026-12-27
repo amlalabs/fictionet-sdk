@@ -550,9 +550,10 @@ structure PollDoes (o : Offsets) (s : Settings) (g : Program) (r more : Records)
   left : NothingLeft o s (r.and more) g step.noRoom step.addressing step.now
   /-- What could go to a neighbor went before Link gave its place to a lookup. -/
   answered : ¬ step.noRoom → ∀ a who, ¬ LeftBehind o s r g more step.addressing (msOf step.now) a who
-  /-- The same for the first message of IP, in one run of its rules, as in `NothingLeft.messages`. -/
-  answeredMessage : ¬ step.noRoom → IpNow s r fun st => IpNow s (r.and more) fun new => ∀ a f rest rest', GaveUp s r more a →
-    st.q.owed = f :: rest → new.q.owed = f :: rest' → f.nextHop = a.toList → SentTo more a
+  /-- The same for IP: when Link gave up the place of `a`, there was a time in that poll at which the first message IP owed, if it
+  owed one, was not for `a`. So none that could go stood first all through the poll. -/
+  answeredMessage : ¬ step.noRoom → ∀ a, GaveUp s r more a → ∃ part, part <+: more.ipLog ∧
+    IpNow s { r with ipLog := r.ipLog ++ part } fun st => ∀ f rest, st.q.owed = f :: rest → f.nextHop ≠ a.toList
   link : step.refused = [] → AllDone (linkRules s) r.linkLog more.linkLog (msOf step.now) ∧
     AllDone (linkDuties s) r.linkLog more.linkLog (msOf step.now)
   ip : step.refused = [] → AllDone (ipRules s) r.ipLog more.ipLog (msOf step.now) ∧
