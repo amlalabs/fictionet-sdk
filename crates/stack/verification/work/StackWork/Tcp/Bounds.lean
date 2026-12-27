@@ -182,7 +182,7 @@ def planRowBound (R E F S : Nat) : Nat := 450 + planBound R F S + 8 * E
 /-- One `Tcp.offer`: the row read, ticked unless it was put off below and its
 user timeout is not reached (`151` steps), planned at most twice (a restart
 after idle plans again) or its owed reset moved (`10`). -/
-def offerBound (R E F S : Nat) : Nat := 165 + 2 * planRowBound R E F S
+def offerBound (R E F S : Nat) : Nat := 166 + 2 * planRowBound R E F S
 
 /-- `Tcp.choose_len`: the clock and the deferred rows cleared (a walk over
 the `n` rows), then a walk over the `n` rows offering each at most twice (a
