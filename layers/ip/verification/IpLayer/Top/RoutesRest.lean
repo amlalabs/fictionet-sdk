@@ -32,21 +32,41 @@ theorem RoutesRest.of_wake {wake : U64}
   exact ⟨fun _ route after => early.trans_le (wake_before_route_end mem read4 read6 run (.inl ⟨_, route, rfl⟩) after),
     fun _ route after => early.trans_le (wake_before_route_end mem read4 read6 run (.inr ⟨_, route, rfl⟩) after)⟩
 
+private theorem RoutesRest.select_route4 (rest : RoutesRest mem ip u) {view : IpHostView} (reads : IpReads mem ip view)
+    (clock : ip.host.now.val ≤ t.val) (later : t.val ≤ u.val) (destination : U32) :
+    selectRoute4 view.routes4 destination u = selectRoute4 view.routes4 destination t := by
+  have ⟨rest4, _⟩ := rest view reads
+  rw [reads.stored] at rest4
+  refine congrArg (Option.map Prod.snd) (List.foldl_ext _ _ _ fun _ route listed => ?_)
+  have : route4MatchesAt u destination route = route4MatchesAt t destination route := by
+    unfold route4MatchesAt
+    rw [decide_eq_decide.mpr ⟨later.trans_lt, fun on => rest4 route listed (clock.trans_lt on)⟩]
+  unfold selectRoute4Step
+  rw [this]
+
 /-- A path keeps its next hop from a time not before IP's clock until `u`. -/
 theorem RoutesRest.next_hop4 (rest : RoutesRest mem ip u) {view : IpHostView} (reads : IpReads mem ip view)
     (clock : ip.host.now.val ≤ t.val) (later : t.val ≤ u.val) (source destination : U32) (tos : U8) :
     view.nextHop4 u source destination tos = view.nextHop4 t source destination tos := by
-  have ⟨rest4, _⟩ := rest view reads
-  rw [reads.stored] at rest4
-  have same : selectRoute4 view.routes4 destination u = selectRoute4 view.routes4 destination t := by
-    refine congrArg (Option.map Prod.snd) (List.foldl_ext _ _ _ fun _ route listed => ?_)
-    have : route4MatchesAt u destination route = route4MatchesAt t destination route := by
-      unfold route4MatchesAt
-      rw [decide_eq_decide.mpr ⟨later.trans_lt, fun on => rest4 route listed (clock.trans_lt on)⟩]
-    unfold selectRoute4Step
-    rw [this]
   unfold IpAdmissionView.nextHop4
-  rw [same]
+  rw [rest.select_route4 reads clock later destination]
+
+/-- Until IP's wake, the routes admit the same IPv4 source through any-IP and pick the same hop. -/
+theorem RoutesRest.taking4 (rest : RoutesRest mem ip u) {view : IpHostView} (reads : IpReads mem ip view)
+    (clock : ip.host.now.val ≤ t.val) (later : t.val ≤ u.val) (source destination : U32) (tos : U8) :
+    let before := { view.toIpAdmissionView with stored := t }
+    let after := { view.toIpAdmissionView with stored := u }
+    after.takes4 source = before.takes4 source ∧
+      after.nextHop4 u source destination tos = before.nextHop4 t source destination tos := by
+  dsimp only
+  have takes : ({ view.toIpAdmissionView with stored := u } : IpAdmissionView).takes4 source =
+      ({ view.toIpAdmissionView with stored := t } : IpAdmissionView).takes4 source := by
+    unfold IpAdmissionView.takes4
+    rw [rest.select_route4 reads clock later source]
+    rfl
+  refine ⟨takes, ?_⟩
+  unfold IpAdmissionView.nextHop4
+  rw [takes, rest.select_route4 reads clock later destination]
 
 theorem RoutesRest.next_hop6 (rest : RoutesRest mem ip u) {view : IpHostView} (reads : IpReads mem ip view)
     (clock : ip.host.now.val ≤ t.val) (later : t.val ≤ u.val) (destination : U128) :

@@ -1,3 +1,4 @@
+import LinkLayer.Lemmas.StationSend.DestinationSlot
 import LinkLayer.Top.HeaderWaits
 
 /-! # What `send_to` answers, and the header it answers from
@@ -55,5 +56,23 @@ theorem header_bare_not_later (bare : s.medium = .Ip) : header mem s request ≠
   intro ran
   cases (LinkEffect.header_effect mem s request _).mp (LinkEffect.header_answer_of_ok mem s next request _ ran) with
   | v4 _ eth _ _ | v6 _ _ eth _ _ => rw [bare] at eth; cases eth
+
+/-- A packet to 255.255.255.255 never waits: every station on the link is meant. -/
+theorem header_limited_not_later (to_ : request.next_hop = .V4 (core.num.U32.to_be_bytes core.num.U32.MAX)) :
+    header mem s request ≠ ok (.Later, next) := by
+  intro ran
+  cases (LinkEffect.header_effect mem s request _).mp (LinkEffect.header_answer_of_ok mem s next request _ ran) with
+  | v6 _ _ _ hop => cases to_.symm.trans hop
+  | v4 _ _ hop send =>
+    cases to_.symm.trans hop
+    cases send with
+    | waiting dest =>
+      obtain ⟨_, slotted⟩ := (LinkEffect.destination_effect mem s _ _).mp dest
+      have all := AddressOctets.u32_from_to core.num.U32.MAX
+      have cached := LinkEffect.cached_link_eq mem s core.num.U32.MAX s.now
+      split at cached
+      · have found := LinkEffect.destination_slot_v4_cached mem s _ _ (by rw [all, LinkEffect.link_local_broadcast_eq]; decide) (all.symm ▸ cached)
+        cases Library.ok_inj (slotted.symm.trans found)
+      · cases Library.ok_inj (slotted.symm.trans (LinkEffect.destination_slot_broadcast mem s _ all cached))
 
 end LinkLayerTop

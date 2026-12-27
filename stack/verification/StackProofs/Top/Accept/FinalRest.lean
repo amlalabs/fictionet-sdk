@@ -1,19 +1,17 @@
 import StackProofs.Top.Accept.AtRestAnswers
 import StackProofs.Top.Accept.AtRestConnections
+import StackProofs.Top.Accept.AtRestDatagrams
 import StackProofs.Top.Accept.AtRestMessages
 import StackProofs.Top.Accept.AtRestResets
 import StackProofs.Top.Accept.AtRestStream
 import StackProofs.Top.Accept.AtRestSyns
-import StackProofs.Top.Accept.FinalOpenRest
 import StackProofs.Top.Accept.FinalWakeArm
 
 /-! # Nothing is left of a stack at rest
 
 `nothing_left_at_rest` is `NothingLeft` with no frame refused. A poll that sends and in which the device took every frame
 leaves the stack at rest (`Stood.left`: `PollDoes.left`), and a question for the next poll is answered with the time it
-counts from, or the stack is at rest at that time (`CallRan.wakeNow`: `WakesFor.now`).
-
-It is NOT proved: it reads the lemma of `FinalOpenRest`. -/
+counts from, or the stack is at rest at that time (`CallRan.wakeNow`: `WakesFor.now`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -32,9 +30,11 @@ theorem nothing_left_at_rest {state : p.State} {m : PublicModel p} {g : Program}
   stream := stream_at_rest stood rest
   connections := connections_at_rest stood rest
   resets := resets_at_rest stood rest
-  datagrams := by simpa only [false_or] using FinalOpen.datagrams stood rest
+  datagrams := by simpa only [false_or] using datagrams_at_rest stood rest
   messages := by simpa only [or_false, or_assoc] using messages_at_rest stood rest
   answers := by simpa only [or_false] using answers_at_rest stood rest
+
+#print axioms nothing_left_at_rest
 
 variable {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
   {seen : List (PublicObservation p)} {items : List UdpItem} {g told : Program} {r more : Records} {step : Step}

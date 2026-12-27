@@ -1,4 +1,5 @@
 import IpLayer.Effect.HeaderTo
+import IpLayer.Effect.Initialization4
 import IpLayer.Effect.Host.HeaderFor
 import IpLayer.Top.Admission.Reads
 import IpLayer.Top.RecordHop4
@@ -27,6 +28,22 @@ def AnswersHop4 (hop : Option U32) : fictionet_core.layer.Sending (fictionet_int
   | .Now head => ∃ next, hop = some next ∧ head.requested.next_hop = .V4 (core.num.U32.to_be_bytes next)
   | .Never why => hop = none ∨ ∃ most, why = .TooLarge most
   | .Later => False
+
+/-- Once the hop is known, IP refuses only a packet that is too large or has no hop. -/
+private theorem header4_answers {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {request : fictionet_interface_datagrams.IpSend U32 Unit} {destination : U32} {hop address} {answer}
+    (made : IpEffect.Address4 hop address) (run : Host.header4 mem host request destination address = ok answer) :
+    AnswersHop4 hop answer := by
+  obtain ⟨_, _, run⟩ := IpEffect.header4_run mem run
+  cases (IpEffect.header_to_effect _ _ _ _ _).mp run with
+  | noRoute => cases made; exact .inl rfl
+  | tooLarge => exact .inr ⟨_, rfl⟩
+  | now =>
+    cases made with
+    | some read =>
+      simp only [fictionet_core.addresses.Address.v4, lift, Std.bind_ok] at read
+      cases Library.ok_inj read
+      exact ⟨_, rfl, rfl⟩
 
 private theorem top_octet {address top : U32} (read : address >>> 24#i32 = ok top) : top.val = address.val / 2 ^ 24 := by
   obtain ⟨_, run, value⟩ := Library.ok_of_spec (show address >>> 24#i32 ⦃ r => r.val = address.val / 2 ^ 24 ⦄ by
@@ -141,17 +158,99 @@ theorem RoutedInv.header_hop4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (re
         | lookup _ route => exact Library.ok_inj ((admission.next_hop4_run _ _ _ _).symm.trans route)
         | cached _ cached => exact inv.cached_hop4 reads cached held _ _
       rw [next]
-      obtain ⟨_, _, made⟩ := IpEffect.header4_run mem header
-      cases (IpEffect.header_to_effect _ _ _ _ _).mp made with
-      | noRoute => cases address; exact .inl rfl
-      | tooLarge => exact .inr ⟨_, rfl⟩
-      | now =>
-        cases address with
-        | some read =>
-          simp only [fictionet_core.addresses.Address.v4, lift, Std.bind_ok] at read
-          cases Library.ok_inj read
-          exact ⟨_, rfl, rfl⟩
+      exact header4_answers address header
+
+/-- An unheld, named IPv4 source accepted by IP uses the any-IP route and never waits at IP. -/
+theorem RoutedInv.header_taken_hop4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads : IpReads mem ip view)
+    {request : fictionet_interface_datagrams.IpSend U32 Unit} {source destination : Std.Array U8 4#usize}
+    (four : request.source = .V4 source) (to_ : request.destination = .V4 destination)
+    (named : core.num.U32.from_be_bytes source ≠ 0#u32)
+    (unheld : view.holds4 (core.num.U32.from_be_bytes source) = false) {answer}
+    (run : Host.header_for mem ip.host request = ok answer)
+    (takes : ∀ why, answer ≠ .Never why) :
+    view.takes4 (core.num.U32.from_be_bytes source) = true ∧
+      AnswersHop4 (view.nextHop4 ip.host.now (core.num.U32.from_be_bytes source)
+        (core.num.U32.from_be_bytes destination) request.tos) answer := by
+  have admission := inv.admission_reads reads
+  cases (IpEffect.header_for_effect mem _ _ _).mp run with
+  | mixed | zeroTtl | unspecifiedRefused | unowned => exact (takes _ rfl).elim
+  | v6 there | v6Refused there => cases to_.symm.trans there
+  | unspecified _ here _ _ _ boot _ =>
+    cases four.symm.trans here
+    have boot := Library.ok_inj ((IpEffect.initialization4_eq _ _ _).symm.trans boot)
+    simp only [IpEffect.initializing4, Bool.and_eq_true, decide_eq_true_eq] at boot
+    exact (named boot.1.2).elim
+  | held _ here _ _ _ own _ =>
+    cases four.symm.trans here
+    rw [admission.holds4_run, unheld] at own
+    cases Library.ok_inj own
+  | anyIp there here _ _ _ _ ours header =>
+    cases four.symm.trans here
+    cases to_.symm.trans there
+    have take := Library.ok_inj ((admission.takes4_run _).symm.trans ours)
+    refine ⟨take, ?_⟩
+    cases IpEffect.header_any_ip4_to_run mem header with
+    | refused | broadcast => exact (takes _ rfl).elim
+    | routed _ _ _ route address made _ =>
+      rw [Library.ok_inj ((admission.next_hop4_run _ _ _ _).symm.trans route)]
+      exact header4_answers address made
+
+/-- The limited broadcast address is its own next hop, from any source: it is never forwarded (RFC 1122 3.2.1.3 (c)). -/
+private theorem nextHop4_limited (view : IpAdmissionView) (clock : U64) (source : U32) (tos : U8) :
+    view.nextHop4 clock source core.num.U32.MAX tos = some core.num.U32.MAX := by
+  have direct (cfg : HostConfig) (from_ : List UInt8) : direct4 cfg from_ (natBytes 4 core.num.U32.MAX.val) = true := by
+    unfold direct4
+    rw [show limited4 (natBytes 4 core.num.U32.MAX.val) = true by decide, Bool.or_true, Bool.true_or, Bool.true_or]
+  unfold IpAdmissionView.nextHop4 hop4WithStatic
+  rw [ite_eq_left (direct _ _), ite_self]
+
+/-- A packet that IP takes to the limited broadcast address goes to that address, from any source. -/
+theorem RoutedInv.header_limited4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads : IpReads mem ip view)
+    {request : fictionet_interface_datagrams.IpSend U32 Unit}
+    (to_ : request.destination = .V4 (core.num.U32.to_be_bytes core.num.U32.MAX)) {answer}
+    (run : Host.header_for mem ip.host request = ok answer) (takes : ∀ why, answer ≠ .Never why) :
+    ∃ header, answer = .Now header ∧ header.requested.next_hop = .V4 (core.num.U32.to_be_bytes core.num.U32.MAX) := by
+  have admission := inv.admission_reads reads
+  suffices AnswersHop4 (some core.num.U32.MAX) answer by
+    cases answer with
+    | Now header => obtain ⟨_, is, goes⟩ := this; cases is; exact ⟨header, rfl, goes⟩
+    | Later => exact this.elim
+    | Never => exact (takes _ rfl).elim
+  have table {source : U32} {hop} (route : Host.next_hop4_for_at mem ip.host source core.num.U32.MAX request.tos
+      ip.host.now = ok hop) : hop = some core.num.U32.MAX :=
+    Library.ok_inj (route.symm.trans ((admission.next_hop4_run _ _ _ _).trans (congrArg ok (nextHop4_limited _ _ _ _))))
+  cases (IpEffect.header_for_effect mem _ _ _).mp run with
+  | mixed | zeroTtl | unspecifiedRefused | unowned => exact (takes _ rfl).elim
+  | v6 there | v6Refused there => cases to_.symm.trans there
+  | unspecified there _ _ _ zero _ route =>
+    cases to_.symm.trans there
+    cases route with
+    | badDestination => exact (takes _ rfl).elim
+    | routed _ _ _ found address header =>
+      rw [AddressOctets.u32_from_to] at found
+      cases found with
+      | lookup _ route => exact table route ▸ header4_answers address header
+      | cached assigned => exact (assigned zero).elim
+  | held there _ _ _ _ own route =>
+    cases to_.symm.trans there
+    have own := Library.ok_inj ((admission.holds4_run _).symm.trans own)
+    cases route with
+    | badDestination => exact (takes _ rfl).elim
+    | routed _ _ _ found address header =>
+      rw [AddressOctets.u32_from_to] at found
+      cases found with
+      | lookup _ route => exact table route ▸ header4_answers address header
+      | cached _ cached =>
+        exact (inv.cached_hop4 reads cached own ip.host.now request.tos).symm.trans (nextHop4_limited _ _ _ _) ▸
+          header4_answers address header
+  | anyIp there _ _ _ _ _ _ header =>
+    cases to_.symm.trans there
+    rw [AddressOctets.u32_from_to] at header
+    cases IpEffect.header_any_ip4_to_run mem header with
+    | refused | broadcast => exact (takes _ rfl).elim
+    | routed _ _ _ route address header => exact table route ▸ header4_answers address header
 
 #print axioms RoutedInv.header_hop4
+#print axioms RoutedInv.header_limited4
 
 end IpLayerTop

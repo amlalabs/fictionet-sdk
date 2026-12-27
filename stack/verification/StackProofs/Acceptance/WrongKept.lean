@@ -9,8 +9,9 @@ A host at 10.0.0.1/24, with no route, router or Redirect, has a datagram for 10.
 * `kept_refuted`: the host does not wait for the link address of 10.0.0.9, and may ask for it now. No clause lets it keep the
   datagram, whatever other hop it waits for.
 * `waits_for_hop`: it does wait for that. Then it has the reason `NothingLeft.datagrams` asks for.
+* `asks_none_refuted`: a stack that asks for no neighbour keeps no datagram, from a source taken by `any_ip` either.
 
-Both are said of the records alone: no theorem carries them to a whole run of the stack. -/
+All are said of the records alone: no theorem carries them to a whole run of the stack. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open IpLayerHost IpLayerTop FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -66,7 +67,8 @@ theorem kept_refuted {slot : Usize} {n : Nat} {rest : List (Nat × Datagram)}
     (idle : ¬ (LinkWaits s r [10, 0, 0, 9] ∨ NoRequestYet s r (msOf clock) [10, 0, 0, 9])) :
     ¬ NothingLeft o s r g False addressing clock := by
   intro nothing
-  rcases nothing.datagrams slot _ rest waits with ⟨from_, goes, hop, ⟨st, run, first⟩, asks⟩ | no | ⟨six, -⟩ | ⟨six, -⟩
+  rcases nothing.datagrams slot _ rest waits with ⟨from_, goes, hop, ⟨st, run, first⟩, asks⟩ | no | ⟨six, -⟩ | ⟨six, -⟩ |
+    ⟨-, -, _, ⟨st, run, _, _, _, -, -, -, took, -⟩, -⟩
   · obtain rfl := (goes_from_ten1 left held from_).mp goes
     rw [left.remote] at first
     have near := straight (c := s.ip) (host st run)
@@ -79,6 +81,20 @@ theorem kept_refuted {slot : Usize} {n : Nat} {rest : List (Nat × Datagram)}
   · exact no
   · rw [left.source] at six; cases six
   · rw [left.source] at six; cases six
+  · rw [IpEvolvedState.takes4, (host st run).routes] at took
+    exact absurd (Bool.and_eq_true_iff.mp took).2 nofun
+
+/-- From any IPv4 source, one taken by `any_ip` too, no datagram is kept by a stack that asks for no neighbour. -/
+theorem asks_none_refuted {slot : Usize} {n : Nat} {rest : List (Nat × Datagram)} (waits : waiting r slot = (n, d) :: rest)
+    (four : isV6 d.source = false) (idle : ∀ hop, ¬ (LinkWaits s r hop ∨ NoRequestYet s r (msOf clock) hop)) :
+    ¬ NothingLeft o s r g False addressing clock := by
+  intro nothing
+  rcases nothing.datagrams slot _ rest waits with ⟨_, -, hop, -, asks⟩ | no | ⟨six, -⟩ | ⟨six, -⟩ | ⟨-, -, hop, -, asks⟩
+  · exact idle hop asks
+  · exact no
+  · cases four.symm.trans six
+  · cases four.symm.trans six
+  · exact idle hop asks
 
 theorem waits_for_hop {st : IpEvolvedState} (run : ControlRun s.ip (ipStart s) r.ipLog st) (one : OneAddress st)
     (held : heldBy addressing false = [(0x0A000001, 24)]) (left : LeftToHost d) (asks : LinkWaits s r [10, 0, 0, 9]) :

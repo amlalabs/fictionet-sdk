@@ -1,6 +1,8 @@
 import StackProofs.Top.Accept.AnswersKept
 import StackProofs.Top.Accept.AssignedStand
 import StackProofs.Top.Accept.CauseStand
+import StackProofs.Top.Accept.DatagramsWaitStand
+import StackProofs.Top.Accept.DatagramSources
 import StackProofs.Top.Accept.DialFrameClocks
 import StackProofs.Top.Accept.DialsTimed
 import StackProofs.Top.Accept.LimitsKept
@@ -83,6 +85,8 @@ structure Stood (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m : Pu
   services : ServicesKept p.tcp.fictionet_layer_tcpmemoryMemoryInst state.sockets.tcp.host r
   answers : AnswersKept state.ifaceState.stack.last_now.val g r
   installs : InstallsFour s r
+  datagramPaths : WaitsStand (DatagramsWait p) state.ifaceState.stack state.sockets
+  datagramSources : DatagramSources r.udpLog
 
 /-- The medium of the native Link is the one of the settings. -/
 theorem Stood.medium {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program}
@@ -118,6 +122,7 @@ theorem Stood.on {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : P
     assigned := fun ethernet => { stood.assigned ethernet with }
     routers := { stood.routers with }
     paths := { stood.paths with }
+    datagramPaths := { stood.datagramPaths with }
     messages := stood.messages.on driver device
     stations := stood.stations.on driver device
     stale := ⟨stood.stale.owns, stood.stale.never⟩ }
@@ -147,6 +152,7 @@ theorem Stood.back {o : Offsets} {s : Settings} {n : Nat} {D : Type} {driver : d
     assigned := fun ethernet => { stood.assigned ethernet with }
     routers := { stood.routers with }
     paths := { stood.paths with }
+    datagramPaths := { stood.datagramPaths with }
     messages := stood.messages.back device
     stations := stood.stations.back device
     stale := ⟨stood.stale.owns, stood.stale.never⟩ }

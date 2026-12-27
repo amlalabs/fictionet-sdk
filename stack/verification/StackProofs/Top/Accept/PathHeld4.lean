@@ -20,6 +20,19 @@ open StackGlue.Poll StackAcceptJoin
 variable {p : PublicProfile} {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p}
   {g : Program} {r : Records} {t : U64} {source destination : U32} {tos : U8}
 
+/-- IP's next hop for a path from an address the host holds is where its record sends the path. -/
+theorem Stood.goes4 (stood : Stood o s n state m g r) {view : IpHostView}
+    (reads : IpReads (StackEffect.Tx.ipMem p.R p.MB) state.ifaceState.stack.ip view) (held : view.holds4 source = true)
+    {hop : U32} (goes : view.nextHop4 t source destination tos = some hop) :
+    GoesTo s r t.val ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩ (bytes4 hop) := by
+  obtain ⟨st, run, recorded⟩ := stood.with_.reached.record_hop4 reads
+  have first := ((recorded source).2 held t destination tos _).mpr ⟨hop, goes, rfl⟩
+  rw [four_octets hop, ← stood.with_.holds.ip] at first
+  refine ⟨st, ?_, first⟩
+  unfold ipStart
+  rw [stood.with_.holds.ip, stood.with_.records.ipLog]
+  exact run.any_start
+
 private theorem path_held4_read (stood : Stood o s n state m g r)
     (waits : PathWaits4 state.ifaceState.stack t source destination tos) :
     let path : PathKey := ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩
@@ -42,10 +55,8 @@ private theorem path_held4_read (stood : Stood o s n state m g r)
     cases next : view.nextHop4 t source destination tos with
     | none => exact .inr (.inl (stood.no_hop (now_ (by simp [hop, next]))))
     | some address =>
-      refine .inr (.inr ⟨address, ?_,
+      exact .inr (.inr ⟨address, stood.goes4 reads held next,
         (waits view address reads held next).resolve_right stood.link.over⟩)
-      rw [← four_octets]
-      exact now_ ((hop _).mpr ⟨address, next, rfl⟩)
 
 theorem path_held4_cases (stood : Stood o s n state m g r) (rest : AtRest state t.val)
     (waits : PathWaits4 state.ifaceState.stack t source destination tos) :

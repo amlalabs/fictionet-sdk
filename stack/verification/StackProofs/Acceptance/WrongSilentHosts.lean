@@ -158,16 +158,30 @@ theorem held_one {addressing : iface.Addressing} (held : heldBy addressing false
   simp only [Prod.mk.injEq] at same
   rw [show address = 3221225985#u32 from UScalar.eq_of_val_eq same.1, show long = 24#u8 from UScalar.eq_of_val_eq same.2]
 
+/-- On its record IP holds what the interface shows. -/
+theorem addrs_one {s : Settings} {r : Records} {step : Step} {asked : time.Instant} {said : iface.PollResult}
+    (inForce : InForce s r step) (call : step.call = .poll asked said) (held : heldBy step.addressing false = [(3221225985, 24)])
+    {st : IpEvolvedState} (run : ControlRun s.ip (ipStart s) r.ipLog st) : st.addrs4 = [⟨3221225985#u32, 24#u8⟩] := by
+  obtain ⟨set, ran, is⟩ := inForce.settings
+  rw [call] at is
+  rw [run_addresses run, ← run_addresses ran, is.1, held_one held]
+
+/-- So 192.0.2.1 is an address it holds. -/
+theorem here_held {s : Settings} {r : Records} {step : Step} {asked : time.Instant} {said : iface.PollResult}
+    (inForce : InForce s r step) (call : step.call = .poll asked said) (held : heldBy step.addressing false = [(3221225985, 24)]) :
+    ¬ NotHeld s r [192, 0, 2, 1] := by
+  rintro ⟨st, run, no⟩
+  have addrs := addrs_one inForce call held run
+  obtain ⟨_, _, _, _, _, _, _, _, _, _⟩ := st
+  cases addrs
+  cases no
+
 /-- A packet from 192.0.2.1 to 192.0.2.7 goes to 192.0.2.7 first. -/
 theorem straight_there {s : Settings} {r : Records} {step : Step} {asked : time.Instant} {said : iface.PollResult}
     (inForce : InForce s r step) (call : step.call = .poll asked said) (held : heldBy step.addressing false = [(3221225985, 24)])
     {now : Nat} {hop : List UInt8} (goes : GoesTo s r now (pathOf [192, 0, 2, 1] [192, 0, 2, 7] 0) hop) : hop = [192, 0, 2, 7] := by
   obtain ⟨st, run, goes⟩ := goes
-  obtain ⟨set, ran, is⟩ := inForce.settings
-  rw [call] at is
-  have addrs : st.addrs4 = [⟨3221225985#u32, 24#u8⟩] := by
-    rw [run_addresses run, ← run_addresses ran, is.1, held_one held]
-  have direct_ := there_direct (c₀ := s.ip) addrs
+  have direct_ := there_direct (c₀ := s.ip) (addrs_one inForce call held run)
   generalize is : pathOf [192, 0, 2, 1] [192, 0, 2, 7] 0 = path at goes
   cases goes with
   | onLink => rw [← is]; rfl
@@ -343,7 +357,7 @@ theorem asksEight_refuted (sources : fictionet_layer_link.Sources) (ports : entr
   have left := (does (by rw [c₈]; rfl)).left.datagrams sent.slot (0, sent) [] first
   dsimp only at left
   rw [source, dest, show ninth.remote.address = there.address from rfl, there_octets] at left
-  rcases left with ⟨from_, from_here, hop, goes, why⟩ | no | ⟨no, _⟩ | ⟨no, _⟩
+  rcases left with ⟨from_, from_here, hop, goes, why⟩ | no | ⟨no, _⟩ | ⟨no, _⟩ | ⟨_, no, _⟩
   · rw [GoesFrom, source, ite_eq_right (fun zero => absurd zero.1 (by unfold Unspecified; decide))] at from_here
     rw [from_here, here_octets] at goes
     obtain rfl := straight_there shown₈.inForce c₈ held₈ goes
@@ -361,6 +375,8 @@ theorem asksEight_refuted (sources : fictionet_layer_link.Sources) (ports : entr
   · exact no rfl
   · cases no
   · cases no
+  · rw [source, here_octets] at no
+    exact here_held shown₈.inForce c₈ held₈ no
 
 end
 

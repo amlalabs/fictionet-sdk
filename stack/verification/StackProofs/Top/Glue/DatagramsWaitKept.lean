@@ -1,0 +1,48 @@
+import StackProofs.Top.Glue.DatagramsWait
+import StackProofs.Top.Glue.PollRankUdpFrame
+import StackProofs.Top.Glue.WaitsKept
+
+/-! # The paths of the datagrams UDP put off still wait, through a poll
+
+UDP's part of the walk through a poll (`DatagramsWait.kept`). -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_core.addresses fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {p : PublicProfile}
+
+private theorem EachPutOff.carried {Q : Stack p.R p.MB → U64 → Address → Address → U8 → Prop}
+    (untold : ∀ {a b t source destination tos}, Q a t source destination tos → Untold a b → Q b t source destination tos) :
+    WaitsCarried p (EachPutOff p Q) where
+  untold waits same := waits.weaker (untold · same)
+  told waits run _ := fun _ => (waits 0#u64).unblocked run
+  failed waits failed run _ := fun _ => (waits 0#u64).failed_v6 failed run
+  sync waits run _ := fun _ => (waits 0#u64).sync run
+  marks := id
+  table waits _ := waits
+
+/-- What each call of a poll does to the datagrams UDP put off. Until UDP is asked for its reports, some may have been put
+off before. -/
+theorem DatagramsWait.kept (p : PublicProfile) : WaitsKept p (DatagramsMayWait p) (DatagramsWait p) where
+  toWaitsCarried := EachPutOff.carried DatagramWaitsNow.untold
+  first := EachPutOff.carried DatagramMayWait.untold
+  before waits := waits.weaker DatagramWaitsNow.may
+  arrive waits run := fun t => (waits t).arrive run
+  learned waits run := fun t => (waits t).learned run
+  pull waits run := fun t => (DatagramsPutOff.pull waits run t).weaker fun _ _ _ ⟨now_, waits⟩ => ⟨now_.symm, waits.2 now_.symm⟩
+  finish waits run := fun t => (waits t).finish run
+  pulled waits run := by
+    obtain ⟨_, _, _, -, pulled, rfl⟩ := udpPulled_ran run
+    exact fun t => ((waits t).pull_all pulled).weaker fun _ _ _ => And.right
+  textWaits waits _ := waits
+  runTimers waits _ := waits
+  tcp here _ waits ran := fun t => (tcp_step_keeps_udp _ _ _ _ ran).1 ▸
+    waits.weaker (·.untold (.tcp_step here.choose_spec.1.lower.ready ran)) t
+  udp here rest waits ran := waits.udp_step here rest.1 rest.2 ran
+
+#print axioms DatagramsWait.kept
+
+end StackGlue.Poll

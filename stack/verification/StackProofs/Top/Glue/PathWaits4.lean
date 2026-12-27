@@ -86,6 +86,25 @@ theorem PathWaits4.no_hop (at_ : LowerAt m (unlimitedStack i.stack)) (routes : I
     · cases none_
     · exact absurd rfl (small _)
 
+/-- A deferred frame keeps Link's request for the IPv4 hop the header named. -/
+theorem frame_still_asks4 (there : PublicLowerReached p i m) (at_ : LowerAt m (unlimitedStack i.stack))
+    (none_ : LinkLayerForm.NoneDue i.stack.link i.stack.last_now) {header : layer.Header (fictionet_interface_packets.Frame U32)}
+    {next : U32} (goes : header.requested.next_hop = .V4 (core.num.U32.to_be_bytes next)) {headed asked link token}
+    (hop : linkTakes.LayerInst.header i.stack.link header.requested = ok (.Later, headed))
+    (want : linkTakes.LayerInst.want headed i.stack.last_now header.requested = ok asked)
+    (resolving : linkTakes.LayerInst.resolving_v6 asked header.requested = ok (token, link)) :
+    StillAsks link next i.stack.last_now := by
+  obtain ⟨_, read, -⟩ := LinkEffect.resolving_v6_read asked header.requested
+  obtain ⟨-, rfl⟩ := Library.ok_pair_inj (read.symm.trans resolving)
+  have related : LinkRelated m.base (unlimitedStack i.stack).link := ⟨_, _, at_.link⟩
+  have medium : m.base.medium = .Ethernet := related.medium.symm.trans (show i.stack.link.medium = _ from later_ethernet hop)
+  have eth : EthernetAt headed := (related.header (LinkReceiveLimit.unboundedReceive_header hop).1).ethernet medium
+  have now_ : i.stack.link.now = i.stack.last_now :=
+    UScalar.eq_of_val_eq (Nat.le_antisymm there.ready.linkClock none_.1)
+  have asks := there.called.still_asks eth (related.hold medium) none_.idle (now_ ▸ stack_time_half there.maxTime) goes hop (now_ ▸ want)
+  rw [AddressOctets.u32_from_to, now_] at asks
+  exact asks
+
 /-- **The start.** IP has a header for the datagram, Link has nothing to do and has to look the hop up first. The stack
 asks Link for it, as a transport's step does. -/
 theorem PathWaits4.refused (there : PublicLowerReached p i m) (at_ : LowerAt m (unlimitedStack i.stack))
@@ -100,22 +119,13 @@ theorem PathWaits4.refused (there : PublicLowerReached p i m) (at_ : LowerAt m (
   intro view next reads held route
   obtain ⟨_, carries⟩ := at_.ip_carries request
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj (carries.header.symm.trans ready)
-  obtain ⟨_, read, -⟩ := LinkEffect.resolving_v6_read asked header.requested
-  obtain ⟨-, rfl⟩ := Library.ok_pair_inj (read.symm.trans resolving)
   rw [same.2] at reads
   have answers := answers at_ routes asks ready reads held (.inl nofun)
   rw [route] at answers
   obtain ⟨_, is, goes⟩ := answers
   cases is
-  have related : LinkRelated m.base (unlimitedStack i.stack).link := ⟨_, _, at_.link⟩
-  have medium : m.base.medium = .Ethernet := related.medium.symm.trans (show i.stack.link.medium = _ from later_ethernet hop)
-  have eth : EthernetAt headed := (related.header (LinkReceiveLimit.unboundedReceive_header hop).1).ethernet medium
-  have now_ : i.stack.link.now = i.stack.last_now :=
-    UScalar.eq_of_val_eq (Nat.le_antisymm there.ready.linkClock none_.1)
-  have asks := there.called.still_asks eth (related.hold medium) none_.idle (now_ ▸ stack_time_half there.maxTime) goes hop (now_ ▸ want)
-  rw [AddressOctets.u32_from_to, now_] at asks
   rw [same.1]
-  exact .inl asks
+  exact .inl (frame_still_asks4 there at_ none_ goes hop want resolving)
 
 #print axioms PathWaits4.untold
 #print axioms PathWaits4.no_hop

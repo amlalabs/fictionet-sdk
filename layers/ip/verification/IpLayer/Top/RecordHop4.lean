@@ -1,4 +1,5 @@
 import IpLayer.Top.Admission.Reads
+import IpLayer.Top.Admission.NextHop4
 import IpLayer.Top.Error4.EndReply
 import IpLayer.Top.HostView
 import IpLayer.Top.SendKeepsRouting
@@ -69,6 +70,27 @@ theorem RoutedInv.record_hop4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (fr
   rw [IpAdmissionView.nextHop4, view.not_taken held, Bool.and_false, ite_eq_right Bool.false_ne_true, reads.redirect4]
   exact routed_orderedFirstHopWithStatic_iff_orderedHop4 inv.paths (redirUnicast_of_host inv.redirGateway) fresh
     (selectRoute4_ordered _ _ _)
+
+/-- The IPv4 next hop also agrees with the record when it counts the source taken by any-IP. -/
+theorem RoutedInv.record_taken_hop4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q)
+    (fresh : r4 = [] ∨ NoStaleRoute4 (redirOf ip.host) q.paths) (reads : IpReads mem ip view)
+    {source destination : U32} {tos : U8} {hop : List UInt8} :
+    let at_ := { view.toIpAdmissionView with stored := now }
+    OrderedFirstHopWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) (at_.takenFrom4 source destination))
+        r4 r6 q.paths now.val ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩ hop ↔
+      ∃ y, at_.nextHop4 now source destination tos = some y ∧ hop = natBytes 4 y.val := by
+  obtain ⟨rfl, rfl, rfl⟩ := inv.reads4 reads
+  let at_ := { view.toIpAdmissionView with stored := now }
+  have order := selectRoute4_ordered view.routes4 destination now
+  have first := orderedFirstHop4_iff (cfg := hostOf view.config view.addresses4 e6 g4 g6)
+    (r6 := r6) (tos := tos.val) (source := natBytes 4 source.val) (destination := natBytes 4 destination.val) (hop := hop)
+    inv.paths.failed (by rw [addr4_natBytes]; exact order)
+  have held := first.symm.trans
+    (routed_orderedFirstHopWithStatic_iff_orderedHop4 (g4 := g4) (g6 := g6) (r6 := r6)
+      (src := source) (tos := tos) (hop := hop) inv.paths (redirUnicast_of_host inv.redirGateway) fresh order)
+  rw [← reads.redirect4] at held
+  exact (orderedFirstHop4_iff (cfg := hostConfigTaking _ (at_.takenFrom4 source destination)) (r6 := r6)
+    inv.paths.failed (by rw [addr4_natBytes]; exact order)).trans (nextHop4_firstHop (view := at_) held)
 
 /-- `after` has what `view` has of all that a next hop depends on: every field of `IpAdmissionView` but the clock and the
 time a packet has to be whole. -/

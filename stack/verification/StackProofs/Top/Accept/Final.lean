@@ -42,6 +42,8 @@ theorem stands_start {initial : p.State} (start : PublicNetStart p initial) {s :
       texts := ⟨.start (made.tcpLog ▸ reached.tcp.1), nofun⟩
       link := .of_start start made
       paths := PathsWait.start start
+      datagramPaths := DatagramsWait.start start
+      datagramSources := by simp [DatagramSources, acceptedIn]
       messages := .start start made rfl rfl rfl
       cause := .start _ _
       stale := .start made reached

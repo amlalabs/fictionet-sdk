@@ -126,6 +126,121 @@ theorem RoutedInv.takes6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads :
           cases lookup with
           | later not_ => cases Library.ok_inj (holds.symm.trans not_)
 
+/-- An IPv6 send IP accepts uses the next hop of the reading, including for
+a source IP accepts through its routes. -/
+theorem RoutedInv.header_now_hop6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads : IpReads mem ip view)
+    {request : fictionet_interface_datagrams.IpSend U32 Unit} {source destination : Std.Array U8 16#usize}
+    (six : request.source = .V6 source) (to_ : request.destination = .V6 destination) {header}
+    (run : Host.header_for mem ip.host request = ok (.Now header)) :
+    AnswersHop6 (view.nextHop6 ip.host.now (core.num.U128.from_be_bytes destination)) (.Now header) ∧
+      (core.num.U128.from_be_bytes source ≠ 0#u128 → ∃ a, view.holds6 a = true) := by
+  have table {hop} (route : Host.next_hop6 mem ip.host (core.num.U128.from_be_bytes destination) = ok hop) :
+      hop = (view.nextHop6 ip.host.now (core.num.U128.from_be_bytes destination)).map
+        fun next => .V6 (core.num.U128.to_be_bytes next) :=
+    Library.ok_inj (route.symm.trans ((inv.admission_reads reads).six.next_hop6_run _ _))
+  have route {hop} (run : Host.route6_for mem ip.host request (core.num.U128.from_be_bytes destination) = ok (.Ok hop)) :
+      hop = (view.nextHop6 ip.host.now (core.num.U128.from_be_bytes destination)).map
+        (fun next => .V6 (core.num.U128.to_be_bytes next)) ∧
+      (core.num.U128.from_be_bytes source ≠ 0#u128 → ∃ a, view.holds6 a = true) := by
+    cases (IpEffect.route6_for_effect mem _ _ _ _).mp run with
+    | checked here _ _ _ _ _ _ pick =>
+      cases six.symm.trans here
+      cases pick with
+      | unspecified zero _ found => exact ⟨table found, fun named => (named zero).elim⟩
+      | cached _ cached made =>
+        simp only [fictionet_core.addresses.Address.v6, lift, Std.bind_ok] at made
+        refine ⟨?_, ?_⟩
+        · rw [inv.cached_hop6 reads cached, ← Library.ok_inj made]
+          rfl
+        · intro _
+          obtain ⟨same, _⟩ := IpEffect.cachedHop6_hit cached
+          refine ⟨core.num.U128.from_be_bytes source, ?_⟩
+          rw [IpAdmissionView.holds6, (inv.reads6 reads).2.1]
+          exact (inv.routeCache.last6_valid _ _ _ same).1
+      | lookup _ _ lookup =>
+        cases lookup with
+        | held held found =>
+          exact ⟨table found, fun _ =>
+            ⟨_, Library.ok_inj (((inv.admission_reads reads).holds6_run _).symm.trans held)⟩⟩
+        | anyIp notHeld ours found =>
+          refine ⟨table found, fun _ => ?_⟩
+          -- The any-IP route names one of the host's assigned addresses.
+          have run : Host.sends_from6 mem ip.host (core.num.U128.from_be_bytes source) = ok true := by
+            unfold Host.sends_from6
+            simp [notHeld, ours]
+          have allowed := Library.ok_inj (((inv.admission_reads reads).six.sends6_run _).symm.trans run)
+          simp only [IpAdmissionView.sends6, Bool.or_eq_true, Bool.and_eq_true] at allowed
+          rcases allowed with held | ⟨_, routed⟩
+          · exact ⟨_, held⟩
+          · cases selected : selectRoute6 view.routes6 (core.num.U128.from_be_bytes source) view.stored with
+            | none => simp [selected] at routed
+            | some a => exact ⟨a, by simpa [selected] using routed⟩
+  cases (IpEffect.header_for_effect mem _ _ _).mp run with
+  | unspecified there | held there | anyIp there => cases to_.symm.trans there
+  | v6 there found kept =>
+    cases to_.symm.trans there
+    cases (IpEffect.header_to_effect _ _ _ _ _).mp kept with
+    | now =>
+      cases (IpEffect.hop6_for_effect mem _ _ _ _).mp found with
+      | fits goes =>
+        obtain ⟨path, assigned⟩ := route goes
+        obtain ⟨next, is, named⟩ := Option.map_eq_some_iff.mp path.symm
+        exact ⟨⟨next, is, named.symm⟩, assigned⟩
+
+  | v6Refused there found =>
+    cases to_.symm.trans there
+    cases (IpEffect.hop6_for_effect mem _ _ _ _).mp found with
+    | refused found =>
+      cases (IpEffect.route6_for_effect mem _ _ _ _).mp found with
+      | checked _ _ _ _ _ _ _ pick =>
+        cases pick with
+        | lookup _ _ lookup =>
+          cases lookup with
+          | later _ _ answer => split at answer <;> cases answer
+
+/-- IP puts an IPv6 request off while its named source is configured and
+has not been assigned. -/
+theorem RoutedInv.header_later_source6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads : IpReads mem ip view)
+    {request : fictionet_interface_datagrams.IpSend U32 Unit} {source destination : Std.Array U8 16#usize}
+    (six : request.source = .V6 source) (to_ : request.destination = .V6 destination)
+    (run : Host.header_for mem ip.host request = ok .Later) :
+    view.holds6 (core.num.U128.from_be_bytes source) = false ∧
+      ∃ addr ∈ view.addresses6.configured, addr.address = core.num.U128.from_be_bytes source := by
+  cases (IpEffect.header_for_effect mem _ _ _).mp run with
+  | unspecified there | held there | anyIp there => cases to_.symm.trans there
+  | v6 there _ made =>
+    cases to_.symm.trans there
+    cases (IpEffect.header_to_effect _ _ _ _ _).mp made
+  | v6Refused there found =>
+    cases to_.symm.trans there
+    cases (IpEffect.hop6_for_effect mem _ _ _ _).mp found with
+    | refused found =>
+      cases (IpEffect.route6_for_effect mem _ _ _ _).mp found with
+      | checked here _ _ _ _ _ _ pick =>
+        cases six.symm.trans here
+        cases pick with
+        | lookup _ _ lookup =>
+          cases lookup with
+          | later held _ tested =>
+            by_cases yes : IpEffect.stillTested ip.host.six (core.num.U128.from_be_bytes source) = true
+            · refine ⟨Library.ok_inj (((inv.admission_reads reads).holds6_run _).symm.trans held), ?_⟩
+              unfold IpEffect.stillTested at yes
+              split at yes
+              next place found =>
+                have test : decide (place.1.address = core.num.U128.from_be_bytes source) = true :=
+                  List.find?_some (p := fun y : Cidr6 × Bool => decide (y.1.address = core.num.U128.from_be_bytes source)) found
+                have named := of_decide_eq_true test
+                have member := List.mem_of_find?_eq_some found
+                unfold IpEffect.configuredFrom at member
+                rw [List.drop_zero] at member
+                change place ∈ (List.zipWith Prod.mk ip.host.six.addresses.val ip.host.six.assigned.val).take
+                  ip.host.six.len.val at member
+                rw [List.take_zipWith] at member
+                rw [(inv.reads6 reads).2.1, inv.six.networks]
+                exact ⟨place.1, (List.of_mem_zip member).1, named⟩
+              next => simp at yes
+            · simp [yes] at tested
+
 /-- What IP answers for an IPv6 packet of a transport, by the next hop of its reading. -/
 theorem RoutedInv.header_hop6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads : IpReads mem ip view)
     {request : fictionet_interface_datagrams.IpSend U32 Unit} {source destination : Std.Array U8 16#usize}
