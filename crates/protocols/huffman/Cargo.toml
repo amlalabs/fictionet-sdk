@@ -1,0 +1,55 @@
+[package]
+name = "fictionet-proto-huffman"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "The HPACK Huffman code on the wire for Fictionet: parsers and encoders with no I/O."
+license.workspace = true
+publish.workspace = true
+
+[lints.rust]
+dead_code = "deny"
+unused = "deny"
+unsafe_code = "deny"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
+
+[features]
+# Inline hints stop forcing inlining, for the smallest code.
+small = ["fictionet-codec/small", "fictionet-core/small"]
+
+[dependencies]
+fictionet-codec = { path = "../../base/codec" }
+fictionet-core = { path = "../../base/core" }
+
+[dev-dependencies]
+divan = "0.1"
+fictionet-bench-support = { path = "../../../tools/bench/support" }
+hpack = "=0.3.0"
+httlib-huffman = "0.3.4"
+octets = "0.3.7"
+
+[[bench]]
+name = "huffman"
+harness = false
+
+[lints.clippy]
+# Lints whose fix Aeneas cannot translate (axioms or failures): the list and reasons are in [workspace.lints.clippy] and .github/CONTRIBUTING.md, "Lints".
+question_mark = "allow"
+option_if_let_else = "allow"
+map_unwrap_or = "allow"
+manual_unwrap_or_default = "allow"
+manual_unwrap_or = "allow"
+manual_ok_err = "allow"
+manual_range_contains = "allow"
+manual_abs_diff = "allow"
+manual_bit_width = "allow"
+checked_conversions = "allow"
+cast_possible_truncation = "allow"
+cast_possible_wrap = "allow"
+cast_sign_loss = "allow"
+tuple_array_conversions = "allow"
+equatable_if_let = "allow"
+redundant_closure = "allow"
+redundant_closure_for_method_calls = "allow"
+manual_map = "allow"
+needless_bitwise_bool = "allow"

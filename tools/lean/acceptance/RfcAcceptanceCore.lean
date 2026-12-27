@@ -8,7 +8,7 @@ import RfcPinsStale
 Rust meets the RFC spec, and `#rfc_coverage` reports which rules of the RFC
 spec such theorems cover. Each crate keeps them in an acceptance file in its
 `verification` folder, a module of the build (`<Lib>Acceptance.lean`, the root of
-the library `<lib>Acceptance`); `base/core/verification/README.md` says how to
+the library `<lib>Acceptance`); `crates/base/core/verification/README.md` says how to
 write one.
 
 `#rfc_acceptance t (witness := w) (mutant f := m) (refutes := r)` refuses
@@ -159,9 +159,9 @@ relative to the SDK's top folder: core's proofs and the specs below them,
 each layer's RFC forms, the stack's consequences, and the acceptance and
 requirement tools. -/
 def frameworkFolders : List String :=
-  ["base/core/verification", "layers/link/verification/rfc-form",
-    "layers/ip/verification/rfc-form", "layers/udp/verification/rfc-form",
-    "layers/tcp/verification/rfc-form", "stack/verification/consequences",
+  ["crates/base/core/verification", "crates/layers/link/verification/rfc-form",
+    "crates/layers/ip/verification/rfc-form", "crates/layers/udp/verification/rfc-form",
+    "crates/layers/tcp/verification/rfc-form", "crates/stack/verification/consequences",
     "tools/lean/acceptance", "tools/lean/requirements"]
 
 /-- The libraries of the SDK's package, from `.lake/build/libraries.json`. -/

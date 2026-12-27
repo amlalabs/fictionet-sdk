@@ -1,0 +1,70 @@
+import StackProofs.Acceptance.WholeStack
+import StackProofs.Effect.Iface.TellsSockets
+import StackProofs.Effect.Sockets.SocketSetKept
+import StackProofs.Top.Glue.PollPublicUdpBindTable
+
+/-! # No call but a poll moves TCP's clock or takes a mark back
+
+`sockets.tcp.now` is the time the TCP table gives the TCP layer in every socket call
+(`crates/stack/src/sockets/tcp.rs`). The four polls write it (`TcpClock.lean`). Here: every other public call
+gives back a state whose TCP table keeps the one it had (`TableKept`), its clock with it.
+
+The calls that give back the sockets, or the TCP table, are read from `SocketSetKept` and
+`TcpTableKept`. Every other call gives back the interface, the stack, the UDP table or nothing: the
+state after holds the TCP table of the state before. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open StackGlue.Poll StackAccept StackEffect.Kept
+
+set_option autoImplicit false
+
+namespace StackAcceptJoin
+
+/-- What a public call that is not a poll keeps of the TCP table. -/
+theorem tcpTable_kept {p : PublicProfile} {before after : p.State} (call : PublicCall p before after)
+    (other : polls (shownBy call) = false) : TableKept p.tcp before.sockets.tcp after.sockets.tcp := by
+  cases call with
+  | poll | pollIngressSingle | pollEgress | pollMaintenance => simp [polls, shownBy] at other
+  | syncSockets _ ran => exact (sync_sockets_leaves (.refl _)).of_run ran
+  | setAnyIp _ _ _ ran => exact (sync_sockets_leaves (.refl _)).of_run (StackEffect.set_any_ip_ran ran).2.2
+  | setIpAddrs _ _ _ _ ran =>
+    obtain ⟨-, ⟨-, rfl⟩ | ⟨-, syncs⟩⟩ := StackEffect.set_ip_addrs_ran ran
+    · exact .refl _
+    · exact (sync_sockets_leaves (.refl _)).of_run syncs
+  | learnNeighbour4 _ _ _ _ ran => exact learn_neighbour4_leaves ran
+  | addTcp _ _ ran => exact (add_tcp_leaves (.refl _)).of_run ran
+  | removeTcp _ _ _ _ ran => exact (remove_tcp_leaves (.refl _)).of_run ran
+  | releaseTcp _ _ _ _ ran => exact (release_tcp_leaves (.refl _)).of_run ran
+  | accept _ _ _ _ _ ran => exact (accept_leaves (.refl _)).of_run ran
+  | listen _ _ _ _ _ ran => exact (listen_leaves (.refl _)).of_run ran
+  | connect _ _ _ _ _ _ _ ran => exact (connect_leaves (.refl _)).of_run ran
+  | setTcpOptions _ _ _ _ _ ran => exact (set_options_leaves (.refl _)).of_run ran
+  | closeTcp _ _ _ _ ran => exact (close_leaves (.refl _)).of_run ran
+  | abortTcp _ _ _ _ ran => exact (abort_leaves (.refl _)).of_run ran
+  | takeTcpIcmpError _ _ _ _ ran => exact (take_icmp_error_leaves (.refl _)).of_run ran
+  | takeAbandoned _ _ _ _ ran => exact (take_abandoned_leaves (.refl _)).of_run ran
+  | tcpSendSlice _ _ _ _ _ ran => exact (send_slice_leaves (.refl _)).of_run ran
+  | tcpSendRoom _ _ _ _ _ ran _ => exact (send_room_leaves (.refl _)).of_run ran _
+  | tcpSendWritten _ _ _ _ _ ran => exact (send_written_leaves (.refl _)).of_run ran
+  | tcpRecvSlice _ _ _ _ _ _ ran => exact (recv_slice_leaves (.refl _)).of_run ran
+  | tcpPeekSlice _ _ _ _ _ _ ran => exact (peek_slice_leaves (.refl _)).of_run ran
+  | tcpConsume _ _ _ _ _ ran => exact (consume_leaves (.refl _)).of_run ran
+  | addUdp _ _ ran => exact (add_udp_leaves (.refl _)).of_run ran
+  | bindUdp _ _ _ _ _ ran => obtain ⟨_, _, _, _, _, rfl⟩ := public_bind_of_run ran; exact .refl _
+  | removeUdp _ _ _ _ ran => exact (remove_udp_leaves (.refl _)).of_run ran
+  | permitBootstrap _ _ _ _ ran => exact (permit_ipv4_bootstrap_leaves (.refl _)).of_run ran
+  | endBootstrap _ _ _ _ ran => exact (end_ipv4_bootstrap_leaves (.refl _)).of_run ran
+  | pollAt | pollDelay | setRoutes | joinGroup4 | joinGroup6 | leaveGroup4
+  | leaveGroup6 | setReceiveLimit | setReassemblyTimeout | setHardwareAddr | drawPort | sourceFor
+  | directedBroadcast | deviceIpMtu | readNow | readAddressing | readIpAddrs | readRoutes | readHardwareAddr
+  | readMedium | readReceiveLimit | readReassemblyTimeout | readAnyIp | hasGroup4 | hasGroup6 | udpMaxSizes
+  | tcpStatus | tcpOptions | tcpReadable | tcpPeek | closeUdp | setUdpOptions
+  | takeUdpError | udpSendSlice | udpSendRoom | udpSendWritten | udpRecv | udpRecvSlice | udpStatus
+  | udpOptions | udpPeek | udpPeekSlice => exact .refl _
+
+/-- A public call that is not a poll leaves the clock of the TCP table where it was. -/
+theorem tcpClock_kept {p : PublicProfile} {before after : p.State} (call : PublicCall p before after)
+    (other : polls (shownBy call) = false) : after.sockets.tcp.now = before.sockets.tcp.now :=
+  (tcpTable_kept call other).clock
+
+end StackAcceptJoin

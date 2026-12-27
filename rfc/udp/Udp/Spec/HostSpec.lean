@@ -440,7 +440,7 @@ structure Held where
 
 /-- IP's notice about a path a datagram of this host used: its source,
 destination, TOS (zero for IPv6) and the PMTU estimate, the shared boundary
-record `PathNotice` (`interfaces/datagrams`).
+record `PathNotice` (`crates/interfaces/datagrams`).
 
 "In general, the IP layer should associate each PMTU value that it has learned
 with a specific path.  A path is identified by a source address, a

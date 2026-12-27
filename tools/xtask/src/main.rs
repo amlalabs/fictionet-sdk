@@ -150,14 +150,14 @@ fn help() -> io::Result<()> {
 /// The text `--help` prints.
 const USAGE: &str = "cargo xtask rfc-quotes [--verbose] [--texts <folder>] [--sections <text>] [<folder or file>...]\n\
         Check every verbatim quote of an RFC or Internet-Draft in the Lean files under rfc/ and\n\
-        layers/*/verification/rfc-form/ (or the folders named) against the texts in rfc/texts/:\n\
+        crates/layers/*/verification/rfc-form/ (or the folders named) against the texts in rfc/texts/:\n\
         exact, normalised (whitespace, line and page breaks), elided (\"...\"), passages (each\n\
         paragraph in order), wrong section, or not found, with the nearest RFC text. Fails on\n\
         any quote in the wrong section, not found, without a document or text, or unreadable.\n\
         --verbose also lists the passing quotes and the inline passages not checked.\n\
         --sections <text> prints the section headings found in rfc/texts/<text>.\n\
         \n\
-        cargo xtask aeneas [--check] [--force] [core] [codec] [simd] [network] [kdf] [core-examples] [interface-<name>] [proto-<name>] [engine-<name>]...\n\
+        cargo xtask aeneas [--check] [--force] [core] [codec] [simd] [wire] [kdf] [core-examples] [interface-<name>] [proto-<name>] [engine-<name>]...\n\
         Translate the crates registered in lakefile.lean, or only the registered crates named.\n\
         A crate's Lean imports the modules of the\n\
         crates it uses; nothing is copied. Every crate translates at once.\n\
@@ -184,10 +184,9 @@ const USAGE: &str = "cargo xtask rfc-quotes [--verbose] [--texts <folder>] [--se
         $CARGO_TARGET_DIR/aeneas-cache/<crate>/.\n\
         Each successful crate is updated or checked even if another crate fails.\n\
         Failures identify the crate and first diagnostic, including its source span when supplied.\n\
-        Charon and Aeneas are those of the Aeneas checkout Lake cloned for the root\n\
-        workspace (.lake/packages/aeneas, the commit the root lakefile pins). The first\n\
-        run builds them there, and so does any run that finds another version built.\n\
-        CHARON and AENEAS name other executables (AENEAS: the executable or its folder).\n\
+        Charon and Aeneas are built once for each commit the root lakefile pins, in the\n\
+        repository's git folder (aeneas/<commit>), which all its worktrees share. The first\n\
+        run builds them there with rustup and opam's dune; every later run uses them.\n\
         Set CARGO_TARGET_DIR to the build directory; scratch files and bounded log tails stay there.";
 
 fn diagnostics(mut reader: impl BufRead) -> io::Result<(Vec<u8>, Vec<u8>)> {
@@ -620,7 +619,7 @@ fn translate(
     crates: &[Translation],
 ) -> io::Result<()> {
     ensure_translators(root)?;
-    if run_translators(root, target, check, force, crates, translators(root))? {
+    if run_translators(root, target, check, force, crates, translators(root)?)? {
         Ok(())
     } else {
         Err(Error::other("one or more crate translations failed"))
@@ -642,20 +641,13 @@ fn run_translators(
     result.and_then(|output| cleanup.map(|()| output))
 }
 
-/// The Charon and Aeneas executables: `$CHARON` and `$AENEAS` (the
-/// executable or its installation folder), or those `cargo xtask setup` built
-/// in the workspace's Aeneas checkout.
-fn translators(root: &Path) -> (PathBuf, PathBuf) {
-    let checkout = aeneas_checkout(root);
-    let charon =
-        env::var_os("CHARON").map_or_else(|| checkout.join("charon/bin/charon"), PathBuf::from);
-    let aeneas = env::var_os("AENEAS").map_or_else(|| checkout.clone(), PathBuf::from);
-    let aeneas = if aeneas.is_dir() {
-        aeneas.join("bin/aeneas")
-    } else {
-        aeneas
-    };
-    (charon, aeneas)
+/// The Charon and Aeneas executables [`ensure_translators`] built.
+fn translators(root: &Path) -> io::Result<(PathBuf, PathBuf)> {
+    let checkout = aeneas_checkout(root)?;
+    Ok((
+        checkout.join("charon/bin/charon"),
+        checkout.join("bin/aeneas"),
+    ))
 }
 
 /// The Rust target every crate is translated for, on every host.
@@ -1024,7 +1016,7 @@ const AENEAS_OPTIONS: [&str; 8] = [
 /// that form.
 const TRANSLATED_AS_CORE: [&str; 6] = [
     "core",
-    "network",
+    "wire",
     "kdf",
     "core-examples",
     "proto-domain-names",
@@ -1083,7 +1075,7 @@ fn aeneas_record(run: &Run<'_>, llbc: &Path, crates: &[String]) -> io::Result<St
     digest.executable(&run.aeneas)?;
     let mut command = format!(
         "aeneas {}\ncharon {}\n{}\n{:016x}\n",
-        aeneas_commit(run.root)?,
+        aeneas_pin(run.root)?.1,
         charon_commit(run.root)?,
         run.aeneas.display(),
         digest.0.finish()
@@ -1310,21 +1302,28 @@ fn lake() -> PathBuf {
     )
 }
 
-/// Builds Charon and Aeneas in the workspace's Aeneas checkout the first time
-/// they are needed, and again whenever the built version is not the pinned
-/// one, with Aeneas's own scripts: `scripts/check-charon-install.sh --force`
-/// clones Charon at the commit in `charon-pin` and builds it, and
+/// Builds Charon and Aeneas in the shared Aeneas checkout the first time they
+/// are needed, with Aeneas's own scripts: `scripts/check-charon-install.sh
+/// --force` clones Charon at the commit in `charon-pin` and builds it, and
 /// `make build-bin-dir` builds `bin/aeneas`, stamped with the pinned commit.
-/// `$CHARON` or `$AENEAS` set means that executable is used as it is.
+/// A worktree that asks while another builds waits for that build.
 fn ensure_translators(root: &Path) -> io::Result<()> {
-    let checkout = aeneas_checkout(root);
+    let checkout = aeneas_checkout(root)?;
+    let (aeneas_url, aeneas_commit) = aeneas_pin(root)?;
+    fs::create_dir_all(&checkout)?;
+    let lock = fs::File::create(checkout.with_extension("lock"))?;
+    lock.lock()?;
     if !checkout.join("charon-pin").is_file() {
-        return Err(Error::other(format!(
-            "{}: no Aeneas checkout; run `lake update` at the repository root first",
-            checkout.display()
-        )));
+        git(&checkout, &["init", "--quiet"])?;
+        git(
+            &checkout,
+            &["fetch", "--quiet", "--depth=1", &aeneas_url, &aeneas_commit],
+        )?;
+        git(
+            &checkout,
+            &["checkout", "--quiet", "--force", "--detach", "FETCH_HEAD"],
+        )?;
     }
-    let aeneas_commit = aeneas_commit(root)?;
     let charon_commit = charon_commit(root)?;
     let version = |executable: &Path, argument: &str| {
         Command::new(executable)
@@ -1357,18 +1356,15 @@ fn ensure_translators(root: &Path) -> io::Result<()> {
             Err(Error::other(format!("building {what} failed: {status}")))
         }
     };
-    if env::var_os("CHARON").is_none()
-        && !version(&checkout.join("charon/bin/charon"), "version")
-            .is_some_and(|found| found.ends_with(&format!(" ({charon_commit})")))
+    if !version(&checkout.join("charon/bin/charon"), "version")
+        .is_some_and(|found| found.ends_with(&format!(" ({charon_commit})")))
     {
         run(
             Command::new("bash").args(["scripts/check-charon-install.sh", "--force"]),
             "Charon",
         )?;
     }
-    if env::var_os("AENEAS").is_none()
-        && version(&checkout.join("bin/aeneas"), "-version")
-            != Some(format!("aeneas {aeneas_commit}"))
+    if version(&checkout.join("bin/aeneas"), "-version") != Some(format!("aeneas {aeneas_commit}"))
     {
         run(
             Command::new("make")
@@ -1380,29 +1376,35 @@ fn ensure_translators(root: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// The Aeneas checkout Lake cloned for the root workspace: the repository
-/// and commit the root `lakefile.lean` requires.
-fn aeneas_checkout(root: &Path) -> PathBuf {
-    root.join(".lake/packages/aeneas")
+/// The checkout of the pinned Aeneas commit in the repository's git folder,
+/// one for all its worktrees.
+fn aeneas_checkout(root: &Path) -> io::Result<PathBuf> {
+    let folder = git(
+        root,
+        &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+    )?;
+    Ok(Path::new(&folder).join("aeneas").join(aeneas_pin(root)?.1))
 }
 
-/// The Aeneas commit the root `lakefile.lean` pins
+/// The Aeneas repository and commit the root `lakefile.lean` pins
 /// (`require aeneas from git "<url>" @ "<commit>"`).
-fn aeneas_commit(root: &Path) -> io::Result<String> {
+fn aeneas_pin(root: &Path) -> io::Result<(String, String)> {
     let lakefile = fs::read_to_string(root.join("lakefile.lean"))?;
     lakefile
         .lines()
         .find_map(|line| {
-            let rest = line.trim_start().strip_prefix("require aeneas from git ")?;
-            let (_, commit) = rest.split_once(" @ \"")?;
-            Some(commit.split_once('"')?.0.to_owned())
+            let rest = line
+                .trim_start()
+                .strip_prefix("require aeneas from git \"")?;
+            let (url, rest) = rest.split_once("\" @ \"")?;
+            Some((url.to_owned(), rest.split_once('"')?.0.to_owned()))
         })
         .ok_or_else(|| Error::other("lakefile.lean: no `require aeneas from git` with a commit"))
 }
 
 /// The Charon commit the pinned Aeneas names in its `charon-pin` file.
 fn charon_commit(root: &Path) -> io::Result<String> {
-    let pin = fs::read_to_string(aeneas_checkout(root).join("charon-pin"))?;
+    let pin = fs::read_to_string(aeneas_checkout(root)?.join("charon-pin"))?;
     pin.lines()
         .map(str::trim)
         .find(|line| !line.is_empty() && !line.starts_with('#'))

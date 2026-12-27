@@ -26,7 +26,7 @@ use std::io::{self, Write};
 use std::path::Path;
 
 use super::text::{self, shown};
-use super::{CLEANUP_BASE, git};
+use super::{CLEANUP_BASE, at_base, git};
 
 /// The most lines a hand-written Lean file may have (owner 2026-12-01: "a
 /// shit ton of small lean files", "no large files").
@@ -302,30 +302,6 @@ fn code_lines(source: &str) -> usize {
 
 /// Apply the limit to new sources and files whose code grows.
 pub fn check_sizes(root: &Path, out: &mut impl Write) -> io::Result<bool> {
-    let mut changed = git_paths(
-        root,
-        &[
-            "diff",
-            "--name-only",
-            "--diff-filter=ACMRT",
-            "--no-renames",
-            "-z",
-            CLEANUP_BASE,
-            "--",
-            "*.lean",
-        ],
-    )?;
-    changed.extend(git_paths(
-        root,
-        &[
-            "ls-files",
-            "--others",
-            "--exclude-standard",
-            "-z",
-            "--",
-            "*.lean",
-        ],
-    )?);
     let mut over = Vec::new();
     for path in text::files(root, "lean")? {
         let file = shown(root, &path);
@@ -342,16 +318,14 @@ pub fn check_sizes(root: &Path, out: &mut impl Write) -> io::Result<bool> {
     let mut inherited = 0;
     let baseline = git_paths(root, &["ls-tree", "-r", "--name-only", "-z", CLEANUP_BASE])?;
     for (lines, file) in over {
-        let grows = if !changed.contains(&file) {
-            false
-        } else if !baseline.contains(&file) {
-            true
-        } else {
-            let old_path = format!("{CLEANUP_BASE}:{file}");
+        let grows = if baseline.contains(at_base(&file)) {
+            let old_path = format!("{CLEANUP_BASE}:{}", at_base(&file));
             let old = git(root, &["show", &old_path])?;
             let old = String::from_utf8_lossy(&old.stdout);
             let now = fs::read_to_string(root.join(&file))?;
             code_lines(&now) > code_lines(&old)
+        } else {
+            true
         };
         if grows {
             held = false;
