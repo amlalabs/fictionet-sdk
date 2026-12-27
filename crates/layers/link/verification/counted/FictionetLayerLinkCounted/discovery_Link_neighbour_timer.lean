@@ -3,8 +3,11 @@ module
 public import FictionetLayerLink.Groups.discovery_Link_neighbour_timer
 import all FictionetLayerLink.Groups.discovery_Link_neighbour_timer
 public import FictionetLayerLinkCounted.discovery_Link_apply6
+public import FictionetLayerLinkCounted.discovery_Link_forget6
 public import FictionetLayerLinkCounted.elapsed
 public import FictionetLayerLinkCounted.nd_Event
+public import FictionetLayerLinkCounted.nd_Nd_cache_len
+public import FictionetLayerLinkCounted.nd_Nd_place_loop
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -34,8 +37,11 @@ def discovery.Link.neighbour_timer
   _root_.Counted.tick.{0}
   if n.failed
   then
-    discovery.Link.apply6 memoryMemoryInst self now n.address none
-      nd.NO_ACTIONS discovery.Confirmed.No
+    let «at» ← nd.Nd.place memoryMemoryInst self.nd n.address
+    let i ← nd.Nd.cache_len memoryMemoryInst self.nd
+    if «at» < i
+    then discovery.Link.forget6 memoryMemoryInst self «at»
+    else _root_.Counted.C.pure self
   else
     match n.entry.reach with
     | nd.Reach.Incomplete =>
@@ -87,9 +93,12 @@ theorem discovery.Link.neighbour_timer.up
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
   Clause0_OwedUp) (now : Std.U64) (n : nd.Neighbour6)  :
     Up (fictionet_layer_link.discovery.Link.neighbour_timer memoryMemoryInst self now n) (discovery.Link.neighbour_timer memoryMemoryInst self now n) := by
-  have := @fictionet_layer_link.Counted.discovery.Link.apply6.up
+  have := @fictionet_layer_link.Counted.nd.Nd.place.up
+  have := @fictionet_layer_link.Counted.nd.Nd.cache_len.up
+  have := @fictionet_layer_link.Counted.discovery.Link.forget6.up
   have := @fictionet_layer_link.Counted.elapsed.up
   have := @fictionet_layer_link.Counted.nd.nud_step.up
+  have := @fictionet_layer_link.Counted.discovery.Link.apply6.up
   unfold fictionet_layer_link.discovery.Link.neighbour_timer discovery.Link.neighbour_timer
   count_walk
 
@@ -104,9 +113,12 @@ theorem discovery.Link.neighbour_timer.down
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
   Clause0_OwedUp) (now : Std.U64) (n : nd.Neighbour6)  :
     Down (fictionet_layer_link.discovery.Link.neighbour_timer memoryMemoryInst self now n) (discovery.Link.neighbour_timer memoryMemoryInst self now n) := by
-  have := @fictionet_layer_link.Counted.discovery.Link.apply6.down
+  have := @fictionet_layer_link.Counted.nd.Nd.place.down
+  have := @fictionet_layer_link.Counted.nd.Nd.cache_len.down
+  have := @fictionet_layer_link.Counted.discovery.Link.forget6.down
   have := @fictionet_layer_link.Counted.elapsed.down
   have := @fictionet_layer_link.Counted.nd.nud_step.down
+  have := @fictionet_layer_link.Counted.discovery.Link.apply6.down
   unfold fictionet_layer_link.discovery.Link.neighbour_timer discovery.Link.neighbour_timer
   count_walk
 

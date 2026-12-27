@@ -127,8 +127,9 @@ theorem apply6_frames {address : U128} {after : Option nd.Entry} {actions : nd.A
 
 private theorem neighbour_timer_frames {row : nd.Neighbour6}
     (run : discovery.Link.neighbour_timer Mem s now row = ok s') : FramesLe t s s' := by
-  rcases neighbour_timer_applies run with rfl | ⟨_, _, run⟩
+  rcases neighbour_timer_applies run with rfl | ⟨-, _, -, run⟩ | ⟨-, _, _, run⟩
   · exact .refl t _
+  · exact forget6_frames run
   · exact apply6_frames run
 
 private theorem unsendable6_frames {place : Usize} (run : discovery.Link.unsendable6 Mem s now place = ok s') :

@@ -8,8 +8,8 @@ public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.nd_is_multicast
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_Nd_cache_len
-public import FictionetLayerLink.Groups.nd_Event
 public import FictionetLayerLink.Groups.nd_Nd_place_loop
+public import FictionetLayerLink.Groups.nd_Event
 public import FictionetLayerLink.Groups.discovery_Link_apply6
 public import FictionetLayerLink.Groups.discovery_Link_neighbour_timer
 public import FictionetLayerLink.Groups.nd_Nd_set_dest

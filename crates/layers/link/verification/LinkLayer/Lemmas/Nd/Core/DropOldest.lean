@@ -164,13 +164,11 @@ theorem confirm6_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLin
           · cases hfp; dsimp only at heq; have hfn := List.find?_eq_none.mp hfind_none nb hnb; simp [hnb_nz, heq] at hfn
           · cases hfp; dsimp only at heq; have hfn := List.find?_eq_none.mp hfind_none nb hnb; simp [hnb_nz, heq] at hfn
       have hno : readActions nd.NO_ACTIONS = [] := by simp [readActions, LinkEffect.no_actions_eq]
-      let hop := ip6Of confirm.neighbor
       have hqb_eq : apply6QBase s q confirm.neighbor none nd.NO_ACTIONS discovery.Confirmed.Yes m true =
-          { q with nd := { q.nd with missedDeadline := m, failedUntil := fun a =>
-              if a = hop then none else q.nd.failedUntil a } } := by
+          { q with nd := { q.nd with missedDeadline := m } } := by
         dsimp only [apply6QBase]; rw [hno]
         dsimp only [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]
-        simp only [Option.map_none, Option.any_none, Bool.and_false, List.contains_nil, List.filter_nil, List.map_nil, List.append_nil, Bool.false_eq_true, ↓reduceIte]
+        simp only [Option.map_none, Option.any_none, Option.isSome_none, Bool.and_false, List.contains_nil, List.filter_nil, List.map_nil, List.append_nil, Bool.false_eq_true, ↓reduceIte]
         have hch : ¬ (q.nd.cache (ip6Of confirm.neighbor)).map (·.reach) ≠ none := by simp [hq_none]
         have hch_f : decide ((q.nd.cache (ip6Of confirm.neighbor)).map (·.reach) ≠ none) = false := decide_eq_false hch
         have hcf : (fun x => if x = ip6Of confirm.neighbor then none else q.nd.cache x) = q.nd.cache := by
@@ -179,23 +177,10 @@ theorem confirm6_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLin
           · rfl
         have hns : q.nd.owedNs.filter (fun p => if p.1 = ip6Of confirm.neighbor then false else true) = q.nd.owedNs := by
           rw [List.filter_eq_self]; intro p hp; simp [hq_not_ns p hp]
-        simp only [hch_f, Option.isNone_none, Bool.false_and, Bool.or_false, Bool.false_eq_true, LinkEffect.no_actions_eq, ne_eq, not_true_eq_false, and_false, ↓reduceIte, hcf, hns, _root_.Link.Calls.pushOwedUp_nil, hop]
+        simp only [hch_f, Option.isNone_none, Bool.false_and, Bool.or_false, Bool.false_eq_true, LinkEffect.no_actions_eq, ne_eq, not_true_eq_false, and_false, ↓reduceIte, hcf, hns, _root_.Link.Calls.pushOwedUp_nil]
       have hinv_m : StateInv c s (apply6QBase s q confirm.neighbor none nd.NO_ACTIONS discovery.Confirmed.Yes m true) := by
         rw [hqb_eq]
-        refine { inv.with_missedDeadline m (fun h => hm.mpr (Or.inl h)) with nd_cooldown := ?_ }
-        refine NdCooldownInv.clearWithoutFailure (key := confirm.neighbor) inv.nd_cooldown ?_ ?_
-        · intro row member valid same _
-          have h := List.find?_eq_none.mp hfind_none row member
-          have hvalid : (row.address != 0#u128) = true := bne_iff_ne.mpr valid
-          have haddress : decide (ip6Of row.address = ip6Of confirm.neighbor) = true :=
-            decide_eq_true (congrArg ip6Of same)
-          simp only [hvalid, haddress, Bool.and_true] at h
-          exact (h True.intro).elim
-        · intro addr
-          by_cases same : addr = confirm.neighbor
-          · subst addr; simp [hop]
-          · have hip : ip6Of addr ≠ ip6Of confirm.neighbor := fun h => same (ip6Of_inj h)
-            simp [hop, same, hip]
+        exact inv.with_missedDeadline m (fun h => hm.mpr (Or.inl h))
       exact ⟨s, [], _, { run := hconfirm_exec,
                          runs := runs_single_step hstep_cf,
                          silent := by simp,

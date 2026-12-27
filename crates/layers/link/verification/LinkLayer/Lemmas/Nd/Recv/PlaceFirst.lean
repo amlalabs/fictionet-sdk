@@ -41,7 +41,7 @@ theorem setObservedEntry_forget (n : _root_.Link.Calls.NdState) (t : Nat) {a v :
   simp only [_root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry]
   congr 1
   funext x
-  by_cases atA : x = a <;> by_cases atV : x = v <;> simp [atA, atV]
+  split_ifs <;> rfl
 
 /-- An eviction makes nothing late. -/
 theorem late_of_evict {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State} {t : Nat}

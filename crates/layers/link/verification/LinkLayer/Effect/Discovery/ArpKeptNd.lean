@@ -73,8 +73,9 @@ theorem unsendable6_step_kept {s s' : ArrayLink} {now : U64} {place : Usize}
 
 theorem neighbour_timer_step_kept {s s' : ArrayLink} {now : U64} {n : nd.Neighbour6}
     (h : discovery.Link.neighbour_timer Mem s now n = ok s') : StepKept s s' := by
-  rcases neighbour_timer_applies h with rfl | ⟨_, _, run⟩
+  rcases neighbour_timer_applies h with rfl | ⟨-, _, -, run⟩ | ⟨-, _, _, run⟩
   · exact .refl _
+  · exact forget6_step_kept run
   · exact apply6_step_kept run
 
 theorem confirm6_step_kept {s s' : ArrayLink} {now : U64}

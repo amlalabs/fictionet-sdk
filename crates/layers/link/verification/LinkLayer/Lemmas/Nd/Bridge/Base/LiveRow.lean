@@ -94,30 +94,26 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
   have hou_le : s.owed_up_len.val ≤ 32 := hcp.owed_up_len_le
   cases hfl : n.failed with
   | true =>
-    obtain ⟨s1, a6⟩ :=
-      apply6_existing_slot_pure s hcp place hpl8 n hn_get hnz hn_wn0 none nd.NO_ACTIONS (by simp [LinkEffect.no_actions_eq])
-        (by simp)
-        ⟨fun h => by simp [LinkEffect.no_actions_eq] at h, fun h => by simp [LinkEffect.no_actions_eq] at h⟩
-        (fun _ h => by cases h)
-    obtain ⟨hslot0, hs1_eq⟩ := a6.none_slot (by simp [LinkEffect.no_actions_eq]) rfl
-    refine ⟨s1, {
-      run := ?_
-      cache_pure := a6.cache_pure
-      now_eq := a6.now_eq
-      own_eq := a6.own_eq
-      own_len_eq := a6.own_len_eq
-      retrans_ms_eq := a6.retrans_ms_eq
-      reachable_ms_eq := a6.reachable_ms_eq
-      notices_eq := a6.notices_eq
-      owed_up_len_ge := a6.owed_up_len_ge
-      others_kept := a6.others_kept
+    obtain ⟨c_arr, hc_val, forgets⟩ := forget6_spec s place hn_get
+    have hslot0 : c_arr.val[place.val]? = some nd.NO_NEIGHBOUR6 := by
+      rw [hc_val, List.getElem?_set_self (by rw [cache_len_8]; exact hpl8)]
+    refine ⟨_, {
+      run := (neighbour_timer_forgets s s.now (place_of_row s.nd hcp.cache_nodup hpl8 hn_get hnz) hpl8 hfl).trans forgets
+      cache_pure := hcp.empty (by frame_same) hc_val hou_le
+      now_eq := rfl
+      own_eq := rfl
+      own_len_eq := rfl
+      retrans_ms_eq := rfl
+      reachable_ms_eq := rfl
+      notices_eq := rfl
+      owed_up_len_ge := le_refl _
+      others_kept := fun j _ hjne => by rw [hc_val, List.getElem?_set_ne (Ne.symm hjne)]
       quiet_row := ?_
       failed_row := ?_
       failed_row_end := ?_
-      failed_clear := (fun _ => ⟨hslot0, hs1_eq⟩)
+      failed_clear := (fun _ => ⟨hslot0, rfl⟩)
       noop := (fun h => by rw [hfl] at h; cases h)
       active := (fun h => by rw [hfl] at h; cases h) }⟩
-    · unfold discovery.Link.neighbour_timer; simp only [hfl, ↓reduceIte]; exact a6.run
     · intro nb hnb hnbz _ _; rw [hslot0, Option.some.injEq] at hnb; subst hnb; simp [LinkEffect.no_neighbour6_eq] at hnbz
     · intro nb hnb hnbz _ _; rw [hslot0, Option.some.injEq] at hnb; subst hnb; simp [LinkEffect.no_neighbour6_eq] at hnbz
     · intro nb hnb hnbz _ _; rw [hslot0, Option.some.injEq] at hnb; subst hnb; simp [LinkEffect.no_neighbour6_eq] at hnbz
@@ -153,7 +149,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
           exact LinkEffect.nud_step_reachable_timeout hrc
         obtain ⟨s1, a6⟩ :=
           apply6_existing_slot_pure s hcp place hpl8 n hn_get hnz hn_wn0 (some en') nd.NO_ACTIONS (by simp [LinkEffect.no_actions_eq])
-            (fun _ => hfl)
+            hfl
             ⟨fun h => by simp [LinkEffect.no_actions_eq] at h, fun h => by simp [LinkEffect.no_actions_eq] at h⟩
             (fun _ h1 h2 _ => by cases h1; rcases h2 with h2 | h2 <;> simp [en'] at h2)
         obtain ⟨nb1, hnb1_get, hnb1_a, hnb1_e, hnb1_fl, _⟩ := a6.some_slot (by simp [LinkEffect.no_actions_eq]) en' rfl
@@ -215,7 +211,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
           exact LinkEffect.nud_step_delay_timeout hrc
         obtain ⟨s1, a6⟩ :=
           apply6_existing_slot_pure s hcp place hpl8 n hn_get hnz hn_wn0 (some en') acts (by simp [acts, LinkEffect.no_actions_eq])
-            (fun _ => hfl)
+            hfl
             ⟨fun h => by simp [acts] at h, fun _ => ⟨en', rfl, rfl⟩⟩
             (fun _ _ _ _ h => by simp [acts] at h)
         obtain ⟨nb1, hnb1_get, hnb1_a, hnb1_e, hnb1_fl, hnb1_s⟩ := a6.some_slot (by simp [acts, LinkEffect.no_actions_eq]) en' rfl
@@ -281,7 +277,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
             exact LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_incomplete_resend hrc hlt3)
           obtain ⟨s1, a6⟩ :=
             apply6_existing_slot_pure s hcp place hpl8 n hn_get hnz hn_wn0 (some n.entry) acts (by simp [acts, LinkEffect.no_actions_eq])
-              (fun _ => hfl)
+              hfl
               ⟨fun _ => ⟨n.entry, rfl, hrc⟩, fun h => by simp [acts] at h⟩
               (fun _ _ _ _ h => by simp [acts] at h)
           obtain ⟨nb1, hnb1_get, hnb1_a, hnb1_e, hnb1_fl, hnb1_s⟩ := a6.some_slot (by simp [acts, LinkEffect.no_actions_eq]) n.entry rfl
@@ -319,7 +315,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
             exact LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_incomplete_unreachable hrc hlt3)
           obtain ⟨s1, a6⟩ :=
             apply6_existing_slot_pure s hcp place hpl8 n hn_get hnz hn_wn0 none acts (by simp [acts, LinkEffect.no_actions_eq])
-              (by simp)
+              hfl
               ⟨fun h => by simp [acts, LinkEffect.no_actions_eq] at h, fun h => by simp [acts, LinkEffect.no_actions_eq] at h⟩
               (fun _ h => by cases h)
           obtain ⟨hroom_case, hfull_case⟩ := a6.unreachable_slot rfl
@@ -410,7 +406,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
             exact LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_probe_resend hrc hlt3)
           obtain ⟨s1, a6⟩ :=
             apply6_existing_slot_pure s hcp place hpl8 n hn_get hnz hn_wn0 (some n.entry) acts (by simp [acts, LinkEffect.no_actions_eq])
-              (fun _ => hfl)
+              hfl
               ⟨fun h => by simp [acts] at h, fun _ => ⟨n.entry, rfl, hrc⟩⟩
               (fun _ _ _ _ h => by simp [acts] at h)
           obtain ⟨nb1, hnb1_get, hnb1_a, hnb1_e, hnb1_fl, hnb1_s⟩ := a6.some_slot (by simp [acts, LinkEffect.no_actions_eq]) n.entry rfl
@@ -447,7 +443,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
             exact LinkEffect.nud_step_retrans (LinkEffect.retrans_timeout_probe_unreachable hrc hlt3)
           obtain ⟨s1, a6⟩ :=
             apply6_existing_slot_pure s hcp place hpl8 n hn_get hnz hn_wn0 none nd.NO_ACTIONS (by simp [LinkEffect.no_actions_eq])
-              (by simp)
+              hfl
               ⟨fun h => by simp [LinkEffect.no_actions_eq] at h, fun h => by simp [LinkEffect.no_actions_eq] at h⟩
               (fun _ h => by cases h)
           obtain ⟨hslot0, _⟩ := a6.none_slot (by simp [LinkEffect.no_actions_eq]) rfl
@@ -533,7 +529,7 @@ theorem neighbour_timer_inactive_slot (s : ArrayLink) (hcp : CachePure s)
         exact LinkEffect.nud_step_reachable_timeout hrc
       obtain ⟨s1', apply6_existing_slot_pure_post⟩ :=
         apply6_existing_slot_pure s hcp place hpl8 n hn_get hnz hn_wn0 (some en') nd.NO_ACTIONS (by simp [LinkEffect.no_actions_eq])
-          (fun _ => hn_live)
+          hn_live
           ⟨fun h => by simp [LinkEffect.no_actions_eq] at h, fun h => by simp [LinkEffect.no_actions_eq] at h⟩
           (fun _ h1 h2 _ => by cases h1; rcases h2 with h2 | h2 <;> simp [en'] at h2)
       have happ := apply6_existing_slot_pure_post.run

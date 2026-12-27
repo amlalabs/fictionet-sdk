@@ -547,8 +547,8 @@ theorem resolve6_now_stays_or_active {c : _root_.Link.Calls.Config}
       (hkeep := by simp [LinkEffect.lookupActions, LinkEffect.no_actions_eq])
     obtain rfl := Library.ok_inj (run.symm.trans happ)
     obtain ⟨nb, hnb, hnb_addr⟩ := post.target_cache_exists _ rfl (Or.inr ⟨⟨_, victim, hv_lt⟩, hup⟩)
-    obtain ⟨en, hen, hnb_entry, _, _⟩ := post.target_cache_entry nb hnb hnb_addr
-    have live : nb.failed = false := post.target_cache_live nb hnb hnb_addr
+    have live : nb.failed = false := post.target_cache_live _ rfl nb hnb hnb_addr
+    obtain ⟨en, hen, hnb_entry, _, _⟩ := post.target_cache_entry nb hnb hnb_addr live
     obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
     refine Or.inr (Or.inr (Or.inl ⟨j, by rwa [cache_len_8] at hj, _, List.getElem?_eq_getElem hj,
       hnb_addr ▸ h0, Or.inr ⟨live, Or.inl ?_⟩⟩))

@@ -6,9 +6,11 @@ public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.elapsed
-public import FictionetLayerLink.Groups.nd_NO_ACTIONS
+public import FictionetLayerLink.Groups.nd_Nd_cache_len
+public import FictionetLayerLink.Groups.nd_Nd_place_loop
 public import FictionetLayerLink.Groups.nd_Event
 public import FictionetLayerLink.Groups.nd_DELAY_FIRST_PROBE_TIME_MS
+public import FictionetLayerLink.Groups.discovery_Link_forget6
 public import FictionetLayerLink.Groups.discovery_Link_apply6
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -45,8 +47,11 @@ def discovery.Link.neighbour_timer
   := do
   if n.failed
   then
-    discovery.Link.apply6 memoryMemoryInst self now n.address none
-      nd.NO_ACTIONS discovery.Confirmed.No
+    let «at» ← nd.Nd.place memoryMemoryInst self.nd n.address
+    let i ← nd.Nd.cache_len memoryMemoryInst self.nd
+    if «at» < i
+    then discovery.Link.forget6 memoryMemoryInst self «at»
+    else ok self
   else
     match n.entry.reach with
     | nd.Reach.Incomplete =>

@@ -265,9 +265,8 @@ private theorem timers_loop1_quiet_stateInv {c : _root_.Link.Calls.Config} (m : 
         cases steps with
         | ends ends => exact absurd (by simp [LinkEffect.no_neighbour6_eq]) ends.1.wants
         | stays =>
-          rw [LinkEffect.rowTimers, ite_eq_right held, ite_eq_left ⟨waits, due⟩, discovery.Link.neighbour_timer,
-            ite_eq_left failed, apply6_forgets s s.now (place_of_row s.nd inv.cache_nodup inside read held) inside
-              (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq]), forgets, Std.bind_ok]
+          rw [LinkEffect.rowTimers, ite_eq_right held, ite_eq_left ⟨waits, due⟩, neighbour_timer_forgets s s.now
+            (place_of_row s.nd inv.cache_nodup inside read held) inside failed, forgets, Std.bind_ok]
           exact last
       · obtain ⟨s₁, run, pass⟩ := row_timers_pass inside pure read
         have later (held : row.address ≠ 0#u128) (failed : row.failed = true) : s.now.val < row.deadline.val :=

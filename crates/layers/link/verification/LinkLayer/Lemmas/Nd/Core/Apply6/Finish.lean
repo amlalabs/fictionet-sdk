@@ -284,7 +284,7 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
           subst hen_eq
           have hcs : s'.nd.cache = c_arr := by rw [hs'_nd]
           refine ⟨at1.val, hat1_lt8, place, by rw [hcs, hc_val], hpl_addr, hpl_entry, hother_ne⟩),
-        fun nb' hnb' hna => by
+        fun _ _ nb' hnb' hna => by
           have hcs : s'.nd.cache = c_arr := by rw [hs'_nd]
           rw [hcs, hc_val] at hnb'
           obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb'
@@ -307,7 +307,7 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         by_cases hja : j = at1.val
         · subst hja; rw [List.getElem_set_self] at hne_a; exact absurd hpl_addr hne_a
         · rw [List.getElem_set_ne (Ne.symm hja)]; exact List.getElem_mem (by simpa using hj)
-      · intro nb' hnb' hna
+      · intro nb' hnb' hna _
         have hcs : s'.nd.cache = c_arr := by rw [hs'_nd]
         rw [hcs, hc_val] at hnb'
         obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb'

@@ -113,14 +113,11 @@ private theorem resolve6_insert_helper {c : _root_.Link.Calls.Config} {s : Array
   have hdue_lt_max : s'.due.val < U64.max := by
     obtain ⟨nb', hnb'_mem, hnb'_addr⟩ := hpost.target_cache_exists _ rfl (Or.inr ⟨⟨v, hv_exec, hv_lt⟩, hcredit⟩)
     have hnb'_nz : nb'.address ≠ 0#u128 := hnb'_addr ▸ haddr_nz
-    obtain ⟨_, ha1, hnb'_en, _, _⟩ := hpost.target_cache_entry nb' hnb'_mem hnb'_addr
+    have hlive' := hpost.target_cache_live _ rfl nb' hnb'_mem hnb'_addr
+    obtain ⟨_, ha1, hnb'_en, _, _⟩ := hpost.target_cache_entry nb' hnb'_mem hnb'_addr hlive'
     simp only [after1, Option.some.injEq] at ha1; subst ha1
     have hnb'_cf := hinv'.cache_fields nb' hnb'_mem hnb'_nz
     have hdb := hinv'.due_bound.2.2.1 nb' hnb'_mem hnb'_nz
-    by_cases hfl' : nb'.failed = true
-    · have := (hinv'.cache_failed nb' hnb'_mem hnb'_nz hfl').2.2
-      have := hdb.1; have := u64_max_nat; omega
-    have hlive' : nb'.failed = false := by simpa using hfl'
     cases hwn : nb'.want_ns with
     | Nothing =>
       have hdl := hnb'_cf.deadline_eq hlive'
@@ -152,7 +149,7 @@ private theorem resolve6_insert_helper {c : _root_.Link.Calls.Config} {s : Array
       fun _ e he => (List.mem_cons.mp he).elim (fun h => Or.inr (Or.inr h)) fun h =>
         (hinc_ev _ rfl rfl e h).imp_right Or.inl⟩, hinv'⟩
   intro nb' hnb' hna
-  obtain ⟨en, ha1, hen, hcases, hwant⟩ := hpost.target_cache_entry nb' hnb' hna
+  obtain ⟨en, ha1, hen, hcases, hwant⟩ := hpost.target_cache_entry nb' hnb' hna (hpost.target_cache_live _ rfl nb' hnb' hna)
   simp only [after1, Option.some.injEq] at ha1; subst ha1
   have hsn : nb'.since = s.now := by
     rcases hcases with ⟨nb, hnb_s, hnb_a, _⟩ | hsn

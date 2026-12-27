@@ -1184,6 +1184,33 @@ fn a_message_with_no_link_address_to_keep_leaves_a_failed_lookup_held() {
     }
 }
 
+/// A neighbour whose resolution failed is not looked up again before IP has
+/// taken the failure, which is that of the packets that waited till then.
+#[test]
+fn no_lookup_starts_while_ip_is_owed_the_failure_of_the_last_one() {
+    let mut l = assigned();
+    let _ = pull_all(&mut l, 3000);
+    let (again, other) = (hop(YOU), hop(ROUTER));
+    l.want(3000, &again);
+    for now in [3000, 4000, 5000] {
+        assert_eq!(solicited(drain(&mut l, now)), vec![YOU]);
+    }
+    assert!(solicited(drain(&mut l, 6000)).is_empty());
+    assert!(
+        solicited(drain(&mut l, 9000)).is_empty(),
+        "the hold is over"
+    );
+    l.want(9000, &again);
+    l.want(9000, &other);
+    assert_eq!(solicited(drain(&mut l, 9000)), vec![ROUTER]);
+    assert_eq!(
+        pull_all(&mut l, 9000),
+        [format!("unreach:{:?}", again.next_hop)]
+    );
+    l.want(9000, &again);
+    assert_eq!(solicited(drain(&mut l, 9000)), vec![YOU]);
+}
+
 #[test]
 fn a_router_advertisement_does_not_change_a_failed_neighbors_cooldown() {
     // 100 ms is the least Retrans Timer an advertisement sets.

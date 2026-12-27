@@ -16,16 +16,6 @@ namespace LinkLayerTop
 
 variable {a b c : ArrayLink} {now : U64} {slot : Nat} {row new other : nd.Neighbour6}
 
-/-- An address has one entry. -/
-theorem one_row (distinct : CacheNodup a) (member : row ∈ a.nd.cache.val) (there : other ∈ a.nd.cache.val)
-    (some_ : row.address ≠ 0#u128) (same : row.address = other.address) : row = other := by
-  obtain ⟨i, inside, rfl⟩ := List.getElem_of_mem member
-  obtain ⟨j, inside', rfl⟩ := List.getElem_of_mem there
-  by_cases is : i = j
-  · subst is; rfl
-  · exact absurd same (distinct i j (by simpa using inside) (by simpa using inside') is _ _
-      (List.getElem?_eq_getElem inside) (List.getElem?_eq_getElem inside') some_ (same ▸ some_))
-
 /-- An entry without a link address is looked up, or its lookup failed. -/
 theorem looks_of_unresolved (distinct : CacheNodup a)
     (cold : ∀ row ∈ a.nd.cache.val, row.address ≠ 0#u128 → row.failed = true → row.entry.reach = .Incomplete)
@@ -200,10 +190,8 @@ private theorem of_row (distinct : CacheNodup a) (read : a.nd.cache.val[slot]? =
       (.inl ((Queues.refl a).keeps w.kept))⟩
 
 private theorem neighbour_timer (distinct : CacheNodup a) (read : a.nd.cache.val[slot]? = some row)
-    (some_ : row.address ≠ 0#u128) (run : discovery.Link.neighbour_timer Mem a now row = ok b) : Writes a b now slot row := by
-  rcases neighbour_timer_quiet run with rfl | ⟨_, _, quiet, run⟩
-  · exact .inl rfl
-  · exact of_row distinct read some_ (apply6_held distinct read some_ quiet run)
+    (some_ : row.address ≠ 0#u128) (run : discovery.Link.neighbour_timer Mem a now row = ok b) : Writes a b now slot row :=
+  of_row distinct read some_ (neighbour_timer_held distinct read some_ run)
 
 private theorem unsendable {place : Usize} (run : discovery.Link.unsendable6 Mem a now place = ok b)
     (held : ∀ row, a.nd.cache.val[place.val]? = some row → row ≠ nd.NO_NEIGHBOUR6 → row.address ≠ 0#u128) : CacheStep now a b := by

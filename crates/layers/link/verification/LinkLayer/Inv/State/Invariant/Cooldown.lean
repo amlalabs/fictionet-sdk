@@ -547,26 +547,4 @@ theorem NdCooldownInv.writeWithoutFailure {cache : List nd.Neighbour6} {clock : 
       have := hNew (ha ▸ valid) hf
       omega
 
-/-- A receive can clear a previously recorded deadline even if the native
-cache had already removed that row. -/
-theorem NdCooldownInv.clearWithoutFailure {cache : List nd.Neighbour6} {clock : Nat}
-    {model before : _root_.Link.Calls.NdState} {key : U128}
-    (inv : NdCooldownInv cache clock before)
-    (hAbsent : ∀ row ∈ cache, row.address ≠ 0#u128 → row.address = key → row.failed = true → row.deadline.val ≤ clock)
-    (hmodel : ∀ a : U128, model.failedUntil (ip6Of a) =
-      if a = key then none else before.failedUntil (ip6Of a)) :
-    NdCooldownInv cache clock model := by
-  intro address valid deadline hclock
-  rw [hmodel]
-  by_cases hs : address = key
-  · subst address
-    rw [ite_eq_left rfl]
-    constructor
-    · intro impossible; cases impossible
-    · rintro ⟨row, member, address, failed, time⟩
-      have := hAbsent row member (address ▸ valid) address failed
-      omega
-  · rw [ite_eq_right hs]
-    exact inv address valid deadline hclock
-
 end LinkLayerState

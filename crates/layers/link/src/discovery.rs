@@ -468,7 +468,8 @@ impl<M: Memory> Link<M> {
 
     /// Puts `after`, the new entry of the neighbour `address`, into the
     /// cache with the timer its state runs (RFC 4861 section 7.3.3), and
-    /// does `actions`.
+    /// does `actions`. With none, the place of a failed lookup stays: only
+    /// its own timer frees it.
     pub fn apply6(
         &mut self,
         now: u64,
@@ -486,7 +487,7 @@ impl<M: Memory> Link<M> {
         }
         let mut at = self.nd.place(address);
         let Some(en) = after else {
-            if at < self.nd.cache_len() {
+            if at < self.nd.cache_len() && !self.nd.cache.as_ref()[at].failed {
                 self.forget6(at);
             }
             return;
@@ -1089,7 +1090,10 @@ impl<M: Memory> Link<M> {
     /// The timer of the neighbour `n` ran out (RFC 4861 section 7.3.3).
     fn neighbour_timer(&mut self, now: u64, n: Neighbour6) {
         if n.failed {
-            self.apply6(now, n.address, None, nd::NO_ACTIONS, Confirmed::No);
+            let at = self.nd.place(n.address);
+            if at < self.nd.cache_len() {
+                self.forget6(at);
+            }
             return;
         }
         let (event, duration) = match n.entry.reach {

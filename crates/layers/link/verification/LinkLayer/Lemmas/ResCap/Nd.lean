@@ -15,6 +15,7 @@ import LinkLayer.Effect.Nd.RetransTimeout
 import LinkLayer.Effect.Nd.NudStep
 import LinkLayer.Effect.Discovery.AdmitSolicited
 import LinkLayer.Effect.Discovery.Apply6
+import LinkLayer.Effect.Discovery.NeighbourTimer
 import LinkLayer.Effect.Discovery.Resolve6Now
 import LinkLayer.Effect.Constants
 
@@ -37,6 +38,14 @@ local macro "read_row_fields" : tactic => `(tactic| (
   obtain ⟨_, -, h⟩ := result_bind_eq_ok h
   obtain ⟨⟨reach, _⟩, -, h⟩ := result_bind_eq_ok h
   obtain ⟨_, -, h⟩ := result_bind_eq_ok h))
+
+/-- Forgetting a row keeps the capacity invariant. -/
+private theorem forget6_resCapInv {s s' : ArrayLink} {place : Usize} (hr : ResCapInv s)
+    (run : discovery.Link.forget6 Mem s place = ok s') : ResCapInv s' := by
+  obtain ⟨_, read, cache, kept⟩ := forget6_fields run
+  refine ⟨hr.1.replace_nd read kept.neighbours cache ?_, cacheNodup_set_zero hr.2.1 cache,
+    by rw [kept.upward_notices]; exact hr.2.2⟩
+  rw [kept.owed_up_len]; simp [isPendingNd, LinkEffect.no_neighbour6_eq]
 
 /-- General capacity + `CacheNodup` preservation for `apply6` when `actions.queued ≠ .Unreachable`.
 - Either every new `.Incomplete` entry already has a pending cache row for `addr` (capacity preserved directly),
@@ -91,11 +100,12 @@ theorem apply6_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
     rw [cache_len_eq, Std.bind_ok] at h
     by_cases hlt : pl < 8#usize
     · rw [ite_eq_left hlt] at h
-      obtain ⟨_, hread, hc_val, kept⟩ := forget6_fields h
-      refine ⟨⟨hr1.1.replace_nd hread kept.neighbours hc_val ?_, cacheNodup_set_zero hr1.2.1 hc_val,
-          by rw [kept.upward_notices]; exact hr1.2.2⟩,
-        kept.neighbours.trans arpAfterRouter, by rw [kept.owed_len, owedLenAfterRouter]⟩
-      rw [kept.owed_up_len]; simp [isPendingNd, LinkEffect.no_neighbour6_eq]
+      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+      split at h
+      · cases Library.ok_inj h; exact ⟨hr1, arpAfterRouter, by rw [owedLenAfterRouter]⟩
+      · obtain ⟨_, -, -, kept⟩ := forget6_fields h
+        exact ⟨forget6_resCapInv hr1 h, kept.neighbours.trans arpAfterRouter, by rw [kept.owed_len, owedLenAfterRouter]⟩
     · rw [ite_eq_right hlt, ok.injEq] at h; subst h
       exact ⟨hr1, arpAfterRouter, by rw [owedLenAfterRouter]⟩
   | some en =>
@@ -303,12 +313,14 @@ theorem neighbour_timer_preserves_resCapInv {s s' : ArrayLink} {now : U64}
     (hfl : n.failed = n0.failed) (hreach : n.entry.reach = n0.entry.reach)
     (h : discovery.Link.neighbour_timer Mem s now n = ok s') :
     ResCapInv s' := by
-  unfold discovery.Link.neighbour_timer at h
   cases hnf : n.failed with
   | true =>
-    simp only [hnf, ↓reduceIte] at h
-    exact (apply6_resCapInv hr (by simp [LinkEffect.no_actions_eq]) (Or.inl fun _ hc => by cases hc) h).1
+    rcases LinkEffect.neighbour_timer_applies h with rfl | ⟨-, _, -, forgotten⟩ | ⟨live, -⟩
+    · exact hr
+    · exact forget6_resCapInv hr forgotten
+    · simp [hnf] at live
   | false =>
+    unfold discovery.Link.neighbour_timer at h
     simp only [hnf, Bool.false_eq_true, ↓reduceIte] at h
     cases hrc : n.entry.reach with
     | Incomplete =>

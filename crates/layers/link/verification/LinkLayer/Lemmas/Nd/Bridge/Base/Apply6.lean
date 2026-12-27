@@ -191,7 +191,7 @@ private theorem apply6_preserves_quiescent {c : _root_.Link.Calls.Config}
   · rw [hown_len, hown, hnow, hret]; exact hq.1
   · intro n hn hnz hlive hwn
     by_cases hna : n.address = addr
-    · obtain ⟨en, ha_eq, hen_eq, hcases, -⟩ := hpost.target_cache_entry n hn hna
+    · obtain ⟨en, ha_eq, hen_eq, hcases, -⟩ := hpost.target_cache_entry n hn hna hlive
       rcases hcases with ⟨nb, hnb_mem, hnb_addr, hnb_rc, hsn, hsent_eq, hwn_eq⟩ | hsn
       · rcases hafter en ha_eq with hst | ⟨en0, hbind, _⟩
         · rw [hen_eq, hst]
@@ -304,7 +304,9 @@ theorem apply6_ndRecv_keep {c : _root_.Link.Calls.Config}
           (if actions.queued = .Unreachable then some 32 else none)
        let hop := ip6Of addr
        ({ q with nd := { n1 with
-            failedUntil := if true then (fun a => if a = hop then none else n1.failedUntil a) else n1.failedUntil
+            failedUntil := if true then
+                (fun a => if a = hop ∧ (after.map readEntry).isSome = true then none else n1.failedUntil a)
+              else n1.failedUntil
             since := fun x => if x = ip6Of addr ∧ actions.solicit ≠ .Nothing then s.now.val else n1.since x
             missedDeadline := q.nd.missedDeadline } } :
         _root_.Link.Calls.State)) = q_app := by
@@ -350,29 +352,39 @@ theorem apply6_ndRecv_keep {c : _root_.Link.Calls.Config}
     have hruns' : Machines.Rfc.Runs (fun x => x = q_app) (_root_.Link.Calls.Step c) es q' ∨
         LinkLayerNdCore.Apply6Refusal c s q addr after q.nd.missedDeadline s' es q' := by
       rw [← hq_base_eq]; exact hruns
+    have cacheEntry : ∀ en, q'.nd.cache (ip6Of addr) = some en →
+        after.map readEntry = some en := by
+      intro en found
+      rw [hinv'.cache_eq] at found
+      cases cache : s'.nd.cache.val.find? (fun nb => nb.address != 0#u128 && decide (ip6Of nb.address = ip6Of addr)) with
+      | none => simp [cache] at found
+      | some nb =>
+        have key := List.find?_some cache
+        simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at key
+        cases live : nb.failed with
+        | true => simp [cache, live] at found
+        | false =>
+          obtain ⟨entry, selected, actual, _, _⟩ :=
+            hpost.target_cache_entry nb (List.mem_of_find?_eq_some cache) (ip6Of_inj key.2) live
+          simp only [cache, Option.bind_some, live, Bool.false_eq_true, ↓reduceIte] at found
+          rw [selected, Option.map_some, ← found, actual]
     have hcache_after : (after = none ∨ ∃ nb ∈ s.nd.cache.val, nb.address = addr) →
         q'.nd.cache (ip6Of addr) = after.map readEntry := by
       intro hcond
-      rw [hinv'.cache_eq]
       cases ha : after with
       | none =>
-        have hnone_s' : ∀ nb ∈ s'.nd.cache.val, nb.address ≠ addr := by
-          intro nb hnb hna
-          obtain ⟨en, heq, _⟩ := hpost.target_cache_entry nb hnb hna
-          rw [ha] at heq; cases heq
-        have hf : s'.nd.cache.val.find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = ip6Of addr)) = none := by
-          rw [List.find?_eq_none]
-          intro nb hnb h; simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at h
-          exact hnone_s' nb hnb (ip6Of_inj h.2)
-        rw [hf]; rfl
+        cases found : q'.nd.cache (ip6Of addr) with
+        | none => rfl
+        | some _ => simpa [ha] using cacheEntry _ found
       | some en =>
+        rw [hinv'.cache_eq]
         have hex : ∃ nb ∈ s.nd.cache.val, nb.address = addr := by
           rcases hcond with h | h
           · rw [ha] at h; cases h
           · exact h
         obtain ⟨nb', hnb'_mem, hnb'_a⟩ := hpost.target_cache_exists en ha (Or.inl hex)
-        obtain ⟨en', ha', hnb'_e, _, _⟩ := hpost.target_cache_entry nb' hnb'_mem hnb'_a
-        have hnb'_live : nb'.failed = false := hpost.target_cache_live nb' hnb'_mem hnb'_a
+        have hnb'_live : nb'.failed = false := hpost.target_cache_live en ha nb' hnb'_mem hnb'_a
+        obtain ⟨en', ha', hnb'_e, _, _⟩ := hpost.target_cache_entry nb' hnb'_mem hnb'_a hnb'_live
         rw [ha, Option.some.injEq] at ha'; subst ha'
         have hf : s'.nd.cache.val.find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = ip6Of addr)) = some nb' := by
           obtain ⟨i, hi, hget⟩ := List.getElem_of_mem hnb'_mem
@@ -388,20 +400,6 @@ theorem apply6_ndRecv_keep {c : _root_.Link.Calls.Config}
             (List.getElem?_eq_getElem (by omega)) (by rw [List.getElem?_eq_getElem hi, hget])
             h.1 (hnb'_a ▸ haddr_nz) ((ip6Of_inj h.2).trans hnb'_a.symm)
         rw [hf]; simp [hnb'_live, hnb'_e]
-    have cacheEntry : ∀ en, q'.nd.cache (ip6Of addr) = some en →
-        after.map readEntry = some en := by
-      intro en found
-      rw [hinv'.cache_eq] at found
-      cases cache : s'.nd.cache.val.find? (fun nb => nb.address != 0#u128 && decide (ip6Of nb.address = ip6Of addr)) with
-      | none => simp [cache] at found
-      | some nb =>
-        have key := List.find?_some cache
-        simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at key
-        obtain ⟨entry, selected, actual, _, _⟩ :=
-          hpost.target_cache_entry nb (List.mem_of_find?_eq_some cache) (ip6Of_inj key.2)
-        have live := hpost.target_cache_live nb (List.mem_of_find?_eq_some cache) (ip6Of_inj key.2)
-        simp only [cache, Option.bind_some, live, Bool.false_eq_true, ↓reduceIte] at found
-        rw [selected, Option.map_some, ← found, actual]
     refine ⟨s', es, q', happ, hs'_eq, ?_, hruns', ?_, htail, ⟨hcache_after, cacheEntry⟩, hinv'⟩
     · intro hno
       subst hno
@@ -511,32 +509,11 @@ theorem apply6_ndRecv_keep {c : _root_.Link.Calls.Config}
       | Unreachable => exact absurd hqq hnu
       | Keep | Send => cases actions.routers <;> simp [hsol_none]
     have hs1_cache : s1.nd.cache = s.nd.cache := by rw [hs1_eq]
-    have hqa_eq : q_app = { q1 with nd := { q1.nd with
-        failedUntil := fun x => if x = ip6Of addr then none else q1.nd.failedUntil x } } := by
+    have hqa_eq : q_app = q1 := by
       dsimp only [q_app, q1, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setObservedEntry]
       rw [Option.map_none, hset_id, hsol_nil, hrm_iff, hunr_f]
       simp [hkeep]
-    have hinv_app : StateInv c s1 q_app := by
-      rw [hqa_eq]
-      exact
-        (LinkStateFrame.inv_frame hinv1 [] [.ndFailedUntil]
-          (by frame_same)
-          (by frame_same)
-          (by
-            state_frame_rest
-            case ndCooldown =>
-              exact hinv1.nd_cooldown.clearWithoutFailure
-                  (key := addr)
-                  (fun row hmem hnz haddr _ => by
-                    rcases not_and_or.mp hgood with h0 | hm_a
-                    · exact absurd (haddr.trans (Classical.not_not.mp h0)) hnz
-                    · exact absurd (haddr ▸ Classical.not_not.mp hm_a) (hinv1.cache_nonmcast row hmem hnz))
-                  (fun a => by
-                    dsimp only
-                    by_cases ha : a = addr
-                    · subst ha; simp
-                    · have hne : ip6Of a ≠ ip6Of addr := fun h => ha (ip6Of_inj h)
-                      simp [ha, hne, q1])))
+    have hinv_app : StateInv c s1 q_app := hqa_eq ▸ hinv1
     have hpl8 : nd.Nd.place Mem s1.nd addr = ok 8#usize := hplace8 s1.nd hs1_cache
     have happ_ok : discovery.Link.apply6 Mem s s.now addr none actions confirmed = ok s1 := by
       unfold discovery.Link.apply6

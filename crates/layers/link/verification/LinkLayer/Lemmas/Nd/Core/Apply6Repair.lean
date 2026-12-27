@@ -633,7 +633,7 @@ structure Apply6Post (s : ArrayLink) (address : U128) (after1 : Option nd.Entry)
     (∀ en, after1 = some en → en.reach = .Incomplete) →
     s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len
   other_cache_mem : ∀ nb' ∈ s'.nd.cache.val, nb'.address ≠ 0#u128 → nb'.address ≠ address → nb' ∈ s.nd.cache.val
-  target_cache_entry : ∀ nb' ∈ s'.nd.cache.val, nb'.address = address →
+  target_cache_entry : ∀ nb' ∈ s'.nd.cache.val, nb'.address = address → nb'.failed = false →
     ∃ en, after1 = some en ∧ nb'.entry = en ∧
       ((∃ nb ∈ s.nd.cache.val, nb.address = address ∧ nb.entry.reach = en.reach ∧
           nb'.since = nb.since ∧ nb'.sent = nb.sent ∧ nb'.want_ns = nb.want_ns) ∨
@@ -656,7 +656,7 @@ structure Apply6Post (s : ArrayLink) (address : U128) (after1 : Option nd.Entry)
     ∃ k, k < 8 ∧ ∃ nb', s'.nd.cache.val = s.nd.cache.val.set k nb' ∧
       nb'.address = address ∧ nb'.entry = en ∧
       ∀ j < 8, j ≠ k → ∀ nb, s.nd.cache.val[j]? = some nb → nb.address ≠ address
-  target_cache_live : ∀ nb' ∈ s'.nd.cache.val, nb'.address = address → nb'.failed = false
+  target_cache_live : ∀ en, after1 = some en → ∀ nb' ∈ s'.nd.cache.val, nb'.address = address → nb'.failed = false
 
 structure Apply6ProtocolFields (before base after : _root_.Link.Calls.State)
     (deadline_missed : Prop) : Prop where

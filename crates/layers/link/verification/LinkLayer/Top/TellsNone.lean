@@ -257,8 +257,8 @@ theorem unsendable6 {place : Usize} (run : discovery.Link.unsendable6 Mem a now 
 
 theorem neighbour_timer {row : nd.Neighbour6} (run : discovery.Link.neighbour_timer Mem a now row = ok b) :
     TellsNone a b := by
-  rcases LinkDriven.neighbour_timer_quiet run with rfl | ⟨_, _, -, run⟩
-  exacts [.refl _, apply6 run]
+  rcases neighbour_timer_applies run with rfl | ⟨-, _, -, run⟩ | ⟨-, _, _, run⟩
+  exacts [.refl _, forget6 run, apply6 run]
 
 theorem sending6 {hop destination : U128} (run : discovery.Link.sending6 Mem a now hop destination = ok b) :
     TellsNone a b := by

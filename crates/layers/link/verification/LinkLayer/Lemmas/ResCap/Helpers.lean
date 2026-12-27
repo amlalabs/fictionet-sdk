@@ -49,6 +49,16 @@ def CacheNodup (s : ArrayLink) : Prop :=
     s.nd.cache.val[i]? = some a → s.nd.cache.val[j]? = some b →
     a.address ≠ 0#u128 → b.address ≠ 0#u128 → a.address ≠ b.address
 
+/-- An address has one entry. -/
+theorem one_row {a : ArrayLink} {row other : nd.Neighbour6} (distinct : CacheNodup a) (member : row ∈ a.nd.cache.val)
+    (there : other ∈ a.nd.cache.val) (some_ : row.address ≠ 0#u128) (same : row.address = other.address) : row = other := by
+  obtain ⟨i, inside, rfl⟩ := List.getElem_of_mem member
+  obtain ⟨j, inside', rfl⟩ := List.getElem_of_mem there
+  by_cases is : i = j
+  · subst is; rfl
+  · exact absurd same (distinct i j (by simpa using inside) (by simpa using inside') is _ _
+      (List.getElem?_eq_getElem inside) (List.getElem?_eq_getElem inside') some_ (same ▸ some_))
+
 /-- Combined pure invariant preserved by all native `Link` transitions. -/
 def ResCapInv (s : ArrayLink) : Prop :=
   ResolutionCapacity s ∧ CacheNodup s ∧ s.upward_notices.val ≤ 16

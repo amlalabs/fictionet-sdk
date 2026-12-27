@@ -184,7 +184,7 @@ theorem confirm_apply_preserves_resolution_capacity {c : _root_.Link.Calls.Confi
     intro row member pending
     have live := (pending_nd_fields row).mp pending
     by_cases same : row.address = address
-    · obtain ⟨entry, found, entryEq, _⟩ := selected row member same
+    · obtain ⟨entry, found, entryEq, _⟩ := selected row member same live.2.1
       obtain ⟨old, present, active, key⟩ := previous entry found (entryEq ▸ live.2.2)
       exact ⟨old, present, active, key.trans same.symm⟩
     · exact ⟨row, other row member live.1 same, pending, rfl⟩

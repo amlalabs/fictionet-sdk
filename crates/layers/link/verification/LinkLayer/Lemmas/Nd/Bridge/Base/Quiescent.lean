@@ -310,7 +310,7 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
     (hn_wn0 : n.want_ns = .Nothing)
     (after : Option nd.Entry) (actions : nd.Actions)
     (hrr : actions.routers = .Keep)
-    (hlive_some : after.isSome → n.failed = false)
+    (hlive : n.failed = false)
     (hsol_ok : (actions.solicit = .Multicast → ∃ en, after = some en ∧ en.reach = .Incomplete) ∧
       (actions.solicit = .Unicast → ∃ en, after = some en ∧ en.reach = .Probe))
     (hinc_sol : ∀ en, after = some en → (en.reach = .Incomplete ∨ en.reach = .Probe) →
@@ -415,7 +415,7 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
     | none =>
       obtain ⟨c_arr, hc_val, forgets⟩ := forget6_spec s place hn_get
       exact ⟨_, {
-        run := (apply6_forgets s s.now hat0 hpl8 hrr hnu).trans forgets
+        run := (apply6_forgets s s.now hat0 hn_get hlive hrr hnu).trans forgets
         cache_pure := hcp.empty (by frame_same) hc_val houlen_le
         now_eq := rfl, own_eq := rfl, own_len_eq := rfl,
         retrans_ms_eq := rfl, reachable_ms_eq := rfl, notices_eq := rfl, owed_up_len_ge := le_refl _,
@@ -425,7 +425,6 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
         none_slot := fun _ _ => ⟨by rw [hc_val, List.getElem?_set_self (by rw [cache_len_8]; exact hpl8)], rfl⟩,
         some_slot := fun _ _ h => by cases h }⟩
     | some en =>
-      have hn_live : n.failed = false := hlive_some rfl
       have hne8 : place ≠ 8#usize := fun h => by have : place.val = 8 := congrArg UScalar.val h; omega
       obtain ⟨bef, hbef, hbefv⟩ := LinkStationSend.ok_of_spec
         (Slice.index_usize_spec s.nd.cache.to_slice place (by simp [Slice.length, Array.val_to_slice]; exact hpl8))
@@ -474,7 +473,7 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
       have hp0_entry : p0.entry = en := by dsimp only [p0]; split_ifs <;> rfl
       have hp0_failed : p0.failed = false := by dsimp only [p0]; split_ifs <;> rfl
       have move : LinkEffect.apply6Moved false n (decide (n.entry.reach = en.reach)) = moved := by
-        simp [LinkEffect.apply6Moved, hn_live, moved]
+        simp [LinkEffect.apply6Moved, hlive, moved]
       have want : LinkEffect.apply6WantNs actions.solicit moved n.want_ns = want_ns1 := by
         cases kind : actions.solicit <;>
           simp [LinkEffect.apply6WantNs, LinkEffect.apply6Solicits, want_ns1, kind]
@@ -560,7 +559,7 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
           have hsol_n : actions.solicit = .Nothing := by
             cases hws : actions.solicit <;> simp [want_ns1, hws] at hp0w ⊢
           have hn_wn : n.want_ns = .Nothing := by simpa [want_ns1, hsol_n, hmv_f] using hp0w
-          have h1 := hdl_inv n (List.mem_of_getElem? hn_get) hnz hn_live hn_wn
+          have h1 := hdl_inv n (List.mem_of_getElem? hn_get) hnz hlive hn_wn
           unfold cacheDeadline at h1 ⊢; simp only [hp0w, hn_wn, ← hreq] at h1 ⊢; exact h1
       have hp0_wn : p0.want_ns ≠ .Nothing → p0.failed = false ∧ (p0.entry.reach = .Incomplete ∨ p0.entry.reach = .Probe) := by
         intro hne; refine ⟨hp0_failed, ?_⟩; rw [hp0_entry]
