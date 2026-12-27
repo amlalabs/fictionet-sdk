@@ -32,7 +32,8 @@ private theorem header_to_shape {send : fictionet_interface_datagrams.IpSend U32
     {most : U32} {hop : Option fictionet_core.addresses.Address}
     {hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)}
     (bounded : len.val ≤ 40) (header : header_to send len most hop = ok (.Now hd)) :
-    hd.len.val ≤ 40 ∧ hd.least.val = 0 ∧ hd.requested.bytes.val = hd.len.val + send.payload.val := by
+    hd.len.val ≤ 40 ∧ hd.least.val = 0 ∧ hd.requested.bytes.val = hd.len.val + send.payload.val ∧
+      hd.requested.tos = send.tos := by
   cases (IpEffect.header_to_effect _ _ _ _ _).mp header with
   | now _ length sum =>
     have room : len.val ≤ U32.max := by
@@ -42,7 +43,7 @@ private theorem header_to_shape {send : fictionet_interface_datagrams.IpSend U32
     cases Library.ok_inj (length.symm.trans cast)
     have added := UScalar.add_equiv (UScalar.cast .U32 len) send.payload
     rw [sum] at added
-    exact ⟨bounded, rfl, added.2.1.trans (by rw [value])⟩
+    exact ⟨bounded, rfl, added.2.1.trans (by rw [value]), rfl⟩
 
 /-- A ready IPv4 header is the header produced for its chosen hop. -/
 private theorem header4_to_now {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
@@ -58,7 +59,8 @@ private theorem header4_shape {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {hop : Option fictionet_core.addresses.Address}
     {hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)}
     (run : Host.header4 mem h rq dst hop = ok (.Now hd)) :
-    hd.len.val ≤ 40 ∧ hd.least.val = 0 ∧ hd.requested.bytes.val = hd.len.val + rq.payload.val := by
+    hd.len.val ≤ 40 ∧ hd.least.val = 0 ∧ hd.requested.bytes.val = hd.len.val + rq.payload.val ∧
+      hd.requested.tos = rq.tos := by
   obtain ⟨_, made⟩ := header4_to_now mem run
   exact header_to_shape (by rw [IpEffect.v4_HEADER_eq]; scalar_tac) made
 
@@ -107,12 +109,13 @@ theorem ipv4_header_hop (s next : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   obtain ⟨rfl, _⟩ := Prod.mk.inj (Library.ok_inj same)
   exact header_for_ipv4_hop mem s request hd ipv4 ready
 
-/-- A ready IP header describes the complete datagram length and requires no padding. -/
-theorem header_shape (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+/-- A ready IP header gives the complete datagram length and the request’s traffic class, with no padding. -/
+theorem header_frame_shape (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit)
     (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
     (h : Host.header_for mem s.host rq = ok (.Now hd)) :
-    hd.len.val ≤ 40 ∧ hd.least.val = 0 ∧ hd.requested.bytes.val = hd.len.val + rq.payload.val := by
+    hd.len.val ≤ 40 ∧ hd.least.val = 0 ∧ hd.requested.bytes.val = hd.len.val + rq.payload.val ∧
+      hd.requested.tos = rq.tos := by
   cases (IpEffect.header_for_effect mem _ _ _).mp h with
   | unspecified _ _ _ _ _ _ route =>
     cases route with
@@ -131,6 +134,15 @@ theorem header_shape (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       | checked _ _ _ _ _ _ _ pick =>
         cases pick with
         | lookup _ _ lookup => cases lookup with | later _ _ turned => exact absurd turned IpLayerTop.notOwnAnswer6_ne_now
+
+/-- A ready IP header describes the complete datagram length and requires no padding. -/
+theorem header_shape (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (rq : fictionet_interface_datagrams.IpSend U32 Unit)
+    (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
+    (h : Host.header_for mem s.host rq = ok (.Now hd)) :
+    hd.len.val ≤ 40 ∧ hd.least.val = 0 ∧ hd.requested.bytes.val = hd.len.val + rq.payload.val := by
+  obtain ⟨len, least, bytes, _⟩ := header_frame_shape mem s rq hd h
+  exact ⟨len, least, bytes⟩
 
 /-- Every header IP answers has least length zero. -/
 theorem header_least (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
