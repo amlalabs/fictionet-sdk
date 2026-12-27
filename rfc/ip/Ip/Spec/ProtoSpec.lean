@@ -15,7 +15,7 @@ originates and what it does with those it receives, the IPv6 rules on UDP
 checksums and on TCP over jumbograms, and ECN at tunnels.
 
 These rules relate octets to a node's state, configuration, clock or choices,
-so no codec decides them: the IP layer does (`layers/ip`, its top theorem
+so no codec decides them: the IP layer does (`crates/layers/ip`, its top theorem
 `IpLayerTop.ip_meets_rfc`), with the host state of `IpHostRules.lean` and
 `IpHostPaths.lean`. The MUST and MUST NOT index of the whole IP spec, these
 rules included, is at the top of `IpWireSpec`.

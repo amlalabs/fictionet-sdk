@@ -25,7 +25,7 @@ The machine (the owner's shape):
   (each further one), as smoltcp's `Socket::new(rx, tx)` takes them.
 * It completes connections itself: a listening record that TCP opens is
   reported up as `newConnection`, and `accept` gives the user a connection
-  name, which carries a generation in the Rust (`interfaces/sockets`).
+  name, which carries a generation in the Rust (`crates/interfaces/sockets`).
 * TCP names its connection records (RFC 9293 3.9.1.1, "OPEN (...) -> local
   connection name"): the socket layer gives TCP an OPEN with no slot, and
   learns the slot from TCP's answer (`named`), the opens and listens

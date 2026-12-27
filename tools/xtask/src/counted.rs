@@ -4,7 +4,7 @@
 //! its function.
 //!
 //! A twin is the function's generated text in the counting monad
-//! `Counted.C` (`base/core/verification/CoreProofs/Lemmas/Counted.lean`): one
+//! `Counted.C` (`crates/base/core/verification/CoreProofs/Lemmas/Counted.lean`): one
 //! step on entry (so each call and each loop round costs one), one for each
 //! call of a caller callback (an instance parameter), `1 + length` for
 //! `copy_from_slice` and `fill`, and every other `Result` action lifted at
@@ -46,7 +46,7 @@ struct Fun {
     ns: String,
     /// The crate's translation module: `FictionetLayerUdp`.
     module: String,
-    /// The crate's folder: `layers/udp`.
+    /// The crate's folder: `crates/layers/udp`.
     folder: PathBuf,
     /// The name inside it: `Udp.find_loop`.
     name: String,
