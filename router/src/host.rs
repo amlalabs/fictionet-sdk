@@ -9,6 +9,7 @@ use fictionet_net::time::Instant;
 use fictionet_net::wire::IpCidr;
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
+use crate::header;
 use crate::interface::{Port, Used};
 use crate::kinds::{is_link_local, same};
 use crate::memory::Slot;
@@ -213,10 +214,16 @@ where
         Some(slot.room(len))
     }
 
+    /// What stands after the end of the packet is left out.
     fn send(&mut self) {
         if self.is_lent {
             self.is_lent = false;
-            let _ = self.pass();
+            let slot = self.queue.at_hand_mut();
+            if let Some(seen) = header::read(slot.octets()) {
+                let len = seen.octets.len();
+                let _ = slot.room(len);
+                let _ = self.pass();
+            }
         }
     }
 }

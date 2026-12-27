@@ -95,6 +95,21 @@ fn a_net_gets_each_packet_once() {
 }
 
 #[test]
+fn what_follows_a_packet_of_the_net_is_left_out() {
+    let mut r = rig(&[IP, IP], vec![]);
+    let whole = [
+        packet4([10, 0, 1, 1], B, 1000, 0x4000, 9),
+        packet6(ula(1, 1), B6, 1000, 9),
+    ];
+    for p in whole {
+        let mut longer = p.clone();
+        longer.resize(1500, 0);
+        sends(&mut r, &longer);
+        assert_eq!(r.poll(0), [(1, p)]);
+    }
+}
+
+#[test]
 fn errors_to_the_net_are_limited_in_rate_too() {
     let mut r = rig(&[IP, IP], vec![]);
     assert_eq!(r.router.receive(at_ms(0)), None);
