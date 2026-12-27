@@ -714,6 +714,25 @@ fn with_its_queue_full_the_link_leaves_arp_unread() {
     assert_eq!(drain(&mut l, 10).len(), OWED);
 }
 
+/// RFC 826 merges the sender before it reads the opcode, and a reply needs no
+/// answer, so it needs no place in the queue.
+#[test]
+fn an_arp_reply_is_read_while_the_queue_of_frames_owed_is_full() {
+    let mut l = link();
+    l.want(1, &hop(YOU));
+    assert_eq!(drain(&mut l, 1).len(), 1, "the request for YOU");
+    for i in 0..OWED as u8 {
+        let mac = [2, 0, 0, 0, 2, i];
+        let request = arp(1, mac, 0x0a00_0100 + u32::from(i), [0; 6], ME);
+        let f = padded(BROADCAST, mac, 0x0806, &request);
+        l.arrive(2, Wire { bytes: &f });
+    }
+    let reply = padded(OURS, PEER, 0x0806, &arp(2, PEER, YOU, OURS, ME));
+    l.arrive(2, Wire { bytes: &reply });
+    assert_eq!(l.lookup(YOU, 2), Some(PEER));
+    assert_eq!(drain(&mut l, 2).len(), OWED);
+}
+
 #[test]
 fn ipv4_addresses_come_and_go_through_the_call() {
     let mut l = made(Medium::Ethernet, OURS, 1);
