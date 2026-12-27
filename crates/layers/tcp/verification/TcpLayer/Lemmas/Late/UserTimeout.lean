@@ -61,7 +61,7 @@ theorem user_timeout_row (rel : TcpTopRel mem laws config key cookieKey deviceMt
   have wf := (rows.1.slot_wf at_ row active.1).connected four
   have recovery := rows.recovery active.1 active.2.2.1
   have slot := TcpLayerTopTimersTickSlot.slotInv_of_invs rel.clock_inv rel.host_queue rows.1 notBefore due active.1
-  have waits := TcpLayerTopTimersTickRecordInputs.waitsAgree_of_rowsInvPlus rows active.1 four active.2.2.1
+  have waits := TcpLayerTopTimersTickRecordInputs.waitsAgree_of_rowsInvPlus reads rows active.1 four active.2.2.1
   by_cases waiting : TcpEffect.undelivered row = true
   case neg =>
     exact TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_eq_false_of_none_waiting _ _ _
@@ -70,18 +70,20 @@ theorem user_timeout_row (rel : TcpTopRel mem laws config key cookieKey deviceMt
     matched four (fun closing => ?_) slot.slot_wf.idle_off_iff
     (fun on => (slot.idle_deadlines_exact.2.2.2.1 on).2)
     (fun reached => Nat.not_le_of_lt (ahead reached.2) reached.1)
-    (fun atFar => absurd (congrArg UScalar.val atFar) near.ne) (fun half => ?_) waits
+    (fun atFar => absurd (congrArg UScalar.val atFar) near.ne) (fun half => ?_) (fun half => ?_) waits
     fun half some_ gone => ?_
   · rcases TcpEffect.undelivered_iff.mp waiting with sent | put
     · exact Nat.ne_of_lt sent (congrArg UScalar.val (matched.tw_una_max closing))
     · exact nomatch ((recovery.deferred_origin four).non_live_no_handoff (.inr (.inr closing))).symm.trans put
+  · exact (rows.1.syn_una_iss_sync at_ row active.1 four).1 (.inr ((TcpEffect.halfOpenPassive_iff row).mp half).1)
   · obtain ⟨state, back⟩ := (TcpEffect.halfOpenPassive_iff row).mp half
     exact relistens_of_passive_row matched state
       (rel.no_wire_close_entries reads matched (List.mem_of_getLast? active.2.2.1)) back
   · refine or_iff_not_imp_left.mpr fun passed => ?_
-    have over := (TcpEffect.halfOpenOver_iff row t).mpr ⟨half, fun never => passed (by rw [never]; omega), some_, waiting, by omega⟩
     obtain ⟨state, -⟩ := (TcpEffect.halfOpenPassive_iff row).mp half
     have una : row.send.una = row.send.iss := (rows.1.syn_una_iss_sync at_ row active.1 four).1 (.inr state)
+    rw [TcpEffect.undeliveredSince_of_syn una] at passed
+    have over := (TcpEffect.halfOpenOver_iff row t).mpr ⟨half, fun never => passed (by rw [never]; omega), some_, waiting, by omega⟩
     obtain ⟨late, stays⟩ := TcpEffect.resendLeft_eq_false_iff.mp gone
     have next : row.send.next = row.send.iss := by
       have := wf.una_le_next

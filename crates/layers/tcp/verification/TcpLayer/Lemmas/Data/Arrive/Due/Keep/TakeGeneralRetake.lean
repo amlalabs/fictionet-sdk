@@ -150,7 +150,7 @@ theorem idle_due_ka_owed (row : conn.Conn B E) (now : U64)
       row.incarnation.timers.idle.val < seq.FAR.val := by
     have h1 := hidle_exact.1
     constructor <;> omega
-  obtain ⟨gap, gapCall, gapVal⟩ := seq_sub0_spec now row.incarnation.retrans.retry_since
+  obtain ⟨gap, gapCall, gapVal⟩ := seq_sub0_spec now (TcpEffect.undeliveredSince row)
   have userTimeoutReached : seq.reached row.incarnation.user_timeout_at now = ok false := by
     rw [TcpLayerTier1.seq_reached_eq, decide_eq_false (fun reached => hut_any (Or.inl reached))]
   have notAtFar : ¬ TcpEffect.UserTimeoutAtFar row now gap := fun far =>

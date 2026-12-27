@@ -290,7 +290,7 @@ theorem synRecv_due_idle_close_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
       rw [hdec] at dec'; injection (ok_inj dec') with sameDec; subst sameDec
       obtain ⟨_, last, matched, _⟩ :=
         TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows hslot hfour
-      have waits := TcpLayerTopTimersTickRecordInputs.waitsAgree_of_rowsInvPlus rowsPlus hslot hfour last
+      have waits := TcpLayerTopTimersTickRecordInputs.waitsAgree_of_rowsInvPlus reads rowsPlus hslot hfour last
       have undelivered := TcpLayerTopHandshakeOpening.opening_timeout_undelivered rowsPlus nb hslot (.inr hsr) hidle
       exact synRecv_controlOnly_of_rto_or_ack (proto := proto) reads hslot hsr last matched haddr hnet hbytes
         hdec segOf' hfind (.inl ⟨_, (waits.waiting undelivered).1⟩) noRst')

@@ -196,16 +196,16 @@ theorem userTimeoutExpiredAt_eq_false_of_probes_answered {M : Type}
   unfold userTimeoutExpiredAt; rw [h]; rfl
 
 theorem userTimeoutExpiredAt_eq_false_of_lt {M : Type}
-    (a : Agreed) (pre : List (Entry M)) (t ms f : Nat) (y : UInt32)
+    (a : Agreed) (pre : List (Entry M)) (t ms : Nat) (y : UInt32)
     (hms : userTimeoutNow pre = some ms)
     (hy : earliestRtoPosition a pre = some y)
-    (hf : ordinaryRtoStallSince a pre y = some f)
-    (hlt : t < f + ms) :
+    (ahead : ∀ f, rtoStallSince a pre y = some f → t < f + ms) :
     userTimeoutExpiredAt a pre t = false := by
   unfold userTimeoutExpiredAt
-  rw [hms, hy]; dsimp only; rw [hf]
-  have hd : decide (f + ms ≤ t) = false := decide_eq_false (by omega)
-  simp [hd]
+  rw [hms, hy]
+  cases since : rtoStallSince a pre y with
+  | none => simp [since]
+  | some f => simp [since, ahead f since]
 
 theorem userTimeoutExpiredAt_eq_false_of_half_open_zero {M : Type}
     (a : Agreed) (pre : List (Entry M)) (t : Nat) (y : UInt32)
@@ -225,7 +225,7 @@ theorem userTimeoutExpiredAt_eq_true_of {M : Type}
     (hms : userTimeoutNow pre = some ms)
     (hy : earliestRtoPosition a pre = some y)
     (hho : relistens a (proj pre) = false ∨ 0 < retransmissionTimeouts a pre y)
-    (hf : ordinaryRtoStallSince a pre y = some f)
+    (hf : rtoStallSince a pre y = some f)
     (hle : f + ms ≤ t) :
     userTimeoutExpiredAt a pre t = true := by
   unfold userTimeoutExpiredAt
@@ -241,7 +241,7 @@ theorem userTimeoutExpiredAt_unpack {M : Type}
       ∃ ms y f, userTimeoutNow pre = some ms ∧
         earliestRtoPosition a pre = some y ∧
         (relistens a (proj pre) = false ∨ 0 < retransmissionTimeouts a pre y) ∧
-        ordinaryRtoStallSince a pre y = some f ∧ f + ms ≤ t := by
+        rtoStallSince a pre y = some f ∧ f + ms ≤ t := by
   unfold userTimeoutExpiredAt at h
   simp only [Bool.and_eq_true, Bool.not_eq_true'] at h
   refine ⟨h.1, ?_⟩
@@ -254,7 +254,7 @@ theorem userTimeoutExpiredAt_unpack {M : Type}
       have h2 := h.2
       rw [hms, hy] at h2; dsimp only at h2
       simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', decide_eq_true_eq] at h2
-      cases hf : ordinaryRtoStallSince a pre y with
+      cases hf : rtoStallSince a pre y with
       | none => rw [hf] at h2; cases h2.2
       | some f =>
         rw [hf] at h2
@@ -304,51 +304,64 @@ theorem ordinaryRtoStallSince_snoc_nonTxRx {M : Type}
   · obtain ⟨o, found, rfl⟩ := Option.map_eq_some_iff.mp put
     simp [found, Option.filter_some]
 
+theorem probeTransmissions_snoc_nonTxRx {M : Type} (a : Agreed) (tr : List (Entry M)) (e : Entry M)
+    (y : UInt32) (h : IsNonWireTxRx e) :
+    probeTransmissions a (tr ++ [e]) y =
+      if outstanding (sndState a (proj tr)) y then probeTransmissions a tr y else (0, none) := by
+  unfold probeTransmissions
+  rw [prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  dsimp only
+  rw [proj_snoc_nonTxRx_sndState a tr e h]
+  cases e with
+  | sent x m => exact absurd rfl (h.1 x m)
+  | received r m => exact absurd rfl (h.2.1 r m)
+  | _ => rfl
+
+/-- A wait that runs after such an entry ran before it, from the same start. -/
+theorem rtoStallSince_of_snoc_nonTxRx {M : Type}
+    {a : Agreed} {tr : List (Entry M)} {e : Entry M} {y : UInt32} {f : Nat}
+    (h : IsNonWireTxRx e)
+    (origin : deferredRtoOrigin a (tr ++ [e]) = deferredRtoOrigin a tr)
+    (waits : earliestRtoPosition a tr = some y)
+    (after : rtoStallSince a (tr ++ [e]) y = some f) : rtoStallSince a tr y = some f := by
+  unfold rtoStallSince at after ⊢
+  rw [ordinaryRtoStallSince_snoc_nonTxRx a tr e y h origin waits] at after
+  simp only [zeroWindowRegime, adoptedZero, effectiveWindow, rtoProbeSince,
+    proj_snoc_nonTxRx_sndState a tr e h, origin, probeTransmissions_snoc_nonTxRx a tr e y h] at after ⊢
+  grind
+
+/-- A user timeout that has not run out has not run out after such an entry. -/
 theorem userTimeoutExpiredAt_snoc_nonTxRx {M : Type}
     (a : Agreed) (tr : List (Entry M)) (e : Entry M) (t : Nat)
     (h : IsNonWireTxRx e)
     (origin : deferredRtoOrigin a (tr ++ [e]) = deferredRtoOrigin a tr)
     (hrel : relistens a (proj (tr ++ [e])) = relistens a (proj tr))
-    (hnt : ∀ t', e ≠ .timerExpired t')
-    (hne : ∀ t' ms, e ≠ .user t' (.setUserTimeout ms)) :
-    userTimeoutExpiredAt a (tr ++ [e]) t = userTimeoutExpiredAt a tr t := by
-  unfold userTimeoutExpiredAt
-  have hpos : earliestRtoPosition a (tr ++ [e]) = earliestRtoPosition a tr := by
+    (counts : relistens a (proj tr) = false ∨ ∀ t', e ≠ .timerExpired t')
+    (hne : ∀ t' ms, e ≠ .user t' (.setUserTimeout ms))
+    (runs : userTimeoutExpiredAt a tr t = false) :
+    userTimeoutExpiredAt a (tr ++ [e]) t = false := by
+  by_contra over
+  obtain ⟨unanswered, ms, y, f, set_, position, half, since, late⟩ :=
+    userTimeoutExpiredAt_unpack (Bool.not_eq_false _ ▸ over)
+  rw [proj_snoc_nonTxRx_probesAnswered a tr e h] at unanswered
+  rw [userTimeoutNow_snoc_ne tr e hne] at set_
+  have same : earliestRtoPosition a (tr ++ [e]) = earliestRtoPosition a tr := by
     unfold earliestRtoPosition earliestOutstanding
     rw [proj_snoc_nonTxRx_sndState a tr e h, origin]
-  rw [proj_snoc_nonTxRx_probesAnswered a tr e h, userTimeoutNow_snoc_ne tr e hne, hpos, hrel]
-  cases userTimeoutNow tr with
-  | none => rfl
-  | some ms =>
-    cases hy : earliestRtoPosition a tr with
-    | none => rfl
-    | some y =>
-      have hrt : retransmissionTimeouts a (tr ++ [e]) y = retransmissionTimeouts a tr y := by
-        rw [retransmissionTimeouts_snoc_other a tr y e hnt h.2.1, hpos, hy]
-        simp
-      dsimp only
-      rw [hrt, ordinaryRtoStallSince_snoc_nonTxRx a tr e y h origin hy]
+  rw [hrel] at half
+  have before := same.symm.trans position
+  refine Bool.false_ne_true (runs.symm.trans (userTimeoutExpiredAt_eq_true_of a tr t ms f y unanswered set_ before
+    (counts.elim .inl fun other => half.imp_right fun some_ => ?_)
+    (rtoStallSince_of_snoc_nonTxRx h origin before since) late))
+  rw [retransmissionTimeouts_snoc_other a tr y e other h.2.1, position] at some_
+  simpa using some_
 
 theorem userTimeoutExpiredAt_snoc_timerExpired_of_not_relistens {M : Type}
-    (a : Agreed) (tr : List (Entry M)) (t' t : Nat)
-    (hrel : relistens a (proj tr) = false) :
-    userTimeoutExpiredAt a (tr ++ [.timerExpired t']) t = userTimeoutExpiredAt a tr t := by
-  have h : IsNonWireTxRx (.timerExpired t' : Entry M) :=
-    ⟨(fun _ _ h => by cases h), (fun _ _ h => by cases h),
-     (fun _ h => by cases h), (fun _ h => by cases h)⟩
-  have hproj : proj (tr ++ [.timerExpired t']) = proj tr := by
-    rw [TcpLayerTopDataRfc.proj_append]
-    change proj tr ++ [] = proj tr
-    exact List.append_nil _
-  unfold userTimeoutExpiredAt
-  rw [hproj, userTimeoutNow_snoc_ne tr _ (fun _ _ h => by cases h), earliestRtoPosition_snoc_timer, hrel]
-  cases userTimeoutNow tr with
-  | none => rfl
-  | some ms =>
-    cases hy : earliestRtoPosition a tr with
-    | none => rfl
-    | some y =>
-      simp [ordinaryRtoStallSince_snoc_nonTxRx a tr _ y h (deferredRtoOrigin_snoc_timer a tr t') hy]
+    (a : Agreed) (tr : List (Entry M)) (t' t : Nat) (hrel : relistens a (proj tr) = false)
+    (runs : userTimeoutExpiredAt a tr t = false) :
+    userTimeoutExpiredAt a (tr ++ [.timerExpired t']) t = false :=
+  userTimeoutExpiredAt_snoc_nonTxRx a tr _ t (by simp [IsNonWireTxRx]) (deferredRtoOrigin_snoc_timer a tr t')
+    (by rw [TcpLayerTopDataRfc.proj_append]; exact congrArg _ (List.append_nil _)) (.inl hrel) nofun runs
 
 /-! ## 3. `inResponse` append helpers -/
 

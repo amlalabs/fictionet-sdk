@@ -82,7 +82,7 @@ theorem endpointTraceUntimed_and_noPending_tick_tail {cookie : Bool}    {Secret 
       probesAnswered a (proj tr) = false ∧
       ∃ ms y f, userTimeoutNow tr = some ms ∧ earliestRtoPosition a tr = some y ∧
         (relistens a (proj tr) = false ∨ 0 < retransmissionTimeouts a tr y) ∧
-        ordinaryRtoStallSince a tr y = some f ∧ f + ms ≤ t)
+        rtoStallSince a tr y = some f ∧ f + ms ≤ t)
     (hr2_close : kind = .r2Close →
       userTimeoutExpiredAt a tr t = false ∧
       relistens a (proj tr) = false ∧
@@ -313,7 +313,7 @@ theorem endpointTraceUntimed_and_noPending_tick_tail {cookie : Bool}    {Secret 
               simp
             rw [htk] at hexp
             rw [TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_snoc_timerExpired_of_not_relistens a tr t t
-              (hr2_close rfl).2.1, (hr2_close rfl).1] at hexp
+              (hr2_close rfl).2.1 (hr2_close rfl).1] at hexp
             cases hexp
           | rtoOnly | rtoR1Off | rtoR1On =>
             have hm := List.mem_of_getElem? hi; simp [suf, TickKind.suffix] at hm
@@ -688,7 +688,7 @@ theorem endpointTraceUntimed_and_noPending_tick_tail {cookie : Bool}    {Secret 
             simp
           rw [htk] at hexp
           rw [TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_snoc_timerExpired_of_not_relistens a tr t t
-            (hr2_close rfl).2.1, (hr2_close rfl).1] at hexp
+              (hr2_close rfl).2.1 (hr2_close rfl).1] at hexp
           cases hexp
         | rtoOnly | rtoR1Off | rtoR1On =>
           have hm := List.mem_of_getElem? hi; simp [suf, TickKind.suffix] at hm

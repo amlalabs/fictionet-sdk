@@ -29,6 +29,7 @@ theorem unexpired_at_retransmit {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
   · exact TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_eq_false_of_probes_answered _ _ _ answered
   refine userTimeoutExpiredAt_eq_false_of_not_reached now matched four open_ slot.slot_wf.idle_off_iff
     (fun on => (slot.idle_deadlines_exact.2.2.2.1 on).2) ahead (fun atFar set waiting later same => ?_)
+    (fun half => (slot.syn_una_iss_sync four).1 (.inr ((TcpEffect.halfOpenPassive_iff row).mp half).1))
     (fun half => have ⟨state, back⟩ := (TcpEffect.halfOpenPassive_iff row).mp half
       relistens_of_passive_row matched state noWire back)
     waits (fun _ _ _ => .inr (TcpEffect.resendUntil_due due))

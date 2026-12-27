@@ -434,7 +434,6 @@ theorem idle_bounds_backoff {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
   have priorIdle := idleFields.idle
   have priorUserMs := idleFields.user_timeout_ms
   have priorKeepMs := idleFields.keep_alive_ms
-  have priorOutstanding := idleFields.retry_since
   have state : row.state = backoffValues.idle_row.state :=
     (kept .state (by decide) : row.state = r.state).trans priorState.symm
   have una : row.send.una = backoffValues.idle_row.send.una :=
@@ -467,9 +466,14 @@ theorem idle_bounds_backoff {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
         rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
     exact (kept .probesUnanswered (by decide) : row.probes_unanswered = r.probes_unanswered).trans
       probeKept.symm
-  have since : row.retrans.retry_since = backoffValues.idle_row.retrans.retry_since :=
-    (kept .retrySince (by decide) : row.retrans.retry_since = r.retrans.retry_since).trans
-      priorOutstanding.symm
+  have since : TcpEffect.undeliveredSince row = TcpEffect.undeliveredSince backoffValues.idle_row := by
+    unfold TcpEffect.undeliveredSince
+    rw [show row.incarnation.send.window = _ from window, show row.incarnation.send.una = _ from una,
+      show row.incarnation.send.iss = _ from iss,
+      show row.incarnation.retrans.retry_since = r.incarnation.retrans.retry_since from kept .retrySince (by decide),
+      show row.incarnation.retrans.probe_since = r.incarnation.retrans.probe_since from
+        backoffRun.effects.probe_since,
+      show backoffValues.idle_row.incarnation.retrans = r.incarnation.retrans from idleFields.retrans]
   have waiting : TcpEffect.undelivered row = true :=
     TcpEffect.undelivered_of_outstanding (by rw [una, maxSent]; exact outstanding)
   have waitingBefore : TcpEffect.undelivered backoffValues.idle_row = true :=
@@ -538,6 +542,8 @@ theorem idle_bounds_backoff {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
         show row.incarnation.probe_answered = r.incarnation.probe_answered from kept .probeAnswered (by decide),
         show row.incarnation.retrans.retry_since = r.incarnation.retrans.retry_since from
           kept .retrySince (by decide),
+        show row.incarnation.retrans.probe_since = r.incarnation.retrans.probe_since from
+          backoffRun.effects.probe_since,
         show row.incarnation.retrans.first_handoff = r.incarnation.retrans.first_handoff from fields.handoff_eq,
         show row.settings.user_timeout_ms = r.settings.user_timeout_ms from kept .userTimeoutMs (by decide)]
     have hut_r : r.user_timeout_at.val = (TcpEffect.userTimeoutAt r).val := by

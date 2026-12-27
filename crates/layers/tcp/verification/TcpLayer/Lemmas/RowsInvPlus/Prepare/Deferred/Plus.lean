@@ -548,7 +548,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
               (TcpLayerTopTimersTickDeferredReceipt.synAcked_false_iff_una_eq_iss hm0 four issUna
                 unaMax htrace)
               (fun hsyn => TcpLayerTopTimersTickDeferredReceipt.zeroWindowRegime_iff_window_zero
-                hm0 four notTw issUna unaMax hsyn)
+                hm0 four notTw issUna (Nat.le_of_eq (congrArg UScalar.val unaMax)) hsyn)
               old.idle_probe_far)
         (fun _ => by
           intro _ _ hs

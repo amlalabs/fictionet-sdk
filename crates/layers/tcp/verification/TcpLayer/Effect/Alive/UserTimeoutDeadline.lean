@@ -5,13 +5,14 @@ import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Alive.HalfOpenPassive
 import TcpLayer.Effect.Alive.HalfOpenUserTimeoutDeadline
 import TcpLayer.Effect.Alive.Undelivered
+import TcpLayer.Effect.Alive.UndeliveredSince
 
 /-! # `Conn::user_timeout_deadline`, the one place proofs read it
 
 When the user timeout expires, from the row's fields (`userTimeoutAt`):
 never (`FAR`) with the user timeout off, in CLOSED, LISTEN or TIME-WAIT
 (`inactive`), or while the peer answers zero-window probes (MUST-37); with a
-segment undelivered, the timeout after `retry_since`; with keep-alives on,
+segment undelivered, the timeout after `undeliveredSince`; with keep-alives on,
 nothing undelivered and two keep-alives or more unanswered, the later of the
 timeout after the row was last heard and a full RTO after the last keep-alive;
 else never. `user_timeout_deadline_eq` is the only proof that unfolds
@@ -49,7 +50,7 @@ def userTimeoutAt (row : conn.Conn B E) : U64 :=
       (row.incarnation.send.una > row.incarnation.send.iss) then seq.FAR
   else if undelivered row then
     if halfOpenPassive row then halfOpenUserTimeoutAt row
-    else core.num.U64.saturating_add row.incarnation.retrans.retry_since row.settings.user_timeout_ms
+    else core.num.U64.saturating_add (undeliveredSince row) row.settings.user_timeout_ms
   else if (row.settings.keep_alive_ms != seq.FAR) && (row.incarnation.probes_unanswered >= 2#u8) then
     greater (core.num.U64.saturating_add row.incarnation.last_heard row.settings.user_timeout_ms)
       (core.num.U64.saturating_add row.incarnation.keep_alive_from (fullLimit (rtoMs row)))
@@ -64,7 +65,8 @@ theorem user_timeout_deadline_eq (row : conn.Conn B E) :
   · simp only [off, ↓reduceIte]
     cases row.incarnation.state <;> cases row.incarnation.probe_answered <;>
       simp only [inactive, answeredFlag, bind_ok, ↓reduceIte, Bool.false_eq_true, Bool.and_false,
-        Bool.and_true, lift, rto_ms_eq, full_limit_eq, max64_eq, undelivered_eq, half_open_passive_eq,
+        Bool.and_true, lift, rto_ms_eq, full_limit_eq, max64_eq, undelivered_eq, undelivered_since_eq,
+        half_open_passive_eq,
         half_open_user_timeout_deadline_eq] <;>
       split_ifs <;> rfl
 

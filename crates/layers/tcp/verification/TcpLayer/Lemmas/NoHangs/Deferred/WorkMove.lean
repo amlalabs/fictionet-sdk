@@ -187,10 +187,7 @@ theorem deferred_move_work_lt {s s₁ marked s' : Tcp M Bf Rn Rw Ow}
       have hmarked : coldBit (deferRow armed) ≠ 0 := by
         unfold coldBit; rw [hdm]; exact cold_bit_or _
       have h0 := tickingCount_marked s₁.clock hmarked
-      have shape : ArmedOf (effNow s₁ now) { c with incarnation.wait_v6 := token } armed := by
-        rcases armFields with same | ⟨una, far, _, _, eq, _, _⟩
-        · exact Or.inl same
-        · refine Or.inr ⟨una, far, _, _, ?_, ?_, ?_, ?_, eq⟩ <;> rfl
+      have shape : ArmedOf (effNow s₁ now) { c with incarnation.wait_v6 := token } armed := .of_run arm
       have slot₁ : SlotSome mem s₁ ridx c := ⟨n, hcnt1, hlt, hc⟩
       obtain ⟨_, _, hRows₁, hNb₁, _⟩ := nextRel.toRel.witness
       have timers := TcpLayerRowTimers.RowTimers.of_inv hNb₁ slot₁

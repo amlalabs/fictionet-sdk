@@ -85,7 +85,7 @@ theorem r2_measures_snoc {M : Type} (cfg : EndpointConfig) (a : Agreed) (t : Nat
       transmissions a (xs ++ [e]) y = transmissions a xs y ∧
       ∀ th, reached a (xs ++ [e]) y t th = reached a xs y t th ∧
         r2ReachedAtTimeout a (xs ++ [e]) y t th = r2ReachedAtTimeout a xs y t th) ∧
-    userTimeoutExpiredAt a (xs ++ [e]) t = userTimeoutExpiredAt a xs t := by
+    (userTimeoutExpiredAt a xs t = false → userTimeoutExpiredAt a (xs ++ [e]) t = false) := by
   have hsnd := TcpLayerTopTimersUserTimeout.proj_snoc_nonTxRx_sndState a xs e hnt
   have origin := deferredRtoOrigin_snoc_metadata a xs e hnt hnDef hnClose
   have hr2_eq : r2Now cfg (xs ++ [e]) = r2Now cfg xs := by
@@ -95,7 +95,7 @@ theorem r2_measures_snoc {M : Type} (cfg : EndpointConfig) (a : Agreed) (t : Nat
     | user t' uc => cases uc with | setR2 r => exact absurd rfl (hnr2 t' r) | _ => rfl
     | _ => rfl
   refine ⟨fun y hout => ?_,
-    TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_snoc_nonTxRx a xs e t hnt origin hrel hnexp hnut⟩
+    TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_snoc_nonTxRx a xs e t hnt origin hrel (.inr hnexp) hnut⟩
   have hth : thresholds cfg a (xs ++ [e]) y = thresholds cfg a xs y := by
     unfold thresholds; rw [hsnd, hr2_eq, origin]
   have hst := TcpLayerTopTimersUserTimeout.stalledSince_snoc_nonTxRx a xs e y hnt hout
@@ -262,7 +262,7 @@ theorem r2_cond_snoc_metadata {M : Type} (cfg : EndpointConfig) (a : Agreed)
     (hnUt : ∀ t ms, e ≠ .user t (.setUserTimeout ms))
     (wirePosition : ∀ y, earliestRtoPosition a tr = some y →
       earliestOutstanding a (proj tr) = some y) :
-    userTimeoutExpiredAt a (tr ++ [e]) t = userTimeoutExpiredAt a tr t ∧
+    (userTimeoutExpiredAt a tr t = false → userTimeoutExpiredAt a (tr ++ [e]) t = false) ∧
     (∀ kind, (kind = .r2Timeout ∨ kind = .r2ToListen) →
       TimerCloseCond cfg a tr t kind →
       TimerCloseCond cfg a (tr ++ [e]) t kind) := by
@@ -292,7 +292,7 @@ theorem r2_cond_snoc_metadata {M : Type} (cfg : EndpointConfig) (a : Agreed)
         reached a (tr ++ [.timerExpired t]) y t r2 := by
       rw [snoc_timerExpired_reached a _ t y r2 houtNext,
         snoc_timerExpired_reached a tr t y r2 hout, (hre r2).2]
-    exact ⟨by rw [hut, hutf], ⟨{
+    exact ⟨hut hutf, ⟨{
       sequence := y, threshold := r2
       probes_unanswered := by rw [hproj]; exact episode.probes_unanswered
       selected_position := position
@@ -311,7 +311,7 @@ theorem r2_cond_snoc_negAdv {M : Type} (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (t : Nat)
     (wirePosition : ∀ y, earliestRtoPosition a tr = some y →
       earliestOutstanding a (proj tr) = some y) :
-    userTimeoutExpiredAt a (tr ++ [.negativeAdvice t]) t = userTimeoutExpiredAt a tr t ∧
+    (userTimeoutExpiredAt a tr t = false → userTimeoutExpiredAt a (tr ++ [.negativeAdvice t]) t = false) ∧
     (∀ kind, (kind = .r2Timeout ∨ kind = .r2ToListen) →
       TimerCloseCond cfg a tr t kind →
       TimerCloseCond cfg a (tr ++ [.negativeAdvice t]) t kind) :=
@@ -342,7 +342,7 @@ theorem r2_negAdv_rfc {Secret M : Type}
     NoPendingEndpointObligations cfg a tr1 reopened (cookie := cookie) ∧
     proj tr1 = proj tr ∧
     (∀ y ∈ tr1, y.time ≤ t) ∧
-    userTimeoutExpiredAt a tr1 t = userTimeoutExpiredAt a tr t ∧
+    (userTimeoutExpiredAt a tr t = false → userTimeoutExpiredAt a tr1 t = false) ∧
     (∀ kind, (kind = .r2Timeout ∨ kind = .r2ToListen) →
       TimerCloseCond cfg a tr t kind →
       TimerCloseCond cfg a tr1 t kind) := by

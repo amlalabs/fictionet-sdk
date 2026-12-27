@@ -45,7 +45,7 @@ private theorem userTimeoutDeadline_mono {r r' : conn.Conn B E}
     (h1 : r'.user_timeout_ms = r.user_timeout_ms) (h2 : r'.state = r.state)
     (h3 : r'.send.una = r.send.una) (h4 : r'.send.iss = r.send.iss)
     (h5 : r'.probe_answered = r.probe_answered) (h6 : r'.send.window = r.send.window)
-    (h7 : r'.send.max = r.send.max) (h8 : r'.retrans.retry_since = r.retrans.retry_since)
+    (h7 : r'.send.max = r.send.max) (h8 : TcpEffect.undeliveredSince r' = TcpEffect.undeliveredSince r)
     (h9 : r'.keep_alive_ms = r.keep_alive_ms) (h10 : r'.probes_unanswered = r.probes_unanswered)
     (h11 : r'.last_heard = r.last_heard) (h12 : r'.keep_alive_from = r.keep_alive_from)
     (h13 : r.rtt.rto.val ≤ r'.rtt.rto.val)
@@ -114,7 +114,7 @@ theorem waiting_settles (marked X row2 : conn.Conn B E) (now : U64)
     (e3 : marked.user_timeout_at = X.user_timeout_at) (e4 : marked.idle = X.idle)
     (e5 : marked.state = X.state) (e6 : marked.send = X.send) (e7 : marked.settings = X.settings)
     (e8 : marked.probe_answered = X.probe_answered)
-    (e9 : marked.retrans.retry_since = X.retrans.retry_since)
+    (e9 : TcpEffect.undeliveredSince marked = TcpEffect.undeliveredSince X)
     (e10 : marked.probes_unanswered = X.probes_unanswered)
     (e11 : marked.last_heard = X.last_heard) (e12 : marked.keep_alive_from = X.keep_alive_from)
     (e13 : marked.rtt.rto = X.rtt.rto) (e14 : marked.keep_alive_at = X.keep_alive_at)
@@ -144,7 +144,7 @@ theorem waiting_settles (marked X row2 : conn.Conn B E) (now : U64)
     have e5' : marked.incarnation.state = X.incarnation.state := e5
     have e6' : marked.incarnation.send = X.incarnation.send := e6
     have e8' : marked.incarnation.probe_answered = X.incarnation.probe_answered := e8
-    have e9' : marked.incarnation.retrans.retry_since = X.incarnation.retrans.retry_since := e9
+    have e9' : TcpEffect.undeliveredSince (backed marked deadline rtt) = TcpEffect.undeliveredSince X := e9
     have hnot_ho : ¬ (TcpEffect.halfOpenPassive X = true ∧ X.incarnation.retrans.retransmissions = 0#u8) :=
       fun ⟨hho, _⟩ => hnsr ((TcpEffect.halfOpenPassive_iff X).mp hho).1
     exact ⟨h1, by rw [← e7]; exact h2, by rw [← e5']; exact h3, by rw [← e5']; exact h4,

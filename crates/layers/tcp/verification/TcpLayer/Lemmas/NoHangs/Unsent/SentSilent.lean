@@ -125,7 +125,7 @@ theorem sent_silent {B E : Type}
     (hka_ms : c.incarnation.state ≠ .TimeWait → c.settings.keep_alive_ms = seq.FAR ∨ 1 ≤ c.settings.keep_alive_ms.val)
     (hut_ms : c.incarnation.state ≠ .TimeWait → c.settings.user_timeout_ms = seq.FAR ∨ 1 ≤ c.settings.user_timeout_ms.val)
     (hidle : IdleDeadlineOk c)
-    (armed : ArmedFirstHandoff c)
+    (armed : QuietClocks c)
     (hpf : PlanFacts c built.plan)
     (hno_fin : c.incarnation.state = .SynReceived → c.incarnation.send.fin = .None → (built.plan.flags &&& arrive.FIN) = 0#u8) :
     SentSilent now c c1 built.plan := by
@@ -341,9 +341,15 @@ theorem sent_silent {B E : Type}
   have tupleHandoff := TcpLayerTopRowEmitRecords.tup_handoff iR iM eR eM self5 built.plan
     end1 c.incarnation.send.max now tc1 tup tupleRun
   have cp_snd' : c_pre6.incarnation.send = self5.incarnation.send := cp_snd
+  have e_rt : c1.incarnation.retrans = c_pre6.incarnation.retrans := by
+    rw [hc1_shape, hs7_shape, h6]
+  have probeClock := (TcpLayerTopRowEmitRecords.sent_probe_cases iR iM eR eM now c c1 built hsent_run).1
+  rw [e_rt] at probeClock
   have userClock : SentUserClock c c_pre6 now :=
     sent_user_clock armed huna_max hpf.seq_le_max
       (by change c_pre6.incarnation.send.una = c.incarnation.send.una; rw [cp_snd', s5_una])
+      ((congrArg conn.Sending.iss cp_snd').trans s5_iss)
+      ((congrArg conn.Sending.window cp_snd').trans s5_win) probeClock
       (by change c_pre6.incarnation.send.max.val = max end1.val c.incarnation.send.max.val; rw [cp_snd', s5_max, hmax1_v])
       s5_una s5_ret hold5 marker5
       (s5_os.trans (by rw [hs2_eq, hs1_eq]))
@@ -373,8 +379,6 @@ theorem sent_silent {B E : Type}
         exact hc1_ho.symm.trans hho_c1)
       (by
         obtain ⟨_, hrt_c1⟩ := sent_halfOpen_retrans iR iM eR eM c c1 built now hsent_run hno_fin
-        have e_rt : c1.incarnation.retrans = c_pre6.incarnation.retrans := by
-          rw [hc1_shape, hs7_shape, h6]
         rwa [e_rt] at hrt_c1)
       (by
         have htm_tup := htup_all.2.1.1

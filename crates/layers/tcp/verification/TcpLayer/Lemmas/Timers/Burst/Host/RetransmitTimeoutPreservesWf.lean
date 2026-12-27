@@ -281,12 +281,15 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
             omega
           have updatedNe : updated.send.max ≠ updated.send.una := by rwa [maxSame, unaSame]
           simp [keepAliveDeadline, hne, updatedNe]
+        have since : TcpEffect.undeliveredSince updated = TcpEffect.undeliveredSince row := by
+          change TcpEffect.undeliveredSince self1 = _
+          rw [hm_eq]
+          rfl
         have hut_d_eq : userTimeoutDeadline updated = userTimeoutDeadline row := by
           have ims : updated.user_timeout_ms = row.user_timeout_ms := sameUT
           have window : updated.send.window = row.send.window := by rw [snd]
           have iss : updated.send.iss = row.send.iss := by rw [snd]
           have probe : updated.probe_answered = row.probe_answered := by change self1.probe_answered = _; rw [hm_eq]
-          have since : updated.retrans.retry_since = row.retrans.retry_since := by change self1.retrans.retry_since = _; rw [hm_eq]
           have outstandingNow : updated.send.una.val < updated.send.max.val := by rwa [unaSame, maxSame]
           unfold userTimeoutDeadline
           simp only [ims, hst_out, window, iss, probe, since, TcpEffect.undelivered_of_outstanding hgt,
@@ -302,7 +305,7 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
             (by change updated.send.iss = _; rw [snd]) unaSame maxSame
             (by change updated.send.window = _; rw [snd]) sameUT
             (by change self1.probe_answered = _; rw [hm_eq])
-            (by change self1.retrans.retry_since = _; rw [hm_eq])
+            since
             hho_same hno_ho⟩
       ·
         simp only [Bool.and_eq_true] at resumes

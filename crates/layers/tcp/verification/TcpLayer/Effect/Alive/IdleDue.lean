@@ -1,5 +1,6 @@
 import Library
 import TcpLayer.Effect.Alive.Undelivered
+import TcpLayer.Effect.Alive.UndeliveredSince
 import TcpLayer.Effect.Alive.UserTimeoutDeadline
 import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Ring.Clear
@@ -101,7 +102,7 @@ def ProbeAnswered (row : conn.Conn B E) : Prop :=
     row.incarnation.send.iss.val < row.incarnation.send.una.val
 
 /-- At the end of time (`now = FAR`) no deadline is reached, so the user timeout
-runs out when a segment has been undelivered (`gap` since `retry_since`) for the
+runs out when a segment has been undelivered (`gap` since `undeliveredSince`) for the
 whole user timeout. -/
 structure UserTimeoutAtFar (row : conn.Conn B E) (now gap : U64) : Prop where
   /-- `now` is the end of time. -/
@@ -148,14 +149,14 @@ row, and the row after. -/
 inductive IdleDueRun (row : conn.Conn B E) (now : U64) : Bool × conn.Conn B E → Prop
   /-- Neither the idle timer nor the user timeout is due: nothing changes. -/
   | quiet {gap : U64}
-      (gapCall : seq.sub0 now row.incarnation.retrans.retry_since = ok gap)
+      (gapCall : seq.sub0 now (undeliveredSince row) = ok gap)
       (userTimeoutReached : seq.reached row.incarnation.user_timeout_at now = ok false)
       (idleReached : seq.reached row.incarnation.timers.idle now = ok false)
       (not_at_far : ¬ UserTimeoutAtFar row now gap) :
       IdleDueRun row now (false, row)
   /-- Only the idle timer is due: `keep_alive_due` runs and (unless closed) timers rearm. -/
   | rearm {gap : U64} {out : Bool × conn.Conn B E}
-      (gapCall : seq.sub0 now row.incarnation.retrans.retry_since = ok gap)
+      (gapCall : seq.sub0 now (undeliveredSince row) = ok gap)
       (userTimeoutReached : seq.reached row.incarnation.user_timeout_at now = ok false)
       (idleReached : seq.reached row.incarnation.timers.idle now = ok true)
       (not_at_far : ¬ UserTimeoutAtFar row now gap)
@@ -164,7 +165,7 @@ inductive IdleDueRun (row : conn.Conn B E) (now : U64) : Bool × conn.Conn B E �
   /-- The user timeout is reached but a zero-window probe was answered: the timers are
   rearmed (or keep-alives close). -/
   | answered {gap : U64} {idle : Bool} {out : Bool × conn.Conn B E}
-      (gapCall : seq.sub0 now row.incarnation.retrans.retry_since = ok gap)
+      (gapCall : seq.sub0 now (undeliveredSince row) = ok gap)
       (userTimeoutReached : seq.reached row.incarnation.user_timeout_at now = ok true)
       (idleReached : seq.reached row.incarnation.timers.idle now = ok idle)
       (answered : ProbeAnswered row)
@@ -173,7 +174,7 @@ inductive IdleDueRun (row : conn.Conn B E) (now : U64) : Bool × conn.Conn B E �
   /-- The user timeout ran out: the row reports why, drops its queues and closes. -/
   | close {gap : U64} {timedOut idle : Bool} {sendCleared : ring.Ring B}
       {earlyCleared sackedCleared : assemble.Runs E} {closed : conn.Conn B E}
-      (gapCall : seq.sub0 now row.incarnation.retrans.retry_since = ok gap)
+      (gapCall : seq.sub0 now (undeliveredSince row) = ok gap)
       (userTimeoutReached : seq.reached row.incarnation.user_timeout_at now = ok timedOut)
       (idleReached : seq.reached row.incarnation.timers.idle now = ok idle)
       (timed_out : timedOut = true ∨ UserTimeoutAtFar row now gap)
@@ -256,7 +257,7 @@ private def keptRow (row : conn.Conn B E) : conn.Conn B E :=
 
 /-- The body with its two enum matches read as flags, branch for branch. -/
 private def body (row : conn.Conn B E) (now : U64) : Result (Bool × conn.Conn B E) := do
-  let i ← seq.sub0 now row.incarnation.retrans.retry_since
+  let i ← seq.sub0 now (undeliveredSince row)
   let b2 ← seq.reached row.incarnation.user_timeout_at now
   let b3 ← seq.reached row.incarnation.timers.idle now
   if b3 then
@@ -276,7 +277,7 @@ private theorem idle_due_body (row : conn.Conn B E) (now : U64) :
     alive.Conn.idle_due iR iM eR eM row now = body iR iM eR eM row now := by
   unfold alive.Conn.idle_due body rearmTail closeTail atFarFlag probeAnsweredFlag keptRow
   cases row.incarnation.probe_answered <;> cases hs : row.incarnation.state <;>
-    simp only [bind_ok, undelivered_eq, half_open_passive_eq, halfOpenPassive, inSynReceived,
+    simp only [bind_ok, undelivered_eq, undelivered_since_eq, half_open_passive_eq, halfOpenPassive, inSynReceived,
       TcpLayerReturnsToListen.returnsToListen, TcpLayerReturnsToListen.openedPassive,
       TcpLayerReturnsToListen.noFin, hs] <;> rfl
 
@@ -437,7 +438,7 @@ theorem idle_due_effect (row : conn.Conn B E) (now : U64) (r : Bool × conn.Conn
 
 /-- `idle_due` with neither the idle timer nor the user timeout due leaves the row as it was. -/
 theorem idle_due_quiet_eq (row : conn.Conn B E) (now gap : U64)
-    (gapCall : seq.sub0 now row.incarnation.retrans.retry_since = ok gap)
+    (gapCall : seq.sub0 now (undeliveredSince row) = ok gap)
     (userTimeoutReached : seq.reached row.incarnation.user_timeout_at now = ok false)
     (idleReached : seq.reached row.incarnation.timers.idle now = ok false)
     (not_at_far : ¬ UserTimeoutAtFar row now gap) :

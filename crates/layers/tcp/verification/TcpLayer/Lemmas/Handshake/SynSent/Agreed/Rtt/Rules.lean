@@ -150,6 +150,10 @@ theorem take_earliestRtoPosition (n : Nat) :
     earliestRtoPosition a (tr.take n) = earliestRtoPosition a' (tr.take n) :=
   TcpLayerTopHandshakeSynSentAgreedUserTimers.earliestRtoPosition_noProc a a' (noProc_take h n)
 
+theorem take_rtoStallSince (n : Nat) (y : UInt32) :
+    rtoStallSince a (tr.take n) y = rtoStallSince a' (tr.take n) y :=
+  TcpLayerTopHandshakeSynSentAgreedUserTimers.rtoStallSince_noProc a a' (noProc_take h n) y
+
 theorem take_ordinaryRtoStallSince (n : Nat) (y : UInt32) :
     ordinaryRtoStallSince a (tr.take n) y = ordinaryRtoStallSince a' (tr.take n) y := by
   simp only [ordinaryRtoStallSince, take_deferredRtoOrigin a a' h n, take_stalledSince a a' h n]
@@ -328,7 +332,7 @@ theorem timeoutCloseOk_agreed_noProc (cfg : EndpointConfig) {tr : List (Entry Me
   unfold TimeoutCloseOk at H ⊢
   simpa only [take_probesAnswered a a' h, take_earliestOutstanding a a' h,
     take_thresholds a a' h, take_reached a a' h, take_awaitingSynAck a a' h,
-    take_earliestRtoPosition a a' h, take_ordinaryRtoStallSince a a' h,
+    take_earliestRtoPosition a a' h, take_rtoStallSince a a' h, take_ordinaryRtoStallSince a a' h,
     take_stalledSince a a' h, take_keepAlivesUnanswered a a' h,
     take_lastKeepAliveTime a a' h, take_rtoAfter a a' h,
     TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a',

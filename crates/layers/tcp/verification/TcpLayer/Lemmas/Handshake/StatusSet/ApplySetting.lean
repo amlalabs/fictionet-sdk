@@ -171,7 +171,8 @@ theorem apply_setting_wf {B E : Type}
       unfold TcpEffect.undelivered
       rw [hsd, hrt0]
     have hut_d : userTimeoutDeadline c0 = userTimeoutDeadline c := by
-      unfold userTimeoutDeadline; rw [h1, h2, h3, h5, h6, h8, h11, h12, h13, h14, hho_d, hcnt_eq, hrt_eq, hleft_eq, hund]
+      unfold userTimeoutDeadline; rw [h1, h2, h3, h5, h6, h8, h11, h12, h13, h14, hho_d, hcnt_eq, hrt_eq, hleft_eq, hund,
+        TcpEffect.undeliveredSince_congr h2 hretrans_eq]
     have hie : IdleEligibleOrUserTimeoutActive c0 ↔ IdleEligibleOrUserTimeoutActive c := by
       unfold IdleEligibleOrUserTimeoutActive; rw [h1, h2, h4, h5, h6, h7, h9, h10, h13, h14, hund]
     refine ⟨⟨by rw [h15, h9, h10]; exact hidle_dl.1,

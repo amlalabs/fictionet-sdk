@@ -28,7 +28,7 @@ open TcpLayerTopTimersTickCalmIdle (IdleRearmed)
 
 /-- When `idle_due` returns `closed = false` (so `user_timeout_at` was not reached),
 `userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false` (provided
-`now < FAR` or `retry_since + user_timeout_ms ≠ FAR`). -/
+`now < FAR` or `undeliveredSince + user_timeout_ms ≠ FAR`). -/
 theorem userTimeoutExpiredAt_eq_false_of_not_reached {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -45,13 +45,14 @@ theorem userTimeoutExpiredAt_eq_false_of_not_reached {Bf Rn : Type}
     (hfar_guard : now = seq.FAR → row.settings.user_timeout_ms ≠ seq.FAR →
       TcpEffect.undelivered row = true →
       ¬ (TcpEffect.halfOpenPassive row = true ∧ row.incarnation.retrans.retransmissions = 0#u8) →
-      row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val ≠ seq.FAR.val)
+      (TcpEffect.undeliveredSince row).val + row.settings.user_timeout_ms.val ≠ seq.FAR.val)
+    (syn : TcpEffect.halfOpenPassive row = true → row.incarnation.send.una = row.incarnation.send.iss)
     (hrel_ho : TcpEffect.halfOpenPassive row = true → relistens inc.agreed inc.proto = true)
     (waits : WaitsAgree row inc)
     (hrto_due : TcpEffect.halfOpenPassive row = true →
       row.incarnation.retrans.retransmissions ≠ 0#u8 →
       TcpEffect.resendLeft row = false →
-      now.val < row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val ∨
+      now.val < (TcpEffect.undeliveredSince row).val + row.settings.user_timeout_ms.val ∨
         (TcpEffect.resendUntil row).val ≤ now.val ∧ (TcpEffect.resendUntil row).val < seq.FAR.val) :
     userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false := by
   by_cases hms : row.settings.user_timeout_ms = seq.FAR
@@ -77,22 +78,25 @@ theorem userTimeoutExpiredAt_eq_false_of_not_reached {Bf Rn : Type}
         intro hzw
         have := ((hrm.alive_sync hft).2.2.1 hnot_tw).mp hzw
         rw [hpa_f] at this; cases this
-      have hut_min_nr : ¬ (min (row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val) seq.FAR.val ≤ now.val ∧
-          min (row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val) seq.FAR.val < seq.FAR.val) := by
+      have hut_min_nr : ¬ (min ((TcpEffect.undeliveredSince row).val + row.settings.user_timeout_ms.val) seq.FAR.val ≤ now.val ∧
+          min ((TcpEffect.undeliveredSince row).val + row.settings.user_timeout_ms.val) seq.FAR.val < seq.FAR.val) := by
         have hut_val : row.incarnation.user_timeout_at.val =
             if TcpEffect.halfOpenPassive row = true then
               if row.incarnation.retrans.retransmissions = 0#u8 then seq.FAR.val
-              else if TcpEffect.resendLeft row then min (row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
-                else max (min (row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val) seq.FAR.val)
+              else if TcpEffect.resendLeft row then min ((TcpEffect.undeliveredSince row).val + row.settings.user_timeout_ms.val) seq.FAR.val
+                else max (min ((TcpEffect.undeliveredSince row).val + row.settings.user_timeout_ms.val) seq.FAR.val)
                   (TcpEffect.resendUntil row).val
-            else min (row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val) seq.FAR.val := by
+            else min ((TcpEffect.undeliveredSince row).val + row.settings.user_timeout_ms.val) seq.FAR.val := by
           rw [hut_exact hidle_on, userTimeoutDeadline_of_hasFourTuple row hft hnot_tw]
+          have since (half : TcpEffect.halfOpenPassive row = true) := TcpEffect.undeliveredSince_of_syn (syn half)
           cases hpa' : row.incarnation.probe_answered with
           | Yes =>
             have hw : row.incarnation.send.window ≠ 0#u64 := fun h => hnot_zw ⟨h, hpa'⟩
             simp only [hms, waiting, hw, false_and, ↓reduceIte]
+            grind
           | No =>
             simp only [hms, waiting, Bool.false_eq_true, false_and, and_false, ↓reduceIte]
+            grind
         by_cases hho : TcpEffect.halfOpenPassive row = true
         · have hnz : row.incarnation.retrans.retransmissions ≠ 0#u8 := fun hz => hfirst ⟨hho, hz⟩
           simp only [hho, hnz, ↓reduceIte] at hut_val
@@ -109,9 +113,9 @@ theorem userTimeoutExpiredAt_eq_false_of_not_reached {Bf Rn : Type}
             · exact hnr ⟨max_le hle hrto.1, max_lt hlt hrto.2⟩
         · simp only [hho, ↓reduceIte] at hut_val
           rwa [hut_val] at hnr
-      have hlt : now.val < row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val := by
+      have hlt : now.val < (TcpEffect.undeliveredSince row).val + row.settings.user_timeout_ms.val := by
         have hnow_le : now.val ≤ seq.FAR.val := u64_val_le_far now
-        by_cases hlt_far : row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val < seq.FAR.val
+        by_cases hlt_far : (TcpEffect.undeliveredSince row).val + row.settings.user_timeout_ms.val < seq.FAR.val
         · omega
         · by_cases hnow_eq : now = seq.FAR
           · have hneq := hfar_guard hnow_eq hms waiting hfirst
@@ -122,9 +126,12 @@ theorem userTimeoutExpiredAt_eq_false_of_not_reached {Bf Rn : Type}
             omega
       have hset := hrm.settings_sync.2.2.2.1
       simp only [conn.Conn.user_timeout_ms, hms, ↓reduceIte] at hset
-      exact userTimeoutExpiredAt_eq_false_of_lt inc.agreed (entries inc.log) now.val
-        row.settings.user_timeout_ms.val row.incarnation.retrans.retry_since.val (UInt32.ofNat row.incarnation.send.una.val)
-        hset position since hlt
+      refine userTimeoutExpiredAt_eq_false_of_lt inc.agreed (entries inc.log) now.val
+        row.settings.user_timeout_ms.val (UInt32.ofNat row.incarnation.send.una.val) hset position fun f runs => ?_
+      rcases since with some_ | ⟨-, none_⟩
+      · cases some_.symm.trans runs
+        exact hlt
+      · cases none_.symm.trans runs
   · exact userTimeoutExpiredAt_eq_false_of_none_waiting _ _ _ (waits.idle (Bool.eq_false_iff.mpr waiting))
 
 /-- When `idle_due` returns `closed = true`, both `CloseOk` and `TimerCloseCond`
@@ -145,6 +152,7 @@ theorem idle_due_true_rfc {Bf Rn : Type}
     (hft : HasFourTuple row.incarnation.state)
     (hnot_tw : row.incarnation.state ≠ conn.State.TimeWait)
     (hsyn_no_pa : row.incarnation.send.una = row.incarnation.send.iss → probesAnswered inc.agreed inc.proto = false)
+    (syn : TcpEffect.halfOpenPassive row = true → row.incarnation.send.una = row.incarnation.send.iss)
     (hrel_ho : relistens inc.agreed inc.proto = true → TcpEffect.halfOpenPassive row = true)
     (waits : WaitsAgree row inc) :
     CloseOk inc.agreed inc.proto now.val .timeout ∧
@@ -166,31 +174,32 @@ theorem idle_due_true_rfc {Bf Rn : Type}
       (if TcpEffect.undelivered row = true then
         if TcpEffect.halfOpenPassive row = true then
           if row.incarnation.retrans.retransmissions = 0#u8 then seq.FAR.val
-          else if TcpEffect.resendLeft row then min (row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
-            else max (min (row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val) seq.FAR.val)
+          else if TcpEffect.resendLeft row then min ((TcpEffect.undeliveredSince row).val + row.settings.user_timeout_ms.val) seq.FAR.val
+            else max (min ((TcpEffect.undeliveredSince row).val + row.settings.user_timeout_ms.val) seq.FAR.val)
               (TcpEffect.resendUntil row).val
-        else min (row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
+        else min ((TcpEffect.undeliveredSince row).val + row.settings.user_timeout_ms.val) seq.FAR.val
       else if row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val then
         max (min (row.incarnation.last_heard.val + row.settings.user_timeout_ms.val) seq.FAR.val)
           (min (row.incarnation.keep_alive_from.val + TcpEffect.fullMs (min row.incarnation.rtt.rto.val seq.FAR.val)) seq.FAR.val)
       else seq.FAR.val) := by
     rw [userTimeoutDeadline_of_hasFourTuple row hft hnot_tw]
     simp only [hms_ne, ↓reduceIte]
+    have since (half : TcpEffect.halfOpenPassive row = true) := TcpEffect.undeliveredSince_of_syn (syn half)
     cases hpa' : row.incarnation.probe_answered with
-    | No => simp only [Bool.false_eq_true, false_and, and_false, ↓reduceIte]
+    | No => simp only [Bool.false_eq_true, false_and, and_false, ↓reduceIte]; grind
     | Yes =>
       dsimp only
       split
       · rename_i h
         exact absurd ⟨h.1, hpa', h.2.2⟩ hnz_cond
-      · rfl
+      · grind
   replace hut_dl : (if TcpEffect.undelivered row = true then
         if TcpEffect.halfOpenPassive row = true then
           if row.incarnation.retrans.retransmissions = 0#u8 then seq.FAR.val
-          else if TcpEffect.resendLeft row then min (row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
-            else max (min (row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val) seq.FAR.val)
+          else if TcpEffect.resendLeft row then min ((TcpEffect.undeliveredSince row).val + row.settings.user_timeout_ms.val) seq.FAR.val
+            else max (min ((TcpEffect.undeliveredSince row).val + row.settings.user_timeout_ms.val) seq.FAR.val)
               (TcpEffect.resendUntil row).val
-        else min (row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
+        else min ((TcpEffect.undeliveredSince row).val + row.settings.user_timeout_ms.val) seq.FAR.val
       else if row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val then
         max (min (row.incarnation.last_heard.val + row.settings.user_timeout_ms.val) seq.FAR.val)
           (min (row.incarnation.keep_alive_from.val + TcpEffect.fullMs (min row.incarnation.rtt.rto.val seq.FAR.val)) seq.FAR.val)
@@ -214,40 +223,42 @@ theorem idle_due_true_rfc {Bf Rn : Type}
     have hho_and_le :
         (relistens inc.agreed inc.proto = false ∨
           0 < retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.incarnation.send.una.val)) ∧
-        row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val ≤ now.val := by
+        (TcpEffect.undeliveredSince row).val + row.settings.user_timeout_ms.val ≤ now.val ∧
+        (TcpEffect.undeliveredSince row).val < seq.FAR.val := by
       by_cases hho : TcpEffect.halfOpenPassive row = true
       · simp only [hho, ↓reduceIte] at hut_dl
         have hnz : row.incarnation.retrans.retransmissions ≠ 0#u8 := by
           intro hz; simp only [hz, ↓reduceIte] at hut_dl; omega
         have hut_val : row.incarnation.user_timeout_at.val =
-            if TcpEffect.resendLeft row then min (row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
-              else max (min (row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val) seq.FAR.val)
+            if TcpEffect.resendLeft row then min ((TcpEffect.undeliveredSince row).val + row.settings.user_timeout_ms.val) seq.FAR.val
+              else max (min ((TcpEffect.undeliveredSince row).val + row.settings.user_timeout_ms.val) seq.FAR.val)
                 (TcpEffect.resendUntil row).val := by
           rw [hut_eq, hut_body]
           simp only [waiting, hho, hnz, ↓reduceIte]
-        have hmin_ge : min (row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val) seq.FAR.val ≤
+        have hmin_ge : min ((TcpEffect.undeliveredSince row).val + row.settings.user_timeout_ms.val) seq.FAR.val ≤
             row.incarnation.user_timeout_at.val := by
           rw [hut_val]
           split
           · exact le_refl _
           · exact Nat.le_max_left _ _
-        have hmin_lt : min (row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val) seq.FAR.val < seq.FAR.val := by
+        have hmin_lt : min ((TcpEffect.undeliveredSince row).val + row.settings.user_timeout_ms.val) seq.FAR.val < seq.FAR.val := by
           omega
-        have hmin_le : min (row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val) seq.FAR.val ≤ now.val := by
+        have hmin_le : min ((TcpEffect.undeliveredSince row).val + row.settings.user_timeout_ms.val) seq.FAR.val ≤ now.val := by
           omega
-        exact ⟨Or.inr (Nat.pos_of_ne_zero (mt (waits.counted waiting).mpr hnz)), by omega⟩
+        exact ⟨Or.inr (Nat.pos_of_ne_zero (mt (waits.counted waiting).mpr hnz)), by omega, by omega⟩
       · have hrel_f : relistens inc.agreed inc.proto = false := by
           cases hrel : relistens inc.agreed inc.proto with
           | false => rfl
           | true => exact absurd (hrel_ho hrel) hho
         have hut_val : row.incarnation.user_timeout_at.val =
-            min (row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val) seq.FAR.val := by
+            min ((TcpEffect.undeliveredSince row).val + row.settings.user_timeout_ms.val) seq.FAR.val := by
           rw [hut_eq, hut_body]
           simp only [waiting, hho, Bool.false_eq_true, ↓reduceIte]
-        exact ⟨Or.inl hrel_f, by omega⟩
-    exact userTimeoutExpiredAt_eq_true_of inc.agreed (entries inc.log) now.val
-      row.settings.user_timeout_ms.val row.incarnation.retrans.retry_since.val (UInt32.ofNat row.incarnation.send.una.val)
-      hpa_f hset position hho_and_le.1 since hho_and_le.2
+        exact ⟨Or.inl hrel_f, by omega, by omega⟩
+    refine userTimeoutExpiredAt_eq_true_of inc.agreed (entries inc.log) now.val
+      row.settings.user_timeout_ms.val (TcpEffect.undeliveredSince row).val (UInt32.ofNat row.incarnation.send.una.val)
+      hpa_f hset position hho_and_le.1 (since.resolve_right fun never => ?_) hho_and_le.2.1
+    exact absurd (congrArg UScalar.val never.1) hho_and_le.2.2.ne
   · simp only [waiting, Bool.false_eq_true, ↓reduceIte] at hut_dl ⊢
     have hka2 : row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val := by
       by_contra hc; simp only [hc, ↓reduceIte] at hut_dl; omega

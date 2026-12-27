@@ -299,7 +299,7 @@ theorem slotInv_after_idleRestart
           have hrt0 : restarted.incarnation.retrans = row.incarnation.retrans := hframe.retrans
           unfold TcpEffect.undelivered
           rw [hsd, hrt0]
-        simpa only [left, wait, hund, hframe.timers, hframe.state, hframe.rtt, hframe.probe_answered, hframe.settings,
+        simpa only [left, wait, hund, TcpEffect.undeliveredSince_congr hframe.send hframe.retrans, hframe.timers, hframe.state, hframe.rtt, hframe.probe_answered, hframe.settings,
           hframe.keep_alive_at, hframe.user_timeout_at, hframe.keep_alive_ms, hframe.user_timeout_ms,
           hframe.keep_alive_owed, hframe.idle, keepAliveDeadline, userTimeoutDeadline, KaOwedDue,
           RowReadyOrDeferred, hframe.owes, hframe.cold_mask,

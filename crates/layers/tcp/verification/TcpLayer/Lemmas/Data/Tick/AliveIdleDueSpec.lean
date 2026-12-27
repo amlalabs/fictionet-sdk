@@ -245,7 +245,7 @@ theorem alive_idle_due_spec {B E : Type}
     (hwf_tx : RingWf lwB c.send_buffer) (hwf_rx : RingWf lwB c.recv_buffer) :
     ∃ closed c', alive.Conn.idle_due bR bM eR eM c now = ok (closed, c') ∧
       (closed = true → IdleDueClosed lwB c c') ∧ (closed = false → IdleDueKept c c') := by
-  obtain ⟨gap, gapCall, -⟩ := ok_of_spec (sub0_spec now c.incarnation.retrans.retry_since)
+  obtain ⟨gap, gapCall, -⟩ := ok_of_spec (sub0_spec now (TcpEffect.undeliveredSince c))
   have armed : ∀ c1 : conn.Conn B E,
       c1 = { c with
         incarnation.keep_alive_owed := c1.incarnation.keep_alive_owed

@@ -86,7 +86,7 @@ theorem deferred_move_silent_lt_of_below {s s₁ s' : Tcp M Bf Rn Rw Ow}
   · -- A row's segment: the row's bit falls, its mark leaves only its idle timer.
     obtain ⟨_, c, ⟨n, hcnt1, hlt, hc⟩, _, _, _, howes⟩ :=
       TcpLayerTopTimersRowDeferred.prepare_row_deferred_facts rel.toRel hprep hp
-    obtain ⟨armed, arm, armFields⟩ := TcpLayerTopTimersChosen.arm_deferred_first_fields
+    obtain ⟨armed, arm, _⟩ := TcpLayerTopTimersChosen.arm_deferred_first_fields
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       c s₁.built.plan (effNow s₁ now)
@@ -99,10 +99,7 @@ theorem deferred_move_silent_lt_of_below {s s₁ s' : Tcp M Bf Rn Rw Ow}
       rw [heff, ← hmove]
       simp only [decide_eq_true_eq]
       exact heffv
-    have shape : ArmedOf (effNow s₁ now) c armed := by
-      rcases armFields with same | ⟨una, far, _, _, eq, _, _⟩
-      · exact Or.inl same
-      · refine Or.inr ⟨una, far, _, _, ?_, ?_, ?_, ?_, eq⟩ <;> rfl
+    have shape : ArmedOf (effNow s₁ now) c armed := .of_run arm
     have slot₁ : SlotSome mem s₁ ridx c := ⟨n, hcnt1, hlt, hc⟩
     obtain ⟨_, _, hRows₁, hNb₁, _⟩ := nextRel.toRel.witness
     have hidle := deferRow_idle (.of_inv hNb₁ slot₁)

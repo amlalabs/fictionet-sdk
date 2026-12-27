@@ -99,7 +99,7 @@ theorem RowTimers.kept {row row' : conn.Conn B E} (h : RowTimers row)
         rw [hsd, hrt0]
       unfold userTimeoutDeadline at hut_eq ⊢
       rw [hut_at, hstate, hprobe_ans, hut_ms, hsend, hout_since, hka_ms, hprobes, hlast_heard, hka_from, hrtt,
-        hho_eq, hrt_eq, htm_eq, hleft_eq, hund]
+        hho_eq, hrt_eq, htm_eq, hleft_eq, hund, TcpEffect.undeliveredSince_congr hsend hretrans]
       exact hut_eq
   timers_wake_eq := by rw [htimers]; exact h.timers_wake_eq
 

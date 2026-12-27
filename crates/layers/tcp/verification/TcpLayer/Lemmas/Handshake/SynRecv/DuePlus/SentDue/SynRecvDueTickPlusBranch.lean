@@ -543,6 +543,8 @@ theorem synRecv_due_tick_plus_branch
               part .probeAnswered (by decide),
             show row1.incarnation.retrans.retry_since = row.incarnation.retrans.retry_since from
               part .retrySince (by decide),
+            show row1.incarnation.retrans.probe_since = row.incarnation.retrans.probe_since from
+              backoffRun.effects.probe_since,
             show row1.incarnation.retrans.first_handoff = row.incarnation.retrans.first_handoff from fields.handoff_eq,
             show row1.settings.user_timeout_ms = row.settings.user_timeout_ms from
               part .userTimeoutMs (by decide)]

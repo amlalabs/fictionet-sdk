@@ -462,7 +462,7 @@ theorem deferred_r2_abort_branch
           have hph : phase inc.agreed inc.proto = rowPhase row := hrmi.phase_eq
           unfold relistens; rw [hph]; unfold rowPhase; rw [hst]; split_ifs <;> rfl
       have unexpired := TcpLayerTopTimersTickRow.unexpired_at_retransmit hS hrmi hft hntw
-        (hrec.waits hrmi hft hiss (by rw [huna]) (by rw [huna]; omega)) (hRel.no_wire_close_entries hR hrmi hmem)
+        (hrec.waits hrmi hft hiss (by rw [huna]) (by rw [huna]; omega) htr0) (hRel.no_wire_close_entries hR hrmi hmem)
         idle.1 idle.2.1 ⟨hret, hretFar⟩
       have hcond := deferred_r2_close_cond hrmi hft hntw hiss huna hdef hold.retrans_limits_wf
         hrec horig htr0 (clock ▸ TcpLayerTopTimersRtoRfc.deferred_origin_time_le htimes o ho) hprobeLe hret unexpired hr2 armed hnot_rel
