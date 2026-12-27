@@ -7564,6 +7564,37 @@ mod tests {
     }
 
     #[test]
+    fn a_peer_that_numbers_its_acks_too_low_until_r2_is_at_fault() {
+        // 300010958524 (ours>smol): after its timer smoltcp numbers its
+        // segments below what we acknowledged, so its ACK of our last octets
+        // is not acceptable, and we give up.
+        let s = plain();
+        let found = |seq: u32| {
+            let (o, i, a) = (Direction::Out, Direction::In, flag::ACK);
+            let mut events = vec![
+                ev(&s, 1_000, i, true, 1_000, 101, a, 500, &[]),
+                ev(&s, 2_000, i, false, 1_000, 101, a, 500, &[]),
+                ev(&s, 2_000, o, true, 101, 1_500, a | flag::FIN, 50, &[]),
+            ];
+            for at in [3_000, 60_000_000, 120_000_000] {
+                events.push(ev(&s, at, i, true, seq, 152, a, 0, &[]));
+                events.push(ev(&s, at + 1_000, i, false, seq, 152, a, 0, &[]));
+            }
+            let mut out = outcome(&s, events, EdgeLog::default());
+            out.subject[0].states = vec![
+                (1_000, TcpState::Established),
+                (2_000, TcpState::FinWait1),
+                (182_000_000, TcpState::Closed),
+            ];
+            out.subject[0].done_at = Some(182_000_000);
+            out.peer_ended = vec![true];
+            rules(&s, &out).contains(&"ack-below-its-sequence")
+        };
+        assert!(found(1_000));
+        assert!(!found(1_500), "control: numbered right");
+    }
+
+    #[test]
     fn a_user_timeout_that_ran_out_ends_a_connection_as_asked() {
         // 131397 (ours>formal): the peer never takes 449 octets that came to
         // it in SYN-RECEIVED, and the program set 723 ms.

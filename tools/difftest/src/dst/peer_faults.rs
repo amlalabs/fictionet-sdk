@@ -317,19 +317,25 @@ fn fin_given_up(seen: &[Seen]) -> Option<String> {
     })
 }
 
+/// The segment with the highest ACK that came to the peer, the last of them:
+/// a lower one that the link delivered late says nothing new (102874,
+/// ours>smol).
+fn highest_ack_heard(seen: &[Seen]) -> Option<&Seen> {
+    seen.iter()
+        .filter(|x| x.way == Direction::Out && !x.sent && x.tcp.has(flag::ACK))
+        .reduce(|high, x| if lt(x.tcp.ack, high.tcp.ack) { high } else { x })
+}
+
 /// The octet the peer is owed an ACK for went once and never again, though
 /// the window was open and the run went on for `wait` and more after it: many
 /// times the first retransmission timeout (RFC 6298 2: 1 s, or what its
 /// round trips made of it). A peer that sent anything twice before may be in
 /// backoff, up to 60 s (RFC 6298 5.5, and 5.7: no new sample ends it).
 fn never_sent_again(seen: &[Seen], end: i64, wait: i64) -> Option<String> {
-    // The last ACK that came to it: with later ones lost, it goes on with
-    // the text it knows no ACK of (RFC 6298 5.4: the earliest first;
-    // 200003038924, smol>ours, and 469807, ours>smol).
-    let ours = seen
-        .iter()
-        .rev()
-        .find(|x| x.way == Direction::Out && !x.sent && x.tcp.has(flag::ACK))?;
+    // With later ACKs lost, it goes on with the text it knows no ACK of (RFC
+    // 6298 5.4: the earliest first; 200003038924, smol>ours, and 469807,
+    // ours>smol).
+    let ours = highest_ack_heard(seen)?;
     let una = ours.tcp.ack;
     if ours.tcp.window == 0 || ours.tcp.has(flag::RST) {
         return None;
@@ -471,7 +477,7 @@ pub fn window_never_probed(asked: &[i64], seen: &[Seen], end: i64) -> Option<Str
     if of(Direction::In, true).any(|x| x.tcp.flags & (flag::FIN | flag::RST) != 0) {
         return None;
     }
-    let heard = of(Direction::Out, false).rfind(|x| x.tcp.has(flag::ACK))?;
+    let heard = highest_ack_heard(seen)?;
     let ack = heard.tcp.ack;
     let unacknowledged =
         of(Direction::In, true).any(|x| lt(ack, x.tcp.seq.wrapping_add(x.tcp.len())));
@@ -494,24 +500,23 @@ pub fn window_never_probed(asked: &[i64], seen: &[Seen], end: i64) -> Option<Str
 /// acknowledged to it with a window open, and for longer than any
 /// retransmission timeout it sent nothing more, not its FIN either, nor did
 /// it ask the link for our address. Its application closes when it reads the
-/// end. 740781 (ours>smol): smoltcp asked for another address, a duplicate,
+/// end, which it may begin `wait` late. 740781 (ours>smol): smoltcp asked for another address, a duplicate,
 /// once a second, and its limit of one request a second is for all of them.
-pub fn never_closed(asked: &[i64], seen: &[Seen], end: i64) -> Option<String> {
+pub fn never_closed(wait: i64, asked: &[i64], seen: &[Seen], end: i64) -> Option<String> {
     let of = |way, sent| seen.iter().filter(move |x| (x.way, x.sent) == (way, sent));
     if of(Direction::In, true).any(|x| x.tcp.flags & (flag::FIN | flag::RST) != 0) {
         return None;
     }
-    let fin = of(Direction::Out, true).find(|x| x.tcp.has(flag::FIN))?;
-    let fin = fin.tcp.seq.wrapping_add(fin.tcp.len());
+    let fin = fin_end(Direction::Out, seen)?;
     let last = of(Direction::In, true).last()?;
-    let heard = of(Direction::Out, false).rfind(|x| x.tcp.has(flag::ACK))?;
+    let heard = highest_ack_heard(seen)?;
     let unacknowledged =
         of(Direction::In, true).any(|x| lt(heard.tcp.ack, x.tcp.seq.wrapping_add(x.tcp.len())));
     let since = last.at.max(heard.at);
     (last.tcp.ack == fin
         && !unacknowledged
         && heard.tcp.window > 0
-        && end - since > SILENCE_US
+        && end - since > wait.saturating_add(SILENCE_US)
         && asked.iter().all(|at| *at <= since))
     .then(|| {
         format!(
@@ -778,24 +783,22 @@ fn reset_out_of_nothing(out: &Outcome, i: usize, seen: &[Seen]) -> Option<String
 /// given.
 fn both_finished(seen: &[Seen]) -> bool {
     [Direction::In, Direction::Out].into_iter().all(|way| {
-        let fin = seen
-            .iter()
-            .find(|x| x.sent && x.way == way && x.tcp.has(flag::FIN));
-        // A FIN on the number its sender's SYN took is no FIN the other end
-        // can take: that number is behind RCV.NXT (RFC 9293 3.4; smoltcp
-        // closing in SYN-RECEIVED, 1400000078352). The ACK that seems to
-        // cover it covers the SYN.
-        let syn = seen
-            .iter()
-            .find(|x| x.sent && x.way == way && x.tcp.has(flag::SYN))
-            .map(|x| x.tcp.seq);
-        fin.is_some_and(|fin| syn != Some(fin.tcp.seq))
-            && fin.is_some_and(|fin| {
-                let end = fin.tcp.seq.wrapping_add(fin.tcp.len());
-                seen.iter()
-                    .any(|x| !x.sent && x.way != way && x.tcp.has(flag::ACK) && !lt(x.tcp.ack, end))
-            })
+        fin_end(way, seen).is_some_and(|end| {
+            seen.iter()
+                .any(|x| !x.sent && x.way != way && x.tcp.has(flag::ACK) && !lt(x.tcp.ack, end))
+        })
     })
+}
+
+/// The number past the FIN of the end that sends `way`. A FIN on the number
+/// its sender's SYN took is no FIN the other end can take: that number is
+/// behind RCV.NXT (RFC 9293 3.4; smoltcp closing in SYN-RECEIVED,
+/// 1400000078352). The ACK that seems to cover it covers the SYN.
+fn fin_end(way: Direction, seen: &[Seen]) -> Option<u32> {
+    let first = |f: u8| seen.iter().find(|x| x.sent && x.way == way && x.tcp.has(f));
+    let fin = &first(flag::FIN)?.tcp;
+    let syn = first(flag::SYN).map(|x| x.tcp.seq);
+    (syn != Some(fin.seq)).then(|| fin.seq.wrapping_add(fin.len()))
 }
 
 /// The peer reset a connection that was good: its application asked for no
@@ -1487,7 +1490,7 @@ pub(super) fn faults(s: &Scenario, out: &Outcome, i: usize, class: Class) -> Vec
         (
             "ack-below-its-sequence",
             "RFC 9293 3.10.7.4 first check, 3.4 (an ACK's SEQ is SND.NXT)",
-            (class == Class::Stuck)
+            matches!(class, Class::Stuck | Class::Broken)
                 .then(|| acks_below_its_sequence(&seen))
                 .flatten(),
         ),
@@ -1665,7 +1668,15 @@ pub(super) fn faults(s: &Scenario, out: &Outcome, i: usize, class: Class) -> Vec
             "never-closed",
             "RFC 9293 3.6 (Case 2: the user of the side that gets the FIN closes, and its TCP sends a FIN)",
             (class == Class::Stuck && !out.peer_ended[i] && reads_to_the_end(peer.mode))
-                .then(|| never_closed(&asked, &seen, out.elapsed))
+                .then(|| {
+                    let wait = match peer.mode {
+                        Mode::Hold(ms) => {
+                            i64::try_from(ms).unwrap_or(i64::MAX).saturating_mul(1000)
+                        }
+                        _ => 0,
+                    };
+                    never_closed(wait, &asked, &seen, out.elapsed)
+                })
                 .flatten(),
         ),
         (
@@ -2483,6 +2494,9 @@ mod tests {
         let mut told = earlier(true);
         told.pop();
         assert!(never_sent_again(&told, end, 10_000_000).is_some());
+        // 102874 (ours>smol): a higher ACK came before it.
+        told.insert(4, seen(2, Out, false, (500, 301, flag::ACK, 0)));
+        assert!(never_sent_again(&told, end, 10_000_000).is_none());
     }
 
     #[test]
@@ -2547,13 +2561,19 @@ mod tests {
             ]
         };
         let end = 300_000_000;
-        assert!(never_closed(&[], &run(501, flag::ACK), end).is_some());
+        assert!(never_closed(0, &[], &run(501, flag::ACK), end).is_some());
         // Controls: our FIN not acknowledged, its FIN sent, a run that ends
         // too soon, and a peer that asks for our address in vain.
-        assert!(never_closed(&[], &run(500, flag::ACK), end).is_none());
-        assert!(never_closed(&[], &run(501, flag::ACK | flag::FIN), end).is_none());
-        assert!(never_closed(&[], &run(501, flag::ACK), 60_000_000).is_none());
-        assert!(never_closed(&[1_000_000], &run(501, flag::ACK), end).is_none());
+        assert!(never_closed(0, &[], &run(500, flag::ACK), end).is_none());
+        assert!(never_closed(0, &[], &run(501, flag::ACK | flag::FIN), end).is_none());
+        assert!(never_closed(0, &[], &run(501, flag::ACK), 60_000_000).is_none());
+        assert!(never_closed(0, &[1_000_000], &run(501, flag::ACK), end).is_none());
+        // Controls: a program that waits longer before it reads, and a FIN
+        // on the number our SYN,ACK took (300017862322, smol>smol).
+        assert!(never_closed(250_000_000, &[], &run(501, flag::ACK), end).is_none());
+        let mut on_syn = run(501, flag::ACK);
+        on_syn.insert(0, seen(0, Out, true, (500, 101, flag::SYN | flag::ACK, 0)));
+        assert!(never_closed(0, &[], &on_syn, end).is_none());
     }
 
     #[test]
