@@ -55,6 +55,7 @@ public import FictionetLayerTcp.Groups.alive_Conn_half_open_user_timeout_deadlin
 public import FictionetLayerTcp.Groups.arrive_Conn_returns_to_listen
 public import FictionetLayerTcp.Groups.alive_Conn_half_open_passive
 public import FictionetLayerTcp.Groups.alive_Conn_undelivered
+public import FictionetLayerTcp.Groups.alive_Conn_undelivered_since
 public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 public import FictionetLayerTcp.Groups.alive_Conn_keep_alive_eligible
 public import FictionetLayerTcp.Groups.alive_Conn_arm_idle

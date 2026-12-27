@@ -9,6 +9,7 @@ public import FictionetLayerTcp.Groups.conn_CloseReport
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.alive_Conn_half_open_passive
 public import FictionetLayerTcp.Groups.alive_Conn_undelivered
+public import FictionetLayerTcp.Groups.alive_Conn_undelivered_since
 public import FictionetLayerTcp.Groups.alive_Conn_arm_idle
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.alive_Conn_delete_timed_out
@@ -68,7 +69,12 @@ def alive.Conn.idle_due
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst
       { self with incarnation := { self.incarnation with state := s } }
-  let i ← seq.sub0 now self.incarnation.retrans.retry_since
+  let i ←
+    alive.Conn.undelivered_since coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst
+      { self with incarnation := { self.incarnation with state := s } }
+  let i1 ← seq.sub0 now i
   let b4 ← seq.reached self.incarnation.user_timeout_at now
   let b5 ← seq.reached self.incarnation.timers.idle now
   if b5
@@ -76,7 +82,7 @@ def alive.Conn.idle_due
     if b4 || (((((((now = seq.FAR) && (self.settings.user_timeout_ms <
       seq.FAR)) && (¬ b1)) && (¬ (((self.incarnation.send.window = 0#u64) &&
       b) && (self.incarnation.send.una > self.incarnation.send.iss)))) && (¬
-      (b2 && (self.incarnation.retrans.retransmissions = 0#u8)))) && b3) && (i
+      (b2 && (self.incarnation.retrans.retransmissions = 0#u8)))) && b3) && (i1
       >= self.settings.user_timeout_ms))
     then
       if ((self.incarnation.send.window = 0#u64) && b) &&
@@ -152,14 +158,14 @@ def alive.Conn.idle_due
     if b4 || (((((((now = seq.FAR) && (self.settings.user_timeout_ms <
       seq.FAR)) && (¬ b1)) && (¬ (((self.incarnation.send.window = 0#u64) &&
       b) && (self.incarnation.send.una > self.incarnation.send.iss)))) && (¬
-      (b2 && (self.incarnation.retrans.retransmissions = 0#u8)))) && b3) && (i
+      (b2 && (self.incarnation.retrans.retransmissions = 0#u8)))) && b3) && (i1
       >= self.settings.user_timeout_ms))
     then
       if b4 || (((((((now = seq.FAR) && (self.settings.user_timeout_ms <
         seq.FAR)) && (¬ b1)) && (¬ (((self.incarnation.send.window = 0#u64)
         && b) && (self.incarnation.send.una > self.incarnation.send.iss)))) &&
         (¬ (b2 && (self.incarnation.retrans.retransmissions = 0#u8)))) && b3)
-        && (i >= self.settings.user_timeout_ms))
+        && (i1 >= self.settings.user_timeout_ms))
       then
         if ((self.incarnation.send.window = 0#u64) && b) &&
           (self.incarnation.send.una > self.incarnation.send.iss)

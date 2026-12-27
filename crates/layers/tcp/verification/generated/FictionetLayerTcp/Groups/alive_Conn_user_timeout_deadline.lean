@@ -12,6 +12,7 @@ public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 public import FictionetLayerTcp.Groups.alive_Conn_half_open_user_timeout_deadline
 public import FictionetLayerTcp.Groups.alive_Conn_half_open_passive
 public import FictionetLayerTcp.Groups.alive_Conn_undelivered
+public import FictionetLayerTcp.Groups.alive_Conn_undelivered_since
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -82,9 +83,11 @@ def alive.Conn.user_timeout_deadline
               coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
               coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self
           else
-            ok (core.num.U64.saturating_add
-              self.incarnation.retrans.retry_since
-              self.settings.user_timeout_ms)
+            let i ←
+              alive.Conn.undelivered_since coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst self
+            ok (core.num.U64.saturating_add i self.settings.user_timeout_ms)
         else
           if (self.settings.keep_alive_ms != seq.FAR) &&
             (self.incarnation.probes_unanswered >= 2#u8)

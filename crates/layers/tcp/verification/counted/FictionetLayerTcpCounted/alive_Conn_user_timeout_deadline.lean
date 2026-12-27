@@ -5,6 +5,7 @@ import all FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 public import FictionetLayerTcpCounted.alive_Conn_half_open_passive
 public import FictionetLayerTcpCounted.alive_Conn_half_open_user_timeout_deadline
 public import FictionetLayerTcpCounted.alive_Conn_undelivered
+public import FictionetLayerTcpCounted.alive_Conn_undelivered_since
 public import FictionetLayerTcpCounted.conn_Conn_rto_ms
 public import FictionetLayerTcpCounted.seq_full_limit
 public import FictionetLayerTcpCounted.seq_max64
@@ -72,9 +73,11 @@ def alive.Conn.user_timeout_deadline
               coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
               coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self
           else
-            _root_.Counted.C.pure (core.num.U64.saturating_add
-              self.incarnation.retrans.retry_since
-              self.settings.user_timeout_ms)
+            let i ←
+              alive.Conn.undelivered_since coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst self
+            _root_.Counted.C.pure (core.num.U64.saturating_add i self.settings.user_timeout_ms)
         else
           if (self.settings.keep_alive_ms != seq.FAR) &&
             (self.incarnation.probes_unanswered >= 2#u8)
@@ -103,6 +106,7 @@ theorem alive.Conn.user_timeout_deadline.up
   have := @fictionet_layer_tcp.Counted.alive.Conn.undelivered.up
   have := @fictionet_layer_tcp.Counted.alive.Conn.half_open_passive.up
   have := @fictionet_layer_tcp.Counted.alive.Conn.half_open_user_timeout_deadline.up
+  have := @fictionet_layer_tcp.Counted.alive.Conn.undelivered_since.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.rto_ms.up
   have := @fictionet_layer_tcp.Counted.seq.full_limit.up
   have := @fictionet_layer_tcp.Counted.seq.max64.up
@@ -119,6 +123,7 @@ theorem alive.Conn.user_timeout_deadline.down
   have := @fictionet_layer_tcp.Counted.alive.Conn.undelivered.down
   have := @fictionet_layer_tcp.Counted.alive.Conn.half_open_passive.down
   have := @fictionet_layer_tcp.Counted.alive.Conn.half_open_user_timeout_deadline.down
+  have := @fictionet_layer_tcp.Counted.alive.Conn.undelivered_since.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.rto_ms.down
   have := @fictionet_layer_tcp.Counted.seq.full_limit.down
   have := @fictionet_layer_tcp.Counted.seq.max64.down
