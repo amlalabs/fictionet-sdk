@@ -150,14 +150,14 @@ fn help() -> io::Result<()> {
 /// The text `--help` prints.
 const USAGE: &str = "cargo xtask rfc-quotes [--verbose] [--texts <folder>] [--sections <text>] [<folder or file>...]\n\
         Check every verbatim quote of an RFC or Internet-Draft in the Lean files under rfc/ and\n\
-        layers/*/verification/rfc-form/ (or the folders named) against the texts in rfc/texts/:\n\
+        crates/layers/*/verification/rfc-form/ (or the folders named) against the texts in rfc/texts/:\n\
         exact, normalised (whitespace, line and page breaks), elided (\"...\"), passages (each\n\
         paragraph in order), wrong section, or not found, with the nearest RFC text. Fails on\n\
         any quote in the wrong section, not found, without a document or text, or unreadable.\n\
         --verbose also lists the passing quotes and the inline passages not checked.\n\
         --sections <text> prints the section headings found in rfc/texts/<text>.\n\
         \n\
-        cargo xtask aeneas [--check] [--force] [core] [codec] [simd] [network] [kdf] [core-examples] [interface-<name>] [proto-<name>] [engine-<name>]...\n\
+        cargo xtask aeneas [--check] [--force] [core] [codec] [simd] [wire] [kdf] [core-examples] [interface-<name>] [proto-<name>] [engine-<name>]...\n\
         Translate the crates registered in lakefile.lean, or only the registered crates named.\n\
         A crate's Lean imports the modules of the\n\
         crates it uses; nothing is copied. Every crate translates at once.\n\
@@ -1016,7 +1016,7 @@ const AENEAS_OPTIONS: [&str; 8] = [
 /// that form.
 const TRANSLATED_AS_CORE: [&str; 6] = [
     "core",
-    "network",
+    "wire",
     "kdf",
     "core-examples",
     "proto-domain-names",
