@@ -112,10 +112,10 @@ reset during SACK ingestion or when the native recovery ACK closes the round. -/
 theorem advancing_ack_round_reason {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E}
+    {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E} {threshold : U64}
     {seg : arrive.Seg} {ack : U64}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (stage : AckSackStage iR iM eR eM lwE before row seg ack sack sack_len)
+    (stage : AckSackStage iR iM eR eM lwE before threshold row seg ack sack sack_len)
     (advancing : before.send.una.val < ack.val) (within : ack.val ≤ before.congestion.recover.val)
     (fast : before.congestion.recovery = .Fast) (remainsFast : row.congestion.recovery = .Fast)
     (len : sack_len.val ≤ 4) (unaLower : 4294967296 ≤ before.send.una.val)
@@ -208,10 +208,10 @@ an elapsed round deadline can reset the count. -/
 theorem same_ack_round_reason {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E}
+    {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E} {threshold : U64}
     {seg : arrive.Seg} {ack : U64}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (stage : AckSackStage iR iM eR eM lwE before row seg ack sack sack_len)
+    (stage : AckSackStage iR iM eR eM lwE before threshold row seg ack sack sack_len)
     (fast : before.congestion.recovery = .Fast) (noAdvance : ¬ before.send.una.val < ack.val)
     (atMax : row.send.next = row.send.max)
     (mss : before.congestion.mss.val ≤ 65535)
@@ -292,10 +292,10 @@ theorem same_ack_round_reason {B E : Type}
 theorem ack_stage_entry_first {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E}
+    {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E} {threshold : U64}
     {seg : arrive.Seg} {ack : U64}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (stage : AckSackStage iR iM eR eM lwE before row seg ack sack sack_len)
+    (stage : AckSackStage iR iM eR eM lwE before threshold row seg ack sack sack_len)
     (fast : row.congestion.recovery = .Fast)
     (past : before.congestion.recover.val <
       (if before.send.una.val < ack.val then ack else before.send.una).val)

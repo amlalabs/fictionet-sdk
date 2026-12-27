@@ -108,10 +108,10 @@ theorem fast_of_selected {row selected : conn.Conn B E} {m : U64}
     first_budget := by rw [rRes, rCold, rowCong]; exact h.first_budget }
 
 /-- **The gate's row clauses across the ACK stage.** -/
-theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E}
+theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E} {threshold : U64}
     {seg : arrive.Seg} {ack : U64}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (stage : TcpLayerTopCloseArriveAckSyncSpec.AckSackStage iR iM eR eM lwE before row seg ack
+    (stage : TcpLayerTopCloseArriveAckSyncSpec.AckSackStage iR iM eR eM lwE before threshold row seg ack
       sack sack_len)
     (old : GateRow before)
     (unaPos : 0 < before.send.una.val)

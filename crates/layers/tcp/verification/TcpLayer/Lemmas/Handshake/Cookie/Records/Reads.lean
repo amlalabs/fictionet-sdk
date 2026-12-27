@@ -176,16 +176,16 @@ theorem seated_final_rowReads
   case fast_una_le => exact TcpLayerTopRowReads.fastUnaLe_of_not_fast cg.not_fast
   case cwnd_le_largest =>
     intro _
-    obtain ⟨h1, h2⟩ := seated_cwnd_le_largest run hftE
-    exact ⟨Nat.le_trans cg.cwnd_le h1, Nat.le_trans cg.ssthresh_le h2⟩
+    obtain ⟨h1, -⟩ := seated_cwnd_le_largest run hftE
+    exact ⟨Nat.le_trans cg.cwnd_le h1, cg.ssthresh_le⟩
   case cwnd_floor =>
     intro _
-    obtain ⟨fss, fcw, -⟩ := seated_cwnd_floor run hftE
+    obtain ⟨-, fcw, -⟩ := seated_cwnd_floor run hftE
     have hcw' : c.congestion.mss.val ≤ c.congestion.cwnd.val := fcw (Or.inl notFast)
     obtain ⟨m', cw', ss'⟩ := TcpLayerTopRowIwAck.synRecv_go_floor g.state g.wf g.recv.hlo
       g.recv.hwnd g.recv.hruns g.recv.hroom g.recv.hnot op.ackSeg g.rst (TcpLayerOldSyn.past_of_no_syn g.syn) g.ack g.goVerdict
       g.recv.hrfin g.recv.hnoKept hbytes g.go hrun notFast f.prevLoss f.una (Nat.le_of_eq f.max)
-      hcw' fss
+      hcw'
     have hpa' : c'.retrans.probe_at = seq.FAR := by rw [k.probe_at]; exact f.probeAt
     refine ⟨?_, fun _ => ?_, Or.inl hpa'⟩
     · rw [m']; exact ss'

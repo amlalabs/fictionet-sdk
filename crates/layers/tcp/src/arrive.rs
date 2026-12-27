@@ -1654,6 +1654,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             };
             self.changed = true;
         }
+        // A lost SYN,ACK cut ssthresh, but no data has been lost: it goes back
+        // to its initial value (RFC 5681 section 3.1), as Linux's
+        // `tcp_init_metrics` does. cwnd stays at one segment.
+        self.incarnation.congestion.ssthresh = congestion::LARGEST_WINDOW;
         self.incarnation.send.window = offered;
         self.incarnation.send.taken = offered;
         let edge = ack.saturating_add(offered);

@@ -158,7 +158,7 @@ theorem accept_ack_stage_core
            tm.time_wait.val = min (r.now.val + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
            tm.wake = tm.time_wait))) ∧
       arrive.Conn.after_ack iR iM eR eM r = ok (step, c') ∧
-      (AckSackStage iR iM eR eM lwE c r seg ack sack sack_len ∧ AckStall c r ack) ∧
+      (AckSackStage iR iM eR eM lwE c c.congestion.ssthresh r seg ack sack sack_len ∧ AckStall c r ack) ∧
       (c.incarnation.send.una = c.incarnation.send.iss → c.send.una.val < ack.val →
         ∃ (x : conn.Conn B E) (valid : (RttProofs.config x.incarnation.rtt_config).Valid),
           x.incarnation.rtt_config = c.incarnation.rtt_config ∧
@@ -909,7 +909,7 @@ theorem accept_ack_stage_core
         rcases h4_again with kept | none
         · exact lt_of_lt_of_eq expired kept
         · exact absurd (none ▸ expired) (Nat.lt_irrefl _)
-    have stageSack : AckSackStage iR iM eR eM lwE c self6 seg ack sack sack_len := by
+    have stageSack : AckSackStage iR iM eR eM lwE c c.congestion.ssthresh self6 seg ack sack sack_len := by
       refine ⟨self2, acked, self3, {
         ece_frame := h2_frame, prepared_una := rfl, prepared_max := rfl,
         advancing := nativeAdvance, nonadvancing := ackedDuplicate, sack_run := ⟨learned, recoveryRun⟩,

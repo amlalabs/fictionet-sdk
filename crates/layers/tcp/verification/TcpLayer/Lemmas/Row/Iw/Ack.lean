@@ -55,8 +55,8 @@ import TcpLayer.Effect.Seq.Constants
 /-! # The ACK stage and the row's congestion floor (`TcpLayerTopRowIwAck`)
 
 `TcpLayerTopRowReads.CwndFloor` after the ACK that acknowledges our SYN,ACK in SYN-RECEIVED
-(`synRecv_go_floor`): `accept_ack` on the row it opens keeps SMSS, and keeps cwnd and ssthresh
-at least SMSS when they were. The steps: `ingest_sack_blocks` leaves the congestion state;
+(`synRecv_go_floor`): the row it opens has ssthresh at its initial value, and `accept_ack` on it
+keeps SMSS, and keeps cwnd and ssthresh at least SMSS when they were. The steps: `ingest_sack_blocks` leaves the congestion state;
 `handle_ece` keeps both at least SMSS (`handle_ece_floor`); `advance_una_inner` acknowledges no
 text (the ACK is at most ISS + 1), so cwnd and ssthresh are kept, with ECE taken or not; the SACK
 entry is not taken (`accept_ack_opened_cong`: no recovery after the stage); the window, probe,
@@ -316,8 +316,7 @@ theorem synRecv_go_floor {M B E Rw Ow : Type}
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c'))
     (hnf : c.congestion.recovery ≠ .Fast) (hprev : c.send_cold.prev_loss_end = 0#u64)
     (hui : c.send.una = c.send.iss) (hmax1 : c.send.max.val ≤ c.send.iss.val + 1)
-    (hcw : c.congestion.mss.val ≤ c.congestion.cwnd.val)
-    (hss : c.congestion.mss.val ≤ c.congestion.ssthresh.val) :
+    (hcw : c.congestion.mss.val ≤ c.congestion.cwnd.val) :
     c'.congestion.mss = c.congestion.mss ∧ c.congestion.mss.val ≤ c'.congestion.cwnd.val ∧
       c.congestion.mss.val ≤ c'.congestion.ssthresh.val := by
   have hst : c.state = .SynReceived := state
@@ -379,7 +378,9 @@ theorem synRecv_go_floor {M B E Rw Ow : Type}
     accept_ack_opened_floor (bufLaw laws) (runsLaw laws) (x := opened) hgo' board unaLimit
       congestion (openedState.imp_right Or.inl) mask sendRing wf0.flight.planning.bounds issCycle (issUna.trans_lt unaLimit) issUna
       (Nat.le_of_lt maxLimit) rttConfig rtt flight advancing hin2
-      (Nat.le_succ_of_le (Nat.le_of_eq hfull.symm)) hnf hprev hack1 hcw hss
+      (Nat.le_succ_of_le (Nat.le_of_eq hfull.symm)) hnf hprev hack1 hcw
+      -- the opened row's ssthresh is the initial value
+      (show c.congestion.mss.val ≤ 1073725440 from Nat.le_trans congestion.1 (by decide))
   -- `c2`'s state and receive side, for the tail.
   have inRange : opened.send.una.val - opened.send.max_window.val ≤ ack.val ∧
       ack.val ≤ opened.send.max.val :=

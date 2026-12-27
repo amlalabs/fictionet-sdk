@@ -337,10 +337,10 @@ variable (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slic
 /-- **`HighRxt` and the `Lost` resend across the ACK stage.** `HighRxt` is kept unless the row
 was outside fast recovery or the stage entered a new one (`recover` moves to SND.MAX - 1); a
 `Lost` resend stays owed only in fast recovery. -/
-theorem AckSackStage.retx {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E}
+theorem AckSackStage.retx {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E} {threshold : U64}
     {seg : arrive.Seg} {ack : U64}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (stage : TcpLayerTopCloseArriveAckSyncSpec.AckSackStage iR iM eR eM lwE before row seg ack
+    (stage : TcpLayerTopCloseArriveAckSyncSpec.AckSackStage iR iM eR eM lwE before threshold row seg ack
       sack sack_len)
     (mss : before.congestion.mss.val ≤ 65535) (unaPos : 0 < before.send.una.val) :
     (row.send_cold.rxt = before.send_cold.rxt ∨ before.congestion.recovery ≠ .Fast ∨

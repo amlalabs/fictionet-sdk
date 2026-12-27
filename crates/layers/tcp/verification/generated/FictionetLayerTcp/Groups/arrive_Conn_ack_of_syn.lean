@@ -7,6 +7,7 @@ public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.conn_COLD_LIMITED
 public import FictionetLayerTcp.Groups.seq_HALF
+public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -63,14 +64,15 @@ def arrive.Conn.ack_of_syn
         else ok conn.State.FinWait1
       ok (s3, { self.incarnation.send with fin := f }, true)
     else ok (s, self.incarnation.send, self.changed)
+  let i ← congestion.LARGEST_WINDOW
   let edge ← lift (core.num.U64.saturating_add ack offered)
-  let i ← if edge > s2.edge
-            then ok edge
-            else ok s2.edge
-  let i1 ← if offered > s2.max_window
+  let i1 ← if edge > s2.edge
+             then ok edge
+             else ok s2.edge
+  let i2 ← if offered > s2.max_window
              then ok offered
              else ok s2.max_window
-  let i2 ← seq.lift_seq self.incarnation.recv.next seg_seq
+  let i3 ← seq.lift_seq self.incarnation.recv.next seg_seq
   conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
     coreconvertAsMutESliceRunInst
@@ -87,12 +89,13 @@ def arrive.Conn.ack_of_syn
                   s2
                     with
                     window := offered,
-                    wl1 := i2,
+                    wl1 := i3,
                     wl2 := ack,
-                    max_window := i1,
+                    max_window := i2,
                     taken := offered,
-                    edge := i
-                }
+                    edge := i1
+                },
+              congestion := { self.incarnation.congestion with ssthresh := i }
           },
         changed := b1
     }

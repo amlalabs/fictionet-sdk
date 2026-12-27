@@ -189,7 +189,7 @@ private theorem arrive_ack_with_sync_take_spec
   obtain ⟨step, c', hacc, hin', harmed, hpers, hAck, hTimeWait, hwin, _, _, _, _, _, hExactPersist,
       hProbe, _, _, repair, mss⟩ :=
     accept_ack_sync_detail_spec iR iM eR eM lwB lwE
-    { c with incarnation.cold_mask := cm, incarnation.send := { TcpEffect.ackOfSynSend c.send wnd pos ack with max_window := mw } }
+    { c with incarnation.cold_mask := cm, incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := { TcpEffect.ackOfSynSend c.send wnd pos ack with max_window := mw } }
     seg sack sack_len ack hir1 hstate hcms1 hsend_buf ⟨flightWf.bounds, flightWf.beforeSyn⟩ hsacked hiss_lo hiss_hi huna_ge
     huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
   dsimp only at hin'

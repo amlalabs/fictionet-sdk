@@ -346,7 +346,7 @@ theorem adv_entry_reaction_ok_any {ceHon : Bool} {q : List UInt32} {optUrg : Opt
   by_cases hE : c.agreed.ecn = .On ∧ (TcpProtoSpec.Flags.ofNat sg.flags.val).ece = true
   · -- ECN-Echo taken: `handle_ece`'s values, which raise neither cwnd nor ssthresh
     obtain ⟨ce0, x, d, frame, -, round, xcong, -, xuna, xmax, -, -, tail, branch, -, xfin, -⟩ :=
-      TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_ece
+      TcpEffect.ackCongestion_of_past_iss (ack := ack) hiu ▸ TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_ece
         (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
         (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim
         env.cong hnsr hntw env.next_lim env.send_shift hgo hlift hadv hack_le hf hE.1 hE.2
@@ -391,7 +391,7 @@ theorem adv_entry_reaction_ok_any {ceHon : Bool} {q : List UInt32} {optUrg : Opt
         · exact (hE ⟨h1, h2⟩).elim
     obtain ⟨bytes0, _, r0, cg, x, d, step, xcong, -, -, xuna, xmax, -, -, tail, branch, -, call, -, -,
         xfin⟩ :=
-      TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_cc
+      TcpEffect.ackCongestion_of_past_iss (ack := ack) hiu ▸ TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_cc
         (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
         (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim hmss0
         hnsr hntw env.next_lim env.send_shift hgo hlift hadv hack_le hf hnoece env.cold

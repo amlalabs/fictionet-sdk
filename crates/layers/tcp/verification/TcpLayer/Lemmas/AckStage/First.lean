@@ -409,10 +409,10 @@ owed before and the recovery state is kept; or the ACK advanced and the row is i
 with the resend owed before or `HighRxt` at or below the new SND.UNA; or the ACK advanced and
 the resend was owed before, outside fast recovery. Or the window closed after an expiry, which took
 SND.NXT back to SND.UNA. -/
-theorem AckSackStage.first {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E}
+theorem AckSackStage.first {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E} {threshold : U64}
     {seg : arrive.Seg} {ack : U64}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (stage : AckSackStage iR iM eR eM lwE before row seg ack sack sack_len)
+    (stage : AckSackStage iR iM eR eM lwE before threshold row seg ack sack sack_len)
     (mss : before.congestion.mss.val ≤ 65535) (unaPos : 0 < before.send.una.val)
     (hf : row.incarnation.resend = .First) :
     (row.congestion.recovery = .Fast ∧

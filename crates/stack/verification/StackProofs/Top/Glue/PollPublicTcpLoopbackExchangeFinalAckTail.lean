@@ -189,11 +189,16 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_timer_frame
         (fields.nativeColdTx.trans pre.beforeColdTx) (fields.nativeColdRx.trans pre.beforeColdRx)
         (by rw [fields.mask]; exact pre.beforeHot) openedRun
     have noFast : opening.incarnation.congestion.recovery ≠ .Fast := by
-      rw [cong, fields.recovery]
+      rw [cong]
+      change pre.serverAfter.incarnation.congestion.recovery ≠ .Fast
+      rw [fields.recovery]
       decide
     obtain ⟨kept, grows⟩ := loopback_server_advance_final_ack_hot_fields opening advanced seg.window
       pre.srvNext64 none hot noFast advance
-    have cwndEq : opening.incarnation.congestion.cwnd.val = 4380 := by rw [cong, fields.cwnd]
+    have cwndEq : opening.incarnation.congestion.cwnd.val = 4380 := by
+      rw [cong]
+      change pre.serverAfter.incarnation.congestion.cwnd.val = 4380
+      rw [fields.cwnd]
     have bound : opening.incarnation.congestion.cwnd.val ≤ 1073725440 := by rw [cwndEq]; decide
     have cwnd := grows bound
     rw [cwndEq] at cwnd

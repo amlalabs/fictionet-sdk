@@ -117,8 +117,9 @@ structure SynRecvGoCongNative (c c' : conn.Conn Bf Rn) : Prop where
   recover : c'.congestion.recover = c.congestion.recover
   /-- The ACK of everything sent leaves no recovery (`open_ack`, CUBIC's new ACK, the ECE path). -/
   recovery_none : c'.congestion.recovery = .None
-  /-- `handle_ece` lowers ssthresh at most; `open_ack` and CUBIC's new ACK keep it. -/
-  ssthresh_le : c'.congestion.ssthresh.val ≤ c.congestion.ssthresh.val
+  /-- The ACK of our SYN puts ssthresh at its initial value, the largest window; then
+  `handle_ece` lowers it at most, and `open_ack` and CUBIC's new ACK keep it. -/
+  ssthresh_le : c'.congestion.ssthresh.val ≤ 1073725440
 
 section AckStage
 

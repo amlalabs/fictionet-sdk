@@ -384,12 +384,14 @@ theorem ResentIntoClosed.next_ne_max {before row : conn.Conn B E} (resent : Rese
   fun atMax => Nat.ne_of_lt resent.flight (congrArg UScalar.val (resent.back.symm.trans atMax))
 
 /-- The SACK check uses the sender state after the advancing or duplicate ACK
-step. The later window and timer updates keep the selected congestion state. -/
+step. The later window and timer updates keep the selected congestion state.
+`threshold` is the `ssthresh` the stage starts from: the row's own, or the
+initial value when this ACK is the first of our SYN (`TcpEffect.ackCongestion`). -/
 structure AckSackStageFacts (lwE : PoolProofs.Lawful eR eM)
-    (before row prepared acked selected : conn.Conn B E) (seg : arrive.Seg) (ack : U64)
+    (before : conn.Conn B E) (threshold : U64) (row prepared acked selected : conn.Conn B E) (seg : arrive.Seg) (ack : U64)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8)
     (hasSack ece : Bool) : Prop where
-  ece_frame : EceAckFrame before.congestion prepared.congestion
+  ece_frame : EceAckFrame { before.congestion with ssthresh := threshold } prepared.congestion
   prepared_una : prepared.send.una = before.send.una
   prepared_max : prepared.send.max = before.send.max
   advancing : (before.send.una.val < ack.val →
@@ -453,7 +455,8 @@ structure AckSackStageFacts (lwE : PoolProofs.Lawful eR eM)
   row_at_far : row.tw_at_far = before.tw_at_far
   row_owner : row.orphaned = before.orphaned
 
-def AckSackStage (lwE : PoolProofs.Lawful eR eM) (before row : conn.Conn B E)
+def AckSackStage (lwE : PoolProofs.Lawful eR eM) (before : conn.Conn B E) (threshold : U64)
+    (row : conn.Conn B E)
     (seg : arrive.Seg) (ack : U64)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) : Prop :=
   let hasSack := (sack_len > 0#u8) &&
@@ -461,13 +464,13 @@ def AckSackStage (lwE : PoolProofs.Lawful eR eM) (before row : conn.Conn B E)
   let ece := (match before.agreed.ecn with | .Off => false | .On => true) &&
     ((seg.flags &&& arrive.ECE) != 0#u8)
   ∃ prepared acked selected : conn.Conn B E,
-    AckSackStageFacts iR iM eR eM lwE before row prepared acked selected seg ack sack sack_len
+    AckSackStageFacts iR iM eR eM lwE before threshold row prepared acked selected seg ack sack sack_len
       hasSack ece
 
 theorem AckSackStage.nonadvancing_initial_window
-    {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E}
+    {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E} {threshold : U64}
     {seg : arrive.Seg} {ack : U64} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (stage : AckSackStage iR iM eR eM lwE before row seg ack sack sack_len)
+    (stage : AckSackStage iR iM eR eM lwE before threshold row seg ack sack sack_len)
     (mss : before.congestion.mss.val ≤ 65535)
     (notAdvancing : ¬ before.send.una.val < ack.val)
     (notFast : row.congestion.recovery ≠ .Fast) :
@@ -502,10 +505,10 @@ theorem AckSackStage.nonadvancing_initial_window
     by rw [rowCold, same.send_cold, ackedKeep.2, prepCold]⟩
 
 theorem AckSackStage.nonadvancing_credit
-    {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E}
+    {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E} {threshold : U64}
     {seg : arrive.Seg} {ack : U64}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (stage : AckSackStage iR iM eR eM lwE before row seg ack sack sack_len)
+    (stage : AckSackStage iR iM eR eM lwE before threshold row seg ack sack sack_len)
     (mss : before.congestion.mss.val ≤ 65535)
     (notAdvancing : ¬ before.send.una.val < ack.val)
     (notFast : row.congestion.recovery ≠ .Fast)
@@ -565,10 +568,10 @@ theorem AckSackStage.nonadvancing_credit
 a loss episode. That entry requires an outstanding flight and sets its
 recovery point to the last octet sent. -/
 theorem AckSackStage.advancing_recovery
-    {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E}
+    {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E} {threshold : U64}
     {seg : arrive.Seg} {ack : U64}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (stage : AckSackStage iR iM eR eM lwE before row seg ack sack sack_len)
+    (stage : AckSackStage iR iM eR eM lwE before threshold row seg ack sack sack_len)
     (advancing : before.send.una.val < ack.val) :
     row.congestion.recover = before.congestion.recover ∨
       (before.congestion.recover.val < ack.val ∧ ack.val < before.send.max.val ∧
@@ -598,10 +601,10 @@ theorem AckSackStage.advancing_recovery
 guard or through the SACK loss check. Both entry paths use the last octet
 sent as the recovery point. -/
 theorem AckSackStage.nonadvancing_recovery
-    {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E}
+    {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E} {threshold : U64}
     {seg : arrive.Seg} {ack : U64}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (stage : AckSackStage iR iM eR eM lwE before row seg ack sack sack_len)
+    (stage : AckSackStage iR iM eR eM lwE before threshold row seg ack sack sack_len)
     (notAdvancing : ¬ before.send.una.val < ack.val) (positiveUna : 0 < before.send.una.val) :
     (DuplicateAckEntry before seg ack ∧ row.congestion.recovery = .Fast ∧
       row.congestion.recover.val + 1 = before.send.max.val) ∨
@@ -639,8 +642,10 @@ theorem AckSackStage.nonadvancing_recovery
       cases idle
   · refine Or.inr ⟨first, ?_⟩
     obtain ⟨recover, recovery⟩ := kept (fun entered => first (sameEntry.mp entered))
-    have recover := recover.trans frame.recover_kept
-    have recovery := recovery.trans frame.recovery_kept
+    have recover : acked.congestion.recover = before.congestion.recover :=
+      recover.trans frame.recover_kept
+    have recovery : acked.congestion.recovery = before.congestion.recovery :=
+      recovery.trans frame.recovery_kept
     rcases outcome with same | entryFacts
     · rw [congestion, same.congestion]
       exact Or.inl ⟨recover, recovery⟩

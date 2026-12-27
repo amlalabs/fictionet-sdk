@@ -525,7 +525,7 @@ theorem adv_noCut_cwnd_ge (lwE : PoolProofs.Lawful eR' eM')
       noCut quiet
     rw [kept]
     exact Nat.le_of_eq (congrArg UScalar.val
-      (TcpLayerTopDataGeneralGoAdvCong.hyAcked_cwnd c.congestion ack c.send.max pass r)).symm
+      (TcpLayerTopDataGeneralGoAdvCong.hyAcked_cwnd (TcpEffect.ackCongestion c ack) ack c.send.max pass r)).symm
   · have noEcho : c.agreed.ecn = .Off ∨ (TcpProtoSpec.Flags.ofNat seg.flags.val).ece = false := by
       cases enabled : c.agreed.ecn
       · exact Or.inl rfl
@@ -535,8 +535,10 @@ theorem adv_noCut_cwnd_ge (lwE : PoolProofs.Lawful eR' eM')
     obtain ⟨bytes, pass, r, cg, hcase, actual, -, -, cubic, -⟩ :=
       TcpLayerTopDataGeneralGoAdvCongCc.adv_open_congestion_cc lwE hsacked hlim hwfc.1
         notSynReceived notTimeWait recvLimit shift hgo hlift hadv hle nonFast noEcho cold quiet
-    have hcwHy := TcpLayerTopDataGeneralGoAdvCong.hyAcked_cwnd c.congestion ack c.send.max pass r
-    have hrecHy := TcpLayerTopDataGeneralGoAdvCong.hyAcked_recovery c.congestion ack c.send.max pass r
+    have hcwHy : (TcpEffect.hyAcked (TcpEffect.ackCongestion c ack) ack c.send.max pass r).cwnd = c.congestion.cwnd :=
+      TcpLayerTopDataGeneralGoAdvCong.hyAcked_cwnd _ ack c.send.max pass r
+    have hrecHy : (TcpEffect.hyAcked (TcpEffect.ackCongestion c ack) ack c.send.max pass r).recovery = c.congestion.recovery :=
+      TcpLayerTopDataGeneralGoAdvCong.hyAcked_recovery _ ack c.send.max pass r
     rw [actual]
     rcases hcase with hopen | ⟨hcub, -⟩
     · have h := open_ack_cwnd_ge hopen (by rw [hcwHy]; exact hlw)

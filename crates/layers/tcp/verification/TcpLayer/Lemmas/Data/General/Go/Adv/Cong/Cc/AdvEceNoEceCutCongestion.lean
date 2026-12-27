@@ -72,8 +72,9 @@ variable {B E : Type}
 open TcpLayerTopDataGeneralGoSameAckCong (ColdKeep)
 
 /-- When the first advancing ACK arrives outside SYN-RECEIVED, it seeds the
-send window before the ordinary congestion walk. The seed keeps the send
-cursors and congestion fields that walk reads. -/
+send window and puts ssthresh at its initial value before the ordinary
+congestion walk. The seed keeps the send cursors and the other congestion
+fields that walk reads. -/
 theorem initial_adv_ack_accept
     {c c2 : conn.Conn B E} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {ack : U64}
@@ -86,7 +87,10 @@ theorem initial_adv_ack_accept
     (run : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sackLen = ok (step, c2)) :
     ∃ (wnd pos : U64) (mask : U8),
       let send := TcpEffect.ackOfSynSend c.send wnd pos ack
-      let seed := { c with incarnation.cold_mask := mask, incarnation.send := send }
+      let seed := { c with
+        incarnation.cold_mask := mask
+        incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion
+        incarnation.send := send }
       ColdMaskSound seed ∧
         arrive.Conn.accept_ack iR iM eR eM seed seg sack sackLen ack = ok (step, c2) := by
   have inside := adv_ack_in_range (c := c) advances within
@@ -695,8 +699,9 @@ open TcpLayerTopDataGeneralGoSameAckFields (eceCut) in
 /-- On an advancing ACK in any state but SYN-RECEIVED and TIME-WAIT with
 `c.agreed.ecn = .On`, `ECE = true`, `¬ eceCut c seg`, outside fast recovery
 (`c.congestion.recovery ≠ .Fast`, `c2.congestion.recovery ≠ .Fast`), whether or not the SYN was
-acknowledged earlier (`initial_adv_ack_accept` seeds the send window first when SND.UNA is still
-ISS): `c2.congestion = { c.congestion with duplicate_acks := 0#u64, recovery := .None }`
+acknowledged earlier (`initial_adv_ack_accept` seeds the send window and `ssthresh` first when
+SND.UNA is still ISS): `c2.congestion` is `ackCongestion c ack` with `duplicate_acks := 0#u64`
+and `recovery := .None`, `ssthresh` lowered to `cwnd` when HyStart ends slow start,
 and the CUBIC epoch is kept. -/
 theorem adv_ece_no_eceCut_congestion {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
@@ -715,15 +720,17 @@ theorem adv_ece_no_eceCut_congestion {B E : Type}
     (hon : c.agreed.ecn = .On) (hece : (TcpProtoSpec.Flags.ofNat seg.flags.val).ece = true)
     (hnc : ¬ eceCut c seg)
     (quiet : c2.congestion.recovery ≠ .Fast) :
-    ∃ pass r, c2.congestion = { TcpEffect.hyAcked c.congestion ack c.send.max pass r with duplicate_acks := 0#u64, recovery := .None } ∧
+    ∃ pass r, c2.congestion = { TcpEffect.hyAcked (TcpEffect.ackCongestion c ack) ack c.send.max pass r with duplicate_acks := 0#u64, recovery := .None } ∧
       c2.cc.cubic = c.cc.cubic := by
   by_cases initial : c.send.una = c.send.iss
   · obtain ⟨wnd, pos, mask, -, accept⟩ :=
       initial_adv_ack_accept (iR := iR) (iM := iM) (eR := eR)
         (eM := eM) notSynReceived initial hadv hle recvLimit shift hlift hgo
+    rw [TcpEffect.ackCongestion_of_syn ⟨initial, hadv⟩]
     exact accept_ack_ece_no_eceCut_congestion
       (c := { c with
         incarnation.cold_mask := mask
+        incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion
         incarnation.send := TcpEffect.ackOfSynSend c.send wnd pos ack })
       lwE hsacked hlim hwfc notTimeWait accept hadv hle hnf hon hece hnc quiet
   have inside : TcpEffect.AckInside c ack := by
@@ -734,6 +741,7 @@ theorem adv_ece_no_eceCut_congestion {B E : Type}
   obtain ⟨wrapper, _⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
     iR iM eR eM c seg sack sack_len ack hlift inside notSynReceived
   rw [wrapper notInitial] at hgo
+  rw [TcpEffect.ackCongestion_of_not_syn notInitial]
   exact accept_ack_ece_no_eceCut_congestion lwE hsacked hlim hwfc notTimeWait hgo hadv hle hnf
     hon hece hnc quiet
 

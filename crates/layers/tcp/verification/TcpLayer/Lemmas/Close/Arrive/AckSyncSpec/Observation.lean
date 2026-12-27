@@ -151,7 +151,7 @@ theorem accept_ack_advancing_karn_spec
 #print axioms accept_ack_advancing_karn_spec
 
 /-- **The RTT state after the ACK of our SYN, through `arrive_ack_with`**: as
-`accept_ack_syn_observation_spec`, after `ack_of_syn`, which writes only the send window and
+`accept_ack_syn_observation_spec`, after `ack_of_syn`, which writes only ssthresh, the send window and
 the cold mask. -/
 theorem arrive_ack_with_syn_observation_spec
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
@@ -204,7 +204,7 @@ theorem arrive_ack_with_syn_observation_spec
       have := hir.1; omega
     obtain ⟨step, c', hacc, syn⟩ :=
       accept_ack_syn_observation_spec iR iM eR eM lwB lwE
-        { c with incarnation.cold_mask := cm, incarnation.send := { TcpEffect.ackOfSynSend c.send wnd pos ack with max_window := mw } }
+        { c with incarnation.cold_mask := cm, incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := { TcpEffect.ackOfSynSend c.send wnd pos ack with max_window := mw } }
         seg sack sack_len ack hir1 hstate hcms1 hsend_buf ⟨flightWf.bounds, flightWf.beforeSyn⟩ hsacked hiss_lo hiss_hi huna_ge
         huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
     exact ⟨step, c', hrun.trans hacc, syn⟩
@@ -218,7 +218,7 @@ theorem arrive_ack_with_syn_observation_spec
 
 /-- **The Karn marker after an advancing ACK through `arrive_ack_with`, in any synchronized
 state, the ACK of our SYN included** (RFC 6298 section 3): `accept_ack_advancing_karn_spec`,
-after `ack_of_syn` when the ACK first acknowledges our SYN, which writes only the send window
+after `ack_of_syn` when the ACK first acknowledges our SYN, which writes only ssthresh, the send window
 and the cold mask, not the Karn marker or the Agreed options. -/
 theorem arrive_ack_with_advancing_karn_spec
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
@@ -265,12 +265,12 @@ theorem arrive_ack_with_advancing_karn_spec
       have := hir.1; omega
     obtain ⟨step, c', hacc, -⟩ :=
       accept_ack_syn_observation_spec iR iM eR eM lwB lwE
-        { c with incarnation.cold_mask := cm, incarnation.send := { TcpEffect.ackOfSynSend c.send wnd pos ack with max_window := mw } }
+        { c with incarnation.cold_mask := cm, incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := { TcpEffect.ackOfSynSend c.send wnd pos ack with max_window := mw } }
         seg sack sack_len ack hir1 hstate hcms1 hsend_buf ⟨flightWf.bounds, flightWf.beforeSyn⟩ hsacked hiss_lo hiss_hi huna_ge
         huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
     exact ⟨step, c', hrun.trans hacc,
       accept_ack_advancing_karn_spec iR iM eR eM lwB lwE
-        { c with incarnation.cold_mask := cm, incarnation.send := { TcpEffect.ackOfSynSend c.send wnd pos ack with max_window := mw } }
+        { c with incarnation.cold_mask := cm, incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := { TcpEffect.ackOfSynSend c.send wnd pos ack with max_window := mw } }
         seg sack sack_len ack hir1 hstate hcms1 hsend_buf ⟨flightWf.bounds, flightWf.beforeSyn⟩ hsacked hiss_lo hiss_hi huna_ge
         huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize hacc advancing⟩
   · obtain ⟨step, c', hacc, -⟩ :=

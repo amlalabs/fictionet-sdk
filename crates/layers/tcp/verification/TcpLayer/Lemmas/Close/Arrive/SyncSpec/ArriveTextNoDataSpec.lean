@@ -85,7 +85,7 @@ theorem arrive_text_no_data_spec (c : conn.Conn B E) (seg : arrive.Seg) (bytes :
 /-- Total spec for `arrive.Conn.arrive_ack_with` in `TimeWait`. An in-range
 ACK raises MAX.SND.WND and notes the window field; when SND.UNA = ISS and the
 ACK advances SND.UNA it also takes the window from the segment (RFC 9293
-section 3.10.7.4). -/
+section 3.10.7.4) and puts ssthresh at its initial value. -/
 theorem arrive_ack_with_tw_spec (c : conn.Conn B E) (seg : arrive.Seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8)
     (hstate : c.incarnation.state = conn.State.TimeWait)
@@ -110,7 +110,7 @@ theorem arrive_ack_with_tw_spec (c : conn.Conn B E) (seg : arrive.Seg)
                 c' = { c with
                   incarnation.has_rx_ack_window := true,
                   incarnation.last_rx_ack_window := seg.window,
-                  incarnation.cold_mask := cm, incarnation.send := { TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack with max_window := maxw' }, recovery_exit := none })) := by
+                  incarnation.cold_mask := cm, incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := { TcpEffect.ackOfSynSend c.incarnation.send wnd pos ack with max_window := maxw' }, recovery_exit := none })) := by
   have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   obtain ⟨ack, hack, _⟩ := ok_of_spec (lift_seq_spec c.incarnation.send.una seg.ack (by omega))
   by_cases hbad : ¬ TcpEffect.AckInside c ack
@@ -132,7 +132,7 @@ theorem arrive_ack_with_tw_spec (c : conn.Conn B E) (seg : arrive.Seg)
       have hmwv : mw.val = max c.incarnation.send.max_window.val offered.val :=
         TcpLayerTopCloseArriveAckOfSynSpec.max_if_val offered c.incarnation.send.max_window
       have hacc := accept_ack_tw_spec iR iM eR eM
-        { c with incarnation.cold_mask := cm, incarnation.send := { TcpEffect.ackOfSynSend c.incarnation.send offered pos ack with max_window := mw } }
+        { c with incarnation.cold_mask := cm, incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := { TcpEffect.ackOfSynSend c.incarnation.send offered pos ack with max_window := mw } }
         seg sack sack_len ack offered hstate hoff
       refine ⟨ack, hack, arrive.Step.Go, _, hrun.trans hacc, fun h => absurd h hgoodp,
         fun _ => ⟨rfl, if offered > mw then offered else mw, ?_, fun hn => absurd ht hn,

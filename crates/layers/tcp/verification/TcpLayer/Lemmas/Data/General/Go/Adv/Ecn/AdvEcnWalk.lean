@@ -669,7 +669,7 @@ theorem adv_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
     let prepared : conn.Conn B E := { c with
       incarnation.state := match c.send.fin with | .None => .Established | _ => .FinWait1,
       changed := true, incarnation.cold_mask := cm,
-      incarnation.send := { TcpEffect.ackOfSynSend c.send wnd pos ack with max_window := mw } }
+      incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := { TcpEffect.ackOfSynSend c.send wnd pos ack with max_window := mw } }
     have live : prepared.state ≠ .TimeWait := by
       cases hfin : c.send.fin <;> simp [prepared, hfin]
     rw [wrapper] at hgo
@@ -682,7 +682,7 @@ theorem adv_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
       obtain ⟨cm, _, _, mask, wrapper⟩ := initial ⟨same, hadv⟩ wnd pos position scaled
       let prepared : conn.Conn B E := { c with
         incarnation.cold_mask := cm,
-        incarnation.send := TcpEffect.ackOfSynSend c.send wnd pos ack }
+        incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion, incarnation.send := TcpEffect.ackOfSynSend c.send wnd pos ack }
       rw [wrapper] at hgo
       exact accept_ack_ecn_walk lwB lwE (c := prepared) mask hsend_buf hflightWf hsacked hiss_lo hmlim hwfc
         hvalid hbound hflight notTimeWait issUna hgo hadv hle
