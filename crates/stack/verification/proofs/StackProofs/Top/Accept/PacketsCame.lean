@@ -19,7 +19,8 @@ namespace StackAccept
 
 /-- The ledger has a frame of the IPv4 packet `p` that came by the millisecond `t`. -/
 def FrameBy (got : List (Int × List U8)) (t : Nat) (p : List UInt8) : Prop :=
-  ∃ came ∈ got, word came.2 12 = 0x0800 ∧ ipWire (came.2.drop 14) = p ∧ came.1.toNat / 1000 ≤ t
+  ∃ came ∈ got, _root_.Link.Eth.carried (came.2.map _root_.Link.ofWire) = some (_root_.Link.Eth.etherTypeIPv4, p) ∧
+    came.1.toNat / 1000 ≤ t
 
 /-- By the time of each event of IP, the ledger has the packets that came until then. -/
 def CameBy (c₀ : Config) (log : List IpNativeRoutedEv) (got : List (Int × List U8)) : Prop :=

@@ -8,7 +8,6 @@ import StackProofs.Top.Glue.PollNetTraceReached
 
 open Aeneas Aeneas.Std Result fictionet_stack
 open LinkLayerForm Machines.Calls
-open LinkLayerTop (word)
 
 set_option autoImplicit false
 
@@ -17,7 +16,8 @@ namespace StackGlue.Poll
 /-- The frame came under EtherType 0800, and the packet is what stands behind its header. -/
 theorem PublicReached.ipv4_came {p : PublicProfile} {state : p.State} {m : PublicModel p} (reached : PublicReached p state m)
     (ethernet : m.base.medium = .Ethernet) {packet : Slice U8} {cast} (came_ : .below (.Packet (.Ipv4 packet cast)) ∈ m.ipEvents) :
-    ∃ frame, .below frame ∈ m.linkEvents ∧ word frame.bytes.val 12 = 0x0800 ∧ packet.val = frame.bytes.val.drop 14 := by
+    ∃ frame, .below frame ∈ m.linkEvents ∧ _root_.Link.Eth.carried (frame.bytes.val.map _root_.Link.ofWire) =
+      some (_root_.Link.Eth.etherTypeIPv4, packet.val.map _root_.Link.ofWire) := by
   have up := StackJoinParts.handed_up_of_came reached.crossed.lower.linked (List.mem_filterMap.mpr ⟨_, came_, rfl⟩)
   obtain ⟨link, rel⟩ : ∃ link, m.base.link.Rel₁ link m.linkLog m.linkEvents :=
     reached.lower.lower.elim (fun staged => ⟨_, m.base.linkClock.at_target staged.link⟩) fun ingress => ⟨_, ingress.link⟩

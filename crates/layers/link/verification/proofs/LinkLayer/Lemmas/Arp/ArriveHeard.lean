@@ -76,7 +76,8 @@ theorem arrive_heard {P : ArrayLink → Prop} {heard : Slice U8 → Prop} (K : K
     {now : U64} {below : fictionet_interface_frames.Wire (Slice U8)}
     {answer : fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp (Slice U8)) fictionet_interface_frames.Device}
     (start : P s)
-    (said : word below.bytes.val 12 = 0x0806 → ∀ p : Slice U8, p.val = below.bytes.val.drop 14 → heard p)
+    (said : ∀ p : Slice U8, _root_.Link.Eth.carried (below.bytes.val.map _root_.Link.ofWire) =
+      some (_root_.Link.Eth.etherTypeArp, p.val.map _root_.Link.ofWire) → heard p)
     (ran : linkTakes.arrive s now below = ok (answer, s_)) : P s_ := by
   have hears {kind : U16} {sub : Slice U8} (is : kind.val = word below.bytes.val 12 ∧ sub.val = below.bytes.val.drop 14)
       (arp : kind = ARP) : heard sub :=

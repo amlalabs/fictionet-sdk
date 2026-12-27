@@ -1,3 +1,4 @@
+import Link.Spec.Wire.NoVlan
 import StackProofs.Acceptance.Program
 
 /-! # The hardware address of an IPv4 frame, by the program's calls and the wire
@@ -47,7 +48,12 @@ def NextHop (held : List (Nat × Nat)) (routes : List GivenRoute) (clock : Int) 
 
 /-- What an ARP packet in the frame says of its sender. -/
 def claims (frame : List U8) : Option (Nat × List U8) :=
-  if word frame 12 = 0x0806 then some (long frame 28, (frame.drop 22).take 6) else none
+  match _root_.Link.Eth.carried (frame.map _root_.Link.ofWire) with
+  | some (type, packet) =>
+    if type = _root_.Link.Eth.etherTypeArp then
+      some (_root_.Link.be32At packet 14, ((packet.drop 8).take 6).map _root_.Link.toWire)
+    else none
+  | none => none
 
 /-- The broadcast address of a network of the interface or of 169.254/16 (RFC 3927 2.6.2), or 255.255.255.255. -/
 def ToAll (held : List (Nat × Nat)) (dst : Nat) : Prop :=
@@ -64,10 +70,12 @@ request, and every error "includes the Internet header" of the packet (RFC 1122 
 read. A fragment after the first has neither. -/
 def RepliesTo (came frame : List U8) : Prop :=
   let message := 14 + octet frame 14 % 16 * 4
-  word came 12 = 0x0800 ∧ long came 26 = long frame 30 ∧
+  ∃ packet, _root_.Link.Eth.carried (came.map _root_.Link.ofWire) = some (_root_.Link.Eth.etherTypeIPv4, packet) ∧
+    _root_.Link.be32At packet 12 = long frame 30 ∧
     (word frame 20 % 2 ^ 13 = 0 →
-      if octet frame message = 0 then long came (14 + octet came 14 % 16 * 4 + 4) = long frame (message + 4)
-      else word came 18 = word frame (message + 12))
+      if octet frame message = 0 then
+        _root_.Link.be32At packet (_root_.Link.byteAt packet 0 % 16 * 4 + 4) = long frame (message + 4)
+      else _root_.Link.be16At packet 4 = word frame (message + 12))
 
 open Classical in
 /-- The frame with an IPv4 packet goes to the right station. `g` is what the program knew before the call. -/
@@ -84,7 +92,8 @@ def RightStation (g : Program) (step : Step) (frame : List U8) : Prop :=
 
 /-- The frame brings an ICMP Redirect (RFC 792, type 5). -/
 def Redirects (frame : List U8) : Prop :=
-  word frame 12 = 0x0800 ∧ octet frame 23 = 1 ∧ octet frame (14 + octet frame 14 % 16 * 4) = 5
+  ∃ packet, _root_.Link.Eth.carried (frame.map _root_.Link.ofWire) = some (_root_.Link.Eth.etherTypeIPv4, packet) ∧
+    _root_.Link.byteAt packet 9 = 1 ∧ _root_.Link.byteAt packet (_root_.Link.byteAt packet 0 % 16 * 4) = 5
 
 /-- Every IPv4 packet from an address of the interface goes to the right station. -/
 def StationsRight (s : Settings) (g : Program) (step : Step) : Prop :=

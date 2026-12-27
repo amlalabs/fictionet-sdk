@@ -8,7 +8,7 @@ import LinkLayer.Top.Learned
 adds a pair.
 
 RFC 826, verbatim: "the 48.bit Ethernet address" of the sender is `ar$sha`, its protocol address
-`ar$spa`; behind the 14 octets of the Ethernet header they are at octets 22 and 28.
+`ar$spa`; in the packet they are at octets 8 and 14.
 
 RFC 1112 section 6.4, verbatim: "An IP host group address is mapped to an Ethernet multicast address
 by placing the low-order 23-bits of the IP address into the low-order 23 bits of the Ethernet
@@ -27,11 +27,14 @@ def octet (frame : List U8) (at_ : Nat) : Nat := ((frame[at_]?).map (·.val)).ge
 /-- Two octets as a number. -/
 def word (frame : List U8) (at_ : Nat) : Nat := octet frame at_ * 256 + octet frame (at_ + 1)
 
-/-- The IPv4 address and the hardware address of the sender in an ARP frame (EtherType 0806). -/
+/-- The IPv4 address and the hardware address of the sender in the ARP packet that a frame carries (EtherType 0806). -/
 def claim (frame : List U8) : Option (Nat × List U8) :=
-  if word frame 12 = 0x0806 then
-    some (word frame 28 * 65536 + word frame 30, (frame.drop 22).take 6)
-  else none
+  match _root_.Link.Eth.carried (frame.map _root_.Link.ofWire) with
+  | some (type, packet) =>
+    if type = _root_.Link.Eth.etherTypeArp then
+      some (_root_.Link.be32At packet 14, ((packet.drop 8).take 6).map _root_.Link.toWire)
+    else none
+  | none => none
 
 /-- A call that names no neighbour: every call of `LinkCalled` but `new`, `arrive` and `learn`. -/
 inductive OtherCall : ArrayLink → ArrayLink → Prop

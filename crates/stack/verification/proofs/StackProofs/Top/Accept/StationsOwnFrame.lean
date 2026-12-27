@@ -39,7 +39,8 @@ structure OwedRight (g : Program) (step : Step) (e4 : List Cidr4) (f : StackBoun
         v4Dst f.bytes / 2 ^ 28 = 14 then hop.val = v4Dst f.bytes
     else NextHop (netsOf e4) g.routes made (v4Src f.bytes) (v4Dst f.bytes) hop.val ∧ bcastHop4 e4 hop = false
   timely : made = step.now ∨ v4DF f.bytes = true ∧ ∃ came ∈ g.got ++ step.read.map (step.now, ·),
-    word came.2 12 = 0x0800 ∧ IpLayerTop.Answers4 (ipWire (came.2.drop 14)) f.bytes ∧ came.1 ≤ made ∧ made ≤ step.now
+    ∃ packet, _root_.Link.Eth.carried (came.2.map _root_.Link.ofWire) = some (_root_.Link.Eth.etherTypeIPv4, packet) ∧
+      IpLayerTop.Answers4 packet f.bytes ∧ came.1 ≤ made ∧ made ≤ step.now
 
 variable {R MB : Usize} {s : Stack R MB}
 

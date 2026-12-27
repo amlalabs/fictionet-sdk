@@ -10,7 +10,6 @@ On Ethernet, under EtherType 0800. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkLayerArp
-open LinkLayerTop (word)
 
 set_option autoImplicit false
 
@@ -32,7 +31,8 @@ private theorem ipv4_up (ethernet : c₀.bareIp = false)
     (runs : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs)
     (kept : Machines.Calls.Kept (linkConfigRfc c₀) linkReading l h) (plain : PlainLog l) {packet : Slice U8} {cast}
     (up : .up (.record (.Packet (.Ipv4 packet cast))) ∈ h) :
-    ∃ frame, .below frame ∈ h ∧ word frame.bytes.val 12 = 0x0800 ∧ packet.val = frame.bytes.val.drop 14 := by
+    ∃ frame, .below frame ∈ h ∧ _root_.Link.Eth.carried (frame.bytes.val.map _root_.Link.ofWire) =
+      some (_root_.Link.Eth.etherTypeIPv4, packet.val.map _root_.Link.ofWire) := by
   obtain ⟨u, made, is⟩ := LinkMtu.forall₂_mem_left kept.up (List.mem_filterMap.mpr ⟨_, up, rfl⟩)
   cases (show u = .ip (.ipv4 (packet.val.map _root_.Link.ofWire) _) from is)
   obtain ⟨e, logged, made⟩ := List.mem_flatMap.mp made
@@ -66,14 +66,16 @@ private theorem ipv4_up (ethernet : c₀.bareIp = false)
 
 theorem LinkConfigRel.ipv4_up (ethernet : c₀.bareIp = false) (rel : LinkConfigRel c₀ s l h) {packet : Slice U8} {cast}
     (up : .up (.record (.Packet (.Ipv4 packet cast))) ∈ h) :
-    ∃ frame, .below frame ∈ h ∧ word frame.bytes.val 12 = 0x0800 ∧ packet.val = frame.bytes.val.drop 14 :=
+    ∃ frame, .below frame ∈ h ∧ _root_.Link.Eth.carried (frame.bytes.val.map _root_.Link.ofWire) =
+      some (_root_.Link.Eth.etherTypeIPv4, packet.val.map _root_.Link.ofWire) :=
   let ⟨_, body⟩ := rel
   LinkLayerForm.ipv4_up ethernet body.runs body.kept body.plain up
 
 /-- The same without IPv6. -/
 theorem DisabledV6EthConfigRel.ipv4_up (ethernet : c₀.bareIp = false) (rel : DisabledV6EthConfigRel c₀ s l h)
     {packet : Slice U8} {cast} (up : .up (.record (.Packet (.Ipv4 packet cast))) ∈ h) :
-    ∃ frame, .below frame ∈ h ∧ word frame.bytes.val 12 = 0x0800 ∧ packet.val = frame.bytes.val.drop 14 :=
+    ∃ frame, .below frame ∈ h ∧ _root_.Link.Eth.carried (frame.bytes.val.map _root_.Link.ofWire) =
+      some (_root_.Link.Eth.etherTypeIPv4, packet.val.map _root_.Link.ofWire) :=
   let ⟨_, body⟩ := rel
   LinkLayerForm.ipv4_up ethernet body.runs (linkReading_eq_core ▸ body.kept) body.plain up
 
