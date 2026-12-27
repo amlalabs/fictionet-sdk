@@ -189,8 +189,12 @@ fn subnet_pick(config: Config<'_>, pool: usize, code: u8) -> Pick {
     Pick::Nothing
 }
 
-/// `binding.params c`.
+/// `binding.param c`: nothing for T1 and T2, which belong to the lease they
+/// were given with (RFC 2131 section 4.4.5).
 fn stored_pick(params: &Params, code: u8) -> Pick {
+    if timer_code(code) {
+        return Pick::Nothing;
+    }
     match param_of(params, code) {
         Some((start, length)) => Pick::Stored(start, length),
         None => Pick::Nothing,

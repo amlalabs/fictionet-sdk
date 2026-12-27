@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_Stored
 public import FictionetEngineDhcp.Groups.server_table_param_of_loop
+public import FictionetEngineDhcp.Groups.server_select_timer_code
 public import FictionetEngineDhcp.Groups.server_select_Pick
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -25,11 +26,15 @@ namespace fictionet_engine_dhcp
     Source: 'engines/dhcp/src/server/select.rs' -/
 def server.select.stored_pick
   (params : server.Params) (code : Std.U8) : Result server.select.Pick := do
-  let o ← server.table.param_of params code
-  match o with
-  | none => ok server.select.Pick.Nothing
-  | some p =>
-    let (start, length) := p
-    ok (server.select.Pick.Stored start length)
+  let b ← server.select.timer_code code
+  if b
+  then ok server.select.Pick.Nothing
+  else
+    let o ← server.table.param_of params code
+    match o with
+    | none => ok server.select.Pick.Nothing
+    | some p =>
+      let (start, length) := p
+      ok (server.select.Pick.Stored start length)
 
 end fictionet_engine_dhcp

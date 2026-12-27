@@ -74,11 +74,11 @@ theorem choice_enc (cfg : Dhcp.ServerConfig) (hc : CfgEnc cfg) (binding : Option
       split at h
       · exact hc.cls cl v h
       · cases h
-  have hbd : (binding.bind fun b => b.params 43) = some v → VendorEnc v := by
+  have hbd : (binding.bind fun b => b.param 43) = some v → VendorEnc v := by
     intro h
     cases hbb : binding with
     | none => rw [hbb] at h; cases h
-    | some b => rw [hbb] at h; exact hb b v hbb h
+    | some b => rw [hbb] at h; exact hb b v hbb (by simpa [Dhcp.Binding.param] using h)
   have hhr := hc.hostReq net
   subst hv
   unfold Dhcp.ServerConfig.choices at hw

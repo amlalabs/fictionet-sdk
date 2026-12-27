@@ -195,7 +195,7 @@ theorem want_none (b : Option Dhcp.Binding) (hb : ∀ x, b = some x → ∀ c, x
   | none =>
     simp [DhcpServerView.specCfg, cfg, h60, Slice.new_val, hmask]
   | some x =>
-    simp [hb x rfl c, DhcpServerView.specCfg, cfg, h60, Slice.new_val, hmask]
+    simp [Dhcp.Binding.param, hb x rfl c, DhcpServerView.specCfg, cfg, h60, Slice.new_val, hmask]
 
 /-! ## The mutant -/
 

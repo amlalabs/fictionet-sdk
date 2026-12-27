@@ -591,6 +591,28 @@ fn a_client_that_starts_over_gets_the_address_it_is_offered() {
 }
 
 #[test]
+fn a_longer_lease_gets_its_own_timers() {
+    // RFC 2131 section 4.4.5: "T1 defaults to (0.5 * duration_of_lease). T2
+    // defaults to (0.875 * duration_of_lease)", of the lease being given:
+    // a client that renews a minute's lease for an hour gets the timers of
+    // the hour.
+    let pools = [pool(FIRST, LAST, Authority::Extends)];
+    let mut s = server(config(&pools), 8);
+    let mut minute = msg(1, 1, 0x100);
+    minute.lease = Some(60);
+    assert_eq!(send(&mut s, &minute), Got::Offer(FIRST));
+    assert_eq!(select(&mut s, 1, 0x100, FIRST), Got::Ack(FIRST));
+    let mut hour = msg(3, 1, 0x101);
+    hour.ciaddr = FIRST;
+    hour.lease = Some(3600);
+    let ack = send_on(&mut s, &hour, SERVER);
+    assert_eq!(ack.got, Got::Ack(FIRST));
+    assert_eq!(ack.word(51), Some(3600));
+    assert!(ack.word(58) >= Some(1700), "{:?}", ack.word(58));
+    assert!(ack.word(59) >= Some(3000), "{:?}", ack.word(59));
+}
+
+#[test]
 fn a_store_with_one_address_leased_twice_is_refused() {
     // RFC 2131 section 1.6, as above: no restored store may lease one
     // address to two clients.
