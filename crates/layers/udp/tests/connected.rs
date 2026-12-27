@@ -13,6 +13,8 @@ use fictionet_layer_udp::{ConnectedUdp, Peer};
 const INNER: u8 = 6;
 const LEFT: Address = Address::V4([10, 0, 0, 1]);
 const RIGHT: Address = Address::V4([10, 0, 0, 2]);
+/// The first octets of a datagram the binding carried.
+const INSIDE: [u8; 8] = *b"segment.";
 const OUTER_LEFT: Peer = Peer {
     address: Address::V4([10, 0, 0, 3]),
     port: 10003,
@@ -166,35 +168,41 @@ fn refusals_carry_the_inner_capacity() {
     ));
 }
 
-/// Hands `left` a router's Fragmentation Needed or Packet Too Big about a
-/// datagram from `from` to `to`, with next-hop MTU `mtu`, and takes what
-/// `left` learned of the path.
-fn path_error(left: &mut ConnectedUdp, from: Peer, to: Peer, mtu: u32) -> Option<TooBig> {
+/// What a binding hands up of an ICMP error: the protocol and endpoints it is
+/// for, the message, and the octets quoted.
+type HandedUp = (u8, (Address, Address), IcmpMessage, Vec<u8>);
+
+/// Hands `left` the ICMP error `icmp` about a datagram from `from` to `to`
+/// with this Checksum field, which carried `INSIDE`.
+fn error_about(
+    left: &mut ConnectedUdp,
+    (from, to): (Peer, Peer),
+    checksum: u16,
+    icmp: IcmpMessage,
+) -> Option<HandedUp> {
     let ipv6 = matches!(to.address, Address::V6(_));
     let header_len = if ipv6 { 40 } else { 20 };
     let upper = 8 + header_len;
-    let mut quoted = vec![0u8; upper + 8];
-    quoted[upper..upper + 2].copy_from_slice(&from.port.to_be_bytes());
-    quoted[upper + 2..upper + 4].copy_from_slice(&to.port.to_be_bytes());
+    let mut packet = vec![0u8; upper];
+    for field in [from.port, to.port, 8 + INSIDE.len() as u16, checksum] {
+        packet.extend(field.to_be_bytes());
+    }
+    packet.extend(INSIDE);
     let arrival = Takes::arrive(
         left,
         1,
         Up::Upward(Upward::Error {
             protocol: 17,
             e: Errored {
-                packet: &quoted,
+                packet: &packet,
                 control_endpoints: ends(to.address, from.address),
                 quoted_endpoints: ends(from.address, to.address),
                 quoted_ip_len: if ipv6 { 0 } else { 100 },
                 quoted_header_len: header_len as u16,
-                icmp: IcmpMessage {
-                    kind: if ipv6 { 2 } else { 3 },
-                    code: if ipv6 { 0 } else { 4 },
-                    rest: mtu.to_be_bytes(),
-                },
+                icmp,
                 start: 0,
                 upper: upper as u32,
-                end: quoted.len() as u32,
+                end: packet.len() as u32,
                 protocol: 17,
                 hop_limit: 64,
                 fragment_header: false,
@@ -202,7 +210,28 @@ fn path_error(left: &mut ConnectedUdp, from: Peer, to: Peer, mtu: u32) -> Option
             },
         }),
     );
-    assert!(matches!(arrival, Arrival::Done));
+    match arrival {
+        Arrival::Done => None,
+        Arrival::Up(Up::Upward(Upward::Error { protocol, e })) => {
+            assert_eq!(e.protocol, protocol);
+            let between = e.quoted_endpoints.addresses();
+            Some((protocol, between, e.message(), e.quoted().to_vec()))
+        }
+        _ => panic!("an error goes up as an error"),
+    }
+}
+
+/// Hands `left` a router's Fragmentation Needed or Packet Too Big about a
+/// datagram from `from` to `to`, with next-hop MTU `mtu`, and takes what
+/// `left` learned of the path.
+fn path_error(left: &mut ConnectedUdp, from: Peer, to: Peer, mtu: u32) -> Option<TooBig> {
+    let (kind, code) = if matches!(to.address, Address::V6(_)) {
+        (2, 0)
+    } else {
+        (3, 4)
+    };
+    let rest = mtu.to_be_bytes();
+    error_about(left, (from, to), 1, IcmpMessage { kind, code, rest });
     left.learned()
 }
 
@@ -277,5 +306,47 @@ fn a_datagram_without_a_checksum_is_taken_over_ipv4_alone() {
         };
         assert_eq!(takes(0), taken);
         assert!(!takes(1), "a wrong checksum");
+    }
+}
+
+#[test]
+fn an_icmp_error_goes_up_as_one_about_the_carried_datagram() {
+    let (local6, remote6) = (peer6(3, 10003), peer6(4, 10004));
+    let other = |peer: Peer| Peer { port: 9, ..peer };
+    for (local, remote, messages) in [
+        (
+            OUTER_LEFT,
+            OUTER_RIGHT,
+            [(3, 3), (3, 1), (3, 4), (11, 0), (12, 0)],
+        ),
+        (local6, remote6, [(1, 4), (1, 3), (2, 0), (3, 0), (4, 0)]),
+    ] {
+        let mut left = ConnectedUdp::new(local, remote, LEFT, RIGHT, INNER, 1_400).unwrap();
+        let ipv4 = matches!(local.address, Address::V4(_));
+        let message = |(kind, code)| IcmpMessage {
+            kind,
+            code,
+            rest: [0, 0, 5, 0],
+        };
+        for icmp in messages.map(message) {
+            let up = Some((INNER, (LEFT, RIGHT), icmp, INSIDE.to_vec()));
+            assert_eq!(error_about(&mut left, (local, remote), 1, icmp), up);
+            for pair in [
+                (other(local), remote),
+                (local, other(remote)),
+                (remote, local),
+            ] {
+                assert_eq!(error_about(&mut left, pair, 1, icmp), None);
+            }
+            // The binding sends no zero checksum: over IPv6 the quote is not
+            // its own (RFC 6936 section 4, item 10).
+            let unchecked = error_about(&mut left, (local, remote), 0, icmp);
+            assert_eq!(unchecked.is_some(), ipv4);
+        }
+        // Source Quench is an ICMPv4 message (RFC 6633 section 5).
+        if ipv4 {
+            let quench = error_about(&mut left, (local, remote), 1, message((4, 0)));
+            assert_eq!(quench, None);
+        }
     }
 }

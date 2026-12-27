@@ -8,8 +8,8 @@
 use std::collections::VecDeque;
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Chain, Layer, Pair, Takes};
-use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest};
+use fictionet_core::layer::{Arrival, Chain, Either, Layer, Pair, Takes};
+use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest, FromUdp};
 use fictionet_interface_frames::Wire;
 use fictionet_interface_streams::tcp::{TcpBound, TcpHostAnswer, TcpHostCall, TcpName, TcpState};
 use fictionet_layer_ip::{
@@ -26,8 +26,9 @@ use fictionet_layer_tcp::{
 };
 use fictionet_layer_udp::{
     Arenas as UdpArenas, Config as UdpConfig, ConnectedUdp, Entry, HostConfig as UdpHostConfig,
-    Memory as UdpMemory, Meta, Peer, Queue as UdpQueue, Socket as UdpRow, Udp,
+    Memory as UdpMemory, Meta, Peer, Queue as UdpQueue, Socket as UdpRow, ToUser, Udp,
 };
+use smoltcp::wire::{Icmpv4Packet, Ipv4Packet};
 
 // ---------------------------------------------------------------- the parts
 
@@ -628,6 +629,114 @@ fn udp_runs_over_a_udp_carrier() {
         (INNER_PORT_B, INNER_PORT_A, 8 + back.len())
     );
     assert_eq!(&b_to_a[0][8..], back);
+}
+
+// ------------------------------- ICMP errors about what the carrier sent
+
+/// An ICMP error a UDP socket is told of: its type, its code and the
+/// socket's port.
+type Notice = (u8, u8, u16);
+
+/// What a host hands up that may be an ICMP error for a UDP socket.
+trait Notices {
+    fn notice(self) -> Option<Notice>;
+}
+
+impl Notices for ToUser<'_> {
+    fn notice(self) -> Option<Notice> {
+        match self {
+            FromUdp::Icmp { port, e, .. } => Some((e.message.kind, e.message.code, port.port)),
+            _ => None,
+        }
+    }
+}
+
+impl<X, Y: Notices> Notices for Either<X, Y> {
+    fn notice(self) -> Option<Notice> {
+        match self {
+            Self::First(_) => None,
+            Self::Second(up) => up.notice(),
+        }
+    }
+}
+
+impl Notices for fictionet_layer_tcp::ToUser {
+    fn notice(self) -> Option<Notice> {
+        None
+    }
+}
+
+/// The ICMP error in `frame`, quoting all of the packet in `refused`: the
+/// eight octets the peer quotes end before the carried datagram, and Linux
+/// and routers quote more (RFC 1812 4.3.2.3).
+fn quoting_all(frame: &[u8], refused: &[u8]) -> Vec<u8> {
+    let quote = ipv4_of(refused);
+    let mut out = [&frame[..14 + HEADER4 + 8], quote].concat();
+    let total = u16::try_from(HEADER4 + 8 + quote.len()).unwrap();
+    let mut packet = Ipv4Packet::new_unchecked(&mut out[14..]);
+    packet.set_total_len(total);
+    packet.fill_checksum();
+    Icmpv4Packet::new_unchecked(packet.payload_mut()).fill_checksum();
+    out
+}
+
+/// The ICMP errors `a`'s sockets are told of after what it has queued went to
+/// a host with no socket for it.
+fn told<S>(a: &mut S) -> Vec<Notice>
+where
+    S: for<'a> Takes<'a, Below = Wire<&'a [u8]>>,
+    for<'a> <S as Takes<'a>>::Above: Notices,
+{
+    let (mut b, mut there, mut back) = (outer_stack(2), Queue::default(), Queue::default());
+    let mut told = Vec::new();
+    for now in 1..10 {
+        for mut frame in back.frames.drain(..) {
+            if ether_type(&frame) == 0x0800 {
+                frame = quoting_all(&frame, there.sent.last().unwrap());
+            }
+            if let Arrival::Up(up) = a.arrive(now, Wire { bytes: &frame }) {
+                told.extend(up.notice());
+            }
+        }
+        poll(a, now, &mut Queue::default(), &mut there);
+        poll(&mut b, now, &mut there, &mut back);
+    }
+    told
+}
+
+#[test]
+fn a_carried_udp_socket_is_told_the_errors_a_plain_one_is_told() {
+    let mut plain = outer_stack(1);
+    udp_send(
+        &mut plain.upper.second.rows[0],
+        (outer(1), VXLAN_PORT),
+        (outer(2), CARRIER_PORT_B),
+        b"refused",
+    );
+    let mut carried = udp_over_udp(1, INNER_PORT_A);
+    udp_send(
+        &mut carried.upper.rows[0],
+        (inner(1), INNER_PORT_A),
+        (inner(2), INNER_PORT_B),
+        b"refused",
+    );
+    assert_eq!(told(&mut plain), [(3, 3, VXLAN_PORT)]);
+    assert_eq!(told(&mut carried), [(3, 3, INNER_PORT_A)]);
+}
+
+#[test]
+fn a_carried_connection_to_a_port_unreachable_is_refused() {
+    let mut a = tcp_over_udp(1);
+    let connect = TcpHostCall::OpenActive {
+        row: 0,
+        local_address: Address::V4(inner(1)),
+        local_port: 40000,
+        remote_address: Address::V4(inner(2)),
+        remote_port: TCP_PORT,
+    };
+    let name = opened(a.upper.host_call(0, connect));
+    told(&mut a);
+    assert_eq!(state(&a.upper, name), None);
 }
 
 // ------------------------------------------- 3. Ethernet over a UDP carrier
