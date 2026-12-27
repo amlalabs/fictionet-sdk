@@ -1,4 +1,4 @@
-//! The no-hangs clause (`NoHangs` in crates/base/core/verification/LayerNoHangs.lean)
+//! The no-hangs clause (`NoHangs` in crates/base/core/verification/proofs/LayerNoHangs.lean)
 //! checked on a run, in the terms a driver sees.
 //!
 //! A move is one step of the driver: it polls the stack under test at `now`

@@ -5,8 +5,8 @@
 //! [`octets::Octets`] is the owned range every layer moves. The byte-stream
 //! interface itself, its commands and events, and the proved pipe that
 //! provides it are in `fictionet-interface-byte-stream`.
-//! The spec is `rfc/byte-stream` (library `ByteStream`); `crates/base/core/verification/CreditProofs.lean` and
-//! `crates/base/core/verification/ReceiveBufferProofs.lean` prove this code meets it.
+//! The spec is `rfc/byte-stream` (library `ByteStream`); `crates/base/core/verification/proofs/CreditProofs.lean` and
+//! `crates/base/core/verification/proofs/ReceiveBufferProofs.lean` prove this code meets it.
 //!
 //! Offsets and counts are documented to stay below 2^62 (QUIC's limit, RFC
 //! 9000 section 2.1). Values from a peer (segment offsets and lengths, frame

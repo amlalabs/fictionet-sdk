@@ -318,7 +318,7 @@ pub fn check_sizes(root: &Path, out: &mut impl Write) -> io::Result<bool> {
     let mut inherited = 0;
     let baseline = git_paths(root, &["ls-tree", "-r", "--name-only", "-z", CLEANUP_BASE])?;
     for (lines, file) in over {
-        let grows = if baseline.contains(at_base(&file)) {
+        let grows = if baseline.contains(&at_base(&file)) {
             let old_path = format!("{CLEANUP_BASE}:{}", at_base(&file));
             let old = git(root, &["show", &old_path])?;
             let old = String::from_utf8_lossy(&old.stdout);

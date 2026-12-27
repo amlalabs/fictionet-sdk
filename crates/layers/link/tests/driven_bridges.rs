@@ -1,6 +1,6 @@
 //! Native checks of the link bridges the driven stack theorem reads.
 //! Each test checks one statement proved in
-//! `verification/LinkLayer/Step/Driven/`, or shows a statement false as
+//! `verification/proofs/LinkLayer/Step/Driven/`, or shows a statement false as
 //! first typed.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 

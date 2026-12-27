@@ -450,7 +450,7 @@ fn path_mtu_buckets_use_the_selected_capacity() {
     assert!(fits(&without_cache, PEER6, 1460));
 }
 
-/// `Machines.Calls.NoHangs` (`crates/base/core/verification/LayerNoHangs.lean`):
+/// `Machines.Calls.NoHangs` (`crates/base/core/verification/proofs/LayerNoHangs.lean`):
 /// an echo reply owed, the layer below answering "later" each time
 /// `prepare` offers it. A message deferred at a time is not offered again
 /// at that time.

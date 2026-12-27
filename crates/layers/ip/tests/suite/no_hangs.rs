@@ -1,4 +1,4 @@
-//! `Machines.Calls.NoHangs` (`crates/base/core/verification/LayerNoHangs.lean`)
+//! `Machines.Calls.NoHangs` (`crates/base/core/verification/proofs/LayerNoHangs.lean`)
 //! against the IP layer, with the measures `ip_no_hangs` states
 //! (`IpLayer/Top/NoHangs.lean`): the calls the statement counts at one time
 //! (`prepare` then `emit`, `unsent` or `deferred`; `pull`; the rest poll),

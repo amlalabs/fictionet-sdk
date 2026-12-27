@@ -277,7 +277,7 @@ impl<'ast> Visit<'ast> for Calls {
 
 fn check_proof(root: &Path, proof: Proof, out: &mut impl Write) -> io::Result<bool> {
     let path = root
-        .join("crates/layers/tcp/verification/TcpLayer")
+        .join("crates/layers/tcp/verification/proofs/TcpLayer")
         .join(proof.file);
     let exists = fs::exists(&path)?
         && text::lean(&fs::read_to_string(&path)?)

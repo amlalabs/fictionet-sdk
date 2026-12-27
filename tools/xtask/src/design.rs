@@ -45,11 +45,14 @@ const MOVED: [&str; 12] = [
 ];
 
 /// The path a file of today's tree had at `CLEANUP_BASE`, which is older than
-/// the move of the crates under `crates/`.
-fn at_base(file: &str) -> &str {
+/// the move of the crates under `crates/` and of their claims and proofs
+/// into `verification/acceptance` and `verification/proofs`.
+fn at_base(file: &str) -> String {
     match file.strip_prefix("crates/") {
-        Some(old) if MOVED.contains(&old.split('/').next().unwrap_or(old)) => old,
-        _ => file,
+        Some(old) if MOVED.contains(&old.split('/').next().unwrap_or(old)) => old
+            .replacen("/verification/acceptance/", "/verification/", 1)
+            .replacen("/verification/proofs/", "/verification/", 1),
+        _ => file.to_owned(),
     }
 }
 

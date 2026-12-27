@@ -1304,43 +1304,20 @@ impl Upper for NoTransports {
 extern crate self as fictionet_stack;
 
 #[cfg(test)]
-mod driven_tests;
-
-#[cfg(test)]
-mod egress_tests;
-
-#[cfg(test)]
-mod family_order_tests;
-
-#[cfg(test)]
-mod glue_chain_tests;
-
-#[cfg(test)]
-mod link_decision_tests;
-
-#[cfg(test)]
-mod open_stack_init_tests;
-
-#[cfg(test)]
-mod own_tests;
-
-#[cfg(test)]
-mod driven_step_tests;
-
-#[cfg(test)]
-mod redirect_keep_tests;
-
-#[cfg(test)]
-mod configure_config_tests;
-
-#[cfg(test)]
-mod configure_redirect_tests;
-
-#[cfg(test)]
-mod transports_tests;
-
-#[cfg(test)]
 mod tests {
+    mod configure_config;
+    mod configure_redirect;
+    mod driven;
+    mod driven_step;
+    mod egress;
+    mod family_order;
+    mod glue_chain;
+    mod link_decision;
+    mod open_stack_init;
+    mod own;
+    mod redirect_keep;
+    mod transports;
+
     extern crate std;
 
     use super::*;

@@ -3,7 +3,7 @@
 //! The local addresses and ports applications bind, how an arrival finds
 //! its endpoint, and how a port is chosen when the application leaves it to
 //! the host (RFC 6056). UDP's bindings and TCP's listeners are both rows of [`Endpoints`]. The
-//! proofs are `crates/base/core/verification/Endpoints.lean`.
+//! proofs are `crates/base/core/verification/proofs/Endpoints.lean`.
 
 use crate::Address;
 use crate::entropy::Generator;

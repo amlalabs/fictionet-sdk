@@ -2,7 +2,7 @@
 //! field list as the Rust.
 //!
 //! Every proof is one tactic call from
-//! `crates/base/pz/verification/PzProofs.lean`, or a short fixed script.
+//! `crates/base/pz/verification/proofs/PzProofs.lean`, or a short fixed script.
 //!
 //! [`emit`](fn@emit) writes one struct's block inside `namespace <module>.<Name>`;
 //! [`file`](fn@file) writes the module `cargo xtask aeneas` puts next to a crate's

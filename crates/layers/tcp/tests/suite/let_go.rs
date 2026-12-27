@@ -1,5 +1,5 @@
 //! When an ACK goes that the layer below put off, by RFC 9293 section 3.8.6.3
-//! and `LetGo` (`crates/layers/tcp/verification/LayerTcpAcceptance/LetGo.lean`): less
+//! and `LetGo` (`crates/layers/tcp/verification/acceptance/LayerTcpAcceptance/LetGo.lean`): less
 //! than 500 ms after the arrival, or as soon as that layer lets go.
 
 use super::call_answers::Tally;

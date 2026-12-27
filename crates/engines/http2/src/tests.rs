@@ -1,5 +1,9 @@
 //! Properties of the engine's steps, each against the rule it implements.
 
+mod fields;
+mod hpack;
+mod send;
+
 use super::*;
 use alloc::vec;
 

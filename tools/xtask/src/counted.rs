@@ -4,7 +4,7 @@
 //! its function.
 //!
 //! A twin is the function's generated text in the counting monad
-//! `Counted.C` (`crates/base/core/verification/CoreProofs/Lemmas/Counted.lean`): one
+//! `Counted.C` (`crates/base/core/verification/proofs/CoreProofs/Lemmas/Counted.lean`): one
 //! step on entry (so each call and each loop round costs one), one for each
 //! call of a caller callback (an instance parameter), `1 + length` for
 //! `copy_from_slice` and `fill`, and every other `Result` action lifted at
@@ -20,7 +20,7 @@
 //! generated group that holds a function of the closure, and
 //! `<Module>Counted.lean` imports them all; the library `<Module>Counted` of
 //! `lakefile.lean` builds them. The entrances are the full Lean names listed
-//! one per line in `<crate>/verification/counted.roots` of the crate that
+//! one per line in `<crate>/verification/counted/counted.roots` of the crate that
 //! declares them; functions named on the command line are added to those
 //! lists first. `--check` writes nothing and fails on every twin file that is
 //! missing, stale or left over.
@@ -32,7 +32,7 @@ use std::io::{self, Error};
 use std::path::{Path, PathBuf};
 
 pub const USAGE: &str = "cargo xtask counted [--check] [<function>...]\n\
-        Write the counted twins of the entrances listed in each <crate>/verification/counted.roots\n\
+        Write the counted twins of the entrances listed in each <crate>/verification/counted/counted.roots\n\
         (functions named are added to their crate's list first) and of every translated function\n\
         they call, with their erasure lemmas, to <crate>/verification/counted/. --check writes\n\
         nothing and fails on any twin file that is missing, stale or left over.";
@@ -76,7 +76,7 @@ impl Fun {
 
 /// A crate's list of entrances.
 fn roots_file(root: &Path, folder: &Path) -> PathBuf {
-    root.join(folder).join("verification/counted.roots")
+    root.join(folder).join("verification/counted/counted.roots")
 }
 
 /// A crate's folder of twins.

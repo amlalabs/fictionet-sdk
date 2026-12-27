@@ -37,8 +37,6 @@ extern crate self as fictionet_layer_tcp;
 #[path = "../tests/common/mod.rs"]
 mod common;
 #[cfg(test)]
-mod flow_tests;
-#[cfg(test)]
 #[path = "../tests/suite/mod.rs"]
 mod suite;
 
@@ -4194,4 +4192,9 @@ fn assert_row_path(inc: &Incarnation) {
             inc.state
         );
     }
+}
+
+#[cfg(test)]
+mod tests {
+    mod flow;
 }

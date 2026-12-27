@@ -24,14 +24,14 @@ and poll early, late or not at all. After every call:
   with what happened, and a setting changes only by the call that changes it.
 
 The theorem is `StackAccept.programMeetsRfc` in
-[Final.lean](../crates/stack/verification/StackProofs/Top/Accept/Final.lean).
+[Final.lean](../crates/stack/verification/proofs/StackProofs/Top/Accept/Final.lean).
 What it says, `ProgramMeetsRfc`, is in
-[WholeStack.lean](../crates/stack/verification/StackProofs/Acceptance/WholeStack.lean),
+[WholeStack.lean](../crates/stack/verification/proofs/StackProofs/Acceptance/WholeStack.lean),
 whose first pages explain each part. Files named `Wrong*.lean` beside it have
 broken stacks, and proofs that the statement refuses them.
 
 A second theorem, `public_net_calls_return` in
-[PollReturnsWhole.lean](../crates/stack/verification/StackProofs/Top/Glue/PollReturnsWhole.lean),
+[PollReturnsWhole.lean](../crates/stack/verification/proofs/StackProofs/Top/Glue/PollReturnsWhole.lean),
 says that after any such run the next call returns. So no call panics, overflows,
 indexes out of bounds or loops for ever, on 32-bit and 64-bit machines. Three
 things are asked for: the device's own functions return, the device runs out of
@@ -46,7 +46,7 @@ stack does not use, has none.
 
 **The calls of `fictionet::net`.** The theorem is about the calls of the `stack`
 crate, which these pass on. That they do is proved, in
-[`NetProofs`](../crates/net/verification/NetProofs/), for the calls that open,
+[`NetProofs`](../crates/net/verification/proofs/NetProofs/), for the calls that open,
 use and close sockets, and so is that `Builder::build` makes the network you
 asked for. For the polls and the calls on addresses, routes and groups it is
 stated, and not yet proved as a whole. Nor is it proved what a refused `listen` or
@@ -56,7 +56,7 @@ waits, where its documentation says it is refused. `Builder::build_in`,
 (`send_with`, `listen_with`) are not translated, so nothing is proved of them.
 
 **What the statement leaves open.**
-[WholeStack.lean](../crates/stack/verification/StackProofs/Acceptance/WholeStack.lean)
+[WholeStack.lean](../crates/stack/verification/proofs/StackProofs/Acceptance/WholeStack.lean)
 lists it under "What it does not say". Three points are not in that list. If IP
 refuses one TCP segment and sends another, a stack that mixed up the two would not
 be caught. Nothing is said of how much work a poll takes. And an attacker can fill
@@ -106,10 +106,10 @@ The final theorem is built from one theorem for each layer:
 
 | Layer | Theorem | File |
 |---|---|---|
-| TCP | `TcpTop.tcp_meets_rfc` | `crates/layers/tcp/verification/TcpLayer/Top/Calls/MeetsRfc.lean` |
-| UDP | `udp_meets_rfc` | `crates/layers/udp/verification/UdpLayer/Top/CallForm.lean` |
-| IP | `ip_meets_rfc` | `crates/layers/ip/verification/IpLayer/Top/Rfc/Reasm6Delivers.lean` |
-| Link | `link_meets_rfc` | `crates/layers/link/verification/LinkLayer/Top/Nd/Bridge.lean` |
+| TCP | `TcpTop.tcp_meets_rfc` | `crates/layers/tcp/verification/proofs/TcpLayer/Top/Calls/MeetsRfc.lean` |
+| UDP | `udp_meets_rfc` | `crates/layers/udp/verification/proofs/UdpLayer/Top/CallForm.lean` |
+| IP | `ip_meets_rfc` | `crates/layers/ip/verification/proofs/IpLayer/Top/Rfc/Reasm6Delivers.lean` |
+| Link | `link_meets_rfc` | `crates/layers/link/verification/proofs/LinkLayer/Top/Nd/Bridge.lean` |
 
 To change a proof, read [writing-proofs.md](writing-proofs.md).
 

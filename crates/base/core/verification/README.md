@@ -34,7 +34,7 @@ cache. To check one by hand: `lake build <lib>Acceptance`.
 
    ```lean
    input_file protoUdpAcceptancePins where
-     path := "crates/protocols/udp/verification/ProtoUdpAcceptance.pins"
+     path := "crates/protocols/udp/verification/acceptance/ProtoUdpAcceptance.pins"
      text := true
 
    @[default_target] lean_lib protoUdpAcceptance where
@@ -247,11 +247,11 @@ checked as its body.
 On success it prints the constructor, the storage and liveness hypotheses,
 the form and the start theorems.
 
-`crates/base/core-examples/verification/CoreExamples/Top/DiscardExample.lean` has a theorem in this
+`crates/base/core-examples/verification/proofs/CoreExamples/Top/DiscardExample.lean` has a theorem in this
 shape: RFC 863's Discard service, translated from
 `crates/base/core-examples/src/discard.rs`, meets its spec from the state its
 constructor builds on any port it accepts.
-`crates/base/core-examples/verification/CoreExamplesAcceptance.lean` shows it
+`crates/base/core-examples/verification/acceptance/CoreExamplesAcceptance.lean` shows it
 passing, and one variant refused for each way to break the shape. The
 refusals of the layer theorems are in `LayerUdpAcceptance.lean` and
 `LayerIpAcceptance.lean` (`crates/layers/udp/verification`,

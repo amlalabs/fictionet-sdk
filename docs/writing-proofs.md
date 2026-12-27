@@ -61,7 +61,7 @@ Why: each kind of change has one place to land. A Rust change lands in
 the clause, a new invariant fact in `Inv/` and the steps that write what it
 reads.
 
-Example: `crates/layers/link/verification/LinkLayer/` has all six folders.
+Example: `crates/layers/link/verification/proofs/LinkLayer/` has all six folders.
 Not this: an invariant declared in a lemma file.
 
 ## 2. Small files and a wide import graph
@@ -218,7 +218,7 @@ unfolds `Client.apply`. -/
 ### Loops
 
 Aeneas writes a Rust loop as a recursive `*_loop` function. Read it through
-the loop lemmas in `crates/base/core/verification/CoreProofs/Lemmas/Loop/`: a
+the loop lemmas in `crates/base/core/verification/proofs/CoreProofs/Lemmas/Loop/`: a
 search (stops at the first index that hits) through `Loop.loopSearch_iff`
 and `LoopFirst`; a fold (carries a value through every index) through
 `Loop.loopFold_iff` and `LoopFold` (`For.lean`); a `while` loop
@@ -524,10 +524,10 @@ package's `work/` folder bounds the rounds, from what the loop scans
 
 ### 9.6 No hang, and work per call
 
-`crates/base/core/verification/LayerNoHangs.lean` states what no-hang means for a
+`crates/base/core/verification/proofs/LayerNoHangs.lean` states what no-hang means for a
 layer (`NoHangs`: the moves keep a predicate, no more than `ticks` silent
 moves in a row, a measure of work that each move lowers, a rank that wakes
-do not raise). UDP proves it (`crates/layers/udp/verification/UdpLayer/Top/NoHangs.lean`,
+do not raise). UDP proves it (`crates/layers/udp/verification/proofs/UdpLayer/Top/NoHangs.lean`,
 measures in `Lemmas/NoHangs/`, one lemma per move in `Step/NoHangs/`). A move
 that lowers the measure takes the shape of 9.3: one lemma per call, read
 through the call's effect lemma, over a state the invariant holds of.
@@ -543,7 +543,7 @@ The work one call does has one source: the call's counted twin. A work
 bound is never written any other way.
 
 - **The twin.** `cargo xtask counted` writes a counted twin of every
-  translated function that the entrances in `<crate>/verification/counted.roots`
+  translated function that the entrances in `<crate>/verification/counted/counted.roots`
   reach. A twin is the function's own text in the monad `Counted.C`, a
   `Result` that also carries a count. The function's entry is one step
   (`Counted.tick`), and so is each round of a loop. A caller callback
@@ -626,9 +626,9 @@ instance by its name.
   not. The `Result` and scalar facts every effect proof uses
   (`bind_eq_ok`, `bind_ok_inv`, `ok_inj`, `ok_of_spec`, the pair and
   triple binds, the `add`/`sub` value lemmas) live once, in
-  `crates/base/codec/verification/Library.lean`. The effect lemmas of core's own
+  `crates/base/codec/verification/proofs/Library.lean`. The effect lemmas of core's own
   functions (`Piece`, `Octets`, `Queue`, `Address`) live once, in
-  `crates/base/core/verification/CoreProofs/Effect/`; no package keeps an effect
+  `crates/base/core/verification/proofs/CoreProofs/Effect/`; no package keeps an effect
   file for a `fictionet_core` function. Not this: a `private theorem
   bind_inv` at the top of each effect file.
 - **No copied proof text.** A block that appears twice is a lemma, or a

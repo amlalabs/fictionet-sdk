@@ -2772,8 +2772,8 @@ const fn arrive_ip(octets: &[u8], ipv6_disabled: bool) -> Arrival<ToIp<&[u8]>, D
 }
 
 #[cfg(test)]
-mod instant_tests;
-#[cfg(test)]
-mod no_hangs_tests;
-#[cfg(test)]
-mod pulls_end_tests;
+mod tests {
+    mod instant;
+    mod no_hangs;
+    mod pulls_end;
+}

@@ -101,7 +101,7 @@ open RfcAcceptance
 
 /-- The forms a top theorem may conclude with: `∃ Rel, Rel s₀ [] [] ∧ F …`:
 a layer's (`MeetsRfc`), or the four-layer stack's (`StackMeetsRfc`,
-`core/verification/StackForm.lean`), whose relation relates the stack's
+`core/verification/proofs/StackForm.lean`), whose relation relates the stack's
 state to its log and to what crossed its two outer sides. -/
 def forms : Array Name := #[`Machines.Calls.MeetsRfc, `Machines.Calls.StackMeetsRfc]
 

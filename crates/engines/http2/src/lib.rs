@@ -55,18 +55,12 @@ extern crate alloc;
 extern crate std;
 
 mod fields;
-#[cfg(test)]
-mod fields_tests;
 pub mod hpack;
-#[cfg(test)]
-mod hpack_tests;
 // Received DATA and field blocks are the first callers of the arena's
 // append, drop_front and get, and of the notice ring's push.
 mod octets;
 mod ring;
 mod send;
-#[cfg(test)]
-mod send_tests;
 mod streams;
 #[cfg(test)]
 mod tests;

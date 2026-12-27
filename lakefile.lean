@@ -130,18 +130,18 @@ target lintPlugin pkg : Dynlib := do
   plugins := #[`@fictionet/lintPlugin]
 
 @[default_target] lean_lib codec where
-  srcDir := "crates/base/codec/verification"
+  srcDir := "crates/base/codec/verification/proofs"
   roots := #[`Library, `Proofs, `Driver, `CodecMeaning, `CodecRfc]
   globs := #[`Library, `Proofs, `Driver, .andSubmodules `CodecMeaning,
     .submodules `CodecRfc]
   plugins := #[`@fictionet/lintPlugin]
 
 input_file codecAcceptancePins where
-  path := "crates/base/codec/verification/CodecAcceptance.pins"
+  path := "crates/base/codec/verification/acceptance/CodecAcceptance.pins"
   text := true
 
 @[default_target] lean_lib codecAcceptance where
-  srcDir := "crates/base/codec/verification"
+  srcDir := "crates/base/codec/verification/acceptance"
   roots := #[`CodecAcceptance]
   needs := #[libraries, codecAcceptancePins]
   plugins := #[`@fictionet/lintPlugin]
@@ -150,13 +150,13 @@ input_file codecAcceptancePins where
   srcDir := "crates/base/core-examples/verification/generated"
 
 @[default_target] lean_lib coreExamples where
-  srcDir := "crates/base/core-examples/verification"
+  srcDir := "crates/base/core-examples/verification/proofs"
   roots := #[`CoreExamples]
   globs := #[.submodules `CoreExamples]
   plugins := #[`@fictionet/lintPlugin]
 
 @[default_target] lean_lib coreExamplesAcceptance where
-  srcDir := "crates/base/core-examples/verification"
+  srcDir := "crates/base/core-examples/verification/acceptance"
   roots := #[`CoreExamplesAcceptance]
   needs := #[libraries]
   plugins := #[`@fictionet/lintPlugin]
@@ -190,7 +190,7 @@ input_file codecAcceptancePins where
   plugins := #[`@fictionet/lintPlugin]
 
 @[default_target] lean_lib core where
-  srcDir := "crates/base/core/verification"
+  srcDir := "crates/base/core/verification/proofs"
   roots := #[`Table, `AddressOctets, `Endpoints, `QueueFacts, `Queue, `Deque, `Machine, `Wakes,
     `Kept, `Liveness, `Entropy, `EntropyFacts, `TimersFacts, `Timers, `Serial, `SerialFacts,
     `RttProofs, `RttFacts, `RttAdapter, `CreditProofs, `ReceiveBufferFacts, `ReceiveBufferProofs,
@@ -209,11 +209,11 @@ input_file codecAcceptancePins where
   plugins := #[`@fictionet/lintPlugin]
 
 input_file coreAcceptancePins where
-  path := "crates/base/core/verification/CoreAcceptance.pins"
+  path := "crates/base/core/verification/acceptance/CoreAcceptance.pins"
   text := true
 
 @[default_target] lean_lib coreAcceptance where
-  srcDir := "crates/base/core/verification"
+  srcDir := "crates/base/core/verification/acceptance"
   roots := #[`CoreAcceptance]
   needs := #[libraries, coreAcceptancePins]
   plugins := #[`@fictionet/lintPlugin]
@@ -227,7 +227,7 @@ input_file coreAcceptancePins where
   srcDir := "crates/base/crypto/kdf/verification/generated"
 
 @[default_target] lean_lib kdf where
-  srcDir := "crates/base/crypto/kdf/verification"
+  srcDir := "crates/base/crypto/kdf/verification/proofs"
   roots := #[`KdfProofs]
   globs := #[.submodules `KdfProofs]
   plugins := #[`@fictionet/lintPlugin]
@@ -240,7 +240,7 @@ input_file coreAcceptancePins where
   roots := #[`FictionetPzCheckPz]
 
 @[default_target] lean_lib pzCheck where
-  srcDir := "crates/base/pz/check/verification"
+  srcDir := "crates/base/pz/check/verification/proofs"
   roots := #[`PzCheckProofs]
   globs := #[.submodules `PzCheckProofs]
   plugins := #[`@fictionet/lintPlugin]
@@ -253,7 +253,7 @@ input_file coreAcceptancePins where
   srcDir := "crates/base/pz/verification/counted"
 
 @[default_target] lean_lib pz where
-  srcDir := "crates/base/pz/verification"
+  srcDir := "crates/base/pz/verification/proofs"
   roots := #[`PzAttr, `Pz, `PzProofs, `PzBe, `PzBits, `PzVar]
   globs := #[`PzAttr, .submodules `Pz, `PzProofs, `PzBe, `PzBits, `PzVar]
   plugins := #[`@fictionet/lintPlugin]
@@ -272,17 +272,17 @@ input_file coreAcceptancePins where
   srcDir := "crates/engines/dhcp/verification/generated"
 
 @[default_target] lean_lib engineDhcp where
-  srcDir := "crates/engines/dhcp/verification"
+  srcDir := "crates/engines/dhcp/verification/proofs"
   roots := #[`DhcpEngine]
   globs := #[.submodules `DhcpEngine]
   plugins := #[`@fictionet/lintPlugin]
 
 input_file engineDhcpAcceptancePins where
-  path := "crates/engines/dhcp/verification/EngineDhcpAcceptance.pins"
+  path := "crates/engines/dhcp/verification/acceptance/EngineDhcpAcceptance.pins"
   text := true
 
 @[default_target] lean_lib engineDhcpAcceptance where
-  srcDir := "crates/engines/dhcp/verification"
+  srcDir := "crates/engines/dhcp/verification/acceptance"
   roots := #[`EngineDhcpAcceptance]
   needs := #[libraries, engineDhcpAcceptancePins]
   plugins := #[`@fictionet/lintPlugin]
@@ -291,17 +291,17 @@ input_file engineDhcpAcceptancePins where
   srcDir := "crates/engines/dns/verification/generated"
 
 @[default_target] lean_lib engineDns where
-  srcDir := "crates/engines/dns/verification"
+  srcDir := "crates/engines/dns/verification/proofs"
   roots := #[`DnsEngine]
   globs := #[.submodules `DnsEngine]
   plugins := #[`@fictionet/lintPlugin]
 
 input_file engineDnsAcceptancePins where
-  path := "crates/engines/dns/verification/EngineDnsAcceptance.pins"
+  path := "crates/engines/dns/verification/acceptance/EngineDnsAcceptance.pins"
   text := true
 
 @[default_target] lean_lib engineDnsAcceptance where
-  srcDir := "crates/engines/dns/verification"
+  srcDir := "crates/engines/dns/verification/acceptance"
   roots := #[`EngineDnsAcceptance]
   needs := #[libraries, engineDnsAcceptancePins]
   plugins := #[`@fictionet/lintPlugin]
@@ -310,18 +310,18 @@ input_file engineDnsAcceptancePins where
   srcDir := "crates/engines/http1/verification/generated"
 
 @[default_target] lean_lib engineHttp1 where
-  srcDir := "crates/engines/http1/verification"
+  srcDir := "crates/engines/http1/verification/proofs"
   roots := #[`Http1Engine, `Http1EngineRuns.Rfc]
   globs := #[.submodules `Http1Engine, `Http1EngineRuns.Rfc]
   leanOptions := #[⟨`weak.fragile.enabled, true⟩]
   plugins := #[`@fictionet/lintPlugin]
 
 input_file engineHttp1AcceptancePins where
-  path := "crates/engines/http1/verification/EngineHttp1Acceptance.pins"
+  path := "crates/engines/http1/verification/acceptance/EngineHttp1Acceptance.pins"
   text := true
 
 @[default_target] lean_lib engineHttp1Acceptance where
-  srcDir := "crates/engines/http1/verification"
+  srcDir := "crates/engines/http1/verification/acceptance"
   roots := #[`EngineHttp1Acceptance]
   needs := #[libraries, engineHttp1AcceptancePins]
   plugins := #[`@fictionet/lintPlugin]
@@ -332,7 +332,7 @@ input_file engineHttp1AcceptancePins where
   srcDir := "crates/interfaces/byte-stream/verification/generated"
 
 @[default_target] lean_lib interfaceByteStream where
-  srcDir := "crates/interfaces/byte-stream/verification"
+  srcDir := "crates/interfaces/byte-stream/verification/proofs"
   roots := #[`ByteStreamProofs]
   globs := #[.submodules `ByteStreamProofs]
   plugins := #[`@fictionet/lintPlugin]
@@ -355,7 +355,7 @@ input_file engineHttp1AcceptancePins where
   plugins := #[`@fictionet/lintPlugin]
 
 @[default_target] lean_lib interfaceDatagrams where
-  srcDir := "crates/interfaces/datagrams/verification"
+  srcDir := "crates/interfaces/datagrams/verification/proofs"
   roots := #[`DatagramsInterface]
   globs := #[.submodules `DatagramsInterface]
   leanOptions := #[⟨`weak.fragile.enabled, true⟩, ⟨`weak.fragile.strict, true⟩]
@@ -371,7 +371,7 @@ input_file engineHttp1AcceptancePins where
   srcDir := "crates/interfaces/streams/verification/generated"
 
 @[default_target] lean_lib interfaceStreams where
-  srcDir := "crates/interfaces/streams/verification"
+  srcDir := "crates/interfaces/streams/verification/proofs"
   roots := #[`StreamsProofs]
   globs := #[.submodules `StreamsProofs]
   plugins := #[`@fictionet/lintPlugin]
@@ -393,27 +393,27 @@ input_file engineHttp1AcceptancePins where
   plugins := #[`@fictionet/lintPlugin]
 
 @[default_target] lean_lib layerIp where
-  srcDir := "crates/layers/ip/verification"
+  srcDir := "crates/layers/ip/verification/proofs"
   roots := #[`IpLayer]
   globs := #[.andSubmodules `IpLayer]
   plugins := #[`@fictionet/lintPlugin]
 
 input_file layerIpAcceptancePins where
-  path := "crates/layers/ip/verification/LayerIpAcceptance.pins"
+  path := "crates/layers/ip/verification/acceptance/LayerIpAcceptance.pins"
   text := true
 
 input_file layerIpAcceptanceRoutesPins where
-  path := "crates/layers/ip/verification/LayerIpAcceptanceRoutes.pins"
+  path := "crates/layers/ip/verification/acceptance/LayerIpAcceptanceRoutes.pins"
   text := true
 
 input_file layerIpAcceptanceReassemblyPins where
-  path := "crates/layers/ip/verification/LayerIpAcceptanceReassembly.pins"
+  path := "crates/layers/ip/verification/acceptance/LayerIpAcceptanceReassembly.pins"
   text := true
 
 -- One acceptance file per topic, each with its manifest beside it; the
 -- fixtures they share are in `LayerIpAcceptance/`.
 @[default_target] lean_lib layerIpAcceptance where
-  srcDir := "crates/layers/ip/verification"
+  srcDir := "crates/layers/ip/verification/acceptance"
   roots := #[`LayerIpAcceptance, `LayerIpAcceptanceRoutes, `LayerIpAcceptanceReassembly]
   needs := #[libraries, layerIpAcceptancePins, layerIpAcceptanceRoutesPins,
     layerIpAcceptanceReassemblyPins]
@@ -435,17 +435,17 @@ input_file layerIpAcceptanceReassemblyPins where
   srcDir := "crates/layers/link/verification/generated"
 
 @[default_target] lean_lib layerLink where
-  srcDir := "crates/layers/link/verification"
+  srcDir := "crates/layers/link/verification/proofs"
   roots := #[`LinkLayer]
   globs := #[.andSubmodules `LinkLayer]
   plugins := #[`@fictionet/lintPlugin]
 
 input_file layerLinkAcceptancePins where
-  path := "crates/layers/link/verification/LayerLinkAcceptance.pins"
+  path := "crates/layers/link/verification/acceptance/LayerLinkAcceptance.pins"
   text := true
 
 @[default_target] lean_lib layerLinkAcceptance where
-  srcDir := "crates/layers/link/verification"
+  srcDir := "crates/layers/link/verification/acceptance"
   roots := #[`LayerLinkAcceptance]
   needs := #[libraries, layerLinkAcceptancePins]
   plugins := #[`@fictionet/lintPlugin]
@@ -476,35 +476,35 @@ input_file layerLinkAcceptancePins where
   plugins := #[`@fictionet/lintPlugin]
 
 @[default_target] lean_lib layerTcp where
-  srcDir := "crates/layers/tcp/verification"
+  srcDir := "crates/layers/tcp/verification/proofs"
   roots := #[`TcpLayer]
   globs := #[.submodules `TcpLayer]
   plugins := #[`@fictionet/lintPlugin]
 
 input_file layerTcpAcceptancePins where
-  path := "crates/layers/tcp/verification/LayerTcpAcceptance.pins"
+  path := "crates/layers/tcp/verification/acceptance/LayerTcpAcceptance.pins"
   text := true
 
 input_file layerTcpAcceptanceCongestionPins where
-  path := "crates/layers/tcp/verification/LayerTcpAcceptanceCongestion.pins"
+  path := "crates/layers/tcp/verification/acceptance/LayerTcpAcceptanceCongestion.pins"
   text := true
 
 input_file layerTcpAcceptanceTier1Pins where
-  path := "crates/layers/tcp/verification/LayerTcpAcceptanceTier1.pins"
+  path := "crates/layers/tcp/verification/acceptance/LayerTcpAcceptanceTier1.pins"
   text := true
 
 input_file layerTcpAcceptanceTopPins where
-  path := "crates/layers/tcp/verification/LayerTcpAcceptanceTop.pins"
+  path := "crates/layers/tcp/verification/acceptance/LayerTcpAcceptanceTop.pins"
   text := true
 
 input_file layerTcpAcceptanceReleasePins where
-  path := "crates/layers/tcp/verification/LayerTcpAcceptanceRelease.pins"
+  path := "crates/layers/tcp/verification/acceptance/LayerTcpAcceptanceRelease.pins"
   text := true
 
 -- One acceptance file per topic, each with its manifest beside it; the
 -- examples they share are in `LayerTcpAcceptance/`.
 @[default_target] lean_lib layerTcpAcceptance where
-  srcDir := "crates/layers/tcp/verification"
+  srcDir := "crates/layers/tcp/verification/acceptance"
   roots := #[`LayerTcpAcceptance, `LayerTcpAcceptanceCongestion, `LayerTcpAcceptanceTier1,
     `LayerTcpAcceptanceTop, `LayerTcpAcceptanceRelease, `LayerTcpAcceptance.PawsAndRetryMutants,
     `LayerTcpAcceptance.PawsAndRetryProof]
@@ -542,17 +542,17 @@ input_file layerTcpAcceptanceReleasePins where
   srcDir := "crates/layers/udp/verification/counted"
 
 @[default_target] lean_lib layerUdp where
-  srcDir := "crates/layers/udp/verification"
+  srcDir := "crates/layers/udp/verification/proofs"
   roots := #[`UdpLayer]
   globs := #[.submodules `UdpLayer]
   plugins := #[`@fictionet/lintPlugin]
 
 input_file layerUdpAcceptancePins where
-  path := "crates/layers/udp/verification/LayerUdpAcceptance.pins"
+  path := "crates/layers/udp/verification/acceptance/LayerUdpAcceptance.pins"
   text := true
 
 @[default_target] lean_lib layerUdpAcceptance where
-  srcDir := "crates/layers/udp/verification"
+  srcDir := "crates/layers/udp/verification/acceptance"
   roots := #[`LayerUdpAcceptance]
   needs := #[libraries, layerUdpAcceptancePins]
   plugins := #[`@fictionet/lintPlugin]
@@ -581,7 +581,7 @@ input_file layerUdpAcceptancePins where
 
 -- What the translation of `net` takes from models written by hand.
 @[default_target] lean_lib netModels where
-  srcDir := "crates/net/verification"
+  srcDir := "crates/net/verification/proofs"
   roots := #[`NetModels]
   globs := #[.submodules `NetModels]
   plugins := #[`@fictionet/lintPlugin]
@@ -590,7 +590,7 @@ input_file layerUdpAcceptancePins where
   srcDir := "crates/net/verification/generated"
 
 @[default_target] lean_lib net where
-  srcDir := "crates/net/verification"
+  srcDir := "crates/net/verification/proofs"
   roots := #[`NetProofs]
   globs := #[.submodules `NetProofs]
   plugins := #[`@fictionet/lintPlugin]
@@ -601,18 +601,18 @@ input_file layerUdpAcceptancePins where
   srcDir := "crates/protocols/asn1/verification/generated"
 
 @[default_target] lean_lib protoAsn1 where
-  srcDir := "crates/protocols/asn1/verification"
+  srcDir := "crates/protocols/asn1/verification/proofs"
   roots := #[`Asn1Proofs]
   globs := #[.submodules `Asn1Proofs]
   leanOptions := #[⟨`weak.fragile.enabled, true⟩]
   plugins := #[`@fictionet/lintPlugin]
 
 input_file protoAsn1AcceptancePins where
-  path := "crates/protocols/asn1/verification/ProtoAsn1Acceptance.pins"
+  path := "crates/protocols/asn1/verification/acceptance/ProtoAsn1Acceptance.pins"
   text := true
 
 @[default_target] lean_lib protoAsn1Acceptance where
-  srcDir := "crates/protocols/asn1/verification"
+  srcDir := "crates/protocols/asn1/verification/acceptance"
   roots := #[`ProtoAsn1Acceptance]
   needs := #[libraries, protoAsn1AcceptancePins]
   plugins := #[`@fictionet/lintPlugin]
@@ -621,18 +621,18 @@ input_file protoAsn1AcceptancePins where
   srcDir := "crates/protocols/charsets/verification/generated"
 
 @[default_target] lean_lib protoCharsets where
-  srcDir := "crates/protocols/charsets/verification"
+  srcDir := "crates/protocols/charsets/verification/proofs"
   roots := #[`CharsetsProofs]
   leanOptions := #[⟨`weak.fragile.enabled, true⟩]
   globs := #[.submodules `CharsetsProofs]
   plugins := #[`@fictionet/lintPlugin]
 
 input_file protoCharsetsAcceptancePins where
-  path := "crates/protocols/charsets/verification/ProtoCharsetsAcceptance.pins"
+  path := "crates/protocols/charsets/verification/acceptance/ProtoCharsetsAcceptance.pins"
   text := true
 
 @[default_target] lean_lib protoCharsetsAcceptance where
-  srcDir := "crates/protocols/charsets/verification"
+  srcDir := "crates/protocols/charsets/verification/acceptance"
   roots := #[`ProtoCharsetsAcceptance]
   needs := #[libraries, protoCharsetsAcceptancePins]
   plugins := #[`@fictionet/lintPlugin]
@@ -641,7 +641,7 @@ input_file protoCharsetsAcceptancePins where
   srcDir := "crates/protocols/dhcp/verification/generated"
 
 @[default_target] lean_lib protoDhcp where
-  srcDir := "crates/protocols/dhcp/verification"
+  srcDir := "crates/protocols/dhcp/verification/proofs"
   roots := #[`DhcpArea, `DhcpSpecFacts, `DhcpDirection, `DhcpRead, `DhcpValues, `DhcpDecode,
     `DhcpDerived, `DhcpIndex, `DhcpOptionKind, `DhcpEncodeBase, `DhcpEncodeValidate,
     `DhcpEncodeAreas, `DhcpEncodeAlloc, `DhcpEncode, `DhcpEncodePackDP, `DhcpEncodePackComplete,
@@ -650,11 +650,11 @@ input_file protoCharsetsAcceptancePins where
   plugins := #[`@fictionet/lintPlugin]
 
 input_file protoDhcpAcceptancePins where
-  path := "crates/protocols/dhcp/verification/ProtoDhcpAcceptance.pins"
+  path := "crates/protocols/dhcp/verification/acceptance/ProtoDhcpAcceptance.pins"
   text := true
 
 @[default_target] lean_lib protoDhcpAcceptance where
-  srcDir := "crates/protocols/dhcp/verification"
+  srcDir := "crates/protocols/dhcp/verification/acceptance"
   roots := #[`ProtoDhcpAcceptance]
   needs := #[libraries, protoDhcpAcceptancePins]
   plugins := #[`@fictionet/lintPlugin]
@@ -667,7 +667,7 @@ input_file protoDhcpAcceptancePins where
   roots := #[`FictionetProtoDnsPz]
 
 @[default_target] lean_lib protoDns where
-  srcDir := "crates/protocols/dns/verification"
+  srcDir := "crates/protocols/dns/verification/proofs"
   roots := #[`DnsSrvReceive, `DnsFraming, `DnsName, `DnsTail, `DnsChars,
     `DnsNameRun, `DnsData, `DnsRData, `DnsMessage, `DnsRowsShape, `DnsRows, `DnsEncWalkDefs,
     `DnsEncName, `DnsEncWalkChars, `DnsEncWalkOpt, `DnsEncFlatRData, `DnsEncFlat, `DnsEncWalkOpaque,
@@ -680,15 +680,15 @@ input_file protoDhcpAcceptancePins where
   plugins := #[`@fictionet/lintPlugin]
 
 input_file protoDnsAcceptanceFieldsPins where
-  path := "crates/protocols/dns/verification/ProtoDnsAcceptanceFields.pins"
+  path := "crates/protocols/dns/verification/acceptance/ProtoDnsAcceptanceFields.pins"
   text := true
 
 input_file protoDnsAcceptancePins where
-  path := "crates/protocols/dns/verification/ProtoDnsAcceptance.pins"
+  path := "crates/protocols/dns/verification/acceptance/ProtoDnsAcceptance.pins"
   text := true
 
 @[default_target] lean_lib protoDnsAcceptance where
-  srcDir := "crates/protocols/dns/verification"
+  srcDir := "crates/protocols/dns/verification/acceptance"
   roots := #[`ProtoDnsAcceptanceFields, `ProtoDnsAcceptance]
   needs := #[libraries, protoDnsAcceptanceFieldsPins, protoDnsAcceptancePins]
   plugins := #[`@fictionet/lintPlugin]
@@ -697,18 +697,18 @@ input_file protoDnsAcceptancePins where
   srcDir := "crates/protocols/domain-names/verification/generated"
 
 @[default_target] lean_lib protoDomainNames where
-  srcDir := "crates/protocols/domain-names/verification"
+  srcDir := "crates/protocols/domain-names/verification/proofs"
   roots := #[`DomainNamesProofs]
   globs := #[.submodules `DomainNamesProofs]
   leanOptions := #[⟨`weak.fragile.enabled, true⟩]
   plugins := #[`@fictionet/lintPlugin]
 
 input_file protoDomainNamesAcceptancePins where
-  path := "crates/protocols/domain-names/verification/ProtoDomainNamesAcceptance.pins"
+  path := "crates/protocols/domain-names/verification/acceptance/ProtoDomainNamesAcceptance.pins"
   text := true
 
 @[default_target] lean_lib protoDomainNamesAcceptance where
-  srcDir := "crates/protocols/domain-names/verification"
+  srcDir := "crates/protocols/domain-names/verification/acceptance"
   roots := #[`ProtoDomainNamesAcceptance]
   needs := #[libraries, protoDomainNamesAcceptancePins]
   plugins := #[`@fictionet/lintPlugin]
@@ -717,18 +717,18 @@ input_file protoDomainNamesAcceptancePins where
   srcDir := "crates/protocols/hpack/verification/generated"
 
 @[default_target] lean_lib protoHpack where
-  srcDir := "crates/protocols/hpack/verification"
+  srcDir := "crates/protocols/hpack/verification/proofs"
   roots := #[`HpackProofs]
   globs := #[.submodules `HpackProofs]
   plugins := #[`@fictionet/lintPlugin]
   leanOptions := #[⟨`weak.fragile.enabled, true⟩]
 
 input_file protoHpackAcceptancePins where
-  path := "crates/protocols/hpack/verification/ProtoHpackAcceptance.pins"
+  path := "crates/protocols/hpack/verification/acceptance/ProtoHpackAcceptance.pins"
   text := true
 
 @[default_target] lean_lib protoHpackAcceptance where
-  srcDir := "crates/protocols/hpack/verification"
+  srcDir := "crates/protocols/hpack/verification/acceptance"
   roots := #[`ProtoHpackAcceptance]
   needs := #[libraries, protoHpackAcceptancePins]
   plugins := #[`@fictionet/lintPlugin]
@@ -738,7 +738,7 @@ input_file protoHpackAcceptancePins where
   srcDir := "crates/protocols/http1/verification/generated"
 
 @[default_target] lean_lib protoHttp1 where
-  srcDir := "crates/protocols/http1/verification"
+  srcDir := "crates/protocols/http1/verification/proofs"
   roots := #[`Http1NumeralFacts, `Http1Numeral, `Http1ChunkLineFacts, `Http1ChunkLine,
     `Http1BridgeClass, `Http1BridgeUriFacts, `Http1BridgeUri, `Http1BridgeIpFacts, `Http1BridgeIp,
     `Http1BridgeUriScheme, `Http1BridgeField, `Http1BridgeIpDecimal, `Http1BridgeStartVersion,
@@ -784,11 +784,11 @@ input_file protoHpackAcceptancePins where
   plugins := #[`@fictionet/lintPlugin]
 
 input_file protoHttp1AcceptancePins where
-  path := "crates/protocols/http1/verification/ProtoHttp1Acceptance.pins"
+  path := "crates/protocols/http1/verification/acceptance/ProtoHttp1Acceptance.pins"
   text := true
 
 @[default_target] lean_lib protoHttp1Acceptance where
-  srcDir := "crates/protocols/http1/verification"
+  srcDir := "crates/protocols/http1/verification/acceptance"
   roots := #[`ProtoHttp1Acceptance]
   needs := #[libraries, protoHttp1AcceptancePins]
   plugins := #[`@fictionet/lintPlugin]
@@ -801,18 +801,18 @@ input_file protoHttp1AcceptancePins where
   roots := #[`FictionetProtoHttp2Pz]
 
 @[default_target] lean_lib protoHttp2 where
-  srcDir := "crates/protocols/http2/verification"
+  srcDir := "crates/protocols/http2/verification/proofs"
   roots := #[`Http2Proofs]
   globs := #[.submodules `Http2Proofs]
   leanOptions := #[⟨`weak.fragile.enabled, true⟩]
   plugins := #[`@fictionet/lintPlugin]
 
 input_file protoHttp2AcceptancePins where
-  path := "crates/protocols/http2/verification/ProtoHttp2Acceptance.pins"
+  path := "crates/protocols/http2/verification/acceptance/ProtoHttp2Acceptance.pins"
   text := true
 
 @[default_target] lean_lib protoHttp2Acceptance where
-  srcDir := "crates/protocols/http2/verification"
+  srcDir := "crates/protocols/http2/verification/acceptance"
   roots := #[`ProtoHttp2Acceptance]
   needs := #[libraries, protoHttp2AcceptancePins]
   plugins := #[`@fictionet/lintPlugin]
@@ -821,18 +821,18 @@ input_file protoHttp2AcceptancePins where
   srcDir := "crates/protocols/http3/verification/generated"
 
 @[default_target] lean_lib protoHttp3 where
-  srcDir := "crates/protocols/http3/verification"
+  srcDir := "crates/protocols/http3/verification/proofs"
   roots := #[`Http3Proofs]
   globs := #[.submodules `Http3Proofs]
   plugins := #[`@fictionet/lintPlugin]
   leanOptions := #[⟨`weak.fragile.enabled, true⟩]
 
 input_file protoHttp3AcceptancePins where
-  path := "crates/protocols/http3/verification/ProtoHttp3Acceptance.pins"
+  path := "crates/protocols/http3/verification/acceptance/ProtoHttp3Acceptance.pins"
   text := true
 
 @[default_target] lean_lib protoHttp3Acceptance where
-  srcDir := "crates/protocols/http3/verification"
+  srcDir := "crates/protocols/http3/verification/acceptance"
   roots := #[`ProtoHttp3Acceptance]
   needs := #[libraries, protoHttp3AcceptancePins]
   plugins := #[`@fictionet/lintPlugin]
@@ -842,17 +842,17 @@ input_file protoHttp3AcceptancePins where
   srcDir := "crates/protocols/httpsig/verification/generated"
 
 @[default_target] lean_lib protoHttpsig where
-  srcDir := "crates/protocols/httpsig/verification"
+  srcDir := "crates/protocols/httpsig/verification/proofs"
   roots := #[`HttpsigProofs]
   globs := #[.submodules `HttpsigProofs]
   plugins := #[`@fictionet/lintPlugin]
 
 input_file protoHttpsigAcceptancePins where
-  path := "crates/protocols/httpsig/verification/ProtoHttpsigAcceptance.pins"
+  path := "crates/protocols/httpsig/verification/acceptance/ProtoHttpsigAcceptance.pins"
   text := true
 
 @[default_target] lean_lib protoHttpsigAcceptance where
-  srcDir := "crates/protocols/httpsig/verification"
+  srcDir := "crates/protocols/httpsig/verification/acceptance"
   roots := #[`ProtoHttpsigAcceptance]
   needs := #[libraries, protoHttpsigAcceptancePins]
   plugins := #[`@fictionet/lintPlugin]
@@ -861,18 +861,18 @@ input_file protoHttpsigAcceptancePins where
   srcDir := "crates/protocols/huffman/verification/generated"
 
 @[default_target] lean_lib protoHuffman where
-  srcDir := "crates/protocols/huffman/verification"
+  srcDir := "crates/protocols/huffman/verification/proofs"
   roots := #[`HuffmanProofs]
   globs := #[.submodules `HuffmanProofs]
   leanOptions := #[⟨`weak.fragile.enabled, true⟩]
   plugins := #[`@fictionet/lintPlugin]
 
 input_file protoHuffmanAcceptancePins where
-  path := "crates/protocols/huffman/verification/ProtoHuffmanAcceptance.pins"
+  path := "crates/protocols/huffman/verification/acceptance/ProtoHuffmanAcceptance.pins"
   text := true
 
 @[default_target] lean_lib protoHuffmanAcceptance where
-  srcDir := "crates/protocols/huffman/verification"
+  srcDir := "crates/protocols/huffman/verification/acceptance"
   roots := #[`ProtoHuffmanAcceptance]
   needs := #[libraries, protoHuffmanAcceptancePins]
   plugins := #[`@fictionet/lintPlugin]
@@ -889,7 +889,7 @@ input_file protoHuffmanAcceptancePins where
   roots := #[`FictionetProtoIpPz]
 
 @[default_target] lean_lib protoIp where
-  srcDir := "crates/protocols/ip/verification"
+  srcDir := "crates/protocols/ip/verification/proofs"
   roots := #[`IpCodecWire, `Ipv6HeaderRfc, `IcmpHeaderRfc, `Ipv4HeaderRfc,
     `Ipv4Options, `Ipv4Encode, `Ipv4Decode, `Ipv4Write, `Ipv4WriteFrag, `Ipv4Rejoin, `Ipv6Walk,
     `Ipv6Upper, `Ipv6Write, `IcmpChecksum, `IcmpWrite, `IcmpMessage, `IcmpEncoder, `Ipv4SendWalk,
@@ -904,15 +904,15 @@ input_file protoHuffmanAcceptancePins where
   plugins := #[`@fictionet/lintPlugin]
 
 input_file protoIpAcceptanceCorePins where
-  path := "crates/protocols/ip/verification/ProtoIpAcceptanceCore.pins"
+  path := "crates/protocols/ip/verification/acceptance/ProtoIpAcceptanceCore.pins"
   text := true
 
 input_file protoIpAcceptancePins where
-  path := "crates/protocols/ip/verification/ProtoIpAcceptance.pins"
+  path := "crates/protocols/ip/verification/acceptance/ProtoIpAcceptance.pins"
   text := true
 
 @[default_target] lean_lib protoIpAcceptance where
-  srcDir := "crates/protocols/ip/verification"
+  srcDir := "crates/protocols/ip/verification/acceptance"
   roots := #[`ProtoIpAcceptanceCore, `ProtoIpAcceptance]
   needs := #[libraries, protoIpAcceptanceCorePins, protoIpAcceptancePins]
   plugins := #[`@fictionet/lintPlugin]
@@ -921,18 +921,18 @@ input_file protoIpAcceptancePins where
   srcDir := "crates/protocols/jose/verification/generated"
 
 @[default_target] lean_lib protoJose where
-  srcDir := "crates/protocols/jose/verification"
+  srcDir := "crates/protocols/jose/verification/proofs"
   roots := #[`JoseProofs]
   globs := #[.submodules `JoseProofs]
   plugins := #[`@fictionet/lintPlugin]
   leanOptions := #[⟨`weak.fragile.enabled, true⟩]
 
 input_file protoJoseAcceptancePins where
-  path := "crates/protocols/jose/verification/ProtoJoseAcceptance.pins"
+  path := "crates/protocols/jose/verification/acceptance/ProtoJoseAcceptance.pins"
   text := true
 
 @[default_target] lean_lib protoJoseAcceptance where
-  srcDir := "crates/protocols/jose/verification"
+  srcDir := "crates/protocols/jose/verification/acceptance"
   roots := #[`ProtoJoseAcceptance]
   needs := #[libraries, protoJoseAcceptancePins]
   plugins := #[`@fictionet/lintPlugin]
@@ -942,18 +942,18 @@ input_file protoJoseAcceptancePins where
   srcDir := "crates/protocols/json/verification/generated"
 
 @[default_target] lean_lib protoJson where
-  srcDir := "crates/protocols/json/verification"
+  srcDir := "crates/protocols/json/verification/proofs"
   roots := #[`JsonProofs]
   globs := #[.submodules `JsonProofs]
   leanOptions := #[⟨`weak.fragile.enabled, true⟩, ⟨`weak.fragile.chains, true⟩]
   plugins := #[`@fictionet/lintPlugin]
 
 input_file protoJsonAcceptancePins where
-  path := "crates/protocols/json/verification/ProtoJsonAcceptance.pins"
+  path := "crates/protocols/json/verification/acceptance/ProtoJsonAcceptance.pins"
   text := true
 
 @[default_target] lean_lib protoJsonAcceptance where
-  srcDir := "crates/protocols/json/verification"
+  srcDir := "crates/protocols/json/verification/acceptance"
   roots := #[`ProtoJsonAcceptance]
   needs := #[libraries, protoJsonAcceptancePins]
   plugins := #[`@fictionet/lintPlugin]
@@ -962,18 +962,18 @@ input_file protoJsonAcceptancePins where
   srcDir := "crates/protocols/keys/verification/generated"
 
 @[default_target] lean_lib protoKeys where
-  srcDir := "crates/protocols/keys/verification"
+  srcDir := "crates/protocols/keys/verification/proofs"
   roots := #[`KeysProofs]
   globs := #[.submodules `KeysProofs]
   leanOptions := #[⟨`weak.fragile.enabled, true⟩]
   plugins := #[`@fictionet/lintPlugin]
 
 input_file protoKeysAcceptancePins where
-  path := "crates/protocols/keys/verification/ProtoKeysAcceptance.pins"
+  path := "crates/protocols/keys/verification/acceptance/ProtoKeysAcceptance.pins"
   text := true
 
 @[default_target] lean_lib protoKeysAcceptance where
-  srcDir := "crates/protocols/keys/verification"
+  srcDir := "crates/protocols/keys/verification/acceptance"
   roots := #[`ProtoKeysAcceptance]
   needs := #[libraries, protoKeysAcceptancePins]
   plugins := #[`@fictionet/lintPlugin]
@@ -986,7 +986,7 @@ input_file protoKeysAcceptancePins where
   roots := #[`FictionetProtoLinkPz]
 
 @[default_target] lean_lib protoLink where
-  srcDir := "crates/protocols/link/verification"
+  srcDir := "crates/protocols/link/verification/proofs"
   roots := #[`LinkPz, `LinkArpHeader, `LinkArpDecode, `LinkWire,
     `LinkArpEncode, `LinkEthTag, `LinkEthRead, `LinkEthDecode, `LinkEthFacts, `LinkEthEncode,
     `LinkEthFcs, `LinkEthDerived, `LinkNdFacts, `LinkNdOptions, `LinkNdFixed, `LinkNdDerived,
@@ -1000,11 +1000,11 @@ input_file protoKeysAcceptancePins where
   plugins := #[`@fictionet/lintPlugin]
 
 input_file protoLinkAcceptancePins where
-  path := "crates/protocols/link/verification/ProtoLinkAcceptance.pins"
+  path := "crates/protocols/link/verification/acceptance/ProtoLinkAcceptance.pins"
   text := true
 
 @[default_target] lean_lib protoLinkAcceptance where
-  srcDir := "crates/protocols/link/verification"
+  srcDir := "crates/protocols/link/verification/acceptance"
   roots := #[`ProtoLinkAcceptance]
   needs := #[libraries, protoLinkAcceptancePins]
   plugins := #[`@fictionet/lintPlugin]
@@ -1017,18 +1017,18 @@ input_file protoLinkAcceptancePins where
   roots := #[`FictionetProtoModbusPz]
 
 @[default_target] lean_lib protoModbus where
-  srcDir := "crates/protocols/modbus/verification"
+  srcDir := "crates/protocols/modbus/verification/proofs"
   roots := #[`ModbusProofs]
   globs := #[.submodules `ModbusProofs]
   plugins := #[`@fictionet/lintPlugin]
   leanOptions := #[⟨`weak.fragile.enabled, true⟩]
 
 input_file protoModbusAcceptancePins where
-  path := "crates/protocols/modbus/verification/ProtoModbusAcceptance.pins"
+  path := "crates/protocols/modbus/verification/acceptance/ProtoModbusAcceptance.pins"
   text := true
 
 @[default_target] lean_lib protoModbusAcceptance where
-  srcDir := "crates/protocols/modbus/verification"
+  srcDir := "crates/protocols/modbus/verification/acceptance"
   roots := #[`ProtoModbusAcceptance]
   needs := #[libraries, protoModbusAcceptancePins]
   plugins := #[`@fictionet/lintPlugin]
@@ -1038,18 +1038,18 @@ input_file protoModbusAcceptancePins where
   srcDir := "crates/protocols/mptcp/verification/generated"
 
 @[default_target] lean_lib protoMptcp where
-  srcDir := "crates/protocols/mptcp/verification"
+  srcDir := "crates/protocols/mptcp/verification/proofs"
   roots := #[`MptcpProofs]
   globs := #[.submodules `MptcpProofs]
   leanOptions := #[⟨`weak.fragile.enabled, true⟩]
   plugins := #[`@fictionet/lintPlugin]
 
 input_file protoMptcpAcceptancePins where
-  path := "crates/protocols/mptcp/verification/ProtoMptcpAcceptance.pins"
+  path := "crates/protocols/mptcp/verification/acceptance/ProtoMptcpAcceptance.pins"
   text := true
 
 @[default_target] lean_lib protoMptcpAcceptance where
-  srcDir := "crates/protocols/mptcp/verification"
+  srcDir := "crates/protocols/mptcp/verification/acceptance"
   roots := #[`ProtoMptcpAcceptance]
   needs := #[libraries, protoMptcpAcceptancePins]
   plugins := #[`@fictionet/lintPlugin]
@@ -1058,18 +1058,18 @@ input_file protoMptcpAcceptancePins where
   srcDir := "crates/protocols/prefix-int/verification/generated"
 
 @[default_target] lean_lib protoPrefixInt where
-  srcDir := "crates/protocols/prefix-int/verification"
+  srcDir := "crates/protocols/prefix-int/verification/proofs"
   roots := #[`PrefixIntProofs]
   globs := #[.submodules `PrefixIntProofs]
   leanOptions := #[⟨`weak.fragile.enabled, true⟩]
   plugins := #[`@fictionet/lintPlugin]
 
 input_file protoPrefixIntAcceptancePins where
-  path := "crates/protocols/prefix-int/verification/ProtoPrefixIntAcceptance.pins"
+  path := "crates/protocols/prefix-int/verification/acceptance/ProtoPrefixIntAcceptance.pins"
   text := true
 
 @[default_target] lean_lib protoPrefixIntAcceptance where
-  srcDir := "crates/protocols/prefix-int/verification"
+  srcDir := "crates/protocols/prefix-int/verification/acceptance"
   roots := #[`ProtoPrefixIntAcceptance]
   needs := #[libraries, protoPrefixIntAcceptancePins]
   plugins := #[`@fictionet/lintPlugin]
@@ -1078,18 +1078,18 @@ input_file protoPrefixIntAcceptancePins where
   srcDir := "crates/protocols/qpack/verification/generated"
 
 @[default_target] lean_lib protoQpack where
-  srcDir := "crates/protocols/qpack/verification"
+  srcDir := "crates/protocols/qpack/verification/proofs"
   roots := #[`QpackProofs]
   globs := #[.submodules `QpackProofs]
   plugins := #[`@fictionet/lintPlugin]
   leanOptions := #[⟨`weak.fragile.enabled, true⟩]
 
 input_file protoQpackAcceptancePins where
-  path := "crates/protocols/qpack/verification/ProtoQpackAcceptance.pins"
+  path := "crates/protocols/qpack/verification/acceptance/ProtoQpackAcceptance.pins"
   text := true
 
 @[default_target] lean_lib protoQpackAcceptance where
-  srcDir := "crates/protocols/qpack/verification"
+  srcDir := "crates/protocols/qpack/verification/acceptance"
   roots := #[`ProtoQpackAcceptance]
   needs := #[libraries, protoQpackAcceptancePins]
   plugins := #[`@fictionet/lintPlugin]
@@ -1103,18 +1103,18 @@ input_file protoQpackAcceptancePins where
   roots := #[`FictionetProtoQuicPz]
 
 @[default_target] lean_lib protoQuic where
-  srcDir := "crates/protocols/quic/verification"
+  srcDir := "crates/protocols/quic/verification/proofs"
   roots := #[`QuicProofs]
   globs := #[.submodules `QuicProofs]
   plugins := #[`@fictionet/lintPlugin]
   leanOptions := #[⟨`weak.fragile.enabled, true⟩]
 
 input_file protoQuicAcceptancePins where
-  path := "crates/protocols/quic/verification/ProtoQuicAcceptance.pins"
+  path := "crates/protocols/quic/verification/acceptance/ProtoQuicAcceptance.pins"
   text := true
 
 @[default_target] lean_lib protoQuicAcceptance where
-  srcDir := "crates/protocols/quic/verification"
+  srcDir := "crates/protocols/quic/verification/acceptance"
   roots := #[`ProtoQuicAcceptance]
   needs := #[libraries, protoQuicAcceptancePins]
   plugins := #[`@fictionet/lintPlugin]
@@ -1128,18 +1128,18 @@ input_file protoQuicAcceptancePins where
   roots := #[`FictionetProtoSshPz]
 
 @[default_target] lean_lib protoSsh where
-  srcDir := "crates/protocols/ssh/verification"
+  srcDir := "crates/protocols/ssh/verification/proofs"
   roots := #[`SshProofs]
   globs := #[.submodules `SshProofs]
   plugins := #[`@fictionet/lintPlugin]
   leanOptions := #[⟨`weak.fragile.enabled, true⟩]
 
 input_file protoSshAcceptancePins where
-  path := "crates/protocols/ssh/verification/ProtoSshAcceptance.pins"
+  path := "crates/protocols/ssh/verification/acceptance/ProtoSshAcceptance.pins"
   text := true
 
 @[default_target] lean_lib protoSshAcceptance where
-  srcDir := "crates/protocols/ssh/verification"
+  srcDir := "crates/protocols/ssh/verification/acceptance"
   roots := #[`ProtoSshAcceptance]
   needs := #[libraries, protoSshAcceptancePins]
   plugins := #[`@fictionet/lintPlugin]
@@ -1160,16 +1160,16 @@ input_file protoSshAcceptancePins where
   plugins := #[`@fictionet/lintPlugin]
 
 @[default_target] lean_lib protoTcp where
-  srcDir := "crates/protocols/tcp/verification"
+  srcDir := "crates/protocols/tcp/verification/proofs"
   roots := #[`TcpSegmentRfc, `TcpSegment, `TcpOptionRfc, `TcpSegmentCheck]
   plugins := #[`@fictionet/lintPlugin]
 
 input_file protoTcpAcceptancePins where
-  path := "crates/protocols/tcp/verification/ProtoTcpAcceptance.pins"
+  path := "crates/protocols/tcp/verification/acceptance/ProtoTcpAcceptance.pins"
   text := true
 
 @[default_target] lean_lib protoTcpAcceptance where
-  srcDir := "crates/protocols/tcp/verification"
+  srcDir := "crates/protocols/tcp/verification/acceptance"
   roots := #[`ProtoTcpAcceptance]
   needs := #[libraries, protoTcpAcceptancePins]
   plugins := #[`@fictionet/lintPlugin]
@@ -1182,33 +1182,33 @@ input_file protoTcpAcceptancePins where
   roots := #[`FictionetProtoTlsPz]
 
 @[default_target] lean_lib protoTls where
-  srcDir := "crates/protocols/tls/verification"
+  srcDir := "crates/protocols/tls/verification/proofs"
   roots := #[`TlsProofs]
   globs := #[.submodules `TlsProofs]
   plugins := #[`@fictionet/lintPlugin]
 
 input_file protoTlsAcceptanceRecordsPins where
-  path := "crates/protocols/tls/verification/ProtoTlsAcceptanceRecords.pins"
+  path := "crates/protocols/tls/verification/acceptance/ProtoTlsAcceptanceRecords.pins"
   text := true
 
 input_file protoTlsAcceptanceExtensionsPins where
-  path := "crates/protocols/tls/verification/ProtoTlsAcceptanceExtensions.pins"
+  path := "crates/protocols/tls/verification/acceptance/ProtoTlsAcceptanceExtensions.pins"
   text := true
 
 input_file protoTlsAcceptanceBodiesPins where
-  path := "crates/protocols/tls/verification/ProtoTlsAcceptanceBodies.pins"
+  path := "crates/protocols/tls/verification/acceptance/ProtoTlsAcceptanceBodies.pins"
   text := true
 
 input_file protoTlsAcceptanceUnparsedPins where
-  path := "crates/protocols/tls/verification/ProtoTlsAcceptanceUnparsed.pins"
+  path := "crates/protocols/tls/verification/acceptance/ProtoTlsAcceptanceUnparsed.pins"
   text := true
 
 input_file protoTlsAcceptancePins where
-  path := "crates/protocols/tls/verification/ProtoTlsAcceptance.pins"
+  path := "crates/protocols/tls/verification/acceptance/ProtoTlsAcceptance.pins"
   text := true
 
 @[default_target] lean_lib protoTlsAcceptance where
-  srcDir := "crates/protocols/tls/verification"
+  srcDir := "crates/protocols/tls/verification/acceptance"
   roots := #[`ProtoTlsAcceptanceRecords, `ProtoTlsAcceptanceExtensions,
     `ProtoTlsAcceptanceBodies, `ProtoTlsAcceptanceUnparsed, `ProtoTlsAcceptance]
   needs := #[libraries, protoTlsAcceptanceRecordsPins, protoTlsAcceptanceExtensionsPins,
@@ -1234,18 +1234,18 @@ input_file protoTlsAcceptancePins where
   plugins := #[`@fictionet/lintPlugin]
 
 @[default_target] lean_lib protoUdp where
-  srcDir := "crates/protocols/udp/verification"
+  srcDir := "crates/protocols/udp/verification/proofs"
   roots := #[`ProtoUdp, `UdpHeader, `UdpRfc, `UdpDatagram, `UdpContext, `UdpTunnelCodec]
   globs := #[.submodules `ProtoUdp, `UdpHeader, `UdpRfc, `UdpDatagram, `UdpContext, `UdpTunnelCodec]
   leanOptions := #[⟨`weak.fragile.enabled, true⟩, ⟨`weak.fragile.strict, true⟩]
   plugins := #[`@fictionet/lintPlugin]
 
 input_file protoUdpAcceptancePins where
-  path := "crates/protocols/udp/verification/ProtoUdpAcceptance.pins"
+  path := "crates/protocols/udp/verification/acceptance/ProtoUdpAcceptance.pins"
   text := true
 
 @[default_target] lean_lib protoUdpAcceptance where
-  srcDir := "crates/protocols/udp/verification"
+  srcDir := "crates/protocols/udp/verification/acceptance"
   roots := #[`ProtoUdpAcceptance]
   needs := #[libraries, protoUdpAcceptancePins]
   plugins := #[`@fictionet/lintPlugin]
@@ -1254,17 +1254,17 @@ input_file protoUdpAcceptancePins where
   srcDir := "crates/protocols/x509/verification/generated"
 
 @[default_target] lean_lib protoX509 where
-  srcDir := "crates/protocols/x509/verification"
+  srcDir := "crates/protocols/x509/verification/proofs"
   roots := #[`X509Proofs]
   globs := #[.submodules `X509Proofs]
   plugins := #[`@fictionet/lintPlugin]
 
 input_file protoX509AcceptancePins where
-  path := "crates/protocols/x509/verification/ProtoX509Acceptance.pins"
+  path := "crates/protocols/x509/verification/acceptance/ProtoX509Acceptance.pins"
   text := true
 
 @[default_target] lean_lib protoX509Acceptance where
-  srcDir := "crates/protocols/x509/verification"
+  srcDir := "crates/protocols/x509/verification/acceptance"
   roots := #[`ProtoX509Acceptance]
   needs := #[libraries, protoX509AcceptancePins]
   plugins := #[`@fictionet/lintPlugin]
@@ -1554,17 +1554,17 @@ input_file protoX509AcceptancePins where
   srcDir := "crates/stack/verification/generated"
 
 @[default_target] lean_lib stack where
-  srcDir := "crates/stack/verification"
+  srcDir := "crates/stack/verification/proofs"
   roots := #[`StackProofs]
   globs := #[.submodules `StackProofs]
   plugins := #[`@fictionet/lintPlugin]
 
 input_file stackAcceptancePins where
-  path := "crates/stack/verification/StackAcceptance.pins"
+  path := "crates/stack/verification/acceptance/StackAcceptance.pins"
   text := true
 
 @[default_target] lean_lib stackAcceptance where
-  srcDir := "crates/stack/verification"
+  srcDir := "crates/stack/verification/acceptance"
   roots := #[`StackAcceptance]
   needs := #[libraries, stackAcceptancePins]
   plugins := #[`@fictionet/lintPlugin]
@@ -1630,7 +1630,7 @@ alone (`#rests_on_foundations`): one module per library. -/
   srcDir := "crates/wire/verification/generated"
 
 @[default_target] lean_lib wire where
-  srcDir := "crates/wire/verification"
+  srcDir := "crates/wire/verification/proofs"
   roots := #[`WireProofs]
   globs := #[.submodules `WireProofs]
   plugins := #[`@fictionet/lintPlugin]
