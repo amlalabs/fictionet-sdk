@@ -1931,6 +1931,28 @@ fn a_destination_unreachable_quotes_as_much_as_576_octets_hold() {
     }
 }
 
+/// The quote of a Destination Unreachable is cut to the path's MTU when a Fragmentation Needed
+/// lowered it below 576: the error is sent with DF set, so a longer one would not arrive.
+#[test]
+fn a_destination_unreachable_fits_the_mtu_of_its_path() {
+    let mut l = ip();
+    let lowered = fictionet_interface_datagrams::TooBig {
+        destination: Address::v4(YOU),
+        mtu: 560,
+        quoted: (1500, 20),
+    };
+    l.path_too_big(0, lowered);
+    let datagram = frag4(200, 16, 0, false, 0, &counting(1000));
+    let Arrival::Up(up) = l.arrive(0, v4in(&datagram)) else {
+        panic!("a datagram to this host goes up");
+    };
+    l.refused(0, PairRefusal::Neither(up));
+    let out = drain(&mut l, 0);
+    assert_eq!(out.len(), 1);
+    assert_eq!(out[0].len(), 560);
+    assert_eq!(&out[0][28..], &datagram[..532]);
+}
+
 /// The Destination Unreachable about a refused datagram comes from the address the datagram was sent
 /// to, held or only taken in under `any_ip`, and has at most the 576 octets that every host takes
 /// (RFC 791 section 3.1), whatever the datagram's options and length.

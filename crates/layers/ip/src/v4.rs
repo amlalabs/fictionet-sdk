@@ -1138,9 +1138,10 @@ pub fn refused<M: Memory>(host: &mut Host<M>, now: u64, cast: LinkCast, p: &[u8]
 }
 
 /// The ICMP error `error` about the datagram whose header `h` describes and
-/// whose octets begin `d`, which came as `cast`: the ICMP header and the
-/// datagram's header and first eight octets of its data (RFC 792), to its
-/// source; unless RFC 1122 section 3.2.2 forbids an error for it ("An ICMP
+/// whose octets are `d`, which came as `cast`, to its source: the ICMP header
+/// and as much of the datagram as 576 octets and the path's MTU hold, as
+/// Linux's `__icmp_send` quotes it (RFC 1122 section 3.2.2 asks for "at least
+/// the first 8 data octets"); unless that section forbids an error for it ("An ICMP
 /// error message MUST NOT be sent as the result of receiving: an ICMP error
 /// message, or a datagram destined to an IP broadcast or IP multicast
 /// address, or a datagram sent as a link-layer broadcast, or a non-initial
@@ -1164,11 +1165,6 @@ fn report<M: Memory>(
     if (h.protocol == ICMP) && is_icmp_error(&d[h.header_len..]) {
         return;
     }
-    let quoted = if d.len() < h.header_len + 8 {
-        d.len()
-    } else {
-        h.header_len + 8
-    };
     // An error that cannot leave (no first hop, no place among the owed
     // messages) takes no token, as in `v6::report`: the rate is of the errors
     // sent (RFC 1812 section 4.3.2.8, which is for routers).
@@ -1180,8 +1176,9 @@ fn report<M: Memory>(
     if !host.limit4.take(now) {
         return;
     }
-    let quote = cut_to_fit(host.config.mtu, &d[..quoted]);
-    send(host, (h.destination, h.source), error, quote);
+    let path = host.payload_max4(h.source) as usize + HEADER;
+    let most = if path < 576 { path } else { 576 };
+    send(host, (h.destination, h.source), error, cut_to_fit(most, d));
 }
 
 /// Whether the `ICMPv4` message `message` is one no ICMP error may be sent
