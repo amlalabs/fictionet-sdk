@@ -159,7 +159,7 @@ theorem Routers6.runs {log : List IpNativeRoutedEv} (known : Routers6 R st) (nam
 private theorem built_to_station {cfg : HostConfig} {req : Send} {f : StackBoundary.Frame} (built : Ipv6Built cfg req f) :
     Station6 req.destination := by
   obtain ⟨-, -, long, -, _, _, -, ⟨-, -, specified, -, remote⟩, -, -, -, -, to_, -⟩ := built
-  exact ⟨long, fun is => specified (by rw [to_, is]; decide), fun is => (remote rfl).2 (by rw [to_, is]; decide)⟩
+  exact ⟨long, fun is => specified (by rw [to_, is]; decide), fun is => (remote rfl).2.1 (by rw [to_, is]; decide)⟩
 
 private theorem unsent_toward {wide cfg : HostConfig} {q q' : Whole.State} {ev : Whole.Ev} {H : Whole.Hosts}
     {ch : Whole.Choices} {req : Whole.SendRequest} {hop : List UInt8} {bytes tos : Nat} (step : TakenStep wide cfg ch q ev q')

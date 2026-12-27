@@ -383,6 +383,41 @@ fn a_loopback_source_is_refused_at_the_bind_and_at_the_send() {
     }
 }
 
+/// RFC 4291 section 2.7: a group of interface-local scope "is useful only for
+/// loopback transmission of multicast". A datagram to one is taken and goes
+/// nowhere on another link, as Linux frees it (`ip6_finish_output2`); the next
+/// one still goes.
+#[test]
+fn a_datagram_to_an_interface_local_group_goes_out_only_on_a_loopback_link() {
+    let own = IpAddress::v6(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1);
+    let peer = IpAddress::v6(0x2001, 0xdb8, 0, 0, 0, 0, 0, 2);
+    for loopback in [false, true] {
+        for (scope, group) in [(0xff01, 1), (0xff01, 2), (0xff11, 0x101), (0xff02, 1)] {
+            let (mut wire, mut other) = links();
+            wire.loopback = loopback;
+            let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
+                .limits(LIMITS)
+                .build(&mut wire, Instant::ZERO)
+                .unwrap();
+            net.set_ip_addrs(&[IpCidr::new(own, 64).unwrap()]).unwrap();
+            net.poll(Instant::ZERO, &mut wire);
+            packets(&mut other).for_each(drop);
+            let s = net.bind_udp(PORT).unwrap();
+            let group = IpAddress::v6(scope, 0, 0, 0, 0, 0, 0, group);
+            for (at, to, sent) in [
+                (1, group, usize::from(loopback || scope == 0xff02)),
+                (2, peer, 1),
+            ] {
+                let to = IpEndpoint::new(to, REMOTE_PORT);
+                net.udp_mut(&s).send_to(DATA, to).unwrap();
+                net.poll(Instant::from_millis(at), &mut wire);
+                let left = packets(&mut other).count();
+                assert_eq!(left, sent, "{to}, loopback {loopback}");
+            }
+        }
+    }
+}
+
 /// D1a: a datagram queued from an address the host held at the send, the
 /// address removed before the poll that would send it.
 #[test]

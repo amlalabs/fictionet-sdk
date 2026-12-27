@@ -57,7 +57,8 @@ private theorem reply_for {cfg : HostConfig} {host : Host M A4 A6 R4 R6 Sl Re Ms
   dsimp only
   rw [pkSrc, pkDst]
   exact ⟨.inl from_.held, from_.not_group, fun zero => specified zero,
-    fun many => Bool.noConfusion (unicast.symm.trans many.1), fun _ => ⟨from_.not_loopback, outside⟩⟩
+    fun many => Bool.noConfusion (unicast.symm.trans many.1),
+    fun _ => ⟨from_.not_loopback, outside, fun many => Bool.noConfusion (unicast.symm.trans many.1)⟩⟩
 
 /-- What the reasons of `EchoDrop6` need: the headers end at the message, a host with static routes has no IPv6 entry in
 its records, and an address the host takes in is the packet's destination, a unicast address. -/
