@@ -477,10 +477,11 @@ where
     /// packet, or the one it is about, came from.
     fn way(&self, from: Origin, is_made: bool, to: Address) -> Way {
         if is_link_local(to) {
+            if owns(self.ports.all(), from, to) {
+                return Way::Hop(Hop::Host);
+            }
             return match from {
-                Origin::Port(port) if is_made => out_of(port, to),
-                _ if owns(self.ports.all(), from, to) => Way::Hop(Hop::Host),
-                Origin::Port(port) if matches!(to, Address::V6(_)) => out_of(port, to),
+                Origin::Port(port) if is_made | !is_v4(to) => out_of(port, to),
                 _ => Way::Never,
             };
         }

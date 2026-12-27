@@ -51,6 +51,8 @@ pub struct Used<D> {
     /// When to poll for the packets that wait to leave here, in milliseconds;
     /// `u64::MAX` when only a frame can change that.
     pub wake: u64,
+    /// Whether the device took no more in this poll.
+    pub is_blocked: bool,
     /// Whether the device may have more frames than one poll took.
     pub has_more: bool,
 }
@@ -234,6 +236,7 @@ impl<D: Device> Port<D> {
             counts: Counts::NONE,
             waiting: 0,
             wake: u64::MAX,
+            is_blocked: false,
             has_more: false,
         };
         if !used.set_ip_addrs(0, ip_addrs) {

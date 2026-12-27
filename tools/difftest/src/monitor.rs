@@ -315,6 +315,9 @@ struct Side {
     handshake_rtt: Option<i64>,
     /// The ACK number that answers the latest delivered SYN without ACK.
     syn_reply_ack: Option<u32>,
+    /// The ACKs of its SYN,ACKs on its ISN that answered SYNs the other end
+    /// did not send: half-open connections of their own.
+    strange_acks: Vec<u32>,
     /// How many SYNs delivered with that ACK are still unanswered.
     syn_replies_owed: u32,
     /// The first SYN delivered to this side had no Timestamps option: none
@@ -1046,6 +1049,10 @@ impl Monitor {
         }
     }
 
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the rules on one segment sent, one after the other"
+    )]
     fn sent_tcp(&mut self, now: i64, who: Direction, ip: &wire::Ip, t: &Tcp) {
         if !t.checksum_ok {
             self.flag(
@@ -1058,12 +1065,27 @@ impl Monitor {
         let key = key_of(ip, t);
         if t.has(flag::SYN) {
             self.sent_syn(key, t);
-            if let Some(side) = self.sides.get_mut(&key) {
+            if let Some(side) = self.sides.get_mut(&key)
+                && (!t.has(flag::ACK) || side.syn_ack == Some(t.ack))
+            {
                 side.syn_sent_at = Some(now);
             }
             // Who sent it: a side may send nothing after its SYN, and what
             // it owes (an ACK) is still its own.
             self.sides.entry(key).or_default().who = Some(who);
+            return;
+        }
+        // A half-open connection answers a segment it cannot take with an
+        // empty ACK at ISN + 1 (RFC 9293 3.10.7.4 first check). When it is
+        // that of a SYN the other end did not send, the ACK says nothing of
+        // the connection the other end is on.
+        if t.is_empty()
+            && self.sides.get(&key).is_some_and(|s| {
+                s.isn.is_some_and(|isn| t.seq == isn.wrapping_add(1))
+                    && s.strange_acks.contains(&t.ack)
+                    && s.heard_end.is_some_and(|nxt| seq_lt(nxt, t.ack))
+            })
+        {
             return;
         }
         if t.options.mss.is_some() || t.options.wscale.is_some() || t.options.sack_permitted {
@@ -1480,6 +1502,11 @@ impl Monitor {
         reason = "what a SYN sent tells: a new connection, a resend, a crossing"
     )]
     fn sent_syn(&mut self, key: Key, t: &Tcp) {
+        // The SYN the other end last sent, by the ACK that answers it.
+        let answers = self.sides.get(&reverse(&key)).and_then(|o| {
+            let first = o.isn?.wrapping_add(1);
+            Some(first..=o.snd_max.unwrap_or(first))
+        });
         let side = self.sides.entry(key).or_default();
         let solicited =
             t.has(flag::ACK) && side.syn_reply_ack == Some(t.ack) && side.syn_replies_owed > 0;
@@ -1489,6 +1516,23 @@ impl Monitor {
         if side.syn_replies_owed == 0 || !t.has(flag::ACK) {
             side.syn_reply_ack = None;
             side.syn_replies_owed = 0;
+        }
+        // A second SYN,ACK on one ISN that answers a SYN the other end did
+        // not send (a forged one, or an old one again), after the one that
+        // answers its own: the other end takes only the first (RFC 9293
+        // 3.10.7.3 first check), and what that one says is agreed.
+        let own = |ack: u32| {
+            answers
+                .as_ref()
+                .is_some_and(|a| seq_le(*a.start(), ack) && seq_le(ack, *a.end()))
+        };
+        if t.has(flag::ACK)
+            && side.isn == Some(t.seq)
+            && side.syn_ack.is_some_and(own)
+            && !own(t.ack)
+        {
+            side.strange_acks.push(t.ack);
+            return;
         }
         let resent = side.isn == Some(t.seq)
             && side.syn.is_some()
@@ -1528,6 +1572,9 @@ impl Monitor {
             side.heard_end = Some(t.ack);
             side.ooo.clear();
             side.last_ack = None;
+            // So were the options of the SYN,ACKs before it.
+            side.syn = None;
+            side.syn_tsval = None;
             // Its window too is this connection's, from the SYN,ACK's
             // (never scaled, RFC 7323 2.2): the edge another one offered
             // is not this one's (DST 1442000005193: a forged SYN's
@@ -2975,6 +3022,155 @@ mod tests {
 
         monitor.sent_syn(server, &syn_ack);
         assert_eq!(monitor.sides[&server].syn_resends, 1);
+    }
+
+    #[test]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the two answers in both orders, and the segments after them"
+    )]
+    fn a_syn_ack_to_a_forged_syn_does_not_change_what_was_agreed() {
+        // 729851, connection 0: a listener answers the peer's SYN, with
+        // timestamps, and then a forged SYN, without, on one ISN.
+        let (syn, ip) = syn_packet();
+        let stamped = |t: Tcp, stamps: Option<(u32, u32)>| Tcp {
+            options: wire::TcpOptions {
+                timestamps: stamps,
+                ..wire::TcpOptions::default()
+            },
+            ..t
+        };
+        let back = wire::Ip {
+            src: ip.dst,
+            dst: ip.src,
+            ..ip.clone()
+        };
+        let answer = |ack: u32, stamps| {
+            stamped(
+                Tcp {
+                    sport: syn.dport,
+                    dport: syn.sport,
+                    seq: 500,
+                    ack,
+                    flags: flag::SYN | flag::ACK,
+                    ..syn.clone()
+                },
+                stamps,
+            )
+        };
+        // The options of the SYN,ACKs to the peer's SYN and to the forged
+        // one, which goes first, and those of one segment of each side.
+        let rules = |real, forged, forged_first: bool, peer, listener| {
+            let mut monitor = Monitor::default();
+            let first = stamped(syn.clone(), Some((10, 0)));
+            let other = Tcp {
+                seq: syn.seq + 32,
+                ..stamped(syn.clone(), None)
+            };
+            monitor.sent_tcp(0, Direction::Out, &ip, &first);
+            let mut pairs = [
+                (&first, answer(syn.seq + 1, real)),
+                (&other, answer(syn.seq + 33, forged)),
+            ];
+            if forged_first {
+                pairs.reverse();
+            }
+            for (heard, reply) in &pairs {
+                monitor.delivered(100, &ip, heard);
+                monitor.sent_tcp(100, Direction::In, &back, reply);
+            }
+            for (_, reply) in &pairs {
+                monitor.delivered(200, &back, reply);
+            }
+            let ack = Tcp {
+                seq: syn.seq + 1,
+                ack: 501,
+                flags: flag::ACK,
+                ..syn.clone()
+            };
+            let ack = stamped(ack, peer);
+            monitor.sent_tcp(200, Direction::Out, &ip, &ack);
+            monitor.delivered(300, &ip, &ack);
+            let next = Tcp {
+                seq: 501,
+                flags: flag::ACK,
+                ..answer(syn.seq + 1, listener)
+            };
+            monitor.sent_tcp(300, Direction::In, &back, &next);
+            monitor
+                .violations
+                .iter()
+                .map(|v| (v.rule, v.sender))
+                .collect::<Vec<_>>()
+        };
+        let (ours, theirs) = (Some((20, 10)), Some((11, 20)));
+        for forged_first in [false, true] {
+            assert_eq!(rules(ours, None, forged_first, theirs, ours), []);
+            // Controls: each side leaves out what was agreed, and the peer
+            // sends what was not.
+            assert_eq!(
+                rules(ours, None, forged_first, None, ours),
+                [("ts-missing", Direction::Out)]
+            );
+            assert_eq!(
+                rules(ours, None, forged_first, theirs, None),
+                [("ts-missing", Direction::In)]
+            );
+            assert_eq!(
+                rules(None, ours, forged_first, theirs, None),
+                [("ts-not-negotiated", Direction::Out)]
+            );
+        }
+    }
+
+    #[test]
+    fn an_ack_of_the_half_open_connection_of_a_forged_syn_is_its_own() {
+        // 729851, connection 0: between its SYN,ACK to a forged SYN and the
+        // peer's first ACK, the listener answers a forged reset with an ACK
+        // of the forged SYN.
+        let (syn, ip) = syn_packet();
+        let back = wire::Ip {
+            src: ip.dst,
+            dst: ip.src,
+            ..ip.clone()
+        };
+        let rules = |ack: u32, len: usize| {
+            let mut monitor = Monitor::default();
+            monitor.sent_tcp(0, Direction::Out, &ip, &syn);
+            let forged = Tcp {
+                seq: syn.seq + 32,
+                ..syn.clone()
+            };
+            let reply = |ack: u32, flags: u8| Tcp {
+                sport: syn.dport,
+                dport: syn.sport,
+                seq: 500,
+                ack,
+                flags,
+                ..syn.clone()
+            };
+            for heard in [&syn, &forged] {
+                monitor.delivered(100, &ip, heard);
+                let syn_ack = reply(heard.seq + 1, flag::SYN | flag::ACK);
+                monitor.sent_tcp(100, Direction::In, &back, &syn_ack);
+            }
+            let bare = Tcp {
+                seq: 501,
+                payload: vec![7; len],
+                ..reply(ack, flag::ACK)
+            };
+            monitor.sent_tcp(200, Direction::In, &back, &bare);
+            monitor
+                .violations
+                .iter()
+                .map(|v| v.rule)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(rules(syn.seq + 33, 0), Vec::<&str>::new());
+        // Controls: an ACK of an octet no SYN stood before, and text sent on
+        // the connection of the forged SYN.
+        assert_eq!(rules(syn.seq + 34, 0), ["ack-unsent"]);
+        assert_eq!(rules(syn.seq + 33, 1), ["ack-unsent"]);
     }
 
     /// A Fragmentation Needed for `t` sent by `ip.src`, naming `mtu`.

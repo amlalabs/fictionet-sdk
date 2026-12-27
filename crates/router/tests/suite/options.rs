@@ -167,6 +167,10 @@ fn a_damaged_option_is_reported_where_the_damage_is() {
         (vec![1, 1, 1, 7], 23),
         (vec![0x9e, 1], 20),
         (vec![0x9e, 9], 20),
+        // A length that ends inside an address.
+        (vec![7, 8, 4, 0, 0, 0, 0, 0], 21),
+        (vec![131, 8, 4, 0, 0, 0, 0, 0], 21),
+        (vec![137, 6, 7, 0, 0, 0], 21),
         (time(3, 5, 0), 21),
         (time(8, 4, 0), 22),
         (time(8, 6, 0), 22),

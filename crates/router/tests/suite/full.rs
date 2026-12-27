@@ -57,3 +57,56 @@ fn more_frames_than_places_are_all_taken_in() {
     }
     assert_eq!(r.poll(0).len(), 50);
 }
+
+#[test]
+fn at_the_last_moment_there_is_a_packet_that_waits_asks_for_no_poll() {
+    let mut r = rig(&[IP, IP], vec![]);
+    r.wire(1).room = 0;
+    r.wire(0).received.push_back(packet4(A, B, 60, 0, 9));
+    let last = Instant::from_micros(i64::MAX);
+    r.router.poll(last);
+    assert_eq!(r.router.poll_at(last), None);
+}
+
+#[test]
+fn a_packet_that_can_go_takes_no_place_from_one_that_waits() {
+    let mut r = rig(&[IP, ETHERNET, IP], vec![]);
+    let now = settled(&mut r);
+    for n in 0..8 {
+        r.give(now, 0, &packet4(A, B, 100 + n, 0, 64));
+    }
+    let sent = r.give(now, 0, &packet4(A, [10, 0, 2, 9], 200, 0, 64));
+    assert_eq!(sent, [(2, packet4(A, [10, 0, 2, 9], 200, 0, 63))]);
+    assert_eq!(kept(&mut r, now), (100..108).collect::<Vec<_>>());
+}
+
+/// Packets from the machine on port 1 to that on port 0.
+fn back(lengths: std::ops::Range<usize>) -> impl Iterator<Item = Vec<u8>> {
+    lengths.map(|n| packet4(B, A, n, 0, 64))
+}
+
+#[test]
+fn packets_of_one_poll_go_after_those_that_waited() {
+    let mut r = rig(&[ETHERNET, IP], vec![]);
+    let now = settled(&mut r);
+    for p in back(100..103) {
+        r.give(now, 1, &p);
+    }
+    r.wire(1).received.extend(back(103..130));
+    let sent = r.give(now, 0, &tells_its_address(0));
+    let lengths: Vec<_> = sent.iter().map(|(_, f)| f.len() - 14).collect();
+    assert_eq!(lengths, (100..130).collect::<Vec<_>>());
+}
+
+#[test]
+fn a_device_that_takes_frames_again_gets_the_oldest_first() {
+    let mut r = rig(&[IP, IP], vec![]);
+    r.wire(0).room = 0;
+    for p in back(100..103) {
+        r.give(0, 1, &p);
+    }
+    r.wire(0).room = usize::MAX;
+    r.wire(1).received.extend(back(103..130));
+    let lengths: Vec<_> = r.poll(0).iter().map(|(_, f)| f.len()).collect();
+    assert_eq!(lengths, (100..130).collect::<Vec<_>>());
+}

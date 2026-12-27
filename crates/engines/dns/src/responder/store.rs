@@ -746,8 +746,11 @@ impl<M: Memory> Server<M> {
     /// side of a delegation, and is authoritative data in the parent zone".
     /// A DS record of zone `zone` is at one of its cuts, and an NS record
     /// strictly below the zone's origin puts none of its DS records below a
-    /// cut.
+    /// cut. No cut has a DNAME record (`dname_at_cut`).
     fn delegation_ok(&self, zone: usize, x: &[u8], kind: u16) -> Result<(), Refusal> {
+        if self.dname_at_cut(zone, x, kind) {
+            return Err(Refusal::Conflict);
+        }
         if (kind == DS) & !self.is_cut(zone, x) {
             return Err(Refusal::Outside);
         }
@@ -758,6 +761,23 @@ impl<M: Memory> Server<M> {
             }
         }
         Ok(())
+    }
+
+    /// Whether a record of TYPE `kind` at the name `x` puts a DNAME and an NS
+    /// record of zone `zone` at one owner below its origin (RFC 6672 section
+    /// 2.3: "DNAME RRs MUST NOT appear at the same owner name as an NS RR
+    /// unless the owner name is the zone apex").
+    fn dname_at_cut(&self, zone: usize, x: &[u8], kind: u16) -> bool {
+        let other = if kind == NS {
+            DNAME
+        } else if kind == DNAME {
+            NS
+        } else {
+            return false;
+        };
+        let origin = self.zone(zone).origin;
+        names::strictly_below(x, 0, self.octets(), origin)
+            & self.first_at(zone, x, 0, Some(other)).is_some()
     }
 
     /// Whether the name `x` is a cut of zone `zone`: the highest NS record
