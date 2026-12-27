@@ -350,3 +350,30 @@ fn an_icmp_error_goes_up_as_one_about_the_carried_datagram() {
         }
     }
 }
+
+#[test]
+fn a_datagram_from_a_loopback_address_outside_the_host_is_dropped() {
+    let peer = |address, port| Peer { address, port };
+    let mut loopback6 = [0; 16];
+    loopback6[15] = 1;
+    for (from, to) in [
+        (peer(Address::V4([127, 0, 0, 1]), 10_002), OUTER_LEFT),
+        (peer(Address::V6(loopback6), 10_004), peer6(3, 10_003)),
+    ] {
+        let sender = ConnectedUdp::new(from, to, LEFT, RIGHT, INNER, 1_400).unwrap();
+        let binding = ConnectedUdp::new(to, from, RIGHT, LEFT, INNER, 1_400).unwrap();
+        let mut frame = [0; 9];
+        let (header, payload) = frame.split_at_mut(8);
+        assert!(sender.write_header(&request(1), header, payload));
+        let takes = |from_outside| {
+            let arrived = Datagram {
+                endpoints: ends(from.address, to.address),
+                from_outside,
+                ..outer(&frame)
+            };
+            binding.receive(arrived).is_some()
+        };
+        assert!(takes(false), "the host sends to itself");
+        assert!(!takes(true), "RFC 1122 4.1.3.6");
+    }
+}
