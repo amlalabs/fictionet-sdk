@@ -214,8 +214,11 @@ struct Side {
     /// ignored (RFC 9293 3.10.7.4, CLOSE-WAIT and after: "Ignore the segment
     /// text"; 1415500000031).
     fin_taken: Option<u32>,
-    /// The right edge this side last offered its peer.
+    /// The furthest right edge this side offered its peer.
     own_right_edge: Option<u32>,
+    /// The right edge of its last ACK: not as far when its buffer filled
+    /// and it took back some of the window it had offered.
+    last_right_edge: Option<u32>,
     /// Sends of each starting sequence number: times, and the
     /// [`Side::generation`] each went in.
     sends: BTreeMap<u32, Vec<(i64, u32)>>,
@@ -574,6 +577,7 @@ fn take_later_syn_ack(side: &mut Side, ack: u32) {
     side.maybe.clear();
     side.owed_acks.clear();
     side.own_right_edge = None;
+    side.last_right_edge = None;
     let edge = t.ack.wrapping_add(u32::from(t.window));
     side.wl = Some((t.seq, t.ack, edge));
     side.wl_arrival = Some((t.seq, t.ack, u32::from(t.window)));
@@ -623,7 +627,17 @@ fn fill_shown_hole(side: &mut Side, now: i64, start: u32, data_end: u32) {
     }
 }
 
-/// [`take`], trimming to the window offered only when `bounded`.
+/// `side` offers its peer the window from `ack` to `edge`.
+fn offer(side: &mut Side, ack: u32, edge: u32) {
+    if side.own_right_edge.is_none_or(|e| seq_lt(e, edge)) {
+        side.own_right_edge = Some(edge);
+    }
+    if side.last_ack.is_none_or(|last| seq_le(last, ack)) {
+        side.last_right_edge = Some(edge);
+    }
+}
+
+/// [`take`], trimming to the window offered last only when `bounded`.
 fn take_bounded(
     side: &mut Side,
     now: i64,
@@ -634,7 +648,7 @@ fn take_bounded(
 ) {
     (data_end, fin) = before_fin_taken(side, start, data_end, fin);
     if bounded
-        && let Some(edge) = side.own_right_edge
+        && let Some(edge) = side.last_right_edge
         && seq_lt(edge, data_end)
     {
         // Past the window offered: RFC 9293 3.10.7.4 lets the receiver
@@ -643,7 +657,7 @@ fn take_bounded(
         side.maybe.push((cut, data_end, fin));
         data_end = edge;
         fin = false;
-    } else if bounded && fin && side.own_right_edge == Some(data_end) {
+    } else if bounded && fin && side.last_right_edge == Some(data_end) {
         // The FIN's sequence number is the right edge offered: outside the
         // window (RCV.NXT + RCV.WND), so the receiver may trim it (RFC 9293
         // 3.10.7.4) and owes no ACK for it; one that covers it shows the
@@ -1169,9 +1183,7 @@ impl Monitor {
             let shift = own_syn.as_ref().and_then(|o| o.wscale);
             let edge = t.ack.wrapping_add(scaled(both, shift, t.window));
             let side = self.sides.entry(key).or_default();
-            if side.own_right_edge.is_none_or(|e| seq_lt(e, edge)) {
-                side.own_right_edge = Some(edge);
-            }
+            offer(side, t.ack, edge);
         }
         let default_mss = if ip.src.is_ipv4() { 536 } else { 1220 };
         let smss = peer_syn
@@ -1609,12 +1621,18 @@ impl Monitor {
             // So were the options of the SYN,ACKs before it.
             side.syn = None;
             side.syn_tsval = None;
-            // Its window too is this connection's, from the SYN,ACK's
-            // (never scaled, RFC 7323 2.2): the edge another one offered
-            // is not this one's (DST 1442000005193: a forged SYN's
+            // Its window too is this connection's: the edge another one
+            // offered is not this one's (DST 1442000005193: a forged SYN's
             // connection offered 2 octets more; the peer's zero-window probe
             // at the edge this one offered was then taken as in the window).
-            side.own_right_edge = Some(t.ack.wrapping_add(u32::from(t.window)));
+            side.own_right_edge = None;
+        }
+        if t.has(flag::ACK) {
+            // A SYN,ACK offers its window from its ACK (never scaled, RFC
+            // 7323 2.2): text past it is owed no ACK (102442, ours>formal:
+            // 1440 octets for a window of 184).
+            let edge = t.ack.wrapping_add(u32::from(t.window));
+            offer(side, t.ack, edge);
         }
         if t.has(flag::ACK) && side.last_ack.is_none() {
             // "Last.ACK.sent holds the ACK field from the last segment sent"
@@ -2176,7 +2194,7 @@ impl Monitor {
                     // What this side's SYN offered counts from here: text
                     // past it is a probe (stream lab 7347).
                     let first = t.seq.wrapping_add(1);
-                    side.own_right_edge = Some(first.wrapping_add(u32::from(side.syn_window)));
+                    offer(side, first, first.wrapping_add(u32::from(side.syn_window)));
                 }
             } else if t.has(flag::ACK)
                 && side.last_ack.is_none()
@@ -6116,6 +6134,84 @@ mod tests {
         };
         assert!(!past(317));
         assert!(past(0), "control: nothing moved RCV.NXT, so 189 counts");
+    }
+
+    #[test]
+    fn text_past_the_window_is_owed_no_ack_until_it_comes_again() {
+        // 102442 (ours>formal): the window is 184 octets, and the peer sends
+        // 1440 at 250 ms. What fits is acknowledged at once; the rest comes
+        // again 184 octets at a time, each acknowledged at once.
+        let (syn, ip) = syn_packet();
+        let back = wire::Ip {
+            src: ip.dst,
+            dst: ip.src,
+            ..ip.clone()
+        };
+        let late = |answered: bool| {
+            let mut monitor = Monitor::default();
+            let peer = |seq: u32, len: usize| Tcp {
+                seq,
+                ack: 500,
+                flags: flag::ACK,
+                payload: vec![7; len],
+                ..syn.clone()
+            };
+            let ours = |ack: u32, flags: u8| Tcp {
+                sport: syn.dport,
+                dport: syn.sport,
+                seq: if flags & flag::SYN == 0 { 500 } else { 499 },
+                ack,
+                flags,
+                window: 184,
+                payload: Vec::new(),
+                ..syn.clone()
+            };
+            let first = syn.seq + 1;
+            monitor.sent_tcp(0, Direction::Out, &ip, &syn);
+            monitor.delivered(0, &ip, &syn);
+            let a = ours(first, flag::SYN | flag::ACK);
+            monitor.sent_tcp(0, Direction::In, &back, &a);
+            monitor.delivered(0, &back, &a);
+            let mut at = 250_000;
+            let mut next = first;
+            let whole = peer(next, 1440);
+            monitor.sent_tcp(at, Direction::Out, &ip, &whole);
+            monitor.delivered(at, &ip, &whole);
+            while next < first + 1440 {
+                next += 184;
+                if answered || next > first + 1440 {
+                    monitor.sent_tcp(at, Direction::In, &back, &ours(next, flag::ACK));
+                }
+                at += 100_000;
+                let t = peer(next, 184);
+                monitor.sent_tcp(at, Direction::Out, &ip, &t);
+                monitor.delivered(at, &ip, &t);
+            }
+            monitor.violations.iter().any(|v| v.rule == "ack-delay")
+        };
+        assert!(!late(true));
+        assert!(late(false), "control: no ACK for 0.8 s");
+    }
+
+    #[test]
+    fn text_into_a_window_taken_back_is_owed_no_ack() {
+        // 32985 (smol>linux): Linux's buffer is full and its last ACK says
+        // window 0, short of the edge it offered before. The 536 octets on
+        // the way are dropped, and taken when they come again.
+        let owed = |window: u32| {
+            let mut side = Side {
+                heard_end: Some(300),
+                last_ack: Some(300),
+                ..Side::default()
+            };
+            offer(&mut side, 300, 1300);
+            offer(&mut side, 300, 300 + window);
+            take(&mut side, 0, 300, 836, false);
+            side.owed_acks.iter().map(|o| o.end).max()
+        };
+        assert_eq!(owed(0), None);
+        assert_eq!(owed(100), Some(400));
+        assert_eq!(owed(1000), Some(836), "control: the window stays open");
     }
 
     #[test]
