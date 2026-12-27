@@ -6,6 +6,7 @@
 
 use super::accept_wire::{ISS, SYN, Wire, sum};
 use fictionet_net::phy::Medium;
+use fictionet_net::socket::tcp::TcpOptions;
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr};
 use fictionet_net::{Limits, Net};
@@ -51,7 +52,10 @@ fn over_at(room: usize) -> i64 {
     net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap()])
         .unwrap();
     let listener = net
-        .listen_with(80, |o| o.timeout = Some(Duration::from_millis(500)))
+        .listen_with(
+            80,
+            TcpOptions::new().timeout(Some(Duration::from_millis(500))),
+        )
         .unwrap();
     wire.rx.push(syn());
     net.poll(Instant::from_millis(1), &mut wire);

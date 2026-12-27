@@ -47,19 +47,19 @@ struct Opening {
 }
 
 impl Opening {
-    /// Puts these settings on `o`.
-    fn apply(&self, o: &mut tcp::TcpOptions) {
+    /// These settings as the stack takes them.
+    fn value(&self) -> tcp::TcpOptions {
+        let new = tcp::TcpOptions::new();
         let options = &self.options;
-        o.timestamps = options.timestamps;
-        o.nagle_enabled = options.nagle;
-        o.keep_alive = duration(options.keep_alive_ms);
-        o.timeout = duration(options.timeout_ms);
-        o.ack_delay = ack_delay(options.ack_delay, o.ack_delay);
-        o.hop_limit = options.hop_limit;
-        o.congestion_control = algorithm(options.congestion);
-        for setting in &self.settings {
-            set(o, *setting);
-        }
+        let opened = new
+            .timestamps(options.timestamps)
+            .nagle(options.nagle)
+            .keep_alive(duration(options.keep_alive_ms))
+            .timeout(duration(options.timeout_ms))
+            .ack_delay(ack_delay(options.ack_delay, new.get_ack_delay()))
+            .hop_limit(options.hop_limit)
+            .congestion_control(algorithm(options.congestion));
+        self.settings.iter().fold(opened, |o, s| set(o, *s))
     }
 }
 
@@ -337,16 +337,16 @@ const fn ack_delay(delay: AckDelay, current: Option<Duration>) -> Option<Duratio
     }
 }
 
-/// Puts `setting` on `o`.
-fn set(o: &mut tcp::TcpOptions, setting: TcpSetting) {
+/// `o` with `setting`.
+fn set(o: tcp::TcpOptions, setting: TcpSetting) -> tcp::TcpOptions {
     match setting {
-        TcpSetting::Nagle(on) => o.nagle_enabled = on,
-        TcpSetting::KeepAlive(ms) => o.keep_alive = duration(ms),
-        TcpSetting::Timeout(ms) => o.timeout = duration(ms),
-        TcpSetting::AckDelay(delay) => o.ack_delay = ack_delay(delay, o.ack_delay),
-        TcpSetting::HopLimit(hop) => o.hop_limit = hop,
-        TcpSetting::Congestion(c) => o.congestion_control = algorithm(c),
-        TcpSetting::Timestamps(on) => o.timestamps = on,
+        TcpSetting::Nagle(on) => o.nagle(on),
+        TcpSetting::KeepAlive(ms) => o.keep_alive(duration(ms)),
+        TcpSetting::Timeout(ms) => o.timeout(duration(ms)),
+        TcpSetting::AckDelay(delay) => o.ack_delay(ack_delay(delay, o.get_ack_delay())),
+        TcpSetting::HopLimit(hop) => o.hop_limit(hop),
+        TcpSetting::Congestion(c) => o.congestion_control(algorithm(c)),
+        TcpSetting::Timestamps(on) => o.timestamps(on),
     }
 }
 
@@ -400,7 +400,7 @@ impl Stack for Host {
         let opening = opening.clone();
         let listener = self
             .net
-            .listen_with(port, |o| opening.apply(o))
+            .listen_with(port, opening.value())
             .map_err(|e| format!("{e:?}"))?;
         self.handles[socket] = Socket::Listening {
             listener,
@@ -421,7 +421,7 @@ impl Stack for Host {
         let remote = IpEndpoint::new(to_net(remote.ip()), remote.port());
         let stream = self
             .net
-            .connect_with(remote, local_port, |o| opening.apply(o))
+            .connect_with(remote, local_port, opening.value())
             .map_err(|e| format!("{e:?}"))?;
         self.handles[socket] = Socket::Stream(stream);
         Ok(())
@@ -529,17 +529,15 @@ impl Stack for Host {
                 early,
             } => {
                 let mut view = self.net.listener_mut(&mut listener);
-                let mut o = view.options().expect("the harness's listener is live");
-                set(&mut o, setting);
-                view.set_options(&o)
+                let o = view.options().expect("the harness's listener is live");
+                view.set_options(set(o, setting))
                     .expect("the harness's options are valid");
                 self.handles[socket] = Socket::Listening { listener, early };
             }
             Socket::Stream(s) => {
                 let mut view = self.net.tcp_mut(&s);
-                let mut o = view.options().expect("the harness's socket is live");
-                set(&mut o, setting);
-                view.set_options(&o)
+                let o = view.options().expect("the harness's socket is live");
+                view.set_options(set(o, setting))
                     .expect("the harness's options are valid");
                 self.handles[socket] = Socket::Stream(s);
             }

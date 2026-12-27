@@ -6,7 +6,7 @@
 use std::collections::VecDeque;
 
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::tcp::State;
+use fictionet_net::socket::tcp::{State, TcpOptions};
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{
     EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address,
@@ -232,9 +232,11 @@ fn a_report_pulled_while_leaving(poll: fn(&mut OwnedNet, Instant, &mut Port) -> 
     // From here on the peer is silent.
     net.close(first).unwrap();
     let second = net
-        .connect_with(IpEndpoint::new(PEER.into(), 81), 0, |o| {
-            o.timeout = Some(Duration::from_millis(1500));
-        })
+        .connect_with(
+            IpEndpoint::new(PEER.into(), 81),
+            0,
+            TcpOptions::new().timeout(Some(Duration::from_millis(1500))),
+        )
         .unwrap();
     let mut now = t(20);
     let mut answers = Vec::new();

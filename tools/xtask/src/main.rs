@@ -844,7 +844,7 @@ fn used_files(
 /// - `iface::fixed`, and `Builder::build_in`, which calls it, cut a caller's
 ///   arenas into rows of borrowed buffers inside a borrow, which Aeneas does
 ///   not support;
-/// - the calls that hand a caller's closure a `&mut` (`listen_with` and the
+/// - the calls that hand a caller's closure a `&mut` (`send_with` and the
 ///   others below): Aeneas's `FnOnce` gives back the closure's answer and
 ///   loses what it wrote;
 /// - `phy::Loopback`, alone in its module, keeps its frames in a `VecDeque`, which Aeneas's library
@@ -880,9 +880,6 @@ fn left_out(name: &str) -> Vec<String> {
             items.push(format!("{{impl core::cmp::Eq for {krate}::{compared}}}"));
         }
         for call in [
-            "_::listen_with",
-            "_::connect_with",
-            "_::bind_udp_with",
             "_::send_broadcast_with",
             "view::_::send_with",
             "view::_::send_to_with",

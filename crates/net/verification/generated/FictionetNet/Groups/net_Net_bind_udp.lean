@@ -3,12 +3,12 @@ module
 public import Aeneas
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_Use
+public import FictionetStack.Groups.sockets_udp_UdpOptions_new
 public import FictionetNet.Groups.net_error_Error
 public import FictionetNet.Groups.net_Net
 public import FictionetNet.Groups.net_handles_UdpSocket
 public import FictionetNet.Groups.wire_IpListenEndpoint
-public import FictionetNet.Groups.net_Net_new_udp
-public import FictionetNet.Groups.net_Net_bind_row
+public import FictionetNet.Groups.net_Net_bind_udp_with
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -54,24 +54,9 @@ def net.Net.bind_udp
     Clause1_Clause0_Meta Clause1_Clause0_Payload Clause1_Clause0_Rows
     Clause1_Clause0_Addresses R MB))
   := do
-  let ile ← coreconvertIntoT4IpListenEndpointInst.into «local»
-  let local1 ←
-    core.convert.IntoFrom.into
-      fictionet_stack.sockets.ListenEndpoint.Insts.CoreConvertFromIpListenEndpoint
-      ile
-  let (r, self1) ←
-    net.Net.new_udp fictionet_stacksocketsTcpMemoryInst
-      fictionet_stacksocketsUdpMemoryInst self
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let (h, options) := val
-    net.Net.bind_row fictionet_stacksocketsTcpMemoryInst
-      fictionet_stacksocketsUdpMemoryInst self1 h local1 options
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        net.handles.UdpSocket (core.convert.FromSame net.error.Error) residual
-    ok (r1, self1)
+  let uo ← fictionet_stack.sockets.udp.UdpOptions.new
+  net.Net.bind_udp_with fictionet_stacksocketsTcpMemoryInst
+    fictionet_stacksocketsUdpMemoryInst coreconvertIntoT4IpListenEndpointInst
+    self «local» uo
 
 end fictionet_net

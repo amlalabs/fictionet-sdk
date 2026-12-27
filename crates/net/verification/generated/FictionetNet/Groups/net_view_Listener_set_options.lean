@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_tcp_OptionsError
 public import FictionetStack.Groups.sockets_tcp_TcpOptions
+public import FictionetStack.Groups.sockets_tcp_TcpOptions_get_hop_limit
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetNet.Groups.net_error_Error
 public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromOptionsError_from
@@ -47,26 +48,19 @@ def net.view.Listener.set_options
   let tl ← coreopsderefDerefMutLTcpListenerInst.derefInst.deref self.handle
   match tl.listening.row with
   | none =>
-    let (o, b) ←
-      match options.hop_limit with
-      | none => ok (none, false)
-      | some i =>
-        do
-        let b1 ← match i with
-                   | 0#uscalar => ok true
-                   | _ => ok false
-        ok (options.hop_limit, b1)
+    let o ← fictionet_stack.sockets.tcp.TcpOptions.get_hop_limit options
+    let b ←
+      match o with
+      | none => ok false
+      | some i => match i with
+                  | 0#uscalar => ok true
+                  | _ => ok false
     if b
     then ok (core.result.Result.Err net.error.Error.InvalidOption, self)
     else
       let (tl1, deref_mut_back) ←
         coreopsderefDerefMutLTcpListenerInst.deref_mut self.handle
-      let t :=
-        deref_mut_back
-          {
-            listening :=
-              { tl1.listening with options := { options with hop_limit := o } }
-          }
+      let t := deref_mut_back { listening := { tl1.listening with options } }
       ok (core.result.Result.Ok (), { self with handle := t })
   | some h =>
     let (ts, deref_mut_back) ←

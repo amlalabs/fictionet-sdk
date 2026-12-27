@@ -7,7 +7,7 @@
 use std::collections::VecDeque;
 
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::tcp::State;
+use fictionet_net::socket::tcp::{State, TcpOptions};
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
 use fictionet_net::{Error, Limits, Net, OwnedNet, Secrets, TcpListener, TcpStream, net_storage};
@@ -385,9 +385,13 @@ mod rules {
     pub fn after_the_user_timeout<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
         let (ours, theirs) = w.connected();
         w.deliver(&theirs, DATA);
-        let mut options = w.net.tcp_mut(&ours).options().unwrap();
-        options.timeout = Some(Duration::from_millis(2000));
-        w.net.tcp_mut(&ours).set_options(&options).unwrap();
+        let options = w
+            .net
+            .tcp_mut(&ours)
+            .options()
+            .unwrap()
+            .timeout(Some(Duration::from_millis(2000)));
+        w.net.tcp_mut(&ours).set_options(options).unwrap();
         w.up = false;
         assert_eq!(w.net.tcp_mut(&ours).send(b"lost"), Ok(4));
         w.run(5000);
@@ -397,9 +401,13 @@ mod rules {
     pub fn after_unanswered_keep_alives<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
         let (ours, theirs) = w.connected();
         w.deliver(&theirs, DATA);
-        let mut options = w.net.tcp_mut(&ours).options().unwrap();
-        options.keep_alive = Some(Duration::from_millis(1000));
-        w.net.tcp_mut(&ours).set_options(&options).unwrap();
+        let options = w
+            .net
+            .tcp_mut(&ours)
+            .options()
+            .unwrap()
+            .keep_alive(Some(Duration::from_millis(1000)));
+        w.net.tcp_mut(&ours).set_options(options).unwrap();
         w.up = false;
         w.run(60_000);
         w.reads(&ours, DATA, Error::TimedOut);
@@ -415,9 +423,13 @@ mod rules {
         w.net.close(ours).unwrap();
 
         let (ours, _theirs) = w.connected();
-        let mut options = w.net.tcp_mut(&ours).options().unwrap();
-        options.timeout = Some(Duration::from_millis(2000));
-        w.net.tcp_mut(&ours).set_options(&options).unwrap();
+        let options = w
+            .net
+            .tcp_mut(&ours)
+            .options()
+            .unwrap()
+            .timeout(Some(Duration::from_millis(2000)));
+        w.net.tcp_mut(&ours).set_options(options).unwrap();
         w.up = false;
         assert_eq!(w.net.tcp_mut(&ours).send(b"lost"), Ok(4));
         w.run(5000);
@@ -453,9 +465,13 @@ mod rules {
         w.net.close(ours).unwrap();
 
         let (ours, _theirs) = w.connected();
-        let mut options = w.net.tcp_mut(&ours).options().unwrap();
-        options.timeout = Some(Duration::from_millis(2000));
-        w.net.tcp_mut(&ours).set_options(&options).unwrap();
+        let options = w
+            .net
+            .tcp_mut(&ours)
+            .options()
+            .unwrap()
+            .timeout(Some(Duration::from_millis(2000)));
+        w.net.tcp_mut(&ours).set_options(options).unwrap();
         w.up = false;
         assert_eq!(w.net.tcp_mut(&ours).send(b"lost"), Ok(4));
         w.run(5000);
@@ -545,7 +561,10 @@ mod rules {
     ) {
         let mut listener = w
             .net
-            .listen_with(80, |o| o.keep_alive = Some(Duration::from_millis(1000)))
+            .listen_with(
+                80,
+                TcpOptions::new().keep_alive(Some(Duration::from_millis(1000))),
+            )
             .unwrap();
         let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 1), 80);
         let theirs = w.peer.connect(to, 0).unwrap();

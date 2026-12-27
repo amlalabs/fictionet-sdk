@@ -257,9 +257,13 @@ fn ends_after(what: What, way: Way, family: Family, bare: bool) -> i64 {
         // The time the connection takes to open.
         made += 40;
     }
-    let mut options = c.h.net.tcp(&stream).options().unwrap();
-    options.timeout = Some(Duration::from_secs(10));
-    c.h.net.tcp_mut(&stream).set_options(&options).unwrap();
+    let options =
+        c.h.net
+            .tcp(&stream)
+            .options()
+            .unwrap()
+            .timeout(Some(Duration::from_secs(10)));
+    c.h.net.tcp_mut(&stream).set_options(options).unwrap();
     while c.h.net.tcp(&stream).status().unwrap().state != State::Closed {
         let now = Instant::from_millis(c.h.now);
         let next = c.h.net.poll_at(now).expect("a timer runs");

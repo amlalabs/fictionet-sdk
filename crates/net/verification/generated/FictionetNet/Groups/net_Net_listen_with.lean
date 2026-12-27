@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.sockets_SocketSet_add_tcp
 public import FictionetStack.Groups.sockets_SocketSet_remove_tcp
 public import FictionetStack.Groups.sockets_SocketSet_tcp_mut
-public import FictionetStack.Groups.sockets_TcpHandle
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_tcp_OptionsError
 public import FictionetStack.Groups.sockets_tcp_TcpOptions
@@ -13,7 +13,9 @@ public import FictionetNet.Groups.net_error_Error
 public import FictionetNet.Groups.net_Net
 public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromListenError_from
 public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromOptionsError_from
+public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromFull_from
 public import FictionetNet.Groups.net_handles_TcpListener
+public import FictionetNet.Groups.wire_IpListenEndpoint
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,10 +33,11 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_net
-/-- [fictionet_net::net::{fictionet_net::net::Net<TM, UM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed, Clause1_Entries, Clause1_Clause0_Meta, Clause1_Clause0_Payload, Clause1_Clause0_Rows, Clause1_Clause0_Addresses, R, MB>}::listen_row]:
-    Source: 'crates/net/src/net.rs' -/
-def net.Net.listen_row
-  {TM : Type _} {UM : Type _} {Clause0_Entries : Type _}
+/-- [fictionet_net::net::{fictionet_net::net::Net<TM, UM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed, Clause1_Entries, Clause1_Clause0_Meta, Clause1_Clause0_Payload, Clause1_Clause0_Rows, Clause1_Clause0_Addresses, R, MB>}::listen_with]:
+    Source: 'crates/net/src/net.rs'
+    Visibility: public -/
+def net.Net.listen_with
+  {TM : Type _} {UM : Type _} {T4 : Type _} {Clause0_Entries : Type _}
   {Clause0_Clause0_Buffer : Type _} {Clause0_Clause0_Runs : Type _}
   {Clause0_Clause0_Rows : Type _} {Clause0_Clause0_Owed : Type _}
   {Clause1_Entries : Type _} {Clause1_Clause0_Meta : Type _}
@@ -46,12 +49,12 @@ def net.Net.listen_row
   (fictionet_stacksocketsUdpMemoryInst : fictionet_stack.sockets.UdpMemory UM
   Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
   Clause1_Clause0_Rows Clause1_Clause0_Addresses)
+  (coreconvertIntoT4IpListenEndpointInst : core.convert.Into T4
+  wire.IpListenEndpoint)
   (self : net.Net TM UM Clause0_Entries Clause0_Clause0_Buffer
   Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
   Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
-  Clause1_Clause0_Rows Clause1_Clause0_Addresses R MB)
-  (h : fictionet_stack.sockets.TcpHandle)
-  («local» : fictionet_stack.sockets.ListenEndpoint)
+  Clause1_Clause0_Rows Clause1_Clause0_Addresses R MB) («local» : T4)
   (options : fictionet_stack.sockets.tcp.TcpOptions) :
   Result ((core.result.Result net.handles.TcpListener net.error.Error) ×
     (net.Net TM UM Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
@@ -59,43 +62,61 @@ def net.Net.listen_row
     Clause1_Clause0_Meta Clause1_Clause0_Payload Clause1_Clause0_Rows
     Clause1_Clause0_Addresses R MB))
   := do
-  let (tcp, tcp_mut_back) ←
-    fictionet_stack.sockets.SocketSet.tcp_mut
+  let ile ← coreconvertIntoT4IpListenEndpointInst.into «local»
+  let local1 ←
+    core.convert.IntoFrom.into
+      fictionet_stack.sockets.ListenEndpoint.Insts.CoreConvertFromIpListenEndpoint
+      ile
+  let (r, ss) ←
+    fictionet_stack.sockets.SocketSet.add_tcp
       fictionet_stacksocketsTcpMemoryInst fictionet_stacksocketsUdpMemoryInst
       self.sockets
-  let (r, tcp1) ←
-    fictionet_stack.sockets.tcp.TcpSockets.set_options
-      fictionet_stacksocketsTcpMemoryInst tcp h options
-  match r with
-  | core.result.Result.Ok _ =>
-    let (r1, tcp2) ←
-      fictionet_stack.sockets.tcp_calls.TcpSockets.listen
-        fictionet_stacksocketsTcpMemoryInst tcp1 h «local»
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let (tcp, tcp_mut_back) ←
+      fictionet_stack.sockets.SocketSet.tcp_mut
+        fictionet_stacksocketsTcpMemoryInst fictionet_stacksocketsUdpMemoryInst
+        ss
+    let (r1, tcp1) ←
+      fictionet_stack.sockets.tcp.TcpSockets.set_options
+        fictionet_stacksocketsTcpMemoryInst tcp val options
     match r1 with
     | core.result.Result.Ok _ =>
-      let ss := tcp_mut_back tcp2
-      ok (core.result.Result.Ok
-        { listening := { row := (some h), «local», options } },
-        { self with sockets := ss })
+      let (r2, tcp2) ←
+        fictionet_stack.sockets.tcp_calls.TcpSockets.listen
+          fictionet_stacksocketsTcpMemoryInst tcp1 val local1
+      match r2 with
+      | core.result.Result.Ok _ =>
+        let ss1 := tcp_mut_back tcp2
+        ok (core.result.Result.Ok
+          { listening := { row := (some val), «local» := local1, options } },
+          { self with sockets := ss1 })
+      | core.result.Result.Err e =>
+        let refused ←
+          core.convert.IntoFrom.into
+            net.error.Error.Insts.CoreConvertFromListenError e
+        let ss1 := tcp_mut_back tcp2
+        let (_, ss2) ←
+          fictionet_stack.sockets.SocketSet.remove_tcp
+            fictionet_stacksocketsTcpMemoryInst
+            fictionet_stacksocketsUdpMemoryInst ss1 val
+        ok (core.result.Result.Err refused, { self with sockets := ss2 })
     | core.result.Result.Err e =>
       let refused ←
         core.convert.IntoFrom.into
-          net.error.Error.Insts.CoreConvertFromListenError e
-      let ss := tcp_mut_back tcp2
-      let (_, ss1) ←
+          net.error.Error.Insts.CoreConvertFromOptionsError e
+      let ss1 := tcp_mut_back tcp1
+      let (_, ss2) ←
         fictionet_stack.sockets.SocketSet.remove_tcp
           fictionet_stacksocketsTcpMemoryInst
-          fictionet_stacksocketsUdpMemoryInst ss h
-      ok (core.result.Result.Err refused, { self with sockets := ss1 })
-  | core.result.Result.Err e =>
-    let refused ←
-      core.convert.IntoFrom.into
-        net.error.Error.Insts.CoreConvertFromOptionsError e
-    let ss := tcp_mut_back tcp1
-    let (_, ss1) ←
-      fictionet_stack.sockets.SocketSet.remove_tcp
-        fictionet_stacksocketsTcpMemoryInst fictionet_stacksocketsUdpMemoryInst
-        ss h
-    ok (core.result.Result.Err refused, { self with sockets := ss1 })
+          fictionet_stacksocketsUdpMemoryInst ss1 val
+      ok (core.result.Result.Err refused, { self with sockets := ss2 })
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        net.handles.TcpListener net.error.Error.Insts.CoreConvertFromFull
+        residual
+    ok (r1, { self with sockets := ss })
 
 end fictionet_net

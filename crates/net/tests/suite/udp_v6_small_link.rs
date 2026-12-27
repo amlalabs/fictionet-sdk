@@ -84,9 +84,7 @@ fn check_small_link<TM: TcpMemory, UM: UdpMemory>(
     }
 
     let socket = net
-        .bind_udp_with(4000, |opts: &mut UdpOptions| {
-            opts.df_mode = df_mode;
-        })
+        .bind_udp_with(4000, UdpOptions::new().df_mode(df_mode))
         .unwrap();
 
     let to6 = if named_source {

@@ -221,9 +221,13 @@ fn accept_reads_options() {
     let mut host = Host::new();
     let (stream, ..) = host.open(0, 60_000);
     let new = host.net.tcp(&stream).options().unwrap();
-    assert_eq!(new.ack_delay, Some(Duration::from_millis(10)));
-    assert!(new.nagle_enabled && !new.timestamps && new.tos == 0);
-    assert!(new.timeout.is_none() && new.keep_alive.is_none() && new.hop_limit.is_none());
+    assert_eq!(new.get_ack_delay(), Some(Duration::from_millis(10)));
+    assert!(new.get_nagle() && !new.get_timestamps() && new.get_tos() == 0);
+    assert!(
+        new.get_timeout().is_none()
+            && new.get_keep_alive().is_none()
+            && new.get_hop_limit().is_none()
+    );
     for micros in [
         None,
         Some(0),
@@ -232,24 +236,32 @@ fn accept_reads_options() {
         Some(7_654_321),
         Some(u64::MAX),
     ] {
-        let mut asked = new;
         let wait = micros.map(Duration::from_micros);
-        (asked.timeout, asked.keep_alive, asked.ack_delay) = (wait, wait, wait);
-        (asked.nagle_enabled, asked.hop_limit, asked.tos) = (false, Some(9), 4);
-        host.net.tcp_mut(&stream).set_options(&asked).unwrap();
+        let asked = new
+            .timeout(wait)
+            .keep_alive(wait)
+            .ack_delay(wait)
+            .nagle(false)
+            .hop_limit(Some(9))
+            .tos(4);
+        host.net.tcp_mut(&stream).set_options(asked).unwrap();
         let read = host.net.tcp(&stream).options().unwrap();
         println!("{micros:?}: {read:?}");
         let whole = |d: Option<Duration>| d.map_or(u64::MAX, |d| d.total_micros() / 1000);
-        assert_eq!(whole(read.timeout), whole(wait), "timeout of {micros:?}");
         assert_eq!(
-            whole(read.keep_alive),
+            whole(read.get_timeout()),
+            whole(wait),
+            "timeout of {micros:?}"
+        );
+        assert_eq!(
+            whole(read.get_keep_alive()),
             whole(wait),
             "keep-alive of {micros:?}"
         );
         let delay = |d: Option<Duration>| d.map_or(0, |d| d.total_micros() / 1000);
-        assert_eq!(delay(read.ack_delay), delay(wait).min(200));
+        assert_eq!(delay(read.get_ack_delay()), delay(wait).min(200));
         assert_eq!(
-            (read.nagle_enabled, read.hop_limit, read.tos),
+            (read.get_nagle(), read.get_hop_limit(), read.get_tos()),
             (false, Some(9), 4)
         );
     }

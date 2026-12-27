@@ -33,7 +33,7 @@ use std::rc::Rc;
 
 use fictionet_layer_udp::MIN_RECEIVE_BUFFER;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::udp::UdpStatus;
+use fictionet_net::socket::udp::{UdpOptions, UdpStatus};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{
     HardwareAddress, IpAddress, IpCidr, IpEndpoint, IpListenEndpoint, Ipv4Address,
@@ -255,15 +255,14 @@ fn test_set_hop_limit_zero() {
     let mut host = Host::new(&[LOCAL_ADDR], 1);
     assert_eq!(
         host.net
-            .bind_udp_with(LOCAL_PORT, |o| o.hop_limit = Some(0))
+            .bind_udp_with(LOCAL_PORT, UdpOptions::new().hop_limit(Some(0)))
             .err(),
         Some(Error::InvalidOption)
     );
     let s = host.bind(LOCAL_PORT).unwrap();
     let mut udp = host.net.udp_mut(&s);
-    let mut options = udp.options().unwrap();
-    options.hop_limit = Some(0);
-    assert_eq!(udp.set_options(&options), Err(Error::InvalidOption));
+    let options = udp.options().unwrap().hop_limit(Some(0));
+    assert_eq!(udp.set_options(options), Err(Error::InvalidOption));
 }
 
 /// smoltcp's send on a socket not yet bound is refused with
@@ -409,10 +408,12 @@ fn test_set_hop_limit() {
     let mut host = Host::new(&[LOCAL_ADDR], 1);
     let s = host.bind(LOCAL_END).unwrap();
     let mut udp = host.net.udp_mut(&s);
-    let mut options = udp.options().unwrap();
-    options.hop_limit = Some(0x2a);
-    udp.set_options(&options).unwrap();
-    assert_eq!(host.net.udp(&s).options().unwrap().hop_limit, Some(0x2a));
+    let options = udp.options().unwrap().hop_limit(Some(0x2a));
+    udp.set_options(options).unwrap();
+    assert_eq!(
+        host.net.udp(&s).options().unwrap().get_hop_limit(),
+        Some(0x2a)
+    );
     assert_eq!(host.send_slice(&s, b"abcdef", REMOTE_END), Ok(()));
 }
 

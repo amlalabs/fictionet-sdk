@@ -123,36 +123,36 @@ impl TcpOptions {
             CUBIC => Algorithm::Cubic,
             _ => return Err(Code::Argument),
         };
-        Ok(RustTcpOptions {
-            timeout: duration(self.timeout_us),
-            keep_alive: duration(self.keep_alive_us),
-            ack_delay: duration(self.ack_delay_us),
-            nagle_enabled: self.nagle != 0,
-            hop_limit: if self.hop_limit == 0 {
-                None
-            } else {
-                Some(self.hop_limit)
-            },
-            tos: self.tos,
-            congestion_control,
-            timestamps: self.timestamps != 0,
-        })
+        let hop_limit = if self.hop_limit == 0 {
+            None
+        } else {
+            Some(self.hop_limit)
+        };
+        Ok(RustTcpOptions::new()
+            .timeout(duration(self.timeout_us))
+            .keep_alive(duration(self.keep_alive_us))
+            .ack_delay(duration(self.ack_delay_us))
+            .nagle(self.nagle != 0)
+            .hop_limit(hop_limit)
+            .tos(self.tos)
+            .congestion_control(congestion_control)
+            .timestamps(self.timestamps != 0))
     }
 
     /// `o` as C holds it.
     pub(crate) fn of(o: &RustTcpOptions) -> Self {
         Self {
-            timeout_us: micros(o.timeout),
-            keep_alive_us: micros(o.keep_alive),
-            ack_delay_us: micros(o.ack_delay),
-            nagle: o.nagle_enabled.into(),
-            hop_limit: o.hop_limit.unwrap_or(0),
-            tos: o.tos,
-            congestion: match o.congestion_control {
+            timeout_us: micros(o.get_timeout()),
+            keep_alive_us: micros(o.get_keep_alive()),
+            ack_delay_us: micros(o.get_ack_delay()),
+            nagle: o.get_nagle().into(),
+            hop_limit: o.get_hop_limit().unwrap_or(0),
+            tos: o.get_tos(),
+            congestion: match o.get_congestion_control() {
                 Algorithm::Reno => RENO,
                 Algorithm::Cubic => CUBIC,
             },
-            timestamps: o.timestamps.into(),
+            timestamps: o.get_timestamps().into(),
         }
     }
 }

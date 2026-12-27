@@ -8,7 +8,7 @@ use std::collections::VecDeque;
 use std::{iter, mem};
 
 use fictionet::net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet::net::socket::tcp::State;
+use fictionet::net::socket::tcp::{State, TcpOptions};
 use fictionet::net::time::{Duration, Instant};
 use fictionet::net::wire::{
     HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address, Ipv6Address,
@@ -887,15 +887,19 @@ fn exercise_unrouted_tcp_timeout(
 ) {
     let c4 = world.hosts[0]
         .net
-        .connect_with(IpEndpoint::new(blackhole_v4, 80), 0, |o| {
-            o.timeout = Some(Duration::from_millis(400));
-        })
+        .connect_with(
+            IpEndpoint::new(blackhole_v4, 80),
+            0,
+            TcpOptions::new().timeout(Some(Duration::from_millis(400))),
+        )
         .unwrap();
     let c6 = world.hosts[0]
         .net
-        .connect_with(IpEndpoint::new(blackhole_v6, 80), 0, |o| {
-            o.timeout = Some(Duration::from_millis(400));
-        })
+        .connect_with(
+            IpEndpoint::new(blackhole_v6, 80),
+            0,
+            TcpOptions::new().timeout(Some(Duration::from_millis(400))),
+        )
         .unwrap();
     for _ in 0..80 {
         world.tick(10);

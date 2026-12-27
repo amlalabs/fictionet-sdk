@@ -12,6 +12,7 @@ use std::rc::Rc;
 use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
+use fictionet_net::socket::tcp::TcpOptions;
 use fictionet_net::socket::udp::{DfMode, SendRefusal, UdpError};
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{
@@ -119,13 +120,12 @@ impl Host {
 
     fn set_df_mode(&mut self, mode: DfMode) {
         let mut udp = self.net.udp_mut(&self.socket);
-        let mut options = udp.options().unwrap();
-        options.df_mode = mode;
-        udp.set_options(&options).unwrap();
+        let options = udp.options().unwrap().df_mode(mode);
+        udp.set_options(options).unwrap();
     }
 
     fn df_mode(&mut self) -> DfMode {
-        self.net.udp(&self.socket).options().unwrap().df_mode
+        self.net.udp(&self.socket).options().unwrap().get_df_mode()
     }
 
     fn take_icmp_error(&mut self) -> Option<IcmpMessage> {
@@ -142,7 +142,9 @@ impl Host {
 
     /// A TCP socket with immediate ACKs listening on `port`.
     fn listen(&mut self, port: u16) -> fictionet_net::TcpListener {
-        self.net.listen_with(port, |o| o.ack_delay = None).unwrap()
+        self.net
+            .listen_with(port, TcpOptions::new().ack_delay(None))
+            .unwrap()
     }
 
     /// The connection `listener` took. The listener, the host's only one on
@@ -162,7 +164,7 @@ impl Host {
     /// `port`.
     fn connect(&mut self, remote: IpEndpoint, port: u16) -> TcpStream {
         self.net
-            .connect_with(remote, port, |o| o.ack_delay = None)
+            .connect_with(remote, port, TcpOptions::new().ack_delay(None))
             .unwrap()
     }
 

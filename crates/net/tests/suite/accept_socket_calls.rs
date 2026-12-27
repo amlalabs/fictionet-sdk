@@ -191,14 +191,13 @@ fn accept_socket_calls_of_a_stream() {
     assert_eq!(status.remote.unwrap().port, 80);
 
     let mut options = w.a.tcp(&w.client).options().unwrap();
-    options.nagle_enabled = !options.nagle_enabled;
-    options.hop_limit = Some(7);
-    w.a.tcp_mut(&w.client).set_options(&options).unwrap();
+    options = options.nagle(!options.get_nagle()).hop_limit(Some(7));
+    w.a.tcp_mut(&w.client).set_options(options).unwrap();
     let kept = format!("{:?}", w.a.tcp(&w.client).options().unwrap());
     assert_eq!(kept, format!("{options:?}"));
-    options.hop_limit = Some(0);
+    options = options.hop_limit(Some(0));
     assert_eq!(
-        w.a.tcp_mut(&w.client).set_options(&options),
+        w.a.tcp_mut(&w.client).set_options(options),
         Err(Error::InvalidOption)
     );
     assert_eq!(
@@ -257,7 +256,7 @@ fn accept_socket_calls_of_a_stream() {
         let gone = Err(Error::InvalidHandle);
         assert_eq!(empty.tcp(&server).status().map(|_| ()), gone);
         assert_eq!(empty.tcp(&server).options().map(|_| ()), gone);
-        assert_eq!(empty.tcp_mut(&server).set_options(&options), gone);
+        assert_eq!(empty.tcp_mut(&server).set_options(options), gone);
         assert_eq!(empty.tcp_mut(&server).shutdown(), gone);
         assert_eq!(empty.tcp_mut(&server).take_error().map(|_| ()), gone);
         assert_eq!(empty.tcp_mut(&server).take_abandoned().map(|_| ()), gone);
@@ -281,18 +280,21 @@ fn accept_socket_calls_of_a_listener() {
     assert_eq!(listens(&w), Ok(true));
     let state = |w: &World| w.b.listener(&w.listener).status().unwrap().map(|s| s.state);
     assert_eq!(state(&w), Some(State::Listen));
-    let mut options = w.b.listener(&w.listener).options().unwrap();
-    options.hop_limit = Some(9);
+    let mut options =
+        w.b.listener(&w.listener)
+            .options()
+            .unwrap()
+            .hop_limit(Some(9));
     w.b.listener_mut(&mut w.listener)
-        .set_options(&options)
+        .set_options(options)
         .unwrap();
-    options.hop_limit = Some(0);
+    options = options.hop_limit(Some(0));
     assert_eq!(
-        w.b.listener_mut(&mut w.listener).set_options(&options),
+        w.b.listener_mut(&mut w.listener).set_options(options),
         Err(Error::InvalidOption)
     );
     assert_eq!(
-        w.b.listener(&w.listener).options().unwrap().hop_limit,
+        w.b.listener(&w.listener).options().unwrap().get_hop_limit(),
         Some(9)
     );
 
@@ -303,9 +305,9 @@ fn accept_socket_calls_of_a_listener() {
     assert_eq!(state(&w), Some(State::SynReceived));
     assert_eq!(listens(&w), Ok(true));
     assert_eq!(w.wb.tx[0][8], 9);
-    options.hop_limit = Some(11);
+    options = options.hop_limit(Some(11));
     w.b.listener_mut(&mut w.listener)
-        .set_options(&options)
+        .set_options(options)
         .unwrap();
     w.wa.rx.append(&mut w.wb.tx);
     w.settle(2);
@@ -316,31 +318,31 @@ fn accept_socket_calls_of_a_listener() {
     let taken = [81, 82].map(|port| w.b.listen(port).unwrap());
     let server = w.b.accept(&mut w.listener).unwrap().unwrap();
     assert_eq!(
-        w.b.tcp(&server).options().unwrap().hop_limit,
+        w.b.tcp(&server).options().unwrap().get_hop_limit(),
         Some(11),
         "it started with them"
     );
     assert_eq!(state(&w), None);
     assert_eq!(listens(&w), Ok(false));
-    options.hop_limit = Some(0);
+    options = options.hop_limit(Some(0));
     assert_eq!(
-        w.b.listener_mut(&mut w.listener).set_options(&options),
+        w.b.listener_mut(&mut w.listener).set_options(options),
         Err(Error::InvalidOption)
     );
     assert_eq!(
-        w.b.listener(&w.listener).options().unwrap().hop_limit,
+        w.b.listener(&w.listener).options().unwrap().get_hop_limit(),
         Some(11)
     );
-    options.hop_limit = Some(13);
+    options = options.hop_limit(Some(13));
     w.b.listener_mut(&mut w.listener)
-        .set_options(&options)
+        .set_options(options)
         .unwrap();
     assert_eq!(
-        w.b.listener(&w.listener).options().unwrap().hop_limit,
+        w.b.listener(&w.listener).options().unwrap().get_hop_limit(),
         Some(13)
     );
     assert_eq!(
-        w.b.tcp(&server).options().unwrap().hop_limit,
+        w.b.tcp(&server).options().unwrap().get_hop_limit(),
         Some(11),
         "the one it gave keeps its own"
     );
@@ -364,7 +366,7 @@ fn accept_socket_calls_of_a_listener() {
     assert_eq!(empty.listener(&second).status().map(|_| ()), gone);
     assert_eq!(empty.listener(&second).is_listening().map(|_| ()), gone);
     assert_eq!(empty.listener(&second).options().map(|_| ()), gone);
-    assert_eq!(empty.listener_mut(&mut second).set_options(&options), gone);
+    assert_eq!(empty.listener_mut(&mut second).set_options(options), gone);
     let refused = empty.abort(second).unwrap_err();
     assert_eq!(refused.error(), Error::InvalidHandle);
     b.abort(refused.into_socket()).unwrap();
@@ -406,15 +408,14 @@ fn accept_socket_calls_of_udp() {
     let socket = w.a.bind_udp(5000).unwrap();
     let before = rest(&w.a, &w.b, &w.others);
     assert_eq!(w.a.udp(&socket).status().unwrap().endpoint.port, 5000);
-    let mut options = w.a.udp(&socket).options().unwrap();
-    options.hop_limit = Some(3);
-    w.a.udp_mut(&socket).set_options(&options).unwrap();
-    options.hop_limit = Some(0);
+    let mut options = w.a.udp(&socket).options().unwrap().hop_limit(Some(3));
+    w.a.udp_mut(&socket).set_options(options).unwrap();
+    options = options.hop_limit(Some(0));
     assert_eq!(
-        w.a.udp_mut(&socket).set_options(&options),
+        w.a.udp_mut(&socket).set_options(options),
         Err(Error::InvalidOption)
     );
-    assert_eq!(w.a.udp(&socket).options().unwrap().hop_limit, Some(3));
+    assert_eq!(w.a.udp(&socket).options().unwrap().get_hop_limit(), Some(3));
     assert_eq!(w.a.udp_mut(&socket).take_error(), Ok(None));
     w.a.udp_mut(&socket).send_to(b"x", (v4(2), 7)).unwrap();
     let (from_a, _) = w.settle(1);
@@ -432,7 +433,7 @@ fn accept_socket_calls_of_udp() {
     let gone = Err(Error::InvalidHandle);
     assert_eq!(w.a.udp(&stranger).status().map(|_| ()), gone);
     assert_eq!(w.a.udp(&stranger).options().map(|_| ()), gone);
-    assert_eq!(w.a.udp_mut(&stranger).set_options(&options), gone);
+    assert_eq!(w.a.udp_mut(&stranger).set_options(options), gone);
     assert_eq!(w.a.udp_mut(&stranger).take_error().map(|_| ()), gone);
 
     // The addresses of a datagram read back as they were given.

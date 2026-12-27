@@ -249,7 +249,6 @@ public import FictionetNet.Groups.net_view_Listener_is_listening_closure_Insts_C
 public import FictionetNet.Groups.net_view_Listener_is_listening
 public import FictionetNet.Groups.net_view_Listener_options
 public import FictionetNet.Groups.net_view_Listener_set_options
-public import FictionetNet.Groups.net_OnUnwind
 public import FictionetNet.Groups.net_Net_Insts_CoreCloneClone_clone
 public import FictionetNet.Groups.net_NetBorrowTcpBorrowUdp0FalseMutSliceTcpEntryMutSliceU8MutSliceRunMutSliceConnMutSliceU8MutSliceRunMutSliceOwedMutSliceUdpEntryMutSliceMet_54769f165f372de4
 public import FictionetNet.Groups.net_broadcast
@@ -277,13 +276,11 @@ public import FictionetNet.Groups.net_Net_set_reassembly_timeout
 public import FictionetNet.Groups.net_Net_learn_neighbour4
 public import FictionetNet.Groups.net_Net_udp_max_sizes
 public import FictionetNet.Groups.wire_IpListenEndpoint
-public import FictionetNet.Groups.net_Net_listen_row
-public import FictionetNet.Groups.net_Net_new_tcp
+public import FictionetNet.Groups.net_Net_listen_with
 public import FictionetNet.Groups.net_Net_listen
-public import FictionetNet.Groups.net_Net_connect_row
-public import FictionetNet.Groups.net_Net_new_udp
-public import FictionetNet.Groups.net_Net_bind_row
+public import FictionetNet.Groups.net_Net_connect_with
 public import FictionetNet.Groups.net_Net_connect
+public import FictionetNet.Groups.net_Net_bind_udp_with
 public import FictionetNet.Groups.net_Net_bind_udp
 public import FictionetNet.Groups.net_Net_accept_closure
 public import FictionetNet.Groups.net_Net_accept

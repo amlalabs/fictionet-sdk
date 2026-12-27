@@ -256,13 +256,23 @@ mod ours {
             let mut b = net(&mut db, 2, net_limits(n, 65535, 1, 8, 8192));
             let mut listeners = Vec::new();
             for _ in 0..n {
-                listeners.push(b.listen_with(80, |o| o.ack_delay = None).unwrap());
+                listeners.push(
+                    b.listen_with(
+                        80,
+                        fictionet_net::socket::tcp::TcpOptions::new().ack_delay(None),
+                    )
+                    .unwrap(),
+                );
             }
             let mut clients = Vec::new();
             for i in 0..n {
                 let remote = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80);
                 let c = a
-                    .connect_with(remote, 10000 + i as u16, |o| o.ack_delay = None)
+                    .connect_with(
+                        remote,
+                        10000 + i as u16,
+                        fictionet_net::socket::tcp::TcpOptions::new().ack_delay(None),
+                    )
                     .unwrap();
                 clients.push(c);
             }

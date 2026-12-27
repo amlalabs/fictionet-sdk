@@ -8,11 +8,12 @@ use crate::error::Code;
 use crate::state::{Net, Out, RustNet, State, TcpSlot, enter, run};
 use crate::types::{Endpoint, Handle, TcpListener, TcpOptions, TcpStatus, TcpStream};
 
-/// The settings at `options`, checked, or `None` for null.
-fn settings(
-    options: Option<TcpOptions>,
-) -> Result<Option<fictionet_net::socket::tcp::TcpOptions>, Code> {
-    options.map(|o| o.rust()).transpose()
+/// The settings at `options`, checked: the defaults for null.
+fn settings(options: Option<TcpOptions>) -> Result<fictionet_net::socket::tcp::TcpOptions, Code> {
+    options.map_or_else(
+        || Ok(fictionet_net::socket::tcp::TcpOptions::new()),
+        |o| o.rust(),
+    )
 }
 
 /// Takes the socket out of the record `h` names and gives it to `give`;
@@ -59,11 +60,7 @@ pub unsafe extern "C" fn fnet_listen(
         let (local, out) = (local?.local()?, out?);
         let options = settings(options)?;
         let at = s.free_tcp()?;
-        let l = s.net.listen_with(local, |o| {
-            if let Some(given) = options {
-                *o = given;
-            }
-        })?;
+        let l = s.net.listen_with(local, options)?;
         out.put(s.fill_tcp(at, TcpSlot::Listener(l)));
         Ok(())
     })
@@ -194,11 +191,7 @@ pub unsafe extern "C" fn fnet_connect(
         };
         let options = settings(options)?;
         let at = s.free_tcp()?;
-        let c = s.net.connect_with(remote, local, |o| {
-            if let Some(given) = options {
-                *o = given;
-            }
-        })?;
+        let c = s.net.connect_with(remote, local, options)?;
         out.put(s.fill_tcp(at, TcpSlot::Stream(c)));
         Ok(())
     })
@@ -370,7 +363,7 @@ pub unsafe extern "C" fn fnet_tcp_set_options(
         s.nothing_out()?;
         let o = given?.rust()?;
         let (net, st) = s.stream(stream)?;
-        net.tcp_mut(st).set_options(&o)?;
+        net.tcp_mut(st).set_options(o)?;
         Ok(())
     })
 }

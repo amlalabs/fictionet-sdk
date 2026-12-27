@@ -38,9 +38,13 @@ fn polls_that_hid_a_change(host: &mut Host, stream: &TcpStream, from: i64) -> Ve
 fn a_poll_that_ends_a_connection_by_its_user_timeout_says_a_socket_changed() {
     let mut host = Host::new();
     let (stream, _, _) = host.open(0, 4096);
-    let mut options = host.net.tcp(&stream).options().unwrap();
-    options.timeout = Some(Duration::from_secs(5));
-    host.net.tcp_mut(&stream).set_options(&options).unwrap();
+    let options = host
+        .net
+        .tcp(&stream)
+        .options()
+        .unwrap()
+        .timeout(Some(Duration::from_secs(5)));
+    host.net.tcp_mut(&stream).set_options(options).unwrap();
     host.net.tcp_mut(&stream).send(b"abc").unwrap();
     assert_eq!(polls_that_hid_a_change(&mut host, &stream, 1), [""; 0]);
 }
@@ -68,10 +72,14 @@ fn a_poll_that_gives_up_a_syn_says_a_socket_changed() {
 fn a_poll_that_ends_an_idle_connection_whose_keep_alives_go_unanswered_says_a_socket_changed() {
     let mut host = Host::new();
     let (stream, _, _) = host.open(0, 4096);
-    let mut options = host.net.tcp(&stream).options().unwrap();
-    options.keep_alive = Some(Duration::from_secs(1));
-    options.timeout = Some(Duration::from_secs(5));
-    host.net.tcp_mut(&stream).set_options(&options).unwrap();
+    let options = host
+        .net
+        .tcp(&stream)
+        .options()
+        .unwrap()
+        .keep_alive(Some(Duration::from_secs(1)))
+        .timeout(Some(Duration::from_secs(5)));
+    host.net.tcp_mut(&stream).set_options(options).unwrap();
     assert_eq!(polls_that_hid_a_change(&mut host, &stream, 1), [""; 0]);
 }
 

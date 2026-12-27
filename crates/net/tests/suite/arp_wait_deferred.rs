@@ -10,6 +10,7 @@ use std::rc::Rc;
 
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
+use fictionet_net::socket::udp::UdpOptions;
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{
     EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address,
@@ -886,9 +887,10 @@ fn ipv4_identifications_reach_the_wire_without_gaps_across_refusals() {
     let mut a = host_a(&mut da);
     let mut b = host(&mut db, EthernetAddress(MAC_B), 8, 2, 2);
     let hu = a
-        .bind_udp_with(40000, |o| {
-            o.df_mode = fictionet_net::socket::udp::DfMode::Dont
-        })
+        .bind_udp_with(
+            40000,
+            UdpOptions::new().df_mode(fictionet_net::socket::udp::DfMode::Dont),
+        )
         .unwrap();
     let to = IpEndpoint::from((IpAddress::v4(10, 0, 0, 2), 9000));
     let address = IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap();

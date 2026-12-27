@@ -11,6 +11,7 @@ use std::rc::Rc;
 use fictionet_net::Route;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
+use fictionet_net::socket::tcp::TcpOptions;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{
     EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address, Ipv6Address,
@@ -133,9 +134,15 @@ fn serve_as_site(medium: Medium) {
         .set_routes(&[Route::new_ipv4_gateway(Ipv4Address::new(10, 0, 0, 2))])
         .unwrap();
 
-    let mut listener = server.listen_with(80, |o| o.ack_delay = None).unwrap();
+    let mut listener = server
+        .listen_with(80, TcpOptions::new().ack_delay(None))
+        .unwrap();
     let client = guest
-        .connect_with(IpEndpoint::new(SITE, 80), 10000, |o| o.ack_delay = None)
+        .connect_with(
+            IpEndpoint::new(SITE, 80),
+            10000,
+            TcpOptions::new().ack_delay(None),
+        )
         .unwrap();
     let resolver = server.bind_udp(53).unwrap();
     let asker = guest.bind_udp(5000).unwrap();

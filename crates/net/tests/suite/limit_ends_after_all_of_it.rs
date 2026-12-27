@@ -7,9 +7,8 @@ use fictionet_net::TcpStream;
 use fictionet_net::time::{Duration, Instant};
 
 fn set_limit(host: &mut Host, stream: &TcpStream, limit: Duration) {
-    let mut options = host.net.tcp(stream).options().unwrap();
-    options.timeout = Some(limit);
-    host.net.tcp_mut(stream).set_options(&options).unwrap();
+    let options = host.net.tcp(stream).options().unwrap().timeout(Some(limit));
+    host.net.tcp_mut(stream).set_options(options).unwrap();
 }
 
 /// When the next poll is needed, after the one at `now`.
@@ -144,7 +143,13 @@ fn a_limit_read_back_and_set_again_stays() {
         let mut limit = Duration::from_micros(set);
         for _ in 0..2 {
             set_limit(&mut host, &stream, limit);
-            limit = host.net.tcp(&stream).options().unwrap().timeout.unwrap();
+            limit = host
+                .net
+                .tcp(&stream)
+                .options()
+                .unwrap()
+                .get_timeout()
+                .unwrap();
             assert_eq!(limit, Duration::from_micros(whole), "{set} us set");
         }
         if set == 1_001_300 {
@@ -198,10 +203,14 @@ fn keeps_alive(every: Duration, limit: Option<Duration>) -> (i64, i64) {
     let (stream, port, nxt) = host.open(0, 1000);
     host.wire.rx.push(peer(port, ISS + 1, nxt, ACK, 1000, b""));
     assert_eq!(poll(&mut host, HEARD), []);
-    let mut options = host.net.tcp(&stream).options().unwrap();
-    options.keep_alive = Some(every);
-    options.timeout = limit;
-    host.net.tcp_mut(&stream).set_options(&options).unwrap();
+    let options = host
+        .net
+        .tcp(&stream)
+        .options()
+        .unwrap()
+        .keep_alive(Some(every))
+        .timeout(limit);
+    host.net.tcp_mut(&stream).set_options(options).unwrap();
     poll(&mut host, HEARD);
     let mut last = HEARD;
     let mut wait = every.total_micros() as i64;

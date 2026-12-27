@@ -10,6 +10,7 @@ use std::rc::Rc;
 use fictionet_net::memory::{
     OwnedTcp, OwnedUdp, STANDARD_MESSAGES, STANDARD_REASSEMBLY, message_arena, reassembly_arena,
 };
+use fictionet_net::socket::tcp::TcpOptions;
 use fictionet_net::{Net, TcpListener, TcpStream};
 
 /// A network whose interface's arenas are `R` and `MB` octets.
@@ -165,7 +166,9 @@ impl<const R: usize, const MB: usize> World<R, MB> {
         };
         let mut a = net(&mut da, 1, v6);
         let mut b = net(&mut db, 2, v6);
-        let listener = b.listen_with(80, |o| o.ack_delay = None).unwrap();
+        let listener = b
+            .listen_with(80, TcpOptions::new().ack_delay(None))
+            .unwrap();
         // The client names its address: an IPv6 one is under test at first.
         let (own_address, server_address) = if v6 {
             (v6_of(1), v6_of(2))
@@ -176,7 +179,7 @@ impl<const R: usize, const MB: usize> World<R, MB> {
             .connect_with(
                 IpEndpoint::new(server_address, 80),
                 (own_address, 10000),
-                |o| o.ack_delay = None,
+                TcpOptions::new().ack_delay(None),
             )
             .unwrap();
         Self {

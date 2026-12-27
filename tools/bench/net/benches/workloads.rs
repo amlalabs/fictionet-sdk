@@ -496,10 +496,13 @@ mod ours {
                 rx_buf: vec![0; 65536],
             };
             if connect {
-                let mut listener = world.b.listen_with(80, |o| o.ack_delay = None).unwrap();
+                let mut listener = world
+                    .b
+                    .listen_with(80, tcp::TcpOptions::new().ack_delay(None))
+                    .unwrap();
                 let client = world
                     .a
-                    .connect_with(server_end(), 10000, |o| o.ack_delay = None)
+                    .connect_with(server_end(), 10000, tcp::TcpOptions::new().ack_delay(None))
                     .unwrap();
                 for _ in 0..4 {
                     world.poll_until_quiet();
@@ -607,10 +610,13 @@ mod ours {
             }
             self.poll_until_quiet();
 
-            let mut listener = self.b.listen_with(80, |o| o.ack_delay = None).unwrap();
+            let mut listener = self
+                .b
+                .listen_with(80, tcp::TcpOptions::new().ack_delay(None))
+                .unwrap();
             let client = self
                 .a
-                .connect_with(server_end(), port, |o| o.ack_delay = None)
+                .connect_with(server_end(), port, tcp::TcpOptions::new().ack_delay(None))
                 .unwrap();
 
             let now = Instant::from_millis(self.now);

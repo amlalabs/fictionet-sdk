@@ -6,7 +6,7 @@ use fictionet_stack::sockets::{AcceptError, Listening, RecvError, TcpHandle};
 
 use super::rows::{Port, net, settle};
 use crate::OwnedNet;
-use crate::socket::tcp::State;
+use crate::socket::tcp::{State, TcpOptions};
 use crate::time::{Duration, Instant};
 use crate::wire::{IpAddress, IpEndpoint};
 
@@ -49,8 +49,7 @@ fn a_row_whose_idle_connection_timed_out_with_nothing_unread_listens_again() {
     let mut nb = net(&mut pb, 2, [2; 32], 2, 0);
     let (_, sb) = nb.split();
     let row = sb.add_tcp().unwrap();
-    let mut options = sb.tcp().options(row).unwrap();
-    options.keep_alive = Some(Duration::from_millis(1000));
+    let options = TcpOptions::new().keep_alive(Some(Duration::from_millis(1000)));
     sb.tcp_mut().set_options(row, &options).unwrap();
     let local = 80.into();
     sb.tcp_mut().listen(row, local).unwrap();
@@ -158,7 +157,7 @@ fn accept_refuses_hop_limit_zero_and_keeps_the_stream() {
     let mut pb = Port::default();
     let (mut nb, mut listener, row) = connected(&mut pb);
     let (_, sb) = nb.split();
-    listener.options.hop_limit = Some(0);
+    listener.options = listener.options.hop_limit(Some(0));
     assert_eq!(sb.accept(&mut listener), Err(AcceptError::InvalidOption));
     assert_eq!(listener.row, Some(row));
 }

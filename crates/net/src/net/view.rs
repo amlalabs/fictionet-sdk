@@ -146,14 +146,21 @@ impl<TM: TcpMemory, T: Deref<Target = TcpSockets<TM>>> Tcp<T> {
 }
 
 impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<T> {
-    /// Sets the connection's settings.
+    /// Sets the connection's settings, for what it does from now on. To
+    /// change one: `set_options(tcp.options()?.nagle(false))`.
+    ///
+    /// Timestamps are agreed in the handshake: once the connection has sent
+    /// its SYN, a change of [`TcpOptions::timestamps`] has no effect on it,
+    /// though [`Self::options`] shows it.
     ///
     /// # Errors
     ///
     /// `InvalidHandle`, or `InvalidOption` for a hop limit of zero.
     #[inline]
-    pub fn set_options(&mut self, options: &TcpOptions) -> Result<(), Error> {
-        self.table.set_options(self.h, options).map_err(Error::from)
+    pub fn set_options(&mut self, options: TcpOptions) -> Result<(), Error> {
+        self.table
+            .set_options(self.h, &options)
+            .map_err(Error::from)
     }
 
     /// Closes this end and keeps reading (CLOSE, smoltcp's `close`): the
@@ -428,8 +435,10 @@ impl<UM: UdpMemory, T: DerefMut<Target = UdpSockets<UM>>> Udp<T> {
     ///
     /// `InvalidHandle`, or `InvalidOption` for a hop limit of zero.
     #[inline]
-    pub fn set_options(&mut self, options: &UdpOptions) -> Result<(), Error> {
-        self.table.set_options(self.h, options).map_err(Error::from)
+    pub fn set_options(&mut self, options: UdpOptions) -> Result<(), Error> {
+        self.table
+            .set_options(self.h, &options)
+            .map_err(Error::from)
     }
 
     /// The socket's last error, taken: an ICMP error about a datagram it
@@ -649,7 +658,7 @@ impl<TM: TcpMemory, L: Deref<Target = TcpListener>, T: Deref<Target = TcpSockets
     #[inline]
     pub fn options(&self) -> Result<TcpOptions, Error> {
         if let Some(h) = self.handle.listening.row {
-            self.table.options(h)?;
+            let _ = self.table.options(h)?;
         }
         Ok(self.handle.listening.options)
     }
@@ -659,20 +668,21 @@ impl<TM: TcpMemory, L: DerefMut<Target = TcpListener>, T: DerefMut<Target = TcpS
     Listener<L, T>
 {
     /// Sets the settings every connection it takes starts with, the one it
-    /// is taking now (in SYN-RECEIVED) among them.
+    /// is taking now (in SYN-RECEIVED) among them. That one keeps the
+    /// timestamps its handshake agreed.
     ///
     /// # Errors
     ///
     /// `InvalidHandle` when the row names no live socket of this network,
     /// `InvalidOption` for a hop limit of zero; nothing changes then.
     #[inline]
-    pub fn set_options(&mut self, options: &TcpOptions) -> Result<(), Error> {
+    pub fn set_options(&mut self, options: TcpOptions) -> Result<(), Error> {
         match self.handle.listening.row {
-            Some(h) => self.table.set_options(h, options)?,
-            None if matches!(options.hop_limit, Some(0)) => return Err(Error::InvalidOption),
+            Some(h) => self.table.set_options(h, &options)?,
+            None if matches!(options.get_hop_limit(), Some(0)) => return Err(Error::InvalidOption),
             None => {}
         }
-        self.handle.listening.options = *options;
+        self.handle.listening.options = options;
         Ok(())
     }
 }

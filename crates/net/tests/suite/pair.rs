@@ -8,6 +8,7 @@ use std::rc::Rc;
 
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
+use fictionet_net::socket::tcp::TcpOptions;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
 
@@ -105,10 +106,12 @@ impl World {
         };
         let mut a = net(&mut da, 1);
         let mut b = net(&mut db, 2);
-        let mut listener = b.listen_with(80, |o| o.ack_delay = None).unwrap();
+        let mut listener = b
+            .listen_with(80, TcpOptions::new().ack_delay(None))
+            .unwrap();
         let remote = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80);
         let client = a
-            .connect_with(remote, 10000, |o| o.ack_delay = None)
+            .connect_with(remote, 10000, TcpOptions::new().ack_delay(None))
             .unwrap();
         let ua = a.bind_udp(5000).unwrap();
         let ub = b.bind_udp(5001).unwrap();

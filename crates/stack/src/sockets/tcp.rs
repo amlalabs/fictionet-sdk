@@ -128,32 +128,141 @@ pub struct TcpStatus {
     pub listen: ListenEndpoint,
 }
 
-/// A TCP socket's settings, read and written whole.
+/// A TCP socket's settings, a value to open a socket with or to set on one.
+///
+/// Each has its default until its method sets it.
 #[derive(Clone, Copy, Debug)]
 #[allow(
     clippy::struct_excessive_bools,
     reason = "each is one setting of RFC 9293 or RFC 7323"
 )]
+#[must_use]
 pub struct TcpOptions {
-    /// The user timeout (RFC 9293 section 3.9.1.1), `None` for none. It is
-    /// read back in whole milliseconds, rounded down.
-    pub timeout: Option<Duration>,
-    /// The keep-alive interval (RFC 9293 section 3.8.4), `None` for off:
-    /// both the idle time before the first keep-alive and the time between
-    /// unanswered ones.
-    pub keep_alive: Option<Duration>,
-    /// The delayed-ACK time, `None` for immediate ACKs; at most 200 ms.
-    pub ack_delay: Option<Duration>,
-    /// Nagle's algorithm.
-    pub nagle_enabled: bool,
-    /// The hop limit, `None` for the interface's; never zero.
-    pub hop_limit: Option<u8>,
+    pub(crate) timeout: Option<Duration>,
+    pub(crate) keep_alive: Option<Duration>,
+    pub(crate) ack_delay: Option<Duration>,
+    pub(crate) nagle_enabled: bool,
+    pub(crate) hop_limit: Option<u8>,
+    pub(crate) tos: u8,
+    pub(crate) congestion_control: Algorithm,
+    pub(crate) timestamps: bool,
+}
+
+impl TcpOptions {
+    /// The default of every setting: what a new socket has.
+    pub const fn new() -> Self {
+        Settings::NEW.options()
+    }
+
+    /// The user timeout (RFC 9293 section 3.9.1.1), `None` for none, the
+    /// default. It is read back in whole milliseconds, rounded down.
+    pub const fn timeout(mut self, timeout: Option<Duration>) -> Self {
+        self.timeout = timeout;
+        self
+    }
+
+    /// The keep-alive interval (RFC 9293 section 3.8.4), `None` for off, the
+    /// default: both the idle time before the first keep-alive and the time
+    /// between unanswered ones. It is kept in whole milliseconds.
+    pub const fn keep_alive(mut self, interval: Option<Duration>) -> Self {
+        self.keep_alive = interval;
+        self
+    }
+
+    /// The delayed-ACK time, `None` for immediate ACKs. The default is 10 ms;
+    /// a time above 200 ms counts as 200 ms. It is kept in whole
+    /// milliseconds.
+    pub const fn ack_delay(mut self, delay: Option<Duration>) -> Self {
+        self.ack_delay = delay;
+        self
+    }
+
+    /// Nagle's algorithm (RFC 9293 section 3.7.4). By default it is on.
+    pub const fn nagle(mut self, on: bool) -> Self {
+        self.nagle_enabled = on;
+        self
+    }
+
+    /// The hop limit, `None` for the interface's, the default. The call that
+    /// takes these settings refuses zero with `InvalidOption`.
+    pub const fn hop_limit(mut self, hops: Option<u8>) -> Self {
+        self.hop_limit = hops;
+        self
+    }
+
+    /// The Diffserv / TOS field. The default is 0. Its two low bits are ECN's
+    /// (RFC 3168) and go out as TCP sets them.
+    pub const fn tos(mut self, tos: u8) -> Self {
+        self.tos = tos;
+        self
+    }
+
+    /// The congestion control. The default is Reno.
+    pub const fn congestion_control(mut self, algorithm: Algorithm) -> Self {
+        self.congestion_control = algorithm;
+        self
+    }
+
+    /// Whether the socket offers TCP timestamps (RFC 7323) in its handshake.
+    /// By default it does not.
+    pub const fn timestamps(mut self, on: bool) -> Self {
+        self.timestamps = on;
+        self
+    }
+
+    /// The user timeout.
+    #[must_use]
+    pub const fn get_timeout(&self) -> Option<Duration> {
+        self.timeout
+    }
+
+    /// The keep-alive interval.
+    #[must_use]
+    pub const fn get_keep_alive(&self) -> Option<Duration> {
+        self.keep_alive
+    }
+
+    /// The delayed-ACK time.
+    #[must_use]
+    pub const fn get_ack_delay(&self) -> Option<Duration> {
+        self.ack_delay
+    }
+
+    /// Whether Nagle's algorithm is on.
+    #[must_use]
+    pub const fn get_nagle(&self) -> bool {
+        self.nagle_enabled
+    }
+
+    /// The hop limit, `None` for the interface's.
+    #[must_use]
+    pub const fn get_hop_limit(&self) -> Option<u8> {
+        self.hop_limit
+    }
+
     /// The Diffserv / TOS field.
-    pub tos: u8,
+    #[must_use]
+    pub const fn get_tos(&self) -> u8 {
+        self.tos
+    }
+
     /// The congestion control.
-    pub congestion_control: Algorithm,
-    /// TCP timestamps (RFC 7323), from the next OPEN's SYN.
-    pub timestamps: bool,
+    #[must_use]
+    pub const fn get_congestion_control(&self) -> Algorithm {
+        self.congestion_control
+    }
+
+    /// Whether the socket offers TCP timestamps.
+    #[must_use]
+    pub const fn get_timestamps(&self) -> bool {
+        self.timestamps
+    }
+}
+
+impl Default for TcpOptions {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 /// Why `listen` was refused.
@@ -286,6 +395,25 @@ impl Settings {
         ack_delay_ms: 10,
         ..Self::OPENED
     };
+
+    /// These settings as the program reads them.
+    const fn options(&self) -> TcpOptions {
+        let ack_delay = if self.ack_delay_ms == 0 {
+            None
+        } else {
+            Some(Duration::from_millis(self.ack_delay_ms))
+        };
+        TcpOptions {
+            timeout: user_timeout(self.user_timeout_us),
+            keep_alive: duration_or_none(self.keep_alive_ms),
+            ack_delay,
+            nagle_enabled: self.nagle,
+            hop_limit: self.hop_limit,
+            tos: self.tos,
+            congestion_control: self.algorithm,
+            timestamps: self.timestamps,
+        }
+    }
 }
 
 /// A duration in whole milliseconds, `FAR` for none.
@@ -909,22 +1037,7 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     /// `InvalidHandle` when `h` names no live socket.
     pub fn options(&self, h: TcpHandle) -> Result<TcpOptions, InvalidHandle> {
         let at = self.row_of(h)?;
-        let s = self.settings_at(at);
-        let ack_delay = if s.ack_delay_ms == 0 {
-            None
-        } else {
-            Some(Duration::from_millis(s.ack_delay_ms))
-        };
-        Ok(TcpOptions {
-            timeout: user_timeout(s.user_timeout_us),
-            keep_alive: duration_or_none(s.keep_alive_ms),
-            ack_delay,
-            nagle_enabled: s.nagle,
-            hop_limit: s.hop_limit,
-            tos: s.tos,
-            congestion_control: s.algorithm,
-            timestamps: s.timestamps,
-        })
+        Ok(self.settings_at(at).options())
     }
 
     /// Sets the socket's settings: each changed one is given to its

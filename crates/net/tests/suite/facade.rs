@@ -10,8 +10,9 @@ use std::rc::Rc;
 
 use fictionet_net::memory::Arena;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::tcp::State;
-use fictionet_net::time::Instant;
+use fictionet_net::socket::tcp::{Algorithm, State, TcpOptions};
+use fictionet_net::socket::udp::{DfMode, UdpOptions};
+use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint, IpListenEndpoint};
 use fictionet_net::{
     Error, Limits, Net, OwnedNet, Secrets, SocketError, TcpListener, TcpStream, UdpMetadata,
@@ -215,16 +216,15 @@ fn secrets_print_none_of_their_octets() {
 #[test]
 fn a_connection_through_every_tcp_call() {
     let (mut a, mut da, mut b, mut db) = world();
-    let mut listener = b.listen_with(80, |o| o.ack_delay = None).unwrap();
+    let mut listener = b
+        .listen_with(80, TcpOptions::new().ack_delay(None))
+        .unwrap();
     assert!(b.listener(&listener).is_listening().unwrap());
     let client = a
-        .connect_with(server_end(80), 0, |o| o.nagle_enabled = false)
+        .connect_with(server_end(80), 0, TcpOptions::new().nagle(false))
         .unwrap();
     assert!(a.poll_at(Instant::ZERO).is_some(), "the SYN is owed");
-    assert_eq!(
-        a.poll_delay(Instant::ZERO),
-        Some(fictionet_net::time::Duration::ZERO)
-    );
+    assert_eq!(a.poll_delay(Instant::ZERO), Some(Duration::ZERO));
     // Before the handshake a receive waits. RFC 9293 section 3.10.3,
     // SYN-SENT: "Queue for processing after entering ESTABLISHED state."
     assert_eq!(a.tcp(&client).status().unwrap().state, State::SynSent);
@@ -239,11 +239,11 @@ fn a_connection_through_every_tcp_call() {
     settle(&mut a, &mut da, &mut b, &mut db, 1);
     let server = b.accept(&mut listener).unwrap().expect("accepted");
     assert_eq!(
-        b.tcp(&server).options().unwrap().ack_delay,
+        b.tcp(&server).options().unwrap().get_ack_delay(),
         None,
         "settings kept"
     );
-    assert!(!a.tcp(&client).options().unwrap().nagle_enabled);
+    assert!(!a.tcp(&client).options().unwrap().get_nagle());
     assert!(a.tcp(&client).status().unwrap().may_send);
 
     // An open connection with nothing ready.
@@ -254,12 +254,8 @@ fn a_connection_through_every_tcp_call() {
         Err(Error::WouldBlock)
     );
 
-    let mut o = a.tcp(&client).options().unwrap();
-    o.hop_limit = Some(0);
-    assert_eq!(
-        a.tcp_mut(&client).set_options(&o),
-        Err(Error::InvalidOption)
-    );
+    let o = a.tcp(&client).options().unwrap().hop_limit(Some(0));
+    assert_eq!(a.tcp_mut(&client).set_options(o), Err(Error::InvalidOption));
 
     assert_eq!(a.tcp_mut(&client).send(b"hello ").unwrap(), 6);
     assert_eq!(a.tcp_mut(&client).send_with(|_| (0, 7)).unwrap(), 7);
@@ -363,13 +359,14 @@ fn consume_takes_what_was_shown_and_no_more() {
 #[test]
 fn a_udp_exchange_through_every_call() {
     let (mut a, mut da, mut b, mut db) = world();
-    let ua = a.bind_udp_with(5000, |o| o.hop_limit = Some(9)).unwrap();
+    let ua = a
+        .bind_udp_with(5000, UdpOptions::new().hop_limit(Some(9)))
+        .unwrap();
     let ub = b.bind_udp(5001).unwrap();
-    assert_eq!(a.udp(&ua).options().unwrap().hop_limit, Some(9));
+    assert_eq!(a.udp(&ua).options().unwrap().get_hop_limit(), Some(9));
     assert_eq!(a.udp(&ua).status().unwrap().endpoint.port, 5000);
-    let mut o = a.udp(&ua).options().unwrap();
-    o.hop_limit = Some(0);
-    assert_eq!(a.udp_mut(&ua).set_options(&o), Err(Error::InvalidOption));
+    let o = a.udp(&ua).options().unwrap().hop_limit(Some(0));
+    assert_eq!(a.udp_mut(&ua).set_options(o), Err(Error::InvalidOption));
     assert_eq!(
         b.udp_mut(&ub).recv_from(&mut [0; 8]),
         Err(Error::WouldBlock),
@@ -426,7 +423,8 @@ fn a_refused_open_frees_its_row() {
         Some(Error::Unaddressable)
     );
     assert_eq!(
-        a.listen_with(80, |o| o.hop_limit = Some(0)).err(),
+        a.listen_with(80, TcpOptions::new().hop_limit(Some(0)))
+            .err(),
         Some(Error::InvalidOption)
     );
     assert_eq!(tcp_free(&mut a), 3);
@@ -466,20 +464,22 @@ fn an_endpoint_whose_conversion_panics_takes_no_row() {
     type Open = fn(&mut OwnedNet);
     let opens: [(&str, Open); 8] = [
         ("listen", |net| drop(net.listen(Panics))),
-        ("listen_with", |net| drop(net.listen_with(Panics, |_| {}))),
+        ("listen_with", |net| {
+            drop(net.listen_with(Panics, TcpOptions::new()))
+        }),
         ("connect, remote", |net| drop(net.connect(Panics, 0))),
         ("connect, local", |net| {
             drop(net.connect(server_end(80), Panics));
         }),
         ("connect_with, remote", |net| {
-            drop(net.connect_with(Panics, 0, |_| {}));
+            drop(net.connect_with(Panics, 0, TcpOptions::new()));
         }),
         ("connect_with, local", |net| {
-            drop(net.connect_with(server_end(80), Panics, |_| {}));
+            drop(net.connect_with(server_end(80), Panics, TcpOptions::new()));
         }),
         ("bind_udp", |net| drop(net.bind_udp(Panics))),
         ("bind_udp_with", |net| {
-            drop(net.bind_udp_with(Panics, |_| {}));
+            drop(net.bind_udp_with(Panics, UdpOptions::new()));
         }),
     ];
     let mut taken = Vec::new();
@@ -498,36 +498,90 @@ fn an_endpoint_whose_conversion_panics_takes_no_row() {
     assert!(taken.is_empty(), "rows still free of 3 and 3: {taken:?}");
 }
 
-/// A call that opens a socket with settings gives its row back when the
-/// caller's closure panics: every row is free again.
+/// `TcpOptions::new` and `UdpOptions::new` are the settings of a socket
+/// opened without any.
 #[test]
-fn a_settings_closure_that_panics_takes_no_row() {
-    type Open = fn(&mut OwnedNet);
-    let opens: [(&str, Open); 3] = [
-        ("listen_with", |net| {
-            drop(net.listen_with(80, |_| panic!("the caller's settings")));
-        }),
-        ("connect_with", |net| {
-            drop(net.connect_with(server_end(80), 0, |_| panic!("the caller's settings")));
-        }),
-        ("bind_udp_with", |net| {
-            drop(net.bind_udp_with(53, |_| panic!("the caller's settings")));
-        }),
-    ];
-    let mut taken = Vec::new();
-    for (call, open) in opens {
-        let (mut net, ..) = world();
-        let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| open(&mut net)));
-        assert!(run.is_err(), "{call} never ran its closure");
-        let tcp = (0..4).take_while(|i| net.listen(1000 + i).is_ok()).count();
-        let udp = (0..4)
-            .take_while(|i| net.bind_udp(1000 + i).is_ok())
-            .count();
-        if (tcp, udp) != (3, 3) {
-            taken.push((call, tcp, udp));
-        }
+fn new_options_are_those_of_a_plain_socket() {
+    let (mut net, ..) = world();
+    let listener = net.listen(80).unwrap();
+    let stream = net.connect(server_end(80), 0).unwrap();
+    let socket = net.bind_udp(53).unwrap();
+    let tcp = format!("{:?}", TcpOptions::new());
+    let udp = format!("{:?}", UdpOptions::new());
+    assert_eq!(
+        format!("{:?}", net.listener(&listener).options().unwrap()),
+        tcp
+    );
+    assert_eq!(format!("{:?}", net.tcp(&stream).options().unwrap()), tcp);
+    assert_eq!(format!("{:?}", net.udp(&socket).options().unwrap()), udp);
+}
+
+/// Each setter sets its own setting and no other, in a constant too.
+#[test]
+fn each_option_is_set_by_its_name() {
+    const TCP: TcpOptions = TcpOptions::new()
+        .timeout(Some(Duration::from_secs(1)))
+        .keep_alive(Some(Duration::from_secs(2)))
+        .ack_delay(Some(Duration::from_millis(3)))
+        .nagle(false)
+        .hop_limit(Some(4))
+        .tos(8)
+        .congestion_control(Algorithm::Cubic)
+        .timestamps(true);
+    const UDP: UdpOptions = UdpOptions::new().hop_limit(Some(5)).df_mode(DfMode::Do);
+    let (mut net, ..) = world();
+    let listener = net.listen_with(80, TCP).unwrap();
+    let stream = net.connect_with(server_end(80), 0, TCP).unwrap();
+    let socket = net.bind_udp_with(53, UDP).unwrap();
+    for read in [
+        net.listener(&listener).options().unwrap(),
+        net.tcp(&stream).options().unwrap(),
+    ] {
+        assert_eq!(read.get_timeout(), Some(Duration::from_secs(1)));
+        assert_eq!(read.get_keep_alive(), Some(Duration::from_secs(2)));
+        assert_eq!(read.get_ack_delay(), Some(Duration::from_millis(3)));
+        assert!(!read.get_nagle());
+        assert_eq!(read.get_hop_limit(), Some(4));
+        assert_eq!(read.get_tos(), 8);
+        assert_eq!(read.get_congestion_control(), Algorithm::Cubic);
+        assert!(read.get_timestamps());
     }
-    assert!(taken.is_empty(), "rows still free of 3 and 3: {taken:?}");
+    let read = net.udp(&socket).options().unwrap();
+    assert_eq!(read.get_hop_limit(), Some(5));
+    assert_eq!(read.get_df_mode(), DfMode::Do);
+}
+
+/// Timestamps switched on after the handshake change no segment of that
+/// connection: its data segment has a 20-octet TCP header.
+#[test]
+fn timestamps_stay_as_the_handshake_agreed_them() {
+    let (mut a, mut da, mut b, mut db) = world();
+    let _listener = b.listen(80).unwrap();
+    let client = a.connect(server_end(80), 0).unwrap();
+    settle(&mut a, &mut da, &mut b, &mut db, 0);
+    let options = a.tcp(&client).options().unwrap().timestamps(true);
+    a.tcp_mut(&client).set_options(options).unwrap();
+    assert!(a.tcp(&client).options().unwrap().get_timestamps());
+    a.tcp_mut(&client).send(b"x").unwrap();
+    a.poll(Instant::from_millis(1), &mut da);
+    let data = da.tx.borrow_mut().pop_front().unwrap();
+    assert_eq!((data.len(), data[20 + 12] >> 4), (41, 5));
+}
+
+/// A call refused for its settings leaves every row free.
+#[test]
+fn refused_options_take_no_row() {
+    let (mut net, ..) = world();
+    let tcp = TcpOptions::new().hop_limit(Some(0));
+    let udp = UdpOptions::new().hop_limit(Some(0));
+    for _ in 0..4 {
+        assert_eq!(net.listen_with(80, tcp).err(), Some(Error::InvalidOption));
+        let refused = net.connect_with(server_end(80), 0, tcp).err();
+        assert_eq!(refused, Some(Error::InvalidOption));
+        assert_eq!(net.bind_udp_with(53, udp).err(), Some(Error::InvalidOption));
+    }
+    let _ = net.listen(80).unwrap();
+    let _ = net.bind_udp(53).unwrap();
 }
 
 #[test]
@@ -971,11 +1025,15 @@ fn views_read_through_a_shared_borrow() {
         net.listener(&listener).options().unwrap(),
     );
     assert_eq!(
-        (stream.hop_limit, stream.ack_delay, stream.nagle_enabled),
         (
-            listening.hop_limit,
-            listening.ack_delay,
-            listening.nagle_enabled
+            stream.get_hop_limit(),
+            stream.get_ack_delay(),
+            stream.get_nagle()
+        ),
+        (
+            listening.get_hop_limit(),
+            listening.get_ack_delay(),
+            listening.get_nagle()
         )
     );
     assert!(net.listener(&listener).is_listening().unwrap());
@@ -1007,31 +1065,41 @@ fn half_open(
 #[test]
 fn a_listener_view_reads_its_row_and_changes_its_settings() {
     let (mut a, mut da, mut b, mut db) = world();
-    let mut listener = b.listen_with(80, |o| o.hop_limit = Some(9)).unwrap();
+    let mut listener = b
+        .listen_with(80, TcpOptions::new().hop_limit(Some(9)))
+        .unwrap();
     let status = b.listener(&listener).status().unwrap().unwrap();
     assert_eq!(status.state, State::Listen);
-    assert_eq!(b.listener(&listener).options().unwrap().hop_limit, Some(9));
-
-    let mut o = b.listener(&listener).options().unwrap();
-    o.hop_limit = Some(0);
     assert_eq!(
-        b.listener_mut(&mut listener).set_options(&o),
+        b.listener(&listener).options().unwrap().get_hop_limit(),
+        Some(9)
+    );
+
+    let mut o = b.listener(&listener).options().unwrap().hop_limit(Some(0));
+    assert_eq!(
+        b.listener_mut(&mut listener).set_options(o),
         Err(Error::InvalidOption)
     );
-    assert_eq!(b.listener(&listener).options().unwrap().hop_limit, Some(9));
+    assert_eq!(
+        b.listener(&listener).options().unwrap().get_hop_limit(),
+        Some(9)
+    );
 
     let _client = half_open(&mut a, &mut da, &mut b, &mut db, 80);
     let status = b.listener(&listener).status().unwrap().unwrap();
     assert_eq!(status.state, State::SynReceived);
     assert!(b.listener(&listener).is_listening().unwrap());
     // The connection under way takes the setting with the listener.
-    o.hop_limit = Some(7);
-    b.listener_mut(&mut listener).set_options(&o).unwrap();
+    o = o.hop_limit(Some(7));
+    b.listener_mut(&mut listener).set_options(o).unwrap();
     settle(&mut a, &mut da, &mut b, &mut db, 2);
     let server = b.accept(&mut listener).unwrap().expect("accepted");
-    assert_eq!(b.tcp(&server).options().unwrap().hop_limit, Some(7));
-    assert_eq!(b.listener(&listener).options().unwrap().hop_limit, Some(7));
-    assert_eq!(b.listener_mut(&mut listener).set_options(&o), Ok(()));
+    assert_eq!(b.tcp(&server).options().unwrap().get_hop_limit(), Some(7));
+    assert_eq!(
+        b.listener(&listener).options().unwrap().get_hop_limit(),
+        Some(7)
+    );
+    assert_eq!(b.listener_mut(&mut listener).set_options(o), Ok(()));
 }
 
 #[test]

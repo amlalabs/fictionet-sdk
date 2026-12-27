@@ -74,13 +74,13 @@ what prints with `{}`, and what dropping the network does.
 | `sockets.add(tcp::Socket::new(..))` then `listen(80)` | `net.listen(80)?` |
 | a listening socket that became a connection | `net.accept(&mut listener)?`: `Some(stream)` once the handshake is done |
 | `socket.connect(iface.context(), remote, local)` | `net.connect(remote, local)?` |
-| setting options before `listen` or `connect` | `net.listen_with(80, \|o\| o.ack_delay = None)?`, `connect_with`, `bind_udp_with` |
+| setting options before `listen` or `connect` | `net.listen_with(80, TcpOptions::new().ack_delay(None))?`, `connect_with`, `bind_udp_with` |
 | `sockets.get::<tcp::Socket>(h)` / `get_mut` | `net.tcp(&stream)` (reads) / `net.tcp_mut(&stream)` |
 | `send_slice` / `recv_slice` | `net.tcp_mut(&stream).send(..)` / `recv(..)` |
 | `peek` / `peek_slice` | `peek` on `net.tcp(&stream)`, `peek_slice` on `net.tcp_mut(&stream)` |
 | `send(\|buf\| (n, r))` / `recv(\|buf\| (n, r))` | `net.tcp_mut(&stream).send_with(..)` / `recv_with(..)` |
 | `state()`, `may_send()`, `can_recv()` and the other questions | `net.tcp(&stream).status()?`: one copy with every answer |
-| `set_nagle_enabled`, `set_keep_alive`, `set_timeout`, `set_ack_delay`, `set_hop_limit` | on `net.tcp_mut(&stream)` or `net.listener_mut(&mut listener)`: `options()?`, change the field, `set_options(&o)?` |
+| `set_nagle_enabled`, `set_keep_alive`, `set_timeout`, `set_ack_delay`, `set_hop_limit` | on `net.tcp_mut(&stream)` or `net.listener_mut(&mut listener)`: `set_options(options.nagle(false))?`, `options` from `options()?` |
 | `state()` of a listening socket | `net.listener(&listener).status()?`: `State::Listen`, or `State::SynReceived` during a handshake |
 | ICMP errors | `take_error()?` |
 | `close()` | `net.tcp_mut(&stream).shutdown()?` (keeps the handle) or `net.close(stream)?` |
@@ -215,7 +215,7 @@ fn main() -> Result<(), Error> {
 | `tcp_err` callback | after a poll, `status()?.state == State::Closed`, and `take_error()` |
 | `tcp_close` | `net.close(stream)?` |
 | `tcp_abort` | `net.abort(stream)?` |
-| `tcp_nagle_disable`, `SOF_KEEPALIVE` | `options()?`, change `nagle_enabled` or `keep_alive`, `set_options(&o)?` |
+| `tcp_nagle_disable`, `SOF_KEEPALIVE` | `set_options(options.nagle(false))?` or `.keep_alive(..)`, `options` from `options()?` |
 | `udp_new` + `udp_bind` | `net.bind_udp(port)?` |
 | `udp_sendto` | `net.udp_mut(&socket).send_to(data, (address, port))?` |
 | `udp_recv` callback | after a poll, `net.udp_mut(&socket).recv_from(..)` or `recv_from_with(..)` |

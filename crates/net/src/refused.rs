@@ -104,7 +104,7 @@
 //! # let mut net = Net::builder(HardwareAddress::Ip, secrets, Limits::new().tcp_sockets(1)).build(&mut device, Instant::ZERO).unwrap();
 //! let l = net.listen(80).unwrap();
 //! let o = net.listener(&l).options().unwrap();
-//! let _ = net.listener(&l).set_options(&o); // refused: `listener_mut` changes it
+//! let _ = net.listener(&l).set_options(o); // refused: `listener_mut` changes it
 //! ```
 //!
 //! A view lends the socket's buffers in place, so the network cannot poll

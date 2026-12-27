@@ -171,7 +171,7 @@
 //!   [`State::Closed`](crate::socket::tcp::State::Closed)
 //!   with `may_send` never set, and a read gives `Err(Refused)`; an ICMP
 //!   error is in `take_error()`, and with a user timeout set
-//!   (`options.timeout`) the connection closes when it runs out
+//!   ([`TcpOptions::timeout`](crate::socket::tcp::TcpOptions::timeout)) the connection closes when it runs out
 //!   (`Err(TimedOut)`). The handle stays valid: close it.
 //! - **Port 0.** `connect(remote, 0)` and `bind_udp(0)` take an ephemeral
 //!   local port; `listen(0)` is refused with `Unaddressable`.

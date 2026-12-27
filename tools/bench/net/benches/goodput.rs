@@ -1070,9 +1070,6 @@ mod ours {
     use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
     use fictionet_net::{Limits, Net, OwnedNet, TcpListener, TcpStream};
 
-    /// The row's one setting: the congestion controller.
-    pub type Setup = fn(&mut tcp::TcpOptions);
-
     dev!(fictionet_net);
 
     fn net(device: &mut Dev, last: u8, limits: Limits) -> OwnedNet {
@@ -1096,7 +1093,7 @@ mod ours {
     pub fn run(
         scenario: &Scenario,
         bytes: usize,
-        setup: Setup,
+        options: tcp::TcpOptions,
         counter: Option<&Counter>,
     ) -> Outcome {
         let shared = ports();
@@ -1121,11 +1118,11 @@ mod ours {
         }
         for f in 0..n {
             let port = SERVER_PORT + f as u16;
-            listeners.push(b.listen_with(port, setup).unwrap());
+            listeners.push(b.listen_with(port, options).unwrap());
             servers.push(None);
             let remote = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), port);
             let client = a
-                .connect_with(remote, CLIENT_PORT + f as u16, setup)
+                .connect_with(remote, CLIENT_PORT + f as u16, options)
                 .unwrap();
             clients.push(client);
         }
@@ -1240,18 +1237,18 @@ fn smol_cubic(s: &mut smoltcp::socket::tcp::Socket<'static>) {
     s.set_congestion_control(smoltcp::socket::tcp::CongestionControl::Cubic);
 }
 
-const fn ours_reno(o: &mut fictionet_net::socket::tcp::TcpOptions) {
-    o.congestion_control = fictionet_net::socket::tcp::Algorithm::Reno;
-}
+const OURS_RENO: fictionet_net::socket::tcp::TcpOptions =
+    fictionet_net::socket::tcp::TcpOptions::new()
+        .congestion_control(fictionet_net::socket::tcp::Algorithm::Reno);
 
-const fn ours_cubic(o: &mut fictionet_net::socket::tcp::TcpOptions) {
-    o.congestion_control = fictionet_net::socket::tcp::Algorithm::Cubic;
-}
+const OURS_CUBIC: fictionet_net::socket::tcp::TcpOptions =
+    fictionet_net::socket::tcp::TcpOptions::new()
+        .congestion_control(fictionet_net::socket::tcp::Algorithm::Cubic);
 
 /// A stack and its congestion controller.
 enum Row {
     Smol(&'static str, smol::Setup),
-    Ours(&'static str, ours::Setup),
+    Ours(&'static str, fictionet_net::socket::tcp::TcpOptions),
 }
 
 /// The scenarios the recovery check runs: a slow-start overshoot into a
@@ -1294,7 +1291,7 @@ pub fn check_recovery() {
             .iter()
             .find(|s| s.name == *name)
             .expect("a scenario of the table");
-        let o = ours::run(s, RECOVERY_BYTES, ours_reno, None);
+        let o = ours::run(s, RECOVERY_BYTES, OURS_RENO, None);
         let delivered: u64 = o.flows.iter().map(|f| f.delivered).sum();
         assert_eq!(
             delivered,
@@ -1334,8 +1331,8 @@ fn rows() -> Vec<Row> {
         rows.push(Row::Smol("smoltcp reno", smol_reno));
         rows.push(Row::Smol("smoltcp cubic", smol_cubic));
     }
-    rows.push(Row::Ours("ours reno (default)", ours_reno));
-    rows.push(Row::Ours("ours cubic", ours_cubic));
+    rows.push(Row::Ours("ours reno (default)", OURS_RENO));
+    rows.push(Row::Ours("ours cubic", OURS_CUBIC));
     rows
 }
 

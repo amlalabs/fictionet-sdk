@@ -4,13 +4,11 @@ public import Aeneas
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_InvalidHandle
-public import FictionetStack.Groups.time_Duration_from_millis
 public import FictionetStack.Groups.sockets_tcp_TcpOptions
 public import FictionetStack.Groups.sockets_TcpHandle
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_settings_at
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_row_of
-public import FictionetStack.Groups.sockets_tcp_duration_or_none
-public import FictionetStack.Groups.sockets_tcp_user_timeout
+public import FictionetStack.Groups.sockets_tcp_Settings_options
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -47,25 +45,8 @@ def sockets.tcp.TcpSockets.options
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
     let s ← sockets.tcp.TcpSockets.settings_at TcpMemoryInst self val
-    let ack_delay ←
-      if s.ack_delay_ms = 0#u64
-      then ok none
-      else do
-           let d ← time.Duration.from_millis s.ack_delay_ms
-           ok (some d)
-    let o ← sockets.tcp.user_timeout s.user_timeout_us
-    let o1 ← sockets.tcp.duration_or_none s.keep_alive_ms
-    ok (core.result.Result.Ok
-      {
-        timeout := o,
-        keep_alive := o1,
-        ack_delay,
-        nagle_enabled := s.nagle,
-        hop_limit := s.hop_limit,
-        tos := s.tos,
-        congestion_control := s.algorithm,
-        timestamps := s.timestamps
-      })
+    let «to» ← sockets.tcp.Settings.options s
+    ok (core.result.Result.Ok «to»)
   | core.ops.control_flow.ControlFlow.Break residual =>
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
       sockets.tcp.TcpOptions (core.convert.FromSame sockets.InvalidHandle)

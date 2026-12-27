@@ -21,8 +21,7 @@ mod storage;
 mod view;
 
 use fictionet_stack::sockets::{
-    Endpoint, ListenEndpoint, Listening, SocketSet, TcpHandle, TcpMemory, TcpSockets, UdpHandle,
-    UdpMemory, UdpSockets, UdpTo,
+    Endpoint, Listening, SocketSet, TcpMemory, TcpSockets, UdpMemory, UdpSockets, UdpTo,
 };
 
 pub use builder::Builder;
@@ -49,16 +48,6 @@ use crate::{
     iface::InterfaceOf,
     memory::{BorrowTcp, BorrowUdp, STANDARD_MESSAGES, STANDARD_REASSEMBLY},
 };
-
-/// Runs its closure when dropped: gives a row just taken back when the
-/// caller's settings closure panics. Forgotten once that closure has returned.
-struct OnUnwind<F: FnMut()>(F);
-
-impl<F: FnMut()> Drop for OnUnwind<F> {
-    fn drop(&mut self) {
-        (self.0)();
-    }
-}
 
 /// The interface and every socket: one network. It owns the sockets; the
 /// program holds handles to them.
@@ -314,13 +303,39 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// free again then.
     #[must_use = "a socket stays open until net.close(it)"]
     pub fn listen(&mut self, local: impl Into<IpListenEndpoint>) -> Result<TcpListener, Error> {
-        let local = local.into().into();
-        let (h, options) = self.new_tcp()?;
-        self.listen_row(h, local, options)
+        self.listen_with(local, TcpOptions::new())
     }
 
-    /// The same as [`Self::listen`], its settings first changed by
-    /// `change`; every connection it takes has them.
+    /// The same as [`Self::listen`], with `options`; every connection it
+    /// takes has them.
+    ///
+    /// ```
+    /// # use fictionet_net::phy::{Loopback, Medium};
+    /// # use fictionet_net::wire::HardwareAddress;
+    /// # use fictionet_net::{Error, Limits, Net, Secrets};
+    /// use fictionet_net::socket::tcp::TcpOptions;
+    /// use fictionet_net::time::{Duration, Instant};
+    ///
+    /// # fn main() -> Result<(), Error> {
+    /// # let mut device = Loopback::new(Medium::Ip);
+    /// # let secrets = Secrets {
+    /// #     tcp_sequence_numbers: [1; 32],
+    /// #     tcp_ports: [2; 32],
+    /// #     udp_ports: [3; 32],
+    /// #     ipv4_identifications: [4; 32],
+    /// #     neighbor_times: [5; 32],
+    /// #     duplicate_address_nonces: [6; 32],
+    /// # };
+    /// # let limits = Limits::new().tcp_sockets(1);
+    /// # let mut net = Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut device, Instant::ZERO)?;
+    /// let options = TcpOptions::new()
+    ///     .keep_alive(Some(Duration::from_secs(30)))
+    ///     .nagle(false);
+    /// let listener = net.listen_with(443, options)?;
+    /// # let _ = listener;
+    /// # Ok(())
+    /// # }
+    /// ```
     ///
     /// # Errors
     ///
@@ -329,38 +344,10 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     pub fn listen_with(
         &mut self,
         local: impl Into<IpListenEndpoint>,
-        change: impl FnOnce(&mut TcpOptions),
-    ) -> Result<TcpListener, Error> {
-        let local = local.into().into();
-        let (h, mut options) = self.new_tcp()?;
-        let back = OnUnwind(|| {
-            let _ = self.sockets.remove_tcp(h);
-        });
-        change(&mut options);
-        core::mem::forget(back);
-        self.listen_row(h, local, options)
-    }
-
-    /// A free TCP row and the options it starts with.
-    fn new_tcp(&mut self) -> Result<(TcpHandle, TcpOptions), Error> {
-        let h = self.sockets.add_tcp()?;
-        match self.sockets.tcp().options(h) {
-            Ok(options) => Ok((h, options)),
-            Err(e) => {
-                let _ = self.sockets.remove_tcp(h);
-                Err(e.into())
-            }
-        }
-    }
-
-    /// Row `h`, just added, listening on `local` with `options`; free again
-    /// when it refuses them.
-    fn listen_row(
-        &mut self,
-        h: TcpHandle,
-        local: ListenEndpoint,
         options: TcpOptions,
     ) -> Result<TcpListener, Error> {
+        let local = local.into().into();
+        let h = self.sockets.add_tcp()?;
         let tcp = self.sockets.tcp_mut();
         let refused = match tcp.set_options(h, &options) {
             Ok(()) => match tcp.listen(h, local) {
@@ -381,61 +368,6 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
         Err(refused)
     }
 
-    /// Row `h`, just added, connecting to `remote` from `local` with
-    /// `options`; free again when it refuses them.
-    fn connect_row(
-        &mut self,
-        h: TcpHandle,
-        remote: Endpoint,
-        local: ListenEndpoint,
-        options: &TcpOptions,
-    ) -> Result<TcpStream, Error> {
-        let tcp = self.sockets.tcp_mut();
-        let refused = match tcp.set_options(h, options) {
-            Ok(()) => {
-                let (cx, stack) = self.iface.context_and_stack();
-                match tcp.connect(h, cx, stack, remote, local) {
-                    Ok(()) => return Ok(TcpStream { h }),
-                    Err(e) => e.into(),
-                }
-            }
-            Err(e) => e.into(),
-        };
-        let _ = self.sockets.remove_tcp(h);
-        Err(refused)
-    }
-
-    /// A free UDP row and the options it starts with.
-    fn new_udp(&mut self) -> Result<(UdpHandle, UdpOptions), Error> {
-        let h = self.sockets.add_udp()?;
-        match self.sockets.udp().options(h) {
-            Ok(options) => Ok((h, options)),
-            Err(e) => {
-                let _ = self.sockets.remove_udp(h);
-                Err(e.into())
-            }
-        }
-    }
-
-    /// Row `h`, just added, bound to `local` with `options`; free again
-    /// when it refuses them.
-    fn bind_row(
-        &mut self,
-        h: UdpHandle,
-        local: ListenEndpoint,
-        options: UdpOptions,
-    ) -> Result<UdpSocket, Error> {
-        let refused = match self.sockets.udp_mut().set_options(h, &options) {
-            Ok(()) => match self.iface.core().bind_udp(&mut self.sockets, h, local) {
-                Ok(()) => return Ok(UdpSocket { h }),
-                Err(e) => e.into(),
-            },
-            Err(e) => e.into(),
-        };
-        let _ = self.sockets.remove_udp(h);
-        Err(refused)
-    }
-
     /// A TCP connection to `remote`, from `local` (a port; 0 takes an
     /// ephemeral one). Only the SYN is queued: it goes at the next poll,
     /// and `status()?.may_send` says when the handshake is done.
@@ -452,14 +384,10 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
         remote: impl Into<IpEndpoint>,
         local: impl Into<IpListenEndpoint>,
     ) -> Result<TcpStream, Error> {
-        let remote = remote.into().into();
-        let local = local.into().into();
-        let (h, options) = self.new_tcp()?;
-        self.connect_row(h, remote, local, &options)
+        self.connect_with(remote, local, TcpOptions::new())
     }
 
-    /// The same as [`Self::connect`], its settings first changed by
-    /// `change`.
+    /// The same as [`Self::connect`], with `options`.
     ///
     /// # Errors
     ///
@@ -470,17 +398,24 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
         &mut self,
         remote: impl Into<IpEndpoint>,
         local: impl Into<IpListenEndpoint>,
-        change: impl FnOnce(&mut TcpOptions),
+        options: TcpOptions,
     ) -> Result<TcpStream, Error> {
         let remote = remote.into().into();
         let local = local.into().into();
-        let (h, mut options) = self.new_tcp()?;
-        let back = OnUnwind(|| {
-            let _ = self.sockets.remove_tcp(h);
-        });
-        change(&mut options);
-        core::mem::forget(back);
-        self.connect_row(h, remote, local, &options)
+        let h = self.sockets.add_tcp()?;
+        let tcp = self.sockets.tcp_mut();
+        let refused = match tcp.set_options(h, &options) {
+            Ok(()) => {
+                let (cx, stack) = self.iface.context_and_stack();
+                match tcp.connect(h, cx, stack, remote, local) {
+                    Ok(()) => return Ok(TcpStream { h }),
+                    Err(e) => e.into(),
+                }
+            }
+            Err(e) => e.into(),
+        };
+        let _ = self.sockets.remove_tcp(h);
+        Err(refused)
     }
 
     /// A UDP socket bound to `local`: a port, `(address, port)` or an
@@ -496,13 +431,10 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// free; the row is free again then.
     #[must_use = "a socket stays open until net.close(it)"]
     pub fn bind_udp(&mut self, local: impl Into<IpListenEndpoint>) -> Result<UdpSocket, Error> {
-        let local = local.into().into();
-        let (h, options) = self.new_udp()?;
-        self.bind_row(h, local, options)
+        self.bind_udp_with(local, UdpOptions::new())
     }
 
-    /// The same as [`Self::bind_udp`], its settings first changed by
-    /// `change`.
+    /// The same as [`Self::bind_udp`], with `options`.
     ///
     /// # Errors
     ///
@@ -511,16 +443,19 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     pub fn bind_udp_with(
         &mut self,
         local: impl Into<IpListenEndpoint>,
-        change: impl FnOnce(&mut UdpOptions),
+        options: UdpOptions,
     ) -> Result<UdpSocket, Error> {
         let local = local.into().into();
-        let (h, mut options) = self.new_udp()?;
-        let back = OnUnwind(|| {
-            let _ = self.sockets.remove_udp(h);
-        });
-        change(&mut options);
-        core::mem::forget(back);
-        self.bind_row(h, local, options)
+        let h = self.sockets.add_udp()?;
+        let refused = match self.sockets.udp_mut().set_options(h, &options) {
+            Ok(()) => match self.iface.core().bind_udp(&mut self.sockets, h, local) {
+                Ok(()) => return Ok(UdpSocket { h }),
+                Err(e) => e.into(),
+            },
+            Err(e) => e.into(),
+        };
+        let _ = self.sockets.remove_udp(h);
+        Err(refused)
     }
 
     /// The connection the listener took, once its handshake is done.

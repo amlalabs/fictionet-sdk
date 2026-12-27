@@ -9,6 +9,7 @@ use std::rc::Rc;
 
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
+use fictionet_net::socket::tcp::TcpOptions;
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
 use fictionet_net::{PollIngressSingleResult, PollResult};
@@ -291,7 +292,7 @@ fn bounded_polls_report_udp_icmp_errors_and_close_on_user_timeout() {
         .connect_with(
             IpEndpoint::from((IpAddress::v4(10, 0, 0, 2), 8080)),
             42000,
-            |o| o.timeout = Some(Duration::from_secs(2)),
+            TcpOptions::new().timeout(Some(Duration::from_secs(2))),
         )
         .unwrap();
     let _ = egress(&mut a, Instant::from_millis(100), &mut da);
@@ -331,10 +332,12 @@ impl Connected {
         let mut server = network(&mut to_server, HardwareAddress::Ip, 10);
         address(&mut client, 1);
         address(&mut server, 2);
-        let _listener = server.listen_with(80, |o| o.timestamps = true).unwrap();
+        let _listener = server
+            .listen_with(80, TcpOptions::new().timestamps(true))
+            .unwrap();
         let end = IpEndpoint::from((IpAddress::v4(10, 0, 0, 2), 80));
         let stream = client
-            .connect_with(end, 42000, |o| o.timestamps = true)
+            .connect_with(end, 42000, TcpOptions::new().timestamps(true))
             .unwrap();
         let mut w = Self {
             client,
@@ -406,9 +409,13 @@ fn keep_alive_counts_from_the_latest_poll() {
     for poll in POLLS {
         let mut w = Connected::new();
         w.poll_late(poll);
-        let mut options = w.client.tcp(&w.stream).options().unwrap();
-        options.keep_alive = Some(Duration::from_secs(10));
-        w.client.tcp_mut(&w.stream).set_options(&options).unwrap();
+        let options = w
+            .client
+            .tcp(&w.stream)
+            .options()
+            .unwrap()
+            .keep_alive(Some(Duration::from_secs(10)));
+        w.client.tcp_mut(&w.stream).set_options(options).unwrap();
         assert_eq!(w.due(), Some(Duration::from_millis(10_001)), "{poll:?}");
     }
 }

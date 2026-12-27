@@ -10,6 +10,7 @@ use std::rc::Rc;
 
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
+use fictionet_net::socket::tcp::TcpOptions;
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
 use fictionet_net::{Error, Limits, Net, OwnedNet, TcpListener, TcpStream};
@@ -70,12 +71,13 @@ fn net(device: &mut Pipe, last: u8, cookie_key: Option<[u8; 32]>) -> OwnedNet {
 
 /// A listener of `net` on `port` with immediate ACKs.
 fn listener(net: &mut OwnedNet, port: u16) -> TcpListener {
-    net.listen_with(port, |o| o.ack_delay = None).unwrap()
+    net.listen_with(port, TcpOptions::new().ack_delay(None))
+        .unwrap()
 }
 
 /// A connection of `net` to the server from `port`, with immediate ACKs.
 fn connect(net: &mut OwnedNet, port: u16) -> Result<TcpStream, Error> {
-    net.connect_with(server_end(), port, |o| o.ack_delay = None)
+    net.connect_with(server_end(), port, TcpOptions::new().ack_delay(None))
 }
 
 /// The connection `listener` took once its handshake is done.
@@ -182,9 +184,11 @@ fn keep_alive_set_after_a_quiet_minute_counts_from_the_host_clock() {
     }
     let before = w.log.borrow().len();
     let mut c = w.a.tcp_mut(&client);
-    let mut options = c.options().unwrap();
-    options.keep_alive = Some(Duration::from_millis(5_000));
-    c.set_options(&options).unwrap();
+    let options = c
+        .options()
+        .unwrap()
+        .keep_alive(Some(Duration::from_millis(5_000)));
+    c.set_options(options).unwrap();
     let wake = w.a.poll_at(Instant::from_millis(60_000));
     assert!(
         wake.is_some_and(|t| t >= Instant::from_millis(65_000)),

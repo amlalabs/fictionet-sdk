@@ -228,9 +228,13 @@ fn life(
     };
     let at = match over {
         Over::UserTimeout => {
-            let mut options = host.net.tcp(&ends).options().unwrap();
-            options.timeout = Some(Duration::from_millis(500));
-            host.net.tcp_mut(&ends).set_options(&options).unwrap();
+            let options = host
+                .net
+                .tcp(&ends)
+                .options()
+                .unwrap()
+                .timeout(Some(Duration::from_millis(500)));
+            host.net.tcp_mut(&ends).set_options(options).unwrap();
             host.net.tcp_mut(&ends).send(b"hello").unwrap();
             host.poll(10);
             assert_eq!(host.state(&ends), State::Established);
@@ -489,9 +493,8 @@ fn a_connection_put_off_behind_a_refused_arp_request_ends_too() {
         host.wire.room = 0;
         let to = IpAddress::v4(SILENT[0], SILENT[1], SILENT[2], SILENT[3]);
         let stream = host.net.connect(IpEndpoint::new(to, 80), 40_000).unwrap();
-        let mut options = host.net.tcp(&stream).options().unwrap();
-        options.timeout = timeout;
-        host.net.tcp_mut(&stream).set_options(&options).unwrap();
+        let options = host.net.tcp(&stream).options().unwrap().timeout(timeout);
+        host.net.tcp_mut(&stream).set_options(options).unwrap();
         let end = (100..5_000_000).step_by(100).find(|&ms| {
             host.poll(ms);
             host.state(&stream) == State::Closed

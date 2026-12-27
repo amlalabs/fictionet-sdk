@@ -280,9 +280,8 @@ fn new_tos_frees_a_waiting_syn<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>
     let c = h.net.connect(IpEndpoint::new(far(V4), 80), 49152).unwrap();
     h.run(2);
     assert!(h.sent.iter().all(|s| s.protocol != TCP), "the SYN waits");
-    let mut options = h.net.tcp(&c).options().unwrap();
-    options.tos = 0x20;
-    h.net.tcp_mut(&c).set_options(&options).unwrap();
+    let options = h.net.tcp(&c).options().unwrap().tos(0x20);
+    h.net.tcp_mut(&c).set_options(options).unwrap();
     let now = Instant::from_millis(h.now);
     assert_eq!(h.net.poll_at(now), Some(now));
     h.net.poll(now, &mut h.wire);

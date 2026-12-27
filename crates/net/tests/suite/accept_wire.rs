@@ -325,9 +325,13 @@ fn accept_wire_data_goes_again_after_a_late_poll() {
 fn accept_wire_user_timeout_after_a_late_poll() {
     let mut host = Host::new();
     let (stream, ..) = host.open(0, 1000);
-    let mut options = host.net.tcp(&stream).options().unwrap();
-    options.timeout = Some(Duration::from_secs(5));
-    host.net.tcp_mut(&stream).set_options(&options).unwrap();
+    let options = host
+        .net
+        .tcp(&stream)
+        .options()
+        .unwrap()
+        .timeout(Some(Duration::from_secs(5)));
+    host.net.tcp_mut(&stream).set_options(options).unwrap();
     host.net.tcp_mut(&stream).send(b"abc").unwrap();
     host.poll(10);
     host.poll(20_000);
@@ -340,9 +344,13 @@ fn accept_wire_user_timeout_after_a_late_poll() {
 fn accept_wire_keep_alive_after_a_late_poll() {
     let mut host = Host::new();
     let (stream, _, nxt) = host.open(0, 1000);
-    let mut options = host.net.tcp(&stream).options().unwrap();
-    options.keep_alive = Some(Duration::from_secs(5));
-    host.net.tcp_mut(&stream).set_options(&options).unwrap();
+    let options = host
+        .net
+        .tcp(&stream)
+        .options()
+        .unwrap()
+        .keep_alive(Some(Duration::from_secs(5)));
+    host.net.tcp_mut(&stream).set_options(options).unwrap();
     host.poll(10);
     let sent = host.poll(5011);
     println!("at 5011 ms: {}", sent.len());
@@ -385,9 +393,13 @@ fn accept_wire_user_timeout_waits_while_probes_are_answered() {
     for timeout in [100, 500, 5000] {
         let mut host = Host::new();
         let (stream, port, nxt) = host.open(0, 0);
-        let mut options = host.net.tcp(&stream).options().unwrap();
-        options.timeout = Some(Duration::from_millis(timeout));
-        host.net.tcp_mut(&stream).set_options(&options).unwrap();
+        let options = host
+            .net
+            .tcp(&stream)
+            .options()
+            .unwrap()
+            .timeout(Some(Duration::from_millis(timeout)));
+        host.net.tcp_mut(&stream).set_options(options).unwrap();
         host.net.tcp_mut(&stream).send(b"abcdefghij").unwrap();
         let mut t = 0;
         let mut probes = 0;

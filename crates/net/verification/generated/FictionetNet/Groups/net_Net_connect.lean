@@ -3,13 +3,13 @@ module
 public import Aeneas
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_Use
+public import FictionetStack.Groups.sockets_tcp_TcpOptions_new
 public import FictionetNet.Groups.net_error_Error
 public import FictionetNet.Groups.net_Net
 public import FictionetNet.Groups.net_handles_TcpStream
 public import FictionetNet.Groups.wire_IpEndpoint
 public import FictionetNet.Groups.wire_IpListenEndpoint
-public import FictionetNet.Groups.net_Net_new_tcp
-public import FictionetNet.Groups.net_Net_connect_row
+public import FictionetNet.Groups.net_Net_connect_with
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -57,28 +57,9 @@ def net.Net.connect
     Clause1_Clause0_Meta Clause1_Clause0_Payload Clause1_Clause0_Rows
     Clause1_Clause0_Addresses R MB))
   := do
-  let ie ← coreconvertIntoT4IpEndpointInst.into remote
-  let remote1 ←
-    core.convert.IntoFrom.into
-      fictionet_stack.sockets.Endpoint.Insts.CoreConvertFromIpEndpoint ie
-  let ile ← coreconvertIntoT5IpListenEndpointInst.into «local»
-  let local1 ←
-    core.convert.IntoFrom.into
-      fictionet_stack.sockets.ListenEndpoint.Insts.CoreConvertFromIpListenEndpoint
-      ile
-  let (r, self1) ←
-    net.Net.new_tcp fictionet_stacksocketsTcpMemoryInst
-      fictionet_stacksocketsUdpMemoryInst self
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let (h, options) := val
-    net.Net.connect_row fictionet_stacksocketsTcpMemoryInst
-      fictionet_stacksocketsUdpMemoryInst self1 h remote1 local1 options
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        net.handles.TcpStream (core.convert.FromSame net.error.Error) residual
-    ok (r1, self1)
+  let «to» ← fictionet_stack.sockets.tcp.TcpOptions.new
+  net.Net.connect_with fictionet_stacksocketsTcpMemoryInst
+    fictionet_stacksocketsUdpMemoryInst coreconvertIntoT4IpEndpointInst
+    coreconvertIntoT5IpListenEndpointInst self remote «local» «to»
 
 end fictionet_net

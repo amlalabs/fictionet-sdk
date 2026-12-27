@@ -19,7 +19,7 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::tcp::{self, TcpStatus};
+use fictionet_net::socket::tcp::{self, TcpOptions, TcpStatus};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
 use fictionet_net::{Error, Net, OwnedNet, TcpListener, TcpStream};
@@ -185,13 +185,15 @@ impl World {
     fn client(&mut self, port: u16) -> TcpStream {
         let remote = IpEndpoint::new(SERVER, 80);
         self.a
-            .connect_with(remote, port, |o| o.ack_delay = None)
+            .connect_with(remote, port, TcpOptions::new().ack_delay(None))
             .unwrap()
     }
 
     /// smoltcp's `add` then `listen`: the server listening on `port`.
     fn listener(&mut self, port: u16) -> TcpListener {
-        self.b.listen_with(port, |o| o.ack_delay = None).unwrap()
+        self.b
+            .listen_with(port, TcpOptions::new().ack_delay(None))
+            .unwrap()
     }
 
     /// The connection `listener` took.

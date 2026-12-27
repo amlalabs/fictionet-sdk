@@ -9,6 +9,7 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
+use fictionet_net::socket::tcp::TcpOptions;
 use fictionet_net::{Error, Limits, Net, TcpListener, TcpStream, UdpMetadata};
 use fictionet_net::{
     PollIngressSingleResult, PollResult,
@@ -185,13 +186,14 @@ impl World {
 
 /// A connection from `net` to `remote`, from `local`, with immediate ACKs.
 fn connect(net: &mut V6Net, remote: IpEndpoint, local: impl Into<IpListenEndpoint>) -> TcpStream {
-    net.connect_with(remote, local, |o| o.ack_delay = None)
+    net.connect_with(remote, local, TcpOptions::new().ack_delay(None))
         .unwrap()
 }
 
 /// A listener of `net` on port 80 with immediate ACKs.
 fn listen(net: &mut V6Net) -> TcpListener {
-    net.listen_with(80, |o| o.ack_delay = None).unwrap()
+    net.listen_with(80, TcpOptions::new().ack_delay(None))
+        .unwrap()
 }
 
 /// The connection `listener` took, its listener closed at once as the old

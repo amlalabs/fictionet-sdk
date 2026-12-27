@@ -11,7 +11,7 @@
 
 use fictionet_layer_link::NEIGHBOURS;
 use fictionet_layer_link::nd::NEIGHBOURS6;
-use fictionet_net::socket::tcp::State;
+use fictionet_net::socket::tcp::{State, TcpOptions};
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, IpEndpoint};
 use fictionet_net::{Limits, Net, OwnedNet, TcpStream};
@@ -101,7 +101,7 @@ impl Hosts {
         let mut listener = b.listen(80).unwrap();
         let remote = IpEndpoint::new(on_link(v6, 2), 80);
         let client = a
-            .connect_with(remote, 0, |o| o.keep_alive = keep_alive)
+            .connect_with(remote, 0, TcpOptions::new().keep_alive(keep_alive))
             .unwrap();
         run_both(&mut a, &mut port_a, &mut b, &mut port_b, &mut now, 1);
         let server = b.accept(&mut listener).unwrap().expect("the connection");

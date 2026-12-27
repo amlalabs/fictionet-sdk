@@ -52,8 +52,8 @@ asked for. For the polls and the calls on addresses, routes and groups it is
 stated, and not yet proved as a whole. Nor is it proved what a refused `listen` or
 `connect` leaves behind. A `connect` to an IPv4 address with no route is taken and
 waits, where its documentation says it is refused. `Builder::build_in`,
-`phy::Loopback` and the calls that take a closure to write or to set options
-(`send_with`, `listen_with`) are not translated, so nothing is proved of them.
+`phy::Loopback` and the calls that take a closure to write (`send_with`) are not
+translated, so nothing is proved of them.
 
 **What the statement leaves open.**
 [WholeStack.lean](../crates/stack/verification/proofs/StackProofs/Acceptance/WholeStack.lean)

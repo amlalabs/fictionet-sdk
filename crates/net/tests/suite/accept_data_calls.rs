@@ -265,9 +265,12 @@ fn accept_data_calls_of_a_stream_that_does_not_carry() {
 
     // The peer is gone.
     let (mut w, _server) = open();
-    let mut options = w.a.tcp(&w.client).options().unwrap();
-    options.timeout = Some(fictionet_net::time::Duration::from_secs(5));
-    w.a.tcp_mut(&w.client).set_options(&options).unwrap();
+    let options =
+        w.a.tcp(&w.client)
+            .options()
+            .unwrap()
+            .timeout(Some(fictionet_net::time::Duration::from_secs(5)));
+    w.a.tcp_mut(&w.client).set_options(options).unwrap();
     w.a.tcp_mut(&w.client).send(b"anyone?").unwrap();
     for second in 1..30 {
         w.a.poll(Instant::from_secs(second), &mut w.wa);

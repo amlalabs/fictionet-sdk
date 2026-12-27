@@ -55,13 +55,55 @@ pub struct UdpStatus {
     pub recv_queue: usize,
 }
 
-/// A UDP socket's settings, read and written whole.
+/// A UDP socket's settings, a value to open a socket with or to set on one.
+///
+/// Each has its default until its method sets it.
 #[derive(Clone, Copy, Debug)]
+#[must_use]
 pub struct UdpOptions {
-    /// The hop limit, `None` for the interface's; never zero.
-    pub hop_limit: Option<u8>,
+    pub(crate) hop_limit: Option<u8>,
+    pub(crate) df_mode: DfMode,
+}
+
+impl UdpOptions {
+    /// The default of every setting: what a new socket has.
+    pub const fn new() -> Self {
+        Self {
+            hop_limit: None,
+            df_mode: DfMode::Want,
+        }
+    }
+
+    /// The hop limit, `None` for the interface's, the default. The call that
+    /// takes these settings refuses zero with `InvalidOption`.
+    pub const fn hop_limit(mut self, hops: Option<u8>) -> Self {
+        self.hop_limit = hops;
+        self
+    }
+
+    /// How the Don't Fragment bit is set. The default is [`DfMode::Want`].
+    pub const fn df_mode(mut self, mode: DfMode) -> Self {
+        self.df_mode = mode;
+        self
+    }
+
+    /// The hop limit, `None` for the interface's.
+    #[must_use]
+    pub const fn get_hop_limit(&self) -> Option<u8> {
+        self.hop_limit
+    }
+
     /// How the Don't Fragment bit is set.
-    pub df_mode: DfMode,
+    #[must_use]
+    pub const fn get_df_mode(&self) -> DfMode {
+        self.df_mode
+    }
+}
+
+impl Default for UdpOptions {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 /// Why `bind` was refused.

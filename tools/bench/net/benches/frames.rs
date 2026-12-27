@@ -261,11 +261,18 @@ pub mod ours {
         };
         let mut a = mk(&mut da, 1);
         let mut b = mk(&mut db, 2);
-        let mut listener = b.listen_with(80, |o| o.ack_delay = None).unwrap();
+        let mut listener = b
+            .listen_with(
+                80,
+                fictionet_net::socket::tcp::TcpOptions::new().ack_delay(None),
+            )
+            .unwrap();
         let cli = a
-            .connect_with(IpEndpoint::new(addr(v6, 2), 80), 10000, |o| {
-                o.ack_delay = None;
-            })
+            .connect_with(
+                IpEndpoint::new(addr(v6, 2), 80),
+                10000,
+                fictionet_net::socket::tcp::TcpOptions::new().ack_delay(None),
+            )
             .unwrap();
         let ua = a.bind_udp(5000).unwrap();
         let _ub = b.bind_udp(5001).unwrap();

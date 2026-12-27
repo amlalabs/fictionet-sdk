@@ -4,7 +4,7 @@
 //! (2.1)).
 
 use fictionet_net::socket::tcp::State;
-use fictionet_net::socket::udp::DfMode;
+use fictionet_net::socket::udp::{DfMode, UdpOptions};
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
 use fictionet_net::{
@@ -74,7 +74,9 @@ fn a_syn_without_df_goes_at_once_and_again_in_time() {
     wire.rx.push(unreachable(4, 68, &quote[..28]));
     net.poll(now, &mut wire);
     // Datagrams without DF to 64 other destinations.
-    let udp = net.bind_udp_with(9, |o| o.df_mode = DfMode::Dont).unwrap();
+    let udp = net
+        .bind_udp_with(9, UdpOptions::new().df_mode(DfMode::Dont))
+        .unwrap();
     for group in 1..=64 {
         let to = IpEndpoint::new(IpAddress::v4(239, 0, 0, group), 9000);
         net.udp_mut(&udp).send_to(b"a", to).unwrap();
