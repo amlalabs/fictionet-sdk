@@ -3261,7 +3261,9 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
     /// 431 response (`oversizedHeaders`): the row ends both halves, the
     /// response, FIN and STOP_SENDING with H3_NO_ERROR go out, and the
     /// decoder owes a Stream Cancellation when the table is in use
-    /// (`abandon`, RFC 9204 section 4.4.2).
+    /// (`abandon`, RFC 9204 section 4.4.2). A sending half the client
+    /// stopped was reset and carries nothing more (RFC 9000 section 3.3),
+    /// so there the server only stops reading.
     fn prepare_section_too_large(&self, stream: u64, minimum: u64) -> Option<(Transition, Charge)> {
         if (minimum <= self.config.field_max) | (minimum < LINE_MINIMUM) {
             return None;
@@ -3278,6 +3280,9 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             Pending::Started(_) => {}
             Pending::Empty => return None,
             Pending::Required(_) => return None,
+        }
+        if !found.sending_open {
+            return self.prepare_stop_reading(stream);
         }
         let abandon = self.config.decoder_required & !found.decoding_abandoned;
         let row = Row {

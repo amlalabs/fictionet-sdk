@@ -821,6 +821,37 @@ fn section_too_large_answers_431() {
     assert!(engine.take(too_large(32)));
 }
 
+/// RFC 9000 section 3.3: a stream that was reset carries no more frames, so
+/// a request the client stopped gets no 431; the server only stops reading.
+#[test]
+fn section_too_large_on_a_reset_stream_sends_no_response() {
+    let mut engine = started(Role::Server, 3);
+    assert!(engine.take(Event::PeerOpen(0)));
+    assert!(engine.take(section(0, 0)));
+    assert!(engine.take(prefix(0, 0, false, 0)));
+    assert!(engine.take(Event::Stop {
+        stream: 0,
+        error: Error::RequestCancelled,
+    }));
+    let commands = lower_all(&mut engine);
+    assert!(matches!(
+        commands.last(),
+        Some(Lower::Reset { stream: 0, .. })
+    ));
+    assert!(engine.take(Event::SectionTooLarge {
+        stream: 0,
+        minimum: 101,
+    }));
+    assert!(matches!(
+        lower_all(&mut engine).as_slice(),
+        [Lower::Stop {
+            stream: 0,
+            error: Error::NoError
+        }]
+    ));
+    assert!(!engine.take(section(0, 0)));
+}
+
 /// RESET_STREAM on a request stream tells the application the request was
 /// aborted and leaves the response half open.
 #[test]
