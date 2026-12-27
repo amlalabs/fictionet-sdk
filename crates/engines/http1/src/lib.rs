@@ -103,7 +103,8 @@ pub struct Config {
     /// The decoder's limits (`DecoderConfig`).
     pub decoder: proto::Config,
     /// Close after this long without transport activity, in clock ticks
-    /// (RFC 9112 9.5; `idleTimeout`).
+    /// (RFC 9112 9.5; `idleTimeout`). The peer gets as long again to close
+    /// its side.
     pub idle_timeout: Option<u64>,
     /// How long a client that asked to wait for 100 waits before the body
     /// may proceed anyway (RFC 9110 10.1.1; `continueWait`).
@@ -335,7 +336,8 @@ pub enum Command<B, H> {
     Process(u64),
     /// The server has processed request `number`.
     Processed(u64),
-    /// Close the HTTP connection.
+    /// Close the HTTP connection. The first stops writing, and the peer may
+    /// still close its side; the second does not wait for that.
     Close,
 }
 

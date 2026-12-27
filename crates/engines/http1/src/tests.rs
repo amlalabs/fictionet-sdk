@@ -2364,3 +2364,38 @@ fn a_clock_without_a_date_does_not_stop_an_error_response() {
     assert_eq!(status_of(&answer), b"400");
     assert!(!answer.windows(5).any(|name| name == b"Date:"));
 }
+
+/// A server that has answered a bad request, whose client keeps its side
+/// open.
+fn half_closed(idle_timeout: Option<u64>) -> (End, Raw, Pipe<Buf, 8>) {
+    let mut settings = config();
+    settings.idle_timeout = idle_timeout;
+    let mut server = End::new(settings, true);
+    let mut pipe = Pipe::new(CAPACITY, CAPACITY, 4096).expect("a pipe");
+    let mut raw = Raw::new(vec![b"GET / HTTP/1.1\r\n\r\n".to_vec()], false);
+    for _ in 0..50 {
+        raw.round(&mut pipe);
+        server.round(&mut pipe, true, Time(5));
+    }
+    assert_eq!(status_of(&raw.got), b"400");
+    assert!(raw.ended & server.engine.live());
+    (server, raw, pipe)
+}
+
+#[test]
+fn a_half_closed_connection_times_out() {
+    let (mut server, _, mut pipe) = half_closed(Some(30));
+    assert_eq!(server.engine.wake(), Some(Time(35)));
+    server.round(&mut pipe, true, Time(34));
+    assert!(server.engine.live());
+    server.round(&mut pipe, true, Time(35));
+    assert_eq!(server.seen.last(), Some(&Seen::Closed));
+}
+
+#[test]
+fn an_application_close_ends_a_half_closed_connection() {
+    let (mut server, _, mut pipe) = half_closed(None);
+    server.commands.0.push_back(Command::Close);
+    server.round(&mut pipe, true, Time(5));
+    assert_eq!(server.seen.last(), Some(&Seen::Closed));
+}
