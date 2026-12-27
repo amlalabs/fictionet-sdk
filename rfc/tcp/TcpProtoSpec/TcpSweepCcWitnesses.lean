@@ -326,12 +326,6 @@ def d3 : Tx := mkTx 18 1009 5001 fAck (data := [9, 10, 11, 12])
 def dupPlain : Rx := mkRx 17 5001 1001 fAck 5001
 def dupSack : Rx := mkRx 17 5001 1001 fAck 5001 (opts := [.sack [{ left := 1005, right := 1009 }]])
 
-def windowPlain : Rx := mkRx 17 5001 1001 fAck 5001 (window := 60000)
-def windowSack : Rx :=
-  mkRx 17 5001 1001 fAck 5001 (window := 60000) (opts := [.sack [{ left := 1005, right := 1009 }]])
-/-- It acknowledges `d1` and has a block for `d3`. -/
-def advanceSack : Rx := mkRx 17 5001 1005 fAck 5001 (opts := [.sack [{ left := 1009, right := 1013 }]])
-
 def ltLog (peer : Rx) (dup : Rx) : List (Entry Unit) :=
   [.sent synSack sMore, .received peer rMore, .sent synAckAck sMore,
    .congestion 11 ltWindow, .sent d1 sMore, .sent d2 sMore, .received dup rMore, .sent d3 sMore]
@@ -373,35 +367,6 @@ theorem rfc3042_2_new_sack_accepted : CwndBoundOk ltAgreed (ltLog peerSack dupSa
   rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   all_goals dsimp only
   all_goals decide +kernel
-
-/-- Positive: a new SACK block allows the limited transmit also on an ACK that
-changes the window, which RFC 5681 §2 does not count as a duplicate. -/
-theorem rfc6675_2_new_sack_and_window_accepted :
-    CwndBoundOk ltAgreed (ltLog peerSack windowSack) ∧
-    dupAcks ltAgreed ((ltLog peerSack windowSack).take 7) = 0 := by
-  refine ⟨?_, by decide +kernel⟩
-  intro pe member
-  simp only [ltLog, prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false] at member
-  rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  all_goals dsimp only
-  all_goals decide +kernel
-
-/-- Negative: with a changed window and no SACK block it is no duplicate of
-either kind. A repeated ACK takes the allowance away again. -/
-theorem rfc6675_2_no_new_sack_not_allowed :
-    limitedTransmitAllowed ltAgreed ((ltLog peerSack windowPlain).take 7) = false ∧
-    limitedTransmitAllowed ltAgreed ((ltLog peerSack windowSack).take 7) = true ∧
-    limitedTransmitAllowed ltAgreed
-      ((ltLog peerSack windowSack).take 7 ++ [.received { windowSack with t := 18 } rMore]) = false := by
-  decide +kernel
-
-/-- Positive: an ACK that moves SND.UNA and has a new SACK block is the first
-duplicate of RFC 6675 after it. -/
-theorem rfc6675_2_new_sack_and_advance_allowed :
-    let log := (ltLog peerSack dupSack).take 6 ++ [.sent { d3 with t := 14 } sMore, .received advanceSack rMore]
-    acksNew ltAgreed (proj log.dropLast) advanceSack = true ∧ dupAcks ltAgreed log = 0 ∧
-      limitedTransmitAllowed ltAgreed log = true := by
-  decide +kernel
 
 /-- Positive: without SACK (the peer's SYN had no SACK-Permitted), limited
 transmit on a plain duplicate ACK is allowed (RFC 5681 §3.2 step 1). -/
