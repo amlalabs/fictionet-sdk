@@ -291,6 +291,12 @@ fn spoilers(s: &Scenario, out: &Outcome, i: usize) -> Vec<(&'static str, &'stati
             "RFC 4861 7.2.2 (\"When a queue overflows, the new arrival SHOULD replace the oldest entry\"), RFC 1122 2.3.2.2; then RFC 9293 3.8.3 (user timeout)",
         ));
     }
+    if timed_out_while_tentative(out, c, i, user_timeout) {
+        v.push((
+            "tentative-user-timeout",
+            "RFC 4862 5.4 (a tentative address MUST NOT be used as source during DAD); RFC 9293 3.8.3, 3.10.8 (user timeout)",
+        ));
+    }
     for inj in &out.injected {
         match inj.net {
             Net::Forge(k, _, f) if k == i => match f {
@@ -553,6 +559,46 @@ fn learned_after(s: &Scenario, out: &Outcome, v6: bool, made: i64) -> Option<i64
             .iter()
             .any(|(at, open)| *at == learned && *open >= made))
     .then_some(learned)
+}
+
+/// Whether an active IPv6 open started while the local address was still
+/// tentative expired by its user timeout during duplicate address detection,
+/// before any SYN,ACK arrived (RFC 4862 5.4; RFC 9293 3.8.3, 3.10.8).
+fn timed_out_while_tentative(
+    out: &Outcome,
+    c: &super::plan::Conn,
+    i: usize,
+    user_timeout: Option<u64>,
+) -> bool {
+    if !c.v6 || c.open != Open::SubjectConnects {
+        return false;
+    }
+    let Some(timeout_ms) = user_timeout else {
+        return false;
+    };
+    let side = &out.subject[i];
+    if side.synchronized() {
+        return false;
+    }
+    let Some(&(closed, TcpState::Closed)) = side.states.last() else {
+        return false;
+    };
+    let limit_us = i64::try_from(timeout_ms)
+        .unwrap_or(i64::MAX)
+        .saturating_mul(1000);
+    let due = c.open_at.saturating_add(limit_us);
+    // Allow 1 ms for millisecond clock quantization on open_at.
+    if c.open_at >= TENTATIVE_US
+        || due > TENTATIVE_US
+        || closed < due.saturating_sub(1000)
+        || closed > TENTATIVE_US
+    {
+        return false;
+    }
+    let all = segments(out);
+    !segments_of(&all, c).any(|(at, d, sent, _, t)| {
+        *d == Direction::In && !*sent && *at <= closed && t.has(flag::SYN) && t.has(flag::ACK)
+    })
 }
 
 /// Whether connection `i`'s SYN, made while its next hop's address was
@@ -2106,7 +2152,9 @@ fn udp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                         format!("sent {size} octets, delivered {delivered} times"),
                     ));
                 }
-                if refused && fits {
+                let tentative_unaddressable =
+                    v6 && item.at < TENTATIVE_US && u.refused.as_deref() == Some("Unaddressable");
+                if refused && fits && !tentative_unaddressable {
                     j.findings.push(finding(
                         "udp-send-refused",
                         "RFC 768",
@@ -7462,5 +7510,110 @@ mod tests {
             expect(mk(0, None)),
             Expect::Never("fragment-overlap6", _)
         ));
+    }
+
+    #[test]
+    fn ipv6_udp_unaddressable_during_dad_is_not_refused() {
+        let refused = |v6: bool, at: i64, err: &str| {
+            let mut s = plain();
+            s.udp = vec![UdpItem {
+                at,
+                udp: Udp::Outbound {
+                    open: true,
+                    size: 64,
+                    v6,
+                },
+            }];
+            let mut out = outcome(&s, Vec::new(), EdgeLog::default());
+            out.udp = vec![super::super::world::UdpSide {
+                refused: Some(err.to_owned()),
+                ..super::super::world::UdpSide::default()
+            }];
+            rules(&s, &out).contains(&"udp-send-refused")
+        };
+        assert!(!refused(true, 500_000, "Unaddressable"));
+        assert!(
+            refused(true, TENTATIVE_US, "Unaddressable"),
+            "control: IPv6 Unaddressable after DAD must be flagged"
+        );
+        assert!(
+            refused(true, 500_000, "WouldBlock"),
+            "control: other refusals during DAD must still be flagged"
+        );
+        assert!(
+            refused(false, 500_000, "Unaddressable"),
+            "control: IPv4 has no tentative address"
+        );
+    }
+
+    #[test]
+    fn ipv6_short_user_timeout_during_dad_is_not_no_connection() {
+        let run = |v6: bool,
+                   open_at: i64,
+                   timeout_ms: Option<u64>,
+                   action_timeout: Option<u64>,
+                   closed_at: Option<i64>,
+                   syn_ack_at: Option<i64>| {
+            let mut s = plain();
+            s.conns[0].v6 = v6;
+            s.conns[0].open = Open::SubjectConnects;
+            s.conns[0].open_at = open_at;
+            s.conns[0].tcp.timeout_ms = timeout_ms;
+            if let Some(ms) = action_timeout {
+                s.conns[0].actions.push(super::super::plan::Action {
+                    when: When::At(open_at),
+                    act: Act::Set(TcpSetting::Timeout(Some(ms))),
+                });
+            }
+            let events = syn_ack_at.map_or_else(Vec::new, |at| {
+                vec![ev(
+                    &s,
+                    at,
+                    Direction::In,
+                    false,
+                    500,
+                    2,
+                    flag::SYN | flag::ACK,
+                    0,
+                    &[],
+                )]
+            });
+            let mut out = outcome(&s, events, EdgeLog::default());
+            out.subject[0].states = vec![(open_at, TcpState::SynSent)];
+            if let Some(closed) = closed_at {
+                out.subject[0].states.push((closed, TcpState::Closed));
+                out.subject[0].done_at = Some(closed);
+            }
+            rules(&s, &out)
+        };
+
+        // Positive: short initial user timeout expires during IPv6 DAD
+        // (including sub-millisecond open_at rounding).
+        assert!(!run(true, 0, Some(500), None, Some(500_000), None).contains(&"no-connection"));
+        assert!(!run(true, 6_118, Some(500), None, Some(506_000), None).contains(&"no-connection"));
+        // Positive: short timeout configured via action during IPv6 DAD.
+        assert!(!run(true, 0, None, Some(400), Some(400_000), None).contains(&"no-connection"));
+
+        // Controls: every planted fault must still be flagged.
+        assert!(
+            run(false, 0, Some(500), None, Some(500_000), None).contains(&"no-connection"),
+            "control: IPv4 has no DAD"
+        );
+        assert!(
+            run(true, 0, Some(5_000), None, Some(500_000), None).contains(&"no-connection"),
+            "control: long timeout cannot expire during DAD"
+        );
+        assert!(
+            run(true, 0, Some(800), None, Some(200_000), None).contains(&"no-connection"),
+            "control: closed prematurely before the user timeout"
+        );
+        assert!(
+            run(true, 0, Some(500), None, None, None).contains(&"hang"),
+            "control: staying open in SYN-SENT is still a hang"
+        );
+        assert!(
+            run(true, 0, Some(500), None, Some(500_000), Some(300_000)).contains(&"no-connection"),
+            "control: SYN,ACK arrived before close"
+        );
     }
 }
