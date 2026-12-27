@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
+public import FictionetInterfaceDatagrams.Groups.ErroredSharedASliceU8_ipv6
 public import FictionetInterfaceDatagrams.Groups.TooBig
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -28,12 +29,28 @@ def ErroredSharedASliceU8.transport_limit
   let o ← ErroredSharedASliceU8.too_big self
   match o with
   | none => ok none
-  | some report =>
-    if report.mtu != 0#u32
-    then
-      let i ← lift (UScalar.cast .U32 self.quoted_header_len)
-      let i1 ← lift (core.num.U32.saturating_sub report.mtu i)
-      ok (some i1)
-    else ok none
+  | some tb =>
+    if tb.mtu = 0#u32
+    then ok none
+    else
+      let b ← ErroredSharedASliceU8.ipv6 self
+      if b
+      then
+        if tb.mtu < 1280#u32
+        then ok none
+        else
+          let mtu ← if tb.mtu < 68#u32
+                      then ok 68#u32
+                      else ok tb.mtu
+          let i ← lift (UScalar.cast .U32 self.quoted_header_len)
+          let i1 ← lift (core.num.U32.saturating_sub mtu i)
+          ok (some i1)
+      else
+        let mtu ← if tb.mtu < 68#u32
+                    then ok 68#u32
+                    else ok tb.mtu
+        let i ← lift (UScalar.cast .U32 self.quoted_header_len)
+        let i1 ← lift (core.num.U32.saturating_sub mtu i)
+        ok (some i1)
 
 end fictionet_interface_datagrams
