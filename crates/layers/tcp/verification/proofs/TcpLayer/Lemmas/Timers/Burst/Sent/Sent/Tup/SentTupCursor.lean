@@ -56,7 +56,7 @@ def sentTupStep {B E : Type}
           self5
       let (s4, b9, i27, r10, ka1, i28, i29, b10, i30, i31, i32, e1, i33, i34,
         a2, «at», i35, i36, i37, i38, i39, s5, r11, c2, waitV6, t1, minRtt, tc1, o2, i40,
-        i41, a3, b11, i42, i43, iLka, i44, i45, ended, o3, rl1, kr1, cl1, es1, sc1, rc1, c3,
+        i41, a3, b11, i42, idleTimeoutFrom, i43, iLka, i44, i45, ended, o3, rl1, kr1, cl1, es1, sc1, rc1, c3,
         isnChosenAt, rexB, s6, nextRttB, orphaned, b12, b13, i47, b14, lp1, r12, i48, r13, rs1, r14, fl1, r15, r16, r17,
         tc_in2) ←
         if plan.text > 0#u64
@@ -186,11 +186,12 @@ def sentTupStep {B E : Type}
           ok (i50, s5, rl1, es1, b16)
       ok (s4, b9, i27, r10, ka1, i28, i29, b10, i30, i31, i32, e1, i33, i34,
         a2, i49, i35, i36, i37, i38, i39, s7, r11, c2, waitV6, t1, minRtt, tc1, o2, i40, i41,
-        a3, b11, i42, i43, iLka, i44, i45, ended, o3, rl2, kr1, cl1, es2, sc1, rc1, c3, isnChosenAt, rexB,
+        a3, b11, i42, idleTimeoutFrom, i43, iLka, i44, i45, ended, o3, rl2, kr1, cl1, es2, sc1, rc1, c3, isnChosenAt, rexB,
         s6, nextRttB, orphaned, b12, b13, i47, b14, lp1, r12, i48, r13, rs1, r14, fl1, r15, r16, r17, b15)
     else ok (sentTupOfConn self5 tc_in)
 
-private theorem sentTup_eta {B E : Type} (t : SentTup B E) :
+/-- Packing the row and timer flag recovers the send tuple. -/
+theorem sentTup_eta {B E : Type} (t : SentTup B E) :
     t = sentTupOfConn (tupToConn t) (sentTupChanged t) := by
   rcases t with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
   rfl
@@ -418,7 +419,9 @@ theorem sent_tup_facts_with_timer {B E : Type}
     (cp.incarnation.probe_answered = self5.incarnation.probe_answered ∨
       (self5.incarnation.probe_answered = conn.Answered.Yes ∧ cp.incarnation.probe_answered = conn.Answered.No)) ∧
     cp.reset = self5.reset ∧ cp.settings.keep_alive_ms = self5.settings.keep_alive_ms ∧
-    cp.settings.user_timeout_ms = self5.settings.user_timeout_ms ∧ cp.incarnation.last_heard = self5.incarnation.last_heard ∧
+    cp.settings.user_timeout_ms = self5.settings.user_timeout_ms ∧
+      (cp.incarnation.last_heard, cp.incarnation.idle_timeout_from) =
+        (self5.incarnation.last_heard, self5.incarnation.idle_timeout_from) ∧
     cp.incarnation.keep_alive_from = self5.incarnation.keep_alive_from ∧
     (((end1 ≠ plan.seq ∧ self5.incarnation.retrans.first_handoff = .None ∧
         (self5.incarnation.timers.retransmit = seq.FAR ∨ self5.incarnation.ecn.timer_hold = true) ∧
@@ -748,7 +751,7 @@ theorem sent_tup_facts_with_timer {B E : Type}
       htup2_f.send,
       htup2_f.rtt, htup2_f.isn, htup2_f.probes_unanswered,
       htup2_f.probe_answered, htup2_f.reset, htup2_f.keep_alive_ms,
-      htup2_f.user_timeout_ms, htup2_f.last_heard,
+      htup2_f.user_timeout_ms, htup2_f.idle_clocks,
       htup2_f.keep_alive_from, retryPick,
       htup2_f.reopen, htup2_f.rxt,
       htup2_f.time_wait, htup2_f.ack,

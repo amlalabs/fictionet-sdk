@@ -12,7 +12,8 @@ starts one. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
-open TcpLayerTopTimersBurstSent (sentTupStep tupToConn sentAfterTuple sent_walk_prefix sent_tail_shape sent_cold_fields)
+open TcpLayerTopTimersBurstSent (sentTupStep tupToConn sentAfterTuple sent_walk_prefix
+  sent_tail_shape sent_cold_fields sentTup_eta)
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 set_option autoImplicit false
@@ -128,8 +129,8 @@ theorem tup_handoff (self5 : conn.Conn B E) (plan : output.Plan)
         exact m6
       · obtain rfl := ok_inj ht1
         rfl
-    rcases t1 with ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, _, x26, x27, x28, x29, x30, x44, x31, x32, x33, x34, x35, x36, x36b, _, rl1, x38, x39, x40, x41, x42, x43, isnChosenAt, x45, x46, x47, x48, x49, x50, x51, x52, x53, x54, x55, x56, x57, x58, x59⟩
-    dsimp only [tupToConn] at marker
+    rw [sentTup_eta t1] at run
+    generalize tupToConn t1 = c2 at run marker
     simp only [uncurry_apply_pair] at run
     obtain ⟨⟨i49, s7, rl2, es2, b15⟩, hquad, run⟩ := bind_ok_inv run
     simp only [uncurry_apply_pair] at run
@@ -148,7 +149,7 @@ theorem tup_handoff (self5 : conn.Conn B E) (plan : output.Plan)
       have hrl := (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj (ok_inj hquad)).2).2).1
       rw [← hrl]
       show (fh1 = .Deferred → _) ∧ (_ → _ → _ → fh1 = .None) ∧ (_ → fh1 = _)
-      cases observed : rl1.first_handoff <;> simp [observed] at hh
+      cases observed : c2.incarnation.retrans.first_handoff <;> simp [observed] at hh
       · obtain ⟨rfl, rfl⟩ := hh
         simp only [Bool.false_eq_true, ↓reduceIte] at h50
         obtain ⟨⟨a, b, c⟩, _, h50⟩ := bind_ok_inv h50

@@ -137,6 +137,7 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
         keep_alive_owed := c'.incarnation.keep_alive_owed
         probes_unanswered := c'.incarnation.probes_unanswered
         last_heard := c'.incarnation.last_heard
+        idle_timeout_from := c'.incarnation.idle_timeout_from
         keep_alive_from := c'.incarnation.keep_alive_from
         last_keep_alive := c'.incarnation.last_keep_alive
         timers := c'.incarnation.timers

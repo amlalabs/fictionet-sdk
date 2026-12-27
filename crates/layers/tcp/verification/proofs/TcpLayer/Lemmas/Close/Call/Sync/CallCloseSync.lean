@@ -306,10 +306,10 @@ theorem close_sync_transition
         have clocks := (hrows.connected hslI hft_r)
         have hout_le : r.retrans.retry_since.val ≤ X.val :=
           Nat.le_trans clocks.retry_since hX.1
-        have hlh_le : r.last_heard.val ≤ X.val :=
-          Nat.le_trans clocks.last_heard hX.1
+        have hka_le : r.keep_alive_from.val ≤ X.val :=
+          Nat.le_trans clocks.keep_alive_from hX.1
         have hnb_fw := arm_idle_finWait1_notBefore (c := r) (now1 := X) hi
-          hwfI.user_timeout_ms_ok hout_le hlh_le b2_iss_le hne0
+          hwfI.user_timeout_ms_ok hout_le hka_le b2_iss_le hne0
         refine ⟨?_, hnb_fw.2⟩
         rw [hr1_eq]; exact hnb_fw.1
     · obtain ⟨_, hr1_eq⟩ := hsr_cw_sp hfin_none (Or.inr hst)

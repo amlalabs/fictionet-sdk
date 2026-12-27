@@ -124,7 +124,8 @@ theorem arrive_nonProcess_step_rel_of_tcb
     (hka_from : row'.keep_alive_from = row.keep_alive_from)
     (hlast_ka : row'.last_keep_alive = row.last_keep_alive)
     (hout_since : row'.retrans.retry_since = row.retrans.retry_since)
-    (hlast_heard : row'.last_heard = row.last_heard)
+    (idleClocks : (row'.incarnation.last_heard, row'.incarnation.idle_timeout_from) =
+      (row.incarnation.last_heard, row.incarnation.idle_timeout_from))
     (hoffer_ts : row'.offer_timestamps = row.offer_timestamps)
     (hecn_en : row'.ecn.enabled = row.ecn.enabled)
     (hhas_rxw : row'.has_rx_ack_window = row.has_rx_ack_window)
@@ -195,9 +196,9 @@ theorem arrive_nonProcess_step_rel_of_tcb
       (fun wake => (wake.of_frame (by rw [← htimers]) hsend (by rw [hsendBuf])).waited) (Started.of_waited row')
       ((TcpLayerRowTimers.RowTimers.of_inv hNB hslot).kept hstate hsend hsettings hretrans hut_ms hka_ms
         hut_at hka_at hka_owed hidle hprobes hprobe_ans hopened htimers hrtt hka_from hlast_ka hout_since
-        hlast_heard hnow_ge hdef' howes_mono).waited
+        (congrArg Prod.fst idleClocks) (congrArg Prod.snd idleClocks) hnow_ge hdef' howes_mono).waited
       hreset htw_at_far hreopen hrtt hrtt_cfg hack_delay
-      htx_base htx_max hka_from hlast_ka hout_since hlast_heard hoffer_ts hecn_en hhas_rxw hlast_rxw
+      htx_base htx_max hka_from hlast_ka hout_since (congrArg Prod.fst idleClocks) hoffer_ts hecn_en hhas_rxw hlast_rxw
       hecn_cwr hecn_red hecn_hold hchal hnow' hnow_ge hdef' hcold' howes_mono hack_mono hreply_owes
       hts_sync' hece_sync' hinv_sync'
       (hecn_end := hecn_end) (hisn := hisn) (hchosen := hchosen) (hresend := hresend) (hs'_gen := hs'_gen) (hnext_rtt := hnext_rtt) (horphaned := horphaned) (hended := hended)

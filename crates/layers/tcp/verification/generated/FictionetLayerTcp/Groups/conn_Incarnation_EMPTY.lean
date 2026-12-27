@@ -95,6 +95,7 @@ def conn.Incarnation.EMPTY : Result conn.Incarnation := do
       probe_answered := conn.Answered.No,
       tw_at_far := false,
       last_heard := 0#u64,
+      idle_timeout_from := 0#u64,
       keep_alive_from := 0#u64,
       last_keep_alive := seq.FAR,
       keep_alive_at := seq.FAR,

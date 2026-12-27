@@ -55,7 +55,8 @@ structure IdleView (c d : conn.Conn B E) : Prop where
   rtt : d.rtt = c.rtt
   probe_answered : d.probe_answered = c.probe_answered
   retry_since : d.retrans.retry_since = c.retrans.retry_since
-  last_heard : d.last_heard = c.last_heard
+  idle_clocks : (d.incarnation.last_heard, d.incarnation.idle_timeout_from) =
+    (c.incarnation.last_heard, c.incarnation.idle_timeout_from)
   keep_alive_at : d.keep_alive_at = c.keep_alive_at
   user_timeout_at : d.user_timeout_at = c.user_timeout_at
   now : d.now = c.now
@@ -66,6 +67,10 @@ structure IdleView (c d : conn.Conn B E) : Prop where
   send_cold : d.send_cold = c.send_cold
   last_keep_alive : d.last_keep_alive = c.last_keep_alive
 
+theorem IdleView.last_heard {c d : conn.Conn B E} (v : IdleView c d) :
+    d.last_heard = c.last_heard :=
+  congrArg Prod.fst v.idle_clocks
+
 theorem IdleView.trans {c d e : conn.Conn B E} (h1 : IdleView c d) (h2 : IdleView d e) :
     IdleView c e :=
   ⟨h2.state.trans h1.state, h2.idle.trans h1.idle, h2.keep_alive_owed.trans h1.keep_alive_owed,
@@ -73,7 +78,7 @@ theorem IdleView.trans {c d e : conn.Conn B E} (h1 : IdleView c d) (h2 : IdleVie
     h2.send.trans h1.send, h2.keep_alive_from.trans h1.keep_alive_from,
     h2.probes_unanswered.trans h1.probes_unanswered, h2.rtt.trans h1.rtt,
     h2.probe_answered.trans h1.probe_answered, h2.retry_since.trans h1.retry_since,
-    h2.last_heard.trans h1.last_heard, h2.keep_alive_at.trans h1.keep_alive_at,
+    h2.idle_clocks.trans h1.idle_clocks, h2.keep_alive_at.trans h1.keep_alive_at,
     h2.user_timeout_at.trans h1.user_timeout_at, h2.now.trans h1.now,
     h2.idle_timer.trans h1.idle_timer, h2.retransmit.trans h1.retransmit,
     h2.reopen.trans h1.reopen, h2.retrans.trans h1.retrans, h2.send_cold.trans h1.send_cold,
@@ -123,9 +128,11 @@ theorem IdleClauses.congr {c d : conn.Conn B E} (v : IdleView c d) (h : IdleClau
     have hrt0 : d.incarnation.retrans = c.incarnation.retrans := v.retrans
     unfold TcpEffect.undelivered
     rw [hsd, hrt0]
+  have timeoutClock : d.incarnation.idle_timeout_from = c.incarnation.idle_timeout_from :=
+    congrArg Prod.snd v.idle_clocks
   have hut : userTimeoutDeadline d = userTimeoutDeadline c := by
     simp only [userTimeoutDeadline, v.state, v.user_timeout_ms, v.send, v.probe_answered,
-      TcpEffect.undeliveredSince_congr v.send v.retrans, v.retry_since, v.keep_alive_ms, v.probes_unanswered, v.last_heard, v.keep_alive_from,
+      TcpEffect.undeliveredSince_congr v.send v.retrans, v.retry_since, v.keep_alive_ms, v.probes_unanswered, timeoutClock, v.keep_alive_from,
       v.rtt, hho_eq, hrt, hret, hund]
     by_cases passive : TcpEffect.halfOpenPassive c = true
     · rw [hleft passive]
@@ -162,6 +169,7 @@ theorem heard_on_clauses {c2 c3 : conn.Conn B E}
         keep_alive_owed := .No
         probes_unanswered := 0#u8
         last_heard := c2.now
+        idle_timeout_from := c2.now
         keep_alive_from := c2.now, last_keep_alive := seq.FAR } }
   have hheard : alive.Conn.heard iR iM eR eM c2 c2.now =
       alive.Conn.arm_idle iR iM eR eM heardRow := by

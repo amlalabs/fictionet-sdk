@@ -1013,6 +1013,9 @@ pub struct Incarnation {
     pub(crate) tw_at_far: bool,
     /// When a segment last arrived for the row.
     pub(crate) last_heard: u64,
+    /// The last segment or the time the user timeout was enabled, whichever
+    /// came later, for timing out an idle connection with unanswered probes.
+    pub(crate) idle_timeout_from: u64,
     /// The later of `last_heard` and when the last keep-alive went: the
     /// next keep-alive is due an interval after it.
     pub(crate) keep_alive_from: u64,
@@ -1346,6 +1349,7 @@ impl Incarnation {
         probe_answered: Answered::No,
         tw_at_far: false,
         last_heard: 0,
+        idle_timeout_from: 0,
         keep_alive_from: 0,
         last_keep_alive: FAR,
         keep_alive_at: FAR,

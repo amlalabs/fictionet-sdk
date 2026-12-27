@@ -55,7 +55,8 @@ private theorem sent_idle_deadline_step {B E : Type}
     (hkms : c_pre6.settings.keep_alive_ms = c.settings.keep_alive_ms)
     (hkintvl : c_pre6.settings.keep_alive_intvl_ms = c.settings.keep_alive_intvl_ms)
     (hums : c_pre6.settings.user_timeout_ms = c.settings.user_timeout_ms)
-    (hlh : c_pre6.incarnation.last_heard = c.incarnation.last_heard)
+    (clocks : (c_pre6.incarnation.last_heard, c_pre6.incarnation.idle_timeout_from) =
+      (c.incarnation.last_heard, c.incarnation.idle_timeout_from))
     (hst : c_pre6.incarnation.state = c.incarnation.state ∨
       (c.incarnation.state = .SynReceived ∧ c_pre6.incarnation.state = .FinWait1) ∨
       (c.incarnation.state = .Established ∧ c_pre6.incarnation.state = .FinWait1) ∨
@@ -76,6 +77,9 @@ private theorem sent_idle_deadline_step {B E : Type}
     c.incarnation.timers.idle.val ≤ min (kaDeadline c_pre6) (userTimeoutDeadline c_pre6) ∨
       (c.incarnation.state = .SynReceived ∧ TcpEffect.resendLeft c = false ∧
         TcpEffect.resendLeft c_pre6 = true) := by
+  have heardKept : c_pre6.incarnation.last_heard = c.incarnation.last_heard := congrArg Prod.fst clocks
+  have timeoutClockKept : c_pre6.incarnation.idle_timeout_from = c.incarnation.idle_timeout_from :=
+    congrArg Prod.snd clocks
   by_cases again : c.incarnation.state = .SynReceived ∧ TcpEffect.resendLeft c = false ∧
       TcpEffect.resendLeft c_pre6 = true
   · exact .inr again
@@ -164,7 +168,7 @@ private theorem sent_idle_deadline_step {B E : Type}
         simp only [conn.Conn.keep_alive_ms, conn.Conn.state, conn.Conn.send, conn.Conn.keep_alive_owed,
             conn.Conn.keep_alive_from, conn.Conn.last_heard, conn.Conn.probes_unanswered, conn.Conn.last_keep_alive,
             conn.Conn.rtt]
-        rw [hkms, hkintvl, hkao, hkaf, hpr, hrtt, hlka, hlh]
+        rw [hkms, hkintvl, hkao, hkaf, hpr, hrtt, hlka, heardKept]
         cases owed : c.incarnation.keep_alive_owed <;>
           simp only [owed, reduceCtorEq, Bool.false_eq_true, or_false, or_true, not_true_eq_false, ↓reduceIte] at h1 h2 ⊢
         split_ifs <;> first | exact le_rfl | contradiction
@@ -183,7 +187,7 @@ private theorem sent_idle_deadline_step {B E : Type}
             have hntw_c : c.incarnation.state ≠ .TimeWait := fun h => htw (htw_iff.mpr h)
             have hup := userTimeoutDeadline_noncl c_pre6 (by rw [hums]; exact hums_eq) hcl hli htw
             have huc := userTimeoutDeadline_noncl c hums_eq hncl_c hnli_c hntw_c
-            rw [hwin, hpa, hiss, huna, hums, hkms, hlh, hrtt] at hup
+            rw [hwin, hpa, hiss, huna, hums, hkms, timeoutClockKept, hrtt] at hup
             by_cases hzp : c.incarnation.send.window = 0#u64 ∧ c.incarnation.probe_answered = conn.Answered.Yes ∧
                 (c.incarnation.send.una == c.incarnation.send.iss) = false
             · rw [ite_eq_left hzp] at hup; exact Or.inr (Or.inl hup)
@@ -513,7 +517,9 @@ theorem sent_step6_idle {B E : Type}
     (cp_snd : c_pre6.incarnation.send = self5.incarnation.send) (cp_rtt : c_pre6.incarnation.rtt = self5.incarnation.rtt)
     (cp_isn : c_pre6.incarnation.isn = self5.incarnation.isn) (cp_pr : c_pre6.incarnation.probes_unanswered = self5.incarnation.probes_unanswered)
     (cp_rst : c_pre6.reset = self5.reset) (cp_kms : c_pre6.settings.keep_alive_ms = self5.settings.keep_alive_ms)
-    (cp_ums : c_pre6.settings.user_timeout_ms = self5.settings.user_timeout_ms) (cp_lh : c_pre6.incarnation.last_heard = self5.incarnation.last_heard)
+    (cp_ums : c_pre6.settings.user_timeout_ms = self5.settings.user_timeout_ms)
+    (cp_clocks : (c_pre6.incarnation.last_heard, c_pre6.incarnation.idle_timeout_from) =
+      (self5.incarnation.last_heard, self5.incarnation.idle_timeout_from))
     (cp_kaf : c_pre6.incarnation.keep_alive_from = self5.incarnation.keep_alive_from) (userClock : SentUserClock c c_pre6 now)
     (cp_reo : c_pre6.reopen = self5.reopen) (cp_rxt : c_pre6.incarnation.send_cold.rxt = self5.incarnation.send_cold.rxt)
     (cp_tw : c_pre6.incarnation.timers.time_wait = self5.incarnation.timers.time_wait) (cp_ack : c_pre6.incarnation.timers.ack = self5.incarnation.timers.ack)
@@ -527,7 +533,9 @@ theorem sent_step6_idle {B E : Type}
     (s5_iss : self5.incarnation.send.iss = c.incarnation.send.iss) (s5_una : self5.incarnation.send.una = c.incarnation.send.una)
     (s5_win : self5.incarnation.send.window = c.incarnation.send.window)
     (s5_rtt : self5.incarnation.rtt = c.incarnation.rtt) (s5_kms : self5.settings.keep_alive_ms = c.settings.keep_alive_ms)
-    (s5_ums : self5.settings.user_timeout_ms = c.settings.user_timeout_ms) (s5_lh : self5.incarnation.last_heard = c.incarnation.last_heard)
+    (s5_ums : self5.settings.user_timeout_ms = c.settings.user_timeout_ms)
+    (s5_clocks : (self5.incarnation.last_heard, self5.incarnation.idle_timeout_from) =
+      (c.incarnation.last_heard, c.incarnation.idle_timeout_from))
     (s5_ret : self5.incarnation.timers.retransmit = c.incarnation.timers.retransmit) (s5_id : self5.incarnation.timers.idle = c.incarnation.timers.idle)
     (s5_cm : (self5.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (s5_lka : self5.incarnation.last_keep_alive = self2.incarnation.last_keep_alive)
@@ -593,7 +601,7 @@ theorem sent_step6_idle {B E : Type}
           exact sent_idle_deadline_step c c_pre6 now hka_ms hut_ms hrto hidle
             (by rw [cp_snd, s5_iss]) (by rw [cp_snd, s5_una]) huna_max hmax_ge
             (by rw [cp_snd, s5_win]) (cp_rtt.trans s5_rtt) hpa_eq (cp_kms.trans s5_kms)
-            hkintvl (cp_ums.trans s5_ums) (cp_lh.trans s5_lh) (by rw [cp_st, s5_st]; exact hs3_st)
+            hkintvl (cp_ums.trans s5_ums) (cp_clocks.trans s5_clocks) (by rw [cp_st, s5_st]; exact hs3_st)
             userClock hka_pair hho_eq hret_cnt hret_tm (by rwa [idleRead] at hreach)
         refine hle_c.imp (timerReached_mono_ge c.incarnation.timers.idle self6.incarnation.timers.idle now)
           fun ⟨syn, gone, left⟩ => ?_

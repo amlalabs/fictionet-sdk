@@ -19,8 +19,9 @@
 //! connection while the peer answers zero-window probes (MUST-37): with the
 //! window closed it runs from the first probe the peer has not answered. With
 //! keep-alives on and nothing outstanding, it ends a connection that
-//! answered none of two keep-alives or more within the timeout of when it
-//! was last heard. The connection is deleted
+//! answered none of two keep-alives or more within the timeout since the
+//! last segment arrived or the timeout was enabled, whichever came later.
+//! The connection is deleted
 //! (`TcpProtoSpec.CloseCause.timeout`); the reset of section 3.10.5 is
 //! ABORT's, which the timeout is not.
 //!
@@ -85,6 +86,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     pub(crate) const fn start_idle(&mut self) {
         let now = self.now;
         self.incarnation.last_heard = now;
+        self.incarnation.idle_timeout_from = now;
         self.incarnation.keep_alive_from = now;
         self.incarnation.probes_unanswered = 0;
         self.incarnation.keep_alive_owed = KeepAlive::No;
@@ -103,6 +105,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return;
         }
         self.incarnation.last_heard = now;
+        self.incarnation.idle_timeout_from = now;
         self.incarnation.probes_unanswered = 0;
         self.incarnation.keep_alive_owed = KeepAlive::No;
         self.incarnation.keep_alive_from = now;
@@ -200,7 +203,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if (self.settings.keep_alive_ms != FAR) & (self.incarnation.probes_unanswered >= 2) {
             let by_idle = self
                 .incarnation
-                .last_heard
+                .idle_timeout_from
                 .saturating_add(self.settings.user_timeout_ms);
             let by_rto = self
                 .incarnation
@@ -317,6 +320,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         let now = self.now;
         self.incarnation.last_heard = now;
+        self.incarnation.idle_timeout_from = now;
         self.incarnation.keep_alive_from = now;
         self.incarnation.probes_unanswered = 0;
         self.incarnation.keep_alive_owed = KeepAlive::No;
@@ -349,7 +353,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     pub(crate) const fn set_user_timeout(&mut self, timeout_ms: u64) {
         self.start_keeping();
         if self.settings.user_timeout_ms == FAR {
-            self.incarnation.last_heard = self.now;
+            self.incarnation.idle_timeout_from = self.now;
         }
         self.settings.user_timeout_ms = clamp_idle_ms(timeout_ms);
         if !matches!(self.incarnation.state, State::Closed) {

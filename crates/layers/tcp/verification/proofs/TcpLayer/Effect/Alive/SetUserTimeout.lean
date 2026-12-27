@@ -4,7 +4,7 @@ import Library
 /-! # `Conn::set_user_timeout`, the one place proofs read it
 
 `set_user_timeout` starts idle tracking (`start_keeping`), clamps `timeout_ms`
-(`clamp_idle_ms`), restarts `last_heard` when the user timeout was off, updates `settings.user_timeout_ms`, marks `owes` on any
+(`clamp_idle_ms`), starts the idle timeout clock when the user timeout was off, updates `settings.user_timeout_ms`, marks `owes` on any
 non-CLOSED row, settles `idle` (`settle_idle`), and rearms the idle deadlines
 (`arm_idle`).
 
@@ -30,9 +30,9 @@ def setUserTimeoutBeforeSettle (started : conn.Conn B E) (clamped : U64) : conn.
   { started with
     incarnation :=
       { started.incarnation with
-        last_heard :=
+        idle_timeout_from :=
           if started.settings.user_timeout_ms = seq.FAR then started.now
-          else started.incarnation.last_heard }
+          else started.incarnation.idle_timeout_from }
     settings := { started.settings with user_timeout_ms := clamped }
     owes := match started.incarnation.state with | .Closed => started.owes | _ => true }
 

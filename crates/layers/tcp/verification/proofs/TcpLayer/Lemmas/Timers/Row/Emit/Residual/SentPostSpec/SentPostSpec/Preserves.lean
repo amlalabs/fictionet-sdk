@@ -733,7 +733,7 @@ theorem sent_tail_preserves {B E : Type}
         rw [hc1_inc, hs8_tr, hs7_tr]
       unfold userTimeoutDeadline conn.Conn.state conn.Conn.user_timeout_ms conn.Conn.probe_answered
         conn.Conn.send conn.Conn.retrans conn.Conn.keep_alive_ms conn.Conn.probes_unanswered
-        conn.Conn.last_heard conn.Conn.keep_alive_from conn.Conn.rtt
+        conn.Conn.keep_alive_from conn.Conn.rtt
         TcpEffect.undelivered TcpEffect.undeliveredSince TcpEffect.halfOpenPassive TcpEffect.inSynReceived TcpLayerReturnsToListen.returnsToListen
         TcpLayerReturnsToListen.openedPassive TcpLayerReturnsToListen.noFin TcpEffect.resendLeft
         TcpEffect.resendUntil

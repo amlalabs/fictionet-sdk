@@ -31,6 +31,7 @@ abbrev startedRow (row : conn.Conn B E) : conn.Conn B E :=
         probes_unanswered := 0#u8,
         probe_answered := conn.Answered.No,
         last_heard := row.now,
+        idle_timeout_from := row.now,
         keep_alive_from := row.now } }
 
 /-- `start_idle` is `arm_idle` of the started row, failures included. -/

@@ -31,7 +31,7 @@ namespace TcpLayerSentFrame
     {State AckOwed Idle Resend KeepAliveOwed TsRecent ColdMask HasRxAckWindow LastRxAckWindow
       LastAckSent LastSend Ends TxBaseSum TxMaxLen Agreed Retransmit Persist TimeWait Ack IdleTimer
       Wake Send Recv Congestion Rtt MinRtt RttConfig Opened Isn ProbesUnanswered ProbeAnswered
-      TwAtFar LastHeard KeepAliveFrom LastKeepAlive KeepAliveAt UserTimeoutAt
+      TwAtFar LastHeard IdleTimeoutFrom KeepAliveFrom LastKeepAlive KeepAliveAt UserTimeoutAt
       Ended Retrans Karn Challenge Ecn RecvCold Cc IsnChosenAt RecoveryExit Settings NextRttConfig
       Orphaned Owes Now Bound ListenerPort Reset Generation Rest : Type}
     (fields : SendFields)
@@ -39,21 +39,21 @@ namespace TcpLayerSentFrame
       LastRxAckWindow × LastAckSent × LastSend × Ends × TxBaseSum × TxMaxLen × Agreed ×
       Retransmit × Persist × TimeWait × Ack × IdleTimer × Wake × Send × Recv × Congestion × U128 ×
       Rtt × MinRtt × RttConfig × Opened × Isn × ProbesUnanswered × ProbeAnswered × TwAtFar ×
-      LastHeard × KeepAliveFrom × LastKeepAlive × KeepAliveAt × UserTimeoutAt × Ended ×
+      LastHeard × IdleTimeoutFrom × KeepAliveFrom × LastKeepAlive × KeepAliveAt × UserTimeoutAt × Ended ×
       Option fictionet_interface_datagrams.IcmpMessage × Retrans × Karn × Challenge × Ecn ×
       conn.SendCold × RecvCold × Cc × IsnChosenAt × RecoveryExit × Settings × NextRttConfig ×
       Orphaned × Owes × Bool × Now × Bound × ListenerPort × Reset × Generation × conn.Reports × Rest) :=
   let (state, ackOwed, idle, resend, keepAliveOwed, tsRecent, coldMask, hasRxAckWindow,
     lastRxAckWindow, lastAckSent, lastSend, ends, txBaseSum, txMaxLen, agreed, retransmit, persist,
     timeWait, ack, idleTimer, wake, send, recv, congestion, waitV6, rtt, minRtt, rttConfig, opened,
-    isn, probesUnanswered, probeAnswered, twAtFar, lastHeard, keepAliveFrom, lastKeepAlive,
+    isn, probesUnanswered, probeAnswered, twAtFar, lastHeard, idleTimeoutFrom, keepAliveFrom, lastKeepAlive,
     keepAliveAt, userTimeoutAt, ended, softError, retrans, karn, challenge, ecn, cold,
     recvCold, cc, isnChosenAt, recoveryExit, settings, nextRttConfig, orphaned, owes, changed,
     now, bound, listenerPort, reset, generation, reports, rest) := p
   (state, ackOwed, idle, resend, keepAliveOwed, tsRecent, coldMask, hasRxAckWindow, lastRxAckWindow,
     lastAckSent, lastSend, ends, txBaseSum, txMaxLen, agreed, retransmit, persist, timeWait, ack,
     idleTimer, wake, send, recv, congestion, fields.waitToken.getD waitV6, rtt, minRtt, rttConfig,
-    opened, isn, probesUnanswered, probeAnswered, twAtFar, lastHeard, keepAliveFrom, lastKeepAlive,
+    opened, isn, probesUnanswered, probeAnswered, twAtFar, lastHeard, idleTimeoutFrom, keepAliveFrom, lastKeepAlive,
     keepAliveAt, userTimeoutAt, ended, fields.softError.or softError, retrans, karn,
     challenge, ecn, fields.cold cold, recvCold, cc, isnChosenAt, recoveryExit, settings,
     nextRttConfig, orphaned, owes, (if fields.markChanged then true else changed), now, bound,

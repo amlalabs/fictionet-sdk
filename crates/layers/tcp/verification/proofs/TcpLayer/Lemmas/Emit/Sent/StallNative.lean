@@ -37,7 +37,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv
 open TcpLayerTopTimersBurstSent (sentTupStep tupToConn sentAfterTuple sent_walk_prefix
-  sent_tail_shape sent_cold_fields)
+  sent_tail_shape sent_cold_fields sentTup_eta)
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -164,11 +164,8 @@ private theorem tup_stall_cases (self5 : conn.Conn B E) (plan : output.Plan)
         exact m6
       · obtain rfl := ok_inj ht1
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-    rcases t1 with ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17,
-      x18, x19, x20, x21, x22, x23, _, x24, x25, _, x26, x27, x28, x29, x30, x44, x31, x32, x33, x34, x35,
-      _, x36b, rl1, x38, x39, x40, x41, x42, x43, isnChosenAt, x45, x46, x47, x48, x49, x50, x51, x52, x53,
-      x54, x55, x56, x57, x58, x59⟩
-    dsimp only [tupToConn] at marker
+    rw [sentTup_eta t1] at run
+    generalize tupToConn t1 = c2 at run marker
     obtain ⟨mfh, msince, mcount, mtimer, muna, mhold⟩ := marker
     simp only [uncurry_apply_pair] at run
     obtain ⟨⟨i49, s7, rl2, es2, b15⟩, hquad, run⟩ := bind_ok_inv run
@@ -188,7 +185,7 @@ private theorem tup_stall_cases (self5 : conn.Conn B E) (plan : output.Plan)
       simp only [uncurry_apply_pair] at hquad
       have hrl := (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj (ok_inj hquad)).2).2).1
       rw [← hrl]
-      cases observed : rl1.first_handoff <;> simp [observed] at hh
+      cases observed : c2.incarnation.retrans.first_handoff <;> simp [observed] at hh
       · obtain ⟨rfl, rfl⟩ := hh
         simp only [Bool.false_eq_true, ↓reduceIte] at h50
         obtain ⟨⟨i53, i54, b18⟩, hin, h50⟩ := bind_ok_inv h50
@@ -363,11 +360,8 @@ private theorem tup_advised_cases (self5 : conn.Conn B E) (plan : output.Plan)
         exact m6
       · obtain rfl := ok_inj ht1
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    rcases t1 with ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17,
-      x18, x19, x20, x21, x22, x23, _, x24, x25, _, x26, x27, x28, x29, x30, x44, x31, x32, x33, x34, x35,
-      _, x36b, rl1, x38, x39, x40, x41, x42, x43, isnChosenAt, x45, x46, x47, x48, x49, x50, x51, x52, x53,
-      x54, x55, x56, x57, x58, x59⟩
-    dsimp only [tupToConn] at marker
+    rw [sentTup_eta t1] at run
+    generalize tupToConn t1 = c2 at run marker
     obtain ⟨mfh, msince, mcount, mtimer, muna, mhold, madv⟩ := marker
     simp only [uncurry_apply_pair] at run
     obtain ⟨⟨i49, s7, rl2, es2, b15⟩, hquad, run⟩ := bind_ok_inv run
@@ -387,7 +381,7 @@ private theorem tup_advised_cases (self5 : conn.Conn B E) (plan : output.Plan)
       simp only [uncurry_apply_pair] at hquad
       have hrl := (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj (ok_inj hquad)).2).2).1
       rw [← hrl]
-      cases observed : rl1.first_handoff <;> simp [observed] at hh
+      cases observed : c2.incarnation.retrans.first_handoff <;> simp [observed] at hh
       · obtain ⟨rfl, rfl⟩ := hh
         simp only [Bool.false_eq_true, ↓reduceIte] at h50
         obtain ⟨⟨i53, i54, b18⟩, hin, h50⟩ := bind_ok_inv h50
@@ -486,17 +480,14 @@ private theorem tup_probe (self5 : conn.Conn B E) (plan : output.Plan)
         exact m6
       · obtain rfl := ok_inj ht1
         exact ⟨.inl rfl, id⟩
-    rcases t1 with ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17,
-      x18, x19, x20, x21, x22, x23, _, x24, x25, _, x26, x27, x28, x29, x30, x44, x31, x32, x33, x34, x35,
-      _, x36b, rl1, x38, x39, x40, x41, x42, x43, isnChosenAt, x45, x46, x47, x48, x49, x50, x51, x52, x53,
-      x54, x55, x56, x57, x58, x59⟩
-    dsimp only [tupToConn] at marker
+    rw [sentTup_eta t1] at run
+    generalize tupToConn t1 = c2 at run marker
     simp only [uncurry_apply_pair] at run
     obtain ⟨⟨i49, s7, rl2, es2, b15⟩, hquad, run⟩ := bind_ok_inv run
     simp only [uncurry_apply_pair] at run
     obtain rfl := ok_inj run
     dsimp only [tupToConn]
-    have hps2 : rl2.probe_since = rl1.probe_since := by
+    have hps2 : rl2.probe_since = c2.incarnation.retrans.probe_since := by
       split at hquad
       · obtain ⟨⟨fh, fd⟩, hh, hquad⟩ := bind_ok_inv hquad
         simp only [uncurry_apply_pair] at hquad

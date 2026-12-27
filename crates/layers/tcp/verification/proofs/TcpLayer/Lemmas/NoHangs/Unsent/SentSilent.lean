@@ -24,22 +24,6 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerNoHangs
 
-/-- The `owes` a tuple of `sent` carries. -/
-def tupOwes {B E : Type} : SentTup B E → Bool
-  | (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, owes, _, _, _, _, _, _, _, _, _, _, _, _, _, _) => owes
-
-/-- `tupOwes` reads the `owes` place. -/
-theorem tupOwes_mk {B E : Type} (t : SentTup B E) :
-    tupOwes t = t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 := by
-  rcases t with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
-  rfl
-
-/-- The row a tuple answers has the tuple's `owes`. -/
-theorem tupToConn_owes {B E : Type} (t : SentTup B E) :
-    (tupToConn t).owes = tupOwes t := by
-  rcases t with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
-  rfl
-
 /-- The tuple step of `sent` keeps `owes`. -/
 theorem sent_tup_owes {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -67,13 +51,12 @@ theorem sent_tup_owes {B E : Type}
         rw [← ok_inj htup2]
         exact h6s
       · rw [← ok_inj htup2]; rfl
-    rcases tup2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
+    rw [sentTup_eta tup2] at htup
     simp only [uncurry_apply_pair] at htup
-    obtain ⟨⟨_, _, _, _, _⟩, _, htup⟩ := bind_ok_inv htup; simp only [uncurry_apply_pair] at htup
-    rw [← ok_inj htup, tupToConn_owes, tupOwes_mk]
-    rw [tupToConn_owes, tupOwes_mk] at h2
-    dsimp only at h2 ⊢
-    rw [h2]
+    obtain ⟨⟨_, _, _, _, _⟩, _, htup⟩ := bind_ok_inv htup
+    simp only [uncurry_apply_pair] at htup
+    rw [← ok_inj htup]
+    exact h2
   · rw [← ok_inj htup]; rfl
 
 /-- What one `Conn::sent` of `plan` at `now` does to the parts of the row
@@ -184,7 +167,7 @@ theorem sent_silent {B E : Type}
   have hs5_core := sent_selected_fields c self1 self2 self3 self4 self5 next1 max1 _ _
     hs1_eq hs2_eq hs3_eq hs4_eq hs5_eq
   obtain ⟨s5_st, s5_res, s5_rxt, s5_kao, s5_kaf, s5_os, s5_pr, s5_iss, s5_una, _s5_nxt, s5_max, s5_win,
-    s5_rtt, s5_isn, s5_pa, s5_rst, s5_kms, s5_ums, s5_lh, s5_reo3, s5_tw, s5_ret, s5_id, s5_cm, s5_lka⟩ := hs5_core
+    s5_rtt, s5_isn, s5_pa, s5_rst, s5_kms, s5_ums, -, s5_reo3, s5_tw, s5_ret, s5_id, s5_cm, s5_lka⟩ := hs5_core
   obtain ⟨cp_st, cp_ao, cp_res, cp_kao, cp_snd, cp_rtt, cp_isn, cp_pr, cp_pa, cp_rst,
     cp_kms, cp_ums, cp_lh, cp_kaf, cp_os, cp_reo, cp_rxt, cp_tw, cp_ack, cp_id, cp_cm, cp_ret, cp_lka⟩ :=
     sent_pre6_bridge now pers1 end1 c.incarnation.send.max built.plan c_tup self6_cold self5 htup_all.1 coldRetry hs6_cold_f
@@ -361,7 +344,8 @@ theorem sent_silent {B E : Type}
       hrto hka_ms hut_ms hidle hidle_iff hs2_idle hs3_st hpa_eq
       cp_st cp_ao cp_res cp_kao cp_snd cp_rtt cp_isn cp_pr cp_rst cp_kms cp_ums cp_lh cp_kaf userClock cp_reo
       cp_rxt cp_tw cp_ack cp_id cp_cm cp_ret cp_lka s5_st s5_kao s5_kaf s5_pr s5_iss s5_una
-      s5_win s5_rtt s5_kms s5_ums s5_lh s5_ret s5_id s5_cm s5_lka hs6_op
+      s5_win s5_rtt s5_kms s5_ums
+        (by rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq, hs1_eq]) s5_ret s5_id s5_cm s5_lka hs6_op
       (by
         change self6_cold.settings.keep_alive_intvl_ms = c.settings.keep_alive_intvl_ms
         rw [hs6_cold_f.1]

@@ -563,7 +563,7 @@ theorem receive_taken
               TcpEffect.undeliveredSince_congr hr_send (show row1.incarnation.retrans = row.incarnation.retrans from by rw [hrow'_eq]),
               show row1.keep_alive_ms = row.keep_alive_ms from by rw [hrow'_eq],
               show row1.probes_unanswered = row.probes_unanswered from by rw [hrow'_eq],
-              show row1.last_heard = row.last_heard from by rw [hrow'_eq],
+              show row1.incarnation.idle_timeout_from = row.incarnation.idle_timeout_from from by rw [hrow'_eq],
               show row1.keep_alive_from = row.keep_alive_from from by rw [hrow'_eq], hr_rto,
               hho_eq, hrt_eq, htm_eq, hleft_eq]; exact eu)
       (by rw [show row1.rtt_config = row.rtt_config from by rw [hrow'_eq]]; exact hnb.rtt_min_floor nm.row row hslot)

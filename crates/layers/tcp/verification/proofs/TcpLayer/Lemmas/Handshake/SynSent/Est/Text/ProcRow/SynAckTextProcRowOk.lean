@@ -471,6 +471,9 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   have e_isn : after.incarnation.isn = offered.incarnation.isn := by subst hsh; rfl
   have e_kaf : after.keep_alive_from = offered.keep_alive_from := by subst hsh; rfl
   have e_lh : after.last_heard = offered.last_heard := by subst hsh; rfl
+  have timeoutClock : after.incarnation.idle_timeout_from = offered.incarnation.idle_timeout_from := by
+    subst hsh
+    rfl
   have e_kao : after.keep_alive_owed = offered.keep_alive_owed := by subst hsh; rfl
   have e_lka : after.last_keep_alive = offered.last_keep_alive := by subst hsh; rfl
   have e_probes : after.probes_unanswered = offered.probes_unanswered := by subst hsh; rfl
@@ -548,7 +551,7 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     keepAliveDeadline_open hO_st hA_st e_kao e_kam e_send e_kaf e_probes e_rtt e_lka e_lh
       (congrArg conn.Settings.keep_alive_intvl_ms e_settings)
   have hut_dl : userTimeoutDeadline after = userTimeoutDeadline offered :=
-    userTimeoutDeadline_open hO_st hA_st e_utm e_send e_pans e_retrans e_kam e_probes e_lh e_kaf e_rtt
+    userTimeoutDeadline_open hO_st hA_st e_utm e_send e_pans e_retrans e_kam e_probes timeoutClock e_kaf e_rtt
   obtain ⟨⟨i_kaf, i_lh⟩, i_ut, i_pos, i_min, i_owed, i_off, i_on⟩ := hidleO
   -- The receive side: RCV.NXT moved up over the text taken, the edge stays.
   have hv_edge : after.recv.edge.val = offered.recv.edge.val := by rw [aft.edge]

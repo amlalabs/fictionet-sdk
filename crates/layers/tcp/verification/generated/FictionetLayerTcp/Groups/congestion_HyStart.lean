@@ -101,6 +101,7 @@ structure conn.Incarnation where
   probe_answered : conn.Answered
   tw_at_far : Bool
   last_heard : Std.U64
+  idle_timeout_from : Std.U64
   keep_alive_from : Std.U64
   last_keep_alive : Std.U64
   keep_alive_at : Std.U64

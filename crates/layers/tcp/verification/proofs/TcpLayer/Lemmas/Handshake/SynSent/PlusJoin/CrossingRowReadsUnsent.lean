@@ -309,7 +309,7 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
       have user : after.user_timeout_at ≠ seq.FAR := fun far => runs (UScalar.eq_of_val_eq (by rw [e_idle, far]))
       obtain ⟨on, four, unprobed, waits, later⟩ := live user
       exact ⟨⟨n_idle.trans hidr, .inr ⟨user, on, four, unprobed, waits⟩⟩,
-        min (min after.retrans.retry_since.val after.retrans.probe_since.val) after.last_heard.val, by omega, by rw [e_idle, e_ut]; exact later⟩
+        min (min after.retrans.retry_since.val after.retrans.probe_since.val) after.keep_alive_from.val, by omega, by rw [e_idle, e_ut]; exact later⟩
   exact {
     toRowClauses := (hRows.rows at_ row hslot).frame [.coldMask, .coldTx, .coldRx, .state, .reset,
         .closeReport, .sendFin, .sendUna, .sendIss, .sendMax, .sendLen, .recvFin, .recvNext,

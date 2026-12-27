@@ -61,9 +61,9 @@ theorem UserTimeoutCovered.released {row : conn.Conn B E} {now : U64} (covered :
 theorem userTimeoutDeadline_after_backoff {before after : conn.Conn B E} {now : U64}
     (hiss : HasFourTuple before.state → before.send.iss.val ≤ before.send.una.val)
     (kept : TcpEffect.TimeoutReadsKept before after now.val) (on : after.incarnation.idle = .On)
-    (probes : (after.settings.keep_alive_ms, after.incarnation.probes_unanswered, after.incarnation.last_heard,
+    (probes : (after.settings.keep_alive_ms, after.incarnation.probes_unanswered, after.incarnation.idle_timeout_from,
         after.incarnation.keep_alive_from) =
-      (before.settings.keep_alive_ms, before.incarnation.probes_unanswered, before.incarnation.last_heard,
+      (before.settings.keep_alive_ms, before.incarnation.probes_unanswered, before.incarnation.idle_timeout_from,
         before.incarnation.keep_alive_from))
     (grows : before.incarnation.rtt.rto.val ≤ after.incarnation.rtt.rto.val)
     (timer : timerReached after.incarnation.timers.retransmit now = 0)
@@ -113,9 +113,9 @@ theorem waiting_idle_rearm_owed
     {before row after : conn.Conn B E} {now : U64} {ko : conn.KeepAlive}
     (covered : UserTimeoutCovered before now)
     (kept : TcpEffect.TimeoutReadsKept before row now.val) (on : row.incarnation.idle = .On)
-    (probes : (row.settings.keep_alive_ms, row.incarnation.probes_unanswered, row.incarnation.last_heard,
+    (probes : (row.settings.keep_alive_ms, row.incarnation.probes_unanswered, row.incarnation.idle_timeout_from,
         row.incarnation.keep_alive_from) =
-      (before.settings.keep_alive_ms, before.incarnation.probes_unanswered, before.incarnation.last_heard,
+      (before.settings.keep_alive_ms, before.incarnation.probes_unanswered, before.incarnation.idle_timeout_from,
         before.incarnation.keep_alive_from))
     (grows : before.incarnation.rtt.rto.val ≤ row.incarnation.rtt.rto.val)
     (timer : timerReached row.incarnation.timers.retransmit now = 0)

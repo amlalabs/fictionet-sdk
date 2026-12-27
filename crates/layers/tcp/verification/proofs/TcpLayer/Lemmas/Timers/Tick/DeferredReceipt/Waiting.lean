@@ -181,10 +181,8 @@ theorem waiting_backoff_idle_bounds
       (fun on => by rw [hkaMsEq] at on ⊢; exact (hkaMs.resolve_left on).1)
       (fun _ => .inr (Nat.le_trans (by decide) hrtoLo))).2.2.2.2
   have hutPos : after.user_timeout_at ≠ seq.FAR →
-      min after.last_heard.val (min after.retrans.retry_since.val after.retrans.probe_since.val) < after.user_timeout_at.val := by
+      min after.keep_alive_from.val (min after.retrans.retry_since.val after.retrans.probe_since.val) < after.user_timeout_at.val := by
     intro hutNe
-    have since := TcpEffect.le_undeliveredSince after
-    change min after.retrans.retry_since.val after.retrans.probe_since.val ≤ _ at since
     obtain ⟨hutMsNe, _, _, _⟩ := hutValid hutNe
     have hutLt := (u64_lt_far_iff _).mpr hutNe
     have hutGe1 : 1 ≤ after.user_timeout_ms.val := by
@@ -193,30 +191,9 @@ theorem waiting_backoff_idle_bounds
       · exact (hutMsNe h).elim
       · exact h.1
     rw [hutVal] at hutLt ⊢
-    unfold userTimeoutDeadline at hutLt ⊢
-    dsimp only at hutLt ⊢
-    obtain ⟨h1, hutLt⟩ := hite_lt hutLt
-    obtain ⟨h2, hutLt⟩ := hite_lt hutLt
-    rw [ite_eq_right h1, ite_eq_right h2]
-    by_cases hund : TcpEffect.undelivered after = true
-    · rw [ite_eq_left hund] at hutLt ⊢
-      by_cases hhop : TcpEffect.halfOpenPassive after = true
-      · rw [ite_eq_left hhop] at hutLt ⊢
-        obtain ⟨h0, hutLt⟩ := hite_lt hutLt
-        rw [ite_eq_right h0]
-        by_cases hrl : TcpEffect.resendLeft after = true
-        · rw [ite_eq_left hrl] at hutLt ⊢
-          exact lt_of_le_of_lt (Nat.min_le_right _ _) (by omega)
-        · rw [ite_eq_right hrl] at hutLt ⊢
-          replace hutLt := (max_lt_iff.mp hutLt).1
-          exact lt_of_le_of_lt (Nat.min_le_right _ _) (lt_max_of_lt_left (by omega))
-      · rw [ite_eq_right hhop] at hutLt ⊢
-        exact lt_of_le_of_lt (Nat.min_le_right _ _) (by omega)
-    · rw [ite_eq_right hund] at hutLt ⊢
-      obtain ⟨h3, hutLt⟩ := hite_lt_else hutLt
-      rw [ite_eq_left h3]
-      replace hutLt := (max_lt_iff.mp hutLt).1
-      exact lt_of_le_of_lt (Nat.min_le_left _ _) (lt_max_of_lt_left (by omega))
+    rw [Nat.min_comm]
+    exact (TcpLayerTopTimersRowEmitResidual.userTimeoutDeadline_lt_far
+      after hutLt hftAfter (fun _ => hutGe1)).2.2.2.2
   constructor
   · refine ⟨by rw [hidleEq]; exact hon, ?_⟩
     by_cases hkaNe : after.keep_alive_at ≠ seq.FAR
@@ -227,7 +204,7 @@ theorem waiting_backoff_idle_bounds
         rw [hkaEq, h] at hidleLt; simp at hidleLt
       obtain ⟨h1, h2, h3, h4⟩ := hutValid hutNe
       exact Or.inr ⟨hutNe, h1, h2, h3, h4⟩
-  · refine ⟨min after.keep_alive_from.val (min after.last_heard.val (min after.retrans.retry_since.val after.retrans.probe_since.val)),
+  · refine ⟨min after.keep_alive_from.val (min after.keep_alive_from.val (min after.retrans.retry_since.val after.retrans.probe_since.val)),
       by rw [hnow]; exact le_trans (Nat.min_le_left _ _) hkaFromLe, ?_⟩
     rw [hidleVal]
     refine lt_min ?_ ?_

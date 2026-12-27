@@ -95,7 +95,7 @@ theorem userTimeoutDeadline_lt_far {B E : Type} (row' : conn.Conn B E)
        row'.send.una ≠ row'.send.iss) ∧
     (TcpEffect.undelivered row' = true ∨
      (row'.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row'.probes_unanswered.val)) ∧
-    min (min row'.retrans.retry_since.val row'.retrans.probe_since.val) row'.last_heard.val <
+    min (min row'.retrans.retry_since.val row'.retrans.probe_since.val) row'.keep_alive_from.val <
       userTimeoutDeadline row' := by
   have since := TcpEffect.le_undeliveredSince row'
   change min row'.retrans.retry_since.val row'.retrans.probe_since.val ≤ _ at since
@@ -134,8 +134,11 @@ theorem userTimeoutDeadline_lt_far {B E : Type} (row' : conn.Conn B E)
         row'.send.una ≠ row'.send.iss) := by
       rintro ⟨hw0, hpa, hne_ui⟩
       exact hc2 ⟨hw0, by rw [hpa], beq_false_of_ne hne_ui⟩
-    replace hlt := (max_lt_iff.mp hlt).1
-    exact ⟨hut_ne, hft', hnot_zwp, Or.inr hc4, lt_max_of_lt_left (by omega)⟩
+    have afterProbe := (max_lt_iff.mp hlt).2
+    unfold TcpEffect.fullMs at afterProbe
+    refine ⟨hut_ne, hft', hnot_zwp, Or.inr hc4, lt_max_of_lt_right ?_⟩
+    unfold TcpEffect.fullMs
+    omega
   · exact absurd hlt (Nat.lt_irrefl _)
 
 theorem sndState_iss_none_of_ourSyns_nil (a : Agreed) (p : List Event)

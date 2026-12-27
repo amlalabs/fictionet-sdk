@@ -88,7 +88,8 @@ theorem utd_congr (c d : conn.Conn B E)
     (h1 : d.user_timeout_ms = c.user_timeout_ms) (h2 : d.send.iss = c.send.iss)
     (h3 : d.send.max = c.send.max) (h4 : d.retrans = c.retrans)
     (h5 : d.keep_alive_ms = c.keep_alive_ms) (h6 : d.probes_unanswered = c.probes_unanswered)
-    (h7 : d.last_heard = c.last_heard) (h8 : d.keep_alive_from = c.keep_alive_from)
+    (h7 : d.incarnation.idle_timeout_from = c.incarnation.idle_timeout_from)
+    (h8 : d.keep_alive_from = c.keep_alive_from)
     (h9 : d.rtt = c.rtt) (hnp : TcpEffect.halfOpenPassive d = false) :
     userTimeoutDeadline c = userTimeoutDeadline d := by
   have hnc : TcpEffect.halfOpenPassive c = false := by
@@ -260,6 +261,7 @@ theorem crossing_native {B E : Type}
         incarnation.keep_alive_owed := conn.KeepAlive.No,
         incarnation.probes_unanswered := 0#u8,
         incarnation.last_heard := clock,
+        incarnation.idle_timeout_from := clock,
         incarnation.keep_alive_from := clock, incarnation.last_keep_alive := seq.FAR }
     have hka : TcpLayerTopCloseArriveSpec.keepAliveVal C1 = seq.FAR := kav_far C1 rfl hst
     have hidv' : tm.idle.val = min (TcpLayerTopCloseArriveSpec.keepAliveVal C1).val

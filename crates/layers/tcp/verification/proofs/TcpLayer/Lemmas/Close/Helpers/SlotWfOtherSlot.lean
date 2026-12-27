@@ -465,7 +465,7 @@ theorem arm_idle_finWait1_notBefore {Bf Rn : Type} {c : conn.Conn Bf Rn} {now1 :
     (hut_wf : c.user_timeout_ms = seq.FAR ∨
       (1 ≤ c.user_timeout_ms.val ∧ c.user_timeout_ms.val ≤ seq.FAR.val / 4))
     (hout_le : c.retrans.retry_since.val ≤ now1.val)
-    (hlh_le : c.last_heard.val ≤ now1.val)
+    (hka_le : c.keep_alive_from.val ≤ now1.val)
     (hiss_le : c.send.iss.val ≤ c.send.una.val)
     (hfut_ne : TcpLayerTopCloseSpec.finWait1UserTimeout c ≠ seq.FAR) :
     let c' : conn.Conn Bf Rn :=
@@ -494,14 +494,14 @@ theorem arm_idle_finWait1_notBefore {Bf Rn : Type} {c : conn.Conn Bf Rn} {now1 :
             c.send.una ≠ c.send.iss) →
         ((if TcpEffect.undelivered c then core.num.U64.saturating_add (TcpEffect.undeliveredSince c) c.user_timeout_ms
           else if (c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8) then
-            TcpEffect.greater (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
+            TcpEffect.greater (core.num.U64.saturating_add c.incarnation.idle_timeout_from c.user_timeout_ms)
               (core.num.U64.saturating_add c.keep_alive_from (TcpEffect.fullLimit (TcpEffect.rtoMs c)))
           else seq.FAR) ≠ seq.FAR) →
         IdleEligibleOrUserTimeoutActive c' ∧
         ∃ t_arm, t_arm ≤ now1.val ∧
           t_arm < (if TcpEffect.undelivered c then core.num.U64.saturating_add (TcpEffect.undeliveredSince c) c.user_timeout_ms
             else if (c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8) then
-              TcpEffect.greater (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
+              TcpEffect.greater (core.num.U64.saturating_add c.incarnation.idle_timeout_from c.user_timeout_ms)
                 (core.num.U64.saturating_add c.keep_alive_from (TcpEffect.fullLimit (TcpEffect.rtoMs c)))
             else seq.FAR).val := by
       intro hnot_zw hne2
@@ -531,33 +531,32 @@ theorem arm_idle_finWait1_notBefore {Bf Rn : Type} {c : conn.Conn Bf Rn} {now1 :
           simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hka
           have hka1 : c.keep_alive_ms ≠ seq.FAR := hka.1
           have hka2 : 2 ≤ c.probes_unanswered.val := hka.2
-          have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
-            rw [UScalar.max_def]; simp [UScalarTy.numBits]
-          have hsat : (core.num.U64.saturating_add c.last_heard c.user_timeout_ms).val =
-              min 18446744073709551615 (c.last_heard.val + c.user_timeout_ms.val) := by
-            rw [core.num.U64.saturating_add_val_eq, hmax]
           have hfar : seq.FAR.val = 18446744073709551615 := by
             simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
-          have hge_left : (core.num.U64.saturating_add c.last_heard c.user_timeout_ms).val ≤
-              (TcpEffect.greater (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
-                (core.num.U64.saturating_add c.keep_alive_from (TcpEffect.fullLimit (TcpEffect.rtoMs c)))).val := by
-            unfold TcpEffect.greater
-            split_ifs with hcmp
-            · have : (core.num.U64.saturating_add c.last_heard c.user_timeout_ms).val <
-                (core.num.U64.saturating_add c.keep_alive_from (TcpEffect.fullLimit (TcpEffect.rtoMs c))).val := hcmp
-              omega
-            · exact Nat.le_refl _
-          have hlt_max : (TcpEffect.greater (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
-              (core.num.U64.saturating_add c.keep_alive_from (TcpEffect.fullLimit (TcpEffect.rtoMs c)))).val < 18446744073709551615 := by
-            have hne_val : (TcpEffect.greater (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
-                (core.num.U64.saturating_add c.keep_alive_from (TcpEffect.fullLimit (TcpEffect.rtoMs c)))).val ≠ seq.FAR.val :=
-              fun heq => hne2 (UScalar.eq_of_val_eq heq)
-            have hbd := (TcpEffect.greater (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
-                (core.num.U64.saturating_add c.keep_alive_from (TcpEffect.fullLimit (TcpEffect.rtoMs c)))).hBounds
-            change _ < 2 ^ 64 at hbd
+          have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
+            rw [UScalar.max_def]; simp [UScalarTy.numBits]
+          have hfull : 0 < (TcpEffect.fullLimit (TcpEffect.rtoMs c)).val := by
+            rw [TcpEffect.fullLimit_val, hfar]
+            unfold TcpEffect.fullMs
+            omega
+          let deadline := TcpEffect.greater
+            (core.num.U64.saturating_add c.incarnation.idle_timeout_from c.user_timeout_ms)
+            (core.num.U64.saturating_add c.keep_alive_from (TcpEffect.fullLimit (TcpEffect.rtoMs c)))
+          have hdeadline : deadline.val < seq.FAR.val := by
+            have hne : deadline.val ≠ seq.FAR.val := fun h => hne2 (UScalar.eq_of_val_eq h)
+            have hbounds := deadline.hBounds
+            change _ < 2 ^ 64 at hbounds
             omega
           refine ⟨⟨hidle, Or.inr ⟨hfut_orig, hms, trivial, hnot_zw, Or.inr ⟨hka1, hka2⟩⟩⟩,
-            c.last_heard.val, hlh_le, by omega⟩
+            c.keep_alive_from.val, hka_le, ?_⟩
+          change c.keep_alive_from.val < deadline.val
+          dsimp only [deadline] at hdeadline ⊢
+          rw [TcpEffect.greater_val] at hdeadline ⊢
+          have hprobe := (max_lt_iff.mp hdeadline).2
+          apply lt_max_of_lt_right
+          rw [core.num.U64.saturating_add_val_eq, hmax]
+          rw [core.num.U64.saturating_add_val_eq, hmax] at hprobe
+          omega
         · simp only [hka, Bool.false_eq_true, ↓reduceIte] at hne2
           exact absurd rfl hne2
     cases hp : c.probe_answered with
@@ -591,7 +590,7 @@ theorem finWait1UserTimeout_val_eq_userTimeoutDeadline {Bf Rn : Type}
     (probeSince : r'.retrans.probe_since = c.retrans.probe_since)
     (h7 : r'.keep_alive_ms = c.keep_alive_ms)
     (h8 : r'.probes_unanswered = c.probes_unanswered)
-    (h9 : r'.last_heard = c.last_heard)
+    (h9 : r'.incarnation.idle_timeout_from = c.incarnation.idle_timeout_from)
     (h10 : r'.keep_alive_from = c.keep_alive_from)
     (h11 : r'.rtt.rto = c.rtt.rto)
     (h12 : r'.send.iss = c.send.iss)
@@ -631,13 +630,13 @@ theorem finWait1UserTimeout_val_eq_userTimeoutDeadline {Bf Rn : Type}
     have hbranch :
         (if TcpEffect.undelivered c then core.num.U64.saturating_add (TcpEffect.undeliveredSince c) c.user_timeout_ms
          else if (c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8) then
-           TcpEffect.greater (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
+           TcpEffect.greater (core.num.U64.saturating_add c.incarnation.idle_timeout_from c.user_timeout_ms)
              (core.num.U64.saturating_add c.keep_alive_from (TcpEffect.fullLimit (TcpEffect.rtoMs c)))
          else seq.FAR).val =
         if TcpEffect.undelivered c = true then
           min ((TcpEffect.undeliveredSince c).val + c.user_timeout_ms.val) seq.FAR.val
         else if c.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c.probes_unanswered.val then
-          max (min (c.last_heard.val + c.user_timeout_ms.val) seq.FAR.val)
+          max (min (c.incarnation.idle_timeout_from.val + c.user_timeout_ms.val) seq.FAR.val)
             (min (c.keep_alive_from.val + TcpEffect.fullMs (min c.rtt.rto.val seq.FAR.val)) seq.FAR.val)
         else seq.FAR.val := by
       by_cases hgt : TcpEffect.undelivered c = true

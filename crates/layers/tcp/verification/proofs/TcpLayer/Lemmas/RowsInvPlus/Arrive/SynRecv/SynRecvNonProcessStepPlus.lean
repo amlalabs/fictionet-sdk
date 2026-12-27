@@ -184,7 +184,7 @@ theorem synRecv_nonProcess_step_plus
       hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other hs'_at
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       ((TcpLayerRowTimers.RowTimers.of_inv hNB hslot).kept rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-        rfl rfl hle hdef' howes_mono)
+        rfl rfl rfl hle hdef' howes_mono)
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       hchal_le hnow' hle hdef' hcold' howes_mono hack_mono hreply_owes hts_sync' hece_sync' hinv_sync'
   let inc' : Inc Msg := { inc with own := inc.own ++ [.entry (.received x m)] }
