@@ -52,6 +52,7 @@ def asn1.Check.content_byte
                  ok (r, self)
   | 5#uscalar => ok (core.result.Result.Err asn1.Error.Null, self)
   | 6#uscalar => asn1.Check.oid_byte self byte
+  | 13#uscalar => asn1.Check.oid_byte self byte
   | 12#uscalar => asn1.Check.utf8 self byte
   | 18#uscalar =>
     let i ← lift (core.convert.num.FromU32U8.from byte)

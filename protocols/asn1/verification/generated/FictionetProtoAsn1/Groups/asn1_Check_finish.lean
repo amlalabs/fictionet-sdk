@@ -47,6 +47,7 @@ def asn1.Check.finish
     | 10#uscalar => asn1.integer_finish self.count
     | 3#uscalar => asn1.bits_finish self.count self.first self.last rules
     | 6#uscalar => asn1.oid_finish self.count self.continued
+    | 13#uscalar => asn1.oid_finish self.count self.continued
     | 12#uscalar => asn1.text_finish (self.digits = 0#u8)
     | 28#uscalar => asn1.text_finish ((self.digits = 0#u8) && (¬ self.escape))
     | 30#uscalar => asn1.text_finish ((self.digits = 0#u8) && (¬ self.escape))

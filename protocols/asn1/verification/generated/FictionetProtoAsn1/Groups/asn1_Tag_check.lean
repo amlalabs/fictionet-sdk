@@ -46,7 +46,9 @@ def asn1.Tag.check
           | 2#uscalar => ok true
           | 5#uscalar => ok true
           | 6#uscalar => ok true
+          | 9#uscalar => ok true
           | 10#uscalar => ok true
+          | 13#uscalar => ok true
           | _ => ok false
         if b1
         then ok (core.result.Result.Err asn1.Error.Constructed)
@@ -64,6 +66,8 @@ def asn1.Tag.check
               else
                 let b4 ←
                   match self.number with
+                  | 8#uscalar => ok true
+                  | 11#uscalar => ok true
                   | 16#uscalar => ok true
                   | 17#uscalar => ok true
                   | _ => ok false
@@ -76,6 +80,8 @@ def asn1.Tag.check
             else
               let b3 ←
                 match self.number with
+                | 8#uscalar => ok true
+                | 11#uscalar => ok true
                 | 16#uscalar => ok true
                 | 17#uscalar => ok true
                 | _ => ok false
@@ -88,6 +94,8 @@ def asn1.Tag.check
         else
           let b1 ←
             match self.number with
+            | 8#uscalar => ok true
+            | 11#uscalar => ok true
             | 16#uscalar => ok true
             | 17#uscalar => ok true
             | _ => ok false
