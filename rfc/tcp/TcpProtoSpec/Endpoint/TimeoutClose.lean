@@ -86,12 +86,14 @@ one of the reasons the RFC gives.
   the connection"; §3.8.3: "The application can close the connection (i.e.,
   give up on the open attempt) sooner, of course." A segment that the layer below
   put off is not delivered either; its time runs from when it was handed down.
+  While the peer's window is closed it runs from the first probe that the peer
+  has not answered (MUST-37).
 * Keep-alives (§3.8.4): with nothing outstanding and keep-alives on; "if a
   keep-alive mechanism is implemented it MUST NOT interpret failure to
   respond to any specific probe as a dead connection (MUST-29)", so at least
   two probes went unanswered.
 
-The user-timeout disjunct uses `ordinaryRtoStallSince`, so partial-ACK progress
+The user-timeout disjunct uses `rtoStallSince`, as R2 does, so partial-ACK progress
 resets the user-timeout stall clock. A listener's half-open connection (`relistens`)
 closes for the user timeout only after at least one retransmission timeout
 (`0 < retransmissionTimeouts`; see `DEVIATIONS.md`). -/
@@ -107,7 +109,7 @@ def TimeoutCloseOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message
     (c = .timeout ∧ probesAnswered a p = false ∧
       ∃ ms y f, userTimeoutNow (tr.take i) = some ms ∧ earliestRtoPosition a (tr.take i) = some y ∧
         (relistens a p = false ∨ 0 < retransmissionTimeouts a (tr.take i) y) ∧
-        ordinaryRtoStallSince a (tr.take i) y = some f ∧ f + ms ≤ t) ∨
+        rtoStallSince a (tr.take i) y = some f ∧ f + ms ≤ t) ∨
     (c = .timeout ∧ earliestOutstanding a p = none ∧ (keepAliveNow cfg (tr.take i)).1 = true ∧
       2 ≤ keepAlivesUnanswered a p ∧
       ∀ tk, lastKeepAliveTime a p = some tk →

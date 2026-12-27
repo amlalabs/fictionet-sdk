@@ -73,8 +73,9 @@ def CloseReportOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
 /-- Whether the configured user timeout has elapsed at time `t` on a segment that
 is outstanding, or that the layer below put off, and whose zero-window probes are
 not being answered (RFC 9293 §3.10.8, §3.8.6.1 MUST-37). It is measured from
-`ordinaryRtoStallSince`: from when the segment was first handed to the layer below,
-and anew from an ACK that makes progress. A listener's
+`rtoStallSince`: from when the segment was first handed to the layer below,
+and anew from an ACK that makes progress; while the peer's window is closed, from
+the first probe that it has not answered. A listener's
 half-open connection (`relistens`) waits until its <SYN,ACK> has timed out
 once (`0 < retransmissionTimeouts`; see `DEVIATIONS.md`). -/
 def userTimeoutExpiredAt (a : Agreed) (pre : List (Entry Message)) (t : Nat) : Bool :=
@@ -82,7 +83,7 @@ def userTimeoutExpiredAt (a : Agreed) (pre : List (Entry Message)) (t : Nat) : B
   match userTimeoutNow pre, earliestRtoPosition a pre with
   | some ms, some y =>
     (!relistens a (proj pre) || decide (0 < retransmissionTimeouts a pre y)) &&
-    match ordinaryRtoStallSince a pre y with
+    match rtoStallSince a pre y with
     | some f => decide (f + ms ≤ t)
     | none => false
   | _, _ => false
