@@ -65,31 +65,26 @@ def rules.Http1.wake
         | Write.Body w1 => ok (self.write, w1.waiting)
         | Write.Ended => ok (Write.Ended, none)
       let b2 ←
-        match w with
-        | Write.Ready => ok false
-        | Write.Body _ => ok false
-        | Write.Ended => ok true
-      let b3 ←
         rules.Http1.may_close_locally coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
           fictionet_proto_http1http1sendKnowledgeInst ClockInst
           { self with write := w }
       let idle ←
-        if b2 || (¬ b3)
-        then ok none
-        else
+        if b2
+        then
           match self.config.idle_timeout with
           | none => ok none
           | some duration => rules.later self.last_activity duration
+        else ok none
       match waiting with
       | none => match idle with
                 | none => ok none
-                | some b4 => ok (some b4)
+                | some b3 => ok (some b3)
       | some a =>
         match idle with
         | none => ok (some a)
-        | some b4 => if a <= b4
+        | some b3 => if a <= b3
                      then ok (some a)
-                     else ok (some b4)
+                     else ok (some b3)
 
 end fictionet_engine_http1

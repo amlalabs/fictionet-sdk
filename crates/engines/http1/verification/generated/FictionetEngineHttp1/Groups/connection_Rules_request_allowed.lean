@@ -29,9 +29,8 @@ def connection.Rules.request_allowed
   else
     if self.recovery_gate && (self.pending != 0#usize)
     then ok false
-    else
-      if self.unrepeatable != 0#usize
-      then ok false
-      else ok (self.pending < PENDING)
+    else if self.last != 0#usize
+         then ok false
+         else ok (self.pending < PENDING)
 
 end fictionet_engine_http1

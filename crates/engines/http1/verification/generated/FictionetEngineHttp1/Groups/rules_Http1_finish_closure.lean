@@ -34,7 +34,7 @@ def rules.Http1.finish_closure
   (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
   (fictionet_proto_http1http1sendKnowledgeInst :
   fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
-  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) :
+  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) (waited : Bool) :
   Result (Http1 B H K C HEAD LINES PENDING USER WIRE)
   := do
   let (w, b) ←
@@ -42,7 +42,7 @@ def rules.Http1.finish_closure
     | Write.Ready => ok (Write.Ready, false)
     | Write.Body _ => ok (self.write, false)
     | Write.Ended => ok (Write.Ended, true)
-  if self.connection.peer_ended && b
+  if (self.connection.peer_ended || waited) && b
   then
     rules.Http1.close coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst fieldsHeadInst

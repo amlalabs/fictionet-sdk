@@ -46,7 +46,7 @@ def rules.Http1.send_close_delimited_end
     let self2 ←
       rules.Http1.finish_closure coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-        fictionet_proto_http1http1sendKnowledgeInst ClockInst self1
+        fictionet_proto_http1http1sendKnowledgeInst ClockInst self1 false
     ok (true, self2)
   else ok (false, self)
 

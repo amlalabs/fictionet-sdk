@@ -24,12 +24,12 @@ theorem process_loop0_ok (r : connection.Rules P) (hlim : r.process_limit = none
     {number : U64} {rt : connection.RequestTraits} :
     ∀ (d : Nat) (allowed : Bool) (offset : Usize), r.pending.val - offset.val = d →
     connection.Rules.process_loop0 r.rows r.start r.pending r.first r.next_number r.errors
-      r.unrepeatable r.stop_requests r.stop_processing r.recovery_gate number rt allowed offset =
+      r.last r.stop_requests r.stop_processing r.recovery_gate number rt allowed offset =
       ok true →
     allowed = true ∧ ∀ o : Usize, offset.val ≤ o.val → o.val < r.pending.val →
       connection.Rules.blocks r o number rt.safe = ok false := by
   cases r with
-  | mk rows start pending first next_number errors unrepeatable process_limit
+  | mk rows start pending first next_number errors last process_limit
       stop_requests stop_processing recovery_gate =>
     simp only at hlim
     subst hlim
@@ -65,12 +65,12 @@ theorem process_loop1_ok (r : connection.Rules P) {limit : U64} (hlim : r.proces
     {number : U64} {rt : connection.RequestTraits} :
     ∀ (d : Nat) (allowed : Bool) (offset : Usize), r.pending.val - offset.val = d →
     connection.Rules.process_loop1 r.rows r.start r.pending r.first r.next_number r.errors
-      r.unrepeatable limit r.stop_requests r.stop_processing r.recovery_gate number rt allowed offset =
+      r.last limit r.stop_requests r.stop_processing r.recovery_gate number rt allowed offset =
       ok true →
     allowed = true ∧ ∀ o : Usize, offset.val ≤ o.val → o.val < r.pending.val →
       connection.Rules.blocks r o number rt.safe = ok false := by
   cases r with
-  | mk rows start pending first next_number errors unrepeatable process_limit
+  | mk rows start pending first next_number errors last process_limit
       stop_requests stop_processing recovery_gate =>
     simp only at hlim
     subst hlim
@@ -107,10 +107,10 @@ def processScan (r : connection.Rules P) (number : U64) (rt : connection.Request
   match r.process_limit with
   | none =>
     connection.Rules.process_loop0 r.rows r.start r.pending r.first r.next_number r.errors
-      r.unrepeatable r.stop_requests r.stop_processing r.recovery_gate number rt true 0#usize
+      r.last r.stop_requests r.stop_processing r.recovery_gate number rt true 0#usize
   | some limit =>
     connection.Rules.process_loop1 r.rows r.start r.pending r.first r.next_number r.errors
-      r.unrepeatable limit r.stop_requests r.stop_processing r.recovery_gate number rt true 0#usize
+      r.last limit r.stop_requests r.stop_processing r.recovery_gate number rt true 0#usize
 
 /-- Exact run relation of `connection.Rules.process`. -/
 inductive ProcessRun (r : connection.Rules P) (n : U64) (okB : Bool) (r' : connection.Rules P) : Prop where

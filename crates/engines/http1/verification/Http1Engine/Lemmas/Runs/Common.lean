@@ -64,7 +64,7 @@ theorem server_new_inv_any {P : Usize} (ch : Choices) (b : Bool) (hP : 0 < P.val
       next := by rw [hn.next_number]; simp [Http1EngineRules.recvCount]
       rows := fun k hk => by rw [hn.pending] at hk; simp at hk
       errors := by rw [hn.errors, hn.pending]; simp
-      unrepeatable := by rw [hn.unrepeatable, hn.pending]; simp
+      last := by rw [hn.last, hn.pending]; simp
       answered := fun j => by simp [ServerEvent.answered, Http1EngineRules.finalCount]
       lastClose := fun k hk => by rw [hn.pending] at hk; simp at hk
       lastDue := fun k hk => by rw [hn.pending] at hk; simp at hk

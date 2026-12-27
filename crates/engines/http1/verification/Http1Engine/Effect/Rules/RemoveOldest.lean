@@ -1,4 +1,5 @@
 module
+public import Http1Engine.Effect.Rules.IsLast
 public import Http1Engine.Effect.Rules.Slot
 public import Http1Engine.Effect.Rules.Oldest
 import all FictionetEngineHttp1.Groups.connection_Rules_remove_oldest
@@ -22,21 +23,22 @@ inductive RemoveOldestRun (r r' : connection.Rules P) : Prop where
   | some (info : connection.Info) (ho : connection.Rules.oldest r = ok (some info))
       (i : Usize) (hi : (if (core.option.Option.is_some info.error && (r.errors != 0#usize)) = true
         then r.errors - 1#usize else ok r.errors) = ok i)
-      (i1 : Usize) (hi1 : (if ((!info.traits.idempotent) && (r.unrepeatable != 0#usize)) = true
-        then r.unrepeatable - 1#usize else ok r.unrepeatable) = ok i1)
-      (i2 : Usize) (hi2 : connection.Rules.slot { r with errors := i, unrepeatable := i1 } 1#usize = ok i2)
+      (i1 : Usize) (hi1 : (if (isLast info && (r.last != 0#usize)) = true
+        then r.last - 1#usize else ok r.last) = ok i1)
+      (i2 : Usize) (hi2 : connection.Rules.slot { r with errors := i, last := i1 } 1#usize = ok i2)
       (i3 : Usize) (hi3 : r.pending - 1#usize = ok i3)
       (hr : r' = { r with
         start := i2
         pending := i3
         first := core.num.U64.wrapping_add r.first 1#u64
         errors := i
-        unrepeatable := i1 })
+        last := i1 })
 
 /-- Two-way effect lemma for `connection.Rules.remove_oldest`. -/
 theorem remove_oldest_iff (r r' : connection.Rules P) :
     connection.Rules.remove_oldest r = ok r' ↔ RemoveOldestRun r r' := by
   unfold connection.Rules.remove_oldest
+  simp only [is_last_eq, bind_ok]
   constructor
   · intro h
     ok_simp h
@@ -58,9 +60,7 @@ theorem remove_oldest_iff (r r' : connection.Rules P) :
     | none ho hr => rw [ho, Std.bind_ok, hr]
     | some info ho i hi i1 hi1 i2 hi2 i3 hi3 hr =>
       rw [ho]; simp only [bind_ok]; rw [hi]; simp only [bind_ok]
-      have hnot : decide (¬info.traits.idempotent = true) = !info.traits.idempotent := by
-        cases info.traits.idempotent <;> rfl
-      rw [hnot, hi1]; simp only [bind_ok]; rw [hi2]; simp only [bind_ok]
+      rw [hi1]; simp only [bind_ok]; rw [hi2]; simp only [bind_ok]
       rw [hi3]; simp [lift, hr]
 
 /-- What `remove_oldest` did when a request was pending. -/
@@ -74,9 +74,9 @@ structure Removed (r r' : connection.Rules P) (info : connection.Info) : Prop wh
   rows : r'.rows = r.rows
   errors : r'.errors.val =
     if info.error.isSome ∧ r.errors.val ≠ 0 then r.errors.val - 1 else r.errors.val
-  unrepeatable : r'.unrepeatable.val =
-    if info.traits.idempotent = false ∧ r.unrepeatable.val ≠ 0 then r.unrepeatable.val - 1
-    else r.unrepeatable.val
+  last : r'.last.val =
+    if isLast info = true ∧ r.last.val ≠ 0 then r.last.val - 1
+    else r.last.val
   limit : r'.process_limit = r.process_limit
   stopReq : r'.stop_requests = r.stop_requests
   stopProc : r'.stop_processing = r.stop_processing
@@ -104,7 +104,7 @@ theorem remove_oldest_ok (r r' : connection.Rules P) (h : connection.Rules.remov
         first := by simp [u64_size']
         next := rfl, rows := rfl
         errors := by rw [cond_sub_ok _ _ _ hi]; split_ifs <;> simp_all
-        unrepeatable := by rw [cond_sub_ok _ _ _ hi1]; split_ifs <;> simp_all
+        last := by rw [cond_sub_ok _ _ _ hi1]
         limit := rfl, stopReq := rfl, stopProc := rfl, gate := rfl
       }⟩
 
@@ -124,9 +124,9 @@ structure client_Removed (r r' : connection.Rules P) : Prop where
   pending : r'.pending.val = r.pending.val - 1
   first : r'.first.val = (r.first.val + 1) % 2 ^ 64
   next : r'.next_number = r.next_number
-  unrep : ∃ x, r.rows.val[r.start.val]? = some x ∧ r'.unrepeatable.val =
-    if x.traits.idempotent = false ∧ r.unrepeatable.val ≠ 0 then r.unrepeatable.val - 1
-    else r.unrepeatable.val
+  last : ∃ x, r.rows.val[r.start.val]? = some x ∧ r'.last.val =
+    if isLast x = true ∧ r.last.val ≠ 0 then r.last.val - 1
+    else r.last.val
   stop : r'.stop_requests = r.stop_requests
   gate : r'.recovery_gate = r.recovery_gate
 
@@ -140,7 +140,7 @@ theorem client_remove_oldest_ok {r r' : connection.Rules P} (hs : r.start.val < 
     rw [Nat.add_zero, Nat.mod_eq_of_lt hs] at hrow
     exact {
       rows := hR.rows, start := hR.start, pending := hR.pending, first := hR.first
-      next := hR.next, unrep := ⟨info, hrow, hR.unrepeatable⟩
+      next := hR.next, last := ⟨info, hrow, hR.last⟩
       stop := hR.stopReq, gate := hR.gate
     }
 

@@ -252,6 +252,13 @@ const fn automatic_context() -> ResponseContext {
     }
 }
 
+/// The longest line of `error_head`, a Date field.
+pub const ERROR_LINE: usize = 35;
+
+/// The octets of its fields: Content-Length, Date and Connection, each with
+/// its CRLF, and the empty line.
+pub const ERROR_FIELDS: usize = 77;
+
 fn error_head<K: proto::Knowledge, const LINES: usize>(
     encoder: &mut proto::Encoder<K, LINES>,
     request: &RequestFacts,
@@ -694,13 +701,15 @@ impl<
         };
         self.rules.half_close();
         if !ended {
+            self.active();
             self.send(Wire::Finish);
         }
     }
 
-    /// Closes once both directions are over (`finishClosure`).
-    fn finish_closure(&mut self) {
-        if self.connection.peer_ended & matches!(self.write, Write::Ended) {
+    /// Closes once both directions are over (`finishClosure`), or this side
+    /// has `waited` for the peer's.
+    fn finish_closure(&mut self, waited: bool) {
+        if (self.connection.peer_ended | waited) & matches!(self.write, Write::Ended) {
             self.close();
         }
     }
@@ -1386,7 +1395,7 @@ impl<
     fn discard_eof(&mut self) {
         self.read = Read::Ended;
         self.connection.peer_ended = true;
-        self.finish_closure();
+        self.finish_closure(false);
     }
 
     /// `Move.pausedEof`.
@@ -1908,7 +1917,7 @@ impl<
         let Some(exchange) = self.rules.oldest() else {
             return None;
         };
-        let date = self.clock.date(Time(self.now));
+        let date = self.date();
         let ctx = response_context(
             &request.request,
             head.octets(),
@@ -1961,7 +1970,7 @@ impl<
         });
         if facts.connection.close {
             self.half_close();
-            self.finish_closure();
+            self.finish_closure(false);
         }
         true
     }
@@ -2034,7 +2043,7 @@ impl<
         if empty_body(kind) {
             if cl {
                 self.half_close();
-                self.finish_closure();
+                self.finish_closure(false);
             }
             return;
         }
@@ -2245,7 +2254,7 @@ impl<
         }
         if w.close.closing {
             self.half_close();
-            self.finish_closure();
+            self.finish_closure(false);
             return;
         }
         self.write = Write::Ready;
@@ -2261,7 +2270,7 @@ impl<
             return false;
         }
         self.half_close();
-        self.finish_closure();
+        self.finish_closure(false);
         true
     }
 
@@ -2288,10 +2297,25 @@ impl<
         if !self.may_close_locally() {
             return false;
         }
+        self.stop();
+        true
+    }
+
+    /// Stops writing, or closes when that is done and the peer still has
+    /// not: a side that waited for it may close (RFC 9112 9.6).
+    fn stop(&mut self) {
+        let waited = matches!(self.write, Write::Ended);
         self.abandon_response();
         self.half_close();
-        self.finish_closure();
-        true
+        self.finish_closure(waited);
+    }
+
+    /// The date now, if the clock gives one that a Date field may hold.
+    fn date(&self) -> Option<[u8; 29]> {
+        match self.clock.date(Time(self.now)) {
+            Some(date) if proto::imf_fixdate(&date) => Some(date),
+            _ => None,
+        }
     }
 
     // ---- The engine's own work (`Input.drive`, `tick`) ----
@@ -2345,7 +2369,7 @@ impl<
                 }
             }
             Own::FinishServer => self.finish_server(),
-            Own::Timeout => self.timeout(),
+            Own::Timeout => self.stop(),
         }
         true
     }
@@ -2365,7 +2389,7 @@ impl<
         let Some(request) = self.exchanges.get(self.oldest) else {
             return;
         };
-        let date = self.clock.date(Time(self.now));
+        let date = self.date();
         let ctx = response_context(
             &request.request,
             &[],
@@ -2415,7 +2439,7 @@ impl<
         let Some(request) = self.exchanges.get(self.oldest) else {
             return;
         };
-        let date = self.clock.date(Time(self.now));
+        let date = self.date();
         let Some((prefix, head)) = error_head(
             &mut self.encoder,
             &request.request,
@@ -2444,11 +2468,11 @@ impl<
     /// sends no more.
     fn finish_server(&mut self) {
         self.half_close();
-        self.finish_closure();
+        self.finish_closure(false);
     }
 
     /// `TimedOut`, with the rest of `Move.timeout`'s conditions: idle for
-    /// the configured time, still writing, and free to close.
+    /// the configured time (RFC 9112 9.5), and free to close.
     const fn timed_out(&self) -> bool {
         let Some(duration) = self.config.idle_timeout else {
             return false;
@@ -2456,14 +2480,7 @@ impl<
         let Some(due) = later(self.last_activity, duration) else {
             return false;
         };
-        (due <= self.now) & !matches!(self.write, Write::Ended) & self.may_close_locally()
-    }
-
-    /// `Move.timeout`: the idle connection closes (RFC 9112 9.5).
-    fn timeout(&mut self) {
-        self.abandon_response();
-        self.half_close();
-        self.finish_closure();
+        (due <= self.now) & self.may_close_locally()
     }
 
     /// `Move.transportFailed`: the connection is lost. Nothing queued can
@@ -2499,13 +2516,13 @@ impl<
             Write::Body(w) => w.waiting,
             _ => None,
         };
-        let idle = if matches!(self.write, Write::Ended) | !self.may_close_locally() {
-            None
-        } else {
+        let idle = if self.may_close_locally() {
             match self.config.idle_timeout {
                 Some(duration) => later(self.last_activity, duration),
                 None => None,
             }
+        } else {
+            None
         };
         match (waiting, idle) {
             (Some(a), Some(b)) => Some(Time(if a <= b { a } else { b })),

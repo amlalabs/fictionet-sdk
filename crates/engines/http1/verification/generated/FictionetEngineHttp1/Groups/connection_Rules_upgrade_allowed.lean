@@ -34,7 +34,8 @@ def connection.Rules.upgrade_allowed
     | none => ok false
     | some info =>
       let b := core.option.Option.is_some info.error
-      if (b || (¬ info.traits.modern)) || (¬ info.upgrade)
+      if ((b || (¬ info.received)) || (¬ info.traits.modern)) || (¬
+        info.upgrade)
       then ok false
       else
         if info.expect.expects && (¬ info.expect.sent100)

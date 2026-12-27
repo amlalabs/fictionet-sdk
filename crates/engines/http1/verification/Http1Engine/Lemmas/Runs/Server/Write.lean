@@ -67,7 +67,7 @@ theorem server_half_close_finish_raw {ch : Choices} {config : Config}
     (hagseg : s.connection.live = true → s.reading.again = true → s.segment ≠ none)
     (herr : ErrorsFinal s.rules)
     (h1 : rules.Http1.half_close aR aM cB hH kK cC s = ok s1)
-    (h2 : rules.Http1.finish_closure aR aM cB hH kK cC s1 = ok s') :
+    {waited : Bool} (h2 : rules.Http1.finish_closure aR aM cB hH kK cC s1 waited = ok s') :
     ∃ evs, CloseStepPost ctx s s' log evs := by
   have hc := half_close_core aR aM cB hH kK cC s s1 h1
   have hri1 : Http1EngineRules.RulesInv ch s1.rules log :=
@@ -124,7 +124,7 @@ theorem server_half_close_finish {ch : Choices} {config : Config}
     {s s1 s' : Http1 B H K C HEAD LINES PENDING USER WIRE} {log : List ServerEvent}
     (hI : ServerInv ctx s log)
     (h1 : rules.Http1.half_close aR aM cB hH kK cC s = ok s1)
-    (h2 : rules.Http1.finish_closure aR aM cB hH kK cC s1 = ok s') :
+    {waited : Bool} (h2 : rules.Http1.finish_closure aR aM cB hH kK cC s1 waited = ok s') :
     ∃ evs, CloseStepPost ctx s s' log evs :=
   server_half_close_finish_raw aR aM cB hH kK cC hI.is_server hI.cfg hI.dec_server hI.dec_config
     hI.dec_hb hI.rules_inv hI.trace_ok hI.exch hI.no_handoff hI.seg_bound hI.again_started

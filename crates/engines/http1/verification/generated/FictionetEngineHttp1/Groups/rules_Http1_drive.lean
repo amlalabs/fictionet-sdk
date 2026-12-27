@@ -7,12 +7,12 @@ public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Own
-public import FictionetEngineHttp1.Groups.rules_Http1_timeout
 public import FictionetEngineHttp1.Groups.rules_Http1_finish_server
 public import FictionetEngineHttp1.Groups.rules_Http1_send_error
 public import FictionetEngineHttp1.Groups.rules_Http1_continue_now
 public import FictionetEngineHttp1.Groups.rules_Http1_tick
 public import FictionetEngineHttp1.Groups.rules_Http1_own_work
+public import FictionetEngineHttp1.Groups.rules_Http1_stop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -85,7 +85,7 @@ def rules.Http1.drive
       ok (true, self1)
     | rules.Own.Timeout =>
       let self1 ←
-        rules.Http1.timeout coreconvertAsRefBSliceU8Inst
+        rules.Http1.stop coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
           fictionet_proto_http1http1sendKnowledgeInst ClockInst self
       ok (true, self1)

@@ -13,8 +13,8 @@ public import FictionetEngineHttp1.Groups.Wire
 public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_send
 public import FictionetEngineHttp1.Groups.rules_Http1_finish_closure
-public import FictionetEngineHttp1.Groups.rules_Http1_half_close
 public import FictionetEngineHttp1.Groups.rules_Http1_active
+public import FictionetEngineHttp1.Groups.rules_Http1_half_close
 public import FictionetEngineHttp1.Groups.rules_Http1_continue_now
 public import FictionetEngineHttp1.Groups.rules_ResponseMessage
 public section
@@ -107,7 +107,7 @@ def rules.Http1.server_interim
           let self6 ←
             rules.Http1.finish_closure coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-              fictionet_proto_http1http1sendKnowledgeInst ClockInst self5
+              fictionet_proto_http1http1sendKnowledgeInst ClockInst self5 false
           ok (true, self6)
         else ok (true, self4)
     else ok (false, self)

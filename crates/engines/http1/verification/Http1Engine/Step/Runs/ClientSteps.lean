@@ -53,8 +53,9 @@ theorem client_drive_step {ch : Choices} {config : Config}
     rcases hp with ⟨-, hp⟩ | ⟨-, hp⟩
     · exact ⟨[Event.BodyMayProceed wb.number], hp, by simp [NoRespEvt]⟩
     · exact ⟨[], hp, by simp⟩
-  | timeout s_a s_hc hab hhc hfc =>
-    obtain ⟨sc_a, es_a, hp_a, h_a⟩ := abandon_response_core aR aM cB hH kK cC s s_a hab
+  | timeout hstop =>
+    obtain ⟨run⟩ := stop_effect aR aM cB hH kK cC s s' hstop
+    obtain ⟨sc_a, es_a, hp_a, h_a⟩ := abandon_response_core aR aM cB hH kK cC s run.s_ab run.abandon
     have hb_a : ∀ e ∈ es_a, NoRespEvt e := fun e he => by
       rcases h_a with rfl | ⟨_, _, rfl⟩
       · cases he
@@ -62,7 +63,8 @@ theorem client_drive_step {ch : Choices} {config : Config}
     have hI_a := hI.of_sameCore sc_a
     obtain ⟨evs, hcp⟩ := client_half_close_finish_raw aR aM cB hH kK cC
       hI_a.is_client hI_a.cfg hI_a.dec_server hI_a.dec_config hI_a.dec_hb
-      hI_a.rules_inv hI_a.trace_ok hI_a.exch hI_a.seg_bound hI_a.meth_len hhc hfc
+      hI_a.rules_inv hI_a.trace_ok hI_a.exch hI_a.seg_bound hI_a.meth_len
+      run.half_close run.finish_closure
     obtain ⟨es_b, hp_b, hb_b⟩ := hcp.user_quiet
     exact ⟨evs, {
       no_send := noSendEv_of_close_or_nil hcp.evs_eq, inv := hcp.inv
@@ -482,14 +484,16 @@ theorem client_command_step {ch : Choices} {config : Config}
       obtain ⟨hI', href'⟩ := hcancel rfl hI hdf
       exact ⟨[], by simpa using hI', Or.inl href'⟩
     | close hcmd hac =>
-      obtain ⟨ht, ⟨hap⟩⟩ :=
+      obtain ⟨ht, hstop⟩ :=
         application_close_client_effect aR aM cB hH kK cC s s1 hI.is_client done1 hac
       have heq := hdone ht; subst heq
-      obtain ⟨sc_a, -⟩ := abandon_response_core aR aM cB hH kK cC s hap.s_ab hap.abandon
+      obtain ⟨run⟩ := stop_effect aR aM cB hH kK cC s _ hstop
+      obtain ⟨sc_a, -⟩ := abandon_response_core aR aM cB hH kK cC s run.s_ab run.abandon
       have hI_a := hI.of_sameCore sc_a
       obtain ⟨evs, hcp⟩ := client_half_close_finish_raw aR aM cB hH kK cC
         hI_a.is_client hI_a.cfg hI_a.dec_server hI_a.dec_config hI_a.dec_hb
-        hI_a.rules_inv hI_a.trace_ok hI_a.exch hI_a.seg_bound hI_a.meth_len hap.half_close hap.finish_closure
+        hI_a.rules_inv hI_a.trace_ok hI_a.exch hI_a.seg_bound hI_a.meth_len
+        run.half_close run.finish_closure
       subst hcmd; exact ⟨evs, hcp.inv, Or.inr trivial⟩
 
 end ClientDrive

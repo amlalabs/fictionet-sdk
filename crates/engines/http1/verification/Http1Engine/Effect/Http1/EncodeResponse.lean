@@ -41,7 +41,7 @@ inductive EncodeResponseTail (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
       (e2 : fictionet_proto_http1.http1.encoder.Encoder K LINES) (out3 : Slice U8)
       (hget : fictionet_core.table.Table.get s.exchanges s.oldest = ok (some req))
       (hold : connection.Rules.oldest s.rules = ok (some ex))
-      (hdate : cC.date s.clock s.now = ok date)
+      (hdate : rules.Http1.date aR aM cB hH kK cC { s with encoder := e0 } = ok date)
       (hctx : rules.response_context req.request octets resp.context date closes ex.received = ok ctx)
       (hhead : fictionet_proto_http1.http1.encoder.Encoder.head kK e0 out0
         (fictionet_proto_http1.http1.send.SendContext.Response ctx) resp.kind =
@@ -54,7 +54,7 @@ inductive EncodeResponseTail (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
       (bytes bytes1 : fictionet_core.piece.Piece B)
       (hget : fictionet_core.table.Table.get s.exchanges s.oldest = ok (some req))
       (hold : connection.Rules.oldest s.rules = ok (some ex))
-      (hdate : cC.date s.clock s.now = ok date)
+      (hdate : rules.Http1.date aR aM cB hH kK cC { s with encoder := e0 } = ok date)
       (hctx : rules.response_context req.request octets resp.context date closes ex.received = ok ctx)
       (hhead : fictionet_proto_http1.http1.encoder.Encoder.head kK e0 out0
         (fictionet_proto_http1.http1.send.SendContext.Response ctx) resp.kind =
@@ -119,7 +119,7 @@ inductive EncodeResponseRun (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
         [99#u8, 108#u8, 111#u8, 115#u8, 101#u8])) = ok s2)
       (hfld : fictionet_proto_http1.http1.encoder.Encoder.field kK e1 out2 s1 s2 =
         ok (.Ok u1, e2, out3))
-      (htail : EncodeResponseTail aR kK cC s octets resp closes as_mut_back e2 out3 res)
+      (htail : EncodeResponseTail aR aM cB hH kK cC s octets resp closes as_mut_back e2 out3 res)
   | noCloseField
       (octets out out1 out2 : Slice U8) (as_mut_back : Slice U8 → B) (reason : Slice U8)
       (u : Unit) (e e1 : fictionet_proto_http1.http1.encoder.Encoder K LINES)
@@ -132,7 +132,7 @@ inductive EncodeResponseRun (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
       (hwf : rules.write_fields hH kK e out1 head = ok (true, e1, out2))
       (hfacts : fields.facts_of hH head = ok f)
       (hneed : (closes && !f.connection.close) = false)
-      (htail : EncodeResponseTail aR kK cC s octets resp closes as_mut_back e1 out2 res)
+      (htail : EncodeResponseTail aR aM cB hH kK cC s octets resp closes as_mut_back e1 out2 res)
 
 private theorem encode_response_tail_iff
     (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
@@ -150,7 +150,7 @@ private theorem encode_response_tail_iff
         match o1 with
         | none => ok (none, { s with encoder := e0 })
         | some exchange =>
-          let date ← cC.date s.clock s.now
+          let date ← rules.Http1.date aR aM cB hH kK cC { s with encoder := e0 }
           let ctx ← rules.response_context request.request octets resp.context date closes exchange.received
           let (r, e2, out3) ←
             fictionet_proto_http1.http1.encoder.Encoder.head kK e0 out0
@@ -163,7 +163,7 @@ private theorem encode_response_tail_iff
             ok (some (fictionet_core.byte_stream.octets.Octets.Range bytes1),
               { s with encoder := e2 })
           | .Err _ => ok (none, { s with encoder := e2 })) = ok res ↔
-    EncodeResponseTail aR kK cC s octets resp closes as_mut_back e0 out0 res := by
+    EncodeResponseTail aR aM cB hH kK cC s octets resp closes as_mut_back e0 out0 res := by
   constructor
   · intro h
     ok_simp h
@@ -205,7 +205,7 @@ theorem encode_response_iff (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (res : Option (fictionet_core.byte_stream.octets.Octets B) ×
       Http1 B H K C HEAD LINES PENDING USER WIRE) :
     rules.Http1.encode_response aR aM cB hH kK cC s head resp room closes = ok res ↔
-    EncodeResponseRun aR aM hH kK cC s head resp room closes res := by
+    EncodeResponseRun aR aM cB hH kK cC s head resp room closes res := by
   constructor
   · intro h
     unfold rules.Http1.encode_response at h
@@ -265,12 +265,12 @@ theorem encode_response_iff (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
             exact .closeFieldErr octets out out1 out2' out3 s1 s2 as_mut_back reason u e e1' e2 f err
               hoct hmut hreason hst hwf hfacts hneed hs1 hs2 hfld h.symm
           | Ok u1 =>
-            have ht := (encode_response_tail_iff aR kK cC s octets resp closes as_mut_back e2 out3 res).mp h
+            have ht := (encode_response_tail_iff aR aM cB hH kK cC s octets resp closes as_mut_back e2 out3 res).mp h
             exact .closeFieldOk octets out out1 out2' out3 s1 s2 as_mut_back reason u u1 e e1' e2 f
               hoct hmut hreason hst hwf hfacts hneed hs1 hs2 hfld ht
         | false =>
           simp only [hneed, Bool.false_eq_true, ↓reduceIte] at h
-          have ht := (encode_response_tail_iff aR kK cC s octets resp closes as_mut_back e1' out2' res).mp h
+          have ht := (encode_response_tail_iff aR aM cB hH kK cC s octets resp closes as_mut_back e1' out2' res).mp h
           exact .noCloseField octets out out1 out2' as_mut_back reason u e e1' f
             hoct hmut hreason hst hwf hfacts hneed ht
   · intro h
@@ -291,17 +291,17 @@ theorem encode_response_iff (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
       have hfc : f.connection.close = false := by cases h0 : f.connection.close <;> simp [hcl, h0] at hneed ⊢
       simp [hoct, hmut, hreason, hst, hwf, hfacts, hcl, hfc, hs1, hs2, hfld]
       rw [← hcl]
-      exact (encode_response_tail_iff aR kK cC s octets resp closes as_mut_back e2 out3 res).mpr htail
+      exact (encode_response_tail_iff aR aM cB hH kK cC s octets resp closes as_mut_back e2 out3 res).mpr htail
     | noCloseField octets out out1 out2 as_mut_back reason u e e1 f
         hoct hmut hreason hst hwf hfacts hneed htail =>
       cases closes with
       | false =>
         simp [hoct, hmut, hreason, hst, hwf, hfacts]
-        exact (encode_response_tail_iff aR kK cC s octets resp false as_mut_back e1 out2 res).mpr htail
+        exact (encode_response_tail_iff aR aM cB hH kK cC s octets resp false as_mut_back e1 out2 res).mpr htail
       | true =>
         have hfc : f.connection.close = true := by simpa using hneed
         simp [hoct, hmut, hreason, hst, hwf, hfacts, hfc]
-        exact (encode_response_tail_iff aR kK cC s octets resp true as_mut_back e1 out2 res).mpr htail
+        exact (encode_response_tail_iff aR aM cB hH kK cC s octets resp true as_mut_back e1 out2 res).mpr htail
 
 theorem encode_response_core (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (head : H) (resp : rules.ResponseMessage) (room : B) (cl : Bool) :

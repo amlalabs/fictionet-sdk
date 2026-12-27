@@ -21,7 +21,7 @@ structure RulesNewPost (P : Usize) (failed_pipeline : Bool) (r : connection.Rule
   first : r.first = 0#u64
   next_number : r.next_number = 0#u64
   errors : r.errors = 0#usize
-  unrepeatable : r.unrepeatable = 0#usize
+  last : r.last = 0#usize
   process_limit : r.process_limit = none
   stop_requests : r.stop_requests = false
   stop_processing : r.stop_processing = false
@@ -37,14 +37,14 @@ theorem rules_new_iff (P : Usize) (failed_pipeline : Bool) (r : connection.Rules
     subst h
     exact {
       rows := rfl, start := rfl, pending := rfl, first := rfl, next_number := rfl
-      errors := rfl, unrepeatable := rfl, process_limit := rfl
+      errors := rfl, last := rfl, process_limit := rfl
       stop_requests := rfl, stop_processing := rfl, recovery_gate := rfl
     }
   · intro hp
     unfold connection.Rules.new
     cases r
     have h1 := hp.rows; have h2 := hp.start; have h3 := hp.pending; have h4 := hp.first
-    have h5 := hp.next_number; have h6 := hp.errors; have h7 := hp.unrepeatable
+    have h5 := hp.next_number; have h6 := hp.errors; have h7 := hp.last
     have h8 := hp.process_limit; have h9 := hp.stop_requests; have h10 := hp.stop_processing
     have h11 := hp.recovery_gate
     simp_all

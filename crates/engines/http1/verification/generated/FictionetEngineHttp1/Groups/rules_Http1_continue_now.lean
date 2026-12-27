@@ -20,6 +20,7 @@ public import FictionetEngineHttp1.Groups.Wire
 public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_send
 public import FictionetEngineHttp1.Groups.rules_Http1_active
+public import FictionetEngineHttp1.Groups.rules_Http1_date
 public import FictionetEngineHttp1.Groups.rules_automatic_context
 public import FictionetEngineHttp1.Groups.rules_response_context
 public section
@@ -58,7 +59,11 @@ def rules.Http1.continue_now
   match o with
   | none => ok { self with rules := r }
   | some request =>
-    let date ← ClockInst.date self.clock self.now
+    let date ←
+      rules.Http1.date coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+        fictionet_proto_http1http1sendKnowledgeInst ClockInst
+        { self with rules := r }
     let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
     let rc ← rules.automatic_context
     let ctx ←

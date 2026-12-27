@@ -7,6 +7,7 @@ public import FictionetEngineHttp1.Groups.connection_RequestTraits
 public import FictionetEngineHttp1.Groups.connection_RequestTraits_Insts_CoreCloneClone_clone
 public import FictionetEngineHttp1.Groups.connection_ExpectState_Insts_CoreCloneClone_clone
 public import FictionetEngineHttp1.Groups.connection_Info_IDLE
+public import FictionetEngineHttp1.Groups.connection_Info_is_last
 public import FictionetEngineHttp1.Groups.connection_Owed
 public import FictionetEngineHttp1.Groups.connection_Rules
 public import FictionetEngineHttp1.Groups.connection_Rules_impl_pending
@@ -94,6 +95,8 @@ public import FictionetEngineHttp1.Groups.ReadActivity
 public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.ReadActivity_Insts_CoreCloneClone_clone
 public import FictionetEngineHttp1.Groups.RecoveryHistory_Insts_CoreCloneClone_clone
+public import FictionetEngineHttp1.Groups.rules_ERROR_FIELDS
+public import FictionetEngineHttp1.Groups.rules_ERROR_LINE
 public import FictionetEngineHttp1.Groups.rules_READ_WRITES
 public import FictionetEngineHttp1.Groups.rules_RULE_WRITES
 public import FictionetEngineHttp1.Groups.Http1_new
@@ -117,11 +120,11 @@ public import FictionetEngineHttp1.Groups.rules_Http1_close
 public import FictionetEngineHttp1.Groups.rules_Http1_transport_failed_loop
 public import FictionetEngineHttp1.Groups.rules_Own
 public import FictionetEngineHttp1.Groups.rules_Http1_finish_closure
-public import FictionetEngineHttp1.Groups.rules_Http1_half_close
-public import FictionetEngineHttp1.Groups.rules_Http1_timeout
-public import FictionetEngineHttp1.Groups.rules_Http1_finish_server
-public import FictionetEngineHttp1.Groups.rules_Http1_resume_after_connect
 public import FictionetEngineHttp1.Groups.rules_Http1_active
+public import FictionetEngineHttp1.Groups.rules_Http1_half_close
+public import FictionetEngineHttp1.Groups.rules_Http1_finish_server
+public import FictionetEngineHttp1.Groups.rules_Http1_date
+public import FictionetEngineHttp1.Groups.rules_Http1_resume_after_connect
 public import FictionetEngineHttp1.Groups.rules_empty_body
 public import FictionetEngineHttp1.Groups.rules_Http1_start_response
 public import FictionetEngineHttp1.Groups.rules_Http1_drop_oldest
@@ -137,6 +140,7 @@ public import FictionetEngineHttp1.Groups.rules_Http1_may_close_locally
 public import FictionetEngineHttp1.Groups.rules_later
 public import FictionetEngineHttp1.Groups.rules_Http1_timed_out
 public import FictionetEngineHttp1.Groups.rules_Http1_own_work
+public import FictionetEngineHttp1.Groups.rules_Http1_stop
 public import FictionetEngineHttp1.Groups.rules_Http1_drive
 public import FictionetEngineHttp1.Groups.rules_Http1_discard
 public import FictionetEngineHttp1.Groups.rules_Http1_receive_data

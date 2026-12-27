@@ -164,7 +164,7 @@ theorem advance_step (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (g : Good 
           intro ev hev m hm
           rcases List.mem_append.mp hev with h0 | h0
           · obtain ⟨fs0, fs1, ht⟩ :=
-              timeout_spec aR aM cB hH kK cC s r.2 (drive_timeout aR aM cB hH kK cC s r.2 true hw hdr)
+              stop_spec aR aM cB hH kK cC s r.2 (drive_timeout aR aM cB hH kK cC s r.2 true hw hdr)
             have hu : es0 ++ es1 = fs0 ++ fs1 := Pushed.unique hdt.calm.user ht.calm.user
             have hev' : ev ∈ fs0 ++ fs1 := by rw [← hu]; exact List.mem_append_left _ h0
             rcases List.mem_append.mp hev' with h2 | h2

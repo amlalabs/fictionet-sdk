@@ -52,7 +52,7 @@ def Http1.new
   let b ←
     Http1.fits HEAD LINES PENDING USER WIRE coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-      fictionet_proto_http1http1sendKnowledgeInst ClockInst config
+      fictionet_proto_http1http1sendKnowledgeInst ClockInst config server
   if b
   then
     let decoder ←

@@ -243,7 +243,7 @@ inductive EosTailOutcome (s1 s' : Http1 B H K C HEAD LINES PENDING USER WIRE) : 
                            connection := { s1.connection with peer_ended := true } })
   | discardEof (hr : s1.read = .Discard)
       (hfc : rules.Http1.finish_closure aR aM cB hH kK cC
-        { s1 with read := .Ended, connection := { s1.connection with peer_ended := true } } = ok s')
+        { s1 with read := .Ended, connection := { s1.connection with peer_ended := true } } false = ok s')
   | endedEof (hr : s1.read = .Ended) (eq : s' = s1)
 
 /-- Full outcome of `rules.Http1.end_of_stream` on a server state. -/
@@ -302,7 +302,7 @@ inductive EosClientTailOutcome (s1 s' : Http1 B H K C HEAD LINES PENDING USER WI
                            connection := { s1.connection with peer_ended := true } })
   | discardEof (hr : s1.read = .Discard)
       (hfc : rules.Http1.finish_closure aR aM cB hH kK cC
-        { s1 with read := .Ended, connection := { s1.connection with peer_ended := true } } = ok s')
+        { s1 with read := .Ended, connection := { s1.connection with peer_ended := true } } false = ok s')
   | endedEof (hr : s1.read = .Ended) (eq : s' = s1)
 
 /-- Full outcome of `rules.Http1.end_of_stream` on a client state. -/

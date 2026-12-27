@@ -76,8 +76,8 @@ structure ClientLive {P : Usize} (r : connection.Rules P) (log : List ClientEven
   first : r.first.val = finals log % 2 ^ 64
   next : r.next_number.val = sends log % 2 ^ 64
   rows : ∀ k < r.pending.val, ClientRowAt r log k
-  unrepeatable : r.unrepeatable.val = ((List.range r.pending.val).filter fun k =>
-    match crowAt r k with | some info => !info.traits.idempotent | none => false).length
+  last : r.last.val = ((List.range r.pending.val).filter fun k =>
+    match crowAt r k with | some info => isLast info | none => false).length
   /-- A request with "close" is the last sent; its row says so. -/
   closeLast : ∀ m, ClientEvent.sendRequest m true ∈ log →
     0 < r.pending.val → ∃ info, crowAt r (r.pending.val - 1) = some info ∧ info.close = true
@@ -106,16 +106,16 @@ section Helpers
 variable {P : Usize}
 
 /-- What the client facts read of a row. -/
-def rowKey (i : connection.Info) : fictionet_proto_http1.http1.head.Asked × Bool × Bool :=
-  (i.asked, i.traits.idempotent, i.close)
+def rowKey (i : connection.Info) : fictionet_proto_http1.http1.head.Asked × Bool × Bool × Bool :=
+  (i.asked, i.traits.idempotent, i.upgrade, i.close)
 
-/-- A row counts toward `unrepeatable`. -/
-def unrepAt (o : Option connection.Info) : Bool :=
-  match o with | some info => !info.traits.idempotent | none => false
+/-- A row counts toward `last`. -/
+def lastAt (o : Option connection.Info) : Bool :=
+  match o with | some info => isLast info | none => false
 
-theorem unrepAt_key {a b : Option connection.Info} (h : a.map rowKey = b.map rowKey) :
-    unrepAt a = unrepAt b := by
-  cases a <;> cases b <;> simp_all [rowKey, unrepAt]
+theorem lastAt_key {a b : Option connection.Info} (h : a.map rowKey = b.map rowKey) :
+    lastAt a = lastAt b := by
+  cases a <;> cases b <;> simp_all [rowKey, lastAt, isLast]
 
 theorem count_snoc (f : Nat → Bool) (n : Nat) :
     ((List.range (n + 1)).filter f).length =
@@ -133,7 +133,7 @@ theorem count_cons (f : Nat → Bool) (n : Nat) :
 /-- `ClientLive` reads only the ring's counts and what `rowKey` reads of its rows. -/
 theorem ClientLive.of_rows {r r' : connection.Rules P} {log : List ClientEvent}
     (h : ClientLive r log) (hp : r'.pending = r.pending) (hf : r'.first = r.first)
-    (hn : r'.next_number = r.next_number) (hu : r'.unrepeatable = r.unrepeatable)
+    (hn : r'.next_number = r.next_number) (hu : r'.last = r.last)
     (hrow : ∀ k, (crowAt r' k).map rowKey = (crowAt r k).map rowKey) : ClientLive r' log where
   pending := hp ▸ h.pending
   count := hp ▸ h.count
@@ -153,12 +153,12 @@ theorem ClientLive.of_rows {r r' : connection.Rules P} {log : List ClientEvent}
         info := info', m := hrowk.m, at_k := hc', mem := hrowk.mem
         row_ok := { asked := this.1 ▸ hrowk.row_ok.asked, idempotent := this.2.1 ▸ hrowk.row_ok.idempotent }
       }⟩
-  unrepeatable := by
-    rw [hu, hp, h.unrepeatable]
+  last := by
+    rw [hu, hp, h.last]
     congr 1
     apply List.filter_congr
     intro k _
-    exact (unrepAt_key (hrow k)).symm
+    exact (lastAt_key (hrow k)).symm
   closeLast m hm hpos := by
     rw [hp] at hpos ⊢
     obtain ⟨info, hc, hcl⟩ := h.closeLast m hm hpos
@@ -169,7 +169,7 @@ theorem ClientLive.of_rows {r r' : connection.Rules P} {log : List ClientEvent}
     | some info' =>
       rw [hc'] at this
       simp only [Option.map_some, Option.some.injEq, rowKey, Prod.mk.injEq] at this
-      exact ⟨info', rfl, this.2.2 ▸ hcl⟩
+      exact ⟨info', rfl, this.2.2.2 ▸ hcl⟩
 
 theorem ring_ne {s k p n : Nat} (hs : s < n) (hk : k < p) (hp : p < n) :
     (s + k) % n ≠ (s + p) % n := by
@@ -268,7 +268,7 @@ theorem client_new_inv (hP : 0 < P.val) (r : connection.Rules P)
       first := by rw [hn.first]; simp [finals]
       next := by rw [hn.next_number]; simp [sends]
       rows := fun k hk => by rw [hn.pending] at hk; simp at hk
-      unrepeatable := by rw [hn.unrepeatable, hn.pending]; simp
+      last := by rw [hn.last, hn.pending]; simp
       closeLast := fun m hm => by simp at hm
     }
     open_ := fun _ => ⟨by simp, by simp, by simp, by simp⟩
@@ -286,7 +286,7 @@ theorem send_request_spec {r : connection.Rules P} {log : List ClientEvent}
     p.1 = some r.next_number ∧
       ClientStepOk ch retry true log (.sendRequest m c) ∧
       ClientInv retry ch p.2 (log ++ [.sendRequest m c]) := by
-  obtain ⟨hstop, hgate, hunrep0, hpP⟩ := request_allowed_true hallowed
+  obtain ⟨hstop, hgate, hlast0, hpP⟩ := request_allowed_true hallowed
   obtain ⟨hcl, hsw, hnoclose, hnoend⟩ := hI.open_ hstop
   have hL := hI.live hcl hsw
   obtain ⟨hp1, r1, hins, hp2⟩ := send_request_ok hI.start hpP h
@@ -350,23 +350,22 @@ theorem send_request_spec {r : connection.Rules P} {log : List ClientEvent}
             mem := by rw [hom, hL.pending, List.getElem?_append_right le_rfl]; simp
             row_ok := hrow
           }⟩
-      unrepeatable := by
-        have e1 : ((List.range r.pending.val).filter fun k => unrepAt (crowAt r1 k)).length =
-            r.unrepeatable.val := by
-          rw [hL.unrepeatable]
+      last := by
+        have e1 : ((List.range r.pending.val).filter fun k => lastAt (crowAt r1 k)).length =
+            r.last.val := by
+          rw [hL.last]
           congr 1
           apply List.filter_congr
           intro k hk
           rw [List.mem_range] at hk
           rw [hcrow k hk.le, ite_f hk.ne]
           rfl
-        have e2 : unrepAt (crowAt r1 r.pending.val) = !info.traits.idempotent := by
+        have e2 : lastAt (crowAt r1 r.pending.val) = isLast info := by
           rw [hcrow _ le_rfl, ite_t rfl]
           rfl
-        change r1.unrepeatable.val =
-          ((List.range r1.pending.val).filter fun k => unrepAt (crowAt r1 k)).length
-        rw [hins.unrep, hpe, count_snoc, e1, e2, hunrep0]
-        cases info.traits.idempotent <;> simp
+        change r1.last.val =
+          ((List.range r1.pending.val).filter fun k => lastAt (crowAt r1 k)).length
+        rw [hins.last, hpe, count_snoc, e1, e2, hlast0]
       closeLast := fun m' hm' _ => by
         rw [List.mem_append, List.mem_singleton] at hm'
         rcases hm' with hm' | hm'
@@ -462,7 +461,7 @@ theorem interim_received_spec {r : connection.Rules P} {log : List ClientEvent}
     first := by rw [hfn]; exact hL.first
     next := by rw [hsn]; exact hL.next
     rows := fun k hk => by obtain ⟨rk⟩ := hL.rows k hk; exact ⟨{ rk with mem := by rw [hom]; exact rk.mem }⟩
-    unrepeatable := hL.unrepeatable
+    last := hL.last
     closeLast := fun m' hm' hp => hL.closeLast m' (by simpa using hm') hp
   }
   exact {
@@ -533,39 +532,39 @@ theorem final_received_spec {r : connection.Rules P} {log : List ClientEvent}
         mem := by rw [hom, List.getElem?_drop, Nat.add_comm]; exact hrowk.mem
         row_ok := hrowk.row_ok
       }⟩
-    unrepeatable := by
-      obtain ⟨x, hx, hu⟩ := hR.unrep
-      have hcount := hL.unrepeatable
+    last := by
+      obtain ⟨x, hx, hu⟩ := hR.last
+      have hcount := hL.last
       have hp1 : r.pending.val = (r.pending.val - 1) + 1 := by omega
       rw [hp1, count_cons] at hcount
       have h0 : crowAt r 0 = some x := by
         unfold crowAt
         rw [Nat.add_zero, Nat.mod_eq_of_lt hI.start]
         exact hx
-      have hrest : ((List.range (r.pending.val - 1)).filter fun k => unrepAt (crowAt r1 k)).length =
-          ((List.range (r.pending.val - 1)).filter fun k => unrepAt (crowAt r (k + 1))).length := by
+      have hrest : ((List.range (r.pending.val - 1)).filter fun k => lastAt (crowAt r1 k)).length =
+          ((List.range (r.pending.val - 1)).filter fun k => lastAt (crowAt r (k + 1))).length := by
         congr 1
         apply List.filter_congr
         intro k _
         rw [crow_remove hR]
-      change r1.unrepeatable.val =
-        ((List.range r1.pending.val).filter fun k => unrepAt (crowAt r1 k)).length
+      change r1.last.val =
+        ((List.range r1.pending.val).filter fun k => lastAt (crowAt r1 k)).length
       rw [hR.pending, hrest, hu]
-      change r.unrepeatable.val = (if unrepAt (crowAt r 0) then 1 else 0) +
-        ((List.range (r.pending.val - 1)).filter fun k => unrepAt (crowAt r (k + 1))).length
+      change r.last.val = (if lastAt (crowAt r 0) then 1 else 0) +
+        ((List.range (r.pending.val - 1)).filter fun k => lastAt (crowAt r (k + 1))).length
         at hcount
       rw [h0] at hcount
       generalize ((List.range (r.pending.val - 1)).filter
-        fun k => unrepAt (crowAt r (k + 1))).length = rest at hcount ⊢
-      have hk : unrepAt (some x) = !x.traits.idempotent := rfl
+        fun k => lastAt (crowAt r (k + 1))).length = rest at hcount ⊢
+      have hk : lastAt (some x) = isLast x := rfl
       rw [hk] at hcount
-      cases hid : x.traits.idempotent
+      cases hid : isLast x
       · rw [hid] at hcount
-        rw [ite_t ⟨rfl, by simp at hcount; omega⟩]
+        rw [ite_f (fun h => by cases h.1)]
         simp at hcount
         omega
       · rw [hid] at hcount
-        rw [ite_f (fun h => by cases h.1)]
+        rw [ite_t ⟨rfl, by simp at hcount; omega⟩]
         simp at hcount
         omega
     closeLast := fun m' hm' hp' => by
@@ -649,7 +648,7 @@ theorem unsolicited_spec {r : connection.Rules P} {log : List ClientEvent}
       first := by rw [finals_unsolicited]; exact hL.first
       next := by rw [sends_unsolicited]; exact hL.next
       rows := fun k hk => by obtain ⟨rk⟩ := hL.rows k hk; exact ⟨{ rk with mem := by rw [om_unsolicited]; exact rk.mem }⟩
-      unrepeatable := hL.unrepeatable
+      last := hL.last
       closeLast := fun m hm hp => hL.closeLast m (by simpa using hm) hp
     }
     open_ := fun hst => by
