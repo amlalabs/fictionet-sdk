@@ -51,6 +51,30 @@ theorem addrOcts_inj {x y : fictionet_core.addresses.Address} (h : addrOcts x = 
   · have := congrArg List.length h; simp at this
   · rw [array_ext h]
 
+theorem to_from_u32 (a : Std.Array U8 4#usize) :
+    core.num.U32.to_be_bytes (core.num.U32.from_be_bytes a) = a := by
+  apply Std.Array.ext
+  rw [CodecMeaning.u32_to_be_bytes, CodecMeaning.u32_from_be_bytes]
+  have h := Wire.beBytes_beNat a.val
+  rw [a.property] at h
+  exact h
+
+theorem to_from_u128 (a : Std.Array U8 16#usize) :
+    core.num.U128.to_be_bytes (core.num.U128.from_be_bytes a) = a := by
+  apply Std.Array.ext
+  rw [CodecMeaning.u128_to_be_bytes, CodecMeaning.u128_from_be_bytes]
+  have h := Wire.beBytes_beNat a.val
+  rw [a.property] at h
+  exact h
+
+/-- Four octets or more, one by one. -/
+theorem four_octets {quoted : Slice U8} (long : 4 ≤ quoted.length) :
+    ∃ b0 b1 b2 b3 rest, quoted.val = b0 :: b1 :: b2 :: b3 :: rest := by
+  have long' : 4 ≤ quoted.val.length := long
+  generalize quoted.val = l at long'
+  match l, long' with
+  | b0 :: b1 :: b2 :: b3 :: rest, _ => exact ⟨b0, b1, b2, b3, rest, rfl⟩
+
 /-- A socket's local address's octets. -/
 def localOcts (o : Option fictionet_core.addresses.Address) : Option (List UInt8) :=
   o.map addrOcts

@@ -47,22 +47,6 @@ theorem usize_succ (at' count : Usize) (h : at'.val < count.val) :
   obtain ⟨v, hv, hvv⟩ := ok_of_spec this
   exact ⟨v, hv, by simpa using hvv⟩
 
-theorem to_from_u32 (a : Std.Array U8 4#usize) :
-    core.num.U32.to_be_bytes (core.num.U32.from_be_bytes a) = a := by
-  apply Std.Array.ext
-  rw [CodecMeaning.u32_to_be_bytes, CodecMeaning.u32_from_be_bytes]
-  have h := Wire.beBytes_beNat a.val
-  rw [a.property] at h
-  exact h
-
-theorem to_from_u128 (a : Std.Array U8 16#usize) :
-    core.num.U128.to_be_bytes (core.num.U128.from_be_bytes a) = a := by
-  apply Std.Array.ext
-  rw [CodecMeaning.u128_to_be_bytes, CodecMeaning.u128_from_be_bytes]
-  have h := Wire.beBytes_beNat a.val
-  rw [a.property] at h
-  exact h
-
 theorem matches_remote_spec (rem : Option (fictionet_core.addresses.Address × U16))
     (dst : fictionet_core.addresses.Address) (dp : U16) :
     ∃ b, matches_remote rem dst dp = ok b ∧
