@@ -13,7 +13,7 @@ import DnsEngine.Lemmas.Resolver.Live
 
 /-! # DNS engine: a cancelled lookup
 
-`Dns.cancel` (`Input::Cancel`, `engines/dns/src/lib.rs`) is how a caller
+`Dns.cancel` (`Input::Cancel`, `crates/engines/dns/src/lib.rs`) is how a caller
 gives up a lookup. `cancel_retracts` says what it does to the translated
 engine, for every engine state whose lookup list fits its table:
 

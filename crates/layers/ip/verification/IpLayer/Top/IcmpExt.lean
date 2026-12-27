@@ -19,7 +19,7 @@ original header ends.
 Before `quoted`, `v4.icmp` checks only the message checksum, its length and
 its type (3, 11 or 12), and `v6.icmp` the decode, checksum and type
 (`v6_message_of_spec`, `IcmpExtRecv.read_v6_time_exceeded_ext` in
-`protocols/ip`); the extension octets are covered by the checksum and read by
+`crates/protocols/ip`); the extension octets are covered by the checksum and read by
 neither. -/
 
 open Aeneas Aeneas.Std Result

@@ -3,7 +3,7 @@ import LinkLayer.Top.Nd.Bridge
 /-! # The device MTU never changes after `Link::new`
 
 `Link::new` stores `device_mtu` and no other function writes it (the
-field is private; `layers/link/src`). In Lean it is a frame fact of the
+field is private; `crates/layers/link/src`). In Lean it is a frame fact of the
 invariant `link_meets_rfc`'s relation keeps: each of its three forms
 (`TopRel`, `DisabledV6EthRel`, `BareIpRel`) states the spec configuration's
 device MTU equal to the link's `device_mtu` (`device_mtu_eq`), and the

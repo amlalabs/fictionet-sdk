@@ -3,7 +3,7 @@ import Http1BridgeClass
 
 /-! # The lines of a section: the scanner on octets
 
-`protocols/http1/src/http1/lines.rs`, read on spec octets with positions as
+`crates/protocols/http1/src/http1/lines.rs`, read on spec octets with positions as
 natural numbers: one definition per method of `Scanner`, written as the Rust
 is. It is the middle of the bridge and in no statement:
 `Http1BridgeLines` shows the translation computes these functions, and

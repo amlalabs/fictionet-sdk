@@ -3,7 +3,7 @@ import SshProofs.Top.RfcCheck
 
 /-! # The identification line as a greeting
 
-`ident.ident_line` (`protocols/ssh/src/ident.rs`) against the greeting
+`ident.ident_line` (`crates/protocols/ssh/src/ident.rs`) against the greeting
 rules of the RFC spec (`rfc/ssh`, RFC 4253 section 4.2): the line it
 writes is a greeting either side may send, a client's
 (`ClientGreetingSendValid`) and a server's with no lines before it

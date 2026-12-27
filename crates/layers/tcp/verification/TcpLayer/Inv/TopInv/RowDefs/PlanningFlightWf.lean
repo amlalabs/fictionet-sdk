@@ -14,7 +14,7 @@ send buffer are kept) and `PlanningFlightWf.buffer_grows`. The tactic
 row whose table, send positions and send buffer `row'` keeps by `rfl`; it
 is the default of the `flight` clause.
 
-`layers/tcp/src/lib.rs`, `Tcp::assert_flights` (test only), checks the same
+`crates/layers/tcp/src/lib.rs`, `Tcp::assert_flights` (test only), checks the same
 clauses on every seated row before each host call. -/
 
 open Aeneas Aeneas.Std Result

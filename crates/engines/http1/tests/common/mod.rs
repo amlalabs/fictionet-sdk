@@ -1,4 +1,4 @@
-//! An HTTP/1 client and server application on `engines/http1`, as its own
+//! An HTTP/1 client and server application on `crates/engines/http1`, as its own
 //! tests write them: buffers the world makes, head parts, knowledge.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 

@@ -1,5 +1,5 @@
 //! When `Tcp::new` gives a host, by the rules of `Taken`
-//! (`layers/tcp/verification/LayerTcpAcceptance/Constructor.lean`): exactly
+//! (`crates/layers/tcp/verification/LayerTcpAcceptance/Constructor.lean`): exactly
 //! when the arenas hold what the configuration says, counted here from the
 //! lengths alone. Two causes cannot be reached by a run: a slice of octets or
 //! of owed resets is never longer than half of `usize::MAX`.

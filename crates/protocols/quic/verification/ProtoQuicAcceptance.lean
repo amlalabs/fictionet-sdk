@@ -20,7 +20,7 @@ import Quic.Facts.Core
 
 /-! # RFC acceptance: the QUIC codec
 
-The top theorems of `protocols/quic` (`QuicCodecRfc`), each checked by
+The top theorems of `crates/protocols/quic` (`QuicCodecRfc`), each checked by
 `#rfc_acceptance` against the QUIC RFC spec (`rfc/quic`: `Quic.Spec.Core`,
 and the shared integer of `WireVarint` it uses): a witness that meets its
 hypotheses, and a refutation with one translated function broken, on one

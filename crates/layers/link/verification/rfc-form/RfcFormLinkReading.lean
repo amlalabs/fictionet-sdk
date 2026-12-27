@@ -6,7 +6,7 @@ import FictionetInterfacePackets
 import FictionetInterfaceDatagrams
 import FictionetCore
 
-/-! # Shared reading and configuration facts for `layers/link` over `rfc/link`
+/-! # Shared reading and configuration facts for `crates/layers/link` over `rfc/link`
 
 Pinned in `core/verification/rfc-form` so `LinkLayerNdBridge.link_meets_rfc`
 passes both `#rfc_acceptance` (every constant in the statement unfolds to

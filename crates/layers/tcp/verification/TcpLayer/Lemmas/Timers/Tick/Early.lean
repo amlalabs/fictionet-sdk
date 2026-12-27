@@ -20,7 +20,7 @@ import TcpLayer.Effect.Output.Tick
 /-! # Phase 4 (`TcpLayerTopTimersTickEarly`): `Conn::tick` when nothing is due
 
 `output_tick_early_spec`: when no wake or closing deadline is due,
-`Conn::tick` (`layers/tcp/src/output.rs` `fn tick`) only moves the row clock to
+`Conn::tick` (`crates/layers/tcp/src/output.rs` `fn tick`) only moves the row clock to
 `max row.now now`. Unlike `TcpLayerTopTimersTickRto.output_tick_spec` it asks nothing
 of the row, so it also covers LISTEN and CLOSED rows.
 -/

@@ -68,7 +68,7 @@ theorem pads_nothing (mem : memory.Memory M Bf Rn Rw Ow) :
 /-! ## Statement notations
 
 Every conversion between the layer's translated types and `rfc/tcp`'s types is
-defined as a scoped notation so that no constant from `layers/tcp/verification/`
+defined as a scoped notation so that no constant from `crates/layers/tcp/verification/`
 appears in the elaborated type of `tcp_meets_rfc_quiet_of_rows`. -/
 
 set_option quotPrecheck false in

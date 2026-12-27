@@ -7,19 +7,19 @@ crate and its proofs. The other five are not translated yet.
 
 | Folder | Package | Role |
 |---|---|---|
-| `engines/dhcp` | `fictionet-engine-dhcp` | DHCP client state machine for one interface |
-| `engines/dns` | `fictionet-engine-dns` | DNS stub resolver and primary server over UDP and TCP |
-| `engines/http1` | `fictionet-engine-http1` | HTTP/1 client or server connection over a byte stream |
-| `engines/http2` | `fictionet-engine-http2` | HTTP/2 client or server connection over a byte stream |
-| `engines/http3` | `fictionet-engine-http3` | HTTP/3 endpoint over a QUIC stream provider |
-| `engines/modbus` | `fictionet-engine-modbus` | Modbus TCP connection and transaction state |
-| `engines/mptcp` | `fictionet-engine-mptcp` | Multipath TCP mapping checks and subflow binding |
-| `engines/ssh` | `fictionet-engine-ssh` | SSH server transport, user authentication, and connection layers |
+| `crates/engines/dhcp` | `fictionet-engine-dhcp` | DHCP client state machine for one interface |
+| `crates/engines/dns` | `fictionet-engine-dns` | DNS stub resolver and primary server over UDP and TCP |
+| `crates/engines/http1` | `fictionet-engine-http1` | HTTP/1 client or server connection over a byte stream |
+| `crates/engines/http2` | `fictionet-engine-http2` | HTTP/2 client or server connection over a byte stream |
+| `crates/engines/http3` | `fictionet-engine-http3` | HTTP/3 endpoint over a QUIC stream provider |
+| `crates/engines/modbus` | `fictionet-engine-modbus` | Modbus TCP connection and transaction state |
+| `crates/engines/mptcp` | `fictionet-engine-mptcp` | Multipath TCP mapping checks and subflow binding |
+| `crates/engines/ssh` | `fictionet-engine-ssh` | SSH server transport, user authentication, and connection layers |
 
 ## Commands
 
 A translated crate (DHCP, DNS, HTTP/1) translates to
-`engines/<name>/verification/generated/FictionetEngine<Name>.lean`:
+`crates/engines/<name>/verification/generated/FictionetEngine<Name>.lean`:
 
 ```bash
 cargo test -p fictionet-engine-<name>
@@ -31,4 +31,4 @@ CARGO_TARGET_DIR=<dir> cargo xtask verify
 Use `cargo xtask aeneas --check` to regenerate in a temporary directory and
 reject differences. `cargo xtask aeneas --help` documents the tool paths and
 environment variables. Every translator takes the shared translation lock.
-Run `lake build` in `engines/<name>/verification/` after regeneration.
+Run `lake build` in `crates/engines/<name>/verification/` after regeneration.

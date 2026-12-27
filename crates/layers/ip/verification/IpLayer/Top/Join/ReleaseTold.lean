@@ -5,7 +5,7 @@ import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerToldTooBig_told
 
 A join tells IP a lesson from above (`Told<TooBig>::told`, which is
 `Ip::path_too_big`) and releases the datagram IP holds (`Holds::release`,
-`layers/ip/src/lib.rs`) in either order. Both move the clock to the same
+`crates/layers/ip/src/lib.rs`) in either order. Both move the clock to the same
 time (`Host::tick` keeps the later of the clock and the call's time). The
 lesson then lowers a path MTU and touches nothing else; the release answers
 a refused datagram with an ICMP error, which reads no path MTU and changes

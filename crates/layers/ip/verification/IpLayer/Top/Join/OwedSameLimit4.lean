@@ -4,7 +4,7 @@ import FictionetLayerIp.Groups.v6_refused
 
 /-! # What sends an ICMP message and leaves the IPv4 error rate limit
 
-`v4::send`, `v6::send`, `v6::report` and `v6::refused` (`layers/ip/src/v4.rs`, `v6.rs`)
+`v4::send`, `v6::send`, `v6::report` and `v6::refused` (`crates/layers/ip/src/v4.rs`, `v6.rs`)
 write the ICMPv6 error rate limit and the queue of ICMP messages owed, and
 no other field of the host. Only `v4::report` counts in `limit4`. -/
 

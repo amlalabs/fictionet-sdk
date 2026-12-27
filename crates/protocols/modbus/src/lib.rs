@@ -3,7 +3,7 @@
 //! Modbus on the wire: the messages, with their parsers and
 //! encoders, and no I/O.
 
-// The lints whose fix Aeneas cannot translate (CONTRIBUTING.md, "Lints").
+// The lints whose fix Aeneas cannot translate (.github/CONTRIBUTING.md, "Lints").
 #![allow(
     clippy::manual_ok_err,
     reason = "Result::ok is an axiom in Aeneas's library"

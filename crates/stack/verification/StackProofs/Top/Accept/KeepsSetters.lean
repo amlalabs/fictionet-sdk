@@ -15,7 +15,7 @@ import TcpLayer.Top.Join.HoldersSteps
 `setReceiveLimit`, `setHardwareAddr`, `learnNeighbour4`, `drawPort` and `syncSockets`. They show nothing of TCP, and
 nothing passes UDP's sides (`QuietTransports`). What the program set is held after every call
 (`SettingsHeld.step`); the sockets' part comes from `ProgramOf.frame_entries`, since only `setIpAddrs`,
-`setAnyIp`, `learnNeighbour4` and `syncSockets` touch the socket set, and they leave the entries. The native runs are `stack/tests/accept_interface.rs`.
+`setAnyIp`, `learnNeighbour4` and `syncSockets` touch the socket set, and they leave the entries. The native runs are `crates/stack/tests/accept_interface.rs`.
 
 Calls of the step law, not a clause of the whole-stack statement. -/
 

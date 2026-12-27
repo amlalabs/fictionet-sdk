@@ -343,7 +343,7 @@ the loss detection). Generic in the open state; the row facts are those of
 `adv_ecn_sync_row`, and for the reduction marker (clause 11) `hiss` (ISS
 kept), `hsyn'` (the processed row not in SYN-SENT) and `hcov`: with ECN on
 the SACK entry sets `reduced_until` to SND.MAX, which passes ISS
-(`enter_sack_recovery`, layers/tcp/src/arrive.rs ~866). -/
+(`enter_sack_recovery`, crates/layers/tcp/src/arrive.rs ~866). -/
 theorem adv_entry_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {es0 : List (Entry Msg)} {red : Bool} {t0 : Nat} {lost : UInt32}

@@ -11,7 +11,7 @@ import DnsEngine.Effect.Queue.Push
 
 /-! # `Inv2` through the engine's functions
 
-Each function of the engine (`engines/dns/src`) keeps `Inv2`, given the run
+Each function of the engine (`crates/engines/dns/src`) keeps `Inv2`, given the run
 invariant `Inv`: the ones that end a lookup (`finish`, `cancel`), the one that
 sends (`send`), the reply step's `replied`, a new lookup (`begin`), and every
 other function, which changes nothing `Inv2` reads or only what `SameRow`

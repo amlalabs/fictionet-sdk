@@ -178,13 +178,13 @@ Rust 1.99.0 toolchain pinned in `rust-toolchain.toml`.
 The stack has no `unsafe` code: the workspace denies it
 (`unsafe_code = "deny"` in `Cargo.toml`), and this crate forbids it
 (`#![forbid(unsafe_code)]`). The one exception in the
-dependencies is a SIMD helper in `base/simd/src/dispatch.rs`, which the
+dependencies is a SIMD helper in `crates/base/simd/src/dispatch.rs`, which the
 stack never calls.
 
 ## Testing
 
 - `cargo test` runs the unit and integration tests. Some are programs
-  written for smoltcp's API (`net/tests/suite/smoltcp_api.rs`).
+  written for smoltcp's API (`crates/net/tests/suite/smoltcp_api.rs`).
 - `cargo xtask difftest` runs the same connections through this stack,
   Linux and smoltcp, and compares them. Linux runs in a QEMU virtual
   machine connected only to the test, so your machine's network is not
@@ -230,7 +230,7 @@ The main results:
   table row), every question about a connection's state or its waiting
   octets, the answer that a closed place is free again, a change of the
   device MTU after the start, and the notices about IPv6 next hops and
-  path sizes. `layers/tcp/verification/TcpLayer/Top/Calls/MeetsRfc.lean`
+  path sizes. `crates/layers/tcp/verification/TcpLayer/Top/Calls/MeetsRfc.lean`
   has the list. The theorems are `TcpTop.tcp_meets_rfc`, `ip_meets_rfc`,
   `udp_meets_rfc` and `link_meets_rfc`, in each layer's `verification/`
   folder.
@@ -238,7 +238,7 @@ The main results:
   joined by `fictionet-core`'s `Chain` and `Pair`, the same holds at any
   time, and a run that drives the join when it asks misses no deadline
   the RFCs set. See `net_meets_rfc_open` and `net_on_time_open` in
-  `net/verification/NetProofs/Top/Top.lean`. These theorems are about the
+  `crates/net/verification/NetProofs/Top/Top.lean`. These theorems are about the
   join, not yet about the calls `poll` makes (below).
 - **No crashes in what is proven.** A panic, an out-of-bounds index or an
   arithmetic overflow would make a call fail to return normally, so none
@@ -246,7 +246,7 @@ The main results:
   listed there as not proven, the theorem does not show it. This holds on
   32-bit and 64-bit targets.
 - **The layer theorems are not empty.** For each layer, a test file
-  (`layers/*/verification/Layer*Acceptance.lean`) shows a case the theorem
+  (`crates/layers/*/verification/Layer*Acceptance.lean`) shows a case the theorem
   applies to, and a broken implementation that it rules out.
 
 No proof is left unfinished (`sorry`), and the build checks that the main
@@ -259,20 +259,20 @@ theorems rely only on Lean's standard axioms.
 - That Aeneas's library models the standard library's `AsRef` and
   `AsMut` correctly. The stack is generic over its storage, and its
   general theorems take the storage laws (`SliceLawful` and
-  `RowsLawful` in `base/core/verification/StorageLaws.lean`) as
+  `RowsLawful` in `crates/base/core/verification/StorageLaws.lean`) as
   hypotheses. The laws are proved from that model for fixed-size arrays,
   and for `[T]`, `&mut [T]` and `Vec<T>`
-  (`base/core/verification/CoreProofs/Lemmas/StorageSliceVec.lean`). The
+  (`crates/base/core/verification/CoreProofs/Lemmas/StorageSliceVec.lean`). The
   concrete theorems `net_meets_rfc_open_borrowed`, `net_on_time_open_borrowed`,
   `net_meets_rfc_open_vec` and `net_on_time_open_vec`
-  (`net/verification/NetProofs/Top/Concrete.lean`) discharge them for the
+  (`crates/net/verification/NetProofs/Top/Concrete.lean`) discharge them for the
   slices you hand in and for the vectors an owned network allocates. Their
   storage is built to match this crate's `BorrowTcp`, `BorrowUdp`,
   `OwnedTcp` and `OwnedUdp`. Lean checks that match for the owned types
-  (`net/verification/NetProofs/Lemmas/Calls/OwnedMemory.lean`); for the
+  (`crates/net/verification/NetProofs/Lemmas/Calls/OwnedMemory.lean`); for the
   borrowed types no theorem says it, and the match is by reading the code.
 - That the allocator answers `Vec::try_reserve_exact` as the model in
-  `net/verification/NetModels/TryReserveExact.lean` says. The model may
+  `crates/net/verification/NetModels/TryReserveExact.lean` says. The model may
   refuse any request, so no theorem assumes there is memory. But it answers
   equal requests equally: no theorem covers a run in which the allocator
   grants a request and refuses a later one for as many values of the same
@@ -285,7 +285,7 @@ theorems rely only on Lean's standard axioms.
 - `Builder::build_in`, which makes a network on memory you hand over. It is
   not translated. For `Builder::build` it is proved that the network it makes
   is as asked, and is one the theorem on the public calls may start from
-  (`net/verification/NetProofs/Top/NewNetwork.lean`).
+  (`crates/net/verification/NetProofs/Top/NewNetwork.lean`).
 - The other parts of this crate that are not translated: the calls that take
   a closure (`listen_with`, `send_with` and the like), `phy::Loopback`, and
   the comparison, hash and print impls.
@@ -296,7 +296,7 @@ theorems rely only on Lean's standard axioms.
   theorem.
 - A bound on the work of a whole `poll`. The `*Work` libraries bound the
   steps of many single calls (for example `StackWork.Tcp.tcp_arrive_bounded`
-  in `stack/verification/work/StackWork/Tcp/Arrive/Bounded.lean`), but none
+  in `crates/stack/verification/work/StackWork/Tcp/Arrive/Bounded.lean`), but none
   of them is among the stack's release theorems yet, and none covers a
   whole `poll`.
 - That the whole-stack theorem is not empty, as the layer test files do

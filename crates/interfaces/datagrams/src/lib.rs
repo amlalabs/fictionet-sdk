@@ -511,7 +511,7 @@ pub struct IpSend<B, O = B> {
 /// A unit's length as the SEND records carry it, in 32 bits.
 ///
 /// The records are `IpSend::payload` and the link's `Frame` of
-/// `interfaces/packets`, when the unit is written in place. 32 bits hold
+/// `crates/interfaces/packets`, when the unit is written in place. 32 bits hold
 /// every length IP can send (at most 65,535 octets, RFC 791 3.1, RFC 8200
 /// 3); a longer length stays longer than that, so IP still refuses it.
 #[must_use]

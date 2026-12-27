@@ -1,6 +1,6 @@
 //! Work counts: `Takes::arrive`, with no device MTU and on a device of IP
 //! MTU 1500, against `arriveBound` in
-//! `stack/verification/work/StackWork/Tcp/Bounds.lean`.
+//! `crates/stack/verification/work/StackWork/Tcp/Bounds.lean`.
 //!
 //! Hosts of 4 rows with 8 flight places a row and of 32 rows with 24, every
 //! row but the last two a listener on a port no segment here names, the

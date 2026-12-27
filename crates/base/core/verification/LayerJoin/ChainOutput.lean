@@ -329,7 +329,7 @@ theorem JoinCalls.later {L U Rq Rd N Rq' H : Type}
         obtain ⟨v, dv, iv⟩ := k (if now < w ∧ w ≠ core.num.U64.MAX then .At w else .OnLowerProgress)
         exact ⟨v, ⟨w, f, dv⟩, iv⟩
 
-/-- Layers that keep the defaults of `base/core/src/layer.rs` for these
+/-- Layers that keep the defaults of `crates/base/core/src/layer.rs` for these
 calls (`want_retry` calls `want` and asks no retry, `deferred_for` calls
 `deferred`, `lower_progress` does nothing) meet `JoinCalls`. -/
 theorem JoinCalls.defaults {L U Rq Rd N Rq' H : Type}

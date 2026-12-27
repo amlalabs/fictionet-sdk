@@ -23,7 +23,7 @@ end IpLayerSend
 
 namespace IpLayerHost
 
-/-- The host choices fixed by `layers/ip`. Definitionally equal to
+/-- The host choices fixed by `crates/layers/ip`. Definitionally equal to
 `RfcFormIpReading.ipHostChoices`. -/
 abbrev ipChoices : Whole.Choices := RfcFormIpReading.ipHostChoices
 

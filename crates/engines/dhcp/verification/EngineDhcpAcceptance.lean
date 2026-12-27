@@ -11,7 +11,7 @@ import DhcpEngine.Top.Client.Check
 
 /-! # RFC acceptance: the DHCPv4 engine
 
-Checks every top theorem of `engines/dhcp` (`DhcpEngineRfc`) against the
+Checks every top theorem of `crates/engines/dhcp` (`DhcpEngineRfc`) against the
 RFC 2131 / 2132 / 6842 specification (`rfc/dhcp`: `DhcpProtoSpec`,
 `DhcpBehavior`). Each theorem has a non-vacuous witness and a concrete
 semantic mutant that breaks the RFC rule and is refuted by the theorem. -/

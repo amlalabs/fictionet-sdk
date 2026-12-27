@@ -4,7 +4,7 @@ import Quic.Facts.Core
 /-! # The QUIC reader: effect lemmas
 
 Steps of the translated `quic::wire::Reader` and `List`
-(`protocols/quic/src/quic/wire.rs`), stated over the octets a reader has
+(`crates/protocols/quic/src/quic/wire.rs`), stated over the octets a reader has
 left: `window r`, the octets from its position to the end of its part.
 (Not a `module`: the QUIC RFC spec, `QuicProtoSpec`, is not one.) -/
 

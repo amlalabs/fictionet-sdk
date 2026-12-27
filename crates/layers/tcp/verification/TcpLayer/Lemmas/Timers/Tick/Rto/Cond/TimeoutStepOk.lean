@@ -51,7 +51,7 @@ variable {B E : Type}
 
 /-! # Phase 4 (`TcpLayerTopTimersTickRtoCond`): the RFC conditions of an RTO backoff
 
-`retransmit_timeout` (`layers/tcp/src/output.rs`) on a row with something outstanding
+`retransmit_timeout` (`crates/layers/tcp/src/output.rs`) on a row with something outstanding
 that does not reach R2 backs the timer off. The connection's endpoint log grows by
 `rtoBackoffEntries` (`TcpLayerTopTimersRtoRfc`): the expiry, then, each when the Rust
 does it, the congestion response, the CWR reduction, negative advice and the R1 report.

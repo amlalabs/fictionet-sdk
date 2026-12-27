@@ -27,7 +27,7 @@ libcrux-ml-kem = { version = "0.0.11", default-features = false, features = ["ml
 [dev-dependencies]
 ring = "0.17"
 divan = "0.1"
-fictionet-bench-support = { path = "../../tools/bench/support" }
+fictionet-bench-support = { path = "../../../tools/bench/support" }
 
 [[bench]]
 name = "against_ring"

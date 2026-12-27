@@ -3,7 +3,7 @@ import SshProofs.Effect.Messages.Read
 /-! # The transport messages against the RFC spec
 
 `ssh.Message.parse` (the transport messages of RFC 4253,
-`protocols/ssh/src/ssh.rs`) against `decodeMsg` and `RecvAllowed` of the RFC
+`crates/protocols/ssh/src/ssh.rs`) against `decodeMsg` and `RecvAllowed` of the RFC
 spec (`rfc/ssh`): a payload it reads is one message that takes the whole
 payload, which `RecvAllowed` lets a receiver accept as what `decodeMsg`
 reads, and when it refuses a payload of at most 32768 bytes, every reading

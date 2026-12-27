@@ -7,7 +7,7 @@ import LinkLayer.Effect.Constants
 
 /-! # Link layer receive: Ethernet framing, `ndwire.envelope`, and `ndwire.read`
 
-Exact correspondence between the translated receive paths in `layers/link` and
+Exact correspondence between the translated receive paths in `crates/layers/link` and
 `rfc/link`:
 
 1. Ethernet receive (`Link::arrive`, `Link::tagged`, `Link::client`) against

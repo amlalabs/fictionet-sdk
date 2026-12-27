@@ -4,7 +4,7 @@ import SshProofs.Lemmas.TextFacts
 
 /-! # The field checks over the translation
 
-`protocols/ssh/src/ssh.rs`: `check_names`, `check_tags`, `check_utf8` and
+`crates/protocols/ssh/src/ssh.rs`: `check_names`, `check_tags`, `check_utf8` and
 `check_mpint` against the content rules of the RFC spec (`validAlgName`,
 `validLangTag`, `validUtf8`, `mpintMinimal`), through the models of
 `SshNameFacts` and `SshTextFacts`. -/

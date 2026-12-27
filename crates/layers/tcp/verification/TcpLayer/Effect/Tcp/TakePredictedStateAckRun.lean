@@ -4,7 +4,7 @@ import TcpLayer.Lemmas.Data.General.Predicted.AckState
 
 /-! # The runs of `Tcp::take_predicted_state_ack`
 
-`Tcp::take_predicted_state_ack` (layers/tcp/src/lib.rs) takes a pure ACK for a row
+`Tcp::take_predicted_state_ack` (crates/layers/tcp/src/lib.rs) takes a pure ACK for a row
 outside ESTABLISHED on the header prediction's test. `TakePredictedStateAckRun`
 has one constructor per outcome, written from the generated body;
 `Tcp.take_predicted_state_ack_effect` (`TakePredictedStateAck.lean`) states that a

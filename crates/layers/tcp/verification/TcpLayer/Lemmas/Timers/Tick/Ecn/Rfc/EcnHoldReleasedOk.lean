@@ -44,7 +44,7 @@ namespace TcpLayerTopTimersTickEcnRfc
 
 The retransmission timer is reached on a row with nothing outstanding
 (`send.una = send.max`) that holds the timer for an ECN reaction
-(`ecn.timer_hold = true`). `Conn::tick` (`layers/tcp/src/output.rs`) stops the timer and
+(`ecn.timer_hold = true`). `Conn::tick` (`crates/layers/tcp/src/output.rs`) stops the timer and
 clears the hold. Outside TIME-WAIT the hold stands for reactions to ECE that no
 expiry has answered yet (`RowMatchesInc.ecn_sync`); the release logs that expiry,
 `.timerExpired now`, for the row's record. This module shows the entry is allowed:

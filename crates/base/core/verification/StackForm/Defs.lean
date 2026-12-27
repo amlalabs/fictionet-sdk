@@ -7,7 +7,7 @@ public import JoinDeferred
 /-! # The stack meets its RFC specs: `StackMeetsRfc`
 
 The form a stack's top theorem concludes, for the four-layer stack nested
-right, `Chain l₁ (Chain l₂ (Pair u₁ u₂))` (the shape of `stack/src`'s
+right, `Chain l₁ (Chain l₂ (Pair u₁ u₂))` (the shape of `crates/stack/src`'s
 `Stack::deliver_frame`): a link-like layer `l₁`, a network-like layer `l₂`
 over it, and two transport-like layers `u₁` and `u₂` side by side over
 `l₂`. Nothing here names a protocol.

@@ -2,7 +2,7 @@ import IpLayer.Top.Join.OwedSameLimit4
 import IpLayer.Lemmas.Arrive.HostMoves
 import IpLayer.Lemmas.V6.Base.ForUs6Loop
 
-/-! # When `v6.echo` answers, and what it sends (`layers/ip/src/v6.rs`, RFC 4443 4.2)
+/-! # When `v6.echo` answers, and what it sends (`crates/layers/ip/src/v6.rs`, RFC 4443 4.2)
 
 `v6_echo_silent`: a request from `::` or `::1`, or to a group of a host that has no address to answer
 from, changes nothing. `v6_echo_sends`: any other request is answered by one `v6.send` of its data.

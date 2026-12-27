@@ -5,7 +5,7 @@ public import Aeneas
 /-! # An engine over one stream's calls
 
 Application engines are machines with no I/O. One that runs on one stream
-reaches it through the streams interface (`interfaces/streams`): the octets
+reaches it through the streams interface (`crates/interfaces/streams`): the octets
 ready to read, read where they sit (`InPlace::readable`), RECEIVE of those
 it took, octets written in the free room of the send buffer
 (`InPlace::writable_front_mut`) and SEND of their count, CLOSE and ABORT
@@ -41,7 +41,7 @@ one `Ok` allows over the provider's own log. `over_both` does the same for
 an engine at each end.
 
 A provider's reached states are any relation on its states and its log:
-a test pipe's own runs (`interfaces/streams/verification/StreamsProofs/Top/Pipe.lean`),
+a test pipe's own runs (`crates/interfaces/streams/verification/StreamsProofs/Top/Pipe.lean`),
 or a TCP connection between two hosts whose stacks are reached as
 `iface_reach_joined` (`LayerJoin.lean`) says, each layer's log allowed by
 its own RFC spec. No lemma relates the engine's RFC spec to the provider's:

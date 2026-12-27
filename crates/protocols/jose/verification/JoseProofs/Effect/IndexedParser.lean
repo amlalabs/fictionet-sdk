@@ -28,7 +28,7 @@ import all FictionetProtoJose.Groups.indexed_IndexedObject_Insts_Fictionet_proto
 
 `IndexedParser` is the JSON parser `verify_jws`, `verify_jwt`, `decode_jwk`
 and `decode_public_jwk` use. It decodes with `fictionet_proto_json::decode`,
-which `protocols/json` proves.
+which `crates/protocols/json` proves.
 -/
 
 @[expose] public section

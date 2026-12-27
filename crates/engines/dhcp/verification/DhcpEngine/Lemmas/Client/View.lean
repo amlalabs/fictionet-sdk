@@ -5,7 +5,7 @@ import DhcpEngine.Record.Client.Pol
 
 /-! # The DHCP client's runs, as the RFC spec reads them
 
-A run of the translated client (`engines/dhcp/src/lib.rs`) is a sequence of
+A run of the translated client (`crates/engines/dhcp/src/lib.rs`) is a sequence of
 `Client.step` calls from `Client.new`. Each call is cut into stages the way
 the code is written: the call's own work (a received message, a probe
 result, a command, the clock moving, an output taken), then the timers the

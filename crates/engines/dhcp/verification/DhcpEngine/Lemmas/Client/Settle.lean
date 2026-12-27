@@ -2,7 +2,7 @@ import DhcpEngine.Lemmas.Client.Settle.Parts
 
 /-! # The DHCP client's pump ends within its three rounds
 
-`Client.pump` (`engines/dhcp/src/lib.rs`) fires due timers at most three
+`Client.pump` (`crates/engines/dhcp/src/lib.rs`) fires due timers at most three
 times. From any client whose process start is at or before its clock, and
 whose clock is far below `2^64` (`Calm`), the timers settle within those
 rounds (`settles3`): an expiry, a start, a choice, a retransmission or a

@@ -8,7 +8,7 @@ import TcpLayer.Effect.Tcp.LayerPrepare
 (`tx_ip_fields`, `send_of_with`), never its path MSS: on two hosts whose
 tables differ only in the path MSS of the row in slot `at_`
 (`RowsPath`), it answers the same header, and the hosts it leaves differ in
-the same way (`prepare_rel`). Native `layers/tcp/src`: no function the
+the same way (`prepare_rel`). Native `crates/layers/tcp/src`: no function the
 prepare path calls reads `send_cold.path_mss` (only the SYN agreement
 `send_mss_for` and the ICMP path reduction read it, neither reachable
 from `prepare`).

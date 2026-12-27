@@ -68,7 +68,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-! # Phase 4 (`TcpLayerTopTimersTickCloseTw`): the TIME-WAIT close of a row tick
 
-`Conn::tick` (`layers/tcp/src/output.rs` `pub fn tick`) at `now` on a TIME-WAIT row
+`Conn::tick` (`crates/layers/tcp/src/output.rs` `pub fn tick`) at `now` on a TIME-WAIT row
 whose 2 MSL timer is reached (`time_wait_due`: `timers.time_wait` reached, or
 `now = FAR` with `incarnation.tw_at_far`) queues the normal close report and deletes the
 TCB (`close_row`; RFC 9293 section 3.10.8, TIME-WAIT TIMEOUT: "delete the TCB,

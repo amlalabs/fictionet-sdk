@@ -6,8 +6,8 @@ public import StreamsProofs.Top.Pipe
 /-! # A joint run of two engines over the pipe
 
 Two HTTP/1 engines, one at each end of the in-memory pipe
-(`interfaces/streams/src/pipe.rs`), each moved over the stream by its own
-`Over` (`interfaces/streams/src/over.rs`), with their applications'
+(`crates/interfaces/streams/src/pipe.rs`), each moved over the stream by its own
+`Over` (`crates/interfaces/streams/src/over.rs`), with their applications'
 commands and pulls in between, in any order (`JStep`).
 
 `joint_inv`: in every state of such a run, the pipe is reached

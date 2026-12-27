@@ -18,7 +18,7 @@ import TcpLayer.Lemmas.Scoreboard
 
 /-! # `Conn::arrive_open` outside its header-predicted branches
 
-`Conn::arrive_open` (layers/tcp/src/arrive.rs) computes the header
+`Conn::arrive_open` (crates/layers/tcp/src/arrive.rs) computes the header
 prediction (`PredHead`): an ESTABLISHED row with no FIN queued or sent, the
 idle probe off, nothing held out of order and a nonzero send window, and a
 segment whose control bits are exactly ACK among SYN, RST, FIN, URG, ECE,

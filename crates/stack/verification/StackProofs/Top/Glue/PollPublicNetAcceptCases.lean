@@ -7,7 +7,7 @@ import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_name
 
 /-! # The arms of the generated `accept`
 
-`SocketSet::accept` (stack/src/sockets/listener.rs) and its fresh row `listen_fresh`, read
+`SocketSet::accept` (crates/stack/src/sockets/listener.rs) and its fresh row `listen_fresh`, read
 arm by arm from the generated code: each lemma below is one native arm, with the native
 check that picks it. Nothing here restates their bodies; every arm is proved from them. -/
 

@@ -8,7 +8,7 @@ import DnsEngine.Top.Responder.Overflow
 
 /-! # DNS engine: the RFC acceptance test
 
-Every top theorem of `engines/dns/verification` checked by `#rfc_acceptance`
+Every top theorem of `crates/engines/dns/verification` checked by `#rfc_acceptance`
 against `rfc/dns` (`Dns.Spec.ProtoSpec` and `Dns.Spec.Resolver`), each with a concrete
 satisfiability witness and a real behavioral mutant of the translated engine
 function that fails the RFC rule. -/
@@ -621,7 +621,7 @@ private theorem tcDnsMsg_rows :
 /-! ## Coverage (`Dns.Spec.ProtoSpec` and `Dns.Spec.Resolver`) -/
 
 #rfc_coverage (spec := Dns.Spec.ProtoSpec, Dns.Spec.Resolver)
-  -- Covered by `engines/dns/verification`:
+  -- Covered by `crates/engines/dns/verification`:
   Dns.Endpoint.Valid => DnsEngineConfig.endpoint_valid_rfc
   Dns.Endpoint.SameFamily => DnsEngineConfig.endpoint_same_addr_rfc
   Dns.QueryPortRange => DnsEngineConfig.usable_port_rfc
@@ -658,7 +658,7 @@ private theorem tcDnsMsg_rows :
   Dns.Resolver.QuestionMatchesRR => not covered
   Dns.Resolver.SpawnedCounterRecommended => not covered
   Dns.Resolver.UpperBoundOk => not covered
-  -- Remaining `Dns.Spec.ProtoSpec` rules (wire codec covered in `protocols/dns/verification/ProtoDnsAcceptance.lean`):
+  -- Remaining `Dns.Spec.ProtoSpec` rules (wire codec covered in `crates/protocols/dns/verification/ProtoDnsAcceptance.lean`):
   Dns.A6PadsOnLoad => not covered
   Dns.AaCovers => not covered
   Dns.AaOnlyForServedZones => not covered

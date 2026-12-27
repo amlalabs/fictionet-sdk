@@ -1,8 +1,8 @@
 # Stack
 
 The `fictionet-stack` crate: Fictionet's Aeneas-translatable fused
-TCP/IP/UDP/link stack core over `layers/link`, `layers/ip`, `layers/udp`,
-and `layers/tcp`. See the [Fictionet SDK README](https://github.com/amlalabs/fictionet-sdk/blob/main/README.md) for the overall architecture.
+TCP/IP/UDP/link stack core over `crates/layers/link`, `crates/layers/ip`, `crates/layers/udp`,
+and `crates/layers/tcp`. See the [Fictionet SDK README](https://github.com/amlalabs/fictionet-sdk/blob/main/README.md) for the overall architecture.
 
 ## Configuring arena sizes
 
@@ -27,13 +27,13 @@ that grow at runtime.
 
 ## Layout
 
-- `stack/src/`: `lib.rs` (stack core, configuration, monotonic millisecond clock watermark), `facade.rs`, `tx.rs` (transmit planning and emission), and `compose.rs` (compile-fail doctests for layer ordering).
-- `stack/tests/`: `swap.rs` (layer swap tests).
-- `stack/benches/`: `direct.rs` (direct fused-stack benchmarks).
-- `stack/verification/`: Aeneas translation (`generated/`), stack proofs (`StackProofs/`), `StackAcceptance.lean` (the RFC acceptance test), and stack consequence statements (`consequences/`).
-- `stack/verification/counted.roots`: translated entrances used by the counted generator.
-- `stack/verification/counted/`: generated counted twins and erasure lemmas; regenerate rather than edit.
-- `stack/verification/work/`: authored work bounds and traversal round bounds. See the [proof guide](https://github.com/amlalabs/fictionet-sdk/blob/main/docs/proofs.md) for the cost model and proof conventions.
+- `crates/stack/src/`: `lib.rs` (stack core, configuration, monotonic millisecond clock watermark), `facade.rs`, `tx.rs` (transmit planning and emission), and `compose.rs` (compile-fail doctests for layer ordering).
+- `crates/stack/tests/`: `swap.rs` (layer swap tests).
+- `crates/stack/benches/`: `direct.rs` (direct fused-stack benchmarks).
+- `crates/stack/verification/`: Aeneas translation (`generated/`), stack proofs (`StackProofs/`), `StackAcceptance.lean` (the RFC acceptance test), and stack consequence statements (`consequences/`).
+- `crates/stack/verification/counted.roots`: translated entrances used by the counted generator.
+- `crates/stack/verification/counted/`: generated counted twins and erasure lemmas; regenerate rather than edit.
+- `crates/stack/verification/work/`: authored work bounds and traversal round bounds. See the [proof guide](https://github.com/amlalabs/fictionet-sdk/blob/main/docs/proofs.md) for the cost model and proof conventions.
 
 ## Commands
 

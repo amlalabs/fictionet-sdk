@@ -1,6 +1,6 @@
 //! Whether `Stack::configure` keeps a Redirect the host followed, run
 //! against the stack's text `IpCommit.stands`
-//! (`stack/verification/StackProofs/Top/Glue/PollEntryIpCommit.lean`),
+//! (`crates/stack/verification/StackProofs/Top/Glue/PollEntryIpCommit.lean`),
 //! on hosts with static routes, `any_ip` on and off.
 //!
 //! Each seed builds a stack, configures it, has it follow a Redirect that

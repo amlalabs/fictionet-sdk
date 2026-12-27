@@ -4,7 +4,7 @@ import Http1Reference.SendCheck
 
 /-! # Bridge: `send.rs`, names and octet lists
 
-One theorem per translated function of `protocols/http1/src/http1/send.rs`
+One theorem per translated function of `crates/protocols/http1/src/http1/send.rs`
 that compares names or copies octets: the function returns `ok` on every
 input, and its result is the reference function on the spec octets of the
 slices (`sb`). -/

@@ -7,7 +7,7 @@ or keeps its end, moves its cursor `retry_at` on or keeps it, and owes the
 FIN only if `f` did. `replace_groups`, `replace_packet`, `retransmitted`,
 `record_fin`, `record` and `record_packet` keep the repair or end it;
 `repaired` moves the cursor to the end of the repaired octets
-(`layers/tcp/src/flight.rs`). -/
+(`crates/layers/tcp/src/flight.rs`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp

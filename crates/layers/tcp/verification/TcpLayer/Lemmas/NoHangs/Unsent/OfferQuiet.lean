@@ -3,7 +3,7 @@ import TcpLayer.Lemmas.Timers.Quiet.OfferAfterTickNonePreservesDeferred
 
 /-! # The row an offer chooses has no retransmission timeout due
 
-`offer_some_quiet`: when `Tcp.offer` (`layers/tcp/src/lib.rs`) prepares the
+`offer_some_quiet`: when `Tcp.offer` (`crates/layers/tcp/src/lib.rs`) prepares the
 row it reads, a well formed row with its timers kept until then, the row it
 leaves is marked deferred (`plan_row` keeps the mark), or its retransmission timer lies past the
 clock the offer leaves: a row whose wake was reached was ticked, and a

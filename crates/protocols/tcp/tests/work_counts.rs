@@ -1,6 +1,6 @@
 //! The option walk's rounds, witnessed natively on two area sizes (4 octets
 //! and the largest area, `AREA_MAX`), against the loop bounds of
-//! `protocols/tcp/verification/work/ProtoTcpWork/Loops`: the walk moves past
+//! `crates/protocols/tcp/verification/work/ProtoTcpWork/Loops`: the walk moves past
 //! at least one octet a round (`8` steps an octet), and a SACK option of
 //! `length` octets reads `(length - 2) / 8` blocks (`2` steps a block). The
 //! walk makes no callback, so the rounds are read from what it decoded: each

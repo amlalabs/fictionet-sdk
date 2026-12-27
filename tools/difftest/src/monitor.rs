@@ -475,7 +475,7 @@ fn take(side: &mut Side, now: i64, start: u32, data_end: u32, fin: bool) {
 
 /// Whether text `start..end` past RCV.NXT would open one more run of
 /// out-of-order text where `side` holds `most` already: it touches none
-/// (the stack under test's `fits`, layers/tcp assemble.rs: a run it
+/// (the stack under test's `fits`, crates/layers/tcp assemble.rs: a run it
 /// overlaps or abuts). DST 1441500000025: 1-octet segments past a hole,
 /// 4 runs held, the segment at 1907 refused while RCV.NXT was 1906.
 fn opens_run_past(side: &Side, start: u32, end: u32, most: usize) -> bool {

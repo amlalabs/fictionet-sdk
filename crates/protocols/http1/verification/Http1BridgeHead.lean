@@ -7,7 +7,7 @@ import Http1Reference.Client
 
 /-! # Bridge: `head.rs`, the decisions
 
-`protocols/http1/src/http1/head.rs` reads a complete head in two passes: the
+`crates/protocols/http1/src/http1/head.rs` reads a complete head in two passes: the
 scanner, the start-line and the field lines find what the head holds (the
 bridges of `lines.rs`, `start.rs` and `field.rs`), and the functions here
 decide what that comes to. Each theorem below says that one translated

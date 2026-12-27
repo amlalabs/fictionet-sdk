@@ -21,7 +21,7 @@ import all FictionetProtoJose.Groups.indexed_utf8_width
 
 `text_eq` and `copy_utf8` read the body of a JSON string with the JSON
 crate's own character decoder (`string_scalar`, which is `lex.decode_scalar`)
-up to the closing quote, the walk `protocols/json` describes with
+up to the closing quote, the walk `crates/protocols/json` describes with
 `NameScalars`. `put_utf8` writes a character's UTF-8 encoding.
 
 * `put_utf8_spec`: `put_utf8` writes `utf8Bytes` of the scalar at `pos`

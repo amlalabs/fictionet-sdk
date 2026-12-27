@@ -2,7 +2,7 @@ import LinkRfc.Helpers
 
 /-! # The link codecs against `LinkWireSpec`
 
-The top theorems of `protocols/link`, each stated with nothing but the
+The top theorems of `crates/protocols/link`, each stated with nothing but the
 translated Rust and the RFC spec (`rfc/link`, `LinkWireSpec`). The map
 from a translated value to the spec's value is written out in each
 statement: an octet is `Link.ofWire` of the translated byte, a 16-bit

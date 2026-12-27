@@ -20,7 +20,7 @@ import TcpSegmentRfc.Constants
 
 /-! # The header words `Tcp::take` reads are the decoder's segment (`TcpLayerTopDataTakePredictedDecode`)
 
-`Tcp::take`'s header-predicted branch (layers/tcp/src/lib.rs) reads the fixed
+`Tcp::take`'s header-predicted branch (crates/layers/tcp/src/lib.rs) reads the fixed
 header as five big-endian words and, for a 32-octet header, the option area
 as three more; `take_general` decodes the same octets with
 `segment::decode_received` and builds the `Seg` with `seg_of`. On octets

@@ -4,7 +4,7 @@ import RfcFormIpReading
 import FictionetInterfaceDatagrams
 import FictionetInterfaceDatagramsWithPorts
 
-/-! # Shared reading and configuration facts for `layers/udp` over `rfc/udp`
+/-! # Shared reading and configuration facts for `crates/layers/udp` over `rfc/udp`
 
 Pinned in `core/verification/rfc-form` so `UdpLayerTop.udp_meets_rfc` passes
 both `#rfc_acceptance` (every constant in the statement unfolds to `rfc/udp`,

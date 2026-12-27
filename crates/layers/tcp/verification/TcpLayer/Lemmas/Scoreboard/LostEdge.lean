@@ -19,7 +19,7 @@ import all FictionetLayerTcp.Groups.seq_sub0
 
 /-! # The run table as the SACK scoreboard, against RFC 6675
 
-The slice-level functions of `layers/tcp/src/assemble.rs` that the sender's
+The slice-level functions of `crates/layers/tcp/src/assemble.rs` that the sender's
 loss recovery reads, each against `TcpProtoSpec.SackRecovery` (`rfc/tcp`).
 The board of a table is its first `len` rows, each `(start, end)`; it is
 written `board⟦rows, len⟧`, a notation, so every statement is over the

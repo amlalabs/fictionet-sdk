@@ -2,7 +2,7 @@ import DhcpDecode
 
 /-! # The option index, and values read through it
 
-`protocols/dhcp/src/dhcp.rs` indexes a payload's options in one pass
+`crates/protocols/dhcp/src/dhcp.rs` indexes a payload's options in one pass
 (`Index::build`) and reads a value through the index (`locate`): in place
 when one instance holds it, gathered by `option` when several do (RFC 3396
 §7). This file proves both against the spec:

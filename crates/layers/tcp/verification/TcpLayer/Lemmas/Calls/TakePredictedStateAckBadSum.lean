@@ -13,7 +13,7 @@ import TcpSegmentRfc.Constants
 
 /-! # `Tcp::take_predicted_state_ack` on octets that do not decode
 
-`take_predicted_state_ack` (layers/tcp/src/lib.rs) takes the row at `at` out and
+`take_predicted_state_ack` (crates/layers/tcp/src/lib.rs) takes the row at `at` out and
 puts it back on every exit once the octets hold a fixed header. On octets the
 decoder refuses (`decode` answers an error), it either declines (`none`) or
 finds the checksum it computed from the row's ends wrong and answers

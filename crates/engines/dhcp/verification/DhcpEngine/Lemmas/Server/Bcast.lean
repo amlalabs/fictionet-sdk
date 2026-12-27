@@ -7,7 +7,7 @@ import DhcpEngine.Effect.Server.Budget.ConfiguredBroadcastsLegal
 import DhcpEngine.Effect.Server.Budget.DefaultBroadcastsLegal
 import DhcpEngine.Effect.Server.Budget.Fits
 
-/-! # What `budget`'s broadcast checks establish (`engines/dhcp/src/server/budget.rs`)
+/-! # What `budget`'s broadcast checks establish (`crates/engines/dhcp/src/server/budget.rs`)
 
 `configured_broadcasts_legal` and `default_broadcasts_legal` test every
 broadcast address the configuration can put in a reply (option 28: every

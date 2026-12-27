@@ -28,7 +28,7 @@ import LayerTcpAcceptance.Congestion
 /-! # RFC acceptance: TCP congestion control, SACK and ECN
 
 The CUBIC (RFC 9438), NewReno, SACK and ECN, SACK scoreboard and loss
-recovery theorems of `layers/tcp`, each checked against the TCP spec. The
+recovery theorems of `crates/layers/tcp`, each checked against the TCP spec. The
 examples are in `LayerTcpAcceptance/Congestion.lean`. See
 `core/verification/README.md`, "The RFC acceptance test". -/
 

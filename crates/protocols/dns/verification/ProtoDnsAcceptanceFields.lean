@@ -13,7 +13,7 @@ import DnsEncRows
 
 /-! # DNS: the RFC acceptance test
 
-The top theorems of `protocols/dns/verification`, each checked by
+The top theorems of `crates/protocols/dns/verification`, each checked by
 `#rfc_acceptance` against `rfc/dns` (`DnsProtoSpec`): a witness that meets
 its hypotheses, and a refutation with one translated function broken, on
 one concrete input the RFC spec decides. The coverage list at the end names

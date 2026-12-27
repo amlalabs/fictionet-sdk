@@ -120,7 +120,7 @@ theorem syn_would_owe_reset_listen_room (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- On a LISTEN row, at a nonzero device MTU whose MSS does not exceed the
 SYN,ACK's option overhead, a SYN without RST or FIN owes the reset (RFC 9293
-section 3.7.1; layers/tcp/tests/suite/listen_small_device_mtu.rs). -/
+section 3.7.1; crates/layers/tcp/tests/suite/listen_small_device_mtu.rs). -/
 theorem syn_would_owe_reset_listen_no_room (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) {at_ : Usize} {row : conn.Conn Bf Rn}
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))

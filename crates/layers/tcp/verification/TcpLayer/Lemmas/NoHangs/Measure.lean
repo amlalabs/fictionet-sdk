@@ -24,7 +24,7 @@ import TcpLayer.Lemmas.NoHangs.Fixed.BufLen
   when set at the time the moves run (`effAt now s`), since `prepare` clears
   older ones.
 
-`layers/tcp/tests/suite/no_hangs.rs` computes both natively (`measure`) and
+`crates/layers/tcp/tests/suite/no_hangs.rs` computes both natively (`measure`) and
 checks that every move lowers `nhWork` and every silent move lowers
 `nhSilent`, which stays within `tcpTicks`.
 

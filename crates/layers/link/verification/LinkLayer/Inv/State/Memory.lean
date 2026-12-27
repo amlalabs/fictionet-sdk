@@ -14,7 +14,7 @@ import LinkLayer.Effect.Lengths
 /-! # Link layer verification: state invariant, readings, and low-level helpers
 
 Shared foundations for proving that `Link<Arrays>` refines `Link.Calls.rfc`
-(`layers/link/verification/rfc-form/RfcFormLinkCalls.lean`):
+(`crates/layers/link/verification/rfc-form/RfcFormLinkCalls.lean`):
 
 * Concrete `Arrays` memory (`Mem`, `ArrayLink`) and `as_ref` / `as_mut` lemmas.
 * Pure helpers for byte/address/MAC/ring/timestamp operations (`elapsed`,

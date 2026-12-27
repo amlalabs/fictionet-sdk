@@ -2,7 +2,7 @@ import TcpSegmentRfc
 
 /-! # The TCP segment codec against the RFC spec
 
-The top theorems of `protocols/tcp/src/segment.rs`, one per public reader
+The top theorems of `crates/protocols/tcp/src/segment.rs`, one per public reader
 and writer, each stated in the terms of the TCP spec (`rfc/tcp`,
 `TcpProtoSpec`) and the translation alone, for every input:
 

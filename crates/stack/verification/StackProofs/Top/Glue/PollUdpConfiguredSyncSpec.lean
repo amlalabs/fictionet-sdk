@@ -35,7 +35,7 @@ theorem static_facts_blocks_source_change
   exact hDiff (by rw [h1, h2])
 
 /-- Minimal counterexample to emitting `DoesNotFit` for a fitting queued send
-whose local source was removed (`layers/udp/src/lib.rs:2018, 2040-2043`
+whose local source was removed (`crates/layers/udp/src/lib.rs:2018, 2040-2043`
 `Udp::unsendable` vs `rfc/udp` `RefusalAllowed`). -/
 theorem unsendable_removed_source_doesNotFit_conflict
     (f : Udp.Host.SendFacts) (req : Udp.Host.SendRequest)

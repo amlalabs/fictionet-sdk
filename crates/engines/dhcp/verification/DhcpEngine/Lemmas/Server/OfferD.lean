@@ -7,7 +7,7 @@ import DhcpEngine.Effect.Server.Receive.ServerHold
 
 /-! # Holding an offer keeps the invariant
 
-`Server::hold` (`engines/dhcp/src/server/receive.rs`) writes the held offer
+`Server::hold` (`crates/engines/dhcp/src/server/receive.rs`) writes the held offer
 through `table::hold`: the client's earlier offer and any other offer of
 the address go (`drop_client_offers`, keeping the others in order), and the
 new one is kept when there is room. So the held offers stay one per address

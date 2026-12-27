@@ -7,7 +7,7 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
 
 The fields of the reached client row, after its six-byte send, that the native
 header-predicted pure-ACK branch of `Tcp::take_predicted`
-(layers/tcp/src/lib.rs 1287-1325) and `Conn::advance_una` read when the
+(crates/layers/tcp/src/lib.rs 1287-1325) and `Conn::advance_una` read when the
 server's pure ACK acknowledges the six octets. -/
 
 open Aeneas Aeneas.Std Result

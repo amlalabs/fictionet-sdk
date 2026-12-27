@@ -4,7 +4,7 @@ import DhcpDirection
 
 /-! # The DHCP decoder against the wire spec
 
-`protocols/dhcp/src/dhcp.rs` reads a payload in three steps: `fixed` (size,
+`crates/protocols/dhcp/src/dhcp.rs` reads a payload in three steps: `fixed` (size,
 'op', 'hlen', the magic cookie), `areas` (the options field, the overload,
 the overloaded fields, option 52's place, option 53 joined), and `kind`
 (option 53's value). This file proves each translated function against the

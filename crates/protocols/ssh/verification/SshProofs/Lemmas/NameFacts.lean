@@ -4,7 +4,7 @@ import SshWire.Theorems
 /-! # Names: facts about the spec
 
 Spec-only facts used by the proofs of the name checks of
-`protocols/ssh/src/ssh.rs` (`SshCodec.lean`). This file imports no
+`crates/protocols/ssh/src/ssh.rs` (`SshCodec.lean`). This file imports no
 translation.
 
 `nrun` reads a name octet by octet the way `name_octet` does; `nameOk` is

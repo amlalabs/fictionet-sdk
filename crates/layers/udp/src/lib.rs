@@ -49,12 +49,12 @@ pub type FromIp<'a> = Up<Datagram<&'a [u8]>, Errored<&'a [u8]>>;
 /// record carries the datagram's length (RFC 1122 3.4 SEND's `len`).
 pub type ToIp = IpSend<u32, ()>;
 
-/// What UDP gives the layer above (`interfaces/datagrams-with-ports`),
+/// What UDP gives the layer above (`crates/interfaces/datagrams-with-ports`),
 /// each port named by its row. An ICMP error goes up through the trait as
 /// it arrives; the rows' calls carry the rest.
 pub type ToUser<'a> = FromUdp<usize, &'a [u8], IcmpMessage>;
 
-/// What the layer above asks of UDP (`interfaces/datagrams-with-ports`),
+/// What the layer above asks of UDP (`crates/interfaces/datagrams-with-ports`),
 /// each receive port named by its row, a send carrying its data and IP
 /// options: the calls `Udp::call` answers.
 pub type FromUser<'a> = ToUdp<usize, &'a [u8]>;

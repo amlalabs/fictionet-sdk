@@ -1,7 +1,7 @@
 //! End-to-end HTTP/1.1 over `SocketStream` over two `net::Interface`s connected
 //! by an in-memory Ethernet pipe.
 //!
-//! `engines/http1` runs unchanged directly against `SocketStream`, which drives
+//! `crates/engines/http1` runs unchanged directly against `SocketStream`, which drives
 //! a TCP stream of a `Net` through `TcpSocketFacade`, here on the stream's
 //! in-place calls: `fill_buf` and `consume` to receive, `reserve` and
 //! `commit` to send.

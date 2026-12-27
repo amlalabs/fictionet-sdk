@@ -35,7 +35,7 @@ rule: a file can pass it and still break this page.
 13. [The deliberate-change test](#13-the-deliberate-change-test)
 14. [Day to day](#14-day-to-day)
 
-Paths below are under the package's proof folder (`layers/link/verification/`
+Paths below are under the package's proof folder (`crates/layers/link/verification/`
 and so on) unless they start at the repository root.
 
 ## 1. The folders of a proof package
@@ -61,7 +61,7 @@ Why: each kind of change has one place to land. A Rust change lands in
 the clause, a new invariant fact in `Inv/` and the steps that write what it
 reads.
 
-Example: `layers/link/verification/LinkLayer/` has all six folders.
+Example: `crates/layers/link/verification/LinkLayer/` has all six folders.
 Not this: an invariant declared in a lemma file.
 
 ## 2. Small files and a wide import graph
@@ -218,7 +218,7 @@ unfolds `Client.apply`. -/
 ### Loops
 
 Aeneas writes a Rust loop as a recursive `*_loop` function. Read it through
-the loop lemmas in `base/core/verification/CoreProofs/Lemmas/Loop/`: a
+the loop lemmas in `crates/base/core/verification/CoreProofs/Lemmas/Loop/`: a
 search (stops at the first index that hits) through `Loop.loopSearch_iff`
 and `LoopFirst`; a fold (carries a value through every index) through
 `Loop.loopFold_iff` and `LoopFold` (`For.lean`); a `while` loop
@@ -524,10 +524,10 @@ package's `work/` folder bounds the rounds, from what the loop scans
 
 ### 9.6 No hang, and work per call
 
-`base/core/verification/LayerNoHangs.lean` states what no-hang means for a
+`crates/base/core/verification/LayerNoHangs.lean` states what no-hang means for a
 layer (`NoHangs`: the moves keep a predicate, no more than `ticks` silent
 moves in a row, a measure of work that each move lowers, a rank that wakes
-do not raise). UDP proves it (`layers/udp/verification/UdpLayer/Top/NoHangs.lean`,
+do not raise). UDP proves it (`crates/layers/udp/verification/UdpLayer/Top/NoHangs.lean`,
 measures in `Lemmas/NoHangs/`, one lemma per move in `Step/NoHangs/`). A move
 that lowers the measure takes the shape of 9.3: one lemma per call, read
 through the call's effect lemma, over a state the invariant holds of.
@@ -562,7 +562,7 @@ bound is never written any other way.
   premises, for a twin whose work depends on its input. A loop needs its
   rounds bounded first (9.5).
 - **The call.** One theorem per call, `<layer>_<call>_work`, in
-  `stack/verification/work/StackWork/<Layer>/`. Under the layer's
+  `crates/stack/verification/work/StackWork/<Layer>/`. Under the layer's
   invariant, the call returns and its twin counts at most the bound:
 
 ```lean
@@ -626,9 +626,9 @@ instance by its name.
   not. The `Result` and scalar facts every effect proof uses
   (`bind_eq_ok`, `bind_ok_inv`, `ok_inj`, `ok_of_spec`, the pair and
   triple binds, the `add`/`sub` value lemmas) live once, in
-  `base/codec/verification/Library.lean`. The effect lemmas of core's own
+  `crates/base/codec/verification/Library.lean`. The effect lemmas of core's own
   functions (`Piece`, `Octets`, `Queue`, `Address`) live once, in
-  `base/core/verification/CoreProofs/Effect/`; no package keeps an effect
+  `crates/base/core/verification/CoreProofs/Effect/`; no package keeps an effect
   file for a `fictionet_core` function. Not this: a `private theorem
   bind_inv` at the top of each effect file.
 - **No copied proof text.** A block that appears twice is a lemma, or a

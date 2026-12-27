@@ -6,7 +6,7 @@ import StackProofs.Top.Glue.PollPublicUdpBindTable
 /-! # No call but a poll moves TCP's clock or takes a mark back
 
 `sockets.tcp.now` is the time the TCP table gives the TCP layer in every socket call
-(`stack/src/sockets/tcp.rs`). The four polls write it (`TcpClock.lean`). Here: every other public call
+(`crates/stack/src/sockets/tcp.rs`). The four polls write it (`TcpClock.lean`). Here: every other public call
 gives back a state whose TCP table keeps the one it had (`TableKept`), its clock with it.
 
 The calls that give back the sockets, or the TCP table, are read from `SocketSetKept` and

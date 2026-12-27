@@ -3,7 +3,7 @@ import TcpLayer.Lemmas.Flight.SentTrace
 
 /-! # What one `Conn::sent` does to the path repair
 
-`sent_retry`: a run of `output.Conn.sent` (`layers/tcp/src/output.rs`)
+`sent_retry`: a run of `output.Conn.sent` (`crates/layers/tcp/src/output.rs`)
 keeps SND.UNA and keeps or ends the row's path repair (`RetryLe`): a
 repair segment (`sentRepairCond`) moves the cursor `retry_at` to the end of
 its octets (`Flight::repaired`), a resend below SND.MAX

@@ -1,4 +1,4 @@
-//! Work counts of the plan lane's calls (`stack/verification/work/StackWork/Tcp`):
+//! Work counts of the plan lane's calls (`crates/stack/verification/work/StackWork/Tcp`):
 //! `unblocked`, `pull`, `wake` and the calls that take a fixed number of
 //! steps (`prepare` is in `prepare.rs`), each on two sizes, its storage
 //! callbacks against a Rust copy of its bound in `Bounds.lean`. A test build checks the flights

@@ -8,7 +8,7 @@ import TcpLayer.Lemmas.Data.General.Predicted.Rxw.Keeps
 
 /-! # The advancing ACK clears the owed retransmission exactly at SND.MAX
 
-On the hot path of `Conn::advance_una_inner` (layers/tcp/src/arrive.rs:
+On the hot path of `Conn::advance_una_inner` (crates/layers/tcp/src/arrive.rs:
 `COLD_RX | COLD_LIMITED` clear, no ECN block, recovery not Fast) only the
 `ack >= self.incarnation.send.max` block writes `incarnation.resend`, to `No`:
 the handshake edge writes the mask and RTT, `sample_from_ack` the RTT and

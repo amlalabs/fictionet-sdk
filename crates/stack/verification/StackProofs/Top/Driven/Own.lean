@@ -5,7 +5,7 @@ import RfcRefines
 
 `Own` is what the stack keeps that no layer's relation states: the
 stack's link deadline, the link's clock, on a bare IP link the link's MTU,
-and IP's clock (`stack/src/own_tests.rs` checks each after every call
+and IP's clock (`crates/stack/src/own_tests.rs` checks each after every call
 `net` makes).
 
 The frame: `OwnFld` names each field, with `holds` (its statement, word for

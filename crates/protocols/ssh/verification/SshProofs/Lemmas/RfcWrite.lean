@@ -3,7 +3,7 @@ import SshProofs.Effect.Write.Message
 /-! # The transport message writer against the RFC spec
 
 `ssh.Message.write` (the transport messages of RFC 4253,
-`protocols/ssh/src/ssh.rs`) against `encodeMsg`, `Msg.SendValid` and
+`crates/protocols/ssh/src/ssh.rs`) against `encodeMsg`, `Msg.SendValid` and
 `MaySendIn` of the RFC spec (`rfc/ssh`): when it succeeds it wrote exactly
 `encodeMsg` of the message its fields and spans give, a message every
 side its role allows may send and that reads back as itself; when it

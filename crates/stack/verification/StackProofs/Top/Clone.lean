@@ -105,7 +105,7 @@ theorem set_copies
   simp [sockets.SocketSet.Insts.CoreCloneClone.clone, ht, hu]
 
 /-- The `Clone` that Rust picks for the socket set of `OwnedNet` in
-`net/src/net.rs`: the standard library's on every vector, and the clone of
+`crates/net/src/net.rs`: the standard library's on every vector, and the clone of
 each row in it. -/
 abbrev ownedSet
     (tcpMemory : sockets.TcpMemory TM (alloc.vec.Vec sockets.TcpEntry) (alloc.vec.Vec U8)

@@ -6,7 +6,7 @@ import Proofs
 
 /-! # Bridge: `class.rs`
 
-One theorem per translated function of `protocols/http1/src/http1/class.rs`:
+One theorem per translated function of `crates/protocols/http1/src/http1/class.rs`:
 the function returns `ok` on every input, and its result is the spec's byte
 class, or the list operation it stands for, on the octets of the slice.
 

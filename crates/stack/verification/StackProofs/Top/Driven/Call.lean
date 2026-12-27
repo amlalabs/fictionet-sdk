@@ -6,7 +6,7 @@ import RfcFormTcpInPlace
 /-! # The calls `net` makes on the stack: `StackDriven.Call`
 
 `net` drives `fictionet-stack` through its fused entrances, not through
-core's `Chain` and `Pair` (`net/src/iface.rs`). `State` is the stack and the
+core's `Chain` and `Pair` (`crates/net/src/iface.rs`). `State` is the stack and the
 translated upper it is driven with, `Transports` (the TCP and UDP hosts);
 `Call s s'` is one call of
 `net` that brings `s` to `s'`, moving `m` across the stack's outer sides

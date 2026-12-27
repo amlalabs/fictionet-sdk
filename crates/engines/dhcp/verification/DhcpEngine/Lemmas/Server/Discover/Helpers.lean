@@ -17,7 +17,7 @@ import DhcpEngine.Effect.Server.Top.ParamsEmpty
 
 /-! # DHCPDISCOVER (RFC 2131 section 4.3.1)
 
-`discover_contract`: `Server::discover` (`engines/dhcp/src/server/receive.rs`)
+`discover_contract`: `Server::discover` (`crates/engines/dhcp/src/server/receive.rs`)
 meets `DiscoverContract`, given `GrantContract` (the reply `grant` builds).
 It locates the client's pool (`net_of`, `pool_of`: the spec's `netOf` and
 `subnetOf`), finds the client's binding row (`binding_of`: the spec's

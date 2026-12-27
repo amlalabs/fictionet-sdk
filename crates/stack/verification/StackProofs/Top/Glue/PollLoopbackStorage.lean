@@ -10,7 +10,7 @@ namespace StackGlue.Poll
 
 variable {D : Type}
 
-/-- Backing-storage contract matching `Loopback::transmit` (`net/src/phy.rs`):
+/-- Backing-storage contract matching `Loopback::transmit` (`crates/net/src/phy.rs`):
 the growable backing buffer holds at least `len` octets and `transmit` returns
 its exact `len`-octet prefix (`self.out.get_mut(..len)`). -/
 structure LoopbackStorageSpec (driver : device.Device D) : Type where

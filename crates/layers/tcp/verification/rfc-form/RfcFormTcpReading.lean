@@ -5,9 +5,9 @@ import FictionetCore
 import FictionetInterfaceDatagrams
 import FictionetInterfaceStreams
 
-/-! # Shared reading and configuration facts for `layers/tcp` over `rfc/tcp`
+/-! # Shared reading and configuration facts for `crates/layers/tcp` over `rfc/tcp`
 
-Pinned in `core/verification/rfc-form` so `layers/tcp`'s top theorem passes
+Pinned in `core/verification/rfc-form` so `crates/layers/tcp`'s top theorem passes
 both `#rfc_acceptance` (every constant in the statement unfolds to `rfc/tcp`,
 generated translations, Aeneas, or Lean core) and `#stack_shape` (Check C3:
 the `Reading` is a shared constant of `core/verification`, not written ad hoc
@@ -183,7 +183,7 @@ def tcpOpenRefusalMatches : fictionet_interface_streams.tcp.TcpError → OpenRef
   | _, _ => False
 
 /-- Clamps a finite keep-alive or user-timeout interval to `[1, U64.max / 4]`,
-matching `layers/tcp/src/alive.rs`'s `clamp_idle_ms`. -/
+matching `crates/layers/tcp/src/alive.rs`'s `clamp_idle_ms`. -/
 def tcpClampIdleMs (ms : Nat) : Nat :=
   if ms = 0 then 1
   else if ms > U64.max / 4 then U64.max / 4
@@ -356,7 +356,7 @@ def tcpBack
   ∃ proto, b = .Upward (.Transport proto pu.datagram)
 
 /-- RFC 7323 window scale shift chosen for a receive buffer of `cap` octets,
-matching `layers/tcp/src/output.rs`'s `shift_for`. -/
+matching `crates/layers/tcp/src/output.rs`'s `shift_for`. -/
 def tcpShiftFor (cap : Nat) : Nat :=
   let rec go (shift : Nat) : Nat :=
     if shift ≥ 14 then 14
@@ -509,7 +509,7 @@ def tcpEndpointConfig : EndpointConfig where
   challengeLimit := 100
   challengeIntervalMs := 1000
 
-/-- Shared RFC form for `layers/tcp` determined purely from the constructor's
+/-- Shared RFC form for `crates/layers/tcp` determined purely from the constructor's
 binders (`receiveBytes`, the device's IP MTU `mtu`, `key`, and the cookie tag of a host that answers with
 SYN cookies, `cookies`), with zero fixed configuration literals in the top
 theorem statement. With no cookie tag (the default) the form allows no cookie

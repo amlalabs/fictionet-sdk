@@ -7,7 +7,7 @@ import TcpLayer.Effect.Tcp.SetDeviceMtu
 
 The net starts a TCP layer with `Tcp::new` and, when its configuration has a
 SYN cookie key, installs it at once with `Tcp::set_cookie_key`
-(`net/src/socket/tcp/member.rs`). `InstallsCookieKey mem s₀ s₁ cookieKey`
+(`crates/net/src/socket/tcp/member.rs`). `InstallsCookieKey mem s₀ s₁ cookieKey`
 says `s₁` is the host after that: `s₀` itself without a key, and
 `set_cookie_key`'s answer with one.
 

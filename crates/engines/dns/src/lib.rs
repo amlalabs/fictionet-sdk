@@ -1,6 +1,6 @@
 #![no_std]
 //! The DNS endpoint engine (RFC 1034, RFC 1035, RFC 2181, RFC 6891,
-//! RFC 7766), written from `engines/dns/verification/DnsEngineSpec.lean`.
+//! RFC 7766), written from `crates/engines/dns/verification/DnsEngineSpec.lean`.
 //! No I/O: one call takes one input and returns at most one output, as the
 //! spec's `Interface.Engine` says.
 //!

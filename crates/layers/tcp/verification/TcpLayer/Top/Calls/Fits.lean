@@ -8,7 +8,7 @@ import FictionetLayerTcp.Groups.memory_Arenas
 /-! # What `Tcp::new` asks of what it is given
 
 `Fits` is what `Tcp::new` asks of a configuration and the arenas it is given. Each field names the
-check of `Tcp::new` (`layers/tcp/src/lib.rs`) that reads it. `Counts` is what it needs of the row
+check of `Tcp::new` (`crates/layers/tcp/src/lib.rs`) that reads it. `Counts` is what it needs of the row
 table beside the storage laws. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp

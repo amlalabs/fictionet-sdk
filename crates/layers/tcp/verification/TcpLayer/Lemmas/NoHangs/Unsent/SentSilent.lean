@@ -4,7 +4,7 @@ import TcpLayer.Lemmas.NoHangs.Unsent.SentTupBuffer
 /-! # What one `Conn::sent` does to the row parts `nhSilent` reads
 
 `sent_silent`: from a run of `output.Conn.sent` on a row `c` at `now`
-(`layers/tcp/src/output.rs`, `Conn::sent`), the row `c1` it leaves owes
+(`crates/layers/tcp/src/output.rs`, `Conn::sent`), the row `c1` it leaves owes
 again only if `c` owed; an ACK sent clears the ACK owed and its timer; the
 reopen mark and the probe answer only clear; the retransmission timer and
 (with the probe answer kept) the idle timer reached at `now` do not rise;

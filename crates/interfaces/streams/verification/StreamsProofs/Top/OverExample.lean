@@ -24,7 +24,7 @@ import all FictionetInterfaceStreams.Groups.pipe_outgoing
 
 /-! # The hypotheses of `up_run` and `down_run` hold: calls over the in-memory pipe
 
-Over the in-memory pipe (`interfaces/streams/src/pipe.rs`) with the octet
+Over the in-memory pipe (`crates/interfaces/streams/src/pipe.rs`) with the octet
 `G` ready at end `B`: `MakeLaw` holds, the pipe's state is reached, an `up`
 returns `ok` handing `G` up, and `up_run` then says the provider RECEIVEd
 exactly `G`; a `down` with a closure that gives nothing returns `ok`, and

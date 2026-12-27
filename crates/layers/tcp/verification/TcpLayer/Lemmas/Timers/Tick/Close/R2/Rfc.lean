@@ -16,7 +16,7 @@ import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # Phase 4 (`TcpLayerTopTimersTickCloseR2Rfc`): negative advice alone before the R2 close
 
-When one tick of `retransmit_timeout` (`layers/tcp/src/output.rs`) reaches R2, R1 was
+When one tick of `retransmit_timeout` (`crates/layers/tcp/src/output.rs`) reaches R2, R1 was
 reached too (R1 < R2), so the record's log first takes the R1 negative advice
 `.negativeAdvice t` (RFC 9293 §3.8.3 (b)). The R1 report `.report t .excessiveRetransmission`
 follows only the first time R1 is reached with reports on (§3.8.3 (e)); when it is not

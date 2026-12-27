@@ -1935,7 +1935,7 @@ fn deferred_skips_blocked_row_and_unblocks_on_event_or_time() {
 /// RFC 4884 section 5 with RFC 1122 4.1.3.3 and RFC 4443 2.4 (a): an ICMP
 /// Time Exceeded carrying an extension structure (length attribute 128
 /// octets, the original datagram zero padded to 128 octets, then the
-/// structure), as IP hands it up (`layers/ip` test
+/// structure), as IP hands it up (`crates/layers/ip` test
 /// `a_time_exceeded_with_an_rfc_4884_extension_goes_up_to_udp`), reaches the
 /// socket that sent the quoted datagram, for IPv4 and IPv6.
 #[test]

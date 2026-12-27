@@ -4,7 +4,7 @@ import CodecMeaning.Seq
 
 /-! # What a `PutOption` writes
 
-`PutOption::emit` (`protocols/link/src/ndp.rs`) writes an option's type
+`PutOption::emit` (`crates/protocols/link/src/ndp.rs`) writes an option's type
 and length octets and its fixed fields, and then, for a Redirected Header
 or an option of an unknown type, the data it was given. `Left` says what a
 state has left to write, and every call keeps it (`left_step`), so a state

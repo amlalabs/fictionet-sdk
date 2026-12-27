@@ -86,7 +86,7 @@
 //! ```text
 //! cargo rustc -p fictionet-c --release --crate-type staticlib \
 //!     --config 'profile.release.panic="abort"' -- --cfg fictionet_c_staticlib
-//! cc -I fictionet-c/include app.c target/release/libfictionet_c.a
+//! cc -I crates/fictionet-c/include app.c target/release/libfictionet_c.a
 //! ```
 //!
 //! For a target with no operating system, add `--target` (for example

@@ -5,7 +5,7 @@ import Udp.Facts.ProtoSpec
 
 /-! # The UDP header
 
-The header is a `fictionet-pz` struct (`protocols/udp/src/udp.rs`): four
+The header is a `fictionet-pz` struct (`crates/protocols/udp/src/udp.rs`): four
 big-endian 16-bit fields and the check `length >= 8`. The derive's theorems
 (`FictionetProtoUdpPz`, generated) say what `pz_read`, `validate`, `parse`
 and `pz_write` compute; this file joins them to the wire spec (RFC 768,

@@ -3,7 +3,7 @@ import ModbusProofs.Effect.FileLayout
 
 /-! # One Read File Record sub-request
 
-`FileReadSub` is a `fictionet-pz` struct (`protocols/modbus/src/modbus.rs`):
+`FileReadSub` is a `fictionet-pz` struct (`crates/protocols/modbus/src/modbus.rs`):
 the reference type, then the file number, the record number and the record
 length, each big-endian. -/
 

@@ -14,7 +14,7 @@ import DatagramsInterface.Lemmas.Read
 
 /-! # ICMP error reports: reading the quoted datagram
 
-The calls of `Errored<&[u8]>` (`interfaces/datagrams`) that `report` reads
+The calls of `Errored<&[u8]>` (`crates/interfaces/datagrams`) that `report` reads
 never fail (`errored_*_total`); `erroredOf` and `icmpOf` read the report as
 `rfc/udp`'s ICMP error. -/
 

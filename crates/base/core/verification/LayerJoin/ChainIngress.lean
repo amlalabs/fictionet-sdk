@@ -18,7 +18,7 @@ import all FictionetCore.Groups.layer_teach
 
 `LayerRfc.lean` says what it is for one layer of calls to meet its RFC
 spec (`Calls.MeetsRfc`). This file joins layers by the translated `Chain`
-and `Pair` of `base/core/src/layer.rs`, with nothing about any named pair of
+and `Pair` of `crates/base/core/src/layer.rs`, with nothing about any named pair of
 protocols. No spec or theorem here relates two RFC specs: each part keeps
 its own (`Calls.Kept`), and the parts meet only in the records the calls
 pass between them, which the joins pass on unchanged (the record a lower
@@ -71,7 +71,7 @@ events took from below is its reading of the very records the lower part's
 events made up (those it took), and what the lower part took from above is
 the very items the upper part's events made down. `stack_reach_joined` is
 the four-layer stack nested right, `Chain l₁ (Chain l₂ (Pair u₁ u₂))`;
-`iface_reach_joined` is the shape `net/src/iface.rs` builds,
+`iface_reach_joined` is the shape `crates/net/src/iface.rs` builds,
 `Chain (Chain l₁ l₂) (Pair u₁ u₂)`, with the same joins, refusals and the
 transports' API calls included.
 -/
@@ -368,7 +368,7 @@ structure JoinResolution (lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL)
       up.LayerInst.waiting_for_v6 u t = ok w ∧ up.LayerInst.deferred w now = ok d ∧
       I₂ d (k ++ [Ev.waiting t.val, Ev.deferred (callTime now)])
 
-/-- Layers that keep the defaults of `base/core/src/layer.rs` for the four
+/-- Layers that keep the defaults of `crates/base/core/src/layer.rs` for the four
 calls (the lower layer owes no failure and answers no resolution, the upper
 layer's `failed_v6` does nothing) meet `JoinResolution` when the upper
 layer's invariant admits the failure it ignores. With no resolution

@@ -5,7 +5,7 @@ import LayerTcpAcceptance.Discharged
 /-! # Examples: the TCP layer on the heap
 
 `heapMem` is the TCP layer's memory on `alloc::vec::Vec`: `net`'s `OwnedTcp`
-(`net/src/iface/owned.rs`). `heap_laws`: it keeps every storage law the release theorem asks for;
+(`crates/net/src/iface/owned.rs`). `heap_laws`: it keeps every storage law the release theorem asks for;
 `heap_counts`: its row table says how many places it has.
 `heap_gives_host`: `TcpTop.startTcp` gives a host there, with the limits of `net`'s crate example
 on a device of IP MTU 1500. -/

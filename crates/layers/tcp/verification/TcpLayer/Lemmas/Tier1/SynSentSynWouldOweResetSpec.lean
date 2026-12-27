@@ -36,7 +36,7 @@ namespace TcpLayerTier1
 
 /-! # Tier-1 TCP RFC proofs against `TcpProtoSpec` (Gaps 1–6)
 
-Formally proves Tier-1 Gaps 1–6 of `layers/tcp` directly against `TcpProtoSpec`,
+Formally proves Tier-1 Gaps 1–6 of `crates/layers/tcp` directly against `TcpProtoSpec`,
 `TcpProtoSpec.Endpoint`, and `TcpProtoSpec.Lookup`:
 
 1. `r1_r2_thresholds_rfc` (RFC 9293 §3.8.3 MUST-20..23, §3.8.6.1 MUST-37,

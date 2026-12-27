@@ -150,7 +150,7 @@ fn help() -> io::Result<()> {
 /// The text `--help` prints.
 const USAGE: &str = "cargo xtask rfc-quotes [--verbose] [--texts <folder>] [--sections <text>] [<folder or file>...]\n\
         Check every verbatim quote of an RFC or Internet-Draft in the Lean files under rfc/ and\n\
-        layers/*/verification/rfc-form/ (or the folders named) against the texts in rfc/texts/:\n\
+        crates/layers/*/verification/rfc-form/ (or the folders named) against the texts in rfc/texts/:\n\
         exact, normalised (whitespace, line and page breaks), elided (\"...\"), passages (each\n\
         paragraph in order), wrong section, or not found, with the nearest RFC text. Fails on\n\
         any quote in the wrong section, not found, without a document or text, or unreadable.\n\

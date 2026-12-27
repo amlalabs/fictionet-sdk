@@ -76,7 +76,7 @@ def kKU : fictionet_proto_http1.http1.send.Knowledge Unit :=
     fun _ _ _ => ok false, fun _ _ => ok none, fun _ _ _ => ok false, fun _ _ _ => ok false,
     fun _ _ => ok false⟩
 
-/-- The configuration of the engine's own tests (`engines/http1/src/tests.rs`). -/
+/-- The configuration of the engine's own tests (`crates/engines/http1/src/tests.rs`). -/
 def cfg : Config where
   decoder :=
     { limits := { max_target := 256#usize, max_header := 512#usize, max_method := 16#usize,

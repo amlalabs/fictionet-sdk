@@ -3,7 +3,7 @@ import SshProofs.Effect.Write.Auth
 /-! # The user authentication message writer against the RFC spec
 
 `ssh.authentication.Message.write` (RFC 4252 sections 5 and 5.1,
-`protocols/ssh/src/ssh/authentication.rs`) against `encodeMsg`,
+`crates/protocols/ssh/src/ssh/authentication.rs`) against `encodeMsg`,
 `Msg.SendValid` and `MaySendIn` of the RFC spec (`rfc/ssh`). A failure
 report and a success are written as `encodeMsg` of the message, one the
 server may send; a request is written as its user name, service name and

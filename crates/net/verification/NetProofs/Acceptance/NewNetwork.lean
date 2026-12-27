@@ -18,14 +18,14 @@ import StackProofs.Top.Glue.PollNetTraceStart
 call itself made.
 
 **The allocator's answer is a model written by hand** (`alloc.vec.Vec.refused`,
-`net/verification/NetModels/TryReserveExact.lean`). It depends only on the type of the values, the
+`crates/net/verification/NetModels/TryReserveExact.lean`). It depends only on the type of the values, the
 length of the vector and the count asked for, so **a run where the allocator grants the first of two
 equal requests and refuses the second is covered by no theorem**. `Room` is that model's answers to
 what `build` asks. No theorem says that memory is there: where the model refuses, `build` answers
 `ArenasRefused`, and nothing here says when that is.
 
 **`Builder::build_in` is tested, not proved.** It is not translated, and no clause here is about
-it, the caller's arenas or `Error::TooSmall`. Its runs are `net/tests/suite/accept_new_network_lent.rs`
+it, the caller's arenas or `Error::TooSmall`. Its runs are `crates/net/tests/suite/accept_new_network_lent.rs`
 and `built_sockets.rs`.
 
 What it names beside the calls:
@@ -51,7 +51,7 @@ What it does not say:
 `native` with another `build`, made of `Builder::build` and nothing under it, and each is refused by
 what its calls answer. Where the refusal needs a network, it has the premise that the allocator
 gives one (`Room`): under a model that refuses everything there is no network to be wrong. The
-native run is `net/tests/suite/accept_new_network.rs`. -/
+native run is `crates/net/tests/suite/accept_new_network.rs`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackGlue.Poll

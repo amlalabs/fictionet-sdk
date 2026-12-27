@@ -2,7 +2,7 @@
 
 /-! # How a UDP queue lays its runs out in its ring of octets
 
-A queue of `layers/udp` keeps each entry's octets in one run of its ring of
+A queue of `crates/layers/udp` keeps each entry's octets in one run of its ring of
 octets (`Queue.place`): while the runs have not wrapped, the next run goes
 right after the last one if it fits before the end, else at the start if it
 ends before the first run; once wrapped, the next run goes right after the

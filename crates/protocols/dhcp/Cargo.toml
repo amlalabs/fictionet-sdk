@@ -30,7 +30,7 @@ fictionet-core = { version = "0.1.0", path = "../../base/core" }
 [dev-dependencies]
 dhcproto = { version = "0.15", default-features = false }
 divan = "0.1"
-fictionet-bench-support = { path = "../../tools/bench/support" }
+fictionet-bench-support = { path = "../../../tools/bench/support" }
 fictionet-pz = { path = "../../base/pz" }
 octets = "0.3.7"
 

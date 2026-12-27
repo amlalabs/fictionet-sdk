@@ -8,7 +8,7 @@ import all Init.Internal.Order.Basic
 /-! # The adapter `Over`: results of the translated code, what the user did,
 octets, and the send side across calls
 
-`interfaces/streams/src/over.rs`, `Over`, sits between one stream of the
+`crates/interfaces/streams/src/over.rs`, `Over`, sits between one stream of the
 streams interface (any provider of `InPlace` and `Calls`) and any user of
 the byte-stream interface. `Over::up` hands the user one event per call;
 `Over::down` takes the user's commands from a closure (`FnMut`), in order.

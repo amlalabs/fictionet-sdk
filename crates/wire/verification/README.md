@@ -1,6 +1,6 @@
 Regenerate this crate's translation from the repository root with
 `cargo xtask aeneas network`, then run `lake build` in this directory.
-The translation is `wire/verification/generated/FictionetNetwork.lean`; it imports `FictionetCore`
+The translation is `crates/wire/verification/generated/FictionetNetwork.lean`; it imports `FictionetCore`
 for the core items it names.
 
 - `spec/`: the network's spec, a package of its own and spec only.
@@ -29,7 +29,7 @@ for the core items it names.
   the clock are fixed by creation and the step times, whatever packets the
   hosts send.
 - This package: the network's proofs over the translation of
-  `wire/src/`, a package of its own, one theorem per translated function.
+  `crates/wire/src/`, a package of its own, one theorem per translated function.
 
   **What the network is.** A `Network` holds no allocation of its own. The
   caller hands it all its memory through the `Memory` trait: the

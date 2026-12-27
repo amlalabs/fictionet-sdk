@@ -11,7 +11,7 @@ import TcpLayer.Lemmas.Handshake.Specs.ListenerTakes
 /-!
 # The seated cookie step, from after the lookup and the tick
 
-`take_general` (`layers/tcp/src/lib.rs`, `take_general_with_mtu`) steps the
+`take_general` (`crates/layers/tcp/src/lib.rs`, `take_general_with_mtu`) steps the
 clock, looks the segment's pair up (`find_for`), ticks the row it found
 (`tick_row_for_take`) and, when the tick closed that row, looks the pair up a
 second time. Only then does it run the confirm hook `open_cookie_listener` on

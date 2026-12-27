@@ -2,7 +2,7 @@ import DhcpEncode
 
 /-! # Reply option ordering (`order_reply_options`)
 
-Proves `dhcp.order_reply_options` in `protocols/dhcp/src/dhcp.rs` against RFC 2132
+Proves `dhcp.order_reply_options` in `crates/protocols/dhcp/src/dhcp.rs` against RFC 2132
 §3.3 (subnet mask option 1 before router option 3) and RFC 2132 §9.8 (requested
 options in the client's parameter request list order, normalized by
 `Dhcp.normalizePrl`):

@@ -9,7 +9,7 @@ import DhcpEngine.Effect.Server.Reply.Fixed
 import DhcpEngine.Effect.Server.Request.Broadcast
 import DhcpEngine.Effect.Server.Reply.Encode
 
-/-! # A reply's encoding (`engines/dhcp/src/server/reply.rs`)
+/-! # A reply's encoding (`crates/engines/dhcp/src/server/reply.rs`)
 
 `reply::encode` orders a draft's options (`order_reply_options`) and encodes
 the message into the first 548 octets of the reply buffer

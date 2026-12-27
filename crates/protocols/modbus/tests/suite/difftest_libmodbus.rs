@@ -334,7 +334,7 @@ fn server_busy_exception() {
 /// one register with a well-formed reply under another transaction
 /// identifier. The PDU alone would be a positive confirmation, so only the
 /// identifier can reject it; the engine's test of the same scenario
-/// (`engines/modbus/tests/difftest_libmodbus.rs`) checks that it does.
+/// (`crates/engines/modbus/tests/difftest_libmodbus.rs`) checks that it does.
 #[test]
 fn reply_under_another_transaction_identifier() {
     let wire = adu(0x0BAD, 0xFF, &[0x03, 0x02, 0x00, 0x00]);

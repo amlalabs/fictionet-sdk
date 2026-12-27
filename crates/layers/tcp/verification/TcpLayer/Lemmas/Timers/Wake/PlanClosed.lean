@@ -5,7 +5,7 @@ import TcpLayer.Effect.Output.SegmentOrNothing
 
 /-! # The plan of a CLOSED row
 
-`Conn::plan` (layers/tcp/src/output.rs) sends a CLOSED row to
+`Conn::plan` (crates/layers/tcp/src/output.rs) sends a CLOSED row to
 `segment_or_nothing(self.plan_ack())`, and `plan_ack` plans nothing before
 synchronization, so a CLOSED row plans `Nothing`.
 -/

@@ -27,7 +27,7 @@ import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Phase 4 (`TcpLayerTopTimersTickCalm`): a row tick that logs nothing keeps the slot facts
 
-`TickCalm row now` names the branches of `output.Conn.tick` (`layers/tcp/src/output.rs`
+`TickCalm row now` names the branches of `output.Conn.tick` (`crates/layers/tcp/src/output.rs`
 `fn tick`) that log nothing:
 * the early return: the wake is not reached and TIME-WAIT is not due;
 * the wake is reached, TIME-WAIT is not due, `idle_due` does not close the row (the

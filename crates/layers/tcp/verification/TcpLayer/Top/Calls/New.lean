@@ -8,10 +8,10 @@ import TcpLayer.Top.Calls.Relation
 /-! # The constructor: `Tcp::new`, then the cookie key, then the device's IP MTU
 
 `net` makes a host with `Tcp::new` and installs the cookie key it has, if any
-(`net/src/iface/owned.rs`, `net/src/iface/arenas.rs`, both named `tcp_layer`); the stack then puts
+(`crates/net/src/iface/owned.rs`, `crates/net/src/iface/arenas.rs`, both named `tcp_layer`); the stack then puts
 the host on its device with `set_device_mtu` before any other call. `startTcp` is these three
 calls. Its input holds everything the caller chooses. The device's IP MTU is 0 (no device yet) or
-one `Link::new` takes, 68 to 65535 (`MIN_DEVICE_MTU`, `MAX_DEVICE_MTU` in `layers/link/src/lib.rs`):
+one `Link::new` takes, 68 to 65535 (`MIN_DEVICE_MTU`, `MAX_DEVICE_MTU` in `crates/layers/link/src/lib.rs`):
 `Stack::new` answers `None` for any other. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp

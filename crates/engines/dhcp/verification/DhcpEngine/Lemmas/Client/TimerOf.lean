@@ -7,7 +7,7 @@ import Wakes
 /-! # The DHCP client's timer and wake moment as plain functions
 
 `Client.timer` (`timerKind`), `Client.wake` and `Client.fire` of the
-translated client (`engines/dhcp/src/lib.rs`) never fail on a client whose
+translated client (`crates/engines/dhcp/src/lib.rs`) never fail on a client whose
 process start is far below `2^64`; their results are the plain functions
 `timerOf` and `wakeOf` (`timer_eq`, `wake_eq`), and `fire` runs the code the
 timer names (`fire_eq_none`, `fire_eq_some`). The stage contracts read the

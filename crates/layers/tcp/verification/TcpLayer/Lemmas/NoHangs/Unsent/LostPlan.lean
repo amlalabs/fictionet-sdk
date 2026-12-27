@@ -8,7 +8,7 @@ import TcpLayer.Effect.Output.PlanAgain
 (`Resend::Lost`) with SND.NXT at SND.MAX, a planned segment with text
 below SND.MAX is the one `plan_lost` gives (`plan_owed_origin`): it starts
 at or past SND.UNA and past HighRxt's last octet (`rxt`), ends below
-SND.MAX, and carries no SYN (`plan_again`, `layers/tcp/src/output.rs`). -/
+SND.MAX, and carries no SYN (`plan_again`, `crates/layers/tcp/src/output.rs`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp

@@ -190,7 +190,7 @@ vacuity) witnesses for these rules of `rfc/udp/`:
   disjoint.
 
 (The host-level `Facts.Coherent` / `RunStep` witnesses live in
-`RfcFormUdpAuditR3Witnesses.lean` in `layers/udp/verification/rfc-form/`.)
+`RfcFormUdpAuditR3Witnesses.lean` in `crates/layers/udp/verification/rfc-form/`.)
 -/
 
 namespace Udp.Host.AuditR3

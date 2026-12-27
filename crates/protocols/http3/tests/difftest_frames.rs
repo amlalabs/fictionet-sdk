@@ -16,7 +16,7 @@
 //! h3's `FrameStream` cases that hand out DATA payload before the frame
 //! ends (`poll_data_split`, `poll_data_eos_but_buffered_data`) and that
 //! skip unknown frames inside a request stream run on the engine, in
-//! engines/http3/tests/difftest.rs; here the reader's side of them is
+//! crates/engines/http3/tests/difftest.rs; here the reader's side of them is
 //! checked.
 
 use fictionet_codec::Feed;

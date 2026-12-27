@@ -6,7 +6,7 @@ import SerialArithmetic
 /-! # Core's RFC acceptance examples
 
 The RFC acceptance test (`rfc-acceptance/RfcAcceptance.lean`) on one small
-example: the translated `serial.modulus` of `base/core/src/serial.rs` against
+example: the translated `serial.modulus` of `crates/base/core/src/serial.rs` against
 RFC 1982 section 2 as `serial-spec` states it (`SerialArithmetic.modulus`).
 One theorem passes. Each of the others breaks one of checks 1 to 5 and is
 refused with its reason. `#guard_msgs` fails this file if any message
@@ -63,7 +63,7 @@ theorem rfc_only (bits : Nat) : SerialArithmetic.modulus bits = 2 ^ bits := rfl
 
 /--
 error: #rfc_acceptance CoreAcceptance.rfc_only refused by check 1 (about the real code):
-the statement mentions no function of the Aeneas translation in base/core/verification
+the statement mentions no function of the Aeneas translation in crates/base/core/verification
 -/
 #guard_msgs in
 #rfc_acceptance rfc_only
@@ -83,7 +83,7 @@ theorem modulus_meets_copy (bits : U32) (h : 0 < bits.val ∧ bits.val ≤ 64) :
 
 /--
 error: #rfc_acceptance CoreAcceptance.modulus_meets_copy refused by check 2 (against the RFC spec and nothing else):
-CoreAcceptance.width is declared in the acceptance file's own package (base/core/verification), not in the RFC spec: a restated copy of the rules is refused, however it is named
+CoreAcceptance.width is declared in the acceptance file's own package (crates/base/core/verification), not in the RFC spec: a restated copy of the rules is refused, however it is named
 -/
 #guard_msgs in
 #rfc_acceptance modulus_meets_copy

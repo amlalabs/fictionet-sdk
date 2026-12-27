@@ -9,7 +9,7 @@ put off (`PutsOff`) lowers it as `deferred` does. Any other is recorded as sent 
 `refused_after_sent`): text or a SYN or FIN moves SND.NXT (or SND.MAX) on, lowering the cursor
 `SND.UNA + rowFlight - SND.NXT`, and under a retransmission timeout `refused_after_sent` moves
 SND.NXT to SND.MAX; a resend moves the resend cursor on; a segment with no sequence space clears
-the ACK or keep-alive it carried. Native check: `layers/tcp/tests/suite/no_hangs.rs`
+the ACK or keep-alive it carried. Native check: `crates/layers/tcp/tests/suite/no_hangs.rs`
 (`check_silent`). -/
 
 open Aeneas Aeneas.Std Result

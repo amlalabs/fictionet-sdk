@@ -39,7 +39,7 @@ end TcpLayerTopRowReads
 
 namespace TcpLayerTopInv
 
-/-! # The 4-group relational invariant (`TcpTopInv` / `TcpTopRel`) for `layers/tcp`
+/-! # The 4-group relational invariant (`TcpTopInv` / `TcpTopRel`) for `crates/layers/tcp`
 
 The frozen top-level invariant shared by all 4 parallel proof phases:
 * Phase 1 (`Handshake`): `TcpLayerTopHandshake` — `Tcp.new`, `take_general` dispatch,

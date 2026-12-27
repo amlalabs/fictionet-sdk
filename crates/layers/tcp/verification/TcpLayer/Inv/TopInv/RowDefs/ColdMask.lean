@@ -12,7 +12,7 @@ set_option autoImplicit false
 namespace TcpLayerTopInv
 
 /-- Hot-line `COLD_TX` condition matching `Conn::refresh_cold_mask`
-(`layers/tcp/src/conn.rs:1112-1121`). -/
+(`crates/layers/tcp/src/conn.rs:1112-1121`). -/
 def coldTx {Bf Rn : Type} (row : conn.Conn Bf Rn) : Bool :=
   (row.tos != 0#u8) ||
   row.hop_limit.isSome ||
@@ -31,7 +31,7 @@ def coldTx {Bf Rn : Type} (row : conn.Conn Bf Rn) : Bool :=
   (match row.settings.algorithm with | .Reno => false | .Cubic => true)
 
 /-- Hot-line `COLD_RX` condition matching `Conn::refresh_cold_mask`
-(`layers/tcp/src/conn.rs`). -/
+(`crates/layers/tcp/src/conn.rs`). -/
 def coldRx {Bf Rn : Type} (row : conn.Conn Bf Rn) : Bool :=
   row.send_cold.urgent_active ||
   (row.send_cold.prev_loss_end != 0#u64) ||

@@ -37,7 +37,7 @@ import FictionetStack.Groups.sockets_tcp_data_TcpSockets_send_written
 
 /-! # What a call of the TCP table keeps
 
-No call of the application moves the table's clock (`now` in `stack/src/sockets/tcp.rs`) or takes back its marks
+No call of the application moves the table's clock (`now` in `crates/stack/src/sockets/tcp.rs`) or takes back its marks
 `touched` and `pending`, and one that gives the
 TCP layer work marks the table, so that TCP is asked at the next poll (`TableKept`). The TCP layer is not opened:
 what its calls leave of an idle host is read from its Top (`TcpTop.IdleUntil`).

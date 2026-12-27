@@ -6,7 +6,7 @@ import DnsEngine.Effect.Slots.TakeFree
 
 /-! # The lookup table's slots
 
-The lookups live in stable slots (`engines/dns/src/slots.rs`): `order` names
+The lookups live in stable slots (`crates/engines/dns/src/slots.rs`): `order` names
 every slot once, its first `count` entries the live ones in list order.
 `SlotsOk` states that (each slot at most once, every slot named below `N`,
 the count within `N`); `Dns::new` establishes it and `remove_at`,

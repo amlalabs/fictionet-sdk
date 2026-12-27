@@ -15,7 +15,7 @@ import FictionetLayerTcp.Groups.output_Conn_sent
 /-! # `output::Conn::sent` keeps the path MSS
 
 `Conn::sent` neither reads nor writes `send_cold.path_mss` (native
-`layers/tcp/src/output.rs`): run on a row with the path MSS set, it answers
+`crates/layers/tcp/src/output.rs`): run on a row with the path MSS set, it answers
 what it answers on the original row, with the path MSS set.
 -/
 

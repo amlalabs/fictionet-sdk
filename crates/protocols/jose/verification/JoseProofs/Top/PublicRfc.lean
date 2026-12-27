@@ -8,9 +8,9 @@ public import JoseProofs.Top.JwtRfc
 
 `verify_jws`, `verify_jwt`, `decode_jwk` and `decode_public_jwk` run the
 generic functions with the shipped base64url codec (`JsonBase64`, proved in
-`JoseBase64Instance` from `protocols/json`'s RFC 4648 theorems) and the
+`JoseBase64Instance` from `crates/protocols/json`'s RFC 4648 theorems) and the
 shipped JSON parser (`IndexedParser`, proved in `JoseIndexedParser` from
-`protocols/json`'s RFC 8259 theorems). The only thing left to the caller is
+`crates/protocols/json`'s RFC 8259 theorems). The only thing left to the caller is
 what the crate does not contain: the Ed25519 verifier, which the statements
 describe by RFC 8032 §5.1.7.
 

@@ -37,7 +37,7 @@ etherparse = "0.21"
 octets = "0.3.7"
 pnet_packet = "0.35"
 smoltcp = { version = "=0.14.0", default-features = false, features = ["std", "medium-ethernet", "medium-ip", "proto-ipv4", "proto-ipv6", "socket-tcp"] }
-fictionet-bench-support = { path = "../../tools/bench/support" }
+fictionet-bench-support = { path = "../../../tools/bench/support" }
 
 [[bench]]
 name = "arp"
@@ -48,7 +48,7 @@ name = "against"
 harness = false
 
 [lints.clippy]
-# Lints whose fix Aeneas cannot translate (axioms or failures): the list and reasons are in [workspace.lints.clippy] and CONTRIBUTING.md, "Lints".
+# Lints whose fix Aeneas cannot translate (axioms or failures): the list and reasons are in [workspace.lints.clippy] and .github/CONTRIBUTING.md, "Lints".
 question_mark = "allow"
 option_if_let_else = "allow"
 map_unwrap_or = "allow"

@@ -1,6 +1,6 @@
 import DhcpEncode
 
-/-! # The incremental writer (`Writer` in `protocols/dhcp/src/dhcp.rs`)
+/-! # The incremental writer (`Writer` in `crates/protocols/dhcp/src/dhcp.rs`)
 
 `Writer::start` writes the fixed fields and the magic cookie, `option`
 appends one option as instances of at most 255 octets (RFC 3396 section 5)

@@ -3,8 +3,8 @@ import TcpLayer.Inv.TopInv.OfFrame
 
 /-! # TCP's `deferred_for` and `lower_progress` keep any relation
 
-`Tcp`'s `Layer` impl (`layers/tcp/src/lib.rs`) keeps the defaults of
-`base/core/src/layer.rs` for these two calls: `deferred_for` calls
+`Tcp`'s `Layer` impl (`crates/layers/tcp/src/lib.rs`) keeps the defaults of
+`crates/base/core/src/layer.rs` for these two calls: `deferred_for` calls
 `deferred`, and `lower_progress` does nothing. So for every relation `inv`:
 
 * `deferred_for_keeps`: after a `deferred` whose result is related,

@@ -2,7 +2,7 @@ import LinkPz
 
 /-! # The 802.1Q tag
 
-The tag is a `fictionet-pz` struct (`protocols/link/src/ethernet.rs`): the tag
+The tag is a `fictionet-pz` struct (`crates/protocols/link/src/ethernet.rs`): the tag
 control field, then the length/type, both big-endian. -/
 
 open Aeneas Aeneas.Std Result

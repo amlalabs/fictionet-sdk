@@ -10,8 +10,8 @@ import StackProofs.Top.Glue.PollReceivePrep
 
 /-! # Cold builder-order initialization for `InterfaceOf`, `Tcp`, `Udp`, and `SocketSet`
 
-Matches the exact call sequence of the Net builders (`net/src/iface/owned.rs::owned_on`
-and `net/src/iface/arenas.rs::set_on`):
+Matches the exact call sequence of the Net builders (`crates/net/src/iface/owned.rs::owned_on`
+and `crates/net/src/iface/arenas.rs::set_on`):
 1. `InterfaceOf.new` produces an interface with `68 ≤ device_ip_mtu ≤ 65535`,
    `addressing = Addressing.NONE`, `changed = false`, `StackUdpSourcesValid`, and
    `stack.config_gen` having low bit `1` and clear `AUX_GEN_BIT`.
@@ -152,7 +152,7 @@ theorem udp_new_cold_host_fields
   · cases Library.ok_inj startUdp
 
 /-- Exact cold builder-order initialization witness matching
-`net/src/iface/owned.rs::owned_on` and `net/src/iface/arenas.rs::set_on`:
+`crates/net/src/iface/owned.rs::owned_on` and `crates/net/src/iface/arenas.rs::set_on`:
 `InterfaceOf.new`, `Tcp.new` + optional `InstallsCookieKey` (no
 `Tcp.set_device_mtu`), `Udp.new` with cold zero sources and sizes, and
 `SocketSet.new` passed both fresh transports directly. -/

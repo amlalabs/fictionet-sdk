@@ -32,7 +32,7 @@ import Ip.Witnesses.Fixtures
 
 /-! # RFC acceptance: the IP, IPv6 and ICMP codecs
 
-The top theorems of `protocols/ip`, each checked against the IP wire spec
+The top theorems of `crates/protocols/ip`, each checked against the IP wire spec
 (`rfc/ip`, `IpWireSpec`). Each mutant gives a wrong answer that the spec
 rules out on one concrete header. -/
 

@@ -37,7 +37,7 @@ octets = "0.3.7"
 pnet_packet = "0.35"
 
 [lints.clippy]
-# Lints whose fix Aeneas cannot translate (axioms or failures): the list and reasons are in [workspace.lints.clippy] and CONTRIBUTING.md, "Lints".
+# Lints whose fix Aeneas cannot translate (axioms or failures): the list and reasons are in [workspace.lints.clippy] and .github/CONTRIBUTING.md, "Lints".
 question_mark = "allow"
 option_if_let_else = "allow"
 map_unwrap_or = "allow"

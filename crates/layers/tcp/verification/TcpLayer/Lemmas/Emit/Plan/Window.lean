@@ -36,7 +36,7 @@ import TcpLayer.Lemmas.PathRetry.PlanFacts
 
 /-! # Row emit: every planned segment lies in the send window
 
-`plan_window`: every segment `output.Conn.plan` plans (`layers/tcp/src/output.rs`) has no text,
+`plan_window`: every segment `output.Conn.plan` plans (`crates/layers/tcp/src/output.rs`) has no text,
 ends in the open window (`openWindow`), or is one octet at or below SND.UNA (the zero-window probe of
 `plan_first`, the persist probe of `plan_new` with SND.MAX = SND.UNA). Used by the
 `DataWindowOk` and `OfferedEdgeOk` clauses of the row emit. -/

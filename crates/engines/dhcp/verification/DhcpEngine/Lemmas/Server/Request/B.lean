@@ -16,7 +16,7 @@ import DhcpEngine.Effect.Server.Acknowledge.ShouldNak
 /-! # The DHCPREQUEST path: the lease, the row, the commit
 
 Spec lemmas for the methods `Server::acknowledge` calls after its tests
-(`engines/dhcp/src/server/acknowledge.rs`): `ack_lease` (the lease and
+(`crates/engines/dhcp/src/server/acknowledge.rs`): `ack_lease` (the lease and
 the expiry the binding commits, `AckCommits`' lease clauses and the
 renewal without authority), `slot` (the client's own row, an unused row,
 or one whose lease is not live), `params_of`, `commit` (one row written)

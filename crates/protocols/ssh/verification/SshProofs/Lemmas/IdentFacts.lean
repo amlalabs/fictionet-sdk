@@ -3,7 +3,7 @@ import SshProtoSpec.Tail6
 
 /-! # The identification exchange: facts about the spec
 
-Spec-only facts used by the proofs of `protocols/ssh/src/ident.rs`
+Spec-only facts used by the proofs of `crates/protocols/ssh/src/ident.rs`
 (`SshIdent.lean`). This file imports no translation.
 
 The spec reads a line with `splitLine` and `splitOnByte`, which recurse

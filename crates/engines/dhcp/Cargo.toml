@@ -32,7 +32,7 @@ fictionet-proto-dhcp = { version = "0.1.0", path = "../../protocols/dhcp" }
 [dev-dependencies]
 dhcproto = "0.15"
 divan = "0.1"
-fictionet-bench-support = { path = "../../tools/bench/support" }
+fictionet-bench-support = { path = "../../../tools/bench/support" }
 fictionet-net = { path = "../../net" }
 smoltcp = { version = "=0.14.0", default-features = false, features = ["std", "medium-ethernet", "proto-ipv4", "socket-dhcpv4"] }
 
@@ -49,7 +49,7 @@ name = "against_smoltcp"
 harness = false
 
 [lints.clippy]
-# Lints whose fix Aeneas cannot translate (axioms or failures): the list and reasons are in [workspace.lints.clippy] and CONTRIBUTING.md, "Lints".
+# Lints whose fix Aeneas cannot translate (axioms or failures): the list and reasons are in [workspace.lints.clippy] and .github/CONTRIBUTING.md, "Lints".
 question_mark = "allow"
 option_if_let_else = "allow"
 map_unwrap_or = "allow"

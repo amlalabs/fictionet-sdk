@@ -15,7 +15,7 @@ import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.SentFrame.Sent
 /-! # A row's segment that is refused and lost lowers `nhSilent`
 
 `unsent_row_silent_lt`: `unsent` on a chosen row (`Tcp::unsent_chosen`,
-`layers/tcp/src/lib.rs`) writes back only that row, as `sent` and
+`crates/layers/tcp/src/lib.rs`) writes back only that row, as `sent` and
 `refused_after_sent` leave it, and keeps the owed ring, the deferral marks
 and the time the moves run at; the row's `rowSilent` falls
 (`row_unsent_lt`). A size refusal that keeps the send MSS runs

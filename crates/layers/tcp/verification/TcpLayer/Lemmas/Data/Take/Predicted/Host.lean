@@ -40,7 +40,7 @@ import TcpLayer.Lemmas.Cookie.ConfirmQuietOf
 
 /-! # `Tcp::take`'s folded-checksum branch from the host (`TcpLayerTopDataTakePredictedHost`)
 
-`Tcp::take` (layers/tcp/src/lib.rs) takes a header-predicted branch for an
+`Tcp::take` (crates/layers/tcp/src/lib.rs) takes a header-predicted branch for an
 ESTABLISHED row: it reads the header words itself, copies the payload into
 the ring's free room while it folds the octets into the checksum, and writes
 the row only when the checksum checks. Every other segment goes to

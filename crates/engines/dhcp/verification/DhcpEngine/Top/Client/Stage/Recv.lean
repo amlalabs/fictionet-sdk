@@ -11,7 +11,7 @@ import DhcpEngine.Effect.Client.AwaitsCheck
 
 /-! # The receive stage meets its contract (`ReceiveOk`)
 
-`receive_ok` follows `Client.input` (`engines/dhcp/src/lib.rs`) from the
+`receive_ok` follows `Client.input` (`crates/engines/dhcp/src/lib.rs`) from the
 client the pump settled, with room for an output, on a message
 `Received::new` built: the transaction test, the option index, the client
 identity test (`Client.identified`), then the phase and the message type.

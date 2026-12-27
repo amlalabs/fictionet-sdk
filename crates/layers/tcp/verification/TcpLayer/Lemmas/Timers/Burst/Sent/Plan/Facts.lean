@@ -103,7 +103,7 @@ theorem PlanFacts.at_clock {B E : Type} {row : conn.Conn B E} {plan : output.Pla
   · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr retry))))
 
 /-- The source kind of an occupying segment that `output.Conn.plan` gives
-(`layers/tcp/src/output.rs`): a SYN; new or rewound text taken by `sendable_unsent`,
+(`crates/layers/tcp/src/output.rs`): a SYN; new or rewound text taken by `sendable_unsent`,
 which lies within the send window and cwnd from SND.UNA; a FIN alone (`fin_goes` has no
 window check); a persist probe (`reached(persist, now)`, `plan_new` and
 `plan_new_cold`, which may go at SND.WND = 0); or Limited Transmit. -/

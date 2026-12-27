@@ -24,7 +24,7 @@
 )]
 //! The DHCP client of one interface (RFC 2131 sections 3 and 4, RFC 2132,
 //! RFC 6842 section 3), written from `ClientOperation`, `ClientPump` and
-//! `ClientTransition` in `engines/dhcp/verification/DhcpEngineSpec.lean`.
+//! `ClientTransition` in `crates/engines/dhcp/verification/DhcpEngineSpec.lean`.
 //! No I/O: the caller hands in elapsed time, received messages, address
 //! probe results and commands, and drains outputs one at a time.
 //!
@@ -3421,7 +3421,7 @@ impl Send {
         }
     }
 
-    /// Starts encoding this client send into `out` via `protocols/dhcp`'s
+    /// Starts encoding this client send into `out` via `crates/protocols/dhcp`'s
     /// [`dhcp::Writer`], writing the fixed header, magic cookie, and all
     /// standard RFC 2131 Table 5 options, from the configuration `cfg` and
     /// its values arena `values` ([`Client::values`]). Callers may append

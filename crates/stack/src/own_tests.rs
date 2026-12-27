@@ -1,7 +1,7 @@
 //! The stack's own facts hold after every call `net` makes.
 //!
 //! The proofs of the driven stack carry `StackDriven.Own`
-//! (`stack/verification/StackProofs/Top/Driven/Own.lean`): facts about
+//! (`crates/stack/verification/StackProofs/Top/Driven/Own.lean`): facts about
 //! the stack and its upper that no layer's relation states. These tests
 //! drive two stacks through the fused entrances, as `fictionet-net` does,
 //! and check every clause after every call:

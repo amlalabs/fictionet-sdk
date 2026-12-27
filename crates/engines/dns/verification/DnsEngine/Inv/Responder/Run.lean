@@ -5,7 +5,7 @@ import Dns.Facts.Liveness
 
 /-! # The responder's runs, as `rfc/dns` sees them
 
-A run of the responder (`engines/dns/src/responder`) starts at
+A run of the responder (`crates/engines/dns/src/responder`) starts at
 `Server::new` and calls its entry points in any order: a UDP query answered
 by `Server::answer` on `Transport::Udp` and sent back between the endpoints
 `udp::udp_reply` picks; the octets of a TCP connection served by

@@ -8,7 +8,7 @@ Use `cargo xtask aeneas --check` to regenerate in a temporary directory and
 reject differences. `cargo xtask aeneas --help` documents the tool paths and
 environment variables. Every translator takes the shared translation lock.
 
-This library uses `base/core/verification/generated/FictionetCore.lean`.
+This library uses `crates/base/core/verification/generated/FictionetCore.lean`.
 Run `lake build core` at the root after regeneration. Before a merge, run
 `CARGO_TARGET_DIR=<dir> cargo xtask verify` at the root: every check of the
 workspace, this library's included.
@@ -49,7 +49,7 @@ workspace, this library's included.
   is offered with an RFC event. `Spec.nothing_fails`: the engine spec that
   does nothing refines no RFC spec, whatever its room, wake and spent say;
   `Spec.nothing_allowed`: it meets the allowed half.
-- `LayerRfc.lean`: the same form for the layers of `base/core/src/layer.rs`,
+- `LayerRfc.lean`: the same form for the layers of `crates/base/core/src/layer.rs`,
   which hold nothing between two layers and are joined by calls
   (`Calls.MeetsRfc`, over the translated traits `layer.Takes` and its
   `layer.Layer`). A layer's items are what crossed its four sides in order
@@ -91,7 +91,7 @@ workspace, this library's included.
   the room exception). `Calls.MeetsRfc.reach` and `Calls.RefinesRfc.reach`:
   every state the calls a stack makes bring it to (`Calls.Reach`, API calls
   included) keeps the form.
-- `LayerJoin.lean`: the joins of `base/core/src/layer.rs`, with nothing about
+- `LayerJoin.lean`: the joins of `crates/base/core/src/layer.rs`, with nothing about
   any protocol and no spec between two layers. `Calls.chain_lawful`: a
   `Chain` keeps each part's invariant with the parts `Linked` (the records
   the lower handed up are what was offered to the upper, what the lower took
@@ -120,7 +120,7 @@ workspace, this library's included.
   its lower layer's, padded as the lower layer's header asks. `chain_reach_joined`,
   `chain_pair_reach_joined`, `stack_reach_joined`
   (`Chain l₁ (Chain l₂ (Pair u₁ u₂))`) and `iface_reach_joined`
-  (`Chain (Chain l₁ l₂) (Pair u₁ u₂)`, the shape `net/src/iface.rs`
+  (`Chain (Chain l₁ l₂) (Pair u₁ u₂)`, the shape `crates/net/src/iface.rs`
   builds): from the per-layer `Calls.MeetsRfc` alone, every state reached
   has each part's log allowed by its own RFC spec and adjacent parts
   joined, refusals and the transports' API calls included (`Joined`,
@@ -172,14 +172,14 @@ workspace, this library's included.
   Lean. `CoreAcceptance.lean` here holds its examples on the translated
   `serial.modulus` against `serial-spec`. See "The RFC acceptance test"
   below.
-- `Timers.lean`: one theorem per translated function of `base/core/src/timers.rs`
+- `Timers.lean`: one theorem per translated function of `crates/base/core/src/timers.rs`
   and `timers_refines`: for every row count `N` and capacity `C` a `usize`
   holds, the translated `TimerTable<N, C>` meets
   `TimersSpec.RequiredRowRefinement N C` (the spec package in `timers-spec`)
   over every `usize` row, rows past `N` included, and every `u64` time.
   `TimersFacts.lean`: facts about the spec's table that read no translation.
 - `Entropy.lean`: one theorem per translated function of
-  `base/core/src/entropy.rs`. For the stream, every generator value whose
+  `crates/base/core/src/entropy.rs`. For the stream, every generator value whose
   instance computes a spec generator (`Computes`) is all the proofs assume
   about it, and `stream_obligations` says the translated stream meets every
   field of `EntropySpec.StreamObligations` (the spec package
@@ -219,11 +219,11 @@ cache. To check one by hand: `lake build <lib>Acceptance`.
 
    ```lean
    input_file protoUdpAcceptancePins where
-     path := "protocols/udp/verification/ProtoUdpAcceptance.pins"
+     path := "crates/protocols/udp/verification/ProtoUdpAcceptance.pins"
      text := true
 
    @[default_target] lean_lib protoUdpAcceptance where
-     srcDir := "protocols/udp/verification"
+     srcDir := "crates/protocols/udp/verification"
      roots := #[`ProtoUdpAcceptance]
      needs := #[libraries, protoUdpAcceptancePins]
    ```
@@ -269,7 +269,7 @@ cache. To check one by hand: `lake build <lib>Acceptance`.
    `rfc/prelude` or `rfc/serial`), a
    generated translation (any crate's `<Module>`, `<Module>.Groups.*` or
    `<Module>Pz`), Aeneas's library and the packages it ships, or Lean's
-   core. Definitions of `base/core/verification` and of every package under it
+   core. Definitions of `crates/base/core/verification` and of every package under it
    (the `Refines`, `RfcRefines` and `LayerRfc` forms an engine or layer
    theorem uses, and `rfc-form`'s readings of the RFC specs as `Rfc`) are
    unfolded, checked the same way, and named in the report; so are its
@@ -368,7 +368,7 @@ theorem x_meets_rfc {M …} (storage instances …) (cfg …) (s₀ : X …)
 
 Before checking, it unfolds every definition the statement uses that is
 written outside an RFC spec, a translation, Aeneas's library, Lean's core
-and `base/core/verification`, and substitutes every `let`. A notation is gone by
+and `crates/base/core/verification`, and substitutes every `let`. A notation is gone by
 then. So a hypothesis written in a notation, a local `def` or an `abbrev`
 is checked as written out, and a statement written as a definition is
 checked as its body.
@@ -411,7 +411,7 @@ checked as its body.
   number, a dictionary written in place, or an impl constant given a value
   (a size) fixes the configuration and is refused.
 - **C1, the form.** The conclusion is `∃ Rel, Rel s₀ [] [] ∧ F …` with `F`
-  one of the forms of `base/core/verification` listed in `StackShape.forms`
+  one of the forms of `crates/base/core/verification` listed in `StackShape.forms`
   (today `Machines.Calls.MeetsRfc` for a layer and
   `Machines.Calls.StackMeetsRfc` for the four-layer stack) and `Rel` its
   relation: no clauses written by hand, so no antecedent carries a
@@ -423,7 +423,7 @@ checked as its body.
   reduces to `True`. A call the code cannot serve is answered with the
   RFC's error, which the spec allows.
 - **C3, the reading.** Every `Reading` of the form is a constant of an RFC
-  spec or of `base/core/verification` (`rfc-form`, `Reading.id`), never one
+  spec or of `crates/base/core/verification` (`rfc-form`, `Reading.id`), never one
   written at the theorem.
 - **C4, nothing ruled out.** No relation of the form (`back`, `backUp`)
   and no `up` or `down` of a reading reduces to `False`, and the API's
@@ -432,12 +432,12 @@ checked as its body.
 On success it prints the constructor, the storage and liveness hypotheses,
 the form and the start theorems.
 
-`base/core-examples/verification/CoreExamples/Top/DiscardExample.lean` has a theorem in this
+`crates/base/core-examples/verification/CoreExamples/Top/DiscardExample.lean` has a theorem in this
 shape: RFC 863's Discard service, translated from
-`base/core-examples/src/discard.rs`, meets its spec from the state its
+`crates/base/core-examples/src/discard.rs`, meets its spec from the state its
 constructor builds on any port it accepts.
-`base/core-examples/verification/CoreExamplesAcceptance.lean` shows it
+`crates/base/core-examples/verification/CoreExamplesAcceptance.lean` shows it
 passing, and one variant refused for each way to break the shape. The
 refusals of today's layer theorems are in `LayerUdpAcceptance.lean` and
-`LayerIpAcceptance.lean` (`layers/udp/verification`,
-`layers/ip/verification`), under `#guard_msgs`.
+`LayerIpAcceptance.lean` (`crates/layers/udp/verification`,
+`crates/layers/ip/verification`), under `#guard_msgs`.

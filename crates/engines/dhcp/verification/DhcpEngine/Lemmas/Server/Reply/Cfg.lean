@@ -12,7 +12,7 @@ import DhcpEngine.Effect.Server.Config.SettingsSound
 import DhcpEngine.Effect.Server.Config.Sound
 import DhcpEngine.Effect.Server.Config.SubnetsSound
 
-/-! # What `config::sound` establishes (`engines/dhcp/src/server/config.rs`)
+/-! # What `config::sound` establishes (`crates/engines/dhcp/src/server/config.rs`)
 
 `Server::new` runs only on a configuration `sound` accepts. `cfg_of_sound`
 reads its checks back as `CfgOk`: every pool's subnet number is its own

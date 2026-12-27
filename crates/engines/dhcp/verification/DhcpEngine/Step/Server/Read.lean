@@ -18,7 +18,7 @@ import DhcpEngine.Effect.Server.Request.Requests
 /-! # The server reads a request as the RFC spec does
 
 `read_contract` proves `DhcpServerStep.ReadContract`: the request
-`Request::read` (`engines/dhcp/src/server/request.rs`) returns is the spec's
+`Request::read` (`crates/engines/dhcp/src/server/request.rs`) returns is the spec's
 reading `msgOf` of the payload (`Dhcp.decode`, RFC 2131 sections 2 to 4.1,
 RFC 2132, RFC 3396 section 7), field by field (`ReqOf`); the key
 `Request::key` gives is the spec's `Message.key` (RFC 2131 section 4.2);

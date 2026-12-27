@@ -27,7 +27,7 @@ The hosts the checks in `LayerTcpAcceptanceRelease` give
 
 * `borrowMem`, `borrowConfig`, `borrowArenas`: the TCP layer on borrowed
   `&mut [T]` storage, as `net`'s `BorrowTcp` instantiates it
-  (`net/src/iface/arenas.rs`), with the limits of `net`'s crate example (one
+  (`crates/net/src/iface/arenas.rs`), with the limits of `net`'s crate example (one
   connection, 4096-octet buffers, 4 runs, 4 early runs, 4 resets) and one row
   on its own buffers and run tables. `borrow_starts`: `Tcp::new` accepts them.
 * `topConfig`, `topArenas`: the layer on the examples' storage with no

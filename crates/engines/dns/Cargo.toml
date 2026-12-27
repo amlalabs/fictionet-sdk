@@ -33,7 +33,7 @@ fictionet-proto-domain-names = { version = "0.1.0", path = "../../protocols/doma
 
 [dev-dependencies]
 divan = "0.1"
-fictionet-bench-support = { path = "../../tools/bench/support" }
+fictionet-bench-support = { path = "../../../tools/bench/support" }
 fictionet-net = { path = "../../net" }
 hickory-proto = { version = "=0.26.3", default-features = false, features = ["std"] }
 rand = "0.10"
@@ -43,7 +43,7 @@ name = "engine"
 harness = false
 
 [lints.clippy]
-# Lints whose fix Aeneas cannot translate (axioms or failures): the list and reasons are in [workspace.lints.clippy] and CONTRIBUTING.md, "Lints".
+# Lints whose fix Aeneas cannot translate (axioms or failures): the list and reasons are in [workspace.lints.clippy] and .github/CONTRIBUTING.md, "Lints".
 question_mark = "allow"
 option_if_let_else = "allow"
 map_unwrap_or = "allow"

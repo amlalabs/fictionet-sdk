@@ -2,7 +2,7 @@ import LinkLayer.Inv.State.Memory
 
 /-! # The calls the stack makes on its link
 
-`Calls` holds every call `stack/src/lib.rs` and `stack/src/tx.rs` make on the link, `shipped` is the
+`Calls` holds every call `crates/stack/src/lib.rs` and `crates/stack/src/tx.rs` make on the link, `shipped` is the
 translated code of each. The acceptance statements of the link are over `Calls`, so the theorem to prove
 is the statement at `shipped`, and a wrong link is `shipped` with one call changed.
 

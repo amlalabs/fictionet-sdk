@@ -3,7 +3,7 @@ import TlsProofs.Lemmas.Messages
 /-! # TLS 1.3 `ClientHello` and `ServerHello` (RFC 8446 section 4.1)
 
 `ClientHello13::read_from` and `ServerHello13::read_from` in
-`protocols/tls/src/tls.rs`, sound and complete against `clientHelloG` and
+`crates/protocols/tls/src/tls.rs`, sound and complete against `clientHelloG` and
 `serverHelloG` of `TlsProtoSpec` for the hellos a TLS 1.3 reader takes: legacy
 version 0x0303 (section 4.1.2: "legacy_version field MUST be set to 0x0303";
 section 4.1.3 for the server), the single null compression method (section

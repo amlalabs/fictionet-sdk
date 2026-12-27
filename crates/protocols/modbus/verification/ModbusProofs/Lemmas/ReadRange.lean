@@ -3,7 +3,7 @@ import ModbusProofs.Effect.ReadRange
 
 /-! # The primary-table read range
 
-`ReadRange` is a `fictionet-pz` struct (`protocols/modbus/src/modbus.rs`): the
+`ReadRange` is a `fictionet-pz` struct (`crates/protocols/modbus/src/modbus.rs`): the
 starting address, then the quantity, both big-endian. -/
 
 open Aeneas Aeneas.Std Result

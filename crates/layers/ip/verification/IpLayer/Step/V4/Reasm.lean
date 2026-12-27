@@ -100,7 +100,7 @@ theorem V4HeldData.completed_step
           state_eq := (by simp [releasedState, hd.heldEq, RfcFormIpReading.ipHostChoices]) }
 
 /-- Internal RFC 791 / RFC 3168 IPv4 reassembly delivery theorem (wrapped by
-`IpLayerTop.reasm4_delivers_rfc` with zero `layers/ip/verification` terms in the statement). -/
+`IpLayerTop.reasm4_delivers_rfc` with zero `crates/layers/ip/verification` terms in the statement). -/
 theorem reasm4_delivers_internal
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)

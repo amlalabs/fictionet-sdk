@@ -6,7 +6,7 @@ import DhcpEngine.Effect.Server.Top.Receive
 /-! # One call of the server, from the method contracts
 
 `call_contract`: `CallContract` from the contracts of `DhcpEngineServerStep`.
-`Server::receive` (`engines/dhcp/src/server.rs`) refuses a reply buffer
+`Server::receive` (`crates/engines/dhcp/src/server.rs`) refuses a reply buffer
 under 548 octets and a datagram `Request::read` does not accept (one the
 spec does not read, or reads with 'op' against its type), with nothing the
 spec sees changed; it reads the joined values of the options it acts on

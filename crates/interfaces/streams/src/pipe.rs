@@ -11,7 +11,7 @@
 //! a slot that names no stream.
 //!
 //! It is the test provider the proofs run engines over
-//! (`interfaces/streams/verification/StreamsPipe.lean`): it keeps the
+//! (`crates/interfaces/streams/verification/StreamsPipe.lean`): it keeps the
 //! stream promises, in order, with nothing lost and nothing twice.
 
 use crate::over::Ending as Ends;

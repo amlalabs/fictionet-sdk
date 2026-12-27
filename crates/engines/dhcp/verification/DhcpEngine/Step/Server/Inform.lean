@@ -10,7 +10,7 @@ import DhcpEngine.Effect.Server.Config.Sound
 
 /-! # DHCPINFORM (RFC 2131 sections 3.4 and 4.3.5)
 
-`Server::inform` (`engines/dhcp/src/server/notice.rs`) is silent when the
+`Server::inform` (`crates/engines/dhcp/src/server/notice.rs`) is silent when the
 request's 'ciaddr' is 0 or lies on no pool, and otherwise answers with
 `parameters_only` over the pool of 'ciaddr'. `inform_contract` proves
 `InformContract` from `InformReplyContract` alone: the state is unchanged,

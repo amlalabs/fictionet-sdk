@@ -2,7 +2,7 @@ import QuicProofs.Effect.FrameRead
 
 /-! # QUIC frames against the QUIC RFC spec
 
-The frame reader of `protocols/quic` (`Frame::read_from`, `src/quic.rs`)
+The frame reader of `crates/protocols/quic` (`Frame::read_from`, `src/quic.rs`)
 stated against the QUIC RFC spec (`rfc/quic`, `QuicProtoSpec`) directly.
 A translated octet is the spec octet with the same bits (`octs`); the
 octets of a span `sp` of the reader's octets `r.bytes` are written

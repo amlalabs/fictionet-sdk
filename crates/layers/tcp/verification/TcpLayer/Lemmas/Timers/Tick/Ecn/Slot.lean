@@ -34,7 +34,7 @@ import TcpLayer.Lemmas.Late.AnsweredKept
 /-! # Phase 4 (`TcpLayerTopTimersTickEcnSlot`): the slot facts after an ECN timer-hold release
 
 The retransmission timer is reached on a row with nothing outstanding and an ECN
-timer hold (`ecn.timer_hold = true`): `Conn::tick` (`layers/tcp/src/output.rs`) sets
+timer hold (`ecn.timer_hold = true`): `Conn::tick` (`crates/layers/tcp/src/output.rs`) sets
 `timers.retransmit := FAR` and `ecn.timer_hold := false` and refreshes the cold mask.
 
 * `slotInv_ecn_release`: the slot facts of the released row (with `timers.wake`

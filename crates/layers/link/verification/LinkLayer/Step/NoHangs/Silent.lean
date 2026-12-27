@@ -16,7 +16,7 @@ requests (3 for each of 8 rows), 3 Router Solicitations, 24 Neighbor
 Solicitations (3 for each of 8 rows) and 4 tentative addresses
 (`tightAt_le`). Natively the worst silent run is 21, with every table full
 and the layer below refusing every frame
-(`layers/link/src/no_hangs_tests.rs`, `worst_silent_run_with_full_tables`). -/
+(`crates/layers/link/src/no_hangs_tests.rs`, `worst_silent_run_with_full_tables`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState Machines Machines.Calls

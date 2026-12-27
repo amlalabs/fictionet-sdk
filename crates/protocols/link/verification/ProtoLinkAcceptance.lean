@@ -6,7 +6,7 @@ import LinkRowRedirect
 
 /-! # RFC acceptance: the link codecs
 
-The top theorems of `protocols/link` (`LinkRfc`), each checked against
+The top theorems of `crates/protocols/link` (`LinkRfc`), each checked against
 the link wire spec (`rfc/link`, `LinkWireSpec`). Each mutant gives a wrong
 answer that the spec rules out on one input: an empty ARP packet, a
 60-octet frame of zeros, a request for an empty IPv4 frame, a prefix with
@@ -456,7 +456,7 @@ Eight rules that bound an ND message to the packet and frame around it, or
 named the sender's choices, moved unchanged to `LinkWireSpec`, because the
 link layer, not this crate, builds that envelope and makes those choices.
 They are listed with the link layer's coverage
-(`layers/link/verification/LayerLinkAcceptance.lean`), with the reasons this file gave
+(`crates/layers/link/verification/LayerLinkAcceptance.lean`), with the reasons this file gave
 for them:
 * `Link.Nd.EncodesInEthernet`, `Link.Nd.EthFrameOk`,
   `Link.Nd.Ipv6PacketMatches`: every NA, NS and RS the layer sends
@@ -478,7 +478,7 @@ for them:
   ESP.
 
 Also in `LinkInterfaceSpec` (host/interface configuration views and
-invariants used by `LinkWireSpec`, proved by `layers/link` rather than this
+invariants used by `LinkWireSpec`, proved by `crates/layers/link` rather than this
 codec):
 * `Link.Nd.Sender.WellFormed` and `Link.Nd.Receiver.WellFormed`: conditions
   on the sending or receiving interface (its MTU, its MAC, the addresses it

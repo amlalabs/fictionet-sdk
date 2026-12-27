@@ -1,4 +1,4 @@
-//! `Machines.Calls.NoHangs` (`base/core/verification/LayerNoHangs.lean`)
+//! `Machines.Calls.NoHangs` (`crates/base/core/verification/LayerNoHangs.lean`)
 //! against the link layer: the calls it counts at one time, with the layer
 //! below answering "later" (`deferred`) for the frame `prepare` offers. A
 //! frame deferred at a time is not offered again at that time.

@@ -10,7 +10,7 @@ rules. See `core/verification/README.md`, "The RFC acceptance test".
 
 The public functions `verify_jws`, `verify_jwt`, `decode_jwk` and
 `decode_public_jwk` are stated in `JosePublicRfc` with the shipped codec and
-parser (proved from `protocols/json` in `JoseBase64Instance` and
+parser (proved from `crates/protocols/json` in `JoseBase64Instance` and
 `JoseIndexedParser`); their witnesses (`JosePublicExample`) are runs of the
 shipped decoder on the RFC 8037 A.1 key, a JWS, a JWT and a JWK.
 

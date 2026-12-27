@@ -24,9 +24,9 @@ import TcpLayer.Effect.Conn.TimersNone
 /-! # Phase 4 (`TcpLayerTopTimersTickCloseR2Row`): row facts for the R2 abort of a row tick
 
 Facts about the rows `Conn::tick` passes through on the way to the R2 abort in
-`retransmit_timeout` (`layers/tcp/src/output.rs`):
+`retransmit_timeout` (`crates/layers/tcp/src/output.rs`):
 
-* `idle_kept_shape`: when `idle_due` (`layers/tcp/src/alive.rs`) does not close the row,
+* `idle_kept_shape`: when `idle_due` (`crates/layers/tcp/src/alive.rs`) does not close the row,
   it changes only the keep-alive bookkeeping and the idle and wake deadlines;
 * `coldMaskSound_r2_cleared`: the R1 write (`r1_advised := true`, with `COLD_RX` marked the
   first time) and `close_row` keep the cold mask sound;

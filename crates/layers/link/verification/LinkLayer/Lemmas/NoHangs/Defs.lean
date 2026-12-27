@@ -15,7 +15,7 @@ import LinkLayer.Inv.State.Ring
   `request_header` stores it at the clock's end with every place held:
   against `next_arp` itself a quiet due rest there keeps the rank
   (`a_quiet_due_rest_at_the_clocks_end_lowers_the_proof_rank`). Checked
-  natively on every move (`layers/link/src/no_hangs_tests.rs`,
+  natively on every move (`crates/layers/link/src/no_hangs_tests.rs`,
   `proof_rank`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link

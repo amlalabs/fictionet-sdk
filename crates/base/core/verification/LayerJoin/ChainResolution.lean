@@ -10,7 +10,7 @@ import all FictionetCore.Groups.layer_Layer_waiting_for_v6_default
 # A chain's IPv6 address resolution calls
 
 A chain as a part of a larger join answers the four calls of
-`JoinResolution` with the native `Chain` code of `base/core/src/layer.rs`:
+`JoinResolution` with the native `Chain` code of `crates/base/core/src/layer.rs`:
 
 * `take_failed_v6` is its upper part's (`chain_take_failed`): what the chain
   hands up as failed, its upper part handed up.

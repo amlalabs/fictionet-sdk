@@ -3,7 +3,7 @@ import Library
 
 /-! # The part of an error's quote that is sent
 
-`v4::cut_to_fit` (`layers/ip/src/v4.rs`) gives the longest part of a quote that fits the MTU after
+`v4::cut_to_fit` (`crates/layers/ip/src/v4.rs`) gives the longest part of a quote that fits the MTU after
 an IPv4 header and the first eight octets of an ICMP message (`cut_to_fit_runs`): the whole quote
 when it fits (`cut_to_fit_whole`), and always one that `QuoteSent` describes (`cut_to_fit_sent`). -/
 

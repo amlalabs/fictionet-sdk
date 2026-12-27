@@ -5,14 +5,14 @@ import Link.Facts.NdHost
 
 `RfcFormLink.lean` reads the station rules of `rfc/link` with frames already
 decoded and a reply sent in the event that receives its request. A layer of
-calls (`base/core/src/layer.rs`, `LayerRfc.lean`) takes the octets of a frame from
+calls (`crates/base/core/src/layer.rs`, `LayerRfc.lean`) takes the octets of a frame from
 below in one call and writes its own frames in later calls (`prepare`,
 `emit`), and the unit IP sends crosses only when the link can send it
 (`header`, `wrap`). This file reads the same rules of `rfc/link` for such a
 layer, as they are; nothing here restates a rule.
 
 * **Below** are the octets of a frame as the medium carries it, without FCS
-  (`interfaces/frames::Wire`; IEEE 802.3 clause 3.1.1). They are decoded as
+  (`crates/interfaces/frames::Wire`; IEEE 802.3 clause 3.1.1). They are decoded as
   `Eth.Receives` says: one that does not decode (`Eth.Error`, a frame shorter
   than its header among them) is discarded (`bad`). One shorter than
   minFrameSize may be discarded so too, or read as its octets say: RFC 894

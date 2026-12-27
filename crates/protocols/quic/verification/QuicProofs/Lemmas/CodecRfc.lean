@@ -2,7 +2,7 @@ import QuicProofs.Effect.CodecRfc
 
 /-! # The QUIC codec against the QUIC RFC spec
 
-The top theorems of the codec in `protocols/quic` (`src/quic.rs`,
+The top theorems of the codec in `crates/protocols/quic` (`src/quic.rs`,
 `src/quic/wire.rs`), each stated as the translated Rust
 (`FictionetProtoQuic`) meeting the QUIC RFC spec (`rfc/quic`:
 `QuicProtoSpec`, and the shared integer of `WireVarint`) directly. A

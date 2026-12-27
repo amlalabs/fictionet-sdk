@@ -5,7 +5,7 @@ import KeysProofs.Top.Parse
 
 /-! # RFC acceptance: private keys
 
-The top theorems of `protocols/keys` (`KeysChecks`), each checked against
+The top theorems of `crates/protocols/keys` (`KeysChecks`), each checked against
 the private-key spec (`rfc/keys`, `KeysProtoSpec`) and `rfc/asn1`, and the
 coverage of the spec's rules. Each mutant gives a wrong answer that the
 spec rules out on one concrete value. See `core/verification/README.md`,

@@ -27,7 +27,7 @@ pkcs8 = "0.10.2"
 sec1 = "0.7.3"
 
 [lints.clippy]
-# Lints whose fix Aeneas cannot translate (axioms or failures): the list and reasons are in [workspace.lints.clippy] and CONTRIBUTING.md, "Lints".
+# Lints whose fix Aeneas cannot translate (axioms or failures): the list and reasons are in [workspace.lints.clippy] and .github/CONTRIBUTING.md, "Lints".
 question_mark = "allow"
 option_if_let_else = "allow"
 map_unwrap_or = "allow"

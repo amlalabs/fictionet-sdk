@@ -1,5 +1,5 @@
 //! Programs written against smoltcp 0.14's socket API, ported to `Net`
-//! call for call (net/docs/porting.md), run on two networks joined by an
+//! call for call (crates/net/docs/porting.md), run on two networks joined by an
 //! in-memory IP link: each test is a pattern a smoltcp user writes, and
 //! checks the answers smoltcp gives.
 //!

@@ -12,7 +12,7 @@ import DhcpEngine.Top.Client.Stage.GiveUp
 /-! # The DHCP client meets the RFC
 
 `client_meets_rfc`: every run of the translated client
-(`engines/dhcp/src/lib.rs`, `Client::step`) from `Client::new`, on every
+(`crates/engines/dhcp/src/lib.rs`, `Client::step`) from `Client::new`, on every
 configuration the constructor accepts, every lawful memory and every
 entropy source, cuts into stages whose trace `Dhcp.ClientRunOk` allows
 (RFC 2131 Figure 5, §4.1, §4.4), with the random words of the run and the

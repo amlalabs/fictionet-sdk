@@ -32,7 +32,7 @@ import LayerTcpAcceptance.Calls
 
 /-! # RFC acceptance: the TCP layer
 
-The top theorems of `layers/tcp`, each checked against the TCP spec
+The top theorems of `crates/layers/tcp`, each checked against the TCP spec
 (`rfc/tcp`, `TcpProtoSpec`). The mutant answers wrong on a segment Table 6
 accepts. See `core/verification/README.md`, "The RFC acceptance test".
 The other theorems are in `LayerTcpAcceptanceCongestion`,

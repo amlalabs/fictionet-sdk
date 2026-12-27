@@ -4,7 +4,7 @@ import TcpLayer.Lemmas.Handshake.DeviceMss
 
 A LISTEN row answers a SYN with a reset when the device MSS at the device MTU
 leaves no room past the SYN,ACK's option overhead (RFC 9293 section 3.7.1,
-`Tcp::syn_would_owe_reset`; layers/tcp/tests/suite/listen_small_device_mtu.rs).
+`Tcp::syn_would_owe_reset`; crates/layers/tcp/tests/suite/listen_small_device_mtu.rs).
 `ListenSynMssUsable` is that check passing.
 -/
 

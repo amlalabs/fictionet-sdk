@@ -35,7 +35,7 @@ fictionet-interface-streams = { version = "0.1.0", path = "../../interfaces/stre
 fictionet-proto-tcp = { version = "0.1.0", path = "../../protocols/tcp" }
 
 [dev-dependencies]
-fictionet-bench-support = { path = "../../tools/bench/support" }
+fictionet-bench-support = { path = "../../../tools/bench/support" }
 
 [[bench]]
 name = "events"

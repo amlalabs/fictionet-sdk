@@ -4,7 +4,7 @@ import DhcpEngine.Effect.Server.Config.Octets
 import DhcpEngine.Effect.Server.Table.SpanIsKey
 import DhcpEngine.Lemmas.Server.Select.Pick
 
-/-! # The table lookups of the selection (`engines/dhcp/src/server/select.rs`)
+/-! # The table lookups of the selection (`crates/engines/dhcp/src/server/select.rs`)
 
 Each lookup of `select.rs` is the spec's first-row lookup of the same table
 (`specCfg`): `explicit_pick` is `explicit`, `client_pick` is `perClient`

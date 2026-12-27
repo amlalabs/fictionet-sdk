@@ -4,7 +4,7 @@ import TcpLayer.Lemmas.Timers.Burst.Host.PrepareRowPayloadBound
 
 /-! # The row `prepare` chooses has no retransmission timeout due
 
-`prepare_row_quiet`: when `prepare` (`layers/tcp/src/lib.rs`,
+`prepare_row_quiet`: when `prepare` (`crates/layers/tcp/src/lib.rs`,
 `choose_len`) answers a row's segment, that row is marked deferred or its
 retransmission timer lies past the host's clock. The walks over the rows
 (`choose_len`'s two loops and the cold walk) offer rows they have not

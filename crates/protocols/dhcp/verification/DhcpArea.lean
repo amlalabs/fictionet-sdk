@@ -4,7 +4,7 @@ import Proofs
 
 /-! # The scan of one option area
 
-`protocols/dhcp/src/dhcp.rs` scans an option area with `Area`, a
+`crates/protocols/dhcp/src/dhcp.rs` scans an option area with `Area`, a
 `Bytewise` parser driven by the shared `pull`. Its byte transition takes a
 code, a length, then the value octets (RFC 2132 §2); pads and 'end' are one
 octet. `run` takes a run of pads with the codec's block scan `leading`, then

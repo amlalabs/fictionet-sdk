@@ -2,7 +2,7 @@ import Http1Reference.Lang
 
 /-! # The lines of a section: the reference
 
-`protocols/http1/src/http1/lines.rs` finds the lines of a head or of a
+`crates/protocols/http1/src/http1/lines.rs` finds the lines of a head or of a
 trailer section (RFC 9112 2.1, 2.2, 5, 7.1.2) and stops at the first octet
 that settles the section: its end, an LF with no CR before it, a request-line
 the server will not read (RFC 9112 3), or a size limit passed (RFC 9110 5.4,

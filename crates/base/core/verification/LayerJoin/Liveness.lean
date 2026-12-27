@@ -176,7 +176,7 @@ theorem pair_pull_progress
 `wake` is `U64.max`, and whose combined `pull` returns `.Nothing` finishes
 BOTH layers' RFC logs (whenever each is recoverable), provided `prepare_through`
 did not just drop an unsendable upper unit via `Sending::Never` without
-re-polling `upper` (a known single-step limitation of `base/core/src/layer.rs:461-464`).
+re-polling `upper` (a known single-step limitation of `crates/base/core/src/layer.rs:461-464`).
 Both `lower.prepare = none` and the `Sending::Later` branch are handled
 automatically without extra hypotheses. -/
 theorem chain_quiet_finished {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}

@@ -1,6 +1,6 @@
 //! The peer's SYN comes again with text while its connection is not open, by
 //! the rule of `OldSyn`
-//! (`layers/tcp/verification/LayerTcpAcceptance/OldSyn.lean`): the SYN is
+//! (`crates/layers/tcp/verification/LayerTcpAcceptance/OldSyn.lean`): the SYN is
 //! before the window, so only the text counts.
 
 use crate::common::{

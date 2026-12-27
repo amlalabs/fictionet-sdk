@@ -9,7 +9,7 @@ group. With storage for the table, no FIN repair is pending afterwards, and a
 repaired FIN cancels the whole retry; without storage the table is as it was,
 and a well-formed table without storage has no FIN length and no FIN repair.
 
-`layers/tcp/src/flight.rs`, test `path_retry_history_matches_last_packets`,
+`crates/layers/tcp/src/flight.rs`, test `path_retry_history_matches_last_packets`,
 checks on the native table that a FIN packet keeps the groups, leaves the
 pending mark or clears it, and leaves no FIN repair pending. -/
 

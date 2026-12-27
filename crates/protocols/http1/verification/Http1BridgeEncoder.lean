@@ -5,7 +5,7 @@ import Http1Reference
 
 /-! # Bridge: `encoder.rs`, the octets
 
-One theorem per translated helper of `protocols/http1/src/http1/encoder.rs`
+One theorem per translated helper of `crates/protocols/http1/src/http1/encoder.rs`
 that writes or classifies octets: the function returns `ok` on every input,
 and its result is the spec's rendering of the same thing (`Http1Spec`,
 and the decision functions of `Http1Spec.Ref`).

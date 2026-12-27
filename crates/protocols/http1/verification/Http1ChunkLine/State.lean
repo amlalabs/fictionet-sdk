@@ -6,7 +6,7 @@ import Proofs
 
 /-! # The chunk line reader
 
-`protocols/http1/src/http1/chunk_line.rs` reads the line that starts a chunk,
+`crates/protocols/http1/src/http1/chunk_line.rs` reads the line that starts a chunk,
 `chunk-size [ chunk-ext ] CRLF` (RFC 9112 7.1, 7.1.1), with BWS parsed and a
 bare CR rejected or read as SP as the recipient chose (RFC 9112 2.2).
 

@@ -35,7 +35,7 @@ import TcpLayer.Effect.Arrive.PawsRejects
 
 /-! # The general path on a predicted pure ACK outside ESTABLISHED
 
-`Tcp::take_predicted_state_ack` (layers/tcp/src/lib.rs) takes a pure ACK (no
+`Tcp::take_predicted_state_ack` (crates/layers/tcp/src/lib.rs) takes a pure ACK (no
 text, control bits exactly ACK among SYN, RST, FIN, URG, ECE and CWR, at
 RCV.NXT, PAWS keeping it, SND.UNA < SEG.ACK <= SND.MAX, both windows open,
 the idle probe off and no keep-alive outstanding) on a row in SYN-RECEIVED,

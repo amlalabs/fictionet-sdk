@@ -2,7 +2,7 @@ import LinkEthTag
 
 /-! # The Ethernet MAC header, read from a slice
 
-The header is a `fictionet-pz` struct (`protocols/link/src/ethernet.rs`): the
+The header is a `fictionet-pz` struct (`crates/protocols/link/src/ethernet.rs`): the
 destination in the first 6 octets, the source in the next 6, the length/type
 big-endian in the 2 after them. `ethernet::header` and `ethernet::tag` read
 them with `read_from_prefix`. -/

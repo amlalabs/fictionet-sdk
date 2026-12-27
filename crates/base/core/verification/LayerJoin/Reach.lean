@@ -661,7 +661,7 @@ theorem iface_reach_joined_chain_ev {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL
 
 /-- **The four-layer stack as the interface builds it.** The same four
 layers stacked as `Chain (Chain l₁ l₂) (Pair u₁ u₂)`, the shape
-`net/src/iface.rs` builds: every state the calls bring it to (arrivals,
+`crates/net/src/iface.rs` builds: every state the calls bring it to (arrivals,
 refusals of what it handed up, the transports' API calls, sends), from
 layers just built, has every part's log allowed by its own RFC spec, taking
 exactly what crossed its sides, read, and making exactly what it handed
@@ -744,7 +744,7 @@ theorem iface_reach_joined_ev {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
 
 /-- **The four-layer stack as the interface builds it.** The same four
 layers stacked as `Chain (Chain l₁ l₂) (Pair u₁ u₂)`, the shape
-`net/src/iface.rs` builds: every state the calls bring it to (arrivals,
+`crates/net/src/iface.rs` builds: every state the calls bring it to (arrivals,
 refusals of what it handed up, the transports' API calls, sends), from
 layers just built, has every part's log allowed by its own RFC spec, taking
 exactly what crossed its sides, read, and making exactly what it handed

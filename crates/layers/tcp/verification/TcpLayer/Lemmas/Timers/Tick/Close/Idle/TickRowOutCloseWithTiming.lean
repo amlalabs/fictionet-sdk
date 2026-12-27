@@ -85,8 +85,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-! # Phase 4 (`TcpLayerTopTimersTickCloseIdle`): the user-timeout close of a row tick
 
-`Conn::tick` (`layers/tcp/src/output.rs` `pub fn tick`) at `now`, the wake reached and
-TIME-WAIT not due, runs `idle_due` (`layers/tcp/src/alive.rs`). When the user timeout
+`Conn::tick` (`crates/layers/tcp/src/output.rs` `pub fn tick`) at `now`, the wake reached and
+TIME-WAIT not due, runs `idle_due` (`crates/layers/tcp/src/alive.rs`). When the user timeout
 is reached (`user_timeout_at`), or `now = FAR` with data outstanding for the user
 timeout (`idleUtAtFar`), and the zero-window probes are not answered, `idle_due`
 queues `UserTimeout` for outstanding data or `Aborted` for an idle connection,

@@ -6,7 +6,7 @@ import TcpLayer.Lemmas.Row.Path.SizeRefusal.Timer.SmallLimit
 
 `limit_segment_not_lowered`: a run of `limit_segment` with `Limit::Segment
 cap` that leaves the send MSS where it was, on a row whose SMSS is its send
-MSS, is `setPath pm` for some path MSS `pm` (native `layers/tcp/src/icmp.rs`):
+MSS, is `setPath pm` for some path MSS `pm` (native `crates/layers/tcp/src/icmp.rs`):
 a limit too small for a segment leaves the row as it was, and a larger one
 writes the path MSS alone (`limit_segment_kept`). -/
 

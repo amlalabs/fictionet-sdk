@@ -1,6 +1,6 @@
 //! Work counts: the row step of an arrival (`arrive_row_with`), on two sizes
 //! of each table it walks and of the segment, against `arriveRowBound` of
-//! `stack/verification/work/StackWork/Tcp/Bounds.lean`.
+//! `crates/stack/verification/work/StackWork/Tcp/Bounds.lean`.
 //!
 //! Each case sets up a row on the counting host (`counting.rs`), then runs
 //! the row step itself on one segment and counts its storage callbacks:

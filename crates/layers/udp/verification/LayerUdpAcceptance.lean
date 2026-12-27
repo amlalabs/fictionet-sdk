@@ -16,7 +16,7 @@ import UdpLayer.Record.Build.ReceivePort
 
 /-! # RFC acceptance: the UDP layer
 
-The top theorems of `layers/udp`, each checked against the UDP spec
+The top theorems of `crates/layers/udp`, each checked against the UDP spec
 (`rfc/udp`: `UdpProtoSpec`, `UdpHostSpec`). The
 examples are the worked datagram of `UdpProtoSpec`: from 192.0.2.1 port 1234
 to 198.51.100.2 port 53, the data "abc", Checksum 0x4A37. Each mutant gives a

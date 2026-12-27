@@ -313,7 +313,7 @@ private theorem sent_after_tuple_syn_fields {B E : Type}
   · exact (congrArg conn.SendCold.prev_loss_end cold6).trans coldKept.2.2.2.2.2.2.2.1
   · exact (congrArg conn.SendCold.limited_credit cold6).trans coldKept.2.2.2.2.2.2.2.2
 
-/-- **A SYN-only send** (`layers/tcp/src/output.rs`, `Conn::sent`). On a plan with a SYN,
+/-- **A SYN-only send** (`crates/layers/tcp/src/output.rs`, `Conn::sent`). On a plan with a SYN,
 no ACK and no text, from a row with no previous loss end, `output.Conn.sent` keeps the
 delayed-ACK timer, the unacknowledged count, RCV.WND's edge, the timestamp byte count
 and its clock, the previous loss end, the ECN echo and timer hold, and the zero-window

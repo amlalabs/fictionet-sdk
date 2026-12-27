@@ -41,8 +41,8 @@ open TcpLayerCongestion (add_ok_val sub0_val mul_ok_val covers_val)
 
 /-! # NewReno and equation (2) against `rfc/tcp` (RFC 6582, RFC 5681 §3.1)
 
-The congestion steps of `layers/tcp/src/congestion.rs` and the fast recovery
-ACK of `layers/tcp/src/arrive.rs`, proved against `TcpProtoSpec.NewReno`:
+The congestion steps of `crates/layers/tcp/src/congestion.rs` and the fast recovery
+ACK of `crates/layers/tcp/src/arrive.rs`, proved against `TcpProtoSpec.NewReno`:
 
 * `opened_rfc`: `Congestion::opened` sets `recover` to the ISS (RFC 6582
   §3.2 step 1) and `repair` to its argument.

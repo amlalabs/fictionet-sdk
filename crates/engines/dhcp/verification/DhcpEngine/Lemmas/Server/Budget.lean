@@ -9,7 +9,7 @@ import DhcpEngine.Effect.Server.Budget.DefaultLongest
 import DhcpEngine.Effect.Server.Budget.CodeCost
 import DhcpEngine.Effect.Server.Budget.SizesFit
 
-/-! # What `budget::sizes_fit` establishes (`engines/dhcp/src/server/budget.rs`)
+/-! # What `budget::sizes_fit` establishes (`crates/engines/dhcp/src/server/budget.rs`)
 
 `sizes_fit` sums, over the codes 1 to 254, the octets the longest value
 any rule can select for the code takes in a reply (`costOf`: the longest

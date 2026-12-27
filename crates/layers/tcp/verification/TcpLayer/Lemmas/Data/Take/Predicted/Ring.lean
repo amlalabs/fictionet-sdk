@@ -19,7 +19,7 @@ import TcpLayer.Effect.Ring.Write
 
 /-! # The fused receive copy is `Ring::write` (`TcpLayerTopDataTakePredictedRing`)
 
-`Tcp::take`'s header-predicted data branch (layers/tcp/src/lib.rs) copies the
+`Tcp::take`'s header-predicted data branch (crates/layers/tcp/src/lib.rs) copies the
 payload into the receive ring's free room with `Ring::copy_into_free`, which
 folds the octets into the checksum as it copies, and after the checksum
 checks counts them as held (`len += text`). `Conn::arrive_open`'s data

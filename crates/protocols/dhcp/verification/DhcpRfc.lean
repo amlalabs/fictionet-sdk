@@ -6,7 +6,7 @@ import DhcpOrder
 
 /-! # The DHCP codec against the RFC spec
 
-The top theorems of `protocols/dhcp/src/dhcp.rs`, each stated with the
+The top theorems of `crates/protocols/dhcp/src/dhcp.rs`, each stated with the
 translated Rust and the DHCP spec (`rfc/dhcp`, `DhcpProtoSpec`) alone. The
 maps between translated values and the spec's (an octet, a reject reason,
 a message type, the overload, the message a reading stands for) are

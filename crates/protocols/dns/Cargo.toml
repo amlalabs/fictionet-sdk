@@ -30,7 +30,7 @@ fictionet-pz = { version = "0.1.0", path = "../../base/pz" }
 
 [dev-dependencies]
 divan = "0.1"
-fictionet-bench-support = { path = "../../tools/bench/support" }
+fictionet-bench-support = { path = "../../../tools/bench/support" }
 hickory-proto = { version = "0.26.3", default-features = false, features = ["std", "dnssec-ring"] }
 octets = "0.3.7"
 

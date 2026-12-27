@@ -15,7 +15,7 @@ import DhcpEngine.Effect.Server.Reply.Controls
 import DhcpEngine.Effect.Server.Reply.Closing
 import DhcpEngine.Effect.Server.Select.AddressOctets
 
-/-! # A reply's draft (`engines/dhcp/src/server/select.rs`, `reply.rs`)
+/-! # A reply's draft (`crates/engines/dhcp/src/server/select.rs`, `reply.rs`)
 
 A `Draft` holds the options of a reply being built: `count` entries whose
 values lie in the first `used` octets of `values`. `itemsOf` reads it as the

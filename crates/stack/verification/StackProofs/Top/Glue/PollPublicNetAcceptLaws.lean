@@ -6,7 +6,7 @@ import TcpLayer.Top.Calls.NamesLeft
 
 /-! # Laws of the generated `accept`
 
-`SocketSet::accept` and its fresh row `listen_fresh` (stack/src/sockets/listener.rs), each law
+`SocketSet::accept` and its fresh row `listen_fresh` (crates/stack/src/sockets/listener.rs), each law
 proved from the generated code through the arms in `PollPublicNetAcceptCases.lean`:
 
 - an `accept` run, the interface and device unchanged, is a six-fit sequence and a mixed

@@ -21,11 +21,11 @@ import DnsEngine.Lemmas.Resolver.LookupValid
 
 /-! # The invariant through every call
 
-`step_contract`: every call of `Dns::step` (`engines/dns/src/lib.rs`) from a
+`step_contract`: every call of `Dns::step` (`crates/engines/dns/src/lib.rs`) from a
 state that keeps `Inv` keeps it, with the draw the call hands over added to
 the draws, and returns only an output `RunOk` allows (`OutOk`).
 `take_reply_contract`: so does every call of `Dns::take_reply`
-(`engines/dns/src/reply.rs`), which returns no output. -/
+(`crates/engines/dns/src/reply.rs`), which returns no output. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 

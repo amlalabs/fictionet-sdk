@@ -6,7 +6,7 @@ import ProtoUdp.Context.Send
 
 /-! # Context-aware UDP datagram rules against RFC 768, 1122, 2131, 6936, 8085 and 8200
 
-The context-aware codec functions of `protocols/udp/src/datagram.rs`, each
+The context-aware codec functions of `crates/protocols/udp/src/datagram.rs`, each
 stated directly against `rfc/udp` (`UdpProtoSpec`) with no intermediate
 definitions in any theorem statement:
 

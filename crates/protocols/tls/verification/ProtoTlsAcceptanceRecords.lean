@@ -8,8 +8,8 @@ import TlsProofs.Top.StatusRequest
 
 /-! # TLS: the acceptance test against RFC 8446 (`rfc/tls`)
 
-The top theorems of `protocols/tls/verification`, each stated with nothing
-but the Aeneas translation of `protocols/tls/src/tls.rs`, the RFC spec
+The top theorems of `crates/protocols/tls/verification`, each stated with nothing
+but the Aeneas translation of `crates/protocols/tls/src/tls.rs`, the RFC spec
 (`TlsProtoSpec`), Aeneas's library and Lean's core, and each checked by
 `#rfc_acceptance` (`core/verification/rfc-acceptance`): a witness that its
 hypotheses can hold, and a mutant of the translated function it is about

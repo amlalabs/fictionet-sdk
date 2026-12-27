@@ -13,7 +13,7 @@ unused = "deny"
 unsafe_code = "forbid"
 
 [lints.clippy]
-# Lints whose fix Aeneas cannot translate (axioms or failures): the list and reasons are in [workspace.lints.clippy] and CONTRIBUTING.md, "Lints".
+# Lints whose fix Aeneas cannot translate (axioms or failures): the list and reasons are in [workspace.lints.clippy] and .github/CONTRIBUTING.md, "Lints".
 option_if_let_else = "allow"
 map_unwrap_or = "allow"
 manual_unwrap_or_default = "allow"

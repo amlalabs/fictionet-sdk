@@ -143,7 +143,7 @@ theorem IdleClauses.congr {c d : conn.Conn B E} (v : IdleView c d) (h : IdleClau
     exact h.ut_valid
   · rw [hel, v.idle_timer, v.now]; exact h.idle_pos
 
-/-- `heard` on an idle row (`layers/tcp/src/alive.rs`): it clears the keep-alive debt,
+/-- `heard` on an idle row (`crates/layers/tcp/src/alive.rs`): it clears the keep-alive debt,
 sets the last-heard and keep-alive times to now and re-arms the idle timer
 (`arm_idle_full_spec`), which then meets the idle-timer clauses. -/
 theorem heard_on_clauses {c2 c3 : conn.Conn B E}

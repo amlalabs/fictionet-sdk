@@ -17,7 +17,7 @@ import DhcpEngine.Lemmas.Server.Places.Inv
 
 /-! # `Server::new` establishes the invariant
 
-`Server::new` (`engines/dhcp/src/server.rs`) takes a configuration
+`Server::new` (`crates/engines/dhcp/src/server.rs`) takes a configuration
 `config::sound` accepts, a clock no later than `LIMIT`, and the rows a
 caller restores after a restart, which `table::bindings_sound` and
 `table::declined_sound` check: binding rows the server writes, at most one

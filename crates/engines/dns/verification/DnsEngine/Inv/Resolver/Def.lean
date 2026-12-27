@@ -12,7 +12,7 @@ import DnsEngine.Effect.Queue.Push
 
 /-! # The resolver's run invariant
 
-What every state of a run of the translated engine (`engines/dns/src`) from
+What every state of a run of the translated engine (`crates/engines/dns/src`) from
 `Dns::new` keeps (`Inv cfg draws s`):
 
 * the configuration is the one `Dns::new` accepted, and it meets what `new`

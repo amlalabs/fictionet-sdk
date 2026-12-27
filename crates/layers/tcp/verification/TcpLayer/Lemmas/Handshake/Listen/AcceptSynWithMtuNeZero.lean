@@ -133,7 +133,7 @@ theorem send_mss_for_zero_of_full (c : conn.Conn B E) (mss : Option U16) (b : Bo
 
 /-- At a device MTU whose MSS does not exceed the SYN,ACK's option overhead,
 the row `accept_syn_with_mtu` makes has a send MSS of zero (RFC 9293 section
-3.7.1; layers/tcp/tests/suite/listen_small_device_mtu.rs). -/
+3.7.1; crates/layers/tcp/tests/suite/listen_small_device_mtu.rs). -/
 theorem accept_syn_with_mtu_zero_of_full (row row1 : conn.Conn B E) (mss : Option U16)
     (window_scale : Option U8) (sack_permitted : fictionet_proto_tcp.segment.Permitted)
     (sg : arrive.Seg) (ends : conn.Ends) (now : U64) (mtu : U32)

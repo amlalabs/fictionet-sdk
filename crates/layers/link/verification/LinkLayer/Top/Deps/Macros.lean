@@ -24,7 +24,7 @@ proofs for `Link<Arrays>` against `_root_.Link.Calls.rfc`.
 All top-level theorem statements (`link_meets_rfc_of_deps`, `link_refines_rfc_of_deps`)
 use `local macro`s expanding exclusively to generated Aeneas translation constants,
 RFC spec constants, `core/verification` forms, Aeneas stdlib, and Lean core — satisfying
-`#rfc_acceptance` Rule 2 with zero constants from `layers/link/verification/`.
+`#rfc_acceptance` Rule 2 with zero constants from `crates/layers/link/verification/`.
 
 This file: `linkTakes_macro_eq`, `linkApi_macro_eq`, `linkCfg_macro_eq`, `linkReading_macro_eq`, `new_refines_none`, `station_step_clock`, and more. -/
 

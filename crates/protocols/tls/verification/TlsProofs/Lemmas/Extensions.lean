@@ -2,7 +2,7 @@ import TlsProofs.Lemmas.Bodies
 
 /-! # TLS extension blocks (RFC 8446 section 4.2)
 
-`Extensions::read_from` in `protocols/tls/src/tls.rs` reads a two-octet
+`Extensions::read_from` in `crates/protocols/tls/src/tls.rs` reads a two-octet
 length, then the extensions it covers, marking each type in a bitmap of all
 65536 types and refusing a type it has already seen. `extensions_sound`:
 what it reads is a valid `extsG ⟨0, 2^16-1⟩` encoding with no type twice

@@ -18,7 +18,7 @@ import Modbus.Facts.ReplyRoundTrip
 
 /-! # The Modbus codec against the RFC spec
 
-The top theorems of `protocols/modbus/src/modbus.rs`, one per public
+The top theorems of `crates/protocols/modbus/src/modbus.rs`, one per public
 reader and encoder, each stated in the terms of the Modbus spec
 (`rfc/modbus`, `ModbusProtoSpec`) and the translation alone. A reader's
 result is written out as the spec value it stands for, field by field, and

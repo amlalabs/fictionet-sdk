@@ -1,7 +1,7 @@
 #![no_std]
 //! What the whole stack shares: the layer joins, addresses, time, queues,
 //! tables, timers and the byte stream.
-// The lints whose fix Aeneas cannot translate (CONTRIBUTING.md, "Lints").
+// The lints whose fix Aeneas cannot translate (.github/CONTRIBUTING.md, "Lints").
 #![allow(
     clippy::question_mark,
     reason = "`?` on an Option translates to the Try axioms of Aeneas's library"

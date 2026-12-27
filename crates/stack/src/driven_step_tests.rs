@@ -1,6 +1,6 @@
 //! Native checks of the driven stack's per-call steps, before their proofs.
 //!
-//! The step lemmas of `stack/verification/StackProofs/Step/Driven/` state
+//! The step lemmas of `crates/stack/verification/StackProofs/Step/Driven/` state
 //! what `clock`, `maintenance`, `sync6Same`, `link`, `linkEmit`, `ip` and
 //! `ipEmit` keep. These tests check the facts those statements read that
 //! no layer's own theorem gives, and the cases where `StackDriven.Call` as

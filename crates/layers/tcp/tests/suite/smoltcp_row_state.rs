@@ -1,6 +1,6 @@
 //! smoltcp 0.14's TCP socket tests (`socket::tcp::test`) that read what
 //! a connection agreed, its sequence variables and its congestion state,
-//! ported from `net`'s (`net/src/iface/tcp_tests*.rs`), whose other tests
+//! ported from `net`'s (`crates/net/src/iface/tcp_tests*.rs`), whose other tests
 //! see only what the socket and the segments show. Each drives one host
 //! through segments in and out, as smoltcp's tests do, and reads the row
 //! here, inside the crate.

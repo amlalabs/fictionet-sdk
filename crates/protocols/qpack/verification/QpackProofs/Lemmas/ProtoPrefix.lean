@@ -3,7 +3,7 @@ import QpackProofs.Effect.ProtoPrefix
 /-! # The field section prefix, on both sides
 
 The translated `required_insert_count` and `base_of` of
-`protocols/qpack/src/qpack.rs` against the spec's
+`crates/protocols/qpack/src/qpack.rs` against the spec's
 `Qpack.decodeRequiredInsertCount` and `Qpack.decodeBase` (RFC 9204 sections
 4.5.1.1 and 4.5.1.2). -/
 

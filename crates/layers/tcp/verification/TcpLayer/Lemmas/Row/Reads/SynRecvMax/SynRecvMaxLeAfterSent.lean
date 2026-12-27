@@ -61,7 +61,7 @@ private theorem synAck_no_fin :
       false := by
   rewrite [arrive.ACK_eq, arrive.SYN_eq, arrive.FIN_eq]; decide
 
-/-- **What `plan_syn_received` plans** (`layers/tcp/src/output.rs`): the SYN,ACK at ISS
+/-- **What `plan_syn_received` plans** (`crates/layers/tcp/src/output.rs`): the SYN,ACK at ISS
 while SND.NXT = ISS, else the queued FIN,ACK at SND.NXT, else an owed ACK at SND.MAX;
 none carries text, and only the SYN,ACK carries SYN: it goes only at SND.NXT = ISS
 and carries no FIN. -/

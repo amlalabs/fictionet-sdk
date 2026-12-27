@@ -25,7 +25,7 @@ import DhcpEngine.Effect.Client.NewTransaction
 For each function a due timer runs (`Client.fire`), what the client looks
 like after it, given only that the call answered `ok`: the fields the timers
 read (`timerOf`). These `*_post` lemmas read the translated code of
-`engines/dhcp/src/lib.rs` forward, so they need no hypothesis that a draw
+`crates/engines/dhcp/src/lib.rs` forward, so they need no hypothesis that a draw
 or an addition succeeds. -/
 
 open Aeneas Aeneas.Std Result

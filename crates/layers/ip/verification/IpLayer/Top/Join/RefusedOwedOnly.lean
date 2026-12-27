@@ -6,7 +6,7 @@ import FictionetLayerIp.Groups.v4_refused
 
 /-! # A refusal's answer changes only what the host owes
 
-`v4::refused` and `v6::refused` (`layers/ip/src/v4.rs`, `v6.rs`) write the
+`v4::refused` and `v6::refused` (`crates/layers/ip/src/v4.rs`, `v6.rs`) write the
 ICMP error rate limits (`limit4`, `limit`) and the queue of ICMP messages
 owed (`icmp`), and no other field of the host: the host they answer is the
 one they were given owing what it now owes (`v4_refused_owed`,

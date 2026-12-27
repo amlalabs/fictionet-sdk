@@ -5,7 +5,7 @@ import Dns.Facts.Spelling
 
 /-! # The whole-message encoder against the RFC spec
 
-`Message::emitter` and `WriteMessage::emit` (protocols/dns/src/dns/message.rs)
+`Message::emitter` and `WriteMessage::emit` (crates/protocols/dns/src/dns/message.rs)
 against `Dns.Encodes` (rfc/dns), the encoder's counterpart of the reader's
 `DnsMessage.read_message_rfc`.
 

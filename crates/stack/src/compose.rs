@@ -1,7 +1,7 @@
 //! Separability of Fictionet's fused stack, enforced by the build.
 //!
-//! Each layer under `layers/` is written alone and names only the shared
-//! records of `interfaces/`, so a stack is whatever core's `Chain` and
+//! Each layer under `crates/layers/` is written alone and names only the shared
+//! records of `crates/interfaces/`, so a stack is whatever core's `Chain` and
 //! `Pair` join. The tests in `tests/swap.rs` build stacks with a layer
 //! swapped and run traffic through each:
 //!
@@ -57,8 +57,8 @@
 //! ```
 //!
 //! TCP straight over the link is not: TCP takes IP's datagrams
-//! (`interfaces/datagrams`' `Up`), and the link hands up packets
-//! (`interfaces/packets`' `IpInput`).
+//! (`crates/interfaces/datagrams`' `Up`), and the link hands up packets
+//! (`crates/interfaces/packets`' `IpInput`).
 //!
 //! ```compile_fail,E0271
 //! use fictionet_core::layer::Chain;

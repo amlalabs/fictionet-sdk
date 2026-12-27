@@ -13,7 +13,7 @@ import UdpRfc
 
 /-! # Whole UDP datagrams against RFC 768
 
-The top theorems of `protocols/udp/src/datagram.rs`, each stated as the
+The top theorems of `crates/protocols/udp/src/datagram.rs`, each stated as the
 translated Rust (`FictionetProtoUdp`) meeting the UDP spec (`rfc/udp`,
 `UdpProtoSpec`) directly. As in `UdpRfc`, the maps between translated values
 and the spec's are written inside each statement through local notations,

@@ -97,7 +97,7 @@ local notation "rowsRecords " rs:max =>
 /-! # Host dispatch, CLOSED and LISTEN, against `rfc/tcp`
 
 The host-level arrival rules of RFC 9293 sections 3.3.1, 3.9.1.1, 3.5.2 and
-3.10.7.1 to 3.10.7.2, proved over the translated functions of `layers/tcp`:
+3.10.7.1 to 3.10.7.2, proved over the translated functions of `crates/layers/tcp`:
 
 * `write_reset_rfc`: a reset built from `arrive.reset_for` and written by
   `Tcp.write_reset` into a twenty-octet buffer encodes (`TcpProtoSpec.Encodes`)

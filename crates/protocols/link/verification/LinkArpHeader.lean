@@ -2,7 +2,7 @@ import LinkPz
 
 /-! # The ARP header
 
-The header is a `fictionet-pz` struct (`protocols/link/src/arp.rs`): RFC 826's
+The header is a `fictionet-pz` struct (`crates/protocols/link/src/arp.rs`): RFC 826's
 fixed fields at fixed offsets. The derive's theorems say what
 `read_from_prefix` and `pz_write` compute; this file names the header the
 first 8 octets give and the octets a header writes. -/

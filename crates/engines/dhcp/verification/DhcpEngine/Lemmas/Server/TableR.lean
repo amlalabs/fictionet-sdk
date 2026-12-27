@@ -9,7 +9,7 @@ import DhcpEngine.Effect.Server.Table.DropKeyOffers
 
 /-! # The server's tables as the spec's database
 
-Lemmas relating the server's table functions (`engines/dhcp/src/server/table.rs`)
+Lemmas relating the server's table functions (`crates/engines/dhcp/src/server/table.rs`)
 to the spec's view of its state, `dbOf`:
 
 * `search_loop`, `any_loop`: the shape of the table scans, a first row

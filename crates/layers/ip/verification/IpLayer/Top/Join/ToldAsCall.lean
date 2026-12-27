@@ -4,7 +4,7 @@ import Library
 
 /-! # Telling IP `TooBig` is IP's `pathTooBig` call
 
-`impl Told<TooBig> for Ip` (`layers/ip/src/lib.rs`) is `self.path_too_big(now,
+`impl Told<TooBig> for Ip` (`crates/layers/ip/src/lib.rs`) is `self.path_too_big(now,
 lesson)`, the same function IP's API call `pathTooBig` makes. So in every
 state IP's relation relates, telling IP a `TooBig` answers the state the call
 answers, related to the history grown by that call and its answer. The

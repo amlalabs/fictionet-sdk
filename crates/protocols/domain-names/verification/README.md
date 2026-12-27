@@ -1,11 +1,11 @@
 Regenerate this crate's translation from the repository root with
 `cargo xtask aeneas proto-domain-names`, then run `lake build` in this directory.
-The translation is `protocols/domain-names/verification/FictionetProtoDomainNames.lean`;
+The translation is `crates/protocols/domain-names/verification/FictionetProtoDomainNames.lean`;
 the crate uses nothing from core. The spec is `rfc/domain-names`.
 
 - `DomainNameProofs.lean`: the shared domain specification's label and wire
   lengths, label boundaries, octet folding and comparison obligations over
-  `protocols/domain-names/src/lib.rs`.
+  `crates/protocols/domain-names/src/lib.rs`.
 - `DomainNameSyntax.lean`: preferred labels and names, host labels and names,
   optional root dots and SNI hostname syntax over the same translation.
   `DomainNameSyntaxFacts.lean` derives the text and wire length relationship
@@ -42,7 +42,7 @@ the crate uses nothing from core. The spec is `rfc/domain-names`.
   its octets, an SNI entry as its type and payload, translated enums as the
   spec's constructors), and `conforms_rfc`, `DomainNames.Conforms` stated the
   same way.
-- `ProtoDomainNamesAcceptance.lean`: the RFC acceptance test (`base/core/verification/README.md`)
+- `ProtoDomainNamesAcceptance.lean`: the RFC acceptance test (`crates/base/core/verification/README.md`)
   of these theorems, and `#rfc_coverage` over every rule of `DomainNames`.
   Not covered: `OutputCase` and `InputCase` (DNS compression and a name
   store's kept case, which this crate has neither of), `AsciiBoundary` (the

@@ -7,8 +7,8 @@ caller-supplied memory and no allocation.
 
 ## Layout
 
-- `wire/src/`: `lib.rs` (`Network`, `Memory`, `Tables`, `Delivery`, `Dropped`), `header.rs`, `heap.rs`, `lookup.rs`, `setup.rs`, and `tests.rs`.
-- `wire/verification/`: Aeneas translation (`generated/FictionetNetwork.lean`), network specification (`spec/`), and refinement proofs. See [`verification/README.md`](verification/README.md).
+- `crates/wire/src/`: `lib.rs` (`Network`, `Memory`, `Tables`, `Delivery`, `Dropped`), `header.rs`, `heap.rs`, `lookup.rs`, `setup.rs`, and `tests.rs`.
+- `crates/wire/verification/`: Aeneas translation (`generated/FictionetNetwork.lean`), network specification (`spec/`), and refinement proofs. See [`verification/README.md`](verification/README.md).
 
 ## Commands
 

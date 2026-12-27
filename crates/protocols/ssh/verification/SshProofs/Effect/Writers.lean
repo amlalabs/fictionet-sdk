@@ -1,6 +1,6 @@
 import SshProofs.Lemmas.Readers
 
-/-! # Effect lemmas for the writers of `protocols/ssh/src/ssh.rs`
+/-! # Effect lemmas for the writers of `crates/protocols/ssh/src/ssh.rs`
 
 `put`, `put_byte`, `put_uint32`, `put_string`, `put_field`, and
 `Boolean.write`. -/

@@ -2,7 +2,7 @@ import UdpHeader
 
 /-! # The UDP header against RFC 768
 
-The top theorems of `protocols/udp`, each stated as the translated Rust
+The top theorems of `crates/protocols/udp`, each stated as the translated Rust
 (`FictionetProtoUdp`) meeting the UDP spec (`rfc/udp`, `UdpProtoSpec`)
 directly. The maps between translated values and the spec's are written
 inside each statement through the two notations below, which leave no

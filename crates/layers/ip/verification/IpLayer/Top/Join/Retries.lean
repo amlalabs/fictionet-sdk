@@ -6,7 +6,7 @@ import LayerJoin.ChainOutput
 /-! # IP's retry calls keep its relation (`JoinCalls` with IP above)
 
 A join over IP makes two extra calls of IP while IP's output waits on the
-layer below (`layers/ip/src/lib.rs`):
+layer below (`crates/layers/ip/src/lib.rs`):
 
 * `deferred_for(now, retry)` is `deferred(now)`, then, when a message is
   owed, `retry := Some((front.next_hop, retry))`;

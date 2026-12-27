@@ -4,12 +4,12 @@ import StorageLaws
 import Ipv6Write
 import IpLayer.Lemmas.SpecFields.Storage
 
-/-! # Wire octets, boundary records and arena laws for `layers/ip`
+/-! # Wire octets, boundary records and arena laws for `crates/layers/ip`
 
 Bridges Aeneas's `U8`/`U32`/`U128`/`Slice`/`Array` values and
 `fictionet_layer_ip::memory::Memory` arenas to `rfc/ip`'s `List UInt8`
 (`CodecRfc.Checksum.wire`) and `StackBoundary` records. Reuses `wire` from
-`protocols/ip/verification` so every codec proof (`Ipv4Decode`, `Ipv4Write`,
+`crates/protocols/ip/verification` so every codec proof (`Ipv4Decode`, `Ipv4Write`,
 `Ipv6Walk`, `Ipv6Write`, `IcmpHeaderRfc`, `IcmpChecksum`, `IcmpWrite`) composes
 directly with no conversion layer. -/
 
@@ -29,7 +29,7 @@ theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P �
 /-! ## `wire` and integer bounds -/
 
 /-- The octets of translated bytes, as `rfc/ip` reads them. Definitionally equal
-to the local `wire` notation in `protocols/ip/verification`. -/
+to the local `wire` notation in `crates/protocols/ip/verification`. -/
 def wire (l : List U8) : List UInt8 := l.map (fun x : U8 => UInt8.ofBitVec x.bv)
 
 theorem wire_eq (l : List U8) : wire l = l.map (fun x : U8 => UInt8.ofBitVec x.bv) := rfl

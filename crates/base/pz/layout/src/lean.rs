@@ -1,6 +1,8 @@
 //! The Lean theorems about a layout's translated Rust, written from the same
-//! field list as the Rust. Every proof is one tactic call from
-//! `base/pz/verification/PzProofs.lean`, or a short fixed script.
+//! field list as the Rust.
+//!
+//! Every proof is one tactic call from
+//! `crates/base/pz/verification/PzProofs.lean`, or a short fixed script.
 //!
 //! [`emit`](fn@emit) writes one struct's block inside `namespace <module>.<Name>`;
 //! [`file`](fn@file) writes the module `cargo xtask aeneas` puts next to a crate's

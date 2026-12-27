@@ -5,7 +5,7 @@ import UdpContext
 
 /-! # UDP zero-checksum tunnel contract and keepalive recommendations
 
-Soundness of the translated `protocols/udp/src/datagram.rs` tunnel-mode checks
+Soundness of the translated `crates/protocols/udp/src/datagram.rs` tunnel-mode checks
 and writers against the two rules of `UdpTunnelExtSpec` (RFC 6936 section 5;
 RFC 8085 section 3.4.1):
 

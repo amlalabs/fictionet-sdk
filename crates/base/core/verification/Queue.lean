@@ -23,7 +23,7 @@ import FictionetCore.Groups.queue_Queue_new_closure_Insts_CoreOpsFunctionFnOnceT
 
 /-! # The fixed queue
 
-Theorems about the Aeneas translation of `base/core/src/queue.rs`, one per
+Theorems about the Aeneas translation of `crates/base/core/src/queue.rs`, one per
 translated function, for every input. A queue `q` holds the list `xs` when
 `Holds q xs`: its count is `xs.length`, at most `N`, and item `k` of `xs`
 sits in slot `pos N q.head k`, counting on from the head slot and wrapping at

@@ -20,6 +20,6 @@ unmodified source texts they quote.
 # Build every Lean library from the repository root
 lake build
 
-# Verify every verbatim RFC quote in rfc/ and layers/*/verification/rfc-form/
+# Verify every verbatim RFC quote in rfc/ and crates/layers/*/verification/rfc-form/
 cargo xtask rfc-quotes
 ```

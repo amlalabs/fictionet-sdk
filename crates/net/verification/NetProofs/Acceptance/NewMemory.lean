@@ -2,11 +2,11 @@ import NetProofs.Acceptance.Builder
 
 /-! # The memory a network is made on
 
-What `net/src/iface/owned.rs` asks of the allocator for a socket set (`Room`), and what it writes
+What `crates/net/src/iface/owned.rs` asks of the allocator for a socket set (`Room`), and what it writes
 in what it is given (`NewMemory`).
 
 **The allocator's answer is a model written by hand**, `alloc.vec.Vec.refused` in
-`net/verification/NetModels/TryReserveExact.lean`: Aeneas has none of `Vec::try_reserve_exact`. It
+`crates/net/verification/NetModels/TryReserveExact.lean`: Aeneas has none of `Vec::try_reserve_exact`. It
 has no value a proof can see, and it depends only on the type of the values, the length of the
 vector and the count asked for. So two equal requests are both granted or both refused, and **a run
 where the allocator grants the first of two equal requests and refuses the second is covered by no

@@ -4,7 +4,7 @@
 //! table's `as_ref` / `as_mut`, the rows' `count` / `row` / `row_mut` /
 //! `place` / `take`, the owed ring's `as_ref` / `as_mut`. Each is one step
 //! of the call's counted run (`cargo xtask counted`), so a call's callbacks
-//! are at most its bound in `stack/verification/work/StackWork/Tcp/Bounds.lean`.
+//! are at most its bound in `crates/stack/verification/work/StackWork/Tcp/Bounds.lean`.
 //! Only the callbacks made inside `counted` are counted, so a test sets up
 //! its host (OPENs, segments) without counting them. A test makes one
 //! `Tally` and hands it to every storage value it makes, so a counted call

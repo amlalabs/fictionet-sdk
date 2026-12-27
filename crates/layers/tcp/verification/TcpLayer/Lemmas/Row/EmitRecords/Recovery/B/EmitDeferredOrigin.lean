@@ -131,7 +131,7 @@ private theorem emit_state_back (C : EmitRecCtx mem laws config key cookieKey de
 `retransmissions` only when the timer was stopped (`timers.retransmit == FAR` and nothing was
 outstanding, `prev_max == send.una`) or under the ECN hold, so the stall and its timeout count
 go on, as the log has them (`stalledSince_sent_keep`; `retransmissionTimeouts_snoc_other`).
-Native run: `layers/tcp/tests/suite/retransmission_deadline.rs` `a_late_clock_resend_keeps_the_timeout_count`. -/
+Native run: `crates/layers/tcp/tests/suite/retransmission_deadline.rs` `a_late_clock_resend_keeps_the_timeout_count`. -/
 
 theorem emit_handoff_sync (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : RowRecovery row inc) :

@@ -9,7 +9,7 @@ import all Init.Internal.Order.Basic
 
 /-! # The decoder's step over a body, and where head events come from
 
-`protocols/http1/src/http1/decoder.rs`, as translated by Aeneas. For calls that
+`crates/protocols/http1/src/http1/decoder.rs`, as translated by Aeneas. For calls that
 return `ok` (partial correctness):
 
 - `step_length`: in a body of a known length, `step` takes

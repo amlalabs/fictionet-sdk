@@ -13,7 +13,7 @@ import DhcpEngine.Lemmas.Server.Grant.Reply
 /-! # The DHCP server meets the RFC
 
 `server_meets_rfc`: every run of the translated server
-(`engines/dhcp/src/server.rs`) from `Server::new`, on every configuration
+(`crates/engines/dhcp/src/server.rs`) from `Server::new`, on every configuration
 the constructor accepts and every lawful memory, makes a trace
 `Dhcp.ServerRunOk` allows (`DhcpServerView.MeetsRfc`). It puts together the
 method contracts: `read_contract`, `discover_contract`, `request_contract`

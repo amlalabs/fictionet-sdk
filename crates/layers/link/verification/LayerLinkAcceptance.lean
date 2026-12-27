@@ -18,9 +18,9 @@ import LinkLayer.Effect.Constants
 
 /-! # RFC acceptance: the link layer
 
-The top theorems of `layers/link`, each checked against the link spec
+The top theorems of `crates/layers/link`, each checked against the link spec
 (`rfc/link`). The examples are `rfc/link`'s own: station X (`xMac`,
-`xIp`). See `base/core/verification/README.md`, "The RFC acceptance test". -/
+`xIp`). See `crates/base/core/verification/README.md`, "The RFC acceptance test". -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open Link.Examples
@@ -275,7 +275,7 @@ rules out on one input: a solicitation or advertisement that teaches
 nothing, an advertisement that leaves an INCOMPLETE entry as it was, a
 first packet that starts no resolution, an answer to the unspecified
 source sent back to it, a test that never ends or never finds a
-duplicate. See `base/core/verification/README.md`, "The RFC acceptance test". -/
+duplicate. See `crates/base/core/verification/README.md`, "The RFC acceptance test". -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 
@@ -397,8 +397,8 @@ def waiting : nd.Entry := ⟨.Incomplete, Array.repeat 6#usize 0#u8, .No⟩
   Link.Arp.FlushOk => not covered
 
 /-! The envelope rules (`LinkProtoSpec`), kept out of the link codec's list
-(`protocols/link/verification/ProtoLinkAcceptance.lean` gives each one's reason). `link_meets_rfc` reaches the first five through
-`layers/link/verification/rfc-form/RfcFormLinkCalls.lean`, which this test does not
+(`crates/protocols/link/verification/ProtoLinkAcceptance.lean` gives each one's reason). `link_meets_rfc` reaches the first five through
+`crates/layers/link/verification/rfc-form/RfcFormLinkCalls.lean`, which this test does not
 unfold, so none is covered here: `EncodesInEthernet`, `EthFrameOk` and
 `Ipv6PacketMatches` by every NA, NS and RS the layer sends
 (`LinkLayerProgress.build_*_encodes`, `LinkLayerNdWire.sender_wellFormed`),

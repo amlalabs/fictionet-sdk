@@ -10,7 +10,7 @@ import DatagramsInterface.Effect.Length
 
 /-! # The UDP layer's send against `rfc/udp`
 
-The send theorem of `layers/udp` (`fictionet-layer-udp`), stated as the
+The send theorem of `crates/layers/udp` (`fictionet-layer-udp`), stated as the
 translated Rust (`FictionetLayerUdp`) meeting `rfc/udp` (`UdpProtoSpec`,
 `UdpHostSpec`) directly, through the scoped notations of
 `Lemmas/Rfc/Notation.lean` and `Lemmas/Rfc/Prepare.lean`, which leave no

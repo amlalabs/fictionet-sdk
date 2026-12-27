@@ -2,8 +2,8 @@ import SshProofs.Lemmas.Ident
 
 /-! # The SSH codec against the RFC spec
 
-The top theorems of `protocols/ssh/src/packet.rs` and
-`protocols/ssh/src/ident.rs`, each stated in the terms of the RFC spec
+The top theorems of `crates/protocols/ssh/src/packet.rs` and
+`crates/protocols/ssh/src/ident.rs`, each stated in the terms of the RFC spec
 (`rfc/ssh`, `SshProtoSpec`) and the translation alone: the Rust bytes are
 read as spec bytes by `List.map (fun b => UInt8.ofBitVec b.bv)`, and every
 rule is the spec's own definition. `ProtoSshAcceptance.lean` checks them. -/

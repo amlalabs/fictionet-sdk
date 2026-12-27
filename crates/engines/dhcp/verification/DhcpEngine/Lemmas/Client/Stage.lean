@@ -4,7 +4,7 @@ import DhcpEngine.Effect.Client.Encode.Accept
 /-! # The invariant of a DHCP client run
 
 `Inv config vals entropy c g T` relates the translated client `c`
-(`engines/dhcp/src/lib.rs`), the ghost fields `g` the client keeps no copy
+(`crates/engines/dhcp/src/lib.rs`), the ghost fields `g` the client keeps no copy
 of, and the steps `T` the run has made so far, each with the stage it came
 from (`DhcpClientView.stepsOf`). It holds at every stage boundary: after a
 call's own stage and after every round of the pump.

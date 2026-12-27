@@ -2,7 +2,7 @@ import FictionetLayerUdp.Groups.memory_Config
 
 /-! # The parts of the UDP layer's record
 
-`Part` names each field of the translated `Udp` record (`layers/udp/src/lib.rs`),
+`Part` names each field of the translated `Udp` record (`crates/layers/udp/src/lib.rs`),
 one constructor per field, and `Part.Same p s s'` says `s'` keeps part `p` of
 `s`. A frame lemma over an invariant lists the parts each of its fields reads;
 a step then names the parts it changes and proves only the fields that read

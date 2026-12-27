@@ -16,7 +16,7 @@ import Http1DecoderResponseRfc
 
 /-! # HTTP/1.1: the RFC acceptance test
 
-The top theorems of `protocols/http1/verification`, each checked by
+The top theorems of `crates/protocols/http1/verification`, each checked by
 `#rfc_acceptance` against `rfc/http1` (`Http1ProtoSpec`): the witness that
 meets its hypotheses (from `Http1RfcChunkWitness`, `Http1RfcStartWitness`,
 `Http1RfcEncodeWitness`), and the refutation with one translated function
@@ -620,7 +620,7 @@ The rules not covered yet, and what each needs:
   has parameters (`transfer_encoding_recv`); it gives no coding's name or
   parameters, which stay in the field's octets.
 * `ServerAllowed`, `ServerConforms`, `ClientAllowed`, `ClientConforms`: what
-  a server or client does over a connection, which `engines/http1` decides,
+  a server or client does over a connection, which `crates/engines/http1` decides,
   not this codec.
 
 The other rules of `Http1ProtoSpec`, listed after those above, are not
@@ -663,7 +663,7 @@ covered either, for these reasons, group by group:
 * Server and client behaviour (error answers, where a request ends,
   persistence after errors, `hasObsFold` and the other `Inevitably` errors,
   what is delivered, status treatment, `Server*` and `Client*`): decided by
-  `engines/http1` over a connection, not by this codec. -/
+  `crates/engines/http1` over a connection, not by this codec. -/
 
 /-! ## The scheme reader (RFC 3986 3.1) -/
 

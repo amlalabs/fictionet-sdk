@@ -7,7 +7,7 @@ import DhcpEngine.Effect.Dhcp.EncodeMessage
 
 /-! # A reply buffer keeps its length
 
-`grant_len`: `grant` (`engines/dhcp/src/server/receive.rs`) hands back a
+`grant_len`: `grant` (`crates/engines/dhcp/src/server/receive.rs`) hands back a
 buffer of the length it was given, whether it builds a reply or not. A
 DHCPREQUEST whose DHCPACK cannot be built falls through to a DHCPNAK
 (`Server::request`), which needs the buffer the failed attempt returns to

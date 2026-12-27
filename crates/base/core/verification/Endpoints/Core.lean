@@ -32,7 +32,7 @@ import all FictionetCore.Groups.endpoints_Endpoints_bind_result
 
 /-! # Endpoints
 
-Theorems about the Aeneas translation of `base/core/src/endpoints.rs`: the
+Theorems about the Aeneas translation of `crates/base/core/src/endpoints.rs`: the
 endpoint table UDP's bindings and TCP's listeners share, and RFC 6056 port
 selection. Each is stated for every input.
 

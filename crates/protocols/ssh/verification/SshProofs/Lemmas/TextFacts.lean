@@ -3,7 +3,7 @@ import SshProofs.Lemmas.NameFacts
 /-! # Language tags and UTF-8: facts about the spec
 
 Spec-only facts used by the proofs of `check_tags` and `check_utf8` of
-`protocols/ssh/src/ssh.rs` (`SshCodec.lean`). This file imports no
+`crates/protocols/ssh/src/ssh.rs` (`SshCodec.lean`). This file imports no
 translation.
 
 `tagsLoop` decides what the loop of `check_tags` decides; `tagsLoop_one`

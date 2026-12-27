@@ -11,7 +11,7 @@ import LinkWire.Constants
 /-! # The link's Neighbor Discovery against RFC 4861 and RFC 4862
 
 The link layer keeps a host's Neighbor Cache and tests its addresses
-(`layers/link/src/nd.rs`). Each rule that changes one cache entry, the
+(`crates/layers/link/src/nd.rs`). Each rule that changes one cache entry, the
 advertisement that answers a solicitation, and each step of a duplicate
 address test is a function of its own, called by the layer's receive, send
 and timer paths (`discovery.rs`). Each theorem here says the translated
@@ -19,7 +19,7 @@ function computes exactly what `rfc/link`'s `LinkNdHost` (`Link.Nd.Host`)
 says, for every input, read through the same maps:
 
 * an IPv6 address `u128` is the address of its 16 octets big-endian
-  (`addr⟦·⟧`, as `protocols/link` reads them);
+  (`addr⟦·⟧`, as `crates/protocols/link` reads them);
 * a link-layer address is its 6 octets (`mac⟦·⟧`);
 * an entry is its state, its link-layer address (none while INCOMPLETE)
   and its `IsRouter` flag (`entry⟦·⟧`); the actions are the list of what

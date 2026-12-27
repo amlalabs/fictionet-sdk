@@ -13,7 +13,7 @@ import DhcpEngine.Effect.Server.Config.Sound
 /-! # What a sound configuration is
 
 `Server::new` runs only on a configuration `config::sound` accepts
-(`engines/dhcp/src/server/config.rs`). This module reads that test back
+(`crates/engines/dhcp/src/server/config.rs`). This module reads that test back
 from the effect lemmas of `config.rs` (`Effect/Server/Config/`):
 
 * `pool_sound_ok`: each pool's subnet number lies under its mask, which is

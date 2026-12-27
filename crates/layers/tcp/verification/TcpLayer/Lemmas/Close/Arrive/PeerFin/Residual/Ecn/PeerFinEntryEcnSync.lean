@@ -383,7 +383,7 @@ theorem peerFin_adv_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
 
 /-- An advancing ACK that enters SACK loss recovery with ECN agreed leaves the ACK check's marker
 at SND.MAX: `enter_sack_recovery` writes `reduced_until := SND.MAX` under ECN
-(layers/tcp/src/arrive.rs ~866), after any `handle_ece` cut (`adv_ecn_walk`'s entry conjunct).
+(crates/layers/tcp/src/arrive.rs ~866), after any `handle_ece` cut (`adv_ecn_walk`'s entry conjunct).
 `hsaved`: the saved loss flight in fast recovery (`est_adv_saved_loss_flight`). -/
 theorem peerFin_entry_marker_max
     {c c2 : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}

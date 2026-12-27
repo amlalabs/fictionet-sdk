@@ -15,7 +15,7 @@ import DhcpEngine.Effect.Server.Receive.Remaining
 /-! # The DHCPREQUEST path's server methods, as the spec sees them
 
 One spec lemma per method `Server::request` calls
-(`engines/dhcp/src/server/acknowledge.rs` and `receive.rs`): the binding
+(`crates/engines/dhcp/src/server/acknowledge.rs` and `receive.rs`): the binding
 row of a client (`binding_of_spec`, the row `dbOf`'s `binding` reads),
 `row`, `now_s`, `tables`, `may_give` (`ServerDb.mayGive`), `grantable`,
 `policy_duration`, `ack_lease`, `slot`, `params_of`, `commit` and

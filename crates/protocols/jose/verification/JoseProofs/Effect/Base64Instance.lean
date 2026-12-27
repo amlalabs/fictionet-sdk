@@ -14,7 +14,7 @@ import all FictionetProtoJose.Groups.indexed_JsonBase64_Insts_Fictionet_proto_jo
 
 `JsonBase64`, the codec `verify_jws`, `verify_jwt`, `decode_jwk` and
 `decode_public_jwk` use, calls the JSON crate's `base64::encode` and
-`base64::decode`, which `protocols/json` proves against RFC 4648
+`base64::decode`, which `crates/protocols/json` proves against RFC 4648
 (`JsonBase64Rfc.encode_rfc`, `JsonBase64Rfc.decode_rfc`). These theorems
 give the JOSE theorems' base64url hypotheses for it:
 

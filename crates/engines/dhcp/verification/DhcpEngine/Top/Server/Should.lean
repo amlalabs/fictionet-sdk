@@ -4,7 +4,7 @@ import DhcpServerProofs
 /-! # The server's SHOULDs over its runs
 
 `server_meets_shoulds`: in every run of the translated server
-(`engines/dhcp/src/server.rs`) from `Server::new`, on every configuration
+(`crates/engines/dhcp/src/server.rs`) from `Server::new`, on every configuration
 the constructor accepts and every lawful memory (`MeetsShoulds`):
 
 * every `tick` that reports `true` lets go of each offer whose hold has

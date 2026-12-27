@@ -10,7 +10,7 @@ import SshProofs.Top.HostKeyCheck
 
 /-! # RFC acceptance: the SSH codec
 
-The top theorems of `protocols/ssh` (`SshRfc`), each checked against the
+The top theorems of `crates/protocols/ssh` (`SshRfc`), each checked against the
 SSH spec (`rfc/ssh`, `SshProtoSpec`), with the inputs that meet its
 hypotheses and the broken function it rules out (`SshRfcCheck`). -/
 

@@ -14,13 +14,13 @@ import DhcpEngine.Top.Server.Send.Rfc
 
 /-! # The DHCPv4 engine against the RFC 2131 / 2132 / 6842 spec
 
-Top-level acceptance theorems for `engines/dhcp`, stated strictly in terms of
+Top-level acceptance theorems for `crates/engines/dhcp`, stated strictly in terms of
 the Aeneas-translated Rust (`FictionetEngineDhcp`, `FictionetProtoDhcp`,
 `FictionetCore`), the DHCP RFC specification (`rfc/dhcp`: `DhcpProtoSpec`,
 `DhcpBehavior`), `core/verification` (`QueueProofs`), Aeneas, and Lean core.
 All conversions between translated types and RFC spec types are written as
 `local notation`s so no statement names any helper definition from
-`engines/dhcp/verification/`. `EngineDhcpAcceptance.lean` checks every theorem here. -/
+`crates/engines/dhcp/verification/`. `EngineDhcpAcceptance.lean` checks every theorem here. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp

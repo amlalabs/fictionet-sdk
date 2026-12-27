@@ -276,7 +276,7 @@ def CleanAt (mem : memory.Memory M Bf Rn Rw Ow)
     max s.clock.val (callTime now) < row.timers.wake.val)
 
 /-- Exact wake characterization of `Tcp.earliest` (matching `Layer.wake` in
-`layers/tcp/src/lib.rs`, including Form 2 `DEFERRED_OWED` / `COLD_DEFERRED`
+`crates/layers/tcp/src/lib.rs`, including Form 2 `DEFERRED_OWED` / `COLD_DEFERRED`
 clamping strictly past `deferred_at` and near-`U64.max` saturation guard). -/
 def HostWakeEq (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (w : U64) : Prop :=

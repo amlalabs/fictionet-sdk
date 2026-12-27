@@ -6,7 +6,7 @@ import DhcpEngine.Effect.Server.Table.Conflicts
 
 /-! # The offer a SELECTING DHCPREQUEST answers (RFC 2131 section 3.1 step 4)
 
-`answered_spec`: `Server::answered` (`engines/dhcp/src/server/acknowledge.rs`)
+`answered_spec`: `Server::answered` (`crates/engines/dhcp/src/server/acknowledge.rs`)
 returns, for a SELECTING request, a held offer row of the requested address,
 the client's key on the request's pool, and the request's 'xid'; for the
 other forms, none. `conflicts_spec`: `table::conflicts a b` answers `false`

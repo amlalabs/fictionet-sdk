@@ -335,7 +335,7 @@ structure RowMatchesInc {Bf Rn : Type}
   Timestamps (arrive.rs `send_mss_for`, RFC 9293 section 3.7.1, MMS_S = device MSS + 20),
   which the listener and SYN-SENT refuse to leave at zero (lib.rs `syn_would_owe_reset`),
   and an ICMP report only lowers it. So MMS_S holds a timestamped header of 32 octets
-  whenever Timestamps are agreed (layers/tcp/tests/suite/device_mss_clauses.rs). -/
+  whenever Timestamps are agreed (crates/layers/tcp/tests/suite/device_mss_clauses.rs). -/
   device_mss_sync   : HasFourTuple row.state →
     row.agreed.send_mss.val + (match row.agreed.stamps with | .On => 12 | .Off => 0) ≤
       (TcpEffect.deviceMss row.ends.network deviceMtu).val
@@ -347,7 +347,7 @@ structure RowMatchesInc {Bf Rn : Type}
   /-- A live row's SMSS (`congestion.mss`) is at most its send MSS: an OPEN and an
   established SYN set both together (`Congestion::opened`, user.rs and arrive.rs), and
   `lower_send_mss` (icmp.rs) lowers the SMSS with the send MSS. Natively the two are equal
-  on every live row (checked in lib.rs `assert_flights` over the layers/tcp suite). -/
+  on every live row (checked in lib.rs `assert_flights` over the crates/layers/tcp suite). -/
   smss_le_send_mss  : HasFourTuple row.state → row.congestion.mss.val ≤ row.agreed.send_mss.val
   path_room         : ∀ e ∈ inc.proto, ∀ t n,
     (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →

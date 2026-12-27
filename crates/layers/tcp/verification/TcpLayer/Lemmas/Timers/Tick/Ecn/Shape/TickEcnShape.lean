@@ -52,7 +52,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # Phase 4 (`TcpLayerTopTimersTickEcnShape`): the run of an ECN timer-hold release
 
-`TickEcnRelease row now` is the branch of `Conn::tick` (`layers/tcp/src/output.rs`
+`TickEcnRelease row now` is the branch of `Conn::tick` (`crates/layers/tcp/src/output.rs`
 `pub fn tick`) at `now` that releases an ECN timer hold: TIME-WAIT is not due, the
 wake is reached, `idle_due` does not close the row (the user timeout is not reached;
 its `now = FAR` branch needs something outstanding), the retransmission timer is

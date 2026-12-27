@@ -13,7 +13,7 @@ import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerHoldsOptionRefused_re
 (`Host::tick`) and then lowers a path MTU of the ticked host; `Ip::release`
 (the `Holds` instance) answers a refused datagram it holds by moving the
 clock and owing an ICMP error on the ticked host, then lets the reassembly
-slot go (`layers/ip/src/lib.rs`). Each reads its host only through the
+slot go (`crates/layers/ip/src/lib.rs`). Each reads its host only through the
 ticked host (`told_ticked`, `release_ticked`); the first changes only its
 path MTUs (`told_paths_only`) and keeps what the host owes
 (`told_owed`), the second changes only what it owes (`release_owed_only`)

@@ -33,7 +33,7 @@ user has left `written` in the room and the borrow has ended. `to` is of any typ
 `T` with a conversion `into` to `UdpMetadata`. Composed by hand, as the user's line
 composes the two calls. `mutRef` stands for the `&mut UdpSockets` that
 `Net::udp_mut` puts in `SocketsOn::sockets`, written through in `Udp::reserve`
-(`.send_room(..)`, `net/src/net/view.rs`). -/
+(`.send_room(..)`, `crates/net/src/net/view.rs`). -/
 def udpReserve {p : PublicProfile} {S T : Type} (bound : fictionet_net.net.handles.BoundUdp S)
     (into : core.convert.Into T fictionet_net.net.view.UdpMetadata) (n : NetOf p) (socket : S) (len : Usize)
     (to_ : T) : Result (core.result.Result (Slice U8) fictionet_net.net.error.Error × (Slice U8 → NetOf p)) := do
@@ -123,7 +123,7 @@ theorem udp_commit {p : PublicProfile} {S : Type} {bound : fictionet_net.net.han
 type `T` with a conversion `into` to `UdpMetadata`. Composed by hand, as the
 user's line composes the two calls. `mutRef` stands for the `&mut UdpSockets`
 that `Net::udp_mut` puts in `SocketsOn::sockets`, written through in
-`Udp::send_to` (`.send_slice(..)`, `net/src/net/view.rs`). -/
+`Udp::send_to` (`.send_slice(..)`, `crates/net/src/net/view.rs`). -/
 def udpSendTo {p : PublicProfile} {S T : Type} (bound : fictionet_net.net.handles.BoundUdp S)
     (into : core.convert.Into T fictionet_net.net.view.UdpMetadata) (n : NetOf p) (socket : S) (data : Slice U8)
     (to_ : T) : Result (core.result.Result Unit fictionet_net.net.error.Error × NetOf p) := do

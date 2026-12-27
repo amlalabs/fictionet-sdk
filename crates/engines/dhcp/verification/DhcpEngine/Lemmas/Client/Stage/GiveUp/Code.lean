@@ -10,7 +10,7 @@ import DhcpEngine.Lemmas.Client.Stage.Start.Facts
 
 /-! # `Client.give_up`, read as the client it leaves
 
-`Client.give_up` (`engines/dhcp/src/lib.rs`) ends an unanswered exchange:
+`Client.give_up` (`crates/engines/dhcp/src/lib.rs`) ends an unanswered exchange:
 an INFORM ends with the defaults (RFC 2131 §4.4.3); a REBOOTING client the
 configuration allows to keep its unexpired remembered lease binds to it
 (§3.2 step 3, `Client.fall_back`); every other exchange restarts

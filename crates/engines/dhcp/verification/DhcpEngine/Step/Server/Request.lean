@@ -5,7 +5,7 @@ import DhcpEngine.Effect.Server.Acknowledge.Request
 
 /-! # DHCPREQUEST: `RequestContract`
 
-`request_contract`: `Server::request` (`engines/dhcp/src/server/acknowledge.rs`),
+`request_contract`: `Server::request` (`crates/engines/dhcp/src/server/acknowledge.rs`),
 from an invariant state, on a request that is the spec's reading `m` of
 the datagram, keeps the invariant and the clock and makes a step
 `Dhcp.ServerStepOk` allows (RFC 2131 sections 3.1, 3.2 and 4.3.2): a

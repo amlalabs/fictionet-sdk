@@ -7,7 +7,7 @@ import DhcpEngine.Effect.Server.Table.MarkDeclined
 
 /-! # The server's tables as the spec's database
 
-Facts about the translated tables (`engines/dhcp/src/server/table.rs`) that
+Facts about the translated tables (`crates/engines/dhcp/src/server/table.rs`) that
 every method of the server reads and writes its state through:
 
 * `same_key` and `is_client` are equality of `keyOf`, `binding_for` is the

@@ -13,7 +13,7 @@ packet (`runs_v6_key_took`). The IPv4 events cannot make one: the source the
 record carries is four octets for them (`received4`), sixteen for a datagram
 with IPv6 endpoints (`ipDatagramWire`), and `RecvIcmp4` hands no datagram.
 IP has no loopback path that hands a record up: every record comes from an
-arrival or a held reassembly (`layers/ip/src/lib.rs`), so the packet taken
+arrival or a held reassembly (`crates/layers/ip/src/lib.rs`), so the packet taken
 from below (`Kept.below`) is in IP's history. -/
 
 open Aeneas Aeneas.Std Result

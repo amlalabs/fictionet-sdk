@@ -8,7 +8,7 @@ says where the mark may be: at or below SND.MAX, and on a packet boundary of
 the group it lies in. The planner reads the mark against `PacketRun::packet`,
 which cuts a group at those boundaries.
 
-`layers/tcp/src/flight.rs`, test `path_retry_history_matches_last_packets`,
+`crates/layers/tcp/src/flight.rs`, test `path_retry_history_matches_last_packets`,
 checks both clauses on the native table. A mark need not be the end of its
 group: the test reaches marks inside a group. -/
 

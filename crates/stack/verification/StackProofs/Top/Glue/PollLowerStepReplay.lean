@@ -33,7 +33,7 @@ local notation "TcpState" => fictionet_layer_tcp.Tcp TM B G C O
 
 /-! ## Section 1: Exposed byte-size and layer readiness laws -/
 
-/-- The `Device::transmit` byte-size contract (`stack/src/device.rs:51`): every
+/-- The `Device::transmit` byte-size contract (`crates/stack/src/device.rs:51`): every
 adequate transmit grant has the exact requested length `len` (while short loans
 are defensively denied as `.Full` without emitting). -/
 def DeviceTransmitExact (driver : device.Device D) (dev : D) (now : time.Instant) : Prop :=

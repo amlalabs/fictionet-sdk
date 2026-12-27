@@ -6,7 +6,7 @@ import TcpLayer.Effect.Seq.Reached
 
 /-! # `Tcp::take_predicted_state_ack` declines a row whose timer is due
 
-`take_predicted_state_ack` (layers/tcp/src/lib.rs) takes a segment only when no
+`take_predicted_state_ack` (crates/layers/tcp/src/lib.rs) takes a segment only when no
 timer of the row is due at the call's clock. On a row whose wake is reached it
 answers `none` and puts the row back as it took it out.
 -/

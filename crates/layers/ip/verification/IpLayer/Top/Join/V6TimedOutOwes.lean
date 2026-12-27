@@ -6,7 +6,7 @@ import Ipv6Write
 
 /-! # An ended IPv6 reassembly leaves only IPv6 messages owed
 
-`v6::timed_out` (`layers/ip/src/v6.rs`) may put one ICMPv6 message behind the messages the host
+`v6::timed_out` (`crates/layers/ip/src/v6.rs`) may put one ICMPv6 message behind the messages the host
 owes, and leaves those before it as they were. This holds of any run that returned, so a caller
 needs no more of the host than its queue. -/
 

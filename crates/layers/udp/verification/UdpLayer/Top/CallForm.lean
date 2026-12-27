@@ -30,7 +30,7 @@ import UdpLayer.Lemmas.NoHangs.Measure
 
 /-! # The UDP layer in the call form
 
-The top theorem of `layers/udp` (`udp_meets_rfc`): the translated UDP layer
+The top theorem of `crates/layers/udp` (`udp_meets_rfc`): the translated UDP layer
 (`FictionetLayerUdp`) meets `rfc/udp` (`Udp.Host.formWithResolution`) in the call form
 (`Machines.Calls.MeetsRfc`), from any state built by the translated constructor
 `Udp.new`, for every lawful storage instance (`Machines.Storage.SliceLawful`,

@@ -46,7 +46,7 @@ so `MeetsRfc` holds on it (`MeetsRfc.restrict`).
 A deferred segment is a row's, or a reset with the time the move runs at
 below the clock's ceiling, or the head reset at the ceiling, which
 `deferred` drops as `unsent` does (`deferred_eq_unsent_ceiling`):
-that move is `unsent`'s. Native check: `layers/tcp/tests/suite/no_hangs.rs`
+that move is `unsent`'s. Native check: `crates/layers/tcp/tests/suite/no_hangs.rs`
 (`deferred_reset_at_far_clock_ends`). -/
 
 open Aeneas Aeneas.Std Result

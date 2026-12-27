@@ -818,7 +818,7 @@ fn raw_ip_link_in_place_of_ethernet_carries_tcp() {
 
 // ---------------------------------------- 4. UDP alone over a stub network
 
-/// A network layer that is not `layers/ip`: it writes a 20-octet header of
+/// A network layer that is not `crates/layers/ip`: it writes a 20-octet header of
 /// its own and hands UDP the shared `Datagram` record. It checks nothing,
 /// routes nothing and fragments nothing.
 ///

@@ -6,7 +6,7 @@ import FictionetLayerTcp.Groups.assemble_Runs
 every other field kept; `setCold pm sc` does the same to the cold send state
 alone. The files beside this one show that `Conn::sent` and its callees never
 read the path MSS and carry it through unchanged (native
-`layers/tcp/src/output.rs`: `sent` and the functions it calls read no
+`crates/layers/tcp/src/output.rs`: `sent` and the functions it calls read no
 `send_cold.path_mss`).
 -/
 

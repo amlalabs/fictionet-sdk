@@ -10,7 +10,7 @@ import Http3Proofs.Top.FramePriorityRfc
 
 /-! # RFC acceptance of the HTTP/3 codec
 
-The top theorems of `protocols/http3` against the HTTP/3 RFC spec
+The top theorems of `crates/protocols/http3` against the HTTP/3 RFC spec
 (`rfc/http3`, `Http3ProtoSpec`, RFC 9114), each checked by
 `#rfc_acceptance`, and the coverage of the spec's codec rules. See
 `core/verification/README.md`, "The RFC acceptance test". -/

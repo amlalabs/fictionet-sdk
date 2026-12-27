@@ -3,7 +3,7 @@ import MptcpProofs.Top.Rfc
 
 /-! # RFC acceptance: the MPTCP option codec
 
-The top theorems of `protocols/mptcp` (`MptcpOptionRfc`), each checked
+The top theorems of `crates/protocols/mptcp` (`MptcpOptionRfc`), each checked
 against the MPTCP wire spec (`rfc/mptcp`, `MptcpProtoSpec`), and the
 coverage of the spec's rules. Each mutant gives a wrong answer that the
 spec rules out on the MP_CAPABLE SYN of RFC 8684 §3.1, Figure 4

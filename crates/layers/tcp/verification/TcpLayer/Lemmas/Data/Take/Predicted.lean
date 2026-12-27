@@ -52,7 +52,7 @@ import TcpLayer.Effect.Tcp.TransportNetwork
 
 /-! # `Tcp::take` answers what `take_general` answers (`TcpLayerTopDataTakePredicted`)
 
-`Tcp::take` (layers/tcp/src/lib.rs) has its own header-predicted branch for
+`Tcp::take` (crates/layers/tcp/src/lib.rs) has its own header-predicted branch for
 an ESTABLISHED row: it reads the header words, copies the payload into the
 receive ring's free room while folding it into the checksum, and writes the
 row itself when the checksum checks. A pure ACK on a row in SYN-RECEIVED,

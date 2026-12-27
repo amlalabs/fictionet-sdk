@@ -44,7 +44,7 @@ open TcpLayerTopDataGeneralPredictedSpec
 /-! # `Tcp::take`'s header-predicted writers write `arrive_open`'s row (`TcpLayerTopDataTakePredictedRow`)
 
 After its checksum checks, `Tcp::take`'s header-predicted branch
-(layers/tcp/src/lib.rs) writes the row itself; the general path hands the
+(crates/layers/tcp/src/lib.rs) writes the row itself; the general path hands the
 same segment to `Conn::arrive_open` (arrive.rs), whose header-predicted
 branches write it there. The two run the same steps in a different order:
 `Tcp::take` copies the text into the ring before it checks the checksum and
@@ -63,7 +63,7 @@ calls `update_window` with the field.
 
 Each takes `arrive_open`'s run and the facts the predicted path's guards give, and
 states the predicted path's own steps from the checksum check on, as
-layers/tcp/src/lib.rs translates them.
+crates/layers/tcp/src/lib.rs translates them.
 -/
 
 /-- A bind whose first step answers `a` runs its rest on `a`. -/

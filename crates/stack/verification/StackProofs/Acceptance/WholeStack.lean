@@ -52,7 +52,7 @@ instance of the same text. `StepOf` is the native one.
   laws of a storage and the state `EgressState` it is over). A call carries the equation that the
   native function gave this answer, so these are what "a run" means.
 * Link's settings that change are written here (`LinkRules.lean`), over the rules of one setting in
-  `layers/link/verification/rfc-form`. The rules of IP, TCP and UDP stand in the same folders of their
+  `crates/layers/link/verification/rfc-form`. The rules of IP, TCP and UDP stand in the same folders of their
   layers, over `rfc/`, and not in `rfc/` itself.
 * Beside the calls, these functions of the code: the reads of the interface's clock and addresses; the
   calls of the public `Device` trait and its capabilities; `arena_mtu`, the largest MTU of the

@@ -44,7 +44,7 @@ import TcpLayer.Lemmas.Data.Arrive.Ack.ArriveResetCheckSyncSpec
 
 /-! # `take_general` on a pure ACK for a row outside ESTABLISHED (`TcpLayerTopDataTakePredictedHostAckState`)
 
-`Tcp::take_predicted_state_ack` (layers/tcp/src/lib.rs) takes a pure ACK on a row
+`Tcp::take_predicted_state_ack` (crates/layers/tcp/src/lib.rs) takes a pure ACK on a row
 in SYN-RECEIVED, FIN-WAIT-1, CLOSE-WAIT, CLOSING or LAST-ACK. The general
 path (`take_general`) decodes the octets, ticks the row and hands the segment
 through `arrive_row_with` and `arrive_open_with` to `arrive_open_general`.

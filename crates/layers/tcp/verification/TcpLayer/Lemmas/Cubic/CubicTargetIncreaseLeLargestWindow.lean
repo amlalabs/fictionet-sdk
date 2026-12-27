@@ -39,7 +39,7 @@ local notation "cb⟦" c ", " cb "⟧" =>
 /-! # RFC 9438 CUBIC congestion control against `rfc/tcp` (`TcpProtoSpec.Cubic`)
 
 Formal verification of the pure-integer fixed-point RFC 9438 CUBIC
-implementation in `layers/tcp/src/congestion.rs` directly against the
+implementation in `crates/layers/tcp/src/congestion.rs` directly against the
 exact real-arithmetic (`ℝ`) specification in `TcpProtoSpec.Cubic`, with
 explicit, tight integer-truncation and millisecond-quantization error bounds:
 

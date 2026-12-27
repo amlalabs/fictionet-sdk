@@ -7,7 +7,7 @@ import DhcpEngine.Effect.Client.KnownOrBroadcast
 
 /-! # `Client.start`, read as the client it leaves
 
-`Client.start` (`engines/dhcp/src/lib.rs`) begins an exchange from INIT or
+`Client.start` (`crates/engines/dhcp/src/lib.rs`) begins an exchange from INIT or
 INIT-REBOOT: it records the start, empties the offer table, draws a new
 'xid' (the entropy source's word at the client's index: a start forgets the
 last 'xid', RFC 2131 §4.1), sends a DHCPDISCOVER or, from INIT-REBOOT with

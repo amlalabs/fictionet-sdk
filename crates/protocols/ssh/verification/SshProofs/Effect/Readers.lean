@@ -2,7 +2,7 @@ import SshProofs.Lemmas.Codec
 import PzBe
 import FictionetProtoSshPz
 
-/-! # Effect lemmas for the readers of `protocols/ssh/src/ssh.rs`
+/-! # Effect lemmas for the readers of `crates/protocols/ssh/src/ssh.rs`
 
 `fixed`, `uint32`, `byte`, `string`, `part`, `field`, `Boolean.parse`,
 `Content.limit`, `fits`, and `DisconnectReason.of`. -/

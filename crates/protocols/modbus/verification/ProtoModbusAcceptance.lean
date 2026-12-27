@@ -6,7 +6,7 @@ import ModbusProofs.Top.CoilsEmit
 
 /-! # RFC acceptance: the Modbus codec
 
-The top theorems of `protocols/modbus` (`ModbusRfc`), each checked against
+The top theorems of `crates/protocols/modbus` (`ModbusRfc`), each checked against
 the Modbus spec (`rfc/modbus`, `ModbusProtoSpec`). Each mutant gives a wrong
 answer that the spec rules out on one concrete PDU or ADU. -/
 

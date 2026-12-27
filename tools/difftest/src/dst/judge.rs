@@ -3701,7 +3701,7 @@ pub fn judge(s: &Scenario, out: &Outcome) -> Judged {
     if out.busy_poll {
         j.findings.push(finding(
             "busy-poll",
-            "the no-hangs clause (base/core/verification/LayerNoHangs.lean, NoHangs)",
+            "the no-hangs clause (crates/base/core/verification/LayerNoHangs.lean, NoHangs)",
             Level::Must,
             Who::Subject,
             "run".into(),

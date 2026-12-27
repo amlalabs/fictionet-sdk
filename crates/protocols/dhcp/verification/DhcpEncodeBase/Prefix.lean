@@ -6,7 +6,7 @@ import DhcpDerived
 
 Proves the pure `#![no_std]` wire encoder (`write_fixed`, `validate_options`,
 `emit_direct`, `emit_allocated`, `encode_message_padded`, `encode_message`)
-and reply option ordering (`order_reply_options`) in `protocols/dhcp/src/dhcp.rs`
+and reply option ordering (`order_reply_options`) in `crates/protocols/dhcp/src/dhcp.rs`
 against the wire format, encoding, and reply ordering rules of `DhcpProtoSpec`:
 
 * `encode_message_padded_sound` / `encode_message_sound`: any payload emitted by

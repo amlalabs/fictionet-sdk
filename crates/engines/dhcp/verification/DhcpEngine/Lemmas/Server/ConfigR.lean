@@ -11,7 +11,7 @@ import DhcpEngine.Effect.Server.Config.Sound
 
 /-! # What a sound configuration gives the server
 
-From `config::sound` (`engines/dhcp/src/server/config.rs`): pools that
+From `config::sound` (`crates/engines/dhcp/src/server/config.rs`): pools that
 share no address, each subnet number under its mask, and leases of at
 least a second and below 0xffffffff (`sound_facts`). The pool lookups as
 the spec's `ServerConfig` sees them: `pool_of_spec` (`poolAt`, so

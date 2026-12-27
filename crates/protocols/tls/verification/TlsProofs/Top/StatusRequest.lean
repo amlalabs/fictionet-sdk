@@ -2,7 +2,7 @@ import TlsProofs.Lemmas.Bodies
 
 /-! # The client's `status_request` data (RFC 6066 section 8)
 
-The reader of `StatusRequest` in `protocols/tls/src/tls.rs` against the TLS
+The reader of `StatusRequest` in `crates/protocols/tls/src/tls.rs` against the TLS
 framing of `Tls.statusRequestCH`: the status type octet, then for OCSP
 `ResponderID responder_id_list<0..2^16-1>` (each `opaque
 ResponderID<1..2^16-1>`) and `opaque Extensions<0..2^16-1>`, and for any

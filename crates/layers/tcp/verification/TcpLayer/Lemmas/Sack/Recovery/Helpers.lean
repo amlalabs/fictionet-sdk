@@ -28,7 +28,7 @@ import TcpLayer.Effect.Conn.Constants
 
 /-! # The connection's SACK loss recovery, against RFC 6675
 
-The connection-level functions of `layers/tcp` that run loss recovery from
+The connection-level functions of `crates/layers/tcp` that run loss recovery from
 the SACK scoreboard (`arrive.rs` `sack_recovery`; `output.rs` `plan_lost`,
 `plan_first`, `plan_resend`, `plan_owed`, `resent`), each against
 `TcpProtoSpec.SackRecovery` (`rfc/tcp`), through the slice-level theorems
@@ -36,7 +36,7 @@ of `TcpLayerScoreboard`.
 
 The scoreboard is `Conn.sacked`, a `Runs<E>` on the caller's storage. Where
 a theorem reads it, it assumes the storage law `PoolProofs.Lawful` of
-`base/core/verification/Pool.lean` for `E` (the storage shows one slice through
+`crates/base/core/verification/Pool.lean` for `E` (the storage shows one slice through
 `AsRef` and `AsMut`), and the board is that of the rows the law's `view`
 shows: `board⟦lw.view c.sacked.rows, c.sacked.len⟧`, a notation.
 

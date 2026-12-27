@@ -12,8 +12,8 @@ import UdpLayer.Inv.Sim
 /-! # Concrete borrowed (`&mut [T]`) and owned (`Vec<T>`) stack storage laws
 
 Builds the exact IP, TCP, UDP, and `SocketSet` storage dictionaries that
-`net/src/iface/arenas.rs` (`BorrowTcp`, `BorrowUdp`),
-`net/src/iface/owned.rs` (`OwnedTcp`, `OwnedUdp`), and `stack/src/compose.rs`
+`crates/net/src/iface/arenas.rs` (`BorrowTcp`, `BorrowUdp`),
+`crates/net/src/iface/owned.rs` (`OwnedTcp`, `OwnedUdp`), and `crates/stack/src/compose.rs`
 instantiate over borrowed `&mut [T]` and owned `alloc::vec::Vec<T>`, and
 discharges every storage-law hypothesis required by the IP, TCP, UDP, `stack`,
 and `net` top theorems. -/
@@ -260,8 +260,8 @@ end BorrowedMutSlice
 
 section OwnedVec
 
-/-- Owned `Vec<T>` IP layer `memory.Memory` matching `stack/src/compose.rs`
-and `net/src/lib.rs`. -/
+/-- Owned `Vec<T>` IP layer `memory.Memory` matching `crates/stack/src/compose.rs`
+and `crates/net/src/lib.rs`. -/
 def vecIpMemory :
     fictionet_layer_ip.memory.Memory Unit
       (alloc.vec.Vec fictionet_layer_ip.Cidr4)

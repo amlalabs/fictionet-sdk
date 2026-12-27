@@ -2,7 +2,7 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckOpen
 
 /-! # Reached sequence positions sit below the receive shift guard
 
-The native header-predicted receive path (layers/tcp/src/lib.rs
+The native header-predicted receive path (crates/layers/tcp/src/lib.rs
 `take_predicted`) runs only when `(recv.next >> 61) == 0`. Every sequence
 position the loopback handshake reaches is `CYCLE + ISS + 1` for a 32-bit
 ISS, so it is at most `2^33`, far below `2^61`. These lemmas give that bound

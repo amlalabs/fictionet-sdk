@@ -117,7 +117,7 @@ pub type FromIp<'a> = Up<Datagram<&'a [u8]>, Errored<&'a [u8]>>;
 /// record carries the segment's length (RFC 1122 3.4 SEND's `len`).
 pub type ToIp = IpSend<u32, ()>;
 
-/// What TCP tells the layer above of a stream (`interfaces/streams`): its
+/// What TCP tells the layer above of a stream (`crates/interfaces/streams`): its
 /// asynchronous reports (`Notice::Report`) and refused calls.
 pub type ToUser = Notice<TcpRowReport, TcpError>;
 
@@ -321,7 +321,7 @@ pub(crate) const DEFERRED_OWED: u8 = 0x02;
 pub struct Tcp<M: Memory> {
     /// The rows.
     ///
-    /// Public because the stack's fused egress (`stack/src/tx.rs`, translated
+    /// Public because the stack's fused egress (`crates/stack/src/tx.rs`, translated
     /// and proved) reads it.
     pub(crate) rows: M::Rows,
     /// The control replies owed, `owed_len` from `owed_start` round, in the owed
@@ -349,7 +349,7 @@ pub struct Tcp<M: Memory> {
     pub(crate) turn: usize,
     /// What `prepare` chose.
     ///
-    /// Public because the stack's fused egress (`stack/src/tx.rs`, translated
+    /// Public because the stack's fused egress (`crates/stack/src/tx.rs`, translated
     /// and proved) reads it.
     pub(crate) prepared: Prepared,
     /// The row's segment `prepare` chose, built, kept in place for `emit`
@@ -361,7 +361,7 @@ pub struct Tcp<M: Memory> {
     /// Fast-path flag: true only when at least one row has pending negative
     /// delivery advice for IP (`ADVISE_DELIVPROB`, RFC 9293 §3.8.3 (b)).
     ///
-    /// Public because the stack's fused egress (`stack/src/tx.rs`, translated
+    /// Public because the stack's fused egress (`crates/stack/src/tx.rs`, translated
     /// and proved) reads it.
     pub(crate) advice_owed: bool,
     /// What the last ICMP error [`Tcp::report`] took reports of a path,

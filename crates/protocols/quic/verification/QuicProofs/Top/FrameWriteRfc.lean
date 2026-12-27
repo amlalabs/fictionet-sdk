@@ -2,7 +2,7 @@ import QuicProofs.Effect.FrameWrite
 
 /-! # QUIC frames written against the QUIC RFC spec
 
-The frame writer of `protocols/quic` (`Frame::write_to`, `src/quic.rs`)
+The frame writer of `crates/protocols/quic` (`Frame::write_to`, `src/quic.rs`)
 stated against the QUIC RFC spec (`rfc/quic`, `QuicProtoSpec`) directly.
 A translated octet is the spec octet with the same bits (`octs`); the
 octets of a span `sp` of the source octets `bytes` are written

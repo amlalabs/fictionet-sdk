@@ -18,7 +18,7 @@ import FictionetLayerTcp.Groups.output_Conn_fill_sack_loop0
 
 /-! # Row readers `prepare` reaches, part 2
 
-Each reads its row and never its path MSS (native `layers/tcp/src`: none of
+Each reads its row and never its path MSS (native `crates/layers/tcp/src`: none of
 them reads `send_cold.path_mss`), so it answers the same on the row with the
 path MSS set.
 -/

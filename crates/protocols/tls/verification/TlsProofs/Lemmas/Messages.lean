@@ -2,7 +2,7 @@ import TlsProofs.Lemmas.Extensions
 
 /-! # TLS 1.3 handshake message bodies (RFC 8446 section 4)
 
-The readers of `protocols/tls/src/tls.rs` for the handshake message bodies
+The readers of `crates/protocols/tls/src/tls.rs` for the handshake message bodies
 that carry an extension block, each sound and complete
 (`TlsWireRead.Sound`, `TlsWireRead.Complete`) against its grammar in
 `TlsProtoSpec`: `EncryptedExtensions`, `CertificateRequest13`,

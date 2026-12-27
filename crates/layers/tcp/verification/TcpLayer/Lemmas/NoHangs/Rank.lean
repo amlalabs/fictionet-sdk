@@ -5,7 +5,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 `nhRank mem s`: twice the time left before `seq.FAR` on the host's clock,
 and one while the host's own wake has come on its clock and is before
 `seq.FAR - 1`. It is the `rank` of `Machines.Calls.NoHangs.wakes` for TCP,
-the `rank` that `layers/tcp/tests/suite/no_hangs.rs` checks.
+the `rank` that `crates/layers/tcp/tests/suite/no_hangs.rs` checks.
 
 A wake of `seq.FAR - 1` is not counted. A host whose clock is `seq.FAR - 1`
 (a call at `u64::MAX - 1` or later) with a TIME-WAIT row whose 2 MSL

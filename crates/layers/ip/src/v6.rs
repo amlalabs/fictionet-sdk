@@ -199,7 +199,7 @@ const fn ends(decoded: &Result<V6, Refusal>, p: &[u8]) -> Option<(u128, u128)> {
 
 /// An IPv6 packet from the link, its frame addressed as `link`: its
 /// headers walked by the IPv6 codec, a fragment reassembled, the whole
-/// packet handed up with IP's facts about it (`interfaces/datagrams`'
+/// packet handed up with IP's facts about it (`crates/interfaces/datagrams`'
 /// `Datagram`, its octets read in place), `ICMPv6` answered here.
 #[cold]
 #[inline(never)]

@@ -8,7 +8,7 @@ import Http1DecoderBody.DecoderScanSpecs
 
 /-! # Bridge: `decoder.rs`, the decoder's own moves
 
-`protocols/http1/src/http1/decoder.rs` steps one side of a connection over
+`crates/protocols/http1/src/http1/decoder.rs` steps one side of a connection over
 the octets of the stream, a segment at a time. This file proves, for the
 decoder's own functions, that the translated function returns `ok` and what
 it returns, in the spec's terms (`Http1Spec`, `Http1Spec.Ref`):

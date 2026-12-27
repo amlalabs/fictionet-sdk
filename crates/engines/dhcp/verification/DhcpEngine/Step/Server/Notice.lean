@@ -9,7 +9,7 @@ import DhcpEngine.Effect.Server.Notice.Decline
 /-! # DHCPDECLINE and DHCPRELEASE against the RFC
 
 `decline_contract` and `release_contract`: the translated
-`Server::decline` and `Server::release` (`engines/dhcp/src/server/notice.rs`)
+`Server::decline` and `Server::release` (`crates/engines/dhcp/src/server/notice.rs`)
 make, from every invariant state, steps the `.decline` and `.release` cases
 of `Dhcp.ServerStep` (`rfc/dhcp/DhcpBehavior.lean`) allow, with no reply,
 and keep the invariant.

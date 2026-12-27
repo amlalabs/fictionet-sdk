@@ -9,7 +9,7 @@ What each check `Message::emitter` makes for the sender rules
 (`Dns.SenderRules`) accepts, stated over the translated functions'
 arguments: `section_count`, `check_opcode`, `check_type`,
 `check_option_code`, `check_options`, `sig0`, `check_rcode` and
-`sender_record` (protocols/dns/src/dns/message.rs). The assembly into
+`sender_record` (crates/protocols/dns/src/dns/message.rs). The assembly into
 `Dns.SenderRules` of a whole message is in the encoder's top theorem. -/
 
 open Aeneas Aeneas.Std Result fictionet_proto_dns

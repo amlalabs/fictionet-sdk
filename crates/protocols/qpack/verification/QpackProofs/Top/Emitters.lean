@@ -4,7 +4,7 @@ set_option autoImplicit false
 
 /-! # The writers, stated against the RFC spec alone
 
-The emitters of `protocols/qpack/src/qpack.rs` against the QPACK RFC spec
+The emitters of `crates/protocols/qpack/src/qpack.rs` against the QPACK RFC spec
 (RFC 9204 Sections 4.1, 4.3, 4.4 and 4.5). -/
 
 open Aeneas Aeneas.Std Result

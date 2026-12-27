@@ -30,7 +30,7 @@ import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Phase 4 (`TcpLayerTopTimersTickReturnRun`): the R2 returns of `Conn::tick`, run
 
-`output.Conn.tick` (`layers/tcp/src/output.rs` `fn tick`) on a SYN-RECEIVED row whose wake
+`output.Conn.tick` (`crates/layers/tcp/src/output.rs` `fn tick`) on a SYN-RECEIVED row whose wake
 is reached, whose user timeout is not due, and whose retransmission timer is reached with the
 SYN-ACK outstanding runs `retransmit_timeout`. When R2 is reached there (`R2Hit`), the row first
 takes the R1 marks (`R1Marked`: negative advice owed, and the first time with reports on the

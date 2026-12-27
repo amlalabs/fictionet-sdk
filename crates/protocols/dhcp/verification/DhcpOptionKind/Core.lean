@@ -2,7 +2,7 @@ import DhcpDecode
 
 /-! # RFC 2132 option kind validation and NVT ASCII NUL-free check
 
-Proves the option kind helpers of `protocols/dhcp/src/dhcp.rs` against the
+Proves the option kind helpers of `crates/protocols/dhcp/src/dhcp.rs` against the
 DHCP protocol spec (`DhcpProtoSpec`):
 
 * `is_nvt_text_option_spec`: matches `Dhcp.kindOf c = some (.text true)`.

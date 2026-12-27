@@ -34,7 +34,7 @@ local notation "cv⟦" c "⟧" =>
 
 /-! # Congestion control against `rfc/tcp` (RFC 5681)
 
-The RFC 5681 congestion control algorithms in `layers/tcp/src/congestion.rs`,
+The RFC 5681 congestion control algorithms in `crates/layers/tcp/src/congestion.rs`,
 proved directly against `rfc/tcp` (`TcpProtoSpec`):
 
 * `initial_window_rfc`: `congestion.initial_window` matches

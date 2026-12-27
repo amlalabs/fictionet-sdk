@@ -18,7 +18,7 @@ A clone of the TCP layer is the layer itself: every connection with its
 buffers, the segments held out of order, those not acknowledged, its timers
 and its congestion control; the resets owed; and the keys. `owned_copies` is
 the theorem on vectors, the memory of `OwnedTcp` in
-`net/src/iface/owned.rs`.
+`crates/net/src/iface/owned.rs`.
 -/
 
 open Aeneas Aeneas.Std Result

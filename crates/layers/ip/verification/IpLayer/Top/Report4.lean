@@ -12,7 +12,7 @@ import Library
 
 /-! # What `v4::report` and `v4::refused` answer
 
-`v4::report` (`layers/ip/src/v4.rs`) makes the ICMPv4 error about a datagram.
+`v4::report` (`crates/layers/ip/src/v4.rs`) makes the ICMPv4 error about a datagram.
 It sends none about a datagram RFC 1122 section 3.2.2 forbids one for, and none
 that cannot leave (no first hop, no place among the messages owed); it takes a
 token of the error rate only for an error that could leave (`ErrorLeaves`), and

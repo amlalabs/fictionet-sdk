@@ -1,5 +1,5 @@
 #![no_std]
-// `?` on an `Option` translates to an Aeneas axiom (CONTRIBUTING.md), so the
+// `?` on an `Option` translates to an Aeneas axiom (.github/CONTRIBUTING.md), so the
 // static table lookup keeps its matches.
 #![allow(clippy::question_mark)]
 // The bounded casts avoid the opaque integer TryFrom operations in Aeneas.

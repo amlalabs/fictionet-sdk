@@ -38,7 +38,7 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersBurstSent
 
-/-- The timer resend end `Conn::sent_cold` leaves (`layers/tcp/src/output.rs`, `sent_cold`). -/
+/-- The timer resend end `Conn::sent_cold` leaves (`crates/layers/tcp/src/output.rs`, `sent_cold`). -/
 private theorem sent_cold_end {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -51,7 +51,7 @@ private theorem sent_cold_end {B E : Type}
         (match row.incarnation.congestion.recovery with | .Timeout => true | _ => false) := by
   exact TcpLayerTopTimersEmitSent.sent_cold_timer_end iR iM eR eM row row' plan prevMax endSeq now tx h
 
-/-- The sender state `output.Conn.sent` leaves (`layers/tcp/src/output.rs`, `Conn::sent`).
+/-- The sender state `output.Conn.sent` leaves (`crates/layers/tcp/src/output.rs`, `Conn::sent`).
 `endSeq` is the end of the sequence space the planned segment `pl` uses. SND.UNA and the
 window stay; SND.NXT moves to `endSeq` only when the segment uses sequence space; SND.MAX
 covers `endSeq`; the recovery phase stays; no resend is owed again; and the timer resend

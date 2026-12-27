@@ -3,8 +3,8 @@ import TcpLayer.Inv.TopInv.PawsUsed
 /-! # What a record's agreement has from the peer's first SYN (`FirstValues`)
 
 A SYN may have an option more than once, and rfc/tcp lets a receiver use any one of the values. TCP uses the
-first (`Options.record` in protocols/tcp/src/segment.rs keeps a value it has), and of two SYNs of a crossed open
-those of the first (`crossing_syn_ack` in layers/tcp/src/arrive.rs reads neither option). It uses timestamps
+first (`Options.record` in crates/protocols/tcp/src/segment.rs keeps a value it has), and of two SYNs of a crossed open
+those of the first (`crossing_syn_ack` in crates/layers/tcp/src/arrive.rs reads neither option). It uses timestamps
 only when that first SYN has them (`agree` there). `TakesFirst` says it of one log, `FirstValues` of every
 incarnation of every record. Once the peer's SYN is processed the log's growth changes nothing
 (`TakesFirst.grow`), so only a step that processes the first SYN has something to show. -/

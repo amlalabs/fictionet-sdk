@@ -1,7 +1,7 @@
 #![no_std]
 //! One HTTP/3 connection endpoint over a QUIC stream provider (RFC 9114,
 //! with the stream rules of RFC 9000), written transition by transition
-//! from `CoreStep` in `engines/http3/verification/Http3EngineSpec.lean`.
+//! from `CoreStep` in `crates/engines/http3/verification/Http3EngineSpec.lean`.
 //! No I/O: the provider and the application hand the engine one event at a
 //! time; the engine queues provider commands (`Lower`) and application
 //! notifications (`Upper`), and they take them with `Event::Drain`.

@@ -2,7 +2,7 @@ import Http1BridgeUriScheme
 
 /-! # The scheme reader, against RFC 3986 3.1
 
-`uri::scheme` (`protocols/http1/src/http1/uri.rs`) returns where the octets
+`uri::scheme` (`crates/protocols/http1/src/http1/uri.rs`) returns where the octets
 from `frm` stop being a scheme: it returns the end of the longest prefix
 that is `scheme = ALPHA *( ALPHA / DIGIT / "+" / "-" / "." )`, or `frm` when
 no scheme starts there. `scheme_rfc` states that against `Http1Spec.scheme`

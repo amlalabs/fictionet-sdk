@@ -4,8 +4,8 @@ import DhcpEngine.Effect.Send.Message
 
 /-! # The options of a client send, one function at a time
 
-`engines/dhcp/src/lib.rs` writes a client `Send` through
-`protocols/dhcp`'s `Writer`: `put` appends one option, and `write_address`,
+`crates/engines/dhcp/src/lib.rs` writes a client `Send` through
+`crates/protocols/dhcp`'s `Writer`: `put` appends one option, and `write_address`,
 `write_lease`, `write_client_id`, `write_extras` and `write_diagnostic`
 each write the options of one part of the send. `Wrote fx sn fl w out E B
 r`: the call `r` succeeds and adds the octets `B` after the options `E`

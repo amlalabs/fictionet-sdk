@@ -4,7 +4,7 @@ import Tls.Facts.ProtoSpec
 
 /-! # TLS records, handshake messages and a certificate entry's status
 
-Three readers in `protocols/tls/src/tls.rs`, each built from one
+Three readers in `crates/protocols/tls/src/tls.rs`, each built from one
 `fictionet-pz` combinator, against the wire grammar of the spec
 (`TlsProtoSpec`, RFC 8446):
 

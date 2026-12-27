@@ -9,7 +9,7 @@ addresses whose solicitation was not refused at `t`. With the arrays of
 `Link<Arrays>` it is at most `8 + 24 + 3 + 24 + 4 = 63` (`tightAt_le`).
 Every `unsent` at one time lowers it
 (`LinkLayerTop.prepare_some_unsent_tight_lt`): checked natively on every
-move, part by part (`layers/link/src/no_hangs_tests.rs`,
+move, part by part (`crates/layers/link/src/no_hangs_tests.rs`,
 `the_tight_silent_measure_falls`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link

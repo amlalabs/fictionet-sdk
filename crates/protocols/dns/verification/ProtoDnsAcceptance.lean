@@ -384,7 +384,7 @@ within the limits and meets the rules, is refused. -/
   Dns.MustReplyFormErr => DnsRows.reader_mustReply
   Dns.PipelinedQueriesHandled => DnsRows.parse_pipelined
   Dns.TcpWritesRecommended => DnsRows.write_tcpWrites
-  -- The codec's encoder, `Message::emitter` and `WriteMessage` (protocols/dns/src/dns/message.rs),
+  -- The codec's encoder, `Message::emitter` and `WriteMessage` (crates/protocols/dns/src/dns/message.rs),
   -- with `StreamMessage::write_to_prefix` for TCP. `emitter_rfc`: the emitter accepts exactly the
   -- messages within the field limits that meet the sender rules, and what it writes is the
   -- spec's uncompressed encoding, which decodes back to the message and keeps each literal
@@ -399,135 +399,135 @@ within the limits and meets the rules, is refused. -/
   Dns.FullEncoding => DnsEncRows.emitter_fullEncoding
   Dns.CountsFit => DnsEncoder.emitter_rfc
   Dns.RR.WireValid => DnsEncRows.emitter_wireValid
-  -- Queries the stack originates are built by net/src/socket/dns.rs encode_query (QR 0, OPCODE 0,
+  -- Queries the stack originates are built by crates/net/src/socket/dns.rs encode_query (QR 0, OPCODE 0,
   -- OPT version 0, no TSIG); the codec checks SenderRules, the query-only parts are the caller's.
   Dns.QuerySenderRules => not covered
   Dns.RDataTransparent => DnsEncRows.emitter_transparent
   Dns.SenderRules => DnsEncoder.emitter_rfc
-  -- Engine rules covered in the engine's package, engines/dns/verification/EngineDnsAcceptance.lean
+  -- Engine rules covered in the engine's package, crates/engines/dns/verification/EngineDnsAcceptance.lean
   -- (they need the engine's state across messages; no codec function decides them).
   Dns.AxfrQueryTransportOk => not covered
-    -- engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineRetry.lookup_valid_rfc
+    -- crates/engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineRetry.lookup_valid_rfc
   Dns.ClientSessionIdle => not covered
-    -- engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineIdle.close_if_idle_rfc
+    -- crates/engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineIdle.close_if_idle_rfc
   Dns.EdnsFallbackRecommended => not covered
-    -- engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineTakeReply.take_reply_rfc
+    -- crates/engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineTakeReply.take_reply_rfc
   Dns.Pairwise₂ => not covered
-    -- engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineReply.question_fits_one_rfc
+    -- crates/engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineReply.question_fits_one_rfc
   Dns.PortExclusionsUnavailable => not covered
-    -- engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineConfig.usable_port_rfc
+    -- crates/engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineConfig.usable_port_rfc
   Dns.QueryPortRange => not covered
-    -- engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineConfig.usable_port_rfc
+    -- crates/engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineConfig.usable_port_rfc
   Dns.QuestionMatches => not covered
-    -- engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineReply.question_fits_one_rfc
+    -- crates/engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineReply.question_fits_one_rfc
   Dns.ResolverResponseMatches => not covered
-    -- engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineReplyLookup.reply_lookup_udp_rfc
+    -- crates/engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineReplyLookup.reply_lookup_udp_rfc
   Dns.ResponseMatches => not covered
-    -- engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineReplyLookup.reply_lookup_udp_rfc
+    -- crates/engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineReplyLookup.reply_lookup_udp_rfc
   Dns.StandardQuestionError => not covered
-    -- engines/dns/verification/EngineDnsAcceptance.lean: DnsResponderOverflow.answer_overflow_rfc
+    -- crates/engines/dns/verification/EngineDnsAcceptance.lean: DnsResponderOverflow.answer_overflow_rfc
   Dns.StandardQuestionOverflow => not covered
-    -- engines/dns/verification/EngineDnsAcceptance.lean: DnsResponderOverflow.answer_overflow_rfc
+    -- crates/engines/dns/verification/EngineDnsAcceptance.lean: DnsResponderOverflow.answer_overflow_rfc
   Dns.TcReplyHandling => not covered
-    -- engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineTakeReply.take_reply_rfc
+    -- crates/engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineTakeReply.take_reply_rfc
   Dns.UdpReplyAddressing => not covered
-    -- engines/dns/verification/EngineDnsAcceptance.lean: DnsResponderUdp.udp_reply_rfc
+    -- crates/engines/dns/verification/EngineDnsAcceptance.lean: DnsResponderUdp.udp_reply_rfc
   Dns.UdpRequestFits => not covered
-    -- engines/dns/verification/EngineDnsAcceptance.lean: DnsQueryWire.query_wire_fits_rfc
+    -- crates/engines/dns/verification/EngineDnsAcceptance.lean: DnsQueryWire.query_wire_fits_rfc
   Dns.Endpoint.SameFamily => not covered
-    -- engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineConfig.endpoint_same_addr_rfc
+    -- crates/engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineConfig.endpoint_same_addr_rfc
   Dns.Endpoint.Valid => not covered
-    -- engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineConfig.endpoint_valid_rfc
+    -- crates/engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineConfig.endpoint_valid_rfc
   Dns.Name.AtOrBelow => not covered
-    -- engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineNames.zones_below_rfc
+    -- crates/engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineNames.zones_below_rfc
   Dns.Name.Equiv => not covered
-    -- engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineNames.zones_same_name_rfc
-  -- Engine rules the DNS engine implements (engines/dns/src), not covered yet; owner
+    -- crates/engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineNames.zones_same_name_rfc
+  -- Engine rules the DNS engine implements (crates/engines/dns/src), not covered yet; owner
   -- named per row. They need a resolver's or server's state across messages.
   Dns.AxfrTransportOk => not covered
-    -- engines/dns/src/responder/resolve.rs:answer: AXFR and IXFR queries over UDP are dropped.
+    -- crates/engines/dns/src/responder/resolve.rs:answer: AXFR and IXFR queries over UDP are dropped.
   Dns.ClientIdleCloseRecommended => not covered
-    -- engines/dns/src/tick.rs:close_if_idle: idle client connections closed next tick; negotiated
+    -- crates/engines/dns/src/tick.rs:close_if_idle: idle client connections closed next tick; negotiated
     -- idle timeout not read.
   Dns.ConcurrentConnectionsRecommended => not covered
-    -- engines/dns/src/tick.rs:open_choice: OpeningTo(remote) => Wait; never a second TCP
+    -- crates/engines/dns/src/tick.rs:open_choice: OpeningTo(remote) => Wait; never a second TCP
     -- connection to one server.
   Dns.ConnectionReuseRecommended => not covered
-    -- engines/dns/src/tick.rs:service_tcp: sends on an existing connection before open_choice.
+    -- crates/engines/dns/src/tick.rs:service_tcp: sends on an existing connection before open_choice.
   Dns.FormErrReply => not covered
-    -- engines/dns/src/responder/resolve.rs:malformed: FORMERR with ID, OPCODE and RD copied, the
+    -- crates/engines/dns/src/responder/resolve.rs:malformed: FORMERR with ID, OPCODE and RD copied, the
     -- question echoed when read whole, and OPT when the query had one; no theorem yet.
   Dns.MatchOnConnection => not covered
-    -- engines/dns/src/reply.rs:reply_lookup: Answers::test checks id and route, question_fits;
+    -- crates/engines/dns/src/reply.rs:reply_lookup: Answers::test checks id and route, question_fits;
     -- TCP reply path not wired (no Input::Message).
   Dns.MayIssueOnConnection => not covered
-    -- engines/dns/src/tick.rs:fresh: !lookups.any(Transmission{route,id}); tcp_connection picks a
+    -- crates/engines/dns/src/tick.rs:fresh: !lookups.any(Transmission{route,id}); tcp_connection picks a
     -- connection where the ID is fresh.
   Dns.NotImpResponse => not covered
-    -- engines/dns/src/responder/resolve.rs:answer: OPCODE other than 0 gets NOTIMP with ID,
+    -- crates/engines/dns/src/responder/resolve.rs:answer: OPCODE other than 0 gets NOTIMP with ID,
     -- OPCODE and RD copied; no theorem yet.
   Dns.OptNotForwarded => not covered
-    -- engines/dns/src/tick.rs:send: OPT built from the lookup's udp_size, version 0 (net encodes
+    -- crates/engines/dns/src/tick.rs:send: OPT built from the lookup's udp_size, version 0 (net encodes
     -- it).
   Dns.OptProcessing => not covered
-    -- engines/dns/src/message.rs:opt_ttl: only the first OPT TTL is read; no option codes are
+    -- crates/engines/dns/src/message.rs:opt_ttl: only the first OPT TTL is read; no option codes are
     -- read.
   Dns.OutstandingPortsDiffer => not covered
-    -- engines/dns/src/tick.rs:udp_route: PortTaken refuses a port used by another lookup, but
+    -- crates/engines/dns/src/tick.rs:udp_route: PortTaken refuses a port used by another lookup, but
     -- skips the lookup's own handle: two attempts of one lookup can share a port.
   Dns.PayloadAdvertisementRecommended => not covered
-    -- engines/dns/src/lookup.rs:begin: row.udp_size = udp_receive.
+    -- crates/engines/dns/src/lookup.rs:begin: row.udp_size = udp_receive.
   Dns.PipelinedQueriesAnsweredRecommended => not covered
-    -- engines/dns/src/responder/stream.rs:serve answers every whole frame of a stream in order;
+    -- crates/engines/dns/src/responder/stream.rs:serve answers every whole frame of a stream in order;
     -- no theorem yet.
   Dns.PipeliningRecommended => not covered
-    -- engines/dns/src/tick.rs:service_tcp: sends on a connection with a fresh ID without waiting;
+    -- crates/engines/dns/src/tick.rs:service_tcp: sends on a connection with a fresh ID without waiting;
     -- TCP not wired in net.
   Dns.ResolverResponseValid => not covered
-    -- engines/dns/src/reply.rs:reply_lookup: QR, OPCODE 0, route, ID, size, deadline, question;
+    -- crates/engines/dns/src/reply.rs:reply_lookup: QR, OPCODE 0, route, ID, size, deadline, question;
     -- TSIG/SIG(0) waiver absent.
   Dns.ResponseTransportOk => not covered
-    -- net/src/socket/dns_server.rs: a TCP reply goes back on its connection, a UDP reply to the
+    -- crates/net/src/socket/dns_server.rs: a TCP reply goes back on its connection, a UDP reply to the
     -- datagram's endpoints; no theorem yet.
   Dns.RetryAfterCloseRecommended => not covered
-    -- engines/dns/src/lookup.rs:lose: removes attempts on the closed connection, next = now.
+    -- crates/engines/dns/src/lookup.rs:lose: removes attempts on the closed connection, next = now.
   Dns.SupportsBothTransports => not covered
-    -- engines/dns/src/tick.rs:service_one: engine has UDP and TCP; net/src/socket/dns.rs ignores
+    -- crates/engines/dns/src/tick.rs:service_one: engine has UDP and TCP; crates/net/src/socket/dns.rs ignores
     -- TCP outputs; retry_tcp only from tests.
   Dns.TcpCloseAllowed => not covered
-    -- engines/dns/src/lib.rs:Dns::step: Input::PartialRead => None.
+    -- crates/engines/dns/src/lib.rs:Dns::step: Input::PartialRead => None.
   Dns.TcpCloseRecommended => not covered
-    -- engines/dns/src/tick.rs:close_if_idle: keeps busy connections open; only the dormant branch
+    -- crates/engines/dns/src/tick.rs:close_if_idle: keeps busy connections open; only the dormant branch
     -- is coded.
   Dns.TcpResponseStep => not covered
-    -- engines/dns/src/reply.rs:reply_lookup: first_answered matches by route/ID/size/question;
+    -- crates/engines/dns/src/reply.rs:reply_lookup: first_answered matches by route/ID/size/question;
     -- removal in retry.rs consume_attempt (tests only).
   Dns.TcpServerSchedulingRecommended => not covered
-    -- engines/dns/src/lib.rs:Dns::step: step never blocks; connection table of C rows.
+    -- crates/engines/dns/src/lib.rs:Dns::step: step never blocks; connection table of C rows.
   Dns.UdpResponseFits => not covered
-    -- engines/dns/src/reply.rs:Answers::test: received UDP reply size <= offered(opt); no code
+    -- crates/engines/dns/src/reply.rs:Answers::test: received UDP reply size <= offered(opt); no code
     -- sends a UDP response with data.
   Dns.UnpredictableQueryIdentity => not covered
-    -- engines/dns/src/tick.rs:udp_route: takes the driver's (id, port) draw when usable and free;
+    -- crates/engines/dns/src/tick.rs:udp_route: takes the driver's (id, port) draw when usable and free;
     -- net supplies it from cx.rand_u32().
   Dns.UnsupportedQuestionError => not covered
-    -- engines/dns/src/responder/resolve.rs:answer: OPCODE other than 0 gets NOTIMP; no theorem
+    -- crates/engines/dns/src/responder/resolve.rs:answer: OPCODE other than 0 gets NOTIMP; no theorem
     -- yet.
   -- Rules no Rust in the SDK implements (finding): no zone loading or answering, no RR,
   -- negative or failure cache, no forwarder, no responder that writes records, AA, AD,
   -- CD or TC. What is absent, per row.
   Dns.A6PadsOnLoad => not covered
-    -- no zone loader (Input::ReplaceZones unlanded, engines/dns/src/zones.rs:9); codec a6_byte
+    -- no zone loader (Input::ReplaceZones unlanded, crates/engines/dns/src/zones.rs:9); codec a6_byte
     -- only checks byte > 128, not pad bits.
   Dns.AaOnlyForServedZones => not covered
-    -- engines/dns/src/responder: AA is set for the question's zone; no theorem yet.
+    -- crates/engines/dns/src/responder: AA is set for the question's zone; no theorem yet.
   Dns.AdCdDisregarded => not covered
-    -- no code reads AD or CD (engines/dns/src/message.rs flag readers cover QR, AA, TC, opcode,
+    -- no code reads AD or CD (crates/engines/dns/src/message.rs flag readers cover QR, AA, TC, opcode,
     -- RCODE).
   Dns.AdResponseRule => not covered
     -- no code sets AD.
   Dns.AdditionalAddresses => not covered
-    -- engines/dns/src/responder/resolve.rs:additional adds A and AAAA of NS, MX and SRV targets;
+    -- crates/engines/dns/src/responder/resolve.rs:additional adds A and AAAA of NS, MX and SRV targets;
     -- no theorem yet.
   Dns.AnswerRRSetsComplete => not covered
     -- no server builds an answer section.
@@ -586,10 +586,10 @@ within the limits and meets the rules, is refused. -/
   Dns.PureForwarder => not covered
     -- no forwarder or middlebox code.
   Dns.QueryAddressing => not covered
-    -- engine accepts any nonzero server port; port 53 set only in net glue (net/src/socket/dns.rs
+    -- engine accepts any nonzero server port; port 53 set only in net glue (crates/net/src/socket/dns.rs
     -- DNS_PORT).
   Dns.RDataOnLoad => not covered
-    -- no zone loader (Input::ReplaceZones not landed, engines/dns/src/zones.rs); the codec
+    -- no zone loader (Input::ReplaceZones not landed, crates/engines/dns/src/zones.rs); the codec
     -- DataRule checks the RDATA layout only, not the CAA flags or NSEC pseudo-type bits
   Dns.RRSetTtl => not covered
     -- no lowest/differing TTL handling.
@@ -604,15 +604,15 @@ within the limits and meets the rules, is refused. -/
   Dns.ResponseRRSetRules => not covered
     -- no RRSet ordering/dedup; responses carry no records.
   Dns.SelectGlue => not covered
-    -- no glue selection in engines/dns/src, protocols/dns, net/src/socket/dns.rs; the engine
+    -- no glue selection in crates/engines/dns/src, crates/protocols/dns, crates/net/src/socket/dns.rs; the engine
     -- keeps no RRSet cache from replies.
   Dns.ServerFailureCache => not covered
-    -- no failure cache; engines/dns lib.rs Failure enum records why a lookup ended and is never
+    -- no failure cache; crates/engines/dns lib.rs Failure enum records why a lookup ended and is never
     -- stored.
   Dns.ServerFailureCacheUpdate => not covered
-    -- no FailureEntry table in engines/dns/src.
+    -- no FailureEntry table in crates/engines/dns/src.
   Dns.ServerResponseRules => not covered
-    -- engines/dns/src/responder: AD and RA stay clear, CD is copied; no theorem yet.
+    -- crates/engines/dns/src/responder: AD and RA stay clear, CD is copied; no theorem yet.
   Dns.SoaMnameRule => not covered
     -- zones.rs zone_fields_ok only checks primary != origin, never reads the origin SOA MNAME;
     -- test-only.
@@ -625,10 +625,10 @@ within the limits and meets the rules, is refused. -/
   Dns.TargetsNotAliases => not covered
     -- no NS/PTR/MX-not-CNAME check.
   Dns.TcpTruncation => not covered
-    -- engines/dns/src/responder/write.rs:finish truncates to the TCP message limit; no theorem
+    -- crates/engines/dns/src/responder/write.rs:finish truncates to the TCP message limit; no theorem
     -- yet.
   Dns.TerminalAnswer => not covered
-    -- engines/dns/src/responder/resolve.rs builds answer sections; no theorem yet.
+    -- crates/engines/dns/src/responder/resolve.rs builds answer sections; no theorem yet.
   Dns.Truncates => not covered
     -- no code builds a sent message from a full one; TC only read.
   Dns.Truncation => not covered

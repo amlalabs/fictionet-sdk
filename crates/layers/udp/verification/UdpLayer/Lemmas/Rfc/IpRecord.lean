@@ -5,7 +5,7 @@ import DatagramsInterface.Lemmas.Read
 
 /-! # IP's record, read where it lies
 
-`Datagram<()>::ends_in` and `bytes_in` (`interfaces/datagrams`) on an IPv4
+`Datagram<()>::ends_in` and `bytes_in` (`crates/interfaces/datagrams`) on an IPv4
 packet: the header's addresses and the transport's octets. The examples of
 `LayerUdpAcceptance.lean` use them to meet `take_rfc`'s hypotheses on a concrete
 packet. -/

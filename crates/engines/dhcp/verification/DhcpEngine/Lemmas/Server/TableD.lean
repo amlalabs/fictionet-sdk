@@ -10,7 +10,7 @@ import DhcpEngine.Effect.Server.Table.BoundElsewhere
 
 /-! # The server's tables as the spec's database
 
-The searches of `engines/dhcp/src/server/table.rs` the receive path makes,
+The searches of `crates/engines/dhcp/src/server/table.rs` the receive path makes,
 each against the view `dbOf` gives the spec:
 
 * `same_key` is `ClientKey` equality of the keys' readings (`keyOf`);

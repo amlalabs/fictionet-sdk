@@ -190,7 +190,7 @@ theorem ip_meets_rfc_with_changes
 /-! ## Direct RFC 791 / RFC 8200 / RFC 3168 reassembly delivery theorems
 
 Standalone positive delivery theorems for IPv4 (`v4.reassembled` + `Ip.held`)
-and IPv6 (`v6.reassembled` + `Ip.held`) with zero `layers/ip/verification/`
+and IPv6 (`v6.reassembled` + `Ip.held`) with zero `crates/layers/ip/verification/`
 constants in their statements (passes `#rfc_acceptance` Check 2) and universal
 over all configurations accepted by `Ip.build` (zero fixed MTU/buffer literals). -/
 

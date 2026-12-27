@@ -1,4 +1,4 @@
-//! The open-API stack built the way `NetOpenStackInit` (net/verification/NetProofs/Lemmas/TopCore.lean)
+//! The open-API stack built the way `NetOpenStackInit` (crates/net/verification/NetProofs/Lemmas/TopCore.lean)
 //! says, on the real Rust code: `Stack::new` for a medium, address, MTU and seed;
 //! the MTU between IPv4's minimum reassembly size and ICMP's `MESSAGE_MAX`;
 //! TCP's ISN key, its own secret; `Tcp::new` and `Udp::new` on lawful storage.

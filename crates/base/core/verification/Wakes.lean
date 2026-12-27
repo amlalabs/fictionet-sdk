@@ -5,7 +5,7 @@ import all FictionetCore.Groups.Time_due
 import all FictionetCore.Groups.Time_earliest
 @[expose] public section
 
-/-! How wakes combine (`Time::due` and `Time::earliest` in `base/core/src/lib.rs`):
+/-! How wakes combine (`Time::due` and `Time::earliest` in `crates/base/core/src/lib.rs`):
 the translated functions are `Machine.lean`'s `Due` and `earliest`. -/
 
 open Aeneas Aeneas.Std Result

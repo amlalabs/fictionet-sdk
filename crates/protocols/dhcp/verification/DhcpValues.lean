@@ -2,7 +2,7 @@ import DhcpRead
 
 /-! # The values the translation reads from a payload
 
-`protocols/dhcp/src/dhcp.rs` reads the parts of a message that stay in the
+`crates/protocols/dhcp/src/dhcp.rs` reads the parts of a message that stay in the
 payload with four functions: `option` (one code's value, its instances
 joined over the options field, 'file' and 'sname'; RFC 2131 §4.1, RFC 3396
 §5, §7), `chaddr`, `sname` and `file` (RFC 2131 Figure 1, Table 1). This

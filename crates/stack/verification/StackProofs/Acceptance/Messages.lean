@@ -29,7 +29,7 @@ refused nothing. So a poll right after a busy one, and one in which another fram
 covered, nor is a program that drives with the calls for one frame alone.
 
 The host may limit the rate of its errors, and the RFC gives no number for IPv4; this stack documents ten at once
-(`BURST` in `layers/ip/src/icmp.rs`). So the errors are asked for while no more than ten frames came that are no
+(`BURST` in `crates/layers/ip/src/icmp.rs`). So the errors are asked for while no more than ten frames came that are no
 Echo Request.
 
 Left to IP's own rules (`ControlRun`): Echo Requests of more than 68 octets, packets with options, in fragments or with

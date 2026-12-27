@@ -219,7 +219,7 @@ const fn may_report4(source: u32, cast: Cast4, link: LinkCast) -> bool {
 /// An IPv4 packet from the link (RFC 791 section 3.2, RFC 1122 section
 /// 3.2.1), its frame addressed as `link`: its header checked, a fragment
 /// reassembled, the whole datagram handed up with IP's facts about it
-/// (`interfaces/datagrams`' `Datagram`, its octets read in place), ICMP
+/// (`crates/interfaces/datagrams`' `Datagram`, its octets read in place), ICMP
 /// answered here.
 #[allow(
     clippy::inline_always,

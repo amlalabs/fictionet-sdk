@@ -2,7 +2,7 @@
 #![forbid(unsafe_code)]
 //! One HTTP/1.1 connection, client or server, over an established byte
 //! stream (RFC 9112, with the connection rules of RFC 9110), written rule by
-//! rule from `engines/http1/verification/Http1EngineSpec.lean`. No I/O: the
+//! rule from `crates/engines/http1/verification/Http1EngineSpec.lean`. No I/O: the
 //! engine pulls stream events from below and commands from the application
 //! above, and gives stream commands down and events up when asked.
 //!

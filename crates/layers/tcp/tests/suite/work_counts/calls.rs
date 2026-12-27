@@ -1,7 +1,7 @@
 //! Work counts: the calls lane's entrances (`new`, the host calls,
 //! `set_cookie_key`, the in-place stream calls), counted on the
 //! counting host on two sizes against the bounds of
-//! `stack/verification/work/StackWork/Tcp/Bounds.lean` (section "Calls lane").
+//! `crates/stack/verification/work/StackWork/Tcp/Bounds.lean` (section "Calls lane").
 //!
 //! The sizes the bounds name are varied together: 4 rows and 4 owed places,
 //! then 32 and 32; the data a call writes or the buffer it reads into, 16

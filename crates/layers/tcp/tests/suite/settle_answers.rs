@@ -1,5 +1,5 @@
 //! What `Tcp::settle` answers, by the rules of `SettleAnswers`
-//! (`layers/tcp/verification/LayerTcpAcceptance/SettleAnswers.lean`): `true`
+//! (`crates/layers/tcp/verification/LayerTcpAcceptance/SettleAnswers.lean`): `true`
 //! exactly when the place holds a row, every connection of it is CLOSED, no
 //! report of it waits, and a reset it owes has room; `false` changes nothing;
 //! and a settled name is a connection that does not exist.

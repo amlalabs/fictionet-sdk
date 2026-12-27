@@ -57,7 +57,7 @@ structure Host where
 
 /-- A: the stack under test. R2 is the configuration's default, 180 s for
 data and for a SYN (`DEFAULT_R2_MS`, `MIN_R2_SYN_MS`,
-`layers/tcp/src/conn.rs`). -/
+`crates/layers/tcp/src/conn.rs`). -/
 def hostA : Host := ⟨macA, ipA, 24, ip6A, 1500, 1000, 180000⟩
 
 /-- B, when it is a stack too (D12). -/

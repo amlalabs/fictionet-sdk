@@ -6,7 +6,7 @@ import Http2Proofs.Top.Top
 
 /-! # RFC acceptance: HTTP/2 framing
 
-The top theorems of `protocols/http2`, each checked against the HTTP/2 spec
+The top theorems of `crates/protocols/http2`, each checked against the HTTP/2 spec
 (`rfc/http2`: `Http2.Spec.Core`, and the frame properties of `Http2.Spec.Wire`),
 and the coverage of the spec's codec rules. Each mutant gives a wrong answer
 that the spec rules out on one concrete input. See

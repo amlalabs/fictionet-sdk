@@ -28,7 +28,7 @@ namespace NetCalls
 left `written` in the room and the borrow has ended. Composed by hand, as the
 user's line composes the two calls. `mutRef` stands for the `&mut TcpSockets` that
 `Net::tcp_mut` puts in `Tcp::table`, written through in `Tcp::reserve`
-(`self.table.send_room(..)`, `net/src/net/view.rs`). -/
+(`self.table.send_room(..)`, `crates/net/src/net/view.rs`). -/
 def tcpReserve {p : PublicProfile} (n : NetOf p) (stream : fictionet_net.net.handles.TcpStream) :
     Result (core.result.Result (Slice U8) fictionet_net.net.error.Error × (Slice U8 → NetOf p)) := do
   let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp n stream
@@ -104,7 +104,7 @@ theorem tcp_commit {p : PublicProfile} {n n' : NetOf p} {dev : p.D} {stream : fi
 
 /-- `net.tcp_mut(stream).send(data)`, the borrow given back, composed as
 `tcpReserve` is; `mutRef` stands for the same reference, written through in
-`Tcp::send` (`self.table.send_slice(..)`, `net/src/net/view.rs`). -/
+`Tcp::send` (`self.table.send_slice(..)`, `crates/net/src/net/view.rs`). -/
 def tcpSend {p : PublicProfile} (n : NetOf p) (stream : fictionet_net.net.handles.TcpStream) (data : Slice U8) :
     Result (core.result.Result Usize fictionet_net.net.error.Error × NetOf p) := do
   let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp n stream

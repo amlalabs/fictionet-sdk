@@ -12,7 +12,7 @@ import DnsEngine.Effect.Slots.New
 /-! # The DNS resolver meets the RFCs over every run
 
 `resolver_meets_rfc`: every run of the translated engine
-(`engines/dns/src`) from `Dns::new`, on every configuration `new` accepts,
+(`crates/engines/dns/src`) from `Dns::new`, on every configuration `new` accepts,
 through any calls of `Dns::step` (every `Input`) and `Dns::take_reply`, shows
 what `DnsResolverRun.RunOk` allows for the configuration's host
 (`hostOf`: its excluded ports, its unicast addresses, its UDP offer): every

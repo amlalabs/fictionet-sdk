@@ -4,7 +4,7 @@ import TcpLayer.Lemmas.NoHangs.Unsent.PrepareQuiet
 
 `prepare_row_quiet`: when `prepare` answers a row's segment, the row is
 marked deferred or its retransmission timer lies past the host's clock
-(`RowQuietAt`). `choose_len` (`layers/tcp/src/lib.rs`) moves the clock on,
+(`RowQuietAt`). `choose_len` (`crates/layers/tcp/src/lib.rs`) moves the clock on,
 clears deferral marks older than it (`walkRow` keeps a row's timers), and
 walks the rows (`choose_len_loop0_quiet`, `choose_rows_cold_loop_quiet`). -/
 

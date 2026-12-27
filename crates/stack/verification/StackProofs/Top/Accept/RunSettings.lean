@@ -11,7 +11,7 @@ here is proved of the code.
   are these, for every network and every trace. It does NOT say that a function is a keyed pseudorandom
   function (RFC 6528 3): it names what the code computes, and a hash in this code that did not read the
   key would be named by the same definition. Of `isn_hash` and `ts_offset_hash` the proofs say only that
-  they answer (`base/core/verification/Endpoints.lean`); of the cookie tag that it is SipHash over the
+  they answer (`crates/base/core/verification/Endpoints.lean`); of the cookie tag that it is SipHash over the
   key's words (`tcpCookieTag_def`); of the port draw that it is valid (`ephemeralDrawOf_valid`).
 * `MadeAsRun`: `MadeAsAsked`, with the hardware address the one `Link::new` was given (the program's on
   Ethernet, six zeros on bare IP) and the reachable time the one `Link::new` drew from the sources the
@@ -34,7 +34,7 @@ open StackGlue.Poll
 /-- The offsets this code computes: the keyed hashes of core for the sequence numbers and the
 timestamps, the cookie tag of the TCP layer, and UDP's draw of a port. Of an option a SYN has more than
 once the code takes the first: the parser keeps the first MSS, window scale and timestamps it reads
-(`record` in `protocols/tcp/src/segment.rs`), and the native runs `accept_repeated_option` (net) and
+(`record` in `crates/protocols/tcp/src/segment.rs`), and the native runs `accept_repeated_option` (net) and
 `option_twice` (TCP) show it. No theorem here says that the host takes the first. -/
 noncomputable def codeOffsets : Offsets where
   isn := tcpIsnOffset

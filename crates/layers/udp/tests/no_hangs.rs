@@ -1,4 +1,4 @@
-//! `Machines.Calls.NoHangs` (`base/core/verification/LayerNoHangs.lean`)
+//! `Machines.Calls.NoHangs` (`crates/base/core/verification/LayerNoHangs.lean`)
 //! against the UDP layer, with the measures `udp_no_hangs` states
 //! (`UdpLayer/Top/NoHangs.lean`): the calls the statement counts at one
 //! time (`prepare` then `emit`, `unsent` or `deferred`; `pull`; the rest

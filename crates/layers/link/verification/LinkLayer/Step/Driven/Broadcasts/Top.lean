@@ -8,7 +8,7 @@ import LinkLayer.Top.Deps.Macros
 The link spec reads the directed broadcasts from its configuration, so the
 call cannot keep `TopRel c`: after it the link sends to a directed broadcast
 at the broadcast address with no ARP, which the spec at `c` (no such
-broadcast) does not allow (`layers/link/tests/driven_bridges.rs`,
+broadcast) does not allow (`crates/layers/link/tests/driven_bridges.rs`,
 `set_ipv4_broadcasts_changes_what_the_link_sends`). It moves the link to
 `TopRel` at `c` with the broadcasts set (`withBroadcasts`), the log and what
 crossed unchanged, when the link was only configured so far: only API calls

@@ -1,7 +1,7 @@
 //! When the timestamp check refuses a segment and when its answer goes, and
 //! what is sent again after the path got smaller, by the rules of
 //! `PawsAndRetry`
-//! (`layers/tcp/verification/LayerTcpAcceptance/PawsAndRetry.lean`).
+//! (`crates/layers/tcp/verification/LayerTcpAcceptance/PawsAndRetry.lean`).
 
 use super::call_answers::Tally;
 use crate::common::two_hosts::{World, address};

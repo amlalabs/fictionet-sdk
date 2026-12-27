@@ -11,7 +11,7 @@ import TcpLayer.Effect.Tcp.EarliestNearMaxLoop
 
 /-! # Phase 4: the host's wake (`Tcp::earliest`)
 
-`Tcp::earliest` (layers/tcp/src/lib.rs) answers `Layer::wake`: `0` while a
+`Tcp::earliest` (crates/layers/tcp/src/lib.rs) answers `Layer::wake`: `0` while a
 reset is owed and not deferred; the deferred walk (`earliest_deferred`) while
 anything is deferred; else the walk over rows, which answers `0` at the first
 row that owes a reset or a planned segment, and otherwise the least

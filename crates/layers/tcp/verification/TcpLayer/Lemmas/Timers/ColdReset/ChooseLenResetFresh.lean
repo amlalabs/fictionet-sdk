@@ -2,7 +2,7 @@ import TcpLayer.Lemmas.Timers.ColdReset.ChooseLenResetFacts
 
 /-! # Below the clock's ceiling a reset `choose_len` offers is not deferred
 
-`choose_len_reset_fresh`: when `choose_len` (`layers/tcp/src/lib.rs`)
+`choose_len_reset_fresh`: when `choose_len` (`crates/layers/tcp/src/lib.rs`)
 answers the owed head reset at a time `eff` below `FAR - 1`, the head is not
 marked deferred (`DEFERRED_OWED` clear). With the mark set at `eff` the head
 waits (`Prepared::Nothing`) unless the cold walk offers a row; a reset a

@@ -22,7 +22,7 @@ import all FictionetInterfaceStreams.Groups.pipe_outgoing
 
 /-! # The in-memory pipe keeps the stream promises
 
-`interfaces/streams/src/pipe.rs` is a provider of both ends of one stream.
+`crates/interfaces/streams/src/pipe.rs` is a provider of both ends of one stream.
 `pipe_keeps`: from the pipe `Pipe::new` makes, every state the calls of the
 users at its two ends reach (`Streams.Reached`) has a log that delivers
 both ways (`Machines.Streams.Keeps`): in order, nothing lost, nothing

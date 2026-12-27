@@ -229,7 +229,7 @@ the duplicate ACKs before the first ACK of new data.
   QEMU's user-mode DHCP server, and the DNS client through QEMU's DNS
   forwarder, judged by the response on the wire (needs network access).
 
-- `router`: Fictionet's router (`router/`) against Linux as a router. Both
+- `router`: Fictionet's router (`crates/router/`) against Linux as a router. Both
   stand between the same two Ethernet links, with the same addresses, routes
   and hosts, get the same packets, and must send the same frames. The packets
   are cases written by hand (`src/router/cases.rs`: hop counts, no route, no

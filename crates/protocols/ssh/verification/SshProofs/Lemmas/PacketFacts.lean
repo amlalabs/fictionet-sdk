@@ -3,7 +3,7 @@ import SshProtoSpec.Tail6
 
 /-! # The binary packet protocol: facts about the spec
 
-Spec-only facts used by the proofs of `protocols/ssh/src/packet.rs`
+Spec-only facts used by the proofs of `crates/protocols/ssh/src/packet.rs`
 (`SshPacket.lean`). This file imports no translation.
 
 `Fits` restates the length rules of `SendPacket` (RFC 4253 section 6) on a

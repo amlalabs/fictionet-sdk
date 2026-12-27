@@ -1,7 +1,7 @@
 //! Work counts of the calls that write: the layer's `emit` and `unsent`,
 //! and `Tcp::too_large_chosen`, each on two sizes, their storage callbacks
 //! against Rust copies of `emitBound`, `unsentBound` and
-//! `tooLargeChosenBound` in `stack/verification/work/StackWork/Tcp/Bounds.lean`.
+//! `tooLargeChosenBound` in `crates/stack/verification/work/StackWork/Tcp/Bounds.lean`.
 //!
 //! A counting host's row 0 is connected to a peer, sends more text than one
 //! segment holds, and every segment it sends is lost: its flight table

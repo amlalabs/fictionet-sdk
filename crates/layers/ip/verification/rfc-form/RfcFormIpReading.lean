@@ -3,9 +3,9 @@ import LayerRfc
 import FictionetInterfacePackets
 import FictionetInterfaceDatagrams
 
-/-! # Shared `Machines.Reading` and configuration view for `layers/ip` against `Whole.whole`
+/-! # Shared `Machines.Reading` and configuration view for `crates/layers/ip` against `Whole.whole`
 
-Lives in `core/verification/rfc-form` so every top theorem over `layers/ip`
+Lives in `core/verification/rfc-form` so every top theorem over `crates/layers/ip`
 uses one shared, pinned `Reading` (satisfies `#stack_shape` Check C3 and
 `#rfc_acceptance` Check 2) without depending on `FictionetLayerIp`. -/
 
@@ -75,7 +75,7 @@ def ipMask6 (k : Nat) : BitVec 128 :=
 def ipDirected (addr : U32) (pfx : U8) : BitVec 32 :=
   (addr.bv &&& ipMask4 pfx.val) ||| ~~~(ipMask4 pfx.val)
 
-/-- The local representation of an IPv6 path `layers/ip` keeps its PMTU under
+/-- The local representation of an IPv6 path `crates/layers/ip` keeps its PMTU under
 (RFC 8201 5.2): the Path MTU entry its destination picks, `destination % 61`
 (`fictionet_layer_ip.pmtu6_slot`). -/
 def ipPmtuPath6 (k : PathKey) : PathKey :=
@@ -230,7 +230,7 @@ def ipHostOf (gateway4 : U32) (gateway6 : U128) (hopLimit : U8) (mtu : Usize) (r
   loopback := loopback
   rejectOwnSource4 := !loopback
 
-/-- The host choices fixed by `layers/ip`. -/
+/-- The host choices fixed by `crates/layers/ip`. -/
 def ipHostChoices : Whole.Choices where
   rejectSourceRoute4 := true
   timestamps := false
@@ -281,7 +281,7 @@ def ipReportOf (t : fictionet_interface_datagrams.TooBig) : Whole.PathReport whe
   header := t.quoted.2.val
 
 /-- The option octets of a translated `IpSend U32 Unit`: its options are `()`,
-which carries none (`layers/ip`'s `Send` is `IpSend<u32, ()>`). -/
+which carries none (`crates/layers/ip`'s `Send` is `IpSend<u32, ()>`). -/
 def ipOptionsOf : Unit → List UInt8
   | () => []
 
@@ -569,7 +569,7 @@ theorem ipErrorOf_of_read (e : fictionet_interface_datagrams.Errored (Slice U8))
       simp
 
 
-/-- Shared `Machines.Reading` relating `layers/ip`'s translated boundary items
+/-- Shared `Machines.Reading` relating `crates/layers/ip`'s translated boundary items
 (including RFC 1122 3.4 `GET_MAXSIZES` calls) to `Whole.whole`. -/
 def ipReading :
     Machines.Reading

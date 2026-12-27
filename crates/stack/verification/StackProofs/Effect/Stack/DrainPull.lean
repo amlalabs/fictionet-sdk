@@ -102,7 +102,7 @@ Restated from `l2.owed_up = l.owed_up ∧ l2.owed_up_len.val = n ∧ l2.nd = l.n
 ringElems l.owed_up.val l.owed_up_start.val (n + 1) 32 = item :: ringElems l2.owed_up.val
 l2.owed_up_start.val n 32`: on the current code a pop from a full ring retries the router report,
 which changes the ring and `router_told` (native test
-`a_full_notice_queue_does_not_hide_router_expiry`, layers/link/tests/suite/nd.rs). The premise
+`a_full_notice_queue_does_not_hide_router_expiry`, crates/layers/link/tests/suite/nd.rs). The premise
 `upward_notices ≤ 32` is new: without it the retry writes past the 32-place ring and the pull
 fails (Lean check: owed_up_len = upward_notices = 49, head 15, Ethernet, untold router). -/
 theorem pull_owed_up_before_due_with_order (l : LinkLayerState.ArrayLink) (now : U64) (n : Nat)

@@ -5,7 +5,7 @@ public import LayerJoin.JoinResolutionParts
 
 /-! # An IPv6 address resolution failure, from the link to the transports
 
-In the shape `net/src/iface.rs` builds, `Chain (Chain l₁ l₂) (Pair u₁ u₂)`
+In the shape `crates/net/src/iface.rs` builds, `Chain (Chain l₁ l₂) (Pair u₁ u₂)`
 (link `l₁`, IP `l₂`, TCP `u₁`, UDP `u₂`), the joins carry each resolution
 event across (RFC 4861 section 7.2.2):
 

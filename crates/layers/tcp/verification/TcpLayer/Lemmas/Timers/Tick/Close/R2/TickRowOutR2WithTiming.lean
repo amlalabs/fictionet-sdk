@@ -87,7 +87,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # Phase 4 (`TcpLayerTopTimersTickCloseR2`): the R2 abort of a row tick
 
-`Conn::tick` (`layers/tcp/src/output.rs` `pub fn tick`) at `now`, the wake reached,
+`Conn::tick` (`crates/layers/tcp/src/output.rs` `pub fn tick`) at `now`, the wake reached,
 TIME-WAIT not due and `idle_due` not closing, runs `retransmit_timeout` when the
 retransmission timer is due with data outstanding. When R2 is reached
 (`una_since + r2` for data, `una_since + r2_syn` for a SYN; not a zero-window stall whose

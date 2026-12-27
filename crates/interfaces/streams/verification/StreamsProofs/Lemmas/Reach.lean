@@ -5,7 +5,7 @@ public import StreamOver
 
 /-! # The runs of one provider of a stream's two ends
 
-The states a provider of `InPlace` and `Calls` (`interfaces/streams`)
+The states a provider of `InPlace` and `Calls` (`crates/interfaces/streams`)
 reaches from the calls of a user at each end of one stream, with the log of
 what each call the provider took did to the stream (`Machines.Streams.Op`,
 `core/verification/StreamOver.lean`). Each end is a slot; `side` says which

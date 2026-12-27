@@ -5,7 +5,7 @@
 //!
 //! h3 tests its own encoder's bookkeeping (which entries it tracks, which
 //! streams it counts as blocked). The HTTP/3 engine's encoder inserts
-//! nothing (engines/http3/src/lib.rs, `prepare_decoder`), so those cases
+//! nothing (crates/engines/http3/src/lib.rs, `prepare_decoder`), so those cases
 //! become what the RFC makes of their wire output at the decoder: the
 //! instructions h3 writes are applied, the sections it writes decode to
 //! the fields it encoded, and the wire it must never write (an eviction of
@@ -967,7 +967,7 @@ fn plain_strings_and_cut_strings() {
 // ===== decoder.rs: h3's decoder tests =====
 //
 // h3's decoder also writes Insert Count Increments after each insert;
-// writing decoder instructions is the engine's (engines/http3), so here
+// writing decoder instructions is the engine's (crates/engines/http3), so here
 // the check is the table and the decoded fields.
 
 /// A table holding foo1: bar .. fooN: bar, as h3's

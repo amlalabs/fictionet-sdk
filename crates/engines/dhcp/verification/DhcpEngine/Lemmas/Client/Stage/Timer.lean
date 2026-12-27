@@ -5,7 +5,7 @@ import DhcpEngine.Lemmas.Client.Run.Step
 
 /-! # Which timer the client fires, read back from `Client.timer`
 
-`Client.timer` (`engines/dhcp/src/lib.rs`) names the due timer, expiry
+`Client.timer` (`crates/engines/dhcp/src/lib.rs`) names the due timer, expiry
 first. The facts below read a named timer back into the state that named
 it: a start comes only from INIT or INIT-REBOOT at the retransmission
 moment, a choice only from SELECTING with an offer at the end of the

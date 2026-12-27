@@ -34,8 +34,8 @@ them.
     IP and the link offer a deferred output again at the next time, and
     the link tries a refused DAD solicitation again `RetransTimer` later
     (RFC 4862 section 5.4.2), so a layer below that does so for ever keeps
-    them waking (`layers/ip/tests/suite/no_hangs.rs`,
-    `layers/link/tests/suite/no_hangs.rs`).
+    them waking (`crates/layers/ip/tests/suite/no_hangs.rs`,
+    `crates/layers/link/tests/suite/no_hangs.rs`).
 
 The measure of `ends` depends on the time, and the rank of `wakes` is kept
 only by the moves of a due layer: a layer may hold an output back until

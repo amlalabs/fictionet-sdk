@@ -1,4 +1,4 @@
-//! Work counts of `prepare` (`stack/verification/work/StackWork/Tcp/Prepare`),
+//! Work counts of `prepare` (`crates/stack/verification/work/StackWork/Tcp/Prepare`),
 //! on two sizes, its storage callbacks against a Rust copy of `prepareBound`
 //! in `Bounds.lean`, in the states where it does its most work: every row
 //! owing a segment and due for a tick; the head of the owed ring a reset

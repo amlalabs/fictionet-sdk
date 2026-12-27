@@ -6,7 +6,7 @@ import TcpSegmentRfc
 
 /-! # One TCP option written, against the RFC spec
 
-`option_emitter_rfc`: `TcpOption::emitter` of `protocols/tcp/src/tcp.rs`,
+`option_emitter_rfc`: `TcpOption::emitter` of `crates/protocols/tcp/src/tcp.rs`,
 for every option and every source of unknown data, either refuses (a
 Window Scale shift above fourteen, a kind it has a variant for, data
 outside the bytes given, more than forty octets, or a length the kind's

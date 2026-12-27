@@ -6,7 +6,7 @@ import UdpTunnelCodec
 
 /-! # RFC acceptance: UDP headers and datagrams
 
-The top theorems of `protocols/udp` (`UdpRfc` for the header, `UdpDatagram`
+The top theorems of `crates/protocols/udp` (`UdpRfc` for the header, `UdpDatagram`
 for whole datagrams), each checked against the UDP spec (`rfc/udp`,
 `UdpProtoSpec`), and the coverage of the spec's rules. Each mutant gives a
 wrong answer that the spec rules out on one concrete header or datagram.
@@ -431,7 +431,7 @@ Each is a Prop over
 deployment (its corruption rate, its own integrity checks, keepalives,
 fallback), and over no datagram, octet, address or port. No function in the
 SDK computes or decides a `TunnelAssessment`, and the SDK has no tunnel
-protocol that uses zero UDP checksums: `layers/udp` enables no tunnel mode
+protocol that uses zero UDP checksums: `crates/layers/udp` enables no tunnel mode
 (`UdpLayer/Top/CallForm.lean`, `facts.sendTunnelPorts = Udp.noTunnelPorts`;
 `UdpLayerRfc.no_tunnel`). On 2026-11-24 they moved, unchanged, to their own
 optional spec, `UdpTunnelExtSpec`, listed below as optional, not implemented.

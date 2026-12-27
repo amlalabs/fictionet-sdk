@@ -13,7 +13,7 @@ import DhcpEngine.Effect.Server.Table.ParamsVendor
 /-! # The vendor rules of RFC 2132 sections 8.4 and 9.13
 
 What `config::vendor_sound` and `table::stored_sound`
-(`engines/dhcp/src/server/config.rs`, `table.rs`) establish, and why every
+(`crates/engines/dhcp/src/server/config.rs`, `table.rs`) establish, and why every
 reply then meets the vendor SHOULDs:
 
 * `class_defined`: a class row of a sound configuration is in a code RFC

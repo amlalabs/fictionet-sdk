@@ -301,7 +301,7 @@ theorem peerSendMss_default {n : fictionet_proto_tcp.segment.Network}
 /-! ## Named inputs -/
 
 /-- Named: four more facts of a SYN-SENT row whose SYN was sent (what OPEN
-zeroes and SYN-SENT never sets, `layers/tcp/src/user.rs` `start_sending`):
+zeroes and SYN-SENT never sets, `crates/layers/tcp/src/user.rs` `start_sending`):
 Timestamps and ECN not agreed, no zero-window probe running (a SYN is never
 a probe), and the row opened actively (only `open_active` enters SYN-SENT). -/
 def CrossingSynSentExtra (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=

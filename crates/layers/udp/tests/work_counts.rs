@@ -1,5 +1,5 @@
 //! The storage callbacks UDP's calls make, counted natively on two table
-//! sizes, against the work bounds of `stack/verification/work/StackWork/Udp`.
+//! sizes, against the work bounds of `crates/stack/verification/work/StackWork/Udp`.
 //! Each callback is one step of a call's counted run, so a call's
 //! callbacks are at most its bound; a call that scans the rows makes one
 //! more `row` (or `row_mut`) for each more row, which the bound's

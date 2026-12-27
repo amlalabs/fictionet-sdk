@@ -24,7 +24,7 @@ import TcpLayer.Effect.Seq.Constants
 section 3.2) compares a SYN,ACK with the log's first processed initial SYN of
 the peer (its SEG.SEQ) and with our first initial SYN (SEG.ACK past its
 sequence number and at most its SEG.LEN beyond it).
-`crossing_syn_ack_arrived` (`layers/tcp/src/arrive.rs`) compares it with the
+`crossing_syn_ack_arrived` (`crates/layers/tcp/src/arrive.rs`) compares it with the
 row's IRS and with ISS < SEG.ACK <= SND.MAX.
 
 `native_tests_of_crossingSynAck`: the two agree once the log's two SYNs are

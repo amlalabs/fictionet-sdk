@@ -4,7 +4,7 @@ import SshProofs.Lemmas.IdentFacts
 
 /-! # The identification exchange over the translation
 
-`protocols/ssh/src/ident.rs` against RFC 4253 sections 4.2 and 5.1, for the
+`crates/protocols/ssh/src/ident.rs` against RFC 4253 sections 4.2 and 5.1, for the
 fields `recvClientIdent` (`recv_client_ident_spec`), `recvServerIdent`
 (`recv_server_ident_spec`), `identLineSound` and `identLineComplete`
 (`ident_line_spec`) of `Ssh.Interface.CodecObligations`, each stated over

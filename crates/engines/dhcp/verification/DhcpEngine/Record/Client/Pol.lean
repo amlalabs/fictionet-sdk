@@ -2,7 +2,7 @@ import DhcpBehavior
 
 /-! # The client's retransmission strategy
 
-`pol` is the delay `Client.schedule_retry` (`engines/dhcp/src/lib.rs`) puts
+`pol` is the delay `Client.schedule_retry` (`crates/engines/dhcp/src/lib.rs`) puts
 before retransmission `k`: the center `retryCenter k` (4 s doubled, at most
 64 s, RFC 2131 §4.1), less one second, plus a draw from 0 to 2000 ms. Read
 over a 32-bit random word `w`, the draw is `w mod 2001`. -/

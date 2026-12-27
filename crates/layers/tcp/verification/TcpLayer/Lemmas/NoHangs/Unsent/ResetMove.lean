@@ -4,7 +4,7 @@ import TcpLayer.Effect.Tcp.Constants
 /-! # A refused reset lowers `nhSilent`
 
 `unsent_reset_silent_lt`: `unsent` on a chosen reset (`Tcp::unsent_chosen`,
-`layers/tcp/src/lib.rs`) takes it off the owed ring (`take_owed`): `owed_len`
+`crates/layers/tcp/src/lib.rs`) takes it off the owed ring (`take_owed`): `owed_len`
 falls by one, the head's deferral mark clears, and the rows, the time the
 moves run at and the rows' deferral marks stay (with no mark left, no row
 is marked deferred: `deferred_rows_sync`). So `2 * owed_len` falls by 2 and

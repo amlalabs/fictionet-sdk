@@ -4,7 +4,7 @@ import SshProofs.Effect.HostKey.RsaSig
 /-! # RSA host keys and signatures against the RFC spec
 
 `ssh_host::RsaKey` and `ssh_host::RsaSignature`
-(`protocols/ssh/src/ssh/transport/host.rs`, the "ssh-rsa" formats of RFC
+(`crates/protocols/ssh/src/ssh/transport/host.rs`, the "ssh-rsa" formats of RFC
 4253 section 6.6) against `decodeHostKey`, `PublicKeyBlobOk`,
 `decodeSignature`, `encSignature` and `signatureFormatMatches` of the RFC
 spec (`rfc/ssh`). A blob the parser reads is a whole blob of that format;

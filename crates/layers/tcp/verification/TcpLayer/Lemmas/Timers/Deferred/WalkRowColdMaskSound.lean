@@ -39,7 +39,7 @@ namespace TcpLayerTopTimersDeferred
 
 /-! # Phase 4: clearing Form 2 deferrals (`Layer.unblocked`)
 
-`Tcp::clear_deferred` (layers/tcp/src/lib.rs) clears the host's deferral
+`Tcp::clear_deferred` (crates/layers/tcp/src/lib.rs) clears the host's deferral
 mask, sets `deferred_at` to `FAR`, and, when rows were deferred
 (`DEFERRED_ROWS`), walks every row: a row marked `COLD_DEFERRED` loses the
 mark and owes again. `Layer::unblocked` calls it when any deferral is set.

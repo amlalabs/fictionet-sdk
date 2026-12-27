@@ -30,7 +30,7 @@ impl Memory for Heap {
 
 type Host = Tcp<Heap>;
 
-/// `seq::LIMIT` (layers/tcp/src/seq.rs), the lifted sequence ceiling.
+/// `seq::LIMIT` (crates/layers/tcp/src/seq.rs), the lifted sequence ceiling.
 const LIMIT: u64 = 4_611_686_018_427_387_904;
 /// `seq::CYCLE`, one sequence-number cycle.
 const CYCLE: u64 = 4_294_967_296;

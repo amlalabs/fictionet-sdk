@@ -5,7 +5,7 @@ import TcpSegmentRfc.Constants
 
 /-! # The whole-segment codec, in the RFC spec's terms
 
-What each function of `protocols/tcp/src/segment.rs` computes, over its
+What each function of `crates/protocols/tcp/src/segment.rs` computes, over its
 Aeneas translation, stated with the TCP spec's own functions
 (`rfc/tcp`, `TcpProtoSpec`):
 

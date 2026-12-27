@@ -4,7 +4,7 @@ import TlsProofs.Lemmas.WireRead
 
 /-! # Fixed-size TLS extension data and the alert
 
-The `fictionet-pz` structs of `protocols/tls/src/tls.rs` that `Reader::read`
+The `fictionet-pz` structs of `crates/protocols/tls/src/tls.rs` that `Reader::read`
 reads whole: `RetryKeyShare` (a HelloRetryRequest's `key_share`),
 `SelectedPsk` (a ServerHello's `pre_shared_key`), `EarlyDataLimit` (a
 NewSessionTicket's `early_data`), `SelectedVersion` (a ServerHello's

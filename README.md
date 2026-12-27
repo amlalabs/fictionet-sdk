@@ -5,7 +5,7 @@ smoltcp's. Its four protocol layers (link, IP, UDP and TCP) are translated
 from Rust into Lean 4, where each is proved to do only what a Lean reading
 of its RFCs allows.
 
-The crate to use is `fictionet-net`, in [`net/`](net/). The rest of this
+The crate to use is `fictionet-net`, in [`crates/net/`](crates/net/). The rest of this
 repository holds the layers under it with their Lean proofs, and protocol
 crates that run on top of it.
 
@@ -69,7 +69,7 @@ fn main() -> Result<(), Error> {
 }
 ```
 
-This example is the first doctest of `fictionet-net` (`net/src/lib.rs`),
+This example is the first doctest of `fictionet-net` (`crates/net/src/lib.rs`),
 so `cargo test -p fictionet-net --doc` compiles and runs it. To use the
 crate from this repository:
 
@@ -82,7 +82,7 @@ More examples are in the crate documentation (`cargo doc -p fictionet-net
 --open`). The `net` module has an echo server. `net_storage!` shows a
 network on memory you declare, with no allocation. The crate's front page
 also uses the interface and the socket set without `Net`.
-[`net/docs/porting.md`](net/docs/porting.md) maps smoltcp 0.14 and lwIP
+[`crates/net/docs/porting.md`](crates/net/docs/porting.md) maps smoltcp 0.14 and lwIP
 raw API calls to `fictionet-net` and ports one echo server from each.
 
 ## Features
@@ -130,7 +130,7 @@ The layers' RFCs are listed in [How it is verified](#how-it-is-verified).
 ## C
 
 `fictionet-c` is the C API over `fictionet-net`. The header is
-[`fictionet-c/include/fictionet.h`](fictionet-c/include/fictionet.h): the
+[`crates/fictionet-c/include/fictionet.h`](crates/fictionet-c/include/fictionet.h): the
 program hands a network its memory once, polls it, and reads its sockets
 after each poll. The crate is `no_std` and allocates nothing. Build it as a
 static library and link it:
@@ -138,12 +138,12 @@ static library and link it:
 ```sh
 cargo rustc -p fictionet-c --release --crate-type staticlib \
     --config 'profile.release.panic="abort"' -- --cfg fictionet_c_staticlib
-cc -I fictionet-c/include app.c target/release/libfictionet_c.a
+cc -I crates/fictionet-c/include app.c target/release/libfictionet_c.a
 ```
 
-[`fictionet-c/docs/porting.md`](fictionet-c/docs/porting.md) maps lwIP's
+[`crates/fictionet-c/docs/porting.md`](crates/fictionet-c/docs/porting.md) maps lwIP's
 raw API to the C calls and lists what lwIP has that they do not.
-`fictionet-c/examples/` has an echo server and a UDP client, which the
+`crates/fictionet-c/examples/` has an echo server and a UDP client, which the
 crate's tests build with the system C compiler and run.
 
 ## How it is verified
@@ -179,15 +179,15 @@ accepts, every call of the layer returns normally, and everything it does is
 allowed by its specification. Each theorem also states that the layer
 misses no deadline its specification sets.
 For TCP that API is not every function the stack calls: "What each layer
-does is allowed by its RFCs" in [`net/README.md`](net/README.md) says
+does is allowed by its RFCs" in [`crates/net/README.md`](crates/net/README.md) says
 what is left out.
 
 | Layer | Theorem | File |
 |---|---|---|
-| TCP | `TcpTop.tcp_meets_rfc` | `layers/tcp/verification/TcpLayer/Top/Calls/MeetsRfc.lean` |
-| IP | `ip_meets_rfc` | `layers/ip/verification/IpLayer/Top/Rfc/Reasm6Delivers.lean` |
-| UDP | `udp_meets_rfc` | `layers/udp/verification/UdpLayer/Top/CallForm.lean` |
-| Link | `link_meets_rfc` | `layers/link/verification/LinkLayer/Top/Nd/Bridge.lean` |
+| TCP | `TcpTop.tcp_meets_rfc` | `crates/layers/tcp/verification/TcpLayer/Top/Calls/MeetsRfc.lean` |
+| IP | `ip_meets_rfc` | `crates/layers/ip/verification/IpLayer/Top/Rfc/Reasm6Delivers.lean` |
+| UDP | `udp_meets_rfc` | `crates/layers/udp/verification/UdpLayer/Top/CallForm.lean` |
+| Link | `link_meets_rfc` | `crates/layers/link/verification/LinkLayer/Top/Nd/Bridge.lean` |
 
 The TCP and UDP theorems take, as a hypothesis, facts IP states about
 each datagram it hands up. For TCP the fact is that an IPv6 datagram
@@ -202,8 +202,8 @@ them:
 
 - Every state a run reaches keeps each layer's log allowed by its own
   specification: `stack_reach_joined_open_api`, in
-  `stack/verification/StackProofs/Top/HeadlineJoin.lean`, and
-  `net_meets_rfc_open`, in `net/verification/NetProofs/Top/Top.lean`.
+  `crates/stack/verification/StackProofs/Top/HeadlineJoin.lean`, and
+  `net_meets_rfc_open`, in `crates/net/verification/NetProofs/Top/Top.lean`.
 - A run that makes each call no later than the time the join last asked
   to be woken misses no deadline of any of the four specifications:
   `net_on_time_open`, in the same file.
@@ -217,26 +217,26 @@ hypotheses for the two kinds of memory a socket set uses:
 
 | Memory | Theorems | Files |
 |---|---|---|
-| Borrowed slices (`&mut [T]`), as `Builder::build_in` takes | `net_meets_rfc_open_borrowed`, `net_on_time_open_borrowed`, `stack_reach_joined_open_api_borrowed`, `iface_reach_joined_open_api_borrowed` | `net/verification/NetProofs/Top/Concrete.lean`, `stack/verification/StackProofs/Top/HeadlineJoinConcrete.lean` |
+| Borrowed slices (`&mut [T]`), as `Builder::build_in` takes | `net_meets_rfc_open_borrowed`, `net_on_time_open_borrowed`, `stack_reach_joined_open_api_borrowed`, `iface_reach_joined_open_api_borrowed` | `crates/net/verification/NetProofs/Top/Concrete.lean`, `crates/stack/verification/StackProofs/Top/HeadlineJoinConcrete.lean` |
 | Owned vectors (`Vec<T>`), as `Builder::build` allocates | `net_meets_rfc_open_vec`, `net_on_time_open_vec`, `stack_reach_joined_open_api_vec`, `iface_reach_joined_open_api_vec` | the same files |
 
 `Builder::build` answers with a network the theorem on the public calls may
 start from, on new memory of the sizes asked for and with the settings asked
 for, or with the error of the first thing that does not allow one:
-`new_network_is_as_asked`, in `net/verification/NetProofs/Top/NewNetwork.lean`.
-The statement is in `net/verification/NetProofs/Acceptance/NewNetwork.lean`,
+`new_network_is_as_asked`, in `crates/net/verification/NetProofs/Top/NewNetwork.lean`.
+The statement is in `crates/net/verification/NetProofs/Acceptance/NewNetwork.lean`,
 with what it leaves out. No theorem is about `Builder::build_in`: it is not
 translated.
 
 The storage these use is built in
-`stack/verification/StackProofs/Lemmas/StackStorageSliceVec.lean` to match
+`crates/stack/verification/StackProofs/Lemmas/StackStorageSliceVec.lean` to match
 the types `fictionet-net` declares (`BorrowTcp`, `BorrowUdp`, `OwnedTcp`,
 `OwnedUdp`). Lean checks that match for the owned types, in
-`net/verification/NetProofs/Lemmas/Calls/OwnedMemory.lean`. For the borrowed
+`crates/net/verification/NetProofs/Lemmas/Calls/OwnedMemory.lean`. For the borrowed
 types it is by reading the code: no theorem says it.
 
 **The layer theorems are not empty.** Each layer has acceptance files
-(`layers/*/verification/Layer*Acceptance*.lean`). Each check applies a
+(`crates/layers/*/verification/Layer*Acceptance*.lean`). Each check applies a
 theorem to a concrete case, and shows that a deliberately broken version
 of the code would make it false. For IP, UDP and the link layer, the
 files check the top theorem above. For TCP,
@@ -249,7 +249,7 @@ listed in `tools/lean/required/Required/`, and the build checks that each
 rests only on Lean's standard axioms.
 
 **The native public calls follow the network model.**
-[`public_net_trace_correspondence`](stack/verification/StackProofs/Top/Glue/PollNetTrace.lean)
+[`public_net_trace_correspondence`](crates/stack/verification/StackProofs/Top/Glue/PollNetTrace.lean)
 starts from the actual constructor state and follows any finite sequence
 of returned calls to the translated public interface, including the poll
 methods. It accounts for the final model state, ordered device frames
@@ -264,14 +264,14 @@ settlement and reuse traces.
 - That Aeneas's library models the standard library's `AsRef` and
   `AsMut` correctly. The general theorems take storage laws as hypotheses
   (`SliceLawful` and `RowsLawful` in
-  `base/core/verification/StorageLaws.lean`). The laws are proved from
+  `crates/base/core/verification/StorageLaws.lean`). The laws are proved from
   that model for fixed-size arrays (`sliceLawful_array`, in the same
   file), and for `[T]`, `&mut [T]` and `Vec<T>` (`sliceLawful_slice`,
   `sliceLawful_mutSlice`, `sliceLawful_vec` and the row and place laws
   beside them, in
-  `base/core/verification/CoreProofs/Lemmas/StorageSliceVec.lean`).
+  `crates/base/core/verification/CoreProofs/Lemmas/StorageSliceVec.lean`).
 - That the allocator answers `Vec::try_reserve_exact` as the model in
-  `net/verification/NetModels/TryReserveExact.lean` says. The model may
+  `crates/net/verification/NetModels/TryReserveExact.lean` says. The model may
   refuse any request, so no theorem assumes there is memory. But it answers
   equal requests equally: no theorem covers a run in which the allocator
   grants a request and refuses a later one for as many values of the same
@@ -295,7 +295,7 @@ settlement and reuse traces.
 - A bound on the work of a whole `poll`. The `*Work` libraries bound the
   steps of many single calls, counted on a copy of the translation that
   counts each step: for example `StackWork.Tcp.tcp_arrive_bounded`, in
-  `stack/verification/work/StackWork/Tcp/Arrive/Bounded.lean`. None of
+  `crates/stack/verification/work/StackWork/Tcp/Arrive/Bounded.lean`. None of
   them is among the stack's release theorems yet, and none covers a whole
   `poll`.
 - Floods. No table grows, so an attacker cannot exhaust memory. But an
@@ -307,17 +307,17 @@ settlement and reuse traces.
 These crates have a checked-in Lean translation, in
 `<crate>/verification/generated/`:
 
-- `stack/` and the four crates under `layers/`.
-- Every crate under `protocols/`.
-- Every crate under `interfaces/` except `sockets`.
-- The DHCP, DNS and HTTP/1 crates under `engines/`.
-- Under `base/`: `codec`, `core`, `core-examples`, `crypto/kdf`, `pz`,
+- `crates/stack/` and the four crates under `crates/layers/`.
+- Every crate under `crates/protocols/`.
+- Every crate under `crates/interfaces/` except `sockets`.
+- The DHCP, DNS and HTTP/1 crates under `crates/engines/`.
+- Under `crates/base/`: `codec`, `core`, `core-examples`, `crypto/kdf`, `pz`,
   `pz/check` and `simd`.
-- `wire/`.
-- `net/`, except what `left_out` in `tools/xtask/src/main.rs` lists.
+- `crates/wire/`.
+- `crates/net/`, except what `left_out` in `tools/xtask/src/main.rs` lists.
 
 The rest are not translated. Among them are the other engines,
-`router/`, `base/crypto` and `tls-rustls/`. A translated crate is not
+`crates/router/`, `crates/base/crypto` and `crates/tls-rustls/`. A translated crate is not
 necessarily proved: the release theorems are what is proved.
 
 ### Checking it yourself
@@ -355,7 +355,7 @@ CARGO_TARGET_DIR=<dir> cargo xtask verify
 
 - `cargo test -p fictionet-net` runs the unit and integration tests. Some
   of them are programs written for smoltcp's API
-  (`net/tests/suite/smoltcp_api.rs`).
+  (`crates/net/tests/suite/smoltcp_api.rs`).
 - `cargo xtask difftest` compares Fictionet with Linux and with smoltcp
   on the same connections. Linux runs in a QEMU virtual
   machine connected only to the test. It needs `qemu-system-x86_64` and
@@ -387,7 +387,7 @@ cargo build -p fictionet-net --no-default-features --target thumbv7em-none-eabih
 The workspace builds with the Rust 1.99.0 toolchain pinned in
 `rust-toolchain.toml`. The workspace denies `unsafe` code, and
 `fictionet-net` forbids it. The repository has three exceptions. One is a
-SIMD dispatch in `base/simd/src/dispatch.rs`, which the stack does not
+SIMD dispatch in `crates/base/simd/src/dispatch.rs`, which the stack does not
 call. Another is a libc call in the benchmark harness. The third is
 `fictionet-c`, the C API, which reads the pointers C passes; each of its
 unsafe blocks says why it is sound.
@@ -396,19 +396,19 @@ unsafe blocks says why it is sound.
 
 | Folder | What it holds |
 |---|---|
-| [`net/`](net/) | `fictionet-net`: the API you use (`Net`, `Interface`, the socket set, `Device`, `poll`), its tests, and the whole-stack theorems. |
-| [`fictionet-c/`](fictionet-c/) | `fictionet-c`: the C API over `fictionet-net`, its header, examples and tests. |
-| [`stack/`](stack/) | `fictionet-stack`: the four layers joined into one stack, with the joined theorems. |
-| [`layers/`](layers/) | The link, IP, UDP and TCP layer crates, each with its translation and proofs. |
-| [`interfaces/`](interfaces/) | The records neighboring layers pass to each other. |
-| [`base/`](base/) | Shared crates: the layer joins and storage traits (`fictionet-core`), codecs, cryptography, SIMD helpers. |
-| [`protocols/`](protocols/) | Parsers and encoders for wire formats (DNS, DHCP, HTTP/1 to HTTP/3, QUIC, TLS, SSH, X.509 and others), with no I/O. |
-| [`engines/`](engines/) | Protocol state machines with no I/O: DHCP, DNS, HTTP/1, HTTP/2, HTTP/3, Modbus, MPTCP and SSH. |
+| [`crates/net/`](crates/net/) | `fictionet-net`: the API you use (`Net`, `Interface`, the socket set, `Device`, `poll`), its tests, and the whole-stack theorems. |
+| [`crates/fictionet-c/`](crates/fictionet-c/) | `fictionet-c`: the C API over `fictionet-net`, its header, examples and tests. |
+| [`crates/stack/`](crates/stack/) | `fictionet-stack`: the four layers joined into one stack, with the joined theorems. |
+| [`crates/layers/`](crates/layers/) | The link, IP, UDP and TCP layer crates, each with its translation and proofs. |
+| [`crates/interfaces/`](crates/interfaces/) | The records neighboring layers pass to each other. |
+| [`crates/base/`](crates/base/) | Shared crates: the layer joins and storage traits (`fictionet-core`), codecs, cryptography, SIMD helpers. |
+| [`crates/protocols/`](crates/protocols/) | Parsers and encoders for wire formats (DNS, DHCP, HTTP/1 to HTTP/3, QUIC, TLS, SSH, X.509 and others), with no I/O. |
+| [`crates/engines/`](crates/engines/) | Protocol state machines with no I/O: DHCP, DNS, HTTP/1, HTTP/2, HTTP/3, Modbus, MPTCP and SSH. |
 | [`rfc/`](rfc/) | The Lean specifications of the RFCs, and the RFC texts they quote (`rfc/texts/`). |
-| [`router/`](router/) | `fictionet-router`: a router between ports, for IPv4 and IPv6, over Ethernet or bare IP. |
-| [`wire/`](wire/) | A simulated network between hosts, for tests. |
-| [`fictionet/`](fictionet/) | One crate that re-exports the others under one name. |
-| [`tls-rustls/`](tls-rustls/) | A TLS server over a byte stream, using rustls. |
+| [`crates/router/`](crates/router/) | `fictionet-router`: a router between ports, for IPv4 and IPv6, over Ethernet or bare IP. |
+| [`crates/wire/`](crates/wire/) | A simulated network between hosts, for tests. |
+| [`crates/fictionet/`](crates/fictionet/) | One crate that re-exports the others under one name. |
+| [`crates/tls-rustls/`](crates/tls-rustls/) | A TLS server over a byte stream, using rustls. |
 | [`tools/`](tools/) | `cargo xtask`, the differential tests, the benchmarks and the Lean checking tools. |
 | [`docs/`](docs/) | How the proofs are laid out and written ([`docs/proofs.md`](docs/proofs.md)). |
 
@@ -417,8 +417,8 @@ library per folder of Lean files.
 
 ## Contributing and security
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the lints, style and checks.
-Report security problems privately as [SECURITY.md](SECURITY.md) says.
+See [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md) for the lints, style and checks.
+Report security problems privately as [.github/SECURITY.md](.github/SECURITY.md) says.
 
 ## License
 

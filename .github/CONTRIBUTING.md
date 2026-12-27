@@ -1,7 +1,7 @@
 # Contributing
 
 Issues and pull requests are welcome. For a large change, open an issue first.
-Report security problems privately as described in [SECURITY.md](SECURITY.md).
+Report security problems privately as described in [.github/SECURITY.md](.github/SECURITY.md).
 
 ## Checks
 
@@ -45,7 +45,7 @@ first (`cargo xtask land --help`).
 An RFC acceptance pin that no longer matches names the constants that
 changed. `cargo xtask update-pin <theorem|library>... --reason
 <ruling:#N|refactor|native>` sets it again when the reason fits the change,
-and commits it (see `base/core/verification/README.md`, "The pin").
+and commits it (see `crates/base/core/verification/README.md`, "The pin").
 
 ## Lints
 
@@ -53,12 +53,12 @@ Every crate takes the workspace lints with `[lints] workspace = true` in its
 `Cargo.toml`: clippy's `all`, `pedantic` and `nursery` groups, documentation
 on every public item, and no unsafe code (`fictionet-c`, the C API, allows
 it for the pointers C passes, and each unsafe block there says why it is
-sound). `clippy.toml` limits a function to
+sound). `.clippy.toml` limits a function to
 70 lines and seven arguments. A function that needs more is split into named
 steps, or its arguments become a struct.
 
 The exception is a crate whose refinement proof is in progress (some crates
-under `engines/` and `protocols/`). It keeps its own `[lints.rust]` and
+under `crates/engines/` and `crates/protocols/`). It keeps its own `[lints.rust]` and
 `[lints.clippy]` tables, without `pedantic`, `nursery` and the documentation
 lints, until its top theorem is proved, because splitting a function changes
 its translation and breaks the proofs about it. Cargo cannot take the
@@ -83,7 +83,7 @@ translating the fix with the pinned Charon and Aeneas:
 | `manual_bit_width` | `bit_width` | an axiom |
 | `checked_conversions`, `cast_possible_truncation`, `cast_possible_wrap`, `cast_sign_loss` | `TryFrom` between integers | an axiom |
 | `tuple_array_conversions` | `<[T; 2]>::from((a, b))` | an axiom |
-| `cast_lossless` (only `u64` to `i128`) | `From<u64> for i128` | an axiom: allow it on the function that needs it, with this reason; the other integer `From`s that `base/core` and `base/codec` use translate |
+| `cast_lossless` (only `u64` to `i128`) | `From<u64> for i128` | an axiom: allow it on the function that needs it, with this reason; the other integer `From`s that `crates/base/core` and `crates/base/codec` use translate |
 | `equatable_if_let` (only where it asks for `==` on an `Option`) | `==` on an `Option` | an axiom; where it asks for `==` on an enum, write `matches!` |
 | `redundant_closure`, `redundant_closure_for_method_calls` | a function path in place of a closure | fails: a function item as `FnOnce` is unimplemented |
 | `manual_map` (only where the closure returns a borrow, or maps a borrowed item to its copy or clone) | `Option::map` returning a borrow; then `Option::copied` or `Option::clone` | fails, or axioms; with an owned result it translates: fix those |

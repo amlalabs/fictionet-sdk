@@ -240,7 +240,7 @@ def loopbackEchoWindowLine (wl1 wl2 position ack : U64) : Result (U64 × U64) :=
   ok (if newer then (position, ack) else (wl1, wl2))
 
 /-- The reached fields of an established loopback row that the native
-header-predicted data path (layers/tcp/src/lib.rs `take_predicted`) reads when
+header-predicted data path (crates/layers/tcp/src/lib.rs `take_predicted`) reads when
 the segment advertises `window` and the row's own window has `room` octets left, including its native guards
 `last_keep_alive == FAR`, `(recv.next >> 61) == 0` and `window > 0`, and only a
 not-yet-due wake timer. It says nothing about the cold mask or the send ring,

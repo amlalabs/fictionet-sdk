@@ -9,7 +9,7 @@ import IcmpMessage
 
 /-! # Optional IP, ESP and RFC 4884 wire-extension codec theorems
 
-Soundness of the translated `protocols/ip` checks and decoders on the four rules
+Soundness of the translated `crates/protocols/ip` checks and decoders on the four rules
 of `IpExtWireSpec`:
 
 * `esp_plaintext_valid_spec` (`EspPlaintextEncodes`, RFC 4303 sections 2.1,

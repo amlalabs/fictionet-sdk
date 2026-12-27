@@ -49,7 +49,7 @@ private theorem sat_add_le {a b i : U64}
   rw [← ok_inj h, core.num.U64.saturating_add_val_eq]
   exact Nat.min_le_right _ _
 
-/-- RFC 5681 §§3.1, 3.2 and 4.1: every step of `layers/tcp`'s congestion
+/-- RFC 5681 §§3.1, 3.2 and 4.1: every step of `crates/layers/tcp`'s congestion
 control (`new_ack`, `duplicate_ack`, `timeout`, `idle_restart`) satisfies
 `TcpProtoSpec.CongestionStepOk` and the idle restart window bound.
 

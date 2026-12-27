@@ -32,7 +32,7 @@ namespace NetCalls
 /-- `net.udp(socket).peek()`. Composed by hand, as the user's line composes the two
 calls. `sharedRef` stands for the `&UdpSockets` that `Net::udp` puts in
 `Udp::table`, read through in `Udp::peek` (`self.table.peek(..)`,
-`net/src/net/view.rs`). -/
+`crates/net/src/net/view.rs`). -/
 def udpPeek {p : PublicProfile} {S : Type} (bound : fictionet_net.net.handles.BoundUdp S) (n : NetOf p) (socket : S) :
     Result (core.result.Result (Slice U8 × fictionet_net.net.view.UdpMetadata) fictionet_net.net.error.Error) := do
   let view ← fictionet_net.net.Net.udp p.tcp p.udp bound n socket
@@ -83,7 +83,7 @@ not what it writes through what it captured, so nothing here speaks of that. -/
 /-- `net.udp_mut(socket).recv_from_with(read)`, the borrow given back. Composed by
 hand, as the user's line composes the two calls. `mutRef` stands for the
 `&mut UdpSockets` that `Net::udp_mut` puts in `SocketsOn::sockets`, written
-through in `Udp::recv_from_with` (`self.table.recv(..)`, `net/src/net/view.rs`), by
+through in `Udp::recv_from_with` (`self.table.recv(..)`, `crates/net/src/net/view.rs`), by
 the translated `DerefMut` of `SocketsOn`. -/
 def udpRecvFromWith {p : PublicProfile} {S F R : Type} (bound : fictionet_net.net.handles.BoundUdp S)
     (call : core.ops.function.FnOnce F (Slice U8 × fictionet_net.net.view.UdpMetadata) R) (n : NetOf p) (socket : S)
@@ -141,7 +141,7 @@ theorem udp_recv_from_with {p : PublicProfile} {S F R : Type} {bound : fictionet
 /-- `net.udp(socket).peek_slice(out)`. Composed by hand, as the user's line
 composes the two calls. `sharedRef` stands for the `&UdpSockets` that `Net::udp`
 puts in `Udp::table`, read through in `Udp::peek_slice`
-(`self.table.peek_slice(..)`, `net/src/net/view.rs`). -/
+(`self.table.peek_slice(..)`, `crates/net/src/net/view.rs`). -/
 def udpPeekSlice {p : PublicProfile} {S : Type} (bound : fictionet_net.net.handles.BoundUdp S) (n : NetOf p)
     (socket : S) (out : Slice U8) :
     Result (core.result.Result (Usize × fictionet_net.net.view.UdpMetadata) fictionet_net.net.error.Error ×
@@ -196,7 +196,7 @@ theorem udp_mut_peek_slice {p : PublicProfile} {S : Type} {bound : fictionet_net
 buffer returned. Composed by hand, as the user's line composes the two calls.
 `mutRef` stands for the `&mut UdpSockets` that `Net::udp_mut` puts in
 `SocketsOn::sockets`, written through in `Udp::recv_from`
-(`self.table.recv_slice(..)`, `net/src/net/view.rs`), by the translated
+(`self.table.recv_slice(..)`, `crates/net/src/net/view.rs`), by the translated
 `DerefMut` of `SocketsOn`. -/
 def udpRecvFrom {p : PublicProfile} {S : Type} (bound : fictionet_net.net.handles.BoundUdp S) (n : NetOf p)
     (socket : S) (out : Slice U8) :

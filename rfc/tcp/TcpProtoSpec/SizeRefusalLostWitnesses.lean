@@ -3,7 +3,7 @@ import TcpProtoSpec.TcpAuditR3Witnesses
 /-! # Witnesses for a size refusal above the send MSS
 
 The native run `size_refusal_above_send_mss_lowers_the_path_mss_only`
-(`layers/tcp/tests/suite/icmp_paths.rs`): the peer's MSS option holds the
+(`crates/layers/tcp/tests/suite/icmp_paths.rs`): the peer's MSS option holds the
 send MSS at 536; IP refuses the next segment, 536 octets of data, as too
 large with transport limit 1000 (`SendRefusal::TooLarge(1000)`).
 `too_large_chosen` runs `limit_segment` (the path MSS falls to 980, the send

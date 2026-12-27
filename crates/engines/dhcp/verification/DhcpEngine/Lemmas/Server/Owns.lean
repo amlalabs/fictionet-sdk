@@ -8,7 +8,7 @@ import DhcpEngine.Effect.Server.Acknowledge.LiveBinding
 
 /-! # Whether an address is the client's (`Server::owns`)
 
-`Server::decline` (`engines/dhcp/src/server/notice.rs`) answers a
+`Server::decline` (`crates/engines/dhcp/src/server/notice.rs`) answers a
 DHCPDECLINE only for an address the client holds. `owns_spec`: `owns` is
 true exactly when the spec's `ServerDb.holds` the address for the client's
 scoped key, that is, the client has a live binding of it

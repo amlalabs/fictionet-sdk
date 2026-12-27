@@ -9,7 +9,7 @@ where an unmatched segment processed in CLOSED (`HostEv.closed`) or LISTEN
 (`HostEv.listen`) carries its reset reply in the same event as the arriving
 segment.
 
-A layer of calls (`base/core/src/layer.rs`, `LayerRfc.lean`) takes a datagram from
+A layer of calls (`crates/base/core/src/layer.rs`, `LayerRfc.lean`) takes a datagram from
 below in `arrive` (queueing any CLOSED/LISTEN or connection bad-ACK reset in
 its owed-reset ring) and hands that reset down to IP in a later `prepare` +
 `emit` (or drops it on IP's `SEND => result` refusal in `unsent`, RFC 1122

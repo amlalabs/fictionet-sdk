@@ -1,21 +1,21 @@
 # Layers
 
 The four layers of Fictionet's fused network stack, each written with no I/O
-over the boundary records in `interfaces/` and joined by `base/core`'s
+over the boundary records in `crates/interfaces/` and joined by `crates/base/core`'s
 `Chain` and `Pair`.
 
 | Folder | Package | Role |
 |---|---|---|
-| `layers/link` | `fictionet-layer-link` | Ethernet with ARP and IPv6 Neighbor Discovery, or a bare IP link |
-| `layers/ip` | `fictionet-layer-ip` | IPv4 and IPv6 host layer with ICMP and fragment reassembly |
-| `layers/udp` | `fictionet-layer-udp` | UDP datagram sockets over IP |
-| `layers/tcp` | `fictionet-layer-tcp` | TCP host connections between IP and sockets |
+| `crates/layers/link` | `fictionet-layer-link` | Ethernet with ARP and IPv6 Neighbor Discovery, or a bare IP link |
+| `crates/layers/ip` | `fictionet-layer-ip` | IPv4 and IPv6 host layer with ICMP and fragment reassembly |
+| `crates/layers/udp` | `fictionet-layer-udp` | UDP datagram sockets over IP |
+| `crates/layers/tcp` | `fictionet-layer-tcp` | TCP host connections between IP and sockets |
 
 Each layer has:
 
-- `src/` and `tests/`: the Rust layer and its tests (`layers/tcp/benches/` also holds TCP benchmarks).
+- `src/` and `tests/`: the Rust layer and its tests (`crates/layers/tcp/benches/` also holds TCP benchmarks).
 - `verification/`: its Aeneas translation (`verification/generated/`) and Lean refinement proofs against the layer's RFC reading.
-- `verification/rfc-form/`: the Lean package reading the matching spec under `rfc/` as a `base/core` `Rfc`.
+- `verification/rfc-form/`: the Lean package reading the matching spec under `rfc/` as a `crates/base/core` `Rfc`.
 
 ## Commands
 

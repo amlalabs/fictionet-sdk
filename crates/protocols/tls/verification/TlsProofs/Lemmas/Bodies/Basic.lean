@@ -2,7 +2,7 @@ import TlsProofs.Lemmas.WireRead
 
 /-! # TLS extension data and handshake bodies
 
-The readers of `protocols/tls/src/tls.rs` that `wire::Reader` builds the
+The readers of `crates/protocols/tls/src/tls.rs` that `wire::Reader` builds the
 extension data and handshake bodies of RFC 8446 section 4 from, each sound
 and complete (`TlsWireRead.Sound`, `TlsWireRead.Complete`) against its
 grammar in `TlsProtoSpec`. Every theorem is about the Aeneas translation. -/

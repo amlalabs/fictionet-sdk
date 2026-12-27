@@ -9,7 +9,7 @@ import all JsonProtoSpec.Rfc
 /-!
 # The JOSE view of a decoded JSON value
 
-`protocols/json` describes what its decoder returns as a `JsonProtoSpec.Value`
+`crates/protocols/json` describes what its decoder returns as a `JsonProtoSpec.Value`
 (names and strings as Unicode scalars, numbers as exact decimals) and relates
 it to the RFC 8259 value of the input (`RfcMeaning`) and to the decoder's
 own member order (`Equivalent`, which allows object members to be

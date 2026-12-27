@@ -5,7 +5,7 @@ import CodecMeaning.Uint
 
 /-! # The fixed ND headers
 
-The four fixed headers are `fictionet-pz` structs (`protocols/link/src/ndp/fixed.rs`).
+The four fixed headers are `fictionet-pz` structs (`crates/protocols/link/src/ndp/fixed.rs`).
 `whole` reads the one a message starts with straight from the slice; the
 byte path (`Fixed::byte`) gathers the same octets one at a time and then
 calls `whole` on them. This file proves:

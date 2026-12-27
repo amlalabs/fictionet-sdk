@@ -11,7 +11,7 @@ import PzProofs
 
 /-! # The UDP layer's receive against `rfc/udp`
 
-The receive theorem of `layers/udp` (`fictionet-layer-udp`), stated as the
+The receive theorem of `crates/layers/udp` (`fictionet-layer-udp`), stated as the
 translated Rust (`FictionetLayerUdp`) meeting `rfc/udp` (`UdpProtoSpec`,
 `UdpHostSpec`) directly. The maps between translated values and the spec's
 are written inside the statement through the scoped notations of
@@ -31,7 +31,7 @@ gives) and every `Rows` whose `row` and `row_mut` see the same socket.
   the bound sockets (port not zero, the socket's local address or every one,
   and the remote it filters on, if any), and in which a socket with a queued datagram has
   one waiting (`State.Waiting`). For every datagram IP hands up
-  (`Datagram<&[u8]>` of `interfaces/datagrams`, its addresses and octets read
+  (`Datagram<&[u8]>` of `crates/interfaces/datagrams`, its addresses and octets read
   in its packet by `addresses` and `datagram`, IP's verdicts and specific
   destination in its fields), `take` does what `ArrivalAllowed` allows:
   - it drops (`Done`, layer unchanged) exactly the datagrams the wire rules

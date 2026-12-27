@@ -51,7 +51,7 @@ variable {B E : Type}
 
 /-! # `arrive_open` on an open row is the general path (`TcpLayerTopDataGeneralPredictedStep`)
 
-`Conn::arrive_open_with` (layers/tcp/src/arrive.rs) hands a segment with no
+`Conn::arrive_open_with` (crates/layers/tcp/src/arrive.rs) hands a segment with no
 SACK blocks to take and no CE mark to honor to `Conn::arrive_open`, which
 either takes one of its two header-predicted branches or falls through to
 `arrive_open_general`, that is `arrive_open_general_with` with no SACK blocks

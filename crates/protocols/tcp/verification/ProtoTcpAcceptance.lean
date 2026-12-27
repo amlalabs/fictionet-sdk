@@ -5,8 +5,8 @@ import TcpOptionRfc
 
 /-! # RFC acceptance: the TCP segment codec
 
-The top theorems of `protocols/tcp/src/segment.rs` (`TcpSegment`) and of
-the option emitter of `protocols/tcp/src/tcp.rs` (`TcpOptionRfc`), each
+The top theorems of `crates/protocols/tcp/src/segment.rs` (`TcpSegment`) and of
+the option emitter of `crates/protocols/tcp/src/tcp.rs` (`TcpOptionRfc`), each
 checked against the TCP spec (`rfc/tcp`, `TcpProtoSpec`). Each mutant
 gives a wrong answer that the spec rules out on one concrete input: twenty
 zero octets, whose Data Offset of zero the spec refuses (RFC 9293 section
@@ -196,7 +196,7 @@ The remaining 58 rules of `TcpProtoSpec` (`AckCountOk`, `AckDeadlinesOk`,
 `RetainOutOfOrderSendOk`, `RttmOk`) are host state-machine, connection-log,
 configuration, clock and liveness rules, not wire-codec rules: each takes
 state or history that a single segment's octets do not hold, and belongs to
-`layers/tcp/verification` (`TcpTop.tcp_meets_rfc`,
+`crates/layers/tcp/verification` (`TcpTop.tcp_meets_rfc`,
 `TcpLayerDispatch.closed_rfc`, `listen_rfc`, `write_reset_rfc`,
 `TcpLayerArrive.arrive_rfc`, `TcpLayerAcceptable.acceptable_rfc`,
 `TcpLayerIsn.isn_clock_ok`). -/

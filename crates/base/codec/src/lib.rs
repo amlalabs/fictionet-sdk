@@ -1,6 +1,6 @@
 //! Byte parsers, fixed layouts, emitters and packet views.
 #![no_std]
-// The lints whose fix Aeneas cannot translate (CONTRIBUTING.md, "Lints").
+// The lints whose fix Aeneas cannot translate (.github/CONTRIBUTING.md, "Lints").
 #![allow(
     clippy::question_mark,
     reason = "`?` on an Option translates to the Try axioms of Aeneas's library"

@@ -53,7 +53,7 @@ namespace TcpLayerTopHandshakeSynRecvKeepsAwaited
 
 /-! # The crossing marker through a segment without SYN or RST (`TcpLayerTopHandshakeSynRecvKeepsAwaited`)
 
-`crossing_syn_ack_arrived` (`layers/tcp/src/arrive.rs`) is the only native
+`crossing_syn_ack_arrived` (`crates/layers/tcp/src/arrive.rs`) is the only native
 step that marks a row `Crossing::Arrived` (RFC 9293 section 3.10.7.4, the first
 crossing SYN,ACK of a simultaneous open). `arrive_open_general_with` calls it
 only for a SYN,ACK, so a segment with neither SYN nor RST leaves the marker.

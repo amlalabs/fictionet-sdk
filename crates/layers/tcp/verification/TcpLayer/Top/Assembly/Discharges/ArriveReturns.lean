@@ -18,7 +18,7 @@ the invariant returns, save the two that seat an IPv6 row: a usable SYN on a
 LISTEN row (`listen_syn_returns`, from `arrive_listen_syn_step`) and a
 confirmation the cookie hook seats (`listen_seated_returns`, `SeatsAt`).
 
-Native check: `listen_small_device_mtu` (layers/tcp/tests/suite) answers an
+Native check: `listen_small_device_mtu` (crates/layers/tcp/tests/suite) answers an
 IPv6 SYN on a device of MTU 68 to 72 with a reset.
 -/
 

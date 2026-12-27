@@ -9,7 +9,7 @@ import TcpLayer.Lemmas.Data.Take.Predicted.Row.AckStateTail
 
 /-! # What `Tcp::take_predicted_state_ack` read when it answered
 
-`take_predicted_state_ack` (layers/tcp/src/lib.rs) answers `some` only for a pure
+`take_predicted_state_ack` (crates/layers/tcp/src/lib.rs) answers `some` only for a pure
 ACK on a row in SYN-RECEIVED, FIN-WAIT-1, CLOSE-WAIT, CLOSING or LAST-ACK.
 `take_predicted_state_ack_some`: when it answers, the octets are exactly a header
 of 5 or 8 words with control bits ACK alone and options `parseOptions`

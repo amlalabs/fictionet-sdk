@@ -2,7 +2,7 @@ import FictionetLayerTcp
 
 /-! # SEND and RECEIVE in place, as one host call each
 
-The TCP host's SEND and RECEIVE are made in place (`layers/tcp/src/stream.rs`):
+The TCP host's SEND and RECEIVE are made in place (`crates/layers/tcp/src/stream.rs`):
 a sender writes the octets it sends at the start of the send room
 (`Tcp::send_room`, one or two runs) and says how many with
 `TcpHostCall::SendWritten`; a receiver reads the ready octets where they lie

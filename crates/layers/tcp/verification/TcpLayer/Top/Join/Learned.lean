@@ -3,13 +3,13 @@ import TcpLayer.Top.Join.TooBigFrame
 
 /-! # TCP's lesson keeps its relation
 
-`Learns::learned` for `Tcp` (`layers/tcp/src/lib.rs`) answers `too_big` and
+`Learns::learned` for `Tcp` (`crates/layers/tcp/src/lib.rs`) answers `too_big` and
 clears it; `Takes::refused`, `Takes::held` and `Holds::release` change
 nothing. So `TcpTopInvPlus`, which does not read `too_big`
 (`TcpTopInvPlus.with_too_big`), is kept by `learned` with what crossed
 unchanged; this gives the three facts a join with TCP above asks of the
 upper layer, in the shapes of `Lessons.learned`, `HeldLessons.held` and
-`JoinLessons.compat` (`base/core/verification/LayerJoin`):
+`JoinLessons.compat` (`crates/base/core/verification/LayerJoin`):
 
 * `lessons_learned`: `learned` keeps the relation, its lesson is `too_big`;
 * `lessons_held`: `learned` keeps `HeldOn` (TCP holds nothing, so `HeldOn`

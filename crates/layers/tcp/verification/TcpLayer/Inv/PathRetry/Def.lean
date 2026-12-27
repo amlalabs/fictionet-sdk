@@ -12,7 +12,7 @@ position outstanding at that entry with a last packet above the new limit,
 and no transmission of it since. This is what the opted-in arm of
 `RetransmitTimingAtSend` asks for.
 
-`layers/tcp/src/flight.rs`, test `path_retry_history_matches_last_packets`,
+`crates/layers/tcp/src/flight.rs`, test `path_retry_history_matches_last_packets`,
 checks the same statement on the native table. -/
 
 open Aeneas Aeneas.Std Result

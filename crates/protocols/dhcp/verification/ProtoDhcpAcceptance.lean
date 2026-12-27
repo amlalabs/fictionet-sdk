@@ -4,7 +4,7 @@ import DhcpRfcCheck
 
 /-! # RFC acceptance: the DHCP codec
 
-The top theorems of `protocols/dhcp` (`DhcpRfc`), each checked against the
+The top theorems of `crates/protocols/dhcp` (`DhcpRfc`), each checked against the
 DHCP spec (`rfc/dhcp`, `DhcpProtoSpec`). Each mutant gives a wrong answer
 that the spec rules out on the DHCPDISCOVER of the spec's examples
 (`DhcpRfcCheck.discoverWire`), or on one small option area. -/
@@ -301,7 +301,7 @@ contracts, payload decoding and encoding, trailing-pad and trailing-NUL
 checks, splitting recommendations, datagram sizing, parameter request list
 ordering, and RFC 2132 option length and value decoding. Parts 2 and 3
 (what each client or server message must carry, and where it goes) are
-rules on the messages an engine builds, which live in `engines/dhcp`. -/
+rules on the messages an engine builds, which live in `crates/engines/dhcp`. -/
 #rfc_coverage (spec := DhcpProtoSpec)
   Dhcp.DecoderCorrect => DhcpRfc.decoder_rfc
   Dhcp.Violates => DhcpRfc.decoder_rfc
@@ -340,9 +340,9 @@ rules on the messages an engine builds, which live in `engines/dhcp`. -/
   -- `encode_message` writes the `Fixed` header, the `OptionEntry` list and the
   -- values its caller gives it (its contract is `Dhcp.EncoderCorrect` and
   -- `Dhcp.EncodeOk` above), so these rules hold or fail in the caller, the
-  -- DHCP engine in `engines/dhcp`.
-  -- Client messages, built by `Client::message` in `engines/dhcp/src/lib.rs`:
-  -- covered in `engines/dhcp/verification/EngineDhcpAcceptance.lean` by
+  -- DHCP engine in `crates/engines/dhcp`.
+  -- Client messages, built by `Client::message` in `crates/engines/dhcp/src/lib.rs`:
+  -- covered in `crates/engines/dhcp/verification/EngineDhcpAcceptance.lean` by
   -- `DhcpEngineRfc.client_message_must_rfc`.
   Dhcp.ClientSendMust => not covered
   -- Same builder; engine theorem `DhcpEngineRfc.client_message_should_rfc`.
@@ -351,11 +351,11 @@ rules on the messages an engine builds, which live in `engines/dhcp`. -/
   Dhcp.VendorClassShould => not covered
   -- Same builder; engine theorem `DhcpEngineRfc.client_message_dest_rfc`.
   Dhcp.ClientDestOk => not covered
-  -- The client identifier comes from `ClientConfig` (`engines/dhcp/src/lib.rs`);
-  -- not covered in `engines/dhcp` either.
+  -- The client identifier comes from `ClientConfig` (`crates/engines/dhcp/src/lib.rs`);
+  -- not covered in `crates/engines/dhcp` either.
   Dhcp.ClientIdTypeShould => not covered
   -- A rule across every message one client sends (a client run in
-  -- `engines/dhcp/src/lib.rs`); not covered in `engines/dhcp` either.
+  -- `crates/engines/dhcp/src/lib.rs`); not covered in `crates/engines/dhcp` either.
   Dhcp.ClientSessionMust => not covered
   -- Server replies: what the server engine sends, not the codec. Engine
   -- theorem `DhcpEngineRfc.server_meets_rfc_rfc` (every run of the server
@@ -368,7 +368,7 @@ rules on the messages an engine builds, which live in `engines/dhcp`. -/
   Dhcp.ServerParamsMust => not covered
   -- The SHOULDs on a reply's content (message option, no 'yiaddr' to a
   -- DHCPINFORM, agreement with the offer, T1 and T2 present); not covered in
-  -- `engines/dhcp` either.
+  -- `crates/engines/dhcp` either.
   Dhcp.ServerSendShould => not covered
   -- The order of the address lists and static routes a server returns:
   -- engine theorem `DhcpEngineRfc.server_shoulds_rfc` (every reply of every
@@ -383,7 +383,7 @@ rules on the messages an engine builds, which live in `engines/dhcp`. -/
   Dhcp.VendorReplyShould => not covered
   Dhcp.VendorEncapsulationShould => not covered
   -- Helpers of the engine rules above: `FieldContent.altOf` is used only by
-  -- `ServerParamsMust` (covered in `engines/dhcp` through
+  -- `ServerParamsMust` (covered in `crates/engines/dhcp` through
   -- `server_meets_rfc_rfc`); `Req.mustHold` and `Req.shouldHold` only by
   -- `ClientSendMust`, `ClientSendShould`, `ServerSendMust` and
   -- `ServerSendShould`.

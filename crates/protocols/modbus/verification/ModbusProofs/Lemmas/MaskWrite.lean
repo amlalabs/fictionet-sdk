@@ -3,7 +3,7 @@ import ModbusProofs.Effect.MaskWrite
 
 /-! # Mask Write Register data
 
-`MaskWrite` is a `fictionet-pz` struct (`protocols/modbus/src/modbus.rs`): the
+`MaskWrite` is a `fictionet-pz` struct (`crates/protocols/modbus/src/modbus.rs`): the
 address, the AND mask and the OR mask, each big-endian. -/
 
 open Aeneas Aeneas.Std Result

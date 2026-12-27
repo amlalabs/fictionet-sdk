@@ -4,7 +4,7 @@ import TcpProtoSpec.TcpAuditR3Witnesses
 
 /-! # Witnesses for the send MSS floor (`minSendMss`)
 
-The segments of the native runs in `layers/tcp/tests/suite/min_send_mss.rs`,
+The segments of the native runs in `crates/layers/tcp/tests/suite/min_send_mss.rs`,
 read against the spec's MSS rules (rfc/tcp/DEVIATIONS.md, "Send MSS floor of
 48"):
 

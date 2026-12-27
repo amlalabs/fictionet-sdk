@@ -9,7 +9,7 @@ import FictionetLayerIp.Groups.v4_refused
 
 /-! # A refusal's answer reads no path MTU and keeps them
 
-`v4::refused` and `v6::refused` (`layers/ip/src/v4.rs`, `v6.rs`), the ICMP
+`v4::refused` and `v6::refused` (`crates/layers/ip/src/v4.rs`, `v6.rs`), the ICMP
 error `Ip::release` owes for a refused datagram, read the host's addresses,
 routes, configuration, clock, rate limits and ICMP queue, never its path
 MTUs, and write only the rate limits and the queue. So on a host whose path

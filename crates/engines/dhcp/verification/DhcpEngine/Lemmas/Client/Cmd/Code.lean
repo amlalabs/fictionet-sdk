@@ -7,7 +7,7 @@ import DhcpEngine.Lemmas.Client.Stage.OneStep
 /-! # What the probe and command code leaves
 
 Per-function specs of the code the probe results and the commands run
-(`engines/dhcp/src/lib.rs`), each read from a call that returned `ok`: the
+(`crates/engines/dhcp/src/lib.rs`), each read from a call that returned `ok`: the
 client after it, field by field. A call that draws a random word returns
 `ok` only when the draw did, so these specs take the call's result, not the
 draws', as their hypothesis. -/

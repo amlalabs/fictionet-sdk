@@ -4,7 +4,7 @@ import TlsProofs.Lemmas.Record
 
 /-! # The TLS 1.3 protected record
 
-`protocols/tls/src/tls.rs` reads a `Ciphertext13` (RFC 8446 section 5.2)
+`crates/protocols/tls/src/tls.rs` reads a `Ciphertext13` (RFC 8446 section 5.2)
 whole from the front of its bytes: the five-octet record header, a
 `fictionet-pz` struct read with `Reader::read`, then its rules in field
 order (the opaque type is 23, the legacy version 0x0303, the length at most

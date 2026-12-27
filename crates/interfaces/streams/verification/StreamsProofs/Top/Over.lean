@@ -6,7 +6,7 @@ import all FictionetInterfaceStreams.Groups.over_Over_up
 
 /-! # One call of the adapter `Over` is a run of the provider and of the user
 
-`interfaces/streams/src/over.rs`, `Over`, sits between one stream of the
+`crates/interfaces/streams/src/over.rs`, `Over`, sits between one stream of the
 streams interface (any provider of `InPlace` and `Calls`) and any user of
 the byte-stream interface. The user calls `Over::up` for its next event and
 `Over::down` with a closure that gives its next command.

@@ -1,6 +1,6 @@
 #![no_std]
 //! One HTTP/2 connection, client or server (RFC 9113), written rule by rule
-//! from `engines/http2/verification/Http2EngineSpec.lean`: the spec's
+//! from `crates/engines/http2/verification/Http2EngineSpec.lean`: the spec's
 //! `Interface.State` is this engine's state and `Interface.advance` its
 //! step. No I/O: the driver steps inputs and takes what the queues hold.
 //!

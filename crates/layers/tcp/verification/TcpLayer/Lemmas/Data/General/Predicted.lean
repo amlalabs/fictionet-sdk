@@ -34,7 +34,7 @@ import TcpLayer.Effect.Arrive.ArriveOpenGeneral
 
 /-! # `arrive_open`'s header-predicted branches answer what the general path answers
 
-`Conn::arrive_open` (layers/tcp/src/arrive.rs) takes two header-predicted
+`Conn::arrive_open` (crates/layers/tcp/src/arrive.rs) takes two header-predicted
 branches on an ESTABLISHED row with no FIN queued or sent and the idle probe
 off, for a segment whose control bits are exactly ACK (among SYN, RST, FIN,
 URG, ECE, CWR, ACK), at RCV.NXT, with nothing held out of order, both windows

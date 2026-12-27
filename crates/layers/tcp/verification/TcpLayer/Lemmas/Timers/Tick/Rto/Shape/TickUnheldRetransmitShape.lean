@@ -56,7 +56,7 @@ private local instance : DecidableEq conn.State := fun a b => by
 
 /-! # Phase 4 (`TcpLayerTopTimersTickRtoShape`): the run of an RTO backoff
 
-`TickRtoBackoff row now` is the branch of `Conn::tick` (`layers/tcp/src/output.rs`
+`TickRtoBackoff row now` is the branch of `Conn::tick` (`crates/layers/tcp/src/output.rs`
 `pub fn tick`) at `now` that backs the retransmission timer off: TIME-WAIT is not due,
 the wake is reached, `idle_due` does not close the row (`IdleNoClose`), the
 retransmission timer is reached with something outstanding (`send.una < send.max`), and

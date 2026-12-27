@@ -6,7 +6,7 @@ import StorageLaws
 /-! # The DHCP server as the RFC spec sees it
 
 The views the server's top theorem reads the translated server through
-(`engines/dhcp/src/server.rs`), each written from the Rust it reads:
+(`crates/engines/dhcp/src/server.rs`), each written from the Rust it reads:
 
 * `specCfg`: a translated `server.config.Config` as the spec's
   `Dhcp.ServerConfig`: its pools (`pool`, `subnetOf`, `subnetMask`,

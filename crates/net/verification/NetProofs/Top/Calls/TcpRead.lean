@@ -31,7 +31,7 @@ namespace NetCalls
 /-- `net.tcp(stream).fill_buf()`. Composed by hand, as the user's line composes
 the two calls. `sharedRef` stands for the `&TcpSockets` that `Net::tcp` puts in
 `Tcp::table`, read through in `Tcp::fill_buf` (`self.table.readable(..)`,
-`net/src/net/view.rs`). -/
+`crates/net/src/net/view.rs`). -/
 def tcpFillBuf {p : PublicProfile} (n : NetOf p) (stream : fictionet_net.net.handles.TcpStream) :
     Result (core.result.Result (Slice U8) fictionet_net.net.error.Error) := do
   let view ← fictionet_net.net.Net.tcp p.tcp p.udp n stream
@@ -109,7 +109,7 @@ theorem tcp_mut_peek {p : PublicProfile} (n : NetOf p) (stream : fictionet_net.n
 /-- `net.tcp_mut(stream).consume(count)`, the borrow given back. Composed by hand,
 as the user's line composes the two calls. `mutRef` stands for the
 `&mut TcpSockets` that `Net::tcp_mut` puts in `Tcp::table`, written through in
-`Tcp::consume` (`self.table.consume(..)`, `net/src/net/view.rs`). -/
+`Tcp::consume` (`self.table.consume(..)`, `crates/net/src/net/view.rs`). -/
 def tcpConsume {p : PublicProfile} (n : NetOf p) (stream : fictionet_net.net.handles.TcpStream) (count : Usize) :
     Result (core.result.Result Unit fictionet_net.net.error.Error × NetOf p) := do
   let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp n stream
@@ -251,7 +251,7 @@ theorem tcp_recv_with {p : PublicProfile} {F R : Type} {call : core.ops.function
 /-- `net.tcp_mut(stream).peek_slice(out)`, the borrow given back and the filled
 buffer returned, composed as `tcpConsume` is; `mutRef` stands for the same
 reference, written through in `Tcp::peek_slice` (`self.table.peek_slice(..)`,
-`net/src/net/view.rs`). -/
+`crates/net/src/net/view.rs`). -/
 def tcpPeekSlice {p : PublicProfile} (n : NetOf p) (stream : fictionet_net.net.handles.TcpStream) (out : Slice U8) :
     Result (core.result.Result Usize fictionet_net.net.error.Error × NetOf p × Slice U8) := do
   let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp n stream
@@ -289,7 +289,7 @@ theorem tcp_peek_slice {p : PublicProfile} {n n' : NetOf p} {dev : p.D} {stream 
 
 /-- `net.tcp_mut(stream).recv(out)`, the borrow given back and the filled buffer
 returned, composed as `tcpConsume` is; `mutRef` stands for the same reference,
-written through in `Tcp::recv` (`self.table.recv_slice(..)`, `net/src/net/view.rs`). -/
+written through in `Tcp::recv` (`self.table.recv_slice(..)`, `crates/net/src/net/view.rs`). -/
 def tcpRecv {p : PublicProfile} (n : NetOf p) (stream : fictionet_net.net.handles.TcpStream) (out : Slice U8) :
     Result (core.result.Result Usize fictionet_net.net.error.Error × NetOf p × Slice U8) := do
   let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp n stream

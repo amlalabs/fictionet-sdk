@@ -621,7 +621,7 @@ namespace TcpLayerTopInv
 
 /-! ## Group 2 (`NotBeforeInv`): Timer lower bounds & `timers.wake` exactness -/
 
-/-- Exact keep-alive deadline computed by `layers/tcp/src/alive.rs::arm_idle`. -/
+/-- Exact keep-alive deadline computed by `crates/layers/tcp/src/alive.rs::arm_idle`. -/
 def keepAliveDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
   let eligible : Bool := match row.state with
     | .Established | .CloseWait | .FinWait2 => true
@@ -682,7 +682,7 @@ theorem KaOwedDue.at_deadline {Bf Rn : Type} {row : conn.Conn Bf Rn} {t : Nat}
     · have resent := fullMs_reached hle.2 hlt.2
       exact ⟨fullMs_reached hle.1 hlt.1, fun _ => by omega⟩
 
-/-- Exact user-timeout deadline computed by `layers/tcp/src/alive.rs::user_timeout_deadline`. -/
+/-- Exact user-timeout deadline computed by `crates/layers/tcp/src/alive.rs::user_timeout_deadline`. -/
 def userTimeoutDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
   let inactive : Bool := match row.state with
     | .Closed | .Listen | .TimeWait => true
@@ -709,7 +709,7 @@ def userTimeoutDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
   else seq.FAR.val
 
 /-- Whether a row's idle timer (`keep_alive` or `user_timeout`) is validly armed,
-matching `layers/tcp/src/alive.rs` (`arm_idle` / `user_timeout_deadline`). -/
+matching `crates/layers/tcp/src/alive.rs` (`arm_idle` / `user_timeout_deadline`). -/
 def IdleEligibleOrUserTimeoutActive {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   row.idle = conn.Idle.On ∧
   ((row.keep_alive_at ≠ seq.FAR ∧

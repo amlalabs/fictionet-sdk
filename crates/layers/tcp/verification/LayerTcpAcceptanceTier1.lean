@@ -30,7 +30,7 @@ import LayerTcpAcceptance.Tier1
 
 /-! # RFC acceptance: the TCP Tier-1 gaps
 
-The Tier-1 RFC gap theorems of `layers/tcp`, several passive OPENs on one
+The Tier-1 RFC gap theorems of `crates/layers/tcp`, several passive OPENs on one
 port, SYN cookies, challenge ACKs and the reopen ISN guard, each checked
 against the TCP spec. The examples are in `LayerTcpAcceptance/Tier1.lean`
 and `LayerTcpAcceptance/Reopen.lean`. See `core/verification/README.md`,

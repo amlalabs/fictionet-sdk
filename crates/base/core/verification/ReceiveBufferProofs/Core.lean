@@ -26,7 +26,7 @@ import all FictionetCore.Groups.byte_stream_skip_ones
 /-! # The reassembly buffer
 
 Theorems about the Aeneas translation of `ReceiveBuffer` in
-`base/core/src/byte_stream.rs`, one per translated function, each for every input
+`crates/base/core/src/byte_stream.rs`, one per translated function, each for every input
 that meets its stated conditions, and at the end `obligations`: the translation
 meets `ByteStream.ReceiveBuffer.Obligations`.
 

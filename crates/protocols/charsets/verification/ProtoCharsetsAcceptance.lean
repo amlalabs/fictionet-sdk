@@ -5,7 +5,7 @@ import CharsetsProofs.Top.Repertoire
 /-! # RFC acceptance: character repertoires, preparation, ISO 2022, Punycode and IDNA
 
 The coverage of the rules of the charsets spec (`rfc/charsets`, `Charsets`) by
-the code of `protocols/charsets` (`fictionet-proto-charsets`). The repertoire
+the code of `crates/protocols/charsets` (`fictionet-proto-charsets`). The repertoire
 checks of `repertoire.rs` are proved against `Charsets.Repertoire`
 (`CharsetsRepertoire`); each mutant answers wrongly on one character the spec
 classes. The other rules have no code in this crate yet and are listed as not
@@ -145,7 +145,7 @@ open Aeneas Aeneas.Std Result fictionet_proto_charsets
     Charsets.Iso2022Work, Charsets.Iso2022ReadWork, Charsets.Iso2022Properties,
     Charsets.Punycode, Charsets.PunycodeRoundtrip, Charsets.Idna, Charsets.IdnaProperties)
   -- Repertoires of the ASN.1 string types (X.680 41; ISO/IEC 10646), in
-  -- repertoire.rs. protocols/asn1 checks string contents with these functions.
+  -- repertoire.rs. crates/protocols/asn1 checks string contents with these functions.
   Charsets.IsNumeric => CharsetsRepertoire.is_numeric_spec
   Charsets.IsPrintable => CharsetsRepertoire.is_printable_spec
   Charsets.IsIa5 => CharsetsRepertoire.is_ia5_spec

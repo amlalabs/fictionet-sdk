@@ -3,7 +3,7 @@ import SshProofs.Effect.Modes
 
 /-! # Encoded terminal modes against the RFC spec
 
-`ssh_connection.check_modes` (`protocols/ssh/src/ssh/connection.rs`)
+`ssh_connection.check_modes` (`crates/protocols/ssh/src/ssh/connection.rs`)
 against `decodeModes` and `ModesSendValid` of the RFC spec (`rfc/ssh`,
 RFC 4254 section 8). -/
 

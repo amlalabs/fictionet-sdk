@@ -6,7 +6,7 @@ import TcpLayer.Lemmas.Congestion.LoweredBeforeDataSpec
 /-! # The runs of `Conn::limit_segment` for a size refusal
 
 `limit_segment_ok`: `limit_segment` with `Limit::Segment cap` always answers
-(native `layers/tcp/src/icmp.rs`: it only compares and lowers values).
+(native `crates/layers/tcp/src/icmp.rs`: it only compares and lowers values).
 
 `limit_segment_kept`: when the send MSS and the SMSS with the options every
 segment carries fit `cap - 20`, the run lowers neither: it writes the path

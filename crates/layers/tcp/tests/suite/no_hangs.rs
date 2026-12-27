@@ -1,4 +1,4 @@
-//! `Machines.Calls.NoHangs` (`base/core/verification/LayerNoHangs.lean`)
+//! `Machines.Calls.NoHangs` (`crates/base/core/verification/LayerNoHangs.lean`)
 //! against the TCP layer, with the bound and the rank `tcp_no_hangs` states
 //! (`TcpLayer/Top/NoHangs.lean`): the moves the statement counts at one time
 //! (`prepare` then `emit`, `unsent` or `deferred`; `pull` handing a report

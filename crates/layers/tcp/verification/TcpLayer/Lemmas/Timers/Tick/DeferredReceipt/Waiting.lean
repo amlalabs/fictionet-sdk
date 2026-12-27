@@ -524,7 +524,7 @@ theorem rowPendingReports_r1_mem {B E : Type} (row : conn.Conn B E) (r0 : Report
     cases row.reports.r1 <;> cases row.reports.close <;>
     simp <;> tauto
 
-/-- The marker after `backoff_waiting_first` (layers/tcp/src/output.rs:1810,
+/-- The marker after `backoff_waiting_first` (crates/layers/tcp/src/output.rs:1810,
 `TcpLayerTier1.waitingFirstReducedUntil`) covers the data end and ISS + 1
 (`MarkerCovers`, RFC 3168 section 6.1.2): a timeout before any data counts as
 this window's reduction, so with SND.UNA = ISS and SND.MAX = ISS (the first

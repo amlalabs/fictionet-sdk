@@ -15,7 +15,7 @@ breaks a must-reject rule or carries one.
 
 The lemmas on the options check for delivery (`options_ok_deliver_spec`,
 `interpretAll_any_incompleteRoute` and the two before it) were first proved
-in `layers/ip/verification/IpLayerV4.lean`, as private lemmas of `v4.taken`;
+in `crates/layers/ip/verification/IpLayerV4.lean`, as private lemmas of `v4.taken`;
 they are about this crate's code and the spec alone, so they live here. -/
 
 open Aeneas Aeneas.Std Result

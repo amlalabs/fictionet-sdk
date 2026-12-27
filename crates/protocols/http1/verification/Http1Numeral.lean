@@ -4,7 +4,7 @@ import Http1DecoderBody.HeadSpecs
 
 /-! # Numerals: Content-Length and chunk-size digits
 
-`protocols/http1/src/http1/numeral.rs` reads a numeral in any number of
+`crates/protocols/http1/src/http1/numeral.rs` reads a numeral in any number of
 pieces against a configured limit `most`. RFC 9110 section 8.6 and RFC 9112
 section 7.1 give a numeral an exact, unbounded value; the reader keeps the
 exact value while it is at most `most` and otherwise only that it exceeds it,

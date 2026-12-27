@@ -102,7 +102,7 @@ theorem sent_established_fin_frame {B E : Type}
 #print axioms sent_established_fin_frame
 
 /-- **A FIN sent from SYN-RECEIVED leaves SYN-RECEIVED in the same step**
-(`layers/tcp/src/output.rs`, `Conn::sent` calls `after_fin_sent`, which moves
+(`crates/layers/tcp/src/output.rs`, `Conn::sent` calls `after_fin_sent`, which moves
 SYN-RECEIVED to FIN-WAIT-1; RFC 9293 section 3.10.4, SYN-RECEIVED STATE: "If no
 SENDs have been issued and there is no pending data to send, then form a FIN
 segment and send it, and enter FIN-WAIT-1 state"): the row the send leaves is in
@@ -120,7 +120,7 @@ theorem sent_fin_leaves_synReceived {B E : Type}
 
 #print axioms sent_fin_leaves_synReceived
 
-/-- **The sender cursor after `output.Conn.sent`** (`layers/tcp/src/output.rs`, `Conn::sent`):
+/-- **The sender cursor after `output.Conn.sent`** (`crates/layers/tcp/src/output.rs`, `Conn::sent`):
 SND.UNA, SND.NXT, SND.MAX, the window, the recovery phase, `Resend::No`, and the timer
 resend end, read from the translated function. -/
 theorem sent_cursor {B E : Type}

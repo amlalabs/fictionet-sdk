@@ -10,7 +10,7 @@ import DhcpEngine.Effect.Server.Acknowledge.Acknowledge
 
 /-! # A DHCPACK to a DHCPREQUEST commits the binding
 
-`acknowledge_spec`: `Server::acknowledge` (`engines/dhcp/src/server/acknowledge.rs`)
+`acknowledge_spec`: `Server::acknowledge` (`crates/engines/dhcp/src/server/acknowledge.rs`)
 either changes nothing and answers nothing, or answers with a DHCPACK that
 meets `ServerReplyOk` (through `GrantContract`) and commits a binding the
 spec's `AckCommits` allows, keeping the invariant, or, to a SELECTING

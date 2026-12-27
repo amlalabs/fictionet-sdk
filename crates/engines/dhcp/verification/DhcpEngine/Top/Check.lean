@@ -2,7 +2,7 @@ import DhcpEngine.Top.Rfc
 import DhcpRfcCheck
 import DhcpEngine.Record.Build
 
-/-! # Concrete witnesses and inputs for `engines/dhcp/verification/EngineDhcpAcceptance.lean`
+/-! # Concrete witnesses and inputs for `crates/engines/dhcp/verification/EngineDhcpAcceptance.lean`
 
 Provides small, concrete values (`Client`, `Lease`, `Facts`, `Times`, `Entropy`,
 and a

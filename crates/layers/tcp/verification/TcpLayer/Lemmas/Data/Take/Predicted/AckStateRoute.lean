@@ -43,7 +43,7 @@ import TcpSegmentRfc.Constants
 
 `Tcp::take_predicted` hands a row in SYN-RECEIVED, FIN-WAIT-1, CLOSE-WAIT, CLOSING
 or LAST-ACK whose guard it turned away to `Tcp::take_predicted_state_ack`
-(layers/tcp/src/lib.rs). `ack_state_route`: on octets `decode_received`
+(crates/layers/tcp/src/lib.rs). `ack_state_route`: on octets `decode_received`
 accepts, from a host meeting the invariant, there is a host `s0`
 observationally equal to the clock-stepped host such that whatever
 `take_general` answers from `s0`, the branch answers the same arrival and a

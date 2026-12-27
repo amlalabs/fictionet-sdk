@@ -14,7 +14,7 @@ import DnsRData
 /-! # Whole-message DNS parsing: `ReadMessage` against `Dns.decodeWith`
 
 Connects the Aeneas translation of `Message::parser` and `ReadMessage::{run, next,
-end, opt_present}` in `protocols/dns/src/dns/message.rs` end-to-end across all five
+end, opt_present}` in `crates/protocols/dns/src/dns/message.rs` end-to-end across all five
 sections (Header → Question → Answer → Authority → Additional) against the RFC spec:
 `Dns.decodeWith`, `Dns.decodeLenient`, `Dns.decode`, `Dns.Valid`,
 `Dns.ReceiverDecodes`, `Dns.ReceiverDecompressionRecommended`, `Dns.RR.RDataValid`,

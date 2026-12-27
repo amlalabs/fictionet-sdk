@@ -2,7 +2,7 @@ import NetProofs.Lemmas.TopCore
 import LinkLayer.Top.Nd.Bridge
 
 /-! OLD: this is not about the code that runs. It is about core's Chain/Pair
-join. Net::poll runs the join in stack/src. The theorem about the running code
+join. Net::poll runs the join in crates/stack/src. The theorem about the running code
 is `StackGlue.Poll.public_net_trace_correspondence`; the RFC theorem over it,
 `net_runs_rfc`, is not proven yet.
 
@@ -28,7 +28,7 @@ namespace NetTop
 variable {R MB : Usize}
 
 /-- OLD: this is not about the code that runs. It is about core's Chain/Pair
-join. Net::poll runs the join in stack/src. The theorem about the running code
+join. Net::poll runs the join in crates/stack/src. The theorem about the running code
 is `StackGlue.Poll.public_net_trace_correspondence`; the RFC theorem over it,
 `net_runs_rfc`, is not proven yet.
 
@@ -72,7 +72,7 @@ theorem net_meets_rfc {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type} {medium : fi
   net_meets_rfc_of_link LinkLayerNdBridge.link_meets_rfc_shaped cfgOf secret tolPpm tcfg hinit
 
 /-- OLD: this is not about the code that runs. It is about core's Chain/Pair
-join. Net::poll runs the join in stack/src. The theorem about the running code
+join. Net::poll runs the join in crates/stack/src. The theorem about the running code
 is `StackGlue.Poll.public_net_trace_correspondence`; the RFC theorem over it,
 `net_runs_rfc`, is not proven yet.
 
@@ -112,7 +112,7 @@ theorem net_on_time {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type} {medium : fict
   net_on_time_of_link LinkLayerNdBridge.link_meets_rfc_shaped cfgOf secret tolPpm tcfg hinit run
 
 /-- OLD: this is not about the code that runs. It is about core's Chain/Pair
-join. Net::poll runs the join in stack/src. The theorem about the running code
+join. Net::poll runs the join in crates/stack/src. The theorem about the running code
 is `StackGlue.Poll.public_net_trace_correspondence`; the RFC theorem over it,
 `net_runs_rfc`, is not proven yet.
 
@@ -162,7 +162,7 @@ theorem net_meets_rfc_open {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     tcfg tarenas tcp₀ umem ucfg uhost uarenas udp₀ hinit
 
 /-- OLD: this is not about the code that runs. It is about core's Chain/Pair
-join. Net::poll runs the join in stack/src. The theorem about the running code
+join. Net::poll runs the join in crates/stack/src. The theorem about the running code
 is `StackGlue.Poll.public_net_trace_correspondence`; the RFC theorem over it,
 `net_runs_rfc`, is not proven yet.
 

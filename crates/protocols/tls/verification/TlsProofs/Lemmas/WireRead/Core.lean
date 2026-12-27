@@ -4,7 +4,7 @@ import TlsProofs.Lemmas.Ciphertext13
 
 /-! # Reading TLS structures with `wire::Reader`
 
-`protocols/tls/src/tls/wire.rs` reads every variable-size TLS structure
+`crates/protocols/tls/src/tls/wire.rs` reads every variable-size TLS structure
 field by field with a `Reader`: a position and an end in the structure's
 bytes. This file says what the translated reader primitives give, in terms
 of the octets left to the reader (`win`), and relates them to the

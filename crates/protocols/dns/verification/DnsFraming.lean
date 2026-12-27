@@ -7,7 +7,7 @@ import Dns.Witnesses.Fixtures
 /-! # TCP framing, EDNS options and the header: the translated codec against the RFC spec
 
 Every statement here is about the Aeneas translation of
-`protocols/dns/src/dns/framing.rs`, `options.rs` and the header of
+`crates/protocols/dns/src/dns/framing.rs`, `options.rs` and the header of
 `message.rs`, and names only the RFC spec (`DnsProtoSpec`, `rfc/dns`). A
 translated octet is read as the spec's octet by
 `List.map (fun b => UInt8.ofBitVec b.bv)`, written `wire(..)` below.

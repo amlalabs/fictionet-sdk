@@ -12,7 +12,7 @@ import DnsEngine.Effect.Retry.Spend
 
 /-! # The invariant through `Transition.tick`
 
-Each translated function of `engines/dns/src/tick.rs`, `retry.rs` and
+Each translated function of `crates/engines/dns/src/tick.rs`, `retry.rs` and
 `lookup.rs` a tick runs keeps `Inv`: `finish` queues a failure that is never
 an absence, `send` queues a query whose question is its row's, whose ID and
 port are the draw, and whose UDP route `udp_route` chose, `start_open` and

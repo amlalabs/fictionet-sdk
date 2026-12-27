@@ -1,6 +1,6 @@
 //! Whether `Stack::configure` keeps the IPv4 Redirect the host held, run
 //! against two texts of `NativeStackConfigureStages.returned_redirect_iff`
-//! (`stack/verification/StackProofs/Top/Glue/PollNativeConfigureRedirect.lean`).
+//! (`crates/stack/verification/StackProofs/Top/Glue/PollNativeConfigureRedirect.lean`).
 //!
 //! The Redirect is held after the call (source, destination, TOS and gateway
 //! as before) exactly when, with `firstHop` the first hop the Redirect was

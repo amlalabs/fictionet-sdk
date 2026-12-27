@@ -27,7 +27,7 @@ import all FictionetCore.Groups.entropy_unit_bits
 
 /-! # The random stream
 
-Theorems about the Aeneas translation of `base/core/src/entropy.rs`, one per
+Theorems about the Aeneas translation of `crates/base/core/src/entropy.rs`, one per
 translated function, for every input.
 
 The stream is generic over its generator. Its theorems hold for every

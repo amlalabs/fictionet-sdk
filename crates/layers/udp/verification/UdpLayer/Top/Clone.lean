@@ -15,7 +15,7 @@ public section
 
 A clone of the UDP layer is the layer itself: every socket with both its
 queues, and everything the layer keeps beside them. `owned_copies` is the
-theorem on vectors, the memory of `OwnedUdp` in `net/src/iface/owned.rs`.
+theorem on vectors, the memory of `OwnedUdp` in `crates/net/src/iface/owned.rs`.
 -/
 
 open Aeneas Aeneas.Std Result

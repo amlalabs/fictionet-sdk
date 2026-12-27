@@ -15,7 +15,7 @@ import DhcpEngine.Effect.Client.FireTimer
 /-! # A call of the DHCP client cut into its stages
 
 Per-function `*_spec` lemmas for the entry points of `Client.step`
-(`engines/dhcp/src/lib.rs`): `Client.fire` answers false only with the
+(`crates/engines/dhcp/src/lib.rs`): `Client.fire` answers false only with the
 client unchanged and true only with a timer due (`fire_false_spec`,
 `fire_true_spec`); the pump's loop runs the rounds `Pumped` names
 (`pumped_of_run`, `pump_spec`); and each kind of call either does nothing

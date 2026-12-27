@@ -3,7 +3,7 @@ import FictionetLayerLink
 
 /-! # Every link that public calls lead to
 
-`Reached` is over the translated calls of `layers/link` themselves, each with any arguments, so it leaves out no state a
+`Reached` is over the translated calls of `crates/layers/link` themselves, each with any arguments, so it leaves out no state a
 user can bring the link to. It is here and not with the proofs for `#rfc_acceptance` to read it. -/
 
 open Aeneas Aeneas.Std Result

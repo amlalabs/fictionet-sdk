@@ -6,7 +6,7 @@ import FictionetLayerIp.Groups.Host_too_big6
 /-! # Lowering a path MTU changes only the path MTUs
 
 `v4::lower_path` (through `Host::lower_pmtu4`) and `Host::too_big6`
-(`layers/ip/src/v4.rs`, `lib.rs`) write the IPv4 and IPv6 path-MTU tables
+(`crates/layers/ip/src/v4.rs`, `lib.rs`) write the IPv4 and IPv6 path-MTU tables
 and their flags, and no other field of the host: the host they answer is
 the one they were given with its path MTUs changed (`lower_path_paths_only`,
 `too_big6_paths_only`). -/

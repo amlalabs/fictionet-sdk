@@ -4,7 +4,7 @@ import FictionetLayerTcp.Groups.output_Conn_resume_wait
 
 /-! # `output.Conn.resume_wait` keeps the path MSS
 
-It neither reads nor writes `send_cold.path_mss` (native `layers/tcp/src`):
+It neither reads nor writes `send_cold.path_mss` (native `crates/layers/tcp/src`):
 run on a row with the path MSS set, it answers what it answers on the
 original row, with the path MSS set.
 -/

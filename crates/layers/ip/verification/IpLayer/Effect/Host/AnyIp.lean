@@ -1,7 +1,7 @@
 import IpLayer.Lemmas.Host.IsDirect4Loop
 import Library
 
-/-! # `Host::any_ip_ours4` and `Host::any_ip_ours6` (`layers/ip/src/v4.rs`, `v6.rs`)
+/-! # `Host::any_ip_ours4` and `Host::any_ip_ours6` (`crates/layers/ip/src/v4.rs`, `v6.rs`)
 
 The one place in the IP layer that opens them: what they answer, from what the calls they
 make answer; what an address taken in shows; nothing with `any_ip` off, as in the host

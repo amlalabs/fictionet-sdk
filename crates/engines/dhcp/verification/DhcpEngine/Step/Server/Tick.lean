@@ -9,7 +9,7 @@ import DhcpEngine.Lemmas.Server.Places.Inv
 
 /-! # `tick` is a `ServerTickStep`
 
-`Server::tick` (`engines/dhcp/src/server.rs`) moves the clock on, lets go of
+`Server::tick` (`crates/engines/dhcp/src/server.rs`) moves the clock on, lets go of
 the held offers whose hold has ended (`table::drop_offers`) and of the
 declined addresses whose probation is over (`table::drop_declined`), and
 keeps every binding. `tick_contract`: from an invariant state it keeps the
