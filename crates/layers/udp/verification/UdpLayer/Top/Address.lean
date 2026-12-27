@@ -1,3 +1,4 @@
+import AddressOctets
 import UdpLayer.Lemmas.Sim.SendSource
 
 /-! # When an address is unspecified
@@ -18,7 +19,7 @@ theorem toAddress_v4_zero (u : Std.Array U8 4#usize) :
   cases hz : (toAddress (.V4 u)).zero
   · have hne : core.num.U32.from_be_bytes u ≠ 0#u32 := by
       intro h0
-      have hbytes : u = core.num.U32.to_be_bytes 0#u32 := by rw [← h0, to_from_u32]
+      have hbytes : u = core.num.U32.to_be_bytes 0#u32 := by rw [← h0, AddressOctets.u32_to_from]
       rw [hbytes] at hz
       have h0b : (core.num.U32.to_be_bytes 0#u32).val = [0#u8, 0#u8, 0#u8, 0#u8] := by
         rw [CodecMeaning.u32_to_be_bytes]; decide
@@ -34,7 +35,7 @@ theorem toAddress_v6_zero (u : Std.Array U8 16#usize) :
   cases hz : (toAddress (.V6 u)).zero
   · have hne : core.num.U128.from_be_bytes u ≠ 0#u128 := by
       intro h0
-      have hbytes : u = core.num.U128.to_be_bytes 0#u128 := by rw [← h0, to_from_u128]
+      have hbytes : u = core.num.U128.to_be_bytes 0#u128 := by rw [← h0, AddressOctets.u128_to_from]
       rw [hbytes] at hz
       have h0b : (core.num.U128.to_be_bytes 0#u128).val = List.replicate 16 0#u8 := by
         rw [CodecMeaning.u128_to_be_bytes]; decide

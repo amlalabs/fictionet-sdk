@@ -1,3 +1,4 @@
+import AddressOctets
 import UdpLayer.Effect.SocketBind
 import UdpLayer.Effect.SameFamily
 import UdpLayer.Lemmas.Sim.Readings
@@ -92,9 +93,9 @@ theorem mem_listedAddressesOf_v4 (c : Cfg) (o : Std.Array U8 4#usize) :
   · rintro (⟨hc4, he⟩ | ⟨h0, hm⟩)
     · refine List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _ ?_))
       simp only [hc4, ↓reduceIte, List.mem_singleton]
-      rw [← he, to_from_u32]
+      rw [← he, AddressOctets.u32_to_from]
     · refine List.mem_append_left _ (List.mem_append_right _ ?_)
-      exact List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hm, by simpa using h0⟩, by rw [to_from_u32]⟩
+      exact List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hm, by simpa using h0⟩, by rw [AddressOctets.u32_to_from]⟩
 
 /-- The same for IPv6. -/
 theorem mem_listedAddressesOf_v6 (c : Cfg) (o : Std.Array U8 16#usize) :
@@ -124,9 +125,9 @@ theorem mem_listedAddressesOf_v6 (c : Cfg) (o : Std.Array U8 16#usize) :
   · rintro (⟨hc6, he⟩ | ⟨h0, hm⟩)
     · refine List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ ?_))
       simp only [hc6, ↓reduceIte, List.mem_singleton]
-      rw [← he, to_from_u128]
+      rw [← he, AddressOctets.u128_to_from]
     · refine List.mem_append_right _ ?_
-      exact List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hm, by simpa using h0⟩, by rw [to_from_u128]⟩
+      exact List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hm, by simpa using h0⟩, by rw [AddressOctets.u128_to_from]⟩
 
 /-- `everyUnicast` holds exactly the addresses that are not zero and not a
 group address. -/
@@ -141,7 +142,7 @@ theorem mem_everyUnicast (a : fictionet_core.addresses.Address) : a ∈ everyUni
     · rintro ⟨x, ⟨-, h0, hg⟩, rfl⟩
       rw [from_to_u32]; exact ⟨h0, hg⟩
     · rintro ⟨h0, hg⟩
-      exact ⟨_, ⟨⟨(core.num.U32.from_be_bytes o).bv.toFin, rfl⟩, h0, hg⟩, to_from_u32 o⟩
+      exact ⟨_, ⟨⟨(core.num.U32.from_be_bytes o).bv.toFin, rfl⟩, h0, hg⟩, AddressOctets.u32_to_from o⟩
   | V6 o =>
     simp only [List.mem_append, List.mem_map, List.mem_filter, List.mem_ofFn, Bool.and_eq_true, bne_iff_ne,
       ne_eq, Bool.not_eq_true', fictionet_core.addresses.Address.V6.injEq, reduceCtorEq, and_false,
@@ -150,7 +151,7 @@ theorem mem_everyUnicast (a : fictionet_core.addresses.Address) : a ∈ everyUni
     · rintro ⟨x, ⟨-, h0, hg⟩, rfl⟩
       rw [from_to_u128]; exact ⟨h0, hg⟩
     · rintro ⟨h0, hg⟩
-      exact ⟨_, ⟨⟨(core.num.U128.from_be_bytes o).bv.toFin, rfl⟩, h0, hg⟩, to_from_u128 o⟩
+      exact ⟨_, ⟨⟨(core.num.U128.from_be_bytes o).bv.toFin, rfl⟩, h0, hg⟩, AddressOctets.u128_to_from o⟩
 
 /-- The host's addresses are the ones `c` names, and with `any_ip` on in UDP's
 own copy every address that is not zero and not a group address. -/

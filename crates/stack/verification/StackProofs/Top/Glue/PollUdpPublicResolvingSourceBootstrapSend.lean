@@ -1,9 +1,9 @@
+import AddressOctets
 import StackProofs.Top.Glue.PollUdpSendLimits
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapFrame
 import StackProofs.Top.Glue.PollPublicUdpSplitSendWritten
 import StackProofs.Top.Glue.UdpSendSliceCall
 import StackProofs.Top.Glue.PollPublicUdpSplitSendSource
-import UdpLayer.Lemmas.Sim.Bind
 import FictionetStack.Groups.sockets_udp_calls_UdpSockets_send_slice
 
 /-! # The sends that queue a datagram from 0.0.0.0
@@ -31,7 +31,7 @@ private theorem zero_of_read {a : Std.Array U8 4#usize} (zero : core.num.U32.fro
   have none_ : core.num.U32.from_be_bytes (Array.repeat 4#usize 0#u8) = 0#u32 := by
     apply UScalar.eq_of_val_eq; rw [CodecMeaning.u32_from_be_bytes]; decide
   unfold bootstrapUdpZero
-  rw [← UdpLayerRfc.to_from_u32 a, zero, ← none_, UdpLayerRfc.to_from_u32]
+  rw [← AddressOctets.u32_to_from a, zero, ← none_, AddressOctets.u32_to_from]
 
 private theorem read_zero : core.num.U32.from_be_bytes (Array.repeat 4#usize 0#u8) = 0#u32 := by
   apply UScalar.eq_of_val_eq; rw [CodecMeaning.u32_from_be_bytes]; decide

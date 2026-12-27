@@ -26,10 +26,10 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {before begun mid after : 
   {r : Records} {step : Step}
 
 private theorem u32_octets (a : Std.Array U8 4#usize) : ∃ b, a = core.num.U32.to_be_bytes b :=
-  ⟨_, AddressOctets.u32_from_be_bytes_inj _ _ (AddressOctets.u32_from_to _).symm⟩
+  ⟨_, (AddressOctets.u32_to_from _).symm⟩
 
 private theorem u128_octets (a : Std.Array U8 16#usize) : ∃ b, a = core.num.U128.to_be_bytes b :=
-  ⟨_, AddressOctets.u128_from_be_bytes_inj _ _ (AddressOctets.u128_from_to _).symm⟩
+  ⟨_, (AddressOctets.u128_to_from _).symm⟩
 
 private theorem wants_datagram {addressing : iface.Addressing} {now number : Nat} {hop : List UInt8}
     (wants : Wants codeOffsets s r g addressing now hop (.datagram number)) :

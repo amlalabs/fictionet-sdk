@@ -11,8 +11,9 @@ carries (`V4 : Array U8 4`, `V6 : Array U8 16`). Code that does arithmetic
 on an address reads the number those octets spell big-endian
 (`u32::from_be_bytes`, `u128::from_be_bytes`), and `Address::v4` and
 `Address::v6` build an address from such a number (`to_be_bytes`). These
-are the two facts the proofs about addresses need: the number determines
-the octets, and building from a number reads that number back.
+are the facts the proofs about addresses need: the number determines the
+octets, building from a number reads that number back, and the number read
+from octets builds the same octets.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -132,5 +133,13 @@ theorem u128_from_to (x : U128) :
       (BitVec.fromBEBytes ((core.num.U128.to_be_bytes x).val.map U8.bv)).toNat := rfl
   rw [hf, be_toNat (l2 := x.bv.toBEBytes) (by rw [hv]; exact map_bv_mk _)]
   exact fromBEBytes_toBEBytes_toNat _
+
+/-- `u32::to_be_bytes` writes back the octets `from_be_bytes` read. -/
+theorem u32_to_from (a : Std.Array U8 4#usize) : core.num.U32.to_be_bytes (core.num.U32.from_be_bytes a) = a :=
+  u32_from_be_bytes_inj _ _ (u32_from_to _)
+
+/-- `u128::to_be_bytes` writes back the octets `from_be_bytes` read. -/
+theorem u128_to_from (a : Std.Array U8 16#usize) : core.num.U128.to_be_bytes (core.num.U128.from_be_bytes a) = a :=
+  u128_from_be_bytes_inj _ _ (u128_from_to _)
 
 end AddressOctets

@@ -61,7 +61,7 @@ theorem WaitsUntil6.pull {hop : Std.Array U8 16#usize} {up} (waits : WaitsUntil6
   obtain ⟨parts, told, ready⟩ := took swept.ready
   by_cases failed : item = .Unreachable (core.num.U128.from_be_bytes hop)
   · subst failed
-    exact .inr ⟨_, rfl, congrArg _ (AddressOctets.u128_from_be_bytes_inj _ _ (AddressOctets.u128_from_to _))⟩
+    exact .inr ⟨_, rfl, congrArg _ (AddressOctets.u128_to_from _)⟩
   have kept : WaitsUntil6 popped _ t := ⟨by rw [parts]; exact swept.distinct, ready, fun le => by
     rw [parts] at le ⊢
     refine (swept.waits le).imp (fun owed => ?_) (.imp id (.imp (·.same rfl) (·.kept le_rfl rfl rfl rfl fun _ => .inl)))
