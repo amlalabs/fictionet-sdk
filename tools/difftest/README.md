@@ -10,11 +10,16 @@ cargo xtask difftest                 # everything, about 4 minutes
 cargo xtask difftest --part tcp --only duplex --verbose
 ```
 
-The first needs nothing beside Rust. The other two run Linux in a virtual machine
-and need `qemu-system-x86_64`, `/dev/kvm`, the Rust target
-`x86_64-unknown-linux-musl` and your own kernel's image (`--kernel FILE` names
+Run `rustup target add x86_64-unknown-linux-musl` first. Without it the first
+command prints build errors for the Linux program, which it does not need, and goes
+on. The other two run Linux in a virtual machine and need `qemu-system-x86_64`,
+`/dev/kvm` and your own kernel's image (`--kernel FILE` names
 another). The virtual machine is joined only to the test: your machine's network
 is not touched, and no special rights are needed.
+
+A column such as `ours>smol` names the stack under test, then its peer. Many
+rows of `smol>ours` fail: those are smoltcp's failures. The command itself fails
+only when a row with Fictionet under test does.
 
 ## The parts (`--part`)
 
