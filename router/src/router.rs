@@ -79,19 +79,23 @@ enum Came {
     Packet { is_for_one: bool },
 }
 
+/// When a packet may be sent.
+enum Turn {
+    Now,
+    /// After those that wait, some of which may be able to go.
+    AfterOthers,
+    /// In the next round over those that wait.
+    Later,
+}
+
 /// How far a packet got.
 enum Sent {
-    /// All of it went.
-    Whole,
+    /// It went, or never will.
+    Ended(End),
     /// Its next hop's hardware address is not known yet.
     Waits,
     /// The device takes no frame now.
     Blocked,
-    /// Its lookup is gone, or there is no place for one.
-    NoPlace,
-    /// It can't go: there is no address to ask for its next hop from, or no
-    /// such port.
-    Failed,
 }
 
 /// Whether each port in use takes packets of at most `len` octets.
@@ -323,13 +327,11 @@ where
     fn take(&mut self, port: usize) -> bool {
         match self.receive_frame(port) {
             Came::NoFrame => return false,
-            Came::Nothing => {}
+            Came::Nothing => self.may_go(port),
             Came::Malformed => self.table.count(Origin::Port(port), End::Malformed),
             Came::Packet { is_for_one } => {
                 if is_for_one || self.is_for_many() {
-                    if let Some(leaving) = self.pass() {
-                        self.send_waiting(leaving);
-                    }
+                    self.pass(true);
                 } else {
                     self.table.count(Origin::Port(port), End::Unrouted);
                 }
@@ -366,57 +368,48 @@ where
     }
 
     /// Does with the packet at hand, which came in or which the `Net` sent,
-    /// as the rule, the addresses and the routes say. Gives the port that has
-    /// something new to send, if one has.
-    pub(crate) fn pass(&mut self) -> Option<usize> {
+    /// as the rule, the addresses and the routes say. What goes on is sent
+    /// `at_once` if it can go, and waits for the next poll otherwise.
+    pub(crate) fn pass(&mut self, at_once: bool) {
         let from = self.queue.at_hand().origin;
         match self.judge(false) {
-            Fate::Pass(held) => {
-                match self.better_hop(from, held.hop) {
-                    Some(better) => self.leave_and_tell(from, held, better),
-                    None => self.leave(from, held),
-                }
-                port_of(held.hop)
-            }
+            Fate::Pass(held) => match self.better_hop(from, held.hop) {
+                Some(better) => self.leave_and_tell(from, held, better, at_once),
+                None => self.leave(from, held, at_once),
+            },
             Fate::Answer(me) => {
                 self.table.identification = self.table.identification.wrapping_add(1);
                 let id = self.table.identification;
                 message::answer_echo(self.queue.at_hand_mut().octets_mut(), me, id);
-                self.send_made()
+                self.send_made(at_once);
             }
             Fate::Tell(end, report) => {
                 self.table.count(from, end);
                 let mut out = message::NOTHING;
-                match self.report(from, report, &mut out) {
-                    Some(len) => self.pass_made(from, &out[..len]),
-                    None => None,
+                if let Some(len) = self.report(from, report, &mut out) {
+                    self.pass_made(from, &out[..len], at_once);
                 }
             }
-            Fate::Drop(end) => {
-                self.table.count(from, end);
-                None
-            }
+            Fate::Drop(end) => self.table.count(from, end),
         }
     }
 
     /// Sends the message `octets` of the router's own, about a packet from
     /// `from`, as [`pass`](Self::pass) does a packet. When it can't go, that
     /// is told to no one.
-    fn pass_made(&mut self, from: Origin, octets: &[u8]) -> Option<usize> {
+    fn pass_made(&mut self, from: Origin, octets: &[u8], at_once: bool) {
         let slot = self.queue.at_hand_mut();
         slot.fill(octets);
         slot.origin = from;
-        self.send_made()
+        self.send_made(at_once);
     }
 
     /// [`pass_made`](Self::pass_made) for the message at hand.
-    fn send_made(&mut self) -> Option<usize> {
+    fn send_made(&mut self, at_once: bool) {
         self.queue.at_hand_mut().time = self.table.now;
-        let Fate::Pass(held) = self.judge(true) else {
-            return None;
-        };
-        self.enter(held);
-        port_of(held.hop)
+        if let Fate::Pass(held) = self.judge(true) {
+            self.go(held, at_once);
+        }
     }
 
     /// Asks the rule about the packet at hand, and finds its hop. The router
@@ -485,23 +478,23 @@ where
         }
     }
 
-    /// Lets the packet at hand wait for its hop, with one hop less when it is
+    /// Sends the packet at hand to its hop, with one hop less when it is
     /// passing through.
-    fn leave(&mut self, from: Origin, held: Held) {
+    fn leave(&mut self, from: Origin, held: Held, at_once: bool) {
         if matches!((from, held.hop), (Origin::Port(_), Hop::Port { .. })) {
             self.go_a_hop(from, held.hop);
         }
-        self.enter(held);
+        self.go(held, at_once);
     }
 
     /// [`leave`](Self::leave), and tells the sender of its `better` first
     /// hop, which is on the same port.
-    fn leave_and_tell(&mut self, from: Origin, held: Held, better: Neighbor) {
+    fn leave_and_tell(&mut self, from: Origin, held: Held, better: Neighbor, at_once: bool) {
         let mut out = message::NOTHING;
         let told = self.report(from, Report::Redirect(better), &mut out);
-        self.leave(from, held);
+        self.leave(from, held, at_once);
         if let Some(len) = told {
-            let _ = self.pass_made(from, &out[..len]);
+            self.pass_made(from, &out[..len], at_once);
         }
     }
 
@@ -533,18 +526,63 @@ where
         cuts::seal(&mut octets[..len]);
     }
 
-    /// Puts the packet at hand at the end of the queue.
-    fn enter(&mut self, held: Held) {
-        let from = self.queue.at_hand().origin;
-        let Some(at) = self.make_room(from) else {
+    /// Sends the packet at hand, held as `held`, `at_once` if it can go and
+    /// none that waits is to go before it. Otherwise it waits.
+    fn go(&mut self, held: Held, at_once: bool) {
+        self.queue.at_hand_mut().held = held;
+        let Hop::Port { port, .. } = held.hop else {
+            self.enter();
             return;
         };
-        self.queue.append(held, at);
-        self.table.one_waits(from);
-        if let Hop::Port { port, .. } = held.hop
-            && let Some(used) = self.table.port_mut(port)
-        {
+        match self.turn(port, at_once) {
+            Turn::Now => {
+                if let Sent::Ended(end) = self.send_from(self.queue.at_hand, held) {
+                    if !held.is_made {
+                        let from = self.queue.at_hand().origin;
+                        self.table.count(from, end);
+                    }
+                    return;
+                }
+                self.enter();
+            }
+            Turn::AfterOthers => {
+                self.enter();
+                self.send_waiting(port);
+            }
+            Turn::Later => {
+                self.enter();
+                self.may_go(port);
+            }
+        }
+    }
+
+    /// When a new packet for `port` may be sent.
+    fn turn(&self, port: usize, at_once: bool) -> Turn {
+        match self.table.port(port) {
+            Some(used) if at_once & !used.is_blocked => {
+                if used.wake <= self.table.now_ms() {
+                    Turn::AfterOthers
+                } else {
+                    Turn::Now
+                }
+            }
+            _ => Turn::Later,
+        }
+    }
+
+    /// Notes that a packet that waits for `port` may be able to go.
+    fn may_go(&mut self, port: usize) {
+        if let Some(used) = self.table.port_mut(port) {
             used.wake = 0;
+        }
+    }
+
+    /// Puts the packet at hand at the end of the queue.
+    fn enter(&mut self) {
+        let from = self.queue.at_hand().origin;
+        if let Some(at) = self.make_room(from) {
+            self.queue.append(at);
+            self.table.one_waits(from);
         }
     }
 
@@ -639,6 +677,12 @@ where
     /// is over.
     fn run_timers(&mut self, port: usize) {
         let ms = self.table.now_ms();
+        if let Some(used) = self.table.port_mut(port)
+            && used.is_blocked
+        {
+            used.is_blocked = false;
+            used.wake = 0;
+        }
         while let Some(hop) = self.unanswered(port, ms) {
             self.end_waits(port, hop);
         }
@@ -693,9 +737,9 @@ where
     /// Sends what waits for `port`, oldest first, until its device takes no
     /// more.
     fn send_waiting(&mut self, port: usize) {
-        let ms = self.table.now_ms();
         if let Some(used) = self.table.port_mut(port) {
             used.wake = u64::MAX;
+            used.is_blocked = false;
         }
         let mut next = self.queue.first();
         let mut steps = 0;
@@ -709,23 +753,9 @@ where
                 continue;
             }
             next = match self.send_from(place.at, held) {
-                Sent::Whole => {
-                    if !held.is_made {
-                        let from = self.queue.slot(place.at).origin;
-                        self.table.count(from, End::Forwarded);
-                    }
-                    self.drop_packet(place)
-                }
+                Sent::Ended(end) => self.drop_for(place, end),
                 Sent::Waits => self.queue.after(place),
-                Sent::Blocked => {
-                    if let Some(used) = self.table.port_mut(port) {
-                        used.wake = ms.saturating_add(1);
-                        used.link.deferred(ms);
-                    }
-                    return;
-                }
-                Sent::NoPlace => self.drop_for(place, End::Full),
-                Sent::Failed => self.drop_for(place, End::NoAnswer),
+                Sent::Blocked => return,
             };
         }
     }
@@ -736,14 +766,14 @@ where
         let now = self.table.now;
         let ms = self.table.now_ms();
         let Hop::Port { port, address } = held.hop else {
-            return Sent::Failed;
+            return Sent::Ended(End::NoAnswer);
         };
         let next_hop = address_of(address);
         let mut sent = held.sent;
         loop {
             let octets = self.queue.slot(at).octets();
             let Some(used) = self.table.port_mut(port) else {
-                return Sent::Failed;
+                return Sent::Ended(End::NoAnswer);
             };
             let piece = cuts::piece(octets, sent, used.mtu(next_hop));
             let frame = Frame {
@@ -759,7 +789,7 @@ where
                         used.link.want(ms, &frame);
                     }
                     if !used.link.resolving(next_hop) {
-                        return Sent::NoPlace;
+                        return Sent::Ended(End::Full);
                     }
                     self.queue.is_asked(at);
                     return Sent::Waits;
@@ -770,21 +800,26 @@ where
                         used.wake = ms.saturating_add(1);
                         return Sent::Waits;
                     }
-                    return Sent::Failed;
+                    return Sent::Ended(End::NoAnswer);
                 }
             };
             let end = link.len + piece.header + piece.data;
             let len = end.max(link.least);
             let out = match used.device.transmit(now, len) {
                 Some(out) if out.len() >= len => out,
-                _ => return Sent::Blocked,
+                _ => {
+                    used.is_blocked = true;
+                    used.wake = ms.saturating_add(1);
+                    used.link.deferred(ms);
+                    return Sent::Blocked;
+                }
             };
             used.link.wrap(ms, &frame, out);
             cuts::write(octets, &piece, &mut out[link.len..end]);
             out[end..len].fill(0);
             used.device.send();
             if !piece.more {
-                return Sent::Whole;
+                return Sent::Ended(End::Forwarded);
             }
             sent += piece.data;
             self.queue.has_sent(at, sent);
@@ -806,7 +841,7 @@ where
         };
         let next = self.drop_for(place, End::NoAnswer);
         if let Some(len) = told {
-            let _ = self.pass_made(from, &out[..len]);
+            self.pass_made(from, &out[..len], false);
         }
         next
     }
@@ -873,14 +908,6 @@ const fn leaves_by(hop: Hop, port: usize) -> bool {
     match hop {
         Hop::Host => false,
         Hop::Port { port: by, .. } => by == port,
-    }
-}
-
-/// The port of `hop`.
-const fn port_of(hop: Hop) -> Option<usize> {
-    match hop {
-        Hop::Host => None,
-        Hop::Port { port, .. } => Some(port),
     }
 }
 

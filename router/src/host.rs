@@ -222,7 +222,7 @@ where
             if let Some(seen) = header::read(slot.octets()) {
                 let len = seen.octets.len();
                 let _ = slot.room(len);
-                let _ = self.pass();
+                self.pass(false);
             }
         }
     }
