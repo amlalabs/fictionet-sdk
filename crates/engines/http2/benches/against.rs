@@ -32,14 +32,14 @@
 //! the lists RFC 7541 gives, on both sides; the timed calls return the
 //! field and frame counts, checked after.
 
-use fictionet_codec::Feed;
+use fictionet_codec::parse::Feed;
 use std::io;
 use std::pin::Pin;
 use std::task::{Context, Poll, Waker};
 
 use divan::Bencher;
 use fictionet_bench_support::Bench;
-use fictionet_codec::Parse;
+use fictionet_codec::parse::Parse;
 use fictionet_core::Piece;
 use fictionet_engine_http2::hpack::{Fields, Table};
 use fictionet_proto_http2::http2::{Frame, Payload};

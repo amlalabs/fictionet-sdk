@@ -1,20 +1,13 @@
-//! What a [`Net`](crate::Net) is made from and answers with: the entropy
-//! sources, routes, the element types of the arenas
-//! [`net_storage!`](crate::net_storage) declares, the arenas' sizes for a
-//! link MTU, and what a poll did.
-//!
-//! The interface itself is the network's own. [`Net`](crate::Net) has the
-//! calls on it, and lends neither it nor its sockets.
+//! The interface under a [`Net`](crate::Net): its settings, addresses and
+//! routes, and the poll over the stack. The network has the calls on it, and
+//! lends neither it nor its sockets.
 //!
 //! - An IPv6 address on Ethernet is tested for duplicates before it is used
 //!   (RFC 4862 section 5.4); frames shorter than Ethernet's minimum are
 //!   padded to 60 octets (RFC 894).
 //! - The IP reassembly and ICMP message arenas are sized for a link MTU
-//!   chosen at compile time
-//!   ([`Builder::ip_arenas`](crate::net::Builder::ip_arenas)); the standard
-//!   ones are for 1500 octets.
-//! - There is no `random_seed`: each use of randomness has its own secret
-//!   source in [`Config`](crate::Config), drawn by the caller.
+//!   chosen at compile time ([`Builder::ip_arenas`](crate::Builder::ip_arenas));
+//!   the standard ones are for 1500 octets.
 
 #![deny(
     clippy::indexing_slicing,
@@ -28,70 +21,42 @@
     clippy::string_slice
 )]
 
-mod arenas;
+pub mod arenas;
 mod build;
-mod fixed;
+pub mod fixed;
 #[cfg(feature = "alloc")]
-mod owned;
-mod types;
+pub mod owned;
+pub mod types;
 
 use fictionet_core::Address;
-use fictionet_stack::sockets::SocketSet;
+use fictionet_stack::sockets::{SocketSet, TcpMemory, UdpMemory};
 
-pub(crate) use arenas::InitError;
-pub use arenas::{Arena, BorrowTcp, BorrowUdp, Buf, Runs, TcpRow, UdpRow};
-pub(crate) use build::SetKeys;
-/// The element types of the TCP run and reset arenas, and the empty reset.
-pub use fictionet_layer_tcp::{NO_RESET, Owed as TcpOwed, Run as TcpRun};
-/// Why a UDP socket could not acquire the interface's IPv4 address.
-pub use fictionet_layer_udp::BootstrapRefusal;
-/// The element type of the UDP queue entry arena.
-pub use fictionet_layer_udp::Meta as UdpMeta;
-/// What a poll did.
-pub use fictionet_stack::iface::{PollIngressSingleResult, PollResult};
-/// The ends of a socket, the arenas' lengths and element types, and errors.
-pub use fictionet_stack::sockets::{
-    Endpoint, Full, InvalidHandle, LayoutError, ListenEndpoint, SocketLayout, TcpEntry, UdpEntry,
-};
-/// What a [`Net`](crate::Net)'s two memory types are, for code over any of them.
-pub use fictionet_stack::sockets::{TcpMemory, UdpMemory};
-/// What an interface's arenas take: the octets of IP's reassembly and ICMP
-/// message arenas for a link MTU, the standard ones (for a 1500-octet link),
-/// and the largest MTU a pair of them takes.
-pub use fictionet_stack::{
-    STANDARD_MESSAGES, STANDARD_REASSEMBLY, arena_mtu, message_arena, reassembly_arena,
-};
-pub(crate) use fixed::set_on;
-pub use fixed::{SocketArenas, tcp_row, udp_row};
+pub use arenas::InitError;
+pub use build::SetKeys;
+pub use fixed::set_on;
 #[cfg(feature = "alloc")]
-pub(crate) use owned::owned_on;
-#[cfg(feature = "alloc")]
-pub use owned::{OwnedTcp, OwnedTcpRow, OwnedUdp, OwnedUdpRow};
+pub use owned::owned_on;
+pub use types::{Config, RouteTableFull};
 
 use crate::phy::Device;
 use crate::time::{Duration, Instant};
 use crate::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, Ipv4Address, Ipv6Address};
-use fictionet_stack::{GivenCidr, GivenRoute};
-
-/// The entropy sources, one per consumer of randomness.
-pub use fictionet_core::{
-    CookieKey, DadSource, DhcpSource, DnsSource, Ipv4IdKey, IsnKey, NdSource, PortSource,
-    UdpPortSource,
+use crate::{
+    IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, IpAddrs, PollIngressSingleResult, PollResult,
+    Route, RouteList,
 };
-pub use fictionet_layer_link::Sources as LinkSources;
-pub(crate) use types::{Config, RouteTableFull};
-pub use types::{IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, IpAddrs, Route, RouteList};
+use fictionet_stack::{GivenCidr, GivenRoute};
 
 /// The stack refused the device [`InterfaceOf::new`] was given: its IP MTU
 /// is below 68 octets or past what the link takes, or on Ethernet the
 /// hardware address is all-zero or multicast.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct DeviceRefused;
+pub struct DeviceRefused;
 
 /// [`InterfaceOf::set_hardware_addr`] refused the address: it is not of the
 /// interface's medium, or on Ethernet it is all-zero or multicast.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct HardwareAddrRefused;
+pub struct HardwareAddrRefused;
 
 /// [`InterfaceOf::set_ip_addrs`] refused the addresses: one is an address
 /// a host may not hold (RFC 1122 section 3.2.1.3, RFC 4291 sections 2.5
@@ -99,17 +64,17 @@ pub(crate) struct HardwareAddrRefused;
 /// 1280 octets (RFC 8200 section 5), or there are more than four addresses
 /// of one family (at most [`IFACE_MAX_ADDR_COUNT`] in all).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct AddressRefused;
+pub struct AddressRefused;
 
 /// A network interface on the stack.
 ///
 /// Its IP reassembly arena holds `R` octets and its ICMP message arena
 /// `MB`: the largest link MTU it uses is
-/// [`arena_mtu(R, MB)`][arena_mtu]. For a link of `mtu`, `R` is
+/// [`arena_mtu(R, MB)`][fictionet_stack::arena_mtu]. For a link of `mtu`, `R` is
 /// [`reassembly_arena(mtu)`][reassembly_arena] and `MB` is
 /// [`message_arena(mtu)`][message_arena].
 #[derive(Clone)]
-pub(crate) struct InterfaceOf<const R: usize, const MB: usize> {
+pub struct InterfaceOf<const R: usize, const MB: usize> {
     core: fictionet_stack::iface::InterfaceOf<R, MB>,
 }
 

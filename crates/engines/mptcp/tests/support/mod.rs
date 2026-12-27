@@ -2,7 +2,7 @@
 //! time, the TCP option list and fixed header read by the RFC's layout, and
 //! oracles written from the RFC text rather than from the engine.
 
-use fictionet_codec::Emit;
+use fictionet_codec::emit::Emit;
 use fictionet_codec::parse::{Bytewise, Parse, Span};
 use fictionet_proto_mptcp::mptcp::{Error, MptcpOption};
 use fictionet_proto_tcp::segment::Fields;

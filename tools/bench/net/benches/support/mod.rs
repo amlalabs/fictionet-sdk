@@ -1,7 +1,7 @@
 //! Settings the benches build on both stacks: fixed entropy sources, so a
 //! run repeats, and the limits of a Fictionet `Net`.
 
-use fictionet_net::iface::UdpPortSource;
+use fictionet_core::UdpPortSource;
 use fictionet_net::{Config, Limits};
 
 /// Settings on a hardware address `H`, with fixed entropy.
@@ -20,7 +20,8 @@ impl Fixed<smoltcp::wire::HardwareAddress> for smoltcp::iface::Config {
 /// The settings of a net on `hardware`, with each source its own fixed
 /// 32 octets.
 pub const fn net_config(hardware: fictionet_net::wire::HardwareAddress) -> Config {
-    use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource};
+    use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource};
+    use fictionet_net::LinkSources;
     Config::new(
         hardware,
         IsnKey::new([1; 32]),

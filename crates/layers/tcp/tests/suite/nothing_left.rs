@@ -10,7 +10,8 @@ use crate::common::{
 };
 use fictionet_core::Address;
 use fictionet_core::layer::{Layer, Takes};
-use fictionet_interface_datagrams::{Datagram, DatagramEndpoints, LinkCast, Specific, Up, Upward};
+use fictionet_interface_datagrams::{Datagram, DatagramEndpoints, Specific, Up, Upward};
+use fictionet_interface_packets::LinkCast;
 use fictionet_interface_streams::tcp::{TcpBound, TcpHostAnswer, TcpHostCall, TcpName};
 use fictionet_proto_tcp::segment::{Outgoing, Summary};
 

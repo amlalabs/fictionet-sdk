@@ -1,7 +1,7 @@
 //! An ACK waits for the link address of a route's gateway, and the route ends. The gateway of the
 //! route that is left is known, so the ACK can go from then on.
 
-use fictionet_net::iface::Route;
+use fictionet_net::Route;
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{
     EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address,

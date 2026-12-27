@@ -14,13 +14,17 @@
 //! checks as reading. Cookies are supplied by the caller, which is
 //! responsible for randomness.
 
-#[cfg(test)]
-use fictionet_codec::Feed;
 use fictionet_codec::emit::{PutBytes, room};
+#[cfg(test)]
+use fictionet_codec::parse::Feed;
 use fictionet_codec::parse::{Bytewise, Span, byte_at};
 use fictionet_codec::view::{Name, Place, View};
-use fictionet_codec::{Emit, Fed, Flaw, Parse};
-use fictionet_pz::network_endian::{U32, U64};
+use fictionet_codec::{
+    emit::Emit,
+    error::Flaw,
+    parse::{Fed, Parse},
+};
+use fictionet_pz::byteorder::{U32, U64};
 use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
 pub mod authentication;

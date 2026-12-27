@@ -8,7 +8,7 @@
 use crate::ssh::{
     Content, Error, byte, check_positive, field, fits, part, put_byte, put_field, put_string, whole,
 };
-use fictionet_codec::Flaw;
+use fictionet_codec::error::Flaw;
 use fictionet_codec::parse::Span;
 
 /// Message number of the client's key exchange share.

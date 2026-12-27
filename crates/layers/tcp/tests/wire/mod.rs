@@ -6,7 +6,8 @@
 
 use fictionet_core::Address;
 use fictionet_core::layer::{Layer, Takes};
-use fictionet_interface_datagrams::{Datagram, LinkCast, Specific, Up, Upward};
+use fictionet_interface_datagrams::{Datagram, Specific, Up, Upward};
+use fictionet_interface_packets::LinkCast;
 use fictionet_layer_tcp::{Memory, PROTOCOL, Tcp};
 
 /// The IP header written in front of `len` octets of segment for a SEND of

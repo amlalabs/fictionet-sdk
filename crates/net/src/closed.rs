@@ -5,8 +5,9 @@
 //! The interface, to change (`Net::iface_mut`):
 //!
 //! ```compile_fail,E0599
+//! # use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource};
 //! # use fictionet_net::{Config, Limits, Net};
-//! # use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
+//! # use fictionet_net::LinkSources;
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::wire::HardwareAddress;
@@ -27,8 +28,9 @@
 //! The interface, to read (`Net::iface`):
 //!
 //! ```compile_fail,E0599
+//! # use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource};
 //! # use fictionet_net::{Config, Limits, Net};
-//! # use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
+//! # use fictionet_net::LinkSources;
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::wire::HardwareAddress;
@@ -49,8 +51,9 @@
 //! The interface and the socket set (`Net::split`):
 //!
 //! ```compile_fail,E0599
+//! # use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource};
 //! # use fictionet_net::{Config, Limits, Net};
-//! # use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
+//! # use fictionet_net::LinkSources;
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::wire::HardwareAddress;
@@ -71,8 +74,9 @@
 //! Another network's interface in this one's place:
 //!
 //! ```compile_fail,E0599
+//! # use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource};
 //! # use fictionet_net::{Config, Limits, Net};
-//! # use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
+//! # use fictionet_net::LinkSources;
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::wire::HardwareAddress;
@@ -93,8 +97,9 @@
 //! Another network's sockets in this one's place:
 //!
 //! ```compile_fail,E0599
+//! # use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource};
 //! # use fictionet_net::{Config, Limits, Net};
-//! # use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
+//! # use fictionet_net::LinkSources;
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::wire::HardwareAddress;
@@ -115,8 +120,9 @@
 //! The stack's interface under the interface:
 //!
 //! ```compile_fail,E0599
+//! # use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource};
 //! # use fictionet_net::{Config, Limits, Net};
-//! # use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
+//! # use fictionet_net::LinkSources;
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::wire::HardwareAddress;
@@ -137,8 +143,9 @@
 //! What the sockets read of the interface, with the ephemeral port stream:
 //!
 //! ```compile_fail,E0599
+//! # use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource};
 //! # use fictionet_net::{Config, Limits, Net};
-//! # use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
+//! # use fictionet_net::LinkSources;
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::wire::HardwareAddress;
@@ -159,8 +166,9 @@
 //! A poll of this network's interface over another's sockets:
 //!
 //! ```compile_fail,E0599
+//! # use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource};
 //! # use fictionet_net::{Config, Limits, Net};
-//! # use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
+//! # use fictionet_net::LinkSources;
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::wire::HardwareAddress;
@@ -181,8 +189,9 @@
 //! A call on a socket found by its row:
 //!
 //! ```compile_fail,E0599
+//! # use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource};
 //! # use fictionet_net::{Config, Limits, Net};
-//! # use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
+//! # use fictionet_net::LinkSources;
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::wire::HardwareAddress;
@@ -240,7 +249,7 @@
 //! The interface without a network:
 //!
 //! ```compile_fail,E0432
-//! use fictionet_net::iface::Interface;
+//! use fictionet_net::memory::Interface;
 //! ```
 //!
 //! The interface without a network, of any MTU:
@@ -258,79 +267,79 @@
 //! The sockets' view of an interface:
 //!
 //! ```compile_fail,E0432
-//! use fictionet_net::iface::Context;
+//! use fictionet_net::memory::Context;
 //! ```
 //!
 //! A socket set's type (`SocketSet`):
 //!
 //! ```compile_fail,E0432
-//! use fictionet_net::iface::SocketSet;
+//! use fictionet_net::memory::SocketSet;
 //! ```
 //!
 //! A socket set's type (`AcquiringSocketSet`):
 //!
 //! ```compile_fail,E0432
-//! use fictionet_net::iface::AcquiringSocketSet;
+//! use fictionet_net::memory::AcquiringSocketSet;
 //! ```
 //!
 //! A socket set's type (`SetOn`):
 //!
 //! ```compile_fail,E0432
-//! use fictionet_net::iface::SetOn;
+//! use fictionet_net::memory::SetOn;
 //! ```
 //!
 //! A socket set's type (`OwnedSocketSet`):
 //!
 //! ```compile_fail,E0432
-//! use fictionet_net::iface::OwnedSocketSet;
+//! use fictionet_net::memory::OwnedSocketSet;
 //! ```
 //!
 //! A socket set's type (`AcquiringOwnedSocketSet`):
 //!
 //! ```compile_fail,E0432
-//! use fictionet_net::iface::AcquiringOwnedSocketSet;
+//! use fictionet_net::memory::AcquiringOwnedSocketSet;
 //! ```
 //!
 //! A socket set's type (`OwnedSetOn`):
 //!
 //! ```compile_fail,E0432
-//! use fictionet_net::iface::OwnedSetOn;
+//! use fictionet_net::memory::OwnedSetOn;
 //! ```
 //!
 //! A socket set without a network (`socket_set`):
 //!
 //! ```compile_fail,E0432
-//! use fictionet_net::iface::socket_set;
+//! use fictionet_net::memory::socket_set;
 //! ```
 //!
 //! A socket set without a network (`acquiring_socket_set`):
 //!
 //! ```compile_fail,E0432
-//! use fictionet_net::iface::acquiring_socket_set;
+//! use fictionet_net::memory::acquiring_socket_set;
 //! ```
 //!
 //! A socket set without a network (`owned_socket_set`):
 //!
 //! ```compile_fail,E0432
-//! use fictionet_net::iface::owned_socket_set;
+//! use fictionet_net::memory::owned_socket_set;
 //! ```
 //!
 //! A socket set without a network (`acquiring_owned_socket_set`):
 //!
 //! ```compile_fail,E0432
-//! use fictionet_net::iface::acquiring_owned_socket_set;
+//! use fictionet_net::memory::acquiring_owned_socket_set;
 //! ```
 //!
 //! A socket set's limits (`SocketConfig`):
 //!
 //! ```compile_fail,E0432
-//! use fictionet_net::iface::SocketConfig;
+//! use fictionet_net::memory::SocketConfig;
 //! ```
 //!
 //! A socket set's layout (`socket_layout`):
 //!
 //! ```compile_fail,E0432
-//! use fictionet_net::iface::socket_layout;
+//! use fictionet_net::memory::socket_layout;
 //! ```
 //!
 //! A network's limits as a socket set's:
@@ -342,13 +351,13 @@
 //! A raw TCP handle:
 //!
 //! ```compile_fail,E0432
-//! use fictionet_net::iface::TcpHandle;
+//! use fictionet_net::memory::TcpHandle;
 //! ```
 //!
 //! A raw UDP handle:
 //!
 //! ```compile_fail,E0432
-//! use fictionet_net::iface::UdpHandle;
+//! use fictionet_net::memory::UdpHandle;
 //! ```
 //!
 //! The TCP table:

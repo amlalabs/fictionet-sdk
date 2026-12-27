@@ -2,7 +2,7 @@
 //! calls and their counts, the UDP place, the layout, and a device that
 //! lends too little.
 
-use fictionet_net::iface::{Arena, LayoutError};
+use fictionet_net::memory::{Arena, LayoutError};
 use fictionet_net::phy::Device;
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Instant;

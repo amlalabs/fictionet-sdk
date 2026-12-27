@@ -4,9 +4,10 @@ use divan::{Bencher, black_box};
 use fictionet_bench_support::Bench;
 use fictionet_crypto::{Ed25519, Random, Sign, SignatureVerifier};
 use fictionet_proto_jose::{
-    JsonBase64, JsonLimits, Recipient, Verification, VerifyEd25519, Workspace, decode_jws,
-    encode_jws, encode_signing_input, verify_jwt,
+    JsonBase64, Recipient, Verification, VerifyEd25519, Workspace, decode_jws, encode_jws,
+    encode_signing_input, verify_jwt,
 };
+use fictionet_proto_json::Limits;
 
 const TOKEN_TYPE: &[u8] = b"aa-agent+jwt";
 const HEADER: &[u8] = br#"{"alg":"Ed25519","typ":"aa-agent+jwt"}"#;
@@ -83,7 +84,7 @@ fn jwt_verify(bencher: Bencher<'_, '_>) {
         header: &mut [0; 128],
         payload: &mut [0; 256],
         text: &mut [0; 128],
-        json_limits: JsonLimits {
+        json_limits: Limits {
             input_bytes_max: 256,
             object_members_max: 8,
             depth_max: 1,

@@ -6,11 +6,12 @@ use std::io;
 use std::net::IpAddr;
 use std::time::{Duration, Instant as Clock};
 
+use fictionet_core::{DadSource, NdSource};
 use fictionet_difftest_guest::{GUEST_MAC, GUEST_MAC1};
-use fictionet_net::iface::{DadSource, LinkSources, NdSource, Route};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr};
+use fictionet_net::{LinkSources, Route};
 use fictionet_router::{OwnedRouter, Port, Slot};
 
 use crate::vm::{Vm, VmConfig};

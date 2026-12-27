@@ -7,9 +7,6 @@
 use std::collections::VecDeque;
 use std::{iter, mem};
 
-use fictionet::net::iface::{
-    DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource, Route, UdpPortSource,
-};
 use fictionet::net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet::net::socket::tcp::State;
 use fictionet::net::time::{Duration, Instant};
@@ -25,6 +22,10 @@ use fictionet::wire::{
     Setup, Size, Tables,
 };
 use fictionet::{Address, Prefix, Time};
+use fictionet::{
+    DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource,
+    net::{LinkSources, Route},
+};
 
 struct WorldMem;
 

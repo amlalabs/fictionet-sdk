@@ -18,7 +18,8 @@ It needs Rust 1.99 or later. This program is a TCP server and its client on
 one network, joined by a loopback device:
 
 ```rust
-use fictionet::net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource};
+use fictionet::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource};
+use fictionet::net::LinkSources;
 use fictionet::net::phy::{Loopback, Medium};
 use fictionet::net::time::Instant;
 use fictionet::net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};

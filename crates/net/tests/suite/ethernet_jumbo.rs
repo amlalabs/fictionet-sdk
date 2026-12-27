@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_net::iface::{OwnedTcp, OwnedUdp, message_arena, reassembly_arena};
+use fictionet_net::memory::{OwnedTcp, OwnedUdp, message_arena, reassembly_arena};
 use fictionet_net::{Net, UdpSocket};
 
 /// A network whose interface is configured for a 9000-octet link.

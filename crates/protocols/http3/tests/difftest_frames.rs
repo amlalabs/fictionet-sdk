@@ -19,9 +19,12 @@
 //! crates/engines/http3/tests/difftest.rs; here the reader's side of them is
 //! checked.
 
-use fictionet_codec::Feed;
+use fictionet_codec::parse::Feed;
 use fictionet_codec::parse::Span;
-use fictionet_codec::{Emit, Fed, Parse};
+use fictionet_codec::{
+    emit::Emit,
+    parse::{Fed, Parse},
+};
 use fictionet_core::Piece;
 use fictionet_proto_http3::http3::{
     Error, Frame, Payload, Setting, StreamHeader, is_reserved, setting,

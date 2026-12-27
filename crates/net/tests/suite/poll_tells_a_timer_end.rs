@@ -3,8 +3,8 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use super::accept_wire::{ACK, FIN, Host, ISS, peer};
+use fictionet_net::PollResult;
 use fictionet_net::TcpStream;
-use fictionet_net::iface::PollResult;
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::{Duration, Instant};
 

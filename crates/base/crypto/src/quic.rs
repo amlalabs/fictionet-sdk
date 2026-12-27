@@ -1,7 +1,8 @@
 //! The QUIC key schedule and packet protection steps (RFC 9001), for QUIC
 //! version 1 and version 2 (RFC 9369).
 
-use crate::{Aead, Aes128Gcm, Error, IncrementalHash, Sha256};
+use crate::{Aead, Aes128Gcm, Error, Sha256};
+use fictionet_kdf::IncrementalHash;
 
 /// A QUIC version. The versions differ in their Initial salt, their key
 /// labels and their Retry key and nonce.

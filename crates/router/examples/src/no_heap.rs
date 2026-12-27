@@ -2,13 +2,13 @@
 //! packets, two rules, and a server on the router. The two devices have
 //! different types, so the ports hold an enum of them.
 
-use fictionet_net::iface::{LinkSources, Route};
 use fictionet_net::phy::{Device, DeviceCapabilities};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{
     HardwareAddress, IpAddress, IpCidr, IpProtocol, Ipv4Address, PrefixTooLong,
 };
 use fictionet_net::{Config, Limits, Net, net_storage};
+use fictionet_net::{LinkSources, Route};
 use fictionet_router::{Hop, Origin, Packet, Port, Refusal, Router, Slot};
 
 const TAP: usize = 0;

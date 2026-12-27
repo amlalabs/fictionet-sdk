@@ -104,8 +104,8 @@ pub fn net_config_of(
     seed: u64,
     udp: u8,
 ) -> fictionet_net::Config {
-    use fictionet_core::{DadSource, IsnKey, NdSource, PortSource, UdpPortSource};
-    use fictionet_net::iface::{Ipv4IdKey, LinkSources};
+    use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource};
+    use fictionet_net::LinkSources;
     let of = |place: u8| {
         let mut bytes = [place; 32];
         bytes[..8].copy_from_slice(&seed.to_le_bytes());

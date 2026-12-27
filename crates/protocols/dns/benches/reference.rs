@@ -14,13 +14,13 @@
 //! `RUSTFLAGS="-C target-cpu=x86-64-v3" taskset -c 2 cargo bench -p
 //! fictionet-proto-dns --bench reference`.
 
-use fictionet_codec::Feed;
+use fictionet_codec::parse::Feed;
 use std::hint::black_box;
 
 use divan::Bencher;
 use fictionet_bench_support::Bench;
 use fictionet_codec::parse::Span;
-use fictionet_codec::{Emit, Parse};
+use fictionet_codec::{emit::Emit, parse::Parse};
 use fictionet_core::Piece;
 use fictionet_proto_dns::dns_message::{
     Event, Message as Wire, Name as WireName, Question, ReadMessage, Record, Scratch, Section,

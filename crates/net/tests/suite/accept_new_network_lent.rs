@@ -3,14 +3,17 @@
 //! secret in its own use, the receive limit, and a device that must not be touched.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_net::iface::{
-    Arena, CookieKey, DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource,
-    SocketArenas, TcpEntry, TcpRun, UdpEntry, UdpMeta, UdpPortSource, tcp_row, udp_row,
+use fictionet_core::{
+    CookieKey, DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource,
 };
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
 use fictionet_net::{Config, Error, Limits, Net, OwnedNet};
+use fictionet_net::{
+    LinkSources,
+    memory::{Arena, SocketArenas, TcpEntry, TcpRun, UdpEntry, UdpMeta, tcp_row, udp_row},
+};
 
 const HOST: [u8; 4] = [10, 0, 0, 1];
 const PEER: [u8; 4] = [10, 0, 0, 9];
@@ -138,7 +141,7 @@ fn lent(limits: Limits, mtu: usize, ports: bool, arena: Option<(usize, isize)>) 
             tcp_entries: &mut vec![TcpEntry::EMPTY; lens[1]],
             tcp_bytes: &mut tcp_bytes,
             tcp_runs: &mut vec![TcpRun::EMPTY; lens[3]],
-            tcp_owed: &mut vec![fictionet_net::iface::NO_RESET; lens[4]],
+            tcp_owed: &mut vec![fictionet_net::memory::NO_RESET; lens[4]],
             udp_rows: &mut udp_rows,
             udp_entries: &mut vec![UdpEntry::EMPTY; lens[6]],
             udp_meta: &mut vec![UdpMeta::EMPTY; lens[7]],

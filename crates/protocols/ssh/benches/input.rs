@@ -5,9 +5,9 @@
 
 use divan::Bencher;
 use fictionet_bench_support::Bench;
-use fictionet_codec::Fed;
-use fictionet_codec::Feed;
-use fictionet_codec::Parse;
+use fictionet_codec::parse::Fed;
+use fictionet_codec::parse::Feed;
+use fictionet_codec::parse::Parse;
 use fictionet_codec::parse::Span;
 use fictionet_core::Piece;
 use fictionet_proto_ssh::ident::{self, IdentError, IdentMode};

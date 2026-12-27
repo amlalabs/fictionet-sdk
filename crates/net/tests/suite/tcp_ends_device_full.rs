@@ -555,7 +555,7 @@ fn a_removed_time_wait_socket_frees_its_place_behind_a_refused_frame() {
 
 #[test]
 fn first_syn_can_go_after_its_timer_backs_off() {
-    use fictionet_net::iface::Route;
+    use fictionet_net::Route;
 
     let mut host = Host::new(Medium::Ip);
     let gateway = Route::new_ipv4_gateway(Ipv4Address::new(10, 0, 0, 9));

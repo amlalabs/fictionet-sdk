@@ -66,7 +66,7 @@ mod tests;
 use fictionet_core::{Queue, Time};
 use fictionet_proto_dhcp::dhcp;
 
-pub use server::Span;
+use server::Span;
 pub use values::{configuration_code, valid};
 
 /// The limited broadcast address 255.255.255.255.

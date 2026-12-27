@@ -1,6 +1,6 @@
 //! The ICMP messages a router sends about a packet that came in.
 
-use fictionet_codec::Emit;
+use fictionet_codec::emit::Emit;
 use fictionet_core::Address;
 use fictionet_proto_ip::icmp::{self, Message, NextHopMtu};
 use fictionet_proto_ip::ip::protocol;

@@ -11,8 +11,9 @@ use std::rc::Rc;
 
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Holds, Layer, Rows, Takes};
-use fictionet_interface_datagrams::{Datagram, LinkCast, Specific, Up, Upward};
+use fictionet_interface_datagrams::{Datagram, Specific, Up, Upward};
 use fictionet_interface_datagrams_with_ports::{BindRequest, ToUdp};
+use fictionet_interface_packets::LinkCast;
 
 use fictionet_layer_udp::{
     AddressList, Arenas, Bootstrap, Config, FromIp, HostConfig, Memory, Meta, Queue, Socket,

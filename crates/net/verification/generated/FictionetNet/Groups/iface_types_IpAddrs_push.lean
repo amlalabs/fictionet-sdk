@@ -21,8 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::types::{fictionet_net::iface::types::IpAddrs}::push]:
-    Source: 'crates/net/src/iface/types.rs'
-    Visibility: public -/
+    Source: 'crates/net/src/iface/types.rs' -/
 def iface.types.IpAddrs.push
   (self : iface.types.IpAddrs) (cidr : wire.IpCidr) :
   Result ((core.result.Result Unit wire.IpCidr) × iface.types.IpAddrs)

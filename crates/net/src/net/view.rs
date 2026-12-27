@@ -8,13 +8,13 @@ use core::ops::{Deref, DerefMut};
 use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_stack::Stack;
 use fictionet_stack::sockets::{
-    TcpHandle, TcpMemory, TcpSockets, UdpHandle, UdpMemory, UdpSockets,
+    TcpHandle, TcpMemory, TcpSockets, UdpHandle, UdpMemory, UdpSockets, UdpTo,
 };
 
 use super::{Error, TcpListener};
 use crate::iface::{address_of, ip_of};
 use crate::socket::tcp::{State, TcpOptions, TcpStatus};
-use crate::socket::udp::{UdpError, UdpOptions, UdpStatus, UdpTo};
+use crate::socket::udp::{UdpError, UdpOptions, UdpStatus};
 use crate::wire::{IpAddress, IpEndpoint};
 
 /// The addresses of a datagram, as smoltcp's `UdpMetadata`.

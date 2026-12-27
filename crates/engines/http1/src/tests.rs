@@ -11,14 +11,14 @@ use std::vec::Vec;
 
 use fictionet_codec::parse::Span;
 use fictionet_core::Time;
-use fictionet_proto_http1::http1 as proto;
+use fictionet_proto_http1::{http1 as proto, http1::Limits};
 
 use fictionet_interface_byte_stream::Failure;
 use fictionet_interface_byte_stream::pipe::Pipe;
 
 use crate::{
-    Admission, BodyKind, Command, Config, Error, Event, Field, Head, Http1, Limits, Octets,
-    ReceiveEnd, Refusal, StreamCommand, StreamEvent, Version,
+    Admission, BodyKind, Command, Config, Error, Event, Field, Head, Http1, Octets, ReceiveEnd,
+    Refusal, StreamCommand, StreamEvent, Version,
 };
 
 /// A buffer the world made: written while it has one owner, shared after.

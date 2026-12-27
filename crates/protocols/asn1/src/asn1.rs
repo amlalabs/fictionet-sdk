@@ -1,12 +1,15 @@
 //! BER and DER state machines following X.690. All spans are relative to
 //! the first byte of the element. Input bytes remain with their owner.
 
-use fictionet_codec::Feed;
-use fictionet_codec::ber::{Base128, Length as GetLength};
+use fictionet_codec::ber::{Base128, Extent, Length};
 use fictionet_codec::emit::{PutBytes, room};
+use fictionet_codec::parse::Feed;
 use fictionet_codec::parse::{Borrowed, Bytewise, Span};
 use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
-use fictionet_codec::{Emit, Fed, Parse};
+use fictionet_codec::{
+    emit::Emit,
+    parse::{Fed, Parse},
+};
 use fictionet_core::Piece;
 use fictionet_proto_charsets::repertoire::{is_ia5, is_numeric, is_printable, is_ucs, is_visible};
 
@@ -20,7 +23,6 @@ pub const MAX_DEPTH: usize = 32;
 pub const MAX_LENGTH_OCTETS: usize = 126;
 /// Capacity of the header emitter buffer, in bytes.
 pub const HEADER_ROOM: usize = 16;
-pub use fictionet_codec::ber::Extent as Length;
 
 /// Encoding rules used to parse or emit an element.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -216,7 +218,7 @@ pub struct Header {
     /// Identifier of the element.
     pub tag: Tag,
     /// Definite contents length or the indefinite-length marker.
-    pub length: Length,
+    pub length: Extent,
 }
 impl Header {
     /// Creates an incremental parser for one header.
@@ -227,7 +229,7 @@ impl Header {
             phase: 0,
             tag: Tag::universal(0),
             number: Base128::new(u32::MAX as u128),
-            length: GetLength::new(MAX_LENGTH_OCTETS as u8, matches!(rules, Rules::Der)),
+            length: Length::new(MAX_LENGTH_OCTETS as u8, matches!(rules, Rules::Der)),
             octets: 0,
             out: None,
         }
@@ -238,7 +240,7 @@ impl Header {
     ///
     /// Returns an error if the length or identifier cannot be encoded under the selected rules.
     pub fn emitter(self, rules: Rules) -> Result<PutHeader, Error> {
-        if self.length == Length::Indefinite && (rules == Rules::Der || !self.tag.constructed) {
+        if self.length == Extent::Indefinite && (rules == Rules::Der || !self.tag.constructed) {
             return Err(Error::Indefinite);
         }
         let mut bytes = [0; HEADER_ROOM];
@@ -264,8 +266,8 @@ impl Header {
         mut used: usize,
     ) -> Result<PutHeader, Error> {
         match self.length {
-            Length::Indefinite => put(&mut bytes, &mut used, 128)?,
-            Length::Definite(n) => {
+            Extent::Indefinite => put(&mut bytes, &mut used, 128)?,
+            Extent::Definite(n) => {
                 if n < 128 {
                     put(&mut bytes, &mut used, n as u8)?;
                 } else {
@@ -318,7 +320,7 @@ pub struct GetHeader {
     phase: u8,
     tag: Tag,
     number: Base128,
-    length: GetLength,
+    length: Length,
     octets: usize,
     out: Option<Result<Fed<Header>, Error>>,
 }
@@ -386,7 +388,7 @@ impl GetHeader {
                         _ => Error::Length,
                     })?
                     .found();
-                if length == Length::Indefinite
+                if length == Extent::Indefinite
                     && (self.rules == Rules::Der || !self.tag.constructed)
                 {
                     return Err(Error::Indefinite);
@@ -397,7 +399,7 @@ impl GetHeader {
         }
     }
 
-    const fn finish_header(&mut self, length: Length) -> Header {
+    const fn finish_header(&mut self, length: Extent) -> Header {
         self.phase = 3;
         Header {
             tag: self.tag,
@@ -434,10 +436,10 @@ const fn class_label(class: Class) -> &'static str {
     }
 }
 
-const fn length_value(length: Length) -> ViewValue<'static> {
+const fn length_value(length: Extent) -> ViewValue<'static> {
     match length {
-        Length::Definite(n) => ViewValue::Number(n as u128),
-        Length::Indefinite => ViewValue::Word("indefinite"),
+        Extent::Definite(n) => ViewValue::Number(n as u128),
+        Extent::Indefinite => ViewValue::Word("indefinite"),
     }
 }
 
@@ -1343,8 +1345,8 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
         self.start_header(header, start, header_len)
     }
     /// Where contents of this length that start here end, if the length is definite.
-    fn contents_end(&self, length: Length) -> Result<Option<usize>, Error> {
-        let Length::Definite(n) = length else {
+    fn contents_end(&self, length: Extent) -> Result<Option<usize>, Error> {
+        let Extent::Definite(n) = length else {
             return Ok(None);
         };
         let end = self.position.checked_add(n).ok_or(Error::TooLong)?;
@@ -1380,7 +1382,7 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
             if header.tag.constructed {
                 return Err(Error::Eoc);
             }
-            if header.length != Length::Definite(0) {
+            if header.length != Extent::Definite(0) {
                 return Err(Error::Eoc);
             }
             if header_len != 2 {
@@ -1463,9 +1465,9 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
         let header = Header {
             tag: element.tag,
             length: if element.indefinite {
-                Length::Indefinite
+                Extent::Indefinite
             } else {
-                Length::Definite(element.contents.len())
+                Extent::Definite(element.contents.len())
             },
         }
         .emitter(rules)?;
@@ -1541,8 +1543,8 @@ impl<const U: u32, const O: bool> Parse for Value<U, O> {
             } => {
                 let span = place.span(span);
                 let end = match header.length {
-                    Length::Definite(n) => span.end.saturating_add(n),
-                    Length::Indefinite => place.at.end,
+                    Extent::Definite(n) => span.end.saturating_add(n),
+                    Extent::Indefinite => place.at.end,
                 };
                 view.open(
                     Name::Nth(depth),
@@ -1641,7 +1643,7 @@ mod tests {
                     assert_eq!(stack.len(), depth);
                     assert_eq!(header.tag, tag);
                     assert_eq!(head.start, span.start);
-                    if let Length::Definite(n) = header.length {
+                    if let Extent::Definite(n) = header.length {
                         assert_eq!(span.end.checked_sub(head.end), Some(n));
                     }
                     if depth == 0 {
@@ -1671,9 +1673,9 @@ mod tests {
             Header {
                 tag: value.tag,
                 length: if value.indefinite {
-                    Length::Indefinite
+                    Extent::Indefinite
                 } else {
-                    Length::Definite(value.contents.len())
+                    Extent::Definite(value.contents.len())
                 },
             }
             .emitter(Rules::Ber)?,
@@ -1695,7 +1697,7 @@ mod tests {
         // subsequent octets; the reader takes every length a usize holds.
         let header = |length| Header {
             tag: Tag::OCTET_STRING,
-            length: Length::Definite(length),
+            length: Extent::Definite(length),
         };
         let found = same_however_cut(|| Header::parser(Rules::Der), &[4, 131, 16, 0, 1])?;
         assert_eq!(found, [Fed::Last(header(MAX_INPUT + 1))]);
@@ -1724,13 +1726,13 @@ mod tests {
             for number in [0, 30, 31, 127, 128, 16384, u32::MAX] {
                 for constructed in [false, true] {
                     for length in [
-                        Length::Definite(0),
-                        Length::Definite(127),
-                        Length::Definite(128),
-                        Length::Definite(MAX_INPUT),
-                        Length::Definite(MAX_INPUT + 1),
-                        Length::Definite(usize::MAX),
-                        Length::Indefinite,
+                        Extent::Definite(0),
+                        Extent::Definite(127),
+                        Extent::Definite(128),
+                        Extent::Definite(MAX_INPUT),
+                        Extent::Definite(MAX_INPUT + 1),
+                        Extent::Definite(usize::MAX),
+                        Extent::Indefinite,
                     ] {
                         for rules in [Rules::Ber, Rules::Der] {
                             let header = Header {
@@ -1741,7 +1743,7 @@ mod tests {
                                 },
                                 length,
                             };
-                            if length == Length::Indefinite && (!constructed || rules == Rules::Der)
+                            if length == Extent::Indefinite && (!constructed || rules == Rules::Der)
                             {
                                 assert!(header.emitter(rules).is_err());
                                 continue;
@@ -2099,7 +2101,7 @@ mod tests {
                 emit_in(
                     Header {
                         tag: Tag::SEQUENCE,
-                        length: Length::Definite(nested.len()),
+                        length: Extent::Definite(nested.len()),
                     }
                     .emitter(Rules::Der)?,
                     1,

@@ -8,8 +8,12 @@ use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Be, Seq, Span};
 use fictionet_codec::utf8::{self, BadUtf8, Utf8};
 use fictionet_codec::view::{Name, Place, Value, View};
-use fictionet_codec::{Emit, Fed, Flaw, Parse};
-use fictionet_pz::network_endian::U16;
+use fictionet_codec::{
+    emit::Emit,
+    error::Flaw,
+    parse::{Fed, Parse},
+};
+use fictionet_pz::byteorder::U16;
 
 /// EDNS option code for Extended DNS Errors.
 pub const EDE: u16 = 15;
@@ -375,7 +379,7 @@ impl fmt::Display for EdeCode {
 mod tests {
     use super::*;
     use crate::drive::{emit_in, run, same_however_cut};
-    use fictionet_codec::Feed;
+    use fictionet_codec::parse::Feed;
     use fictionet_core::Piece;
 
     #[test]

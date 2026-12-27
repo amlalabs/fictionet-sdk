@@ -1,6 +1,6 @@
 //! The router as a host: echo replies, and a `Net` of its own.
 
-use fictionet_net::iface::{Ipv4IdKey, IsnKey, PortSource};
+use fictionet_core::{Ipv4IdKey, IsnKey, PortSource};
 use fictionet_net::{Config, Net};
 
 use super::*;

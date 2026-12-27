@@ -4,8 +4,8 @@
 //! `chaddr`, `sname`, `file` and `option` read the remaining values from the
 //! payload at the positions in RFC 2131 Figure 1.
 
-use fictionet_codec::Feed;
 use fictionet_codec::ascii::{Class, leading};
+use fictionet_codec::parse::Feed;
 use fictionet_codec::parse::{Borrowed, Bytewise};
 use fictionet_core::Piece;
 

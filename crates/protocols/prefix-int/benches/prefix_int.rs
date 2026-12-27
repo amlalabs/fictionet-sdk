@@ -6,8 +6,11 @@
 
 use divan::Bencher;
 use fictionet_bench_support::Bench;
-use fictionet_codec::Feed;
-use fictionet_codec::{Emit, Fed, Parse};
+use fictionet_codec::parse::Feed;
+use fictionet_codec::{
+    emit::Emit,
+    parse::{Fed, Parse},
+};
 use fictionet_core::Piece;
 use fictionet_proto_prefix_int::prefix_int::{Error, Integer, MAX_BYTES, PutInteger};
 use std::hint::black_box;

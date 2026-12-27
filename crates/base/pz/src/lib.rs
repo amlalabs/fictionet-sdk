@@ -618,13 +618,3 @@ pub mod byteorder {
         }
     }
 }
-
-/// zerocopy's name for [`byteorder`] at network order.
-pub mod network_endian {
-    pub use crate::byteorder::{U16, U24, U32, U64};
-}
-
-/// zerocopy's name for [`byteorder`] at big-endian order.
-pub mod big_endian {
-    pub use crate::byteorder::{U16, U24, U32, U64};
-}

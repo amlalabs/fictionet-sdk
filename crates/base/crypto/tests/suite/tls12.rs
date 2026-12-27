@@ -1,7 +1,8 @@
 //! The TLS 1.2 key schedule against NIST CAVP and ACVP vectors, with its
 //! length checks and the Finished labels kept apart.
 
-use fictionet_crypto::{Error, IncrementalHash, Sha256, Sha384, tls12};
+use fictionet_crypto::{Error, Sha256, Sha384, tls12};
+use fictionet_kdf::IncrementalHash;
 
 fn hex(text: &str) -> Result<Vec<u8>, Error> {
     let mut digits = text.bytes().filter(|b| !b.is_ascii_whitespace());

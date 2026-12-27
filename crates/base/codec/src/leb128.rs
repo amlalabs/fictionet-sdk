@@ -1,7 +1,10 @@
 //! Unsigned LEB128 numbers and zigzag mappings.
 use crate::parse::Bytewise;
 use crate::view::{Name, Place, Value, View};
-use crate::{Emit, Fed, Parse};
+use crate::{
+    emit::Emit,
+    parse::{Fed, Parse},
+};
 
 /// Why bytes are not an unsigned LEB128 number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

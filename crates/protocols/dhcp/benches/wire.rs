@@ -5,8 +5,8 @@
 use dhcproto::{Decodable, Decoder};
 use divan::Bencher;
 use fictionet_bench_support::Bench;
-use fictionet_codec::Feed;
-use fictionet_codec::Parse;
+use fictionet_codec::parse::Feed;
+use fictionet_codec::parse::Parse;
 use fictionet_codec::parse::{Borrowed, Bytewise};
 use fictionet_core::Piece;
 use fictionet_proto_dhcp::dhcp::{self, Area, Stop};

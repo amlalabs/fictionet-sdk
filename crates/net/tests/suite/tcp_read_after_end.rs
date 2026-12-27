@@ -6,8 +6,8 @@
 
 use std::collections::VecDeque;
 
-use fictionet_core::{DadSource, IsnKey, NdSource, PortSource};
-use fictionet_net::iface::{Ipv4IdKey, LinkSources};
+use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource};
+use fictionet_net::LinkSources;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::{Duration, Instant};

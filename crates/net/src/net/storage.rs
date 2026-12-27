@@ -20,8 +20,9 @@
 /// borrow of one: the program's startup hands the buffers over.
 ///
 /// ```
+/// use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource};
 /// use fictionet_net::{Limits, Net, Config, net_storage};
-/// # use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource};
+/// # use fictionet_net::LinkSources;
 /// # use fictionet_net::phy::{Loopback, Medium};
 /// # use fictionet_net::time::Instant;
 /// # use fictionet_net::wire::HardwareAddress;
@@ -58,7 +59,7 @@ macro_rules! net_storage {
             use super::*;
 
             /// The length of each arena.
-            pub const LAYOUT: $crate::iface::SocketLayout = match ($max).layout() {
+            pub const LAYOUT: $crate::memory::SocketLayout = match ($max).layout() {
                 ::core::result::Result::Ok(layout) => layout,
                 ::core::result::Result::Err(_) => {
                     ::core::panic!("net_storage!: no memory size can be computed for these limits")
@@ -68,12 +69,12 @@ macro_rules! net_storage {
             /// The octets, runs and queue entries of a network's sockets:
             /// no borrow in the type.
             pub struct Buffers {
-                tcp_entries: [$crate::iface::TcpEntry; LAYOUT.tcp_entries],
+                tcp_entries: [$crate::memory::TcpEntry; LAYOUT.tcp_entries],
                 tcp_bytes: [u8; LAYOUT.tcp_bytes],
-                tcp_runs: [$crate::iface::TcpRun; LAYOUT.tcp_runs],
-                tcp_owed: [$crate::iface::TcpOwed; LAYOUT.tcp_owed],
-                udp_entries: [$crate::iface::UdpEntry; LAYOUT.udp_entries],
-                udp_meta: [$crate::iface::UdpMeta; LAYOUT.udp_meta],
+                tcp_runs: [$crate::memory::TcpRun; LAYOUT.tcp_runs],
+                tcp_owed: [$crate::memory::TcpOwed; LAYOUT.tcp_owed],
+                udp_entries: [$crate::memory::UdpEntry; LAYOUT.udp_entries],
+                udp_meta: [$crate::memory::UdpMeta; LAYOUT.udp_meta],
                 udp_bytes: [u8; LAYOUT.udp_bytes],
             }
 
@@ -82,12 +83,12 @@ macro_rules! net_storage {
                 #[must_use]
                 pub const fn new() -> Self {
                     Self {
-                        tcp_entries: [$crate::iface::TcpEntry::EMPTY; LAYOUT.tcp_entries],
+                        tcp_entries: [$crate::memory::TcpEntry::EMPTY; LAYOUT.tcp_entries],
                         tcp_bytes: [0; LAYOUT.tcp_bytes],
-                        tcp_runs: [$crate::iface::TcpRun::EMPTY; LAYOUT.tcp_runs],
-                        tcp_owed: [$crate::iface::NO_RESET; LAYOUT.tcp_owed],
-                        udp_entries: [$crate::iface::UdpEntry::EMPTY; LAYOUT.udp_entries],
-                        udp_meta: [$crate::iface::UdpMeta::EMPTY; LAYOUT.udp_meta],
+                        tcp_runs: [$crate::memory::TcpRun::EMPTY; LAYOUT.tcp_runs],
+                        tcp_owed: [$crate::memory::NO_RESET; LAYOUT.tcp_owed],
+                        udp_entries: [$crate::memory::UdpEntry::EMPTY; LAYOUT.udp_entries],
+                        udp_meta: [$crate::memory::UdpMeta::EMPTY; LAYOUT.udp_meta],
                         udp_bytes: [0; LAYOUT.udp_bytes],
                     }
                 }
@@ -102,8 +103,8 @@ macro_rules! net_storage {
             /// The rows of a network's sockets: made afresh for each
             /// network.
             pub struct Rows<'a> {
-                tcp: [$crate::iface::TcpRow<'a>; LAYOUT.tcp_rows],
-                udp: [$crate::iface::UdpRow<'a>; LAYOUT.udp_rows],
+                tcp: [$crate::memory::TcpRow<'a>; LAYOUT.tcp_rows],
+                udp: [$crate::memory::UdpRow<'a>; LAYOUT.udp_rows],
             }
 
             impl<'a> Rows<'a> {
@@ -111,14 +112,14 @@ macro_rules! net_storage {
                 #[must_use]
                 pub const fn new() -> Self {
                     Self {
-                        tcp: [const { $crate::iface::tcp_row() }; LAYOUT.tcp_rows],
-                        udp: [const { $crate::iface::udp_row() }; LAYOUT.udp_rows],
+                        tcp: [const { $crate::memory::tcp_row() }; LAYOUT.tcp_rows],
+                        udp: [const { $crate::memory::udp_row() }; LAYOUT.udp_rows],
                     }
                 }
 
                 /// These rows on `buffers`: the arenas of one network.
-                pub fn storage(&'a mut self, buffers: &'a mut Buffers) -> $crate::iface::SocketArenas<'a> {
-                    $crate::iface::SocketArenas {
+                pub fn storage(&'a mut self, buffers: &'a mut Buffers) -> $crate::memory::SocketArenas<'a> {
+                    $crate::memory::SocketArenas {
                         tcp_rows: &mut self.tcp,
                         tcp_entries: &mut buffers.tcp_entries,
                         tcp_bytes: &mut buffers.tcp_bytes,

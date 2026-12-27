@@ -21,7 +21,8 @@
 use crate::common::{Host, Opens, made, row_send};
 use fictionet_core::Address;
 use fictionet_core::layer::{Layer, Takes};
-use fictionet_interface_datagrams::{Datagram, LinkCast, Specific, Up, Upward};
+use fictionet_interface_datagrams::{Datagram, Specific, Up, Upward};
+use fictionet_interface_packets::LinkCast;
 use fictionet_layer_tcp::{Bound, Conn, Ends, Run, Sack, Scaling, State};
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Permitted, Summary, Timestamps};
 

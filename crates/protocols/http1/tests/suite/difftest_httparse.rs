@@ -9,8 +9,8 @@
 //! what the grammar rules out.
 
 use crate::run;
-use fictionet_codec::Feed;
-use fictionet_codec::Parse;
+use fictionet_codec::parse::Feed;
+use fictionet_codec::parse::Parse;
 
 #[path = "../difftest/heads.rs"]
 mod heads;

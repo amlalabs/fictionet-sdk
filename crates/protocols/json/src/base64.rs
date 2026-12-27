@@ -1,6 +1,6 @@
 //! Canonical unpadded base64url (RFC 4648 §5 and RFC 7515 §2).
 
-use fictionet_simd::{self as simd, Bytes};
+use fictionet_simd::{self as simd, plain, plain::Bytes};
 
 const ALPHABET: [u8; 64] = *b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 const INVALID_SEXTET: u8 = 255;
@@ -46,8 +46,8 @@ fn encode_block(block: Bytes<16>) -> Bytes<16> {
     let fourth = simd::and_16(simd::shl32_16::<24>(groups), repeated_word(0x3f00_0000));
     let sextets = simd::or_16(simd::or_16(first, second), simd::or_16(third, fourth));
     let reduced = simd::sub_16(
-        simd::subs_16(sextets, simd::splat(51)),
-        simd::lt_16(simd::splat(25), sextets),
+        simd::subs_16(sextets, plain::splat(51)),
+        simd::lt_16(plain::splat(25), sextets),
     );
     simd::add_16(sextets, simd::shuffle(ENCODE_OFFSETS, reduced))
 }
@@ -57,11 +57,11 @@ fn encode_blocks(input: &[u8], output: &mut [u8], groups: usize) -> usize {
     let mut group = 0;
     while group < groups {
         // Consume twelve bytes. The overlapping read provides sixteen lanes.
-        let Some(block) = simd::load::<16>(input, group * 3) else {
+        let Some(block) = plain::load::<16>(input, group * 3) else {
             return group;
         };
         let symbols = encode_block(block);
-        let Some(()) = simd::store(output, group * 4, symbols) else {
+        let Some(()) = plain::store(output, group * 4, symbols) else {
             return group;
         };
         group += 4;
@@ -80,18 +80,18 @@ fn encode_start(input: &[u8], output: &mut [u8], groups: usize) -> usize {
 
 #[inline]
 fn decode_block(block: Bytes<16>) -> Option<Bytes<12>> {
-    let high = simd::and_16(simd::shr32::<4, 16>(block), simd::splat(15));
+    let high = simd::and_16(plain::shr32::<4, 16>(block), plain::splat(15));
     let class = simd::and_16(
         simd::shuffle(LOW_CLASS, block),
         simd::shuffle(HIGH_CLASS, high),
     );
     // Class bytes are below 0x80. Adding 0x7f marks each nonzero lane.
-    if simd::mask(simd::add_16(class, simd::splat(0x7f))) != 0 {
+    if simd::mask(simd::add_16(class, plain::splat(0x7f))) != 0 {
         return None;
     }
 
     let offsets = simd::shuffle(DECODE_OFFSETS, high);
-    let underscore = simd::and_16(simd::eq_16(block, simd::splat(b'_')), simd::splat(33));
+    let underscore = simd::and_16(simd::eq_16(block, plain::splat(b'_')), plain::splat(33));
     let sextets = simd::add_16(simd::add_16(block, offsets), underscore);
     // Pack the sextet pairs into the two halfwords, then close the gap.
     let lead = simd::and_16(simd::shl32_16::<6>(sextets), repeated_word(0x0fc0_0fc0));
@@ -111,7 +111,7 @@ fn decode_block(block: Bytes<16>) -> Option<Bytes<12>> {
 fn decode_blocks(input: &[u8], output: &mut [u8], groups: usize) -> usize {
     let mut group = 0;
     while group < groups {
-        let Some(block) = simd::load::<16>(input, group * 4) else {
+        let Some(block) = plain::load::<16>(input, group * 4) else {
             return group;
         };
         // Leave the entire invalid block to the scalar loop. It writes
@@ -119,7 +119,7 @@ fn decode_blocks(input: &[u8], output: &mut [u8], groups: usize) -> usize {
         let Some(bytes) = decode_block(block) else {
             return group;
         };
-        let Some(()) = simd::store(output, group * 3, bytes) else {
+        let Some(()) = plain::store(output, group * 3, bytes) else {
             return group;
         };
         group += 4;

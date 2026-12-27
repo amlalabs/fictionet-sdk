@@ -528,7 +528,7 @@ pub mod tests {
             },
             fictionet_engine_dhcp::Parameter {
                 code: 3,
-                value: fictionet_engine_dhcp::Value::Addrs(fictionet_engine_dhcp::Span {
+                value: fictionet_engine_dhcp::Value::Addrs(fictionet_engine_dhcp::server::Span {
                     start: 0,
                     length: 4,
                 }),

@@ -1,7 +1,8 @@
 //! The TLS 1.2 key schedule for AEAD cipher suites (RFC 5246, with the
 //! extended master secret of RFC 7627).
 
-use crate::{Error, IncrementalHash};
+use crate::Error;
+use fictionet_kdf::IncrementalHash;
 
 /// Concatenates `parts` into `buf` and returns the filled prefix.
 fn join<'a>(parts: &[&[u8]], buf: &'a mut [u8]) -> Result<&'a [u8], Error> {

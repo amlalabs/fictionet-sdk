@@ -15,7 +15,7 @@ pub mod tls12;
 
 pub use aead::{Aes128Gcm, Aes256Gcm, ChaCha20Poly1305, HeaderProtection};
 pub use fictionet_crypto_traits::{
-    Aead, CryptoProvider, Error, IncrementalHash, KeyExchange, Random, SignatureVerifier,
+    Aead, CryptoProvider, Error, KeyExchange, Random, SignatureVerifier,
 };
 pub use hash::{Sha256, Sha384};
 pub use kx::{P256, P384, X25519, X25519MlKem768};

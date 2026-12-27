@@ -4,11 +4,11 @@
 use divan::Bencher;
 use fictionet_bench_support::Bench;
 use fictionet_crypto::{
-    Aead, Aes128Gcm, Aes256Gcm, ChaCha20Poly1305, EcdsaP256Sha256, Ed25519, IncrementalHash,
-    KeyExchange, P256, P384, Random, RsaPssSha256, Sha256, Sha384, Sign, SignatureVerifier, X25519,
-    X25519MlKem768,
+    Aead, Aes128Gcm, Aes256Gcm, ChaCha20Poly1305, EcdsaP256Sha256, Ed25519, KeyExchange, P256,
+    P384, Random, RsaPssSha256, Sha256, Sha384, Sign, SignatureVerifier, X25519, X25519MlKem768,
 };
 use fictionet_kdf as kdf;
+use fictionet_kdf::IncrementalHash;
 use ring::{aead, agreement, digest, hkdf, rand, signature};
 use signature::KeyPair;
 use std::hint::black_box;

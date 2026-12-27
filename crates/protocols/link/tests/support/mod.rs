@@ -1,8 +1,8 @@
 //! What the differential tests share: a receiving interface with settable
 //! facts, whole-message reading and writing, and small address helpers.
 
-use fictionet_codec::Fed;
 use fictionet_codec::parse::Bytewise;
+use fictionet_codec::parse::Fed;
 use fictionet_proto_link::ndp::{
     Envelope, Error, Event, HOP_LIMIT, Header, Message, NdOption, PutMessage, PutOption,
     ReceiverView, Role,

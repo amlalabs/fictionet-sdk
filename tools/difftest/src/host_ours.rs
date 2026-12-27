@@ -21,7 +21,7 @@
 // connection once it is handed over. The TCP layer's own tests
 // (`connection_setup.rs`) make them in SYN-RECEIVED.
 
-use net::iface::Route;
+use net::Route;
 use net::socket::udp::UdpStatus;
 use net::{Error, TcpListener, TcpStream, UdpMetadata, UdpSocket};
 

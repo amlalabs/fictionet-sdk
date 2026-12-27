@@ -3,13 +3,13 @@
 //! what it does not name is as it was.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_net::iface::{PollIngressSingleResult, PollResult, Route};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{
     EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address, Ipv6Address,
 };
 use fictionet_net::{Error, Limits, Net, OwnedNet, UdpMetadata};
+use fictionet_net::{PollIngressSingleResult, PollResult, Route};
 
 use super::accept_socket_calls::{Wire, World, host, v4};
 

@@ -1,7 +1,7 @@
 //! x86-64 byte instructions.
 
 #[cfg(all(not(fictionet_model), target_arch = "x86_64"))]
-use crate::Bytes;
+use crate::plain::Bytes;
 
 #[cfg(all(not(fictionet_model), target_arch = "x86_64", target_feature = "sse2"))]
 use core::arch::x86_64::{

@@ -4,8 +4,8 @@
 //! datagram needs no framing: the transport ends it, so the whole UDP payload
 //! is the message.
 
-use fictionet_codec::Flaw;
-use fictionet_pz::network_endian::U16;
+use fictionet_codec::error::Flaw;
+use fictionet_pz::byteorder::U16;
 use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned, take};
 
 /// The two-octet length before each message on a stream, in network order.

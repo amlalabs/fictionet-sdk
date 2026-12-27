@@ -1,13 +1,13 @@
 //! Settings from the caller that the interface cannot take are refused,
 //! with nothing changed, never a panic.
 
-use fictionet_net::iface::{IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, Route};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{
     EthernetAddress, HardwareAddress, IpAddress, IpCidr, Ipv4Address, Ipv4Cidr, Ipv6Address,
     Ipv6Cidr, PrefixTooLong,
 };
 use fictionet_net::{Error, Limits, Net};
+use fictionet_net::{IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, Route};
 
 use super::memory::{links, net_at, net_limits};
 use super::support::fixed_pipe::FixedPipe;

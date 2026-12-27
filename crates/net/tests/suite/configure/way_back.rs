@@ -4,7 +4,7 @@
 
 use super::*;
 use fictionet_net::TcpStream;
-use fictionet_net::iface::{OwnedTcp, OwnedUdp};
+use fictionet_net::memory::{OwnedTcp, OwnedUdp};
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Duration;
 use fictionet_net::wire::IpEndpoint;

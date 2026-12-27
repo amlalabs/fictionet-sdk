@@ -61,7 +61,7 @@ impl IpAddrs {
     ///
     /// `cidr` back when the list is full.
     #[allow(clippy::indexing_slicing)]
-    pub const fn push(&mut self, cidr: IpCidr) -> Result<(), IpCidr> {
+    pub(crate) const fn push(&mut self, cidr: IpCidr) -> Result<(), IpCidr> {
         if self.len >= IFACE_MAX_ADDR_COUNT {
             return Err(cidr);
         }
@@ -160,7 +160,7 @@ impl RouteList {
     ///
     /// `route` back when the list is full.
     #[allow(clippy::indexing_slicing)]
-    pub const fn push(&mut self, route: Route) -> Result<(), Route> {
+    pub(crate) const fn push(&mut self, route: Route) -> Result<(), Route> {
         if self.len >= IFACE_MAX_ROUTE_COUNT {
             return Err(route);
         }

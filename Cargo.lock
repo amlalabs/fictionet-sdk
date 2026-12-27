@@ -898,6 +898,7 @@ dependencies = [
 name = "fictionet-c"
 version = "0.1.0"
 dependencies = [
+ "fictionet-core",
  "fictionet-net",
 ]
 
@@ -1138,7 +1139,6 @@ dependencies = [
 name = "fictionet-interface-sockets"
 version = "0.1.0"
 dependencies = [
- "fictionet-interface-byte-stream",
  "fictionet-interface-datagrams-with-ports",
  "fictionet-interface-streams",
 ]
@@ -1190,6 +1190,7 @@ dependencies = [
  "fictionet-codec",
  "fictionet-core",
  "fictionet-interface-datagrams",
+ "fictionet-interface-packets",
  "fictionet-interface-streams",
  "fictionet-proto-tcp",
 ]
@@ -1201,6 +1202,7 @@ dependencies = [
  "fictionet-core",
  "fictionet-interface-datagrams",
  "fictionet-interface-datagrams-with-ports",
+ "fictionet-interface-packets",
  "fictionet-proto-udp",
 ]
 
@@ -1242,6 +1244,7 @@ dependencies = [
  "cc",
  "divan",
  "fictionet-bench-support",
+ "fictionet-core",
  "fictionet-layer-udp",
  "fictionet-net",
  "smoltcp 0.14.0 (registry+https://github.com/rust-lang/crates.io-index)",
@@ -1384,6 +1387,7 @@ dependencies = [
  "divan",
  "fictionet-bench-support",
  "fictionet-crypto",
+ "fictionet-kdf",
  "fictionet-proto-json",
 ]
 

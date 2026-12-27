@@ -1,6 +1,6 @@
-use fictionet_proto_json::Order;
+use fictionet_proto_json::{Limits, Order};
 
-use crate::{Error, JsonLimits};
+use crate::Error;
 
 /// A value in a parsed document. The handle is valid until the document is
 /// reparsed, and its source bytes must remain unchanged.
@@ -76,7 +76,7 @@ pub trait ParseObject {
     ///
     /// Returns an error for invalid JSON, a value other than an object, or
     /// input beyond the limits.
-    fn object(input: &[u8], limits: JsonLimits) -> Result<Self::Object, Error>;
+    fn object(input: &[u8], limits: Limits) -> Result<Self::Object, Error>;
 }
 
 /// Half-open byte range in a decoded JSON source.

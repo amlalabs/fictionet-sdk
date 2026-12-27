@@ -7,11 +7,11 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_net::iface::{PollIngressSingleResult, PollResult};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::{PollIngressSingleResult, PollResult};
 
 use fictionet_net::{Limits, Net, OwnedNet, TcpStream};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};

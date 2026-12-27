@@ -18,9 +18,12 @@
 
 use divan::Bencher;
 use fictionet_bench_support::Bench;
-use fictionet_codec::Feed;
 use fictionet_codec::parse::Borrowed;
-use fictionet_codec::{Emit, Fed, Parse};
+use fictionet_codec::parse::Feed;
+use fictionet_codec::{
+    emit::Emit,
+    parse::{Fed, Parse},
+};
 use fictionet_core::Piece;
 use fictionet_proto_link::ndp::{
     Envelope, Event, HOP_LIMIT, Header, Message, NdOption, PrefixInformation, PutMessage,

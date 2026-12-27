@@ -8,14 +8,15 @@ use std::collections::VecDeque;
 use std::vec;
 use std::vec::Vec;
 
-use crate::iface::{InvalidHandle, Ipv4IdKey, LinkSources};
+use crate::LinkSources;
 use crate::phy::{Device, DeviceCapabilities, Medium};
-use crate::socket::udp::{BindError, UdpRecvError, UdpSendError};
 use crate::time::Instant;
 use crate::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv6Address};
 use crate::{Config, Error, Limits, Net, OwnedNet, UdpSocket, net_storage};
-use fictionet_core::{DadSource, IsnKey, NdSource, PortSource, UdpPortSource};
-use fictionet_stack::sockets::{TcpMemory, UdpHandle, UdpMemory};
+use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource};
+use fictionet_stack::sockets::{
+    BindError, InvalidHandle, TcpMemory, UdpHandle, UdpMemory, UdpRecvError, UdpSendError,
+};
 
 /// Two UDP sockets of queues of four datagrams, and no TCP.
 pub(super) const TWO: Limits = Limits::new().udp(2, 4, 2048);

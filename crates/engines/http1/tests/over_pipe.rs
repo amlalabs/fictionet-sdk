@@ -12,7 +12,7 @@ use std::collections::VecDeque;
 
 use common::{Buf, Cmd, Engine, Heap, SEGMENT, Seen, command, engine, get, ok, pull};
 use fictionet_core::Time;
-use fictionet_engine_http1::StreamEvent;
+use fictionet_interface_byte_stream::Event as StreamEvent;
 use fictionet_interface_streams::over::Over;
 use fictionet_interface_streams::pipe::{End, Pipe};
 

@@ -4,10 +4,14 @@
 //! when input is split or output buffer sizes change.
 
 use core::fmt::Debug;
-use fictionet_codec::Feed;
+use fictionet_codec::parse::Feed;
 use fictionet_codec::parse::Span;
 use fictionet_codec::view::{Name, Value, View};
-use fictionet_codec::{Emit, Fed, Flaw, Parse};
+use fictionet_codec::{
+    emit::Emit,
+    error::Flaw,
+    parse::{Fed, Parse},
+};
 use fictionet_core::Piece;
 use std::vec::Vec;
 

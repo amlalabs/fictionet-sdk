@@ -15,10 +15,11 @@ mod rule;
 
 use std::collections::VecDeque;
 
-use fictionet_net::iface::{DadSource, LinkSources, NdSource, Route};
+use fictionet_core::{DadSource, NdSource};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr};
+use fictionet_net::{LinkSources, Route};
 use fictionet_router::{Error, OwnedRouter, Port, Router, Rule, Slot};
 
 /// A device that keeps what is sent, and takes no more than `room` frames.

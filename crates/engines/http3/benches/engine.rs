@@ -28,8 +28,9 @@ use divan::Bencher;
 use fictionet_bench_support::Bench;
 use fictionet_engine_http3::{
     Capacity, Config, Critical, DecoderInstruction, Direction, Error, Event, Http3, Lower,
-    PeerSettings, Prefix, Role, Row, Setup, Status, Upper,
+    PeerSettings, Role, Row, Setup, Status, Upper,
 };
+use fictionet_proto_qpack::qpack::Prefix;
 
 const ROWS: usize = 128;
 type Engine = Http3<ROWS, 64, 64>;

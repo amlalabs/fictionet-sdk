@@ -128,7 +128,7 @@ mod tests {
     use super::*;
     use crate::ssh::MAX_PAYLOAD;
     use crate::ssh::tests::{reads_back, string, written};
-    use fictionet_codec::Flaw;
+    use fictionet_codec::error::Flaw;
     use ssh_packet::arch;
     use ssh_packet::binrw::{BinRead, BinWrite};
     use std::io::Cursor;

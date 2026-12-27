@@ -6,11 +6,11 @@
 
 use std::vec::Vec;
 
-use crate::iface::InvalidHandle;
-use crate::socket::udp::{UdpRecvError, UdpSendError, UdpTo};
 use crate::wire::{IpAddress, IpEndpoint};
 use crate::{Error, UdpMetadata, UdpSocket, net_storage};
-use fictionet_stack::sockets::{TcpMemory, UdpMemory};
+use fictionet_stack::sockets::{
+    InvalidHandle, TcpMemory, UdpMemory, UdpRecvError, UdpSendError, UdpTo,
+};
 
 use super::udp_close::{Family, ONE, PEER_PORT, PORT, TWO, World, address, on_each};
 

@@ -5,11 +5,11 @@
 //! cargo run -p fictionet --example fork
 //! ```
 
-use fictionet::net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource};
 use fictionet::net::phy::{Loopback, Medium};
 use fictionet::net::time::Instant;
 use fictionet::net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
 use fictionet::net::{Config, Error, Net, OwnedNet, TcpStream};
+use fictionet::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, net::LinkSources};
 
 /// Polls `net` for 100 ms from `start`, and gives what `reader` then reads.
 fn run(

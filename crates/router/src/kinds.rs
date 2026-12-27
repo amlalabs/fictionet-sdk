@@ -2,7 +2,7 @@
 
 use fictionet_core::Address;
 use fictionet_layer_ip::{Cidr4, Cidr6, Ip, is_unicast4, mask4, mask6};
-use fictionet_net::iface::{STANDARD_MESSAGES, STANDARD_REASSEMBLY};
+use fictionet_net::memory::{STANDARD_MESSAGES, STANDARD_REASSEMBLY};
 use fictionet_stack::IpArena;
 
 /// Whether `a` and `b` are the same address.

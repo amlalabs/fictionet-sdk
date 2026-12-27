@@ -52,7 +52,6 @@ pub use entropy::{
     ChaCha20, CookieKey, DadSource, DhcpSource, DnsSource, Generator, Ipv4IdKey, IsnKey, NdSource,
     PortSource, Stream, UdpPortSource,
 };
-pub use layer::Routed;
 pub use piece::Piece;
 pub use queue::{Queue, Ring};
 pub use sizes::sat_mul_usize;

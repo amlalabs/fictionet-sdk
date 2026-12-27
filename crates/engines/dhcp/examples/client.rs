@@ -12,11 +12,10 @@ use std::collections::VecDeque;
 use std::error::Error;
 use std::rc::Rc;
 
+use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource};
 use fictionet_engine_dhcp as dhcp;
 use fictionet_engine_dhcp::server;
-use fictionet_net::iface::{
-    DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource,
-};
+use fictionet_net::LinkSources;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{
@@ -118,7 +117,7 @@ struct ClientMemory;
 impl dhcp::Memory for ClientMemory {
     type Values = [u8; 0];
     type Defaults = [dhcp::Parameter; 0];
-    type Vendors = [dhcp::Span; 0];
+    type Vendors = [dhcp::server::Span; 0];
     type Scratch = Vec<u8>;
 }
 
@@ -142,7 +141,7 @@ fn client_engine() -> Result<Client, Box<dyn Error>> {
         can_receive_unconfigured_unicast: true,
         host: dhcp::HostContext::STANDARD,
         acceptable_servers: None,
-        required_offer_parameters: dhcp::Span {
+        required_offer_parameters: dhcp::server::Span {
             start: 0,
             length: 0,
         },

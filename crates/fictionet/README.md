@@ -12,9 +12,8 @@ This program sends a UDP datagram from one socket to another on one network.
 It is whole: paste it into `src/main.rs` and run it.
 
 ```rust
-use fictionet::net::iface::{
-    DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource,
-};
+use fictionet::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource};
+use fictionet::net::LinkSources;
 use fictionet::net::phy::{Loopback, Medium};
 use fictionet::net::time::Instant;
 use fictionet::net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};

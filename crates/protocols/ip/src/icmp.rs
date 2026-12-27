@@ -14,8 +14,8 @@
 //! `internet` for ICMP and `checksum6` for `ICMPv6`. Unused fields are
 //! ignored on receipt and written as zero.
 
-use fictionet_codec::Emit;
 use fictionet_codec::checksum::{Internet, internet};
+use fictionet_codec::emit::Emit;
 use fictionet_codec::parse::Bytewise;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

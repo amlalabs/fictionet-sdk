@@ -8,7 +8,8 @@ use std::collections::VecDeque;
 
 use fictionet_core::Address;
 use fictionet_core::layer::{Pulled, Takes};
-use fictionet_interface_datagrams::{Datagram, DatagramEndpoints, LinkCast, Specific, Up, Upward};
+use fictionet_interface_datagrams::{Datagram, DatagramEndpoints, Specific, Up, Upward};
+use fictionet_interface_packets::LinkCast;
 use fictionet_interface_streams::Notice;
 use fictionet_interface_streams::tcp::{
     TcpBound, TcpHostAnswer, TcpHostCall, TcpName, TcpRowReport, TcpSetting, TcpState, TcpStatus,

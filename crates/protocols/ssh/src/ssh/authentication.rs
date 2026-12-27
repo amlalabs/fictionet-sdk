@@ -4,7 +4,7 @@
 use super::{
     Boolean, Content, Error, byte, field, fits, part, put, put_byte, put_field, to_end, whole,
 };
-use fictionet_codec::Flaw;
+use fictionet_codec::error::Flaw;
 use fictionet_codec::parse::Span;
 
 /// Request to authenticate a user for a service.

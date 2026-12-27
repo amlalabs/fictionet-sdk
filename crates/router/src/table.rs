@@ -2,8 +2,9 @@
 
 use fictionet_core::{Address, micros_to_ms};
 use fictionet_layer_ip::Limit;
-use fictionet_net::iface::{Route, address_of, ip_of};
+use fictionet_net::Route;
 use fictionet_net::time::Instant;
+use fictionet_net::wire::IpAddress;
 
 use crate::header::{self, Seen};
 use crate::interface::{self, Port, Used, owns};
@@ -117,7 +118,7 @@ impl Stop {
 }
 
 /// Whether `a` and `b` are the same hop.
-const fn is_same_hop(a: Hop, b: Hop) -> bool {
+fn is_same_hop(a: Hop, b: Hop) -> bool {
     match (a, b) {
         (Hop::Host, Hop::Host) => true,
         (
@@ -129,24 +130,24 @@ const fn is_same_hop(a: Hop, b: Hop) -> bool {
                 port: b,
                 address: y,
             },
-        ) => (a == b) & same(address_of(x), address_of(y)),
+        ) => (a == b) & same(Address::from(x), Address::from(y)),
         _ => false,
     }
 }
 
 /// Whether a packet that takes `hop` is at `address` next.
-pub const fn leads_to(hop: Hop, address: Address) -> bool {
+pub fn leads_to(hop: Hop, address: Address) -> bool {
     match hop {
         Hop::Host => true,
-        Hop::Port { address: next, .. } => same(address_of(next), address),
+        Hop::Port { address: next, .. } => same(Address::from(next), address),
     }
 }
 
 /// The way out of `port` to `address`.
-const fn out_of(port: usize, address: Address) -> Way {
+fn out_of(port: usize, address: Address) -> Way {
     Way::Hop(Hop::Port {
         port,
-        address: ip_of(address),
+        address: IpAddress::from(address),
     })
 }
 
@@ -164,15 +165,15 @@ const fn add_one(count: &mut u64) {
 
 /// Whether each of `routes` names one of the `ports` ports and leads to an
 /// address. A route for groups needs none: its packets go to their group.
-pub const fn are_sound(routes: &[(usize, Route)], ports: usize) -> Result<(), Error> {
+pub fn are_sound(routes: &[(usize, Route)], ports: usize) -> Result<(), Error> {
     let mut at = 0;
     while at < routes.len() {
         let (port, route) = &routes[at];
         if *port >= ports {
             return Err(Error::NoPort);
         }
-        let to = address_of(route.cidr.address());
-        let via = address_of(route.via_router);
+        let to = Address::from(route.cidr.address());
+        let via = Address::from(route.via_router);
         if !same_family(to, via) | !(is_unicast(via) | is_group(to)) {
             return Err(Error::Address);
         }
@@ -357,7 +358,7 @@ where
                     Origin::Port(arrival) if !is_made => Some(arrival),
                     _ => None,
                 };
-                self.why_not_out(arrival, seen, port, address_of(address))
+                self.why_not_out(arrival, seen, port, Address::from(address))
             }
         };
         if let Some(fate) = why {
@@ -492,7 +493,7 @@ where
         if is_group(to) {
             return match self.route_for(to) {
                 Some((port, route))
-                    if !is_group_of_link(to) & is_group(address_of(route.cidr.address())) =>
+                    if !is_group_of_link(to) & is_group(Address::from(route.cidr.address())) =>
                 {
                     out_of(port, to)
                 }
@@ -521,7 +522,7 @@ where
         let Some((port, route)) = route else {
             return Way::NoRoute;
         };
-        let via = address_of(route.via_router);
+        let via = Address::from(route.via_router);
         if owns(self.ports.all(), Origin::Port(port), via) {
             return Way::Hop(Hop::Host);
         }
@@ -554,10 +555,10 @@ where
     /// Whether `route`, by `port`, is in force and has `to`.
     fn leads(&self, port: usize, route: &Route, to: Address) -> bool {
         covers(
-            address_of(route.cidr.address()),
+            Address::from(route.cidr.address()),
             route.cidr.prefix_len(),
             to,
-        ) && same_family(address_of(route.via_router), to)
+        ) && same_family(Address::from(route.via_router), to)
             && is_live(route, self.now)
             && self.port(port).is_some()
     }
@@ -627,7 +628,7 @@ where
         let Some(used) = self.port(port) else {
             return None;
         };
-        let address = address_of(address);
+        let address = Address::from(address);
         let is_better = match address {
             Address::V4(_) => {
                 used.is_shared(seen.source, address)
@@ -698,7 +699,7 @@ where
         if let Hop::Port { port, address } = hop
             && let Some(used) = self.port(port)
         {
-            return most.min(used.mtu(address_of(address)) as usize);
+            return most.min(used.mtu(Address::from(address)) as usize);
         }
         most
     }
@@ -766,7 +767,7 @@ where
         let Hop::Port { address, .. } = hop else {
             return;
         };
-        let Some(Address::V4(me)) = self.source_towards(hop, address_of(address)) else {
+        let Some(Address::V4(me)) = self.source_towards(hop, Address::from(address)) else {
             return;
         };
         let ports = self.ports.all();

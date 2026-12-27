@@ -12,7 +12,7 @@
 //! dynamic table, so it keeps none.
 
 use crate::decoder::Fields;
-use fictionet_codec::Emit;
+use fictionet_codec::emit::Emit;
 use fictionet_codec::emit::room;
 use fictionet_proto_prefix_int::prefix_int::PutInteger;
 

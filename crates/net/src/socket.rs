@@ -1,27 +1,23 @@
 //! What the calls on TCP and UDP sockets take and answer with, and the
 //! stack's addresses as this crate's wire types.
 
-use fictionet_stack::sockets::{Endpoint, ListenEndpoint, UdpTo};
+use fictionet_stack::sockets::UdpTo;
+/// The two ends of a socket, as its status names them.
+pub use fictionet_stack::sockets::{Endpoint, ListenEndpoint};
 
 use crate::iface::{address_of, ip_of};
-use crate::wire::{IpAddress, IpEndpoint, IpListenEndpoint};
+use crate::wire::{IpEndpoint, IpListenEndpoint};
 
 /// TCP sockets.
 pub mod tcp {
     pub use fictionet_interface_datagrams::IcmpMessage;
-    pub use fictionet_stack::sockets::{
-        Algorithm, CloseError, ConnectError, ListenError, OptionsError, RecvError, SendError,
-        State, TcpOptions, TcpStatus,
-    };
+    pub use fictionet_stack::sockets::{Algorithm, State, TcpOptions, TcpStatus};
 }
 
 /// UDP sockets.
 pub mod udp {
     pub use fictionet_interface_datagrams::{DfMode, SendRefusal};
-    pub use fictionet_stack::sockets::{
-        BindError, BootstrapError, UdpError, UdpOptions, UdpOptionsError, UdpRecvError,
-        UdpSendError, UdpStatus, UdpTo,
-    };
+    pub use fictionet_stack::sockets::{UdpError, UdpOptions, UdpStatus};
 }
 
 impl From<IpEndpoint> for Endpoint {
@@ -63,14 +59,5 @@ impl From<IpEndpoint> for UdpTo {
             remote: e.into(),
             local: None,
         }
-    }
-}
-
-/// The datagram addresses to `remote` from the local address `local`.
-#[must_use]
-pub fn udp_to(remote: IpEndpoint, local: Option<IpAddress>) -> UdpTo {
-    UdpTo {
-        remote: remote.into(),
-        local: local.map(address_of),
     }
 }

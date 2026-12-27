@@ -3,7 +3,7 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use super::accept_wire::{ACK, FIN, Host, ISS, RST, SYN, Wire, peer};
-use fictionet_net::iface::Route;
+use fictionet_net::Route;
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::tcp::{State, TcpStatus};
 use fictionet_net::time::{Duration, Instant};

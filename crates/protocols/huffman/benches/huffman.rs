@@ -4,9 +4,9 @@
 
 use divan::Bencher;
 use fictionet_bench_support::Bench;
-use fictionet_codec::Emit;
-use fictionet_codec::Feed;
+use fictionet_codec::emit::Emit;
 use fictionet_codec::parse::Bytewise;
+use fictionet_codec::parse::Feed;
 use fictionet_core::Piece;
 use fictionet_proto_huffman::huffman;
 use std::hint::black_box;

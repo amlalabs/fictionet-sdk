@@ -1,14 +1,16 @@
 //! JOSE interoperability, rejection and buffer tests.
 
-use fictionet_crypto::{Ed25519, IncrementalHash, SignatureVerifier};
+use fictionet_crypto::{Ed25519, SignatureVerifier};
+use fictionet_kdf::IncrementalHash;
 use fictionet_proto_jose::{
-    ENCODED_KEY_BYTES, Error, JsonBase64, JsonLimits, PUBLIC_JWK_BYTES, Recipient, Sha256, Span,
+    ENCODED_KEY_BYTES, Error, JsonBase64, PUBLIC_JWK_BYTES, Recipient, Sha256, Span,
     THUMBPRINT_INPUT_BYTES, Verification, VerifyEd25519, Workspace, decode_jwk, decode_jws,
     decode_public_jwk, encode_jws, encode_public_jwk, encode_signing_input, thumbprint,
     thumbprint_input, verify_jws, verify_jwt,
 };
+use fictionet_proto_json::Limits;
 
-const LIMITS: JsonLimits = JsonLimits {
+const LIMITS: Limits = Limits {
     input_bytes_max: 512,
     object_members_max: 16,
     depth_max: 4,

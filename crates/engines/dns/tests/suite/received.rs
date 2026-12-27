@@ -7,8 +7,8 @@
 //! answer by its authority section (RFC 1034 section 4.3.1, RFC 2308
 //! section 2), and the 12-bit RCODE (RFC 6891 section 6.1.3).
 
-use fictionet_codec::Feed;
-use fictionet_codec::Parse;
+use fictionet_codec::parse::Feed;
+use fictionet_codec::parse::Parse;
 use fictionet_core::Piece;
 use fictionet_engine_dns::Name;
 use fictionet_engine_dns::message::{Message, Octets, Record};

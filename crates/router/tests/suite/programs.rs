@@ -6,8 +6,8 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
+use fictionet_core::UdpPortSource;
 use fictionet_net::Net;
-use fictionet_net::iface::UdpPortSource;
 use fictionet_net::time::Duration;
 use fictionet_net::wire::IpEndpoint;
 use fictionet_router_examples::gateway::gateway;

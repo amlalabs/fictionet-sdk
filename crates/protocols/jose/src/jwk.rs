@@ -1,6 +1,8 @@
+use fictionet_proto_json::Limits;
+
 use crate::indexed::object;
 use crate::json::member_eq;
-use crate::{Base64Url, Error, JsonBase64, JsonLimits, JsonObject};
+use crate::{Base64Url, Error, JsonBase64, JsonObject};
 
 /// Raw Ed25519 public key octets.
 pub const PUBLIC_KEY_BYTES: usize = 32;
@@ -114,7 +116,7 @@ fn public_key_members<B: Base64Url, J: JsonObject>(
 /// # Errors
 ///
 /// Returns an error for invalid JSON, algorithm, key type, curve or octets.
-pub fn decode_jwk<const VALUES: usize>(source: &[u8], limits: JsonLimits) -> Result<Jwk, Error> {
+pub fn decode_jwk<const VALUES: usize>(source: &[u8], limits: Limits) -> Result<Jwk, Error> {
     let doc = object::<VALUES>(source, limits)?;
     key_members::<JsonBase64, _>(&doc, source)
 }
@@ -126,7 +128,7 @@ pub fn decode_jwk<const VALUES: usize>(source: &[u8], limits: JsonLimits) -> Res
 /// Returns an error for invalid key material or the presence of a private seed.
 pub fn decode_public_jwk<const VALUES: usize>(
     source: &[u8],
-    limits: JsonLimits,
+    limits: Limits,
 ) -> Result<PublicJwk, Error> {
     let doc = object::<VALUES>(source, limits)?;
     public_key_members::<JsonBase64, _>(&doc, source)

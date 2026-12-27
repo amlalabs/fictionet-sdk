@@ -29,7 +29,7 @@ pub mod pipe;
 pub mod socket;
 
 pub use buffers::Buffers;
-pub use fictionet_core::byte_stream::octets::{Octets, SHORT, Short};
+use fictionet_core::byte_stream::octets::Octets;
 
 /// How the receiving direction ended.
 #[derive(Clone, Copy)]

@@ -1,11 +1,11 @@
-use fictionet_proto_json::Order;
+use fictionet_proto_json::{Limits, Order};
 
 use crate::indexed::IndexedParser;
 use crate::json::{ParseObject, member_eq};
 use crate::uri::string_or_uri;
 use crate::{
-    Base64Url, Error, JsonBase64, JsonLimits, JsonObject, Kind, PUBLIC_KEY_BYTES, SIGNATURE_BYTES,
-    Span, Value, decode_jws,
+    Base64Url, Error, JsonBase64, JsonObject, Kind, PUBLIC_KEY_BYTES, SIGNATURE_BYTES, Span, Value,
+    decode_jws,
 };
 
 /// Capacity-bounded Ed25519 verification supplied by the caller.
@@ -275,7 +275,7 @@ pub struct Workspace<'a> {
     /// `StringOrURI` form is checked, so it must fit the longest one.
     pub text: &'a mut [u8],
     /// JSON bounds for the protected header and claims.
-    pub json_limits: JsonLimits,
+    pub json_limits: Limits,
 }
 
 /// Decodes a compact JWS with `B`, parses its protected header with `P`,

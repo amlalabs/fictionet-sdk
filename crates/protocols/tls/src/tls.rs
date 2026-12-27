@@ -27,12 +27,12 @@
 //! hashes, signature verification, encryption and reassembly belong to the
 //! engine.
 
-use fictionet_codec::Flaw;
+use fictionet_codec::error::Flaw;
 use fictionet_codec::parse::Span;
-use fictionet_pz::network_endian::{U16, U24, U32};
+use fictionet_pz::byteorder::{U16, U24, U32};
 use fictionet_pz::{Choice, FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
-pub mod wire;
+mod wire;
 
 pub use self::wire::{Items, List, Reader, Wire, Writer, read, write};
 

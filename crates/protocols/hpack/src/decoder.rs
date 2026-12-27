@@ -15,7 +15,7 @@ use crate::hpack::{ENTRY_OVERHEAD, Indexing, static_entry};
 use crate::table::{Row, Table};
 use alloc::vec;
 use alloc::vec::Vec;
-use fictionet_codec::Parse;
+use fictionet_codec::parse::Parse;
 use fictionet_codec::parse::{Bytewise, Fed};
 use fictionet_proto_huffman::huffman::Decode;
 use fictionet_proto_prefix_int::prefix_int::Integer;

@@ -2,7 +2,7 @@
 //! (`Hpack.insertEntry`, `Hpack.evictTo`, `Hpack.step`).
 
 use crate::hpack::{DecodeError, Fields, Table};
-use fictionet_codec::Emit;
+use fictionet_codec::emit::Emit;
 use fictionet_codec::parse::Span;
 use fictionet_proto_hpack::hpack::{Indexing, Literal, Name, Representation, static_entry};
 use std::vec;

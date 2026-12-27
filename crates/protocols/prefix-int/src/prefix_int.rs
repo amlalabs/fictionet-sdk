@@ -5,7 +5,7 @@
 //! value less 2^N-1 follows in base-128 groups, least significant first, with
 //! the high bit of each octet set on every octet but the last.
 
-use fictionet_codec::Emit;
+use fictionet_codec::emit::Emit;
 use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Fed, Parse};
 use fictionet_codec::view::{Name, Place, Value, View};
@@ -330,7 +330,7 @@ impl Emit for PutInteger {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use fictionet_codec::Feed;
+    use fictionet_codec::parse::Feed;
     use fictionet_core::Piece;
     use std::vec::Vec;
 

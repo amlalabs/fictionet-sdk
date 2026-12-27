@@ -1,14 +1,14 @@
 //! A network's life: its memory, making and destroying it, polling, and
 //! the interface's addresses, routes and groups.
 
+use fictionet_core::{
+    CookieKey, DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource,
+};
 use fictionet_net::Config as RustConfig;
 use fictionet_net::Net as RustNet;
-use fictionet_net::iface::{
-    CookieKey, DadSource, IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, Ipv4IdKey, IsnKey,
-    LinkSources, NdSource, PollResult, PortSource, Route, UdpPortSource,
-};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, Ipv4Address};
+use fictionet_net::{IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, LinkSources, PollResult, Route};
 
 use crate::args::{Put, optional, put_optional, slice, value};
 use crate::device::Device;

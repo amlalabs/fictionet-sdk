@@ -14,7 +14,8 @@ use std::fs::File;
 use std::io::Write;
 use std::path::PathBuf;
 
-use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource};
+use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource};
+use fictionet_net::LinkSources;
 use fictionet_net::phy::{Device, DeviceCapabilities, Loopback, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};

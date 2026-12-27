@@ -6,16 +6,17 @@
 //! path a call that succeeds takes.
 
 use fictionet_layer_udp::BootstrapRefusal;
-use fictionet_stack::sockets::{AcceptError, BootstrapError, Full, InvalidHandle, LayoutError};
+use fictionet_stack::sockets::{
+    AcceptError, BindError, BootstrapError, CloseError, ConnectError, Full, InvalidHandle,
+    LayoutError, ListenError, OptionsError, RecvError, SendError, UdpOptionsError, UdpRecvError,
+    UdpSendError,
+};
 
-use crate::iface::{
-    AddressRefused, Arena, DeviceRefused, HardwareAddrRefused, InitError, RouteTableFull,
-};
-use crate::socket::tcp::{
-    CloseError, ConnectError, ListenError, OptionsError, RecvError, SendError,
-};
-use crate::socket::udp::{BindError, UdpOptionsError, UdpRecvError, UdpSendError};
 use crate::wire::PrefixTooLong;
+use crate::{
+    iface::{AddressRefused, DeviceRefused, HardwareAddrRefused, InitError, RouteTableFull},
+    memory::Arena,
+};
 
 /// Why a call was refused. It prints a short sentence with `{}`, and is a
 /// [`core::error::Error`], so `?` takes it into `Box<dyn Error>` too.

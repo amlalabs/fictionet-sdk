@@ -8,7 +8,7 @@
 use core::mem::{align_of, size_of};
 
 use fictionet_net::Limits as RustLimits;
-use fictionet_net::iface::{
+use fictionet_net::memory::{
     NO_RESET, SocketArenas, SocketLayout, TcpEntry, TcpOwed, TcpRow, TcpRun, UdpEntry, UdpMeta,
     UdpRow, tcp_row, udp_row,
 };

@@ -128,7 +128,7 @@ fn sources(ports: [u8; 32], isn_key: [u8; 32]) -> Config {
         HardwareAddress::Ethernet(CLIENT_MAC),
         fictionet_core::IsnKey::new(isn_key),
         fictionet_core::PortSource::new(ports),
-        fictionet_net::iface::LinkSources {
+        fictionet_net::LinkSources {
             nd: fictionet_core::NdSource::new([3; 32]),
             dad: fictionet_core::DadSource::new([6; 32]),
         },

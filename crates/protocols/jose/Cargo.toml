@@ -14,6 +14,7 @@ fictionet-proto-json = { path = "../json" }
 divan = "0.1"
 fictionet-bench-support = { path = "../../../tools/bench/support" }
 fictionet-crypto = { path = "../../base/crypto" }
+fictionet-kdf = { path = "../../base/crypto/kdf" }
 
 [[bench]]
 name = "codec"

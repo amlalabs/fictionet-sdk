@@ -10,7 +10,8 @@
 // Explicit matches translate cleanly to Lean without library axioms.
 #![allow(clippy::question_mark, clippy::redundant_pattern_matching)]
 
-use crate::{Buffers, Command, Control, Event, Failure, Octets, ReceiveEnd};
+use crate::{Buffers, Command, Control, Event, Failure, ReceiveEnd};
+use fictionet_core::byte_stream::octets::Octets;
 
 /// Result of pulling received octets from a TCP socket into a caller buffer.
 #[derive(Clone, Copy, PartialEq, Eq)]

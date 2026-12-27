@@ -16,4 +16,5 @@ keywords = ["networking", "tcp", "udp", "embedded", "lwip"]
 workspace = true
 
 [dependencies]
+fictionet-core = { version = "0.1.0", path = "../base/core" }
 fictionet-net = { version = "0.1.0", path = "../net", default-features = false, features = ["socket-tcp-cubic"] }

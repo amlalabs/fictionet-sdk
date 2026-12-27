@@ -1,6 +1,5 @@
 //! A packet as a rule sees it.
 
-use fictionet_net::iface::ip_of;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{IpAddress, IpProtocol};
 
@@ -50,13 +49,13 @@ impl<'a> Packet<'a> {
     /// Its source address.
     #[must_use]
     pub fn source(&self) -> IpAddress {
-        ip_of(flows::addresses_with(self.octets, self.changed).0)
+        IpAddress::from(flows::addresses_with(self.octets, self.changed).0)
     }
 
     /// Its destination address.
     #[must_use]
     pub fn destination(&self) -> IpAddress {
-        ip_of(flows::addresses_with(self.octets, self.changed).1)
+        IpAddress::from(flows::addresses_with(self.octets, self.changed).1)
     }
 
     /// What it carries, after any IPv6 extension headers: also for a fragment

@@ -12,16 +12,15 @@
 use std::error::Error;
 
 use fictionet_codec::parse::{Bytewise, Span};
-use fictionet_codec::{Fed, Parse};
+use fictionet_codec::parse::{Fed, Parse};
+use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource};
 use fictionet_engine_dns::query::query_wire;
 use fictionet_engine_dns::responder::{
     Arenas, Ask, BlockedRow, Config as ServerConfig, Data, Limits, Memory, Outcome, RecordRow,
     Server, Transport, ZoneRow, layout,
 };
 use fictionet_engine_dns::{Name, Question};
-use fictionet_net::iface::{
-    DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource,
-};
+use fictionet_net::LinkSources;
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};

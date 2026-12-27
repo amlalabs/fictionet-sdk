@@ -18,8 +18,8 @@
 //! acknowledgment), that part is the engine's and is not
 //! tested here.
 
-use fictionet_codec::Feed;
-use fictionet_codec::Parse;
+use fictionet_codec::parse::Feed;
+use fictionet_codec::parse::Parse;
 use fictionet_codec::parse::Span;
 use fictionet_core::Piece;
 use fictionet_proto_http2::http2::{
@@ -47,7 +47,7 @@ fn parse_within(bytes: &[u8], limit: u32) -> (Option<Result<Frame, Error>>, usiz
     parser.feed(&mut input);
     let out = parser
         .next()
-        .map(|fed| fed.map(fictionet_codec::Fed::found));
+        .map(|fed| fed.map(fictionet_codec::parse::Fed::found));
     (out, input.start())
 }
 
@@ -814,13 +814,13 @@ fn every_case_gives_the_same_answer_at_every_cut() {
             parser.feed(&mut first);
             let early = parser
                 .next()
-                .map(|fed| fed.map(fictionet_codec::Fed::found));
+                .map(|fed| fed.map(fictionet_codec::parse::Fed::found));
             let answer = early.or_else(|| {
                 let mut second = Piece::new(&bytes[cut..]);
                 parser.feed(&mut second);
                 parser
                     .next()
-                    .map(|fed| fed.map(fictionet_codec::Fed::found))
+                    .map(|fed| fed.map(fictionet_codec::parse::Fed::found))
             });
             assert_eq!(format!("{answer:?}"), format!("{whole:?}"), "cut at {cut}");
         }

@@ -958,7 +958,8 @@ fn syn_ignored_by_the_address_rules_changes_nothing() {
 /// broadcast or anycast source), and a group address at either end.
 #[test]
 fn syns_follow_ip_facts() {
-    use fictionet_interface_datagrams::{Datagram, LinkCast, Specific};
+    use fictionet_interface_datagrams::{Datagram, Specific};
+    use fictionet_interface_packets::LinkCast;
     use fictionet_layer_tcp::{ACK, SYN, syn_ignored, syns_of};
     let mut header = [0u8; 20];
     header[0] = 0x45;
@@ -1023,7 +1024,8 @@ fn syns_follow_ip_facts() {
 #[test]
 fn a_tcp_datagram_to_a_group_has_no_reply() {
     use fictionet_core::layer::Takes;
-    use fictionet_interface_datagrams::{Datagram, LinkCast, Specific, Up, Upward};
+    use fictionet_interface_datagrams::{Datagram, Specific, Up, Upward};
+    use fictionet_interface_packets::LinkCast;
     use fictionet_layer_tcp::{ACK, Bound};
     use fictionet_proto_tcp::segment::{self, Outgoing, Summary};
 
@@ -1130,9 +1132,8 @@ fn a_tcp_datagram_to_a_group_has_no_reply() {
 #[test]
 fn a_group_destination_has_no_reply_whatever_the_delivery_class() {
     use fictionet_core::layer::Takes;
-    use fictionet_interface_datagrams::{
-        Datagram, DatagramDelivery, LinkCast, Specific, Up, Upward,
-    };
+    use fictionet_interface_datagrams::{Datagram, DatagramDelivery, Specific, Up, Upward};
+    use fictionet_interface_packets::LinkCast;
     use fictionet_layer_tcp::{ACK, Bound};
     use fictionet_proto_tcp::segment::{self, Outgoing, Summary};
 

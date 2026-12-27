@@ -1,6 +1,6 @@
 //! UDP headers after RFC 768. The checksum over the pseudo-header and the
 //! data is in `crate::datagram`.
-use fictionet_pz::network_endian::U16;
+use fictionet_pz::byteorder::U16;
 use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
 /// The header takes 8 octets (RFC 768 Format).

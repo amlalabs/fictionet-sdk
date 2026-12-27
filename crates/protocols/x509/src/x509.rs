@@ -5,13 +5,17 @@
 //! Parsers retain values and absolute spans. The byte holder calls `check`
 //! after each event to validate comparisons between encoded fields.
 
-use fictionet_codec::Feed;
 use fictionet_codec::emit::{PutBytes, room};
+use fictionet_codec::parse::Feed;
 use fictionet_codec::parse::{Borrowed, Bytewise, Span, rest};
 use fictionet_codec::view::{Name as ViewName, Place, Value as ViewValue, View};
-use fictionet_codec::{Emit, Fed, Parse};
+use fictionet_codec::{
+    ber::Extent as Length,
+    emit::Emit,
+    parse::{Fed, Parse},
+};
 use fictionet_core::Piece;
-use fictionet_proto_asn1::asn1::{self, Class, Header, Length, Rules, Tag};
+use fictionet_proto_asn1::asn1::{self, Class, Header, Rules, Tag};
 
 /// Maximum encoded certificate or certificate body length in bytes.
 pub const MAX_CERT: usize = 64 * 1024;

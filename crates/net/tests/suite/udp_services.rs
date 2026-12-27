@@ -52,7 +52,7 @@ struct ClientMemory;
 impl dhcp::Memory for ClientMemory {
     type Values = [u8; 0];
     type Defaults = [dhcp::Parameter; 0];
-    type Vendors = [dhcp::Span; 0];
+    type Vendors = [dhcp::server::Span; 0];
     type Scratch = Vec<u8>;
 }
 
@@ -85,7 +85,7 @@ fn dhcp_client() -> dhcp::Client<Vec<u8>, ClientMemory, 2, 8> {
         can_receive_unconfigured_unicast: true,
         host: dhcp::HostContext::STANDARD,
         acceptable_servers: None,
-        required_offer_parameters: dhcp::Span {
+        required_offer_parameters: dhcp::server::Span {
             start: 0,
             length: 0,
         },

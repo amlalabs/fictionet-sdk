@@ -46,8 +46,6 @@
 //! stream's settings, `I` the answer to STATUS, `R` the provider's reports
 //! and `C` its errors.
 
-pub use fictionet_interface_byte_stream as byte_stream;
-
 pub mod over;
 pub mod pipe;
 pub mod tcp;

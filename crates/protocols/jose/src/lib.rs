@@ -14,7 +14,6 @@ mod uri;
 pub use compact::{
     Base64Url, Compact, DecodedJws, SIGNATURE_BYTES, decode_jws, encode_jws, encode_signing_input,
 };
-pub use fictionet_proto_json::Limits as JsonLimits;
 pub use indexed::JsonBase64;
 pub use json::{JsonObject, Kind, Span, Value};
 pub use jwk::{

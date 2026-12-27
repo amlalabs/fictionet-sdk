@@ -15,13 +15,13 @@
 #[path = "../../../base/codec/tests/drive/mod.rs"]
 pub mod drive;
 
-use fictionet_codec::Feed;
+use fictionet_codec::parse::Feed;
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::vec::Vec;
 
 use drive::{emit_in, same_however_cut};
 use fictionet_codec::parse::Span;
-use fictionet_codec::{Flaw, Parse};
+use fictionet_codec::{error::Flaw, parse::Parse};
 use fictionet_core::Piece;
 use fictionet_proto_dns::dns_framing::StreamMessage;
 use fictionet_proto_dns::dns_message::{

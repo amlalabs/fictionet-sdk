@@ -1942,7 +1942,8 @@ impl<M: Memory> Link<M> {
             target_protocol: &tpa,
         };
         if let Some(mut emitter) = fictionet_proto_link::arp::encode(&req) {
-            let _ = fictionet_codec::Emit::emit(&mut emitter, &mut out[HEADER..HEADER + ARP_LEN]);
+            let _ =
+                fictionet_codec::emit::Emit::emit(&mut emitter, &mut out[HEADER..HEADER + ARP_LEN]);
         }
         out[HEADER + ARP_LEN..].fill(0);
     }

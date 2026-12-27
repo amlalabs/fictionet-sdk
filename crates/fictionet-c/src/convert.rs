@@ -1,7 +1,7 @@
 //! The header's structs to the Rust API's types and back.
 
-use fictionet_net::iface::Endpoint as StackEndpoint;
-use fictionet_net::iface::ListenEndpoint as StackListen;
+use fictionet_net::socket::Endpoint as StackEndpoint;
+use fictionet_net::socket::ListenEndpoint as StackListen;
 use fictionet_net::socket::tcp::{
     Algorithm, State, TcpOptions as RustTcpOptions, TcpStatus as RustTcpStatus,
 };

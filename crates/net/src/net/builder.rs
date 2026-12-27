@@ -1,13 +1,17 @@
 //! How a [`Net`] is made: [`Builder`], from [`Net::builder`].
 
 use super::{Config, Error, Limits, Net, interface};
-use crate::iface::{
-    BorrowTcp, BorrowUdp, STANDARD_MESSAGES, STANDARD_REASSEMBLY, SocketArenas, set_on,
-};
-#[cfg(feature = "alloc")]
-use crate::iface::{OwnedTcp, OwnedUdp, owned_on};
 use crate::phy::Device;
 use crate::time::Instant;
+#[cfg(feature = "alloc")]
+use crate::{
+    iface::owned_on,
+    memory::{OwnedTcp, OwnedUdp},
+};
+use crate::{
+    iface::set_on,
+    memory::{BorrowTcp, BorrowUdp, STANDARD_MESSAGES, STANDARD_REASSEMBLY, SocketArenas},
+};
 
 /// A network to make, from [`Net::builder`].
 ///
@@ -17,7 +21,8 @@ use crate::time::Instant;
 /// [`Self::build_in`] on memory the program hands in.
 ///
 /// ```
-/// use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource};
+/// use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource};
+/// use fictionet_net::LinkSources;
 /// use fictionet_net::phy::{Loopback, Medium};
 /// use fictionet_net::time::Instant;
 /// use fictionet_net::wire::HardwareAddress;
@@ -106,8 +111,8 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize> Builder<ACQUIRE, R, M
     /// The interface's IP reassembly arena of `R2` octets and ICMP message
     /// arena of `MB2`, for a device whose MTU is above 1500:
     /// `ip_arenas::<{ reassembly_arena(9000) }, { message_arena(9000) }>()`
-    /// ([`reassembly_arena`](crate::iface::reassembly_arena),
-    /// [`message_arena`](crate::iface::message_arena)). With the standard
+    /// ([`reassembly_arena`](crate::memory::reassembly_arena),
+    /// [`message_arena`](crate::memory::message_arena)). With the standard
     /// arenas the interface takes a device MTU of 1500 at most. No network
     /// is made on a device whose IP MTU is below 68 octets. The stack
     /// holds the arenas inline, so their sizes are part of the network's

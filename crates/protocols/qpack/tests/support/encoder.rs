@@ -9,7 +9,7 @@
 //! acknowledged once written, so the only entries it must not evict are
 //! those the section being encoded references (RFC 9204 section 2.1.1).
 
-use fictionet_codec::Emit;
+use fictionet_codec::emit::Emit;
 use fictionet_codec::parse::Span;
 use fictionet_proto_hpack::hpack::Literal;
 use fictionet_proto_qpack::qpack::{

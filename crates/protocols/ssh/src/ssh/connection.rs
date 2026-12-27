@@ -17,9 +17,9 @@ use crate::ssh::{
     Boolean, Content, Error, MAX_PAYLOAD, byte, field, fits, fixed, part, put, put_byte, put_field,
     put_string, put_uint32, same, to_end, uint32, whole,
 };
-use fictionet_codec::Flaw;
+use fictionet_codec::error::Flaw;
 use fictionet_codec::parse::{Span, byte_at};
-use fictionet_pz::network_endian::U32;
+use fictionet_pz::byteorder::U32;
 use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
 /// Extended data type for channel standard error.

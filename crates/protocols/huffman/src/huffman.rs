@@ -12,9 +12,9 @@
 
 use core::fmt;
 #[cfg(test)]
-use fictionet_codec::Feed;
+use fictionet_codec::parse::Feed;
 
-use fictionet_codec::Emit;
+use fictionet_codec::emit::Emit;
 use fictionet_codec::emit::PutBytes;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

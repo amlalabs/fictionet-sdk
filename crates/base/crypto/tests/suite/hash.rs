@@ -2,8 +2,8 @@
 //! HMAC and HKDF through `fictionet-kdf`, against published vectors, with
 //! streaming, cloning and the HKDF length bounds.
 
-use fictionet_crypto::{IncrementalHash, Sha256, Sha384};
-use fictionet_kdf::{Refused, hkdf_expand, hkdf_extract, hmac};
+use fictionet_crypto::{Sha256, Sha384};
+use fictionet_kdf::{IncrementalHash, Refused, hkdf_expand, hkdf_extract, hmac};
 
 fn hex(s: &str) -> Vec<u8> {
     let s: String = s.chars().filter(|c| !c.is_whitespace()).collect();

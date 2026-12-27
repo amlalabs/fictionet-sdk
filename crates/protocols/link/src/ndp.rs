@@ -10,15 +10,18 @@
 //! on receipt and emitted as zero. IPv6 framing and neighbor state belong
 //! to the caller.
 
-use fictionet_codec::Feed;
+use fictionet_codec::parse::Feed;
 use fictionet_codec::parse::{Bytewise, Seq};
 use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
 
 use fictionet_codec::emit::{PutArray, PutBytes, room};
 use fictionet_codec::parse::Span;
-use fictionet_codec::{Emit, Fed, Parse};
+use fictionet_codec::{
+    emit::Emit,
+    parse::{Fed, Parse},
+};
 use fictionet_core::Piece;
-use fictionet_pz::network_endian::{U16, U32};
+use fictionet_pz::byteorder::{U16, U32};
 
 mod fixed;
 mod option_fixed;

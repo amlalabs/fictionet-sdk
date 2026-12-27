@@ -5,9 +5,10 @@ use fictionet_core::layer::{
     Arrival, Header, Holds, Layer, Learns, PairRefusal, Pulled, Sending, Takes, Told,
 };
 use fictionet_interface_datagrams::{
-    Datagram, DatagramDelivery, DatagramEndpoints, DatagramSource, DfMode, Errored, LinkCast,
+    Datagram, DatagramDelivery, DatagramEndpoints, DatagramSource, DfMode, Errored,
     PortUnreachable, SendRefusal, Specific, TooBig, Up, Upward,
 };
+use fictionet_interface_packets::LinkCast;
 use fictionet_proto_udp::datagram::{self, Checksum};
 
 use crate::{HEADER, ToIp, checksum_ok, source_invalid, udp_addresses, zero_checksum};

@@ -5,7 +5,7 @@
 //! cut with [`fictionet_pz::take`].
 #![no_std]
 
-use fictionet_pz::network_endian::{U16, U32, U64};
+use fictionet_pz::byteorder::{U16, U32, U64};
 use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
 /// Failure of a checked read.

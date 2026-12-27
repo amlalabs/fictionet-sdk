@@ -14,7 +14,7 @@
 use super::names;
 use super::read::Query;
 use super::{Memory, Outcome, Server, Transport, Truncate};
-use fictionet_codec::Emit;
+use fictionet_codec::emit::Emit;
 use fictionet_codec::parse::Span;
 use fictionet_proto_dns::dns_message::{
     Message as ProtoMessage, Name as ProtoName, Question, Record,

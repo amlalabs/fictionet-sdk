@@ -15,12 +15,12 @@
 //! into a `Vec`; its side here reads the two integers as its stream code
 //! does and then calls `from_bytes`. Ours gives spans into the buffer.
 
-use fictionet_codec::Feed;
+use fictionet_codec::parse::Feed;
 use std::hint::black_box;
 
 use divan::Bencher;
 use fictionet_bench_support::Bench;
-use fictionet_codec::Parse;
+use fictionet_codec::parse::Parse;
 use fictionet_core::Piece;
 use fictionet_proto_http3::http3::{Frame, Payload, ReadFrame};
 

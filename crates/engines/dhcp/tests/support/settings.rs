@@ -4,8 +4,8 @@
 //! and a scratch arena of the size `layout` asks for.
 
 use fictionet_engine_dhcp::{
-    Arenas, Client, ClientConfig, ClientId, Duration, HostContext, Memory, Parameter, Span,
-    XidPolicy, layout,
+    Arenas, Client, ClientConfig, ClientId, Duration, HostContext, Memory, Parameter, XidPolicy,
+    layout, server::Span,
 };
 use std::vec::Vec;
 

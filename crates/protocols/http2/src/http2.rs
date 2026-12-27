@@ -5,8 +5,12 @@ use fictionet_codec::emit::{PutArray, PutBytes, room};
 use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Span, rest};
 use fictionet_codec::view::{Name, Place, Value, View};
-use fictionet_codec::{Emit, Fed, Flaw, Parse};
-use fictionet_pz::network_endian::{U16, U32};
+use fictionet_codec::{
+    emit::Emit,
+    error::Flaw,
+    parse::{Fed, Parse},
+};
+use fictionet_pz::byteorder::{U16, U32};
 use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
 /// Literal client connection preface from RFC 9113 §3.4.
@@ -126,8 +130,8 @@ impl From<Flaw> for Error {
         }
     }
 }
-impl From<fictionet_codec::Cut> for Error {
-    fn from(_: fictionet_codec::Cut) -> Self {
+impl From<fictionet_codec::error::Cut> for Error {
+    fn from(_: fictionet_codec::error::Cut) -> Self {
         Self::Cut
     }
 }
@@ -1438,7 +1442,7 @@ fn show_bytes<V: View>(name: &'static str, span: Span, bytes: &[u8], base: usize
 #[cfg(test)]
 mod tests {
     use super::*;
-    use fictionet_codec::Feed;
+    use fictionet_codec::parse::Feed;
     use fictionet_core::Piece;
     use std::vec::Vec;
 

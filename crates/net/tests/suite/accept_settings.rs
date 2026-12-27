@@ -3,13 +3,13 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use super::accept_wire::{Wire, sum};
-use fictionet_net::iface::{PollIngressSingleResult, Route};
 use fictionet_net::phy::Medium;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{
     EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address,
 };
 use fictionet_net::{Error, Limits, Net, OwnedNet, UdpMetadata};
+use fictionet_net::{PollIngressSingleResult, Route};
 
 const OUR_MAC: [u8; 6] = [2, 0, 0, 0, 0, 1];
 const PEER_MAC: [u8; 6] = [2, 0, 0, 0, 0, 9];

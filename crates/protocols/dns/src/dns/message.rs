@@ -8,8 +8,12 @@
 use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::Span;
 use fictionet_codec::view::{Name as ViewName, Place, Value, View};
-use fictionet_codec::{Emit, Fed, Flaw, Parse};
-use fictionet_pz::network_endian::U16;
+use fictionet_codec::{
+    emit::Emit,
+    error::Flaw,
+    parse::{Fed, Parse},
+};
+use fictionet_pz::byteorder::U16;
 use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -3296,7 +3300,7 @@ impl DataRule {
 mod tests {
     use super::*;
     use crate::drive::{Tree, emit_in, run, same_however_cut};
-    use fictionet_codec::Feed;
+    use fictionet_codec::parse::Feed;
     use fictionet_core::Piece as Input;
     use hickory_proto::op::{Message as OtherMessage, Query};
     use hickory_proto::rr::{Name as OtherName, RData, Record as OtherRecord, RecordType, rdata};

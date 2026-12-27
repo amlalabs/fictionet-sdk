@@ -1,4 +1,4 @@
-use fictionet_simd::{self as simd, Bytes};
+use fictionet_simd::{self as simd, plain, plain::Bytes};
 
 use crate::encode::Writer;
 use crate::{Error, Order, Spelling};
@@ -21,19 +21,19 @@ const fn plain_string_byte(value: u8) -> bool {
 #[inline]
 fn special_mask(block: Bytes<16>) -> u64 {
     let escapes = simd::or_16(
-        simd::eq_16(block, simd::splat(b'"')),
-        simd::eq_16(block, simd::splat(b'\\')),
+        simd::eq_16(block, plain::splat(b'"')),
+        simd::eq_16(block, plain::splat(b'\\')),
     );
-    let non_plain = simd::or_16(simd::lt_16(block, simd::splat(0x20)), block);
+    let non_plain = simd::or_16(simd::lt_16(block, plain::splat(0x20)), block);
     simd::mask(simd::or_16(escapes, non_plain))
 }
 
 #[inline]
 fn first_special(bytes: &[u8], mut at: usize) -> usize {
-    while let Some(block) = simd::load::<16>(bytes, at) {
+    while let Some(block) = plain::load::<16>(bytes, at) {
         let bits = special_mask(block);
         if bits != 0 {
-            return at + simd::lowest(bits) as usize;
+            return at + plain::lowest(bits) as usize;
         }
         at += 16;
     }

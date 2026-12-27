@@ -8,7 +8,7 @@
 //! a UDP message without EDNS may have (RFC 1035 section 4.2.1).
 
 use crate::Question;
-use fictionet_codec::Emit;
+use fictionet_codec::emit::Emit;
 use fictionet_codec::parse::Span;
 use fictionet_proto_dns::dns_message::{
     Message as ProtoMessage, Name as ProtoName, Question as ProtoQuestion, Record, Scratch,

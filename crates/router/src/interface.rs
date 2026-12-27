@@ -8,7 +8,7 @@ use fictionet_layer_ip::{
     select_source4, select_source6,
 };
 use fictionet_layer_link::{Config, Link, Medium};
-use fictionet_net::iface::{LinkSources, address_of};
+use fictionet_net::LinkSources;
 use fictionet_net::phy::{Device, Medium as DeviceMedium};
 use fictionet_net::wire::{HardwareAddress, IpCidr};
 
@@ -266,7 +266,7 @@ impl<D> Used<D> {
         let mut at = 0;
         while at < cidrs.len() {
             list[at] = GivenCidr {
-                address: address_of(cidrs[at].address()),
+                address: Address::from(cidrs[at].address()),
                 prefix_len: cidrs[at].prefix_len(),
             };
             at += 1;

@@ -2,14 +2,18 @@
 //! and RFC 8410. Messages retain spans, including each field's DER header.
 
 use core::fmt;
-use fictionet_codec::Feed;
+use fictionet_codec::parse::Feed;
 
 use fictionet_codec::emit::room;
 use fictionet_codec::parse::{Borrowed, Bytewise, Span, rest};
 use fictionet_codec::view::{Name, Place, View};
-use fictionet_codec::{Emit, Fed, Parse};
+use fictionet_codec::{
+    ber::Extent as Length,
+    emit::Emit,
+    parse::{Fed, Parse},
+};
 use fictionet_core::Piece;
-use fictionet_proto_asn1::asn1::{self, Header, Length, Rules, Tag};
+use fictionet_proto_asn1::asn1::{self, Header, Rules, Tag};
 use fictionet_proto_x509::x509::oid;
 
 pub const ED25519_PKCS8_V1: [u8; 16] = [

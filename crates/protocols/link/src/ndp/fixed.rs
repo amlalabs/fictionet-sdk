@@ -1,7 +1,7 @@
 //! Fixed ND headers. Reserved fields are retained on receive and zero on send.
 
 use super::{Error, Header, kind};
-use fictionet_pz::network_endian::{U16, U32};
+use fictionet_pz::byteorder::{U16, U32};
 use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, SizeError, Unaligned};
 
 /// Router Solicitation (RFC 4861 section 4.1).

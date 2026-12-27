@@ -10,13 +10,17 @@
 //! encodings. Stream placement, negotiated limits, HTTP field semantics,
 //! QPACK tables and connection state belong to the engine.
 
-#[cfg(test)]
-use fictionet_codec::Feed;
 use fictionet_codec::emit::PutBytes;
 use fictionet_codec::parse::Bytewise;
+#[cfg(test)]
+use fictionet_codec::parse::Feed;
 use fictionet_codec::parse::{Seq, Span};
 use fictionet_codec::view::{Name, Place, Value, View};
-use fictionet_codec::{Emit, Fed, Flaw, Parse};
+use fictionet_codec::{
+    emit::Emit,
+    error::Flaw,
+    parse::{Fed, Parse},
+};
 
 use fictionet_proto_quic::quic::{Integer, PutInteger, VarInt};
 

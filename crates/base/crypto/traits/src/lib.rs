@@ -6,9 +6,7 @@
 //! [`CryptoProvider`] plays the part of rustls's `CryptoProvider`: one type
 //! that names every algorithm, with no `dyn`.
 
-/// The one hash trait (`digest::Digest`: `new`, `update`, `finalize_into`).
-/// It stays where it is proved, in `fictionet-kdf`, and is re-exported here.
-pub use fictionet_kdf::IncrementalHash;
+use fictionet_kdf::IncrementalHash;
 
 /// Why an operation failed.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

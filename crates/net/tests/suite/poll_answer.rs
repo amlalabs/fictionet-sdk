@@ -5,7 +5,6 @@
 
 use std::collections::VecDeque;
 
-use fictionet_net::iface::{PollIngressSingleResult, PollResult};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::{Duration, Instant};
@@ -13,6 +12,7 @@ use fictionet_net::wire::{
     EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address,
 };
 use fictionet_net::{Error, Limits, Net, OwnedNet, UdpMetadata};
+use fictionet_net::{PollIngressSingleResult, PollResult};
 
 /// An Ethernet device that takes `room` more frames, keeps the ones sent,
 /// and gives the stack the frames in `rx`.

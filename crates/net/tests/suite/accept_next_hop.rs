@@ -3,7 +3,7 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use super::accept_wire::{Wire, sum};
-use fictionet_net::iface::Route;
+use fictionet_net::Route;
 use fictionet_net::phy::Medium;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{

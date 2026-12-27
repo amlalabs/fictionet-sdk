@@ -6,9 +6,9 @@
 //! [`read`] and written with [`write()`]; its spans refer to the complete
 //! message. Fixed-size parts are `fictionet-pz` structs.
 
-use fictionet_codec::Flaw;
+use fictionet_codec::error::Flaw;
 use fictionet_codec::parse::Span;
-use fictionet_pz::network_endian::{U16, U32};
+use fictionet_pz::byteorder::{U16, U32};
 use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
 pub use self::wire::{Items, List, Octets, Reader, Wire, Writer, read, write};
@@ -44,7 +44,7 @@ pub const RETRY_TAG_LEN: usize = 16;
 pub const MAX_REASSEMBLY: usize = 65_536;
 
 pub mod route;
-pub mod wire;
+mod wire;
 
 /// Base frame tags and the low-bit flags carried by STREAM frame tags.
 pub mod frame_type {
@@ -150,7 +150,11 @@ mod varint {
     use super::MAX_VARINT;
     use fictionet_codec::parse::{Bytewise, Span};
     use fictionet_codec::view::{Name, Place, Value, View};
-    use fictionet_codec::{Emit, Fed, Flaw, Parse};
+    use fictionet_codec::{
+        emit::Emit,
+        error::Flaw,
+        parse::{Fed, Parse},
+    };
 
     /// An integer retains its width because all four encodings are legal,
     /// including longer encodings of small values. Views retain their places.

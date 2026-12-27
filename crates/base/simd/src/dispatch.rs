@@ -1,6 +1,6 @@
 //! Compile-time selection for the sixteen-lane instruction bodies.
 
-use crate::Bytes;
+use crate::plain::Bytes;
 
 // One feature name guards the call and annotates the called function. In an
 // instruction body, rustc checks the features of every value-only intrinsic.

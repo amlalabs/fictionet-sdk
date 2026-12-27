@@ -12,13 +12,15 @@ use std::rc::Rc;
 use divan::Bencher;
 use fictionet_bench_support::Bench;
 use fictionet_codec::parse::Span;
-use fictionet_core::Time;
+use fictionet_core::{Time, byte_stream::octets::Octets};
 use fictionet_engine_http1::{
-    BodyKind, Command, Config, Event, Field, Head, Http1, Limits, NoClock, Octets, RequestContext,
-    ResponseContext, Version,
+    Command, Config, Event, Head, Http1, NoClock, RequestContext, ResponseContext,
 };
 use fictionet_interface_byte_stream::pipe::Pipe;
-use fictionet_proto_http1::http1 as proto;
+use fictionet_proto_http1::{
+    http1 as proto,
+    http1::{BodyKind, Field, Limits, Version},
+};
 
 #[derive(Clone)]
 struct Buf(Rc<[u8]>);

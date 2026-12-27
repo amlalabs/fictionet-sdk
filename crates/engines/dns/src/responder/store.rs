@@ -10,7 +10,7 @@
 use super::names::{self, octet};
 use super::{BlockedRow, Memory, RecordRow, Refusal, Server, ZoneRow};
 use crate::zones;
-use fictionet_codec::Emit;
+use fictionet_codec::emit::Emit;
 use fictionet_codec::parse::Span;
 use fictionet_proto_dns::dns_message::{Message as ProtoMessage, Name as ProtoName, Record};
 

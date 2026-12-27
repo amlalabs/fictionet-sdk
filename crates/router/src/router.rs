@@ -5,7 +5,7 @@ use fictionet_core::layer::{Arrival, Layer, Sending, Takes};
 use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{Frame, IpInput, LinkCast, ToIp};
 use fictionet_layer_ip::Limit;
-use fictionet_net::iface::{Route, address_of};
+use fictionet_net::Route;
 use fictionet_net::phy::Device;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::IpCidr;
@@ -768,7 +768,7 @@ where
         let Hop::Port { port, address } = held.hop else {
             return Sent::Ended(End::NoAnswer);
         };
-        let next_hop = address_of(address);
+        let next_hop = Address::from(address);
         let mut sent = held.sent;
         loop {
             let octets = self.queue.slot(at).octets();

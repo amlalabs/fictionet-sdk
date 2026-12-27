@@ -8,8 +8,7 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_core::{DadSource, IsnKey, NdSource, PortSource, UdpPortSource};
-use fictionet_net::iface::{Arena, Ipv4IdKey, LinkSources};
+use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Instant;
@@ -18,6 +17,7 @@ use fictionet_net::{
     Config, Error, Limits, Net, OwnedNet, SocketError, TcpListener, TcpStream, UdpMetadata,
     UdpSocket, net_storage,
 };
+use fictionet_net::{LinkSources, memory::Arena};
 
 type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
 
@@ -1060,7 +1060,7 @@ fn the_builder_makes_each_kind_of_network() {
 
 #[test]
 fn ip_arenas_take_a_device_mtu_above_1500() {
-    use fictionet_net::iface::{message_arena, reassembly_arena};
+    use fictionet_net::memory::{message_arena, reassembly_arena};
     let (mut d, _) = pipes();
     d.mtu = 9000;
     let (local, remote) = (IpAddress::v4(10, 0, 0, 1), IpAddress::v4(10, 0, 0, 2));

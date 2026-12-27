@@ -26,9 +26,10 @@ pub mod flow_ends;
 use fictionet_core::layer::{Layer, Pulled, Rows, Takes};
 use fictionet_core::{Address, CookieKey, DadSource, NdSource, PortSource};
 use fictionet_interface_datagrams::{
-    Datagram, DatagramDelivery, DatagramEndpoints, LinkCast, SendRefusal, Specific, Up, Upward,
+    Datagram, DatagramDelivery, DatagramEndpoints, SendRefusal, Specific, Up, Upward,
 };
 use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest, SendRequest, ToUdp};
+use fictionet_interface_packets::LinkCast;
 use fictionet_interface_streams::tcp::{TcpName, TcpState};
 use fictionet_layer_ip::given::GivenCidr;
 use fictionet_layer_tcp::{

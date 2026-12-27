@@ -34,9 +34,8 @@
 //! `fictionet-interface-datagrams-with-ports`'s `ToUdp` and `FromUdp`, and a
 //! UDP port's name is UDP's handle for it.
 
-pub use fictionet_interface_byte_stream as byte_stream;
-pub use fictionet_interface_datagrams_with_ports as udp;
-pub use fictionet_interface_streams as streams;
+use fictionet_interface_datagrams_with_ports as udp;
+use fictionet_interface_streams as streams;
 
 /// What a binding, connection or UDP port the user holds is called.
 ///

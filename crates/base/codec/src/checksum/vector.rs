@@ -2,7 +2,8 @@
 
 use super::{Internet, add, fold_to_16};
 use crate::parse::Bytewise;
-use fictionet_simd::{Bytes, load, shuffle};
+use fictionet_simd::plain::{Bytes, load};
+use fictionet_simd::shuffle;
 
 /// A batch holds at most 32,768 words. Even the sum of all four
 /// accumulators fits in a `u32` (32,768 × 65,535).

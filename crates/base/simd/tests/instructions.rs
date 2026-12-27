@@ -1,8 +1,9 @@
 //! The selected instruction bodies agree with their scalar definitions.
 
 use fictionet_simd::{
-    Bytes, add_16, and_16, eq_16, lt_16, mask, or_16, plain, shl32_16, shr32_16, shuffle, sub_16,
-    subs_16,
+    add_16, and_16, eq_16, lt_16, mask, or_16,
+    plain::{self, Bytes},
+    shl32_16, shr32_16, shuffle, sub_16, subs_16,
 };
 use std::hint::black_box;
 

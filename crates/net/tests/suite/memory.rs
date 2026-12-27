@@ -6,7 +6,7 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_net::iface::{
+use fictionet_net::memory::{
     SocketArenas, SocketLayout, TcpEntry, TcpRow, UdpEntry, UdpRow, tcp_row, udp_row,
 };
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};

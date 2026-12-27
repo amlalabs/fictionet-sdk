@@ -5,7 +5,7 @@
     target_arch = "aarch64",
     target_endian = "little"
 ))]
-use crate::Bytes;
+use crate::plain::Bytes;
 
 #[cfg(all(
     not(fictionet_model),

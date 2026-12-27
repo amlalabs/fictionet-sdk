@@ -1,7 +1,7 @@
 //! Curve25519 messages from RFC 8731, using the framing in RFC 5656.
 
 use super::{Content, Error, byte, field, fits, put_byte, put_field, whole};
-use fictionet_codec::Flaw;
+use fictionet_codec::error::Flaw;
 use fictionet_codec::parse::Span;
 
 /// A public key of 32 octets (RFC 8731 section 3) at `at`.

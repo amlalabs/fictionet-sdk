@@ -17,7 +17,7 @@
 
 use divan::Bencher;
 use fictionet_bench_support::Bench;
-use fictionet_codec::Emit;
+use fictionet_codec::emit::Emit;
 use fictionet_codec::parse::Span;
 use fictionet_engine_http2::hpack::{Fields, Table};
 use fictionet_engine_http2::{Config, Http2, Input, Role, Settings, Stream, Transmission};

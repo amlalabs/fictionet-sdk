@@ -19,7 +19,8 @@
 
 use fictionet_core::CookieKey;
 use fictionet_core::layer::Takes;
-use fictionet_interface_datagrams::{Datagram, IcmpMessage, LinkCast, Specific, Up, Upward};
+use fictionet_interface_datagrams::{Datagram, IcmpMessage, Specific, Up, Upward};
+use fictionet_interface_packets::LinkCast;
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
 
 use super::counting::{

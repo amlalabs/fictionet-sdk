@@ -7,7 +7,7 @@
 //! Segments are read and written by [`crate::segment`]. The option emitter
 //! derives lengths, and sends a Window Scale shift only up to fourteen.
 
-use fictionet_codec::Emit;
+use fictionet_codec::emit::Emit;
 use fictionet_codec::emit::{PutArray, PutBytes};
 use fictionet_codec::parse::{Seq, Span};
 

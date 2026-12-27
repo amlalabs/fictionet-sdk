@@ -3,8 +3,9 @@
 
 use fictionet_crypto::RustCrypto;
 use fictionet_crypto_traits::{
-    Aead, CryptoProvider, Error, IncrementalHash, KeyExchange, Random, SignatureVerifier,
+    Aead, CryptoProvider, Error, KeyExchange, Random, SignatureVerifier,
 };
+use fictionet_kdf::IncrementalHash;
 
 fn hex(text: &str) -> Vec<u8> {
     let digits: Vec<u8> = text

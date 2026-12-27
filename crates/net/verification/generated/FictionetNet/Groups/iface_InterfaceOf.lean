@@ -21,7 +21,8 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::InterfaceOf]
-    Source: 'crates/net/src/iface.rs' -/
+    Source: 'crates/net/src/iface.rs'
+    Visibility: public -/
 structure iface.InterfaceOf (R : Std.Usize) (MB : Std.Usize) where
   core : fictionet_stack.iface.InterfaceOf R MB
 

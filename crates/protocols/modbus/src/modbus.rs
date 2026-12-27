@@ -3,7 +3,7 @@
 
 use fictionet_codec::emit::{PutArray, PutBytes};
 use fictionet_codec::parse::{Seq, Span, byte_at, last_byte, rest};
-use fictionet_pz::network_endian::U16;
+use fictionet_pz::byteorder::U16;
 use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
 /// The mandatory Modbus TCP service port.

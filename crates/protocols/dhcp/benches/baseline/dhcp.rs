@@ -8,8 +8,8 @@
 
 use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::Span;
+use fictionet_codec::parse::{Fed, Parse};
 use fictionet_codec::view::{Name, Place, Value, View};
-use fictionet_codec::{Fed, Parse};
 
 pub const BOOTREQUEST: u8 = 1;
 pub const BOOTREPLY: u8 = 2;

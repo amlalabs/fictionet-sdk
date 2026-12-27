@@ -3,8 +3,8 @@
 //! written at every cut of the input.
 
 use crate::drive;
-use fictionet_codec::Feed;
 use fictionet_codec::parse::Bytewise;
+use fictionet_codec::parse::Feed;
 
 use drive::{Varied, emit_in, run, same_however_cut, same_in_any_room};
 use fictionet_codec::ascii::{self, PercentDecode};
@@ -16,7 +16,7 @@ use fictionet_codec::leb128::{self, Leb128, Leb128Error, PutLeb128};
 use fictionet_codec::parse::{
     Be, Item, Le, LineError, Part, ReadArray, Repeat, Seq, Span, Uint, UintError, Until,
 };
-use fictionet_codec::{Fed, Parse};
+use fictionet_codec::parse::{Fed, Parse};
 use fictionet_core::Piece;
 
 macro_rules! numbers {
@@ -77,7 +77,8 @@ fn numeric_limits_and_partial_numbers_report_errors() {
 }
 
 #[test]
-fn arrays_round_trip_and_empty_arrays_leave_input_alone() -> Result<(), fictionet_codec::Cut> {
+fn arrays_round_trip_and_empty_arrays_leave_input_alone() -> Result<(), fictionet_codec::error::Cut>
+{
     let input: Vec<u8> = (0..15).collect();
     let values = same_however_cut(ReadArray::<5>::new, &input)?;
     let mut joined = Vec::new();

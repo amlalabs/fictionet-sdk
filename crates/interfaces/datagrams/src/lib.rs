@@ -20,9 +20,9 @@
 //! A fact a record carries is true because the machine that fills it in is
 //! proved against its RFC spec; the type alone holds no rule.
 
-pub use fictionet_core::Address;
-use fictionet_core::Routed;
-pub use fictionet_interface_packets::LinkCast;
+use fictionet_core::Address;
+use fictionet_core::layer::Routed;
+use fictionet_interface_packets::LinkCast;
 
 /// A datagram a carrier hands to a transport, `StackBoundary.Received`.
 ///

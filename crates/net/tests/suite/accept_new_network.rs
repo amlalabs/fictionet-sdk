@@ -5,14 +5,15 @@
 
 use std::collections::BTreeMap;
 
-use fictionet_net::iface::{
-    DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource, message_arena,
-    reassembly_arena,
-};
+use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
 use fictionet_net::{Config, Error, Limits, Net};
+use fictionet_net::{
+    LinkSources,
+    memory::{message_arena, reassembly_arena},
+};
 
 struct Rng(u64);
 

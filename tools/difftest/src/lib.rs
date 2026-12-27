@@ -67,8 +67,8 @@ pub mod ours {
     /// This branch's stack takes one source per consumer of randomness:
     /// each is seeded from `seed` and its place.
     fn config_of(hardware: HardwareAddress, seed: u64) -> net::Config {
-        use fictionet_core::{DadSource, IsnKey, NdSource, PortSource, UdpPortSource};
-        use fictionet_net::iface::{Ipv4IdKey, LinkSources};
+        use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource};
+        use fictionet_net::LinkSources;
         let of = |place: u8| {
             let mut bytes = [place; 32];
             bytes[..8].copy_from_slice(&seed.to_le_bytes());
@@ -91,10 +91,10 @@ pub mod ours {
     /// arenas take every MTU the difftest runs. Its UDP sockets may acquire
     /// an IPv4 address (for the DHCP client).
     type HostNet = net::Net<
-        net::iface::OwnedTcp,
-        net::iface::OwnedUdp<true>,
-        { net::iface::reassembly_arena(9000) },
-        { net::iface::message_arena(9000) },
+        net::memory::OwnedTcp,
+        net::memory::OwnedUdp<true>,
+        { net::memory::reassembly_arena(9000) },
+        { net::memory::message_arena(9000) },
     >;
 
     const NAME: &str = "fictionet";

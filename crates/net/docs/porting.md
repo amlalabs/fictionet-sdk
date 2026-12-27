@@ -124,7 +124,8 @@ The same program on a `Net`, with a client on the same network, over a
 loopback device, sending it one line:
 
 ```rust
-use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource};
+use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource};
+use fictionet_net::LinkSources;
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Instant;
@@ -254,7 +255,8 @@ reset, unless `Config::cookie_key` is set; here the second client
 connects after the first is accepted.
 
 ```rust
-use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource};
+use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource};
+use fictionet_net::LinkSources;
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};

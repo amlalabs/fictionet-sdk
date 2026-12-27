@@ -9,10 +9,11 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_net::iface::{
-    OwnedTcp, OwnedUdp, PollIngressSingleResult, PollResult, message_arena, reassembly_arena,
-};
 use fictionet_net::{Error, Limits, Net, TcpListener, TcpStream, UdpMetadata};
+use fictionet_net::{
+    PollIngressSingleResult, PollResult,
+    memory::{OwnedTcp, OwnedUdp, message_arena, reassembly_arena},
+};
 
 /// A network whose interface is configured for a 9000-octet link: it uses
 /// each device's MTU here, up to 9000.

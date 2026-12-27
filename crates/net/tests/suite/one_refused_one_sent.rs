@@ -5,7 +5,7 @@
 //! send by itself too.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_net::iface::Route;
+use fictionet_net::Route;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp::State;
 use fictionet_net::socket::udp::{SendRefusal, UdpError};

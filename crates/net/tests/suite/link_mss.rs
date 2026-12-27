@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_net::iface::{
+use fictionet_net::memory::{
     OwnedTcp, OwnedUdp, STANDARD_MESSAGES, STANDARD_REASSEMBLY, message_arena, reassembly_arena,
 };
 use fictionet_net::{Net, TcpListener, TcpStream};

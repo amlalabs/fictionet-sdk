@@ -5,7 +5,7 @@
 use fictionet_core::Address;
 
 use super::rows::{Port, net};
-use crate::iface::Route;
+use crate::Route;
 use crate::time::Instant;
 use crate::wire::Ipv4Address;
 

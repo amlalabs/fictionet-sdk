@@ -4,13 +4,12 @@ use std::collections::VecDeque;
 use std::format;
 use std::vec::Vec;
 
-use fictionet_core::{Address, DadSource, IsnKey, NdSource, PortSource, UdpPortSource};
-use fictionet_stack::sockets::ListenEndpoint;
+use fictionet_core::{Address, DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource};
+use fictionet_stack::sockets::{BindError, InvalidHandle, ListenEndpoint};
 
-use crate::iface::{InvalidHandle, Ipv4IdKey, LinkSources};
+use crate::LinkSources;
 use crate::phy::{Device, DeviceCapabilities, Medium};
 use crate::socket::tcp::State;
-use crate::socket::udp::BindError;
 use crate::time::Instant;
 use crate::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
 use crate::{Config, Error, Net, OwnedNet};

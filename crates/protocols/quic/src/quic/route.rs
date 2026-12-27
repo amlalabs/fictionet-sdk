@@ -2,7 +2,10 @@
 
 use fictionet_codec::parse::Span;
 use fictionet_codec::view::{Name, Place, View};
-use fictionet_codec::{Fed, Flaw, Parse};
+use fictionet_codec::{
+    error::Flaw,
+    parse::{Fed, Parse},
+};
 
 use super::{Error, MAX_DATAGRAM, VERSION_1, VERSION_2};
 

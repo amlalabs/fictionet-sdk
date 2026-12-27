@@ -1,7 +1,7 @@
 //! Virtual machines that start and stop, each on its own port and network,
 //! with one router between them.
 
-use fictionet_net::iface::LinkSources;
+use fictionet_net::LinkSources;
 use fictionet_net::phy::Device;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, IpCidr};

@@ -7,7 +7,7 @@
 use fictionet_codec::checksum::Crc32;
 use fictionet_codec::emit::{Emit, PutArray, PutBytes, room};
 use fictionet_codec::parse::{Bytewise, Seq, Span};
-use fictionet_pz::network_endian::U16;
+use fictionet_pz::byteorder::U16;
 use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
 /// Raw MAC fields. Reception retains every source address.

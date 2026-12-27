@@ -2,11 +2,11 @@
 //! accept: a row with octets still to read is handed over, and a row that
 //! timed out with nothing to read listens again.
 
-use fictionet_stack::sockets::{AcceptError, Listening, TcpHandle};
+use fictionet_stack::sockets::{AcceptError, Listening, RecvError, TcpHandle};
 
 use super::rows::{Port, net, settle};
 use crate::OwnedNet;
-use crate::socket::tcp::{RecvError, State};
+use crate::socket::tcp::State;
 use crate::time::{Duration, Instant};
 use crate::wire::{IpAddress, IpEndpoint};
 

@@ -4,9 +4,10 @@
 
 use fictionet_engine_http3::{
     Capacity, CloseCause, Config, Critical, DecoderInstruction, Direction, EncoderInstruction,
-    Error, Event, Http3, Lower, OpenRequest, PeerFrame, PeerSettings, Prefix, Refusal, Role,
-    SettingsFrame, Setup, Upper,
+    Error, Event, Http3, Lower, OpenRequest, PeerFrame, PeerSettings, Refusal, Role, SettingsFrame,
+    Setup, Upper,
 };
+use fictionet_proto_qpack::qpack::Prefix;
 
 type Engine = Http3<160, 64, 128>;
 

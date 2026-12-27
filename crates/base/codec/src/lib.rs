@@ -46,7 +46,3 @@ pub mod leb128;
 pub mod parse;
 pub mod utf8;
 pub mod view;
-
-pub use emit::Emit;
-pub use error::{Cut, Flaw};
-pub use parse::{Fed, Feed, Parse};

@@ -5,8 +5,8 @@
 
 use divan::Bencher;
 use fictionet_bench_support::Bench;
-use fictionet_codec::Feed;
 use fictionet_codec::checksum::{Internet, internet};
+use fictionet_codec::parse::Feed;
 use fictionet_codec::parse::{Borrowed, Bytewise};
 use fictionet_core::Piece;
 use std::hint::black_box;

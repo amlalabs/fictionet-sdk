@@ -819,10 +819,7 @@ fn virtual_device_unpadded_short_frames_accepted_and_runts_rejected() {
     assert_eq!(v6_no_next.len(), 54);
     w.da.rx.borrow_mut().push_back(v6_no_next);
     let res = w.a.poll_ingress_single(t6, &mut w.da);
-    assert_eq!(
-        res,
-        fictionet_net::iface::PollIngressSingleResult::PacketProcessed
-    );
+    assert_eq!(res, fictionet_net::PollIngressSingleResult::PacketProcessed);
 
     // 7. Oversized 1997-byte unicast IPv4 frame must be rejected on
     //    deliver_frame_eth (matching ethernet::decode's 1996-byte envelope max).

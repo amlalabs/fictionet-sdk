@@ -10,8 +10,9 @@
 use std::collections::VecDeque;
 use std::io::{self, Cursor, Read, Write};
 
-pub use fictionet_interface_byte_stream::socket::MakeBuffer;
-pub use fictionet_interface_byte_stream::{Command, Control, Event, Failure, Octets, ReceiveEnd};
+use fictionet_core::byte_stream::octets::Octets;
+use fictionet_interface_byte_stream::socket::MakeBuffer;
+use fictionet_interface_byte_stream::{Command, Control, Event, Failure, ReceiveEnd};
 pub use rustls;
 
 mod alerts;

@@ -9,13 +9,11 @@
 //! cargo run -p fictionet-net --example declared_memory --no-default-features
 //! ```
 
-use fictionet_net::iface::{
-    DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource,
-};
+use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource};
 use fictionet_net::phy::{FixedLoopback, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
-use fictionet_net::{Config, Error, Limits, Net, net_storage};
+use fictionet_net::{Config, Error, Limits, LinkSources, Net, net_storage};
 
 /// The most this program ever uses: two UDP sockets, each queuing 2
 /// datagrams in 1500 bytes. A queue holds at least 1452 bytes.

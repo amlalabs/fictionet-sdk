@@ -1,7 +1,10 @@
 //! BER lengths and base-128 numbers.
 use crate::parse::Bytewise;
 use crate::view::{Name, Place, Value, View};
-use crate::{Emit, Fed, Parse};
+use crate::{
+    emit::Emit,
+    parse::{Fed, Parse},
+};
 
 /// What a BER length says about the contents that follow it (X.690
 /// section 8.1.3).

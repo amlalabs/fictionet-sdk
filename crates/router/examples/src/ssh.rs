@@ -3,10 +3,10 @@
 use std::error::Error;
 use std::io;
 
-use fictionet_net::iface::{LinkSources, Route};
 use fictionet_net::phy::Device;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpProtocol, Ipv4Address};
+use fictionet_net::{LinkSources, Route};
 use fictionet_router::{Hop, Origin, Packet, Port, Refusal, Router, Slot};
 
 const GUESTS: usize = 1;

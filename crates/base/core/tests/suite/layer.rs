@@ -5,7 +5,7 @@
 //! first.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::Routed;
+use fictionet_core::layer::Routed;
 use fictionet_core::layer::{
     Arrival, Chain, Either, Header, Holds, Layer, Learns, NoLesson, Pair, PairRefusal, Pulled,
     Sending, Takes, Told, arrive_through,

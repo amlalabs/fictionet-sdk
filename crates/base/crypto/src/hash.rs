@@ -1,4 +1,4 @@
-use fictionet_crypto_traits::IncrementalHash;
+use fictionet_kdf::IncrementalHash;
 use sha2::Digest;
 
 macro_rules! hash {

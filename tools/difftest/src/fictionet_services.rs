@@ -164,7 +164,7 @@ struct DhcpMemory;
 impl dhcp_engine::Memory for DhcpMemory {
     type Values = [u8; 3];
     type Defaults = [dhcp_engine::Parameter; 0];
-    type Vendors = [dhcp_engine::Span; 0];
+    type Vendors = [dhcp_engine::server::Span; 0];
     type Scratch = Vec<u8>;
 }
 
@@ -233,7 +233,7 @@ struct DhcpClient {
 impl DhcpClient {
     fn new(socket: DhcpSocket, mac: [u8; 6], seed: u64, start: u64) -> Self {
         use dhcp_engine::{
-            Arenas, Client, ClientConfig, ClientId, Command, HostContext, Span, XidPolicy,
+            Arenas, Client, ClientConfig, ClientId, Command, HostContext, XidPolicy, server::Span,
         };
         let mut chaddr = [0; 16];
         chaddr[..6].copy_from_slice(&mac);
@@ -402,7 +402,7 @@ fn lease_of(config: &dhcp_engine::Configuration<Vec<u8>>) -> Lease {
 }
 
 use fictionet_codec::parse::Span as DnsSpan;
-use fictionet_codec::{Feed, Parse};
+use fictionet_codec::parse::{Feed, Parse};
 use fictionet_core::Piece;
 use fictionet_engine_dns::message::Record as EngineRecord;
 use fictionet_engine_dns::{Name as EngineName, message::Message as EngineMessage};

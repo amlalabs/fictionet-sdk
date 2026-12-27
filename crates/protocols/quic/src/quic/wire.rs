@@ -10,7 +10,7 @@
 
 use core::marker::PhantomData;
 
-use fictionet_codec::Flaw;
+use fictionet_codec::error::Flaw;
 use fictionet_codec::parse::Span;
 use fictionet_pz::{FromBytes, IntoBytes};
 

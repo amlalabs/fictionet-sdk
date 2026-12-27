@@ -5,13 +5,13 @@
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Layer, Pulled, Takes};
 use fictionet_interface_datagrams::{
-    Datagram, DfMode, Errored, LinkCast, Query, Reply, SendRefusal, SendResult, Specific, Up,
-    Upward,
+    Datagram, DfMode, Errored, Query, Reply, SendRefusal, SendResult, Specific, Up, Upward,
 };
 use fictionet_interface_datagrams_with_ports::{
     BindOutcome, BindRefusal, BindRequest, BootstrapOutcome, FromUdp, SendOutcome,
     SendRefusal as UdpSendRefusal, SendRequest, ToUdp,
 };
+use fictionet_interface_packets::LinkCast;
 use fictionet_layer_udp::{
     Addresses, Arenas, Bootstrap, BootstrapRefusal, Config, EPHEMERAL_MAX, EPHEMERAL_MIN, Entry,
     FromIp, HostConfig, MIN_RECEIVE_BUFFER, Memory, Meta, Queue, Socket, SourceCheck, Udp, layout,

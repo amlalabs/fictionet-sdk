@@ -6,8 +6,9 @@ use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Layer, Learns, Sending, Takes};
 use fictionet_interface_datagrams::{
     Datagram, DatagramDelivery, DatagramEndpoints, DatagramSource, DfMode, Errored, IcmpMessage,
-    IpSend, LinkCast, SendRefusal, Specific, TooBig, Up, Upward,
+    IpSend, SendRefusal, Specific, TooBig, Up, Upward,
 };
+use fictionet_interface_packets::LinkCast;
 use fictionet_layer_udp::{ConnectedUdp, Peer};
 
 const INNER: u8 = 6;

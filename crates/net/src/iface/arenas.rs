@@ -56,23 +56,23 @@ impl<'a, const ACQUIRE: bool> UdpMemory for BorrowUdp<'a, ACQUIRE> {
 /// Which arena.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Arena {
-    /// [`SocketArenas::tcp_rows`](super::SocketArenas::tcp_rows).
+    /// [`SocketArenas::tcp_rows`](crate::memory::SocketArenas::tcp_rows).
     TcpRows,
-    /// [`SocketArenas::tcp_entries`](super::SocketArenas::tcp_entries).
+    /// [`SocketArenas::tcp_entries`](crate::memory::SocketArenas::tcp_entries).
     TcpEntries,
-    /// [`SocketArenas::tcp_bytes`](super::SocketArenas::tcp_bytes).
+    /// [`SocketArenas::tcp_bytes`](crate::memory::SocketArenas::tcp_bytes).
     TcpBytes,
-    /// [`SocketArenas::tcp_runs`](super::SocketArenas::tcp_runs).
+    /// [`SocketArenas::tcp_runs`](crate::memory::SocketArenas::tcp_runs).
     TcpRuns,
-    /// [`SocketArenas::tcp_owed`](super::SocketArenas::tcp_owed).
+    /// [`SocketArenas::tcp_owed`](crate::memory::SocketArenas::tcp_owed).
     TcpOwed,
-    /// [`SocketArenas::udp_rows`](super::SocketArenas::udp_rows).
+    /// [`SocketArenas::udp_rows`](crate::memory::SocketArenas::udp_rows).
     UdpRows,
-    /// [`SocketArenas::udp_entries`](super::SocketArenas::udp_entries).
+    /// [`SocketArenas::udp_entries`](crate::memory::SocketArenas::udp_entries).
     UdpEntries,
-    /// [`SocketArenas::udp_meta`](super::SocketArenas::udp_meta).
+    /// [`SocketArenas::udp_meta`](crate::memory::SocketArenas::udp_meta).
     UdpMeta,
-    /// [`SocketArenas::udp_bytes`](super::SocketArenas::udp_bytes).
+    /// [`SocketArenas::udp_bytes`](crate::memory::SocketArenas::udp_bytes).
     UdpBytes,
 }
 

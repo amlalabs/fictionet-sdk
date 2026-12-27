@@ -12,12 +12,12 @@ use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_core::{DadSource, IsnKey, NdSource, PortSource, UdpPortSource};
-use fictionet_net::iface::{Ipv4IdKey, LinkSources, Route, SocketArenas};
+use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr};
 use fictionet_net::{Config, Limits, Net, OwnedNet, net_storage};
+use fictionet_net::{LinkSources, Route, memory::SocketArenas};
 
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
@@ -378,7 +378,7 @@ fn config_at(address: HardwareAddress, last: u8) -> Config {
     .udp_ports(UdpPortSource::new([last ^ 0x40; 32]))
 }
 
-impl Host<fictionet_net::iface::OwnedTcp, fictionet_net::iface::OwnedUdp<false>> {
+impl Host<fictionet_net::memory::OwnedTcp, fictionet_net::memory::OwnedUdp<false>> {
     fn owned() -> Self {
         Self::owned_on(false)
     }
@@ -393,7 +393,7 @@ impl Host<fictionet_net::iface::OwnedTcp, fictionet_net::iface::OwnedUdp<false>>
     }
 }
 
-impl<'a> Host<fictionet_net::iface::BorrowTcp<'a>, fictionet_net::iface::BorrowUdp<'a, false>> {
+impl<'a> Host<fictionet_net::memory::BorrowTcp<'a>, fictionet_net::memory::BorrowUdp<'a, false>> {
     fn borrowed(arenas: SocketArenas<'a>) -> Self {
         Self::borrowed_on(arenas, false)
     }

@@ -36,6 +36,7 @@ fictionet-proto-tcp = { version = "0.1.0", path = "../../protocols/tcp" }
 
 [dev-dependencies]
 fictionet-bench-support = { path = "../../../tools/bench/support" }
+fictionet-interface-packets = { path = "../../interfaces/packets" }
 
 [[bench]]
 name = "events"

@@ -6,7 +6,8 @@
 //! cargo run -p fictionet-net --example ipv6
 //! ```
 
-use fictionet_net::iface::{DadSource, Ipv4IdKey, IsnKey, LinkSources, NdSource, PortSource};
+use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource};
+use fictionet_net::LinkSources;
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};

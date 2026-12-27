@@ -2,13 +2,16 @@
 //! Literal spans identify wire octets. Huffman text is validated without
 //! retaining its decoded symbols; their storage belongs to the consumer.
 
-#[cfg(test)]
-use fictionet_codec::Feed;
 use fictionet_codec::emit::PutBytes;
 use fictionet_codec::parse::Bytewise;
+#[cfg(test)]
+use fictionet_codec::parse::Feed;
 use fictionet_codec::parse::{Seq, Span};
 use fictionet_codec::view::{Name as FieldName, Place, Value, View};
-use fictionet_codec::{Emit, Fed, Parse};
+use fictionet_codec::{
+    emit::Emit,
+    parse::{Fed, Parse},
+};
 use fictionet_proto_huffman::huffman;
 use fictionet_proto_prefix_int::prefix_int;
 use fictionet_proto_prefix_int::prefix_int::{Integer, PutInteger};

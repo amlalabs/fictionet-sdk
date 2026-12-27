@@ -1,9 +1,9 @@
 //! Datagrams to as many IPv6 neighbours as the Neighbor Cache has places.
 
-use fictionet_net::iface::{PollIngressSingleResult, PollResult};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
 use fictionet_net::{Limits, Net, OwnedNet, UdpMetadata, UdpSocket};
+use fictionet_net::{PollIngressSingleResult, PollResult};
 
 use super::no_neighbour_place_free::{frames, put};
 use super::support::fixed_pipe::FixedPipe;

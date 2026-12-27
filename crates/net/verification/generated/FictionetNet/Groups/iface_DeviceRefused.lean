@@ -19,7 +19,8 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::iface::DeviceRefused]
-    Source: 'crates/net/src/iface.rs' -/
+    Source: 'crates/net/src/iface.rs'
+    Visibility: public -/
 @[expose, reducible]
 def iface.DeviceRefused := Unit
 

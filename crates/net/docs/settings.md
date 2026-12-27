@@ -6,7 +6,7 @@ A network is made for IP packets of up to 1500 bytes. For more, choose the size
 when you compile:
 
 ```rust,ignore
-use fictionet_net::iface::{message_arena, reassembly_arena};
+use fictionet_net::memory::{message_arena, reassembly_arena};
 
 const IP_MTU: usize = 9000;
 let net = Net::builder(config)

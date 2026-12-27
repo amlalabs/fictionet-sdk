@@ -11,8 +11,8 @@
 //! can follow, so nothing past a malformed prefix is taken.
 
 use super::numeral::{Amount, Numeral, digit};
-use fictionet_codec::Parse;
 use fictionet_codec::ascii::{Class, Token, leading, leading_short};
+use fictionet_codec::parse::Parse;
 use fictionet_codec::parse::{Bytewise, Fed};
 use fictionet_codec::view::{Name, Place, Value, View};
 
@@ -504,7 +504,7 @@ impl Parse for ChunkLine {
 mod tests {
     use super::{ChunkLine, ChunkLineError, ChunkSize};
     use fictionet_codec::parse::{Bytewise, Fed};
-    use fictionet_codec::{Feed, Parse};
+    use fictionet_codec::parse::{Feed, Parse};
 
     /// Feeds `bytes` one at a time until the reader is full; gives what it
     /// gave and how many bytes it took.

@@ -5,16 +5,19 @@
 //! ordering, forwarding and reassembly belong to the caller.
 
 use crate::icmp::Family;
-use fictionet_codec::Feed;
 use fictionet_codec::checksum::internet;
+use fictionet_codec::parse::Feed;
 use fictionet_codec::parse::{Borrowed, Bytewise};
 use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
 
 use fictionet_codec::emit::{PutBytes, room};
 use fictionet_codec::parse::Span;
-use fictionet_codec::{Emit, Fed, Parse};
+use fictionet_codec::{
+    emit::Emit,
+    parse::{Fed, Parse},
+};
 use fictionet_core::Piece;
-use fictionet_pz::network_endian::{U16, U32};
+use fictionet_pz::byteorder::{U16, U32};
 use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
 /// IP protocol numbers and IPv6 extension header types.

@@ -26,8 +26,8 @@
 //!   and `Close` are CLOSE (RFC 9293 3.9.1.4); `Abort` is ABORT (3.9.1.6).
 
 use crate::{Call, Called, Calls, InPlace};
-use fictionet_core::Time;
-use fictionet_interface_byte_stream::{Command, Control, Event, Failure, Octets, ReceiveEnd};
+use fictionet_core::{Time, byte_stream::octets::Octets};
+use fictionet_interface_byte_stream::{Command, Control, Event, Failure, ReceiveEnd};
 
 /// The world's buffers.
 pub trait Make<B> {
@@ -398,8 +398,8 @@ mod tests {
     use super::{Make, Over};
     use crate::pipe::{End, Ending, Error, Pipe, Status};
     use crate::{Call, Called, Calls, InPlace};
-    use fictionet_core::Time;
-    use fictionet_interface_byte_stream::{Command, Event, Octets};
+    use fictionet_core::{Time, byte_stream::octets::Octets};
+    use fictionet_interface_byte_stream::{Command, Event};
 
     #[derive(Clone)]
     struct Buf(Vec<u8>);

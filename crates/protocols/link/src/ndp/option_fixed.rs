@@ -2,7 +2,7 @@
 
 use super::{Error, NdOption, PrefixInformation};
 use fictionet_codec::emit::PutArray;
-use fictionet_pz::network_endian::{U16, U32};
+use fictionet_pz::byteorder::{U16, U32};
 use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
 /// Source and Target Link-Layer Address bodies on Ethernet (RFC 2464

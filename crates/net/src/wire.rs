@@ -20,62 +20,15 @@
 
 use core::fmt;
 
+use fictionet_core::Address;
+
+use crate::iface::{address_of, ip_of};
+
 /// An IPv4 address: the standard library's, as smoltcp 0.14 uses it.
 pub type Ipv4Address = core::net::Ipv4Addr;
 
 /// An IPv6 address: the standard library's, as smoltcp 0.14 uses it.
 pub type Ipv6Address = core::net::Ipv6Addr;
-
-/// Generator function for TCP `TSval` timestamps (RFC 7323), matching
-/// smoltcp's `TcpTimestampGenerator`.
-pub type TcpTimestampGenerator = fn() -> u32;
-
-/// Ethernet protocol type (`EtherType`), matching smoltcp's
-/// `wire::EthernetProtocol`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum EthernetProtocol {
-    /// IPv4 (`0x0800`).
-    Ipv4,
-    /// ARP (`0x0806`).
-    Arp,
-    /// IPv6 (`0x86DD`).
-    Ipv6,
-    /// Any other `EtherType`.
-    Unknown(u16),
-}
-
-impl From<u16> for EthernetProtocol {
-    fn from(value: u16) -> Self {
-        match value {
-            0x0800 => Self::Ipv4,
-            0x0806 => Self::Arp,
-            0x86DD => Self::Ipv6,
-            other => Self::Unknown(other),
-        }
-    }
-}
-
-impl From<EthernetProtocol> for u16 {
-    fn from(value: EthernetProtocol) -> Self {
-        match value {
-            EthernetProtocol::Ipv4 => 0x0800,
-            EthernetProtocol::Arp => 0x0806,
-            EthernetProtocol::Ipv6 => 0x86DD,
-            EthernetProtocol::Unknown(other) => other,
-        }
-    }
-}
-
-impl fmt::Display for EthernetProtocol {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Ipv4 => write!(f, "IPv4"),
-            Self::Arp => write!(f, "ARP"),
-            Self::Ipv6 => write!(f, "IPv6"),
-            Self::Unknown(id) => write!(f, "0x{id:04x}"),
-        }
-    }
-}
 
 /// Internet protocol version, matching smoltcp's `wire::IpVersion`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -307,6 +260,20 @@ impl IpAddress {
     }
 }
 
+impl From<Address> for IpAddress {
+    #[inline]
+    fn from(address: Address) -> Self {
+        ip_of(address)
+    }
+}
+
+impl From<IpAddress> for Address {
+    #[inline]
+    fn from(address: IpAddress) -> Self {
+        address_of(address)
+    }
+}
+
 impl From<Ipv4Address> for IpAddress {
     #[inline]
     fn from(address: Ipv4Address) -> Self {
@@ -390,12 +357,6 @@ impl Ipv4Cidr {
         let mask = mask4(self.prefix_len);
         address.to_bits() & mask == self.address.to_bits() & mask
     }
-
-    /// Whether `subnet` is contained in this network.
-    #[must_use]
-    pub const fn contains_subnet(&self, subnet: &Self) -> bool {
-        self.prefix_len <= subnet.prefix_len && self.contains_addr(&subnet.address)
-    }
 }
 
 impl fmt::Display for Ipv4Cidr {
@@ -424,19 +385,6 @@ pub struct Ipv6Cidr {
 }
 
 impl Ipv6Cidr {
-    /// The solicited-node multicast prefix (`ff02::1:ff00:0/104`, RFC 4291
-    /// section 2.7.1).
-    pub const SOLICITED_NODE_PREFIX: Self = Self {
-        address: Ipv6Address::from_bits(0xff02_0000_0000_0000_0000_0001_ff00_0000),
-        prefix_len: 104,
-    };
-
-    /// The link-local address prefix (`fe80::/10`, RFC 4291 section 2.5.6).
-    pub const LINK_LOCAL_PREFIX: Self = Self {
-        address: Ipv6Address::from_bits(0xfe80_0000_0000_0000_0000_0000_0000_0000),
-        prefix_len: 10,
-    };
-
     /// `address/prefix_len`.
     ///
     /// # Errors
@@ -469,12 +417,6 @@ impl Ipv6Cidr {
     pub const fn contains_addr(&self, address: &Ipv6Address) -> bool {
         let mask = mask6(self.prefix_len);
         address.to_bits() & mask == self.address.to_bits() & mask
-    }
-
-    /// Whether `subnet` is contained in this network.
-    #[must_use]
-    pub const fn contains_subnet(&self, subnet: &Self) -> bool {
-        self.prefix_len <= subnet.prefix_len && self.contains_addr(&subnet.address)
     }
 }
 
@@ -702,61 +644,5 @@ impl fmt::Display for IpListenEndpoint {
             Some(addr) => IpEndpoint::new(addr, self.port).fmt(f),
             None => write!(f, "*:{}", self.port),
         }
-    }
-}
-
-/// DNS query record types (RFC 1035 section 3.2.2, RFC 3596, RFC 2782),
-/// matching smoltcp's `wire::DnsQueryType`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[repr(u16)]
-pub enum DnsQueryType {
-    /// IPv4 host address (RFC 1035 section 3.4.1).
-    A = 1,
-    /// Authoritative name server (RFC 1035 section 3.3.11).
-    Ns = 2,
-    /// Canonical name for an alias (RFC 1035 section 3.3.1).
-    Cname = 5,
-    /// Start of a zone of authority (RFC 1035 section 3.3.13).
-    Soa = 6,
-    /// Domain name pointer (RFC 1035 section 3.3.12).
-    Ptr = 12,
-    /// Mail exchange (RFC 1035 section 3.3.9).
-    Mx = 15,
-    /// Text strings (RFC 1035 section 3.3.14).
-    Txt = 16,
-    /// IPv6 host address (RFC 3596 section 2.2).
-    Aaaa = 28,
-    /// Service locator (RFC 2782).
-    Srv = 33,
-}
-
-impl DnsQueryType {
-    /// Wire numeric code for this record type.
-    #[must_use]
-    pub const fn to_u16(self) -> u16 {
-        self as u16
-    }
-
-    /// Converts a wire numeric code to a known query type.
-    #[must_use]
-    pub const fn from_u16(value: u16) -> Option<Self> {
-        match value {
-            1 => Some(Self::A),
-            2 => Some(Self::Ns),
-            5 => Some(Self::Cname),
-            6 => Some(Self::Soa),
-            12 => Some(Self::Ptr),
-            15 => Some(Self::Mx),
-            16 => Some(Self::Txt),
-            28 => Some(Self::Aaaa),
-            33 => Some(Self::Srv),
-            _ => None,
-        }
-    }
-}
-
-impl From<DnsQueryType> for u16 {
-    fn from(value: DnsQueryType) -> Self {
-        value.to_u16()
     }
 }

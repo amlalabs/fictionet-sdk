@@ -3,12 +3,15 @@
 
 use crate::drive;
 use drive::{Kept, Tree, emit_in};
-use fictionet_codec::Feed;
 use fictionet_codec::ber::{Base128, PutBase128};
 use fictionet_codec::leb128::{Leb128, PutLeb128};
+use fictionet_codec::parse::Feed;
 use fictionet_codec::parse::{Be, Bytewise, Repeat, Seq, Span, Uint, Until};
 use fictionet_codec::view::{Moved, Name, Place, Print, View, read};
-use fictionet_codec::{Fed, Flaw, Parse};
+use fictionet_codec::{
+    error::Flaw,
+    parse::{Fed, Parse},
+};
 use fictionet_core::Piece;
 
 /// Every byte to the end of the input: a parser whose only output comes

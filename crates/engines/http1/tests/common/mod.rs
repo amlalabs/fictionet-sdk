@@ -6,13 +6,15 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use fictionet_codec::parse::Span;
-use fictionet_core::Time;
+use fictionet_core::{Time, byte_stream::octets::Octets};
 use fictionet_engine_http1::{
-    BodyKind, Command, Config, Event, Field, Head, Http1, Limits, NoClock, Octets, RequestContext,
-    ResponseContext, Version,
+    Command, Config, Event, Head, Http1, NoClock, RequestContext, ResponseContext,
 };
 use fictionet_interface_streams::over::Make;
-use fictionet_proto_http1::http1 as proto;
+use fictionet_proto_http1::{
+    http1 as proto,
+    http1::{BodyKind, Field, Limits, Version},
+};
 
 /// A buffer the world made: written while it has one owner, shared after.
 #[derive(Clone)]

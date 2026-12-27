@@ -1,11 +1,11 @@
 //! QPACK instructions and field lines, RFC 9204.
 //! Parsers retain positions and Huffman flags; the decoder of a connection
 //! (`crate::decoder`) keeps the dynamic table.
-use fictionet_codec::Emit;
-#[cfg(test)]
-use fictionet_codec::Feed;
+use fictionet_codec::emit::Emit;
 use fictionet_codec::emit::PutBytes;
 use fictionet_codec::parse::Bytewise;
+#[cfg(test)]
+use fictionet_codec::parse::Feed;
 use fictionet_codec::parse::{Fed, Parse, Seq, Span};
 use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_proto_hpack::hpack::Literal;

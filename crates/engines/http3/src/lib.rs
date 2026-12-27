@@ -63,8 +63,7 @@ mod rows;
 mod tests;
 
 use fictionet_core::Deque;
-pub use fictionet_proto_qpack::qpack::Prefix;
-use fictionet_proto_qpack::qpack::required_insert_count;
+use fictionet_proto_qpack::qpack::{Prefix, required_insert_count};
 pub use rows::Rows;
 
 /// The largest variable-length integer, 2^62 - 1 (RFC 9000 section 16).

@@ -2,7 +2,7 @@
 //! route that is left is known, so the packet can go from then on, whatever the host does at that
 //! time: the host asks for a poll, and sends it then.
 
-use fictionet_net::iface::Route;
+use fictionet_net::Route;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{

@@ -2,10 +2,10 @@
 //! appendix A examples, with header protection bounds and key updates.
 
 use fictionet_crypto::{
-    Aead, Aes128Gcm, ChaCha20Poly1305, Error, HeaderProtection, IncrementalHash, Sha256, Sha384,
+    Aead, Aes128Gcm, ChaCha20Poly1305, Error, HeaderProtection, Sha256, Sha384,
     quic::{self, Version},
 };
-use fictionet_kdf::{hkdf_expand, hkdf_extract};
+use fictionet_kdf::{IncrementalHash, hkdf_expand, hkdf_extract};
 
 fn hex(text: &str) -> Result<Vec<u8>, Error> {
     let mut digits = text.bytes().filter(|b| !b.is_ascii_whitespace());

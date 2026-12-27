@@ -15,7 +15,10 @@ use fictionet_codec::parse::Bytewise;
 use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
 
 use fictionet_codec::parse::Span;
-use fictionet_codec::{Emit, Fed, Parse};
+use fictionet_codec::{
+    emit::Emit,
+    parse::{Fed, Parse},
+};
 
 /// The TCP option kind every MPTCP option has.
 pub const KIND: u8 = 30;
@@ -1201,7 +1204,7 @@ impl Emit for Encoder {
 mod tests {
     use super::*;
     use crate::drive::{emit_in, same_however_cut};
-    use fictionet_codec::Feed;
+    use fictionet_codec::parse::Feed;
     use fictionet_core::Piece;
     use std::vec::Vec;
     fn samples() -> Vec<(MptcpOption, Vec<u8>)> {

@@ -3,10 +3,10 @@
 use fictionet_core::Address;
 use fictionet_layer_ip::GivenCidr;
 use fictionet_net::Net;
-use fictionet_net::iface::{IFACE_MAX_ADDR_COUNT, Route, address_of, ip_of};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::IpCidr;
+use fictionet_net::wire::{IpAddress, IpCidr};
+use fictionet_net::{IFACE_MAX_ADDR_COUNT, Route};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 use crate::header;
@@ -20,34 +20,34 @@ use crate::{Error, Hop, Origin, Router, Rule};
 /// The routes of the `Net`: all it sends goes to the router. The router looks
 /// up the way of each packet itself, so the next hop is written nowhere.
 const ROUTES: [Route; 2] = [
-    everything_by(Address::v4(0xa9fe_0001)),
-    everything_by(Address::v6((0xfe80 << 112) | 1)),
+    everything_by(IpAddress::v4(169, 254, 0, 1)),
+    everything_by(IpAddress::v6(0xfe80, 0, 0, 0, 0, 0, 0, 1)),
 ];
 
 /// The route of all packets by the machine `router`.
-const fn everything_by(router: Address) -> Route {
+const fn everything_by(router: IpAddress) -> Route {
     let any = match router {
-        Address::V4(_) => Address::v4(0),
-        Address::V6(_) => Address::v6(0),
+        IpAddress::Ipv4(_) => IpAddress::v4(0, 0, 0, 0),
+        IpAddress::Ipv6(_) => IpAddress::v6(0, 0, 0, 0, 0, 0, 0, 0),
     };
     Route {
         cidr: all_like(any),
-        via_router: ip_of(router),
+        via_router: router,
         preferred_until: None,
         expires_at: None,
     }
 }
 
 /// The prefix of every address of the family of `any`.
-const fn all_like(any: Address) -> IpCidr {
-    match IpCidr::new(ip_of(any), 0) {
+const fn all_like(any: IpAddress) -> IpCidr {
+    match IpCidr::new(any, 0) {
         Ok(cidr) => cidr,
         Err(_) => panic!("no prefix is shorter"),
     }
 }
 
 /// What fills a list where no address is.
-const NONE: IpCidr = all_like(Address::v4(0));
+const NONE: IpCidr = all_like(IpAddress::v4(0, 0, 0, 0));
 
 /// The addresses a `Net` gets.
 struct List {
@@ -70,10 +70,10 @@ impl List {
     }
 
     /// Puts `cidr` at the end, unless its address is listed.
-    const fn add(&mut self, new: GivenCidr) -> Result<(), Error> {
+    fn add(&mut self, new: GivenCidr) -> Result<(), Error> {
         let mut at = 0;
         while at < self.len {
-            if same(address_of(self.cidrs[at].address()), new.address) {
+            if same(Address::from(self.cidrs[at].address()), new.address) {
                 return Ok(());
             }
             at += 1;
@@ -81,7 +81,7 @@ impl List {
         if self.len >= self.cidrs.len() {
             return Err(Error::Address);
         }
-        let Ok(cidr) = IpCidr::new(ip_of(new.address), new.prefix_len) else {
+        let Ok(cidr) = IpCidr::new(IpAddress::from(new.address), new.prefix_len) else {
             return Err(Error::Address);
         };
         self.cidrs[self.len] = cidr;
