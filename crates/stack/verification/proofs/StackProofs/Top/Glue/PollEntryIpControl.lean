@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollEntryConfig
 import StackProofs.Lemmas.IpToldRecorded
-import StackProofs.Top.Driven.Rel
+import StackProofs.Top.Driven.Seams
 import LayerJoin.ReachRecorded
 
 /-! Record a native acquisition setting as one input to IP. The IP form

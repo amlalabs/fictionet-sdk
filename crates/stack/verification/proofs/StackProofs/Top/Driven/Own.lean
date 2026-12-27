@@ -1,4 +1,4 @@
-import StackProofs.Top.Driven.Call
+import StackProofs.Top.Driven.States
 import RfcRefines
 
 /-! # The driven stack's own facts: `Own` and its frame

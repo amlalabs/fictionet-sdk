@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollRelation
 import StackProofs.Top.Glue.IpUp
-import StackProofs.Top.Driven.Rel
+import StackProofs.Top.Driven.Seams
 import TcpLayer.Effect.Tcp.TakeLesson
 import TcpLayer.Top.Calls.Unblocked
 import UdpLayer.Effect.Arrive

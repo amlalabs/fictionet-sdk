@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollNativeLowerIpFrame
-import StackProofs.Top.Driven.Rel
+import StackProofs.Top.Driven.Seams
 import LinkLayer.Effect.Pull
 
 /-! # A property every IP call keeps

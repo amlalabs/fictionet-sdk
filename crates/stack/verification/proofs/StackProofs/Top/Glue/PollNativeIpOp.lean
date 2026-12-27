@@ -3,7 +3,7 @@ import StackProofs.Effect.Stack.DrainNotice
 import StackProofs.Effect.Tx.LinkIpChain
 import StackProofs.Lemmas.HeadlineBridges
 import StackProofs.Lemmas.StackMemory
-import StackProofs.Top.Driven.Rel
+import StackProofs.Top.Driven.Seams
 
 /-! The native operations on the stack's IP layer, each with what it was given and what it
 answered. A run of the stack is, for IP, an ordered list of them. -/

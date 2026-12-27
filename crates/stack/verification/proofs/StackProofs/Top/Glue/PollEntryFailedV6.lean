@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollEntryPrefixPull
 import StackProofs.Top.Glue.SocketIcmp
-import StackProofs.Top.Driven.Rel
+import StackProofs.Top.Driven.Seams
 
 /-! A resolution failure reaches both transports. The socket callback
 drains UDP send errors before notifying the pair that it can send again. -/

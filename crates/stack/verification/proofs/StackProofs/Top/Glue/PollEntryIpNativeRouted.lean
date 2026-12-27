@@ -1,5 +1,5 @@
 import IpLayer.Top.Routed.Frame
-import StackProofs.Top.Driven.Rel
+import StackProofs.Top.Driven.Seams
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInv
 
 /-! # The stack's IP invariant and IP's own

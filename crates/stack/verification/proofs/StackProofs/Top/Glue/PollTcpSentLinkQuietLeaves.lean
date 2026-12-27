@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollEgressFrameLower
 import StackProofs.Effect.Tx.LinkIpChain
 import LinkLayer.Effect.Discovery.SendingQuiet
-import StackProofs.Top.Driven.Call
+import StackProofs.Top.Driven.States
 import StackProofs.Effect.Tx.Memory
 import StackProofs.Effect.Tx.PrepareTcpIp
 import StackProofs.Effect.Tx.SendTcpIp

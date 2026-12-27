@@ -1,10 +1,6 @@
-//! Native checks of the driven stack's per-call steps, before their proofs.
-//!
-//! The step lemmas of `crates/stack/verification/proofs/StackProofs/Step/Driven/` state
-//! what `clock`, `maintenance`, `sync6Same`, `link`, `linkEmit`, `ip` and
-//! `ipEmit` keep. These tests check the facts those statements read that
-//! no layer's own theorem gives, and the cases where `StackDriven.Call` as
-//! typed covers more than the stack does:
+//! Native checks of what single calls on the stack keep: the clock,
+//! maintenance, and the link's and IP's own prepare and emit. They check
+//! facts that no layer's own theorem gives:
 //!
 //! * `clock_without_the_link_leaves_the_link_behind`: on Ethernet,
 //!   `advance_clock` alone leaves the link's clock behind the stack's; the
@@ -20,9 +16,8 @@
 //!   comes between a planned frame and its emit.
 //! * in both link-twin runs, IP answers `Done` to every notice the link
 //!   pulls up (`notices_done`, as `drain_link_up` gives them to IP), the
-//!   link pulls up only notices (`StackDriven.pulls_notices`), and every
-//!   header the link's `prepare` answers has `least == 0`
-//!   (`StackDriven.prepare_pads_nothing`).
+//!   link pulls up only notices, and every header the link's `prepare`
+//!   answers has `least == 0`.
 //! * `the_path_mtu_clock_moves_only_ips_clock`: the egress's first lower
 //!   step (`prepare_lower`, as IP's `prepare` in core's join) moves IP's
 //!   clock only once a path MTU is learned, to the call's time, and the

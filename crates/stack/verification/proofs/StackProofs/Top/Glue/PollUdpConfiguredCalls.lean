@@ -3,7 +3,7 @@ import StackProofs.Top.Glue.PollUdpConfiguredPull
 import StackProofs.Top.Glue.PollUdpRetainedBundleBindAt
 import StackProofs.Top.Glue.PollUdpRetainedBundleBoot
 import StackProofs.Top.Glue.PollUdpRetainedBundleSendCore
-import StackProofs.Top.Driven.Rel
+import StackProofs.Top.Driven.Seams
 
 /-! Evolved-configuration UDP ingress (`arrive`), all seven ordinary `ToUdp`
 calls (`Bind`, `Close`, `Send`, `Receive`, `Query`, `PermitBootstrap`,

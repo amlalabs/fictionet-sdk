@@ -2,7 +2,7 @@ import CoreProofs.Lemmas.Loop.Admissible
 import StackProofs.Top.Driven.Own
 import StackProofs.Top.Glue.TcpBareRetry
 import IpLayer.Inv.IpInv
-import StackProofs.Top.Driven.Call
+import StackProofs.Top.Driven.States
 import StackProofs.Top.Driven.IfaceChain
 import IpLayer.Top.Pads
 import LayerRfc.Form

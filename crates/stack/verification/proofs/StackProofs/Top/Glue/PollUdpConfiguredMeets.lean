@@ -3,7 +3,7 @@ import StackProofs.Top.Glue.PollUdpConfiguredProgress
 import StackProofs.Top.Glue.PollUdpRetainedBundleNew
 import StackProofs.Lemmas.HeadlineBridges
 import StackProofs.Lemmas.UdpJoin
-import StackProofs.Top.Driven.Rel
+import StackProofs.Top.Driven.Seams
 import UdpLayer.Top.CallForm
 import UdpLayer.Top.Join.Learned
 import RfcFormTcpReading

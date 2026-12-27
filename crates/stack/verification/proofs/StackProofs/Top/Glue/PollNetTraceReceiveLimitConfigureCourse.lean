@@ -1,7 +1,7 @@
 import LinkLayer.Effect.ReceiveLimit.ConfigureAddress4
 import LinkLayer.Effect.ReceiveLimit.ConfigureBroadcasts
 import LinkLayer.Effect.ReceiveLimit.ConfigureRequest
-import StackProofs.Top.Driven.Call
+import StackProofs.Top.Driven.States
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 
 /-! # The Link calls of one configuration, one by one
