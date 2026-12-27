@@ -22,4 +22,4 @@ import ProtoTcpWork.Calls.SegmentSeal
 import ProtoTcpWork.Calls.SegmentBeginEstablished
 import ProtoTcpWork.Calls.SegmentWrite
 
-/-! The TCP segment codec's work bounds over its counted twins (docs/proofs.md 9.6). -/
+/-! The TCP segment codec's work bounds over its counted twins (docs/writing-proofs.md 9.6). -/

@@ -226,4 +226,4 @@ import TcpWork.Calls.TcpChooseRowsCold
 import TcpWork.Calls.TcpChooseLen
 import TcpWork.Calls.TcpPrepare
 
-/-! TCP's work bounds over its counted twins (docs/proofs.md 9.6). -/
+/-! TCP's work bounds over its counted twins (docs/writing-proofs.md 9.6). -/

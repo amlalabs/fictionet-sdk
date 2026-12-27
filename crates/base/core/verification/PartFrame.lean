@@ -6,7 +6,7 @@ public meta import Lean
 
 /-! # The parts an invariant field reads, and the frame tactics' helpers
 
-A frame lemma (docs/proofs.md, section 6) lists, for each field of an
+A frame lemma (docs/writing-proofs.md, section 6) lists, for each field of an
 invariant, the parts of the native record (`reads`) and of the RFC state
 (`specReads`) its statement reads. A step names the parts it changes.
 `touched` says whether a field reads one of them; a field that is not

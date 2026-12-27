@@ -6,7 +6,7 @@ public import LayerNoHangs
 
 /-! # Proving `NoHangs` from a measure
 
-The kit a layer's `<layer>_no_hangs` is built from (`docs/proofs.md` 9.6).
+The kit a layer's `<layer>_no_hangs` is built from (`docs/writing-proofs.md` 9.6).
 
 * `keepsStep_of_meetsRfc`, `keepsRest_of_meetsRfc`: the moves keep the
   states `MeetsRfc` relates, `fun s => ∃ l h, Rel s l h`. Proved once here
