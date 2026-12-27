@@ -14,6 +14,11 @@
 //! release its `go.mod` pins) with the installed Go toolchain into
 //! `OUT_DIR`; `src/gvisor.rs` runs one copy of it per host. Go's caches go
 //! under `GVISOR_PEER_CACHE`, or the target directory's `go/`.
+//!
+//! With the `rattle` feature: links rattle-network's C library
+//! (`librattle_network.so`), built elsewhere, from the directory
+//! `RATTLE_NETWORK_DIR` names, where the programs also look for it when they
+//! run; `src/rattle.rs` calls it.
 
 fn main() {
     println!("cargo:rerun-if-env-changed=LWIP_SRC");
@@ -29,6 +34,22 @@ fn main() {
     println!("cargo:rerun-if-changed=gvisor-peer");
     #[cfg(feature = "gvisor")]
     gvisor();
+    println!("cargo:rerun-if-env-changed=RATTLE_NETWORK_DIR");
+    #[cfg(feature = "rattle")]
+    rattle();
+}
+
+/// Links rattle-network's library.
+#[cfg(feature = "rattle")]
+fn rattle() {
+    let Ok(directory) = std::env::var("RATTLE_NETWORK_DIR") else {
+        panic!(
+            "the rattle feature needs RATTLE_NETWORK_DIR: the directory of librattle_network.so (see README.md)"
+        );
+    };
+    println!("cargo:rustc-link-search=native={directory}");
+    println!("cargo:rustc-link-lib=dylib=rattle_network");
+    println!("cargo:rustc-link-arg=-Wl,-rpath,{directory}");
 }
 
 /// Builds the gVisor peer program.

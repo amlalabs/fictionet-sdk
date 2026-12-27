@@ -105,6 +105,60 @@ congestion controller, keep-alive (off) and the hop limit. It has no user
 timeout and no ABORT (closing a socket frees it without a RST). Its DHCP and
 DNS clients are not built.
 
+## rattle-network (feature `rattle`, off by default)
+
+With `--features rattle`, rattle-network 0.3.0
+(https://github.com/roflcopterpanda/rattle-network, commit f451d21), a stack
+written and proved in Rattle, runs as another stack, through its C interface
+(`ffi/include/rattle_network.h`), which does no I/O. `RATTLE_NETWORK_DIR`
+names the directory of the built `librattle_network.so` (its README says how
+to build it: it needs Rattle's compiler and x86-64 Linux with AVX2). The
+programs are linked to the library and look for it in that directory when they
+run. It adds the columns `rattle>ours`, `rattle>smol`, `ours>rattle` and
+`smol>rattle`, and takes part in the probes, `send`, the settings sweep, the
+in-process net cases and `dst`.
+
+```
+RATTLE_NETWORK_DIR=/path/to/directory cargo run --release -p fictionet-difftest \
+  --features rattle --bin difftest -- --sim-only
+```
+
+The library is somebody else's native code in this process: run it as a user
+without rights, with no network and no secrets in reach, such as with
+`bwrap --unshare-all --clearenv` and only `/usr`, the library and `--out`
+bound.
+
+A run repeats exactly. The library asks the system for no random numbers: all
+of them come from the four keys in its settings, which the harness draws from
+the host's seed. A stack is all behind its pointer, so any number of hosts run
+at once, on both ends too.
+
+What it cannot do, and how that shows:
+
+- The settings of TCP (timestamps, Nagle, delayed ACKs, CUBIC or `NewReno`,
+  keep-alive, user timeout) are the stack's, for all its connections. A host
+  takes them from its sockets when they all ask for the same (in `dst`, else
+  the defaults), and a change on an open socket is refused.
+- The two buffers of a connection have one size: here the receive buffer's, so
+  a `send` case with a larger send buffer has 65535 octets.
+- TCP always goes with a hop limit of 64: the rows of `configs` with another
+  one hold it to 64 and carry the note `not-applicable`.
+- No device MTU under 1280 octets, for IPv4 either: it sits out the `dst` seeds
+  that have one, and the run says how many.
+- No path MTU discovery: it ignores Packet Too Big (`packet-too-big-ignored`),
+  so a connection over a path that gets smaller hangs.
+- TCP is not taken from IPv6 packets with extension headers, nor is a packet
+  put together from very many small fragments (`no-connection`, `ack-delay`,
+  `udp-delivery` and others in `dst`).
+- No DHCP or DNS client.
+
+It starts at the initial window of RFC 6928 (10 segments), as Linux does. The
+table holds a stack under test to RFC 5681's, so most rows in which it sends
+data fail on `rattle>ours` and `rattle>smol` with `initial-window` and
+`initial-window-segments`; `dst` lists that window as allowed. Where segments
+of it are lost, `dst` can still report it: the judge also counts what goes on
+the duplicate ACKs before the first ACK of new data.
+
 ## The parts (`--part`)
 
 - `tcp`: TCP scenarios, each a pair of applications (sink, source, duplex,
@@ -206,8 +260,8 @@ DNS clients are not built.
   late past the reassembly timeout, of odd length), and datagrams the
   stack sends. The peer's applications are the guest's modes, so the same
   seed runs on Linux. Each seed runs every in-process stack as the stack
-  under test against one peer the seed draws (Fictionet, smoltcp, or lwIP
-  with the feature), and one seed in `--linux-every` (300 by default) is
+  under test against one peer the seed draws (Fictionet, smoltcp, or lwIP,
+  gVisor or rattle-network with its feature), and one seed in `--linux-every` (300 by default) is
   drawn with short real-time scripts and runs against Linux too.
   Every run is judged (`src/dst/judge.rs`): every octet read is the
   stream's, the right ends, no hang (a run still moving data at the limit
@@ -231,7 +285,7 @@ DNS clients are not built.
   leaves in the guest (sockets still retransmitting, reassembly queues,
   route MTUs) does not reach the next. A panic is printed to stderr
   as it happens (`RUST_BACKTRACE=1` adds the backtrace) and becomes a
-  finding against the stack whose call panicked. `DST_PEER=ours|smol|lwip|gvisor` makes
+  finding against the stack whose call panicked. `DST_PEER=ours|smol|lwip|gvisor|rattle` makes
   every seed's in-process peer that stack instead of the drawn one (the
   draw depends on the features built in), so a seed's scenario can be
   replayed against each peer.

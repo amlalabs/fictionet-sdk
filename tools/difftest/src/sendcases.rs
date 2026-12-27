@@ -269,7 +269,7 @@ impl SimWire {
             ..TcpOptions::default()
         };
         let mut config = peer_host(seed);
-        config.tcp_bytes = (options.rx_bytes, options.tx_bytes);
+        config.tcp = options;
         let mut stack = kind.make(&config, turns);
         let mut out = Vec::new();
         stack.poll(0, &mut out);
@@ -3486,11 +3486,7 @@ fn run_sim(pairing: Pairing, options: &Options) -> Vec<Cell> {
             let draw = options.seed + round;
             let mut seed = draw * 1000 + 500 + index as u64;
             if case.wrap {
-                let tries = if matches!(kind, Kind::Ours | Kind::Smol) {
-                    100_000
-                } else {
-                    0
-                };
+                let tries = if kind.isn_from_seed() { 100_000 } else { 0 };
                 match wrap_seed(kind, ports, &case, seed, tries, &options.turns) {
                     Some(s) => seed = s,
                     None => continue,

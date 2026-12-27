@@ -33,6 +33,9 @@ pub enum Kind {
     /// gVisor's netstack.
     #[cfg(feature = "gvisor")]
     Gvisor,
+    /// rattle-network.
+    #[cfg(feature = "rattle")]
+    Rattle,
 }
 
 /// Turns at the C stacks' libraries.
@@ -110,6 +113,8 @@ impl Kind {
             Self::Freertos => Box::new(crate::freertos::Host::new(config, turns)),
             #[cfg(feature = "gvisor")]
             Self::Gvisor => Box::new(crate::gvisor::Host::new(config, 0)),
+            #[cfg(feature = "rattle")]
+            Self::Rattle => Box::new(crate::rattle::Host::new(config, 0)),
         }
     }
 }
@@ -123,6 +128,28 @@ impl Kind {
     #[must_use]
     pub const fn congestion_control(self) -> bool {
         !matches!(self, Self::Smol)
+    }
+
+    /// The one hop limit all TCP segments of this stack have, when it has no
+    /// setting for it: rattle-network's connections send with 64.
+    #[must_use]
+    pub const fn fixed_hop_limit(self) -> Option<u8> {
+        #[cfg(feature = "rattle")]
+        if matches!(self, Self::Rattle) {
+            return Some(64);
+        }
+        None
+    }
+
+    /// Whether the seed of a host picks the first sequence number of its
+    /// connections, so that a search over seeds finds any.
+    #[must_use]
+    pub const fn isn_from_seed(self) -> bool {
+        #[cfg(feature = "rattle")]
+        if matches!(self, Self::Rattle) {
+            return true;
+        }
+        matches!(self, Self::Ours | Self::Smol)
     }
 }
 
@@ -218,6 +245,18 @@ pub enum Pairing {
     /// smoltcp against gVisor, in-process.
     #[cfg(feature = "gvisor")]
     SmolGvisor,
+    /// rattle-network against Fictionet, in-process.
+    #[cfg(feature = "rattle")]
+    RattleOurs,
+    /// rattle-network against smoltcp, in-process.
+    #[cfg(feature = "rattle")]
+    RattleSmol,
+    /// Fictionet against rattle-network, in-process.
+    #[cfg(feature = "rattle")]
+    OursRattle,
+    /// smoltcp against rattle-network, in-process.
+    #[cfg(feature = "rattle")]
+    SmolRattle,
 }
 
 impl Pairing {
@@ -271,6 +310,14 @@ impl Pairing {
             Self::OursGvisor => "ours>gvisor",
             #[cfg(feature = "gvisor")]
             Self::SmolGvisor => "smol>gvisor",
+            #[cfg(feature = "rattle")]
+            Self::RattleOurs => "rattle>ours",
+            #[cfg(feature = "rattle")]
+            Self::RattleSmol => "rattle>smol",
+            #[cfg(feature = "rattle")]
+            Self::OursRattle => "ours>rattle",
+            #[cfg(feature = "rattle")]
+            Self::SmolRattle => "smol>rattle",
         }
     }
 
@@ -294,6 +341,8 @@ impl Pairing {
             Self::OursFreertos => true,
             #[cfg(feature = "gvisor")]
             Self::OursGvisor => true,
+            #[cfg(feature = "rattle")]
+            Self::OursRattle => true,
             _ => false,
         }
     }
@@ -317,6 +366,10 @@ impl Pairing {
             Self::SmolGvisor => Kind::Smol,
             #[cfg(feature = "gvisor")]
             Self::GvisorOurs | Self::GvisorSmol => Kind::Gvisor,
+            #[cfg(feature = "rattle")]
+            Self::SmolRattle => Kind::Smol,
+            #[cfg(feature = "rattle")]
+            Self::RattleOurs | Self::RattleSmol => Kind::Rattle,
             _ => Kind::Ours,
         }
     }
@@ -340,6 +393,10 @@ impl Pairing {
             Self::GvisorSmol => Kind::Smol,
             #[cfg(feature = "gvisor")]
             Self::OursGvisor | Self::SmolGvisor => Kind::Gvisor,
+            #[cfg(feature = "rattle")]
+            Self::RattleSmol => Kind::Smol,
+            #[cfg(feature = "rattle")]
+            Self::OursRattle | Self::SmolRattle => Kind::Rattle,
             _ => Kind::Ours,
         }
     }
@@ -385,6 +442,17 @@ impl Pairing {
             ],
         ]
         .concat();
+        #[cfg(feature = "rattle")]
+        let all = [
+            all,
+            vec![
+                Self::RattleOurs,
+                Self::RattleSmol,
+                Self::OursRattle,
+                Self::SmolRattle,
+            ],
+        ]
+        .concat();
         all
     }
 
@@ -407,6 +475,8 @@ impl Pairing {
         let all = [all, vec![Self::FreertosOurs, Self::OursFreertos]].concat();
         #[cfg(feature = "gvisor")]
         let all = [all, vec![Self::GvisorOurs, Self::OursGvisor]].concat();
+        #[cfg(feature = "rattle")]
+        let all = [all, vec![Self::RattleOurs, Self::OursRattle]].concat();
         all
     }
 
@@ -422,6 +492,8 @@ impl Pairing {
         let all = [all, vec![Self::FreertosOurs]].concat();
         #[cfg(feature = "gvisor")]
         let all = [all, vec![Self::GvisorOurs]].concat();
+        #[cfg(feature = "rattle")]
+        let all = [all, vec![Self::RattleOurs]].concat();
         all
     }
 }
@@ -563,8 +635,38 @@ fn rank(c: &Cell) -> u8 {
     }
 }
 
+/// What is wrong with `outcome`. A stack without a setting for the hop limit
+/// ([`Kind::fixed_hop_limit`]) is held to the one it has, with a note where
+/// the scenario asks for another.
+fn judged(
+    scenario: &Scenario,
+    subject: Kind,
+    outcome: &Outcome,
+) -> (Vec<String>, Option<Violation>) {
+    let asked = scenario.ttl;
+    let Some(fixed) = subject
+        .fixed_hop_limit()
+        .filter(|f| asked.is_some_and(|a| a != *f))
+    else {
+        return (scenarios::verdict(scenario, outcome), None);
+    };
+    let held = Scenario {
+        ttl: Some(fixed),
+        ..scenario.clone()
+    };
+    let note = Violation::new(
+        "not-applicable",
+        Direction::Out,
+        0,
+        format!(
+            "the socket's hop limit is {asked:?}: this stack has no setting for it, its TCP segments have {fixed}"
+        ),
+    );
+    (scenarios::verdict(&held, outcome), Some(note))
+}
+
 fn cell(scenario: &Scenario, pairing: Pairing, outcome: &Outcome, options: &Options) -> Cell {
-    let problems = scenarios::verdict(scenario, outcome);
+    let (problems, hop_limit) = judged(scenario, pairing.subject(), outcome);
     let subject_cc = pairing.subject().congestion_control();
     let mut violations: Vec<Violation> = outcome
         .violations
@@ -572,6 +674,7 @@ fn cell(scenario: &Scenario, pairing: Pairing, outcome: &Outcome, options: &Opti
         .filter(|v| v.sender == Direction::Out)
         .map(|v| applicable(v.clone(), subject_cc))
         .collect();
+    violations.extend(hop_limit);
     if outcome.timed_out && outcome.still_moving {
         violations.push(Violation::new("slow", Direction::Out, outcome.elapsed_us, format!("the limit of {} s came while data still moved: slow, not hung (read and sent {:?})", outcome.elapsed_us / 1_000_000, outcome.last_progress)));
     }
@@ -689,11 +792,17 @@ pub fn run_sim(pairing: Pairing, options: &Options, rows: &[(usize, &Scenario)])
         let mut failed = 0;
         let mut peer_failed = 0;
         for seed in options.seed..options.seed + options.seeds.max(1) {
-            let mut subject = subject_kind.make(&subject_host(seed + index as u64), &options.turns);
+            let subject_config = HostConfig {
+                tcp: scenario.subject_tcp,
+                ..subject_host(seed + index as u64)
+            };
+            let peer_config = HostConfig {
+                tcp: scenario.peer_tcp,
+                ..peer_host(seed + 1000 + index as u64)
+            };
+            let mut subject = subject_kind.make(&subject_config, &options.turns);
             let mut go = |plan: &run::Plan, subject: &mut dyn Stack| {
-                let mut peer = SimPeer::new(
-                    peer_kind.make(&peer_host(seed + 1000 + index as u64), &options.turns),
-                );
+                let mut peer = SimPeer::new(peer_kind.make(&peer_config, &options.turns));
                 run::run(plan, subject, &mut peer)
             };
             let mut c = rounds(
@@ -854,6 +963,13 @@ fn columns() -> Vec<Pairing> {
         Pairing::GvisorSmol,
         Pairing::OursGvisor,
         Pairing::SmolGvisor,
+    ]);
+    #[cfg(feature = "rattle")]
+    columns.extend([
+        Pairing::RattleOurs,
+        Pairing::RattleSmol,
+        Pairing::OursRattle,
+        Pairing::SmolRattle,
     ]);
     columns.push(Pairing::Linux);
     columns

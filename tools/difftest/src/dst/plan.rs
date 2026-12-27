@@ -2555,20 +2555,28 @@ impl Scenario {
     /// than the other scenarios' hosts have room for.
     #[must_use]
     pub fn tcp_sockets(&self, peer: bool) -> usize {
-        let (rx, tx) = self.tcp_bytes(peer);
-        rows(self.conns.len(), rx.max(tx))
+        let tcp = self.tcp(peer);
+        rows(self.conns.len(), tcp.rx_bytes.max(tcp.tx_bytes))
     }
 
-    /// The buffer sizes of the stack under test's TCP sockets, or of the
-    /// peer's: one per host ([`generate`]), the default with none.
+    /// What the TCP sockets of the stack under test, or of the peer, share:
+    /// the buffer sizes, one per host ([`generate`]), and the other settings
+    /// when every connection has the same, or else their defaults.
     #[must_use]
-    pub fn tcp_bytes(&self, peer: bool) -> (usize, usize) {
-        self.conns
-            .first()
-            .map_or(crate::stack::DEFAULT_TCP_BYTES, |c| {
-                let t = if peer { &c.peer.tcp } else { &c.tcp };
-                (t.rx_bytes, t.tx_bytes)
-            })
+    pub fn tcp(&self, peer: bool) -> TcpOptions {
+        let mut each = self
+            .conns
+            .iter()
+            .map(|c| if peer { c.peer.tcp } else { c.tcp });
+        let first = each.next().unwrap_or_default();
+        if each.all(|t| t == first) {
+            return first;
+        }
+        TcpOptions {
+            rx_bytes: first.rx_bytes,
+            tx_bytes: first.tx_bytes,
+            ..TcpOptions::default()
+        }
     }
 }
 

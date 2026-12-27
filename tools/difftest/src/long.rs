@@ -511,7 +511,7 @@ fn neighbor(from: IpAddr, to: IpAddr, n: u64) -> Vec<u8> {
 fn host(config: HostConfig, plan: &Plan) -> Box<ours::Host> {
     let config = HostConfig {
         mtu: plan.mtu,
-        tcp_bytes: (plan.tcp.rx_bytes, plan.tcp.tx_bytes),
+        tcp: plan.tcp,
         router4: Some(router_ip(false)),
         ..config
     };

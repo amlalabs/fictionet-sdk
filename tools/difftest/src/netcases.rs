@@ -479,7 +479,7 @@ fn dhcp_dns(pairing: Pairing, options: &Options, vm: &mut Vm) -> Vec<Cell> {
         seed: options.seed + 900,
         mtu: 1500,
         tcp_sockets: crate::stack::DEFAULT_TCP_SOCKETS,
-        tcp_bytes: crate::stack::DEFAULT_TCP_BYTES,
+        tcp: crate::stack::TcpOptions::default(),
     };
     let mut subject = make(pairing, &config, options);
     let mut pump = Pump {

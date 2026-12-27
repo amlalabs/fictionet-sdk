@@ -44,7 +44,7 @@ pub fn subject_host(seed: u64) -> HostConfig {
         seed,
         mtu: 1500,
         tcp_sockets: crate::stack::DEFAULT_TCP_SOCKETS,
-        tcp_bytes: crate::stack::DEFAULT_TCP_BYTES,
+        tcp: TcpOptions::default(),
     }
 }
 
@@ -58,7 +58,7 @@ pub fn peer_host(seed: u64) -> HostConfig {
         seed,
         mtu: 1500,
         tcp_sockets: crate::stack::DEFAULT_TCP_SOCKETS,
-        tcp_bytes: crate::stack::DEFAULT_TCP_BYTES,
+        tcp: TcpOptions::default(),
     }
 }
 

@@ -158,7 +158,8 @@ impl Host {
     pub fn new(config: &HostConfig, now_us: i64) -> Self {
         let mut device = Queue::new(config.mtu);
         let now = Instant::from_micros(now_us);
-        let (tcp_sockets, tcp_bytes) = (config.tcp_sockets, config.tcp_bytes);
+        let tcp_sockets = config.tcp_sockets;
+        let tcp_bytes = (config.tcp.rx_bytes, config.tcp.tx_bytes);
         let net = network(config, &mut device, now, tcp_sockets, tcp_bytes);
         Self {
             net,

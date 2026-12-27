@@ -86,7 +86,7 @@ pub enum TcpSetting {
 }
 
 /// How a TCP socket is made.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TcpOptions {
     /// The receive buffer, in octets.
     pub rx_bytes: usize,
@@ -163,9 +163,10 @@ pub struct HostConfig {
     /// The most TCP sockets the host opens, for a stack that makes room
     /// for its sockets per host (Fictionet's socket set).
     pub tcp_sockets: usize,
-    /// The receive and send buffer sizes the host's TCP sockets ask for,
-    /// for a stack whose sockets share one size (Fictionet's socket set).
-    pub tcp_bytes: (usize, usize),
+    /// What the host's TCP sockets ask for, for a stack whose sockets share
+    /// it: the buffer sizes (Fictionet's socket set), or every setting
+    /// (rattle-network).
+    pub tcp: TcpOptions,
 }
 
 impl HostConfig {

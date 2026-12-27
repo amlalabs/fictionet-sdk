@@ -42,6 +42,10 @@ freertos = ["dep:cc", "dep:libc"]
 # clock; needs the go command, at least the version go.mod's `go` line names
 # (1.27.3 for the current pin; see README.md). Off by default.
 gvisor = []
+# rattle-network (commit f451d21) as another stack in-process
+# (`RATTLE_NETWORK_DIR` names the directory of its built C library; see
+# README.md). Off by default.
+rattle = []
 # smoltcp's main branch (`smoltcp-main` below) as the `smol` stack in place
 # of 0.14.0, to see which of smoltcp's failures its later fixes clear. Off by
 # default; the benches stay on 0.14.0.

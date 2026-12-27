@@ -140,6 +140,8 @@ pub const fn stack_name(kind: Kind) -> &'static str {
         Kind::Freertos => "freertos",
         #[cfg(feature = "gvisor")]
         Kind::Gvisor => "gvisor",
+        #[cfg(feature = "rattle")]
+        Kind::Rattle => "rattle",
     }
 }
 
@@ -191,11 +193,13 @@ fn in_process_stacks() -> Vec<Kind> {
     let all = [all, vec![Kind::Lwip]].concat();
     #[cfg(feature = "gvisor")]
     let all = [all, vec![Kind::Gvisor]].concat();
+    #[cfg(feature = "rattle")]
+    let all = [all, vec![Kind::Rattle]].concat();
     all
 }
 
 /// The in-process peer seed `seed` draws, or the one `DST_PEER` names
-/// (`ours`, `smol`, `lwip`, `gvisor`; a stack this build has), so one
+/// (`ours`, `smol`, `lwip`, `gvisor`, `rattle`; a stack this build has), so one
 /// scenario can be replayed against every peer.
 ///
 /// # Panics
@@ -237,13 +241,23 @@ pub fn v6_fragments(scenario: &Scenario) -> bool {
     udp || (smaller_path && scenario.conns.iter().any(|c| c.v6))
 }
 
+/// Whether the stack cannot run the scenario: lwIP those of
+/// [`v6_fragments`], and rattle-network a device MTU under 1280 octets, the
+/// least it takes for IPv4 too (`rn_new` refuses it).
+fn sits_out(kind: Kind, scenario: &Scenario) -> bool {
+    match stack_name(kind) {
+        "lwip" => v6_fragments(scenario),
+        "rattle" => scenario.mtu < 1280,
+        _ => false,
+    }
+}
+
 /// The in-process pairings of a scenario: every stack under test against
 /// the peer its seed draws.
 #[must_use]
 pub fn sim_pairings(scenario: &Scenario) -> Vec<Pairing> {
-    let no_lwip = v6_fragments(scenario);
     let drawn = peer_of(scenario.seed);
-    let peer = if no_lwip && stack_name(drawn) == "lwip" {
+    let peer = if sits_out(drawn, scenario) {
         Kind::Smol
     } else {
         drawn
@@ -251,7 +265,8 @@ pub fn sim_pairings(scenario: &Scenario) -> Vec<Pairing> {
     in_process_stacks()
         .into_iter()
         // One lwIP host at a time in a process: never lwIP on both ends.
-        .filter(|s| !(stack_name(*s) == "lwip" && (stack_name(peer) == "lwip" || no_lwip)))
+        .filter(|s| !(stack_name(*s) == "lwip" && stack_name(peer) == "lwip"))
+        .filter(|s| !sits_out(*s, scenario))
         .map(|subject| Pairing {
             subject,
             peer: PeerKind::Sim(peer),
@@ -311,14 +326,14 @@ pub fn run_sim(scenario: &Scenario, p: Pairing, shared: &Shared) -> (world::Outc
     guarded(p, || {
         let mut subject_config = subject_host(scenario.seed).on_link(usize::from(scenario.mtu));
         subject_config.tcp_sockets = scenario.tcp_sockets(false);
-        subject_config.tcp_bytes = scenario.tcp_bytes(false);
+        subject_config.tcp = scenario.tcp(false);
         let mut subject = blame::Named::new(
             p.subject.make(&subject_config, &shared.turns),
             stack_name(p.subject),
         );
         let mut peer_config = peer_host(scenario.seed ^ 0x55).on_link(usize::from(scenario.mtu));
         peer_config.tcp_sockets = scenario.tcp_sockets(true);
-        peer_config.tcp_bytes = scenario.tcp_bytes(true);
+        peer_config.tcp = scenario.tcp(true);
         let mut peer = world::SimPeer::new(Box::new(blame::Named::new(
             peer_kind.make(&peer_config, &shared.turns),
             stack_name(peer_kind),
@@ -382,7 +397,7 @@ pub fn run_linux(
     guarded(p, || {
         let mut config = subject_host(scenario.seed);
         config.tcp_sockets = scenario.tcp_sockets(false);
-        config.tcp_bytes = scenario.tcp_bytes(false);
+        config.tcp = scenario.tcp(false);
         let mut stack =
             blame::Named::new(subject.make(&config, &shared.turns), stack_name(subject));
         let mut peer = world::LinuxPeer::new(vm);
@@ -982,12 +997,16 @@ pub fn classify(scenario: &Scenario, runs: &[(Pairing, Judged)]) -> Vec<Classifi
 
 /// Whether the stack starts at Linux's initial window of 10 segments and
 /// keeps it after one SYN sent again: Linux, and gVisor (`InitialCwnd` 10 in
-/// tcp/snd.go, never cut after a SYN sent again).
+/// tcp/snd.go, never cut after a SYN sent again). rattle-network starts there
+/// too (`initial` in tcp/src/congestion.rt), and after a SYN sent again at one
+/// SMSS of octets, in however many segments.
 const fn linux_initial_window(p: PeerKind) -> bool {
     match p {
         PeerKind::Linux => true,
         #[cfg(feature = "gvisor")]
         PeerKind::Sim(Kind::Gvisor) => true,
+        #[cfg(feature = "rattle")]
+        PeerKind::Sim(Kind::Rattle) => true,
         PeerKind::Sim(_) => false,
     }
 }
@@ -1065,6 +1084,8 @@ pub struct Summary {
     pub seeds: (u64, u64),
     /// Seeds lwIP sat out (IPv6 fragments abort it).
     pub lwip_skipped: u64,
+    /// Seeds rattle-network sat out (an MTU under 1280 octets).
+    pub rattle_skipped: u64,
     /// Every run.
     pub log: RunLog,
     /// What the plans reached, counted.
@@ -1555,10 +1576,12 @@ pub fn run_all(o: &DstOptions) -> (String, bool) {
                             sum.log.add(r);
                         }
                         sum.seeds.0 += 1;
-                        sum.lwip_skipped += u64::from(
-                            in_process_stacks().iter().any(|k| stack_name(*k) == "lwip")
-                                && v6_fragments(&s),
-                        );
+                        let sat_out = |name| {
+                            let mut stacks = in_process_stacks().into_iter();
+                            u64::from(stacks.any(|k| stack_name(k) == name && sits_out(k, &s)))
+                        };
+                        sum.lwip_skipped += sat_out("lwip");
+                        sum.rattle_skipped += sat_out("rattle");
                     }
                 }
             });
@@ -1870,6 +1893,13 @@ fn render(summary: &mut Summary, o: &DstOptions, started: Instant) -> String {
             t,
             "  lwIP sat out {} seeds that can make IPv6 fragments (it aborts in ip6_reass, ip6_frag.c:655, seed 77; crashes in ip6_frag, seed 10819)",
             summary.lwip_skipped
+        );
+    }
+    if summary.rattle_skipped > 0 {
+        let _ = writeln!(
+            t,
+            "  rattle-network sat out {} seeds with a device MTU under 1280 octets (it takes none, for IPv4 either)",
+            summary.rattle_skipped
         );
     }
     for (p, n) in &summary.runs {
