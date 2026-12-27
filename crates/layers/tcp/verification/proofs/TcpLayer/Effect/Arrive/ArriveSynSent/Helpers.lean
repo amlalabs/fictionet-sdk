@@ -1,8 +1,10 @@
 import FictionetLayerTcp.Groups.arrive_Conn_echoes_unsent
 import TcpLayer.Effect.Arrive.EchoesUnsent
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Arrive.OfferSynWindow
 import Library
 import FictionetLayerTcp.Groups.arrive_Conn_arrive_syn_sent
+import FictionetLayerTcp.Groups.arrive_Conn_mark_crossed_syn
 import TcpLayer.Effect.Output.StartWait
 
 /-! # `Conn::arrive_syn_sent`, the one place proofs read it
@@ -131,8 +133,15 @@ def synSentSynAckedInput (self4 : conn.Conn B E) (seg : arrive.Seg) (ack1 : U64)
       wl1 := self4.incarnation.recv.irs, wl2 := ack1, max_window := win, taken := win,
       edge := core.num.U64.saturating_add ack1 win } } }
 
+/-- A crossing SYN gives the receive window's origin after our SYN was sent. -/
+def synSentCrossingEdge (self4 : conn.Conn B E) : Result U64 :=
+  if self4.incarnation.send.iss < self4.incarnation.send.max then
+    synWindowEdge iR iM eR eM self4
+  else
+    ok self4.incarnation.recv.edge
+
 /-- Row passed to `refresh_cold_mask` when a `SYN` moves to `SYN-RECEIVED`. -/
-def synSentSynReceivedInput (self4 : conn.Conn B E) (window : U16) : conn.Conn B E :=
+def synSentSynReceivedInput (self4 : conn.Conn B E) (window : U16) (edge : U64) : conn.Conn B E :=
   let win := core.convert.num.FromU64U16.from window
   let crossing :=
     if self4.incarnation.send.iss < self4.incarnation.send.max then conn.Crossing.Awaited
@@ -142,6 +151,7 @@ def synSentSynReceivedInput (self4 : conn.Conn B E) (window : U16) : conn.Conn B
     else self4.incarnation.send_cold.first_syn_ack
   { self4 with incarnation := { self4.incarnation with
     state := conn.State.SynReceived,
+    recv := { self4.incarnation.recv with edge := edge },
     send := { self4.incarnation.send with
       window := win, wl1 := self4.incarnation.recv.irs, max_window := win, taken := win,
       edge := if self4.incarnation.send.iss < self4.incarnation.send.max then
@@ -289,7 +299,7 @@ inductive ArriveSynSentRun (self : conn.Conn B E) (mss : Option U16)
       ArriveSynSentRun self mss window_scale sack_permitted seg bytes shift
         (arrive.Reply.None, self7)
   /-- `SYN` without an acceptable `ACK` and nonzero MSS: moves to `SYN-RECEIVED`. -/
-  | syn_received {mss_val : U64} {self4 self5 : conn.Conn B E} {wl2' : U64}
+  | syn_received {mss_val : U64} {self4 self5 : conn.Conn B E} {edge wl2' : U64}
       (ack_status : SynSentAckStatus self seg.flags seg.ack seg.stamps false)
       (no_rst : (seg.flags &&& arrive.RST) = 0#u8)
       (is_syn : (seg.flags &&& arrive.SYN) ≠ 0#u8)
@@ -298,8 +308,9 @@ inductive ArriveSynSentRun (self : conn.Conn B E) (mss : Option U16)
       (mss_ne : mss_val ≠ 0#u64)
       (handshake : SynSentHandshake iR iM eR eM self mss window_scale sack_permitted seg shift
         false self4)
+      (edge_ok : synSentCrossingEdge iR iM eR eM self4 = ok edge)
       (refresh2_ok : conn.Conn.refresh_cold_mask iR iM eR eM
-        (synSentSynReceivedInput self4 seg.window) = ok self5)
+        (synSentSynReceivedInput self4 seg.window edge) = ok self5)
       (wl2_ok : seq.CYCLE + core.convert.num.FromU64U32.from seg.ack = ok wl2') :
       ArriveSynSentRun self mss window_scale sack_permitted seg bytes shift
         (arrive.Reply.None, synSentSynReceivedOutput self5 wl2')
@@ -394,35 +405,49 @@ theorem ecnInput_eq (self3 : conn.Conn B E) (flags : U8) (ack_acceptable : Bool)
   rw [ecnIsOn_eq]
   rfl
 
+private theorem mark_crossed_syn_eq (row : conn.Conn B E) :
+    arrive.Conn.mark_crossed_syn iR iM eR eM row = (do
+      let edge ← synSentCrossingEdge iR iM eR eM row
+      let sent := row.incarnation.send.iss < row.incarnation.send.max
+      ok { row with
+        incarnation.recv.edge := edge
+        incarnation.send.edge := if sent then
+          core.num.U64.saturating_add row.incarnation.send.una row.incarnation.send.window
+        else row.incarnation.send.edge
+        incarnation.send_cold.crossing := if sent then .Awaited else .Settled
+        incarnation.send_cold.first_syn_ack := if sent then .Owed else row.incarnation.send_cold.first_syn_ack }) := by
+  unfold arrive.Conn.mark_crossed_syn synSentCrossingEdge
+  by_cases sent : row.incarnation.send.iss < row.incarnation.send.max
+  · simp only [sent, ↓reduceIte, offer_syn_window_eq, Std.bind_assoc, bind_ok, lift]
+  · simp only [sent, ↓reduceIte, bind_ok]
+
 theorem synSentSynReceivedInput_step {α : Type _} (self4 : conn.Conn B E) (window : U16)
     (k : conn.Conn B E → Result α) :
     (do
-      let (e, c, fsa) ←
-        if self4.incarnation.send.iss < self4.incarnation.send.max then
-          ok (core.num.U64.saturating_add self4.incarnation.send.una (core.convert.num.FromU64U16.from window),
-            conn.Crossing.Awaited, conn.FirstSynAck.Owed)
-        else ok (self4.incarnation.send.edge, conn.Crossing.Settled, self4.incarnation.send_cold.first_syn_ack)
-      Std.bind
-        (conn.Conn.refresh_cold_mask iR iM eR eM
-          { self4 with
-            incarnation :=
-              { self4.incarnation with
-                state := conn.State.SynReceived,
-                send :=
-                  { self4.incarnation.send with
-                    window := core.convert.num.FromU64U16.from window,
-                    wl1 := self4.incarnation.recv.irs,
-                    max_window := core.convert.num.FromU64U16.from window,
-                    taken := core.convert.num.FromU64U16.from window,
-                    edge := e },
-                send_cold :=
-                  { self4.incarnation.send_cold with crossing := c, first_syn_ack := fsa } } })
-        k) =
-      Std.bind
-        (conn.Conn.refresh_cold_mask iR iM eR eM (synSentSynReceivedInput self4 window)) k := by
-  unfold synSentSynReceivedInput
-  by_cases h : self4.incarnation.send.iss < self4.incarnation.send.max <;>
-    simp only [h, ↓reduceIte, bind_ok, uncurry_apply_pair]
+      let marked ← arrive.Conn.mark_crossed_syn iR iM eR eM
+        { self4 with
+          incarnation.send.window := core.convert.num.FromU64U16.from window
+          incarnation.send.wl1 := self4.incarnation.recv.irs
+          incarnation.send.max_window := core.convert.num.FromU64U16.from window
+          incarnation.send.taken := core.convert.num.FromU64U16.from window }
+      let refreshed ← conn.Conn.refresh_cold_mask iR iM eR eM { marked with incarnation.state := .SynReceived }
+      k refreshed) =
+    (do
+      let edge ← synSentCrossingEdge iR iM eR eM self4
+      let refreshed ← conn.Conn.refresh_cold_mask iR iM eR eM (synSentSynReceivedInput self4 window edge)
+      k refreshed) := by
+  rw [mark_crossed_syn_eq]
+  unfold synSentSynReceivedInput synSentCrossingEdge
+  by_cases sent : self4.incarnation.send.iss < self4.incarnation.send.max
+  · simp only [sent, ↓reduceIte, synWindowEdge_send]
+    change Std.bind (Std.bind (synWindowEdge iR iM eR eM self4) _) _ =
+      Std.bind (synWindowEdge iR iM eR eM self4) _
+    simp only [Std.bind_assoc, Std.bind_ok]
+    rfl
+  · simp only [sent, ↓reduceIte]
+    change Std.bind (Std.bind (ok _) _) _ = Std.bind (ok _) _
+    simp only [Std.bind_ok]
+    rfl
 
 end ArriveSynSentInternal
 

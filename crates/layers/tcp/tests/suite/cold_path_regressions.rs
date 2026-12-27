@@ -4224,7 +4224,9 @@ fn reg_handshake_windows_and_edge() {
     )
     .expect("connect");
     let mut buf = [0u8; 256];
-    let _ = crate::common::pull(&mut a, &mut buf, 100).expect("syn");
+    let (len, network) = crate::common::pull(&mut a, &mut buf, 100).expect("syn");
+    let syn = segment::decode(&network, &buf[..len]).expect("our SYN decodes");
+    let initial_window = u64::from(syn.fields.window);
     let peer_net = Network::V4 {
         source: B_IP,
         destination: A_IP,
@@ -4267,8 +4269,9 @@ fn reg_handshake_windows_and_edge() {
         "simultaneous-open must set send.wl2"
     );
     assert_eq!(
-        a.rows[0].incarnation.recv.edge, a.rows[0].incarnation.recv.next,
-        "simultaneous-open must set recv.edge = recv.next"
+        a.rows[0].incarnation.recv.edge,
+        a.rows[0].incarnation.recv.next + initial_window,
+        "simultaneous-open keeps the unscaled window our SYN advertised"
     );
     // Completing handshake with smaller scaled ACK window (e.g. 100 << 4 = 1600 < 4096)
     // must keep max_window = 4096 (monotonic).

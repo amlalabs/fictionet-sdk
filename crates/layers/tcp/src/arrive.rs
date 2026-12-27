@@ -348,7 +348,21 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             }
             return Reply::None;
         }
+        self.mark_crossed_syn();
+        self.incarnation.state = State::SynReceived;
+        self.refresh_cold_mask();
+        self.incarnation.send.next = self.incarnation.send.iss;
+        self.incarnation.send.wl2 = CYCLE + u64::from(seg.ack);
+        self.incarnation.ack_owed = true;
+        Reply::None
+    }
+
+    /// Keeps the window already offered by our SYN and awaits its SYN,ACK.
+    fn mark_crossed_syn(&mut self) {
         if self.incarnation.send.iss < self.incarnation.send.max {
+            // Our first SYN already offered an unscaled window. The peer's
+            // SYN tells us where that window starts.
+            self.offer_syn_window();
             self.incarnation.send.edge = self
                 .incarnation
                 .send
@@ -356,15 +370,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 .saturating_add(self.incarnation.send.window);
             self.incarnation.send_cold.crossing = Crossing::Awaited;
             self.incarnation.send_cold.first_syn_ack = FirstSynAck::Owed;
-        } else {
-            self.incarnation.send_cold.crossing = Crossing::Settled;
+            return;
         }
-        self.incarnation.state = State::SynReceived;
-        self.refresh_cold_mask();
-        self.incarnation.send.next = self.incarnation.send.iss;
-        self.incarnation.send.wl2 = CYCLE + u64::from(seg.ack);
-        self.incarnation.ack_owed = true;
-        Reply::None
+        self.incarnation.send_cold.crossing = Crossing::Settled;
     }
 
     /// Whether, in SYN-SENT, `stamps` carries a nonzero `TSecr` outside the

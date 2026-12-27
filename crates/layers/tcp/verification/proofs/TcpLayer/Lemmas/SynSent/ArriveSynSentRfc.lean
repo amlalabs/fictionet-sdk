@@ -455,7 +455,7 @@ theorem arrive_syn_sent_rfc {net : TcpProtoSpec.Network} {B E : Type} (iR : core
         ↓reduceIte, hphase, hiss_w, hnxt_w, hmax, Option.getD_some, hack]
       rw [ite_eq_right hnb, ite_eq_right hnu]
       simp [hrst, hsyn]
-  | @syn_received _ self4 self5 wl2' ack_status no_rst is_syn _ _ handshake refresh2_ok _ =>
+  | @syn_received _ self4 self5 edge wl2' ack_status no_rst is_syn _ _ handshake _ refresh2_ok _ =>
     have hrst := rst_flag_false hf no_rst
     have hsyn := syn_flag_true hf is_syn
     have hackf : x.seg.header.flags.ack = false := by

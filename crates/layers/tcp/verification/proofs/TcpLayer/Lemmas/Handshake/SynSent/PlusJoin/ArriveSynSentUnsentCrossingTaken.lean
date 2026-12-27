@@ -239,19 +239,28 @@ theorem arrive_synSent_unsent_crossing_taken
   obtain ⟨after, rowsFinal, arrival, take, count, atRow, other⟩ :=
     take_general_synSent_unsent_crossing mem laws base net bytes sy ce effective
       decode segment notIgnored nativeFind slot state clockAtMax oldClock quietAtClock far
-      unaLimit unaSeat noAck noRst synSet sb.arrive_row_eq roomRow roomSeat positive shiftBound
+      unaLimit unaSeat sb.max_iss noAck noRst synSet sb.arrive_row_eq roomRow roomSeat positive shiftBound
+  have unsent : ¬rowSeat.send.iss < rowSeat.send.max := by
+    rw [sb.max_iss]
+    exact lt_irrefl _
+  have readsWindow : TcpLayerTopHandshakeSynSentCrossingRow.ReadsCrossingWindow
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      { rowSeat with now := nativeClock } := fun sent => (unsent sent).elim
   obtain ⟨after', arrival', stateAfter, genAfter, endsAfter, -, nowAfter, -, -, -, reportsAfter,
       issAfter, unaAfter, maxAfter, finAfter, nextAfter, windowAfter, maxWindowAfter, wl1After,
-      wl2After, irsAfter, rnextAfter, edgeAfter, urgentAfter, rfinAfter, rtAfter, -, -,
+      wl2After, irsAfter, rnextAfter, edgeRun, urgentAfter, rfinAfter, rtAfter, -, -,
       ackTimerAfter, -, -, rbufAfter, earlyAfter⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_facts
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { rowSeat with now := nativeClock } decoded.options.mss decoded.options.window_scale
       decoded.options.sack_permitted sg bytes rowSeat.agreed.receive_shift v noAck noRst synSet
-      roomSeat positive shiftBound
+      roomSeat positive shiftBound readsWindow
   rw [arrival] at arrival'
   obtain rfl := (Prod.mk.inj (TcpLayerArrive.ok_inj arrival')).2
+  have edgeAfter : after.incarnation.recv.edge = after.incarnation.recv.next :=
+    (Library.ok_inj (by simpa only [TcpEffect.synSentCrossingEdge, unsent, ↓reduceIte] using edgeRun)).symm
   obtain ⟨deferredAfter, adviceAfter⟩ := TcpLayerTopHandshakeSynSentCrossingArrive.crossing_row_frames
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -264,7 +273,9 @@ theorem arrive_synSent_unsent_crossing_taken
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { rowSeat with now := nativeClock } decoded.options.mss decoded.options.window_scale
       decoded.options.sack_permitted sg bytes rowSeat.agreed.receive_shift v noAck noRst synSet
-      roomSeat positive shiftBound
+      roomSeat positive shiftBound readsWindow
+  obtain ⟨_, _, _, arrival''⟩ := arrival''
+  unfold TcpLayerTopHandshakeSynSentCrossingRow.crossingRow at arrival''
   rw [arrival] at arrival''
   have afterShape := (Prod.mk.inj (TcpLayerArrive.ok_inj arrival'')).2
   have settledAfter : after.send_cold.crossing = .Settled := by
@@ -614,7 +625,10 @@ theorem arrive_synSent_unsent_crossing_taken
       cases hts : decoded.options.timestamps with
       | none => rw [hts] at hp; cases hp
       | some ts0 => rw [hts] at hp; obtain rfl := Option.some.inj hp; rfl)
-    hlasN hnextU edgeAfter
+    hlasN hnextU (by
+      change after.incarnation.recv.edge.val - after.incarnation.recv.next.val ≤ 65535
+      rw [edgeAfter, Nat.sub_self]
+      exact Nat.zero_le _)
   have hEcn := crossing_ecn_sync_unsent (l' := (l ++ prelude) ++ es) (a' := a') (x := x) (m := m)
     matchedSeat sb.state_eq noProc noSyns rfl specAckOff specSyn rfl eceClearSeat holdClearSeat
     hecnState.1 hecnState.2.1 hecnState.2.2.1 hecnState.2.2.2.1 hecnAN

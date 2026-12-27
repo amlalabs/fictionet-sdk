@@ -62,6 +62,10 @@ theorem crossing_hrow {B E : Type}
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec bR bM eR eM
       { row with now := clock } mss ws sack_perm seg bytes shift v noAck noRst synSet room
       positive hshift
+      (TcpLayerTopHandshakeSynSentCrossingRow.crossing_reads_window bR bM eR eM
+        noAck noRst synSet room positive hshift harr)
+  obtain ⟨_, _, _, harr'⟩ := harr'
+  unfold TcpLayerTopHandshakeSynSentCrossingRow.crossingRow at harr'
   have heardKeeps : TcpLayerOuter.Has row.bound row.listener_port none row.send_cold.iw_sent c1 := by
     refine (TcpLayerOuter.alive_Conn_heard_out bR bM eR eM _ _ ?_).run _ hheard
     exact ⟨rfl, rfl, fun _ same => (nomatch same), Or.inl rfl⟩
@@ -150,6 +154,10 @@ theorem crossing_hrow_unended {B E : Type}
       TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec bR bM eR eM
         { row with now := clock } mss ws sack_perm seg bytes shift v noAck noRst synSet room
         positive hshift
+        (TcpLayerTopHandshakeSynSentCrossingRow.crossing_reads_window bR bM eR eM
+          noAck noRst synSet room positive hshift harr)
+    obtain ⟨_, _, _, harr'⟩ := harr'
+    unfold TcpLayerTopHandshakeSynSentCrossingRow.crossingRow at harr'
     have heardKeeps : TcpLayerOuter.Has row.bound row.listener_port (some row.orphaned) row.send_cold.iw_sent c1 := by
       refine (TcpLayerOuter.alive_Conn_heard_out bR bM eR eM _ _ ?_).run _ hheard
       exact ⟨rfl, rfl, fun _ same => ⟨quiet, Option.some.inj same⟩, Or.inl rfl⟩
@@ -190,6 +198,10 @@ theorem crossing_limited_kept {B E : Type}
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec bR bM eR eM
       { row with now := clock } mss ws sack_perm seg bytes shift v noAck noRst synSet room
       positive hshift
+      (TcpLayerTopHandshakeSynSentCrossingRow.crossing_reads_window bR bM eR eM
+        noAck noRst synSet room positive hshift harr)
+  obtain ⟨_, _, _, harr'⟩ := harr'
+  unfold TcpLayerTopHandshakeSynSentCrossingRow.crossingRow at harr'
   rw [harr] at harr'
   obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj harr')
   have fr := agree_crossing_frame bR bM eR eM _ _ _ _ _ _ _ hagree

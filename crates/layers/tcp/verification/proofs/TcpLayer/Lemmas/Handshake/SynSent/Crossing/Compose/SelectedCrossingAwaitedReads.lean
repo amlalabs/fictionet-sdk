@@ -108,6 +108,10 @@ theorem crossing_more_native {B E : Type}
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec bR bM eR eM
       { row with now := clock } mss ws sack_perm seg bytes shift v noAck noRst synSet room
       positive hshift
+      (TcpLayerTopHandshakeSynSentCrossingRow.crossing_reads_window bR bM eR eM
+        noAck noRst synSet room positive hshift harr)
+  obtain ⟨_, _, _, harr'⟩ := harr'
+  unfold TcpLayerTopHandshakeSynSentCrossingRow.crossingRow at harr'
   rw [harr] at harr'
   obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj harr')
   obtain ⟨c2', ha, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hrcv2, -, -, -, -, -, hrmss, -⟩ :=
@@ -267,6 +271,10 @@ theorem send_shift_off_after_active_crossing {B E : Type}
   obtain ⟨heard, agreed, _, _, _, _, _, -, -, -, -, -, accepted, -, result⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec br bm er em
       { row with now := clock } mss ws sack seg bytes shift v noAck noRst syn room positive shiftBound
+      (TcpLayerTopHandshakeSynSentCrossingRow.crossing_reads_window br bm er em
+        noAck noRst syn room positive shiftBound run)
+  obtain ⟨_, _, _, result⟩ := result
+  unfold TcpLayerTopHandshakeSynSentCrossingRow.crossingRow at result
   rw [run] at result
   obtain ⟨-, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj result)
   have zero := ((TcpLayerTopHandshakeSynSentCrossingArrive.agree_crossing_parts
@@ -334,6 +342,8 @@ theorem selected_crossing_awaited_reads {B E : Type}
       { row with now := clock } decoded.options.mss decoded.options.window_scale
       decoded.options.sack_permitted sg bytes row.agreed.receive_shift v noAck noRst synSet
       room positive shiftBound
+      (TcpLayerTopHandshakeSynSentCrossingRow.crossing_reads_window bR bM eR eM
+        noAck noRst synSet room positive shiftBound run)
   rw [run] at nativeRun
   obtain rfl := (Prod.mk.inj (TcpLayerArrive.ok_inj nativeRun)).2
   have kept := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_hrow bR bM eR eM row clock
@@ -421,6 +431,10 @@ theorem crossing_read_frames {B E : Type}
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec bR bM eR eM
       { row with now := clock } mss ws sack sg bytes row.agreed.receive_shift v
       noAck noRst synSet room positive shiftBound
+      (TcpLayerTopHandshakeSynSentCrossingRow.crossing_reads_window bR bM eR eM
+        noAck noRst synSet room positive shiftBound run)
+  obtain ⟨_, _, _, arrival⟩ := arrival
+  unfold TcpLayerTopHandshakeSynSentCrossingRow.crossingRow at arrival
   rw [run] at arrival
   obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj arrival)
   obtain ⟨d, heard', idleOff, idleOn⟩ := TcpLayerTopCloseArriveSyncSpec.heard_spec bR bM eR eM

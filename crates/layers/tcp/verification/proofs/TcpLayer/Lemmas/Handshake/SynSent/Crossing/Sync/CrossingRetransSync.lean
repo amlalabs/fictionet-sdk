@@ -274,7 +274,7 @@ theorem crossing_ts_sync (hnp : NoProc inc.proto) (hact : x.d.action = .process)
       row'.recv_cold.ts_recent_at.val = x.t)
     (hlas : row'.last_ack_sent = row'.recv.next)
     (hnext : UInt32.ofNat row'.recv.next.val = x.seg.header.seq + 1)
-    (hedge : row'.recv.edge = row'.recv.next) :
+    (hedge : row'.recv.edge.val - row'.recv.next.val ≤ 65535) :
     Fld.ts_sync.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto]
   intro _ hon
@@ -304,7 +304,6 @@ theorem crossing_ts_sync (hnp : NoProc inc.proto) (hact : x.d.action = .process)
   · have e1 := congrArg (fun v : U64 => v.val) hlas
     omega
   · have e1 := congrArg (fun v : U64 => v.val) hlas
-    have e2 := congrArg (fun v : U64 => v.val) hedge
     omega
 
 /-- `alive_sync`: the `<SYN>` answers every keep-alive (none was sent in

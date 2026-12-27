@@ -365,6 +365,8 @@ theorem crossing_path_sack {row after : conn.Conn Bf Rn} {inc : Inc Msg} {a' : A
       { row with now := nativeClock } decoded.options.mss decoded.options.window_scale
       decoded.options.sack_permitted sg bytes row.agreed.receive_shift v noAck noRst synSet room
       positive shiftBound
+      (TcpLayerTopHandshakeSynSentCrossingRow.crossing_reads_window _ _ _ _
+        noAck noRst synSet room positive shiftBound arrival)
   rw [arrival] at arrival'
   obtain rfl := (Prod.mk.inj (ok_inj arrival')).2
   obtain ⟨c1, c2, _, _, _, _, _, _, _, _, _, hheard, hagree, _, arrival''⟩ :=
@@ -374,6 +376,10 @@ theorem crossing_path_sack {row after : conn.Conn Bf Rn} {inc : Inc Msg} {a' : A
       { row with now := nativeClock } decoded.options.mss decoded.options.window_scale
       decoded.options.sack_permitted sg bytes row.agreed.receive_shift v noAck noRst synSet room
       positive shiftBound
+      (TcpLayerTopHandshakeSynSentCrossingRow.crossing_reads_window _ _ _ _
+        noAck noRst synSet room positive shiftBound arrival)
+  obtain ⟨_, _, _, arrival''⟩ := arrival''
+  unfold TcpLayerTopHandshakeSynSentCrossingRow.crossingRow at arrival''
   rw [arrival] at arrival''
   have afterShape := (Prod.mk.inj (ok_inj arrival'')).2
   have agreedAfter : after.agreed =

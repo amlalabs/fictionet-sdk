@@ -6,6 +6,7 @@ public import FictionetLayerTcpCounted.alive_Conn_heard
 public import FictionetLayerTcpCounted.arrive_Conn_agree
 public import FictionetLayerTcpCounted.arrive_Conn_arrive_text
 public import FictionetLayerTcpCounted.arrive_Conn_echoes_unsent
+public import FictionetLayerTcpCounted.arrive_Conn_mark_crossed_syn
 public import FictionetLayerTcpCounted.arrive_Conn_offer_window
 public import FictionetLayerTcpCounted.arrive_Conn_reset
 public import FictionetLayerTcpCounted.arrive_Conn_syn_acked
@@ -245,19 +246,8 @@ def arrive.Conn.arrive_syn_sent
                   _root_.Counted.C.pure (arrive.Reply.None, self7)
                 else _root_.Counted.C.pure (arrive.Reply.None, self6)
               else
-                let (i5, c, fsa) ←
-                  if self4.incarnation.send.iss < self4.incarnation.send.max
-                  then
-                    counted_do
-                    let i6 ←
-                      _root_.Counted.lift (lift (core.num.U64.saturating_add
-                        self4.incarnation.send.una i4))
-                    _root_.Counted.C.pure (i6, conn.Crossing.Awaited, conn.FirstSynAck.Owed)
-                  else
-                    _root_.Counted.C.pure (self4.incarnation.send.edge, conn.Crossing.Settled,
-                      self4.incarnation.send_cold.first_syn_ack)
                 let self5 ←
-                  conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+                  arrive.Conn.mark_crossed_syn coreconvertAsRefBSliceU8Inst
                     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
                     coreconvertAsMutESliceRunInst
                     {
@@ -267,7 +257,6 @@ def arrive.Conn.arrive_syn_sent
                           {
                             self4.incarnation
                               with
-                              state := conn.State.SynReceived,
                               send :=
                                 {
                                   self4.incarnation.send
@@ -275,33 +264,40 @@ def arrive.Conn.arrive_syn_sent
                                     window := i4,
                                     wl1 := self4.incarnation.recv.irs,
                                     max_window := i4,
-                                    taken := i4,
-                                    edge := i5
-                                },
-                              send_cold :=
-                                {
-                                  self4.incarnation.send_cold
-                                    with
-                                    crossing := c, first_syn_ack := fsa
+                                    taken := i4
                                 }
                           }
                     }
-                let i6 ← _root_.Counted.lift (lift (core.convert.num.FromU64U32.from seg.ack))
-                let i7 ← _root_.Counted.lift (seq.CYCLE + i6)
+                let self6 ←
+                  conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                    coreconvertAsMutESliceRunInst
+                    {
+                      self5
+                        with
+                        incarnation :=
+                          {
+                            self5.incarnation
+                              with
+                              state := conn.State.SynReceived
+                          }
+                    }
+                let i5 ← _root_.Counted.lift (lift (core.convert.num.FromU64U32.from seg.ack))
+                let i6 ← _root_.Counted.lift (seq.CYCLE + i5)
                 _root_.Counted.C.pure (arrive.Reply.None,
                   {
-                    self5
+                    self6
                       with
                       incarnation :=
                         {
-                          self5.incarnation
+                          self6.incarnation
                             with
                             ack_owed := true,
                             send :=
                               {
-                                self5.incarnation.send
+                                self6.incarnation.send
                                   with
-                                  next := self5.incarnation.send.iss, wl2 := i7
+                                  next := self6.incarnation.send.iss, wl2 := i6
                               }
                         }
                   })
@@ -408,19 +404,8 @@ def arrive.Conn.arrive_syn_sent
                     }
               }
           let i4 ← _root_.Counted.lift (lift (core.convert.num.FromU64U16.from seg.window))
-          let (i5, c, fsa) ←
-            if self4.incarnation.send.iss < self4.incarnation.send.max
-            then
-              counted_do
-              let i6 ←
-                _root_.Counted.lift (lift (core.num.U64.saturating_add self4.incarnation.send.una
-                  i4))
-              _root_.Counted.C.pure (i6, conn.Crossing.Awaited, conn.FirstSynAck.Owed)
-            else
-              _root_.Counted.C.pure (self4.incarnation.send.edge, conn.Crossing.Settled,
-                self4.incarnation.send_cold.first_syn_ack)
           let self5 ←
-            conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+            arrive.Conn.mark_crossed_syn coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst
               {
@@ -430,7 +415,6 @@ def arrive.Conn.arrive_syn_sent
                     {
                       self4.incarnation
                         with
-                        state := conn.State.SynReceived,
                         send :=
                           {
                             self4.incarnation.send
@@ -438,33 +422,36 @@ def arrive.Conn.arrive_syn_sent
                               window := i4,
                               wl1 := self4.incarnation.recv.irs,
                               max_window := i4,
-                              taken := i4,
-                              edge := i5
-                          },
-                        send_cold :=
-                          {
-                            self4.incarnation.send_cold
-                              with
-                              crossing := c, first_syn_ack := fsa
+                              taken := i4
                           }
                     }
               }
-          let i6 ← _root_.Counted.lift (lift (core.convert.num.FromU64U32.from seg.ack))
-          let i7 ← _root_.Counted.lift (seq.CYCLE + i6)
+          let self6 ←
+            conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
+              {
+                self5
+                  with
+                  incarnation :=
+                    { self5.incarnation with state := conn.State.SynReceived }
+              }
+          let i5 ← _root_.Counted.lift (lift (core.convert.num.FromU64U32.from seg.ack))
+          let i6 ← _root_.Counted.lift (seq.CYCLE + i5)
           _root_.Counted.C.pure (arrive.Reply.None,
             {
-              self5
+              self6
                 with
                 incarnation :=
                   {
-                    self5.incarnation
+                    self6.incarnation
                       with
                       ack_owed := true,
                       send :=
                         {
-                          self5.incarnation.send
+                          self6.incarnation.send
                             with
-                            next := self5.incarnation.send.iss, wl2 := i7
+                            next := self6.incarnation.send.iss, wl2 := i6
                         }
                   }
             })
@@ -492,6 +479,7 @@ theorem arrive.Conn.arrive_syn_sent.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.syn_acked.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.offer_window.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.arrive_text.up
+  have := @fictionet_layer_tcp.Counted.arrive.Conn.mark_crossed_syn.up
   unfold fictionet_layer_tcp.arrive.Conn.arrive_syn_sent arrive.Conn.arrive_syn_sent
   count_walk
 
@@ -517,6 +505,7 @@ theorem arrive.Conn.arrive_syn_sent.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.syn_acked.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.offer_window.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.arrive_text.down
+  have := @fictionet_layer_tcp.Counted.arrive.Conn.mark_crossed_syn.down
   unfold fictionet_layer_tcp.arrive.Conn.arrive_syn_sent arrive.Conn.arrive_syn_sent
   count_walk
 

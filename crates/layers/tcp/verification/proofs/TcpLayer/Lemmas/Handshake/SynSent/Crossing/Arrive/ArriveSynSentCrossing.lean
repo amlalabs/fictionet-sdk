@@ -245,10 +245,14 @@ theorem arrive_synSent_crossing
       TcpLayerTopHandshakeSynSentZeroMss.isSome_map]
     exact room0
   -- The native run.
+  have readsWindow := TcpLayerTopHandshakeSynSentCrossingRow.crossing_window_of_ring
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    (bufLaw laws) { row with now := nativeClock } (rows.slot_wf at_ row slot).recv_ring
   obtain ⟨after, rowsFinal, arrival, take, count, atRow, other⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.take_general_synSent_crossing mem laws base net bytes sy
       ce effective decode segment notIgnored nativeFind slot state sent clockAtMax oldClock
-      quietAtClock far unaLimit una noAck noRst synSet room positive shiftBound
+      quietAtClock far unaLimit una noAck noRst synSet room positive shiftBound readsWindow
   obtain ⟨after', arrival', stateAfter, genAfter, endsAfter, _, nowAfter, _, _, _, reportsAfter,
       -⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_facts
@@ -256,7 +260,7 @@ theorem arrive_synSent_crossing
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := nativeClock } decoded.options.mss decoded.options.window_scale
       decoded.options.sack_permitted sg bytes row.agreed.receive_shift v noAck noRst synSet room
-      positive shiftBound
+      positive shiftBound readsWindow
   rw [arrival] at arrival'
   obtain rfl := (Prod.mk.inj (TcpLayerArrive.ok_inj arrival')).2
   obtain ⟨deferredAfter, adviceAfter⟩ := crossing_row_frames
@@ -272,7 +276,9 @@ theorem arrive_synSent_crossing
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := nativeClock } decoded.options.mss decoded.options.window_scale
       decoded.options.sack_permitted sg bytes row.agreed.receive_shift v noAck noRst synSet room
-      positive shiftBound
+      positive shiftBound readsWindow
+  obtain ⟨_, _, _, arrival''⟩ := arrival''
+  unfold TcpLayerTopHandshakeSynSentCrossingRow.crossingRow at arrival''
   rw [arrival] at arrival''
   have afterShape := (Prod.mk.inj (TcpLayerArrive.ok_inj arrival'')).2
   have agreedAfter : after.agreed =

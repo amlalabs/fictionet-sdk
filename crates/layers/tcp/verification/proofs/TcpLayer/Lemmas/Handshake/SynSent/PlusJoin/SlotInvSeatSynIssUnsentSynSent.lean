@@ -638,6 +638,7 @@ theorem take_general_synSent_unsent_crossing
     (hwake : ¬ (row.timers.wake ≤ clock ∧ row.timers.wake < seq.FAR))
     (htw : ¬ (clock = seq.FAR ∧ row.incarnation.tw_at_far = true))
     (huna : row.send.una.val < 2 ^ 62) (sameUna : rowSeat.send.una = rowSeat.send.iss)
+    (unsent : rowSeat.send.max = rowSeat.send.iss)
     (noAck : ((sg.flags &&& arrive.ACK) != 0#u8) = false)
     (noRst : ((sg.flags &&& arrive.RST) != 0#u8) = false)
     (synSet : ((sg.flags &&& arrive.SYN) != 0#u8) = true)
@@ -683,7 +684,12 @@ theorem take_general_synSent_unsent_crossing
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { rowSeat with now := clock } decoded.options.mss decoded.options.window_scale
       decoded.options.sack_permitted sg bytes rowSeat.agreed.receive_shift v noAck noRst synSet
-      roomSeat positive hshift
+      roomSeat positive hshift (by
+        intro sent
+        change rowSeat.send.iss < rowSeat.send.max at sent
+        exact (lt_irrefl _ (unsent ▸ sent)).elim)
+  obtain ⟨_, _, _, arrival0⟩ := arrival0
+  unfold TcpLayerTopHandshakeSynSentCrossingRow.crossingRow at arrival0
   obtain ⟨after, arrival⟩ : ∃ after,
       arrive.Conn.arrive_syn_sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -748,6 +754,10 @@ theorem crossing_isn {B E : Type}
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec bR bM eR eM
       { row with now := clock } mss ws sack seg bytes shift v noAck noRst syn room positive
       shiftBound
+      (TcpLayerTopHandshakeSynSentCrossingRow.crossing_reads_window bR bM eR eM
+        noAck noRst syn room positive shiftBound run)
+  obtain ⟨_, _, _, result⟩ := result
+  unfold TcpLayerTopHandshakeSynSentCrossingRow.crossingRow at result
   rw [run] at result
   have afterShape := (Prod.mk.inj (ok_inj result)).2
   obtain ⟨c2', ha, _, _, _, _, _, _, _, _, _, _, _, h2isn, -⟩ :=

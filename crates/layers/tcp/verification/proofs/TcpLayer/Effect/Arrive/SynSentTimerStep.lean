@@ -145,7 +145,7 @@ theorem arrive_syn_sent_timer {row next : conn.Conn B E} {mss : Option U16} {sca
     exact opened status handshake lift syn offer
   | established_text status _ _ _ _ handshake lift syn offer _ text =>
     exact (arrive_text_timer text).step (opened status handshake lift syn offer)
-  | syn_received _ _ _ _ _ handshake refresh _ =>
+  | syn_received _ _ _ _ _ handshake _ refresh _ =>
     obtain ⟨kept, send, rxt⟩ := syn_handshake_timer handshake
     have una := congrArg conn.Sending.una send
     have iss := congrArg conn.Sending.iss send

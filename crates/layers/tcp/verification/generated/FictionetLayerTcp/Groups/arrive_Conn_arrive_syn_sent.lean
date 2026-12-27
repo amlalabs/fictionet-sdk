@@ -3,8 +3,6 @@ module
 public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetLayerTcp.Groups.conn_Ecn
-public import FictionetLayerTcp.Groups.conn_FirstSynAck
-public import FictionetLayerTcp.Groups.conn_Crossing
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
@@ -31,6 +29,7 @@ public import FictionetLayerTcp.Groups.arrive_Conn_arrive_text
 public import FictionetLayerTcp.Groups.arrive_Conn_offer_window
 public import FictionetLayerTcp.Groups.arrive_Conn_syn_acked
 public import FictionetLayerTcp.Groups.arrive_Conn_echoes_unsent
+public import FictionetLayerTcp.Groups.arrive_Conn_mark_crossed_syn
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -268,19 +267,8 @@ def arrive.Conn.arrive_syn_sent
                   ok (arrive.Reply.None, self7)
                 else ok (arrive.Reply.None, self6)
               else
-                let (i5, c, fsa) ←
-                  if self4.incarnation.send.iss < self4.incarnation.send.max
-                  then
-                    do
-                    let i6 ←
-                      lift (core.num.U64.saturating_add
-                        self4.incarnation.send.una i4)
-                    ok (i6, conn.Crossing.Awaited, conn.FirstSynAck.Owed)
-                  else
-                    ok (self4.incarnation.send.edge, conn.Crossing.Settled,
-                      self4.incarnation.send_cold.first_syn_ack)
                 let self5 ←
-                  conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+                  arrive.Conn.mark_crossed_syn coreconvertAsRefBSliceU8Inst
                     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
                     coreconvertAsMutESliceRunInst
                     {
@@ -290,7 +278,6 @@ def arrive.Conn.arrive_syn_sent
                           {
                             self4.incarnation
                               with
-                              state := conn.State.SynReceived,
                               send :=
                                 {
                                   self4.incarnation.send
@@ -298,33 +285,40 @@ def arrive.Conn.arrive_syn_sent
                                     window := i4,
                                     wl1 := self4.incarnation.recv.irs,
                                     max_window := i4,
-                                    taken := i4,
-                                    edge := i5
-                                },
-                              send_cold :=
-                                {
-                                  self4.incarnation.send_cold
-                                    with
-                                    crossing := c, first_syn_ack := fsa
+                                    taken := i4
                                 }
                           }
                     }
-                let i6 ← lift (core.convert.num.FromU64U32.from seg.ack)
-                let i7 ← seq.CYCLE + i6
+                let self6 ←
+                  conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                    coreconvertAsMutESliceRunInst
+                    {
+                      self5
+                        with
+                        incarnation :=
+                          {
+                            self5.incarnation
+                              with
+                              state := conn.State.SynReceived
+                          }
+                    }
+                let i5 ← lift (core.convert.num.FromU64U32.from seg.ack)
+                let i6 ← seq.CYCLE + i5
                 ok (arrive.Reply.None,
                   {
-                    self5
+                    self6
                       with
                       incarnation :=
                         {
-                          self5.incarnation
+                          self6.incarnation
                             with
                             ack_owed := true,
                             send :=
                               {
-                                self5.incarnation.send
+                                self6.incarnation.send
                                   with
-                                  next := self5.incarnation.send.iss, wl2 := i7
+                                  next := self6.incarnation.send.iss, wl2 := i6
                               }
                         }
                   })
@@ -431,19 +425,8 @@ def arrive.Conn.arrive_syn_sent
                     }
               }
           let i4 ← lift (core.convert.num.FromU64U16.from seg.window)
-          let (i5, c, fsa) ←
-            if self4.incarnation.send.iss < self4.incarnation.send.max
-            then
-              do
-              let i6 ←
-                lift (core.num.U64.saturating_add self4.incarnation.send.una
-                  i4)
-              ok (i6, conn.Crossing.Awaited, conn.FirstSynAck.Owed)
-            else
-              ok (self4.incarnation.send.edge, conn.Crossing.Settled,
-                self4.incarnation.send_cold.first_syn_ack)
           let self5 ←
-            conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+            arrive.Conn.mark_crossed_syn coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst
               {
@@ -453,7 +436,6 @@ def arrive.Conn.arrive_syn_sent
                     {
                       self4.incarnation
                         with
-                        state := conn.State.SynReceived,
                         send :=
                           {
                             self4.incarnation.send
@@ -461,33 +443,36 @@ def arrive.Conn.arrive_syn_sent
                               window := i4,
                               wl1 := self4.incarnation.recv.irs,
                               max_window := i4,
-                              taken := i4,
-                              edge := i5
-                          },
-                        send_cold :=
-                          {
-                            self4.incarnation.send_cold
-                              with
-                              crossing := c, first_syn_ack := fsa
+                              taken := i4
                           }
                     }
               }
-          let i6 ← lift (core.convert.num.FromU64U32.from seg.ack)
-          let i7 ← seq.CYCLE + i6
+          let self6 ←
+            conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
+              {
+                self5
+                  with
+                  incarnation :=
+                    { self5.incarnation with state := conn.State.SynReceived }
+              }
+          let i5 ← lift (core.convert.num.FromU64U32.from seg.ack)
+          let i6 ← seq.CYCLE + i5
           ok (arrive.Reply.None,
             {
-              self5
+              self6
                 with
                 incarnation :=
                   {
-                    self5.incarnation
+                    self6.incarnation
                       with
                       ack_owed := true,
                       send :=
                         {
-                          self5.incarnation.send
+                          self6.incarnation.send
                             with
-                            next := self5.incarnation.send.iss, wl2 := i7
+                            next := self6.incarnation.send.iss, wl2 := i6
                         }
                   }
             })

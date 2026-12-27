@@ -42,7 +42,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerAcceptable (ok_of_spec)
 open TcpLayerTopHandshakeConnOps (fromU64U16_val fromU64U32_val)
-open TcpLayerTopHandshakeSynSentCrossingRow (CrossingEcnSetup)
+open TcpLayerTopHandshakeSynSentCrossingRow (CrossingEcnSetup crossingRow arrive_syn_sent_crossing_spec crossing_reads_window)
 open TcpLayerTopHandshakeSynSentEstFacts (agreeWs)
 
 set_option autoImplicit false
@@ -70,7 +70,7 @@ RCV.NXT + 0 until the SYN,ACK's ACK; the keep-alive clocks restart
 (`heard`, RFC 9293 section 3.8.4) and the user timeout counts from the
 outstanding SYN (RFC 9293 section 3.8.3 R2).
 
-* `crossingRow`, `crossing_spec_sound`: the row the native branch returns, as
+* `crossingRow`: the row the native branch returns, as
   an update of the row `agree` returns, and the soundness of its cold mask;
 * `crossing_native`: that row against the SYN-SENT row it comes from (the
   parts the clauses read and the idle timers);
@@ -129,172 +129,19 @@ end
 
 /-! ## The native row -/
 
-/-- The row the crossing branch of `arrive_syn_sent` returns, as an update of
-the row `agree` returns. -/
-def crossingRow {B E : Type} (c2 : conn.Conn B E) (oldRecovery : congestion.Recovery)
-    (mask flags : U8) (wnd wl2 : U64) :
-    conn.Conn B E :=
-  { c2 with
-    incarnation :=
-      { c2.incarnation with
-        state := .SynReceived
-        ack_owed := true
-        cold_mask := mask
-        congestion := { c2.incarnation.congestion with recovery :=
-          if oldRecovery = .Timeout then .Timeout else c2.incarnation.congestion.recovery }
-        agreed := if CrossingEcnSetup c2 flags then
-            { c2.incarnation.agreed with ecn := .On } else c2.incarnation.agreed
-        send := { c2.incarnation.send with
-          window := wnd, wl1 := c2.incarnation.recv.irs, max_window := wnd,
-          taken := wnd,
-          edge := if c2.incarnation.send.iss < c2.incarnation.send.max then
-            core.num.U64.saturating_add c2.incarnation.send.una wnd else c2.incarnation.send.edge,
-          next := c2.incarnation.send.iss, wl2 := wl2 }
-        send_cold := { c2.incarnation.send_cold with
-          crossing := if c2.incarnation.send.iss < c2.incarnation.send.max then
-            .Awaited else .Settled
-          first_syn_ack := if c2.incarnation.send.iss < c2.incarnation.send.max then
-            .Owed else c2.incarnation.send_cold.first_syn_ack } } }
-
 theorem crossingRow_receive_shift {B E : Type} (c2 : conn.Conn B E) (oldRecovery : congestion.Recovery)
-    (mask flags : U8) (wnd wl2 : U64) :
-    (crossingRow c2 oldRecovery mask flags wnd wl2).agreed.receive_shift = c2.agreed.receive_shift := by
+    (mask flags : U8) (wnd wl2 edge : U64) :
+    (crossingRow c2 oldRecovery mask flags wnd wl2 edge).agreed.receive_shift = c2.agreed.receive_shift := by
   show (if CrossingEcnSetup c2 flags then
     ({ c2.incarnation.agreed with ecn := .On } : conn.Agreed) else c2.incarnation.agreed).receive_shift = _
   split <;> rfl
 
 theorem crossingRow_scaling {B E : Type} (c2 : conn.Conn B E) (oldRecovery : congestion.Recovery)
-    (mask flags : U8) (wnd wl2 : U64) :
-    (crossingRow c2 oldRecovery mask flags wnd wl2).agreed.scaling = c2.agreed.scaling := by
+    (mask flags : U8) (wnd wl2 edge : U64) :
+    (crossingRow c2 oldRecovery mask flags wnd wl2 edge).agreed.scaling = c2.agreed.scaling := by
   show (if CrossingEcnSetup c2 flags then
     ({ c2.incarnation.agreed with ecn := .On } : conn.Agreed) else c2.incarnation.agreed).scaling = _
   split <;> rfl
-
-/-- `arrive_syn_sent_crossing_spec` with the cold mask the branch refreshes:
-the row it returns has a sound cold mask. -/
-theorem crossing_spec_sound {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) (mss : Option U16) (ws : Option U8)
-    (sack_perm : fictionet_proto_tcp.segment.Permitted)
-    (seg : arrive.Seg) (bytes : Slice U8) (shift : U8) (v : U64)
-    (noAck : ((seg.flags &&& arrive.ACK) != 0#u8) = false)
-    (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
-    (synSet : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
-    (room : arrive.Conn.send_mss_for bR bM eR eM { c with owes := true } mss
-      (core.option.Option.is_some seg.stamps) = ok v)
-    (positive : v ≠ 0#u64) (hshift : shift.val ≤ 14) :
-    ∃ (c1 c2 : conn.Conn B E) (irs nxt wnd wl2 : U64) (mask : U8),
-      alive.Conn.heard bR bM eR eM { c with owes := true } c.now = ok c1 ∧
-      arrive.Conn.agree bR bM eR eM
-        { c1 with
-          incarnation :=
-            { c1.incarnation with
-              last_ack_sent := nxt
-              recv := { c1.incarnation.recv with next := nxt, edge := nxt, irs := irs, urgent := nxt }
-              recv_cold := { c1.incarnation.recv_cold with consumed := nxt } } }
-        mss ws seg.stamps sack_perm shift = ok c2 ∧
-      arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sack_perm seg bytes shift =
-        ok (.None, crossingRow c2 c1.incarnation.congestion.recovery mask seg.flags wnd wl2) ∧
-      ColdMaskSound (crossingRow c2 c1.incarnation.congestion.recovery mask seg.flags wnd wl2) := by
-  have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
-  obtain ⟨c1, hheard, -⟩ := TcpLayerTopHandshakeConnSpecs.heard_spec bR bM eR eM
-    { c with owes := true } c.now
-  have hsq := fromU64U32_val seg.seq
-  obtain ⟨irs, hirs, hirsv⟩ := ok_of_spec
-    (UScalar.add_spec (x := seq.CYCLE) (y := core.convert.num.FromU64U32.from seg.seq) (by scalar_tac))
-  obtain ⟨nxt, hnxt, hnxtv⟩ := ok_of_spec (UScalar.add_spec (x := irs) (y := 1#u64) (by scalar_tac))
-  let c1' : conn.Conn B E :=
-    { c1 with
-      incarnation :=
-        { c1.incarnation with
-          last_ack_sent := nxt
-          recv := { c1.incarnation.recv with next := nxt, edge := nxt, irs := irs, urgent := nxt }
-          recv_cold := { c1.incarnation.recv_cold with consumed := nxt } } }
-  obtain ⟨c2, hagree, -⟩ := TcpLayerTopHandshakeConnOps.agree_spec bR bM eR eM c1' mss ws seg.stamps
-    sack_perm shift hshift
-  have hwin := fromU64U16_val seg.window
-  have hak := fromU64U32_val seg.ack
-  obtain ⟨wl2, hwl2, hwl2v⟩ := ok_of_spec
-    (UScalar.add_spec (x := seq.CYCLE) (y := core.convert.num.FromU64U32.from seg.ack) (by scalar_tac))
-  have rcm := fun x : conn.Conn B E =>
-    TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bR bM eR eM x
-  choose mk hmk hmkd using rcm
-  let ag : conn.Agreed := if CrossingEcnSetup c2 seg.flags then
-    { c2.incarnation.agreed with ecn := .On } else c2.incarnation.agreed
-  let cg := { c2.incarnation.congestion with recovery :=
-    if c1.incarnation.congestion.recovery = congestion.Recovery.Timeout then congestion.Recovery.Timeout
-    else c2.incarnation.congestion.recovery }
-  let x3 : conn.Conn B E :=
-    { c2 with incarnation := { c2.incarnation with agreed := ag, congestion := cg } }
-  let wnd := core.convert.num.FromU64U16.from seg.window
-  let x4 : conn.Conn B E :=
-    { c2 with
-      incarnation :=
-        { c2.incarnation with
-          state := .SynReceived
-          cold_mask := mk x3
-          agreed := ag
-          congestion := cg
-          send :=
-            { c2.incarnation.send with
-              window := wnd
-              wl1 := c2.incarnation.recv.irs
-              max_window := wnd
-              taken := wnd
-              edge := if c2.incarnation.send.iss < c2.incarnation.send.max then
-                core.num.U64.saturating_add c2.incarnation.send.una wnd else c2.incarnation.send.edge }
-          send_cold := { c2.incarnation.send_cold with
-            crossing := if c2.incarnation.send.iss < c2.incarnation.send.max then
-              .Awaited else .Settled
-            first_syn_ack := if c2.incarnation.send.iss < c2.incarnation.send.max then
-              .Owed else c2.incarnation.send_cold.first_syn_ack } } }
-  have hrun : arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sack_perm seg bytes shift =
-      ok (.None, crossingRow c2 c1.incarnation.congestion.recovery (mk x4) seg.flags wnd wl2) := by
-    unfold crossingRow
-    have hnoAck0 : (seg.flags &&& arrive.ACK) = 0#u8 := by simpa [bne_eq_false_iff_eq] using noAck
-    have hnoRst0 : (seg.flags &&& arrive.RST) = 0#u8 := by simpa [bne_eq_false_iff_eq] using noRst
-    have hsyn0 : (seg.flags &&& arrive.SYN) ≠ 0#u8 := bne_iff_ne.mp synSet
-    have hroom' : arrive.Conn.send_mss_for bR bM eR eM { c with owes := true } mss
-        seg.stamps.isSome = ok v := by rwa [Library.option_is_some] at room
-    have hrecEq : TcpEffect.synSentAfterAgree c1 c2 false =
-        { c2 with incarnation := { c2.incarnation with congestion := cg } } := by
-      unfold TcpEffect.synSentAfterAgree
-      cases recovery : c1.incarnation.congestion.recovery <;> simp [cg, recovery]
-    have hecnEq : TcpEffect.synSentEcnInput (TcpEffect.synSentAfterAgree c1 c2 false) seg.flags false =
-        x3 := by
-      rw [hrecEq]
-      unfold TcpEffect.synSentEcnInput
-      obtain ⟨⟨en, eo, co, ru, th⟩, hE⟩ : ∃ e, c2.incarnation.ecn = e := ⟨_, rfl⟩
-      obtain ⟨⟨sm, rm, ss, rs, st, sc, sk, ae⟩, hA⟩ : ∃ a, c2.incarnation.agreed = a := ⟨_, rfl⟩
-      simp only [x3, ag, cg, CrossingEcnSetup, hE, hA]
-      cases en <;>
-        by_cases hece : ((seg.flags &&& arrive.ECE) != 0#u8) = true <;>
-        by_cases hcwr : ((seg.flags &&& arrive.CWR) != 0#u8) = true <;>
-        simp [hece, hcwr]
-    have hrefresh1 : conn.Conn.refresh_cold_mask bR bM eR eM
-        (TcpEffect.synSentEcnInput (TcpEffect.synSentAfterAgree c1 c2 false) seg.flags false) =
-        ok { x3 with incarnation := { x3.incarnation with cold_mask := mk x3 } } := by
-      rw [hecnEq]; exact hmk x3
-    have hsynRecvIn : TcpEffect.synSentSynReceivedInput
-        { x3 with incarnation := { x3.incarnation with cold_mask := mk x3 } } seg.window = x4 := by
-      unfold TcpEffect.synSentSynReceivedInput
-      by_cases hlt : c2.incarnation.send.iss < c2.incarnation.send.max <;>
-        simp [x4, x3, ag, cg, wnd, hlt]
-    have hrefresh2 : conn.Conn.refresh_cold_mask bR bM eR eM
-        (TcpEffect.synSentSynReceivedInput
-          { x3 with incarnation := { x3.incarnation with cold_mask := mk x3 } } seg.window) =
-        ok { x4 with incarnation := { x4.incarnation with cold_mask := mk x4 } } := by
-      rw [hsynRecvIn]; exact hmk x4
-    exact (TcpEffect.arrive_syn_sent_effect bR bM eR eM c mss ws sack_perm seg bytes shift _).mpr
-      (.syn_received (.no_ack hnoAck0) hnoRst0 hsyn0 hroom' positive
-        (.intro hheard hirs hnxt hagree hrefresh1) hrefresh2 hwl2)
-  refine ⟨c1, c2, irs, nxt, wnd, wl2, mk x4, hheard, hagree, hrun, ?_⟩
-  have h := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_sound bR bM eR eM x4 (mk x4) (hmk x4)
-  unfold ColdMaskSound coldTx coldRx at h ⊢
-  exact h
-
-#print axioms crossing_spec_sound
 
 /-- The SYN-RECEIVED row a crossing `<SYN>` leaves against the SYN-SENT row
 it comes from: the parts `ProcRowOk` reads beyond `arrive_syn_sent_crossing_facts`.
@@ -344,9 +191,10 @@ theorem crossing_native {B E : Type}
           (min after.timers.time_wait.val (min after.timers.persist.val after.timers.idle.val))) ∧
       after.keep_alive_owed = .No ∧ after.keep_alive_from = clock ∧ after.last_heard = clock) ∧
     after.send_cold.rxt = row.send_cold.rxt ∧ after.incarnation.resend = row.incarnation.resend := by
-  obtain ⟨c1, c2, irs, nxt, wnd, wl2, mask, hheard, hagree, hrun, hsound⟩ :=
-    crossing_spec_sound bR bM eR eM { row with now := clock } mss ws sack_perm seg bytes shift v
+  obtain ⟨c1, c2, irs, nxt, wnd, wl2, mask, _, _, _, _, hheard, hagree, _, edge, _, hsound, hrun⟩ :=
+    arrive_syn_sent_crossing_spec bR bM eR eM { row with now := clock } mss ws sack_perm seg bytes shift v
       noAck noRst synSet room positive hshift
+      (crossing_reads_window bR bM eR eM noAck noRst synSet room positive hshift harr)
   rw [harr] at hrun
   have hafter := (Prod.mk.inj (TcpLayerArrive.ok_inj hrun)).2
   -- `agree`: the congestion state it opens.
@@ -375,9 +223,9 @@ theorem crossing_native {B E : Type}
     subst hafter
     exact hcr.trans (congrArg conn.Sending.iss hframe.2.2.1)
   have n_rsh : after.agreed.receive_shift = c2.agreed.receive_shift := by
-    subst hafter; exact crossingRow_receive_shift _ _ _ _ _ _
+    subst hafter; exact crossingRow_receive_shift _ _ _ _ _ _ _
   have n_scal : after.agreed.scaling = c2.agreed.scaling := by
-    subst hafter; exact crossingRow_scaling _ _ _ _ _ _
+    subst hafter; exact crossingRow_scaling _ _ _ _ _ _ _
   have n_sound : ColdMaskSound after := by subst hafter; exact hsound
   -- `agree` as one record update.
   obtain ⟨_ours, _smss, _cg, _mask2, -, -, -, hc2, -⟩ :=

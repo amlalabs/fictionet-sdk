@@ -180,6 +180,10 @@ theorem crossing_sack_repair {B E : Type}
   obtain ⟨c1, c2, irs, nxt, wnd, wl2, mask, -, -, -, -, hheard, hagree, -, harr⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec bR bM eR eM
       c mss ws sack_perm seg bytes shift v noAck noRst synSet room positive hshift
+      (TcpLayerTopHandshakeSynSentCrossingRow.crossing_reads_window bR bM eR eM
+        noAck noRst synSet room positive hshift run)
+  obtain ⟨_, _, _, harr⟩ := harr
+  unfold TcpLayerTopHandshakeSynSentCrossingRow.crossingRow at harr
   rw [run] at harr
   obtain rfl := (Prod.mk.inj (ok_inj harr)).2
   have repair := TcpLayerTopHandshakeConnOps.agree_sack_repair_sync bR bM eR eM hshift hagree
@@ -214,6 +218,10 @@ theorem crossing_shift_native {B E : Type}
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec bR bM eR eM
       { row with now := clock } mss ws sack_perm seg bytes shift v noAck noRst synSet room
       positive hshift
+      (TcpLayerTopHandshakeSynSentCrossingRow.crossing_reads_window bR bM eR eM
+        noAck noRst synSet room positive hshift harr)
+  obtain ⟨_, _, _, harr'⟩ := harr'
+  unfold TcpLayerTopHandshakeSynSentCrossingRow.crossingRow at harr'
   rw [harr] at harr'
   obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj harr')
   obtain ⟨c1', hh, h1st, -⟩ :=
@@ -338,6 +346,10 @@ theorem crossing_syn_timestamp_offer {B E : Type}
   obtain ⟨heard, agreed, _, _, _, _, _, -, -, -, -, heardOk, agreeOk, -, out⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec bR bM eR eM
       { row with now := clock } mss ws sack seg bytes shift v noAck noRst synSet room positive hshift
+      (TcpLayerTopHandshakeSynSentCrossingRow.crossing_reads_window bR bM eR eM
+        noAck noRst synSet room positive hshift run)
+  obtain ⟨_, _, _, out⟩ := out
+  unfold TcpLayerTopHandshakeSynSentCrossingRow.crossingRow at out
   rw [run] at out
   obtain ⟨-, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj out)
   obtain ⟨settings, cold, -⟩ :=
@@ -578,6 +590,10 @@ theorem crossing_last_send_native {B E : Type}
   obtain ⟨heard, agreed, _, _, _, _, _, _, _, _, _, heardRun, agreeRun, _, result⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec bR bM eR eM
       { row with now := clock } mss ws sack seg bytes shift v noAck noRst syn room positive shiftBound
+      (TcpLayerTopHandshakeSynSentCrossingRow.crossing_reads_window bR bM eR eM
+        noAck noRst syn room positive shiftBound run)
+  obtain ⟨_, _, _, result⟩ := result
+  unfold TcpLayerTopHandshakeSynSentCrossingRow.crossingRow at result
   rw [run] at result
   have afterShape := (Prod.mk.inj (ok_inj result)).2
   have heardState := (TcpLayerArrive.heard_frame bR bM eR eM _ _ _ heardRun).2.1.trans state
