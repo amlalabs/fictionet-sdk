@@ -35,7 +35,7 @@ theorem poll_maintenance_frame (laws : TcpStorageLaws TcpMem) (entries : SliceLa
     (ran : iface.InterfaceOf.poll_maintenance tcp udp s timestamp before = ok (s', after)) :
     TcpSlotFrame tcp slot before.tcp after.tcp := by
   obtain ⟨_, _, _, _, _, -, -, told, pull⟩ := poll_maintenance_ran ran
-  exact ((TcpSlotFrame.clocked slot before _).trans (sync_sockets_frame laws slot told)).trans
+  exact ((TcpSlotFrame.clocked slot before _ _).trans (sync_sockets_frame laws slot told)).trans
     (pull_phase_frame laws entries slot pull)
 
 /-- The end of a poll, over a table whose marks are those of a room that stood. -/
@@ -189,7 +189,7 @@ theorem tcpSlotPolled_poll (laws : TcpStorageLaws TcpMem) (law : SliceLawful Ent
   obtain ⟨input, mid, _, _, prepared, loop, sweep, _, _, _⟩ :=
     (public_poll_run_iff driver tcp udp before after timestamp answer).mp ran
   obtain ⟨_, _, _, synced, _, _, first, rest⟩ := pollBeforeEgress_first_socket_phase driver tcp udp prepared
-  have one := ((TcpSlotFrame.clocked slot before.sockets _).trans
+  have one := ((TcpSlotFrame.clocked slot before.sockets _ _).trans
     (first_sync_marks laws slot first)).toTcpSlotMarks
   have two : TcpSlotMarks tcp slot synced.tcp input.state.sockets.tcp := by
     cases rest with
@@ -223,19 +223,19 @@ theorem tcpSlotPolled_poll_egress (laws : TcpStorageLaws TcpMem) (law : SliceLaw
     generalize entry.ifaceState = final at entered
     cases entered with
     | matched _ pull =>
-      exact ((TcpSlotFrame.clocked slot before.sockets _).trans
+      exact ((TcpSlotFrame.clocked slot before.sockets _ _).trans
         (pull_phase_frame laws law slot pull)).toTcpSlotMarks
     | regular _ _ sync pull =>
-      exact (((TcpSlotFrame.clocked slot before.sockets _).trans
+      exact (((TcpSlotFrame.clocked slot before.sockets _ _).trans
         (sync_sockets_slow_frame laws slot sync)).trans
         (pull_phase_frame laws law slot pull)).toTcpSlotMarks
     | @acquiring _ needs _ _ _ _ _ _ _ _ _ _ sync refresh pull prepare =>
       have one : TcpSlotFrame tcp slot before.sockets.tcp synced.tcp := by
         cases needs with
         | true =>
-          exact (TcpSlotFrame.clocked slot before.sockets _).trans
+          exact (TcpSlotFrame.clocked slot before.sockets _ _).trans
             (sync_sockets_slow_frame laws slot sync)
-        | false => obtain rfl := Library.ok_inj sync; exact TcpSlotFrame.clocked slot before.sockets _
+        | false => obtain rfl := Library.ok_inj sync; exact TcpSlotFrame.clocked slot before.sockets _ _
       have pulled := pull_phase_frame laws law slot pull
       rw [refresh_ipv4_bootstrap_tcp refresh] at pulled
       exact ((one.trans pulled).trans (prepare_sockets_bootstrap_frame laws slot prepare)).toTcpSlotMarks
@@ -261,12 +261,12 @@ theorem tcpSlotPolled_poll_ingress_single (laws : TcpStorageLaws TcpMem) (law : 
     generalize ready.ifaceState = final at entered
     cases entered with
     | matched _ pull =>
-      exact (TcpSlotFrame.clocked slot before.sockets _).trans (pull_phase_frame laws law slot pull)
+      exact (TcpSlotFrame.clocked slot before.sockets _ _).trans (pull_phase_frame laws law slot pull)
     | regular _ _ sync pull =>
-      exact ((TcpSlotFrame.clocked slot before.sockets _).trans
+      exact ((TcpSlotFrame.clocked slot before.sockets _ _).trans
         (sync_sockets_slow_frame laws slot sync)).trans (pull_phase_frame laws law slot pull)
     | acquiring _ _ prepare pull again =>
-      exact (((TcpSlotFrame.clocked slot before.sockets _).trans
+      exact (((TcpSlotFrame.clocked slot before.sockets _ _).trans
         (prepare_sockets_bootstrap_frame laws slot prepare)).trans
         (pull_phase_frame laws law slot pull)).trans (prepare_sockets_bootstrap_frame laws slot again)
   cases received with
