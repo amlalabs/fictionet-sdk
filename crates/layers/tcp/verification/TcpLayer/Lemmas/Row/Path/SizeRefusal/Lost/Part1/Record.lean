@@ -48,7 +48,7 @@ theorem size_record_step_bare {l : List (CallsEv Msg)} {cs : Nat → List (Inc M
     (t : Nat) (logTime : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t)
     (timeWaitLive : timeWait inc.agreed inc.proto = true → t < twAnchor inc.agreed inc.proto + 2 * mslMs)
     (cap : Nat)
-    (lowers : fixedHeaderLen + minSendMss ≤ cap ∧ cap < cfgPath deviceMtu rb key (rowIpVersion row) inc.proto) :
+    (lowers : fixedHeaderLen + leastDeviceMss ≤ cap ∧ cap < cfgPath deviceMtu rb key (rowIpVersion row) inc.proto) :
     let next := sizeNext inc t cap none
     HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l ++ (sizeReductionHostTags inc.pair t cap none).map (HostEv.conn nm))
@@ -99,9 +99,8 @@ theorem size_record_step_bare {l : List (CallsEv Msg)} {cs : Nat → List (Inc M
       matched.not_ended matched.not_awaiting_rst matched.not_pending_abort lastAckLive
       timeWaitLive
       ⟨by
-        have floor := lowers.1
-        have floorVal : fixedHeaderLen + minSendMss = 68 := rfl
-        unfold fixedHeaderLen at floorVal ⊢
+        have floor : 20 + 28 ≤ cap := lowers.1
+        unfold fixedHeaderLen
         omega, limitBound⟩
   have traceTime : ∀ entry ∈ entries inc.log, entry.time ≤ t :=
     TcpLayerTopRecoverable.entries_time_le_of_hostReads hR logTime named inc recorded
@@ -151,9 +150,8 @@ theorem size_record_step_bare {l : List (CallsEv Msg)} {cs : Nat → List (Inc M
     · exact matched.path_room event old time limit kind
     · rcases kind with equal | impossible
       · cases equal
-        have floor := lowers.1
-        have floorVal : fixedHeaderLen + minSendMss = 68 := rfl
-        unfold fixedHeaderLen at floorVal ⊢
+        have floor : 20 + 28 ≤ cap := lowers.1
+        unfold fixedHeaderLen
         omega
       · cases impossible
 

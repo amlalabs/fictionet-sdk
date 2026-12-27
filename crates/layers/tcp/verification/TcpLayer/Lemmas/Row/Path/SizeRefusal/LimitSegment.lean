@@ -1,7 +1,7 @@
 import FictionetLayerTcp
 import Library
 import TcpLayer.Effect.Icmp.PathMtu
-import TcpLayer.Effect.Conn.FlooredSendMss
+import TcpLayer.Effect.Icmp.Constants
 import TcpLayer.Effect.Arrive.Constants
 
 /-! # `Conn::limit_segment` for a size refusal
@@ -10,7 +10,7 @@ IP refused a SEND as larger than it may send whole and named the most
 transport octets it takes, `cap` (RFC 9293 section 3.7.1: MMS_S, the
 largest transport message IP can send). `limit_segment` with
 `Limit::Segment cap` takes `cap - 20` as the path MSS: a limit leaving fewer
-than `MIN_SEND_MSS` (48) octets changes nothing (`SegmentLimitRun.small`);
+than `MIN_DEVICE_MSS` (28) octets changes nothing (`SegmentLimitRun.small`);
 otherwise the path MSS and the send MSS are lowered to what the limit
 leaves (each lowered only; a lowered send MSS owes a segment) and the
 congestion state follows the new SMSS (`TcpEffect.PathWindow`), the same
@@ -42,11 +42,11 @@ theorem segmentOptions_val (self : conn.Conn B E) :
 
 /-- What a run of `limit_segment` with `Limit::Segment cap` left the row as. -/
 inductive SegmentLimitRun (self : conn.Conn B E) (cap : U32) : conn.Conn B E → Prop
-  /-- The limit leaves fewer than `MIN_SEND_MSS` octets: the row as it was. -/
-  | small (below : cap.val - 20 < 48) : SegmentLimitRun self cap self
+  /-- The limit leaves fewer than `MIN_DEVICE_MSS` octets: the row as it was. -/
+  | small (below : cap.val - 20 < 28) : SegmentLimitRun self cap self
   /-- The limit is written: path MSS `rawMss`, send MSS `mss`. -/
   | written {rawMss mss : U64} {c : congestion.Congestion}
-      (atLeast : 48 ≤ cap.val - 20)
+      (atLeast : 28 ≤ cap.val - 20)
       (rawMssVal : rawMss.val = cap.val - 20)
       (mssVal : mss.val = rawMss.val - (segmentOptions self).val)
       (window : TcpEffect.PathWindow self mss c) :
@@ -116,42 +116,42 @@ theorem lower_send_mss_effect (self : conn.Conn B E) (raw options : U64) (after 
     rw [← Library.ok_inj run]
     rfl
 
+/-- `limit_segment` with `Limit::Segment cap`: a limit leaving fewer than
+`MIN_DEVICE_MSS` (28) octets leaves the row; any other is `lower_send_mss` of
+`cap - 20` with the options every segment of the row carries. -/
+theorem limit_segment_eq (self : conn.Conn B E) (cap : U32) (total header : U16) :
+    ∃ raw : U64, raw.val = cap.val - 20 ∧
+      icmp.Conn.limit_segment iR iM eR eM self (.Segment cap) total header =
+        if cap.val - 20 < 28 then ok self
+        else icmp.Conn.lower_send_mss iR iM eR eM self raw (segmentOptions self) := by
+  have rawVal : (core.num.U64.saturating_sub (core.convert.num.FromU64U32.from cap) 20#u64).val =
+      cap.val - 20 := by
+    rw [Library.u64_saturating_sub_val, core.convert.num.FromU64U32.from_val_eq]; rfl
+  unfold icmp.Conn.limit_segment segmentOptions
+  simp only [lift, bind_ok]
+  generalize core.num.U64.saturating_sub (core.convert.num.FromU64U32.from cap) 20#u64 = raw at rawVal ⊢
+  refine ⟨raw, rawVal, ?_⟩
+  have floor : raw < icmp.MIN_DEVICE_MSS ↔ cap.val - 20 < 28 := by
+    have := icmp.MIN_DEVICE_MSS_val; scalar_tac
+  simp only [floor]
+  split
+  · rfl
+  · cases stamps : self.incarnation.agreed.stamps <;> simp only [bind_ok, uncurry_apply_pair] <;>
+      exact congrArg (icmp.Conn.lower_send_mss iR iM eR eM · raw _) (by rw [← stamps])
+
 /-- A run of `limit_segment` with `Limit::Segment cap` is a `SegmentLimitRun`. -/
 theorem limit_segment_effect (self : conn.Conn B E) (cap : U32) (total header : U16)
     (after : conn.Conn B E)
     (run : icmp.Conn.limit_segment iR iM eR eM self (.Segment cap) total header = ok after) :
     SegmentLimitRun self cap after := by
-  unfold icmp.Conn.limit_segment at run
-  simp only [lift, bind_ok] at run
-  have capVal : (core.convert.num.FromU64U32.from cap).val = cap.val :=
-    core.convert.num.FromU64U32.from_val_eq cap
-  have rawVal : (core.num.U64.saturating_sub (core.convert.num.FromU64U32.from cap) 20#u64).val =
-      cap.val - 20 := by
-    rw [Library.u64_saturating_sub_val, capVal]; rfl
-  generalize core.num.U64.saturating_sub (core.convert.num.FromU64U32.from cap) 20#u64 = raw at run rawVal
-  by_cases small : raw < conn.MIN_SEND_MSS
-  · rw [ite_eq_left small] at run
-    obtain rfl := (Library.ok_inj run).symm
-    have : raw.val < 48 := by have := conn.MIN_SEND_MSS_val; scalar_tac
-    exact .small (by omega)
-  · rw [ite_eq_right small] at run
-    have atLeast : 48 ≤ raw.val := by have := conn.MIN_SEND_MSS_val; scalar_tac
-    have eta : ({ self with incarnation := { self.incarnation with
-        agreed := { self.incarnation.agreed with stamps := self.incarnation.agreed.stamps } } } :
-        conn.Conn B E) = self := rfl
-    cases hst : self.incarnation.agreed.stamps <;>
-      simp only [hst, bind_ok, uncurry_apply_pair] at run
-    · obtain ⟨mss, c, mv, w, e⟩ := lower_send_mss_effect iR iM eR eM _ raw _ after
-        (by show (0#u64 : U64).val ≤ raw.val; simp) run
-      simp only [← hst] at w e mv
-      rw [eta] at w e
-      have optVal : (segmentOptions self).val = 0 := by rw [segmentOptions_val, hst]
-      exact e ▸ .written (by omega) rawVal (by rw [mv, optVal]; rfl) w
-    · obtain ⟨mss, c, mv, w, e⟩ := lower_send_mss_effect iR iM eR eM _ raw _ after
-        (by rw [arrive.TIMESTAMPS_LEN_val]; omega) run
-      simp only [← hst] at w e
-      rw [eta] at w e
-      have optVal : (segmentOptions self).val = 12 := by rw [segmentOptions_val, hst]
-      exact e ▸ .written (by omega) rawVal (by rw [mv, optVal, arrive.TIMESTAMPS_LEN_val]) w
+  obtain ⟨raw, rawVal, eq⟩ := limit_segment_eq iR iM eR eM self cap total header
+  rw [eq] at run
+  split at run
+  next small => exact Library.ok_inj run ▸ .small small
+  next atLeast =>
+    have options := segmentOptions_val self
+    obtain ⟨mss, c, mssVal, window, rfl⟩ := lower_send_mss_effect iR iM eR eM self raw _ after
+      (by split at options <;> omega) run
+    exact .written (by omega) rawVal mssVal window
 
 end TcpLayerSizeRefusal

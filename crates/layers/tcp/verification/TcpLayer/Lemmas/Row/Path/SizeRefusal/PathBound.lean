@@ -100,11 +100,11 @@ theorem lowers_of_send_lowered {Bf Rn : Type}
     (four : HasFourTuple row.state)
     (range : deviceMtu = 0#u32 ∨ (68 ≤ deviceMtu.val ∧ deviceMtu.val ≤ 65535))
     (rb : Usize) (key : Std.Array U8 32#usize) (cap : Nat)
-    (atLeast : 48 ≤ cap - 20)
+    (atLeast : 28 ≤ cap - 20)
     (lowered : cap - 20 - rowOptions row < row.agreed.send_mss.val) :
-    fixedHeaderLen + minSendMss ≤ cap ∧ cap < cfgPath deviceMtu rb key (rowIpVersion row) inc.proto := by
+    fixedHeaderLen + leastDeviceMss ≤ cap ∧ cap < cfgPath deviceMtu rb key (rowIpVersion row) inc.proto := by
   have bound := send_mss_options_le_path rmi hp four range rb key
-  unfold fixedHeaderLen minSendMss at *
+  unfold fixedHeaderLen leastDeviceMss at *
   constructor <;> omega
 
 end TcpLayerSizeRefusal

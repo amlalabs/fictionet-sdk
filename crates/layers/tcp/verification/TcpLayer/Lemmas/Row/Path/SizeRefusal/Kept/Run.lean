@@ -62,16 +62,12 @@ theorem lower_send_mss_ok (self : conn.Conn B E) (raw options : U64)
 /-- `limit_segment` with `Limit::Segment cap` always answers. -/
 theorem limit_segment_ok (self : conn.Conn B E) (cap : U32) (total header : U16) :
     ∃ after, icmp.Conn.limit_segment iR iM eR eM self (.Segment cap) total header = ok after := by
-  unfold icmp.Conn.limit_segment
-  simp only [lift, bind_ok]
-  generalize core.num.U64.saturating_sub (core.convert.num.FromU64U32.from cap) 20#u64 = raw
-  by_cases small : raw < conn.MIN_SEND_MSS
-  · rw [ite_eq_left small]; exact ⟨_, rfl⟩
-  · rw [ite_eq_right small]
-    have atLeast : 48 ≤ raw.val := by have := conn.MIN_SEND_MSS_val; scalar_tac
-    cases hst : self.incarnation.agreed.stamps <;> simp only [bind_ok, uncurry_apply_pair]
-    · exact lower_send_mss_ok iR iM eR eM _ raw 0#u64 (by simp)
-    · exact lower_send_mss_ok iR iM eR eM _ raw _ (by rw [arrive.TIMESTAMPS_LEN_val]; omega)
+  obtain ⟨raw, rawVal, eq⟩ := limit_segment_eq iR iM eR eM self cap total header
+  rw [eq]
+  split
+  · exact ⟨_, rfl⟩
+  · have options := segmentOptions_val self
+    exact lower_send_mss_ok iR iM eR eM self raw _ (by split at options <;> omega)
 
 /-- `lower_send_mss` that lowers neither the send MSS nor the SMSS writes the
 path MSS alone. -/
@@ -106,46 +102,16 @@ theorem lower_send_mss_kept (self : conn.Conn B E) (raw options : U64)
 /-- A size refusal whose limit fits the send MSS and the SMSS with the options
 writes the path MSS alone, cut to `cap - 20`. -/
 theorem limit_segment_kept (self : conn.Conn B E) (cap : U32) (total header : U16)
-    (atLeast : 48 ≤ cap.val - 20)
+    (atLeast : 28 ≤ cap.val - 20)
     (sendFits : self.incarnation.agreed.send_mss.val + (segmentOptions self).val ≤ cap.val - 20)
     (congFits : self.incarnation.congestion.mss.val + (segmentOptions self).val ≤ cap.val - 20) :
     ∃ pm : U64, pm.val = min self.incarnation.send_cold.path_mss.val (cap.val - 20) ∧
       icmp.Conn.limit_segment iR iM eR eM self (.Segment cap) total header =
         ok (TcpLayerSentFrame.setPath pm self) := by
-  unfold icmp.Conn.limit_segment
-  simp only [lift, bind_ok]
-  have capVal : (core.convert.num.FromU64U32.from cap).val = cap.val :=
-    core.convert.num.FromU64U32.from_val_eq cap
-  have rawVal : (core.num.U64.saturating_sub (core.convert.num.FromU64U32.from cap) 20#u64).val =
-      cap.val - 20 := by
-    rw [Library.u64_saturating_sub_val, capVal]; rfl
-  generalize core.num.U64.saturating_sub (core.convert.num.FromU64U32.from cap) 20#u64 = raw
-    at rawVal ⊢
-  have notSmall : ¬ raw < conn.MIN_SEND_MSS := by
-    have := conn.MIN_SEND_MSS_val
-    intro lt
-    have : raw.val < conn.MIN_SEND_MSS.val := lt
-    omega
-  rw [ite_eq_right notSmall]
-  refine ⟨if raw < self.incarnation.send_cold.path_mss then raw
-    else self.incarnation.send_cold.path_mss, ?_, ?_⟩
-  · split_ifs with h
-    · have : raw.val < self.incarnation.send_cold.path_mss.val := h
-      rw [← rawVal]; omega
-    · have : ¬ raw.val < self.incarnation.send_cold.path_mss.val := h
-      rw [← rawVal]; omega
-  · have opts := segmentOptions_val self
-    cases hst : self.incarnation.agreed.stamps <;> simp only [hst] at opts <;>
-      simp only [bind_ok, uncurry_apply_pair]
-    · rw [show ({ self with incarnation := { self.incarnation with
-          agreed := { self.incarnation.agreed with stamps := conn.Stamps.Off } } } :
-          conn.Conn B E) = self by rw [← hst]]
-      exact lower_send_mss_kept iR iM eR eM self raw 0#u64 (by simp) (by simp; omega)
-        (by simp; omega)
-    · rw [show ({ self with incarnation := { self.incarnation with
-          agreed := { self.incarnation.agreed with stamps := conn.Stamps.On } } } :
-          conn.Conn B E) = self by rw [← hst]]
-      exact lower_send_mss_kept iR iM eR eM self raw _ (by rw [arrive.TIMESTAMPS_LEN_val]; omega)
-        (by rw [arrive.TIMESTAMPS_LEN_val]; omega) (by rw [arrive.TIMESTAMPS_LEN_val]; omega)
+  obtain ⟨raw, rawVal, eq⟩ := limit_segment_eq iR iM eR eM self cap total header
+  have options := segmentOptions_val self
+  rw [eq, ite_eq_right (by omega), lower_send_mss_kept iR iM eR eM self raw _
+    (by split at options <;> omega) (by omega) (by omega)]
+  exact ⟨_, by split <;> scalar_tac, rfl⟩
 
 end TcpLayerSizeRefusal

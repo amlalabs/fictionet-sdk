@@ -586,6 +586,7 @@ public import FictionetLayerTcp.Groups.icmp_Reading_Insts_CoreCmpEq_assert_field
 public import FictionetLayerTcp.Groups.icmp_reading
 public import FictionetLayerTcp.Groups.icmp_Effect
 public import FictionetLayerTcp.Groups.icmp_Effect_Insts_CoreCmpPartialEqEffect_eq
+public import FictionetLayerTcp.Groups.icmp_MIN_DEVICE_MSS
 public import FictionetLayerTcp.Groups.icmp_MIN_PMTU_V4
 public import FictionetLayerTcp.Groups.icmp_MTU_MIN_V6
 public import FictionetLayerTcp.Groups.icmp_plateau_below

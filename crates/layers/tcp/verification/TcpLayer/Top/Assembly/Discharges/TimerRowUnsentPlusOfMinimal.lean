@@ -169,7 +169,7 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     exact unsent_chosen_row mem (s := { s' with rows := t_ref }) selected clockAt hmut hrow_now0
       (TcpLayerSentFrame.sent_ok_path pm hsent) ((backCount _).trans hcnt) hnext
   -- A size refusal goes to `too_large_chosen`.
-  by_cases big : ∃ limit, f = .TooLarge limit ∧ ¬ limit.val - 20 < 48
+  by_cases big : ∃ limit, f = .TooLarge limit ∧ ¬ limit.val - 20 < 28
   · obtain ⟨limit, rfl, big⟩ := big
     obtain ⟨w, hrun⟩ := TcpLayerSizeRefusal.limit_segment_ok
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -183,7 +183,7 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
       exact ⟨s'', es', run, hPlus, hAt, hOn, ⟨row, hslot, .inl waits⟩, lost⟩
     -- the limit keeps the send MSS: it writes the path MSS alone
     have pathCong0 : RowPathCong deviceMtu row inc := hRowsP.path hslot hlast
-    have atLeast : 48 ≤ limit.val - 20 := by omega
+    have atLeast : 28 ≤ limit.val - 20 := by omega
     have optsVal : (TcpLayerSizeRefusal.segmentOptions row).val = rowOptions row := by
       rw [TcpLayerSizeRefusal.segmentOptions_val]
       unfold rowOptions
@@ -226,7 +226,7 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
         tcpEndpointConfig (toHostLog (l ++ es)) cs₀ (tcpCookieTags cookieKey) →
         lowersPath (tcpLocalConfigOf config.receive_bytes deviceMtu key) cs₀ (toHostLog (l ++ es))
           (slotRecordId at_ row) inc.pair limit.val =
-          decide (fixedHeaderLen + minSendMss ≤ limit.val ∧
+          decide (fixedHeaderLen + leastDeviceMss ≤ limit.val ∧
             limit.val < cfgPath deviceMtu config.receive_bytes key (pairVersion inc.pair) inc.proto) :=
       fun cs₀ hr₀ => TcpLayerSizeRefusal.lowersPath_last config.receive_bytes key hR hr₀ named
         hcs_nm (hRows.reopen_no_syn_data _ named) (hRows.listen_start_clean _ named)
@@ -240,12 +240,12 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     · -- the limit lowers the path limit: logged `pathLimited … true`
       obtain ⟨back, hmut, backCount, backRow⟩ := table pm _ tCount tRow
       have lowersAll : ∀ (rb : Usize) (key' : Std.Array U8 32#usize),
-          fixedHeaderLen + minSendMss ≤ limit.val ∧
+          fixedHeaderLen + leastDeviceMss ≤ limit.val ∧
             limit.val < cfgPath deviceMtu rb key' (rowIpVersion row) inc.proto := by
         intro rb key'
         rw [TcpLayerSizeRefusal.cfgPath_indep rb config.receive_bytes key' key]
         refine ⟨?_, lowersLimit⟩
-        unfold fixedHeaderLen minSendMss
+        unfold fixedHeaderLen leastDeviceMss
         omega
       obtain ⟨after, hsent, es', hPlus, hAt, hOn, told, lost⟩ :=
         lost_unsent_step now hd at_ H prep selected H' limit row hslot back backCount backRow _
@@ -274,7 +274,7 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
           exact decide_eq_false (fun lowers => lowersLimit lowers.2))
   -- A terminal IPv6 refusal marks the chosen row before the lost send.
   -- The remaining refusals use the ordinary lost-send path.
-  have smallLimit : ∀ limit, f = .TooLarge limit → limit.val - 20 < 48 := by
+  have smallLimit : ∀ limit, f = .TooLarge limit → limit.val - 20 < 28 := by
     intro limit hf
     by_contra hc
     exact big ⟨limit, hf, hc⟩

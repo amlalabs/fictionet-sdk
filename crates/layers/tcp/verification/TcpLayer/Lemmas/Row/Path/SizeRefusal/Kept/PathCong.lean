@@ -28,7 +28,7 @@ namespace TcpLayerSizeRefusal
 above the log's path limit. -/
 theorem setPath_pathCong_kept {Bf Rn : Type} {row r : conn.Conn Bf Rn} {inc inc2 : Inc Msg}
     {pm : U64} {cap : Nat}
-    (atLeast : 48 ≤ cap - 20) (capLt : cap < 2 ^ 32)
+    (atLeast : 28 ≤ cap - 20) (capLt : cap < 2 ^ 32)
     (pmVal : pm.val = min row.send_cold.path_mss.val (cap - 20))
     (sendFits : row.agreed.send_mss.val + rowOptions row ≤ cap - 20)
     (kept : ∀ (rb : Usize) (key : Std.Array U8 32#usize),

@@ -56,7 +56,11 @@ impl DeviceCapabilities {
 /// `send` sends nothing: the interface sends nothing when the storage lent
 /// is shorter than `len`. The octets lent may hold any earlier contents.
 pub trait Device {
-    /// What the device can do.
+    /// What the device can do. The interface reads this once, when it is
+    /// made, and the device keeps to that answer from then on: it takes every
+    /// frame up to that size and changes neither its medium nor its MTU under
+    /// the interface. A device with another MTU gets a new interface, made
+    /// over the same sockets.
     fn capabilities(&self) -> DeviceCapabilities;
 
     /// The oldest received frame, borrowed until [`release`](Device::release),

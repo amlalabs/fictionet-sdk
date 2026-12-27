@@ -25,7 +25,7 @@ theorem limit_segment_not_lowered (self : conn.Conn B E) (cap : U32) (after : co
     (kept : ¬ after.incarnation.agreed.send_mss < self.incarnation.agreed.send_mss)
     (congEq : self.incarnation.congestion.mss = self.incarnation.agreed.send_mss) :
     ∃ pm : U64, after = TcpLayerSentFrame.setPath pm self := by
-  by_cases big : 48 ≤ cap.val - 20
+  by_cases big : 28 ≤ cap.val - 20
   · have sendFits : self.incarnation.agreed.send_mss.val + (segmentOptions self).val ≤
         cap.val - 20 := by
       rcases (limit_segment_effect iR iM eR eM self cap 0#u16 0#u16 after run).write with

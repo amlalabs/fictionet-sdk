@@ -49,11 +49,11 @@ private theorem minRead (current candidate : U64) :
   · rw [ite_eq_right below, Nat.min_eq_left (Nat.le_of_not_gt below)]
 
 /-- A run of `limit_segment` with `Limit::Segment cap` leaves the row as it
-was (a limit leaving fewer than 48 octets) or writes it. -/
+was (a limit leaving fewer than 28 octets) or writes it. -/
 theorem SegmentLimitRun.write {B E : Type} {row after : conn.Conn B E} {cap : U32}
     (run : SegmentLimitRun row cap after) :
-    (after = row ∧ cap.val - 20 < 48) ∨
-      (48 ≤ cap.val - 20 ∧ SegmentLimitWrite row after cap.val
+    (after = row ∧ cap.val - 20 < 28) ∨
+      (28 ≤ cap.val - 20 ∧ SegmentLimitWrite row after cap.val
         (match row.agreed.stamps with | .Off => 0 | .On => 12)) := by
   cases run with
   | small below => exact Or.inl ⟨rfl, below⟩

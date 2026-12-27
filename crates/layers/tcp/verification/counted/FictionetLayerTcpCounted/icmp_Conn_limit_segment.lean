@@ -34,7 +34,7 @@ def icmp.Conn.limit_segment
   | icmp.Limit.Segment cap =>
     let i ← _root_.Counted.lift (lift (core.convert.num.FromU64U32.from cap))
     let raw_mss ← _root_.Counted.lift (lift (core.num.U64.saturating_sub i 20#u64))
-    if raw_mss < conn.MIN_SEND_MSS
+    if raw_mss < icmp.MIN_DEVICE_MSS
     then _root_.Counted.C.pure self
     else
       let (s, options) ←
