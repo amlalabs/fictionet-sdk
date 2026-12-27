@@ -884,6 +884,7 @@ public import FictionetLayerTcp.Groups.stream_Tcp_status
 public import FictionetLayerTcp.Groups.stream_Tcp_row_unread
 public import FictionetLayerTcp.Groups.stream_Tcp_row_ready
 public import FictionetLayerTcp.Groups.stream_Tcp_row_state
+public import FictionetLayerTcp.Groups.stream_Tcp_row_syn_acknowledged
 public import FictionetLayerTcp.Groups.user_Conn_in_use
 public import FictionetLayerTcp.Groups.stream_Tcp_in_use_loop
 public import FictionetLayerTcp.Groups.stream_Tcp_names_left

@@ -137,7 +137,7 @@ private theorem rearm_of_accept {before after : AppVecState 7172#usize 6000#usiz
         Nonempty (Rearm port listenerOptions before.sockets (some fresh) after.sockets)) := by
   generalize sockets : after.sockets = ss' at accepted ⊢
   cases accept_run accepted with
-  | handover _ _ _ _ run usable =>
+  | handover _ _ _ _ _ run usable =>
     cases run with
     | @listening _ _ _ _ _ listened _ add set listen =>
       obtain rfl := Option.some.inj row

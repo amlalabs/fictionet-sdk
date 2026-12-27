@@ -44,21 +44,22 @@ section Row
 variable {s : Tcp M Bf Rn Rw Ow} {slot : Usize} {row : conn.Conn Bf Rn}
 
 /-- The reads of a place, together. -/
-theorem places_of {state unread ready send recv can}
+theorem places_of {state unread ready send recv can acked}
     (isState : stream.Tcp.row_state mem s slot = ok state)
     (isUnread : stream.Tcp.row_unread mem s slot = ok unread)
     (isReady : stream.Tcp.row_ready mem s slot = ok ready)
     (isSend : stream.Tcp.row_may_send mem s slot = ok send)
     (isRecv : stream.Tcp.row_may_recv mem s slot = ok recv)
-    (isCan : stream.Tcp.row_can_send mem s slot = ok can) :
+    (isCan : stream.Tcp.row_can_send mem s slot = ok can)
+    (isAcked : stream.Tcp.row_syn_acknowledged mem s slot = ok acked) :
     (stackFns mem).places s slot =
-      ok { state, unread, ready, maySend := send, mayRecv := recv, canSend := can } := by
-  simp only [stackFns, isState, isUnread, isReady, isSend, isRecv, isCan, Std.bind_ok]
+      ok { state, unread, ready, maySend := send, mayRecv := recv, canSend := can, synAcknowledged := acked } := by
+  simp only [stackFns, isState, isUnread, isReady, isSend, isRecv, isCan, isAcked, Std.bind_ok]
 
 theorem places_nothing (nothing : SaysNothing mem s slot) :
     ∃ r, (stackFns mem).places s slot = ok r ∧ r.Nothing :=
-  let ⟨a, b, c, d, e, f⟩ := nothing
-  ⟨_, places_of a b c d e f, rfl⟩
+  let ⟨a, b, c, d, e, f, g⟩ := nothing
+  ⟨_, places_of a b c d e f g, rfl⟩
 
 /-- The reads of a row, and what they say of a log that says what the row does. -/
 theorem places_row (present : SlotSome mem s slot row) (ring : RingWf (bufLaw laws) row.send_buffer) :
@@ -67,12 +68,14 @@ theorem places_row (present : SlotSome mem s slot row) (ring : RingWf (bufLaw la
         stateTold row.state = stateNow a tr stands → row.recv_buffer.len.val = ready a tr →
         (row.state ≠ .Listen → row.state ≠ .Closed → row.send_buffer.len.val = unacked a tr) →
         (row.state ≠ .Closed → (tr.any Entry.closeCall = true ↔ row.send.fin ≠ .None)) →
+        (HasFourTuple row.state → established a (proj tr) = decide (row.send.iss.val < row.send.una.val)) →
         r.Say (TcpLayerAnswers.sendSize laws row) a tr stands := by
   have read := present.choose_spec.2.2
   obtain ⟨room, free, total⟩ := TcpLayerTopDataRing.ring_room_spec _ _ ring
   refine ⟨_, places_of (row_state_some read) (row_unread_some read) (row_ready_some read)
-    (row_may_send_some read) (row_may_recv_some read) (row_can_send_some read free), rfl,
-    fun a tr stands is unread queued closed => ?_⟩
+    (row_may_send_some read) (row_may_recv_some read) (row_can_send_some read free)
+    (row_syn_acknowledged_some read), rfl,
+    fun a tr stands is unread queued closed acknowledged => ?_⟩
   change row.incarnation.state ≠ _ → row.incarnation.state ≠ _ → _ at queued
   change row.incarnation.state ≠ _ → (_ ↔ row.incarnation.send.fin ≠ _) at closed
   change stateTold row.incarnation.state = _ at is
@@ -84,7 +87,9 @@ theorem places_row (present : SlotSome mem s slot row) (ring : RingWf (bufLaw la
       have shut := closed (by rw [at_]; exact nofun)
       cases fin : row.incarnation.send.fin <;> simp_all
     all_goals simp
-  refine ⟨is, unread, by rw [← unread, decide_eq_true_iff], sends, ?_, ?_⟩
+  change HasFourTuple row.incarnation.state →
+    _ = decide (row.incarnation.send.iss.val < row.incarnation.send.una.val) at acknowledged
+  refine ⟨is, unread, by rw [← unread, decide_eq_true_iff], sends, ?_, ?_, ?_⟩
   · unfold MayReceive
     rw [← is, ← unread]
     cases row.incarnation.state <;> simp [receivesIn, stateTold]
@@ -97,6 +102,16 @@ theorem places_row (present : SlotSome mem s slot row) (ring : RingWf (bufLaw la
     rw [← queued open_.1 open_.2]
     unfold TcpLayerAnswers.sendSize
     omega
+  · have connected : hasSyn row.incarnation.state = true ↔ stands = .connected := by
+      have other := connState_ne_listen a tr
+      cases stands <;> cases at_ : row.incarnation.state <;>
+        simp_all [hasSyn, stateNow, stateTold]
+    rw [Bool.and_eq_true, connected, decide_eq_true_iff]
+    refine and_congr_right fun on => ?_
+    have four : HasFourTuple row.incarnation.state := by
+      have has := connected.mpr on
+      cases at_ : row.incarnation.state <;> first | trivial | simp [at_, hasSyn] at has
+    rw [acknowledged four, decide_eq_true_iff]
 
 end Row
 
@@ -187,9 +202,11 @@ theorem SizedRel.places (given : SizedRel mem laws c s l h) (slot : Usize) :
     obtain ⟨last', isLast', unread⟩ := closed_row_says base own rows reads.tags there closed numbered owned
       (mem_names_of_nameGiven own_) held.2.1
     obtain rfl := Option.some.inj (isLast.symm.trans isLast')
-    exact say _ _ _ none_ unread (fun _ open_ => (open_ closed).elim) fun open_ => (open_ closed).elim
+    exact say _ _ _ none_ unread (fun _ open_ => (open_ closed).elim) (fun open_ => (open_ closed).elim)
+      fun four => (closed ▸ four).elim
   · obtain ⟨last, isLast, said⟩ := row_says base own rows reads.tags there closed
     exact ⟨last, _, isLast, given.sendBuffer there, state.symm.trans said.state,
-      fun _ => say _ _ _ said.state said.unread (fun live _ => said.queued live) fun _ => said.closed⟩
+      fun _ => say _ _ _ said.state said.unread (fun live _ => said.queued live) (fun _ => said.closed)
+        said.acknowledged⟩
 
 end TcpLayerAcceptance

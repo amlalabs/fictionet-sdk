@@ -310,7 +310,7 @@ theorem TcpTableLive.numbered_accept (live : TcpTableLive p m ss.tcp) (ready : T
     (run : sockets.listener.SocketSet.accept p.tcp p.udp ss listener = ok (answer, after, kept)) :
     TcpRowsNumbered p.tcp after.tcp := by
   cases accept_run run with
-  | unarmed _ arm | handover _ _ _ _ arm => exact live.numbered_listen_fresh ready numbered arm
+  | unarmed _ arm | handover _ _ _ _ _ arm => exact live.numbered_listen_fresh ready numbered arm
   | port | hopLimit | stale | pending => exact numbered
   | relisten row _ _ _ listen | relistenRefused row _ _ _ listen _ =>
     exact live.numbered_listen ready.entries numbered (minted _ row) listen

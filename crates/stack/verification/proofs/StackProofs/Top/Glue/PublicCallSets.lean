@@ -51,7 +51,7 @@ private theorem accept_count {listener answer kept}
     (ran : sockets.listener.SocketSet.accept tcp udp ss listener = ok (answer, after, kept)) :
     after.config_gen = ss.config_gen := by
   cases accept_run ran with
-  | unarmed _ run | handover _ _ _ _ run => exact run.count
+  | unarmed _ run | handover _ _ _ _ _ run => exact run.count
   | _ => rfl
 
 private theorem add_udp_count {answer} (ran : sockets.SocketSet.add_udp tcp udp ss = ok (answer, after)) :

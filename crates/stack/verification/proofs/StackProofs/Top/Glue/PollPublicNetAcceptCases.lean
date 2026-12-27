@@ -2,6 +2,7 @@ import Library
 import FictionetStack.Groups.sockets_tcp_RecvError
 import FictionetStack.Groups.sockets_listener_SocketSet_accept
 import FictionetStack.Groups.sockets_listener_SocketSet_nothing_to_hand_over
+import FictionetStack.Groups.sockets_tcp_TcpSockets_syn_acknowledged
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_peek
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_name
 
@@ -82,8 +83,17 @@ theorem ListenFreshRun.run {ss ss' : Socks} {endpoint : sockets.ListenEndpoint} 
 def ListenerUsable (listener : Listening) : Prop :=
   listener.«local».port ≠ 0#u16 ∧ listener.options.hop_limit ≠ some 0#u8
 
+variable (tcp) in
+/-- The handshake of the listener's row is not over: the row is in LISTEN or SYN-RECEIVED, or in a later state with
+its own SYN not acknowledged, as after a CLOSE in SYN-RECEIVED (RFC 9293 3.10.4). -/
+def AcceptWaits (table : sockets.tcp.TcpSockets TM TE B G C O) (h : sockets.TcpHandle)
+    (st : sockets.tcp.TcpStatus) : Prop :=
+  st.state = .Listen ∨ st.state = .SynReceived ∨
+    (st.state ≠ .Closed ∧ sockets.tcp.TcpSockets.syn_acknowledged tcp table h = ok false)
+
 /-- What `accept` did, arm by arm. The arm is picked by the listener's port and hop limit, its row, the
-row's state (`status`), on a CLOSED row `nothing_to_hand_over` (`peek h 1` refused with `InvalidState`,
+row's state (`status`), past SYN-RECEIVED whether its SYN is acknowledged (`syn_acknowledged`), on a CLOSED row
+`nothing_to_hand_over` (`peek h 1` refused with `InvalidState`,
 `Refused` or `TimedOut`), and on a fresh row `listen_fresh`'s own arms. -/
 inductive AcceptRun (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (ss : Socks) (listener : Listening) : AcceptAnswer → Socks → Listening → Prop where
@@ -102,10 +112,10 @@ inductive AcceptRun (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMe
       (status : sockets.tcp.TcpSockets.status tcp ss.tcp h = ok (.Err ()))
       (usable : ListenerUsable listener) :
       AcceptRun tcp udp ss listener (.Err .InvalidHandle) ss listener
-  /-- A row in LISTEN or SYN-RECEIVED. -/
+  /-- A row whose handshake is not over. -/
   | pending {h : sockets.TcpHandle} {st : sockets.tcp.TcpStatus} (row : listener.row = some h)
       (status : sockets.tcp.TcpSockets.status tcp ss.tcp h = ok (.Ok st))
-      (state : st.state = .Listen ∨ st.state = .SynReceived) (usable : ListenerUsable listener) :
+      (state : AcceptWaits tcp ss.tcp h st) (usable : ListenerUsable listener) :
       AcceptRun tcp udp ss listener (.Ok none) ss listener
   /-- A CLOSED row with nothing to hand over listens again. -/
   | relisten {h : sockets.TcpHandle} {st : sockets.tcp.TcpStatus} {ts : sockets.tcp.TcpSockets TM TE B G C O}
@@ -124,13 +134,14 @@ inductive AcceptRun (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMe
       (listen : sockets.tcp_calls.TcpSockets.listen tcp ss.tcp h listener.«local» = ok (.Err e, ts))
       (mapped : sockets.listener.listen_refusal e = ok refusal) (usable : ListenerUsable listener) :
       AcceptRun tcp udp ss listener (.Err refusal) { ss with tcp := ts } listener
-  /-- Any other state, or a CLOSED row with an octet or another end: the row is handed over and
-  the listener goes on on a fresh row, or on none. -/
+  /-- A later state with the row's SYN acknowledged, or a CLOSED row with an octet or another end: the row is
+  handed over and the listener goes on on a fresh row, or on none. -/
   | handover {h : sockets.TcpHandle} {st : sockets.tcp.TcpStatus} {fresh : Option sockets.TcpHandle} {ss' : Socks}
       (row : listener.row = some h)
       (status : sockets.tcp.TcpSockets.status tcp ss.tcp h = ok (.Ok st))
       (state : st.state ≠ .Listen ∧ st.state ≠ .SynReceived)
       (closed : st.state = .Closed → sockets.listener.SocketSet.nothing_to_hand_over tcp udp ss h = ok false)
+      (acked : st.state ≠ .Closed → sockets.tcp.TcpSockets.syn_acknowledged tcp ss.tcp h = ok true)
       (run : ListenFreshRun tcp udp ss listener.«local» listener.options fresh ss')
       (usable : ListenerUsable listener) :
       AcceptRun tcp udp ss listener (.Ok (some h)) ss' { listener with row := fresh }
@@ -140,6 +151,7 @@ private theorem handover_run {ss ss' : Socks} {listener kept : Listening} {answe
     (status : sockets.tcp.TcpSockets.status tcp ss.tcp h = ok (.Ok st))
     (state : st.state ≠ .Listen ∧ st.state ≠ .SynReceived)
     (closed : st.state = .Closed → sockets.listener.SocketSet.nothing_to_hand_over tcp udp ss h = ok false)
+    (acked : st.state ≠ .Closed → sockets.tcp.TcpSockets.syn_acknowledged tcp ss.tcp h = ok true)
     (usable : ListenerUsable listener)
     (run : (do
       let (fresh, self1) ← sockets.listener.SocketSet.listen_fresh tcp udp ss listener.«local» listener.options
@@ -147,7 +159,7 @@ private theorem handover_run {ss ss' : Socks} {listener kept : Listening} {answe
     AcceptRun tcp udp ss listener answer ss' kept := by
   obtain ⟨⟨_, _⟩, fresh, run⟩ := Library.bind_ok_inv run
   obtain ⟨rfl, rfl, rfl⟩ := Library.ok_triple_inj run
-  exact .handover row status state closed (listen_fresh_run fresh) usable
+  exact .handover row status state closed acked (listen_fresh_run fresh) usable
 
 /-- How `accept` and `set_options` look at the hop limit. -/
 theorem hop_limit_look (hop : Option U8) :
@@ -221,16 +233,25 @@ theorem accept_run {ss ss' : Socks} {listener kept : Listening} {answer : Accept
             exact .relistenRefused rfl statusRun hs nothing listenRun mapped usable
         | false =>
           simp only [Bool.false_eq_true, ↓reduceIte] at run
-          exact handover_run rfl statusRun (by rw [hs]; exact ⟨nofun, nofun⟩) (fun _ => nothing) usable run
+          exact handover_run rfl statusRun (by rw [hs]; exact ⟨nofun, nofun⟩) (fun _ => nothing)
+            (fun open_ => (open_ hs).elim) usable run
       case Listen =>
         obtain ⟨rfl, rfl, rfl⟩ := Library.ok_triple_inj run
         exact .pending rfl statusRun (.inl hs) usable
       case SynReceived =>
         obtain ⟨rfl, rfl, rfl⟩ := Library.ok_triple_inj run
-        exact .pending rfl statusRun (.inr hs) usable
+        exact .pending rfl statusRun (.inr (.inl hs)) usable
       all_goals
-        exact handover_run rfl statusRun (by rw [hs]; exact ⟨nofun, nofun⟩)
-          (fun closed => by rw [hs] at closed; cases closed) usable run
+        obtain ⟨said, asked, run⟩ := Library.bind_ok_inv run
+        cases said with
+        | true =>
+          simp only [↓reduceIte] at run
+          exact handover_run rfl statusRun (by rw [hs]; exact ⟨nofun, nofun⟩)
+            (fun closed => by rw [hs] at closed; cases closed) (fun _ => asked) usable run
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte] at run
+          obtain ⟨rfl, rfl, rfl⟩ := Library.ok_triple_inj run
+          exact .pending rfl statusRun (.inr (.inr ⟨by rw [hs]; nofun, asked⟩)) usable
 
 /-- What `accept` goes on with when the port is not zero. -/
 private theorem past_port {listener : Listening} (port : listener.«local».port ≠ 0#u16) {α : Type}
@@ -264,10 +285,17 @@ theorem AcceptRun.run {ss ss' : Socks} {listener kept : Listening} {answer : Acc
     simp only [decide_eq_false usable.2, Bool.false_eq_true, row, status, Std.bind_ok, Std.uncurry_apply_pair,
       ↓reduceIte]
     rw [← row]
-  | pending row status state usable =>
+  | @pending h st row status state usable =>
     refine past_port usable.1 ?_
-    rcases state with state | state <;>
-    · simp only [decide_eq_false usable.2, Bool.false_eq_true, row, status, state, Std.bind_ok,
+    rcases state with state | state | ⟨open_, young⟩
+    case inr.inr =>
+      cases state : st.state <;> first
+        | exact absurd state open_
+        | simp only [decide_eq_false usable.2, Bool.false_eq_true, row, status, state, young, Std.bind_ok,
+            Std.uncurry_apply_pair, ↓reduceIte]
+          rw [← row]
+    all_goals
+      simp only [decide_eq_false usable.2, Bool.false_eq_true, row, status, state, Std.bind_ok,
         Std.uncurry_apply_pair, ↓reduceIte]
       rw [← row]
   | relisten row status closed nothing listen usable =>
@@ -280,15 +308,19 @@ theorem AcceptRun.run {ss ss' : Socks} {listener kept : Listening} {answer : Acc
     simp only [decide_eq_false usable.2, Bool.false_eq_true, row, status, closed, nothing, listen, mapped,
       Std.bind_ok, Std.uncurry_apply_pair, ↓reduceIte]
     rw [← row]
-  | @handover h st _ _ row status state closed run usable =>
+  | @handover h st _ _ row status state closed acked run usable =>
     refine past_port usable.1 ?_
     have fresh := run.run
-    cases hs : st.state <;> simp only [hs] at state closed
-    all_goals first
-      | exact absurd rfl state.1
-      | exact absurd rfl state.2
-      | simp only [decide_eq_false usable.2, Bool.false_eq_true, row, status, hs, closed, fresh, Std.bind_ok,
-          Std.uncurry_apply_pair, ↓reduceIte]
+    by_cases gone : st.state = .Closed
+    · simp only [decide_eq_false usable.2, Bool.false_eq_true, row, status, gone, closed gone, fresh, Std.bind_ok,
+        Std.uncurry_apply_pair, ↓reduceIte]
+    · have asked := acked gone
+      cases hs : st.state <;> first
+        | exact absurd hs gone
+        | exact absurd hs state.1
+        | exact absurd hs state.2
+        | simp only [decide_eq_false usable.2, Bool.false_eq_true, row, status, hs, asked, fresh, Std.bind_ok,
+            Std.uncurry_apply_pair, ↓reduceIte]
 
 /-- `accept` keeps where the listener listens and its settings. -/
 theorem accept_keeps_config {ss ss' : Socks} {listener kept : Listening} {answer : AcceptAnswer}

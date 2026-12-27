@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.SynAcknowledged
 import StackProofs.Top.Accept.TcpRecordAfter
 import StackProofs.Top.Glue.PollTcpLookCases
 import TcpLayer.Top.Calls.ClosedHandshake
@@ -6,7 +7,8 @@ import TcpLayer.Top.Calls.HandshakeStays
 
 /-! # The handshake of the connection `accept` looks at
 
-* `StandsWith.handshake_waits`: in LISTEN and SYN-RECEIVED, where `accept` hands nothing over, it is not done.
+* `StandsWith.handshake_waits`: in LISTEN and SYN-RECEIVED, and in a later state with the row's own SYN not
+  acknowledged, where `accept` hands nothing over, it is not done.
 * `StandsWith.handshake_of_handover`: where `accept` hands a stream over, its handshake is done, or its user ended it,
   and so it stays over host calls that leave its row to it (`TcpTop.handshake_stays`). A socket that listens is never in
   SYN-SENT (`ListensPassive`), and a CLOSED one is handed over only with something to read or to tell
@@ -30,17 +32,23 @@ variable {p : PublicProfile} {before after : p.State} {s : Settings} {n : Nat} {
 
 theorem StandsWith.handshake_waits (stands : StandsWith codeOffsets s n before m g r) (minted : h.tag ≠ 0#u64)
     (has : g.nm h = some nm) (status : sockets.tcp.TcpSockets.status p.tcp before.sockets.tcp h = ok (.Ok st))
-    (waits : st.state = .Listen ∨ st.state = .SynReceived) :
+    (waits : AcceptWaits p.tcp before.sockets.tcp h st) :
     ConnectionNow codeOffsets s r nm fun c log => handshakeDone c.agreed log = false := by
-  obtain ⟨row, read, owned, is⟩ := stands.status_row minted has status
-  rw [is] at waits
-  refine connectionNow_of_log ((TcpTop.open_row_handshake (tcpRel_of_reached stands.reached stands.records stands.holds)
-    read owned.1 ?_).mono fun _ _ said => said.1 ?_)
-  · intro closed
-    simp [closed, tcpSocketState] at waits
-  · unfold TcpTop.BeforeEstablished
-    revert waits
-    cases row.incarnation.state <;> simp [tcpSocketState]
+  obtain ⟨row, read, owned, is, named⟩ := stands.status_row minted has status
+  have rel := tcpRel_of_reached stands.reached stands.records stands.holds
+  have early (waits : tcpSocketState row.incarnation.state = .Listen ∨
+      tcpSocketState row.incarnation.state = .SynReceived) :=
+    connectionNow_of_log ((TcpTop.open_row_handshake rel read owned.1 (fun closed => by
+      simp [closed, tcpSocketState] at waits)).mono fun _ _ said => said.1 (by
+        unfold TcpTop.BeforeEstablished
+        revert waits
+        cases row.incarnation.state <;> simp [tcpSocketState]))
+  rcases waits with waits | waits | ⟨open_, young⟩
+  · exact early (.inl (is.symm.trans waits))
+  · exact early (.inr (is.symm.trans waits))
+  · rw [StackEffect.tcpSockets_syn_acknowledged_at named] at young
+    exact connectionNow_of_log (TcpTop.unacknowledged_row_handshake rel read owned.1
+      (fun closed => open_ (by rw [is, closed]; rfl)) young)
 
 /-- With no octet to read, an end that is told as none of the three is the peer's FIN or its reset. -/
 private theorem ends_of_empty {answer : core.result.Result Unit sockets.tcp.RecvError}
@@ -104,7 +112,7 @@ theorem StandsWith.handshake_of_handover (stands : StandsWith codeOffsets s n be
     (within : ∀ c ∈ calls, NumbersWithin (· ≠ nm.row) c.1 c.2) :
     ConnectionNow codeOffsets s r' nm fun c log => handshakeDone c.agreed log = true ∨ userEnded log = true := by
   have rel := tcpRel_of_reached stands.reached stands.records stands.holds
-  obtain ⟨row, read, owned, is⟩ := stands.status_row minted has status
+  obtain ⟨row, read, owned, is, -⟩ := stands.status_row minted has status
   rw [is] at state closed
   have rel' := rel_after stands.records stands.holds reached log events
   rw [log] at rel'

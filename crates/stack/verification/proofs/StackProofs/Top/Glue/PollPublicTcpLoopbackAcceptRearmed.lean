@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleHandshake
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePoll4Three
 import StackProofs.Top.Glue.PollPublicTcpLoopbackListenerHandoff
 
@@ -108,7 +109,7 @@ private theorem rearmed_accept_added_handle
     core.result.Result (Option sockets.TcpHandle) sockets.listener.AcceptError) = answer at arm
   generalize after.sockets = ss' at arm
   cases arm with
-  | handover _ _ _ _ run =>
+  | handover _ _ _ _ _ run =>
     have rowEq := congrArg sockets.listener.Listening.row keptEq
     cases run with
     | listening _ add _ _ =>
@@ -192,6 +193,13 @@ theorem bare_ip_loopback_three_tcp_rearm_with_continuity
     change established.polled.ss4.tcp.count = _
     rw [established.polled.tcpCount]
     exact handshake.third.ss3TcpCount
+  obtain ⟨began⟩ := TcpLoopback.began_three opened
+  have minted := tag_of_ne_zero fixture.tagEq (by decide)
+  have acknowledged := began.established_acknowledged (by rw [fixture.serverEq]; exact minted)
+    (by rw [fixture.clientEq]; exact minted) handshake.first.poll1 handshake.second.poll2 handshake.third.poll3
+    established.polled.poll4
+    ((TcpTop.row_state_some (by rw [established.rows]; exact loopbackTcpRowsOf_row0 _ _ (some fixture.closedRow))).trans
+      (by rw [established.serverState]; rfl))
   obtain ⟨after, fresh, listening, status, accepted, index, freshServer, freshClient, tag, rows,
       entriesAfter, generation, count, rowServer, rowClient, listenState, listenPort, listenGeneration,
       delay, nativeStatus, state, native⟩ :=
@@ -199,8 +207,8 @@ theorem bare_ip_loopback_three_tcp_rearm_with_continuity
       fixture.server fixture.client established.server handshake.third.ackTx.clientQuiet fixture.closedRow
       first second serverPort rfl rfl rfl serverNonzero serverIndex clientIndex actualServerTag clientTag
       established.rows actualEntries firstNamed secondNamed actualCount actualClock established.polled.tcpNow
-      actualGeneration established.serverState fixture.closedState fixture.closedPending fixture.closedReset
-      fixture.closedNow established.serverQuiet.sendRing (three_fixture_spare_send_ring fixture)
+      actualGeneration established.serverState acknowledged fixture.closedState
+      fixture.closedPending fixture.closedReset fixture.closedNow established.serverQuiet.sendRing (three_fixture_spare_send_ring fixture)
   refine ⟨after, fresh, listening, status, first, second, accepted, index, freshServer, freshClient, tag,
     rows, entriesAfter, generation, count, rowServer, rowClient, listenState, listenPort, listenGeneration,
     delay, nativeStatus, state, ?_⟩

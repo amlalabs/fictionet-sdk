@@ -129,19 +129,22 @@ structure PlaceReads where
   maySend : Bool
   mayRecv : Bool
   canSend : Bool
+  synAcknowledged : Bool
 
 /-- The reads of a place without a connection: it gave no name, or its connection was aborted, which
 flushes what it held (RFC 9293 3.10.5). -/
 def PlaceReads.Nothing (r : PlaceReads) : Prop :=
   r = { state := none, unread := 0#usize, ready := false, maySend := false, mayRecv := false,
-        canSend := false }
+        canSend := false, synAcknowledged := false }
 
-/-- The reads of the place of a connection the application holds. -/
+/-- The reads of the place of a connection the application holds. Its SYN is acknowledged once the handshake
+is done (RFC 9293 3.10.7.4); a CLOSE in SYN-RECEIVED enters FIN-WAIT-1 before that (3.10.4). -/
 def PlaceReads.Say {Message : Type} (buffer : Nat) (a : Agreed) (tr : List (Entry Message)) (stands : Stands)
     (r : PlaceReads) : Prop :=
   r.state = stateNow a tr stands ∧ r.unread.val = TcpLayerAcceptance.ready a tr ∧
     (r.ready = true ↔ 0 < TcpLayerAcceptance.ready a tr) ∧
     (r.maySend = true ↔ MaySend a tr stands) ∧ (r.mayRecv = true ↔ MayReceive a tr stands) ∧
-    (r.canSend = true ↔ MaySend a tr stands ∧ unacked a tr < buffer)
+    (r.canSend = true ↔ MaySend a tr stands ∧ unacked a tr < buffer) ∧
+    (r.synAcknowledged = true ↔ stands = .connected ∧ established a (proj tr) = true)
 
 end TcpLayerAcceptance

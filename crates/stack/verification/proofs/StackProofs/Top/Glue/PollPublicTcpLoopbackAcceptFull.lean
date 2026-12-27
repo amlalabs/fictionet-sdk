@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleHandshake
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePoll4Ack
 import StackProofs.Top.Glue.PollPublicTcpLoopbackListenerHandoff
 
@@ -41,12 +42,19 @@ theorem bare_ip_loopback_tcp_accept_full_with_allocation
   have reachedEntries : established.polled.ss4.tcp.entries.slice.val = [serverEntry, clientEntry] := by
     rw [established.polled.tcpEntries, third.ss3TcpEntries]
     exact entries
+  obtain ⟨began⟩ := TcpLoopback.began_two opened
+  have minted := tag_of_ne_zero fixture.tagEq (by decide)
+  have acknowledged := began.established_acknowledged (by rw [fixture.serverEq]; exact minted)
+    (by rw [fixture.clientEq]; exact minted) first.poll1 second.poll2 third.poll3 established.polled.poll4
+    ((TcpTop.row_state_some (by rw [established.rows]; exact loopbackTcpRowsOf_row0 _ _ none)).trans
+      (by rw [established.serverState]; rfl))
   obtain ⟨accept, same⟩ := bare_ip_loopback_tcp_listener_handoff_full
     (⟨third.iface3, ⟨[], none⟩, established.polled.ss4⟩ : AppVecState 7172#usize 6000#usize BareIpLoopbackState)
     ⟨some fixture.server, ⟨none, serverPort⟩, options⟩ fixture.server
     established.server third.ackTx.clientQuiet serverEntry clientEntry rfl ⟨serverNonzero, hopLimit⟩
     (by rw [fixture.serverEq]) (by rw [tag, fixture.serverEq])
-    established.rows reachedEntries serverNamed clientNamed established.serverState established.serverQuiet.sendRing
+    established.rows reachedEntries serverNamed clientNamed established.serverState acknowledged
+    established.serverQuiet.sendRing
   exact ⟨fixture, opened, first, second, third, established, accept, same,
     loopback_add_tcp_full_of_two_named established.polled.ss4 established.server
       third.ackTx.clientQuiet serverEntry clientEntry established.rows reachedEntries serverNamed clientNamed⟩

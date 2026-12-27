@@ -152,7 +152,7 @@ theorem accept (frame : TcpSettingsFrame tcp I) (set : TcpSettingsSet tcp I) {be
   | pending => exact start
   | relisten _ _ _ _ listen => exact frame.listen listen start
   | relistenRefused _ _ _ _ listen _ => exact frame.listen listen start
-  | handover _ _ _ _ arm => exact fresh arm start
+  | handover _ _ _ _ _ arm => exact fresh arm start
 
 theorem step (frame : TcpSettingsFrame tcp I) (set : TcpSettingsSet tcp I) {before after : Socks}
     (step : SocketSetStep tcp udp before after) (start : I before.tcp) : I after.tcp := by

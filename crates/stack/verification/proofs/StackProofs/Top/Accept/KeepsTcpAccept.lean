@@ -111,13 +111,15 @@ private theorem keepsProgram_accept_handover {h : sockets.TcpHandle} {st : socke
     (state : st.state ≠ .Listen ∧ st.state ≠ .SynReceived)
     (closed : st.state = .Closed →
       sockets.listener.SocketSet.nothing_to_hand_over p.tcp p.udp before.sockets h = ok false)
+    (acked : st.state ≠ .Closed → sockets.tcp.TcpSockets.syn_acknowledged p.tcp before.sockets.tcp h = ok true)
     (arm : ListenFreshRun p.tcp p.udp before.sockets listener.«local» listener.options fresh next)
     (usable : ListenerUsable listener)
     (ran : sockets.listener.SocketSet.accept p.tcp p.udp before.sockets listener =
       ok (.Ok (some h), next, { listener with row := fresh })) :
     KeepsProgram codeOffsets s (PublicCall.accept (p := p) (before := before) listener minted (.Ok (some h)) next
       { listener with row := fresh } ran) :=
-  keeps_accept_fresh ran arm usable (tcpAcceptCalls_handover row status state closed usable) fun told => told.2.2.2.1
+  keeps_accept_fresh ran arm usable (tcpAcceptCalls_handover row status state closed acked usable) fun told =>
+    told.2.2.2.1
 
 /-- `accept` whose CLOSED row had nothing to hand over, and `listen` on it was refused. -/
 private theorem keepsProgram_accept_relisten_refused {h : sockets.TcpHandle} {st : sockets.tcp.TcpStatus} {ts : p.TcpTable}
@@ -156,7 +158,8 @@ theorem keepsProgram_accept (listener kept : sockets.listener.Listening)
   | stale row status =>
     exact keepsProgram_no_call rfl (accept_unknown_no_call row status ran) fun program told => told.2.1 ▸ program
   | unarmed | pending | relisten => apply keepsProgram_accept_none
-  | handover row status state closed arm usable => exact keepsProgram_accept_handover row status state closed arm usable ran
+  | handover row status state closed acked arm usable =>
+    exact keepsProgram_accept_handover row status state closed acked arm usable ran
   | relistenRefused row status closed nothing listen _ usable =>
     exact keepsProgram_accept_relisten_refused row status closed nothing listen usable ran
 

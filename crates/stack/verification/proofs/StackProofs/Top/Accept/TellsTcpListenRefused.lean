@@ -62,7 +62,7 @@ theorem tellsCall_accept_relisten_refused {listener : sockets.listener.Listening
     used | full | ⟨⟨_, has, -⟩, open_⟩
   · exact .names used
   · exact .reset handle row full
-  · obtain ⟨held, read, -, is⟩ := stands.status_row (minted handle row) has status
+  · obtain ⟨held, read, -, is, -⟩ := stands.status_row (minted handle row) has status
     rw [closed] at is
     exact absurd (by revert is; cases held.incarnation.state <;> first | exact fun _ => rfl | exact nofun) (open_ _ held has read)
 

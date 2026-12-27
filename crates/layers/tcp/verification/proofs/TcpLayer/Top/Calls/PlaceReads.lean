@@ -9,7 +9,8 @@ import TcpLayer.Top.Calls.RowReads
 
 /-! # What the reads of a place say of its connection
 
-`Tcp::row_state`, `row_unread`, `row_ready`, `row_may_send`, `row_may_recv`, `row_can_send` and `readable`, from the
+`Tcp::row_state`, `row_unread`, `row_ready`, `row_may_send`, `row_may_recv`, `row_can_send`, `row_syn_acknowledged`
+and `readable`, from the
 log of the connection the place holds: the octets received in order that RECEIVE has not given (RFC 9293
 3.10.3), those given to SEND and not acknowledged (3.10.2), and the CLOSE (3.10.4). None of them returns a
 host: they change nothing. `cs` is the reading of the log that the invariant keeps, `inc` the last
@@ -51,13 +52,14 @@ private theorem saysNothing_of_closed (place : SlotSome mem s slot row) (closed 
     SaysNothing mem s slot := by
   have closed : row.incarnation.state = .Closed := closed
   obtain ⟨room, free, -⟩ := TcpLayerTopDataRing.ring_room_spec _ _ ring
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact row_state_closed (row_read place) closed
   · rw [row_unread_some (row_read place), empty]
   · rw [row_ready_some (row_read place), empty]; rfl
   · rw [row_may_send_some (row_read place), closed]; rfl
   · rw [row_may_recv_some (row_read place), closed, empty]; rfl
   · rw [row_can_send_some (row_read place) free, closed]; rfl
+  · rw [row_syn_acknowledged_some (row_read place), closed]; rfl
 
 /-- A row that is not CLOSED matches the last connection log of its name. -/
 private theorem matched_of_live (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
@@ -310,5 +312,13 @@ theorem readable_held {who : TcpName}
   · intro i lt
     rw [(TcpLayerTopDataUserHelpers.ringByteAt_eq_of_ringBytes_getElem? _ _ wf lt).2]
     exact bytes i lt
+
+/-- `row_syn_acknowledged` answers at every place: the storage reads a row there or none. -/
+theorem row_syn_acknowledged_returns (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (slot : Usize) :
+    ∃ said, stream.Tcp.row_syn_acknowledged mem s slot = ok said := by
+  obtain ⟨found, _, read, -⟩ := laws.rows.1 s.rows slot
+  cases found with
+  | none => exact ⟨_, (row_reads_none read).2.2.2.2.2.2⟩
+  | some row => exact ⟨_, row_syn_acknowledged_some read⟩
 
 end TcpTop

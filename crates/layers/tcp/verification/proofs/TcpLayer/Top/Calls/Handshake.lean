@@ -1,4 +1,6 @@
 import TcpLayer.Top.Calls.ActiveLog
+import TcpLayer.Top.Calls.RowReads
+import TcpLayer.Top.Calls.SynAckedRow
 
 /-! # The handshake of a connection, from the state of its row
 
@@ -68,6 +70,30 @@ theorem open_row_handshake (rel : TcpRel mem laws config key cookieKey deviceMtu
     rw [show ourFinSeq (proj (entries inc.log)) = none from none_] at fin
     cases fin
 
+/-- A connection whose own SYN is not acknowledged is not through its handshake, in whatever state: closed
+in SYN-RECEIVED it is in FIN-WAIT-1 (RFC 9293 3.10.4). -/
+theorem unacknowledged_row_handshake (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
+    (named : row.generation = nm.generation) (open_ : row.incarnation.state ≠ .Closed)
+    (young : stream.Tcp.row_syn_acknowledged mem s nm.row = ok false) :
+    ConnectionLog config key cookieKey deviceMtu l nm fun c log =>
+      established c.agreed (proj (entries log)) = false := by
+  by_cases early : BeforeEstablished row.incarnation.state
+  · exact (open_row_handshake rel read named open_).mono fun _ _ said => said.1 early
+  obtain ⟨-, _, base, -⟩ := id rel
+  obtain ⟨_, _, rows, -⟩ := base.witness
+  refine active_connectionLog rel read named open_ fun _ inc reads _ active => ?_
+  unfold BeforeEstablished at early
+  have four : HasFourTuple row.state := by
+    change HasFourTuple row.incarnation.state
+    cases st : row.incarnation.state <;> first | trivial | simp_all
+  have past : ¬ row.send.iss.val < row.send.una.val := fun lt => by
+    change row.incarnation.send.iss.val < row.incarnation.send.una.val at lt
+    rw [row_syn_acknowledged_some read, decide_eq_true lt, Bool.and_true] at young
+    cases st : row.incarnation.state <;> simp_all [hasSyn]
+  exact (established_of_active reads rows.rows active four).trans (decide_eq_false past)
+
 end TcpTop
 
 #print axioms TcpTop.open_row_handshake
+#print axioms TcpTop.unacknowledged_row_handshake

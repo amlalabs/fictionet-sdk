@@ -101,17 +101,16 @@ theorem accept_unusable_no_call {listener kept : sockets.listener.Listening}
     (PublicCall.accept (p := p) listener named _ _ _ ran).TcpCallsOf [] :=
   ite_eq_left zero
 
-/-- A listener whose row is in LISTEN or SYN-RECEIVED. -/
+/-- A listener whose row is not through its handshake. -/
 theorem accept_pending_no_call {listener kept : sockets.listener.Listening}
     {named : ∀ h, listener.row = some h → h.tag ≠ 0#u64} {st : sockets.tcp.TcpStatus}
     {answer : core.result.Result (Option sockets.TcpHandle) sockets.listener.AcceptError} {next : p.Sockets}
     (held : listener.row = some handle)
     (status : sockets.tcp.TcpSockets.status p.tcp before.sockets.tcp handle = ok (.Ok st))
-    (waits : st.state = .Listen ∨ st.state = .SynReceived)
+    (waits : AcceptWaits p.tcp before.sockets.tcp handle st)
     (ran : sockets.listener.SocketSet.accept p.tcp p.udp before.sockets listener = ok (answer, next, kept)) :
-    (PublicCall.accept (p := p) listener named _ _ _ ran).TcpCallsOf [] := by
-  rcases waits with is | is <;>
-    simp only [PublicCall.TcpCallsOf, tcpAcceptCalls, held, status, is, tcpAcceptWay, Std.bind_ok, ite_self]
+    (PublicCall.accept (p := p) listener named _ _ _ ran).TcpCallsOf [] :=
+  tcpAcceptCalls_pending held status waits
 
 theorem close_unknown_no_call {answer : core.result.Result Unit sockets.tcp.CloseError} {next : p.TcpTable}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Err ()))

@@ -79,7 +79,7 @@ inductive TcpAcceptWay where
   | handsOver
 
 /-- LISTEN and SYN-RECEIVED wait; CLOSED asks whether there is something to hand over; every other
-state hands the row over. -/
+state hands the row over once its SYN is acknowledged. -/
 def tcpAcceptWay : sockets.tcp.State → TcpAcceptWay
   | .Listen | .SynReceived => .waits
   | .Closed => .closed
@@ -87,7 +87,7 @@ def tcpAcceptWay : sockets.tcp.State → TcpAcceptWay
 
 variable (tcp udp) in
 /-- The host calls of `accept`, read off its own path: with port zero or a hop limit of zero, none;
-with no row, those of `listen_fresh`; with a row the table does not hold, or one in LISTEN or SYN-RECEIVED,
+with no row, those of `listen_fresh`; with a row the table does not hold, or one whose handshake is not over,
 none; with a CLOSED row that has nothing to hand over, those of `listen` on it; else those of `listen_fresh`. -/
 def tcpAcceptCalls (ss : Socks) (listener : sockets.listener.Listening) : Result HostCalls :=
   if listener.«local».port = 0#u16 ∨ listener.options.hop_limit = some 0#u8 then ok [] else
@@ -104,7 +104,9 @@ def tcpAcceptCalls (ss : Socks) (listener : sockets.listener.Listening) : Result
         let nothing ← sockets.listener.SocketSet.nothing_to_hand_over tcp udp ss h
         if nothing then tcpListenCalls tcp ss.tcp h listener.«local»
         else tcpListenFreshCalls tcp udp ss listener.«local» listener.options
-      | .handsOver => tcpListenFreshCalls tcp udp ss listener.«local» listener.options
+      | .handsOver => do
+        let acknowledged ← sockets.tcp.TcpSockets.syn_acknowledged tcp ss.tcp h
+        if acknowledged then tcpListenFreshCalls tcp udp ss listener.«local» listener.options else ok []
 
 /-- A row handed over: the calls are those of `listen_fresh`. -/
 theorem tcpAcceptCalls_handover {ss : Socks} {listener : sockets.listener.Listening} {h : sockets.TcpHandle}
@@ -112,14 +114,32 @@ theorem tcpAcceptCalls_handover {ss : Socks} {listener : sockets.listener.Listen
     (status : sockets.tcp.TcpSockets.status tcp ss.tcp h = ok (.Ok st))
     (state : st.state ≠ .Listen ∧ st.state ≠ .SynReceived)
     (closed : st.state = .Closed → sockets.listener.SocketSet.nothing_to_hand_over tcp udp ss h = ok false)
+    (acked : st.state ≠ .Closed → sockets.tcp.TcpSockets.syn_acknowledged tcp ss.tcp h = ok true)
     (usable : ListenerUsable listener) :
     tcpAcceptCalls tcp udp ss listener = tcpListenFreshCalls tcp udp ss listener.«local» listener.options := by
-  cases hs : st.state <;> simp only [hs] at state closed
-  all_goals first
-    | exact absurd rfl state.1
-    | exact absurd rfl state.2
-    | simp only [tcpAcceptCalls, usable.1, usable.2, or_self, row, status, Std.bind_ok, hs, tcpAcceptWay, closed,
-        Bool.false_eq_true, ↓reduceIte]
+  by_cases gone : st.state = .Closed
+  · simp only [tcpAcceptCalls, usable.1, usable.2, or_self, row, status, Std.bind_ok, gone, tcpAcceptWay, closed gone,
+      Bool.false_eq_true, ↓reduceIte]
+  · have asked := acked gone
+    cases hs : st.state <;> first
+      | exact absurd hs gone
+      | exact absurd hs state.1
+      | exact absurd hs state.2
+      | simp only [tcpAcceptCalls, usable.1, usable.2, or_self, row, status, Std.bind_ok, hs, tcpAcceptWay, asked,
+          ↓reduceIte]
+
+/-- A row whose handshake is not over: no call. -/
+theorem tcpAcceptCalls_pending {ss : Socks} {listener : sockets.listener.Listening} {h : sockets.TcpHandle}
+    {st : sockets.tcp.TcpStatus} (row : listener.row = some h)
+    (status : sockets.tcp.TcpSockets.status tcp ss.tcp h = ok (.Ok st)) (waits : AcceptWaits tcp ss.tcp h st) :
+    tcpAcceptCalls tcp udp ss listener = ok [] := by
+  rcases waits with state | state | ⟨open_, young⟩
+  case inr.inr =>
+    cases state : st.state <;> first
+      | exact absurd state open_
+      | simp only [tcpAcceptCalls, row, status, Std.bind_ok, state, tcpAcceptWay, young, Bool.false_eq_true,
+          ↓reduceIte, ite_self]
+  all_goals simp only [tcpAcceptCalls, row, status, Std.bind_ok, state, tcpAcceptWay, ite_self]
 
 theorem tcpAcceptCalls_relisten {ss : Socks} {listener : sockets.listener.Listening} {h : sockets.TcpHandle}
     {st : sockets.tcp.TcpStatus} (row : listener.row = some h)
@@ -144,15 +164,13 @@ theorem public_tcp_accept_calls {laws : _} (law : RowsLawful TcpRows) {ss ss' : 
     obtain ⟨calls, named, done⟩ := arm.calls (laws := laws) (mtu := mtu) law
     exact ⟨calls, by simp only [tcpAcceptCalls, usable.1, usable.2, or_self, ↓reduceIte, row, named], done⟩
   | stale row status => exact ⟨[], by simp only [tcpAcceptCalls, row, status, Std.bind_ok, ite_self], .refl _, rfl⟩
-  | pending row status state =>
-    rcases state with state | state <;>
-      exact ⟨[], by simp only [tcpAcceptCalls, row, status, Std.bind_ok, state, tcpAcceptWay, ite_self], .refl _, rfl⟩
+  | pending row status state => exact ⟨[], tcpAcceptCalls_pending row status state, .refl _, rfl⟩
   | relisten row status closed nothing listen usable | relistenRefused row status closed nothing listen _ usable =>
     obtain ⟨calls, named, ran⟩ := public_tcp_listen_calls (laws := laws) (mtu := mtu) law (fun _ _ => trivial) listen
     exact ⟨calls, (tcpAcceptCalls_relisten row status closed nothing usable).trans named, ran, rfl⟩
-  | handover row status state closed arm usable =>
+  | handover row status state closed acked arm usable =>
     obtain ⟨calls, named, done⟩ := arm.calls (laws := laws) (mtu := mtu) law
-    exact ⟨calls, (tcpAcceptCalls_handover row status state closed usable).trans named, done⟩
+    exact ⟨calls, (tcpAcceptCalls_handover row status state closed acked usable).trans named, done⟩
 
 #print axioms ListenFreshRun.calls
 #print axioms public_tcp_accept_calls

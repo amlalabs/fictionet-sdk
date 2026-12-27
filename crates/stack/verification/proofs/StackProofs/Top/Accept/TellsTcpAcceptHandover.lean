@@ -21,6 +21,7 @@ theorem tellsCall_accept_handover {listener : sockets.listener.Listening}
     (state : st.state ≠ .Listen ∧ st.state ≠ .SynReceived)
     (closed : st.state = .Closed →
       sockets.listener.SocketSet.nothing_to_hand_over p.tcp p.udp before.sockets h = ok false)
+    (acked : st.state ≠ .Closed → sockets.tcp.TcpSockets.syn_acknowledged p.tcp before.sockets.tcp h = ok true)
     (arm : ListenFreshRun p.tcp p.udp before.sockets listener.«local» listener.options fresh next)
     (usable : ListenerUsable listener)
     (ran : sockets.listener.SocketSet.accept p.tcp p.udp before.sockets listener =
@@ -33,7 +34,7 @@ theorem tellsCall_accept_handover {listener : sockets.listener.Listening}
   refine tellsCall_tcp named @fun _ m _ _ steps _ stands _ _ reached _ => ?_
   obtain ⟨_, again, made, -⟩ := calls_ m.base.mtu
   cases Library.ok_inj (named.symm.trans again)
-  have named := (tcpAcceptCalls_handover row status state closed usable).symm.trans named
+  have named := (tcpAcceptCalls_handover row status state closed acked usable).symm.trans named
   obtain ⟨told, next⟩ := stands.next_row usable arm named made steps
   refine ⟨told, row, rfl, rfl, next, fun listens nm has => ?_⟩
   obtain ⟨held, at_row⟩ := stands.program.tcpTable.name_row has

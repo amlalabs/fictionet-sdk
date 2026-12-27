@@ -210,17 +210,15 @@ theorem tcp_accept_sets_kept (ready : TcpTableReady tcp ss.tcp) {listener kept :
   | unarmed row arm usable =>
     simp only [tcpAcceptCalls, usable.1, usable.2, or_self, row, ↓reduceIte] at named
     exact arm.sets_kept entries ready named
-  | handover row status state closed arm usable =>
-    exact arm.sets_kept entries ready ((tcpAcceptCalls_handover row status state closed usable).symm.trans named)
+  | handover row status state closed acked arm usable =>
+    exact arm.sets_kept entries ready ((tcpAcceptCalls_handover row status state closed acked usable).symm.trans named)
   | stale row status =>
     simp only [tcpAcceptCalls, row, status, Std.bind_ok, ite_self] at named
     cases Library.ok_inj named
     exact .nil
   | pending row status state =>
-    rcases state with state | state <;>
-    · simp only [tcpAcceptCalls, row, status, Std.bind_ok, state, tcpAcceptWay, ite_self] at named
-      cases Library.ok_inj named
-      exact .nil
+    cases Library.ok_inj ((tcpAcceptCalls_pending row status state).symm.trans named)
+    exact .nil
   | relisten row status closed nothing listen usable | relistenRefused row status closed nothing listen _ usable =>
     exact tcp_listen_sets_kept entries ready.entries (minted _ row) listen
       ((tcpAcceptCalls_relisten row status closed nothing usable).symm.trans named)

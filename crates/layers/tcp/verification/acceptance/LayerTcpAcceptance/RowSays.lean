@@ -3,12 +3,13 @@ import LayerTcpAcceptance.EndedSays
 import LayerTcpAcceptance.NamedReadings
 import TcpLayer.Lemmas.Data.General.Env.Acked
 import TcpLayer.Lemmas.Timers.OfferRow.Inputs
+import TcpLayer.Top.Calls.SynAckedRow
 import TcpLayer.Top.Join.RecordEveryReading
 
 /-! # What a row says of its connection, in every reading of the log
 
 The reads by name and by place answer from the row. `RowSays` says what the log makes of it: the state (RFC
-9293 3.3.2), the octets ready and those not acknowledged (3.10.3, 3.10.2), and the two FINs.
+9293 3.3.2), the octets ready and those not acknowledged (3.10.3, 3.10.2), the two FINs, and the end of the handshake.
 
 * `row_says`: a row that is not CLOSED, in every reading.
 * `closed_row_says`: a CLOSED row whose name the application holds. -/
@@ -31,6 +32,7 @@ structure RowSays {B E : Type} (row : conn.Conn B E) (a : Agreed) (tr : List (En
   queued : row.state ≠ .Listen → row.send_buffer.len.val = unacked a tr
   closed : tr.any Entry.closeCall = true ↔ row.send.fin ≠ .None
   peerFin : (peerFinSeq a (proj tr)).isSome = row.recv.fin
+  acknowledged : HasFourTuple row.state → established a (proj tr) = decide (row.send.iss.val < row.send.una.val)
 
 /-- Another reading of the same connection says the same. -/
 theorem RowSays.other {B E : Type} {row : conn.Conn B E} {a₁ a₂ : Agreed} {tr₁ tr₂ : List (Entry Msg)}
@@ -45,6 +47,7 @@ theorem RowSays.other {B E : Type} {row : conn.Conn B E} {a₁ a₂ : Agreed} {t
   queued live := by rw [said.queued live]; unfold unacked written; rw [sends, same.acked]
   closed := closes ▸ said.closed
   peerFin := same.peerFin ▸ said.peerFin
+  acknowledged four := (Uniq.established_eq a₁ a₂ proto).symm.trans (said.acknowledged four)
 
 section
 
@@ -112,7 +115,8 @@ theorem row_says_own (related : TcpTopInvPlus mem laws config key cookieKey devi
     have open_ := active.2.1
     cases state : row.state <;> trivial
   refine ⟨?_, (receive_open reads rows.rows active).1.symm,
-    fun past => queued_of_active reads rows.rows active (four past), closeCall_iff rows.rows active, fin⟩
+    fun past => queued_of_active reads rows.rows active (four past), closeCall_iff rows.rows active, fin,
+    TcpTop.established_of_active reads rows.rows active⟩
   rw [stand]
   by_cases listens : row.state = .Listen
   · rw [listens]

@@ -75,7 +75,8 @@ def stackFns : Fns := fun mem =>
       let maySend ← stream.Tcp.row_may_send mem s slot
       let mayRecv ← stream.Tcp.row_may_recv mem s slot
       let canSend ← stream.Tcp.row_can_send mem s slot
-      ok { state, unread, ready, maySend, mayRecv, canSend }
+      let synAcknowledged ← stream.Tcp.row_syn_acknowledged mem s slot
+      ok { state, unread, ready, maySend, mayRecv, canSend, synAcknowledged }
     inUse := stream.Tcp.in_use mem
     namesLeft := stream.Tcp.names_left mem
     waitsBelow := Tcp.waits_below mem
