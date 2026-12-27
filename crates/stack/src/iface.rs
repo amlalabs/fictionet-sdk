@@ -202,6 +202,12 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         &mut self.cx
     }
 
+    /// What a TCP `connect` takes: what the sockets read of the interface,
+    /// and the stack, which chooses the source.
+    pub const fn context_and_stack(&mut self) -> (&mut Context, &Stack<R, MB>) {
+        (&mut self.cx, &self.stack)
+    }
+
     /// What the sockets read of the interface, to read.
     #[must_use]
     pub const fn context_ref(&self) -> &Context {

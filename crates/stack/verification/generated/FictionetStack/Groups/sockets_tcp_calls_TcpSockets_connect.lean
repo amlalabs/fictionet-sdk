@@ -6,6 +6,7 @@ public import FictionetLayerTcp.Groups.Tcp_set_device_mtu
 public import FictionetStack.Groups.iface_Addressing
 public import FictionetStack.Groups.iface_context_Context_draw_port
 public import FictionetStack.Groups.iface_context_Context_impl_device_ip_mtu
+public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_Endpoint
 public import FictionetStack.Groups.sockets_ListenEndpoint
@@ -42,12 +43,12 @@ namespace fictionet_stack
 def sockets.tcp_calls.TcpSockets.connect
   {TM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Buffer : Type _}
   {Clause0_Clause0_Runs : Type _} {Clause0_Clause0_Rows : Type _}
-  {Clause0_Clause0_Owed : Type _} (TcpMemoryInst : sockets.TcpMemory TM
-  Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
-  Clause0_Clause0_Rows Clause0_Clause0_Owed)
+  {Clause0_Clause0_Owed : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (TcpMemoryInst : sockets.TcpMemory TM Clause0_Entries Clause0_Clause0_Buffer
+  Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed)
   (self : sockets.tcp.TcpSockets TM Clause0_Entries Clause0_Clause0_Buffer
   Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed)
-  (h : sockets.TcpHandle) (cx : iface.context.Context)
+  (h : sockets.TcpHandle) (cx : iface.context.Context) (stack : Stack R MB)
   (remote : sockets.Endpoint) («local» : sockets.ListenEndpoint) :
   Result ((core.result.Result Unit sockets.tcp.ConnectError) ×
     (sockets.tcp.TcpSockets TM Clause0_Entries Clause0_Clause0_Buffer
@@ -73,7 +74,7 @@ def sockets.tcp_calls.TcpSockets.connect
       | sockets.tcp.State.TimeWait => ok true
     if b
     then
-      let r1 ← sockets.tcp_calls.active_ends cx remote «local»
+      let r1 ← sockets.tcp_calls.active_ends cx stack remote «local»
       let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf with
       | core.ops.control_flow.ControlFlow.Continue val =>

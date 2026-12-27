@@ -1,6 +1,5 @@
 import NetProofs.Lemmas.Calls.GivenList
 import NetProofs.Lemmas.Calls.ShownList
-import StackProofs.Effect.InterfaceContextRef
 import StackProofs.Effect.InterfaceStack
 
 /-! # What a user reads of an interface is the stack's answer -/
@@ -61,7 +60,7 @@ theorem source_address {destination : fictionet_net.wire.IpAddress} {answer}
     (ran : fictionet_net.net.Net.source_address p.tcp p.udp n destination = ok answer) :
     ∃ source below, answer = source.map shownAddress ∧
       Leaves (before := stateOf n dev) (one (.sourceFor (givenAddress destination) source below)) (stateOf n dev) := by
-  simp only [fictionet_net.net.Net.source_address, fictionet_net.iface.InterfaceOf.get_source_address, StackEffect.interface_context_ref_eq,
+  simp only [fictionet_net.net.Net.source_address, fictionet_net.iface.InterfaceOf.get_source_address, StackEffect.interface_stack_eq,
     address_of_eq, Std.bind_ok] at ran
   obtain ⟨source, below, rest⟩ := Counted.bind_ok_inv ran
   refine ⟨source, below, ?_, rfl⟩

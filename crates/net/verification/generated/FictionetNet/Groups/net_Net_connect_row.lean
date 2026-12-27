@@ -10,7 +10,7 @@ public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_tcp_OptionsError
 public import FictionetStack.Groups.sockets_tcp_TcpOptions
 public import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_connect
-public import FictionetNet.Groups.iface_InterfaceOf_context
+public import FictionetNet.Groups.iface_InterfaceOf_context_and_stack
 public import FictionetNet.Groups.net_error_Error
 public import FictionetNet.Groups.net_Net
 public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromConnectError_from
@@ -71,13 +71,14 @@ def net.Net.connect_row
       fictionet_stacksocketsTcpMemoryInst tcp h options
   match r with
   | core.result.Result.Ok _ =>
-    let (c, context_back) ← iface.InterfaceOf.context self.iface
-    let (r1, tcp2, c1) ←
+    let ((cx, stack), context_and_stack_back) ←
+      iface.InterfaceOf.context_and_stack self.iface
+    let (r1, tcp2, cx1) ←
       fictionet_stack.sockets.tcp_calls.TcpSockets.connect
-        fictionet_stacksocketsTcpMemoryInst tcp1 h c remote «local»
+        fictionet_stacksocketsTcpMemoryInst tcp1 h cx stack remote «local»
     match r1 with
     | core.result.Result.Ok _ =>
-      let io := context_back c1
+      let io := context_and_stack_back cx1
       let ss := tcp_mut_back tcp2
       ok (core.result.Result.Ok { h }, { iface := io, sockets := ss })
     | core.result.Result.Err e =>
@@ -89,7 +90,7 @@ def net.Net.connect_row
         fictionet_stack.sockets.SocketSet.remove_tcp
           fictionet_stacksocketsTcpMemoryInst
           fictionet_stacksocketsUdpMemoryInst ss h
-      let io := context_back c1
+      let io := context_and_stack_back cx1
       ok (core.result.Result.Err refused, { iface := io, sockets := ss1 })
   | core.result.Result.Err e =>
     let refused ←

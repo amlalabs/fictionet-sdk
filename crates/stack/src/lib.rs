@@ -152,47 +152,6 @@ pub fn ephemeral_port(random: &mut fictionet_core::Stream) -> u16 {
     fictionet_layer_tcp::ephemeral_port(random.random_u32())
 }
 
-/// Selects the IPv4 source address for `destination`: the first configured
-/// IPv4 address in the same subnet, else the first configured IPv4 address.
-#[must_use]
-pub const fn select_source4(addrs: &[Cidr4], len: usize, destination: u32) -> Option<u32> {
-    let limit = if len < addrs.len() { len } else { addrs.len() };
-    let mut has_first = false;
-    let mut first = 0u32;
-    let mut has_match = false;
-    let mut matched = 0u32;
-    let mut at = 0;
-    while at < limit {
-        let cidr = addrs[at];
-        if !has_first {
-            has_first = true;
-            first = cidr.address;
-        }
-        if (!has_match) & (cidr.prefix <= 32) {
-            let mask = mask4(cidr.prefix);
-            if (cidr.address & mask) == (destination & mask) {
-                has_match = true;
-                matched = cidr.address;
-            }
-        }
-        at += 1;
-    }
-    if has_match {
-        Some(matched)
-    } else if has_first {
-        Some(first)
-    } else {
-        None
-    }
-}
-
-/// Selects the best IPv6 source address for `destination` using RFC 6724
-/// Rules 1, 2, and 8.
-#[must_use]
-pub const fn select_source6(addrs: &[Cidr6], len: usize, destination: u128) -> Option<u128> {
-    fictionet_layer_ip::select_source6(addrs, len, destination)
-}
-
 /// The count after `count` copies of the configuration: one more, with
 /// [`AUX_GEN_BIT`] cleared, and never 0, the count of sockets that have
 /// taken no copy.
@@ -482,6 +441,34 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     #[inline]
     pub const fn sources(&self) -> (u32, u128) {
         self.sources
+    }
+
+    /// Of the addresses the host holds now, the one to send to `remote` from
+    /// (RFC 1122 sections 3.3.4.3 and 4.1.3.5, RFC 6724 section 5), if it
+    /// holds one of the family. An IPv6 address under test or found to be a
+    /// duplicate is not held (RFC 4862 sections 5.4 and 5.4.5).
+    #[must_use]
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps a UDP send fused in the caller's loop"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    pub fn source_for(&self, remote: fictionet_core::Address) -> Option<fictionet_core::Address> {
+        use fictionet_core::Address;
+        let host = &self.ip.host;
+        match remote {
+            Address::V4(o) => {
+                let remote = u32::from_be_bytes(o);
+                match fictionet_layer_ip::select_source4(&host.v4, host.v4_len, remote) {
+                    Some(source) => Some(Address::V4(source.to_be_bytes())),
+                    None => None,
+                }
+            }
+            Address::V6(o) => match host.source_for6(u128::from_be_bytes(o)) {
+                Some(source) => Some(Address::V6(source.to_be_bytes())),
+                None => None,
+            },
+        }
     }
 
     /// Whether a datagram may go from `local` now: IP holds it, or under

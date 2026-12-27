@@ -1,5 +1,4 @@
 import FictionetStackCounted.next_config_gen
-import FictionetStackCounted.select_source4_loop
 import FictionetStackCounted.Stack_all_addresses_loop
 import CoreProofs.Lemmas.CountedBound
 import CoreProofs.Lemmas.Loop.For
@@ -10,28 +9,6 @@ open Aeneas Aeneas.Std Result Counted
 set_option autoImplicit false
 
 namespace fictionet_stack.Counted
-
-theorem select_source4_loop_rounds_le (addrs : Slice fictionet_layer_ip.Cidr4)
-    (destination : U32) (limit : Usize) (hasFirst : Bool) (first : U32)
-    (hasMatch : Bool) (matched : U32) (at_ : Usize) :
-    Bounded (select_source4_loop addrs destination limit hasFirst first hasMatch matched at_)
-      ((limit.val - at_.val) * 2) := by
-  generalize hk : limit.val - at_.val = k
-  induction k using Nat.strong_induction_on generalizing hasFirst first hasMatch matched at_ with
-  | _ k ih =>
-    subst hk
-    rw [select_source4_loop]
-    bound_ite
-    · rename_i hlt
-      obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next at_ limit (by scalar_tac)
-      have IH : ∀ hasFirst first hasMatch matched,
-          Bounded (select_source4_loop addrs destination limit hasFirst first hasMatch matched nxt)
-            ((limit.val - nxt.val) * 2) :=
-        fun hasFirst first hasMatch matched =>
-          ih _ (by scalar_tac) hasFirst first hasMatch matched nxt rfl
-      clear ih
-      bound_done
-    · bound_done
 
 abbrev AddressHost (R MB : Usize) := fictionet_layer_ip.Host (fictionet_stack.IpArena R MB)
     (Array fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
@@ -59,23 +36,6 @@ theorem Stack.all_addresses_loop_rounds_le {R MB : Usize} (host : AddressHost R 
       clear ih
       bound_done
     · bound_done
-
-theorem select_source4_work (addrs : Slice fictionet_layer_ip.Cidr4)
-    (len : Usize) (destination : U32) :
-    Bounded (select_source4 addrs len destination) (1 + len.val * 2) := by
-  unfold select_source4
-  apply Bounded.bind_tick
-  dsimp only
-  by_cases h : len < Slice.len addrs
-  · rw [ite_eq_left h, Counted.c_pure_bind_value]
-    have loop := (select_source4_loop_rounds_le addrs destination len false 0#u32 false 0#u32 0#usize).mono
-      (show (len.val - (0#usize).val) * 2 ≤ len.val * 2 by omega)
-    bound_done
-  · rw [ite_eq_right h, Counted.c_pure_bind_value]
-    have hle : (Slice.len addrs).val ≤ len.val := by scalar_tac
-    have loop := (select_source4_loop_rounds_le addrs destination (Slice.len addrs) false 0#u32 false 0#u32 0#usize).mono
-      (show ((Slice.len addrs).val - (0#usize).val) * 2 ≤ len.val * 2 by omega)
-    bound_done
 
 theorem Stack.all_addresses_work {R MB : Usize} (self : Stack R MB) :
     Bounded (Stack.all_addresses self) 6 := by

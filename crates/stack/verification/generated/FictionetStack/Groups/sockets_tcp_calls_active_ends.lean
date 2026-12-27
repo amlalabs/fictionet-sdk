@@ -4,11 +4,12 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetLayerLink.Groups.nd_MIN_LINK_MTU
 public import FictionetStack.Groups.iface_Addressing
-public import FictionetStack.Groups.iface_context_Context_source_for
 public import FictionetStack.Groups.iface_context_Context_directed_broadcast_loop
 public import FictionetStack.Groups.iface_context_Context_impl_device_ip_mtu
+public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.sockets_Endpoint
 public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.Stack_source_for
 public import FictionetStack.Groups.sockets_tcp_ConnectError
 public import FictionetStack.Groups.sockets_udp_calls_unspecified
 public import FictionetStack.Groups.sockets_tcp_calls_bad_remote
@@ -32,7 +33,8 @@ namespace fictionet_stack
 /-- [fictionet_stack::sockets::tcp_calls::active_ends]:
     Source: 'crates/stack/src/sockets/tcp_calls.rs' -/
 def sockets.tcp_calls.active_ends
-  (cx : iface.context.Context) (remote : sockets.Endpoint)
+  {R : Std.Usize} {MB : Std.Usize} (cx : iface.context.Context)
+  (stack : Stack R MB) (remote : sockets.Endpoint)
   («local» : sockets.ListenEndpoint) :
   Result (core.result.Result (fictionet_core.addresses.Address × Bool)
     sockets.tcp.ConnectError)
@@ -46,7 +48,7 @@ def sockets.tcp_calls.active_ends
     else
       match «local».address with
       | none =>
-        let o1 ← iface.context.Context.source_for cx remote.address
+        let o1 ← Stack.source_for stack remote.address
         match o1 with
         | none =>
           ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable)
@@ -81,7 +83,7 @@ def sockets.tcp_calls.active_ends
     else
       match «local».address with
       | none =>
-        let o ← iface.context.Context.source_for cx remote.address
+        let o ← Stack.source_for stack remote.address
         match o with
         | none =>
           ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable)

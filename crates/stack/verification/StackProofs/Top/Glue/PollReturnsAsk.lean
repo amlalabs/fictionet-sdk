@@ -151,8 +151,7 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
     ∃ (answer : U16) (next : iface.context.Context), iface.context.Context.draw_port before.ifaceState.cx = ok
       (answer, next)
   | .sourceFor remote =>
-    ∃ (answer : Option fictionet_core.addresses.Address), iface.context.Context.source_for before.ifaceState.cx
-      remote = ok answer
+    ∃ (answer : Option fictionet_core.addresses.Address), Stack.source_for before.ifaceState.stack remote = ok answer
   | .directedBroadcast remote =>
     ∃ (answer : Bool), iface.context.Context.directed_broadcast before.ifaceState.cx remote = ok answer
   | .deviceIpMtu =>
@@ -200,7 +199,7 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
   | .connect handle _ remote endpoint =>
     ∃ (answer : core.result.Result Unit sockets.tcp.ConnectError) (next : p.TcpTable) (context :
       iface.context.Context), sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle
-      before.ifaceState.cx remote endpoint = ok (answer, next, context)
+      before.ifaceState.cx before.ifaceState.stack remote endpoint = ok (answer, next, context)
   | .setTcpOptions handle _ options =>
     ∃ (answer : core.result.Result Unit sockets.tcp.OptionsError) (next : p.TcpTable),
       sockets.tcp.TcpSockets.set_options p.tcp before.sockets.tcp handle options = ok (answer, next)

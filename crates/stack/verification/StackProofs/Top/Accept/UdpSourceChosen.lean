@@ -86,7 +86,8 @@ theorem sourceFor_of_picked (reached : PublicReached p state m) (valid : Address
     (ip : s.ip = m.base.ipCfg) (log : r.ipLog = m.ipLog)
     (picked : UdpSourceFor state.ifaceState.stack remote (some source)) :
     SourceFor s r state.ifaceState.cx.addressing remote (some source) := by
-  refine ⟨family_of_picked picked, ((ipHas_iff reached ip log source).mp (ipHas_of_picked reached picked)).1, ?_⟩
+  obtain ⟨shown, tested⟩ := (ipHas_iff reached ip log source).mp (ipHas_of_picked reached picked)
+  refine ⟨family_of_picked picked, shown, tested, ?_⟩
   cases remote with
   | V6 => exact nofun
   | V4 octets =>

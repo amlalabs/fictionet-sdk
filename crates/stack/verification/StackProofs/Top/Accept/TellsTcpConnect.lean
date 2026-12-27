@@ -21,7 +21,7 @@ variable {p : PublicProfile} {before : p.State} {s : Settings}
 theorem tellsCall_connect (addresses : AddressesHeld before.ifaceState.cx) (handle : sockets.TcpHandle)
     (minted : handle.tag ≠ 0#u64) (remote : sockets.Endpoint) (from_ : sockets.ListenEndpoint)
     (answer : core.result.Result Unit sockets.tcp.ConnectError) (next : p.TcpTable) (cx : iface.context.Context)
-    (ran : sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState.cx remote from_ =
+    (ran : sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState.cx before.ifaceState.stack remote from_ =
       ok (answer, next, cx)) :
     TellsCall codeOffsets s
       (PublicCall.connect (p := p) (before := before) handle minted remote from_ answer next cx ran) := by
@@ -36,7 +36,8 @@ theorem tellsCall_connect (addresses : AddressesHeld before.ifaceState.cx) (hand
     | ends row read opens none_ =>
       exact tellsCall_tcp (connect_busy_no_call row read (.inr ⟨opens, _, none_⟩) ran)
         fun _ _ stands shown _ _ _ =>
-          ⟨_, tellsTcp_connect_ends stands.reached stands.holds addresses none_ _ shown.addressing⟩
+          ⟨_, tellsTcp_connect_ends stands.reached stands.holds addresses none_
+            (by simp [Records.and, stands.records.ipLog]) shown.addressing⟩
     | refused row read opens chosen => exact tellsCall_connect_refused row read opens chosen ran
 
 #print axioms tellsCall_connect

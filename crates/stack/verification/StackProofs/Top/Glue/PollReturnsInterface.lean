@@ -83,17 +83,6 @@ theorem PublicAsk.setRoutes_returns (routes : Slice fictionet_layer_ip.given.Giv
     simp only [split, routed, compares, Std.bind_ok, Std.uncurry_apply_pair]
     cases other <;> exact ⟨_, _, rfl⟩
 
-theorem PublicAsk.sourceFor_returns (remote : addresses.Address) :
-    (PublicAsk.sourceFor remote : PublicAsk p).Returns before := by
-  have reads := public_context_reads before.ifaceState
-  cases remote with
-  | V4 octets => exact ⟨_, reads.source4 octets⟩
-  | V6 octets =>
-    by_cases zero : core.num.U128.from_be_bytes octets = 0#u128
-    · exact ⟨_, reads.source6Unspecified octets zero⟩
-    · obtain ⟨_, run, _⟩ := reads.source6 octets zero
-      exact ⟨_, run⟩
-
 theorem PublicAsk.directedBroadcast_returns (remote : U32) :
     (PublicAsk.directedBroadcast remote : PublicAsk p).Returns before :=
   ⟨_, (public_context_reads before.ifaceState).broadcast remote⟩
@@ -116,7 +105,6 @@ theorem PublicAsk.setHardwareAddr_returns (address : Option (Std.Array U8 6#usiz
 #print axioms PublicAsk.readRoutes_returns
 #print axioms PublicAsk.readHardwareAddr_returns
 #print axioms PublicAsk.setRoutes_returns
-#print axioms PublicAsk.sourceFor_returns
 #print axioms PublicAsk.directedBroadcast_returns
 #print axioms PublicAsk.setHardwareAddr_returns
 

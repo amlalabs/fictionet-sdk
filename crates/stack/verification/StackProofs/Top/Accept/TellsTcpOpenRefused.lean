@@ -42,14 +42,15 @@ is the one the settings and the device share. -/
 theorem tellsTcp_connect_ends {m : PublicModel p} (reached : PublicReached p before m)
     (settings : StackAcceptJoin.HoldsSettings s m) (held : AddressesHeld before.ifaceState.cx)
     {remote : sockets.Endpoint} {from_ : sockets.ListenEndpoint} {e : sockets.tcp.ConnectError}
-    (none_ : sockets.tcp_calls.active_ends before.ifaceState.cx remote from_ = ok (.Err e)) (r' : Records)
-    {step : Step} (addressing : iface.InterfaceOf.addressing before.ifaceState = ok step.addressing) :
+    (none_ : sockets.tcp_calls.active_ends before.ifaceState.cx before.ifaceState.stack remote from_ = ok (.Err e))
+    {r' : Records} (log : r'.ipLog = m.ipLog) {step : Step} (addressing : iface.InterfaceOf.addressing before.ifaceState = ok step.addressing) :
     TellsTcp o s r' step [] g g (.tcpConnect handle remote from_ (.Err e)) := by
   have shown : step.addressing = before.ifaceState.cx.addressing :=
     (Library.ok_inj ((public_context_reads before.ifaceState).addressing.symm.trans addressing)).symm
   refine ⟨fun _ h => (nomatch h), rfl, ?_⟩
   rw [shown]
-  exact connectRefused_of_active_ends held (settings.mtu.trans reached.lower.deviceMtu.symm) none_
+  exact connectRefused_of_active_ends (settings.mtu.trans reached.lower.deviceMtu.symm)
+    (fun none_ => noSource_of_none reached held settings.ip log (source_for_iff.mp none_)) none_
 
 theorem tellsTcp_accept_unknown (program : ProgramOf o s before g r) {listener : sockets.listener.Listening}
     (row : listener.row = some handle)

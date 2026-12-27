@@ -283,9 +283,15 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         self.core.poll_delay(timestamp, sockets)
     }
 
-    /// What the sockets read of the interface: a TCP `connect` takes it.
-    pub const fn context(&mut self) -> &mut fictionet_stack::iface::Context {
-        self.core.context()
+    /// What a TCP `connect` takes: what the sockets read of the interface,
+    /// and the stack, which chooses the source.
+    pub const fn context_and_stack(
+        &mut self,
+    ) -> (
+        &mut fictionet_stack::iface::Context,
+        &fictionet_stack::Stack<R, MB>,
+    ) {
+        self.core.context_and_stack()
     }
 
     /// The stack's interface.
@@ -351,12 +357,12 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         list
     }
 
-    /// The source for `destination`: an address on its network, else the
-    /// best of its family (RFC 6724 for IPv6).
+    /// The source for `destination`, of the addresses the host holds now:
+    /// one on its network, else the best of its family (RFC 6724 for IPv6).
     #[must_use]
     pub fn get_source_address(&self, destination: &IpAddress) -> Option<IpAddress> {
         self.core
-            .context_ref()
+            .stack()
             .source_for(address_of(*destination))
             .map(ip_of)
     }

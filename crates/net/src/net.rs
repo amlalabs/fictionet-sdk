@@ -578,8 +578,10 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
         Ok(self.iface.set_routes(routes)?)
     }
 
-    /// The source for `destination`: an address on its network, else the
-    /// best of its family (RFC 6724 for IPv6).
+    /// The source for `destination`, of the addresses the host holds now:
+    /// one on its network, else the best of its family (RFC 6724 for IPv6).
+    /// An IPv6 address under test or found to be a duplicate is not held
+    /// (RFC 4862 sections 5.4 and 5.4.5).
     #[must_use]
     pub fn source_address(&self, destination: IpAddress) -> Option<IpAddress> {
         self.iface.get_source_address(&destination)
@@ -746,10 +748,13 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     ) -> Result<TcpStream, Error> {
         let tcp = self.sockets.tcp_mut();
         let refused = match tcp.set_options(h, options) {
-            Ok(()) => match tcp.connect(h, self.iface.context(), remote, local) {
-                Ok(()) => return Ok(TcpStream { h }),
-                Err(e) => e.into(),
-            },
+            Ok(()) => {
+                let (cx, stack) = self.iface.context_and_stack();
+                match tcp.connect(h, cx, stack, remote, local) {
+                    Ok(()) => return Ok(TcpStream { h }),
+                    Err(e) => e.into(),
+                }
+            }
             Err(e) => e.into(),
         };
         let _ = self.sockets.remove_tcp(h);

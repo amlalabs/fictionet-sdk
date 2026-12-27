@@ -55,9 +55,6 @@ public import FictionetStack.Groups.facade_SlotBounds_apply_recomputed
 public import FictionetStack.Groups.iface_Addressing
 public import FictionetStack.Groups.iface_context_Context_Insts_CoreCloneClone_clone
 public import FictionetStack.Groups.iface_context_mask4
-public import FictionetStack.Groups.select_source6
-public import FictionetStack.Groups.select_source4_loop
-public import FictionetStack.Groups.iface_context_Context_source_for
 public import FictionetStack.Groups.iface_context_Context_directed_broadcast_loop
 public import FictionetStack.Groups.ephemeral_port
 public import FictionetStack.Groups.iface_context_Context_draw_port
@@ -248,6 +245,7 @@ public import FictionetStack.Groups.iface_InterfaceOf_impl_stack
 public import FictionetStack.Groups.iface_InterfaceOf_stack_mut
 public import FictionetStack.Groups.iface_InterfaceOf_impl_now
 public import FictionetStack.Groups.iface_InterfaceOf_context
+public import FictionetStack.Groups.iface_InterfaceOf_context_and_stack
 public import FictionetStack.Groups.iface_InterfaceOf_context_ref
 public import FictionetStack.Groups.iface_InterfaceOf_addressing
 public import FictionetStack.Groups.iface_InterfaceOf_configure
@@ -285,6 +283,7 @@ public import FictionetStack.Groups.Lookups_Insts_CoreCloneClone
 public import FictionetStack.Groups.Lookups_Insts_CoreMarkerStructuralPartialEq
 public import FictionetStack.Groups.Lookups_Insts_CoreCmpPartialEqLookups_eq
 public import FictionetStack.Groups.Stack_medium
+public import FictionetStack.Groups.Stack_source_for
 public import FictionetStack.Groups.Stack_holds_source
 public import FictionetStack.Groups.Stack_link_mtu
 public import FictionetStack.Groups.Stack_path_mtu
@@ -538,7 +537,6 @@ public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_outbound
 public import FictionetStack.Groups.sockets_udp_calls_ends_of
 public import FictionetStack.Groups.sockets_udp_calls_path_limits
 public import FictionetStack.Groups.sockets_udp_calls_limits_to
-public import FictionetStack.Groups.sockets_udp_calls_chosen
 public import FictionetStack.Groups.sockets_udp_calls_left_to_host
 public import FictionetStack.Groups.sockets_udp_calls_named
 public import FictionetStack.Groups.sockets_udp_calls_sourced

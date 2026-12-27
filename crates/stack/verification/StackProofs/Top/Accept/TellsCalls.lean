@@ -230,7 +230,7 @@ theorem tellsCall_connect_unknown {handle : sockets.TcpHandle} {minted : handle.
     sockets.Endpoint}
     {from_ : sockets.ListenEndpoint} {next : p.TcpTable} {cx : iface.context.Context}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Err ()))
-    (ran : sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState.cx remote from_ =
+    (ran : sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState.cx before.ifaceState.stack remote from_ =
       ok (.Err .InvalidHandle, next, cx)) :
     TellsCall o s (PublicCall.connect (p := p) (before := before) handle minted remote from_ _ next cx ran) :=
   tellsCall_no_call (connect_unknown_no_call row ran) fun r' step program =>

@@ -67,7 +67,8 @@ def PublicCall.TcpCallsOf {before after : p.State} :
   | .releaseTcp handle _ _ _ _, calls => tcpReleaseTcpCalls p.tcp before.sockets.tcp handle = ok calls
   | .listen handle _ endpoint _ _ _, calls => tcpListenCalls p.tcp before.sockets.tcp handle endpoint = ok calls
   | .connect handle _ remote endpoint _ _ _ _, calls =>
-    tcpConnectCalls p.tcp before.sockets.tcp handle before.ifaceState.cx remote endpoint = ok calls
+    tcpConnectCalls p.tcp before.sockets.tcp handle before.ifaceState.cx before.ifaceState.stack remote endpoint =
+      ok calls
   | .accept listener _ _ _ _ _, calls => tcpAcceptCalls p.tcp p.udp before.sockets listener = ok calls
   | _, _ => False
 

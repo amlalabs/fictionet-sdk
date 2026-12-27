@@ -11,6 +11,7 @@ use super::tcp::{
     CloseError, ConnectError, EPHEMERAL_COUNT, ListenError, SendError, State, bound_of,
     next_ephemeral,
 };
+use crate::Stack;
 use crate::iface::Context;
 use fictionet_core::Address;
 use fictionet_layer_link::nd::MIN_LINK_MTU;
@@ -175,7 +176,8 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     /// Connects to `remote` from `local` (an active OPEN); the SYN goes at
     /// the next poll. A local port of zero takes an ephemeral port, the
     /// next one when a connection of the set holds the same four ends; a
-    /// local address of none, the interface's source for the remote.
+    /// local address of none, the source `stack` chooses for the remote
+    /// ([`Stack::source_for`]).
     ///
     /// # Errors
     ///
@@ -184,10 +186,11 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     /// port, a broadcast or multicast remote, an unspecified local address,
     /// a remote no local address reaches, or an IPv6 remote on a link whose
     /// MTU is under 1280 (RFC 8200 section 5).
-    pub fn connect(
+    pub fn connect<const R: usize, const MB: usize>(
         &mut self,
         h: TcpHandle,
         cx: &mut Context,
+        stack: &Stack<R, MB>,
         remote: Endpoint,
         local: ListenEndpoint,
     ) -> Result<(), ConnectError> {
@@ -198,7 +201,7 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         if !matches!(state, State::Closed | State::Listen | State::TimeWait) {
             return Err(ConnectError::InvalidState);
         }
-        let (source, drawn) = active_ends(cx, remote, local)?;
+        let (source, drawn) = active_ends(cx, stack, remote, local)?;
         let ends = Active {
             local: Endpoint {
                 address: source,
@@ -334,8 +337,9 @@ const fn bad_remote(remote: Address) -> bool {
 
 /// The source address of an active OPEN from `local` to `remote`, and
 /// whether its local port is to be drawn.
-const fn active_ends(
+fn active_ends<const R: usize, const MB: usize>(
     cx: &Context,
+    stack: &Stack<R, MB>,
     remote: Endpoint,
     local: ListenEndpoint,
 ) -> Result<(Address, bool), ConnectError> {
@@ -355,7 +359,7 @@ const fn active_ends(
             }
             a
         }
-        None => match cx.source_for(remote.address) {
+        None => match stack.source_for(remote.address) {
             Some(a) => a,
             None => return Err(ConnectError::Unaddressable),
         },

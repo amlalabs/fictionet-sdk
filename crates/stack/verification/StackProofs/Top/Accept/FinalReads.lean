@@ -1,7 +1,6 @@
 import StackProofs.Top.Accept.FinalStands
 import StackProofs.Top.Accept.ReadsOfStep
 import StackProofs.Top.Accept.ReadsOptions
-import StackProofs.Top.Accept.ReadsSource
 import StackProofs.Top.Accept.ReadsTcpRefused
 import StackProofs.Top.Accept.ReadsTcpStatus
 import StackProofs.Top.Accept.ReadsUdpRefused
@@ -9,7 +8,7 @@ import StackProofs.Top.Accept.ReadsUdpStatus
 
 /-! # The field `reads` of `CallShows`, for the readings `readJoined` leaves
 
-The clock, the addressing, a source where there is none, and the options and the status of a socket, for one call of a
+The clock, the addressing, and the options and the status of a socket, for one call of a
 program from what stands before it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -27,7 +26,7 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {
 /-- The readings whose clause a theorem gives from what the join carries. -/
 def readJoined : Reading → Bool
   | .group .. | .anyIp _ | .receiveLimit _ | .addresses _ | .routes _ | .medium _ | .mtu _ | .broadcast ..
-  | .hardware _ | .reassemblyTimeout _ | .source _ (some _) => true
+  | .hardware _ | .reassemblyTimeout _ | .source .. => true
   | _ => false
 
 theorem readsRest (c : CallRan codeOffsets s n call m next seen entries calls items g r step) {what : Reading}
@@ -43,7 +42,6 @@ theorem readsRest (c : CallRan codeOffsets s n call m next seen entries calls it
   cases call <;> cases named <;> try cases rest
   case readNow => exact readsTrue_clock codeOffsets s r g shown
   case readAddressing => exact readsTrue_addressing codeOffsets s r g shown
-  case sourceFor => exact sourceReadTrue codeOffsets s c.stood.settings.addresses _ shown r g _ _ said
   case tcpOptions minted _ ran => exact readsTrue_tcpOptions stands.program stands.table minted ran r step
   case udpOptions minted _ ran => exact readsTrue_udpOptions stands.program minted ran r step
   case tcpStatus minted answer ran =>

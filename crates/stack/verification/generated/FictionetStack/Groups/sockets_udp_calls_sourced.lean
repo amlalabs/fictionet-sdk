@@ -5,7 +5,7 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetLayerUdp.Groups.Bootstrap
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.sockets_Endpoint
-public import FictionetStack.Groups.sockets_udp_calls_chosen
+public import FictionetStack.Groups.Stack_source_for
 public import FictionetStack.Groups.sockets_udp_calls_left_to_host
 public import FictionetStack.Groups.sockets_udp_calls_named
 public section
@@ -38,7 +38,7 @@ def sockets.udp_calls.sourced
     sockets.udp_calls.left_to_host bound permission named «to».remote.address
   if b
   then
-    let o ← sockets.udp_calls.chosen stack «to».remote.address
+    let o ← Stack.source_for stack «to».remote.address
     match o with
     | none => ok named
     | some _ => ok o
