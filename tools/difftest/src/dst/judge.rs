@@ -279,9 +279,9 @@ fn spoilers(s: &Scenario, out: &Outcome, i: usize) -> Vec<(&'static str, &'stati
             "rfc/tcp/DEVIATIONS.md \"Keep-alive probe count, repeat interval, active reset, and user-timeout precedence\" (settled: on an idle connection the user timeout closes silently after two unanswered keep-alives, RFC 9293 3.10.8; Linux tcp_keepalive_timer sends a reset there), so a peer in FIN-WAIT-2 is left waiting",
         ));
     }
-    if r2_after_every_copy_lost(out, c, i) {
+    if r2_after_every_copy_or_ack_lost(out, c, i) {
         v.push((
-            "r2-every-copy-lost",
+            "r2-every-copy-or-ack-lost",
             "RFC 9293 3.8.3 (b) (R2, at least 100 s, closes the connection; Linux tcp_write_err sends no reset), 3.6 (FIN-WAIT-2 has no timer)",
         ));
     }
@@ -495,9 +495,9 @@ const R2_LEAST_US: i64 = 100_000_000;
 
 /// Whether connection `i`'s side was closed by R2: synchronized, then
 /// CLOSED with its oldest unacknowledged octet sent at least
-/// [`R2_LEAST_US`] before, and the link lost every copy of it
-/// (1414000023086).
-fn r2_after_every_copy_lost(out: &Outcome, c: &super::plan::Conn, i: usize) -> bool {
+/// [`R2_LEAST_US`] before, and the link lost every copy of it, or every
+/// ACK of the copies that came (1414000023086, 300017445312).
+fn r2_after_every_copy_or_ack_lost(out: &Outcome, c: &super::plan::Conn, i: usize) -> bool {
     let side = &out.subject[i];
     let Some((closed, TcpState::Closed)) = side.states.last().copied() else {
         return false;
@@ -506,33 +506,40 @@ fn r2_after_every_copy_lost(out: &Outcome, c: &super::plan::Conn, i: usize) -> b
         return false;
     }
     let all = segments(out);
+    let until_closed = || segments_of(&all, c).filter(|(at, ..)| *at <= closed);
+    let past = |t: &Tcp, una: u32| (t.ack.wrapping_sub(una) as i32) > 0;
     let mut una: Option<u32> = None;
-    for (at, d, sent, _, t) in segments_of(&all, c) {
-        if *at <= closed
-            && *d == Direction::In
-            && *sent
-            && t.has(flag::ACK)
-            && una.is_none_or(|u| (t.ack.wrapping_sub(u) as i32) > 0)
-        {
+    for (_, d, sent, _, t) in until_closed() {
+        if *d == Direction::In && !*sent && t.has(flag::ACK) && una.is_none_or(|u| past(t, u)) {
             una = Some(t.ack);
         }
     }
     let Some(una) = una else {
         return false;
     };
-    let mut copies = segments_of(&all, c)
-        .filter(|(at, d, sent, _, t)| {
-            *at <= closed
-                && *d == Direction::Out
+    let copies: Vec<&Segment> = until_closed()
+        .filter(|(_, d, sent, _, t)| {
+            *d == Direction::Out
                 && *sent
                 && (una.wrapping_sub(t.seq) as i32) >= 0
                 && (t.seq.wrapping_add(t.len()).wrapping_sub(una) as i32) > 0
         })
-        .peekable();
-    let Some(first) = copies.peek().map(|x| x.0) else {
+        .collect();
+    let Some(first) = copies.first().map(|x| x.0) else {
         return false;
     };
-    closed - first >= R2_LEAST_US && copies.all(|(_, _, _, dropped, _)| *dropped)
+    // The last copy that came was answered, and the link lost the answer.
+    let unanswered = copies.iter().rev().find(|x| !x.3).is_some_and(|came| {
+        !until_closed().any(|(at, d, sent, dropped, t)| {
+            *d == Direction::In
+                && *sent
+                && *dropped
+                && *at >= came.0
+                && t.has(flag::ACK)
+                && past(t, una)
+        })
+    });
+    closed - first >= R2_LEAST_US && !unanswered
 }
 
 /// When the link learned the next hop's address of family `v6`, if a
@@ -5971,6 +5978,17 @@ mod tests {
                     0,
                     &[],
                 ),
+                ev(
+                    &s,
+                    74_999_261,
+                    Direction::In,
+                    false,
+                    1,
+                    10,
+                    flag::ACK | flag::FIN,
+                    0,
+                    &[],
+                ),
                 copy(124_469_000, last_dropped),
                 ev(
                     &s,
@@ -6010,6 +6028,53 @@ mod tests {
         assert!(!hang(true, 184_469_000));
         assert!(hang(false, 184_469_000), "control: a copy came");
         assert!(hang(true, 99_000_000), "control: closed before 100 s");
+    }
+
+    #[test]
+    fn a_side_that_r2_closed_after_the_link_lost_the_only_answer_leaves_the_peer_waiting() {
+        // 300017445312 (ours>smol): the second copy came, its ACK was lost,
+        // and so was every later copy, up to 123 s; R2 closed the side at
+        // 183 s and the peer waits for ever.
+        let s = plain();
+        let hang = |answer: Option<bool>, answer_comes: bool, closed: i64| {
+            let copy = |at: i64, dropped: bool| crate::monitor::Event {
+                dropped,
+                ..ev(&s, at, Direction::Out, true, 10, 1, flag::ACK, 128, &[])
+            };
+            let ack = |at: i64, sent: bool, n: u32| {
+                ev(&s, at, Direction::In, sent, 1, n, flag::ACK, 0, &[])
+            };
+            let mut events = vec![ack(500, false, 10), copy(911, true), copy(995, false)];
+            if let Some(dropped) = answer {
+                events.push(crate::monitor::Event {
+                    dropped,
+                    ..ack(1_100, true, 138)
+                });
+            }
+            if answer_comes {
+                events.push(ack(1_200, false, 138));
+            }
+            events.extend([copy(1_001_000, true), copy(123_001_000, true)]);
+            let mut out = outcome(&s, events, EdgeLog::default());
+            out.subject[0].states = vec![(10, TcpState::Established), (closed, TcpState::Closed)];
+            out.subject[0].done_at = Some(closed);
+            out.peer_ended[0] = false;
+            out.elapsed = 460_816_438;
+            rules(&s, &out).contains(&"hang")
+        };
+        assert!(!hang(Some(true), false, 183_001_000));
+        assert!(
+            hang(Some(true), false, 99_000_000),
+            "control: closed before 100 s"
+        );
+        assert!(
+            hang(None, false, 183_001_000),
+            "control: the peer did not answer the copy"
+        );
+        assert!(
+            hang(Some(false), true, 183_001_000),
+            "control: the ACK came back"
+        );
     }
 
     #[test]
