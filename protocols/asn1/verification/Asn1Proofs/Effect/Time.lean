@@ -115,33 +115,34 @@ theorem clock_finish_effect (clock day days : U64) (utc : Bool) :
             have : (1439#u64 : U64).val = 1439 := rfl
             omega
           by_cases hu1439 : u = 1439#u64
-          · simp only [hu1439, ↓reduceIte]
-            have ⟨h23, m59⟩ := hiff.mp hu1439
+          · have ⟨h23, m59⟩ := hiff.mp hu1439
             by_cases hdd : day = days
-            · simp only [hdd, ↓reduceIte]
-              have hyes : clock.val / 10000 ≤ 23 ∧ clock.val / 100 % 100 ≤ 59 ∧
+            · have hyes : clock.val / 10000 ≤ 23 ∧ clock.val / 100 % 100 ≤ 59 ∧
                   (clock.val % 100 < 60 ∨ (utc = false ∧ clock.val % 100 = 60 ∧
                     clock.val / 10000 = 23 ∧ clock.val / 100 % 100 = 59 ∧ day = days)) :=
-                ⟨by omega, by omega, Or.inr ⟨hutcF, by omega, h23, m59, hdd⟩⟩
-              rw [if_pos hyes]
-            · simp only [hdd, ↓reduceIte]
-              have hno : ¬ (clock.val / 10000 ≤ 23 ∧ clock.val / 100 % 100 ≤ 59 ∧
+                ⟨by omega, by omega, Or.inr ⟨hutcF, by omega, ⟨h23, m59, hdd⟩⟩⟩
+              simp only [hyes, ↓reduceIte]
+              simp only [hu1439, hdd, ↓reduceIte]
+            · have hno : ¬ (clock.val / 10000 ≤ 23 ∧ clock.val / 100 % 100 ≤ 59 ∧
                   (clock.val % 100 < 60 ∨ (utc = false ∧ clock.val % 100 = 60 ∧
                     clock.val / 10000 = 23 ∧ clock.val / 100 % 100 = 59 ∧ day = days))) := by
                 intro hok
                 rcases hok.2.2 with hlt60 | hleap
                 · omega
-                · exact hdd hleap.2.2.2.2
-              rw [if_neg hno]
-          · simp only [hu1439, ↓reduceIte]
-            have hno : ¬ (clock.val / 10000 ≤ 23 ∧ clock.val / 100 % 100 ≤ 59 ∧
+                · obtain ⟨_, _, _, hrest⟩ := hleap
+                  exact hdd hrest.2
+              simp only [hno, ↓reduceIte]
+              simp only [hu1439, hdd, ↓reduceIte]
+          · have hno : ¬ (clock.val / 10000 ≤ 23 ∧ clock.val / 100 % 100 ≤ 59 ∧
                 (clock.val % 100 < 60 ∨ (utc = false ∧ clock.val % 100 = 60 ∧
                   clock.val / 10000 = 23 ∧ clock.val / 100 % 100 = 59 ∧ day = days))) := by
               intro hok
               rcases hok.2.2 with hlt60 | hleap
               · omega
-              · exact hu1439 (hiff.mpr ⟨hleap.2.2.1, hleap.2.2.2.1⟩)
-            rw [if_neg hno]
+              · obtain ⟨_, _, h23, hrest⟩ := hleap
+                exact hu1439 (hiff.mpr ⟨h23, hrest.1⟩)
+            simp only [hno, ↓reduceIte]
+            simp only [hu1439, ↓reduceIte]
 
 theorem full_year_effect (y : U64) (hy : y.val < 1000000) (utc : Bool) :
     ∃ fy : U64, asn1.full_year y utc = ok fy ∧
