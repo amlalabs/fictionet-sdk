@@ -11,6 +11,7 @@ public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_free
+public import FictionetLayerIp.Groups.reasm_Reassembly_find_loop
 public import FictionetLayerIp.Groups.Ip_expire_key
 public import FictionetLayerIp.Groups.reasm_Reassembly_mark_ecn
 public import FictionetLayerIp.Groups.reasm_Reassembly_ends
@@ -104,158 +105,183 @@ def v4.fragment
                 version := reasm.Version.V4,
                 protocol := h.protocol
               } eff
-          let («at», r) ←
-            v4.slot_for memoryMemoryInst ip1.reasm
-              {
-                source := i6,
-                destination := i7,
-                id := i8,
-                version := reasm.Version.V4,
-                protocol := h.protocol
-              } eff ip1.host.config.reassembly_timeout_ms
-          if «at» = r.count
+          let b1 ← core.slice.Slice.is_empty data
+          if b1
           then
-            ok (fictionet_core.layer.Arrival.Done,
-              { ip1 with host := { ip1.host with now := eff }, reasm := r })
-          else
-            let (b1, r1) ←
-              reasm.Reassembly.ends memoryMemoryInst r «at» «end»
-                h.more_fragments
-            if b1
+            let «at» ←
+              reasm.Reassembly.find memoryMemoryInst ip1.reasm
+                {
+                  source := i6,
+                  destination := i7,
+                  id := i8,
+                  version := reasm.Version.V4,
+                  protocol := h.protocol
+                }
+            if «at» < ip1.reasm.count
             then
-              let i9 ← lift (h.tos &&& 3#u8)
-              let (b2, r2) ←
-                reasm.Reassembly.mark_ecn memoryMemoryInst r1 «at» i9
+              let r ← reasm.Reassembly.free memoryMemoryInst ip1.reasm «at»
+              ok (fictionet_core.layer.Arrival.Done,
+                { ip1 with host := { ip1.host with now := eff }, reasm := r })
+            else ok (fictionet_core.layer.Arrival.Done, ip1)
+          else
+            let («at», r) ←
+              v4.slot_for memoryMemoryInst ip1.reasm
+                {
+                  source := i6,
+                  destination := i7,
+                  id := i8,
+                  version := reasm.Version.V4,
+                  protocol := h.protocol
+                } eff ip1.host.config.reassembly_timeout_ms
+            if «at» = r.count
+            then
+              ok (fictionet_core.layer.Arrival.Done,
+                { ip1 with host := { ip1.host with now := eff }, reasm := r })
+            else
+              let (b2, r1) ←
+                reasm.Reassembly.ends memoryMemoryInst r «at» «end»
+                  h.more_fragments
               if b2
               then
-                let (p1, r3) ←
-                  reasm.Reassembly.place_ipv4 memoryMemoryInst r2 «at» start
-                    «end» data
-                let b3 ←
-                  match p1 with
-                  | reasm.Placed.In => ok false
-                  | reasm.Placed.Overlap => ok true
+                let i9 ← lift (h.tos &&& 3#u8)
+                let (b3, r2) ←
+                  reasm.Reassembly.mark_ecn memoryMemoryInst r1 «at» i9
                 if b3
                 then
-                  let r4 ← reasm.Reassembly.free memoryMemoryInst r3 «at»
+                  let (p1, r3) ←
+                    reasm.Reassembly.place_ipv4 memoryMemoryInst r2 «at»
+                      start «end» data
+                  let b4 ←
+                    match p1 with
+                    | reasm.Placed.In => ok false
+                    | reasm.Placed.Overlap => ok true
+                  if b4
+                  then
+                    let r4 ← reasm.Reassembly.free memoryMemoryInst r3 «at»
+                    ok (fictionet_core.layer.Arrival.Done,
+                      {
+                        ip1
+                          with
+                          host := { ip1.host with now := eff }, reasm := r4
+                      })
+                  else
+                    if start = 0#usize
+                    then
+                      let s ←
+                        memoryMemoryInst.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref
+                          r3.slots
+                      let s1 ← Slice.index_usize s «at»
+                      if s1.head = 0#usize
+                      then
+                        let s2 ←
+                          core.slice.index.Slice.index
+                            (core.slice.index.SliceIndexRangeToUsizeSlice
+                            Std.U8) p { «end» := h.header_len }
+                        let r4 ←
+                          reasm.Reassembly.keep_headers memoryMemoryInst r3
+                            «at» s2
+                        let (s3, as_mut_back) ←
+                          memoryMemoryInst.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut
+                            r4.slots
+                        let (slot, index_mut_back) ←
+                          Slice.index_mut_usize s3 «at»
+                        let i10 := Slice.len data
+                        let i11 := Slice.len data
+                        let qlen ←
+                          if i11 < 8#usize
+                          then ok (Slice.len data)
+                          else ok 8#usize
+                        let (s4, index_mut_back1) ←
+                          core.array.Array.index_mut
+                            (core.ops.index.IndexMutSlice
+                            (core.slice.index.SliceIndexRangeToUsizeSlice
+                            Std.U8)) slot.zero_quote { «end» := qlen }
+                        let s5 ←
+                          core.slice.index.Slice.index
+                            (core.slice.index.SliceIndexRangeToUsizeSlice
+                            Std.U8) data { «end» := qlen }
+                        let s6 ←
+                          core.slice.Slice.copy_from_slice core.marker.CopyU8
+                            s4 s5
+                        let a := index_mut_back1 s6
+                        let s7 :=
+                          index_mut_back
+                            {
+                              slot
+                                with
+                                zero := i10, cast := link, zero_quote := a
+                            }
+                        let t := as_mut_back s7
+                        let b5 ←
+                          reasm.Reassembly.complete memoryMemoryInst
+                            { r4 with slots := t } «at»
+                        if b5
+                        then
+                          v4.reassembled memoryMemoryInst
+                            {
+                              ip1
+                                with
+                                host := { ip1.host with now := eff },
+                                reasm := { r4 with slots := t }
+                            } eff «at»
+                        else
+                          ok (fictionet_core.layer.Arrival.Done,
+                            {
+                              ip1
+                                with
+                                host := { ip1.host with now := eff },
+                                reasm := { r4 with slots := t }
+                            })
+                      else
+                        let b5 ←
+                          reasm.Reassembly.complete memoryMemoryInst r3 «at»
+                        if b5
+                        then
+                          v4.reassembled memoryMemoryInst
+                            {
+                              ip1
+                                with
+                                host := { ip1.host with now := eff },
+                                reasm := r3
+                            } eff «at»
+                        else
+                          ok (fictionet_core.layer.Arrival.Done,
+                            {
+                              ip1
+                                with
+                                host := { ip1.host with now := eff },
+                                reasm := r3
+                            })
+                    else
+                      let b5 ←
+                        reasm.Reassembly.complete memoryMemoryInst r3 «at»
+                      if b5
+                      then
+                        v4.reassembled memoryMemoryInst
+                          {
+                            ip1
+                              with
+                              host := { ip1.host with now := eff }, reasm := r3
+                          } eff «at»
+                      else
+                        ok (fictionet_core.layer.Arrival.Done,
+                          {
+                            ip1
+                              with
+                              host := { ip1.host with now := eff }, reasm := r3
+                          })
+                else
+                  let r3 ← reasm.Reassembly.free memoryMemoryInst r2 «at»
                   ok (fictionet_core.layer.Arrival.Done,
                     {
                       ip1
                         with
-                        host := { ip1.host with now := eff }, reasm := r4
+                        host := { ip1.host with now := eff }, reasm := r3
                     })
-                else
-                  if start = 0#usize
-                  then
-                    let s ←
-                      memoryMemoryInst.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref
-                        r3.slots
-                    let s1 ← Slice.index_usize s «at»
-                    if s1.head = 0#usize
-                    then
-                      let s2 ←
-                        core.slice.index.Slice.index
-                          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)
-                          p { «end» := h.header_len }
-                      let r4 ←
-                        reasm.Reassembly.keep_headers memoryMemoryInst r3
-                          «at» s2
-                      let (s3, as_mut_back) ←
-                        memoryMemoryInst.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut
-                          r4.slots
-                      let (slot, index_mut_back) ←
-                        Slice.index_mut_usize s3 «at»
-                      let i10 := Slice.len data
-                      let i11 := Slice.len data
-                      let qlen ←
-                        if i11 < 8#usize
-                        then ok (Slice.len data)
-                        else ok 8#usize
-                      let (s4, index_mut_back1) ←
-                        core.array.Array.index_mut
-                          (core.ops.index.IndexMutSlice
-                          (core.slice.index.SliceIndexRangeToUsizeSlice
-                          Std.U8)) slot.zero_quote { «end» := qlen }
-                      let s5 ←
-                        core.slice.index.Slice.index
-                          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)
-                          data { «end» := qlen }
-                      let s6 ←
-                        core.slice.Slice.copy_from_slice core.marker.CopyU8 s4
-                          s5
-                      let a := index_mut_back1 s6
-                      let s7 :=
-                        index_mut_back
-                          {
-                            slot
-                              with
-                              zero := i10, cast := link, zero_quote := a
-                          }
-                      let t := as_mut_back s7
-                      let b4 ←
-                        reasm.Reassembly.complete memoryMemoryInst
-                          { r4 with slots := t } «at»
-                      if b4
-                      then
-                        v4.reassembled memoryMemoryInst
-                          {
-                            ip1
-                              with
-                              host := { ip1.host with now := eff },
-                              reasm := { r4 with slots := t }
-                          } eff «at»
-                      else
-                        ok (fictionet_core.layer.Arrival.Done,
-                          {
-                            ip1
-                              with
-                              host := { ip1.host with now := eff },
-                              reasm := { r4 with slots := t }
-                          })
-                    else
-                      let b4 ←
-                        reasm.Reassembly.complete memoryMemoryInst r3 «at»
-                      if b4
-                      then
-                        v4.reassembled memoryMemoryInst
-                          {
-                            ip1
-                              with
-                              host := { ip1.host with now := eff }, reasm := r3
-                          } eff «at»
-                      else
-                        ok (fictionet_core.layer.Arrival.Done,
-                          {
-                            ip1
-                              with
-                              host := { ip1.host with now := eff }, reasm := r3
-                          })
-                  else
-                    let b4 ←
-                      reasm.Reassembly.complete memoryMemoryInst r3 «at»
-                    if b4
-                    then
-                      v4.reassembled memoryMemoryInst
-                        {
-                          ip1
-                            with
-                            host := { ip1.host with now := eff }, reasm := r3
-                        } eff «at»
-                    else
-                      ok (fictionet_core.layer.Arrival.Done,
-                        {
-                          ip1
-                            with
-                            host := { ip1.host with now := eff }, reasm := r3
-                        })
               else
-                let r3 ← reasm.Reassembly.free memoryMemoryInst r2 «at»
+                let r2 ← reasm.Reassembly.free memoryMemoryInst r1 «at»
                 ok (fictionet_core.layer.Arrival.Done,
-                  { ip1 with host := { ip1.host with now := eff }, reasm := r3
+                  { ip1 with host := { ip1.host with now := eff }, reasm := r2
                   })
-            else
-              let r2 ← reasm.Reassembly.free memoryMemoryInst r1 «at»
-              ok (fictionet_core.layer.Arrival.Done,
-                { ip1 with host := { ip1.host with now := eff }, reasm := r2 })
 
 end fictionet_layer_ip
