@@ -1,4 +1,5 @@
 import IpLayer.Top.Form.ExceptIds4
+import StackProofs.Acceptance.Answered
 import StackProofs.Acceptance.ProgramCall
 import StackProofs.Acceptance.LinkRules
 import StackProofs.Acceptance.Datagrams
@@ -270,7 +271,8 @@ def isLessonAnswer : RfcFormIpReading.IpAnswer → Bool
   | _ => true
 
 /-- Each layer's record is allowed by its rules, and what one layer handed the next is what the
-next one took: TCP the datagrams of protocol 6 and UDP those of 17. -/
+next one took: TCP the datagrams of protocol 6 and UDP those of 17. A unit that IP refused is refused on
+the record of the transport that handed it down, and one that went is not. -/
 structure Crossed (o : Offsets) (s : Settings) (r : Records) : Prop where
   lower : Joined (linkRules s) _root_.Link.Calls.linkReading (ipRules s) RfcFormIpReading.ipReading
     r.linkLog r.linkEvents r.ipLog r.ipEvents
@@ -278,7 +280,12 @@ structure Crossed (o : Offsets) (s : Settings) (r : Records) : Prop where
   udp : Kept (udpRules s) udpReading r.udpRun (ordinaryIn r.udpLog)
   datagrams : DatagramsRead r.udpLog r.ended
   upper : ∃ H, LinkedRecords (unlesson isLesson isLessonAnswer r.ipEvents) H ∧
-    Merge (Bl := Bl) byProtocol 6#u8 17#u8 H r.tcpEvents (passedIn r.udpLog)
+    Merge (Bl := Bl) byProtocol 6#u8 17#u8 H r.tcpEvents (passedIn r.udpLog) ∧ Answered H
+  answered : Answered r.tcpEvents ∧ Answered (passedIn r.udpLog) ∧ Answered (ordinaryIn r.udpLog) ∧
+    Answered (apartIn r.udpLog)
+  /-- TCP's log has a segment as refused exactly when it is that segment that IP refused. -/
+  segments : (downs r.tcpEvents).map isRequest = r.tcpLog.flatMap fun e =>
+    ((tcpRules o s).down e).map fun _ => ((tcpRules o s).below e).any isRefusal
 
 end
 
