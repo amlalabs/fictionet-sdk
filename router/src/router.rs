@@ -64,6 +64,9 @@ pub type OwnedRouter<D, R = (), const MTU: usize = 1500> = Router<
     R,
 >;
 
+/// The last millisecond an [`Instant`] can say.
+const LAST_MS: u64 = (i64::MAX / 1000) as u64;
+
 /// What came in with a frame.
 enum Came {
     /// The device has no frame.
@@ -198,7 +201,7 @@ where
             }
             at += 1;
         }
-        if earliest == u64::MAX {
+        if earliest > LAST_MS {
             return None;
         }
         if earliest <= fictionet_core::micros_to_ms(now.total_micros()) {

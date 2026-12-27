@@ -57,3 +57,13 @@ fn more_frames_than_places_are_all_taken_in() {
     }
     assert_eq!(r.poll(0).len(), 50);
 }
+
+#[test]
+fn at_the_last_moment_there_is_a_packet_that_waits_asks_for_no_poll() {
+    let mut r = rig(&[IP, IP], vec![]);
+    r.wire(1).room = 0;
+    r.wire(0).received.push_back(packet4(A, B, 60, 0, 9));
+    let last = Instant::from_micros(i64::MAX);
+    r.router.poll(last);
+    assert_eq!(r.router.poll_at(last), None);
+}
