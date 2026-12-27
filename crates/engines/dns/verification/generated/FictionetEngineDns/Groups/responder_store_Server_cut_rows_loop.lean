@@ -32,17 +32,20 @@ def responder.store.Server.cut_rows_loop
   Clause0_Sections)
   (self : responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
   Clause0_Octets Clause0_Stage Clause0_Sections) (x : Slice Std.U8)
-  («class» : Std.U16) (n : Std.Usize) (i : Std.Usize) :
+  («class» : Std.U16) (outer : Option Std.Usize) (n : Std.Usize)
+  (i : Std.Usize) :
   Result Std.Usize
   := do
   if i < self.records_len
   then
-    let b ← responder.store.Server.shares_cut MemoryInst self i x «class»
+    let b ←
+      responder.store.Server.shares_cut MemoryInst self i x «class» outer
     let n1 ← if b
                then n + 1#usize
                else ok n
     let i1 ← i + 1#usize
-    responder.store.Server.cut_rows_loop MemoryInst self x «class» n1 i1
+    responder.store.Server.cut_rows_loop MemoryInst self x «class» outer n1
+      i1
   else ok n
 partial_fixpoint
 
@@ -57,10 +60,10 @@ def responder.store.Server.cut_rows
   Clause0_Sections)
   (self : responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
   Clause0_Octets Clause0_Stage Clause0_Sections) (x : Slice Std.U8)
-  («class» : Std.U16) :
+  («class» : Std.U16) (outer : Option Std.Usize) :
   Result Std.Usize
   := do
-  responder.store.Server.cut_rows_loop MemoryInst self x «class» 0#usize
-    0#usize
+  responder.store.Server.cut_rows_loop MemoryInst self x «class» outer
+    0#usize 0#usize
 
 end fictionet_engine_dns

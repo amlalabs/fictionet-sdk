@@ -11,9 +11,10 @@ place checks (`zone_place_ok`) pass on their refusal; the arenas must have
 room for the zone and its 3 rows plus the cuts it shares (`cut_rows`,
 `NoRoom`). Then the zone and SOA rows are written (`zone_rows`; on a
 refusal `octets_len` is set back), the zone and SOA row counted, the cuts'
-NS rows copied in (`mirror_cut`) and `ns` added (`add_record`; on a refusal
-the counts and `octets_len` are set back). `add_zone_effect` states it as
-`AddZone.Run`. -/
+NS rows copied in (`mirror_cut`), the rows of the zone around it below the origin
+moved in (`move_below`) and `ns` added (`add_record`; on a refusal the counts
+and `octets_len` are set back and the rows moved back). `add_zone_effect`
+states it as `AddZone.Run`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
@@ -22,40 +23,53 @@ namespace DnsEffect.Responder.Store
 variable {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
 
 /-- The origin, CLASS, TTL and `ns` pass the checks that read no zone, the
-origin is not blocked, and `zone_place_ok` accepts it. -/
+origin is not blocked, and `zone_place_ok` accepts it inside `outer`. -/
 inductive AddZone.Placed (s : responder.Server M Z R B O S X) (origin : Slice U8) («class» : U16)
-    (soa_ttl : U32) (ns : responder.store.Data) : Prop
+    (soa_ttl : U32) (ns : responder.store.Data) (outer : Option Usize) : Prop
   | mk {b1 : Bool} (valid : responder.names.valid origin = ok true)
       (good : (((«class» = 0#u16) || («class» >= 254#u16)) || (soa_ttl >= 2147483648#u32)) ≠ true)
       (nsOwner : zones.same_name ns.owner 0#usize origin 0#usize = ok b1)
       (nsGood : ((ns.kind != responder.store.NS) || (¬ b1)) ≠ true)
       (notBlocked : responder.store.Server.is_blocked MI s origin 0#usize = ok false)
       (place : responder.store.Server.zone_place_ok MI s origin «class» =
-        ok (core.result.Result.Ok ()))
+        ok (core.result.Result.Ok outer))
 
 /-- The rows the zone needs (`n`: 3 and the cuts it shares) against the
 arenas' room: `fits` false when they fit. -/
-inductive AddZone.Room (s : responder.Server M Z R B O S X) (origin : Slice U8) («class» : U16) :
-    Bool → Prop
+inductive AddZone.Room (s : responder.Server M Z R B O S X) (origin : Slice U8) («class» : U16)
+    (outer : Option Usize) : Bool → Prop
   | mk {c n m : Usize} {zs : Slice responder.ZoneRow} {rs : Slice responder.RecordRow} {full : Bool}
-      (cut : responder.store.Server.cut_rows MI s origin «class» = ok c) (rows : 3#usize + c = ok n)
+      (cut : responder.store.Server.cut_rows MI s origin «class» outer = ok c) (rows : 3#usize + c = ok n)
       (zones : MI.coreconvertAsRefSelf_ZonesSliceZoneRowInst.as_ref s.arenas.zones = ok zs)
       (need : s.records_len + n = ok m)
       (records : MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst.as_ref s.arenas.records = ok rs)
       (verdict : ((s.zones_len >= Slice.len zs) || (m > Slice.len rs)) = full) :
-      AddZone.Room s origin «class» full
+      AddZone.Room s origin «class» outer full
 
-/-- The zone and SOA rows written (`zone_rows`), counted, and the cuts' NS
-rows copied in (`mirror_cut`), leaving `s2`. -/
+/-- The rows strictly below `origin` of zone `outer`, if any, moved to zone `z`. -/
+def AddZone.Took (origin : Slice U8) (z : Usize) :
+    Option Usize → responder.Server M Z R B O S X → responder.Server M Z R B O S X → Prop
+  | none, s, s' => s = s'
+  | some p, s, s' => responder.store.Server.move_below MI s p z origin = ok s'
+
+/-- The rows zone `z` took given back to zone `outer`, if any. -/
+def AddZone.GaveBack (origin : Slice U8) (z : Usize) :
+    Option Usize → responder.Server M Z R B O S X → responder.Server M Z R B O S X → Prop
+  | none, s, s' => s = s'
+  | some p, s, s' => responder.store.Server.move_below MI s z p origin = ok s'
+
+/-- The zone and SOA rows written (`zone_rows`), counted, the cuts' NS rows
+copied in (`mirror_cut`) and `outer`'s rows moved in, leaving `s3`. -/
 inductive AddZone.Made (s : responder.Server M Z R B O S X) (origin : Slice U8) («class» : U16)
-    (soa_ttl : U32) (soa : Slice U8) : responder.Server M Z R B O S X → Prop
-  | mk {u : Unit} {s1 s2 : responder.Server M Z R B O S X} {z1 n1 : Usize}
+    (soa_ttl : U32) (soa : Slice U8) (outer : Option Usize) : responder.Server M Z R B O S X → Prop
+  | mk {u : Unit} {s1 s2 s3 : responder.Server M Z R B O S X} {z1 n1 : Usize}
       (rows : responder.store.Server.zone_rows MI s s.zones_len origin «class» soa_ttl soa =
         ok (core.result.Result.Ok u, s1))
       (zones : s.zones_len + 1#usize = ok z1) (records : s.records_len + 1#usize = ok n1)
       (mirror : responder.store.Server.mirror_cut MI { s1 with zones_len := z1, records_len := n1 }
-        s.zones_len origin «class» = ok s2) :
-      AddZone.Made s origin «class» soa_ttl soa s2
+        s.zones_len origin «class» outer = ok s2)
+      (took : AddZone.Took MI origin s.zones_len outer s2 s3) :
+      AddZone.Made s origin «class» soa_ttl soa outer s3
 
 /-- What `add_zone` answers and the server it leaves. -/
 inductive AddZone.Run (s : responder.Server M Z R B O S X) (origin : Slice U8) («class» : U16)
@@ -85,27 +99,28 @@ inductive AddZone.Run (s : responder.Server M Z R B O S X) (origin : Slice U8) (
       (place : responder.store.Server.zone_place_ok MI s origin «class» =
         ok (core.result.Result.Err e)) :
       AddZone.Run s origin «class» soa_ttl soa ns (core.result.Result.Err e) s
-  | noRoom (placed : AddZone.Placed MI s origin «class» soa_ttl ns)
-      (room : AddZone.Room MI s origin «class» true) :
+  | noRoom {outer : Option Usize} (placed : AddZone.Placed MI s origin «class» soa_ttl ns outer)
+      (room : AddZone.Room MI s origin «class» outer true) :
       AddZone.Run s origin «class» soa_ttl soa ns (core.result.Result.Err responder.Refusal.NoRoom) s
-  | rowsFail {e : responder.Refusal} {s1 : responder.Server M Z R B O S X}
-      (placed : AddZone.Placed MI s origin «class» soa_ttl ns)
-      (room : AddZone.Room MI s origin «class» false)
+  | rowsFail {outer : Option Usize} {e : responder.Refusal} {s1 : responder.Server M Z R B O S X}
+      (placed : AddZone.Placed MI s origin «class» soa_ttl ns outer)
+      (room : AddZone.Room MI s origin «class» outer false)
       (rows : responder.store.Server.zone_rows MI s s.zones_len origin «class» soa_ttl soa =
         ok (core.result.Result.Err e, s1)) :
       AddZone.Run s origin «class» soa_ttl soa ns (core.result.Result.Err e)
         { s1 with octets_len := s.octets_len }
-  | nsFails {e : responder.Refusal} {s2 s3 : responder.Server M Z R B O S X}
-      (placed : AddZone.Placed MI s origin «class» soa_ttl ns)
-      (room : AddZone.Room MI s origin «class» false)
-      (made : AddZone.Made MI s origin «class» soa_ttl soa s2)
-      (add : responder.store.Server.add_record MI s2 s.zones_len ns = ok (core.result.Result.Err e, s3)) :
-      AddZone.Run s origin «class» soa_ttl soa ns (core.result.Result.Err e)
-        { s3 with zones_len := s.zones_len, records_len := s.records_len, octets_len := s.octets_len }
-  | added {u : Unit} {s2 s3 : responder.Server M Z R B O S X}
-      (placed : AddZone.Placed MI s origin «class» soa_ttl ns)
-      (room : AddZone.Room MI s origin «class» false)
-      (made : AddZone.Made MI s origin «class» soa_ttl soa s2)
+  | nsFails {outer : Option Usize} {e : responder.Refusal} {s2 s3 s4 : responder.Server M Z R B O S X}
+      (placed : AddZone.Placed MI s origin «class» soa_ttl ns outer)
+      (room : AddZone.Room MI s origin «class» outer false)
+      (made : AddZone.Made MI s origin «class» soa_ttl soa outer s2)
+      (add : responder.store.Server.add_record MI s2 s.zones_len ns = ok (core.result.Result.Err e, s3))
+      (back : AddZone.GaveBack MI origin s.zones_len outer
+        { s3 with zones_len := s.zones_len, records_len := s.records_len, octets_len := s.octets_len } s4) :
+      AddZone.Run s origin «class» soa_ttl soa ns (core.result.Result.Err e) s4
+  | added {outer : Option Usize} {u : Unit} {s2 s3 : responder.Server M Z R B O S X}
+      (placed : AddZone.Placed MI s origin «class» soa_ttl ns outer)
+      (room : AddZone.Room MI s origin «class» outer false)
+      (made : AddZone.Made MI s origin «class» soa_ttl soa outer s2)
       (add : responder.store.Server.add_record MI s2 s.zones_len ns = ok (core.result.Result.Ok u, s3)) :
       AddZone.Run s origin «class» soa_ttl soa ns (core.result.Result.Ok s.zones_len) s3
 
@@ -169,8 +184,7 @@ theorem add_zone_effect (s : responder.Server M Z R B O S X) (origin : Slice U8)
       obtain ⟨e1, e2⟩ := e'
       subst e1 e2
       exact AddZone.Run.misplaced hb hd hb1 hn hb2 hr0
-    rename_i u
-    cases u
+    rename_i outer
     rw [branch_ok] at hcf
     have ecf := DnsEffect.Lib.ok_inj hcf
     subst ecf
@@ -210,16 +224,27 @@ theorem add_zone_effect (s : responder.Server M Z R B O S X) (origin : Slice U8)
     obtain ⟨z1, hz1, h'⟩ := bind_ok_iff.mp h'
     obtain ⟨n1, hn1, h'⟩ := bind_ok_iff.mp h'
     obtain ⟨s2, hs2, h'⟩ := bind_ok_iff.mp h'
-    have made := AddZone.Made.mk hp hz1 hn1 hs2
+    obtain ⟨s3, hs3, h'⟩ := bind_ok_iff.mp h'
+    have made := AddZone.Made.mk (outer := outer) hp hz1 hn1 hs2 (by
+      cases outer with
+      | none => exact DnsEffect.Lib.ok_inj hs3
+      | some p => exact hs3)
     obtain ⟨q, hq, h'⟩ := bind_ok_iff.mp h'
-    obtain ⟨r1, s3⟩ := q
+    obtain ⟨r1, s4⟩ := q
     cases r1
     case Err e =>
-      have e' := DnsEffect.Lib.ok_inj h'
-      simp only [Prod.mk.injEq] at e'
-      obtain ⟨e1, e2⟩ := e'
-      subst e1 e2
-      exact AddZone.Run.nsFails placed room made hq
+      cases outer with
+      | none =>
+        have e' := DnsEffect.Lib.ok_inj h'
+        simp only [Prod.mk.injEq] at e'
+        obtain ⟨rfl, rfl⟩ := e'
+        exact AddZone.Run.nsFails placed room made hq rfl
+      | some p =>
+        obtain ⟨s5, hs5, h'⟩ := bind_ok_iff.mp h'
+        have e' := DnsEffect.Lib.ok_inj h'
+        simp only [Prod.mk.injEq] at e'
+        obtain ⟨rfl, rfl⟩ := e'
+        exact AddZone.Run.nsFails placed room made hq hs5
     have e' := DnsEffect.Lib.ok_inj h'
     simp only [Prod.mk.injEq] at e'
     obtain ⟨e1, e2⟩ := e'
@@ -249,23 +274,39 @@ theorem add_zone_effect (s : responder.Server M Z R B O S X) (origin : Slice U8)
         | mk hc hn3 hzs hm hrs hf =>
           simp only [hb, bind_ok, ↓reduceIte, ite_no hd, hb1, ite_no hn, hb2, Bool.false_eq_true, hr0,
             branch_ok, hc, hn3, hzs, hm, hrs, hf, hp, uncurry_apply_pair]
-    | nsFails placed room made hq =>
+    | @nsFails outer _ _ _ _ placed room made hq back =>
       cases placed with
       | mk hb hd hb1 hn hb2 hr0 =>
         cases room with
         | mk hc hn3 hzs hm hrs hf =>
           cases made with
-          | mk hp hz1 hn1 hs2 =>
-            simp only [hb, bind_ok, ↓reduceIte, ite_no hd, hb1, ite_no hn, hb2, Bool.false_eq_true,
-              hr0, branch_ok, hc, hn3, hzs, hm, hrs, hf, hp, uncurry_apply_pair, hz1, hn1, hs2, hq]
-    | added placed room made hq =>
+          | mk hp hz1 hn1 hs2 took =>
+            cases outer with
+            | none =>
+              obtain rfl : _ = _ := took
+              obtain rfl : _ = _ := back
+              simp only [hb, bind_ok, ↓reduceIte, ite_no hd, hb1, ite_no hn, hb2, Bool.false_eq_true,
+                hr0, branch_ok, hc, hn3, hzs, hm, hrs, hf, hp, uncurry_apply_pair, hz1, hn1, hs2, hq]
+            | some p =>
+              have hs3 : responder.store.Server.move_below MI _ _ _ _ = ok _ := took
+              have hs5 : responder.store.Server.move_below MI _ _ _ _ = ok _ := back
+              simp only [hb, bind_ok, ↓reduceIte, ite_no hd, hb1, ite_no hn, hb2, Bool.false_eq_true,
+                hr0, branch_ok, hc, hn3, hzs, hm, hrs, hf, hp, uncurry_apply_pair, hz1, hn1, hs2, hq, hs3, hs5]
+    | @added outer _ _ _ placed room made hq =>
       cases placed with
       | mk hb hd hb1 hn hb2 hr0 =>
         cases room with
         | mk hc hn3 hzs hm hrs hf =>
           cases made with
-          | mk hp hz1 hn1 hs2 =>
-            simp only [hb, bind_ok, ↓reduceIte, ite_no hd, hb1, ite_no hn, hb2, Bool.false_eq_true,
-              hr0, branch_ok, hc, hn3, hzs, hm, hrs, hf, hp, uncurry_apply_pair, hz1, hn1, hs2, hq]
+          | mk hp hz1 hn1 hs2 took =>
+            cases outer with
+            | none =>
+              obtain rfl : _ = _ := took
+              simp only [hb, bind_ok, ↓reduceIte, ite_no hd, hb1, ite_no hn, hb2, Bool.false_eq_true,
+                hr0, branch_ok, hc, hn3, hzs, hm, hrs, hf, hp, uncurry_apply_pair, hz1, hn1, hs2, hq]
+            | some p =>
+              have hs3 : responder.store.Server.move_below MI _ _ _ _ = ok _ := took
+              simp only [hb, bind_ok, ↓reduceIte, ite_no hd, hb1, ite_no hn, hb2, Bool.false_eq_true,
+                hr0, branch_ok, hc, hn3, hzs, hm, hrs, hf, hp, uncurry_apply_pair, hz1, hn1, hs2, hq, hs3]
 
 end DnsEffect.Responder.Store

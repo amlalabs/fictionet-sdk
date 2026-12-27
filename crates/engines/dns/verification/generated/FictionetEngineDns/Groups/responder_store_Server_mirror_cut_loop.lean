@@ -34,8 +34,8 @@ def responder.store.Server.mirror_cut_loop
   Clause0_Sections)
   (self : responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
   Clause0_Octets Clause0_Stage Clause0_Sections) (z : Std.Usize)
-  (origin : Slice Std.U8) («class» : Std.U16) (before : Std.Usize)
-  (i : Std.Usize) :
+  (origin : Slice Std.U8) («class» : Std.U16) (outer : Option Std.Usize)
+  (before : Std.Usize) (i : Std.Usize) :
   Result (responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
     Clause0_Octets Clause0_Stage Clause0_Sections)
   := do
@@ -43,6 +43,7 @@ def responder.store.Server.mirror_cut_loop
   then
     let b ←
       responder.store.Server.shares_cut MemoryInst self i origin «class»
+        outer
     let self1 ←
       if b
       then
@@ -52,7 +53,7 @@ def responder.store.Server.mirror_cut_loop
       else ok self
     let i1 ← i + 1#usize
     responder.store.Server.mirror_cut_loop MemoryInst self1 z origin «class»
-      before i1
+      outer before i1
   else ok self
 partial_fixpoint
 
@@ -67,11 +68,11 @@ def responder.store.Server.mirror_cut
   Clause0_Sections)
   (self : responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
   Clause0_Octets Clause0_Stage Clause0_Sections) (z : Std.Usize)
-  (origin : Slice Std.U8) («class» : Std.U16) :
+  (origin : Slice Std.U8) («class» : Std.U16) (outer : Option Std.Usize) :
   Result (responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
     Clause0_Octets Clause0_Stage Clause0_Sections)
   := do
   responder.store.Server.mirror_cut_loop MemoryInst self z origin «class»
-    self.records_len 0#usize
+    outer self.records_len 0#usize
 
 end fictionet_engine_dns

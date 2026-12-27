@@ -1,3 +1,4 @@
+import DnsEngine.Lemmas.Responder.Store.RulesOf
 import DnsEngine.Lemmas.Responder.Store.AddRecord2
 import DnsEngine.Effect.Responder.Store.ZoneRows
 
@@ -402,8 +403,8 @@ theorem new_zone_good {config : responder.Config}
     (hcls : 1 ≤ cls.val ∧ cls.val < 254) (httl : soa_ttl.val < 2 ^ 31)
     (hblk0 : ∀ br ∈ blockedRows MI s, ∀ m,
       NameAt (octetsOf MI s) s.octets_len.val br.name.val br.len.val m → ¬ Dns.Name.AtOrBelow on m)
-    (hP : DnsResponderStoreShare.Place (DnsResponderRun.zoneRows MI s).length (orgOf MI s) (clOf MI s)
-      (zoneRRs MI s) (cutsAt MI s) (fin16 cls) on)
+    {up : Option Nat} (hP : DnsResponderStoreShare.Place (DnsResponderRun.zoneRows MI s).length (orgOf MI s)
+      (clOf MI s) (zoneRRs MI s) (cutsAt MI s) (fin16 cls) on up)
     (hzroom : s.zones_len.val < (listOf MI.coreconvertAsRefSelf_ZonesSliceZoneRowInst s.arenas.zones).length)
     (hrroom : s.records_len.val <
       (listOf MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst s.arenas.records).length)
@@ -593,7 +594,15 @@ theorem new_zone_good {config : responder.Config}
       subst e
       show RulesSans (zoneOf MI s1' _ zrow).1 (zoneOf MI s1' _ zrow).2.1 (zoneOf MI s1' _ zrow).2.2
       rw [hzl0, hzoNew]
-      exact rulesSans_soa on _ x hv rfl (by show (fin16 responder.store.SOA).val = _; rw [fin16_val, SOA_val]; rfl) rfl
+      have hxt : x.type.val = Dns.RRType.soa := by
+        show (fin16 responder.store.SOA).val = _
+        rw [fin16_val, SOA_val]; rfl
+      have hx1 : ∀ r ∈ [x], r = x := fun r hr => List.mem_singleton.mp hr
+      refine rulesSans_soa_ns hv ⟨x, {
+        mem := List.mem_singleton_self x, owner := eqv_refl _, rclass := rfl, type := hxt,
+        unique := fun r hr _ _ _ => by rw [hx1 r hr]; exact sameRR_refl x }⟩
+        (fun r hr => by rw [hx1 r hr]; exact { valid := hv, rclass := rfl, below := below_refl _, type := Or.inl hxt })
+        fun a ha b hb _ => by rw [hx1 a ha, hx1 b hb]
   -- one TTL per RRSet
   · rw [hheld]
     have hno : ∀ a ∈ (dataOf MI s).held, ¬ Dns.SameRRSet a x := by
