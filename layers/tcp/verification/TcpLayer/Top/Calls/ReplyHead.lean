@@ -1,3 +1,5 @@
+import TcpLayer.Effect.Tcp.HeldTextWaits
+import TcpLayer.Effect.Tcp.RunTimers
 import TcpLayer.Effect.Tcp.LayerPrepare
 import TcpLayer.Effect.Tcp.LayerDeferred
 import TcpLayer.Effect.Tcp.DeferredChosen
@@ -293,5 +295,34 @@ theorem pull_keeps_reply_head (laws : TcpStorageLaws mem) {now : U64} {report}
       (obtain ⟨-, rfl⟩ := Library.ok_pair_inj run; unfold FirstOwed at first ⊢; exact first)
   · obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
     exact firstClocked
+
+
+/-- Timing unsent text leaves the first reply in the ring. -/
+theorem held_text_waits_keeps_reply_head {now : U64}
+    (run : Tcp.held_text_waits mem s now = ok after)
+    (first : FirstOwed mem s head) : FirstOwed mem after head := by
+  cases (TcpEffect.held_text_waits_effect mem).mp run <;> exact first
+
+/-- Running the TCP timers leaves the first reply in the ring. -/
+theorem run_timers_keeps_reply_head (laws : TcpStorageLaws mem) {now : U64}
+    (run : Tcp.run_timers mem s now = ok after)
+    (first : FirstOwed mem s head) : FirstOwed mem after head := by
+  obtain ⟨tick, clocked, ready, _, clock, clear, _, walk⟩ := TcpEffect.run_timers_ran mem run
+  have clockedFirst := TcpLayerQueue.step_clock_keeps (reply_head_keeper laws) clock first
+  have readyFirst : FirstOwed mem ready head := by
+    split at clear
+    · exact TcpLayerQueue.maybe_clear_deferred_keeps (reply_head_keeper laws) clocked ready tick clockedFirst clear
+    · exact Library.ok_inj clear ▸ clockedFirst
+  refine walk (fun host => FirstOwed mem host head) readyFirst ?_
+  intro _ _ _ _ step first
+  unfold TcpEffect.timersAt at step
+  obtain ⟨⟨slot, _⟩, _, step⟩ := Library.bind_ok_inv step
+  simp only [uncurry_apply_pair] at step
+  cases slot with
+  | none => cases Library.ok_inj step; exact first
+  | some =>
+    obtain ⟨_, _, step⟩ := Library.bind_ok_inv step
+    cases Library.ok_inj step
+    exact first
 
 end TcpTop
