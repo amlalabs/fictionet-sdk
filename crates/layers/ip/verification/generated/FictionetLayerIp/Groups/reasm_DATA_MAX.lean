@@ -21,6 +21,6 @@ namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::reasm::DATA_MAX]
     Source: 'crates/layers/ip/src/reasm.rs'
     Visibility: public -/
-@[global_simps, irreducible] def reasm.DATA_MAX : Std.Usize := 65472#usize
+@[global_simps, irreducible] def reasm.DATA_MAX : Std.Usize := 65536#usize
 
 end fictionet_layer_ip
