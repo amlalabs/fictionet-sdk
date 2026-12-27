@@ -671,7 +671,7 @@ fn a_refusal_is_answered_with_destination_unreachable() {
     let mut out = vec![0u8; h.len];
     l.emit(0, &mut out);
     assert_eq!((out[20], out[21]), (3, 3));
-    assert_eq!(&out[28..], &p[..28], "the header and eight octets");
+    assert_eq!(&out[28..], &p[..], "the whole datagram");
     assert_eq!(internet(&out[20..]), 0);
     let unknown = v4(99, YOU, ME, &[0; 8]);
     let up = handed(arrive4(&mut l, &unknown));

@@ -718,14 +718,14 @@ fn a_refused_reassembled_datagram_is_answered_with_port_unreachable() {
     let mut l = ip();
     l.arrive(0, v4in(&frag4(17, 15, 0, true, 0, &counting(16))));
     held(l.arrive(0, v4in(&frag4(17, 15, 2, false, 0, &[7; 8]))));
-    let quoted = l.reasm.held()[..28].to_vec();
+    let quoted = l.reasm.held().to_vec();
     let (_, d) = transport(l.held());
     let kept = l.held_refused(PairRefusal::Refused(PortUnreachable { datagram: d }));
     l.release(0, Some(kept));
     let out = drain(&mut l, 0);
     assert_eq!(out.len(), 1);
     assert_eq!((out[0][20], out[0][21]), (3, 3));
-    assert_eq!(&out[0][28..], &quoted[..], "the whole datagram's header");
+    assert_eq!(&out[0][28..], &quoted[..], "the whole datagram");
 }
 
 #[test]
@@ -1986,8 +1986,7 @@ fn a_destination_unreachable_comes_from_the_address_the_datagram_was_sent_to() {
                 let h = header4(m).unwrap();
                 assert_eq!((h.source, h.destination, h.protocol), (to, YOU, 1));
                 assert_eq!((m[20], m[21]), (3, 3));
-                assert_eq!(m.len(), 28 + 20 + options + 8);
-                assert!(m.len() <= 576);
+                assert_eq!(m.len(), (28 + datagram.len()).min(576));
                 now += 1_000;
             }
         }
