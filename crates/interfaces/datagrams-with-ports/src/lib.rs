@@ -488,11 +488,11 @@ pub enum FromUdp<H, B, M> {
         e: TransportError<B, M>,
     },
     /// IP's result of the oldest SEND whose result has not gone up, with the
-    /// handle of the receive port whose port sent it, when one did. (Not
+    /// handle of the receive port that queued it, when one did. (Not
     /// named `Result`, which the Lean of every `FromUdp` method would read
     /// as this constructor.)
     IpResult {
-        /// The sending receive port's handle.
+        /// The handle of the receive port that queued it.
         handle: Option<H>,
         /// The result.
         result: SendResult,
