@@ -2261,14 +2261,18 @@ fn peer_stopped_retransmitting(s: &Scenario, out: &Outcome, i: usize) -> Option<
     let mut peer_last_tx: Option<i64> = None;
     let mut peer_max_end: Option<u32> = None;
     let mut subject_max_ack: Option<u32> = None;
-    for e in out.events.iter().filter(|e| e.sent) {
+    for e in &out.events {
         let Some(Packet::Ip(ip)) = wire::parse(&e.frame).map(|f| f.packet) else {
             continue;
         };
         let Transport::Tcp(t) = ip.transport else {
             continue;
         };
-        if e.direction == Direction::In && t.sport == c.peer_port && t.dport == c.subject_port {
+        if e.sent
+            && e.direction == Direction::In
+            && t.sport == c.peer_port
+            && t.dport == c.subject_port
+        {
             if t.has(flag::RST) {
                 return None;
             }
@@ -2283,15 +2287,18 @@ fn peer_stopped_retransmitting(s: &Scenario, out: &Outcome, i: usize) -> Option<
             && t.sport == c.subject_port
             && t.dport == c.peer_port
         {
-            if t.has(flag::RST) {
+            if e.sent && t.has(flag::RST) {
                 return None;
             }
-            // Only an ACK the link carried tells the peer its octets came:
+            // Only an ACK that came to the peer tells it its octets came:
             // one the link dropped leaves them outstanding, to be resent
-            // (RFC 6298 5.4; DST 1426500000186, ours>gvisor).
-            if t.has(flag::ACK)
+            // (RFC 6298 5.4; DST 1426500000186, ours>gvisor), and a replay
+            // counts as any other (200003016720, smol>ours). One for octets
+            // not sent does not.
+            if !e.sent
+                && t.has(flag::ACK)
                 && !t.has(flag::SYN)
-                && !e.dropped
+                && peer_max_end.is_none_or(|m| !seq_lt(m, t.ack))
                 && subject_max_ack.is_none_or(|a| seq_lt(a, t.ack))
             {
                 subject_max_ack = Some(t.ack);
@@ -7550,6 +7557,7 @@ mod tests {
             let (o, i, a) = (Direction::Out, Direction::In, flag::ACK);
             out.events = vec![
                 ev(&s, 11_000_000, o, true, 100, 1090, a, 0, &[]),
+                ev(&s, 11_000_500, o, false, 100, 1090, a, 0, &[]),
                 ev(&s, 11_001_000, i, true, 1090, 100, a, 90, &[]),
             ];
             out.events.extend(extra);
@@ -7561,6 +7569,15 @@ mod tests {
                 .any(|f| f.rule == "peer-stopped-retransmitting" && f.who == Who::Peer)
         };
         assert!(has_rule(&make(None)));
+        // The ACK of all its octets comes to it, be it in the network's
+        // replay of a segment (200003016720, smol>ours).
+        let replay = |ack: u32| {
+            let (o, a) = (Direction::Out, flag::ACK);
+            ev(&s, 11_002_000, o, false, 100, ack, a, 0, &[])
+        };
+        assert!(!has_rule(&make(Some(replay(1180)))));
+        assert!(has_rule(&make(Some(replay(1170)))), "control: not of all");
+        assert!(has_rule(&make(Some(replay(1181)))), "control: never sent");
         let active = ev(
             &s,
             100_000_000,
@@ -7576,24 +7593,10 @@ mod tests {
             !has_rule(&make(Some(active))),
             "control: peer still sending"
         );
-        let acked = ev(
-            &s,
-            11_002_000,
-            Direction::Out,
-            true,
-            100,
-            1180,
-            flag::ACK,
-            0,
-            &[],
-        );
+        let mut lost = replay(1180);
+        (lost.sent, lost.dropped) = (true, true);
         assert!(
-            !has_rule(&make(Some(acked.clone()))),
-            "control: all peer data ACKed"
-        );
-        let dropped = true;
-        assert!(
-            has_rule(&make(Some(crate::monitor::Event { dropped, ..acked }))),
+            has_rule(&make(Some(lost))),
             "an ACK the link dropped acknowledged nothing"
         );
     }

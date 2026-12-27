@@ -323,10 +323,13 @@ fn fin_given_up(seen: &[Seen]) -> Option<String> {
 /// round trips made of it). A peer that sent anything twice before may be in
 /// backoff, up to 60 s (RFC 6298 5.5, and 5.7: no new sample ends it).
 fn never_sent_again(seen: &[Seen], end: i64, wait: i64) -> Option<String> {
+    // The last ACK that came to it: with later ones lost, it goes on with
+    // the text it knows no ACK of (RFC 6298 5.4: the earliest first;
+    // 200003038924, smol>ours, and 469807, ours>smol).
     let ours = seen
         .iter()
         .rev()
-        .find(|x| x.way == Direction::Out && x.sent && x.tcp.has(flag::ACK))?;
+        .find(|x| x.way == Direction::Out && !x.sent && x.tcp.has(flag::ACK))?;
     let una = ours.tcp.ack;
     if ours.tcp.window == 0 || ours.tcp.has(flag::RST) {
         return None;
@@ -842,6 +845,7 @@ fn held_back(all: u64, read: u64, seen: &[Seen], end: i64) -> Option<(bool, Stri
     // Whether a SYN reached it, the right edge it offered, the window of the
     // last segment it could read, and that one's ACK.
     let (mut synchronized, mut edge) = (false, None);
+    let mut rcv_nxt: Option<u32> = None;
     let mut heard: Option<(u32, u16)> = None;
     // SND.WL1 and SND.WL2, SND.WND as RFC 9293 3.10.7.4 leaves it, and
     // whether a new ACK came whose window that rule did not take.
@@ -867,6 +871,7 @@ fn held_back(all: u64, read: u64, seen: &[Seen], end: i64) -> Option<(bool, Stri
                     if edge.is_none_or(|e| lt(e, to)) {
                         edge = Some(to);
                     }
+                    rcv_nxt = Some(t.ack);
                 }
                 // An answer to a keep-alive sends nothing (DST
                 // 1427500004154: FreeRTOS-Plus-TCP answered every 11 s and
@@ -878,8 +883,13 @@ fn held_back(all: u64, read: u64, seen: &[Seen], end: i64) -> Option<(bool, Stri
             (Direction::Out, false) => {
                 synchronized |= t.has(flag::SYN);
                 // Past its window a segment is not acceptable, its ACK not
-                // read (RFC 9293 3.10.7.4 first check).
-                let past = edge.is_some_and(|e| lt(e, t.seq));
+                // read (RFC 9293 3.10.7.4 first check), and text or a FIN on
+                // the edge is past it (300017648265, smol>ours: a FIN after
+                // text that never came). With a window of 0 "special
+                // allowance should be made to accept valid ACKs".
+                let past = edge.is_some_and(|e| {
+                    lt(e, t.seq) || e == t.seq && !t.is_empty() && rcv_nxt.is_some_and(|n| lt(n, e))
+                });
                 // The same window again, as a keep-alive's, is no news.
                 if t.has(flag::ACK) && synchronized && !past {
                     let shift = if t.has(flag::SYN) { 0 } else { out_shift };
@@ -2056,6 +2066,19 @@ mod tests {
             alive.push(seen(k * 11_000, In, true, (676, 500, flag::ACK, 0)));
         }
         assert!(held_back(3000, 576, &alive, end).is_some());
+        // 300017648265 (smol>ours): text of the whole window is lost each
+        // time, and the FIN after it lies on the right edge.
+        let at_edge = |fin: u32| {
+            let mut run = run(676, 500);
+            run.push(seen(5, In, true, (676, 500, flag::ACK, 10)));
+            run.push(seen(6, Out, false, (fin, 686, flag::FIN | flag::ACK, 0)));
+            run
+        };
+        assert!(held_back(3000, 576, &at_edge(600), end).is_none());
+        assert!(
+            held_back(3000, 576, &at_edge(599), end).is_some(),
+            "control: the window's last number"
+        );
     }
 
     #[test]
@@ -2308,6 +2331,7 @@ mod tests {
             let mut run = vec![
                 seen(1, In, true, data),
                 seen(190, Out, true, (500, 101, flag::FIN | flag::ACK, 0)),
+                seen(190, Out, false, (500, 101, flag::FIN | flag::ACK, 0)),
                 seen(191, In, true, (457, 501, flag::ACK, 0)),
             ];
             if again {
@@ -2327,6 +2351,27 @@ mod tests {
         ];
         slow.extend(run(false));
         assert!(never_sent_again(&slow, end, 10_000_000).is_none());
+        // 200003038924 (smol>ours): the ACK of the first text is lost, so
+        // the peer sends that again and not yet the text after it.
+        let earlier = |came: bool| {
+            let mut run = vec![
+                seen(0, Out, false, (500, 101, flag::ACK, 0)),
+                seen(1, In, true, (101, 500, flag::ACK, 100)),
+                seen(1, In, true, (201, 500, flag::ACK, 100)),
+                seen(2, Out, true, (500, 201, flag::ACK, 0)),
+                seen(2, Out, false, (500, 201, flag::ACK, 0)),
+                seen(1_001, In, true, (101, 500, flag::ACK, 100)),
+            ];
+            if !came {
+                run.remove(4);
+            }
+            run
+        };
+        assert!(never_sent_again(&earlier(false), end, 10_000_000).is_none());
+        // Control: it came, and the text after it is never sent again.
+        let mut told = earlier(true);
+        told.pop();
+        assert!(never_sent_again(&told, end, 10_000_000).is_some());
     }
 
     #[test]
