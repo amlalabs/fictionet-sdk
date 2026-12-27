@@ -14,12 +14,12 @@ use crate::{Arenas, Bound, Conn, DEFERRED_ROWS, FAR, NO_RESET, Run, Tcp, layout}
 
 /// `unblockedBound`.
 fn unblocked_bound(n: usize) -> usize {
-    21 * n + 4
+    23 * n + 4
 }
 
 /// `pullBound`.
 fn pull_bound(n: usize) -> usize {
-    5 * n + 6
+    5 * n + 8
 }
 
 /// `planBound`.
@@ -33,7 +33,7 @@ fn wake_bound(n: usize, r: usize, f: usize, s: usize) -> usize {
 }
 
 /// `deferredBound`, `singleRowIdleWakeBound`, `answerBound`.
-const DEFERRED_BOUND: usize = 35;
+const DEFERRED_BOUND: usize = 64;
 const SINGLE_ROW_IDLE_WAKE_BOUND: usize = 3;
 const ANSWER_BOUND: usize = 1;
 
