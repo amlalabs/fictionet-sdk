@@ -18,6 +18,7 @@ use std::time::Instant;
 
 use crate::app::Ahead;
 use crate::dst::frames::{self, Checksum, Ip4, Seg};
+use crate::dst::judge::TENTATIVE_US;
 use crate::dst::plan::Rng;
 use crate::dst::world::router_ip;
 use crate::ours;
@@ -161,6 +162,8 @@ struct Flow {
     kind: Kind,
     /// Its sockets at the first and at the second host.
     at: [usize; 2],
+    /// Whether its connection is asked for.
+    dialed: bool,
     ahead: Ahead,
     sent: u64,
     read: u64,
@@ -340,6 +343,9 @@ impl Run<'_> {
     #[allow(clippy::too_many_lines, reason = "a program of each kind of flow")]
     fn applications(&mut self, now: i64) {
         for i in 0..self.flows.len() {
+            if !self.flows[i].dialed {
+                self.dial(i, now);
+            }
             let before = self.flows[i].read;
             match self.flows[i].kind {
                 Kind::Bulk { from_first } => {
@@ -445,6 +451,24 @@ impl Run<'_> {
         }
     }
 
+    /// The second host connects. While its IPv6 address is under test it has
+    /// no source for that and is asked again (RFC 4862 5.4; `connect` on
+    /// Linux gives `EADDRNOTAVAIL`).
+    fn dial(&mut self, i: usize, now: i64) {
+        let port = PORT + 2 * i as u16;
+        let to = SocketAddr::new(subject_ip(self.plan.v6), port);
+        let asked = self.hosts[1].tcp_connect(self.flows[i].at[1], to, port + 1);
+        let tested = !self.plan.v6 || now - self.plan.start_us >= TENTATIVE_US;
+        self.flows[i].dialed = tested || asked != Err("Unaddressable".into());
+        if let Err(e) = asked
+            && self.flows[i].dialed
+        {
+            self.out
+                .broken
+                .push(format!("long-refused: flow {i} did not open: {e}"));
+        }
+    }
+
     fn write(&mut self, i: usize, host: usize, until: u64) {
         let flow = &mut self.flows[i];
         // Octets the stack took and dropped unsent (a listener's early
@@ -541,16 +565,14 @@ pub fn run(plan: &Plan, seed: u64) -> Outcome {
                 [hosts[0].udp_socket(port + 1), hosts[1].udp_socket(port)]
             } else {
                 let at = [0, 1].map(|h: usize| hosts[h].tcp_socket(&plan.tcp));
-                let opened = hosts[0].tcp_listen(at[0], port).and_then(|()| {
-                    let to = SocketAddr::new(subject_ip(plan.v6), port);
-                    hosts[1].tcp_connect(at[1], to, port + 1)
-                });
-                opened.unwrap_or_else(|e| panic!("flow {i} did not open: {e}"));
+                let listens = hosts[0].tcp_listen(at[0], port);
+                listens.unwrap_or_else(|e| panic!("flow {i} does not listen: {e}"));
                 at
             };
             Flow {
                 kind,
                 at,
+                dialed: matches!(kind, Kind::Datagrams { .. }),
                 ahead: Ahead::default(),
                 sent: 0,
                 read: 0,
@@ -698,6 +720,17 @@ mod tests {
         let out = run(&Plan::draw(seed), seed);
         let bare = |b: &&String| b.starts_with("long-silence:");
         assert_eq!(out.broken.iter().find(bare), None, "{:?}", out.broken);
+    }
+
+    #[test]
+    fn a_program_dials_again_while_its_ipv6_address_is_under_test() {
+        let seed = 300_000_000_002;
+        let mut plan = Plan::draw(seed);
+        assert!(plan.v6);
+        plan.minutes = 1;
+        let out = run(&plan, seed);
+        assert_eq!(out.broken, Vec::<String>::new());
+        assert!(out.moved.iter().all(|n| *n > 0), "{:?}", out.moved);
     }
 
     #[test]
