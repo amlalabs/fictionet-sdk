@@ -14,8 +14,6 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
-variable {deviceMtu : Aeneas.Std.U32}
-
 namespace TcpLayerTopRowsInvPlus
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
