@@ -2424,3 +2424,39 @@ fn no_connection_is_handed_over_inside_a_request() {
     assert_eq!(content_of(&server.seen, 0), b"hello");
     assert!(server.engine.rest().is_none());
 }
+
+/// RFC 9110 7.8: what follows an accepted offer to upgrade is the new
+/// protocol's, so no request is sent behind one.
+#[test]
+fn nothing_is_pipelined_behind_an_offer_to_upgrade() {
+    let mut pair = Pair::new(4096);
+    let offer = pairs(&[
+        ("Host", "h"),
+        ("Connection", "upgrade"),
+        ("Upgrade", "websocket"),
+    ]);
+    pair.ask("GET", "/chat", &offer, &Body::None);
+    pair.ask("GET", "/next", &pairs(&[("Host", "h")]), &Body::None);
+    pair.settle();
+    assert!(
+        pair.client
+            .seen
+            .iter()
+            .any(|seen| matches!(seen, Seen::Refused(_)))
+    );
+    let requests = |seen: &[Seen]| {
+        seen.iter()
+            .filter(|seen| matches!(seen, Seen::Request { .. }))
+            .count()
+    };
+    assert_eq!(requests(&pair.server.seen), 1);
+    let sized = pairs(&[("Content-Length", "0")]);
+    pair.server
+        .commands
+        .0
+        .push_back(response(200, &sized, &Body::None, BodyKind::Length(0)));
+    pair.settle();
+    pair.ask("GET", "/next", &pairs(&[("Host", "h")]), &Body::None);
+    pair.settle();
+    assert_eq!(requests(&pair.server.seen), 2);
+}
