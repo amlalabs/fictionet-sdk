@@ -1987,6 +1987,63 @@ fn a_destination_unreachable_fits_the_mtu_of_its_path() {
     assert_eq!(&out[0][28..], &datagram[..532]);
 }
 
+/// A report from `YOU`'s path that its next link carries `mtu` octets.
+fn narrow_path(mtu: u16) -> fictionet_interface_datagrams::TooBig {
+    fictionet_interface_datagrams::TooBig {
+        destination: Address::v4(YOU),
+        mtu: mtu.into(),
+        quoted: (1500, 20),
+    }
+}
+
+/// An ICMP error leaves with Don't Fragment clear, so a router whose next link is narrower than the
+/// error cuts it into fragments and does not drop it. Linux's ICMP socket does the same
+/// (`IP_PMTUDISC_DONT`, `icmp_init` in `net/ipv4/icmp.c`). On a path of 296 octets the host keeps
+/// 552, so an error can be longer than its path carries. Two such errors have different
+/// Identifications (RFC 6864 section 4.3).
+#[test]
+fn an_icmp_error_may_be_fragmented_on_its_path() {
+    for narrow in [false, true] {
+        let mut l = ip();
+        if narrow {
+            l.path_too_big(0, narrow_path(296));
+        }
+        let mut identifications = Vec::new();
+        for _ in 0..2 {
+            let datagram = frag4(200, 16, 0, false, 0, &counting(1000));
+            let Arrival::Up(up) = l.arrive(0, v4in(&datagram)) else {
+                panic!("a datagram to this host goes up");
+            };
+            l.refused(0, PairRefusal::Neither(up));
+            let out = drain(&mut l, 0);
+            assert_eq!(out.len(), 1);
+            assert_eq!(out[0][20], 3, "a Destination Unreachable");
+            assert!(out[0].len() > 296);
+            assert_eq!(out[0][6..8], [0, 0], "Don't Fragment is clear");
+            identifications.push([out[0][4], out[0][5]]);
+        }
+        assert_ne!(identifications[0], identifications[1]);
+    }
+}
+
+/// An Echo Reply leaves with Don't Fragment clear, as Linux's does, so the answer to a long Echo
+/// Request arrives over a path narrower than this host's link.
+#[test]
+fn an_echo_reply_may_be_fragmented_on_its_path() {
+    let mut echo = vec![8, 0, 0, 0, 0x12, 0x34, 0, 1];
+    echo.extend_from_slice(&counting(1000));
+    let sum = internet(&echo);
+    echo[2..4].copy_from_slice(&sum.to_be_bytes());
+    let mut l = ip();
+    l.path_too_big(0, narrow_path(700));
+    assert!(done(l.arrive(0, v4in(&frag4(1, 12, 0, false, 0, &echo)))));
+    let out = drain(&mut l, 0);
+    assert_eq!(out.len(), 1);
+    assert_eq!(out[0][20], 0, "an Echo Reply");
+    assert_eq!(out[0].len(), 1028);
+    assert_eq!(out[0][6..8], [0, 0], "Don't Fragment is clear");
+}
+
 /// The Destination Unreachable about a refused datagram comes from the address the datagram was sent
 /// to, held or only taken in under `any_ip`, and has at most the 576 octets that every host takes
 /// (RFC 791 section 3.1), whatever the datagram's options and length.
