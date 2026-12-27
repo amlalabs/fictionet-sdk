@@ -305,13 +305,14 @@ fn git(root: &Path, arguments: &[&str]) -> String {
 }
 
 /// Features no check turns on: each builds a peer from sources outside the
-/// repository (lwIP and FreeRTOS-Plus-TCP for the difftest and a bench),
-/// which `cargo xtask difftest` and the benches fetch themselves.
-const EXTERNAL_FEATURES: [&str; 4] = [
+/// repository: lwIP, FreeRTOS-Plus-TCP and rattle-network, for the difftest
+/// and a bench.
+const EXTERNAL_FEATURES: [&str; 5] = [
     "fictionet-net-bench/bench-lwip",
     "fictionet-difftest/lwip",
     "fictionet-difftest/lwip-noassert",
     "fictionet-difftest/freertos",
+    "fictionet-difftest/rattle",
 ];
 
 /// The workspace's features as `cargo metadata` lists them: every feature
