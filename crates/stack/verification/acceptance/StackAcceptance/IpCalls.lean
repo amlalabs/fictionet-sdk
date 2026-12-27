@@ -58,9 +58,10 @@ def configureIp {R MB : Usize} (ip : IpState R MB) (now : U64) (addrs4 : Array C
     addrs6 { «end» := named n6 }
   let valid ← Ip.addrs_valid (ipMem R MB) s4 s6
   if valid then
-    let (redirect, host) ← Host.take_redirect4 (ipMem R MB) ip.host now
+    let host ← Host.set_now (ipMem R MB) ip.host now
+    let (redirect, host) ← Host.take_redirect4 (ipMem R MB) host now
     let host ← addAll4 s4.val { host with v4_len := 0#usize }
-    let host ← install_routes host routing
+    let host ← install_routes host now routing
     let ip ← Ip.configured (ipMem R MB) { ip with host := host }
     let ip ← Ip.set_gateway4 (ipMem R MB) ip now routing.gateway4 redirect
     let ip ← Ip.configure6 (ipMem R MB) ip now s6 routing.gateway6
