@@ -4,7 +4,7 @@ import FragileLint.Module
 The fragile-proof lint, as a Lean plugin.
 
 The root `lakefile.lean` loads it into every hand-written library
-(`plugins := #[`@fictionet/FragileLint:shared]`); the libraries Charon,
+(`plugins := #[`@fictionet/lintPlugin]`); the libraries Charon,
 Aeneas and `cargo xtask aeneas` write (each crate's translation and its
 `<Module>Pz`) do not load it. Lake then runs it on every command of those
 libraries' modules:

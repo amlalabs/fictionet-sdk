@@ -141,11 +141,7 @@ fn lake(dir: &Path, arguments: &[&str]) -> io::Result<String> {
     }
 }
 
-/// The `lake` arguments that build the lint's plugin alone. Every library
-/// that loads the plugin makes Lake (4.36) fetch it again: on a fresh
-/// `.lake/build` those jobs restore the same files at once and one fails
-/// (or leaves a trace Lake reads as empty, a warning `--wfail` fails). Built
-/// first, alone, the plugin is up to date for every build after it.
+/// The `lake` arguments that build the lint's plugin alone.
 pub const PLUGIN_BUILD: [&str; 2] = ["build", "FragileLint:shared"];
 
 /// The lint's plugin, the shared library of the `FragileLint` library.
