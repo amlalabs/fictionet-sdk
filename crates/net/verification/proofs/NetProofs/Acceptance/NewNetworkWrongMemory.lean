@@ -61,7 +61,7 @@ private abbrev H := heapOf false R0 M0 (quiet (bareCaps 1500#usize))
 
 /-- The network such a builder gives has the changed rows of one. -/
 private theorem with_ran {rows : alloc.vec.Vec HeapTcpRow → alloc.vec.Vec HeapTcpRow} {net : Network H}
-    (run : (withRows rows).build (quiet (bareCaps 1500#usize)) (⟨plain, few⟩ : Builder false R0 M0) false ⟨0#i64⟩ =
+    (run : (withRows rows).build (quiet (bareCaps 1500#usize)) (plain false) false ⟨0#i64⟩ =
       ok (.Ok net, false)) :
     ∃ was : alloc.vec.Vec HeapTcpRow, (net.sockets.tcp.host.rows : alloc.vec.Vec HeapTcpRow) = rows was := by
   obtain ⟨⟨was, _⟩, -, ran⟩ := Library.bind_ok_inv run
@@ -79,8 +79,8 @@ private theorem read {rows : alloc.vec.Vec HeapTcpRow → alloc.vec.Vec HeapTcpR
         row.recv_buffer.storage.slice.val.length = sizes.tcp.receive_bytes.val ∧
         row.send_buffer.storage.slice.val.length = sizes.tcp.send_bytes.val ∧
         ∃ flights, row.flight.arena = some flights ∧ flights.slice.val.length = 2 * (sizes.tcp.send_bytes.val / 17 + 2) := by
-  obtain ⟨net, run⟩ := network meets false (caps := bareCaps 1500#usize) (config := plain) (limits := few)
-    (fun _ => rfl) serves_bare few_good room ⟨0#i64⟩
+  obtain ⟨net, run⟩ := network meets (caps := bareCaps 1500#usize) (b := plain false) serves_bare few_good room
+    ⟨0#i64⟩
   obtain ⟨memory, new, start, on⟩ := started meets run
   obtain ⟨was, is⟩ := with_ran run
   have shown := rows_shown start new (congrArg (·.rows) on.tcpRows) (by rw [on.cookieKey]; rfl)

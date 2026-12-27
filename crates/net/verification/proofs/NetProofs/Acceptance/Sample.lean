@@ -36,11 +36,10 @@ abbrev etherCaps (mtu : Usize) : device.DeviceCapabilities :=
 
 def key (x : U8) : Std.Array U8 32#usize := Array.repeat 32#usize x
 
-/-- Settings with every secret of zeros. -/
-def plain : NetConfig :=
-  { hardware := .Ip, isn_key := ⟨key 0#u8⟩, ports := ⟨key 0#u8⟩, link := ⟨⟨key 0#u8⟩, ⟨key 0#u8⟩⟩,
-    ipv4_ids := ⟨key 0#u8⟩,
-    udp_ports := some ⟨key 0#u8⟩, cookie_key := none, receive_limit := 1500#usize }
+/-- Every secret of zeros. -/
+def zeros : NetSecrets :=
+  { tcp_sequence_numbers := key 0#u8, tcp_ports := key 0#u8, udp_ports := key 0#u8, ipv4_identifications := key 0#u8,
+    neighbor_times := key 0#u8, duplicate_address_nonces := key 0#u8 }
 
 /-- One connection and one UDP socket. -/
 def few : NetLimits where
@@ -49,6 +48,12 @@ def few : NetLimits where
   udp := { sockets := 1#usize, entries := 2#usize, payload_bytes := 1500#usize }
 
 abbrev sizes : sockets.layout.SocketConfig := sizesOf few
+
+/-- A builder on bare IP, with these secrets and limits. -/
+def plain (acquire : Bool) : Builder acquire R0 M0 := ⟨.Ip, zeros, few, none, 1500#usize⟩
+abbrev addressed (hardware : fictionet_net.wire.HardwareAddress) : Builder false R0 M0 :=
+  { plain false with hardware := hardware }
+abbrev limited (limits : NetLimits) : Builder false R0 M0 := { plain false with limits := limits }
 
 theorem keys_differ : key 0#u8 ≠ key 1#u8 := by
   intro same
@@ -99,39 +104,6 @@ theorem serves_no_ether_bare : ¬ Serves R0 M0 (etherCaps 1000#usize) .Ip := by
   obtain ⟨_, is⟩ := addressed rfl
   cases is
 
-/-! ## What must be answered -/
-
-section
-variable {acquire : Bool} {R MB : Usize} {caps : device.DeviceCapabilities} {b : Builder acquire R MB}
-  {T : Type} {answer : core.result.Result T NetError}
-
-/-- Without ports the answer says so, whatever else is wrong. -/
-theorem no_ports (right : Answers caps b answer) (no : ¬ PortsGiven b.config b.limits) :
-    answer = .Err .NoUdpPorts := by
-  unfold Answers at right
-  split at right <;> first | rfl | exact absurd right.1.1 no | exact absurd right.1 no | exact right.elim
-
-/-- With ports, a device that does not serve is told. -/
-theorem no_device (right : Answers caps b answer) (ports : PortsGiven b.config b.limits)
-    (no : ¬ Serves R MB caps b.config.hardware) : answer = .Err .Device := by
-  unfold Answers at right
-  split at right <;> first | rfl | exact absurd right.1.2 no | exact absurd ports right | exact right.elim
-
-/-- With nothing wrong, and room, there is a network. -/
-theorem nothing_wrong (right : Answers caps b answer) (ports : PortsGiven b.config b.limits)
-    (serves : Serves R MB caps b.config.hardware) (taken : Taken (sizesOf b.limits)) (fits : Fits (sizesOf b.limits))
-    (room : Room (sizesOf b.limits)) (numbered : RowsNumbered (sizesOf b.limits)) : ∃ net, answer = .Ok net := by
-  unfold Answers at right
-  split at right
-  · exact ⟨_, rfl⟩
-  · exact absurd ports right
-  · exact absurd serves right.2
-  · exact absurd taken right.2
-  · exact absurd fits right.2.2
-  · exact absurd ⟨room, numbered⟩ right.2.2.2
-  · exact right.elim
-end
-
 /-- Limits that a network can have. -/
 structure Good (limits : NetLimits) : Prop where
   taken : Taken (sizesOf limits)
@@ -144,54 +116,67 @@ theorem few_good : Good few := by
   · unfold Fits sizesOf few; simp only [UScalar.ofNatCore_val_eq]; scalar_tac
   · unfold RowsNumbered sizesOf few; simp only [UScalar.ofNatCore_val_eq]; scalar_tac
 
-/-- `few` without a UDP socket. -/
-def idle : NetLimits := { few with udp := { few.udp with sockets := 0#usize } }
+/-! ## What must be answered -/
 
-theorem idle_good : Good idle := by
-  refine ⟨?_, ?_, ?_⟩
-  · unfold Taken sizesOf idle few; simp only [UScalar.ofNatCore_val_eq]; scalar_tac
-  · unfold Fits sizesOf idle few; simp only [UScalar.ofNatCore_val_eq]; scalar_tac
-  · unfold RowsNumbered sizesOf idle few; simp only [UScalar.ofNatCore_val_eq]; scalar_tac
+section
+variable {acquire : Bool} {R MB : Usize} {caps : device.DeviceCapabilities} {b : Builder acquire R MB}
+  {T : Type} {answer : core.result.Result T NetError}
+
+/-- A device that does not serve is told, whatever else is wrong. -/
+theorem no_device (right : Answers caps b answer) (no : ¬ Serves R MB caps b.hardware) : answer = .Err .Device := by
+  unfold Answers at right
+  split at right <;> first | rfl | exact absurd right.1 no | exact right.elim
+
+/-- With nothing wrong, and room, there is a network. -/
+theorem nothing_wrong (right : Answers caps b answer) (serves : Serves R MB caps b.hardware)
+    (good : Good b.limits) (room : Room (sizesOf b.limits)) : ∃ net, answer = .Ok net := by
+  unfold Answers at right
+  split at right
+  · exact ⟨_, rfl⟩
+  · exact absurd serves right
+  · exact absurd good.taken right.2
+  · exact absurd good.fits right.2.2
+  · exact absurd ⟨room, good.numbered⟩ right.2.2.2
+  · exact right.elim
+end
 
 /-! ## What must work, worked -/
 
 variable {make : Makers} (meets : NewNetworkMeets make)
 include meets
 
-/-- On a device that is served, with ports, and where the allocator gives the memory, there is a network. -/
-theorem network (acquire : Bool) {caps : device.DeviceCapabilities} {config : NetConfig} {limits : NetLimits}
-    (ports : PortsGiven config limits) (serves : Serves R0 M0 caps config.hardware) (good : Good limits)
-    (room : Room (sizesOf limits)) (now : time.Instant) :
-    ∃ net : Network (heapOf acquire R0 M0 (quiet caps)),
-      make.build (quiet caps) (⟨config, limits⟩ : Builder acquire R0 M0) false now = ok (.Ok net, false) := by
-  obtain ⟨answer, run, right, -⟩ := meets.build R0 M0 (quiet caps) (⟨config, limits⟩ : Builder acquire R0 M0) false caps rfl now
-  obtain ⟨net, rfl⟩ := nothing_wrong right ports serves good.taken good.fits room good.numbered
+/-- On a device that is served, and where the allocator gives the memory, there is a network. -/
+theorem network {acquire : Bool} {caps : device.DeviceCapabilities} {b : Builder acquire R0 M0}
+    (serves : Serves R0 M0 caps b.hardware) (good : Good b.limits) (room : Room (sizesOf b.limits)) (now : time.Instant) :
+    ∃ net : Network (heapOf acquire R0 M0 (quiet caps)), make.build (quiet caps) b false now = ok (.Ok net, false) := by
+  obtain ⟨answer, run, right, -⟩ := meets.build R0 M0 (quiet caps) b false caps rfl now
+  obtain ⟨net, rfl⟩ := nothing_wrong right serves good room
   exact ⟨net, run⟩
 
 /-- The network of a run stands on new memory and is a start on the settings asked for. -/
-theorem started {acquire : Bool} {caps : device.DeviceCapabilities} {config : NetConfig} {limits : NetLimits}
-    {now : time.Instant} {net : Network (heapOf acquire R0 M0 (quiet caps))}
-    (run : make.build (quiet caps) (⟨config, limits⟩ : Builder acquire R0 M0) false now = ok (.Ok net, false)) :
-    ∃ memory : MemoryOf (heapOf acquire R0 M0 (quiet caps)), NewMemory (sizesOf limits) memory ∧
+theorem started {acquire : Bool} {caps : device.DeviceCapabilities} {b : Builder acquire R0 M0} {now : time.Instant}
+    {net : Network (heapOf acquire R0 M0 (quiet caps))}
+    (run : make.build (quiet caps) b false now = ok (.Ok net, false)) :
+    ∃ memory : MemoryOf (heapOf acquire R0 M0 (quiet caps)), NewMemory (sizesOf b.limits) memory ∧
       ∃ start : PublicNetStart (heapOf acquire R0 M0 (quiet caps)) (stateOf net false),
-        OnSettings config (sizesOf limits) memory false now start := by
-  obtain ⟨answer, ran, -, starts⟩ := meets.build R0 M0 (quiet caps) (⟨config, limits⟩ : Builder acquire R0 M0) false caps rfl now
+        OnSettings b memory false now start := by
+  obtain ⟨answer, ran, -, starts⟩ := meets.build R0 M0 (quiet caps) b false caps rfl now
   exact starts net (Prod.mk.inj (Library.ok_inj (ran.symm.trans run))).1
 
 /-- One state that is a start on both settings, at both times. -/
-def Twice (caps : device.DeviceCapabilities) (limits : NetLimits) (one two : NetConfig) (then_ after : time.Instant) : Prop :=
+def Twice (caps : device.DeviceCapabilities) (one two : Builder false R0 M0) (then_ after : time.Instant) : Prop :=
   ∃ (state : (heapOf false R0 M0 (quiet caps)).State) (first second : MemoryOf (heapOf false R0 M0 (quiet caps)))
     (a b : PublicNetStart (heapOf false R0 M0 (quiet caps)) state),
-    OnSettings one (sizesOf limits) first false then_ a ∧ OnSettings two (sizesOf limits) second false after b
+    OnSettings one first false then_ a ∧ OnSettings two second false after b
 
 omit meets in
 /-- Two settings with one run give one state. -/
-theorem twice (meets : NewNetworkMeets make) {caps : device.DeviceCapabilities} {one two : NetConfig}
-    {limits : NetLimits} {then_ after : time.Instant} (ports : PortsGiven one limits)
-    (serves : Serves R0 M0 caps one.hardware) (good : Good limits) (room : Room (sizesOf limits))
-    (alike : make.build (quiet caps) (⟨one, limits⟩ : Builder false R0 M0) false then_ =
-      make.build (quiet caps) (⟨two, limits⟩ : Builder false R0 M0) false after) : Twice caps limits one two then_ after := by
-  obtain ⟨net, run⟩ := network meets false ports serves good room then_
+theorem twice (meets : NewNetworkMeets make) {caps : device.DeviceCapabilities} {one two : Builder false R0 M0}
+    {then_ after : time.Instant} (serves : Serves R0 M0 caps one.hardware) (good : Good one.limits)
+    (room : Room (sizesOf one.limits))
+    (alike : make.build (quiet caps) one false then_ = make.build (quiet caps) two false after) :
+    Twice caps one two then_ after := by
+  obtain ⟨net, run⟩ := network meets serves good room then_
   obtain ⟨first, -, a, asked⟩ := started meets run
   obtain ⟨second, -, b, asked'⟩ := started meets (alike.symm.trans run)
   exact ⟨_, first, second, a, b, asked, asked'⟩

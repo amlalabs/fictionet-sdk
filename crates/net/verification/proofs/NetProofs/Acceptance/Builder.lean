@@ -3,7 +3,7 @@ import StackProofs.Top.Glue.PollNetTraceConcreteProfile
 
 /-! # The calls that make a network
 
-`Makers` has every public call from `Config::new` and `Net::builder` to `Builder::build`, so that a
+`Makers` has every public call from `Limits::new` and `Net::builder` to `Builder::build`, so that a
 wrong one is another instance. `native` has the ones that run: each field is the translated public
 function itself, `Builder::build` too, and nothing is written by hand over them.
 
@@ -17,7 +17,7 @@ set_option autoImplicit false
 
 namespace NetAccept
 
-abbrev NetConfig := fictionet_net.net.config.Config
+abbrev NetSecrets := fictionet_net.net.secrets.Secrets
 abbrev NetLimits := fictionet_net.net.limits.Limits
 abbrev NetError := fictionet_net.net.error.Error
 abbrev Builder := fictionet_net.net.builder.Builder
@@ -42,15 +42,20 @@ abbrev sizesOf (limits : NetLimits) : sockets.layout.SocketConfig := ⟨0#u32, l
 
 /-- All the calls. -/
 structure Makers where
-  config : fictionet_net.wire.HardwareAddress → entropy.IsnKey → entropy.PortSource → fictionet_layer_link.Sources →
-    entropy.Ipv4IdKey → Result NetConfig
-  udpPorts : NetConfig → entropy.UdpPortSource → Result NetConfig
-  cookieKey : NetConfig → entropy.CookieKey → Result NetConfig
-  receiveLimit : NetConfig → Usize → Result NetConfig
-  builder : NetConfig → Result (Builder false 7172#usize 6000#usize)
-  tcp : ∀ {acquire R MB}, Builder acquire R MB → Usize → Usize → Usize → Result (Builder acquire R MB)
-  udp : ∀ {acquire R MB}, Builder acquire R MB → Usize → Usize → Usize → Result (Builder acquire R MB)
-  limits : ∀ {acquire R MB}, Builder acquire R MB → NetLimits → Result (Builder acquire R MB)
+  /-- `Limits::new`. -/
+  noSockets : Result NetLimits
+  tcpSockets : NetLimits → Usize → Result NetLimits
+  tcpReceiveBytes : NetLimits → Usize → Result NetLimits
+  tcpSendBytes : NetLimits → Usize → Result NetLimits
+  tcpEarlyRuns : NetLimits → Usize → Result NetLimits
+  tcpResets : NetLimits → Usize → Result NetLimits
+  udpSockets : NetLimits → Usize → Result NetLimits
+  udpDatagrams : NetLimits → Usize → Result NetLimits
+  udpQueueBytes : NetLimits → Usize → Result NetLimits
+  builder : fictionet_net.wire.HardwareAddress → NetSecrets → NetLimits →
+    Result (Builder false 7172#usize 6000#usize)
+  synCookies : ∀ {acquire R MB}, Builder acquire R MB → Std.Array U8 32#usize → Result (Builder acquire R MB)
+  receiveLimit : ∀ {acquire R MB}, Builder acquire R MB → Usize → Result (Builder acquire R MB)
   acquiring : ∀ {acquire R MB}, Builder acquire R MB → Result (Builder true R MB)
   ipArenas : ∀ {acquire R MB} (R2 MB2 : Usize), Builder acquire R MB → Result (Builder acquire R2 MB2)
   /-- `Builder::build`: the builder, the device and the time, and nothing else. -/
@@ -59,14 +64,18 @@ structure Makers where
 
 /-- The calls that run, as translated. -/
 def native : Makers where
-  config := fictionet_net.net.config.Config.new
-  udpPorts := fictionet_net.net.config.Config.impl.udp_ports
-  cookieKey := fictionet_net.net.config.Config.impl.cookie_key
-  receiveLimit := fictionet_net.net.config.Config.impl.receive_limit
+  noSockets := fictionet_net.net.limits.Limits.new
+  tcpSockets := fictionet_net.net.limits.Limits.tcp_sockets
+  tcpReceiveBytes := fictionet_net.net.limits.Limits.tcp_receive_bytes
+  tcpSendBytes := fictionet_net.net.limits.Limits.tcp_send_bytes
+  tcpEarlyRuns := fictionet_net.net.limits.Limits.tcp_early_runs
+  tcpResets := fictionet_net.net.limits.Limits.tcp_resets
+  udpSockets := fictionet_net.net.limits.Limits.udp_sockets
+  udpDatagrams := fictionet_net.net.limits.Limits.udp_datagrams
+  udpQueueBytes := fictionet_net.net.limits.Limits.udp_queue_bytes
   builder := fictionet_net.net.NetBorrowTcpBorrowUdp0FalseMutSliceTcpEntryMutSliceU8MutSliceRunMutSliceConnMutSliceU8MutSliceRunMutSliceOwedMutSliceUdpEntryMutSliceMetaMutSliceU8MutSliceSocketMutSliceMetaMutSliceU8AddressesArrayU324ArrayU128471726000.builder
-  tcp := fictionet_net.net.builder.Builder.tcp
-  udp := fictionet_net.net.builder.Builder.udp
-  limits := fictionet_net.net.builder.Builder.impl.limits
+  synCookies := fictionet_net.net.builder.Builder.syn_cookies
+  receiveLimit := fictionet_net.net.builder.Builder.impl.receive_limit
   acquiring := fictionet_net.net.builder.Builder.acquiring
   ipArenas := fictionet_net.net.builder.Builder.ip_arenas
   build := fun driver b device now => fictionet_net.net.builder.Builder.build driver b device now

@@ -7,7 +7,7 @@ import StackProofs.Top.Glue.PollNetTraceStart
 
 * each call on the settings changes its own setting and no other (`SettingsKept`);
 * `Builder::build` always answers and leaves the device as it was. It gives a network exactly when
-  the ports, the device, the limits and the allocator allow it, and otherwise the error of the first
+  the device, the limits and the allocator allow it, and otherwise the error of the first
   of these that does not (`Answers`);
 * the network it gives stands on new memory (`NewMemory`), and is one the whole-stack statement
   starts from, made on the user's settings, secrets and sizes, at the time the caller gave
@@ -35,17 +35,11 @@ What it names beside the calls:
 * Of the stack and the layers: `arena_mtu`, and IP's `data_in` and `SLOTS`, for what the arenas take;
   the device's `capabilities`; TCP's `Conn.closed_with_flight`, `Run.EMPTY` and `NO_RESET`, UDP's
   `Queue.new`, `Meta.EMPTY` and its addresses' `NONE`, and the set's `TcpEntry.EMPTY` and
-  `UdpEntry.EMPTY`, for new memory; `EARLY_RUNS`, `RESETS`, `MIN_RECEIVE_BUFFER` and `usize::MAX`
-  for the settings the user did not give.
+  `UdpEntry.EMPTY`, for new memory; `usize::MAX` for a receive limit the user did not give.
 * `PublicNetStart`, the start of the whole-stack statement. It names the constructors of the layers,
   `Stack.set_receive_limit`, and `TcpLayerTopStart.InstallsCookieKey`.
 
-What it does not say:
-
-* Three of the eight default limits: how many octets a TCP connection receives and sends and how many
-  runs its scoreboard has before `Builder::tcp` is called. Only that they are sizes a network can
-  have (`Taken`); with no connections they size nothing.
-* In which order the allocator is asked, and that nothing is asked after a refusal.
+What it does not say: in which order the allocator is asked, and that nothing is asked after a refusal.
 
 `NewNetworkWrong.lean` and `NewNetworkWrongSet.lean` have the wrong builders this refuses. Each is
 `native` with another `build`, made of `Builder::build` and nothing under it, and each is refused by
@@ -64,27 +58,40 @@ namespace NetAccept
 
 /-- Each call on the settings changes its own and no other. -/
 structure SettingsKept (make : Makers) : Prop where
-  config : ∀ hardware isn ports link ipv4Ids,
-    make.config hardware isn ports link ipv4Ids = ok ⟨hardware, isn, ports, link, ipv4Ids, none, none, core.num.Usize.MAX⟩
-  udpPorts : ∀ config source, make.udpPorts config source = ok { config with udp_ports := some source }
-  cookieKey : ∀ config key, make.cookieKey config key = ok { config with cookie_key := some key }
-  receiveLimit : ∀ config limit, make.receiveLimit config limit = ok { config with receive_limit := limit }
-  /-- No sockets, and limits a network can have, as `Limits::new` documents them. -/
-  builder : ∀ config, ∃ limits, make.builder config = ok ⟨config, limits⟩ ∧
-    limits.tcp.connections.val = 0 ∧ limits.tcp.early_runs = fictionet_layer_tcp.memory.EARLY_RUNS ∧
-    limits.tcp.resets = fictionet_layer_tcp.RESETS ∧
-    limits.udp = ⟨0#usize, 1#usize, fictionet_layer_udp.MIN_RECEIVE_BUFFER⟩ ∧ Taken (sizesOf limits)
-  /-- The scoreboard has a run for each two segments of 536 octets (RFC 9293 3.7.1) and one more. -/
-  tcp : ∀ {acquire R MB} (b : Builder acquire R MB) (connections receive send : Usize), ∃ runs : Usize,
-    runs.val = send.val / 1072 + 1 ∧ make.tcp b connections receive send =
-      ok { b with limits := { b.limits with tcp := { b.limits.tcp with
-        connections := connections, receive_bytes := receive, send_bytes := send, runs := runs } } }
-  udp : ∀ {acquire R MB} (b : Builder acquire R MB) (sockets entries payload : Usize),
-    make.udp b sockets entries payload = ok { b with limits := { b.limits with udp := ⟨sockets, entries, payload⟩ } }
-  limits : ∀ {acquire R MB} (b : Builder acquire R MB) limits, make.limits b limits = ok { b with limits := limits }
-  acquiring : ∀ {acquire R MB} (b : Builder acquire R MB), make.acquiring b = ok ⟨b.config, b.limits⟩
+  /-- No sockets, and the sizes `Limits` documents for each. The scoreboard has a run for each two segments of 536
+  octets (RFC 9293 3.7.1) that fit the send buffer, and one more. -/
+  noSockets : make.noSockets = ok {
+    tcp := { connections := 0#usize, receive_bytes := 65536#usize, send_bytes := 65536#usize, runs := 62#usize,
+             early_runs := 256#usize, resets := 4#usize }
+    udp := { sockets := 0#usize, entries := 16#usize, payload_bytes := 65536#usize } }
+  tcpSockets : ∀ limits count, make.tcpSockets limits count =
+    ok { limits with tcp := { limits.tcp with connections := count } }
+  tcpReceiveBytes : ∀ limits octets, make.tcpReceiveBytes limits octets =
+    ok { limits with tcp := { limits.tcp with receive_bytes := octets } }
+  /-- The scoreboard goes with the send buffer. -/
+  tcpSendBytes : ∀ limits (octets : Usize), ∃ runs : Usize, runs.val = octets.val / 1072 + 1 ∧
+    make.tcpSendBytes limits octets = ok { limits with tcp := { limits.tcp with send_bytes := octets, runs := runs } }
+  tcpEarlyRuns : ∀ limits count, make.tcpEarlyRuns limits count =
+    ok { limits with tcp := { limits.tcp with early_runs := count } }
+  tcpResets : ∀ limits count, make.tcpResets limits count =
+    ok { limits with tcp := { limits.tcp with resets := count } }
+  udpSockets : ∀ limits count, make.udpSockets limits count =
+    ok { limits with udp := { limits.udp with sockets := count } }
+  udpDatagrams : ∀ limits count, make.udpDatagrams limits count =
+    ok { limits with udp := { limits.udp with entries := count } }
+  udpQueueBytes : ∀ limits octets, make.udpQueueBytes limits octets =
+    ok { limits with udp := { limits.udp with payload_bytes := octets } }
+  /-- No SYN cookies, and no limit on a frame. -/
+  builder : ∀ hardware secrets limits,
+    make.builder hardware secrets limits = ok ⟨hardware, secrets, limits, none, core.num.Usize.MAX⟩
+  synCookies : ∀ {acquire R MB} (b : Builder acquire R MB) key,
+    make.synCookies b key = ok { b with cookie_key := some ⟨key⟩ }
+  receiveLimit : ∀ {acquire R MB} (b : Builder acquire R MB) octets,
+    make.receiveLimit b octets = ok { b with receive_limit := octets }
+  acquiring : ∀ {acquire R MB} (b : Builder acquire R MB), make.acquiring b =
+    ok ⟨b.hardware, b.secrets, b.limits, b.cookie_key, b.receive_limit⟩
   ipArenas : ∀ {acquire R MB} (R2 MB2 : Usize) (b : Builder acquire R MB),
-    make.ipArenas R2 MB2 b = ok ⟨b.config, b.limits⟩
+    make.ipArenas R2 MB2 b = ok ⟨b.hardware, b.secrets, b.limits, b.cookie_key, b.receive_limit⟩
 
 /-! ## What is refused, and with what -/
 
@@ -119,21 +126,16 @@ def Serves (R MB : Usize) (caps : device.DeviceCapabilities) (hardware : fiction
     -- RFC 894: on an Ethernet, IP datagrams go in Ethernet frames, so the station has an address.
     (caps.medium = .Ethernet → ∃ a, hardware = .Ethernet a)
 
-/-- A network with UDP sockets has a source of UDP ports. -/
-def PortsGiven (config : NetConfig) (limits : NetLimits) : Prop :=
-  limits.udp.sockets.val ≠ 0 → config.udp_ports.isSome
-
-/-- What `Builder::build` answers, and when: the first of the ports, the device, the limits and the
-memory that is wrong gives the error. `Room` is the allocator's answer, by the model. No other error
-is one of `build`'s. -/
+/-- What `Builder::build` answers, and when: the first of the device, the limits and the memory that is
+wrong gives the error. `Room` is the allocator's answer, by the model. No other error is one of
+`build`'s. -/
 def Answers {acquire : Bool} {R MB : Usize} (caps : device.DeviceCapabilities) (b : Builder acquire R MB) {T : Type} :
     core.result.Result T NetError → Prop :=
   let cfg := sizesOf b.limits
-  let device := PortsGiven b.config b.limits ∧ Serves R MB caps b.config.hardware
+  let device := Serves R MB caps b.hardware
   fun
   | .Ok _ => device ∧ Taken cfg ∧ Fits cfg ∧ Room cfg ∧ RowsNumbered cfg
-  | .Err .NoUdpPorts => ¬ PortsGiven b.config b.limits
-  | .Err .Device => PortsGiven b.config b.limits ∧ ¬ Serves R MB caps b.config.hardware
+  | .Err .Device => ¬ device
   | .Err (.Layout .InvalidConfig) => device ∧ ¬ Taken cfg
   | .Err (.Layout .Overflow) => device ∧ Taken cfg ∧ ¬ Fits cfg
   | .Err .ArenasRefused => device ∧ Taken cfg ∧ Fits cfg ∧ ¬ (Room cfg ∧ RowsNumbered cfg)
@@ -141,38 +143,32 @@ def Answers {acquire : Bool} {R MB : Usize} (caps : device.DeviceCapabilities) (
 
 /-! ## The network made -/
 
-/-- The key of the UDP ports: the source given, and zeros when none was, for then no socket draws
-one. -/
-def udpKeyOf (config : NetConfig) : Std.Array U8 32#usize :=
-  match config.udp_ports with
-  | some source => source.seed
-  | none => Array.repeat 32#usize 0#u8
-
 /-- `start` is made on the user's settings, at the user's time, and on this memory. -/
-structure OnSettings {p : PublicProfile} (config : NetConfig) (cfg : sockets.layout.SocketConfig)
+structure OnSettings {p : PublicProfile} {acquire : Bool} {R MB : Usize} (b : Builder acquire R MB)
     (memory : MemoryOf p) (device : p.D) (now : time.Instant) {state : p.State} (start : PublicNetStart p state) :
     Prop where
   now : start.now = now
   device : start.device = device
-  address : start.address = etherOf config.hardware
-  receiveLimit : start.receiveLimit = config.receive_limit
+  address : start.address = etherOf b.hardware
+  receiveLimit : start.receiveLimit = b.receive_limit
   /-- Each secret is the one given for its use. -/
-  linkSources : start.linkSources = config.link
-  ports : start.ports = config.ports
-  ipv4Ids : start.ipv4Ids = config.ipv4_ids
-  isnKey : start.tcpKey = config.isn_key.seed
-  cookieKey : start.cookieKey = config.cookie_key.map (·.seed)
+  linkSources : start.linkSources = { nd := ⟨b.secrets.neighbor_times⟩, dad := ⟨b.secrets.duplicate_address_nonces⟩ }
+  ports : start.ports = ⟨b.secrets.tcp_ports⟩
+  ipv4Ids : start.ipv4Ids = ⟨b.secrets.ipv4_identifications⟩
+  isnKey : start.tcpKey = b.secrets.tcp_sequence_numbers
+  cookieKey : start.cookieKey = b.cookie_key.map (·.seed)
   /-- A new network has no address, and no room for a datagram before it has one. -/
-  udpHost : start.udpHost = ⟨0#u32, 0#u128, 0#usize, 0#usize, udpKeyOf config⟩
-  id : start.id = cfg.id
-  tcpSizes : start.tcpCfg = cfg.tcp
-  udpSizes : start.udpCfg = cfg.udp
+  udpHost : start.udpHost = ⟨0#u32, 0#u128, 0#usize, 0#usize, b.secrets.udp_ports⟩
+  id : start.id = 0#u32
+  tcpSizes : start.tcpCfg = b.limits.tcp
+  udpSizes : start.udpCfg = b.limits.udp
   tcpRows : start.tcpArenas = { rows := memory.tcp_rows, owed := memory.tcp_owed }
   tcpEntries : start.tcpEntries = memory.tcp_entries
   udpRows : start.udpArenas = { rows := memory.udp_rows, addresses := memory.udp_addresses }
   udpEntries : start.udpEntries = memory.udp_entries
   /-- What a status answers for the capacity of a buffer is its size. -/
-  capacities : start.caps = ⟨cfg.tcp.receive_bytes, cfg.tcp.send_bytes, cfg.udp.entries, cfg.udp.payload_bytes⟩
+  capacities : start.caps = ⟨b.limits.tcp.receive_bytes, b.limits.tcp.send_bytes, b.limits.udp.entries,
+    b.limits.udp.payload_bytes⟩
 
 /-- `n`, with the device its caller holds. -/
 def stateOf {p : PublicProfile} (n : Network p) (dev : p.D) : p.State :=
@@ -187,7 +183,7 @@ def Builds {D : Type} {acquire : Bool} {R MB : Usize} (driver : device.Device D)
     ∀ net, answer = .Ok net →
       ∃ memory : MemoryOf (heapOf acquire R MB driver), NewMemory (sizesOf b.limits) memory ∧
         ∃ start : PublicNetStart (heapOf acquire R MB driver) (stateOf net dev),
-          OnSettings b.config (sizesOf b.limits) memory dev now start
+          OnSettings b memory dev now start
 
 /-- The statement, for the makers `make`. -/
 structure NewNetworkMeets (make : Makers) : Prop where
