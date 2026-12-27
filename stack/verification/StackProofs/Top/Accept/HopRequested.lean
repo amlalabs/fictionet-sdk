@@ -1,5 +1,4 @@
-import StackProofs.Acceptance.LinkRules
-import StackProofs.Acceptance.Wire
+import StackProofs.Acceptance.NotAsked
 
 /-! # An IPv4 hop that Link waits for was asked for in a frame that Link made
 
@@ -8,7 +7,10 @@ refuses it for good. The stack never tells Link of such a refusal, so each reque
 its frame among those Link made (`unanswered_made`), and that frame asks for the hop (`RequestFor.asksFor`).
 
 This is so of IPv4 alone. Over IPv6 a hop waits from the moment its entry is made, and its first solicitation may go up to a
-second later. -/
+second later.
+
+`step_unanswered` takes a step of Link's rules apart as `step_asked` of `NotAsked` does. Lean makes the lemmas of a `match`
+in the first module that asks for them, so this file imports `NotAsked` and both read the same ones. -/
 
 open Aeneas Aeneas.Std
 

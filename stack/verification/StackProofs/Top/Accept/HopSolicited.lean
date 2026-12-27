@@ -330,7 +330,7 @@ theorem step_solicited {q q' : State} {e : Ev} (step : _root_.Link.Calls.Step c 
     exact .inl ((nud_quiet (by rintro router rfl; simp at when_)).1 counted)
   | _ => exact .inl ((NoNewLookup.of_step step nofun nofun told).count counted)
 
-theorem step_asks {q q' : State} {e : Ev} (step : _root_.Link.Calls.Step c q e q')
+theorem step_asks_first {q q' : State} {e : Ev} (step : _root_.Link.Calls.Step c q e q')
     (told : ∀ why dropped, e ≠ .deviceRefusedOwn why dropped) (asks : AsksFirst q.nd a) : AsksFirst q'.nd a := by
   cases e with
   | ns t target =>
@@ -357,8 +357,8 @@ theorem asks_first {c : Config} {log : List LinkEvent} {x : LinkHost}
     cases e with
     | rule e =>
       obtain ⟨-, _, step, rfl⟩ := step
-      exact step_asks step (fun why dropped is => told why dropped (by simp [is])) before
-    | address4 | address6 => obtain ⟨_, step, rfl⟩ := step; exact step_asks step (by simp) before
+      exact step_asks_first step (fun why dropped is => told why dropped (by simp [is])) before
+    | address4 | address6 => obtain ⟨_, step, rfl⟩ := step; exact step_asks_first step (by simp) before
     | broadcasts | station | neighbour => cases step; exact before
     | dropped => obtain ⟨-, rfl⟩ := step; exact before
 

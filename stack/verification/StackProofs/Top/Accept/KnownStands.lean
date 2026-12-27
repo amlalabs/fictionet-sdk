@@ -25,7 +25,7 @@ variable {p : PublicProfile} {o : Offsets} {s : Settings} {n : Nat} {before afte
 /-- **A neighbor whose link address the record has** is one whose link address Link has. -/
 theorem _root_.StackGlue.Poll.PublicReached.resolved6 (reached : PublicReached p state m) :
     ∃ cs, Machines.Rfc.Runs (· = linkConfigInit m.base.linkCfg) (LinkConfigStep m.base.linkCfg) m.linkLog cs ∧
-      ∀ a, Knows cs.state.nd.cache a → ∃ hop, LinkLayerState.ip6Of hop = a ∧
+      ∀ a, HasLinkAddress cs.state.nd.cache a → ∃ hop, LinkLayerState.ip6Of hop = a ∧
         LinkLayerTop.Resolved6 state.ifaceState.stack.link hop := by
   obtain ⟨_, _, rel⟩ := reached.link_log_held
   generalize m.base.medium = medium at rel
@@ -43,7 +43,7 @@ theorem _root_.StackGlue.Poll.PublicReached.resolved6 (reached : PublicReached p
 /-- On bare IP the record knows no neighbor. -/
 private theorem bare_knows_none {c : _root_.Link.Calls.Config} {log : List LinkEvent} {q : LinkHost}
     (runs : Machines.Rfc.Runs (· = LinkHost.first c) (LinkStep c) log q) (bare : c.bareIp = true) :
-    ¬ Knows q.state.nd.cache a := by
+    ¬ HasLinkAddress q.state.nd.cache a := by
   intro known
   have quiet : ∀ e ∈ log, Untaught e := by
     rintro _ here own rfl

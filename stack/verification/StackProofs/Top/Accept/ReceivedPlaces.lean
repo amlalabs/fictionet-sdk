@@ -71,7 +71,7 @@ theorem gave_up_later (c : CallRan o s n call m next seen entries calls items g 
     (split : PublicObservation.linkSteps seen = es ++ rest) (placed : LinkPlacesHeard m.base.linkCfg m.linkLog es)
     (gave : GaveUp s r (recordsSeen seen items) a) :
     ∃ early e later, rest = early ++ .normal e :: later ∧ GivesPlace e a ∧
-      LinkNow s { r with linkLog := r.linkLog ++ (es ++ early).map linkEventOf } (Knows ·.state.nd.cache a) := by
+      LinkNow s { r with linkLog := r.linkLog ++ (es ++ early).map linkEventOf } (HasLinkAddress ·.state.nd.cache a) := by
   obtain ⟨before, e, after, whole, q, runs, known, t, gives⟩ := gave
   change (PublicObservation.linkSteps seen).map linkEventOf = _ at whole
   obtain ⟨early, tail, is, rfl, ends⟩ := List.map_eq_append_iff.mp whole

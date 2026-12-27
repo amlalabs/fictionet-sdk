@@ -13,11 +13,11 @@ set_option autoImplicit false
 namespace StackAccept
 
 /-- The Neighbor Cache has the link address of `a`: its entry is not INCOMPLETE. -/
-def Knows (cache : Ip6 → Option Entry) (a : Ip6) : Prop := ∃ entry, cache a = some entry ∧ entry.reach ≠ .incomplete
+def HasLinkAddress (cache : Ip6 → Option Entry) (a : Ip6) : Prop := ∃ entry, cache a = some entry ∧ entry.reach ≠ .incomplete
 
 /-- No address is learned on the way from the cache `old` to the cache `new`. -/
 structure LearnsNone (old new : Ip6 → Option Entry) : Prop where
-  known : ∀ a, Knows new a → Knows old a
+  known : ∀ a, HasLinkAddress new a → HasLinkAddress old a
 
 /-- The event gives the place of `a` away. -/
 def GivesPlace (e : Ev) (a : Ip6) : Prop := ∃ t, e = .collect t a ∨ ∃ claim, e = .evict t claim a
@@ -213,7 +213,7 @@ theorem runs_learn_none {c : Config} {q q' : LinkHost} {es : List LinkEvent} (ru
 /-- **A neighbor whose address Link has kept its place**, over a piece of the record that takes in no message. -/
 theorem place_kept {c : Config} {init : LinkHost → Prop} {log after : List LinkEvent} {e : Ev} {q : LinkHost} {a : Ip6}
     (run : Machines.Rfc.Runs init (LinkStep c) (log ++ .rule e :: after) q) (quiet : ∀ e ∈ after, Untaught e)
-    (known : Knows q.state.nd.cache a) : ¬ GivesPlace e a := by
+    (known : HasLinkAddress q.state.nd.cache a) : ¬ GivesPlace e a := by
   intro gives
   rw [List.append_cons] at run
   obtain ⟨_, first, rest⟩ := _root_.Link.Calls.Logs.runs_split run
