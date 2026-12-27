@@ -415,11 +415,12 @@ def NdState.setEntry (n : NdState) (t : Nat) (a : Ip6) (e : Option Entry) (confi
     owedNs := n.owedNs.filter fun p =>
       if p.1 = a then (p.2 == .multicastNs && keepM) || (p.2 == .unicastNs && keepU) else true }
 
-/-- An accepted receive or confirmation can replace a retained failure row. -/
+/-- An accepted receive or confirmation that leaves an entry replaces a retained failure row. One that leaves none
+keeps it: "If no entry exists, the advertisement SHOULD be silently discarded" (RFC 4861 section 7.2.5). -/
 def NdState.setObservedEntry (n : NdState) (t : Nat) (a : Ip6) (e : Option Entry)
     (confirmed : Bool) : NdState :=
   { n.setEntry t a e confirmed with
-    failedUntil := fun x => if x = a then none else n.failedUntil x }
+    failedUntil := fun x => if x = a ∧ e.isSome = true then none else n.failedUntil x }
 
 /-- A receive may decline to allocate a fresh cache entry. A listed router
 can be declined when there is no place for a resolution-failure notice.
