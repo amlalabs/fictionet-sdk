@@ -2,6 +2,7 @@
 
 use fictionet_router::{Hop, Origin, Packet, Refusal};
 
+use super::ethernet::{sent_in, settled};
 use super::options::{around, with_options};
 use super::*;
 
@@ -276,4 +277,21 @@ fn a_message_of_the_routers_has_the_time_it_was_written() {
     assert!(r.router.receive(at_ms(5)).is_none());
     r.router.send();
     assert_eq!(r.router.rule().0, [at_ms(1), at_ms(5)]);
+}
+
+/// Gives every packet that is routed the router's own link-local address.
+fn from_the_router(packet: &mut Packet<'_>, _: &mut Hop) -> Result<(), Refusal> {
+    let Some(mut flow) = packet.flow()? else {
+        return Ok(());
+    };
+    flow.source.addr = v6(LINK_LOCAL);
+    packet.set_flow(flow)
+}
+
+#[test]
+fn an_error_to_the_routers_own_link_local_address_stays_inside() {
+    let mut r = rig_with(&[ETHERNET, IP], vec![], from_the_router);
+    let now = settled(&mut r);
+    let expired = packet6(A6, B6, 100, 1);
+    assert_eq!(r.give(now, 0, &sent_in(0, &expired)), []);
 }

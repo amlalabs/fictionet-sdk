@@ -15,7 +15,7 @@ fn frame(to: [u8; 6], from: [u8; 6], kind: u16, data: &[u8]) -> Vec<u8> {
 }
 
 /// The frame a host on port `at` sends its packet `p` to the router in.
-fn sent_in(at: u8, p: &[u8]) -> Vec<u8> {
+pub fn sent_in(at: u8, p: &[u8]) -> Vec<u8> {
     let kind = if p[0] >> 4 == 4 { 0x0800 } else { 0x86dd };
     frame(station(at), HOST, kind, p)
 }
@@ -65,7 +65,7 @@ fn advertisement(at: u8, target: u128, asker: &[u8]) -> Vec<u8> {
 }
 
 /// The time the test of the router's own IPv6 addresses is over by.
-pub fn settled(r: &mut Rig) -> u64 {
+pub fn settled<R: Rule>(r: &mut Rig<R>) -> u64 {
     let mut now = 0;
     while now < 5_000 {
         r.poll(now);
