@@ -31,7 +31,7 @@ theorem put_off_waits6 (stood : Stood o s n state m g r) (rest : AtRest state t.
     ⟨to_, retry, saved, is, fun at_ same => rest.clock.trans_lt (later at_ same)⟩
   have asks : StillAsks6 state.ifaceState.stack.link (core.num.U128.from_be_bytes hop)
       state.ifaceState.stack.last_now :=
-    (held.waits6 hop _ (rest.clock.trans_lt small) now).elim .inr fun owed => .inl owed.1
+    (held.waits6 not_false hop _ (rest.clock.trans_lt small) now).elim .inr fun owed => .inl owed.1
   rw [show addrOf (.V6 hop) = _ from (u128_from_be_bytes_wire hop).symm.trans (sixteen_octets _)]
   exact (still_asked6 stood rest small ethernet asks).resolve_left (source (held.single put))
 

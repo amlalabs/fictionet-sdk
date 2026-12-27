@@ -1,0 +1,71 @@
+import StackProofs.Top.Glue.PollEndWakeRound
+import StackProofs.Top.Glue.PollPublicPollJoinCalls
+import StackProofs.Top.Glue.PollPublicPollJoinLaws
+import StackProofs.Top.Glue.PollPublicUdpRefusalTold
+
+/-! # Where a poll that sends starts its egress loop
+
+`LoopBegun`: `poll` receives first, and `poll_egress` only takes the clock, the routes and the reports. The loop starts at a
+public state, with no wait of Link's over (`LoopBegun.pulled`). -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {p : PublicProfile} {before : p.State} {timestamp : time.Instant}
+
+/-- From `before`, a poll at `timestamp` comes to the start of its egress loop. -/
+inductive LoopBegun (p : PublicProfile) (before : p.State) (timestamp : time.Instant) :
+    (isIp udpEmpty received : Bool) → time.Instant → p.State → Prop
+  | poll {input : PollEgressInput p.R p.MB p.D p.TM p.UM p.TE p.UE p.B p.G p.C p.O p.U p.P p.Rows p.Addr}
+      (entry : pollBeforeEgress p.driver p.tcp p.udp before timestamp = ok input) :
+      LoopBegun p before timestamp input.isIp input.udpEmpty input.received input.now input.state
+  | egress {eff : time.Instant} {timed cfg : p.Iface} {synced : p.Sockets} {isIp changed swept : Bool} {start mid out : p.State}
+      {answer : iface.PollResult}
+      (run : StandaloneEgressRun p.driver p.tcp p.udp timestamp before eff timed cfg synced isIp start mid changed swept
+        answer out) : LoopBegun p before timestamp isIp false false eff start
+
+namespace LoopBegun
+
+variable {isIp udpEmpty received : Bool} {now : time.Instant} {start : p.State} {m : PublicModel p}
+
+private theorem at_ (begun : LoopBegun p before timestamp isIp udpEmpty received now start) (reached : PublicReached p before m) :
+    ∃ next, next.base = m.base ∧ PublicReached p start next ∧ PublicPulled p start next ∧
+      isIp = isIpMediumBool start.ifaceState.stack.link.medium := by
+  have laws := public_poll_step_laws p
+  cases begun with
+  | poll entry =>
+    obtain ⟨_, _, _, _, saw, pulled, _⟩ := public_poll_before_egress_ran laws entry reached
+    obtain ⟨medium, isIp, _⟩ := pollBeforeEgress_medium_and_isIp entry
+    exact ⟨_, saw.follows.base, saw.there, pulled, isIp.trans (congrArg isIpMediumBool medium.symm)⟩
+  | egress run =>
+    obtain ⟨_, _, _, _, saw, pulled, _⟩ := public_standalone_egress_entered laws reached run
+    exact ⟨_, saw.follows.base, saw.there, pulled, public_is_ip_medium run.medium⟩
+
+/-- The loop starts at a public state, on the medium of the model. -/
+theorem public_ (begun : LoopBegun p before timestamp isIp udpEmpty received now start) (reached : PublicReached p before m) :
+    isIp = isIpMediumBool m.base.medium ∧ PublicLoopState p isIp start := by
+  obtain ⟨_, base, there, ⟨synced, _⟩, kind⟩ := begun.at_ reached
+  rw [there.lower.medium] at kind
+  exact ⟨base ▸ kind, _, there, synced, kind⟩
+
+/-- No wait of Link's is over there. -/
+theorem pulled (begun : LoopBegun p before timestamp isIp udpEmpty received now start) (reached : PublicReached p before m) :
+    LinkPulled start.ifaceState :=
+  have ⟨_, _, _, pulled, _⟩ := begun.at_ reached
+  pulled.2
+
+/-- UDP owes no refusal to a socket there. -/
+theorem told (begun : LoopBegun p before timestamp isIp udpEmpty received now start) :
+    start.sockets.udp.udp.send_error = none := by
+  cases begun with
+  | poll entry => exact poll_before_egress_told entry
+  | egress run => exact run.entered.told
+
+end LoopBegun
+
+#print axioms LoopBegun.public_
+
+end StackGlue.Poll

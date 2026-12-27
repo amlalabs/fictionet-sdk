@@ -33,24 +33,33 @@ theorem PathsWait.start (start : PublicNetStart p before) :
     exact .start p.storage.tcpLayer start.tcpNew start.installed
   inStep := .inr (by rw [(socket_set_new_fields start.socketsNew).configGen]; decide)
 
+private theorem PathsWait.put (stands : WaitsStand (PathsWait p) before.ifaceState.stack before.sockets) (t : U64)
+    (past : t.val ≤ before.ifaceState.stack.last_now.val) :
+    TcpTop.PutOffOnly p.tcp.fictionet_layer_tcpmemoryMemoryInst t.val (WaitsNow before.ifaceState.stack t)
+      (tcpAtMtu before.sockets.tcp.host m.base.mtu) := TcpTop.PutOffOnly.at_mtu.mpr (stands.waits t past)
+
+/-- At a later clock, what was put off by the old one is of an earlier time, and nothing was put off after it. -/
+theorem PathsWait.later (reached : PublicReached p before m)
+    (clock : before.sockets.tcp.host.clock.val ≤ before.ifaceState.stack.last_now.val)
+    (stands : WaitsStand (PathsWait p) before.ifaceState.stack before.sockets) (later : U64)
+    (new : before.ifaceState.stack.last_now.val < later.val) :
+    PathsMayWait p { before.ifaceState.stack with last_now := later } before.sockets := by
+  intro t _
+  rcases le_or_gt t.val before.ifaceState.stack.last_now.val with old | new
+  · exact (stands.waits t old).weaker fun _ _ _ _ now_ => absurd (congrArg UScalar.val now_) (old.trans_lt new).ne
+  · exact TcpTop.PutOffOnly.at_mtu.mp ((put stands _ le_rfl).past_clock p.storage.tcpLayer reached.tcp.1 (clock.trans_lt new))
+
 /-- **Every public call**, where TCP's clock is not past the stack's. -/
 theorem PathsWait.step (saw : call.Saw m next seen) (reached : PublicReached p before m)
     (table : PublicTcpTableKept p before.sockets.tcp)
     (clock : before.sockets.tcp.host.clock.val ≤ before.ifaceState.stack.last_now.val)
     (stands : WaitsStand (PathsWait p) before.ifaceState.stack before.sockets) :
     WaitsStand (PathsWait p) after.ifaceState.stack after.sockets := by
-  have put (t : U64) (past : t.val ≤ before.ifaceState.stack.last_now.val) :
-      TcpTop.PutOffOnly p.tcp.fictionet_layer_tcpmemoryMemoryInst t.val (WaitsNow before.ifaceState.stack t)
-        (tcpAtMtu before.sockets.tcp.host m.base.mtu) := TcpTop.PutOffOnly.at_mtu.mpr (stands.waits t past)
-  refine (PathsWait.kept p).public_call call reached stands (fun later new t _ => ?_) fun still => ?_
-  · -- What was put off by the old clock is of an earlier time, and nothing was put off after it.
-    rcases le_or_gt t.val before.ifaceState.stack.last_now.val with old | new
-    · exact (stands.waits t old).weaker fun _ _ _ _ now_ => absurd (congrArg UScalar.val now_) (old.trans_lt new).ne
-    · exact TcpTop.PutOffOnly.at_mtu.mp ((put _ le_rfl).past_clock p.storage.tcpLayer reached.tcp.1 (clock.trans_lt new))
-  · rcases saw.tcp_or_kept still with ⟨_, _, named, ran⟩ | same
-    · exact fun t past =>
-        TcpTop.PutOffOnly.at_mtu.mp (ran.1.keeps_put_off reached.tcp.1 (named.sets_options table) (put t past))
-    · exact fun t past => by unfold SegmentsPutOff; rw [same]; exact stands.waits t past
+  refine (PathsWait.kept p).public_call call reached stands (later reached clock stands) fun still => ?_
+  rcases saw.tcp_or_kept still with ⟨_, _, named, ran⟩ | same
+  · exact fun t past =>
+      TcpTop.PutOffOnly.at_mtu.mp (ran.1.keeps_put_off reached.tcp.1 (named.sets_options table) (put stands t past))
+  · exact fun t past => by unfold SegmentsPutOff; rw [same]; exact stands.waits t past
 
 #print axioms PathsWait.start
 #print axioms PathsWait.step

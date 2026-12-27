@@ -37,26 +37,27 @@ theorem polls (p : PublicProfile) (medium : fictionet_layer_link.Medium) :
     PollKept p medium (fun _ => True) (fun a _ => PutOffHeld medium a) (fun a _ => PutOffHeld medium a)
       (fun a _ => PutOffHeld medium a) where
   rest := ⟨fun _ _ => trivial, fun _ _ _ => trivial, fun _ _ _ => trivial, fun _ => trivial⟩
-  tcp _ _ held ran := held.imp (tcp_step_lookups_stay_put_off ran) fun held =>
-    (tcp_step_keeps_ip_property ipKeeper.toIpSendKeeper _ _ _ _ ran).1 (tcp_step_keeps_link linkKeeps ran held)
-  udp _ _ held ran := held.imp (udp_step_lookups_stay_put_off ran) fun held =>
-    (udp_step_keeps_ip_property ipKeeper.toIpSendKeeper _ _ _ _ ran).1 (udp_step_keeps_link linkKeeps ran held)
+  tcp _ _ held ran := ((tcp_step_keeps_ip_property ipKeeper.toIpSendKeeper _ _ _ _ ran).1
+    (tcp_step_keeps_link linkKeeps ran held)).mono ((tcp_step_lookups_left ran).put_off)
+  udp _ _ held ran := ((udp_step_keeps_ip_property ipKeeper.toIpSendKeeper _ _ _ _ ran).1
+    (udp_step_keeps_link linkKeeps ran held)).mono ((udp_step_lookups_left ran).put_off)
   table held _ := held
   mark := id
   first := prepare p medium
   again := prepare p medium
   synced := id
-  pull held ran := held.imp (pull_phase_keeps_lookups ran).trans fun held =>
-    have ⟨_, _, maintained⟩ := pull_phase_maintained ran; maintenance held maintained
-  acquiring held ran := held.imp (set_acquiring4_keeps_lookups ran).trans (set_acquiring4 · ran)
-  frame held ran := held.imp (deliver_frame_keeps_config_gen _ ran).2.trans (deliver_frame · ran)
-  lower is reached held ran := by subst is; exact held.lower_step reached ran
-  expire held ended := held.imp_right (·.ip (.expire StackDriven.ipMem_laws ended))
+  pull held ran :=
+    have ⟨_, _, maintained⟩ := pull_phase_maintained ran
+    (maintenance held maintained).mono (pull_phase_keeps_lookups ran).trans
+  acquiring held ran := (set_acquiring4 held ran).mono (set_acquiring4_keeps_lookups ran).trans
+  frame held ran := (deliver_frame held ran).mono (deliver_frame_keeps_config_gen _ ran).2.trans
+  lower is reached held ran := by subst is; exact lower_step held reached ran
+  expire held ended := held.ip (.expire StackDriven.ipMem_laws ended)
   pulled held _ := held
   lookups turned held := by
     cases turned with
-    | turn _ stays => exact held.imp_left stays
-    | told _ heard _ => exact .inr (.unblocked heard)
+    | turn _ stays => exact held.mono stays
+    | told _ heard _ => exact .unblocked heard
   textWaits held _ := held
   runTimers held _ := held
   finish held _ := held
@@ -66,7 +67,8 @@ theorem entered {p : PublicProfile} {medium : fictionet_layer_link.Medium} {s ti
     (held : PutOffWaits medium s.stack.link s.stack.ip)
     (advance : iface.InterfaceOf.advance_time s timestamp = ok (eff, timed))
     (routes : (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg) :
-    PutOffWaits medium cfg.stack.link cfg.stack.ip := by
+    PutOffHeld medium cfg.stack := by
+  refine .mono (off := False) ?_ False.elim
   rw [← advance_time_link advance, ← advance_time_keeps_ip advance] at held
   split at routes
   · unfold iface.InterfaceOf.routes_due at routes

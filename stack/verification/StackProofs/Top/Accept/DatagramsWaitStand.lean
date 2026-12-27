@@ -40,12 +40,18 @@ theorem DatagramsWait.start (start : PublicNetStart p before) :
   obtain ⟨_, -, rfl⟩ := rows _ _ (udp_row_inside p.storage.udpLayer.rows count read) read
   rfl
 
+/-- At a later clock nothing was put off yet. -/
+theorem DatagramsWait.later (stands : WaitsStand (DatagramsWait p) before.ifaceState.stack before.sockets) (t : U64)
+    (new : before.ifaceState.stack.last_now.val < t.val) :
+    DatagramsMayWait p { before.ifaceState.stack with last_now := t } before.sockets :=
+  stands.waits.weaker fun ⟨was, _⟩ => ⟨was ▸ new.le, fun now_ => absurd (was.symm.trans now_ ▸ new) (lt_irrefl _)⟩
+
 /-- **Every public call.** -/
 theorem DatagramsWait.step (call : PublicCall p before after) (reached : PublicReached p before m)
     (there : PublicReached p after next) (stands : WaitsStand (DatagramsWait p) before.ifaceState.stack before.sockets) :
     WaitsStand (DatagramsWait p) after.ifaceState.stack after.sockets :=
   (DatagramsWait.kept p).public_call call reached stands
-    (fun _ new => stands.waits.weaker fun ⟨was, _⟩ => ⟨was ▸ new.le, fun now_ => absurd (was.symm.trans now_ ▸ new) (lt_irrefl _)⟩)
+    (DatagramsWait.later stands)
     (fun alone => stands.waits.public_call call alone reached.udp there.udp)
 
 #print axioms DatagramsWait.start

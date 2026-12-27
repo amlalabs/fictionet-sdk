@@ -93,7 +93,7 @@ theorem put_off_waits4 (stood : Stood o s n state m g r) (rest : AtRest state t.
     LinkWaits s r (addrOf (.V4 hop)) ∨ NoRequestYet s r t.val (addrOf (.V4 hop)) := by
   rw [show addrOf (.V4 hop) = bytes4 (core.num.U32.from_be_bytes hop) from
     (u32_from_be_bytes_wire hop).symm.trans (four_octets _)]
-  rcases stood.link.putOff.waits hop t put with waits | ⟨owed, -⟩
+  rcases stood.link.putOff.waits not_false hop t put with waits | ⟨owed, -⟩
   · exact waits_by_record stood rest (waits.waits (stood.with_.reached.lower.ready.linkClock.trans rest.clock))
   · exact still_asked stood rest (.inr owed)
 

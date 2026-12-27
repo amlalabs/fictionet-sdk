@@ -42,7 +42,7 @@ theorem message_wait4 (stood : Stood o s n state m g r) (rest : AtRest state (ms
       (stood.assigned (stood.link.putOff.ethernet (saved start (at_ ▸ early)))).owed_source6 stood.with_.reached run
         (owed ▸ .head _) six single⟩
     have lookup {u : U64} (before : u.val < wake.val) :=
-      stood.link.putOff.waits hop u
+      stood.link.putOff.waits not_false hop u
         (same ▸ saved u before)
     by_cases asks : LinkLayerTop.LookupOwed state.ifaceState.stack.link (core.num.U32.from_be_bytes hop)
     · exact .inl (.inr asks)

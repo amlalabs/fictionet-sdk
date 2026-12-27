@@ -1,5 +1,5 @@
+import StackProofs.Top.Glue.LoopQuiet
 import StackProofs.Top.Glue.PollEgressSkipped
-import StackProofs.Top.Glue.PollEndWakeRound
 import StackProofs.Top.Glue.PollEntryPrefixPull
 import StackProofs.Top.Glue.PollNetTraceIpBeforeRan
 import StackProofs.Top.Glue.PollPublicActiveUdpWakeScan
@@ -9,7 +9,7 @@ import StackProofs.Top.Glue.PollUdpRetainedMixedFactor
 /-! # UDP's wake is past the clock where the egress loop ends
 
 `egress_loop_udp_later`: when no step of the loop answered Full and no refusal waits for its socket, UDP wakes
-after the clock of the stack. The last round asked UDP for a datagram, got none, and saw that UDP wants no poll
+after the clock of the stack. So it is where the rounds first had nothing more to send (`QuietRound.udp_later`). The last round asked UDP for a datagram, got none, and saw that UDP wants no poll
 now. Or it did not ask UDP: nothing is queued. A poll that leaves UDP out of its whole loop found nothing queued
 before it (`poll_before_egress_leaves_udp_out`), and no step of the loop queues a datagram. -/
 
@@ -101,24 +101,20 @@ private theorem reads_no_datagram {s : p.State} {set : p.Sockets} {due : Bool}
     cases Library.ok_inj asked
     exact ⟨rfl, fun told => .inr (by simpa [told, core.option.Option.is_none] using waiting)⟩
 
-/-- **UDP wakes after the clock where the loop ends**, when no step of the loop answered Full. -/
-theorem egress_loop_udp_later (laws : PublicPollStepLaws p) {start out : p.State} {before changed : Bool}
-    (run : EgressLoopRun p.driver now p.tcp p.udp isIp udpEmpty start out before changed)
-    (answered : EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start out before changed true)
-    (here : PublicLoopState p isIp start)
+/-- **UDP wakes after the clock where the rounds had nothing more to send.** -/
+theorem QuietRound.udp_later {Turn : p.State → Prop} {mid : p.State} (ended : QuietRound p isIp udpEmpty tcpIdle now Turn mid)
+    {n : Usize} (table : UdpSocketOccupiedTable p.udp mid.sockets.udp n)
+    (early : mid.ifaceState.stack.last_now.val < U64.max / 2)
     (leftOut : udpEmpty = true → ∃ us, sockets.udp.UdpSockets.waiting p.udp us = ok false ∧
-      UdpSocketsPollFrame p.udp us start.sockets.udp)
-    (told : out.sockets.udp.udp.send_error = none) {wake : U64} (read : udpLayerWake p.udp out.sockets = ok wake) :
-    out.ifaceState.stack.last_now.val < wake.val := by
-  obtain ⟨⟨_, at_, _⟩, _, _, started, ended⟩ := answered.last_round laws rfl here .nothing fun _ _ => trivial
-  have table := at_.udp.carrier.table
+      UdpSocketsPollFrame p.udp us mid.sockets.udp)
+    (told : mid.sockets.udp.udp.send_error = none) {wake : U64} (read : udpLayerWake p.udp mid.sockets = ok wake) :
+    mid.ifaceState.stack.last_now.val < wake.val := by
   obtain ⟨_, again, answer⟩ := udp_wake_answer _ p.storage.udpLayer.rows table.rowCount
   obtain rfl := Library.ok_inj (again.symm.trans read)
   suffices later : _ ≠ 0#u64 by
     have := answer.far later
-    have := at_.clock_early
     omega
-  obtain ⟨_, s, mid, set, due, waits, _, _, reads, asked, rfl, turned⟩ := ended.cases
+  obtain ⟨_, s, set, due, waits, _, _, reads, asked, turned⟩ := ended.cases
   cases waits with
   | true => exact fun zero => asked rfl (zero ▸ read)
   | false =>
@@ -133,10 +129,56 @@ theorem egress_loop_udp_later (laws : PublicPollStepLaws p) {start out : p.State
     rw [answer.max_iff.mpr ?_]
     · decide
     obtain empty | quiet := none_ (kept ▸ told)
-    · obtain ⟨_, quiet, frame⟩ := leftOut (started empty)
-      obtain ⟨_, start_, _⟩ := here
-      exact none_queued table quiet (frame.trans (egressLoopRun_pollFrame p.storage.udpLayer.rows p.storage.udpEntries
-        ⟨_, start_.udp.carrier.table.rowCount⟩ run))
+    · obtain ⟨_, quiet, frame⟩ := leftOut empty
+      exact none_queued table quiet frame
     · exact none_queued table (kept ▸ quiet) (.refl _)
+
+/-- UDP's rows can be counted, and it queued nothing since `us`. -/
+def UdpSince (us : sockets.udp.UdpSockets p.UM p.UE p.U p.P p.Rows p.Addr) (s : p.State) : Prop :=
+  (∃ n, (udpRowsOf p.udp).count s.sockets.udp.udp.rows = ok n) ∧ UdpSocketsPollFrame p.udp us s.sockets.udp
+
+/-- No part of the loop queues a datagram. -/
+theorem udp_since_carries (us : sockets.udp.UdpSockets p.UM p.UE p.U p.P p.Rows p.Addr) :
+    QuietCarries p isIp now (fun _ => UdpSince us) (fun _ => UdpSince us) := by
+  have rows := p.storage.udpLayer.rows
+  have entries := p.storage.udpEntries
+  have next {s after : p.State} (since : UdpSince us s) (frame : UdpSocketsPollFrame p.udp s.sockets.udp after.sockets.udp) :
+      UdpSince us after := ⟨frame.counted since.1, since.2.trans frame⟩
+  have pull {s : p.State} {set : p.Sockets} (since : UdpSince us s) (run : udpPulled p.udp s = ok set) :
+      UdpSince us (s.withSockets set) := by
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, pulled, run⟩ := Library.bind_ok_inv run
+    cases Library.ok_inj run
+    exact next since (udp_pull_all_pollFrame rows entries since.1 pulled)
+  exact {
+    whole := id
+    again := fun _ since pulled => next since (pull_phase_pollFrame rows entries since.1 pulled)
+    phase := fun _ _ => {
+      lower := fun _ since _ => since
+      drained := fun _ since _ => since
+      pull, pullTurn := pull
+      quiet := fun since reads => egress_round_reads_sockets reads ▸ since
+      expire := fun since _ => since
+      turn := fun {s _ _ _ _ _ _ _} _ since reads turn => by
+        obtain rfl := egress_round_reads_sockets reads
+        have after := next since (turn_pollFrame (set := clockedSockets s.sockets s.ifaceState.stack.last_now) rows since.1 turn)
+        exact ⟨after, fun _ => after⟩ } }
+
+/-- **UDP wakes after the clock where the loop ends**, when no step of the loop answered Full. -/
+theorem egress_loop_udp_later (laws : PublicPollStepLaws p) {start out : p.State} {before changed : Bool}
+    (run : EgressLoopRun p.driver now p.tcp p.udp isIp udpEmpty start out before changed)
+    (answered : EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start out before changed true)
+    (here : PublicLoopState p isIp start)
+    (leftOut : udpEmpty = true → ∃ us, sockets.udp.UdpSockets.waiting p.udp us = ok false ∧
+      UdpSocketsPollFrame p.udp us start.sockets.udp)
+    (told : out.sockets.udp.udp.send_error = none) {wake : U64} (read : udpLayerWake p.udp out.sockets = ok wake) :
+    out.ifaceState.stack.last_now.val < wake.val := by
+  have ⟨_, start_, _⟩ := here
+  have since := egressLoopRun_pollFrame p.storage.udpLayer.rows p.storage.udpEntries
+    ⟨_, start_.udp.carrier.table.rowCount⟩ run
+  obtain ⟨⟨_, at_, _⟩, _, _, started, _, ended, rfl⟩ := answered.last_round laws rfl here .nothing fun _ _ => trivial
+  refine ended.udp_later at_.udp.carrier.table at_.clock_early (fun empty => ?_) told read
+  obtain ⟨_, quiet, frame⟩ := leftOut (started empty)
+  exact ⟨_, quiet, frame.trans since⟩
 
 end StackGlue.Poll

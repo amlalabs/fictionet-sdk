@@ -1,6 +1,7 @@
 import StackProofs.Top.Accept.Clocked
 import StackProofs.Top.Accept.CountsFrom
 import StackProofs.Top.Accept.TcpClockKept
+import StackProofs.Top.Glue.LoopBegun
 import StackProofs.Top.Glue.PollAsksPoll
 import StackProofs.Top.Glue.PollEndWakeSweep
 import StackProofs.Top.Glue.PollInitialSockets
@@ -87,6 +88,18 @@ private theorem TcpDueKept.of_poll (clock : after.sockets.tcp.now = after.ifaceS
     (covers : TcpDueCovers p after.sockets.tcp after.ifaceState.stack.last_now) : TcpDueKept after :=
   ⟨by rw [clock]; exact covers, clock ▸ le_rfl⟩
 
+/-- **The deadline holds where a poll starts its egress loop**, at a clock that did not go back. -/
+theorem TcpDueKept.at_begun (kept : TcpDueKept before) {isIp udpEmpty received : Bool} {now : time.Instant} {start : p.State}
+    (begun : LoopBegun p before timestamp isIp udpEmpty received now start)
+    (later : before.ifaceState.stack.last_now.val ≤ start.ifaceState.stack.last_now.val) :
+    TcpDueCovers p start.sockets.tcp start.ifaceState.stack.last_now := by
+  refine covers_later (clock := before.sockets.tcp.now) ?_ (kept.behind.trans later)
+  cases begun with
+  | poll entry => exact (tcp_due_covers_frame _).before_egress entry kept.covers
+  | egress run =>
+    exact (tcp_due_covers_frame _).egress_entry run.entered
+      ((tcp_due_covers_frame _).same kept.covers ⟨rfl, rfl, rfl⟩ rfl rfl)
+
 /-- `poll` starts its loop at a public state, and the deadline holds there. -/
 theorem TcpDueKept.at_loop (kept : TcpDueKept before) (reached : PublicReached p before m)
     (there : PublicReached p after n) {answer : iface.PollResult}
@@ -99,12 +112,11 @@ theorem TcpDueKept.at_loop (kept : TcpDueKept before) (reached : PublicReached p
     PublicLoopState p input.isIp input.state ∧
       TcpDueCovers p input.state.sockets.tcp input.state.ifaceState.stack.last_now := by
   have later := last_now_later reached there (.poll _ _ _ ran)
-  obtain ⟨_, _, _, _, saw, ⟨synced, _⟩, _⟩ := public_poll_before_egress_ran (public_poll_step_laws p) entry reached
-  obtain ⟨medium, isIp, _⟩ := pollBeforeEgress_medium_and_isIp entry
+  have begun := LoopBegun.poll entry
+  have ⟨_, here⟩ := begun.public_ reached
+  have ⟨_, start, _⟩ := here
   rw [← same] at later
-  rw [← (egress_loop_keeps_ready loop saw.there.lower.ready).2.2]
-  exact ⟨⟨_, saw.there, synced, by rw [isIp, ← medium, saw.there.lower.medium]⟩,
-    covers_later ((tcp_due_covers_frame _).before_egress entry kept.covers) (kept.behind.trans later)⟩
+  exact ⟨here, kept.at_begun begun (later.trans_eq (congrArg _ (egress_loop_keeps_ready loop start.lower.ready).2.2))⟩
 
 /-- `poll_egress` starts its loop at a public state, and the deadline holds there. -/
 theorem TcpDueKept.at_egress_loop (kept : TcpDueKept before) (reached : PublicReached p before m)
@@ -115,12 +127,11 @@ theorem TcpDueKept.at_egress_loop (kept : TcpDueKept before) (reached : PublicRe
     PublicLoopState p isIp entry ∧ TcpDueCovers p entry.sockets.tcp entry.ifaceState.stack.last_now := by
   have later := last_now_later reached there
     (.pollEgress _ _ _ ((standalone_egress_run_iff p.driver p.tcp p.udp).mpr ⟨_, _, _, _, _, _, _, _, _, run⟩))
-  obtain ⟨_, _, _, _, saw, ⟨settled, _⟩, _⟩ := public_standalone_egress_entered (public_poll_step_laws p) reached run
+  have begun := LoopBegun.egress run
+  have ⟨_, here⟩ := begun.public_ reached
+  have ⟨_, start, _⟩ := here
   rw [run.final] at later
-  rw [← (egress_loop_keeps_ready run.loop saw.there.lower.ready).2.2]
-  exact ⟨⟨_, saw.there, settled, by rw [public_is_ip_medium run.medium, saw.there.lower.medium]⟩,
-    covers_later ((tcp_due_covers_frame _).egress_entry run.entered
-      ((tcp_due_covers_frame _).same kept.covers ⟨rfl, rfl, rfl⟩ rfl rfl)) (kept.behind.trans later)⟩
+  exact ⟨here, kept.at_begun begun (later.trans_eq (congrArg _ (egress_loop_keeps_ready run.loop start.lower.ready).2.2))⟩
 
 /-- **`poll`.** -/
 theorem TcpDueKept.poll (kept : TcpDueKept before) (reached : PublicReached p before m)

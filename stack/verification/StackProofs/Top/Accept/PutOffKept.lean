@@ -33,7 +33,7 @@ theorem put_off_start {initial : p.State} (start : PublicNetStart p initial) (me
 
 /-- **Every public call keeps what IP put off waiting for Link.** -/
 theorem PublicCall.keeps_put_off {before after : p.State} {m : PublicModel p} (call : PublicCall p before after)
-    (reached : PublicReached p before m) (over : before.ifaceState.stack.lookups ≠ .PutOff)
+    (reached : PublicReached p before m) (over : before.ifaceState.stack.lookups = .Last)
     (held : PutOffWaits m.base.medium before.ifaceState.stack.link before.ifaceState.stack.ip) :
     PutOffWaits m.base.medium after.ifaceState.stack.link after.ifaceState.stack.ip := by
   have still {next : Stack p.R p.MB} (same : next = before.ifaceState.stack) : PutOffWaits m.base.medium next.link next.ip :=
@@ -45,12 +45,13 @@ theorem PublicCall.keeps_put_off {before after : p.State} {m : PublicModel p} (c
     rw [kept]
     exact held.ip (.host _)
   have polls := PutOffWaits.polls p m.base.medium
-  replace over := call.keeps_lookups_over reached over
+  have over (off : after.ifaceState.stack.lookups = .PutOff) : False :=
+    nomatch (call.keeps_lookups_over reached over).symm.trans off
   cases call
-  case poll ran => exact (polls.poll (.inr <| .entered held · ·) rfl reached ran).resolve_left over
-  case pollEgress ran => exact (polls.poll_egress (.inr <| .entered held · ·) rfl reached ran).resolve_left over
-  case pollIngressSingle ran => exact (polls.poll_ingress_single (.inr <| .entered held · ·) ran).resolve_left over
-  case pollMaintenance ran => exact (polls.poll_maintenance (.inr <| .entered held · ·) ran).resolve_left over
+  case poll ran => exact (polls.poll (PutOffWaits.entered held · ·) rfl reached ran).mono over
+  case pollEgress ran => exact (polls.poll_egress (PutOffWaits.entered held · ·) rfl reached ran).mono over
+  case pollIngressSingle ran => exact (polls.poll_ingress_single (PutOffWaits.entered held · ·) ran).mono over
+  case pollMaintenance ran => exact (polls.poll_maintenance (PutOffWaits.entered held · ·) ran).mono over
   case pollAt ran => exact still (congrArg (·.stack) (PollAtRead.of_run ran).2)
   case pollDelay ran => exact still (congrArg (·.stack) (PollDelayRead.of_run ran).2)
   case setRoutes ran => exact still (set_routes_frame ran).1

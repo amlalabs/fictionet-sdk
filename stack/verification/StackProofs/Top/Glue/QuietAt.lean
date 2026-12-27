@@ -1,0 +1,65 @@
+import LinkLayer.Top.PlacesKept
+import StackProofs.Top.Glue.DatagramsWaitKept
+import StackProofs.Top.Glue.LoopQuiet
+import StackProofs.Top.Glue.PathsWait
+import StackProofs.Top.Glue.PlacesHeld
+import StackProofs.Top.Glue.PollEndWakeIp
+import StackProofs.Top.Glue.PollEndWakeTcp
+import StackProofs.Top.Glue.PollEndWakeUdp
+import StackProofs.Top.Glue.PollNetTraceStepsMade
+import StackProofs.Top.Glue.PutOffWaits
+
+/-! # The state of a poll where nothing more could go
+
+`QuietAt`: the poll received its frames up to `begun`. From there to `mid` it sent what could go, and no lookup took the
+place of a neighbor with a link address. Only after `mid` do the lookups put off have their turn. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+/-- What holds at `mid`, with the models the parts of the poll lead to and what each part showed. -/
+structure QuietAt {p : PublicProfile} (m next : PublicModel p) (seen : List (PublicObservation p)) (begun mid after : p.State)
+    (mb mm : PublicModel p) (received quiet rest : List (PublicObservation p)) : Prop where
+  parts : seen = received ++ (quiet ++ rest)
+  /-- Link read no frame once the loop began. -/
+  unread : PublicObservation.Unread (quiet ++ rest)
+  received : m.Follows received mb
+  quiet : mb.Follows quiet mm
+  rest : mm.Follows rest next
+  reachedBegun : PublicReached p begun mb
+  reached : PublicReached p mid mm
+  /-- The clock of the stack is that of the poll. -/
+  clock : mid.ifaceState.stack.last_now = begun.ifaceState.stack.last_now ∧
+    after.ifaceState.stack.last_now = begun.ifaceState.stack.last_now
+  /-- A neighbor with a link address at `begun` has it at `mid`, or the host has no address left to ask from. -/
+  places : LinkLayerTop.PlacesKept begun.ifaceState.stack.last_now begun.ifaceState.stack.link mid.ifaceState.stack.link
+  /-- IP waits for no IPv6 hop that had a link address at `begun`. -/
+  nonePutOff : NonePutOff begun.ifaceState.stack.link mid.ifaceState.stack.ip
+  /-- After `mid` Link learns no link address. -/
+  learns : LinkLayerTop.NoneLearned mid.ifaceState.stack.link after.ifaceState.stack.link
+  /-- From `mid` to `after` the loop went on to its end, and the sockets were swept. -/
+  after_ran : ∃ isIp now out swept set, PublicLoopState p isIp mid ∧ LoopAfter p isIp now mid out ∧
+    sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp out.sockets = ok (swept, set) ∧
+      after.ifaceState = out.ifaceState ∧ after.sockets = set
+  turn : mid.ifaceState.stack.lookups ≠ .Now
+  /-- IP has no message to send now, and Link has no notice for it. -/
+  owes : StackEffect.owesNow mid.ifaceState.stack = false
+  lower : LowerRest mid.ifaceState.stack
+  /-- A retry IP keeps is for its first message. -/
+  ip : IpWaits mid.ifaceState.stack
+  tcp : TcpAtRest p mid.sockets.tcp mid.ifaceState.stack.last_now
+  udp : mid.sockets.udp.udp.send_error = none → ∀ {wake}, udpLayerWake p.udp mid.sockets = ok wake →
+    mid.ifaceState.stack.last_now.val < wake.val
+  /-- UDP owes no refusal to a socket. -/
+  unowed : mid.sockets.udp.udp.send_error = none
+  /-- Each datagram put off waits for its source, or for a hop with no link address. -/
+  datagrams : WaitsInStep (DatagramsWait p) mid.ifaceState.stack mid.sockets
+  /-- Each segment put off waits for a hop with no link address. -/
+  paths : WaitsInStep (PathsWait p) mid.ifaceState.stack mid.sockets
+  /-- So does IP's message. -/
+  message : PutOffHeld m.base.medium mid.ifaceState.stack
+
+end StackGlue.Poll

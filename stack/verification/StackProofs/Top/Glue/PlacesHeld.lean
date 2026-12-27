@@ -1,0 +1,144 @@
+import LinkLayer.Top.Called.NeverDeferred
+import LinkLayer.Top.ClockBound
+import LinkLayer.Top.PlacesKept
+import StackProofs.Top.Glue.LoopQuiet
+import StackProofs.Top.Glue.LookupsStayPutOff
+import StackProofs.Top.Glue.PollLowerCrossed
+import StackProofs.Top.Glue.PollPublicLinkPrepared
+import StackProofs.Top.Glue.PollPublicReachedSettingsLinkPolls
+import StackProofs.Top.Glue.PollReturnsPullLeft
+import StackProofs.Top.Glue.PollUdpSourceCacheEgress
+import StackProofs.Top.Glue.PutOffWaits
+import StackProofs.Top.Glue.WaitsKept
+
+/-! # A known neighbor keeps its place until the lookups have their turn
+
+Before the lookups have their turn the stack asks Link only for a hop whose lookup takes no known neighbor's place, and
+only where no timer of Link is over. So every neighbor with a link address at the start of the loop has it where the loop
+first has nothing more to send (`places_carried`). And IP puts no message off for such a neighbor (`NonePutOff`). -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open IpLayerTop LinkLayerForm LinkLayerTop
+open LinkLayerState (ArrayLink)
+open StackDriven.Prepare (linkTakes)
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {p : PublicProfile} {b : PublicBase p} {start : ArrayLink} {clock : U64}
+
+/-- IP waits for no IPv6 hop with a link address at `start`. -/
+def NonePutOff {R MB : Usize} (start : ArrayLink) (ip : StackEffect.StackIp R MB) : Prop :=
+  ∀ t (hop : Std.Array U8 16#usize), PutOff ip t (IpLayerWire.addrOf (.V6 hop)) →
+    ¬ Resolved6 start (core.num.U128.from_be_bytes hop)
+
+private theorem NonePutOff.kept {R MB : Usize} {i i' : StackEffect.StackIp R MB} (none_ : NonePutOff start i)
+    (kept : PutOffKept i i') : NonePutOff start i' := fun t _ put => none_ t _ ((kept.same put t).mp put)
+
+private theorem NonePutOff.keeper {R MB : Usize} : IpKeeper (R := R) (MB := MB) (NonePutOff start) :=
+  putOffKeeper (fun kept none_ => none_.kept kept) fun idle _ _ put => (idle.not_put_off.1 put).elim
+
+/-- The lookups do not have their turn, and at the clock `clock` Link kept the places it had at `start`. -/
+structure PlacesHeld (start : ArrayLink) (clock : U64) (a : Stack p.R p.MB) : Prop where
+  turn : a.lookups ≠ .Now
+  link : a.last_now = clock ∧ PlacesKept a.last_now start a.link
+  ip : NonePutOff start a.ip
+
+/-- What a transport does to send. -/
+private theorem sends : LinkSendLeads True (fun now link => NoneDue link now ∧ now = clock ∧ PlacesKept now start link)
+    (fun now link => now = clock ∧ PlacesKept now start link) where
+  none := And.right
+  want before unknown ran := ⟨before.2.1, before.2.2.want before.1.early (unknown trivial) ran⟩
+  send_to before ran := ⟨before.1.send_to ran, before.2.1, before.2.2.send_to ran⟩
+  wrap_resolved before ran := ⟨before.1.wrap_resolved ran, before.2.1,
+    LinkLayerArp.wrap_resolved_preserves PlacesKept.keeper before.2.2 ran⟩
+
+/-- Preparing the next frame of Link or IP. -/
+private theorem prepared {s mid : Stack p.R p.MB} {plan : Option tx.LowerStep} {linkCrossed : List PollLinkEv}
+    {ipCrossed : List IpLayerTop.IpEv} {there : StackDriven.LinkState} (turn : s.lookups ≠ .Now)
+    (held : PlacesKept s.last_now start s.link) (none_ : NonePutOff start s.ip) (related : LinkRelated b there)
+    (same : linkTakes.LayerInst.prepare s.link s.last_now = linkTakes.LayerInst.prepare there s.last_now)
+    (called : LinkCalled .DEFAULT False s.link) (behind : s.link.now ≤ s.last_now) (early : s.last_now.val < U64.max / 2)
+    (ran : ColdWildcardLowerPrepared s mid plan linkCrossed ipCrossed) :
+    PlacesKept s.last_now start mid.link ∧ NonePutOff start mid.ip := by
+  have prepare {a b : ArrayLink} {o} (kept : PlacesKept s.last_now start a)
+      (run : linkTakes.LayerInst.prepare a s.last_now = ok (o, b)) : PlacesKept s.last_now start b :=
+    LinkLayerArp.prepare_preserves PlacesKept.keeper kept run
+  cases ran with
+  | idle link ip => exact ⟨prepare held link, none_.kept (.prepare StackDriven.ipMem_laws ip)⟩
+  | link link ip => exact ⟨prepare held link, ip ▸ none_⟩
+  | ip link ip now_ _ => exact ⟨(prepare held link).header now_, none_.kept (.prepare StackDriven.ipMem_laws ip)⟩
+  | @refused _ _ _ _ why _ link ip never dropped again =>
+    exact ⟨prepare ((prepare held link).header never) again,
+      (none_.kept (.prepare StackDriven.ipMem_laws ip)).kept (.unsent (now := s.last_now) (why := why) dropped)⟩
+  | deferred link ip later wanted again kept _ _ spares =>
+    have headed := (prepare held link).header later
+    refine ⟨prepare ?_ again, fun t _ put => ?_⟩
+    swap
+    · exact (prepare held link).later (addrOf_inj ((deferred_for_put_off (t := t) StackDriven.ipMem_laws ip kept).2.mp put).1) later
+    rcases wanted with wanted | ⟨rfl, -⟩
+    · rcases spares turn with rfl | unknown
+      · exact headed
+      have due := related.none_due early (LinkLayerTop.ClockBound.prepare behind le_rfl link) (same ▸ link)
+        (called.prepare link).never_deferred
+      exact headed.want (due.header later).early unknown (want_of_want_retry _ wanted)
+    · exact headed
+
+/-- **A step below the transports.** -/
+private theorem lower {i : p.Iface} {m : PublicModel p} {stack : Stack p.R p.MB} {now : time.Instant} {dev dev' : p.D}
+    {went : iface.Went} (held : PlacesHeld start clock i.stack) (reached : PublicLowerReached p i m)
+    (run : iface.egress.InterfaceOf.lower_step p.driver i.stack now dev = ok (went, stack, dev')) :
+    PlacesHeld start clock stack := by
+  obtain ⟨_, staged⟩ := reached.lower.staged reached.unlimited_ready reached.maxTime
+  obtain ⟨_, _, _, crossed⟩ := lower_step_crossed reached run
+  obtain ⟨_, related, same⟩ := staged.prepared
+  have prepared {mid plan linkCrossed ipCrossed}
+      (ran : ColdWildcardLowerPrepared (unlimitedStack i.stack) mid plan linkCrossed ipCrossed) :
+      PlacesKept i.stack.last_now start mid.link ∧ NonePutOff start mid.ip :=
+    prepared (s := unlimitedStack i.stack) held.turn held.link.2.any_limit held.ip related same
+      (reached.called.set_receive_limit (LinkEffect.set_receive_limit_eq StackEffect.Tx.linkMem _ _))
+      reached.ready.linkClock (stack_time_half reached.maxTime) ran
+  suffices PlacesKept i.stack.last_now start (unlimitedStack stack).link ∧ NonePutOff start stack.ip from
+    have clock := lower_step_keeps_last_now run
+    ⟨(lower_step_lookups_left run).not_now held.turn, ⟨clock.trans held.link.1,
+      clock ▸ this.1.any_limit (limit := stack.link.receive_limit)⟩, this.2⟩
+  cases crossed with
+  | nothing ran | full ran => exact prepared ran
+  | link ran _ _ _ emitted _ progress =>
+    have ⟨link, ip⟩ := prepared ran
+    exact ⟨LinkLayerArp.emit_preserves PlacesKept.keeper link emitted, ip.kept (.lower_progress progress)⟩
+  | ip ran _ _ _ emitted _ wrapped =>
+    have ⟨link, ip⟩ := prepared ran
+    exact ⟨LinkLayerArp.wrap_preserves PlacesKept.keeper link wrapped, ip.kept (.emit emitted)⟩
+
+/-- What each part of a phase does. -/
+private theorem places_kept (medium : fictionet_layer_link.Medium) :
+    PhaseKept p medium LowerRest fun a _ => PlacesHeld start clock a where
+  rest := lower_rest_kept
+  tcp _ rest held ran := ⟨(tcp_step_lookups_left ran).not_now held.turn,
+    tcp_step_leads_link sends (fun _ => held.turn) ran ⟨rest.1, held.link⟩,
+    (tcp_step_keeps_ip_property NonePutOff.keeper.toIpSendKeeper _ _ _ _ ran).1 held.ip⟩
+  udp _ rest held ran := ⟨(udp_step_lookups_left ran).not_now held.turn,
+    udp_step_leads_link sends (fun _ => held.turn) ran ⟨rest.1, held.link⟩,
+    (udp_step_keeps_ip_property NonePutOff.keeper.toIpSendKeeper _ _ _ _ ran).1 held.ip⟩
+  table held _ := held
+  lower _ reached held ran := lower held reached ran
+  expire held ended := ⟨held.turn, held.link, held.ip.kept (.expire StackDriven.ipMem_laws ended)⟩
+  pulled held _ := held
+
+/-- **The loop keeps the places** up to where it first has nothing more to send. -/
+theorem places_carried (medium : fictionet_layer_link.Medium) {isIp : Bool} {now : time.Instant}
+    (kind : isIp = isIpMediumBool medium) :
+    QuietCarries p isIp now (fun _ s => PlacesHeld start clock s.ifaceState.stack)
+      (fun _ s => PlacesHeld start clock s.ifaceState.stack ∧ LowerRest s.ifaceState.stack) where
+  phase _ _ := (places_kept medium).loop kind
+  whole := id
+  again _ held pulled := ⟨pull_phase_keeps_lookups pulled ▸ held.turn,
+    pull_phase_keeps_link (Kept := fun now link => now = clock ∧ PlacesKept now start link)
+      (fun kept ran => ⟨kept.1, kept.2.pull ran⟩) pulled held.link,
+    (pull_phase_keeps_ip_property NonePutOff.keeper.toIpQuietKeeper _ _ pulled).1 held.ip⟩
+
+#print axioms places_carried
+
+end StackGlue.Poll

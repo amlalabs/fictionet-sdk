@@ -24,7 +24,7 @@ structure LinkStand (state : p.State) (m : PublicModel p) : Prop where
   called : LinkLayerTop.LinkCalled .DEFAULT False state.ifaceState.stack.link
   noAnycast : ∀ e ∈ m.linkLog, SetsNoAnycast e
   putOff : PutOffWaits m.base.medium state.ifaceState.stack.link state.ifaceState.stack.ip
-  over : state.ifaceState.stack.lookups ≠ .PutOff
+  over : state.ifaceState.stack.lookups = .Last
 
 theorem LinkStand.of_start (start : PublicNetStart p before) (made : p.InitialModel start m) : LinkStand before m :=
   ⟨start.linkCalled, sets_no_anycast_of_start made, StackAccept.put_off_start start _, StackAccept.lookups_over_start start⟩

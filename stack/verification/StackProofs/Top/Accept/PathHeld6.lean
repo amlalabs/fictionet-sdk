@@ -47,7 +47,7 @@ private theorem path_held6_read (stood : Stood o s n state m g r)
     | none => exact .inr (.inl (stood.no_hop (now_ (by simpa only [next] using hop))))
     | some address =>
       rw [next] at hop
-      obtain ⟨ethernet, asks⟩ := (waits view address reads held next).resolve_right stood.link.over
+      obtain ⟨ethernet, asks⟩ := (waits view address reads held next).2.resolve_right (stood.link.over ▸ nofun)
       obtain ⟨_, own, _, is⟩ := (stood.assigned (reached.lower.medium.symm.trans ethernet)).of_own6 reached routed (given held)
       exact .inr (.inr ⟨address, sixteen_octets address ▸ now_ hop, ethernet, asks, fun none_ => none_ _ own is⟩)
 
