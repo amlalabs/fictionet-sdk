@@ -802,6 +802,43 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.congestion.cwnd = min64(self.incarnation.congestion.ssthresh, cwnd);
     }
 
+    /// One of the first two duplicate ACKs lets a segment of new data go
+    /// beyond the congestion window (RFC 3042 section 2), unless the ACK
+    /// echoes congestion.
+    const fn allow_limited_transmit(&mut self, ece_block: bool) {
+        if !ece_block & (self.incarnation.send_cold.limited_credit < 2) & (self.unsent() > 0) {
+            self.incarnation.send_cold.limited_credit += 1;
+            self.incarnation.cold_mask |= COLD_LIMITED;
+        }
+    }
+
+    /// Outside fast recovery an ACK with new SACK octets is counted, whatever
+    /// else it carries (RFC 6675 section 2). The first two let a segment of
+    /// new data go (section 5, step 3); the third ends that credit.
+    const fn count_sack_ack(&mut self, ece_block: bool, new_sack: bool) {
+        let una = self.incarnation.send.una;
+        if !matches!(self.incarnation.congestion.recovery, Recovery::Fast)
+            & (una > self.incarnation.send.iss)
+            & (una < self.incarnation.send.max)
+        {
+            // Below `dropped` the scoreboard cannot tell new octets, so the
+            // count may be short of the ACKs that carried some.
+            if new_sack {
+                if self.incarnation.send_cold.sack_dups < 3 {
+                    self.incarnation.send_cold.sack_dups += 1;
+                }
+                if (self.incarnation.send_cold.sack_dups < 3) & (self.sacked.dropped <= una) {
+                    self.allow_limited_transmit(ece_block);
+                } else {
+                    self.end_limited_credit();
+                }
+                self.refresh_cold_mask();
+            } else if self.sacked.dropped > una {
+                self.end_limited_credit();
+            }
+        }
+    }
+
     /// SACK enters loss recovery when three ACKs carrying new SACK octets have
     /// arrived or the scoreboard marks SND.UNA lost (RFC 6675 section 5, steps
     /// 1 and 2, guarded by section 5.1 against re-entry below `recover`).
@@ -811,16 +848,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let una = self.incarnation.send.una;
         let next = self.incarnation.send.max;
         let old = self.incarnation.congestion;
-        if matches!(old.recovery, Recovery::None)
-            & (una > self.incarnation.send.iss)
-            & (una < next)
-            & new_sack
-        {
-            if self.incarnation.send_cold.sack_dups < 3 {
-                self.incarnation.send_cold.sack_dups += 1;
-            }
-            self.refresh_cold_mask();
-        }
+        self.count_sack_ack(ece_block, new_sack);
         if !matches!(old.recovery, Recovery::None)
             || sub0(una, 1) < old.recover
             || una >= next
@@ -2264,20 +2292,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         // limited_sent: it is cleared on entering recovery below.
         if self.incarnation.congestion.duplicate_acks >= 3 {
             self.end_limited_credit();
-        } else if !was_fast
-            & !ece_block
-            & (self.incarnation.congestion.duplicate_acks > 0)
-            & ((matches!(self.incarnation.agreed.sack, Sack::Off)) | new_sack)
-            & (self.incarnation.send_cold.limited_credit < 2)
-            & (self.unsent() > 0)
-        {
-            self.incarnation.send_cold.limited_credit += 1;
-            self.incarnation.cold_mask |= COLD_LIMITED;
-        } else if !(matches!(self.incarnation.agreed.sack, Sack::Off) | new_sack) {
+        } else if matches!(self.incarnation.agreed.sack, Sack::Off) {
+            if !was_fast & (self.incarnation.congestion.duplicate_acks > 0) {
+                self.allow_limited_transmit(ece_block);
+            }
+        } else if !new_sack {
             // Under SACK a duplicate ACK without new SACK information neither
             // gives nor keeps Limited Transmit credit (RFC 6675 section 2,
-            // RFC 5681 section 3.2 step 1).
-            self.incarnation.send_cold.limited_credit = 0;
+            // RFC 5681 section 3.2 step 1). One with new information gets it
+            // in `count_sack_ack`.
+            self.end_limited_credit();
         }
         if matches!(resend, Resend::First) {
             self.clear_limited_transmit();

@@ -324,7 +324,7 @@ theorem row_initial_count {nm : Nat} {x : Tx}
           congrArg UScalar.val atMax
         have limited : limitedTransmitSend inc.agreed (entries inc.log) x.seg = true := by
           unfold limitedTransmitSend
-          rw [allow, recorded]
+          rw [allow.1, recorded]
           change (true &&
             decide (flightSize inc.agreed inc.proto + x.seg.data.length ≤
               ((effectiveWindow inc.agreed inc.proto).map (·.2)).getD 0) &&

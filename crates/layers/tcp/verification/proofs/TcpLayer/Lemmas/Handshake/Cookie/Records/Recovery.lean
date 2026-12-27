@@ -350,11 +350,13 @@ theorem seated_final_rowRecovery_of_karn
       have := congrArg UScalar.val f.una
       omega
     refine DupIdle.received (row := c) (inc := seatInc inc p a r rm s sm) (dupIdle_of_flight hfl)
-      (fun _ => hft) ?_ ?_ (fun hno => ?_) rfl hlog react
+      (fun _ => hft) ?_ ?_ ?_ hmax' (fun hno => ?_) rfl hlog react
     · show (sndState a (proj (entries (seatInc inc p a r rm s sm).log))).una = _
       rw [trB, projB, hunaRS, f.una, hissq]
     · show (sndState a (proj (entries (seatInc inc p a r rm s sm).log))).nxt = _
       rw [trB, projB, hnxtRS, hmaxq]
+    · show (sndState a (proj (entries (seatInc inc p a r rm s sm).log) ++ [.received y])).una = _
+      rw [trB, projB, ← huN, hsndNew]; rfl
     · have h' : acksNew a (proj (entries (seatInc inc p a r rm s sm).log)) y = true := by
         rw [trB]; exact hackE
       exact absurd (h'.symm.trans hno) (by decide)

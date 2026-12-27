@@ -197,7 +197,7 @@ theorem rowRecords_of_open_active_mtu {Bf Rn : Type}
         (fun _ => TcpLayerTopRowRecovery.LimitedOk.of_zero (by
           change row'.send_cold.limited_credit = 0#u8; exact hr'_lc))
         (by change row'.congestion.recovery ≠ .Fast; rw [hr'_recovery]; nofun)
-      dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hent]; rfl)
+      dup_idle := TcpLayerTopRowRecovery.dupIdle_of_noDups (by rw [hent]; exact ⟨rfl, rfl⟩)
       spec_round := by
         intro _ _ _ fast
         change row'.congestion.recovery = .Fast at fast
@@ -360,6 +360,7 @@ theorem rowRecords_of_open_active_mtu {Bf Rn : Type}
             change conn.SendCold.EMPTY.sack_dups = 0#u8
             rw [conn.SendCold.EMPTY_eq]
         exact hsd)
+      (fun _ apart => absurd (by change row'.send.una = row'.send.max; rw [hr'_una, hr'_max]) apart)
   have expiry : TcpLayerSynExpiry.Row row_ts inc :=
     TcpLayerSynExpiry.Row.start (by rw [hent]; simp) hret'
   refine ⟨?_, expiry⟩

@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceRearmHeld
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.DupCaps.ClearLimitedTransmitTotal
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Inner.AdvanceUnaTimers
+import TcpLayer.Effect.Arrive.AcceptAck
 import TcpLayer.Effect.Arrive.EceHoldStart
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
@@ -68,13 +69,18 @@ theorem duplicateAckEntry_iff {before : conn.Conn B E} {seg : arrive.Seg} {ack :
     fun ⟨runs, first⟩ =>
       ⟨duplicateAckTest_iff.mpr ⟨runs, first.1.no_text, first.1.no_fin⟩, first.guard⟩⟩
 
-/-- The native ACK path learned from the incoming SACK option. -/
-def SackLearned (before : conn.Conn B E)
-    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) : Prop :=
-  ∃ (inspect : Bool) (newUna : U64) (seed ingested : conn.Conn B E),
-    seed.sacked = before.sacked ∧ seed.send.una = before.send.una ∧
-    seed.send.max = before.send.max ∧
-    arrive.Conn.ingest_sack_blocks iR iM eR eM seed sack sack_len inspect newUna = ok (true, ingested)
+/-- What the ACK path takes from the SACK option before the ACK stage: nothing, or the answer and the
+scoreboard of one run of `ingest_sack_blocks`. -/
+def SackRead (before prepared : conn.Conn B E) (ack : U64)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8)
+    (hasSack learned : Bool) : Prop :=
+  (hasSack = false ∧ learned = false ∧ prepared.sacked = before.sacked) ∨
+    (hasSack = true ∧ ∃ seed ingested : conn.Conn B E,
+      seed.sacked = before.sacked ∧ seed.send.una = before.send.una ∧
+      seed.send.max = before.send.max ∧
+      arrive.Conn.ingest_sack_blocks iR iM eR eM seed sack sack_len
+        (TcpEffect.acceptAckInspectNew before ack) ack = ok (learned, ingested) ∧
+      prepared.sacked = ingested.sacked)
 
 /-- A duplicate ACK with the same advertised window is counted by the native sender. -/
 def CountedDuplicate (before : conn.Conn B E) (seg : arrive.Seg) (ack : U64) : Prop :=
@@ -170,14 +176,10 @@ theorem ack_sack_stage_spec (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E
       stopped, entered⟩ :=
       enter_sack_recovery_total iR iM eR eM lwE row ece ended newSack mask board floor ceiling congestionOk
     have unchangedFast (fast : row.congestion.recovery = .Fast) : next = row := by
-      have hr1 : row1 = row := by
-        cases dupStep with
-        | bump_inc r _ _ _ _ _ _ => rw [fast] at r; cases r
-        | bump_cap r _ _ _ _ _ => rw [fast] at r; cases r
-        | keep _ => rfl
+      have hr1 : row1 = row := dupStep.kept iR iM eR eM (.inl fast)
       rw [← hr1]
       exact stopped (Or.inl (by rw [fast]; nofun))
-    obtain ⟨dups1, mask1, hrow1⟩ := dupStep.exists_shape
+    obtain ⟨dups1, credit1, mask1, hrow1, dups1Le⟩ := dupStep.exists_shape
     have fields : next.send_cold.urgent = row.send_cold.urgent ∧
         next.send_cold.urgent_active = row.send_cold.urgent_active ∧
         next.send_cold.path_mss = row.send_cold.path_mss ∧
@@ -215,8 +217,8 @@ theorem ack_sack_stage_spec (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E
       · simp only [enabled, lower, ↓reduceIte]
     · simp only [enabled, Bool.false_eq_true, ↓reduceIte]
 
-/-- The SACK check left recovery unchanged (only `cold_mask` and
-`send_cold.sack_dups` may have been updated by the SACK duplicate-ACK step). -/
+/-- The SACK check left recovery unchanged: only the count, the Limited Transmit credit and
+`cold_mask` may have changed, in fast recovery not the credit. -/
 structure SackStageKept (row next : conn.Conn B E) : Prop where
   congestion : next.congestion = row.congestion
   resend : next.incarnation.resend = row.incarnation.resend
@@ -235,24 +237,24 @@ structure SackStageKept (row next : conn.Conn B E) : Prop where
   tw_at_far : next.tw_at_far = row.tw_at_far
   orphaned : next.orphaned = row.orphaned
   iw_bit : TcpLayerTopAckStageGate.iwBit next = TcpLayerTopAckStageGate.iwBit row
-  lim_bit : TcpLayerTopAckStageGate.limBit next = TcpLayerTopAckStageGate.limBit row
-  send_cold : next.send_cold = { row.send_cold with sack_dups := next.send_cold.sack_dups }
+  limited : TcpLayerTopAckStageGate.LimitedMask row → TcpLayerTopAckStageGate.LimitedMask next
+  fast_credit : row.congestion.recovery = .Fast →
+    next.send_cold.limited_credit = row.send_cold.limited_credit
+  send_cold : next.send_cold = { row.send_cold with
+    sack_dups := next.send_cold.sack_dups, limited_credit := next.send_cold.limited_credit }
 
 theorem SackStageKept.refl (row : conn.Conn B E) : SackStageKept row row :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, id, fun _ => rfl, rfl⟩
 
-theorem SackStageKept.of_dupStep {row row1 : conn.Conn B E} {ns : Bool}
-    (h : TcpEffect.EnterSackDupStep iR iM eR eM row ns row1) : SackStageKept row row1 := by
-  cases h with
-  | bump_inc _ _ _ _ _ _ href =>
-    obtain ⟨_, _, hiw⟩ := TcpLayerTopAckStageGate.refresh_gate_iw iR iM eR eM _ _ href
-    obtain ⟨_, rfl, hlim⟩ := TcpLayerTopAckStageGate.refresh_gate iR iM eR eM _ _ href
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hiw, hlim, rfl⟩
-  | bump_cap _ _ _ _ _ href =>
-    obtain ⟨_, _, hiw⟩ := TcpLayerTopAckStageGate.refresh_gate_iw iR iM eR eM _ _ href
-    obtain ⟨_, rfl, hlim⟩ := TcpLayerTopAckStageGate.refresh_gate iR iM eR eM _ _ href
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hiw, hlim, rfl⟩
-  | keep _ => exact SackStageKept.refl row
+theorem SackStageKept.of_dupStep {row row1 : conn.Conn B E} {ece ns : Bool}
+    (h : TcpEffect.EnterSackDupStep iR iM eR eM row ece ns row1) : SackStageKept row row1 := by
+  obtain ⟨-, -, limited, initial⟩ := TcpLayerTopAckStageGate.enter_sack_dup_gate iR iM eR eM h
+  have fast (now : row.congestion.recovery = .Fast) :
+      row1.send_cold.limited_credit = row.send_cold.limited_credit := by
+    rw [h.kept iR iM eR eM (.inl now)]
+  obtain ⟨_, _, _, rfl, -⟩ := h.exists_shape
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, initial, limited,
+    fast, rfl⟩
 
 /-- The optional SACK check starts recovery only on the selected in-range
 ACK, with loss evidence on the scoreboard present after the ACK update. -/
@@ -390,7 +392,7 @@ initial value when this ACK is the first of our SYN (`TcpEffect.ackCongestion`).
 structure AckSackStageFacts (lwE : PoolProofs.Lawful eR eM)
     (before : conn.Conn B E) (threshold : U64) (row prepared acked selected : conn.Conn B E) (seg : arrive.Seg) (ack : U64)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8)
-    (hasSack ece : Bool) : Prop where
+    (hasSack ece learned : Bool) : Prop where
   ece_frame : EceAckFrame { before.congestion with ssthresh := threshold } prepared.congestion
   prepared_una : prepared.send.una = before.send.una
   prepared_max : prepared.send.max = before.send.max
@@ -405,17 +407,18 @@ structure AckSackStageFacts (lwE : PoolProofs.Lawful eR eM)
     (¬ DuplicateAckEntry prepared seg ack →
       acked.congestion.recover = prepared.congestion.recover ∧
       acked.congestion.recovery = prepared.congestion.recovery))
-  sack_run : ∃ ns : Bool, (if hasSack then
+  sack_run : (if hasSack then
     if before.send.una ≤ ack then
       if ack ≤ acked.send.max then
         arrive.Conn.enter_sack_recovery iR iM eR eM acked ece
-          (decide (prepared.incarnation.send.una < ack)) ns
+          (decide (prepared.incarnation.send.una < ack)) learned
       else ok acked
     else ok acked
     else ok acked) = ok selected
   sack_outcome : AckSackStageOutcome eR eM lwE acked selected before.send.una ack hasSack
   acked_una : acked.send.una = (if before.send.una.val < ack.val then ack else before.send.una)
   acked_max : acked.send.max = before.send.max
+  acked_iss : acked.send.iss = before.send.iss
   row_congestion : row.congestion = selected.congestion
   same_duplicate_entry : (DuplicateAckEntry prepared seg ack ↔ DuplicateAckEntry before seg ack)
   ece_input : Nonempty (AckEceInput iR iM eR eM before.ecn before.send.una before.send.max
@@ -424,8 +427,14 @@ structure AckSackStageFacts (lwE : PoolProofs.Lawful eR eM)
   advancing_ecn : (before.send.una.val < ack.val →
     ∃ holdEnd : U64, acked.ecn = { prepared.ecn with hold_end := holdEnd })
   duplicate_run : (¬ before.send.una.val < ack.val →
-    ∃ ns : Bool, TcpEffect.DuplicateStage iR iM eR eM prepared prepared acked seg ack ece ns ∧
-      (ns = true → SackLearned iR iM eR eM before sack sack_len))
+    TcpEffect.DuplicateStage iR iM eR eM prepared prepared acked seg ack ece learned)
+  sack_read : SackRead iR iM eR eM before prepared ack sack sack_len hasSack learned
+  prepared_mask : ColdMaskSound prepared
+  kept_board : (¬ before.send.una.val < ack.val → acked.sacked = prepared.sacked)
+  pruned_board : (before.send.una.val < ack.val →
+    assemble.Runs.prune_below eR eM prepared.sacked ack = ok acked.sacked ∨
+      (acked.sacked = prepared.sacked ∧ prepared.sacked.len.val = 0))
+  row_board : row.sacked = acked.sacked
   acked_agreed : acked.agreed = before.agreed
   row_ecn : row.ecn = selected.ecn
   row_recovery_exit : row.recovery_exit = selected.recovery_exit
@@ -463,9 +472,9 @@ def AckSackStage (lwE : PoolProofs.Lawful eR eM) (before : conn.Conn B E) (thres
     (match before.agreed.sack with | .Off => false | .On => true)
   let ece := (match before.agreed.ecn with | .Off => false | .On => true) &&
     ((seg.flags &&& arrive.ECE) != 0#u8)
-  ∃ prepared acked selected : conn.Conn B E,
+  ∃ (prepared acked selected : conn.Conn B E) (learned : Bool),
     AckSackStageFacts iR iM eR eM lwE before threshold row prepared acked selected seg ack sack sack_len
-      hasSack ece
+      hasSack ece learned
 
 theorem AckSackStage.nonadvancing_initial_window
     {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E} {threshold : U64}
@@ -476,7 +485,7 @@ theorem AckSackStage.nonadvancing_initial_window
     (notFast : row.congestion.recovery ≠ .Fast) :
     TcpLayerTopAckStageGate.iwBit row = TcpLayerTopAckStageGate.iwBit before ∧
       row.send_cold.iw_sent = before.send_cold.iw_sent := by
-  obtain ⟨prepared, acked, selected, facts⟩ := stage
+  obtain ⟨prepared, acked, selected, _, facts⟩ := stage
   have frame := facts.ece_frame
   have outcome := facts.sack_outcome
   have rowCong := facts.row_congestion
@@ -495,7 +504,7 @@ theorem AckSackStage.nonadvancing_initial_window
     exact notFast
   have ackedKeep : TcpLayerTopAckStageGate.iwBit acked = TcpLayerTopAckStageGate.iwBit prepared ∧
       acked.send_cold.iw_sent = prepared.send_cold.iw_sent := by
-    obtain ⟨_, ⟨_, run⟩ | ⟨same, _⟩, _⟩ := duplicateRun notAdvancing
+    obtain ⟨_, run⟩ | ⟨same, _⟩ := duplicateRun notAdvancing
     · have duplicate := TcpLayerTopAckStageGate.duplicate_gate iR iM eR eM
         prepared acked _ _ _ (by rw [frame.mss_kept]; exact mss) run
       exact (duplicate.outside_fast ackedNotFast).1
@@ -504,6 +513,8 @@ theorem AckSackStage.nonadvancing_initial_window
   exact ⟨by rw [rowBit, same.iw_bit, ackedKeep.1, prepBit],
     by rw [rowCold, same.send_cold, ackedKeep.2, prepCold]⟩
 
+/-- Without SACK a credit after an ACK of nothing new is the one from before, or the ACK counts as
+one of the first two duplicates. With SACK `enter_sack_recovery` counts. -/
 theorem AckSackStage.nonadvancing_credit
     {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E} {threshold : U64}
     {seg : arrive.Seg} {ack : U64}
@@ -512,16 +523,15 @@ theorem AckSackStage.nonadvancing_credit
     (mss : before.congestion.mss.val ≤ 65535)
     (notAdvancing : ¬ before.send.una.val < ack.val)
     (notFast : row.congestion.recovery ≠ .Fast)
+    (sackOff : before.agreed.sack = .Off)
     (active : row.send_cold.limited_credit ≠ 0#u8) :
     (¬ CountedDuplicate before seg ack ∧
       row.send_cold.limited_credit = before.send_cold.limited_credit) ∨
-    (CountedDuplicate before seg ack ∧ row.congestion.duplicate_acks.val < 3 ∧
-      (before.agreed.sack = .Off ∨ SackLearned iR iM eR eM before sack sack_len)) := by
-  obtain ⟨prepared, acked, selected, facts⟩ := stage
+    (CountedDuplicate before seg ack ∧ row.congestion.duplicate_acks.val < 3) := by
+  obtain ⟨prepared, acked, selected, _, facts⟩ := stage
   have frame := facts.ece_frame
   have prepUna := facts.prepared_una
   have prepMax := facts.prepared_max
-  have outcome := facts.sack_outcome
   have rowCong := facts.row_congestion
   have duplicateRun := facts.duplicate_run
   have rowCold := facts.row_cold
@@ -535,31 +545,28 @@ theorem AckSackStage.nonadvancing_credit
   have countsOn (counts : TcpEffect.CountsDuplicate before seg) :
       TcpEffect.CountsDuplicate prepared seg :=
     { counts with heard := prepSeen.trans counts.heard, same_window := prepWindow.trans counts.same_window }
-  have prepAgreed := facts.prepared_agreed
-  have same : SackStageKept acked selected := by
-    rcases outcome with same | entryFacts
-    · exact same
-    · obtain ⟨_, _, rec⟩ := entryFacts.recovery
-      exact (notFast (by rw [rowCong]; exact rec.fast)).elim
+  have same : acked = selected := by
+    have run := facts.sack_run
+    simp only [sackOff, Bool.and_false, Bool.false_eq_true, ↓reduceIte] at run
+    exact TcpLayerArrive.ok_inj run
   have finalCredit : row.send_cold.limited_credit = acked.send_cold.limited_credit := by
-    rw [rowCold, same.send_cold]
-  have finalCong : row.congestion = acked.congestion := rowCong.trans same.congestion
+    rw [rowCold, same]
+  have finalCong : row.congestion = acked.congestion := by rw [rowCong, same]
   have prepCredit : prepared.send_cold.limited_credit = before.send_cold.limited_credit := by
     rw [prepCold]
   have atUna : TcpEffect.AckOfFlight prepared ack ↔ TcpEffect.AckOfFlight before ack := by
     unfold TcpEffect.AckOfFlight
     rw [prepUna, prepMax, prepIss]
-  obtain ⟨learned, ⟨test, run⟩ | ⟨ackedSame, carries⟩, provenance⟩ := duplicateRun notAdvancing
+  obtain ⟨test, run⟩ | ⟨ackedSame, carries⟩ := duplicateRun notAdvancing
   · have duplicate := TcpLayerTopAckStageGate.duplicate_gate iR iM eR eM
       prepared acked _ _ _ (by rw [frame.mss_kept]; exact mss) run
     have ackedNotFast : acked.congestion.recovery ≠ .Fast := by rw [← finalCong]; exact notFast
     have ackedCredit : acked.send_cold.limited_credit ≠ 0#u8 := by rw [← finalCredit]; exact active
-    rcases (duplicate.outside_fast ackedNotFast).2 ackedCredit with ⟨other, retained⟩ | ⟨counts, count, fresh⟩
+    rcases (duplicate.outside_fast ackedNotFast).2 ackedCredit with ⟨other, retained⟩ | ⟨counts, count, _⟩
     · exact Or.inl ⟨fun counted => other (countsOn (countedDuplicate_iff.mp counted).2),
         by rw [finalCredit, retained, prepCredit]⟩
-    · rw [prepAgreed] at fresh
-      exact Or.inr ⟨countedDuplicate_iff.mpr ⟨atUna.mp test, countsBack counts⟩,
-        by rw [finalCong]; exact count, fresh.imp id provenance⟩
+    · exact Or.inr ⟨countedDuplicate_iff.mpr ⟨atUna.mp test, countsBack counts⟩,
+        by rw [finalCong]; exact count⟩
   · exact Or.inl ⟨fun counted => have ⟨at_, counts⟩ := countedDuplicate_iff.mp counted
         carries (atUna.mpr at_) ⟨counts.no_text, counts.no_fin⟩,
       by rw [finalCredit, ackedSame, prepCredit]⟩
@@ -577,7 +584,7 @@ theorem AckSackStage.advancing_recovery
       (before.congestion.recover.val < ack.val ∧ ack.val < before.send.max.val ∧
         row.congestion.recovery = .Fast ∧
         row.congestion.recover.val + 1 = before.send.max.val) := by
-  obtain ⟨prepared, acked, selected, facts⟩ := stage
+  obtain ⟨prepared, acked, selected, _, facts⟩ := stage
   have advance := facts.advancing
   have outcome := facts.sack_outcome
   have una := facts.acked_una
@@ -615,7 +622,7 @@ theorem AckSackStage.nonadvancing_recovery
           before.congestion.recover.val < before.send.una.val ∧
           before.send.una.val < before.send.max.val ∧ row.congestion.recovery = .Fast ∧
           row.congestion.recover.val + 1 = before.send.max.val))) := by
-  obtain ⟨prepared, acked, selected, facts⟩ := stage
+  obtain ⟨prepared, acked, selected, _, facts⟩ := stage
   have frame := facts.ece_frame
   have preparedMax := facts.prepared_max
   have duplicate := facts.nonadvancing

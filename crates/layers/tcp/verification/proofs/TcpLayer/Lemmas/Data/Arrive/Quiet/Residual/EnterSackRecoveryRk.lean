@@ -366,17 +366,16 @@ theorem enter_sack_recovery_rk {B E : Type}
     {x d : conn.Conn B E} {ece ended newSack : Bool}
     (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece ended newSack = ok d) : RetKeep x d := by
   match TcpEffect.enter_sack_recovery_to_run iR iM eR eM h with
-  | .inRecovery _ => exact RetKeep.refl _
-  | .beforeRecover _ dupStep _ _ =>
-    obtain ⟨_, _, hs⟩ := dupStep.exists_shape
+  | .inRecovery _ dupStep | .beforeRecover _ dupStep _ _ =>
+    obtain ⟨_, _, _, hs, _⟩ := dupStep.exists_shape
     rw [hs]; exact RetKeep.refl _
   | .noFlight _ _ _ _ => exact RetKeep.refl _
   | .noLostEdge _ dupStep _ _ _ _ _ _ =>
-    obtain ⟨_, _, hs⟩ := dupStep.exists_shape
+    obtain ⟨_, _, _, hs, _⟩ := dupStep.exists_shape
     rw [hs]; exact RetKeep.refl _
   | .entered (self1 := s1) (self2 := s2) (self4 := s4) (self5 := s5)
       _ dupStep _ _ _ _ _ _ _ _ capOk clearOk _ budgetOk refreshOk =>
-    obtain ⟨_, _, hs⟩ := dupStep.exists_shape
+    obtain ⟨_, _, _, hs, _⟩ := dupStep.exists_shape
     have k0 : RetKeep x s1 := by rw [hs]; exact RetKeep.refl _
     have k1a := cap_successive_loss_rk capOk
     have k1 : RetKeep s1 s2 := k1a

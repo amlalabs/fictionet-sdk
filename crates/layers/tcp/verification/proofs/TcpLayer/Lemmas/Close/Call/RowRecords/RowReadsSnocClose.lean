@@ -247,8 +247,8 @@ theorem rowRecovery_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
         (fun _ h => by cases h) (fun _ _ h => by cases h) (fun _ _ h => by cases h)
         (fun _ _ h => by cases h)])
       (fun _ => by rw [hproto, agreed, sndState_snoc_closeRequested]),
-    TcpLayerTopRowRecovery.DupIdle.of_same h.dup_idle four una smax (Or.inl (by
-      rw [agreed, log, dupAcks_snoc_close])), fastGate h.fast_gate,
+    TcpLayerTopRowRecovery.DupIdle.append h.dup_idle four una smax agreed log
+      (by simp), fastGate h.fast_gate,
     h.go_back.of_step_quiet (fun hf hlt _ => ⟨four hf, by rw [← next, ← smax]; exact hlt,
         Nat.le_of_eq (by rw [una]), Nat.le_of_eq (by rw [next])⟩) agreed _ log (by simp),
     h.go_back_pending.of_step (fun hf _ => ⟨four hf, Nat.le_of_eq (by rw [next]),
@@ -668,8 +668,7 @@ theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {t
         rw [state, h] at sus
         rcases sus with e | e | e <;> simp [TcpLayerTopCloseSpec.finQueuedState] at e
 
-/-- A Limited Transmit send the log allows is still allowed after a CLOSE call: the call is no
-arrival, no send and no timeout, and our and the peer's SYNs are kept. -/
+/-- A CLOSE call keeps Limited Transmit open: our and the peer's SYNs are kept. -/
 theorem ltLogKept_snoc_close {inc inc' : Inc Msg} {t : Nat}
     (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ [.user t .close]) :
     TcpLayerTopRowIwCount.LtLogKept inc inc' := by
@@ -678,22 +677,9 @@ theorem ltLogKept_snoc_close {inc inc' : Inc Msg} {t : Nat}
   rw [agreed, log, proj_snoc_close_user, established_snoc_closeRequested] at e
   refine ⟨e, fun hl => ?_⟩
   rw [agreed, log]
-  have hr : inRecovery inc.agreed (entries inc.log ++ [.user t .close]) =
-      inRecovery inc.agreed (entries inc.log) := by
-    unfold inRecovery
-    rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-  have hd : dupAcks inc.agreed (entries inc.log ++ [.user t .close]) = dupAcks inc.agreed (entries inc.log) := by
-    unfold dupAcks
-    rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-  have hn : newSackInfo inc.agreed (entries inc.log ++ [.user t .close]) =
-      newSackInfo inc.agreed (entries inc.log) :=
-    TcpLayerTopRowRecovery.newSackInfo_snoc_not_received _ _ _ (fun _ _ h => by cases h)
-  have hs : sackAgreed (proj (entries inc.log ++ [.user t .close])) = sackAgreed (proj (entries inc.log)) := by
-    rw [proj_snoc_close_user]; unfold sackAgreed
-    rw [ourSyns_snoc_closeRequested, peerSyn_snoc_closeRequested]
-  unfold limitedTransmitAllowed at hl ⊢
-  simp only at hl ⊢
-  rw [hr, hd, hs, hn]; exact hl
+  refine hl.snoc (fun _ _ => nofun) (fun _ => nofun) (fun _ _ => nofun) ?_
+  rw [proj_snoc_close_user]; unfold sackAgreed
+  rw [ourSyns_snoc_closeRequested, peerSyn_snoc_closeRequested]
 
 end
 end TcpLayerTopCloseCall

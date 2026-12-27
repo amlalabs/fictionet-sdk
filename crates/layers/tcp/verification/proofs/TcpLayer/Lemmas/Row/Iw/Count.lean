@@ -13,6 +13,7 @@ import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
+import TcpLayer.Lemmas.Row.Iw.LtOpen
 import TcpLayer.Lemmas.Scoreboard
 
 /-! # The initial window's segment count on the row (`IwCount`)
@@ -214,25 +215,14 @@ A Limited Transmit credit only while the spec allows a Limited Transmit send: on
 duplicate ACKs, no fast recovery, and on a SACK connection new SACK information on the last
 duplicate ACK against the blocks held since the last timeout (RFC 3042 section 2, RFC 5681
 section 3.2 step 1, RFC 6675 section 2; native `duplicate`, with `ingest_sack_blocks` counting
-a block new only on a hole at or past the scoreboard's dropped edge). -/
+a block new only on a hole at or past the scoreboard's dropped edge). No arrival that starts
+fast recovery waits for its record then either (`LtOpen`). -/
 
 /-- The row clause. -/
 def LtCredit {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   HasFourTuple row.state → row.state ≠ .TimeWait → established inc.agreed inc.proto = true →
     row.send_cold.limited_credit ≠ 0#u8 →
-    limitedTransmitAllowed inc.agreed (entries inc.log) = true
-
-theorem newSackInfo_snoc_received (a : Agreed) (tr : List (Entry Msg)) (rx : Rx) (m : RecvMore) :
-    newSackInfo a (tr ++ [.received rx m]) =
-      if isDuplicateAck a (proj tr) rx then
-        rx.seg.sackValues.flatten.any (fun block =>
-          !(sackedBlocksSinceRto a tr).any (fun held => SackBlock.within block held))
-      else newSackInfo a tr := by
-  unfold newSackInfo
-  rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.filter_append]
-  by_cases duplicate : isDuplicateAck a (proj tr) rx = true
-  · simp [dupAckEntry, duplicate]
-  · simp [dupAckEntry, duplicate]
+    TcpLayerTopRowRecovery.LtOpen inc.agreed (entries inc.log)
 
 theorem LtCredit.of_zero {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : row.send_cold.limited_credit = 0#u8) : LtCredit row inc :=
@@ -247,13 +237,13 @@ theorem LtCredit.of_not_est {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Ms
     (h : established inc.agreed inc.proto = false) : LtCredit row inc :=
   fun _ _ e => absurd e (by rw [h]; simp)
 
-/-- The log side of the frame: a Limited Transmit send the old log allowed is still allowed,
+/-- The log side of the frame: Limited Transmit, open on the old log, is open on the new one,
 while established. -/
 def LtLogKept (inc inc' : Inc Msg) : Prop :=
   established inc'.agreed inc'.proto = true →
     established inc.agreed inc.proto = true ∧
-    (limitedTransmitAllowed inc.agreed (entries inc.log) = true →
-      limitedTransmitAllowed inc'.agreed (entries inc'.log) = true)
+    (TcpLayerTopRowRecovery.LtOpen inc.agreed (entries inc.log) →
+      TcpLayerTopRowRecovery.LtOpen inc'.agreed (entries inc'.log))
 
 theorem LtLogKept.rfl (inc : Inc Msg) : LtLogKept inc inc := fun e => ⟨e, id⟩
 

@@ -490,10 +490,9 @@ theorem rowRecovery_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
         (fun _ => TcpLayerTopRowRecovery.timerResentPosition_snoc_sent_rst _ _ _ _ _ hq)
         (TcpLayerTopRowRecovery.sndState_snoc_sent_rst _ _ _ _ hq) (fun _ => by rw [hsnd1]) hno_ack
   case dup_idle =>
-    exact TcpLayerTopRowRecovery.DupIdle.of_same old.dup_idle id rfl rfl (Or.inl (by
-        rw [hag, hlog, TcpLayerTopRowRecovery.dupAcks_snoc_nonrx _ _ _ (fun _ _ h => by cases h)
-          (fun _ h => by cases h), TcpProtoSpec.dupAcks_snoc_received, hno_ack, hno_dup]
-        simp))
+    intro live idle
+    rw [hag, hlog]
+    exact (TcpLayerTopRowIwFrames.noDups_snoc_np hne (old.dup_idle live idle)).append (by simp)
   case fast_gate =>
     exact old.fast_gate.of_same id Iff.rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
         (fun _ _ he => by rw [hnotEst] at he; cases he)
@@ -662,7 +661,7 @@ theorem rowRecords_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
         rw [hag, hlog,
           TcpLayerTopRowSackDup.sackDupAcks_snoc_nonrx _ _ _ (by intro _ _ h0; cases h0) (by intro _ h0; cases h0),
           TcpLayerTopRowSackDup.sackDupAcks_snoc_received_not_process _ _ _ _ (by intro h0; rw [h0] at hact; cases hact)]
-        exact h.2.2.2.sack_dups_le four)
+        exact h.2.2.2.sack_dups four)
       (Nat.le_refl _)⟩
 
 /-- `RecordsInv` preserved across a `SYN-SENT` reset reply (`[.received x m, .sent tx more]`). -/

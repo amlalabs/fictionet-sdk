@@ -280,28 +280,14 @@ theorem same_ack_record_bounds (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       rcases eedge with hdups3 | hedge
       · left
         refine ⟨hsackOn, ?_⟩
-        cases dupStep with
-        | keep _ => exact Or.inl (Nat.le_trans hdups3 hdupsLe)
-        | bump_inc _ _ _ hns hlt hadd href =>
-          obtain ⟨_, rfl, -⟩ := TcpLayerTopAckStageGate.refresh_gate iR iM eR eM _ _ href
-          have hltv : r3_pre.send_cold.sack_dups.val < 3 := hlt
-          obtain ⟨nd, hnd, hndv⟩ := TcpLayerAcceptable.ok_of_spec
-            (UScalar.add_spec (x := r3_pre.incarnation.send_cold.sack_dups) (y := 1#u8)
-              (by scalar_tac))
-          rw [hnd] at hadd
-          have hndEq := TcpLayerArrive.ok_inj hadd
-          have h3 : 3 ≤ c.send_cold.sack_dups.val + 1 := by
-            rw [← hndEq] at hdups3
-            change 3 ≤ nd.val at hdups3
-            rw [hndv] at hdups3
-            change 3 ≤ r3_pre.send_cold.sack_dups.val + 1 at hdups3
-            omega
-          have hl := hnsLearned hns
-          rw [haeq] at hl
-          exact Or.inr ⟨h3, hl⟩
-        | bump_cap _ _ _ _ hge href =>
-          obtain ⟨_, rfl, -⟩ := TcpLayerTopAckStageGate.refresh_gate iR iM eR eM _ _ href
-          exact Or.inl (Nat.le_trans hge hdupsLe)
+        rcases dupStep.dups with same | ⟨learned, counted⟩
+        · rw [same] at hdups3
+          exact Or.inl (Nat.le_trans hdups3 hdupsLe)
+        · rw [counted] at hdups3
+          have three := hdups3.trans (TcpEffect.enterSackDups_le _)
+          have run := hnsLearned learned
+          rw [haeq] at run
+          exact Or.inr ⟨Nat.le_trans three (Nat.succ_le_succ hdupsLe), run⟩
       · right; rw [← hm3]; exact hedge
     refine ⟨pc, hpc, hpcw, hpss, hpsm, hmss2, Or.inr ⟨hnone, by rw [← hv3]; exact ecover, eflight,
       hevidence, efast, erecover, ?_, ?_, fun capOn => ?_⟩⟩

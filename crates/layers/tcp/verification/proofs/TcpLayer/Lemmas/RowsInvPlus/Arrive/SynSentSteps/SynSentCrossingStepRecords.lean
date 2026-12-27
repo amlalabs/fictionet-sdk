@@ -529,7 +529,7 @@ theorem crossing_path_sack {row after : conn.Conn Bf Rn} {inc : Inc Msg} {a' : A
           | _ =>
             rw [TcpLayerTopRowSackDup.sackDupAcks_snoc_nonrx _ _ _ (by intro _ _ h; cases h) (by intro _ h; cases h)]
             exact ih hnp_l
-      have hle0 := sack.sack_dups_le fourTuple
+      have hle0 := (sack.sack_dups fourTuple).le
       rw [hsd_zero (entries inc.log) noProc] at hle0
       have hrow0 : row.send_cold.sack_dups = 0#u8 := UScalar.eq_of_val_eq (Nat.eq_zero_of_le_zero hle0)
       have ha_dups : after.send_cold.sack_dups = c2.send_cold.sack_dups := by rw [afterShape]
@@ -537,6 +537,10 @@ theorem crossing_path_sack {row after : conn.Conn Bf Rn} {inc : Inc Msg} {a' : A
       exact hrow0
     exact sack.of_hist_nil (fun _ => fourTuple) (by rw [hsacked_after]) (fun _ => hnil inc.agreed)
       (fun _ => hnil') firstAfter (fun _ => hdups_after)
+      (fun _ _ => by
+        rw [crossingInc_entries, TcpLayerTopRowSackDup.sackDupAcks_snoc]
+        simp [TcpLayerTopRowSackDup.isSackDupAck_of_not_sackAgreed _ _ _ hsa,
+          TcpLayerTopRowSackDup.sackDupAcks_of_not_sackAgreed _ _ hsa])
 
 /-- `SYN-SENT` crossing `<SYN>` step (`synSent_crossing_step_rel`) upgraded with `RecordsStep`
 via `TcpLayerTopRowsInvPlusProc.arrive_process_step_records`. -/

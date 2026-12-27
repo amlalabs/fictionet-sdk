@@ -129,7 +129,7 @@ TcpProtoSpec.Endpoint.AbortAndOpen 3630927665825666474
 TcpProtoSpec.Endpoint.ApplicationCalls 4216813486472003128
 TcpProtoSpec.Endpoint.ApplicationReports 1308012309229186858
 TcpProtoSpec.Endpoint.Configuration 3353739921983143185
-TcpProtoSpec.Endpoint.Congestion 9812500828048721453
+TcpProtoSpec.Endpoint.Congestion 10002173559666768197
 TcpProtoSpec.Endpoint.CongestionRecords 11949978245569887414
 TcpProtoSpec.Endpoint.ContinuousRuns 15015696708691865081
 TcpProtoSpec.Endpoint.Ecn 16484682547249343430

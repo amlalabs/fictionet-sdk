@@ -49,7 +49,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv
-open TcpLayerTopFrame (Part Fld Obs Inc.appendOwn appendOwn_entries appendOwn_proto NonOpenOf
+open TcpLayerTopFrame (Part Fld Obs Inc.appendOwn appendOwn_entries appendOwn_agreed appendOwn_proto NonOpenOf
   hostQuiet_kept)
 open TcpLayerTopFrameHost (SlotStep)
 open TcpLayerTopFrameHostRows (ChangedRows)
@@ -502,6 +502,8 @@ theorem rowSackCong_after_emit {Bf Rn : Type}
     {lwE : PoolProofs.Lawful eR eM}
     {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {tx : Tx} {more : SendMore}
     (hs : RowSackCong lwE row inc)
+    (idle : HasFourTuple row.state → row.send.una = row.send.max →
+      sackDupAcks inc.agreed (entries inc.log) = 0)
     (hcore : SentCorePreserved row row')
     (hmax : row.send.max.val ≤ row'.send.max.val)
     (hkept : row'.resend = .First →
@@ -511,23 +513,30 @@ theorem rowSackCong_after_emit {Bf Rn : Type}
       row'.send.next = row.send.next ∧ row'.send.max = row.send.max ∧
       tx.seg.isSyn = false ∧ ∀ y, retransmits inc.agreed (proj (entries inc.log)) tx.seg y = false) :
     RowSackCong lwE row' (Inc.appendOwn inc [.entry (.sent tx more)]) :=
-  hs.of_append
+  hs.of_same_hist
     (first := TcpLayerTopRowSack.FirstOwed.after_sent hs.first_owed
       (fun four => hcore.hasFourTuple_iff.mp four) hcore.send_una_eq
       hcore.sacked_eq hkept rfl (by rw [appendOwn_entries]; rfl))
     (fun four => hcore.hasFourTuple_iff.mp four)
     (by rw [hcore.sacked_eq])
-    rfl
-    (by rw [appendOwn_entries])
-    (fun e he t0 => by
-      simp only [entries, List.mem_singleton] at he
-      subst he
-      intro hc; cases hc)
-    (fun e he x m => by
-      simp only [entries, List.mem_singleton] at he
-      subst he
-      intro hc; cases hc)
+    (fun _ => by
+      rw [appendOwn_entries, appendOwn_agreed]
+      exact TcpLayerTopRowSack.sackedBlocks_append _ _ [.sent tx more]
+        (fun _ found => by cases List.mem_singleton.mp found; exact fun _ => nofun)
+        (fun _ found => by cases List.mem_singleton.mp found; exact fun _ _ => nofun))
     hcore.send_una_eq hmax (by rw [hcore.sacked_eq])
+    (fun four => by
+      have live := hcore.hasFourTuple_iff.mp four
+      have old := hs.sack_dups live
+      rw [appendOwn_entries, appendOwn_agreed]
+      change TcpLayerTopRowSack.SackDups _ _ _ _ _
+        (sackDupAcks inc.agreed (entries inc.log ++ [.sent tx more]))
+      rw [TcpLayerTopRowSackDup.sackDupAcks_snoc_nonrx _ _ (.sent tx more) (fun _ _ => nofun) fun _ => nofun]
+      refine ⟨hcore.send_cold_sack_dups_eq ▸ old.le, fun slow seen _ => ?_⟩
+      rw [hcore.send_cold_sack_dups_eq]
+      by_cases none : row.send.una = row.send.max
+      · rw [idle live none]; exact Nat.zero_le _
+      · exact old.full (hcore.recovery_eq ▸ slow) (by rw [← hcore.sacked_eq, ← hcore.send_una_eq]; exact seen) none)
     (Nat.le_of_eq (congrArg UScalar.val hcore.send_cold_sack_dups_eq))
 
 end FrameAndRecords

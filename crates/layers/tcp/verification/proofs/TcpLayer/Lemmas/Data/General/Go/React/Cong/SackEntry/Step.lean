@@ -415,7 +415,7 @@ theorem same_ack_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net
           subst he
           exact ⟨(fun _ _ h => by cases h), (fun _ h => by cases h)⟩
       have h3dups : 3 ≤ sackDupAcks inc.agreed rxLog := by
-        have hlePre := hsc.sack_dups_le hft
+        have hlePre := (hsc.sack_dups hft).le
         rcases hdups with h3 | ⟨h3p1, mw', inspect', c1', hing⟩
         · have hmono := TcpLayerTopRowSackDup.sackDupAcks_le_snoc_received_of_not_acksNew
             inc.agreed (entries inc.log) x m hnew

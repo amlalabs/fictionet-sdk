@@ -66,11 +66,12 @@ theorem advance_una_inner_timer {row next : conn.Conn B E} {ack : U64} {stamps :
 theorem duplicate_timer {row next : conn.Conn B E} {seg : arrive.Seg} {eceBlock newSack : Bool}
     (run : arrive.Conn.duplicate iR iM eR eM row seg eceBlock newSack = ok next) : TimerKept next row := by
   have mark := duplicate_mark run
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, first, rxt, hold, rfl⟩ := duplicate_writes iR iM eR eM run
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, first, rxt, rfl⟩ := duplicate_writes iR iM eR eM run
   exact ⟨⟨by timer_runs, fun _ old => ⟨old.1, old.2.1,
       rxt.elim (fun kept => (congrArg UScalar.val kept).trans_le old.2.2.1) fun atUna => (congrArg UScalar.val atUna).le,
       fun past closed => (old.2.2.2 past closed).imp_left first⟩, fun moved => absurd moved (Nat.lt_irrefl _),
-      fun _ _ live => ⟨live, id, id, Nat.le_refl _, fun on => ⟨hold.trans on, Nat.le_refl _⟩, rfl, rfl, mark, id⟩, fun _ _ => .inl rfl⟩,
+      fun _ _ live => ⟨live, id, id, Nat.le_refl _, fun on => ⟨on, Nat.le_refl _⟩, rfl, rfl, mark, id⟩,
+      fun _ _ => .inl rfl⟩,
     fun _ => ⟨rfl, rfl, rfl⟩⟩
 
 /-- The acknowledgment of our SYN takes the window it offers. -/
@@ -414,15 +415,16 @@ private theorem handle_ece_timer {row next : conn.Conn B E}
 private theorem enter_sack_recovery_timer {row next : conn.Conn B E} {eceBlock advancing newSack : Bool}
     (run : arrive.Conn.enter_sack_recovery iR iM eR eM row eceBlock advancing newSack = ok next) :
     TimerKept next row := by
-  have counted {out : conn.Conn B E} (step : EnterSackDupStep iR iM eR eM row newSack out) : TimerKept out row := by
-    cases step with
-    | bump_inc _ _ _ _ _ _ refresh | bump_cap _ _ _ _ _ refresh =>
-      have kept := refresh_cold_mask_timer refresh
-      exact kept
-    | keep => timer_row
+  have counted {out : conn.Conn B E} (step : EnterSackDupStep iR iM eR eM row eceBlock newSack out) : TimerKept out row := by
+    have mark := step.mark
+    obtain ⟨_, _, _, rfl, _⟩ := step.exists_shape
+    exact ⟨⟨by timer_runs, fun _ => id, fun moved => absurd moved (Nat.lt_irrefl _), fun _ _ live =>
+      ⟨live, id, id, Nat.le_refl _, fun on => ⟨on, Nat.le_refl _⟩, rfl, rfl, mark, id⟩,
+      fun _ _ => .inl rfl⟩,
+        fun _ => ⟨rfl, rfl, rfl⟩⟩
   cases (enter_sack_recovery_effect iR iM eR eM row eceBlock advancing newSack next).mp run with
-  | inRecovery | noFlight => timer_row
-  | beforeRecover _ dup _ _ => exact counted dup
+  | noFlight => timer_row
+  | inRecovery _ dup | beforeRecover _ dup _ _ => exact counted dup
   | noLostEdge _ dup _ _ _ _ _ _ => exact counted dup
   | @entered _ _ _ _ _ _ _ row1 capped _ _ _ _ dup _ _ _ _ _ _ _ _ cap clear _ budget refresh =>
     obtain ⟨_, _, rfl⟩ := cap_successive_loss_writes iR iM eR eM cap

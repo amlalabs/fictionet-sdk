@@ -188,6 +188,12 @@ fn run(s: Setup) {
                 .sacked
                 .pipe(una, max, edge, a.rows[0].incarnation.send_cold.rxt);
             let sack_on = a.rows[0].incarnation.agreed.sack == Sack::On;
+            // RFC 6675 section 2 counts the ACKs with new SACK blocks.
+            let duplicates = if sack_on {
+                a.rows[0].incarnation.send_cold.sack_dups.into()
+            } else {
+                c.duplicate_acks
+            };
             let Some((n, _)) = crate::common::pull(&mut a, &mut out, now) else {
                 break;
             };
@@ -204,7 +210,7 @@ fn run(s: Setup) {
                             limited_credit > 0
                                 && a.rows[0].incarnation.send_cold.limited_credit + 1
                                     == limited_credit
-                                && (1..=2).contains(&c.duplicate_acks)
+                                && (1..=2).contains(&duplicates)
                                 && c.recovery != Recovery::Fast
                                 && a.rows[0].incarnation.congestion.cwnd == c.cwnd
                                 && seq == max
@@ -270,6 +276,7 @@ fn run(s: Setup) {
                 let row = &a.rows[0];
                 let before = row.incarnation.congestion;
                 let credit = row.incarnation.send_cold.limited_credit;
+                let sack_dups = row.incarnation.send_cold.sack_dups;
                 let una = row.incarnation.send.una;
                 let sent = row.incarnation.send.max;
                 let before_window = row
@@ -277,7 +284,7 @@ fn run(s: Setup) {
                     .has_rx_ack_window
                     .then_some(row.incarnation.last_rx_ack_window);
                 let sack_on = row.incarnation.agreed.sack == Sack::On;
-                let previous_sack = if sack_on && before.duplicate_acks < 2 {
+                let previous_sack = if sack_on && before.recovery != Recovery::Fast {
                     row.sacked.rows[..row.sacked.len].to_vec()
                 } else {
                     Vec::new()
@@ -286,20 +293,24 @@ fn run(s: Setup) {
                 a.take(&BA, &p.bytes, Syns::Taken, now);
                 let row = &a.rows[0];
                 let after = row.incarnation.congestion;
+                // An ACK of new data ends the credit and the count before it is itself counted.
+                let moved = row.incarnation.send.una > una;
+                let (credit, sack_dups) = if moved { (0, 0) } else { (credit, sack_dups) };
                 if row.incarnation.send_cold.limited_credit > credit {
                     use fictionet_layer_tcp::{ACK, FIN, SYN, lift_seq, wire};
                     let ack = fictionet_proto_tcp::segment::decode(&BA, &p.bytes)
                         .expect("decode the ACK offering Limited Transmit");
                     assert_eq!(ack.fields.flags & (ACK | SYN | FIN), ACK);
                     assert_eq!(text_of(&p.bytes), 0);
-                    assert_eq!(ack.fields.acknowledgment, wire(una));
-                    assert_eq!(Some(ack.fields.window), before_window);
-                    assert!(una < sent);
-                    assert_eq!(after.duplicate_acks, before.duplicate_acks + 1);
-                    assert!((1..=2).contains(&after.duplicate_acks));
+                    assert!(row.incarnation.send.una < sent);
                     assert_eq!(row.incarnation.send_cold.limited_credit, credit + 1);
-                    assert_eq!(after.cwnd, before.cwnd);
+                    if !moved {
+                        assert_eq!(after.cwnd, before.cwnd);
+                    }
                     if sack_on {
+                        let counted = row.incarnation.send_cold.sack_dups;
+                        assert_eq!(counted, sack_dups + 1);
+                        assert!((1..=2).contains(&counted));
                         assert!(
                             ack.options.sack[..usize::from(ack.options.sack_len)]
                                 .iter()
@@ -315,6 +326,11 @@ fn run(s: Setup) {
                                 }),
                             "Limited Transmit credit needs fresh SACK information"
                         );
+                    } else {
+                        assert_eq!(ack.fields.acknowledgment, wire(una));
+                        assert_eq!(Some(ack.fields.window), before_window);
+                        assert_eq!(after.duplicate_acks, before.duplicate_acks + 1);
+                        assert!((1..=2).contains(&after.duplicate_acks));
                     }
                 }
                 if opened {

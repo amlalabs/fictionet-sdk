@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.DuplicateSteps
 import TcpLayer.Effect.Arrive.AcceptAckTail
 import TcpLayer.Effect.Arrive.EceHoldStart
 import TcpLayer.Effect.Arrive.TakeText
@@ -77,94 +78,9 @@ theorem advance_una_inner_kc (x d : conn.Conn B E) (ack : U64)
 
 theorem duplicate_kc (x d : conn.Conn B E) (seg : arrive.Seg) (ece_block new_sack : Bool)
     (h : arrive.Conn.duplicate iR iM eR eM x seg ece_block new_sack = ok d) : Kc d = Kc x := by
-  unfold arrive.Conn.duplicate at h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨first, firstRun, h⟩ := bind_ok_inv h
-  rw [TcpLayerHas.has_eq, bind_ok] at h
-  have firstFrame : Kc first = Kc x := by
-    split at firstRun
-    · obtain ⟨_, rfl⟩ := TcpLayerArrive.ep_round_check_result iR iM eR eM _ first false firstRun
-      rfl
-    · rw [← ok_inj firstRun]
-  split at h
-  · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    split at h
-    · obtain ⟨_, _, _, hd, -⟩ := TcpLayerArrive.sack_recovery_changes iR iM eR eM _ d h
-      rw [hd]
-      exact firstFrame
-    · rw [← ok_inj h]
-      exact firstFrame
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-    obtain ⟨⟨sc, _⟩, scRun, h⟩ := bind_ok_inv h
-    have hsc : sc = first.incarnation.send_cold := by
-      split at scRun
-      · obtain ⟨_, _, scRun⟩ := bind_ok_inv scRun
-        exact (Prod.mk.inj (ok_inj scRun)).1.symm
-      · exact (Prod.mk.inj (ok_inj scRun)).1.symm
-    subst hsc
-    obtain ⟨⟨_, _, _⟩, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    try simp only [uncurry_apply_pair] at h
-    obtain ⟨credited, creditRun, h⟩ := bind_ok_inv h
-    have creditFrame : Kc credited = Kc x := by
-      split at creditRun
-      · rewrite [conn.Conn.end_limited_credit_eq] at creditRun
-        rw [← ok_inj creditRun]
-        exact firstFrame
-      · obtain ⟨⟨_, _⟩, _, creditRun⟩ := bind_ok_inv creditRun
-        obtain ⟨_, _, creditRun⟩ := bind_ok_inv creditRun
-        obtain ⟨⟨_, _⟩, _, creditRun⟩ := bind_ok_inv creditRun
-        rw [← ok_inj creditRun]
-        exact firstFrame
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨third, thirdRun, h⟩ := bind_ok_inv h
-    have thirdFrame : Kc third = Kc x := by
-      split at thirdRun
-      · obtain ⟨cleared, clearedRun, thirdRun⟩ := bind_ok_inv thirdRun
-        have clearedFrame : Kc cleared = Kc x :=
-          (clear_limited_kc iR iM eR eM _ cleared clearedRun).trans creditFrame
-        obtain ⟨prepared, preparedRun, thirdRun⟩ := bind_ok_inv thirdRun
-        have preparedFrame : Kc prepared = Kc x := by
-          split at preparedRun
-          · rw [← ok_inj preparedRun]
-            exact clearedFrame
-          · exact (init_recovery_budget_kc iR iM eR eM _ prepared _ _ _ preparedRun).trans clearedFrame
-        obtain ⟨capped, cappedRun, thirdRun⟩ := bind_ok_inv thirdRun
-        have cappedFrame : Kc capped = Kc x := by
-          split at cappedRun
-          · rw [← ok_inj cappedRun]
-            exact preparedFrame
-          · exact (cap_successive_loss_kc iR iM eR eM _ capped _ _ _ cappedRun).trans preparedFrame
-        obtain ⟨eced, ecedRun, thirdRun⟩ := bind_ok_inv thirdRun
-        have ecedFrame : Kc eced = Kc x := by
-          split at ecedRun
-          · iterate 3 (obtain ⟨_, _, ecedRun⟩ := bind_ok_inv ecedRun)
-            rw [← ok_inj ecedRun]
-            exact cappedFrame
-          · rw [← ok_inj ecedRun]
-            exact cappedFrame
-        obtain ⟨⟨_, _⟩, _, thirdRun⟩ := bind_ok_inv thirdRun
-        obtain ⟨⟨send, _⟩, sendRun, thirdRun⟩ := bind_ok_inv thirdRun
-        have sameSend : send = eced.send := by
-          split at sendRun <;> exact (Prod.mk.inj (ok_inj sendRun)).1.symm
-        subst send
-        obtain ⟨mask, final⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ third thirdRun
-        rw [final]
-        exact ecedFrame
-      · rw [← ok_inj thirdRun]
-        exact creditFrame
-    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    split at h
-    · obtain ⟨_, _, _, hd, -⟩ := TcpLayerArrive.sack_recovery_changes iR iM eR eM _ d h
-      rw [hd]
-      exact thirdFrame
-    · rw [← ok_inj h]
-      exact thirdFrame
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, -, -, rfl⟩ :=
+    TcpEffect.duplicate_writes iR iM eR eM h
+  rfl
 
 theorem una_step_kc (x0 : conn.Conn B E) (sg : arrive.Seg) (p : U64) (c1 c2 : Bool)
     (bece new_sack : Bool) (y : conn.Conn B E)

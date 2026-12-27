@@ -20,6 +20,7 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.AckStage.FastGate
 import TcpLayer.Lemmas.AckStage.Gate.AdvanceUnaInnerGate
 import TcpLayer.Lemmas.AckStage.Gate.OfRecoveryAcked
+import TcpLayer.Lemmas.AckStage.SackCount
 import TcpLayer.Lemmas.Arrive.ArriveAckWithGoSenderKept
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Arrive.Text.Gate
@@ -397,7 +398,15 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
   · rw [hc']
     change c6.send_cold.limited_credit = 0#u8
     rw [k6.cold, cold5, go.send_cold]
-    exact gZero advancing
+    by_contra active
+    obtain ⟨_, _, _, _, facts⟩ := stage
+    rcases (TcpLayerTopAckStageSackCount.sack_count facts congestion.1 oldRow.limited hin2).credit
+      rNotFast (fun off => active (gZero advancing off)) active with ⟨-, left, -⟩ | ⟨still, -⟩
+    · have below := left.2
+      rw [TcpLayerTopAckStageSackCount.unaAfter,
+        ite_eq_left (show opened.send.una.val < ack.val from advancing)] at below
+      exact Nat.ne_of_lt below hfull
+    · exact still advancing
   · intro live
     have ackInitial : ack.val = opened.send.iss.val + 1 := by
       change ack.val = c.send.iss.val + 1
@@ -669,7 +678,7 @@ theorem goRowRecovery : (GoRowRecovery cookieKey deviceMtu) := by
       rw [TcpLayerTopDataProcRetransObs.timerResentPosition_snoc_received]
       simp [hackE]
 
-  · exact TcpLayerTopRowRecovery.DupIdle.received oldRec.dup_idle (fun _ => hft) huS hnxtS
+  · exact TcpLayerTopRowRecovery.DupIdle.received oldRec.dup_idle (fun _ => hft) huS hnxtS hu' k.max
       (fun hno => by rw [hackE] at hno; cases hno) hag hlog react
 #print axioms goRowRecovery
 

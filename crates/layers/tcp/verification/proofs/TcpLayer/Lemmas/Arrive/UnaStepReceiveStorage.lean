@@ -12,6 +12,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Arrive.RecoveryAckedFrame
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Conn.EndLimitedCredit
+import TcpLayer.Effect.Arrive.DuplicateSteps
 import TcpLayer.Effect.Arrive.AdvanceUnaInner
 import TcpLayer.Effect.Arrive.AdvanceUna
 import TcpLayer.Effect.Arrive.LeftHandshakeEdge
@@ -284,110 +285,9 @@ private theorem duplicate_receive_frame (x d : conn.Conn B E) (seg : arrive.Seg)
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send.una = x.incarnation.send.una ∧
       ackReceiveStorage full d = ackReceiveStorage full x ∧
       (d.generation.val, d.incarnation.wait_v6, d.orphaned) = (x.generation.val, x.incarnation.wait_v6, x.orphaned) := by
-  let frame := fun y : conn.Conn B E =>
-    y.incarnation.recv = x.incarnation.recv ∧ y.incarnation.state = x.incarnation.state ∧ y.incarnation.send.una = x.incarnation.send.una ∧
-      ackReceiveStorage full y = ackReceiveStorage full x ∧
-      (y.generation.val, y.incarnation.wait_v6, y.orphaned) = (x.generation.val, x.incarnation.wait_v6, x.orphaned)
-  unfold arrive.Conn.duplicate at h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨first, firstRun, h⟩ := bind_ok_inv h
-  rw [TcpLayerHas.has_eq, bind_ok] at h
-  have firstFrame : frame first := by
-    split at firstRun
-    · obtain ⟨_, rfl⟩ := ep_round_check_result iR iM eR eM _ first false firstRun
-      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-    · rw [← ok_inj firstRun]
-      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-  split at h
-  · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    split at h
-    · obtain ⟨_, _, _, hd, -⟩ := sack_recovery_changes iR iM eR eM _ d h
-      rw [hd]
-      exact firstFrame
-    · rw [← ok_inj h]
-      exact firstFrame
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-    obtain ⟨⟨sc, _⟩, scRun, h⟩ := bind_ok_inv h
-    have hsc : sc = first.incarnation.send_cold := by
-      split at scRun
-      · obtain ⟨_, _, scRun⟩ := bind_ok_inv scRun
-        exact (Prod.mk.inj (ok_inj scRun)).1.symm
-      · exact (Prod.mk.inj (ok_inj scRun)).1.symm
-    subst hsc
-    obtain ⟨⟨_, _, _⟩, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    try simp only [uncurry_apply_pair] at h
-    obtain ⟨credited, creditRun, h⟩ := bind_ok_inv h
-    have creditFrame : frame credited := by
-      split at creditRun
-      · rewrite [conn.Conn.end_limited_credit_eq] at creditRun
-        rw [← ok_inj creditRun]
-        exact firstFrame
-      · obtain ⟨⟨_, _⟩, _, creditRun⟩ := bind_ok_inv creditRun
-        obtain ⟨_, _, creditRun⟩ := bind_ok_inv creditRun
-        obtain ⟨⟨_, _⟩, _, creditRun⟩ := bind_ok_inv creditRun
-        rw [← ok_inj creditRun]
-        exact firstFrame
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨third, thirdRun, h⟩ := bind_ok_inv h
-    have thirdFrame : frame third := by
-      split at thirdRun
-      · obtain ⟨cleared, clearedRun, thirdRun⟩ := bind_ok_inv thirdRun
-        have clearedFrame : frame cleared := by
-          have kept := clear_limited_storage_frame iR iM eR eM full _ cleared clearedRun
-          exact ⟨kept.recv.trans creditFrame.1, kept.state.trans creditFrame.2.1,
-            by rw [kept.send]; exact creditFrame.2.2.1,
-            kept.receiveStorage.trans creditFrame.2.2.2.1, kept.waiter.trans creditFrame.2.2.2.2⟩
-        obtain ⟨prepared, preparedRun, thirdRun⟩ := bind_ok_inv thirdRun
-        have preparedFrame : frame prepared := by
-          split at preparedRun
-          · rw [← ok_inj preparedRun]
-            exact clearedFrame
-          · obtain ⟨hr, hs, hu⟩ := init_recovery_budget_frame iR iM eR eM _ prepared _ _ _ preparedRun
-            have kept := init_recovery_budget_ack_frame iR iM eR eM full _ prepared _ _ _ preparedRun
-            exact ⟨hr.trans clearedFrame.1, hs.trans clearedFrame.2.1,
-              hu.trans clearedFrame.2.2.1, kept.1.trans clearedFrame.2.2.2.1,
-              kept.2.trans clearedFrame.2.2.2.2⟩
-        obtain ⟨capped, cappedRun, thirdRun⟩ := bind_ok_inv thirdRun
-        have cappedFrame : frame capped := by
-          split at cappedRun
-          · rw [← ok_inj cappedRun]
-            exact preparedFrame
-          · obtain ⟨hr, hs, hu, hf, waiter⟩ :=
-              cap_successive_loss_ack_frame iR iM eR eM full _ capped _ _ _ cappedRun
-            exact ⟨hr.trans preparedFrame.1, hs.trans preparedFrame.2.1,
-              by rw [hu]; exact preparedFrame.2.2.1, hf.trans preparedFrame.2.2.2.1,
-              waiter.trans preparedFrame.2.2.2.2⟩
-        obtain ⟨eced, ecedRun, thirdRun⟩ := bind_ok_inv thirdRun
-        have ecedFrame : frame eced := by
-          split at ecedRun
-          · iterate 3 (obtain ⟨_, _, ecedRun⟩ := bind_ok_inv ecedRun)
-            rw [← ok_inj ecedRun]
-            exact cappedFrame
-          · rw [← ok_inj ecedRun]
-            exact cappedFrame
-        obtain ⟨⟨_, _⟩, _, thirdRun⟩ := bind_ok_inv thirdRun
-        obtain ⟨⟨send, _⟩, sendRun, thirdRun⟩ := bind_ok_inv thirdRun
-        have sameSend : send = eced.send := by
-          split at sendRun <;> exact (Prod.mk.inj (ok_inj sendRun)).1.symm
-        subst send
-        obtain ⟨mask, final⟩ := refresh_cold_mask_only_mask iR iM eR eM _ third thirdRun
-        rw [final]
-        exact ecedFrame
-      · rw [← ok_inj thirdRun]
-        exact creditFrame
-    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    split at h
-    · obtain ⟨_, _, _, hd, -⟩ := sack_recovery_changes iR iM eR eM _ d h
-      rw [hd]
-      exact thirdFrame
-    · rw [← ok_inj h]
-      exact thirdFrame
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, -, -, rfl⟩ :=
+    TcpEffect.duplicate_writes iR iM eR eM h
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 theorem duplicate_waiter (x d : conn.Conn B E) (seg : arrive.Seg) (eceBlock newSack : Bool)
     (run : arrive.Conn.duplicate iR iM eR eM x seg eceBlock newSack = ok d) :

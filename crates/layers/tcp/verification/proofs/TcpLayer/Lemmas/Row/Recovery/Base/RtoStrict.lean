@@ -327,7 +327,8 @@ theorem RowRecovery.rtoStrict {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc 
   obtain ⟨rp, hrp⟩ := Option.ne_none_iff_exists'.mp hne
   exact (h.rto_sync four syn rp hrp).2.1
 
-/-- The log side of `LtCredit` across entries that are no arrival and no timeout. -/
+/-- The log side of `LtCredit` across entries that are no arrival, no timeout and no loss
+detection. -/
 theorem ltLogKept_append_ltQuiet {inc inc' : Inc Msg} {es : List (Entry Msg)}
     (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ es)
     (quiet : ∀ e ∈ es, LtQuiet e) : TcpLayerTopRowIwCount.LtLogKept inc inc' := by
@@ -340,7 +341,7 @@ theorem ltLogKept_append_ltQuiet {inc inc' : Inc Msg} {es : List (Entry Msg)}
   rw [agreed, log, hest] at e
   refine ⟨e, fun hl => ?_⟩
   rw [agreed, log]
-  exact limitedTransmitAllowed_append_ltQuiet _ es _ quiet hl
+  exact hl.append_ltQuiet quiet
 
 /-- Both log sides across a run of quiet entries. -/
 theorem iwLogKept_append_quiet {inc inc' : Inc Msg} {es : List (Entry Msg)}

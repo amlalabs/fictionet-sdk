@@ -90,7 +90,7 @@ theorem arrive_ack_with_resend_idle
     rw [(after_ack_resend_frame iR iM eR eM r after).1]
     unfold AckSackStage at stage
     dsimp only at stage
-    obtain ⟨prepared, acked, selected, facts⟩ := stage
+    obtain ⟨prepared, acked, selected, _, facts⟩ := stage
     have preparedUna := facts.prepared_una
     have preparedMax := facts.prepared_max
     have outcome := facts.sack_outcome
@@ -102,8 +102,7 @@ theorem arrive_ack_with_resend_idle
     have notAdvancing : ¬ c.send.una.val < ack.val := by
       rw [idle]; exact Nat.not_lt.mpr hir.2
     have ackedPrepared : acked = prepared := by
-      obtain ⟨_, stage, _⟩ := nonAdvancing notAdvancing
-      refine stage.row_of_not fun atUna => ?_
+      refine (nonAdvancing notAdvancing).row_of_not fun atUna => ?_
       have outstanding : prepared.send.una.val < prepared.send.max.val := atUna.2.1
       rw [preparedUna, preparedMax, idle] at outstanding
       exact Nat.lt_irrefl _ outstanding

@@ -172,15 +172,18 @@ fn b_ack_w(a: &mut Host, seq: u64, ack: u64, sack: &[(u64, u64)], window: u16, n
     let _ = a.take(&B_TO_A, &buf, fictionet_layer_tcp::Syns::Taken, now);
 }
 
-/// The full-scoreboard case: a valid block
-/// that arrives when the scoreboard has no place left is dropped natively
-/// (`Runs::add`) but held by the spec (`sackedBlocksSinceRto`). Once an ACK
-/// of new data frees places, a duplicate ACK that repeats it is no new
-/// SACK information (RFC 5681 section 3.2 step 1, RFC 6675 section 2): a
-/// block counts as new only on a hole at or past `dropped`, so no Limited
-/// Transmit credit.
-#[test]
-fn limited_transmit_from_a_block_the_full_scoreboard_dropped() {
+/// A sender whose full scoreboard dropped blocks after a timeout, and whose flight then fills cwnd.
+struct Dropped {
+    a: Host,
+    bseq: u64,
+    ack: u64,
+    window: u16,
+    /// The last block the scoreboard dropped.
+    last: (u64, u64),
+    now: u64,
+}
+
+fn full_scoreboard_dropped() -> Dropped {
     let (mut a, b) = pair(Opts::PLAIN, 5353);
     assert!(matches!(a.rows[0].incarnation.agreed.sack, Sack::On));
     let bseq = b.rows[0].incarnation.send.next;
@@ -236,10 +239,37 @@ fn limited_transmit_from_a_block_the_full_scoreboard_dropped() {
         r.send.max - r.send.una >= r.congestion.cwnd,
         "flight at cwnd"
     );
+    Dropped {
+        a,
+        bseq,
+        ack,
+        window: w,
+        last: x,
+        now: t + 3,
+    }
+}
+
+/// The full-scoreboard case: a valid block
+/// that arrives when the scoreboard has no place left is dropped natively
+/// (`Runs::add`) but held by the spec (`sackedBlocksSinceRto`). Once an ACK
+/// of new data frees places, a duplicate ACK that repeats it is no new
+/// SACK information (RFC 5681 section 3.2 step 1, RFC 6675 section 2): a
+/// block counts as new only on a hole at or past `dropped`, so no Limited
+/// Transmit credit.
+#[test]
+fn limited_transmit_from_a_block_the_full_scoreboard_dropped() {
+    let Dropped {
+        mut a,
+        bseq,
+        ack,
+        window,
+        last,
+        now,
+    } = full_scoreboard_dropped();
     // The duplicate ACK repeats the dropped block. Natively it cannot tell
     // whether the block was reported before (the scoreboard had no place
     // for it), so it is no new SACK information: no credit, no new data.
-    b_ack_w(&mut a, bseq, ack, &[x], w, t + 3);
+    b_ack_w(&mut a, bseq, ack, &[last], window, now);
     show("dup", &a);
     let r = a.rows[0].incarnation;
     assert_eq!(r.congestion.duplicate_acks, 1);
@@ -248,12 +278,77 @@ fn limited_transmit_from_a_block_the_full_scoreboard_dropped() {
         "no credit from a dropped block"
     );
     let before = r.send.max;
-    let _ = drain(&mut a, t + 3);
+    let _ = drain(&mut a, now);
     show("lt", &a);
     assert_eq!(
         a.rows[0].incarnation.send.max, before,
         "no Limited Transmit segment"
     );
+}
+
+/// Three blocks below the last dropped one are new, and the scoreboard cannot tell: RFC 6675 section 2 counts their
+/// ACKs, and the row does not. The next block it can tell is the fourth duplicate, and Limited Transmit is for the
+/// first two (RFC 3042 section 2).
+#[test]
+fn no_limited_transmit_while_dropped_blocks_leave_the_count_short() {
+    let Dropped {
+        mut a,
+        bseq,
+        ack,
+        window,
+        last,
+        now,
+    } = full_scoreboard_dropped();
+    for at in [ack + 10, ack + 12, ack + 14] {
+        b_ack_w(&mut a, bseq, ack, &[(at, at + 1)], window, now);
+        assert_eq!(a.rows[0].incarnation.send_cold.limited_credit, 0);
+    }
+    let above = last.1 + 10;
+    b_ack_w(&mut a, bseq, ack, &[(above, above + 1)], window, now);
+    show("fourth", &a);
+    assert_eq!(a.rows[0].incarnation.send_cold.limited_credit, 0);
+    let before = a.rows[0].incarnation.send.max;
+    let _ = drain(&mut a, now);
+    assert_eq!(a.rows[0].incarnation.send.max, before);
+}
+
+/// An ACK below SND.UNA fills the scoreboard, and the next one's block is dropped. A third ACK with a new block then
+/// arrives below the dropped one. The scoreboard cannot tell, but RFC 6675 section 2 counts it, and Limited Transmit
+/// is for the first two (RFC 3042 section 2), so the credit they gave ends.
+#[test]
+fn a_block_the_scoreboard_cannot_judge_ends_the_credit() {
+    let (mut a, b) = pair(Opts::PLAIN, 5454);
+    assert!(matches!(a.rows[0].incarnation.agreed.sack, Sack::On));
+    let bseq = b.rows[0].incarnation.send.next;
+    let mss = a.rows[0].incarnation.congestion.mss;
+    let cap = a.rows[0].sacked.rows.len() as u64;
+    row_send(&mut a, 0, &vec![7u8; 3 * mss as usize]).unwrap();
+    let _ = drain(&mut a, 10);
+    let old = a.rows[0].incarnation.send.una;
+    let una = old + mss;
+    b_ack(&mut a, bseq, una, &[], 11);
+    let t = a.rows[0].incarnation.timers.retransmit;
+    a.fire_timers(t);
+    let _ = drain(&mut a, t);
+    row_send(&mut a, 0, &vec![8u8; 8 * mss as usize]).unwrap();
+    let run = |k: u64| (una + 100 + 4 * k, una + 101 + 4 * k);
+    let runs: Vec<_> = (0..cap).map(run).collect();
+    for chunk in runs.chunks(4) {
+        b_ack(&mut a, bseq, old, chunk, t + 1);
+    }
+    assert_eq!(a.rows[0].sacked.len as u64, cap);
+    assert!(a.rows[0].sacked.dropped <= una);
+    for (count, k) in [(1, 0), (2, 1)] {
+        let (left, right) = run(k);
+        b_ack(&mut a, bseq, una, &[(left, right + 1)], t + 1);
+        assert_eq!(a.rows[0].incarnation.send_cold.limited_credit, count);
+    }
+    b_ack(&mut a, bseq, old, &[run(cap)], t + 1);
+    assert!(a.rows[0].sacked.dropped > una);
+    let below = una + 50;
+    b_ack_w(&mut a, bseq, una, &[(below, below + 1)], 60000, t + 1);
+    show("third", &a);
+    assert_eq!(a.rows[0].incarnation.send_cold.limited_credit, 0);
 }
 
 /// With Nagle enabled and unacknowledged data in flight, Limited Transmit

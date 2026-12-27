@@ -268,7 +268,7 @@ theorem accept_ack_opened_floor (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProof
             TcpLayerTopDataGeneralGoReactCong.enter_sack_recovery_cong
               (by rw [s3Mss]; exact hmss) h4
           rcases outcome with same | entry
-          · obtain ⟨_, _, hs⟩ := dupStep.exists_shape
+          · obtain ⟨_, _, _, hs, _⟩ := dupStep.exists_shape
             rw [same, hs]; exact ⟨Or.inl rfl, rfl⟩
           · exact ⟨Or.inr entry.2.2.2.2.1, st4⟩
         · rw [← TcpLayerArrive.ok_inj h4]; exact ⟨Or.inl rfl, rfl⟩

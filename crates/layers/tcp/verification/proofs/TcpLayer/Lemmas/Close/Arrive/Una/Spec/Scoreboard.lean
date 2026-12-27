@@ -190,7 +190,7 @@ theorem enter_sack_recovery_no_change {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row row1 : conn.Conn B E) (ece ended newSack : Bool) (edge : U64)
-    (dupStep : TcpEffect.EnterSackDupStep iR iM eR eM row newSack row1)
+    (dupStep : TcpEffect.EnterSackDupStep iR iM eR eM row ece newSack row1)
     (edgeRun : assemble.Runs.lost_edge eR eM row.sacked row.incarnation.congestion.mss = ok edge)
     (stops : row.incarnation.congestion.recovery ≠ .None ∨
       row.incarnation.send.una.val - 1 < row.incarnation.congestion.recover.val ∨
@@ -205,11 +205,7 @@ theorem enter_sack_recovery_no_change {B E : Type}
     · exact .beforeRecover hrec dupStep previousRun hprev
     · have hpast : row.incarnation.congestion.recover ≤ previous := Nat.le_of_not_lt hprev
       by_cases hempty : row.incarnation.send.max ≤ row.incarnation.send.una
-      · have hrowEq : row1 = row := by
-          cases dupStep with
-          | bump_inc _ _ hlt => exact absurd hlt (not_lt.mpr hempty)
-          | bump_cap _ _ hlt => exact absurd hlt (not_lt.mpr hempty)
-          | keep _ => rfl
+      · have hrowEq : row1 = row := dupStep.kept iR iM eR eM (.inr (.inr hempty))
         rw [hrowEq]
         exact .noFlight hrec previousRun hpast hempty
       · have hflight : row.incarnation.send.una < row.incarnation.send.max :=
@@ -222,17 +218,11 @@ theorem enter_sack_recovery_no_change {B E : Type}
               simpa [previousValue] using before) hprev
           · exact absurd noneLeft hempty
           · exact atEdge
-        obtain ⟨_, _, hr1⟩ := dupStep.exists_shape
+        obtain ⟨_, _, _, hr1, _⟩ := dupStep.exists_shape
         have edgeRun1 : assemble.Runs.lost_edge eR eM row1.sacked row.incarnation.congestion.mss = ok edge := by
           rw [hr1]; exact edgeRun
         exact .noLostEdge hrec dupStep previousRun hpast hflight edgeRun1 hcond.1 hcond.2
-  · have hrowEq : row1 = row := by
-      cases dupStep with
-      | bump_inc hnone => exact absurd hnone hrec
-      | bump_cap hnone => exact absurd hnone hrec
-      | keep _ => rfl
-    rw [hrowEq]
-    exact .inRecovery hrec
+  · exact .inRecovery hrec dupStep
 
 private theorem hole_pipe_total (fr to_ edge rxt : U64)
     (hle : fr.val ≤ to_.val) (hdiff : to_.val - fr.val ≤ seq.LIMIT.val) :

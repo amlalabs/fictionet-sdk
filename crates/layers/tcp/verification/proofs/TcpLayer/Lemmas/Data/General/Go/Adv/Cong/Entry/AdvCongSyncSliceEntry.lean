@@ -216,7 +216,7 @@ theorem adv_entry_row (lwE : PoolProofs.Lawful eR eM)
       adv_ack_fast_cases lwE hsacked hlim hwfc notSynReceived notTimeWait
         hiu hgo hlift hadv hle hf hcms (hsum hf)
     obtain ⟨f1, f2, f3, f4, f5, -, -, f8, f9, -⟩ := full hgt
-    have branch' : d.congestion = x.congestion ∨ _ := branch.imp (fun ⟨_, _, h⟩ => by rw [h]) id
+    have branch' : d.congestion = x.congestion ∨ _ := branch.imp (fun ⟨_, _, _, h⟩ => by rw [h]) id
     obtain ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13⟩ :=
       entry_core (by rw [f3]; exact hmss) f1 f4 xuna xmax hadv tail hentered branch' xfin
     refine ⟨hentered, r1.trans f3, r2, Or.inr (by rw [r3, f5]), r4, by rw [← f2]; exact r5, r6, r7,
@@ -227,7 +227,7 @@ theorem adv_entry_row (lwE : PoolProofs.Lawful eR eM)
       TcpEffect.ackCongestion_of_past_iss (ack := ack) hiu ▸ adv_ack_congestion_cases_ece lwE hsacked hlim hwfc
         notSynReceived notTimeWait recvLimit shift hgo hlift hadv hle hf hE.1 hE.2
     obtain ⟨m1, m2, -⟩ := frame
-    have branch' : d.congestion = x.congestion ∨ _ := branch.imp (fun ⟨_, _, h⟩ => by rw [h]) id
+    have branch' : d.congestion = x.congestion ∨ _ := branch.imp (fun ⟨_, _, _, h⟩ => by rw [h]) id
     obtain ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13⟩ :=
       entry_core (by rw [xcong]; show ce.mss.val ≤ 65535; rw [m1]; exact hmss)
         (by rw [xcong]) (by rw [xcong]) xuna xmax hadv tail hentered branch' xfin

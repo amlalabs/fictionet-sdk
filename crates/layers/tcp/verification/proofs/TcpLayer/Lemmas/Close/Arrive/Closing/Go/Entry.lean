@@ -337,7 +337,7 @@ theorem adv_entry_reaction_ok_any {ceHon : Bool} {q : List UInt32} {optUrg : Opt
     obtain ⟨f1, -, f3, f4, -, f6, f7, -⟩ := full hgt
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, hex, -⟩ :=
       TcpLayerTopDataGeneralGoAdvCongCc.entry_core (by rw [f3]; exact hmss0) f1 f4 xuna xmax
-        hadv tail hent.1 (branch.imp (fun ⟨_, _, h⟩ => by rw [h]) id) xfin.1
+        hadv tail hent.1 (branch.imp (fun ⟨_, _, _, h⟩ => by rw [h]) id) xfin.1
     rw [exitCong_of (hex rfl)]
     exact TcpLayerTopDataGeneralGoAdvCongCc.adv_reaction_ok_fast
       (tcpLocalConfigOf config.receive_bytes deviceMtu key) net hmatch0 hft hnss hntw hestL hf hnew
@@ -356,7 +356,7 @@ theorem adv_entry_reaction_ok_any {ceHon : Bool} {q : List UInt32} {optUrg : Opt
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, hex, -⟩ :=
       TcpLayerTopDataGeneralGoAdvCongCc.entry_core
         (by rw [xcong]; show ce0.mss.val ≤ 65535; rw [m1]; exact hmss0) (by rw [xcong])
-        (by rw [xcong]) xuna xmax hadv tail hent.1 (branch.imp (fun ⟨_, _, h⟩ => by rw [h]) id) xfin
+        (by rw [xcong]) xuna xmax hadv tail hent.1 (branch.imp (fun ⟨_, _, _, h⟩ => by rw [h]) id) xfin
     rw [exitCong_of (hex rfl)]
     have hms : x.congestion.mss = c.congestion.mss := by rw [xcong]; exact m1
     have hss : x.congestion.ssthresh.val ≤ c.congestion.ssthresh.val := by rw [xcong]; exact m6

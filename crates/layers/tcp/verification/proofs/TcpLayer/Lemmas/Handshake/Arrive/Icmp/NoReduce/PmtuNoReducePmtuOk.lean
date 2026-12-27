@@ -748,7 +748,7 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
         (by rw [hshape]; exact hcmle) (by rw [hshape]; exact hcpos) hag hlog
         (fun e he => TcpLayerTopRowSackFirst.Calm.of_quiet (quiet e he))
         (congrArg (·.una) (TcpLayerTopRowRecovery.sndState_append_quiet _ _ _ quiet)))
-      (by rw [hshape])
+      (by rw [hshape]) (by rw [hshape])
 
 #print axioms pmtu_no_reduce_row_facts
 #print axioms explicit_no_reduce_pmtu_ok

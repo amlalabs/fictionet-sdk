@@ -235,11 +235,11 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
       self2.has_rx_ack_window = c.has_rx_ack_window ∧
       self2.last_rx_ack_window = c.last_rx_ack_window ∧
       TcpEffect.DuplicateStage iR iM eR eM c self2 self3 seg c.send.una ece newSack ∧
-      ((∃ dups mask, self4 = { self3 with
+      ((∃ dups credit mask, self4 = { self3 with
           incarnation := { self3.incarnation with
             cold_mask := mask,
-            send_cold := { self3.send_cold with sack_dups := dups } } }) ∨
-        ∃ r3, TcpEffect.EnterSackDupStep iR iM eR eM self3 newSack r3 ∧
+            send_cold := { self3.send_cold with sack_dups := dups, limited_credit := credit } } }) ∨
+        ∃ r3 eceBlock, TcpEffect.EnterSackDupStep iR iM eR eM self3 eceBlock newSack r3 ∧
           TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
             r3 r3.sacked self4.congestion) ∧
       c2.send_cold = self4.send_cold ∧ c2.congestion = self4.congestion ∧
@@ -428,37 +428,37 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
   -- and the scoreboard
   obtain ⟨self4, h4, hgo⟩ := bind_ok_inv hgo
   have hentry : self4.state = self3.state ∧ self4.sacked = self3.sacked ∧
-      ((∃ dups mask, self4 = { self3 with
+      ((∃ dups credit mask, self4 = { self3 with
           incarnation := { self3.incarnation with
             cold_mask := mask,
-            send_cold := { self3.send_cold with sack_dups := dups } } }) ∨
-        ((∃ r3, TcpEffect.EnterSackDupStep iR iM eR eM self3 newSack r3 ∧
+            send_cold := { self3.send_cold with sack_dups := dups, limited_credit := credit } } }) ∨
+        ((∃ r3 eceBlock, TcpEffect.EnterSackDupStep iR iM eR eM self3 eceBlock newSack r3 ∧
             TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
               r3 r3.sacked self4.congestion) ∧
           (self4.cc.cubic.epoch_active = false ∨
             (self3.settings.algorithm = .Reno ∧ self4.cc.cubic = self3.cc.cubic)))) := by
     have keep (h : self4 = self3) :
         self4.state = self3.state ∧ self4.sacked = self3.sacked ∧
-        ((∃ dups mask, self4 = { self3 with
+        ((∃ dups credit mask, self4 = { self3 with
             incarnation := { self3.incarnation with
               cold_mask := mask,
-              send_cold := { self3.send_cold with sack_dups := dups } } }) ∨
-          ((∃ r3, TcpEffect.EnterSackDupStep iR iM eR eM self3 newSack r3 ∧
+              send_cold := { self3.send_cold with sack_dups := dups, limited_credit := credit } } }) ∨
+          ((∃ r3 eceBlock, TcpEffect.EnterSackDupStep iR iM eR eM self3 eceBlock newSack r3 ∧
               TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
                 r3 r3.sacked self4.congestion) ∧
             (self4.cc.cubic.epoch_active = false ∨
               (self3.settings.algorithm = .Reno ∧ self4.cc.cubic = self3.cc.cubic)))) := by
-      subst h; exact ⟨rfl, rfl, Or.inl ⟨self4.send_cold.sack_dups, self4.cold_mask, rfl⟩⟩
+      subst h; exact ⟨rfl, rfl, Or.inl ⟨_, _, _, rfl⟩⟩
     split at h4
     · split at h4
       · split at h4
         · obtain ⟨row1, dupStep, ksacked, -, -, kstate, kout⟩ :=
             TcpLayerTopDataGeneralGoReactCong.enter_sack_recovery_cong_with_epoch hstage.1 h4
           rcases kout with kout | ⟨ksec, kep⟩
-          · obtain ⟨dups0, mask0, hrow1⟩ := dupStep.exists_shape
+          · obtain ⟨dups0, credit0, mask0, hrow1, dups0Le⟩ := dupStep.exists_shape
             rw [kout, hrow1]
-            exact ⟨rfl, rfl, Or.inl ⟨dups0, mask0, rfl⟩⟩
-          · exact ⟨kstate, ksacked, Or.inr ⟨⟨row1, dupStep, ksec⟩, kep⟩⟩
+            exact ⟨rfl, rfl, Or.inl ⟨dups0, credit0, mask0, rfl⟩⟩
+          · exact ⟨kstate, ksacked, Or.inr ⟨⟨row1, _, dupStep, ksec⟩, kep⟩⟩
         · exact keep (ok_inj h4).symm
       · exact keep (ok_inj h4).symm
     · exact keep (ok_inj h4).symm
@@ -484,7 +484,7 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
       rw [hrest.2.2.2] at active
       exact active
     have epoch4 : self4.cc.cubic = self3.cc.cubic := by
-      rcases hentryEpoch with ⟨_, _, h4eq⟩ | stopped | ⟨_, eq⟩
+      rcases hentryEpoch with ⟨_, _, _, h4eq⟩ | stopped | ⟨_, eq⟩
       · rw [h4eq]
       · rw [stopped] at active4
         cases active4
@@ -498,7 +498,7 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
     have active0 : c.cc.cubic.epoch_active = true := by rwa [← epoch2]
     obtain ⟨cubic, notFast⟩ := before active0
     have same4 : self4.congestion = self3.congestion := by
-      rcases hentryEpoch with ⟨_, _, h4eq⟩ | stopped | ⟨reno, _⟩
+      rcases hentryEpoch with ⟨_, _, _, h4eq⟩ | stopped | ⟨reno, _⟩
       · rw [h4eq]
       · rw [stopped] at active4
         cases active4

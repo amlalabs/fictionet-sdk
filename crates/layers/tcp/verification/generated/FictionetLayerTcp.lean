@@ -214,6 +214,7 @@ public import FictionetLayerTcp.Groups.congestion_flight
 public import FictionetLayerTcp.Groups.congestion_loss_threshold
 public import FictionetLayerTcp.Groups.congestion_duplicate_ack
 public import FictionetLayerTcp.Groups.arrive_Conn_init_recovery_budget
+public import FictionetLayerTcp.Groups.arrive_Conn_allow_limited_transmit
 public import FictionetLayerTcp.Groups.arrive_Conn_cap_successive_loss
 public import FictionetLayerTcp.Groups.congestion_sack_window
 public import FictionetLayerTcp.Groups.assemble_hole_pipe
@@ -261,6 +262,7 @@ public import FictionetLayerTcp.Groups.arrive_Conn_hold_for_rto
 public import FictionetLayerTcp.Groups.arrive_Conn_handle_ece
 public import FictionetLayerTcp.Groups.arrive_Step
 public import FictionetLayerTcp.Groups.arrive_Conn_resend_into_closed
+public import FictionetLayerTcp.Groups.arrive_Conn_count_sack_ack
 public import FictionetLayerTcp.Groups.arrive_Conn_enter_sack_recovery
 public import FictionetLayerTcp.Groups.assemble_Runs_add
 public import FictionetLayerTcp.Groups.arrive_Conn_ingest_sack_blocks_loop

@@ -574,7 +574,7 @@ private theorem rowRecords_refusedRow {Bf Rn : Type}
         rcases h.2.2.2.first_owed four hf hmax with h1 | ⟨n1, -⟩
         · exact Or.inl h1
         · exact absurd hr n1,
-    h.2.2.2.sack_dups_le, h.2.2.2.sack_dups_idle⟩⟩
+    h.2.2.2.sack_dups, h.2.2.2.sack_dups_idle⟩⟩
 
 theorem rowRecords_unsentAfterSent {Bf Rn : Type} {occ : Bool}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)}
@@ -635,7 +635,7 @@ theorem recordsInv_after_unsent {occ : Bool}
   have hrec_after : RowRecords deviceMtu (runsLaw laws) after (Inc.appendOwn inc [.entry (.sent tx more)]) :=
     ⟨hrec_new hrec0, hrd_new hrd0,
       rowPathCong_after_emit hp0 hcore hpm hcm,
-      rowSackCong_after_emit hs0 hcore hmax hfirst⟩
+      rowSackCong_after_emit hs0 (fun live idle => (hrec0.dup_idle live idle).2) hcore hmax hfirst⟩
   exact recordsInv_after H hold
     (rowRecords_unsentAfterSent after _ hrec_after hto nextMax)
     (TcpLayerTopTimersTickCloseRow.orphanDeadlineStep_snoc_match matched (TcpLayerTopFrame.appendOwn_entries inc _)

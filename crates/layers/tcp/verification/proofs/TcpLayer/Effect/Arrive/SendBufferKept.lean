@@ -49,17 +49,6 @@ private theorem ep_check_send_buffer {row next : conn.Conn B E}
     obtain ⟨_, rfl⟩ := ep_round_check_result iR iM eR eM row next false run
     rfl
 
-private theorem limited_send_buffer {row next : conn.Conn B E} {eceBlock newSack : Bool}
-    {c : congestion.Congestion} {cc : conn.Cc}
-    (limited : DuplicateLimited iR iM eR eM row eceBlock newSack c cc next) :
-    next.send_buffer = row.send_buffer := by
-  cases limited with
-  | end_credit _ run =>
-    rw [conn.Conn.end_limited_credit_eq] at run
-    obtain rfl := Library.ok_inj run
-    rfl
-  | grant | no_grant => rfl
-
 private theorem resend_send_buffer {row mid next : conn.Conn B E} {flight : U64} {eceBlock : Bool}
     {resend : conn.Resend} (step : DuplicateResend iR iM eR eM row mid flight eceBlock resend next) :
     next.send_buffer = mid.send_buffer := by
@@ -87,8 +76,9 @@ theorem duplicate_send_buffer {row next : conn.Conn B E} {seg : arrive.Seg} {ece
   cases (duplicate_effect iR iM eR eM row seg eceBlock newSack next).mp run with
   | uncounted ep _ tail => exact (sack_tail_send_buffer tail).trans (ep_check_send_buffer ep)
   | duplicate ep _ _ _ _ limited resend tail =>
+    obtain ⟨_, _, rfl⟩ := duplicateLimited_writes limited
     exact (sack_tail_send_buffer tail).trans ((resend_send_buffer resend).trans
-      ((limited_send_buffer limited).trans (ep_check_send_buffer ep)))
+      (ep_check_send_buffer ep :))
 
 /-- An ACK that moves SND.UNA leaves an empty send buffer empty. -/
 theorem advance_una_inner_unsent {row next : conn.Conn B E} {ack : U64}

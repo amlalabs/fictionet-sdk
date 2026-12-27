@@ -11,6 +11,7 @@ import CodecMeaning.Copy
 import TcpProtoSpec.SendStream
 import Sockets.Spec.Core
 import TcpLayer.Effect.Arrive.TakeWindow
+import TcpLayer.Lemmas.AckStage.Gate.Limited
 import TcpLayer.Lemmas.AckStage.Gate.OfRecoveryAcked
 import TcpLayer.Effect.Arrive.EnterSackRecovery
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
@@ -370,6 +371,21 @@ theorem advance_una_inner_gate (x d : conn.Conn B E) (ack : U64) (stamps : Optio
       have flipChanged : Keeps timed { timed with changed := true } := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
       exact (before.trans ((set_retransmit_keeps iR iM eR eM _ _ _ run).trans flipChanged)).fields below
 
+/-- The counting step of `enter_sack_recovery` keeps the credit in step with its bit. -/
+theorem enter_sack_dup_gate {x r : conn.Conn B E} {ece newSack : Bool}
+    (step : TcpEffect.EnterSackDupStep iR iM eR eM x ece newSack r) :
+    r.send = x.send ∧ r.congestion = x.congestion ∧ (LimitedMask x → LimitedMask r) ∧
+      iwBit r = iwBit x := by
+  cases step with
+  | counted _ _ _ _ refreshed =>
+    obtain ⟨_, _, iw⟩ := refresh_gate_iw iR iM eR eM _ _ refreshed
+    obtain ⟨_, rfl, bit⟩ := refresh_gate iR iM eR eM _ _ refreshed
+    obtain ⟨_, _, row⟩ := TcpEffect.enterSackDupRow_writes x ece
+    exact ⟨by rw [row], by rw [row], fun h => (h.counted ece).of_eq rfl bit,
+      iw.trans (TcpEffect.enterSackDupRow_mask x ece limited_iw_apart)⟩
+  | unseen => exact ⟨rfl, rfl, fun _ => .of_zero rfl, rfl⟩
+  | keep _ => exact ⟨rfl, rfl, id, rfl⟩
+
 /-- `enter_sack_recovery` (RFC 6675 section 5): SND.NXT kept, the credit in step with its bit,
 and a new fast recovery `Entered` (the credit cleared by `clear_limited_transmit`). -/
 theorem enter_sack_gate (x d : conn.Conn B E) (ece adv newSack : Bool)
@@ -377,31 +393,16 @@ theorem enter_sack_gate (x d : conn.Conn B E) (ece adv newSack : Bool)
     d.send.next = x.send.next ∧ (LimitedMask x → LimitedMask d) ∧
       (x.congestion.recovery ≠ .Fast → d.congestion.recovery = .Fast → LimitedMask x →
         Entered d) := by
-  have dup_lim : ∀ {r : conn.Conn B E}, TcpEffect.EnterSackDupStep iR iM eR eM x newSack r →
-      r.send = x.send ∧ r.congestion = x.congestion ∧ r.send_cold.limited_credit = x.send_cold.limited_credit ∧
-      limBit r = limBit x := by
-    intro r ds
-    cases ds with
-    | bump_inc _ _ _ _ _ _ href =>
-      obtain ⟨_, rfl, bit⟩ := refresh_gate iR iM eR eM _ _ href
-      exact ⟨rfl, rfl, rfl, bit⟩
-    | bump_cap _ _ _ _ _ href =>
-      obtain ⟨_, rfl, bit⟩ := refresh_gate iR iM eR eM _ _ href
-      exact ⟨rfl, rfl, rfl, bit⟩
-    | keep _ => exact ⟨rfl, rfl, rfl, rfl⟩
   cases TcpEffect.enter_sack_recovery_to_run iR iM eR eM h with
-  | inRecovery _ => exact ⟨rfl, id, fun nf f => absurd f nf⟩
-  | beforeRecover _ dupStep _ _ =>
-    obtain ⟨hs, hc, hlc, hlb⟩ := dup_lim dupStep
-    exact ⟨congrArg conn.Sending.next hs, fun hl => hl.of_eq hlc hlb,
-      fun nf f => absurd (by rw [hc] at f; exact f) nf⟩
+  | inRecovery _ dupStep | beforeRecover _ dupStep _ _ =>
+    obtain ⟨hs, hc, lim, -⟩ := enter_sack_dup_gate iR iM eR eM dupStep
+    exact ⟨congrArg conn.Sending.next hs, lim, fun nf f => absurd (by rw [hc] at f; exact f) nf⟩
   | noFlight _ _ _ _ => exact ⟨rfl, id, fun nf f => absurd f nf⟩
   | noLostEdge _ dupStep _ _ _ _ _ _ =>
-    obtain ⟨hs, hc, hlc, hlb⟩ := dup_lim dupStep
-    exact ⟨congrArg conn.Sending.next hs, fun hl => hl.of_eq hlc hlb,
-      fun nf f => absurd (by rw [hc] at f; exact f) nf⟩
+    obtain ⟨hs, hc, lim, -⟩ := enter_sack_dup_gate iR iM eR eM dupStep
+    exact ⟨congrArg conn.Sending.next hs, lim, fun nf f => absurd (by rw [hc] at f; exact f) nf⟩
   | @entered _ _ _ _ _ _ _ self1 self2 self4 self5 _ _ dupStep _ _ _ _ _ _ _ _ capRun clearRun _ budgetRun refreshRun =>
-    obtain ⟨hs, _, hlc, hlb⟩ := dup_lim dupStep
+    obtain ⟨hs, _, lim, -⟩ := enter_sack_dup_gate iR iM eR eM dupStep
     obtain ⟨d11, d12, d13, d14, -, -⟩ := cap_successive_loss_gate iR iM eR eM _ self2 _ _ _ capRun
     obtain ⟨c31, -, -, -, -, -, -, _, _⟩ := clear_limited_gate iR iM eR eM _ self4 clearRun
     obtain ⟨d41, d42, d43, d44, d45, d46, d47, d48⟩ := init_budget_gate iR iM eR eM _ self5 _ _ _ budgetRun
@@ -410,10 +411,8 @@ theorem enter_sack_gate (x d : conn.Conn B E) (ece adv newSack : Bool)
         (TcpEffect.enterSackCapCwnd self1 self2 ece).send_cold = self2.send_cold ∧
         (TcpEffect.enterSackCapCwnd self1 self2 ece).cold_mask = self2.cold_mask := by
       cases ece <;> exact ⟨rfl, rfl, rfl⟩
-    have lim2 : LimitedMask x → LimitedMask (TcpEffect.enterSackCapCwnd self1 self2 ece) := fun hl => by
-      refine hl.of_eq ?_ ?_
-      · rw [k2.2.1, d13]; exact hlc
-      · unfold limBit; rw [k2.2.2, d14]; exact hlb
+    have lim2 : LimitedMask x → LimitedMask (TcpEffect.enterSackCapCwnd self1 self2 ece) := fun hl =>
+      (lim hl).of_eq (by rw [k2.2.1, d13]; rfl) (by unfold limBit; rw [k2.2.2, d14]; rfl)
     have zero3 : LimitedMask x → self4.send_cold.limited_credit = 0#u8 := fun hl =>
       clear_limited_zero iR iM eR eM _ self4 (lim2 hl) clearRun
     refine ⟨?_, fun hl => LimitedMask.of_zero ?_, fun _ _ hl => {
@@ -557,6 +556,7 @@ structure AfterAckGo (r c2 : conn.Conn B E) : Prop where
   mask : c2.cold_mask = r.cold_mask
   congestion : c2.congestion = r.congestion
   agreed : c2.agreed = r.agreed
+  board : c2.sacked = r.sacked
   state : c2.state = r.state ∨ c2.state = .FinWait2 ∨ c2.state = .TimeWait
 
 theorem after_ack_go_gate (r c2 : conn.Conn B E)
@@ -579,23 +579,23 @@ theorem after_ack_go_gate (r c2 : conn.Conn B E)
         unfold TcpEffect.armedFinWait2
         split <;> exact {
           send := rfl, resend := rfl, send_cold := rfl, mask := rfl,
-          congestion := rfl, agreed := rfl, state := Or.inr (Or.inl rfl) }
+          congestion := rfl, agreed := rfl, board := rfl, state := Or.inr (Or.inl rfl) }
     by_cases s2 : r.incarnation.state = .Closing
     · obtain ⟨-, tm, e, -⟩ := cl s2
       rw [e]
       exact {
         send := rfl, resend := rfl, send_cold := rfl, mask := rfl,
-        congestion := rfl, agreed := rfl, state := Or.inr (Or.inr rfl) }
+        congestion := rfl, agreed := rfl, board := rfl, state := Or.inr (Or.inr rfl) }
     by_cases s3 : r.incarnation.state = .LastAck
     · exact absurd (la s3).1 (by intro e; cases e)
     · rw [(other s1 s2 s3).2]
       exact {
         send := rfl, resend := rfl, send_cold := rfl, mask := rfl,
-        congestion := rfl, agreed := rfl, state := Or.inl rfl }
+        congestion := rfl, agreed := rfl, board := rfl, state := Or.inl rfl }
   · rw [(normal fin).2]
     exact {
       send := rfl, resend := rfl, send_cold := rfl, mask := rfl,
-      congestion := rfl, agreed := rfl, state := Or.inl rfl }
+      congestion := rfl, agreed := rfl, board := rfl, state := Or.inl rfl }
 
 end Steps
 end TcpLayerTopAckStageGate

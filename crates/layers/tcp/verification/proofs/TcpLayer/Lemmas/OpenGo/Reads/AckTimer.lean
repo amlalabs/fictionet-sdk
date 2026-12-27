@@ -57,7 +57,7 @@ theorem duplicate_reduced {x d : conn.Conn B E} {seg : arrive.Seg} {ece newSack 
     d.send.max = x.send.max ∧
       (d.ecn.reduced_until = x.ecn.reduced_until ∨ d.ecn.reduced_until = x.send.max) := by
   refine ⟨?_, ?_⟩
-  · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, -, -, -, rfl⟩ :=
+  · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, -, -, rfl⟩ :=
       TcpEffect.duplicate_writes iR iM eR eM run
     rfl
   · rcases TcpLayerTopCloseArriveCcSpec.duplicate_cases mss run with ⟨-, starts⟩ | ⟨-, keeps⟩

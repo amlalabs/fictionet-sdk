@@ -167,7 +167,7 @@ theorem same_ack_entry_cong_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
   · exact absurd (by rw [hsame, hr3]) hentered
   have pcong : r3.congestion = c3 := pre.2.2.2.1
   obtain ⟨enone, ecover, -, -, efast, emss, erec, -⟩ := id sec
-  obtain ⟨_, _, hr3eq⟩ := dupStep.exists_shape
+  obtain ⟨_, _, _, hr3eq, _⟩ := dupStep.exists_shape
   have pre_pre : TcpLayerTopDataGeneralGoReactCong.PreEntry c r3_pre c3 c2.sacked := by
     rw [hr3eq] at pre; exact pre
   have hmss3_pre : r3_pre.congestion.mss.val ≤ 65535 := by rw [pre_pre.2.2.2.1, hm3]; exact env.cong.1

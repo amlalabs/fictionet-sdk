@@ -94,41 +94,45 @@ theorem iwLogKept_snoc_np {inc inc' : Inc Msg} {x : Rx} {m : RecvMore}
       TcpLayerTopHandshakeSynSentDropSpec.rxs_process_filter_snoc_np hne] at hs
     exact hs
 
-/-- A Limited Transmit send the log allows is still allowed after an arrival that is not
-processed. -/
-theorem ltAllowed_snoc_np {a : Agreed} {tr : List (Entry Msg)} {x : Rx} {m : RecvMore}
-    (hne : x.d.action ≠ .process) (h : limitedTransmitAllowed a tr = true) :
-    limitedTransmitAllowed a (tr ++ [.received x m]) = true := by
-  have hsnd := TcpLayerTopHandshakeSynSentDropSpec.sndState_snoc_np hne a (proj tr)
-  have hno_ack : acksNew a (proj tr) x = false := by
-    unfold acksNew; rw [hsnd, TcpLayerTopHandshakePreEstRxTrace.lt32_self_false]
-  have hno_dup : isDuplicateAck a (proj tr) x = false := by
-    unfold isDuplicateAck; simp [TcpLayerTopHandshakeSynSentDropSpec.beq_process_false hne]
-  have hr : inRecovery a (tr ++ [.received x m]) = inRecovery a tr := by
+/-- An arrival that is not processed acknowledges nothing and is no duplicate ACK. -/
+theorem not_ack_of_np {a : Agreed} {tr : List (Entry Msg)} {x : Rx} (hne : x.d.action ≠ .process) :
+    acksNew a (proj tr) x = false ∧ isDuplicateAck a (proj tr) x = false ∧
+      isSackDupAck a tr x = false := by
+  refine ⟨?_, ?_, ?_⟩
+  · unfold acksNew
+    rw [TcpLayerTopHandshakeSynSentDropSpec.sndState_snoc_np hne,
+      TcpLayerTopHandshakePreEstRxTrace.lt32_self_false]
+  · simp [isDuplicateAck, TcpLayerTopHandshakeSynSentDropSpec.beq_process_false hne]
+  · simp [isSackDupAck, TcpLayerTopHandshakeSynSentDropSpec.beq_process_false hne]
+
+/-- An arrival that is not processed keeps the log free of counted duplicates. -/
+theorem noDups_snoc_np {a : Agreed} {tr : List (Entry Msg)} {x : Rx} {m : RecvMore}
+    (hne : x.d.action ≠ .process) (h : TcpLayerTopRowRecovery.NoDups a tr) :
+    TcpLayerTopRowRecovery.NoDups a (tr ++ [.received x m]) :=
+  TcpLayerTopRowRecovery.noDups_snoc_received (fun _ => ⟨h, (not_ack_of_np hne).2.1⟩)
+    (not_ack_of_np hne).2.2
+
+/-- An arrival that is not processed keeps Limited Transmit open. -/
+theorem ltOpen_snoc_np {a : Agreed} {tr : List (Entry Msg)} {x : Rx} {m : RecvMore}
+    (hne : x.d.action ≠ .process) (h : TcpLayerTopRowRecovery.LtOpen a tr) :
+    TcpLayerTopRowRecovery.LtOpen a (tr ++ [.received x m]) := by
+  obtain ⟨noAck, noDup, noSack⟩ := not_ack_of_np (a := a) (tr := tr) hne
+  have recovery : inRecovery a (tr ++ [.received x m]) = inRecovery a tr := by
     unfold inRecovery
     rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append, List.foldl_cons,
       List.foldl_nil]
-    simp [hno_ack]
-  have hd : dupAcks a (tr ++ [.received x m]) = dupAcks a tr := by
-    unfold dupAcks
-    rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append, List.foldl_cons,
-      List.foldl_nil]
-    simp [hno_ack, hno_dup]
-  have hs : sackAgreed (proj (tr ++ [.received x m])) = sackAgreed (proj tr) := by
+    simp [noAck]
+  have sack : sackAgreed (proj (tr ++ [.received x m])) = sackAgreed (proj tr) := by
     rw [TcpLayerTopRowRecovery.proj_snoc_received]
     unfold sackAgreed
     rw [TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx,
       TcpLayerTopHandshakeSynSentDropSpec.peerSyn_snoc_np hne]
-  have hn : newSackInfo a (tr ++ [.received x m]) = newSackInfo a tr := by
-    unfold newSackInfo
-    rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.filter_append]
-    have hnil : ([(tr, Entry.received x m)] : List (List (Entry Msg) × Entry Msg)).filter
-        (dupAckEntry a) = [] := by
-      simp [dupAckEntry, hno_dup]
-    rw [hnil, List.append_nil]
-  unfold limitedTransmitAllowed at h ⊢
-  simp only at h ⊢
-  rw [hr, hd, hs, hn]; exact h
+  refine ⟨(TcpLayerTopRowRecovery.limitedTransmitAllowed_congr recovery
+    (by simp [dupAcks_snoc_received, noAck, noDup])
+    (TcpLayerTopRowSackDup.sackDupAcks_snoc_received_not_process a tr x m hne) sack
+    (by simp [TcpLayerTopRowRecovery.newSackInfo_snoc_received, noDup, noSack])).trans h.1, ?_⟩
+  rw [fastRetransmitRecord_snoc_received]
+  simp [entersFastRecovery, noDup]
 
 /-- The log side of `LtCredit` across an arrival that is not processed. -/
 theorem ltLogKept_snoc_np {inc inc' : Inc Msg} {x : Rx} {m : RecvMore}
@@ -141,7 +145,7 @@ theorem ltLogKept_snoc_np {inc inc' : Inc Msg} {x : Rx} {m : RecvMore}
     TcpLayerTopHandshakeSynSentDropSpec.established_snoc_np hne] at e
   refine ⟨e, fun h => ?_⟩
   rw [agreed, log]
-  exact ltAllowed_snoc_np hne h
+  exact ltOpen_snoc_np hne h
 
 /-! ## A row with nothing outstanding -/
 
@@ -164,10 +168,9 @@ theorem credit_zero_of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Ms
     (est : established inc.agreed inc.proto = true) :
     row.send_cold.limited_credit = 0#u8 := by
   by_contra c
-  have h := lt four ntw est c
-  have d := dup four idle
-  unfold limitedTransmitAllowed at h
-  simp [d] at h
+  have allowed := (lt four ntw est c).1
+  rw [(dup four idle).not_allowed] at allowed
+  cases allowed
 
 /-- `LtCredit` after a step from a row with nothing outstanding that keeps the credit. -/
 theorem ltCredit_of_idle {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}

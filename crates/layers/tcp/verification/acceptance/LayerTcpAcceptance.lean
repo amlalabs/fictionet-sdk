@@ -385,7 +385,7 @@ namespace TcpLayerAcceptance
     have hcwnd := h.2.1
     revert hcwnd
     decide)
-  (pin := 17598509274987875440)
+  (pin := 5259739167050584691)
 
 
 /-! ## Ingress dispatch and reset egress (`TcpLayerCalls`) -/

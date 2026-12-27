@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.Handshake.Tick.Trace.CongestionNowNoneOfNotEstablished
 import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
 import TcpLayer.Lemmas.Row.DeferredOrigin.Rx.OfTimeWait
 import TcpLayer.Lemmas.Row.Iw.Count
+import TcpLayer.Lemmas.Row.Iw.Frames
 import TcpLayer.Lemmas.Row.Path
 import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
 import TcpLayer.Lemmas.Row.Reads.FinAckOwedOfMono
@@ -327,9 +328,8 @@ theorem rowRecovery_synRecv_nonProc
         (fun _ => by rw [hsnd]) hno_ack
   case dup_idle =>
     exact fun hf hu => by
-        rw [hag, hlog, dupAcks_snoc_received, hno_ack, hno_dup]
-        simp only [Bool.false_eq_true, ↓reduceIte]
-        exact old.dup_idle hf hu
+        rw [hag, hlog]
+        exact TcpLayerTopRowIwFrames.noDups_snoc_np hne (old.dup_idle hf hu)
   case fast_gate =>
     exact old.fast_gate.snoc_fst id Iff.rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl hag
         hlog (TcpLayerTopRowRecovery.lossEpisode_fst_snoc_received_old _ _ x m hno_ack)
@@ -525,7 +525,7 @@ theorem rowRecords_synRecv_nonProc
        (fun fast => absurd fast.1 (old.2.1.syn_recv_fresh hsr).not_fast) Or.inr)
      (fun four => by
        rw [hag, hlog, TcpLayerTopRowSackDup.sackDupAcks_snoc_received_not_process _ _ _ _ hne]
-       exact old.2.2.2.sack_dups_le four)
+       exact old.2.2.2.sack_dups four)
      (Nat.le_refl _)⟩
 
 theorem newRenoRecoveryEnd_snoc_sent (a : Agreed) (tr : List (Entry Msg))

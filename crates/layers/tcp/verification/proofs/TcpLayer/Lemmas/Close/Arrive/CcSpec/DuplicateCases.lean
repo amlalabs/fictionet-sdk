@@ -78,7 +78,7 @@ theorem duplicate_cases {row out : conn.Conn B E} {seg : arrive.Seg} {ece newSac
   | duplicate ep counts _ _ cc limited resend tail =>
     obtain ⟨sent, rfl, -⟩ := ep.writes
     obtain ⟨-, asks, enter, keep⟩ := duplicate_cc_spec (by exact mss) cc
-    obtain ⟨_, _, rfl⟩ := limited.writes
+    obtain ⟨_, _, rfl⟩ := TcpEffect.duplicateLimited_writes limited
     obtain ⟨_, _, _, _, rfl, -, first, kept⟩ := tail.writes
     have capped (c : congestion.Congestion) :
         (TcpEffect.duplicateCapCongestion

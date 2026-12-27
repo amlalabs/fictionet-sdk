@@ -11,7 +11,9 @@ import CodecMeaning.Copy
 import TcpProtoSpec.SendStream
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.AckStage.Gate.AdvanceUnaInnerGate
+import TcpLayer.Lemmas.AckStage.Gate.Limited
 import TcpLayer.Lemmas.AckStage.Gate.OfRecoveryAcked
+import TcpLayer.Effect.Arrive.DuplicateSteps
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Close.Arrive.CcSpec.CubicKMsTotalSpec
 import TcpLayer.Lemmas.Close.Arrive.CcSpec.InitRecoveryBudgetValueSpec
@@ -150,44 +152,11 @@ theorem duplicate_gate (x d : conn.Conn B E) (seg : arrive.Seg) (ece newSack : B
         iwBit self2 = iwBit s1 ∧ self2.send_cold.iw_sent = s1.send_cold.iw_sent ∧
         (self2.send_cold.limited_credit ≠ 0#u8 →
           self2.congestion.duplicate_acks.val < 3 ∧ (s1.agreed.sack = .Off ∨ newSack = true)) := by
-      cases limited with
-      | end_credit _ endOk =>
-        rewrite [conn.Conn.end_limited_credit_eq] at endOk
-        rw [← ok_inj endOk]
-        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ => LimitedMask.of_zero rfl, fun _ => rfl,
-          fun _ => Or.inr rfl, ⟨rfl, rfl⟩, rfl, rfl, fun nonzero => (nonzero rfl).elim⟩
-      | grant ltThree _ cond _ =>
-        refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => ?_,
-          fun three => absurd three (Nat.not_le_of_gt ltThree),
-          fun fast => absurd fast cond.1, ⟨rfl, rfl⟩, ?_, rfl,
-          fun _ => ⟨ltThree, cond.2.2.2.1⟩⟩
-        · change ((s1.incarnation.cold_mask ||| conn.COLD_LIMITED).val &&& conn.COLD_LIMITED.val) ≠ 0
-          have h16 : conn.COLD_LIMITED.val = 16 := conn.COLD_LIMITED_val
-          rw [UScalar.val_or, h16]
-          intro e
-          have := Nat.and_or_distrib_right s1.incarnation.cold_mask.val 16 16
-          rw [e] at this; simp at this
-        · change (s1.incarnation.cold_mask ||| conn.COLD_LIMITED).val &&& conn.COLD_IW.val = iwBit s1
-          have disjoint : conn.COLD_LIMITED.val &&& conn.COLD_IW.val = 0 := by
-            rewrite [conn.COLD_LIMITED_eq, conn.COLD_IW_eq]; decide
-          rw [UScalar.val_or, Nat.and_or_distrib_right, disjoint, Nat.or_zero]
-      | no_grant ltThree _ _ =>
-        have keptIff : ((match s1.incarnation.agreed.sack with | .Off => true | .On => false) || newSack) = true →
-            s1.agreed.sack = .Off ∨ newSack = true := by
-          cases s1.incarnation.agreed.sack <;> simp
-        by_cases hkeep : (match s1.incarnation.agreed.sack with | .Off => true | .On => false) || newSack
-        · have hkval : TcpEffect.duplicateKeptCredit s1 newSack = s1.send_cold.limited_credit :=
-            ite_eq_left hkeep
-          refine ⟨rfl, rfl, rfl, rfl, rfl, rfl,
-            fun hl => hl.of_eq (by dsimp [TcpEffect.duplicateKeptRow]; rw [hkval]) rfl,
-            fun three => absurd three (Nat.not_le_of_gt ltThree),
-            fun _ => CB.of_keep (by dsimp [TcpEffect.duplicateKeptRow]; rw [hkval]) rfl,
-            ⟨rfl, rfl⟩, rfl, rfl, fun _ => ⟨ltThree, keptIff hkeep⟩⟩
-        · have hkval : TcpEffect.duplicateKeptCredit s1 newSack = 0#u8 :=
-            ite_eq_right hkeep
-          refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ => LimitedMask.of_zero hkval,
-            fun _ => hkval, fun _ => Or.inr hkval, ⟨rfl, rfl⟩, rfl, rfl,
-            fun nonzero => (nonzero hkval).elim⟩
+      obtain ⟨lim, zero, kept, bit, credit⟩ := duplicateLimited_gate limited
+      obtain ⟨_, _, shape⟩ := TcpEffect.duplicateLimited_writes limited
+      have cong : self2.congestion = c2 := by rw [shape]
+      exact ⟨by rw [shape], by rw [shape], cong, by rw [shape], by rw [shape], by rw [shape], lim, zero,
+        kept, by rw [shape]; exact ⟨rfl, rfl⟩, bit, by rw [shape], by rw [cong]; exact credit⟩
     obtain ⟨n2, r2e, cg2, bud2, sent2, part2, lim2, zero2, cb2, timing2, iw2, iwSent2, credit2⟩ := h2
     have h3 : self3.send.next = s1.send.next ∧ (LimitedMask s1 → LimitedMask self3) ∧
         (resend ≠ .First → self3 = self2) ∧

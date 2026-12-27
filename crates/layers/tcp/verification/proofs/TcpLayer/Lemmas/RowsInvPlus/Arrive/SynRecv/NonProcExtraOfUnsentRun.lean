@@ -312,9 +312,7 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
             outstanding (sndState inc1.agreed (proj (entries inc1.log))) y
           rw [hag2, hent2, TcpLayerTopRowRecovery.sndState_snoc_sent_rst _ _ _ _ hq])
     case dup_idle =>
-      exact TcpLayerTopRowRecovery.DupIdle.of_same hrec1.1.dup_idle id rfl rfl (Or.inl (by
-        rw [hag2, hent2, TcpLayerTopRowRecovery.dupAcks_snoc_nonrx _ _ _ (fun _ _ h => by cases h)
-          (fun _ h => by cases h)]))
+      exact hrec1.1.dup_idle.append id rfl rfl hag2 hent2 (by simp)
     case fast_gate =>
       exact hrec1.1.fast_gate.of_same id Iff.rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
         (fun _ _ he => by rw [hest2] at he; cases he)
@@ -455,7 +453,7 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
         (fun fast => absurd fast.1 (old.2.1.syn_recv_fresh hsr).not_fast) Or.inr)
       (fun four => by
         rw [hag2, hent2, TcpLayerTopRowSackDup.sackDupAcks_snoc_nonrx _ _ _ (fun _ _ h => by cases h) (fun _ h => by cases h)]
-        exact hrec1.2.2.2.sack_dups_le four)
+        exact hrec1.2.2.2.sack_dups four)
       (Nat.le_refl _)⟩
 
 end NonProcAndRstRecords
