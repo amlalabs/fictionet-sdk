@@ -755,16 +755,22 @@ def pairVersion (pair : Lookup.Pair Address) : IpVersion :=
   | .v4 _ => .v4
   | .v6 _ => .v6
 
+/-- What the smallest IPv4 device, 68 octets (RFC 791 3.2), leaves a segment
+past the fixed IP and TCP headers. -/
+def leastDeviceMss : Nat := 28
+
 /-- Whether a transport limit `limit` IP names for record `nm` (pair `pair`)
 lowers that connection's path limit after the host log `pre`, as `cs` reads
-it: at least the fixed header and the send MSS floor (`minSendMss`, see
-`rfc/tcp/DEVIATIONS.md`) and below the connection's `pathLimit`. -/
+it: at least the fixed header and what the smallest device leaves
+(`leastDeviceMss`) and below the connection's `pathLimit`. The floor of a
+peer's MSS option (`minSendMss`) does not bound it: RFC 9293 3.7.1 (MUST-16)
+takes "the largest transmission size permitted by the IP layer" as it is. -/
 def lowersPath (lcfg : LocalConfig) (cs : Nat → List (Inc Message))
     (pre : List (HostEv Message)) (nm : Nat) (pair : Lookup.Pair Address)
     (limit : Nat) : Bool :=
   match current (cs nm) (subLog nm pre).length with
   | some (_, evs) =>
-    decide (fixedHeaderLen + minSendMss ≤ limit ∧
+    decide (fixedHeaderLen + leastDeviceMss ≤ limit ∧
       limit < pathLimit (lcfg.pathVersion (pairVersion pair)) (proj (entries evs)))
   | none => false
 

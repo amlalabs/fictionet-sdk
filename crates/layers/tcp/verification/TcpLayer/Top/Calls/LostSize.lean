@@ -5,7 +5,7 @@ import TcpLayer.Top.Join.SynOnRecord
 /-! # The size of a segment over IPv4 that TCP lost for its size
 
 `TcpRel.lost_size`: it is no longer than the device takes, and it fits the limit that IP's refusal names, unless that is one no
-path of TCP's has. -/
+device of TCP's has: under 28 octets of text and the header. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -23,10 +23,10 @@ theorem TcpRel.lost_size (rel : TcpRel mem laws config key cookieKey deviceMtu s
     {pair : Lookup.Pair Address} {a : BitVec 32} (four : pair.remoteSocket.address = .v4 a) {tx : Tx} {more : SendMore}
     {e : CallsEv Msg} (here : e ∈ project l)
     (lost : e = .unsentSeg nm pair tx more (.tooLarge limit) true ∨ ∃ t, e = .pathLimited nm pair t limit tx more true) :
-    (limit < 68 ∨ tx.bytes.length ≤ limit) ∧ tx.bytes.length ≤ tcpDeviceMms .v4 deviceMtu.val := by
+    (limit < 48 ∨ tx.bytes.length ≤ limit) ∧ tx.bytes.length ≤ tcpDeviceMms .v4 deviceMtu.val := by
   obtain ⟨-, _, inv, -, _, -, -, -, -, due⟩ := rel
   obtain ⟨_, reads, -⟩ := inv.witness
-  obtain ⟨fits, plain⟩ : (limit < 68 ∨ tx.bytes.length ≤ limit) ∧ PlainTx tx := by
+  obtain ⟨fits, plain⟩ : (limit < 48 ∨ tx.bytes.length ≤ limit) ∧ PlainTx tx := by
     rcases lost with rfl | ⟨_, rfl⟩
     · exact ⟨(due _ here).2.1 _ rfl, (due _ here).2.2⟩
     · exact ⟨.inr (due _ here).1, (due _ here).2⟩

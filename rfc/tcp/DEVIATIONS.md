@@ -522,7 +522,13 @@ Kinds:
   `IcmpError.pathMtuFeedback` and `IcmpPathMtuOk`; rfc/ip/DEVIATIONS.md,
   "IPv4 path MTU floor of 552"), and IPv6's minimum link MTU of 1280 (RFC
   8200 section 5) leaves 1220. Only this end's own device MTU can set a
-  smaller send MSS.
+  smaller send MSS: a limit that IP names when it refuses a segment as too
+  long for the device is followed down to 48 octets of segment with its
+  header (a send MSS of 28 before options, what the smallest IPv4 device,
+  68 octets, leaves; `MIN_DEVICE_MSS`, `leastDeviceMss`, `lowersPath`). A
+  smaller limit is not followed, and the segment stays refused: IP names
+  none, but a transport carried in UDP over a device of 68 to 75 octets is
+  told 40 to 47.
 - **RFC 9293 section 3.7.1:** "The maximum size of a segment that a TCP
   endpoint really sends, the "effective send MSS", MUST be the smaller
   (MUST-16) of the send MSS ... and the largest transmission size
