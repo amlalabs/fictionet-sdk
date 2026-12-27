@@ -288,8 +288,6 @@ theorem bare_ip_loopback_configured_interface_quiet
       before.stack.ip.host.v6_len = 0#usize ∧
       before.stack.ip.host.address_limits.1 = 4#usize ∧
       before.stack.ip.host.link_mtu6 = 0#u32 ∧
-      before.stack.ip.host.last4 = (0#u32, none) ∧
-      before.stack.ip.host.last4_until = core.num.U64.MAX ∧
       before.stack.ip.host.last6 = (0#u128, 0#u128, none) ∧
       before.stack.ip.host.last6_until = core.num.U64.MAX ∧
       before.stack.ip.host.six.len = 0#usize ∧
@@ -322,17 +320,18 @@ theorem bare_ip_loopback_configured_interface_quiet
   obtain ⟨kept, hostPlaces, linkPlaces, keeps, installed, hostHead, _⟩ :=
     bare_ip_loopback_install_address s.ip.host link0 broadcasts hIp0Fields.2.2.2.2.2.2.1
       (by rw [hIp0Fields.2.2.2.2.2.2.2.2.1]; decide) (.inl hLinkFields.2.2.2.1) hNb
-  let h : StackHost R0 MB0 := { s.ip.host with v4 := hostPlaces, v4_len := 1#usize }
+  let h : StackHost R0 MB0 := { s.ip.host with
+    v4 := hostPlaces, v4_len := 1#usize, last4 := (0#u32, none), last4_until := core.num.U64.MAX }
   let link1 : LinkLayerState.ArrayLink :=
     { link0 with addresses := linkPlaces, addresses_len := 1#usize, arp_due := core.num.U64.MAX }
   let ip1 : StackEffect.StackIp R0 MB0 := { s.ip with host := h }
   obtain ⟨wCfg, configuredIp, applyConfig⟩ := fresh_ip_configured ip1 (mtu := 1500#usize) (by decide)
-    (by change s.ip.host.config.mtu = _; rw [hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2]; rfl)
+    (by change s.ip.host.config.mtu = _; rw [hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2]; rfl)
     hIp0Fields.2.2.2.2.2.2.2.2.2.1
   have hP4Max : wCfg.p4 = 1480#u32 := by
     have hP := applyConfig.payload4Call
     change payload_limits s.ip.host.config.mtu = ok (wCfg.p4, wCfg.p4Unused) at hP
-    rw [hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2] at hP
+    rw [hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2] at hP
     change payload_limits 1500#usize = ok (wCfg.p4, wCfg.p4Unused) at hP
     rw [payload_limits_1500] at hP
     exact (congrArg Prod.fst (Result.ok_injective hP)).symm
@@ -361,21 +360,20 @@ theorem bare_ip_loopback_configured_interface_quiet
       unfold bareIpLoopbackAddressing iface.Addressing.NONE; rfl
     have hostReset : ({ s.ip.host with v4_len := 0#usize } : StackHost R0 MB0) = s.ip.host := by
       rw [← hIp0Fields.2.2.2.2.2.2.1]
-    have emptyRt := install_routes_none_id h hIp0Fields.2.2.2.2.1 hIp0Fields.2.2.2.2.2.1
+    have emptyRt := install_routes_none_id h hIp0Fields.2.2.2.2.1 hIp0Fields.2.2.2.2.2.1 rfl rfl
       hIp0Fields.2.2.2.2.2.2.2.2.2.2.1 hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.1
-      hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.1 hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.1
     have ip6 : Ip.configure6 (ipMem R0 MB0) configuredIp s.last_now (initEmptySlice Cidr6) fictionet_layer_ip.given.Routing.NONE.gateway6 =
         ok ip6Out := by
       rw [show fictionet_layer_ip.given.Routing.NONE.gateway6 = 0#u128 from by unfold fictionet_layer_ip.given.Routing.NONE; rfl]
       apply ip_configure6_empty_on_empty
       · rw [applyConfig.outEq]; exact hIp0Fields.2.2.2.2.2.2.2.1
       · rw [applyConfig.outEq]; exact hIp0Fields.2.2.2.1
-      · rw [applyConfig.outEq]; change s.ip.host.config.gateway6 = _; rw [hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2]; rfl
+      · rw [applyConfig.outEq]; change s.ip.host.config.gateway6 = _; rw [hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2]; rfl
       · rw [applyConfig.outEq]; rfl
       · rw [applyConfig.outEq]; rfl
+      · rw [applyConfig.outEq]; exact hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.1
+      · rw [applyConfig.outEq]; exact hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.1
       · rw [applyConfig.outEq]; exact hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-      · rw [applyConfig.outEq]; exact hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-      · rw [applyConfig.outEq]; exact hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
     have hc0 : ∀ v4 n4, Stack.configure_loop0 v4 n4 s.link 0#usize = ok
         (s.link.medium, s.link.receive_limit, s.link.device_mtu, s.link.address, s.link.addresses,
          s.link.addresses_len, s.link.ipv4_broadcasts, s.link.broadcasts_capacity, s.link.broadcasts_len,
@@ -409,7 +407,7 @@ theorem bare_ip_loopback_configured_interface_quiet
     refine thenOk (address_count_small _ (by decide)) (thenOk (address_count_small _ (by decide)) ?_)
     refine thenOk (by rwa [n4] at hPfx) (thenOk (empty_slice_prefix _) (thenOk hVal ?_))
     simp only [↓reduceIte]
-    refine thenOk (take_redirect4_unset s.ip s.last_now hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1) ?_
+    refine thenOk (take_redirect4_unset s.ip s.last_now hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1) ?_
     refine thenOk (hc0 _ _) ?_
     rw [hostReset, show s.link = link0 from hLink0Eq]
     have inst1 := installed; rw [n4] at inst1
@@ -418,7 +416,7 @@ theorem bare_ip_loopback_configured_interface_quiet
       (thenOk (a := link1) rfl (thenOk hc2 (thenOk hc3 ?_))))
     have written : gatewayWritten configuredIp.host fictionet_layer_ip.given.Routing.NONE.gateway4 = configuredIp.host := by
       have zero : fictionet_layer_ip.given.Routing.NONE.gateway4 = 0#u32 := by unfold fictionet_layer_ip.given.Routing.NONE; rfl
-      rw [applyConfig.outEq, zero, ← show h.config.gateway4 = 0#u32 by change s.ip.host.config.gateway4 = _; rw [hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2]; rfl]
+      rw [applyConfig.outEq, zero, ← show h.config.gateway4 = 0#u32 by change s.ip.host.config.gateway4 = _; rw [hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2]; rfl]
       rfl
     have unsetCfg : configuredIp.host.redirect4_set = false := by rw [applyConfig.outEq]; rfl
     exact thenOk emptyRt (thenOk (IpEffect.configured_of_run _ _ _ applyConfig)
@@ -461,11 +459,11 @@ theorem bare_ip_loopback_configured_interface_quiet
     ipV4Head := v4Head
     ipV6Len := by rw [hStEq]; change out.ip.host.v6_len = _; rw [copyIp]; exact hSixEmpty
     ipPayloadMax4 := by rw [hStEq]; change out.ip.host.payload_max.1 = _; rw [copyIp]; change configuredIp.host.payload_max.1 = _; rw [applyConfig.outEq]; exact hP4Max
-    ipHopLimit := by rw [hStEq]; change out.ip.host.config.hop_limit = _; rw [copyIp]; change configuredIp.host.config.hop_limit = _; rw [applyConfig.outEq]; change s.ip.host.config.hop_limit = _; rw [hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2]; rfl
-    ipLoopback := by rw [hStEq]; change out.ip.host.config.loopback = _; rw [copyIp]; change configuredIp.host.config.loopback = _; rw [applyConfig.outEq]; change s.ip.host.config.loopback = _; rw [hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2]; rfl
+    ipHopLimit := by rw [hStEq]; change out.ip.host.config.hop_limit = _; rw [copyIp]; change configuredIp.host.config.hop_limit = _; rw [applyConfig.outEq]; change s.ip.host.config.hop_limit = _; rw [hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2]; rfl
+    ipLoopback := by rw [hStEq]; change out.ip.host.config.loopback = _; rw [copyIp]; change configuredIp.host.config.loopback = _; rw [applyConfig.outEq]; change s.ip.host.config.loopback = _; rw [hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2]; rfl
     ipRedirect4Set := by rw [hStEq]; change out.ip.host.redirect4_set = _; rw [copyIp]; change configuredIp.host.redirect4_set = _; rw [applyConfig.outEq]; rfl
-    ipWantWake := by rw [hStEq]; change out.ip.host.want_wake = _; rw [copyIp]; change configuredIp.host.want_wake = _; rw [applyConfig.outEq]; exact hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    ipReasmEarliest := by rw [hStEq]; change out.ip.reasm.earliest = _; rw [copyIp]; change configuredIp.reasm.earliest = _; rw [applyConfig.outEq]; exact hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    ipWantWake := by rw [hStEq]; change out.ip.host.want_wake = _; rw [copyIp]; change configuredIp.host.want_wake = _; rw [applyConfig.outEq]; exact hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    ipReasmEarliest := by rw [hStEq]; change out.ip.reasm.earliest = _; rw [copyIp]; change configuredIp.reasm.earliest = _; rw [applyConfig.outEq]; exact hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
     ipSixSync := by rw [hStEq]; change out.ip.host.six.changes = out.generation; rw [copyIp, hCopyGen]
     configGenNz := by rw [hStEq]; exact hCopyCfgNz
     configGenNoAux := by rw [hStEq]; exact hCopyCfgNoAux

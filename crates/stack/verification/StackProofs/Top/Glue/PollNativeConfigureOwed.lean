@@ -21,7 +21,8 @@ variable {R MB : Usize}
 
 private theorem configure_add4_address_frame {before after : StackDifftest.StackHost R MB}
     {cidr : Cidr4} {added : Bool} (run : Host.add4 (ipMem R MB) before cidr = ok (added, after)) :
-    after = { before with v4 := after.v4, v4_len := after.v4_len } := by
+    after = { before with
+      v4 := after.v4, v4_len := after.v4_len, last4 := after.last4, last4_until := after.last4_until } := by
   unfold Host.add4 at run
   obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
   cases limits : before.address_limits
@@ -37,12 +38,13 @@ private theorem configure_add4_address_frame {before after : StackDifftest.Stack
       cases (Library.ok_pair_inj run).2
       rfl
 
-/-- Installing the IPv4 addresses writes the IPv4 address table only. -/
+/-- Installing the IPv4 addresses writes the IPv4 address table and the kept next hop only. -/
 theorem configure_loop1_address_frame {addrs : Array Cidr4 8#usize} {len kept count count' i : Usize}
     {host host' : StackDifftest.StackHost R MB} {link link'}
     {broadcasts broadcasts' : Array U32 4#usize}
     (run : Stack.configure_loop1 addrs len host link kept broadcasts count i = ok (host', link', broadcasts', count')) :
-    host' = { host with v4 := host'.v4, v4_len := host'.v4_len } := by
+    host' = { host with
+      v4 := host'.v4, v4_len := host'.v4_len, last4 := host'.last4, last4_until := host'.last4_until } := by
   replace run := StackEffect.configure_loop1_rounds.mp run
   induction run with
   | done _ => rfl

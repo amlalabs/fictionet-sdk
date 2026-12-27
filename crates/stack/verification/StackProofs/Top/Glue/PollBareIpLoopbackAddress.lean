@@ -218,7 +218,8 @@ theorem bare_ip_loopback_address_valid (R MB : Usize) :
 private theorem install_host4 {R MB : Usize} (h : StackHost R MB)
     (empty : h.v4_len = 0#usize) (capacity : 0#usize < h.address_limits.1) :
     ∃ places,
-      Host.add4 (ipMem R MB) h bareIpLoopbackCidr = ok (true, { h with v4 := places, v4_len := 1#usize }) ∧
+      Host.add4 (ipMem R MB) h bareIpLoopbackCidr = ok (true, { h with
+        v4 := places, v4_len := 1#usize, last4 := (0#u32, none), last4_until := core.num.U64.MAX }) ∧
       places.val[0]? = some bareIpLoopbackCidr := by
   have inside : (0#usize : Usize).val < h.v4.to_slice.length := by
     rw [Slice.length, Array.val_to_slice, h.v4.property]
@@ -276,7 +277,7 @@ theorem bare_ip_loopback_install_address {R MB : Usize} (h : StackHost R MB)
       kept_addrs4 link bareIpLoopbackAddressing.v4 bareIpLoopbackAddressing.n4 = ok kept ∧
       Stack.configure_loop1 bareIpLoopbackAddressing.v4 bareIpLoopbackAddressing.n4 h link kept
         broadcasts 0#usize 0#usize =
-      ok ({ h with v4 := hostPlaces, v4_len := 1#usize },
+      ok ({ h with v4 := hostPlaces, v4_len := 1#usize, last4 := (0#u32, none), last4_until := core.num.U64.MAX },
         { link with addresses := linkPlaces, addresses_len := 1#usize, arp_due := core.num.U64.MAX },
         broadcasts, 0#usize) ∧
       hostPlaces.val[0]? = some bareIpLoopbackCidr ∧

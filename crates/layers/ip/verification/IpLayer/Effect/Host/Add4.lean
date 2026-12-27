@@ -1,7 +1,7 @@
 import FictionetLayerIp
 
 /-! Insertion checks the address limit, the arena length and `Ip.addrs_valid` on the addresses held
-with the new one after them. -/
+with the new one after them. An address added empties the kept next hop. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip
@@ -26,7 +26,8 @@ theorem add4_eq (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
           updated { «end» := after }
         let valid ← Ip.addrs_valid mem held (Array.to_slice (Std.Array.empty Cidr6))
         if valid then
-          ok (true, { host with v4 := back updated, v4_len := after })
+          ok (true, { host with
+            v4 := back updated, v4_len := after, last4 := (0#u32, none), last4_until := core.num.U64.MAX })
         else
           let restored ← Slice.update updated host.v4_len kept
           ok (false, { host with v4 := back restored })) := by

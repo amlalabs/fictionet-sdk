@@ -1371,7 +1371,8 @@ impl<M: Memory> Host<M> {
     /// Adds `cidr` to the IPv4 addresses if the table has room and a host
     /// may hold it beside the addresses held: the held addresses with
     /// `cidr` after them pass [`Ip::addrs_valid`], the rule `Ip::build`
-    /// applies. Otherwise changes nothing and returns `false`.
+    /// applies. The next hop kept for the last destination goes, which may
+    /// be on the new network. Otherwise changes nothing and returns `false`.
     pub fn add4(&mut self, cidr: Cidr4) -> bool {
         let places = self.v4.as_mut();
         if (self.v4_len >= places.len()) | (self.v4_len >= self.address_limits.0) {
@@ -1385,6 +1386,8 @@ impl<M: Memory> Host<M> {
             return false;
         }
         self.v4_len += 1;
+        self.last4 = (0, None);
+        self.last4_until = u64::MAX;
         true
     }
 
