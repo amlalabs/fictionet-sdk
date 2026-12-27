@@ -1,3 +1,6 @@
 # fictionet-interface-streams
 
-Defines the interface between a provider of multiple connections or streams and the layer above it, complementing the single-connection byte-stream interface. See the [Fictionet SDK README](https://github.com/amlalabs/fictionet-sdk/blob/main/README.md) for project context. The repository contains this crate’s `verification/` directory.
+Defines the interface between a provider of multiple connections or streams and the layer above it, complementing the single-connection byte-stream interface.
+
+Programs use it through [`fictionet`](https://github.com/amlalabs/fictionet-sdk/tree/main/crates/fictionet). Its proofs are in
+[`verification/`](https://github.com/amlalabs/fictionet-sdk/tree/main/crates/interfaces/streams/verification).

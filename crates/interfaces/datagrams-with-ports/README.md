@@ -1,3 +1,7 @@
 # fictionet-interface-datagrams-with-ports
 
-Defines datagrams with port information, forming the interface between the UDP layer and its consumers. See the [Fictionet SDK README](https://github.com/amlalabs/fictionet-sdk/blob/main/README.md) for project context. The repository contains this crate’s `verification/` directory.
+Defines datagrams with port information, forming the interface between the UDP layer and its consumers.
+
+Programs use it through [`fictionet`](https://github.com/amlalabs/fictionet-sdk/tree/main/crates/fictionet). Its translation to
+Lean is in
+[`verification/`](https://github.com/amlalabs/fictionet-sdk/tree/main/crates/interfaces/datagrams-with-ports/verification).

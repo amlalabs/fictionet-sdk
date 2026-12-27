@@ -1,34 +1,22 @@
 # Engines
 
-Eight protocol state machines with no I/O, each a Rust crate (`src/`,
-`tests/`, `benches/`). Three of them, DHCP, DNS and HTTP/1, also have a Lean
-verification package under `verification/`: the Aeneas translation of the
-crate and its proofs. The other five are not translated yet.
+Protocols as state machines. An engine does no I/O: you give it what arrived
+and the time, and it gives you what to send.
 
-| Folder | Package | Role |
+| Folder | What it is | Proofs |
 |---|---|---|
-| `crates/engines/dhcp` | `fictionet-engine-dhcp` | DHCP client state machine for one interface |
-| `crates/engines/dns` | `fictionet-engine-dns` | DNS stub resolver and primary server over UDP and TCP |
-| `crates/engines/http1` | `fictionet-engine-http1` | HTTP/1 client or server connection over a byte stream |
-| `crates/engines/http2` | `fictionet-engine-http2` | HTTP/2 client or server connection over a byte stream |
-| `crates/engines/http3` | `fictionet-engine-http3` | HTTP/3 endpoint over a QUIC stream provider |
-| `crates/engines/modbus` | `fictionet-engine-modbus` | Modbus TCP connection and transaction state |
-| `crates/engines/mptcp` | `fictionet-engine-mptcp` | Multipath TCP mapping checks and subflow binding |
-| `crates/engines/ssh` | `fictionet-engine-ssh` | SSH server transport, user authentication, and connection layers |
+| `dhcp` | DHCPv4 client and server | yes |
+| `dns` | DNS stub resolver and primary server | yes |
+| `http1` | HTTP/1.1 client or server connection | yes |
+| `http2` | HTTP/2 client or server connection | no |
+| `http3` | HTTP/3 connection over a QUIC provider you bring | no |
+| `modbus` | Modbus TCP connection | no |
+| `mptcp` | Data mapping of Multipath TCP | no |
+| `ssh` | SSH server: transport, login and channels | no |
 
-## Commands
+Two examples run an engine over the stack's UDP sockets:
 
-A translated crate (DHCP, DNS, HTTP/1) translates to
-`crates/engines/<name>/verification/generated/FictionetEngine<Name>.lean`:
-
-```bash
-cargo test -p fictionet-engine-<name>
-CARGO_TARGET_DIR=<dir> cargo xtask aeneas engine-<name>
-CARGO_TARGET_DIR=<dir> cargo xtask aeneas --check engine-<name>
-CARGO_TARGET_DIR=<dir> cargo xtask verify
+```sh
+cargo run -p fictionet-engine-dhcp --example client
+cargo run -p fictionet-engine-dns --example lookup
 ```
-
-Use `cargo xtask aeneas --check` to regenerate in a temporary directory and
-reject differences. `cargo xtask aeneas --help` documents the tool paths and
-environment variables. Every translator takes the shared translation lock.
-Run `lake build` in `crates/engines/<name>/verification/` after regeneration.

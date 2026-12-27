@@ -1,3 +1,6 @@
 # fictionet-layer-ip
 
-The IP layer implements IPv4, IPv6, and ICMP host behavior between link frames and transport datagrams without performing device I/O. See the [Fictionet SDK README](https://github.com/amlalabs/fictionet-sdk/blob/main/README.md) for the overall architecture and usage. The repository’s verification directory for this crate is [verification/](https://github.com/amlalabs/fictionet-sdk/tree/main/layers/ip/verification).
+The IP layer implements IPv4, IPv6, and ICMP host behavior between link frames and transport datagrams without performing device I/O.
+
+Programs use it through [`fictionet`](https://github.com/amlalabs/fictionet-sdk/tree/main/crates/fictionet). Its proofs are in
+[`verification/`](https://github.com/amlalabs/fictionet-sdk/tree/main/crates/layers/ip/verification).

@@ -1,19 +1,11 @@
-# Wire
+# fictionet-wire
 
-The `fictionet-wire` crate: the simulated network between a world's hosts.
-Hosts attach at ports on links with per-link delay and queue room, and the
-network forwards whole IP packets by longest-prefix IPv4/IPv6 routes with
-caller-supplied memory and no allocation.
+A simulated network that joins many hosts in one program. Each host has a
+port on a link, and each link has a delay and room for a number of packets.
+The network forwards whole IP packets by the longest matching route. It works
+on memory you give it and allocates nothing.
 
-## Layout
-
-- `crates/wire/src/`: `lib.rs` (`Network`, `Memory`, `Tables`, `Delivery`, `Dropped`), `header.rs`, `heap.rs`, `lookup.rs`, `setup.rs`, and `tests.rs`.
-- `crates/wire/verification/`: Aeneas translation (`generated/FictionetWire.lean`), network specification (`spec/`), and refinement proofs. See [`verification/README.md`](verification/README.md).
-
-## Commands
-
-```bash
-cargo test -p fictionet-wire
-CARGO_TARGET_DIR=<dir> cargo xtask aeneas network
-CARGO_TARGET_DIR=<dir> cargo xtask verify
-```
+It has a proof of its own, about this crate alone: a packet is never invented,
+goes only where the routes send it, and is delivered, dropped or held exactly
+once. See
+[`verification/`](https://github.com/amlalabs/fictionet-sdk/tree/main/crates/wire/verification).

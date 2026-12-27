@@ -1,3 +1,7 @@
 # fictionet-interface-frames
 
-Defines the Ethernet frame interface between the link layer and the device or other provider underneath it. See the [Fictionet SDK README](https://github.com/amlalabs/fictionet-sdk/blob/main/README.md) for project context. The repository contains this crate’s `verification/` directory.
+Defines the Ethernet frame interface between the link layer and the device or other provider underneath it.
+
+Programs use it through [`fictionet`](https://github.com/amlalabs/fictionet-sdk/tree/main/crates/fictionet). Its translation to
+Lean is in
+[`verification/`](https://github.com/amlalabs/fictionet-sdk/tree/main/crates/interfaces/frames/verification).

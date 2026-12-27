@@ -1,203 +1,18 @@
-Regenerate the whole source translations from the repository root:
+# Core's proofs
 
-```bash
-cargo xtask aeneas
-```
+What every other proof in the repository builds on.
 
-Use `cargo xtask aeneas --check` to regenerate in a temporary directory and
-reject differences. `cargo xtask aeneas --help` documents the tool paths and
-environment variables. Every translator takes the shared translation lock.
+- `Machine.lean`, `LayerRfc/`, `StackForm/`: what it means that a state
+  machine, a layer, or a stack of layers follows an RFC.
+- `StorageLaws.lean`: what a theorem may assume of the memory it is given.
+- `CoreProofs/`: proofs about core's own functions.
+- `entropy-spec/`, `admission-spec/`, `rtt-spec/`: the rules those are proved
+  against.
+- `generated/`: the Rust as Lean. Do not edit it; run
+  `cargo xtask aeneas core`.
 
-This library uses `crates/base/core/verification/generated/FictionetCore.lean`.
-Run `lake build core` at the root after regeneration. Before a merge, run
-`CARGO_TARGET_DIR=<dir> cargo xtask verify` at the root: every check of the
-workspace, this library's included.
-
-- `Machine.lean`: what a two-way machine's spec is (`Spec`, its `Laws`, and
-  its room, wake and `Progress` laws; the room question carries the item,
-  `roomBelow a x`, and an outlet fits a taker, `Outlet.fits`, when it holds
-  an item and the taker has room for whichever item it gives next). `Starts`
-  is what a constructor owes. `Spec.over` and `Spec.ofTransitions` build a
-  spec from another spec or from a protocol's transitions. Reads no
-  translation.
-- `Wakes.lean`: `Time::due` and `Time::earliest` are `Machine.lean`'s `Due`
-  and `earliest` (`due_spec`, `earliest_spec`).
-- `Kept.lean`: `Spec.kept`, a spec whose steps carry its invariant; it
-  keeps `Laws` and `Progress` and has the spec's runs. `Spec.Takes.le` and
-  `Spec.Takes.le_of_inv`: a measure no input and no timer work raises is not
-  raised by a step of a spec built from transitions.
-- `Pool.lean`: `PoolProofs.Lawful` describes storage whose `AsRef` and
-  `AsMut` share one slice view and preserve what is written back.
-  `arrayLawful` establishes the same property for arrays.
-- `StorageLaws.lean`: the laws a top theorem may assume of the storage a
-  user supplies, and the only hypotheses on it `#stack_shape` accepts
-  besides `PoolProofs.Lawful`: `Machines.Storage.SliceLawful` (`AsRef` and
-  `AsMut` show the same slice, and a write back is read back) and
-  `Machines.Storage.RowsLawful` (a row written back is read back, the
-  others unchanged).
-- `RfcRefines.lean`: what it is for an engine spec to refine its RFC spec.
-  `Rfc` is an RFC spec read as a set of logs, with what each event takes
-  and gives at the part's four sides and when it happened; `Rfc.ofRule` and
-  `Rfc.ofSteps` read a rule per event and a relation per event over the
-  RFC's own state. `Spec.RefinesRfc` has two halves. `Spec.AllowedBy`: each
-  step is RFC events, timed at the step, that took exactly what it took,
-  the log is always allowed, and every output given is one an event made.
-  `Spec.RequiredBy`: made outputs are offered, a side refuses input only
-  while an output is held, with room any offered input can be taken, with
-  nothing held and no wake nothing is owed, and deadlines are met.
-  `Spec.RefinesRfc.answers`: such an engine spec answers the first input it
-  is offered with an RFC event. `Spec.nothing_fails`: the engine spec that
-  does nothing refines no RFC spec, whatever its room, wake and spent say;
-  `Spec.nothing_allowed`: it meets the allowed half.
-- `LayerRfc.lean`: the same form for the layers of `crates/base/core/src/layer.rs`,
-  which hold nothing between two layers and are joined by calls
-  (`Calls.MeetsRfc`, over the translated traits `layer.Takes` and its
-  `layer.Layer`). A layer's items are what crossed its four sides in order
-  (`Calls.Ev`): from below the record the lower layer handed it (its octets
-  in it), taken or, with no room, offered and left; up a record it handed
-  up or the answer to a call of its API (`Calls.Told`); from above a unit
-  with its request, a refusal of the record it handed up, or a call of its
-  API (`Calls.Asked`); down a unit with its request or its own refusal,
-  which holds the record refused. `Calls.Kept`: the log is allowed, took
-  exactly the inputs, read, and made exactly the outputs handed over, in
-  order (nothing is held between layers). Each call returns and is timed at
-  the call; `arrive` takes its record, or leaves it only while the layer
-  owes an output (`Calls.Owes`, the step form's `roomBelow`); a unit the
-  layer gathers from several arrivals and holds in its own memory
-  (`Arrival::Held`) goes on as `Calls.HeldThen` says: handed up (`held`),
-  refused (`held_refused`) and let go (`release`), each keeping the form; its refusals
-  hold the record refused (`back`); `refused` right after an `Up`, of a
-  refusal that holds the record handed up (`backUp`), takes it; a call of
-  the layer's API (`Calls.Api`, a translated function over the shared
-  interfaces' call and answer records; `Api.none` for a layer with none)
-  is taken and its answer handed up; a record the layer owes up with no
-  input (`pull`: the link's address reports and parameters, a neighbour
-  found unreachable) is handed up one step a call (`layer.Pulled`: `Up`,
-  `Taken` on the way, `Nothing`), and a refusal of it is taken like one of
-  an arrival's record; `wrap` takes the unit and writes the
-  header in front of it, its output being the buffer padded with zeros to
-  the least length its header asks (`Header.least`, `Calls.pad`: the join
-  writes the padding on the layer's behalf), `emit` writes exactly the
-  length `prepare` answered; `header` answers `Later` only while the layer has work
-  (`Calls.Busy`), and `Never` with the error its SEND returns (RFC 1122
-  3.4) for a unit it can never send, the SEND taken and the error handed up
-  (`Asked.request`, `Told.never`); the layer above then drops that unit
-  (`unsent`), the SEND handed down and the error taken from below
-  (`Item.request`, `Ev.unsent`, `Took.never`); with `prepare` none, no
-  wake and `pull` answering `Nothing` the log is `Finished`;
-  deadlines are met. `Calls.nothing_fails`: the layer that does nothing
-  meets no RFC spec; `Calls.nothing_only_drops`: with any wake it meets only
-  one that lets every input be dropped (it owes nothing, so it never has
-  the room exception). `Calls.MeetsRfc.reach` and `Calls.RefinesRfc.reach`:
-  every state the calls a stack makes bring it to (`Calls.Reach`, API calls
-  included) keeps the form.
-- `LayerJoin.lean`: the joins of `crates/base/core/src/layer.rs`, with nothing about
-  any protocol and no spec between two layers. `Calls.chain_lawful`: a
-  `Chain` keeps each part's invariant with the parts `Linked` (the records
-  the lower handed up are what was offered to the upper, what the lower took
-  from above is what the upper handed down, refusals included); its API is
-  the upper layer's (`chainApi`). `chain_pull`, `pair_pull`: one step of
-  what a chain or pair owes up, a record the lower layer owes going to the
-  upper layer as an arrival does; the caller (net's poll) asks until
-  `Nothing`, so no join loops on a layer below it. `Calls.chain_answers`: a `Chain` takes a
-  refusal of what it handed up as its upper layer does, so chains nest on
-  either side. `Calls.pair_lawful`: a `Pair` keeps a `Merge` of its parts
-  by number (`Merge.arrivals_first`, `Merge.arrivals_second`: each upper
-  layer was offered exactly the records whose number is its own); its API
-  is either layer's (`pairApi`). A unit the lower layer of a chain holds
-  reaches the upper layer by `held_through` (`chain_held`); a record the
-  upper layer hands up from it has no layer above to go to and is let go,
-  which the chain's log shows (`Ev.lost`); a unit a chain's or pair's upper
-  layer holds is the chain's or pair's (`chain_heldOn`,
-  `pair_heldOn_first`, `pair_heldOn_second`). `Calls.pair_answers`: a
-  refusal from above
-  goes to the layer it names, which handed up the record it holds
-  (`pairBackUp`). Adjacent layers read the refusals they exchange by one
-  relation on the shared record (the upper's `back` is the lower's
-  `backUp`; a pair's is `pairBack`). An upper layer of a chain asks no least
-  length beyond its own header (`Calls.PadsNothing`, a fact of that layer
-  alone; `chain_padsNothing`, `pair_padsNothing`), so a chain's output is
-  its lower layer's, padded as the lower layer's header asks. `chain_reach_joined`,
-  `chain_pair_reach_joined`, `stack_reach_joined`
-  (`Chain l₁ (Chain l₂ (Pair u₁ u₂))`) and `iface_reach_joined`
-  (`Chain (Chain l₁ l₂) (Pair u₁ u₂)`, the shape `crates/net/src/iface.rs`
-  builds): from the per-layer `Calls.MeetsRfc` alone, every state reached
-  has each part's log allowed by its own RFC spec and adjacent parts
-  joined, refusals and the transports' API calls included (`Joined`,
-  `JoinedPair`). `Calls.Lawful.oneCall`: one call at a time the invariant
-  admits keeps it (`Lawful.reach` is it, call by call, `Reach.oneCall`).
-- `LayerOnTime.lean`: no deadline missed when polled. `Calls.OnTimeAt r l T`:
-  every event of the log is at `T` or before and the log can still be
-  finished from `T`. `MeetsRfc.wait`: it holds up to the wake.
-  `MeetsRfc.lawfulWithin`, `MeetsRfc.answersWithin`: in every call at a time
-  `T` (the time guard of `Lawful`), a layer that meets its RFC spec grows its
-  log by events timed at its clock at `T` and keeps it finishable from it
-  (`Stamped`, `Within`), so the joins carry the timing part by part.
-  `chain_wait`, `pair_wait`: a fact that moves up to each part's wake moves
-  up to a join's, whose wake is the least of its parts'. `DrivenReach`: the
-  calls of a driven run, each no earlier than the one before and no later
-  than the wake asked for.
-- `StackForm.lean`: the stack form, `Calls.StackMeetsRfc`, for the four-layer
-  stack nested right, `Chain l₁ (Chain l₂ (Pair u₁ u₂))`: each layer meets
-  its own RFC spec, every related state has its parts related to their parts
-  of the stack's log (`Part`) and joined (`StackRel`), and every call of the
-  stack at a time `T` keeps the relation with each part's events timed at its
-  clock at `T`. `stack_meets_rfc`: the four layers' `MeetsRfc` give it.
-  `StackMeetsRfc.reach`, `.joined` (the stack's frames are the bottom layer's,
-  what crossed its top side is the pair's), `.on_time` and `stack_on_time`:
-  on a driven run, no part misses a deadline its RFC spec sets.
-- `stack-consequences/`: the consequences D1 to D12 of the stack acceptance
-  test, stated over what crosses the stack's two outer sides (frames, the
-  user's calls and answers, clock readings) and read by the RFC specs'
-  codecs, each a `Prop` over the predicate the headline theorem will
-  conclude (`D1 Meets` and the others). `NonTrivial.lean`: the stack that
-  gives nothing meets the safety half of every joined spec that takes its
-  inputs (`silent_allowed`) and fails each consequence, so none follows
-  from the safety half (`D1_needs_required` and the others). `Frames.lean`:
-  the codecs read each frame the peer sends as the scenario says.
-- `rfc-form/`: `rfc/link`, `rfc/udp`, `rfc/ip` and `rfc/tcp` read as `Rfc`,
-  each as it is, a package of its own (`RfcFormLink.lean` and the others).
-  `RfcFormTcpHost.lean` reads `rfc/tcp` for a whole host
-  (`TcpProtoSpec.HostForm.form`): every connection record's logs by the
-  endpoint rules, each for its socket pair, and `rfc/tcp`'s host rules
-  between them (`Lookup.Dispatch`, `ClosedOk`, `ListenOk`, `IncHostOpenOk`).
-  `HostForm.record_iff_form` and `HostForm.allowed_one_record_iff`: a
-  record, and a host of one record, whose events name one pair are read as
-  `TcpProtoSpec.form` reads them over that pair's IP layer.
-  `Link.handsUp_refines`: a worked engine spec, the link's receive path,
-  refines `Eth.HandsUp`; `Link.nothing_not_receive`: the engine spec that
-  does nothing does not.
-- `tools/lean/acceptance/`: the RFC acceptance test (`RfcAcceptance.lean`:
-  `#rfc_acceptance`, `#rfc_coverage` and `#stack_shape`), which reads only
-  Lean. `CoreAcceptance.lean` here holds its examples on the translated
-  `serial.modulus` against `serial-spec`. See "The RFC acceptance test"
-  below.
-- `Timers.lean`: one theorem per translated function of `crates/base/core/src/timers.rs`
-  and `timers_refines`: for every row count `N` and capacity `C` a `usize`
-  holds, the translated `TimerTable<N, C>` meets
-  `TimersSpec.RequiredRowRefinement N C` (the spec package in `timers-spec`)
-  over every `usize` row, rows past `N` included, and every `u64` time.
-  `TimersFacts.lean`: facts about the spec's table that read no translation.
-- `Entropy.lean`: one theorem per translated function of
-  `crates/base/core/src/entropy.rs`. For the stream, every generator value whose
-  instance computes a spec generator (`Computes`) is all the proofs assume
-  about it, and `stream_obligations` says the translated stream meets every
-  field of `EntropySpec.StreamObligations` (the spec package
-  `entropy-spec`). The ChaCha20 block function is proved equal to
-  `Generator.chacha20`, which the spec defines from `CryptoSpec.chachaBlock`
-  (`chacha20_block_spec`), so `chacha20_stream_obligations`, the theorem for
-  `Stream::new`, has no hypothesis. `EntropyFacts.lean` holds the spec-only
-  lemmas it uses and reads no translation.
-- `CoreProofs/Effect/`: the effect lemmas of core's functions other
-  packages call (`Piece`, `Octets`, `Short::clone`, `Queue`'s `len`,
-  `is_empty`, `new` and the empty `pop`, `Address`, `Prefix`), one file per
-  function, each the only proof that unfolds it (`docs/proofs.md`,
-  section 3). Every package reads these functions through them.
-- `CoreProofs/Lemmas/Loop/`: the loop lemmas every package reads its loops
-  through: `loopSearch_iff` and `loopFold_iff` (`For.lean`),
-  `loopWhile_iff` (`While.lean`),
-  `loopChunks_iff` for loops over `chunks_exact` (`Chunks.lean`), and the
-  one admissibility proof fixpoint induction needs (`Admissible.lean`).
+Each file starts with what it states. `lake build core`, from the root of the
+repository, checks them.
 
 ## The RFC acceptance test
 
@@ -293,7 +108,7 @@ cache. To check one by hand: `lake build <lib>Acceptance`.
    A function with universe parameters (a generic `K : Type _` of the
    Rust) is taken at the universes the statement uses it at; the statement
    must use it at one instantiation, and `m` has its type there.
-5. **It is proved honestly.** `t`, `w` and `r` rest only on `propext`,
+5. **Its proof is whole.** `t`, `w` and `r` rest only on `propext`,
    `Classical.choice` and `Quot.sound` (no `sorry`, `admit`, `axiom`,
    `native_decide` or `bv_decide`). That no hand-written file raises
    `maxHeartbeats` or `synthInstance.maxHeartbeats` is checked once for the
@@ -438,6 +253,6 @@ shape: RFC 863's Discard service, translated from
 constructor builds on any port it accepts.
 `crates/base/core-examples/verification/CoreExamplesAcceptance.lean` shows it
 passing, and one variant refused for each way to break the shape. The
-refusals of today's layer theorems are in `LayerUdpAcceptance.lean` and
+refusals of the layer theorems are in `LayerUdpAcceptance.lean` and
 `LayerIpAcceptance.lean` (`crates/layers/udp/verification`,
 `crates/layers/ip/verification`), under `#guard_msgs`.
