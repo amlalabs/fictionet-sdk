@@ -44,31 +44,44 @@ def asn1.clock_finish
         else
           let i1 ← hour * 60#u64
           let «local» ← i1 + minute
-          let (utc_minute, utc_last_day) ←
-            if negative
+          if negative
+          then
+            let sum ← «local» + offset
+            if sum < 1440#u64
             then
-              do
-              let sum ← «local» + offset
-              if sum < 1440#u64
-              then ok (sum, day = days)
-              else
-                let i2 ← sum - 1440#u64
-                let i3 ← day + 1#u64
-                ok (i2, i3 = days)
+              if sum = 1439#u64
+              then
+                if day = days
+                then ok (core.result.Result.Ok ())
+                else ok (core.result.Result.Err asn1.Error.Time)
+              else ok (core.result.Result.Err asn1.Error.Time)
             else
-              if «local» >= offset
-              then do
-                   let i2 ← «local» - offset
-                   ok (i2, day = days)
-              else
-                do
-                let i2 ← «local» + 1440#u64
-                let i3 ← i2 - offset
-                ok (i3, day = 1#u64)
-          let i2 ← 23#u64 * 60#u64
-          let i3 ← i2 + 59#u64
-          if (utc_minute = i3) && utc_last_day
-          then ok (core.result.Result.Ok ())
-          else ok (core.result.Result.Err asn1.Error.Time)
+              let i2 ← sum - 1440#u64
+              if i2 = 1439#u64
+              then
+                let i3 ← day + 1#u64
+                if i3 = days
+                then ok (core.result.Result.Ok ())
+                else ok (core.result.Result.Err asn1.Error.Time)
+              else ok (core.result.Result.Err asn1.Error.Time)
+          else
+            if «local» >= offset
+            then
+              let i2 ← «local» - offset
+              if i2 = 1439#u64
+              then
+                if day = days
+                then ok (core.result.Result.Ok ())
+                else ok (core.result.Result.Err asn1.Error.Time)
+              else ok (core.result.Result.Err asn1.Error.Time)
+            else
+              let i2 ← «local» + 1440#u64
+              let i3 ← i2 - offset
+              if i3 = 1439#u64
+              then
+                if day = 1#u64
+                then ok (core.result.Result.Ok ())
+                else ok (core.result.Result.Err asn1.Error.Time)
+              else ok (core.result.Result.Err asn1.Error.Time)
 
 end fictionet_proto_asn1

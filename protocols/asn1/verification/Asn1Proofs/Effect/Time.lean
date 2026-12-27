@@ -71,6 +71,9 @@ theorem clock_finish_effect (clock day days : U64) (utc : Bool) :
   obtain ⟨mi, hmi, hmiv⟩ := rem_u64_ok i 100#u64 (by decide)
   obtain ⟨se, hse, hsev⟩ := rem_u64_ok clock 100#u64 (by decide)
   rw [hiv] at hmiv
+  change h.val = clock.val / 10000 at hhv
+  change mi.val = clock.val / 100 % 100 at hmiv
+  change se.val = clock.val % 100 at hsev
   unfold asn1.clock_finish
   simp only [hh, hi, hmi, hse, bind_tc_ok, bind_ok]
   by_cases hgt : h > 23#u64
@@ -90,6 +93,7 @@ theorem clock_finish_effect (clock day days : U64) (utc : Bool) :
         have : clock.val % 100 < 60 := by scalar_tac
         simp [show clock.val / 10000 ≤ 23 by omega, show clock.val / 100 % 100 ≤ 59 by omega, this]
       · simp only [slt, ↓reduceIte]
+        have hse_ge : 60 ≤ se.val := by scalar_tac
         by_cases hbad : utc || (se != 60#u64)
         · simp only [hbad, ↓reduceIte]
           have hno : ¬ (clock.val % 100 < 60 ∨ (utc = false ∧ clock.val % 100 = 60 ∧
@@ -99,9 +103,7 @@ theorem clock_finish_effect (clock day days : U64) (utc : Bool) :
         · simp only [hbad, Bool.false_eq_true, ↓reduceIte]
           have hutcF : utc = false := by cases utc <;> simp_all
           have hse60 : se.val = 60 := by
-            have : ¬ (se != 60#u64) := by cases utc <;> simp_all
-            have heq : se = 60#u64 := by simpa using this
-            rw [heq]; rfl
+            cases utc <;> simp_all [eq_iff_val]
           obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec (U64.mul_spec (x := h) (y := 60#u64) (by scalar_tac))
           obtain ⟨loc, hloc, hlocv⟩ := Library.ok_of_spec (U64.add_spec (x := i1) (y := mi) (by scalar_tac))
           have hge0 : loc ≥ 0#u64 := by scalar_tac
@@ -116,24 +118,30 @@ theorem clock_finish_effect (clock day days : U64) (utc : Bool) :
           · simp only [hu1439, ↓reduceIte]
             have ⟨h23, m59⟩ := hiff.mp hu1439
             by_cases hdd : day = days
-            · simp [hdd, hutcF, show clock.val % 100 = 60 by omega, h23, m59,
-                show clock.val / 10000 ≤ 23 by omega, show clock.val / 100 % 100 ≤ 59 by omega]
             · simp only [hdd, ↓reduceIte]
-              have hno : ¬ (clock.val % 100 < 60 ∨ (utc = false ∧ clock.val % 100 = 60 ∧
-                  clock.val / 10000 = 23 ∧ clock.val / 100 % 100 = 59 ∧ day = days)) := by
+              have hyes : clock.val / 10000 ≤ 23 ∧ clock.val / 100 % 100 ≤ 59 ∧
+                  (clock.val % 100 < 60 ∨ (utc = false ∧ clock.val % 100 = 60 ∧
+                    clock.val / 10000 = 23 ∧ clock.val / 100 % 100 = 59 ∧ day = days)) :=
+                ⟨by omega, by omega, Or.inr ⟨hutcF, by omega, h23, m59, hdd⟩⟩
+              rw [if_pos hyes]
+            · simp only [hdd, ↓reduceIte]
+              have hno : ¬ (clock.val / 10000 ≤ 23 ∧ clock.val / 100 % 100 ≤ 59 ∧
+                  (clock.val % 100 < 60 ∨ (utc = false ∧ clock.val % 100 = 60 ∧
+                    clock.val / 10000 = 23 ∧ clock.val / 100 % 100 = 59 ∧ day = days))) := by
                 intro hok
-                rcases hok with hlt60 | ⟨_, _, _, _, hdd'⟩
+                rcases hok.2.2 with hlt60 | hleap
                 · omega
-                · exact hdd hdd'
-              simp [hno]
+                · exact hdd hleap.2.2.2.2
+              rw [if_neg hno]
           · simp only [hu1439, ↓reduceIte]
-            have hno : ¬ (clock.val % 100 < 60 ∨ (utc = false ∧ clock.val % 100 = 60 ∧
-                clock.val / 10000 = 23 ∧ clock.val / 100 % 100 = 59 ∧ day = days)) := by
+            have hno : ¬ (clock.val / 10000 ≤ 23 ∧ clock.val / 100 % 100 ≤ 59 ∧
+                (clock.val % 100 < 60 ∨ (utc = false ∧ clock.val % 100 = 60 ∧
+                  clock.val / 10000 = 23 ∧ clock.val / 100 % 100 = 59 ∧ day = days))) := by
               intro hok
-              rcases hok with hlt60 | ⟨_, _, h23, m59, _⟩
+              rcases hok.2.2 with hlt60 | hleap
               · omega
-              · exact hu1439 (hiff.mpr ⟨h23, m59⟩)
-            simp [hno]
+              · exact hu1439 (hiff.mpr ⟨hleap.2.2.1, hleap.2.2.2.1⟩)
+            rw [if_neg hno]
 
 theorem full_year_effect (y : U64) (hy : y.val < 1000000) (utc : Bool) :
     ∃ fy : U64, asn1.full_year y utc = ok fy ∧
@@ -365,11 +373,14 @@ theorem time_finish_effect (s : asn1.Check) (utc : Bool) (hutc : decide (s.tag.n
     rcases hp with hp | hp | hp <;> rw [hp]
     · simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte]
       have hne : ¬ (0#u8 = 3#u8) := by decide
-      simp [hne]
+      simp only [hne, and_false, ↓reduceIte]
+      rfl
     · simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte]
       have hne : ¬ (1#u8 = 3#u8) := by decide
-      simp [hne]
-    · rw [calendar_finish_effect s utc hfull hv]
+      simp only [hne, and_false, ↓reduceIte]
+      rfl
+    · change s.calendar_finish utc 0#u64 false = _
+      rw [calendar_finish_effect s utc hfull hv]
       simp only [and_true]
   · simp only [hfull, ↓reduceIte, bind_tc_ok, bind_ok, Library.result_branch_err,
       Library.result_residual_same, false_and]
