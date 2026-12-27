@@ -38,6 +38,21 @@ theorem bind_ok_inv {α β : Type _} {x : Result α} {f : α → Result β} {r :
     (h : Aeneas.Std.bind x f = ok r) : ∃ a, x = ok a ∧ f a = ok r :=
   bind_eq_ok.mp h
 
+/-- Two binds of one call are equal when their rests agree on every value the call answers. A call
+that fails or never answers gives the rest nothing to read. -/
+theorem bind_congr_of_ok {α β : Type _} {x : Result α} {f g : α → Result β}
+    (same : ∀ a, x = ok a → f a = g a) : Aeneas.Std.bind x f = Aeneas.Std.bind x g := by
+  cases x with
+  | ret a => simpa only [bind_ok] using same a rfl
+  | vis i k =>
+    cases i with
+    | fail e =>
+      simp only [bind_vis]
+      congr 1
+      funext o
+      exact nomatch o
+  | div => simp only [bind_div]
+
 theorem ok_inj {α : Type _} {a b : α} (h : (ok a : Result α) = ok b) : a = b := by
   rw [Result.ok.injEq] at h
   exact h

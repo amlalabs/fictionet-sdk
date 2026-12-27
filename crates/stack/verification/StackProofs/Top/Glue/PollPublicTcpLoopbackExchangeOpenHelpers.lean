@@ -2,6 +2,7 @@ import StackProofs.Effect.Sockets.TcpReadInto
 import StackProofs.Top.Glue.PollTcpRowReads
 import StackProofs.Top.Glue.PollTcpRecvNone
 import TcpLayer.Top.Calls.Reads
+import TcpLayer.Top.DeviceMtu.Write
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSetup
 import TcpLayer.Effect.Tcp.HostCall
 import TcpLayer.Effect.Tcp.HostSet
@@ -70,8 +71,7 @@ theorem loopback_native_tcp_new_start
   · cases Result.ok_injective created
   obtain ⟨_, _, returned⟩ := Library.bind_ok_inv created
   obtain rfl := Option.some.inj (Result.ok_injective returned)
-  rw [TcpEffect.Tcp.set_device_mtu_eq] at mtu
-  obtain rfl := Result.ok_injective mtu
+  obtain rfl := TcpDeviceMtu.tcp_set_device_mtu_eq.mp mtu
   exact ⟨rfl, rfl⟩
 
 theorem BareIpLoopbackTcpPairFixture.host_start

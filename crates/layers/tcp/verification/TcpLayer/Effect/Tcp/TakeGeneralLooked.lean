@@ -29,21 +29,6 @@ namespace TcpLayerTakeGeneralLooked
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
-/-- A bind whose continuations agree on every value its first step answers:
-the only other answers stop the bind (a failure has no value to go on). -/
-theorem bind_congr_of_ok {α β : Type} {x : Result α} {f g : α → Result β}
-    (same : ∀ a, x = ok a → f a = g a) : Aeneas.Std.bind x f = Aeneas.Std.bind x g := by
-  cases x with
-  | ret r => simp only [bind_ok]; exact same r rfl
-  | vis i k =>
-    cases i with
-    | fail e =>
-      simp only [bind_vis]
-      congr 1
-      funext o
-      exact nomatch o
-  | div => simp only [bind_div]
-
 /-- On a host whose clock is `now`, the path with no lookup is
 `take_general_with_mtu`: its own step changes nothing. -/
 theorem general_unlooked (s : Tcp M Bf Rn Rw Ow) (now : U64)
@@ -84,7 +69,7 @@ theorem looked_found (s : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segm
     Tcp.take_general_looked mem s network bytes syns ce now mtu (.Found at_) =
       Tcp.take_general_looked mem s network bytes syns ce now mtu .Unlooked := by
   unfold Tcp.take_general_looked
-  refine bind_congr_of_ok (fun received decode => ?_)
+  refine Library.bind_congr_of_ok (fun received decode => ?_)
   cases received with
   | Ok d => simp only [named d decode]
   | Err e => rfl
@@ -98,7 +83,7 @@ theorem looked_missing (s : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.se
     Tcp.take_general_looked mem s network bytes syns ce now mtu .Missing =
       Tcp.take_general_looked mem s network bytes syns ce now mtu .Unlooked := by
   unfold Tcp.take_general_looked
-  refine bind_congr_of_ok (fun received decode => ?_)
+  refine Library.bind_congr_of_ok (fun received decode => ?_)
   cases received with
   | Ok d => simp only [none_named d decode]
   | Err e => rfl

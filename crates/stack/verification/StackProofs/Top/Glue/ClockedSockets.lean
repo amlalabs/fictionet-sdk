@@ -1,5 +1,4 @@
 import Library
-import TcpLayer.Effect.Result.BindCongrOk
 import TcpLayer.Top.Calls.SetMicros
 import FictionetStack.Groups.iface_InterfaceOf_advance_clocks
 import FictionetStack.Groups.Stack_impl_last_now
@@ -61,7 +60,7 @@ theorem advance_clocks_eq (tcp : sockets.TcpMemory TM TE B G C O)
       let (eff, self1) ← iface.InterfaceOf.advance_time self timestamp
       ok (eff, self1, clockedSockets ss self1.stack.last_now self1.clockMicros)) := by
   unfold iface.InterfaceOf.advance_clocks Stack.impl.last_now
-  refine TcpEffect.bind_congr_of_ok _ _ _ fun ⟨eff, timed⟩ advanced => ?_
+  refine Library.bind_congr_of_ok fun ⟨eff, timed⟩ advanced => ?_
   simp only [Std.bind_ok, Std.uncurry_apply_pair, StackTime.total_micros_eq, TcpTop.set_micros, lift,
     iface.InterfaceOf.clockMicros, advance_time_gives_now advanced]
 
