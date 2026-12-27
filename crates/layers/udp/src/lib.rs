@@ -1939,8 +1939,9 @@ impl<M: Memory> Udp<M> {
     }
 
     /// Marks the socket `prepare` chose as deferred at `now` until time
-    /// advances or `Layer::unblocked` fires, advancing `turn` so other
-    /// sockets can still send.
+    /// advances or `Layer::unblocked` fires. Other sockets can still send;
+    /// `turn` stays, so that the sockets that waited longest go first when
+    /// what they wait for is there for only some of them.
     #[cold]
     #[inline(never)]
     fn deferred_chosen(&mut self, now: u64) {
@@ -1952,8 +1953,6 @@ impl<M: Memory> Udp<M> {
                 s.deferred = true;
             }
             self.deferred_at = now;
-            let next = at + 1;
-            self.turn = if next < count { next } else { 0 };
         }
     }
 

@@ -37,16 +37,14 @@ structure UdpWaitMarked (mem : memory.Memory UM U P Rows Addr) (plain s' : UdpSt
 /-- Native `deferred` returns on any table with `n` rows. -/
 theorem udp_deferred_returns {mem : memory.Memory UM U P Rows Addr}
     (laws : RowsOk (uRowsNw mem)) {n : Usize} {s : UdpState} {now : U64}
-    (count : (uRowsNw mem).count s.rows = ok n) (inside : s.chosen.val < n.val) :
+    (count : (uRowsNw mem).count s.rows = ok n) :
     ∃ s', udpDeferred mem s now = ok s' := by
   unfold udpDeferred Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
     Udp.deferred_chosen
   obtain ⟨o, back, _, hMut⟩ := laws.law.agree s.rows s.chosen
-  obtain ⟨next, hNext, _⟩ := Library.ok_of_spec
-    (Usize.add_spec (x := s.chosen) (y := 1#usize) (by have := n.hBounds; scalar_tac))
-  simp only [count, Std.bind_ok, hMut, hNext]
+  simp only [count, Std.bind_ok, hMut]
   split
-  · cases o <;> simp only [Std.uncurry_apply_pair, Std.bind_ok] <;> split <;> exact ⟨_, rfl⟩
+  · cases o <;> exact ⟨_, rfl⟩
   · exact ⟨_, rfl⟩
 
 theorem udp_wait_deferred_of_run {mem : memory.Memory UM U P Rows Addr}
@@ -61,7 +59,7 @@ theorem udp_wait_deferred_of_run {mem : memory.Memory UM U P Rows Addr}
   obtain ⟨_, empty⟩ | ⟨sock', row', fields, countM, reads⟩ := effect
   · rw [row] at empty; cases Library.ok_inj empty
   obtain rfl := Option.some.inj (Library.ok_inj (row.symm.trans row'))
-  obtain ⟨plain, alone⟩ := udp_deferred_returns laws count inside (now := now)
+  obtain ⟨plain, alone⟩ := udp_deferred_returns laws count (now := now)
   have chosenM : marked'.chosen = ready.chosen := by rw [fields]
   have turnM : marked'.turn = ready.turn := by rw [fields]
   have a := udp_deferred_row_of_run laws count inside alone
@@ -77,7 +75,7 @@ theorem udp_wait_deferred_of_run {mem : memory.Memory UM U P Rows Addr}
   by_cases early : now < core.num.U64.MAX
   · obtain ⟨fa, ta, ra⟩ := a.marked early
     obtain ⟨fb, tb, rb⟩ := b.marked early
-    have turn : s'.turn = plain.turn := UScalar.eq_of_val_eq (tb.trans ta.symm)
+    have turn : s'.turn = plain.turn := tb.trans (turnM.trans ta.symm)
     refine ⟨?_, b.count.trans a.count.symm, ⟨_, ra sock row, queued, rb _ rowM⟩, others⟩
     rw [turn, fields] at fb
     rw [fa]

@@ -326,13 +326,11 @@ theorem udpDeferredChosen_aged (storage : UdpStorageLaws mem) {u next : Udp} {ti
   pop run
   split at run
   · obtain ⟨⟨o, back⟩, row, run⟩ := Library.bind_ok_inv run
-    obtain ⟨mid, wrote, run⟩ := Library.bind_ok_inv run
-    pop run
-    have step : UdpRowsAged mem u.rows mid := by
-      cases o with
-      | none => cases Library.ok_inj wrote; exact .missing storage.rows row
-      | some old => cases Library.ok_inj wrote; exact .write storage.rows row ⟨⟨rfl, rfl, rfl, .refl _⟩, .refl _⟩
-    split at run <;> (cases Library.ok_inj run; exact .of_rows step)
+    cases o with
+    | none => cases Library.ok_inj run; exact .of_rows (.missing storage.rows row)
+    | some old =>
+      cases Library.ok_inj run
+      exact .of_rows (.write storage.rows row ⟨⟨rfl, rfl, rfl, .refl _⟩, .refl _⟩)
   · cases Library.ok_inj run; exact .of_rows (.refl _)
 
 theorem udpNextSenderMaybeDeferred_aged (storage : UdpStorageLaws mem) {u next : Udp} {now : U64}

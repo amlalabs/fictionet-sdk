@@ -283,18 +283,15 @@ private theorem deferred_chosen_step (laws : RowsOk (rowsInst mem)) {n i : Usize
   · obtain ⟨o, back, acc⟩ := laws.law.agree s1.rows i
     obtain rfl := Library.ok_inj (acc.row.symm.trans read)
     have wrote := laws.law.write s1.rows i sock back acc.row_mut { sock with deferred := true }
-    obtain ⟨i1, adds, _⟩ := usize_succ i n inside
     have lt : i < n := inside
     let next : Udp X M P R AD := { s1 with
       rows := back (some { sock with deferred := true })
-      turn := if i1 < n then i1 else 0#usize
       chosen := core.num.Usize.MAX
       deferred_at := now }
     have run : Udp.deferred_chosen mem { s1 with chosen := i } now = ok next := by
       unfold Udp.deferred_chosen
       simp only [show (rowsInst mem).count s1.rows = ok n from sel.table.count, Std.bind_ok,
-        lt, early, decide_true, Bool.and_self, ↓reduceIte, acc.row_mut, uncurry_apply_pair, adds]
-      by_cases hn : i1 < n <;> simp [hn, next]
+        lt, early, decide_true, Bool.and_self, ↓reduceIte, acc.row_mut, uncurry_apply_pair, next]
     have here : (rowsInst mem).row next.rows i = ok (some { sock with deferred := true }) :=
       (wrote.rows i).trans (ite_eq_left rfl)
     have others : ∀ j, j ≠ i → (rowsInst mem).row next.rows j = (rowsInst mem).row s1.rows j := fun j other =>
@@ -701,18 +698,15 @@ theorem udp_waiting_v6_deferred_work_lt
       obtain ⟨o, back, acc⟩ := laws.law.agree marked.rows i
       obtain rfl := Library.ok_inj (acc.row.symm.trans here)
       have wrote := laws.law.write marked.rows i _ back acc.row_mut { sock with wait_v6 := .Resolving hop, deferred := true }
-      obtain ⟨i1, adds, _⟩ := usize_succ i n inside
       have lt : i < n := inside
       let last : Udp X M P R AD := { marked with
         rows := back (some { sock with wait_v6 := .Resolving hop, deferred := true })
-        turn := if i1 < n then i1 else 0#usize
         chosen := core.num.Usize.MAX
         deferred_at := now }
       have deferRun : Udp.deferred_chosen mem marked now = ok last := by
         unfold Udp.deferred_chosen
         simp only [show (rowsInst mem).count marked.rows = ok n from markedReads.count, Std.bind_ok,
-          markedChosen, lt, early', decide_true, Bool.and_self, ↓reduceIte, acc.row_mut, uncurry_apply_pair, adds]
-        by_cases hn : i1 < n <;> simp [hn, last]
+          markedChosen, lt, early', decide_true, Bool.and_self, ↓reduceIte, acc.row_mut, uncurry_apply_pair, last]
       obtain rfl := Library.ok_inj (deferRun.symm.trans defer)
       have here' : (rowsInst mem).row last.rows i = ok (some { sock with wait_v6 := .Resolving hop, deferred := true }) :=
         (wrote.rows i).trans (ite_eq_left rfl)

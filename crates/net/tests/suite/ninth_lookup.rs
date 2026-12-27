@@ -320,7 +320,7 @@ fn silent_hosts_are_asked_for_eight_at_a_time() {
 /// has its turns, and each turn is of three requests.
 #[test]
 fn silent_hosts_sent_to_again_leave_no_host_out() {
-    for n in [8, 9, 12, 16] {
+    for n in [8, 9, 12, 16, 20, 40] {
         let mut w = world(n);
         for at in (5000..120_000).step_by(1000) {
             for h in FIRST..FIRST + n {

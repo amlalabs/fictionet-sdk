@@ -245,15 +245,13 @@ private theorem udp_deferred_chosen_txMonotone (law : RowsLawful RowsInst) {u ne
   unfold Udp.deferred_chosen at run
   pop run; split at run
   · obtain ⟨⟨o, back⟩, hRow, run⟩ := Library.bind_ok_inv run
-    obtain ⟨newRows, hWr, run⟩ := Library.bind_ok_inv run
-    pop run
-    have hStep : UdpRowsTxEmptyMonotone mem u { u with rows := newRows } := by
-      cases o with
-      | none =>
-        cases Library.ok_inj hWr; rw [law.2.2.2 _ _ _ hRow]; exact .refl u
-      | some old =>
-        cases Library.ok_inj hWr; exact .of_write_tx_mono law hRow id
-    split at run <;> (cases Library.ok_inj run; exact hStep.trans (.of_rows_eq rfl))
+    cases o with
+    | none =>
+      cases Library.ok_inj run; rw [law.2.2.2 _ _ _ hRow]; exact .of_rows_eq rfl
+    | some old =>
+      cases Library.ok_inj run
+      exact (UdpRowsTxEmptyMonotone.of_write_tx_mono (next := { old with deferred := true }) law hRow id).trans
+        (.of_rows_eq rfl)
   · cases Library.ok_inj run; exact .of_rows_eq rfl
 
 private theorem udp_next_sender_maybe_deferred_txMonotone (law : RowsLawful RowsInst)
