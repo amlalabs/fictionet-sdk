@@ -189,22 +189,19 @@ pub fn patch(buf: &mut [u8], base: usize, check: usize, at: usize, new: &[u8]) {
 pub(crate) fn tcp_at(frame: &[u8]) -> Option<(usize, usize)> {
     let p = frames::ip_of(frame);
     let v = frames::view(p)?;
-    if v.protocol != 6 {
-        return None;
-    }
-    let (ip_len, offset) = if v.src.is_ipv4() {
-        let flags = u16::from_be_bytes([p[6], p[7]]);
-        (
-            usize::from(u16::from_be_bytes([p[2], p[3]])),
-            flags & 0x1fff,
-        )
+    let field = |at: usize| Some(u16::from_be_bytes([*p.get(at)?, *p.get(at + 1)?]));
+    let (ip_len, protocol, header, offset) = if v.src.is_ipv4() {
+        (field(2)?, v.protocol, v.header, field(6)? & 0x1fff)
+    } else if v.fragment {
+        (40 + field(4)?, *p.get(40)?, v.header + 8, field(42)? >> 3)
     } else {
-        (40 + usize::from(u16::from_be_bytes([p[4], p[5]])), 0)
+        (40 + field(4)?, v.protocol, v.header, 0)
     };
-    if offset != 0 {
+    if protocol != 6 || offset != 0 {
         return None;
     }
-    let t = frames::ETH + v.header;
+    let ip_len = usize::from(ip_len);
+    let t = frames::ETH + header;
     if frame.len() < t + 20 {
         return None;
     }
@@ -1304,6 +1301,44 @@ mod tests {
     fn window_of(frame: &[u8]) -> u16 {
         let t = frames::ETH + 20;
         u16::from_be_bytes([frame[t + 14], frame[t + 15]])
+    }
+
+    #[test]
+    fn the_first_ipv6_fragment_of_a_segment_is_rewritten_like_a_whole_one() {
+        // A sender told of a small path may put a Fragment header before the
+        // segment instead of sending less in it (RFC 8200 4.5).
+        let (peer, own): (std::net::IpAddr, std::net::IpAddr) =
+            ("fd00::2".parse().unwrap(), "fd00::1".parse().unwrap());
+        let mut options = vec![1, 1, 8, 10];
+        options.extend_from_slice(&100u32.to_be_bytes());
+        options.extend_from_slice(&900u32.to_be_bytes());
+        let seg = frames::Seg {
+            sport: 2,
+            dport: 1,
+            seq: 5,
+            ack: 6,
+            flags: flag::ACK,
+            window: 4000,
+            payload: vec![7; 200],
+            options,
+        };
+        let tcp = frames::tcp(peer, own, &seg);
+        let mut edge = r13_edge(|x| {
+            x.wrap[1] = Some(Wrap {
+                seq_before: None,
+                ts_before: Some(1),
+            });
+        });
+        let mut sent: Vec<Vec<u8>> = frames::fragments(peer, own, 6, 9, &frames::cut(&tcp, 104))
+            .iter()
+            .map(|p| frames::ethernet([2; 6], [1; 6], p))
+            .collect();
+        for f in &mut sent {
+            assert!(!edge.outbound(Direction::In, 0, f));
+        }
+        let mut wanted = tcp;
+        patch(&mut wanted, 0, 16, 24, &u32::MAX.to_be_bytes());
+        assert_eq!(reassembled(&sent), wanted);
     }
 
     #[test]

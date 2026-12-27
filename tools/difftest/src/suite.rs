@@ -36,6 +36,9 @@ pub enum Kind {
     /// rattle-network.
     #[cfg(feature = "rattle")]
     Rattle,
+    /// Formal-TCPIP.
+    #[cfg(feature = "formal-tcpip")]
+    Formal,
 }
 
 /// Turns at the C stacks' libraries.
@@ -115,6 +118,8 @@ impl Kind {
             Self::Gvisor => Box::new(crate::gvisor::Host::new(config, 0)),
             #[cfg(feature = "rattle")]
             Self::Rattle => Box::new(crate::rattle::Host::new(config, 0)),
+            #[cfg(feature = "formal-tcpip")]
+            Self::Formal => Box::new(crate::formal_tcpip::Host::new(config, 0)),
         }
     }
 }
@@ -147,6 +152,10 @@ impl Kind {
     pub const fn isn_from_seed(self) -> bool {
         #[cfg(feature = "rattle")]
         if matches!(self, Self::Rattle) {
+            return true;
+        }
+        #[cfg(feature = "formal-tcpip")]
+        if matches!(self, Self::Formal) {
             return true;
         }
         matches!(self, Self::Ours | Self::Smol)
@@ -257,6 +266,21 @@ pub enum Pairing {
     /// smoltcp against rattle-network, in-process.
     #[cfg(feature = "rattle")]
     SmolRattle,
+    /// Formal-TCPIP against Linux.
+    #[cfg(feature = "formal-tcpip")]
+    FormalLinux,
+    /// Formal-TCPIP against Fictionet, in-process.
+    #[cfg(feature = "formal-tcpip")]
+    FormalOurs,
+    /// Formal-TCPIP against smoltcp, in-process.
+    #[cfg(feature = "formal-tcpip")]
+    FormalSmol,
+    /// Fictionet against Formal-TCPIP, in-process.
+    #[cfg(feature = "formal-tcpip")]
+    OursFormal,
+    /// smoltcp against Formal-TCPIP, in-process.
+    #[cfg(feature = "formal-tcpip")]
+    SmolFormal,
 }
 
 impl Pairing {
@@ -268,6 +292,8 @@ impl Pairing {
             Self::SmolLinux => "s",
             #[cfg(feature = "lwip")]
             Self::LwipLinux => "l",
+            #[cfg(feature = "formal-tcpip")]
+            Self::FormalLinux => "f",
             _ => "x",
         }
     }
@@ -318,6 +344,16 @@ impl Pairing {
             Self::OursRattle => "ours>rattle",
             #[cfg(feature = "rattle")]
             Self::SmolRattle => "smol>rattle",
+            #[cfg(feature = "formal-tcpip")]
+            Self::FormalLinux => "formal>linux",
+            #[cfg(feature = "formal-tcpip")]
+            Self::FormalOurs => "formal>ours",
+            #[cfg(feature = "formal-tcpip")]
+            Self::FormalSmol => "formal>smol",
+            #[cfg(feature = "formal-tcpip")]
+            Self::OursFormal => "ours>formal",
+            #[cfg(feature = "formal-tcpip")]
+            Self::SmolFormal => "smol>formal",
         }
     }
 
@@ -326,6 +362,8 @@ impl Pairing {
             Self::OursLinux | Self::SmolLinux => true,
             #[cfg(feature = "lwip")]
             Self::LwipLinux => true,
+            #[cfg(feature = "formal-tcpip")]
+            Self::FormalLinux => true,
             _ => false,
         }
     }
@@ -343,6 +381,8 @@ impl Pairing {
             Self::OursGvisor => true,
             #[cfg(feature = "rattle")]
             Self::OursRattle => true,
+            #[cfg(feature = "formal-tcpip")]
+            Self::OursFormal => true,
             _ => false,
         }
     }
@@ -370,6 +410,10 @@ impl Pairing {
             Self::SmolRattle => Kind::Smol,
             #[cfg(feature = "rattle")]
             Self::RattleOurs | Self::RattleSmol => Kind::Rattle,
+            #[cfg(feature = "formal-tcpip")]
+            Self::SmolFormal => Kind::Smol,
+            #[cfg(feature = "formal-tcpip")]
+            Self::FormalLinux | Self::FormalOurs | Self::FormalSmol => Kind::Formal,
             _ => Kind::Ours,
         }
     }
@@ -397,6 +441,10 @@ impl Pairing {
             Self::RattleSmol => Kind::Smol,
             #[cfg(feature = "rattle")]
             Self::OursRattle | Self::SmolRattle => Kind::Rattle,
+            #[cfg(feature = "formal-tcpip")]
+            Self::FormalSmol => Kind::Smol,
+            #[cfg(feature = "formal-tcpip")]
+            Self::OursFormal | Self::SmolFormal => Kind::Formal,
             _ => Kind::Ours,
         }
     }
@@ -453,6 +501,17 @@ impl Pairing {
             ],
         ]
         .concat();
+        #[cfg(feature = "formal-tcpip")]
+        let all = [
+            all,
+            vec![
+                Self::FormalOurs,
+                Self::FormalSmol,
+                Self::OursFormal,
+                Self::SmolFormal,
+            ],
+        ]
+        .concat();
         all
     }
 
@@ -462,6 +521,8 @@ impl Pairing {
         let all = vec![Self::OursLinux, Self::SmolLinux];
         #[cfg(feature = "lwip")]
         let all = [all, vec![Self::LwipLinux]].concat();
+        #[cfg(feature = "formal-tcpip")]
+        let all = [all, vec![Self::FormalLinux]].concat();
         all
     }
 
@@ -477,6 +538,8 @@ impl Pairing {
         let all = [all, vec![Self::GvisorOurs, Self::OursGvisor]].concat();
         #[cfg(feature = "rattle")]
         let all = [all, vec![Self::RattleOurs, Self::OursRattle]].concat();
+        #[cfg(feature = "formal-tcpip")]
+        let all = [all, vec![Self::FormalOurs, Self::OursFormal]].concat();
         all
     }
 
@@ -494,6 +557,8 @@ impl Pairing {
         let all = [all, vec![Self::GvisorOurs]].concat();
         #[cfg(feature = "rattle")]
         let all = [all, vec![Self::RattleOurs]].concat();
+        #[cfg(feature = "formal-tcpip")]
+        let all = [all, vec![Self::FormalOurs]].concat();
         all
     }
 }
@@ -943,6 +1008,8 @@ fn columns() -> Vec<Pairing> {
     let mut columns = vec![Pairing::OursLinux, Pairing::SmolLinux];
     #[cfg(feature = "lwip")]
     columns.push(Pairing::LwipLinux);
+    #[cfg(feature = "formal-tcpip")]
+    columns.push(Pairing::FormalLinux);
     columns.extend([Pairing::OursSmol, Pairing::SmolOurs, Pairing::OursOurs]);
     #[cfg(feature = "lwip")]
     columns.extend([
@@ -970,6 +1037,13 @@ fn columns() -> Vec<Pairing> {
         Pairing::RattleSmol,
         Pairing::OursRattle,
         Pairing::SmolRattle,
+    ]);
+    #[cfg(feature = "formal-tcpip")]
+    columns.extend([
+        Pairing::FormalOurs,
+        Pairing::FormalSmol,
+        Pairing::OursFormal,
+        Pairing::SmolFormal,
     ]);
     columns.push(Pairing::Linux);
     columns

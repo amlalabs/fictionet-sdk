@@ -142,6 +142,8 @@ pub const fn stack_name(kind: Kind) -> &'static str {
         Kind::Gvisor => "gvisor",
         #[cfg(feature = "rattle")]
         Kind::Rattle => "rattle",
+        #[cfg(feature = "formal-tcpip")]
+        Kind::Formal => "formal",
     }
 }
 
@@ -195,11 +197,13 @@ fn in_process_stacks() -> Vec<Kind> {
     let all = [all, vec![Kind::Gvisor]].concat();
     #[cfg(feature = "rattle")]
     let all = [all, vec![Kind::Rattle]].concat();
+    #[cfg(feature = "formal-tcpip")]
+    let all = [all, vec![Kind::Formal]].concat();
     all
 }
 
 /// The in-process peer seed `seed` draws, or the one `DST_PEER` names
-/// (`ours`, `smol`, `lwip`, `gvisor`, `rattle`; a stack this build has), so one
+/// (`ours`, `smol`, `lwip`, `gvisor`, `rattle`, `formal`; a stack this build has), so one
 /// scenario can be replayed against every peer.
 ///
 /// # Panics
@@ -242,12 +246,14 @@ pub fn v6_fragments(scenario: &Scenario) -> bool {
 }
 
 /// Whether the stack cannot run the scenario: lwIP those of
-/// [`v6_fragments`], and rattle-network a device MTU under 1280 octets, the
-/// least it takes for IPv4 too (`rn_new` refuses it).
+/// [`v6_fragments`], rattle-network a device MTU under 1280 octets, the
+/// least it takes for IPv4 too (`rn_new` refuses it), and Formal-TCPIP one
+/// over 1500, the most it takes (`fsa_host_init_if` refuses it).
 fn sits_out(kind: Kind, scenario: &Scenario) -> bool {
     match stack_name(kind) {
         "lwip" => v6_fragments(scenario),
         "rattle" => scenario.mtu < 1280,
+        "formal" => scenario.mtu > 1500,
         _ => false,
     }
 }
@@ -999,7 +1005,8 @@ pub fn classify(scenario: &Scenario, runs: &[(Pairing, Judged)]) -> Vec<Classifi
 /// keeps it after one SYN sent again: Linux, and gVisor (`InitialCwnd` 10 in
 /// tcp/snd.go, never cut after a SYN sent again). rattle-network starts there
 /// too (`initial` in tcp/src/congestion.rt), and after a SYN sent again at one
-/// SMSS of octets, in however many segments.
+/// SMSS of octets, in however many segments. Formal-TCPIP starts at 4 segments
+/// (`cwnd` in `fsa_tcp.c`), which RFC 6928 allows.
 const fn linux_initial_window(p: PeerKind) -> bool {
     match p {
         PeerKind::Linux => true,
@@ -1007,6 +1014,8 @@ const fn linux_initial_window(p: PeerKind) -> bool {
         PeerKind::Sim(Kind::Gvisor) => true,
         #[cfg(feature = "rattle")]
         PeerKind::Sim(Kind::Rattle) => true,
+        #[cfg(feature = "formal-tcpip")]
+        PeerKind::Sim(Kind::Formal) => true,
         PeerKind::Sim(_) => false,
     }
 }
@@ -1086,6 +1095,8 @@ pub struct Summary {
     pub lwip_skipped: u64,
     /// Seeds rattle-network sat out (an MTU under 1280 octets).
     pub rattle_skipped: u64,
+    /// Seeds Formal-TCPIP sat out (an MTU over 1500 octets).
+    pub formal_skipped: u64,
     /// Every run.
     pub log: RunLog,
     /// What the plans reached, counted.
@@ -1582,6 +1593,7 @@ pub fn run_all(o: &DstOptions) -> (String, bool) {
                         };
                         sum.lwip_skipped += sat_out("lwip");
                         sum.rattle_skipped += sat_out("rattle");
+                        sum.formal_skipped += sat_out("formal");
                     }
                 }
             });
@@ -1900,6 +1912,13 @@ fn render(summary: &mut Summary, o: &DstOptions, started: Instant) -> String {
             t,
             "  rattle-network sat out {} seeds with a device MTU under 1280 octets (it takes none, for IPv4 either)",
             summary.rattle_skipped
+        );
+    }
+    if summary.formal_skipped > 0 {
+        let _ = writeln!(
+            t,
+            "  Formal-TCPIP sat out {} seeds with a device MTU over 1500 octets (it takes none)",
+            summary.formal_skipped
         );
     }
     for (p, n) in &summary.runs {
