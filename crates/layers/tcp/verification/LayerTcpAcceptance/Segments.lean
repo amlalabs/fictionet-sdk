@@ -284,13 +284,13 @@ theorem window_field_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (hk : c.incarnation.recv.edge.val - c.incarnation.recv.next.val + c.incarnation.agreed.send_mss.val ≤ U64.max)
     (hn : c.incarnation.recv.next.val ≤ seq.LIMIT.val - 2) :
     output.Conn.window_field iR iM eR eM c f ⦃ _ => True ⦄ := by
+  obtain ⟨rm, hrm, -⟩ := TcpLayerAcceptable.ok_of_spec
+    (UScalar.sub_spec (x := Slice.len st) (y := c.recv_buffer.len)
+      (by simpa only [Slice.len_val] using hl))
   have hwo_spec : conn.Conn.window_offered iR iM eR eM c ⦃ _ => True ⦄ := by
     simp only [conn.Conn.window_offered_eq, conn.Conn.receive_window_eq, conn.Conn.room_eq,
       TcpEffect.room_query_eq, conn.Conn.update_step_eq, TcpEffect.capacity_eq hst, TcpEffect.sub0_eq]
     simp only [bind_ok, hst]
-    obtain ⟨rm, hrm, -⟩ := TcpLayerAcceptable.ok_of_spec
-      (UScalar.sub_spec (x := Slice.len st) (y := c.recv_buffer.len)
-        (by simpa [Slice.len_val] using hl))
     rw [hrm, bind_ok]
     simp only [bind_ok]
     split
@@ -333,10 +333,13 @@ theorem window_field_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
   by_cases hsyn : (f &&& arrive.SYN) = 0#u8
   · obtain ⟨shifted, hsh_ok, -⟩ := TcpLayerAcceptable.ok_of_spec
       (U64.ShiftRight_spec offered c.incarnation.agreed.receive_shift hsh)
-    have hw : output.Conn.window_field iR iM eR eM c f =
-        ok (UScalar.cast .U16 (TcpEffect.lesser shifted 65535#u64)) :=
-      (TcpEffect.window_field_effect iR iM eR eM c f _).mpr
-        (.scaled hsyn hwo hsh_ok (TcpEffect.min64_eq shifted 65535#u64))
+    have roomRead : ∃ room, conn.Conn.room iR iM eR eM c = ok room := by
+      rw [conn.Conn.room_eq, TcpEffect.room_eq hst, hrm, bind_ok]
+      exact ⟨_, rfl⟩
+    obtain ⟨_, choice⟩ := TcpEffect.tryRoundedWindow_total iR iM eR eM c
+      (TcpEffect.lesser shifted 65535#u64) hsh roomRead
+    have hw := (TcpEffect.window_field_effect iR iM eR eM c f _).mpr
+      (.scaled hsyn hwo hsh_ok (TcpEffect.min64_eq shifted 65535#u64) choice)
     rw [hw]
     simp only [WP.spec_ok]
   · have hw : output.Conn.window_field iR iM eR eM c f =
