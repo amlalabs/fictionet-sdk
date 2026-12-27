@@ -22,6 +22,7 @@ mod arp_wait_deferred;
 mod built_sockets;
 mod clone;
 mod configure;
+mod default_gateways;
 mod entropy;
 mod ethernet_jumbo;
 mod facade;
