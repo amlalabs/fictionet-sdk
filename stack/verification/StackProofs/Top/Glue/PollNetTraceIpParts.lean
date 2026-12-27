@@ -46,8 +46,8 @@ inductive IpStepKind (T : Type) where
   | lower (turn : T)
   /-- The end of the reassemblies past their deadline, when the device has no room for a frame. -/
   | expire
-  /-- The turn of the lookups at the end of a phase of egress. -/
-  | lookups
+  /-- The turn of the lookups at the end of a phase of egress, with the native states before and after it. -/
+  | lookups (turn : T)
   | tcp (turn : T)
   | udp (turn : T)
 
@@ -56,9 +56,9 @@ inductive IpStepKind (T : Type) where
   | .tcp turn | .udp turn => some turn
   | _ => none
 
-/-- The native states of a step that can write a frame. -/
+/-- The native states of a step that can write a frame, and of a turn of the lookups. -/
 @[simp] def IpStepKind.states {T : Type} : IpStepKind T → Option T
-  | .lower turn | .tcp turn | .udp turn => some turn
+  | .lower turn | .lookups turn | .tcp turn | .udp turn => some turn
   | _ => none
 
 theorem IpStepKind.states_of_turn {T : Type} {kind : IpStepKind T} {turn : T} (is : kind.turn = some turn) :

@@ -88,18 +88,18 @@ theorem StackStep.keeps_linkCalled {before after : Stack R MB} (step : StackStep
   | deliver_frame ran => exact deliver_frame_keeps_link linkCalled_keeps ran ready
   | deliver_frame_ip ran => exact deliver_frame_ip_keeps_link linkCalled_keeps ran ready
   | deliver_frame_eth ran => exact deliver_frame_eth_keeps_link linkCalled_keeps ran ready
-  | pull ran => exact pull_keeps_link linkCalled_keeps.toLinkSends ran ready
-  | poll_maintenance_now ran => exact maintenance_now_keeps_link linkCalled_keeps.toLinkSends ran ready
+  | pull ran => exact pull_keeps_link linkCalled_keeps.pull ran ready
+  | poll_maintenance_now ran => exact maintenance_now_keeps_link linkCalled_keeps.pull ran ready
   | prepare_lower ran => exact prepare_lower_keeps_link linkCalled_keeps.toLinkDrains ran ready
   | emit_lower ran => exact emit_lower_keeps_link linkCalled_keeps.toLinkDrains ran ready
   | prepare_tcp_ip ran => exact prepare_tcp_ip_keeps_link (Kept := fun _ => LinkCalled .DEFAULT False) ran ready
   | emit_tcp_ip ran => exact emit_tcp_ip_keeps_link (Kept := fun _ => LinkCalled .DEFAULT False) ran ready
-  | prepare_tcp_eth ran => exact prepare_tcp_eth_keeps_link linkCalled_keeps.toLinkSendKeeps ran ready
-  | emit_tcp_eth ran => exact emit_tcp_eth_keeps_link linkCalled_keeps.toLinkSendKeeps ran ready
+  | prepare_tcp_eth ran => exact (prepare_tcp_eth_leads_link linkCalled_keeps.leads nofun ran ready).1
+  | emit_tcp_eth ran => exact emit_tcp_eth_keeps_link linkCalled_keeps.leads ran ready
   | prepare_udp_ip ran => exact prepare_udp_ip_keeps_link (Kept := fun _ => LinkCalled .DEFAULT False) ran ready
   | emit_udp_ip ran => exact emit_udp_ip_keeps_link (Kept := fun _ => LinkCalled .DEFAULT False) ran ready
-  | prepare_udp_eth ran => exact prepare_udp_eth_keeps_link linkCalled_keeps.toLinkSendKeeps ran ready
-  | emit_udp_eth ran => exact emit_udp_eth_keeps_link linkCalled_keeps.toLinkSendKeeps ran ready
+  | prepare_udp_eth ran => exact (prepare_udp_eth_leads_link linkCalled_keeps.leads nofun ran ready).1
+  | emit_udp_eth ran => exact emit_udp_eth_keeps_link linkCalled_keeps.leads ran ready
 
 #print axioms StackStep.keeps_linkCalled
 

@@ -284,7 +284,7 @@ private theorem asked_keeps_ready {st asked synced : Stack R MB} {link : ArrayLi
     (hr : LowerStackReady st) (hn : now.val ≤ st.last_now.val) :
     LowerStackReady synced ∧ synced.last_now = st.last_now := by
   have clock := StackEffect.Tx.ask_link (P := (·.now.val ≤ st.last_now.val)) asks hr.linkClock
-    fun _ want => LinkLayerTop.ClockBound.want hr.linkClock hn want
+    fun _ _ want => LinkLayerTop.ClockBound.want hr.linkClock hn want
   rw [← LinkLayerTop.resolving_v6_same resolving] at clock
   rw [StackEffect.Tx.ask_frame asks] at sync
   exact sync_link_due_keeps_ready (s := { st with link, lookups := asked.lookups }) sync clock hr.ipClock

@@ -89,12 +89,13 @@ theorem PublicEndsMade.of_plain {seen : List (PublicObservation p)} {steps : Lis
     (at_ : PublicPollAt p a m) (there : PublicPollAt p b next) (follows : m.Follows seen next)
     (units : next.transportUnits = m.transportUnits ++ ipCallsUnits (ipCallsOf steps))
     (quiet : ∀ {k id wire}, ¬ PublicSentSince m next k id wire)
-    (others : ∀ step ∈ steps, step.kind.states = .none) :
+    (others : ∀ step ∈ steps, step.kind.states = .none)
+    (unread : (∃ step ∈ steps.head?, ∃ frame, step.kind = .frame frame) ∨ PublicObservation.Unread seen) :
     ∃ rows : List (PublicStepRow p), rows.map (·.step) = steps ∧ PublicStepRows p rows m seen next ∧
       PublicEndsMade p rows m next := by
-  have same : (steps.map fun step => (⟨step, m, m⟩ : PublicStepRow p)).map (·.step) = steps := by
+  have same : (steps.map fun step => (⟨step, next, next⟩ : PublicStepRow p)).map (·.step) = steps := by
     rw [List.map_map]; exact List.map_id _
-  refine ⟨_, same, .plain follows others, .none (by rw [same]; exact units)
+  refine ⟨_, same, .plain follows others unread, .none (by rw [same]; exact units)
     (by rw [follows.ended]; exact List.prefix_append ..) (at_.accepted_grows there follows) quiet ?_⟩
   intro row here turn is_
   obtain ⟨step, listed, rfl⟩ := List.mem_map.mp here
@@ -202,10 +203,11 @@ theorem transport_row {seen : List (PublicObservation p)} {step : IpStepMade p.R
     (kind : step.kind.turn = some ⟨a.ifaceState, a.sockets, b.ifaceState, b.sockets⟩)
     (ends : PublicEndsMade p [⟨step, m, next⟩] m next)
     (alone : ∀ turn, step.kind = .tcp turn → ∀ unit ∈ ipCallsUnits step.calls,
-      next.tcpEvents = m.tcpEvents ++ [.down (.unit unit.1 unit.2)]) :
+      next.tcpEvents = m.tcpEvents ++ [.down (.unit unit.1 unit.2)])
+    (unread : PublicObservation.Unread seen) :
     ∃ rows : List (PublicStepRow p), rows.map (·.step) = [step] ∧ PublicStepRows p rows m seen next ∧
       PublicEndsMade p rows m next := by
-  refine ⟨_, rfl, .one follows ⟨fun turn is_ => ?_, fun turn is_ => ?_, alone⟩, ends⟩
+  refine ⟨_, rfl, .one follows ⟨fun turn is_ => ?_, fun turn is_ => ?_, alone⟩ unread, ends⟩
   · cases (IpStepKind.states_of_turn kind).symm.trans is_
     exact ⟨a.dev, at_⟩
   · cases kind.symm.trans is_

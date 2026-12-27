@@ -256,27 +256,28 @@ theorem UntilBlockedSteps.one {s : p.State} {before : Bool} {a b : List (IpStepM
 /-- The rounds have one end. -/
 private theorem until_run_one {S : Type} {step : S → Bool → Result (EgressAdvance S)} {s out out' : S}
     {before changed changed' : Bool} {ended ended' : EgressEnd} (x : UntilRun step s before out changed ended)
-    (y : UntilRun step s before out' changed' ended') : out = out' ∧ ended = ended' := by
+    (y : UntilRun step s before out' changed' ended') : out = out' ∧ changed = changed' ∧ ended = ended' := by
   induction x with
   | stop done =>
     cases y with
-    | stop done' => cases Library.ok_inj (done.symm.trans done'); exact ⟨rfl, rfl⟩
+    | stop done' => cases Library.ok_inj (done.symm.trans done'); exact ⟨rfl, rfl, rfl⟩
     | next advanced => cases Library.ok_inj (done.symm.trans advanced)
   | next advanced _ ih =>
     cases y with
     | stop done => cases Library.ok_inj (done.symm.trans advanced)
     | next advanced' rest => cases Library.ok_inj (advanced.symm.trans advanced'); exact ih rest
 
-private theorem until_blocked_one {s out out' : p.State} {before changed changed' : Bool} {ended ended' : EgressEnd}
+/-- The phase has one end. -/
+theorem until_blocked_one {s out out' : p.State} {before changed changed' : Bool} {ended ended' : EgressEnd}
     (x : UntilBlockedRun p.driver now p.tcp p.udp isIp udpEmpty tcpIdle s before out changed ended)
     (y : UntilBlockedRun p.driver now p.tcp p.udp isIp udpEmpty tcpIdle s before out' changed' ended') :
-    out = out' ∧ ended = ended' := by
+    out = out' ∧ changed = changed' ∧ ended = ended' := by
   cases x with
   | full drained ran =>
     cases y with
     | full drained' ran' =>
       obtain ⟨_, rfl, rfl, rfl⟩ := drained_one drained drained'
-      cases Library.ok_inj (ran.symm.trans ran'); exact ⟨rfl, rfl⟩
+      cases Library.ok_inj (ran.symm.trans ran'); exact ⟨rfl, rfl, rfl⟩
     | ready drained' => cases (drained_one drained drained').1
   | ready drained turns =>
     cases y with
@@ -285,12 +286,32 @@ private theorem until_blocked_one {s out out' : p.State} {before changed changed
       obtain ⟨_, rfl, rfl, rfl⟩ := drained_one drained drained'
       exact until_run_one turns turns'
 
+theorem PhaseRun.one {s out out' : p.State} {before changed changed' resume resume' : Bool}
+    (x : PhaseRun p.driver now p.tcp p.udp isIp udpEmpty tcpIdle s before out changed resume)
+    (y : PhaseRun p.driver now p.tcp p.udp isIp udpEmpty tcpIdle s before out' changed' resume') :
+    out = out' ∧ resume = resume' ∧ changed = changed' := by
+  obtain ⟨same, state⟩ := Library.ok_pair_inj ((egress_phase_of_run x).symm.trans (egress_phase_of_run y))
+  exact ⟨EgressState.toTuple_inj state, (Prod.mk.inj same).2, (Prod.mk.inj same).1⟩
+
+/-- The loop leaves TCP out or not. -/
+theorem EgressQueueChoice.one {s : p.State} {idle idle' : Bool} (x : EgressQueueChoice p.tcp s udpEmpty idle)
+    (y : EgressQueueChoice p.tcp s udpEmpty idle') : idle = idle' := by
+  unfold EgressQueueChoice at x y
+  by_cases empty : udpEmpty = true
+  · rw [ite_eq_left empty] at x y; rw [x, y]
+  · rw [ite_eq_right empty] at x y
+    obtain ⟨_, clock, due⟩ := x
+    obtain ⟨_, clock', due'⟩ := y
+    obtain rfl := Library.ok_inj (clock.symm.trans clock')
+    simpa using Library.ok_inj (due.symm.trans due')
+
 theorem PhaseSteps.one {s : p.State} {before : Bool} {a b : List (IpStepMade p.R p.MB p.TransportTurn)}
     (x : PhaseSteps p isIp udpEmpty tcpIdle now s before a) (y : PhaseSteps p isIp udpEmpty tcpIdle now s before b) :
     a = b := by
-  obtain ⟨_, _, _, _, _, run, first, calls, rfl⟩ := x
-  obtain ⟨_, _, _, _, _, run', first', calls', rfl⟩ := y
-  obtain ⟨rfl, rfl⟩ := until_blocked_one run run'
+  obtain ⟨_, _, _, _, _, _, _, run, first, settled, calls, rfl⟩ := x
+  obtain ⟨_, _, _, _, _, _, _, run', first', settled', calls', rfl⟩ := y
+  obtain ⟨rfl, rfl, rfl⟩ := until_blocked_one run run'
+  obtain rfl := (Library.ok_pair_inj (settled.symm.trans settled')).2
   rw [first.one first', Library.ok_inj (calls.symm.trans calls')]
 
 theorem ResumeSteps.one {s : p.State} {a b : List (IpStepMade p.R p.MB p.TransportTurn)}
@@ -303,34 +324,23 @@ theorem ResumeSteps.one {s : p.State} {a b : List (IpStepMade p.R p.MB p.Transpo
       rw [listed.one listed', made.one made']
     | again pulled' _ phase' =>
       cases Library.ok_inj (pulled.symm.trans pulled')
-      cases (Library.ok_pair_inj ((egress_phase_of_run phase).symm.trans (egress_phase_of_run phase'))).1
+      cases (phase.one phase').2.1
   | again pulled listed phase made _ ih =>
     cases y with
     | stop pulled' _ phase' =>
       cases Library.ok_inj (pulled.symm.trans pulled')
-      cases (Library.ok_pair_inj ((egress_phase_of_run phase).symm.trans (egress_phase_of_run phase'))).1
+      cases (phase.one phase').2.1
     | again pulled' listed' phase' made' then_ =>
       cases Library.ok_inj (pulled.symm.trans pulled')
-      obtain rfl := EgressState.toTuple_inj
-        (Library.ok_pair_inj ((egress_phase_of_run phase).symm.trans (egress_phase_of_run phase'))).2
+      obtain ⟨rfl, -, -⟩ := phase.one phase'
       rw [listed.one listed', made.one made', ih then_]
 
 theorem EgressSteps.one {s : p.State} {before : Bool} {a b : List (IpStepMade p.R p.MB p.TransportTurn)}
     (x : EgressSteps p isIp udpEmpty now s before a) (y : EgressSteps p isIp udpEmpty now s before b) : a = b := by
   obtain ⟨idle, _, _, _, _, _, choice, run, first, rest, rfl⟩ := x
   obtain ⟨idle', _, _, _, _, _, choice', run', first', rest', rfl⟩ := y
-  obtain rfl : idle = idle' := by
-    unfold EgressQueueChoice at choice choice'
-    by_cases empty : udpEmpty = true
-    · rw [ite_eq_left empty] at choice choice'; rw [choice, choice']
-    · rw [ite_eq_right empty] at choice choice'
-      obtain ⟨_, clock, due⟩ := choice
-      obtain ⟨_, clock', due'⟩ := choice'
-      obtain rfl := Library.ok_inj (clock.symm.trans clock')
-      simpa using Library.ok_inj (due.symm.trans due')
-  obtain ⟨same, state⟩ := Library.ok_pair_inj ((egress_phase_of_run run).symm.trans (egress_phase_of_run run'))
-  obtain rfl := EgressState.toTuple_inj state
-  obtain ⟨_, rfl⟩ := Prod.mk.inj same
+  obtain rfl := choice.one choice'
+  obtain ⟨rfl, rfl, -⟩ := run.one run'
   rw [first.one first', rest.one rest' fun x y => x.one y]
 
 #print axioms EgressSteps.one

@@ -1,4 +1,5 @@
 import LinkLayer.Top.EthernetAt
+import LinkLayer.Top.NoneDue
 import StackProofs.Top.Glue.PollNetTraceModel
 import StackProofs.Top.Glue.PollUdpColdWildcardManyStagedLink
 
@@ -62,6 +63,20 @@ private theorem read (related : LinkRelated b link) :
         body.inv.unreachable_eq.symm.trans_le hold⟩⟩
     · exact ⟨body.inv.shadow.medium, fun _ => ⟨.inr ⟨_, _, (whole limit).symm ▸ body.inv⟩,
         body.inv.shadow.unreachable_eq.symm.trans_le hold⟩⟩
+
+/-- After a `prepare` that had nothing to send, Link's timers are after its clock. -/
+theorem none_due {t : U64} (related : LinkRelated b link) (early : t.val < U64.max / 2) (there : next.now.val ≤ t.val)
+    (ran : linkTakes.LayerInst.prepare link t = ok (none, next)) (never : next.deferred = .Never) :
+    LinkLayerForm.NoneDue next t := by
+  obtain ⟨_, _, rel⟩ := related
+  rw [b.linkRel] at rel
+  generalize b.medium = medium at rel
+  unfold configuredLinkLogRelForMedium at rel
+  split at rel
+  · exact rel.1.none_due early there ran
+  · split at rel
+    · exact rel.1.none_due early there ran never
+    · exact rel.1.none_due early there ran never
 
 theorem medium (related : LinkRelated b link) : link.medium = b.medium := related.read.1
 

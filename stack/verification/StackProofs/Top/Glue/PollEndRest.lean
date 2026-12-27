@@ -129,7 +129,8 @@ theorem drained_rests {s : p.Iface} {stack stack' : Stack p.R p.MB} {dev dev' : 
   | blocked => cases on
   | sent step _ ih => exact ih on (here.lower_step laws (s := { s with stack := _ }) step)
 
-private theorem loop_rests :
+/-- A phase of the loop: `Rest` holds where a turn of the transports starts. -/
+theorem RestKept.loop :
     LoopKept p isIp udpEmpty tcpIdle now (fun _ => True) (fun s => Rest s.ifaceState.stack) where
   lower := fun _ _ _ => trivial
   drained := fun {s _ _ _ _} here _ drain => drained_rests kept laws (s := s.ifaceState) drain rfl here
@@ -139,18 +140,23 @@ private theorem loop_rests :
   turn := fun _ rests _ run => ⟨trivial, fun sent => turn_rests kept rests run (by simp [sent])⟩
   expire := fun _ _ => trivial
 
+omit laws in
+/-- Where the rounds stopped with nothing more to send, `Rest` holds, and the layers below have nothing to do now. -/
+theorem QuietRound.rests {mid : p.State}
+    (ended : QuietRound p isIp udpEmpty tcpIdle now (fun s => Rest s.ifaceState.stack) mid) :
+    StackEffect.owesNow mid.ifaceState.stack = false ∧ Rest mid.ifaceState.stack := by
+  obtain ⟨quiet, _, _, _, _, _, carried, _, _, ⟨_, rfl⟩ | ⟨_, _, turn⟩⟩ := ended.cases
+  · exact ⟨quiet, carried⟩
+  · exact ⟨quiet, turn_rests kept carried turn nofun⟩
+
 /-- **Where a loop ends in which no step answered Full**, `Rest` holds, and the layers below have nothing to do now. -/
 theorem EgressLoopAnswered.rests {start out : p.State} {before changed noFull : Bool}
     (run : EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start out before changed noFull)
     (none : noFull = true) (here : PublicLoopState p isIp start) :
     PublicLoopState p isIp out ∧ StackEffect.owesNow out.ifaceState.stack = false ∧ Rest out.ifaceState.stack := by
-  obtain ⟨public_, _, _, _, ended⟩ := run.last_round laws none here (Between := fun _ _ => True)
-    ⟨fun _ _ => loop_rests kept laws, fun _ _ => trivial, fun _ _ _ => trivial⟩ fun _ _ => trivial
-  obtain ⟨quiet, _, _, _, _, _, _, carried, _, _, rfl, last⟩ := ended.cases
-  refine ⟨public_, quiet, ?_⟩
-  obtain ⟨_, rfl⟩ | ⟨_, _, turn⟩ := last
-  · exact kept.lookups carried
-  · exact kept.lookups (turn_rests kept carried turn nofun)
+  obtain ⟨public_, _, _, _, _, ended, rfl⟩ := run.last_round laws none here (Between := fun _ _ => True)
+    ⟨fun _ _ => RestKept.loop kept laws, fun _ _ => trivial, fun _ _ _ => trivial⟩ fun _ _ => trivial
+  exact ⟨public_, (ended.rests kept).1, kept.lookups (ended.rests kept).2⟩
 
 #print axioms EgressLoopAnswered.rests
 

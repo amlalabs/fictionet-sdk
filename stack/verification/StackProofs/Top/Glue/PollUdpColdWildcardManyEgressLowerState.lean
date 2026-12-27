@@ -61,7 +61,7 @@ inductive ColdWildcardLowerPrepared (s mid : Stack R MB) :
   /-- Link has to resolve the next hop first. IP keeps the frame and Link is
   asked again, now for its neighbour request. Or the lookup is put off: Link is not told of the hop, and IP waits for
   what the lower layers do next. A retry at a time is after the clock. It is the first one, or Link's next wake where
-  the first names no time. -/
+  the first names no time. Before the lookups have their turn, none takes a known neighbour's place. -/
   | deferred {link headed waiting : StackDriven.LinkState} {ip : StackDriven.IpState R MB}
       {unit : layer.Header (fictionet_interface_packets.Frame U32)} {first retry : layer.Retry}
       {next : Option (layer.Header fictionet_interface_frames.Device)}
@@ -74,7 +74,9 @@ inductive ColdWildcardLowerPrepared (s mid : Stack R MB) :
       (kept : (ipTakes R MB).LayerInst.deferred_for ip s.last_now retry = ok mid.ip)
       (after : ∀ target, retry = .At target → s.last_now.val < target.val)
       (chosen : retry = first ∨ first = .OnLowerProgress ∧
-        ∃ wake, linkTakes.LayerInst.wake mid.link = ok wake ∧ retry = .At wake) :
+        ∃ wake, linkTakes.LayerInst.wake mid.link = ok wake ∧ retry = .At wake)
+      (spares : s.lookups ≠ .Now → waiting = headed ∨
+        fictionet_layer_link.Link.takes_known StackEffect.Tx.linkMem headed unit.requested.next_hop = ok false) :
       ColdWildcardLowerPrepared s mid (next.map fun hd => .Link { len := hd.len, frame_len := hd.len })
         [] [.deferred (callTime s.last_now)]
 

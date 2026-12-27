@@ -152,7 +152,7 @@ theorem PublicReached.udpAccepted {next : p.UdpTable} {call : PublicCall p befor
   obtain ⟨linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, deviceFrames, none_, read, over⟩ :=
     udpSendSeen_others (p := p) run added
   refine ⟨run, added, queue, events, holds, .stepless ?_ (none_ ▸ device) ip rfl rfl rfl
-      (by rw [List.map_append]; exact List.prefix_append ..) ?_ ?_ ?_ ?_,
+      (by rw [List.map_append]; exact List.prefix_append ..) links ?_ ?_ ?_ ?_,
     reached.of_same_link rfl rfl rfl { reached.lower with } reached.tcp
       ⟨rows.carrier table aligned.source_positions, ⟨q', _, st', aligned⟩,
         ledger.imp fun _ held => ⟨held.1.born s pos queue holds, (held.2.kept ⟨slot.1, slot.2.1⟩).born _⟩, rooms, kept.order reached.udp.order⟩ ?_

@@ -1,12 +1,13 @@
 import LinkLayer.Top.Called
 import LinkLayer.Top.StationKept
+import FictionetLayerLink.Groups.Link_takes_known
 
 /-! # What the calls a poll makes of the link keep
 
 `P t link` is a fact of the link while the stack's clock is `t`, the time the stack gives in each call. `LinkSends P`:
 each call the stack makes of its link outside a setting and a frame's arrival leaves `P` true; `LinkKeeps P`: an arrival
 does too. `LinkSendKeeps P` says it of the calls a transport makes to send, `LinkDrains P` of the ones a
-lower step makes. The walks through the native code (`PollPublicReachedSettingsLinkSend`, `PollPublicReachedSettingsLinkPolls`)
+lower step makes. `LinkSendLeads first P Q` says of the calls to send that they lead from `P` to `Q`. The walks through the native code (`PollPublicReachedSettingsLinkSend`, `PollPublicReachedSettingsLinkPolls`)
 are stated once, for every such `P`. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
@@ -22,6 +23,19 @@ structure LinkSendKeeps (P : U64 → ArrayLink → Prop) : Prop where
   send_to {s now request answer s'} (before : P now s) (ran : Link.send_to Mem s request = ok (answer, s')) : P now s'
   wrap_resolved {s now request mac out s' out'} (before : P now s)
     (ran : Link.wrap_resolved Mem s now request mac out = ok (s', out')) : P now s'
+
+/-- The calls a transport makes of the link to send lead from `P` to `Q`: a lookup is the last of them. With `first` the
+lookup takes the place of no known neighbor. -/
+structure LinkSendLeads (first : Prop) (P Q : U64 → ArrayLink → Prop) : Prop where
+  none {s now} (before : P now s) : Q now s
+  want {s now request s'} (before : P now s) (unknown : first → Link.takes_known Mem s request.next_hop = ok false)
+    (ran : linkLayer.want s now request = ok s') : Q now s'
+  send_to {s now request answer s'} (before : P now s) (ran : Link.send_to Mem s request = ok (answer, s')) : P now s'
+  wrap_resolved {s now request mac out s' out'} (before : P now s)
+    (ran : Link.wrap_resolved Mem s now request mac out = ok (s', out')) : P now s'
+
+theorem LinkSendKeeps.leads {P : U64 → ArrayLink → Prop} (keeps : LinkSendKeeps P) : LinkSendLeads False P P :=
+  ⟨id, fun before _ => keeps.want before, keeps.send_to, keeps.wrap_resolved⟩
 
 /-- The calls a lower step makes of the link leave `P` true. -/
 structure LinkDrains (P : U64 → ArrayLink → Prop) : Prop where

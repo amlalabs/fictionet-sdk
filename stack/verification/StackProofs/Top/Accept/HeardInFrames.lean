@@ -150,6 +150,21 @@ theorem upwards_le_packets (before : PublicReached p state m) (after : PublicRea
       (fun t => by refine ⟨fun b is h => ?_, fun b is h => ?_, fun b is h => ?_⟩ <;> cases is) _ _
     rcases x with (_ | _ | _) | _ | _ | _ <;> first | rfl | cases h
 
+/-- What Link's rules took off the device in a call, it read in the call. -/
+theorem frames_le_read (before : PublicReached p state m) (after : PublicReached p state' next)
+    (follows : m.Follows seen next) :
+    ((PublicObservation.linkSteps seen).flatMap (LinkLayerForm.linkConfigRfc m.base.linkCfg).below).countP LinkLayerForm.isFrame ≤
+      (arrivals (PublicObservation.links seen)).length := by
+  have was := before.crossed.lower.lower
+  have kept := after.crossed.lower.lower
+  rw [follows.base, follows.linkLog, follows.linkEvents] at kept
+  rw [m.base.linkRfc] at was kept
+  rw [(was.step kept).1]
+  exact (took_le_arrivals (P := (LinkLayerForm.isFrame · = true)) (R := fun _ => true) (fun _ _ _ => rfl)
+    (fun _ _ h => by cases h)
+    (fun t => by refine ⟨fun b is h => ?_, fun b is => ?_, fun b is => ?_⟩ <;> cases is; cases h) _ _).trans
+    List.countP_le_length
+
 /-- The packets Link hands IP in a call came in as many frames that Link took in it. -/
 theorem packets_le_frames (before : PublicReached p state m) (after : PublicReached p state' next)
     (follows : m.Follows seen next) : (handedUp (PublicObservation.links seen)).countP isPacketUp ≤
@@ -158,15 +173,10 @@ theorem packets_le_frames (before : PublicReached p state m) (after : PublicReac
   have kept := after.crossed.lower.lower
   rw [follows.base, follows.linkLog, follows.linkEvents] at kept
   rw [m.base.linkRfc] at was kept
-  obtain ⟨took, -, gave, -⟩ := was.step kept
+  obtain ⟨-, -, gave, -⟩ := was.step kept
   refine (handedUp_le (P := LinkLayerForm.isIp) (fun up out reads is => ?_) gave).trans
-    ((LinkLayerForm.packets_le_frames kept.allowed).trans ?_)
-  · rcases up with (_ | _ | _) | _ | _ | _ <;> cases is <;> subst reads <;> rfl
-  · rw [took]
-    exact (took_le_arrivals (P := (LinkLayerForm.isFrame · = true)) (R := fun _ => true) (fun _ _ _ => rfl)
-      (fun _ _ h => by cases h)
-      (fun t => by refine ⟨fun b is h => ?_, fun b is => ?_, fun b is => ?_⟩ <;> cases is; cases h) _ _).trans
-      List.countP_le_length
+    ((LinkLayerForm.packets_le_frames kept.allowed).trans (frames_le_read before after follows))
+  rcases up with (_ | _ | _) | _ | _ | _ <;> cases is <;> subst reads <;> rfl
 
 /-- **What TCP hears in a call on one connection, as many frames that Link took in the call brought.** -/
 theorem heard_le_frames (before : PublicReached p state m) (after : PublicReached p state' next)

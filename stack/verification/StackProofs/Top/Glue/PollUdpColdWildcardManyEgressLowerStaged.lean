@@ -33,8 +33,8 @@ theorem ColdWildcardLowerPrepared.of_link_prepare_eq {s mid : Stack R MB} {link 
   | ip linkIdle ipReady resolved size => exact .ip (same.trans linkIdle) ipReady resolved size
   | refused linkIdle ipReady never dropped again =>
     exact .refused (same.trans linkIdle) ipReady never dropped again
-  | deferred linkIdle ipReady later wanted again kept after chosen =>
-    exact .deferred (same.trans linkIdle) ipReady later wanted again kept after chosen
+  | deferred linkIdle ipReady later wanted again kept after chosen spares =>
+    exact .deferred (same.trans linkIdle) ipReady later wanted again kept after chosen spares
 
 theorem ColdWildcardLowerCrossed.of_link_prepare_eq {s out : Stack R MB} {link : StackDriven.LinkState}
     (same : linkTakes.LayerInst.prepare s.link s.last_now = linkTakes.LayerInst.prepare link s.last_now)

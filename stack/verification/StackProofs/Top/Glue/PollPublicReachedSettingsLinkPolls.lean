@@ -151,16 +151,17 @@ theorem drain_link_up_drains {a b : Stack R MB} {u u' : V} (ran : Stack.drain_li
   rw [link, sync_link_due_keeps_ip_state due]
   exact ⟨clock, _, (StackEffect.drain_link_up_loop_iff upper _ _ _ _ _).1 drained⟩
 
-theorem drain_link_up_keeps_link (K : LinkSends Kept)
+theorem drain_link_up_keeps_link
+    (pulls : ∀ {s now answer s'}, Kept now s → linkTakes.pull s now = ok (answer, s') → Kept now s')
     {a b : Stack R MB} {u u' : V} (ran : Stack.drain_link_up upper a u = ok (b, u'))
     (ready : Kept a.last_now a.link) : Kept b.last_now b.link := by
   have drain : ∀ {l i w r} {now : U64}, StackEffect.DrainRun (R := R) (MB := MB) upper now l i w r →
       Kept now l → Kept now r.1 := by
     intro l i w r now run
     induction run with
-    | stop pull => exact fun h => K.pull h pull
-    | taken pull _ _ ih => exact fun h => ih (K.pull h pull)
-    | up pull _ _ _ _ _ ih => exact fun h => ih (K.pull h pull)
+    | stop pull => exact fun h => pulls h pull
+    | taken pull _ _ ih => exact fun h => ih (pulls h pull)
+    | up pull _ _ _ _ _ ih => exact fun h => ih (pulls h pull)
   obtain ⟨clock, _, drained⟩ := drain_link_up_drains ran
   exact clock ▸ drain drained ready
 
@@ -180,10 +181,12 @@ theorem pull_drains {a b : Stack R MB} {u u' : V} {linked} (ran : Stack.pull upp
     exact .inr ⟨(Library.ok_pair_inj branch).1.symm, UScalar.eq_of_val_eq (by have := idle.1; scalar_tac),
       Nat.lt_of_not_le idle.2⟩
 
-theorem pull_keeps_link (K : LinkSends Kept) {a b : Stack R MB} {u u' : V} {linked}
+theorem pull_keeps_link
+    (pulls : ∀ {s now answer s'}, Kept now s → linkTakes.pull s now = ok (answer, s') → Kept now s')
+    {a b : Stack R MB} {u u' : V} {linked}
     (ran : Stack.pull upper a u = ok (linked, b, u')) (ready : Kept a.last_now a.link) : Kept b.last_now b.link := by
   rcases pull_drains ran with ⟨_, drained⟩ | ⟨rfl, -⟩
-  · exact drain_link_up_keeps_link K drained ready
+  · exact drain_link_up_keeps_link pulls drained ready
   · exact ready
 
 /-- After its pull the maintenance leaves Link and IP alone. -/
@@ -207,12 +210,14 @@ theorem maintenance_now_pulls {a b : Stack R MB} {u u' : V} {changed}
     exact ⟨link, ip, clock⟩
 
 /-- The maintenance every poll runs, with or without transports. -/
-theorem maintenance_now_keeps_link (K : LinkSends Kept) {a b : Stack R MB} {u u' : V} {changed}
+theorem maintenance_now_keeps_link
+    (pulls : ∀ {s now answer s'}, Kept now s → linkTakes.pull s now = ok (answer, s') → Kept now s')
+    {a b : Stack R MB} {u u' : V} {changed}
     (ran : Stack.poll_maintenance_now upper a u = ok (changed, b, u')) (ready : Kept a.last_now a.link) :
     Kept b.last_now b.link := by
   obtain ⟨_, _, _, pulled, link, -, clock⟩ := maintenance_now_pulls ran
   rw [link, clock]
-  exact pull_keeps_link K pulled ready
+  exact pull_keeps_link pulls pulled ready
 
 end Upper
 
@@ -234,12 +239,13 @@ theorem pull_phase_maintained {s s' : iface.InterfaceOf R MB} {ss after : Socks}
     · cases (Prod.mk.inj (Library.ok_pair_inj ran).2).1; rfl
   · cases (Prod.mk.inj (Library.ok_pair_inj ran).2).1; rfl
 
-theorem pull_phase_keeps_link (K : LinkSends Kept)
+theorem pull_phase_keeps_link
+    (pulls : ∀ {s now answer s'}, Kept now s → linkTakes.pull s now = ok (answer, s') → Kept now s')
     {s s' : iface.InterfaceOf R MB} {ss after : Socks} {quiet : Bool}
     (ran : iface.InterfaceOf.pull_phase tcp udp s ss = ok (quiet, s', after)) (ready : Kept s.stack.last_now s.stack.link) :
     Kept s'.stack.last_now s'.stack.link :=
   have ⟨_, _, maintained⟩ := pull_phase_maintained ran
-  maintenance_now_keeps_link K maintained ready
+  maintenance_now_keeps_link pulls maintained ready
 
 theorem acquiring_link {a b : Stack R MB} {active : Bool} (ran : Stack.set_acquiring4 a active = ok b) :
     b.link = a.link := by
@@ -277,7 +283,13 @@ theorem egress_loop_keeps_link (K : LinkSends Kept) {isIp udpEmpty : Bool} {star
     {before changed : Bool} (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed) :
     Kept start.ifaceState.stack.last_now start.ifaceState.stack.link →
       Kept out.ifaceState.stack.last_now out.ifaceState.stack.link :=
-  EgressLoopKeep.loop ⟨K.steps, fun _ => id⟩ (pull_phase_keeps_link K) run
+  EgressLoopKeep.loop ⟨K.steps, fun _ => id⟩ (pull_phase_keeps_link K.pull) run
+
+theorem resume_keeps_link (K : LinkSends Kept) {isIp : Bool} {start out : State}
+    (run : ResumeRun driver now tcp udp isIp start out) :
+    Kept start.ifaceState.stack.last_now start.ifaceState.stack.link →
+      Kept out.ifaceState.stack.last_now out.ifaceState.stack.link :=
+  EgressLoopKeep.resume ⟨K.steps, fun _ => id⟩ (pull_phase_keeps_link K.pull) run
 
 private theorem cfg_ready {s timed cfg : iface.InterfaceOf R MB} {timestamp eff}
     (advance : iface.InterfaceOf.advance_time s timestamp = ok (eff, timed))
@@ -300,11 +312,11 @@ theorem poll_linkCalled {start out : State} {timestamp : time.Instant} {answer :
   have configured := cfg_ready advance routes ready
   cases rest with
   | regular firstPull rx pull =>
-    exact pull_phase_keeps_link linkCalled_keeps.toLinkSends pull (receive_frames_keeps_link linkCalled_keeps rx
-      (pull_phase_keeps_link linkCalled_keeps.toLinkSends firstPull configured))
+    exact pull_phase_keeps_link linkCalled_keeps.pull pull (receive_frames_keeps_link linkCalled_keeps rx
+      (pull_phase_keeps_link linkCalled_keeps.pull firstPull configured))
   | bootstrap _ firstPull _ acquire rx clear lastPull _ =>
-    have first := pull_phase_keeps_link linkCalled_keeps.toLinkSends firstPull configured
-    refine pull_phase_keeps_link linkCalled_keeps.toLinkSends lastPull ?_
+    have first := pull_phase_keeps_link linkCalled_keeps.pull firstPull configured
+    refine pull_phase_keeps_link linkCalled_keeps.pull lastPull ?_
     rw [acquiring_link clear]
     refine receive_frames_keeps_link linkCalled_keeps rx ?_
     rw [acquiring_link acquire]
@@ -321,9 +333,9 @@ theorem poll_egress_linkCalled {start out : State} {timestamp : time.Instant} {a
   refine egress_loop_keeps_link linkCalled_keeps.toLinkSends loop ?_
   have configured := cfg_ready advance routes ready
   cases entered with
-  | matched _ pull => exact pull_phase_keeps_link linkCalled_keeps.toLinkSends pull configured
-  | regular _ _ _ pull => exact pull_phase_keeps_link linkCalled_keeps.toLinkSends pull configured
-  | acquiring _ _ _ _ _ pull _ => exact pull_phase_keeps_link linkCalled_keeps.toLinkSends pull configured
+  | matched _ pull => exact pull_phase_keeps_link linkCalled_keeps.pull pull configured
+  | regular _ _ _ pull => exact pull_phase_keeps_link linkCalled_keeps.pull pull configured
+  | acquiring _ _ _ _ _ pull _ => exact pull_phase_keeps_link linkCalled_keeps.pull pull configured
 
 theorem poll_ingress_single_linkCalled {start out : State} {timestamp : time.Instant}
     {answer : iface.PollIngressSingleResult}
@@ -334,13 +346,13 @@ theorem poll_ingress_single_linkCalled {start out : State} {timestamp : time.Ins
   have configured := cfg_ready advance routes ready
   have first : IfaceLinkCalled asked.ifaceState := by
     cases entry with
-    | matched _ pull => exact pull_phase_keeps_link linkCalled_keeps.toLinkSends pull configured
-    | regular _ _ _ pull => exact pull_phase_keeps_link linkCalled_keeps.toLinkSends pull configured
-    | acquiring _ _ _ pull _ => exact pull_phase_keeps_link linkCalled_keeps.toLinkSends pull configured
+    | matched _ pull => exact pull_phase_keeps_link linkCalled_keeps.pull pull configured
+    | regular _ _ _ pull => exact pull_phase_keeps_link linkCalled_keeps.pull pull configured
+    | acquiring _ _ _ pull _ => exact pull_phase_keeps_link linkCalled_keeps.pull pull configured
   cases receive with
   | empty _ => exact first
   | @frame _ _ _ entered delivered cleared _ _ _ _ _ _ _ _ _ _ enter deliver leave _ pull _ _ =>
-    refine pull_phase_keeps_link linkCalled_keeps.toLinkSends pull ?_
+    refine pull_phase_keeps_link linkCalled_keeps.pull pull ?_
     change LinkCalled .DEFAULT False cleared.link
     have into : LinkCalled .DEFAULT False entered.link := by
       split at enter
@@ -355,7 +367,7 @@ theorem poll_maintenance_linkCalled {before after : iface.InterfaceOf R MB} {tim
     {ss ss' : Socks} (run : iface.InterfaceOf.poll_maintenance tcp udp before timestamp ss = ok (after, ss'))
     (ready : IfaceLinkCalled before) : IfaceLinkCalled after := by
   obtain ⟨_, _, _, _, _, advance, routes, -, pull⟩ := poll_maintenance_ran run
-  exact pull_phase_keeps_link linkCalled_keeps.toLinkSends pull (cfg_ready advance routes ready)
+  exact pull_phase_keeps_link linkCalled_keeps.pull pull (cfg_ready advance routes ready)
 
 #print axioms poll_linkCalled
 #print axioms poll_egress_linkCalled

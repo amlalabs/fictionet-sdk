@@ -139,6 +139,7 @@ private theorem prepare_lower_ip_native {s from_ mid : Stack R MB} {plan : Optio
     | Later =>
       obtain ⟨⟨asked, wait⟩, asks, branch⟩ := Library.bind_ok_inv branch
       cases Library.ok_inj branch
+      have spares := StackEffect.Tx.askRetry_unknown asks
       obtain ⟨waiting, first, turn, rfl, rfl, wanted, first_after⟩ : ∃ waiting first turn, wait = some first ∧
           left = { from_ with link := waiting, ip, lookups := turn } ∧
           (linkTakes.LayerInst.want_retry headed s.last_now unit.requested = ok (some first, waiting) ∨
@@ -199,7 +200,7 @@ private theorem prepare_lower_ip_native {s from_ mid : Stack R MB} {plan : Optio
       obtain ⟨rfl, rfl⟩ := done
       replace turnEq : same.lookups = turn := (congrArg (·.lookups) lastShape).trans turnEq
       exact ⟨⟨_, _, .deferred idle ipRun header (wanted.imp_right fun off => ⟨off.1, off.2.1, turnEq.trans off.2.2⟩)
-          second kept retry_after chosen⟩,
+          second kept retry_after chosen (congrArg (·.lookups) start ▸ spares)⟩,
         congrArg (fun x : Stack R MB => { x with ip := ip₂, lookups := same.lookups }) whole⟩
 
 /-- Link's preparation had nothing, and IP is asked or only its clock moves. -/

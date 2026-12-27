@@ -28,9 +28,9 @@ theorem PublicPollAt.synced_of_settled {state : p.State} {m : PublicModel p} (at
     · rw [fresh.2.2] at tested; exact Bool.noConfusion (Library.ok_inj tested)
     · exact (fresh.1 equal).elim
 
-/-- After the last pull before egress: the sockets have synced, and Link has no report left that an address is assigned. -/
+/-- After the last pull before egress: the sockets have synced, and no wait of Link's is over. -/
 abbrev PublicPulled (p : PublicProfile) (state : p.State) (m : PublicModel p) : Prop :=
-  PublicSynced p state m ∧ LinkRests state.ifaceState
+  PublicSynced p state m ∧ LinkPulled state.ifaceState
 
 variable (laws : PublicPollStepLaws p)
 
@@ -129,7 +129,7 @@ theorem public_last_pull_ran {state : p.State} {quiet : Bool} {next : p.Iface} {
     PublicQuiet p state ⟨next, state.dev, set⟩ m (PullSteps p state.ifaceState.stack state.sockets)
       (PublicPulled p ⟨next, state.dev, set⟩) :=
   PublicPollMade.weaken (public_pull_phase_ran laws run at_ synced) (fun _ h => h) fun _ _ _ synced =>
-    ⟨synced, at_.pull_phase_rests run⟩
+    ⟨synced, at_.pull_phase_places run⟩
 
 /-- The pull before frames, the frames, and the pull after them. -/
 private theorem plain_ran {cfg : p.Iface} {eff : time.Instant} {dev : p.D} {set : p.Sockets}

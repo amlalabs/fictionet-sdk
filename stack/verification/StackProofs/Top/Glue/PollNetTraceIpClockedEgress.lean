@@ -112,7 +112,7 @@ theorem UntilBlockedSteps.clocked {s : p.State} {before : Bool} {steps : Steps}
 theorem PhaseSteps.clocked {s : p.State} {before : Bool} {steps : Steps}
     (made : PhaseSteps p isIp udpEmpty tcpIdle now s before steps) (ready : LowerStackReady s.ifaceState.stack) :
     IpCallsAt s.ifaceState.stack.last_now (ipCallsOf steps) := by
-  obtain ⟨_, _, _, _, _, run, first, calls, rfl⟩ := made
+  obtain ⟨_, _, _, _, _, _, _, run, first, -, calls, rfl⟩ := made
   refine .steps (first.clocked ready) (.step ?_ .noSteps)
   obtain rfl | ⟨_, rfl⟩ := EgressEnd.ipCalls_told calls
   · exact .none _

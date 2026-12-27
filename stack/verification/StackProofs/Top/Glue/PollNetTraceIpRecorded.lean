@@ -210,9 +210,10 @@ theorem UntilBlockedSteps.recorded {s : p.State} {before : Bool} {steps : List (
 theorem PhaseSteps.recorded {s : p.State} {before : Bool} {steps : List (IpStepMade p.R p.MB p.TransportTurn)}
     (made : PhaseSteps p isIp udpEmpty tcpIdle now s before steps) (l : Entries) :
     PhaseSteps p.recording isIp udpEmpty tcpIdle now (PublicProfile.withEntries s l) before steps := by
-  obtain ⟨mid, _, _, _, _, run, first, calls, rfl⟩ := made
+  obtain ⟨mid, _, _, _, _, _, _, run, first, settled, calls, rfl⟩ := made
   obtain ⟨after, again⟩ := (until_blocked_run_recorded run).from l
-  exact ⟨PublicProfile.withEntries mid after, _, _, _, _, again, first.recorded l, calls, rfl⟩
+  exact ⟨PublicProfile.withEntries mid after, _, _, _, _, _, _, again, first.recorded l,
+    EgressEnd.settle_recorded settled after, calls, rfl⟩
 
 theorem ResumeSteps.recorded {s : p.State} {steps : List (IpStepMade p.R p.MB p.TransportTurn)}
     (made : ResumeSteps p isIp now s steps) (l : Entries) :

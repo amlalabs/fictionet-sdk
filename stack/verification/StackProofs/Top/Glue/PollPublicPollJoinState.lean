@@ -60,6 +60,38 @@ def PublicDeviceSent (p : PublicProfile) (now : time.Instant) (before after : p.
     TxGrantTrace p.driver now before.dev (writes.map DeviceTransmitFrame.operation) after.dev ∧
       events = writes.map .transmitted
 
+/-- No frame came in the device calls that `d` tells of. -/
+def NoFrameCame {p : PublicProfile} (d : List (PublicDeviceEvent p.D) → Prop) : Prop :=
+  ∀ {events}, d events → ∀ {frame}, .received frame ∉ events
+
+namespace NoFrameCame
+
+variable {p : PublicProfile} {before after : p.State}
+
+theorem nothing : NoFrameCame (p := p) (· = []) := by rintro _ rfl _ no; cases no
+
+theorem noDevice : NoFrameCame (PublicNoDevice before after) := fun none_ => nothing none_.1
+
+theorem sent {now : time.Instant} : NoFrameCame (PublicDeviceSent p now before after) := by
+  rintro _ ⟨_, -, rfl⟩ _ came
+  obtain ⟨_, -, no⟩ := List.mem_map.mp came
+  cases no
+
+theorem unread {d : List (PublicDeviceEvent p.D) → Prop} {seen : List (PublicObservation p)} (none_ : NoFrameCame d)
+    (device : d (PublicObservation.device seen))
+    (frames : linkDeviceFrames (PublicObservation.links seen) = PublicObservation.deviceLinkFrames seen) :
+    PublicObservation.Unread seen := by
+  refine List.eq_nil_iff_forall_not_mem.mpr fun frame came => ?_
+  obtain ⟨item, there, took⟩ := List.mem_filterMap.mp came
+  have read : .received frame.bytes.val ∈ PublicObservation.deviceLinkFrames seen :=
+    frames ▸ List.mem_filterMap.mpr ⟨item, there, by cases item <;> cases took <;> rfl⟩
+  obtain ⟨event, here, is⟩ := List.mem_filterMap.mp read
+  cases event with
+  | received frame => exact none_ device (List.mem_filterMap.mpr ⟨_, here, rfl⟩)
+  | _ => cases is
+
+end NoFrameCame
+
 /-- Frames taken and released, up to the first time the device had none. -/
 def PublicDeviceTook (p : PublicProfile) (now : time.Instant) (before after : p.State)
     (events : List (PublicDeviceEvent p.D)) : Prop :=

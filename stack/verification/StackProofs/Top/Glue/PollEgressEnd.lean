@@ -123,6 +123,16 @@ theorem EgressEnd.full_stops {changed resume : Bool}
   · exact absurd rfl no
   · exact (Prod.mk.inj same).2
 
+/-- After rounds with nothing more to send, the phase goes on at once and leaves the state as it is, or nothing goes on. -/
+theorem EgressEnd.quiet_goes {asked : Bool} (run : (EgressEnd.quiet asked).settle tcp udp s marked = ok (answer, out)) :
+    (answer = (true, true) ∧ out = s) ∨ StackEffect.goesOn udp s.ifaceState.stack s.sockets.udp.udp asked = ok false := by
+  obtain ⟨⟨_, _, _⟩, ran, run⟩ := Library.bind_ok_inv run
+  cases Library.ok_inj run
+  obtain ⟨-, same, rfl, rfl⟩ | ⟨off, -⟩ | ⟨off, -⟩ := StackEffect.quiet_ran ran
+  · exact .inl ⟨same, rfl⟩
+  · exact .inr off
+  · exact .inr off
+
 /-- Where nothing was due and no phase follows, nothing goes on, and the next poll asks for lookups last. -/
 theorem EgressEnd.quiet_stops {asked changed : Bool}
     (run : (EgressEnd.quiet asked).settle tcp udp s marked = ok ((changed, false), out)) :

@@ -382,7 +382,8 @@ private theorem settle_tcp {s out : p.State} {ended : EgressEnd} {marked : Bool}
       exact .inl (by change (0#u64 : U64).val ≤ _; simp)
   · exact .inl over
 
-private theorem tcp_loop_carries : LoopCarries p isIp now (TcpInLoop p) (TcpInLoop p) where
+/-- What the loop carries of TCP. -/
+theorem tcp_loop_carries : LoopCarries p isIp now (TcpInLoop p) (TcpInLoop p) where
   phase := fun _ _ => tcp_loop_kept laws
   ended := settle_tcp
   again := fun ⟨_, at_, _⟩ carried pulled => by
@@ -405,7 +406,7 @@ private theorem not_due_rests {s : p.State} {set : p.Sockets} {waits : Bool} (he
 
 omit laws in
 /-- The loop leaves TCP out only when its deadline is not over. -/
-private theorem TcpDueCovers.in_loop {start : p.State}
+theorem TcpDueCovers.in_loop {start : p.State}
     (covers : TcpDueCovers p start.sockets.tcp start.ifaceState.stack.last_now)
     (choice : EgressQueueChoice p.tcp start udpEmpty tcpIdle) : TcpInLoop p tcpIdle start :=
   ⟨covers, fun idle => by
@@ -429,11 +430,11 @@ theorem egress_loop_tcp_covers {start out : p.State} {before changed noFull : Bo
   have ⟨_, out⟩ := run.keeps laws here (tcp_loop_carries laws) fun _ => covers.in_loop
   out.covers
 
-/-- Where a last round ended the loop, TCP is at rest. -/
-private theorem ended_rests {out : p.State}
-    (ended : EndedByRound p isIp udpEmpty tcpIdle now (TcpInLoop p tcpIdle) out) :
-    TcpAtRest p out.sockets.tcp out.ifaceState.stack.last_now := by
-  obtain ⟨_, s, mid, set, due, _, public_, carried, reads, _, rfl, ⟨idle, rfl⟩ | ⟨_, _, turn⟩⟩ := ended.cases
+/-- Where the rounds stopped with nothing more to send, TCP is at rest. -/
+theorem QuietRound.tcp_rests {mid : p.State}
+    (ended : QuietRound p isIp udpEmpty tcpIdle now (TcpInLoop p tcpIdle) mid) :
+    TcpAtRest p mid.sockets.tcp mid.ifaceState.stack.last_now := by
+  obtain ⟨_, s, set, due, _, public_, carried, reads, _, ⟨idle, rfl⟩ | ⟨_, _, turn⟩⟩ := ended.cases
   · obtain rfl : due = false := by cases due <;> simp_all
     have rests := not_due_rests carried reads
     exact rests
@@ -444,7 +445,6 @@ private theorem ended_rests {out : p.State}
     cases due with
     | true => exact (asked rfl).2 rfl
     | false =>
-      change TcpAtRest p mid.sockets.tcp mid.ifaceState.stack.last_now
       rw [clock, left rfl]
       have rests := not_due_rests carried reads
       exact rests
@@ -455,8 +455,8 @@ theorem egress_loop_tcp_rests {start out : p.State} {before changed noFull : Boo
     (none : noFull = true) (here : PublicLoopState p isIp start)
     (covers : TcpDueCovers p start.sockets.tcp start.ifaceState.stack.last_now) :
     TcpAtRest p out.sockets.tcp out.ifaceState.stack.last_now :=
-  let ⟨_, _, _, _, ended⟩ := run.last_round laws none here (tcp_loop_carries laws) fun _ => covers.in_loop
-  ended_rests laws ended
+  let ⟨_, _, _, _, _, ended, last⟩ := run.last_round laws none here (tcp_loop_carries laws) fun _ => covers.in_loop
+  last ▸ ended.tcp_rests laws
 
 /-- **Where any loop ends**, TCP is at rest, or the device was full: the text TCP holds back got its time, and its
 timers ran. -/
@@ -471,9 +471,9 @@ theorem egress_loop_tcp_ends {start out : p.State} {before changed noFull : Bool
         out.ifaceState.stack.last_now = ok held ∧
       fictionet_layer_tcp.Tcp.run_timers p.tcp.fictionet_layer_tcpmemoryMemoryInst held
         out.ifaceState.stack.last_now = ok out.sockets.tcp.host := by
-  obtain ⟨_, _, ended | ⟨_, _, _, _, public_, carried, settled⟩⟩ :=
+  obtain ⟨_, _, ⟨_, ended, rfl⟩ | ⟨_, _, _, _, public_, carried, settled⟩⟩ :=
     run.ends laws here (tcp_loop_carries laws) fun _ => covers.in_loop
-  · exact .inl (ended_rests laws ended)
+  · exact .inl (ended.tcp_rests laws)
   · obtain ⟨-, early⟩ | ⟨-, mid, _, _, turn, -, waits, timers, rfl⟩ := EgressEnd.settle_ran settled
     · exact .inl ((settle_tcp carried settled).covers.at_rest time (early rfl))
     · obtain ⟨m, at_, synced, medium⟩ := public_

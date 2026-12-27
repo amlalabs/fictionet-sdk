@@ -55,7 +55,7 @@ inductive StepProduced (now : time.Instant) : IpStepMade p.R p.MB p.TransportTur
   do not touch the device. -/
   | still {kind : IpStepKind p.TransportTurn} {calls : List (IpCallAt p.R p.MB)} (dev : p.D)
       (kind_ : kind = .own ∨ kind = .routes ∨ (∃ on, kind = .acquiring on) ∨ kind = .pull ∨ kind = .expire ∨
-        kind = .lookups)
+        ∃ turn, kind = .lookups turn)
       (none_ : ipCallsWriting calls = []) : StepProduced now ⟨kind, calls⟩ dev [] [] dev
   | frame {frame : Slice U8} {calls : List (IpCallAt p.R p.MB)} {dev lent next : p.D} {limit : Usize}
       (receive : p.driver.receive dev now = ok (some frame, lent)) (release : p.driver.release lent = ok next)

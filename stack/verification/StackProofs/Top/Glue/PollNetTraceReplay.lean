@@ -124,12 +124,12 @@ theorem PublicStepValid.stepless {p : PublicProfile} {before : p.State} {onDevic
     (device_ : onDevice (PublicObservation.device seen)) (ip : onIp []) (owed : next.owed = start.owed)
     (units : next.transportUnits = start.transportUnits) (ended : next.ended = start.ended)
     (accepted : start.accepted.map (·.accepted) <+: next.accepted.map (·.accepted))
-    (frames : linkDeviceFrames (links seen) = deviceLinkFrames seen)
+    (unlinked : links seen = []) (frames : linkDeviceFrames (links seen) = deviceLinkFrames seen)
     (bypass : ∀ op, .transmitted (.fromIp op) ∈ seen → before.ifaceState.stack.link.medium = .Ip)
     (read : ∀ frame ∈ framesRead seen, frame.length ≤ before.ifaceState.stack.link.receive_limit.val)
     (overLimit : ∀ frame ∈ framesOverLimit seen, before.ifaceState.stack.link.receive_limit.val < frame.length) :
     PublicStepValid p before onDevice onIp start next seen :=
-  ⟨follows, device_, ⟨[], ip, .none follows owed units ended accepted⟩, frames, bypass, read, overLimit⟩
+  ⟨follows, device_, ⟨[], ip, .none follows owed units ended accepted unlinked⟩, frames, bypass, read, overLimit⟩
 
 /-- The law of one call at one reached state. -/
 def PublicCall.Steps {p : PublicProfile} {before after : p.State} (call : PublicCall p before after)
@@ -182,7 +182,7 @@ theorem PublicReplay.ipSteps {p : PublicProfile} {before after : p.State} {calls
     {start final : PublicModel p} {seen : List (PublicObservation p)} (replay : PublicReplay p calls start final seen) :
     ∃ rows, calls.IpSteps (rows.map (·.step)) ∧ PublicStepsMade p rows start seen final := by
   induction replay with
-  | nil _ model => exact ⟨[], rfl, .none (.refl model) rfl rfl rfl List.prefix_rfl⟩
+  | nil _ model => exact ⟨[], rfl, .none (.refl model) rfl rfl rfl List.prefix_rfl rfl⟩
   | cons step _ ih =>
     obtain ⟨first, made, ran⟩ := step.ipSteps
     obtain ⟨later, made', ran'⟩ := ih

@@ -205,11 +205,13 @@ theorem PathsWait.tcp_step {s after : p.State} {isIp : Bool} {now : time.Instant
         | V4 =>
           exact fun _ => .refused there.lower turn.ready.lowerAt none_ routes (asks4 asks) ready hop want resolving ⟨rfl, rfl⟩
         | V6 =>
-          exact fun _ => .refused there.lower turn.ready.lowerAt none_ routes (asks6 asks) ready hop want resolving
+          exact fun _ => .refused there.lower turn.ready.lowerAt none_ routes (asks6 asks) ready hop (.inl want) resolving
             ⟨rfl, rfl, rfl⟩
       · cases network with
         | V4 => exact fun _ _ _ _ _ _ => .inr rfl
-        | V6 => exact fun _ _ _ _ _ _ => .inr rfl
+        | V6 =>
+          exact fun _ => .refused there.lower turn.ready.lowerAt none_ routes (asks6 asks) ready hop (.inr ⟨rfl, rfl⟩) resolving
+            ⟨rfl, rfl, rfl⟩
 
 #print axioms PathsWait.tcp_step
 

@@ -40,7 +40,7 @@ theorem PublicCall.pollIngressSingle_made {before : p.State} {model : PublicMode
         PublicCall p before next).DeviceCalls
       (PublicCall.pollIngressSingle (p := p) (before := before) timestamp answer next ran :
         PublicCall p before next).IpSteps
-      (fun _ => LinkRests next.ifaceState) := by
+      (fun _ => LinkPulled next.ifaceState) := by
   obtain ⟨eff, timed, cfg, acquiring, active, ready, frame, run⟩ := ingress_single_run_iff.mp ran
   have clocked := public_poll_clock_ran laws run.advance run.routes reached
   refine PublicPollMade.atEnd (T := timed.stack.last_now) ?_
@@ -114,7 +114,8 @@ theorem PublicCall.pollIngressSingle_made {before : p.State} {model : PublicMode
         · exact aligned.ip.reasmNamed6
       exact PublicPollRan.still_ (steps := [⟨.frame taken, calls⟩]) at_ (laws.frame (before := ready.withStack opened)
         receive deliver release _ at_ synced) (by rw [ipCallsOf_one]; exact chain)
-        (by rw [ipCallsOf_one]; exact frameCalls_still named made) rfl fun _ _ h => h
+        (by rw [ipCallsOf_one]; exact frameCalls_still named made) rfl (fun _ _ h => h)
+        (came := .inl ⟨_, rfl, _, rfl⟩)
     have later {m : PublicModel p} (at_ : PublicPollAt p ⟨{ ready.ifaceState with stack := delivered }, released,
           arrived⟩ m) (synced : PublicSynced p ⟨{ ready.ifaceState with stack := delivered }, released, arrived⟩ m) :
         PublicQuiet (told := swept = true) p ⟨{ ready.ifaceState with stack := delivered }, released, arrived⟩

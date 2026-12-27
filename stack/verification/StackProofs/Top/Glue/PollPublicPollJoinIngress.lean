@@ -28,10 +28,12 @@ private theorem receive_loop_ran (laws : PublicPollStepLaws p) {now : time.Insta
   induction run generalizing m with
   | @stop s d d₁ ss received none_ =>
     have idle : PublicPollMade p ⟨s, d, ss⟩ ⟨s, d₁, ss⟩ m (PublicDeviceTook p now ⟨s, d, ss⟩ ⟨s, d₁, ss⟩) (PublicNoSteps p)
-        (PublicSynced p ⟨s, d₁, ss⟩) := PublicPollRan.madeNone at_ (d := PublicDeviceTook p now ⟨s, d, ss⟩ ⟨s, d₁, ss⟩) (e := PublicSynced p ⟨s, d₁, ss⟩)
-      ⟨m, [], .refl m, ⟨[], .none none_, rfl⟩, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here),
+        (PublicSynced p ⟨s, d₁, ss⟩) :=
+      (PublicPollRan.madeNone at_ (b := ⟨s, d₁, ss⟩) (d := (· = [])) (e := PublicSynced p ⟨s, d₁, ss⟩)
+      ⟨m, [], .refl m, rfl, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here),
         (fun _ here => nomatch here), rfl, .of_none rfl rfl (.refl _), .same rfl rfl rfl rfl,
-        at_.of_same_link rfl rfl rfl at_.lower at_.tcp at_.udp at_.crossed at_.synced, synced, rfl, rfl, rfl⟩
+        at_.of_same_link rfl rfl rfl at_.lower at_.tcp at_.udp at_.crossed at_.synced, synced, rfl, rfl, rfl⟩).weaken
+      (by rintro _ rfl; exact ⟨[], .none none_, rfl⟩) fun _ _ _ h => h
     exact idle.map fun _ none => by rw [show _ = [] from none]; exact .stop none_
   | @step s stack d d₁ d₂ ss ss₁ received frame result taken delivered released _ ih =>
     have branch : acquiring = false → (isIp = true → s.stack.link.medium = .Ip) ∧
@@ -49,7 +51,8 @@ private theorem receive_loop_ran (laws : PublicPollStepLaws p) {now : time.Insta
       · exact aligned.ip.reasmNamed6
     have one := (PublicPollRan.still_ (steps := [⟨.frame frame, calls⟩]) (made := (· = [⟨.frame frame, calls⟩])) at_
       (laws.frame (before := ⟨s, d, ss⟩) taken native released m at_ synced) (by rw [ipCallsOf_one]; exact chain)
-      (by rw [ipCallsOf_one]; exact frameCalls_still named made) rfl fun _ _ h => h)
+      (by rw [ipCallsOf_one]; exact frameCalls_still named made) rfl (fun _ _ h => h)
+      (came := .inl ⟨_, rfl, _, rfl⟩))
     refine one.then (fun m' base at_ synced => ih (fun plain => by rw [base]; exact medium plain) at_ synced) ?_ ?_
     · rintro _ _ rfl ⟨frames, trace, rfl⟩
       exact ⟨frame :: frames, .frame taken released trace, rfl⟩

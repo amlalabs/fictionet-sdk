@@ -63,10 +63,11 @@ inductive UntilBlockedSteps (start : p.State) (before : Bool) : Steps → Prop
 
 /-- `egress_until_blocked`, with the turn of the lookups that ends it. -/
 def PhaseSteps (start : p.State) (before : Bool) (steps : Steps) : Prop :=
-  ∃ mid marked ended first calls,
+  ∃ mid marked ended answer out first calls,
     UntilBlockedRun p.driver now p.tcp p.udp isIp udpEmpty tcpIdle start before mid marked ended ∧
     UntilBlockedSteps p isIp udpEmpty tcpIdle now start before first ∧
-    ended.ipCalls p.udp mid = ok calls ∧ steps = first ++ [⟨.lookups, calls⟩]
+    ended.settle p.tcp p.udp mid marked = ok (answer, out) ∧ ended.ipCalls p.udp mid = ok calls ∧
+    steps = first ++ [⟨.lookups ⟨mid.ifaceState, mid.sockets, out.ifaceState, out.sockets⟩, calls⟩]
 
 /-- `resume_egress`: a pull phase and a phase over all queues, for as long as one ends with something to do. -/
 inductive ResumeSteps : p.State → Steps → Prop

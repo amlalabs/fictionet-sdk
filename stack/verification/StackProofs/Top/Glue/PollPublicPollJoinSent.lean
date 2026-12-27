@@ -66,8 +66,9 @@ private theorem tcp_one {a b : p.State} {went : iface.Went}
   have still := asks_still cap chain (tcpStepCalls_asks made) at_.lower.ready.ipClock
   refine ⟨calls, made, PublicPollRan.booked (w := PublicTcpStepMade p calls m) (steps := [⟨.tcp ⟨a.ifaceState, a.sockets, b.ifaceState, b.sockets⟩, calls⟩])
     at_ ?_ (by rw [ipCallsOf_one]; exact chain) rfl
-    (fun _ _ h => ⟨⟨h.1.synced, h.1.ready, h.1.medium⟩, h.2⟩) fun there follows made =>
-      transport_row at_ turn.synced turn.ready there follows rfl (made.ends at_ there follows) fun _ _ => made.2.2⟩
+    (fun _ _ h => ⟨⟨h.1.synced, h.1.ready, h.1.medium⟩, h.2⟩) fun saw made =>
+      transport_row at_ turn.synced turn.ready saw.there saw.follows rfl (made.ends at_ saw.there saw.follows) (fun _ _ => made.2.2)
+        (NoFrameCame.sent.unread saw.device saw.frames)⟩
   obtain ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there, here, sent, _, _, unit, _,
     gave, native⟩ :=
     laws.tcpStep (turn.medium.trans (by rw [at_.lower.medium])) ran m at_ turn.synced turn.ready
@@ -86,8 +87,9 @@ private theorem udp_one {a b : p.State} {went : iface.Went}
   have still := asks_still cap chain (udpStepCalls_asks made) at_.lower.ready.ipClock
   refine ⟨calls, made, PublicPollRan.booked (w := PublicUdpStepMade p ⟨a.ifaceState, a.sockets, b.ifaceState, b.sockets⟩ calls m) (steps := [⟨.udp ⟨a.ifaceState, a.sockets, b.ifaceState, b.sockets⟩, calls⟩])
     at_ ?_ (by rw [ipCallsOf_one]; exact chain) rfl
-    (fun _ _ h => ⟨⟨h.1.synced, h.1.ready, h.1.medium⟩, h.2⟩) fun there follows made =>
-      transport_row at_ turn.synced turn.ready there follows rfl (made.ends at_ there follows) fun _ is => by cases is⟩
+    (fun _ _ h => ⟨⟨h.1.synced, h.1.ready, h.1.medium⟩, h.2⟩) fun saw made =>
+      transport_row at_ turn.synced turn.ready saw.there saw.follows rfl (made.ends at_ saw.there saw.follows) (fun _ is => by cases is)
+        (NoFrameCame.sent.unread saw.device saw.frames)⟩
   obtain ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there, here, sent, _, _, unit, _,
     gave, native⟩ :=
     laws.udpStep (turn.medium.trans (by rw [at_.lower.medium])) ran m at_ turn.synced turn.ready

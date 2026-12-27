@@ -75,6 +75,8 @@ local macro "same_parts" : tactic => `(tactic| (
 
 theorem plain_linkSteps : linkSteps (seen.map plain) = linkSteps seen := by unfold linkSteps; same_parts
 theorem plain_links : links (seen.map plain) = links seen := by unfold links; same_parts
+theorem Unread.plain {seen : List (PublicObservation p.recording)} (unread : Unread seen) : Unread (seen.map plain) :=
+  (congrArg Machines.Calls.arrivals (plain_links seen)).trans unread
 theorem plain_ipSteps : ipSteps (seen.map plain) = ipSteps seen := by unfold ipSteps; same_parts
 theorem plain_ips : ips (seen.map plain) = ips seen := by unfold ips; same_parts
 theorem plain_tcpSteps : tcpSteps (seen.map plain) = tcpSteps seen := by unfold tcpSteps; same_parts

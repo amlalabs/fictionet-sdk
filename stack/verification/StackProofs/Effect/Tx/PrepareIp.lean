@@ -55,6 +55,16 @@ theorem askRetry_ran {s asked : Stack R MB} {request : fictionet_interface_packe
   · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj rest
     exact .inr ⟨rfl, rfl⟩
 
+/-- Before the lookups have their turn, one that the link is asked for takes no known neighbour's place. -/
+theorem askRetry_unknown {s asked : Stack R MB} {request : fictionet_interface_packets.Frame U32} {retry : Option layer.Retry}
+    (ran : askRetry s request = ok (asked, retry)) (first : s.lookups ≠ .Now) :
+    asked.link = s.link ∨ fictionet_layer_link.Link.takes_known linkMem s.link request.next_hop = ok false := by
+  unfold askRetry at ran
+  obtain ⟨⟨off, _⟩, put, rest⟩ := Library.bind_ok_inv ran
+  rcases puts_off_ran put with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+  · exact .inr (puts_off_unknown put first)
+  · exact .inl (congrArg (·.link) (Library.ok_pair_inj rest).1.symm)
+
 /-- The link is asked, or need not be. -/
 theorem askRetry_returns {s : Stack R MB} {request : fictionet_interface_packets.Frame U32}
     (known : ∃ known, fictionet_layer_link.Link.takes_known linkMem s.link request.next_hop = ok known)

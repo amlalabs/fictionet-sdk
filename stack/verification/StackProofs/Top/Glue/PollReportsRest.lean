@@ -30,6 +30,7 @@ theorem PublicCall.owes_no_report (call : PublicCall p before after) (reached : 
   have told : ToldAll before.ifaceState.stack.link :=
     ⟨reached.lower.called, reached.lower.medium.trans ethernet, none_⟩
   have rests {s : p.Iface} (at_ : LinkRests s) (a : U128) : ¬ AssignedOwed s.stack.link a := at_.told a
+  have pulled_ {s : p.Iface} (at_ : LinkPulled s) : LinkRests s := at_.1.tests.emptied at_.2
   have still {next : Stack p.R p.MB} (same : next.link = before.ifaceState.stack.link) (a : U128) :
       ¬ AssignedOwed next.link a := same ▸ none_ a
   have group {call : IpLayerTop.MulticastCall} {answer : Bool} {next : Stack p.R p.MB}
@@ -42,19 +43,19 @@ theorem PublicCall.owes_no_report (call : PublicCall p before after) (reached : 
     obtain ⟨_, _, _, _, entry, loop, -, -, same, -⟩ :=
       (public_poll_run_iff p.driver p.tcp p.udp before after timestamp answer).1 ran
     obtain ⟨_, _, _, _, _, ⟨-, pulled⟩, _⟩ := public_poll_before_egress_ran (public_poll_step_laws p) entry reached
-    exact rests (same ▸ egress_loop_keeps_link link_rests_sends loop pulled)
+    exact rests (same ▸ egress_loop_keeps_link link_rests_sends loop (pulled_ pulled))
   case pollEgress ran =>
     obtain ⟨_, _, _, _, _, _, _, _, _, run⟩ := (standalone_egress_run_iff p.driver p.tcp p.udp).mp ran
     obtain ⟨_, _, _, _, _, ⟨-, pulled⟩, _⟩ := public_standalone_egress_entered (public_poll_step_laws p) reached run
-    have settled := egress_loop_keeps_link link_rests_sends run.loop pulled
+    have settled := egress_loop_keeps_link link_rests_sends run.loop (pulled_ pulled)
     rw [run.final]
     exact rests settled
   case pollIngressSingle ran =>
     obtain ⟨_, _, _, _, _, at_, _⟩ := PublicCall.pollIngressSingle_made (public_poll_step_laws p) reached ran
-    exact rests at_
+    exact rests (pulled_ at_)
   case pollMaintenance ran =>
     obtain ⟨_, _, _, _, _, ⟨-, at_⟩, _⟩ := PublicCall.pollMaintenance_made (public_poll_step_laws p) reached ran
-    exact rests at_
+    exact rests (pulled_ at_)
   case pollAt ran => exact still (congrArg (·.stack.link) (PollAtRead.of_run ran).2)
   case pollDelay ran => exact still (congrArg (·.stack.link) (PollDelayRead.of_run ran).2)
   case setRoutes ran => exact still (congrArg (·.link) (set_routes_frame ran).1)

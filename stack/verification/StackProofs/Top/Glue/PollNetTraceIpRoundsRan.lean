@@ -117,7 +117,7 @@ theorem phase_steps {start out : p.State} {before changed resume : Bool}
   obtain ⟨_, _, _, run, settled⟩ := run
   obtain ⟨_, made, ran⟩ := until_blocked_steps run
   obtain ⟨_, listed, told⟩ := EgressEnd.settle_calls settled
-  exact ⟨_, ⟨_, _, _, _, _, run, made, listed, rfl⟩, ran.steps told.step⟩
+  exact ⟨_, ⟨_, _, _, _, _, _, _, run, made, settled, listed, rfl⟩, ran.steps told.step⟩
 
 theorem resume_steps {start out : p.State} (run : ResumeRun p.driver now p.tcp p.udp isIp start out) :
     ∃ steps, ResumeSteps p isIp now start steps ∧

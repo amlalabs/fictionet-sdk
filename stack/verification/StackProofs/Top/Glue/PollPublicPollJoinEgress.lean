@@ -28,6 +28,22 @@ private theorem PublicInLoop.keep {isIp : Bool} {a b : p.State} {m next : Public
     (here : PublicInLoop p isIp a m) (sockets : b.sockets = a.sockets) (base : next.base = m.base) : PublicInLoop p isIp b next :=
   ⟨by unfold PublicSynced; rw [sockets, base]; exact here.synced, by rw [base]; exact here.medium⟩
 
+/-- The turn of the lookups starts with the model of the state it started from. -/
+private theorem lookups_stand {start : p.State} {face : p.Iface} {set : p.Sockets} {calls : List (IpCallAt p.R p.MB)}
+    {m next : PublicModel p} (at_ : PublicPollAt p start m) :
+    PublicStepRow.Stands ⟨⟨.lookups ⟨start.ifaceState, start.sockets, face, set⟩, calls⟩, m, next⟩ where
+  starts _ is_ := Option.some.inj is_ ▸ ⟨start.dev, at_⟩
+  transport _ is_ := nomatch is_
+  alone _ is_ := nomatch is_
+
+/-- What the turn of the lookups calls IP with sends nothing and gives it no unit. -/
+private theorem settle_idle {ended : EgressEnd} {start : p.State} {calls : List (IpCallAt p.R p.MB)}
+    (listed : ended.ipCalls p.udp start = ok calls) : ∀ call ∈ calls, call.Idle := by
+  intro call mem
+  obtain rfl | ⟨_, rfl⟩ := EgressEnd.ipCalls_told listed
+  · cases mem
+  · obtain rfl := List.mem_singleton.mp mem; exact IpOp.plain.idle trivial
+
 section Loop
 
 variable (laws : PublicPollStepLaws p) {now : time.Instant} {isIp udpEmpty tcpIdle : Bool}
@@ -47,10 +63,11 @@ private theorem lower_step_sent {s : p.Iface} {dev dev' : p.D} {set : p.Sockets}
     (steps := [lowerStep p ⟨s, dev, set⟩ stack calls]) at_ ((laws.lowerStep (before := ⟨s, dev, set⟩) run m at_).weaken (fun _ h => h)
       fun _ base _ sent => ⟨here.keep rfl base, ?_, sent.2⟩) (by rw [ipCallsOf_one]; exact chain) rfl
     (fun _ _ h => ⟨⟨h.1.synced, h.1.medium⟩, h.2⟩)
-    fun there follows units => ⟨_, rfl, .one follows
-      ⟨fun _ is_ => by cases is_; exact ⟨dev, at_⟩, fun _ is_ => (by cases is_), fun _ is_ => by cases is_⟩,
-      .none (by rw [List.map_singleton, units, none_, List.append_nil]) (by rw [follows.ended]; exact List.prefix_append ..)
-        (at_.accepted_grows there follows) (at_.none_sent there follows units) (by simp)⟩⟩
+    fun saw units => ⟨_, rfl, .one saw.follows
+      ⟨fun _ is_ => by cases is_; exact ⟨dev, at_⟩, fun _ is_ => (by cases is_), fun _ is_ => by cases is_⟩
+      (NoFrameCame.sent.unread saw.device saw.frames),
+      .none (by rw [List.map_singleton, units, none_, List.append_nil]) (by rw [saw.follows.ended]; exact List.prefix_append ..)
+        (at_.accepted_grows saw.there saw.follows) (at_.none_sent saw.there saw.follows units) (by simp)⟩⟩
   unfold PublicSentBy
   rw [ipCallsOf_one]
   exact sent.1 _ (lowerStepCalls_sent made)
@@ -98,18 +115,19 @@ private theorem settle_sent {start out : p.State} {ended : EgressEnd} {marked : 
     (run : ended.settle p.tcp p.udp start marked = ok (answer, out)) {m : PublicModel p} (at_ : PublicPollAt p start m)
     (here : PublicInLoop p isIp start m) :
     PublicSent p now start out m
-      (fun steps => ∃ calls, ended.ipCalls p.udp start = ok calls ∧ steps = [⟨.lookups, calls⟩])
+      (fun steps => ∃ calls, ended.ipCalls p.udp start = ok calls ∧
+        steps = [⟨.lookups ⟨start.ifaceState, start.sockets, out.ifaceState, out.sockets⟩, calls⟩])
       (PublicInLoop p isIp out) := by
-  obtain ⟨_, listed, ran⟩ := EgressEnd.settle_calls run
-  refine .quiet (PublicPollRan.still_ at_ ((laws.settle run m at_ here.synced).weaken (fun _ h => h)
+  obtain ⟨calls, listed, ran⟩ := EgressEnd.settle_calls run
+  refine .quiet (PublicPollRan.idle_
+    (steps := [⟨.lookups ⟨start.ifaceState, start.sockets, out.ifaceState, out.sockets⟩, calls⟩]) at_
+    ((laws.settle run m at_ here.synced).weaken (fun _ h => h)
     fun _ base _ h => ⟨⟨h.1, by rw [base]; exact here.medium⟩, h.2⟩)
-    (by rw [ipCallsOf_one]; exact ran) ?_ ⟨_, listed, rfl⟩
-    fun _ _ h => ⟨h.synced, h.medium⟩)
-  intro call mem
-  rw [ipCallsOf_one] at mem
-  obtain rfl | ⟨_, rfl⟩ := EgressEnd.ipCalls_told listed
-  · cases mem
-  · obtain rfl := List.mem_singleton.mp mem; exact IpOp.plain.idle trivial
+    (by rw [ipCallsOf_one]; exact ran) (by rw [ipCallsOf_one]; exact settle_idle listed) ⟨_, listed, rfl⟩
+    (fun _ _ h => ⟨h.synced, h.medium⟩) fun saw units unsent => ⟨_, rfl, .one saw.follows (lookups_stand at_)
+      (NoFrameCame.noDevice.unread saw.device saw.frames),
+      .none units (by rw [saw.follows.ended]; exact List.prefix_append ..) (at_.accepted_grows saw.there saw.follows) unsent
+        (by simp)⟩)
 
 /-- UDP's pull after a retry. -/
 private theorem pulled_sent {start : p.State} {set : p.Sockets} (run : udpPulled p.udp start = ok set)
@@ -292,7 +310,7 @@ private theorem phase_sent {start out : p.State} {before changed resume : Bool}
   suffices first : PublicSent (told := SocketsMarked mid.sockets ∨ marked = true) p now start mid m
       (UntilBlockedSteps p isIp udpEmpty tcpIdle now start before) (PublicInLoop p isIp mid) by
     exact first.then (fun _ _ at_ here => (settle_sent laws settled at_ here).tells .inl)
-      (fun _ _ made ⟨_, listed, same⟩ => ⟨_, _, _, _, _, run, made, listed, by rw [same]⟩)
+      (fun _ _ made ⟨_, listed, same⟩ => ⟨_, _, _, _, _, _, _, run, made, settled, listed, by rw [same]⟩)
       (Or.imp_right fun bit => .inr (marks bit))
   cases run with
   | full drain ended =>

@@ -232,6 +232,15 @@ theorem phase (keep : EgressLoopKeep Q isIp driver now tcp udp) {start out : Sta
     (holds : Q start.ifaceState start.dev) : Q out.ifaceState out.dev :=
   keep.ends (keep.toEgressPhaseKeep.phase run holds).1
 
+/-- The phases taken again, when a pull phase keeps `Q` too. -/
+theorem resume (keep : EgressLoopKeep Q isIp driver now tcp udp)
+    (pull : ∀ {s s' : iface.InterfaceOf R MB} {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+      {quiet : Bool} {dev : D},
+      iface.InterfaceOf.pull_phase tcp udp s set = ok (quiet, s', set') → Q s dev → Q s' dev)
+    {start out : State} (run : ResumeRun driver now tcp udp isIp start out)
+    (holds : Q start.ifaceState start.dev) : Q out.ifaceState out.dev :=
+  keep.ends (keep.toEgressPhaseKeep.resume pull run holds)
+
 /-- The whole loop, when a pull phase keeps `Q` too. -/
 theorem loop (keep : EgressLoopKeep Q isIp driver now tcp udp)
     (pull : ∀ {s s' : iface.InterfaceOf R MB} {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}

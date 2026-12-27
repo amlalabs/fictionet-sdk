@@ -242,23 +242,23 @@ private theorem round_told {isIp udpEmpty tcpIdle : Bool} {s : State} {changed :
         | true => cases Library.ok_inj run; exact clear
         | false => cases Library.ok_inj run; exact .inl clear
 
+/-- Rounds that start with no refusal noted stop with none, or TCP has the next turn. -/
+theorem rounds_told {isIp udpEmpty tcpIdle : Bool} {s out : State} {before changed : Bool} {ended : EgressEnd}
+    (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) s before out changed ended)
+    (told : s.sockets.udp.udp.send_error = none) : out.sockets.udp.udp.send_error = none ∨ ended = .again := by
+  induction run with
+  | stop done => exact round_told done told
+  | next round _ ih => exact ih (round_told round told)
+
 private theorem until_blocked_told {isIp udpEmpty tcpIdle : Bool} {s out : State} {before changed resume : Bool}
     (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle s before out changed resume)
     (told : s.sockets.udp.udp.send_error = none) :
     out.sockets.udp.udp.send_error = none ∨ resume = true := by
-  have rounds : ∀ {s out : State} {before changed : Bool} {ended : EgressEnd},
-      UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) s before out changed ended →
-      s.sockets.udp.udp.send_error = none →
-      out.sockets.udp.udp.send_error = none ∨ ended = .again := by
-    intro s out before changed ended walk told
-    induction walk with
-    | stop done => exact round_told done told
-    | next round _ ih => exact ih (round_told round told)
   obtain ⟨mid, _, ended, run, settled⟩ := run
   have clear : mid.sockets.udp.udp.send_error = none ∨ ended = .again := by
     cases run with
     | full _ _ => exact .inl told
-    | ready _ turns => exact rounds turns told
+    | ready _ turns => exact rounds_told turns told
   obtain clear | rfl := clear
   · refine .inl (EgressEnd.settle_keeps (Holds := fun s => s.sockets.udp.udp.send_error = none) {
       lookups := fun turn kept => match turn with

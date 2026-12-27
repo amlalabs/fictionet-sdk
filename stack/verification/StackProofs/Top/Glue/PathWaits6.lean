@@ -4,8 +4,8 @@ import StackProofs.Top.Glue.PathWaits4
 
 /-! # An IPv6 path that waits for its next hop
 
-`PathWaits6 s t source destination`: where IP sends this path at `t`, Link still asks for the
-next hop, or a lookup is put off until the rest of the output is out. It starts and lasts as an IPv4 path does
+`PathWaits6 s t source destination`: where IP sends this path at `t`, Link has no link address for the next hop. It still
+asks for one, or a lookup is put off until the rest of the output is out. It starts and lasts as an IPv4 path does
 (`PathWaits4`). Link asks at the clock: a later call may find a place that has come free. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -24,7 +24,7 @@ def Away6 (destination : U128) : Prop := destination.val ≠ 0 ∧ destination.v
 def PathWaits6 {R MB : Usize} (s : Stack R MB) (t : U64) (source destination : U128) : Prop :=
   ∀ view hop, IpReads (ipMem R MB) s.ip view → view.holds6 source = true →
     view.nextHop6 t destination = some hop →
-      s.link.medium = .Ethernet ∧ StillAsks6 s.link hop s.last_now ∨ s.lookups = .PutOff
+      Unresolved6 s.link hop ∧ (s.link.medium = .Ethernet ∧ StillAsks6 s.link hop s.last_now ∨ s.lookups = .PutOff)
 
 theorem PathWaits6.untold {R MB : Usize} {a b : Stack R MB} {t : U64} {source destination : U128}
     (waits : PathWaits6 a t source destination) (untold : Untold a b) : PathWaits6 b t source destination := by
@@ -36,7 +36,7 @@ theorem PathWaits6.untold {R MB : Usize} {a b : Stack R MB} {t : U64} {source de
     congrArg (·.holds6 source) (show view.toIpAdmissionView = _ from routed)] at held
   rw [untold.clock, untold.link.medium]
   exact (waits before hop read held ((routed.next_hop6 _ _).symm.trans route)).imp
-    (.imp_right untold.link.asks6) untold.lookups
+    untold.link.learns.unresolved (.imp (.imp_right untold.link.asks6) untold.lookups)
 
 /-- `request` asks IP to carry a TCP segment from `source` to `destination`. -/
 structure AsksPath6 (source destination : U128) (request : fictionet_interface_datagrams.IpSend U32 Unit) : Prop where
@@ -82,13 +82,14 @@ theorem PathWaits6.no_hop (at_ : LowerAt m (unlimitedStack i.stack)) (routes : I
     · exact absurd rfl (small _)
 
 /-- **The start.** IP has a header for the segment, Link has nothing to do and has to look the hop up first. The stack
-asks Link for it, as a transport's step does. -/
+asks Link for it, as a transport's step does, or puts the lookup off. -/
 theorem PathWaits6.refused (there : PublicLowerReached p i m) (at_ : LowerAt m (unlimitedStack i.stack))
     (none_ : LinkLayerForm.NoneDue i.stack.link i.stack.last_now) (routes : IpRoutesNow i.stack)
     (asks : AsksPath6 source destination request) {header : layer.Header (fictionet_interface_packets.Frame U32)}
     {ip} (ready : (ipTakes p.R p.MB).LayerInst.header i.stack.ip request = ok (.Now header, ip)) {headed asked link token}
     (hop : linkTakes.LayerInst.header i.stack.link header.requested = ok (.Later, headed))
-    (want : linkTakes.LayerInst.want headed i.stack.last_now header.requested = ok asked)
+    (want : linkTakes.LayerInst.want headed i.stack.last_now header.requested = ok asked ∨
+      asked = headed ∧ synced.lookups = .PutOff)
     (resolving : linkTakes.LayerInst.resolving_v6 asked header.requested = ok (token, link))
     (same : synced.link = link ∧ synced.ip = ip ∧ synced.last_now = i.stack.last_now) :
     PathWaits6 synced i.stack.last_now source destination := by
@@ -108,10 +109,16 @@ theorem PathWaits6.refused (there : PublicLowerReached p i m) (at_ : LowerAt m (
     (related.medium.symm.trans ethernet)
   have now_ : i.stack.link.now = i.stack.last_now :=
     UScalar.eq_of_val_eq (Nat.le_antisymm there.ready.linkClock none_.1)
-  have asks := there.called.still_asks6 eth none_.idle le_rfl (fun told => (none_.idle.timers told).2) goes hop (now_ ▸ want)
-  rw [AddressOctets.u128_from_to, now_] at asks
+  have lacks := later_unresolved eth goes (there.called.later_again hop)
   rw [same.1, same.2.2]
-  exact .inl ⟨((LookupsKept.header hop).trans (.want want)).medium.trans ethernet, asks⟩
+  rcases want with want | ⟨rfl, off⟩
+  · have asks := there.called.still_asks6 eth none_.idle le_rfl (fun told => (none_.idle.timers told).2) goes hop (now_ ▸ want)
+    rw [AddressOctets.u128_from_to] at lacks asks
+    rw [now_] at asks
+    exact ⟨(LookupsKept.want want).learns.unresolved lacks,
+      .inl ⟨((LookupsKept.header hop).trans (.want want)).medium.trans ethernet, asks⟩⟩
+  · rw [AddressOctets.u128_from_to] at lacks
+    exact ⟨lacks, .inr off⟩
 
 #print axioms PathWaits6.untold
 #print axioms PathWaits6.no_hop

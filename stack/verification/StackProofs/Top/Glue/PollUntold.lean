@@ -219,7 +219,7 @@ theorem tcp_step {s s' : iface.InterfaceOf R MB} {dev dev' : D} {isIp : Bool}
     Untold s.stack s'.stack :=
   ⟨tcp_step_keeps_link (linkKeeper _) ran (.refl _),
     (tcp_step_keeps_ip_property (sendKeeper _) isIp driver tcp udp ran).1 (.refl _),
-    (tcp_step_keeps_ready isIp driver tcp udp ran ready).2.2, tcp_step_lookups_stay_put_off ran⟩
+    (tcp_step_keeps_ready isIp driver tcp udp ran ready).2.2, (tcp_step_lookups_left ran).put_off⟩
 
 theorem udp_step {s s' : iface.InterfaceOf R MB} {dev dev' : D} {isIp : Bool}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {went : iface.Went} (ready : LowerStackReady s.stack)
@@ -227,7 +227,7 @@ theorem udp_step {s s' : iface.InterfaceOf R MB} {dev dev' : D} {isIp : Bool}
     Untold s.stack s'.stack :=
   ⟨udp_step_keeps_link (linkKeeper _) ran (.refl _),
     (udp_step_keeps_ip_property (sendKeeper _) isIp driver tcp udp ran).1 (.refl _),
-    (udp_step_keeps_ready isIp driver tcp udp ran ready).2.2, udp_step_lookups_stay_put_off ran⟩
+    (udp_step_keeps_ready isIp driver tcp udp ran ready).2.2, (udp_step_lookups_left ran).put_off⟩
 
 end Egress
 
@@ -238,7 +238,7 @@ theorem lower_step {p : PublicProfile} {i : p.Iface} {m : PublicModel p} {stack 
     Untold i.stack stack := by
   refine ⟨?_, native_lower_step_keeps_ip_property (sendKeeper _).toIpLowerKeeper
       (fun _ _ _ _ _ ran => (·.trans (deferred_for_routed StackDriven.ipMem_laws ran))) run (.refl _),
-    lower_step_keeps_last_now run, lower_step_lookups_stay_put_off run⟩
+    lower_step_keeps_last_now run, (lower_step_lookups_left run).put_off⟩
   obtain ⟨_, _, _, crossed⟩ := lower_step_crossed reached run
   have prepared {mid plan link ip} (ran : ColdWildcardLowerPrepared (unlimitedStack i.stack) mid plan link ip) :
       LookupsKept i.stack.link mid.link := by

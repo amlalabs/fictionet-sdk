@@ -18,7 +18,7 @@ variable {p : PublicProfile} {before after : p.State} {model : PublicModel p}
 theorem PublicStepValid.nothing {onDevice : List (PublicDeviceEvent p.D) → Prop}
     {onIp : List (IpStepMade p.R p.MB p.TransportTurn) → Prop} (device : onDevice []) (ip : onIp []) :
     PublicStepValid p before onDevice onIp model model [] :=
-  .stepless (.refl model) device ip rfl rfl rfl List.prefix_rfl rfl (fun _ here => nomatch here)
+  .stepless (.refl model) device ip rfl rfl rfl List.prefix_rfl rfl rfl (fun _ here => nomatch here)
     (fun _ here => nomatch here) (fun _ here => nomatch here)
 
 /-- A call that shows nothing. -/

@@ -52,6 +52,14 @@ theorem puts_off_ran {s left : Stack R MB} {request : fictionet_interface_packet
     · exact .inl ⟨rfl, rfl⟩
     · exact .inr ⟨rfl, rfl⟩
 
+/-- Before the lookups have their turn, one that is not put off takes no known neighbour's place. -/
+theorem puts_off_unknown {s left : Stack R MB} {request : fictionet_interface_packets.Frame U32}
+    (ran : tx.Stack.puts_off s request = ok (false, left)) (first : s.lookups ≠ .Now) :
+    takesKnown s.link request.next_hop = ok false := by
+  rw [puts_off_eq, ite_eq_right first] at ran
+  obtain ⟨_, read, ran⟩ := Library.bind_ok_inv ran
+  exact (Library.ok_pair_inj ran).1 ▸ read
+
 /-- The call returns where the link says whether the lookup takes a known neighbour's place. -/
 theorem puts_off_returns {s : Stack R MB} {request : fictionet_interface_packets.Frame U32}
     (known : ∃ known, takesKnown s.link request.next_hop = ok known) :
@@ -120,12 +128,17 @@ theorem ask_frame (ran : ask s now request = ok asked) :
     asked = { s with link := asked.link, lookups := asked.lookups } := by
   rcases ask_ran ran with ⟨_, _, rfl⟩ | rfl <;> rfl
 
-/-- What the link has before and after it is asked, it has after `ask`. -/
+/-- What the link has before and after it is asked, it has after `ask`. Until the lookups have their turn, one that it is
+asked for takes no known neighbour's place. -/
 theorem ask_link {P : _ → Prop} (ran : ask s now request = ok asked) (before : P s.link)
-    (after : ∀ link, linkWant s.link now request = ok link → P link) : P asked.link := by
-  rcases ask_ran ran with ⟨link, want, rfl⟩ | rfl
-  · exact after link want
-  · exact before
+    (after : ∀ link, (s.lookups ≠ .Now → takesKnown s.link request.next_hop = ok false) →
+      linkWant s.link now request = ok link → P link) : P asked.link := by
+  unfold ask at ran
+  obtain ⟨⟨off, left⟩, put, rest⟩ := Library.bind_ok_inv ran
+  rcases puts_off_ran put with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+  · obtain ⟨link, want, rest⟩ := Library.bind_ok_inv rest
+    exact Library.ok_inj rest ▸ after link (puts_off_unknown put) want
+  · exact Library.ok_inj rest ▸ before
 
 /-- A change of the link that its two calls carry goes through `ask`. -/
 theorem ask_changed (change : _ → _) (gen)
