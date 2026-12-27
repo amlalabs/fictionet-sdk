@@ -25,7 +25,7 @@ theorem source_near (held : heldBy addressing false = [(0x0A000001, 24), (0xC0A8
     valueOf sent.source = 0xC0A80101 := by
   have left : g.asksSource h to_ = none := by
     simp [Program.asksSource, names, no, show valueOf zero4 = 0 by decide, show isV6 zero4 = false from rfl]
-  obtain ⟨-, -, near⟩ := q.chosen (by simp [names]) left
+  obtain ⟨-, -, -, near⟩ := q.chosen (by simp [names]) left
   rw [remote] at near
   have on : Shares false (0xC0A80101, 24) (valueOf near2) := by unfold Shares; decide
   obtain ⟨c, there, value, shares⟩ := near rfl ⟨_, by rw [show isV6 near2 = false from rfl, held]; simp, on⟩
