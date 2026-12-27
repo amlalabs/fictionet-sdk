@@ -94,7 +94,7 @@ theorem accept_listener {p : PublicProfile} {n n' : NetOf p} {listener kept : fi
   refine ⟨sameLocal, sameOptions, fun h row => ?_⟩
   cases accept_run run with
   | unarmed _ arm => exact fresh_tagged arm row
-  | handover _ _ _ _ arm => exact fresh_tagged arm row
+  | handover _ _ _ _ _ arm => exact fresh_tagged arm row
   | port | hopLimit | stale | pending | relisten | relistenRefused => exact minted h row
 
 end NetCalls
