@@ -112,6 +112,12 @@ fn a_neighbour_on_the_network_of_a_duplicate_is_reached() {
 fn not_an_address<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>, second: Second) {
     start(&mut h, second, false);
     let untested = on(2, OWN);
+    // RFC 6724 section 4: the candidate sources are the assigned addresses.
+    assert_eq!(
+        h.net.source_address(on(2, PEER)),
+        Some(on(1, OWN)),
+        "{second:?}: the source for its network"
+    );
     assert_eq!(
         h.net.bind_udp((untested, 4001)).err(),
         Some(Error::NotLocal)
