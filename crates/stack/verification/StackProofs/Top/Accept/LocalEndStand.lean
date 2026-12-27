@@ -18,6 +18,8 @@ set_option autoImplicit false
 
 namespace StackAccept
 
+variable {R MB : Usize} {stack : Stack R MB}
+
 open StackGlue.Poll
 
 /-- An address that `udp_calls.unspecified` answers false for is not unspecified. -/
@@ -50,7 +52,7 @@ theorem not_unspecified_of_holdsNow {cx : iface.context.Context} (held : Address
 /-- When `active_ends` accepts a named local address, that address passed `unspecified = false`. -/
 private theorem active_ends_named_not_unspecified {cx : iface.context.Context} {remote : sockets.Endpoint}
     {from_ : sockets.ListenEndpoint} {source : addresses.Address} {drawn : Bool} {a : addresses.Address}
-    (run : sockets.tcp_calls.active_ends cx remote from_ = ok (.Ok (source, drawn)))
+    (run : sockets.tcp_calls.active_ends cx stack remote from_ = ok (.Ok (source, drawn)))
     (asked : from_.address = some a) : sockets.udp_calls.unspecified a = ok false := by
   simp only [sockets.tcp_calls.active_ends, lift, Std.bind_ok, asked] at run
   repeat' first
@@ -207,7 +209,7 @@ theorem OpensLocal.step {step : Step} (local_ : OpensLocal r) (reached : PublicR
     rw [shown.said] at connect
     cases call <;> cases connect
     rename_i ran
-    obtain ⟨_, chosen⟩ : ∃ ends, sockets.tcp_calls.active_ends before.ifaceState.cx _ _ = ok (.Ok ends) := by
+    obtain ⟨_, chosen⟩ : ∃ ends, sockets.tcp_calls.active_ends before.ifaceState.cx before.ifaceState.stack _ _ = ok (.Ok ends) := by
       cases StackEffect.tcpSockets_connect_ran ran with
       | asked _ _ _ chosen => exact ⟨_, chosen⟩
     exact not_unspecified_of_run (active_ends_named_not_unspecified chosen asked)

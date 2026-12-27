@@ -218,8 +218,8 @@ fn debug_output_does_not_show_the_isn_key() {
     let shown = [
         format!("{iface:?}"),
         format!("{iface:#?}"),
-        format!("{:?}", iface.context()),
-        format!("{:#?}", iface.context()),
+        format!("{:?}", iface.context_and_stack().0),
+        format!("{:#?}", iface.context_and_stack().0),
     ];
     for text in shown {
         assert!(!text.contains("239"), "the key's octets in {text}");

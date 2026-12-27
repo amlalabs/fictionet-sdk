@@ -14,6 +14,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
+variable {R MB : Usize} {stack : Stack R MB}
+
 variable {TM UM TE UE B G C O U P Rows Addr : Type}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
@@ -273,7 +275,7 @@ theorem tcpSockets_connect_other (laws : TcpStorageLaws TcpMem) (law : SliceLawf
     {slot : Usize} {table after : TcpSocks} {handle : sockets.TcpHandle} {cx cx' : iface.context.Context}
     {remote} {endpoint} {answer}
     (other : ∀ at_, sockets.tcp.TcpSockets.row_of tcp table handle = ok (.Ok at_) → slot ≠ at_)
-    (ran : sockets.tcp_calls.TcpSockets.connect tcp table handle cx remote endpoint = ok (answer, after, cx')) :
+    (ran : sockets.tcp_calls.TcpSockets.connect tcp table handle cx stack remote endpoint = ok (answer, after, cx')) :
     TcpSlotFrame tcp slot table after := by
   have leave : ∀ {a b : core.result.Result Unit sockets.tcp.ConnectError} {t t' : TcpSocks}
       {c c' : iface.context.Context}, ok (a, t, c) = ok (b, t', c') → t = t' := fun same =>

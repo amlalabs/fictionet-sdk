@@ -256,8 +256,8 @@ macro_rules
   | `(tactic| table_same) => `(tactic| exact TableKept.host ‹_› fun _ _ idle => idle.set_device_mtu ‹_›)
 
 /-- `connect`. -/
-theorem connect_leaves {x1 x2 x3 x4} (kept : TableKept tcp N s) :
-    Answers (sockets.tcp_calls.TcpSockets.connect tcp s x1 x2 x3 x4) (fun r => TableKept tcp N r.2.1) := by
+theorem connect_leaves {R MB : Usize} {x1 x2} {x3 : Stack R MB} {x4 x5} (kept : TableKept tcp N s) :
+    Answers (sockets.tcp_calls.TcpSockets.connect tcp s x1 x2 x3 x4 x5) (fun r => TableKept tcp N r.2.1) := by
   unfold sockets.tcp_calls.TcpSockets.connect
   table_run tcp N
 

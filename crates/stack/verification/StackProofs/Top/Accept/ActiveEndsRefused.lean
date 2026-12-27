@@ -1,6 +1,6 @@
 import StackProofs.Acceptance.Refused
 import StackProofs.Top.Accept.TcpConnectEnds
-import StackProofs.Top.Glue.PollPublicAddressesHeld
+import StackProofs.Top.Accept.UdpSourceChosen
 import FictionetStack.Groups.sockets_tcp_calls_active_ends
 
 /-! # Why `connect` finds no ends to open
@@ -15,37 +15,9 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-open StackGlue.Poll
+variable {R MB : Usize} {stack : Stack R MB}
 
-/-- `source_for` answers no address only where the interface holds none of the family. -/
-theorem heldBy_nil_of_source_for {cx : iface.context.Context} (held : AddressesHeld cx)
-    {remote : addresses.Address} (run : iface.context.Context.source_for cx remote = ok none) :
-    heldBy cx.addressing (isV6 remote) = [] := by
-  cases remote with
-  | V4 octets =>
-    have chosen := Library.ok_inj ((source_for_v4 cx octets).symm.trans run)
-    have empty : requested4 cx.addressing = [] := by
-      have none_ := Option.map_eq_none_iff.mp chosen
-      unfold sourceChoice4 at none_
-      exact List.head?_eq_none_iff.mp (Option.or_eq_none_iff.mp (Option.map_eq_none_iff.mp none_)).2
-    change (requested4 cx.addressing).map _ = []
-    rw [empty]; rfl
-  | V6 octets =>
-    have empty : requested6 cx.addressing = [] := by
-      by_cases zero : core.num.U128.from_be_bytes octets = 0#u128
-      · have chosen := Library.ok_inj ((source_for_v6_unspecified cx octets zero).symm.trans run)
-        exact List.head?_eq_none_iff.mp (Option.map_eq_none_iff.mp chosen)
-      · obtain ⟨choice, ran, selected⟩ := source_for_v6 cx octets zero
-        obtain rfl := Option.map_eq_none_iff.mp (Library.ok_inj (ran.symm.trans run))
-        refine List.eq_nil_iff_forall_not_mem.mpr fun c mem => ?_
-        refine selected _ (List.mem_map.mpr ⟨c, mem, rfl⟩) ?_
-        have may := held.valid6 c mem
-        unfold IpLayerTop.NotForHosts6 at may
-        refine ⟨fun unspecified => may (.inr (.inl ?_)), fun group => may (.inr (.inr group))⟩
-        have value : c.address.val = 0 := congrArg BitVec.toNat unspecified
-        omega
-    change (requested6 cx.addressing).map _ = []
-    rw [empty]; rfl
+open StackGlue.Poll
 
 /-- An address `bad_remote` refuses is one no connection goes to. -/
 theorem noRemote_of_bad_remote {a : addresses.Address} (run : sockets.tcp_calls.bad_remote a = ok true) :
@@ -122,9 +94,10 @@ private theorem refused_of_test {source : addresses.Address} {same bad : Bool}
   · exact .remote (.inl (noRemote_of_bad_remote badRun))
 
 /-- **Every refusal of `active_ends` has a reason of `ConnectRefused`.** `mtu`: the settings have the MTU the
-interface shows. -/
-theorem connectRefused_of_active_ends (held : AddressesHeld cx) (mtu : s.mtu = cx.device_ip_mtu)
-    {e : sockets.tcp.ConnectError} (run : sockets.tcp_calls.active_ends cx remote from_ = ok (.Err e)) :
+interface shows. `unsourced`: the stack chooses no source only where the host has none. -/
+theorem connectRefused_of_active_ends (mtu : s.mtu = cx.device_ip_mtu)
+    (unsourced : Stack.source_for stack remote.address = ok none → SourceFor s r cx.addressing remote.address none)
+    {e : sockets.tcp.ConnectError} (run : sockets.tcp_calls.active_ends cx stack remote from_ = ok (.Err e)) :
     ConnectRefused o s r g cx.addressing handle remote from_ e := by
   unfold sockets.tcp_calls.active_ends at run
   cases there : remote.address with
@@ -145,11 +118,11 @@ theorem connectRefused_of_active_ends (held : AddressesHeld cx) (mtu : s.mtu = c
       cases found with
       | none =>
         cases Library.ok_inj run
-        exact .noSource asked (there ▸ heldBy_nil_of_source_for held source)
+        exact .noSource asked (unsourced (there ▸ source))
       | some a =>
         obtain ⟨same, sameRun, run⟩ := Library.bind_ok_inv run
         obtain ⟨bad, badRun, run⟩ := Library.bind_ok_inv run
-        have family := (source_for_holdsNow source).2
+        have family := family_of_picked (source_for_iff.mp source)
         have same_ : same = true := by
           cases a with
           | V4 _ => exact (Library.ok_inj sameRun).symm
@@ -199,11 +172,11 @@ theorem connectRefused_of_active_ends (held : AddressesHeld cx) (mtu : s.mtu = c
       cases found with
       | none =>
         cases Library.ok_inj run
-        exact .noSource asked (there ▸ heldBy_nil_of_source_for held source)
+        exact .noSource asked (unsourced (there ▸ source))
       | some a =>
         obtain ⟨same, sameRun, run⟩ := Library.bind_ok_inv run
         obtain ⟨bad, badRun, run⟩ := Library.bind_ok_inv run
-        have family := (source_for_holdsNow source).2
+        have family := family_of_picked (source_for_iff.mp source)
         have same_ : same = true := by
           cases a with
           | V4 _ => cases family

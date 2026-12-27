@@ -41,7 +41,7 @@ theorem connect_eq {p : PublicProfile} {T S : Type} (intoRemote : core.convert.I
           let left ← sockets.SocketSet.remove_tcp p.tcp p.udp { made.sockets with tcp := set.2 } h
           ok (.Err (tcpSettingsError e), { made with sockets := left.2 })
         | .Ok _ => do
-          let opened ← sockets.tcp_calls.TcpSockets.connect p.tcp set.2 h made.iface.core.cx (stackEndpoint to_)
+          let opened ← sockets.tcp_calls.TcpSockets.connect p.tcp set.2 h made.iface.core.cx made.iface.core.stack (stackEndpoint to_)
             (stackListenEndpoint named)
           match opened.1 with
           | .Err e => do
@@ -73,7 +73,7 @@ theorem connect_eq {p : PublicProfile} {T S : Type} (intoRemote : core.convert.I
       simp only [tcpSettingsError_eq, Std.bind_ok]
       congr 1
     | Ok u =>
-      simp only [fictionet_net.iface.InterfaceOf.context, interface_context_eq, Std.uncurry_apply_pair, Std.bind_ok]
+      simp only [fictionet_net.iface.InterfaceOf.context_and_stack, interface_context_and_stack_eq, Std.uncurry_apply_pair, Std.bind_ok]
       congr 1
       funext ⟨opened, last, context⟩
       cases opened with
@@ -148,7 +148,7 @@ theorem connect {p : PublicProfile} {T S : Type} {intoRemote : core.convert.Into
     simp only [socket_set_tcp_mut_eq, Std.uncurry, Std.bind_ok] at ran
     obtain ⟨⟨r, kept⟩, changed, ran⟩ := Counted.bind_ok_inv ran
     cases new_tcp_options_taken added read changed
-    simp only [fictionet_net.iface.InterfaceOf.context, interface_context_eq, Std.uncurry, Std.bind_ok] at ran
+    simp only [fictionet_net.iface.InterfaceOf.context_and_stack, interface_context_and_stack_eq, Std.uncurry, Std.bind_ok] at ran
     obtain ⟨⟨r, tried, context⟩, asked, ran⟩ := Counted.bind_ok_inv ran
     cases r with
     | Err e =>

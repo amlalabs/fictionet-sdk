@@ -23,6 +23,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
+variable {R MB : Usize} {stack : Stack R MB}
+
 local macro "pop" h:ident : tactic =>
   `(tactic| obtain ⟨_, _, $h⟩ := Library.bind_ok_inv $h)
 
@@ -283,7 +285,7 @@ private theorem open_active (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {slot
 theorem connect (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {handle cx cx' remote endpoint answer}
     (opens : ∀ slot, sockets.tcp.TcpSockets.row_of tcp a handle = ok (.Ok slot) → answer = .Ok () →
       TcpOpenWritten tcp I slot)
-    (run : sockets.tcp_calls.TcpSockets.connect tcp a handle cx remote endpoint = ok (answer, b, cx')) (start : I a) :
+    (run : sockets.tcp_calls.TcpSockets.connect tcp a handle cx stack remote endpoint = ok (answer, b, cx')) (start : I a) :
     I b := by
   unfold sockets.tcp_calls.TcpSockets.connect at run
   obtain ⟨found, row, run⟩ := Library.bind_ok_inv run
@@ -527,7 +529,7 @@ theorem listen (frame : TcpSettingsFrame tcp I) {a b : TcpSocks} {handle endpoin
   frame.entry.listen (fun slot _ _ => frame.opened slot) run
 
 theorem connect (frame : TcpSettingsFrame tcp I) {a b : TcpSocks} {handle cx cx' remote endpoint answer}
-    (run : sockets.tcp_calls.TcpSockets.connect tcp a handle cx remote endpoint = ok (answer, b, cx')) : I a → I b :=
+    (run : sockets.tcp_calls.TcpSockets.connect tcp a handle cx stack remote endpoint = ok (answer, b, cx')) : I a → I b :=
   frame.entry.connect (fun slot _ _ => frame.opened slot) run
 
 end TcpSettingsFrame

@@ -61,7 +61,7 @@ structure Opening (serverPort clientPort : U16) (iface0 : Net.Iface) (ss : Net.S
   addClient : sockets.SocketSet.add_tcp Net.tcp Net.udp added₁ = ok (.Ok client, added₂)
   listen : sockets.tcp_calls.TcpSockets.listen Net.tcp added₂.tcp server ⟨none, serverPort⟩ =
     ok (.Ok (), listening)
-  connect : sockets.tcp_calls.TcpSockets.connect Net.tcp listening client iface1.cx (ended serverPort)
+  connect : sockets.tcp_calls.TcpSockets.connect Net.tcp listening client iface1.cx iface1.stack (ended serverPort)
     ⟨some (.V4 home), clientPort⟩ = ok (.Ok (), connecting, iface1.cx)
   poll₁ : Polled iface1 [] { added₂ with tcp := connecting } iface2 [syn] s₁
   poll₂ : Polled iface2 [syn] s₁ iface3 [synAck] s₂

@@ -27,8 +27,9 @@ inductive TcpSocketsStep (tcp : sockets.TcpMemory TM TE B G C O) (before : TcpSo
   | listen {after handle endpoint answer}
       (ran : sockets.tcp_calls.TcpSockets.listen tcp before handle endpoint = ok (answer, after)) :
       TcpSocketsStep tcp before after
-  | connect {after handle} {cx cx' : iface.context.Context} {peer endpoint answer}
-      (ran : sockets.tcp_calls.TcpSockets.connect tcp before handle cx peer endpoint = ok (answer, after, cx')) :
+  | connect {R MB : Usize} {stack : Stack R MB} {after handle} {cx cx' : iface.context.Context}
+      {peer endpoint answer}
+      (ran : sockets.tcp_calls.TcpSockets.connect tcp before handle cx stack peer endpoint = ok (answer, after, cx')) :
       TcpSocketsStep tcp before after
   | set_options {after handle options answer}
       (ran : sockets.tcp.TcpSockets.set_options tcp before handle options = ok (answer, after)) :

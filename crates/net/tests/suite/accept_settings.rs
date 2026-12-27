@@ -305,7 +305,15 @@ fn accept_settings_ipv6_address() {
         } else {
             assert_eq!(unnamed, Ok(()));
         }
-        let _stream = net.connect(IpEndpoint::new(v6(9), 80), 0).unwrap();
+        // So has a connection that names none; one that names it waits.
+        let peer = IpEndpoint::new(v6(9), 80);
+        let chosen = net.connect(peer, 0);
+        if medium == Medium::Ethernet {
+            assert_eq!(chosen.err(), Some(Error::Unaddressable));
+            let _stream = net.connect(peer, (v6(1), 0)).unwrap();
+        } else {
+            assert!(chosen.is_ok());
+        }
         let tested = if medium == Medium::Ethernet { 1000 } else { 0 };
         for t in 0..=tested {
             let sent = sixes(medium, &poll(&mut net, &mut wire, t));

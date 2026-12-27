@@ -90,7 +90,7 @@ theorem PublicReached.other_calls_return (reached : PublicReached p before m) (k
   | setReceiveLimit => exact PublicAsk.setReceiveLimit_returns _
   | setReassemblyTimeout => exact PublicAsk.setReassemblyTimeout_returns _
   | setHardwareAddr => exact PublicAsk.setHardwareAddr_returns _
-  | sourceFor => exact PublicAsk.sourceFor_returns _
+  | sourceFor => exact reached.sourceFor_returns _
   | directedBroadcast => exact PublicAsk.directedBroadcast_returns _
   | deviceIpMtu => exact PublicAsk.deviceIpMtu_returns
   | readNow => exact PublicAsk.readNow_returns

@@ -23,19 +23,20 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::sockets::udp_calls::chosen]:
-    Source: 'crates/stack/src/sockets/udp_calls.rs' -/
-def sockets.udp_calls.chosen
-  {R : Std.Usize} {MB : Std.Usize} (stack : Stack R MB)
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::source_for]:
+    Source: 'crates/stack/src/lib.rs'
+    Visibility: public -/
+def Stack.source_for
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)
   (remote : fictionet_core.addresses.Address) :
   Result (Option fictionet_core.addresses.Address)
   := do
   match remote with
   | fictionet_core.addresses.Address.V4 o =>
     let remote1 ← lift (core.num.U32.from_be_bytes o)
-    let s ← lift (Array.to_slice stack.ip.host.v4)
+    let s ← lift (Array.to_slice self.ip.host.v4)
     let o1 ←
-      fictionet_layer_ip.routes.select_source4 s stack.ip.host.v4_len remote1
+      fictionet_layer_ip.routes.select_source4 s self.ip.host.v4_len remote1
     match o1 with
     | none => ok none
     | some source =>
@@ -46,7 +47,7 @@ def sockets.udp_calls.chosen
     let o1 ←
       fictionet_layer_ip.Host.source_for6
         (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
-        R MB) stack.ip.host i
+        R MB) self.ip.host i
     match o1 with
     | none => ok none
     | some source =>

@@ -3,6 +3,7 @@ import StackProofs.Top.Accept.TcpConnectEnds
 import StackProofs.Top.Accept.TcpFreshRow
 import StackProofs.Top.Accept.TcpOpened
 import StackProofs.Top.Accept.TellsCalls
+import StackProofs.Top.Accept.UdpSourceChosen
 import StackProofs.Top.Glue.PollTcpTableRanAccept
 import StackProofs.Top.Glue.PollTcpTableRanConnectEntries
 
@@ -41,7 +42,7 @@ theorem tellsCall_listen_ok (handle : sockets.TcpHandle) (minted : handle.tag �
 
 theorem tellsCall_connect_ok (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (remote : sockets.Endpoint) (from_ : sockets.ListenEndpoint) (next : p.TcpTable) (cx' : iface.context.Context)
-    (ran : sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState.cx
+    (ran : sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState.cx before.ifaceState.stack
       remote from_ = ok (.Ok (), next, cx')) :
     TellsCall o s (PublicCall.connect (p := p) (before := before) handle minted remote from_ (.Ok ()) next cx' ran) := by
   have calls_ mtu device := public_tcp_connect_calls (laws := p.storage.tcpLayer) (mtu := mtu) (opens := fun _ => True)
@@ -62,6 +63,7 @@ theorem tellsCall_connect_ok (handle : sockets.TcpHandle) (minted : handle.tag �
   refine ⟨_, held, _, nm, source, port, once, ?_, ⟨slot, rfl⟩, rfl, runs⟩
   rw [addressing]
   exact connectsTo_of_active_ends ends
+    (fun picked => holdsNow_of_ipHas stands.reached (ipHas_of_picked stands.reached (source_for_iff.mp picked)))
     (fun is => (chosen is).elim (fun ⟨_, drew⟩ => draw_port_ne_zero drew) fun ⟨_, next⟩ => next_ephemeral_ne_zero next) fixed
 
 /-- The row `accept` took for the listener, or that it has none. -/

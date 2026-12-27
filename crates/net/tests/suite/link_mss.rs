@@ -163,15 +163,18 @@ impl<const R: usize, const MB: usize> World<R, MB> {
         let mut a = net(&mut da, 1, v6);
         let mut b = net(&mut db, 2, v6);
         let listener = b.listen_with(80, |o| o.ack_delay = None).unwrap();
-        let server_address = if v6 {
-            v6_of(2)
+        // The client names its address: an IPv6 one is under test at first.
+        let (own_address, server_address) = if v6 {
+            (v6_of(1), v6_of(2))
         } else {
-            IpAddress::v4(10, 0, 0, 2)
+            (IpAddress::v4(10, 0, 0, 1), IpAddress::v4(10, 0, 0, 2))
         };
         let client = a
-            .connect_with(IpEndpoint::new(server_address, 80), 10000, |o| {
-                o.ack_delay = None
-            })
+            .connect_with(
+                IpEndpoint::new(server_address, 80),
+                (own_address, 10000),
+                |o| o.ack_delay = None,
+            )
             .unwrap();
         Self {
             a,

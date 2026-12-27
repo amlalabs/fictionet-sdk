@@ -246,7 +246,7 @@ fn check_frames(log: &Shared) -> (usize, usize) {
 fn exchange(medium: Medium) {
     let mut w = World::new(medium);
     let listener = listen(&mut w.b);
-    let client = connect(&mut w.a, IpEndpoint::from((v6(B), 80)), 10000);
+    let client = connect(&mut w.a, IpEndpoint::from((v6(B), 80)), (v6(A), 10000));
     w.run(3000, 50);
     assert!(
         w.a.tcp(&client).status().unwrap().may_send,
@@ -300,7 +300,12 @@ fn over_ip() {
 #[test]
 fn nothing_leaves_from_a_tentative_address() {
     let mut w = World::new(Medium::Ethernet);
-    let _client = connect(&mut w.a, IpEndpoint::from((v6(B), 80)), 10000);
+    // The address is under test: it is no source the host chooses, and a
+    // connection that names it waits (RFC 4862 section 5.4).
+    let b = IpEndpoint::from((v6(B), 80));
+    assert_eq!(w.a.source_address(v6(B)), None);
+    assert_eq!(w.a.connect(b, 10000).err(), Some(Error::Unaddressable));
+    let _client = connect(&mut w.a, b, (v6(A), 10000));
     w.run(500, 50);
     for f in w.log.borrow().iter() {
         if u16::from_be_bytes([f[12], f[13]]) == 0x86dd {
@@ -318,7 +323,7 @@ fn nothing_leaves_from_a_tentative_address() {
 #[test]
 fn dad_completion_drains_link_owed_up_without_busy_poll() {
     let mut w = World::new(Medium::Ethernet);
-    let _client = connect(&mut w.a, IpEndpoint::from((v6(B), 80)), 10000);
+    let _client = connect(&mut w.a, IpEndpoint::from((v6(B), 80)), (v6(A), 10000));
 
     // Poll strictly when poll_at asks, up to 1000 ms (DAD RetransTimer).
     let mut now_us: i64 = 0;
@@ -528,7 +533,7 @@ fn same_ms_sync6_unblocks_a_deferred_tcp_socket_and_gives_udp_the_address() {
     //    sync6() -> sync_sockets_slow() -> link_resolved_cold() updates ip.host.v6
     //    and unblocks TCP immediately inside the same poll(1000 ms).
     let mut w_tcp = World::new(Medium::Ethernet);
-    let _client = connect(&mut w_tcp.a, IpEndpoint::from((v6(B), 80)), 10000);
+    let _client = connect(&mut w_tcp.a, IpEndpoint::from((v6(B), 80)), (v6(A), 10000));
     w_tcp.a.poll(Instant::from_millis(0), &mut w_tcp.da);
     w_tcp.log.borrow_mut().clear();
     w_tcp.a.poll(Instant::from_millis(1000), &mut w_tcp.da);
@@ -581,7 +586,7 @@ fn split_poll_ingress_ra_and_maintenance_dad_wake_deferred_v6_socket() {
     // config_gen); poll_egress(1000 ms) at the exact same timestamp must wake
     // the deferred socket via sync_sockets_slow -> link_resolved_cold.
     let mut w = World::new(Medium::Ethernet);
-    let _client = connect(&mut w.a, IpEndpoint::from((v6(B), 80)), 10001);
+    let _client = connect(&mut w.a, IpEndpoint::from((v6(B), 80)), (v6(A), 10001));
     w.a.poll(Instant::from_millis(0), &mut w.da);
     w.log.borrow_mut().clear();
     w.a.poll_maintenance(Instant::from_millis(1000));
@@ -728,7 +733,7 @@ fn ipv6_tcp_bulk_transfer_can_use_the_device_mtu() {
     for (medium, frame_mtu, ip_mtu) in [(Medium::Ethernet, 1514, 1500), (Medium::Ip, 9000, 9000)] {
         let mut w = World::with_mtu(medium, frame_mtu);
         let listener = listen(&mut w.b);
-        let client = connect(&mut w.a, IpEndpoint::from((v6(B), 80)), 10006);
+        let client = connect(&mut w.a, IpEndpoint::from((v6(B), 80)), (v6(A), 10006));
         w.run(3000, 50);
         let server = accept(&mut w.b, listener);
         assert_eq!(

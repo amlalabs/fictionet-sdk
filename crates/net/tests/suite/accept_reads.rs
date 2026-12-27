@@ -284,6 +284,32 @@ fn accept_reads_a_udp_socket() {
     );
 }
 
+/// The source the host chooses is the one its packets leave from: of two
+/// networks that hold the destination, the address on the longer prefix
+/// (RFC 1122 section 3.3.4.3; Linux takes the source of the route it
+/// selects).
+#[test]
+fn accept_reads_the_source_its_packets_leave_from() {
+    let mut wire = Wire::new(Medium::Ip);
+    let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
+        .limits(Limits::new().tcp(1, 4096, 4096).udp(1, 8, 8192))
+        .build(&mut wire, Instant::from_millis(0))
+        .unwrap();
+    let (wide, narrow) = (IpAddress::v4(10, 0, 0, 1), IpAddress::v4(10, 1, 0, 1));
+    let given = [(wide, 8), (narrow, 16)].map(|(a, n)| IpCidr::new(a, n).unwrap());
+    net.set_ip_addrs(&given).unwrap();
+    let peer = IpAddress::v4(10, 1, 0, 5);
+    assert_eq!(net.source_address(peer), Some(narrow));
+    let socket = net.bind_udp(4000).unwrap();
+    net.udp_mut(&socket)
+        .send_to(b"data", IpEndpoint::new(peer, 9))
+        .unwrap();
+    let _stream = net.connect(IpEndpoint::new(peer, 80), 0).unwrap();
+    net.poll(Instant::from_millis(1), &mut wire);
+    let sources: Vec<&[u8]> = wire.tx.iter().map(|packet| &packet[12..16]).collect();
+    assert_eq!(sources, [[10, 1, 0, 1]; 2], "the datagram and the SYN");
+}
+
 #[test]
 fn accept_reads_settings() {
     for medium in [Medium::Ethernet, Medium::Ip] {

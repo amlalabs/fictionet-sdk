@@ -1,12 +1,10 @@
 //! What a TCP socket's active OPEN reads of the interface: its addresses,
-//! to choose a source, the device's IP MTU, and the keystream of the
-//! ephemeral ports.
+//! the device's IP MTU, and the keystream of the ephemeral ports.
 
-use fictionet_core::{Address, Stream};
+use fictionet_core::Stream;
 
 use super::Addressing;
 use crate::{GivenAddrs, GivenRoutes};
-use crate::{select_source4, select_source6};
 
 /// What the sockets read of the interface.
 #[derive(Clone)]
@@ -45,33 +43,6 @@ const fn mask4(prefix: u8) -> u32 {
 }
 
 impl Context {
-    /// The source for `remote`: an address of the interface on its
-    /// network, else the best of its family (RFC 6724 for IPv6); for the
-    /// unspecified IPv6 address, the first IPv6 address.
-    #[must_use]
-    pub const fn source_for(&self, remote: Address) -> Option<Address> {
-        let a = &self.addressing;
-        match remote {
-            Address::V4(o) => match select_source4(&a.v4, a.n4, u32::from_be_bytes(o)) {
-                Some(s) => Some(Address::V4(s.to_be_bytes())),
-                None => None,
-            },
-            Address::V6(o) => {
-                let d = u128::from_be_bytes(o);
-                if d == 0 {
-                    if a.n6 == 0 {
-                        return None;
-                    }
-                    return Some(Address::V6(a.v6[0].address.to_be_bytes()));
-                }
-                match select_source6(&a.v6, a.n6, d) {
-                    Some(s) => Some(Address::V6(s.to_be_bytes())),
-                    None => None,
-                }
-            }
-        }
-    }
-
     /// Whether `remote` is the directed broadcast of one of the interface's
     /// IPv4 networks.
     #[must_use]

@@ -409,7 +409,7 @@ structure InterfaceReadsMeet (calls : NetworkCalls) : Prop where
       Stack.udp_max_sizes n.iface.core.stack (givenAddress «local») (givenAddress remote) tos
   sourceAddress : ∀ (p : PublicProfile) (n : NetOf p) (destination : IpAddress),
     calls.sourceAddress p n destination = do
-      let source ← iface.context.Context.source_for n.iface.core.cx (givenAddress destination)
+      let source ← Stack.source_for n.iface.core.stack (givenAddress destination)
       ok (source.map shownAddress)
 
 /-- The statement, for the calls `calls`. -/

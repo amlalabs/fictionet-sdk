@@ -38,7 +38,7 @@ structure BareIpLoopbackTcpThreeOpenedState
   listenRow : LoopbackTcpRow
   synSentRow : LoopbackTcpRow
   listenCall : ownedTcpListen f.ss2 f.server ⟨none, serverPort⟩ = ok (.Ok (), ssListen)
-  connectCall : ownedTcpConnect ssListen f.client f.iface1.cx
+  connectCall : ownedTcpConnect ssListen f.client f.iface1.cx f.iface1.stack
     ⟨loopbackIpv4Addr, serverPort⟩ ⟨some loopbackIpv4Addr, clientPort⟩ =
     ok (.Ok (), ssConnect, f.iface1.cx)
   rowsEq : ssConnect.tcp.host.rows = loopbackThreeTcpRows listenRow synSentRow f.closedRow
@@ -503,13 +503,13 @@ theorem bare_ip_loopback_tcp_open_three
       host := hostC, entries := entriesC, called := true,
       due_at := 0#u64, input := true, touched := true }
   let ssConnect : AppVecSockets := { ssListen with tcp := tsConnect }
-  have hConnectCall : ownedTcpConnect ssListen f.client f.iface1.cx
+  have hConnectCall : ownedTcpConnect ssListen f.client f.iface1.cx f.iface1.stack
       ⟨loopbackIpv4Addr, serverPort⟩ ⟨some loopbackIpv4Addr, clientPort⟩ =
       ok (.Ok (), ssConnect, f.iface1.cx) := by
     unfold ownedTcpConnect
     refine thenOk (a := (tsListen, fun tcp => { ssListen with tcp })) rfl ?_
     have hTcpConn : sockets.tcp_calls.TcpSockets.connect vecTcpSocketsMemory tsListen f.client
-        f.iface1.cx ⟨loopbackIpv4Addr, serverPort⟩ ⟨some loopbackIpv4Addr, clientPort⟩ =
+        f.iface1.cx f.iface1.stack ⟨loopbackIpv4Addr, serverPort⟩ ⟨some loopbackIpv4Addr, clientPort⟩ =
         ok (.Ok (), tsConnect, f.iface1.cx) := by
       unfold sockets.tcp_calls.TcpSockets.connect
       rw [hRowOfCListen, Std.bind_ok]; dsimp only

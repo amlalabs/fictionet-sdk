@@ -22,6 +22,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
+variable {R MB : Usize} {stack : Stack R MB}
+
 private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Result β} {target : Result β}
     (first : run = ok a) (rest : f a = target) :
     (do let x ← run; f x) = target := by
@@ -110,11 +112,11 @@ def ownedTcpListen (ss : AppVecSockets) (h : sockets.TcpHandle)
 
 /-- Public mutable-view wrapper for `TcpSockets.connect`. -/
 def ownedTcpConnect (ss : AppVecSockets) (h : sockets.TcpHandle)
-    (cx : iface.context.Context) (remote : sockets.Endpoint) (loc : sockets.ListenEndpoint) :
+    (cx : iface.context.Context) (stack : Stack R MB) (remote : sockets.Endpoint) (loc : sockets.ListenEndpoint) :
     Result (core.result.Result Unit sockets.tcp.ConnectError × AppVecSockets × iface.context.Context) := do
   let (tcp, put) ← sockets.SocketSet.tcp_mut vecTcpSocketsMemory (vecUdpSocketsMemory .Off) ss
   let (answer, next, cx') ←
-    sockets.tcp_calls.TcpSockets.connect vecTcpSocketsMemory tcp h cx remote loc
+    sockets.tcp_calls.TcpSockets.connect vecTcpSocketsMemory tcp h cx stack remote loc
   ok (answer, put next, cx')
 
 theorem loopback_ipv4_u32 :
@@ -295,7 +297,7 @@ theorem loopback_give_ack_delay_10 (ts : sockets.tcp.TcpSockets Unit (alloc.vec.
 theorem loopback_active_ends (cx : iface.context.Context)
     (hAddr : cx.addressing = bareIpLoopbackAddressing)
     (serverPort clientPort : U16) (hS : serverPort ≠ 0#u16) (hC : clientPort ≠ 0#u16) :
-    sockets.tcp_calls.active_ends cx ⟨loopbackIpv4Addr, serverPort⟩
+    sockets.tcp_calls.active_ends cx stack ⟨loopbackIpv4Addr, serverPort⟩
       ⟨some loopbackIpv4Addr, clientPort⟩ = ok (.Ok (loopbackIpv4Addr, false)) := by
   have hDir : iface.context.Context.directed_broadcast cx bareIpLoopbackCidr.address = ok false := by
     unfold iface.context.Context.directed_broadcast
