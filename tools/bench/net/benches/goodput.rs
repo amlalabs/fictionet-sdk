@@ -1064,12 +1064,12 @@ mod ours {
     use fictionet_bench_support::Counter;
 
     use super::support::{SECRETS, net_limits};
-    use fictionet_core::Address;
+    use fictionet_core::{Address, Cidr};
     use fictionet_layer_udp::MIN_RECEIVE_BUFFER;
     use fictionet_net::socket::Endpoint;
     use fictionet_net::socket::tcp;
     use fictionet_net::time::Instant;
-    use fictionet_net::wire::{HardwareAddress, IpCidr};
+    use fictionet_net::wire::HardwareAddress;
     use fictionet_net::{Limits, Net, OwnedNet, TcpListener, TcpStream};
 
     dev!(fictionet_net);
@@ -1078,7 +1078,7 @@ mod ours {
         let mut net = Net::builder(HardwareAddress::Ip, SECRETS, limits)
             .build(device, Instant::from_millis(0))
             .unwrap();
-        net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
+        net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
             .unwrap();
         net
     }

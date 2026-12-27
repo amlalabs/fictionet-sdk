@@ -2,8 +2,8 @@
 //! what each of them leaves of the receive limit, of `any_ip` and of the clock, read back by public
 //! calls alone.
 
-use fictionet_core::{Address, DadSource, Ipv4IdKey, NdSource, PortSource};
-use fictionet_layer_ip::given::{GivenCidr, GivenRoute};
+use fictionet_core::{Address, Cidr, DadSource, Ipv4IdKey, NdSource, PortSource};
+use fictionet_layer_ip::given::GivenRoute;
 use fictionet_layer_tcp::{
     Arenas as TcpArenas, Config as TcpConfig, Conn, Memory as TcpLayerMemory, NO_RESET, Owed, Run,
     Tcp,
@@ -102,10 +102,7 @@ fn each(medium: Medium, address: Option<[u8; 6]>) {
         "the clock is the time the interface was made at"
     );
 
-    let cidr = GivenCidr {
-        address: Address::V4([10, 0, 0, 1]),
-        prefix_len: 24,
-    };
+    let cidr = Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap();
     let mut sockets = fresh_sockets();
     for answer in [
         iface.set_ip_addrs(&[cidr], &mut sockets),
@@ -114,10 +111,7 @@ fn each(medium: Medium, address: Option<[u8; 6]>) {
         assert_eq!(held(&iface), start, "set_ip_addrs answered {answer}");
     }
     let route = GivenRoute {
-        cidr: GivenCidr {
-            address: Address::V4([0, 0, 0, 0]),
-            prefix_len: 0,
-        },
+        cidr: Cidr::ANY_V4,
         via_router: Address::V4([10, 0, 0, 254]),
         preferred_until: None,
         expires_at: None,
@@ -176,17 +170,11 @@ fn the_interface_calls_keep_the_limit_any_ip_and_the_clock_on_bare_ip() {
 #[test]
 fn set_routes_draw_port_and_the_receive_limit_keep_what_was_given() {
     let mut iface = iface(Medium::Ethernet, Some([2, 0, 0, 0, 0, 1]));
-    let cidr = GivenCidr {
-        address: Address::V4([10, 0, 0, 1]),
-        prefix_len: 24,
-    };
+    let cidr = Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap();
     assert!(iface.set_ip_addrs(&[cidr], &mut fresh_sockets()));
     assert!(iface.stack_mut().join_group4(0xE000_00FB));
     let route = GivenRoute {
-        cidr: GivenCidr {
-            address: Address::V4([0, 0, 0, 0]),
-            prefix_len: 0,
-        },
+        cidr: Cidr::ANY_V4,
         via_router: Address::V4([10, 0, 0, 254]),
         preferred_until: None,
         expires_at: None,
@@ -309,23 +297,11 @@ fn remaining_interface_setters_keep_and_update_given_state() {
         (Medium::Ip, None),
     ] {
         let mut iface = iface(medium, address);
-        let cidr1 = GivenCidr {
-            address: Address::V4([10, 0, 0, 1]),
-            prefix_len: 24,
-        };
-        let cidr2 = GivenCidr {
-            address: Address::V4([10, 0, 0, 2]),
-            prefix_len: 24,
-        };
-        let bad_cidr = GivenCidr {
-            address: Address::V4([224, 0, 0, 1]),
-            prefix_len: 24,
-        };
+        let cidr1 = Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap();
+        let cidr2 = Cidr::new(Address::V4([10, 0, 0, 2]), 24).unwrap();
+        let bad_cidr = Cidr::new(Address::V4([224, 0, 0, 1]), 24).unwrap();
         let route = GivenRoute {
-            cidr: GivenCidr {
-                address: Address::V4([0, 0, 0, 0]),
-                prefix_len: 0,
-            },
+            cidr: Cidr::ANY_V4,
             via_router: Address::V4([10, 0, 0, 254]),
             preferred_until: None,
             expires_at: None,
@@ -341,7 +317,7 @@ fn remaining_interface_setters_keep_and_update_given_state() {
         let g6 = 0xFF02_0000_0000_0000_0000_0000_0000_00FC_u128;
         assert!(iface.stack_mut().join_group4(g4));
         assert!(iface.stack_mut().join_group6(g6));
-        let keeps = |iface: &Iface, cidr: GivenCidr| {
+        let keeps = |iface: &Iface, cidr: Cidr| {
             assert_eq!(iface.ip_addrs(), [cidr]);
             assert!(one_route(iface.routes(), &route));
             assert!(iface.stack().has_group4(g4));
@@ -503,10 +479,7 @@ fn learn_neighbour4_and_sync_sockets_keep_interface_and_sockets() {
     ] {
         let mut iface = iface(medium, address);
         let mut sockets = fresh_sockets();
-        let cidr = GivenCidr {
-            address: Address::V4([10, 0, 0, 1]),
-            prefix_len: 24,
-        };
+        let cidr = Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap();
         assert!(iface.set_ip_addrs(&[cidr], &mut sockets));
         assert!(iface.stack_mut().join_group4(0xE000_00FB));
         let h_tcp = sockets.add_tcp().expect("tcp slot free");
@@ -573,16 +546,10 @@ fn poll_at_says_now_after_new_addresses() {
         frame: Vec::new(),
     };
     let four = |host| Address::V4([10, 0, 0, host]);
-    let own = |prefix_len| GivenCidr {
-        address: four(1),
-        prefix_len,
-    };
+    let own = |prefix_len| Cidr::new(four(1), prefix_len).unwrap();
     assert!(iface.set_ip_addrs(&[own(24)], &mut sockets));
     assert!(iface.set_routes(&[GivenRoute {
-        cidr: GivenCidr {
-            address: Address::V4([0; 4]),
-            prefix_len: 0,
-        },
+        cidr: Cidr::ANY_V4,
         via_router: four(3),
         preferred_until: None,
         expires_at: None,
@@ -709,10 +676,7 @@ fn half_open() -> (
     let mut iface = iface(Medium::Ip, None);
     let mut sockets = fresh_sockets();
     assert!(iface.set_ip_addrs(
-        &[GivenCidr {
-            address: Address::V4([10, 0, 0, 1]),
-            prefix_len: 24,
-        }],
+        &[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()],
         &mut sockets
     ));
     let mut line = Line {

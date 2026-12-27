@@ -4,11 +4,11 @@
 //! the future, no poll repeats at one moment, and sends that need no
 //! neighbour still go. IPv4 (ARP) and IPv6 (Neighbor Discovery).
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::Device;
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv6Address};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet};
 
 use super::support::fixed_pipe::FixedPipe;
@@ -42,7 +42,7 @@ fn host_on(v6: bool, host: u8, port: &mut FixedPipe) -> OwnedNet {
     .build(port, Instant::ZERO)
     .unwrap();
     let prefix = if v6 { 64 } else { 24 };
-    net.set_ip_addrs(&[IpCidr::new(on_link(v6, host), prefix).unwrap()])
+    net.set_ip_addrs(&[Cidr::new(on_link(v6, host), prefix).unwrap()])
         .unwrap();
     net
 }

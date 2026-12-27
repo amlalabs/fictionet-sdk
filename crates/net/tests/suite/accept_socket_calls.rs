@@ -2,12 +2,12 @@
 //! socket, each arm of each call, and after each that no other socket changed.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpCidr, Ipv6Address};
+use fictionet_net::wire::{HardwareAddress, Ipv6Address};
 use fictionet_net::{Error, Limits, Net, OwnedNet, TcpListener, TcpStream, UdpMetadata, UdpSocket};
 
 /// A device of bare IP packets, with what waits to be read and what was sent.
@@ -81,7 +81,7 @@ pub(super) fn host(last: u8) -> (OwnedNet, Wire) {
     )
     .build(&mut wire, Instant::ZERO)
     .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(v4(last), 24).unwrap()])
+    net.set_ip_addrs(&[Cidr::new(v4(last), 24).unwrap()])
         .unwrap();
     (net, wire)
 }
@@ -470,8 +470,7 @@ fn accept_socket_calls_bootstrap() {
         .acquiring()
         .build(&mut wire, Instant::ZERO)
         .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(v4(1), 24).unwrap()])
-        .unwrap();
+    net.set_ip_addrs(&[Cidr::new(v4(1), 24).unwrap()]).unwrap();
 
     // One bound to an address.
     let bound = net.bind_udp((v4(1), 68)).unwrap();

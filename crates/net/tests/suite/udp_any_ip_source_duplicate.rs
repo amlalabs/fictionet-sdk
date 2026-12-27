@@ -5,30 +5,36 @@
 //! interface".
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use fictionet_core::{Address, Cidr};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::udp::UdpError;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_net::{Limits, Net, OwnedNet, UdpMetadata};
 
 use super::no_neighbour_place_free::frames;
 use super::support::fixed_pipe::FixedPipe;
 
-fn address(last: u16) -> IpAddress {
-    IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, last)
+fn address(last: u8) -> Address {
+    Address::v6(0xfd00 << 112 | u128::from(last))
 }
 
-fn hold(net: &mut OwnedNet, held: &[u16]) {
-    let cidrs: Vec<IpCidr> = held
+fn hold(net: &mut OwnedNet, held: &[u8]) {
+    let cidrs: Vec<Cidr> = held
         .iter()
-        .map(|&a| IpCidr::new(address(a), 64).unwrap())
+        .map(|&a| Cidr::new(address(a), 64).unwrap())
         .collect();
     net.set_ip_addrs(&cidrs).unwrap();
 }
 
-fn host(last: u8, held: &[u16], device: &mut FixedPipe) -> OwnedNet {
+fn host(last: u8, held: &[u8], device: &mut FixedPipe) -> OwnedNet {
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]));
-    let mut net = Net::builder(super::net_config_of(hardware, u64::from(last), last))
-        .limits(Limits::new().udp(2, 4, 4096))
+    let limits = Limits::new()
+        .udp_sockets(2)
+        .udp_datagrams(4)
+        .udp_queue_bytes(4096);
+    let secrets = super::secrets_of(u64::from(last), last);
+    let mut net = Net::builder(hardware, secrets, limits)
         .build(device, Instant::ZERO)
         .unwrap();
     hold(&mut net, held);
@@ -61,8 +67,8 @@ fn sends(wait: i64, behind: bool) -> (Vec<Vec<u8>>, usize, Option<UdpError>) {
     poll(&mut a, &mut b, 6000, 6000 + wait);
     let to = b.bind_udp(2000).unwrap();
     let from = a.bind_udp(1000).unwrap();
-    let peer = IpEndpoint::new(address(2), 2000);
-    let silent = IpEndpoint::new(address(9), 2000);
+    let peer = Endpoint::new(address(2), 2000);
+    let silent = Endpoint::new(address(9), 2000);
     for (meta, data) in [
         (silent.into(), b"lost"),
         (UdpMetadata::new(peer, Some(address(77))), b"from"),

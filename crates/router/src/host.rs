@@ -1,11 +1,9 @@
 //! The router as the device of its own `Net`.
 
-use fictionet_core::Address;
-use fictionet_layer_ip::GivenCidr;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::Net;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::IpCidr;
 use fictionet_net::{IFACE_MAX_ADDR_COUNT, Route};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
@@ -26,32 +24,20 @@ const ROUTES: [Route; 2] = [
 
 /// The route of all packets by the machine `router`.
 const fn everything_by(router: Address) -> Route {
-    let any = match router {
-        Address::V4(_) => Address::V4([0; 4]),
-        Address::V6(_) => Address::V6([0; 16]),
-    };
     Route {
-        cidr: all_like(any),
+        cidr: match router {
+            Address::V4(_) => Cidr::ANY_V4,
+            Address::V6(_) => Cidr::ANY_V6,
+        },
         via_router: router,
         preferred_until: None,
         expires_at: None,
     }
 }
 
-/// The prefix of every address of the family of `any`.
-const fn all_like(any: Address) -> IpCidr {
-    match IpCidr::new(any, 0) {
-        Ok(cidr) => cidr,
-        Err(_) => panic!("no prefix is shorter"),
-    }
-}
-
-/// What fills a list where no address is.
-const NONE: IpCidr = all_like(Address::V4([0; 4]));
-
 /// The addresses a `Net` gets.
 struct List {
-    cidrs: [IpCidr; IFACE_MAX_ADDR_COUNT],
+    cidrs: [Cidr; IFACE_MAX_ADDR_COUNT],
     len: usize,
 }
 
@@ -61,7 +47,7 @@ impl List {
         let own = used.own();
         let mut at = 0;
         while at < own.len() {
-            if !is_link_local(own[at].address) {
+            if !is_link_local(own[at].address()) {
                 self.add(own[at])?;
             }
             at += 1;
@@ -69,11 +55,11 @@ impl List {
         Ok(())
     }
 
-    /// Puts `cidr` at the end, unless its address is listed.
-    const fn add(&mut self, new: GivenCidr) -> Result<(), Error> {
+    /// Puts `new` at the end, unless its address is listed.
+    const fn add(&mut self, new: Cidr) -> Result<(), Error> {
         let mut at = 0;
         while at < self.len {
-            if same(self.cidrs[at].address(), new.address) {
+            if same(self.cidrs[at].address(), new.address()) {
                 return Ok(());
             }
             at += 1;
@@ -81,10 +67,7 @@ impl List {
         if self.len >= self.cidrs.len() {
             return Err(Error::Address);
         }
-        let Ok(cidr) = IpCidr::new(new.address, new.prefix_len) else {
-            return Err(Error::Address);
-        };
-        self.cidrs[self.len] = cidr;
+        self.cidrs[self.len] = new;
         self.len += 1;
         Ok(())
     }
@@ -128,7 +111,7 @@ where
     /// no other is on the network of the destination.
     fn addresses(&self) -> Result<List, Error> {
         let mut list = List {
-            cidrs: [NONE; IFACE_MAX_ADDR_COUNT],
+            cidrs: [Cidr::ANY_V4; IFACE_MAX_ADDR_COUNT],
             len: 0,
         };
         if let Some(used) = self.table.default_port() {

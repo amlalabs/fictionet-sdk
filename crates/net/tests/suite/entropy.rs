@@ -5,11 +5,11 @@
 
 use std::collections::VecDeque;
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv4Address};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::{Net, Secrets};
 
 use super::memory::net_tcp_only;
@@ -103,7 +103,7 @@ fn first_syn(secrets: Secrets) -> (u16, u32) {
     )
     .build(&mut device, Instant::ZERO)
     .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(Address::from(CLIENT_IP), 24).unwrap()])
+    net.set_ip_addrs(&[Cidr::new(Address::from(CLIENT_IP), 24).unwrap()])
         .unwrap();
     let remote = Endpoint::new(Address::from(SERVER_IP), 80);
     let _client = net.connect(remote, 0).unwrap();

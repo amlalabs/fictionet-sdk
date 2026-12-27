@@ -112,7 +112,7 @@ impl Host {
 
     fn service_dhcp_lease(&mut self, socket: usize) -> Option<Lease> {
         let lease = self.services.dhcp.get_mut(socket)?.lease.take()?;
-        let address = IpCidr::new(Address::from(lease.address.0), lease.address.1).expect("the prefix");
+        let address = Cidr::new(Address::from(lease.address.0), lease.address.1).expect("the prefix");
         self.net
             .set_ip_addrs(&[address])
             .expect("the leased address");

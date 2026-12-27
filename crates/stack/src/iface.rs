@@ -7,6 +7,7 @@
 //! other when it has nothing, in the order core's
 //! `Chain<Chain<Link, Ip>, Pair<Tcp, Udp>>` prepares its frames.
 
+use fictionet_core::Cidr;
 use fictionet_layer_ip::{ADDRESSES, Cidr4, Cidr6, NO_CIDR4, NO_CIDR6};
 use fictionet_layer_link::{Medium as LinkMedium, Sources as LinkSources};
 use fictionet_layer_udp::Addresses;
@@ -20,9 +21,7 @@ use crate::sockets::{
     BindError, ListenEndpoint, SocketSet, TcpMemory, UdpHandle, UdpMemory, UdpSockets,
 };
 use crate::time::{Duration, Instant};
-use crate::{
-    GivenAddrs, GivenCidr, GivenRoute, GivenRoutes, IFACE_MAX_ADDR_COUNT, Routing, Stack, arena_mtu,
-};
+use crate::{GivenAddrs, GivenRoute, GivenRoutes, IFACE_MAX_ADDR_COUNT, Routing, Stack, arena_mtu};
 
 mod context;
 mod egress;
@@ -254,7 +253,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// section 5; Linux's `ipv6_add_dev` refuses such a device).
     pub fn set_ip_addrs<TM: TcpMemory, UM: UdpMemory>(
         &mut self,
-        cidrs: &[GivenCidr],
+        cidrs: &[Cidr],
         socket_set: &mut SocketSet<TM, UM>,
     ) -> bool {
         if !self.give_ip_addrs(cidrs) {
@@ -266,7 +265,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
 
     /// The addresses of [`Self::set_ip_addrs`], before the sockets hear of
     /// them.
-    fn give_ip_addrs(&mut self, cidrs: &[GivenCidr]) -> bool {
+    fn give_ip_addrs(&mut self, cidrs: &[Cidr]) -> bool {
         let Some(addrs) = GivenAddrs::of(cidrs) else {
             return false;
         };
@@ -332,7 +331,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
 
     /// The addresses the interface was given, in the order given.
     #[must_use]
-    pub fn ip_addrs(&self) -> &[GivenCidr] {
+    pub fn ip_addrs(&self) -> &[Cidr] {
         self.cx.given_addrs.as_slice()
     }
 

@@ -8,11 +8,11 @@
 //! cargo run -p fictionet-net --example tcp_echo
 //! ```
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpCidr};
+use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Error, Limits, Net, OwnedNet, Secrets, TcpStream};
 
 const TOTAL: usize = 64 * 1024;
@@ -34,7 +34,7 @@ fn main() -> Result<(), Error> {
     let mut net =
         Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut device, Instant::ZERO)?;
     let address = Address::V4([10, 0, 0, 1]);
-    net.set_ip_addrs(&[IpCidr::new(address, 24)?])?;
+    net.set_ip_addrs(&[Cidr::new(address, 24)?])?;
 
     let mut listener = net.listen(7)?;
     let client = net.connect(Endpoint::new(address, 7), 0)?;

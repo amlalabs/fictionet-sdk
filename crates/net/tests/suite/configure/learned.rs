@@ -4,11 +4,10 @@
 //! 1122 section 3.2.2.2) while its path still goes through the router that
 //! sent it and its gateway is on a connected network.
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::UdpSocket;
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::IpCidr;
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 use super::held::{CHANGES, Change, apply, start};
@@ -155,7 +154,7 @@ fn redirect_goes_with_its_route_out<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM
 fn redirect_goes_with_its_network<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>) {
     let other = |last| Address::V4([10, 1, 0, last]);
     start(&mut h);
-    let second = IpCidr::new(other(OWN), 24).unwrap();
+    let second = Cidr::new(other(OWN), 24).unwrap();
     h.addresses(&[cidr(V6, OWN), cidr(V4, OWN), second]);
     let u = redirected(&mut h, other(R2));
     assert_eq!(send(&mut h, &u, V4, 100).unwrap().0, R2, "followed");

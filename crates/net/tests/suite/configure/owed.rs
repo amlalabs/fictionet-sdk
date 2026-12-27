@@ -241,7 +241,7 @@ fn any_ip_reply<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>, family: Famil
     h.net.set_any_ip(true);
     h.addresses(&[cidr(family, A)]);
     let mut ours = route(family, A);
-    ours.cidr = fictionet_net::wire::IpCidr::new(site, prefix).unwrap();
+    ours.cidr = fictionet_core::Cidr::new(site, prefix).unwrap();
     let routes = [default_route(family, R1), ours];
     h.routes(&routes);
     h.run(3000);
@@ -303,7 +303,7 @@ fn reply_after_expiry<TM: TcpMemory, UM: UdpMemory>(
     h.net.set_any_ip(true);
     h.addresses(&[cidr(family, A)]);
     let mut ours = route(family, A);
-    ours.cidr = fictionet_net::wire::IpCidr::new(site, prefix).unwrap();
+    ours.cidr = fictionet_core::Cidr::new(site, prefix).unwrap();
     let mut back = route(family, R1);
     match expired {
         Expired::Nothing => {}

@@ -3,11 +3,11 @@
 //! than the layout, so a network that is made has none; one that is longer
 //! cannot be seen through a public call.
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{FixedLoopback, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpCidr};
+use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Error, Limits, Net, net_storage};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
@@ -25,7 +25,7 @@ type Device = FixedLoopback<8, 1500>;
 
 fn every_socket_is_free<TM: TcpMemory, UM: UdpMemory>(net: &mut Net<TM, UM>) {
     let here = Address::V4([10, 0, 0, 1]);
-    net.set_ip_addrs(&[IpCidr::new(here, 24).unwrap()]).unwrap();
+    net.set_ip_addrs(&[Cidr::new(here, 24).unwrap()]).unwrap();
     let streams: Vec<_> = (0..3)
         .map(|i| net.connect(Endpoint::new(here, 80 + i), 0).unwrap())
         .collect();

@@ -1,11 +1,11 @@
 //! An ACK waits for the link address of a route's gateway, and the route ends. The gateway of the
 //! route that is left is known, so the ACK can go from then on.
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::Route;
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv4Address};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::{Limits, Net, OwnedNet};
 
 use super::no_neighbour_place_free::{frames, put};
@@ -27,14 +27,14 @@ fn host(last: u8, address: Address, prefix: u8, device: &mut FixedPipe) -> Owned
     )
     .build(device, Instant::ZERO)
     .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(address, prefix).unwrap()])
+    net.set_ip_addrs(&[Cidr::new(address, prefix).unwrap()])
         .unwrap();
     net
 }
 
 fn route(to: Address, prefix: u8, gateway: u8, ends: Option<Instant>) -> Route {
     Route {
-        cidr: IpCidr::new(to, prefix).unwrap(),
+        cidr: Cidr::new(to, prefix).unwrap(),
         via_router: Address::V4([10, 0, 0, gateway]),
         preferred_until: None,
         expires_at: ends,

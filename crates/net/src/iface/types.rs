@@ -1,4 +1,4 @@
-//! The interface's settings, addresses and routes (`Config`, `IpAddrs`,
+//! The interface's settings, addresses and routes (`Config`,
 //! `Route`, `RouteList`).
 
 #![deny(
@@ -13,11 +13,11 @@
     clippy::string_slice
 )]
 
-use fictionet_core::{Address, Ipv4IdKey, PortSource};
+use fictionet_core::{Address, Cidr, Ipv4IdKey, PortSource};
 use fictionet_layer_link::Sources;
 
 use crate::time::Instant;
-use crate::wire::{HardwareAddress, IpCidr, Ipv4Address, Ipv6Address};
+use crate::wire::{HardwareAddress, Ipv4Address, Ipv6Address};
 
 /// The most addresses an interface holds, half of them of each family.
 pub const IFACE_MAX_ADDR_COUNT: usize = fictionet_stack::IFACE_MAX_ADDR_COUNT;
@@ -39,47 +39,6 @@ pub struct Config {
     pub ipv4_ids: Ipv4IdKey,
 }
 
-/// The interface's addresses: a fixed list, as smoltcp's `heapless::Vec`.
-#[derive(Debug, Clone, Copy)]
-pub struct IpAddrs {
-    len: usize,
-    view: [IpCidr; IFACE_MAX_ADDR_COUNT],
-}
-
-impl IpAddrs {
-    pub(crate) const fn new() -> Self {
-        let none = IpCidr::IPV4_DEFAULT;
-        Self {
-            len: 0,
-            view: [none; IFACE_MAX_ADDR_COUNT],
-        }
-    }
-
-    /// Adds `cidr` at the end.
-    ///
-    /// # Errors
-    ///
-    /// `cidr` back when the list is full.
-    #[allow(clippy::indexing_slicing)]
-    pub(crate) const fn push(&mut self, cidr: IpCidr) -> Result<(), IpCidr> {
-        if self.len >= IFACE_MAX_ADDR_COUNT {
-            return Err(cidr);
-        }
-        self.view[self.len] = cidr;
-        self.len = self.len.saturating_add(1);
-        Ok(())
-    }
-}
-
-impl core::ops::Deref for IpAddrs {
-    type Target = [IpCidr];
-    #[inline]
-    fn deref(&self) -> &[IpCidr] {
-        let len = self.len.min(self.view.len());
-        self.view.get(..len).unwrap_or(&[])
-    }
-}
-
 /// The most routes an interface holds: as many as IP's table of static
 /// routes of one family.
 pub const IFACE_MAX_ROUTE_COUNT: usize = fictionet_stack::IFACE_MAX_ROUTE_COUNT;
@@ -88,7 +47,7 @@ pub const IFACE_MAX_ROUTE_COUNT: usize = fictionet_stack::IFACE_MAX_ROUTE_COUNT;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Route {
     /// The prefix.
-    pub cidr: IpCidr,
+    pub cidr: Cidr,
     /// The router it is reached through.
     pub via_router: Address,
     /// Until when the route is preferred; `None` means forever. Kept for
@@ -98,17 +57,12 @@ pub struct Route {
     pub expires_at: Option<Instant>,
 }
 
-/// `0.0.0.0/0`.
-const IPV4_DEFAULT: IpCidr = IpCidr::IPV4_DEFAULT;
-/// `::/0`.
-const IPV6_DEFAULT: IpCidr = IpCidr::IPV6_DEFAULT;
-
 impl Route {
     /// A route to `0.0.0.0/0` through `gateway` that never expires.
     #[must_use]
     pub const fn new_ipv4_gateway(gateway: Ipv4Address) -> Self {
         Self {
-            cidr: IPV4_DEFAULT,
+            cidr: Cidr::ANY_V4,
             via_router: Address::V4(gateway.octets()),
             preferred_until: None,
             expires_at: None,
@@ -119,7 +73,7 @@ impl Route {
     #[must_use]
     pub const fn new_ipv6_gateway(gateway: Ipv6Address) -> Self {
         Self {
-            cidr: IPV6_DEFAULT,
+            cidr: Cidr::ANY_V6,
             via_router: Address::V6(gateway.octets()),
             preferred_until: None,
             expires_at: None,
@@ -129,13 +83,13 @@ impl Route {
     /// Whether the route is the IPv4 default route.
     #[must_use]
     pub fn is_ipv4_gateway(&self) -> bool {
-        self.cidr == IPV4_DEFAULT
+        self.cidr == Cidr::ANY_V4
     }
 
     /// Whether the route is the IPv6 default route.
     #[must_use]
     pub fn is_ipv6_gateway(&self) -> bool {
-        self.cidr == IPV6_DEFAULT
+        self.cidr == Cidr::ANY_V6
     }
 }
 

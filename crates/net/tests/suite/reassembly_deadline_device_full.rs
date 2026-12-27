@@ -5,10 +5,10 @@
 
 use std::collections::VecDeque;
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv6Address};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet};
 
 struct Rng(u64);
@@ -243,8 +243,8 @@ fn host(seed: u64) -> (Wire, OwnedNet) {
     .build(&mut wire, Instant::ZERO)
     .unwrap();
     net.set_ip_addrs(&[
-        IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap(),
-        IpCidr::new(Address::from(Ipv6Address::from(OWN6)), 64).unwrap(),
+        Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap(),
+        Cidr::new(Address::from(Ipv6Address::from(OWN6)), 64).unwrap(),
     ])
     .unwrap();
     // Duplicate address detection and the router solicitations are over.

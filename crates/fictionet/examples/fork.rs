@@ -5,12 +5,12 @@
 //! cargo run -p fictionet --example fork
 //! ```
 
-use fictionet::Address;
 use fictionet::net::phy::{Loopback, Medium};
 use fictionet::net::socket::Endpoint;
 use fictionet::net::time::Instant;
-use fictionet::net::wire::{HardwareAddress, IpCidr};
+use fictionet::net::wire::HardwareAddress;
 use fictionet::net::{Error, Limits, Net, OwnedNet, Secrets, TcpStream};
+use fictionet::{Address, Cidr};
 
 /// Polls `net` for 100 ms from `start`, and gives what `reader` then reads.
 fn run(
@@ -42,7 +42,7 @@ fn main() -> Result<(), Error> {
     let mut net =
         Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut wire, Instant::ZERO)?;
     let host = Address::V4([10, 0, 0, 1]);
-    net.set_ip_addrs(&[IpCidr::new(host, 24)?])?;
+    net.set_ip_addrs(&[Cidr::new(host, 24)?])?;
 
     // A server asks its client a question.
     let mut listener = net.listen(80)?;

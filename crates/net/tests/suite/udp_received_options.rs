@@ -2,9 +2,10 @@
 //! application layer" (RFC 1122 4.1.3.2).
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use fictionet_core::Cidr;
 use fictionet_net::phy::Medium;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpCidr, Ipv4Address, Ipv6Address};
+use fictionet_net::wire::{HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::{Error, Limits, Net, OwnedNet};
 
 use super::accept_wire::{Wire, sum};
@@ -75,8 +76,8 @@ fn host() -> (Wire, OwnedNet) {
     .build(&mut wire, Instant::ZERO)
     .unwrap();
     net.set_ip_addrs(&[
-        IpCidr::new(Ipv4Address::from(HOST4).into(), 24).unwrap(),
-        IpCidr::new(Ipv6Address::from(HOST6).into(), 64).unwrap(),
+        Cidr::new(Ipv4Address::from(HOST4).into(), 24).unwrap(),
+        Cidr::new(Ipv6Address::from(HOST6).into(), 64).unwrap(),
     ])
     .unwrap();
     (wire, net)

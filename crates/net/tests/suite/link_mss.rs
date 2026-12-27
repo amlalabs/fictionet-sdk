@@ -19,11 +19,11 @@ type NetOf<const R: usize, const MB: usize> = Net<OwnedTcp, OwnedUdp<false>, R, 
 /// The arenas of an interface configured for a 9000-octet link.
 const JR: usize = reassembly_arena(9000);
 const JM: usize = message_arena(9000);
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 
 use super::memory::net_tcp_only;
 
@@ -77,8 +77,8 @@ fn net<const R: usize, const MB: usize>(device: &mut Pipe, last: u8, v6: bool) -
     .build(device, Instant::from_millis(0))
     .unwrap();
     let own = [
-        IpCidr::new(Address::V4([10, 0, 0, last]), 24).unwrap(),
-        IpCidr::new(v6_of(last), 64).unwrap(),
+        Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap(),
+        Cidr::new(v6_of(last), 64).unwrap(),
     ];
     net.set_ip_addrs(if v6 { &own } else { &own[..1] }).unwrap();
     net

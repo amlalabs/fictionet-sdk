@@ -2,7 +2,7 @@
 //! deliver the same from the same input, and neither changes the other.
 #![allow(missing_docs)]
 
-use fictionet_core::{Address, Prefix, Time};
+use fictionet_core::{Address, Cidr, Time};
 use fictionet_wire::{
     Config, Delivery, Due, Lane, Link, Memory, Network, Node, Setup, Size, Tables,
 };
@@ -15,7 +15,7 @@ impl Memory for Vecs {
     type Packet = Vec<u8>;
     type Links = Vec<Link>;
     type Gateways = Vec<bool>;
-    type Routes = Vec<(Prefix, usize)>;
+    type Routes = Vec<(Cidr, usize)>;
     type Nodes = Vec<Node>;
     type Rows = Vec<Option<Due<Vec<u8>>>>;
     type Lanes = Vec<Lane<Self::Rows>>;
@@ -27,7 +27,7 @@ impl Memory for Vecs {
 /// Three ports, 10.0.0.1 to 10.0.0.3, of delays 5, 7 and 1, each holding
 /// four packets.
 fn router() -> Network<Vecs> {
-    let host = |last| Prefix::new(Address::V4([10, 0, 0, last]), 32).unwrap();
+    let host = |last| Cidr::new(Address::V4([10, 0, 0, last]), 32).unwrap();
     let size = Size::of(3, 3, 0).unwrap();
     let mut config = Config::<Vecs>::new(Setup {
         links: vec![Link { delay: 0, holds: 0 }; size.ports],

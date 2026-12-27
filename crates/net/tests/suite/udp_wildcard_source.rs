@@ -10,11 +10,11 @@
 
 use std::collections::VecDeque;
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::{Endpoint, ListenEndpoint};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpCidr, Ipv6Address};
+use fictionet_net::wire::{HardwareAddress, Ipv6Address};
 use fictionet_net::{Error, Limits, Net, OwnedNet, UdpMetadata};
 
 struct Sink {
@@ -45,7 +45,7 @@ impl Device for Sink {
 }
 
 /// A net on `device` holding `addresses`, settled for 3 s.
-fn host(device: &mut Sink, addresses: &[IpCidr]) -> OwnedNet {
+fn host(device: &mut Sink, addresses: &[Cidr]) -> OwnedNet {
     let mut net = Net::builder(
         HardwareAddress::Ip,
         super::secrets_of(1, 5),
@@ -102,8 +102,8 @@ fn ipv4_datagram_to_the_second_subnet_goes_from_the_address_on_it() {
     let mut net = host(
         &mut device,
         &[
-            IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap(),
-            IpCidr::new(Address::V4([192, 168, 1, 1]), 24).unwrap(),
+            Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap(),
+            Cidr::new(Address::V4([192, 168, 1, 1]), 24).unwrap(),
         ],
     );
     let peer = Address::V4([192, 168, 1, 2]);
@@ -134,8 +134,8 @@ fn ipv6_datagram_to_a_global_destination_goes_from_the_global_address() {
     let mut net = host(
         &mut device,
         &[
-            IpCidr::new(v6(link_local), 64).unwrap(),
-            IpCidr::new(v6(global), 64).unwrap(),
+            Cidr::new(v6(link_local), 64).unwrap(),
+            Cidr::new(v6(global), 64).unwrap(),
         ],
     );
     let peer = v6(0x2001_0db8_0000_0000_0000_0000_0000_0002);
@@ -168,10 +168,7 @@ fn an_unspecified_address_of_the_other_family_is_refused() {
     let six = Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 1));
     let mut net = host(
         &mut device,
-        &[
-            IpCidr::new(four, 24).unwrap(),
-            IpCidr::new(six, 64).unwrap(),
-        ],
+        &[Cidr::new(four, 24).unwrap(), Cidr::new(six, 64).unwrap()],
     );
     let peer4 = Address::V4([10, 0, 0, 2]);
     let peer6 = Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 2));

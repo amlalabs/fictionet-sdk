@@ -3,17 +3,17 @@
 
 use std::collections::VecDeque;
 
-use fictionet_core::{Address, DadSource, Ipv4IdKey, NdSource, PortSource};
+use fictionet_core::{Address, Cidr, DadSource, Ipv4IdKey, NdSource, PortSource};
 use fictionet_layer_link::Sources;
 use fictionet_layer_tcp::{Conn, EARLY_RUNS, NO_RESET, Owed, RESETS, Run, Tcp, runs_for};
 use fictionet_layer_udp::{self as udp, Addresses, Bootstrap, MIN_RECEIVE_BUFFER, Meta, Udp};
 use fictionet_stack::device::{Device, DeviceCapabilities, Medium};
 use fictionet_stack::iface::InterfaceOf;
+use fictionet_stack::reassembly_arena;
 use fictionet_stack::sockets::{
     Capacities, Endpoint, SocketSet, TcpEntry, TcpHandle, TcpMemory, UdpEntry, UdpMemory,
 };
 use fictionet_stack::time::Instant;
-use fictionet_stack::{GivenCidr, reassembly_arena};
 
 /// The device MTU the connection opens at.
 const LARGE: usize = 9000;
@@ -115,10 +115,7 @@ fn interface(last: u8, device: &mut Packets, sockets: &mut Sockets) -> Interface
     let ids = Ipv4IdKey::new([last; 32]);
     let mut made = Interface::new(None, sources, ports, ids, device, Instant::from_millis(0))
         .expect("the device is one the stack takes");
-    let given = [GivenCidr {
-        address: address(last),
-        prefix_len: 24,
-    }];
+    let given = [Cidr::new(address(last), 24).unwrap()];
     assert!(made.set_ip_addrs(&given, sockets));
     made
 }

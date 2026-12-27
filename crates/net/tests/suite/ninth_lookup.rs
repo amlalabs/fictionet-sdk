@@ -6,11 +6,11 @@
 
 use std::collections::{BTreeSet, VecDeque};
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_net::{Limits, Net, OwnedNet, UdpSocket};
 
 const MAC: [u8; 6] = [2, 0, 0, 0, 0, 1];
@@ -182,7 +182,7 @@ fn world(n: u8) -> World {
     )
     .build(&mut port, Instant::ZERO)
     .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(on_link(1), 24).unwrap()])
+    net.set_ip_addrs(&[Cidr::new(on_link(1), 24).unwrap()])
         .unwrap();
     for ms in 0..5 {
         net.poll(t(ms), &mut port);

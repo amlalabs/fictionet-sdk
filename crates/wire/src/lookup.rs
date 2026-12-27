@@ -3,7 +3,7 @@
 //! many routes there are. The routes and the trees' nodes are rows of
 //! memory the caller provides.
 
-use fictionet_core::{Address, Prefix};
+use fictionet_core::{Address, Cidr};
 
 /// A node of a route tree, reached by the bits of a prefix from the root.
 ///
@@ -57,7 +57,7 @@ const fn aligned(address: Address) -> u128 {
 
 impl<R, N> Routing<R, N>
 where
-    R: AsRef<[(Prefix, usize)]> + AsMut<[(Prefix, usize)]>,
+    R: AsRef<[(Cidr, usize)]> + AsMut<[(Cidr, usize)]>,
     N: AsRef<[Node]> + AsMut<[Node]>,
 {
     /// No routes, over the caller's memory, or `None` when a tree has no
@@ -87,8 +87,8 @@ where
     /// Adds a route. A prefix already added keeps its first port. Refused,
     /// with nothing changed, when the memory has no row for the route or
     /// for the nodes its prefix adds.
-    pub fn add(&mut self, prefix: Prefix, port: usize) -> bool {
-        let routes: &mut [(Prefix, usize)] = self.routes.as_mut();
+    pub fn add(&mut self, prefix: Cidr, port: usize) -> bool {
+        let routes: &mut [(Cidr, usize)] = self.routes.as_mut();
         if self.added >= routes.len() {
             return false;
         }
@@ -103,7 +103,7 @@ where
             Address::V4(_) => self.v4_len = len,
             Address::V6(_) => self.v6_len = len,
         }
-        let routes: &mut [(Prefix, usize)] = self.routes.as_mut();
+        let routes: &mut [(Cidr, usize)] = self.routes.as_mut();
         routes[self.added] = (prefix, port);
         self.added += 1;
         true
@@ -146,7 +146,7 @@ fn missing(nodes: &[Node], aligned: u128, length: u8) -> usize {
 /// `nodes`, gives its last node `port` if no route ended there yet, and
 /// gives the tree's new length; `None`, with nothing changed, when the
 /// rows after `len` cannot hold the nodes the path lacks.
-fn grow(nodes: &mut [Node], len: usize, prefix: Prefix, port: usize) -> Option<usize> {
+fn grow(nodes: &mut [Node], len: usize, prefix: Cidr, port: usize) -> Option<usize> {
     let bits = aligned(prefix.address());
     let length = prefix.length();
     let lacking = missing(nodes, bits, length);

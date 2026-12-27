@@ -1,9 +1,9 @@
 //! Datagrams to as many IPv6 neighbours as the Neighbor Cache has places.
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv6Address};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet, UdpMetadata, UdpSocket};
 use fictionet_net::{PollIngressSingleResult, PollResult};
 
@@ -77,7 +77,7 @@ impl Link {
         .build(&mut port, Instant::ZERO)
         .unwrap();
         net.set_ip_addrs(&[
-            IpCidr::new(Address::from(core::net::Ipv6Addr::from(address(1))), 64).unwrap(),
+            Cidr::new(Address::from(core::net::Ipv6Addr::from(address(1))), 64).unwrap(),
         ])
         .unwrap();
         let sockets = (0..16).map(|n| net.bind_udp(4000 + n).unwrap()).collect();
@@ -294,7 +294,7 @@ fn replacing_the_only_address_drops_the_waiting_echo_reply() {
     assert_eq!(link.poll(5900), []);
     link.net
         .set_ip_addrs(&[
-            IpCidr::new(Address::from(core::net::Ipv6Addr::from(address(2))), 64).unwrap(),
+            Cidr::new(Address::from(core::net::Ipv6Addr::from(address(2))), 64).unwrap(),
         ])
         .unwrap();
     let _ = link
@@ -502,7 +502,7 @@ fn an_answered_neighbour_has_its_datagram_before_another_takes_its_place() {
 fn a_datagram_behind_one_that_lost_its_source_goes_before_its_neighbour_does() {
     let mut link = Link::new();
     let cidr =
-        |host| IpCidr::new(Address::from(core::net::Ipv6Addr::from(address(host))), 64).unwrap();
+        |host| Cidr::new(Address::from(core::net::Ipv6Addr::from(address(host))), 64).unwrap();
     link.net.set_ip_addrs(&[cidr(1), cidr(2)]).unwrap();
     for ms in (5000..=7000).step_by(10) {
         link.poll(ms);
@@ -651,7 +651,7 @@ fn a_new_neighbour_waits_for_no_time_at_which_none_was_asked_for() {
 /// Withdraws our address at `gone` and sets it again at `back`, polling every
 /// 10 ms until it is assigned, and answers what was looked up in between.
 fn readdress(link: &mut Link, gone: i64, back: i64) -> Vec<Sent> {
-    let ours = IpCidr::new(Address::from(core::net::Ipv6Addr::from(address(1))), 64).unwrap();
+    let ours = Cidr::new(Address::from(core::net::Ipv6Addr::from(address(1))), 64).unwrap();
     let mut went = vec![];
     for ms in (gone..back).step_by(10) {
         link.poll(ms - 10);

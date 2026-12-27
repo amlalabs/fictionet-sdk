@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetLayerIp.Groups.given_GivenCidr
+public import FictionetCore.Groups.addresses_Cidr
+public import FictionetCore.Groups.addresses_Cidr_impl_address
 public import FictionetLayerIp.Groups.given_same_address
 public import FictionetLayerIp.Groups.given_GivenAddrs
 public import FictionetLayerIp.Groups.given_GivenAddrs_as_slice
@@ -28,15 +29,16 @@ namespace fictionet_layer_ip
     Visibility: public -/
 @[rust_loop]
 def given.GivenAddrs.holds_loop
-  (address : fictionet_core.addresses.Address) (own : Slice given.GivenCidr)
-  (i : Std.Usize) :
+  (address : fictionet_core.addresses.Address)
+  (own : Slice fictionet_core.addresses.Cidr) (i : Std.Usize) :
   Result Bool
   := do
   let i1 := Slice.len own
   if i < i1
   then
-    let gc ← Slice.index_usize own i
-    let b ← given.same_address gc.address address
+    let c ← Slice.index_usize own i
+    let a ← fictionet_core.addresses.Cidr.impl.address c
+    let b ← given.same_address a address
     if b
     then ok true
     else let i2 ← i + 1#usize

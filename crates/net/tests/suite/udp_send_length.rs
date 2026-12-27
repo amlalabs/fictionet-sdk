@@ -4,11 +4,11 @@
 //! `Unaddressable` before the queue. On owned and on borrowed memory.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpCidr, Ipv6Address};
+use fictionet_net::wire::{HardwareAddress, Ipv6Address};
 use fictionet_net::{Error, Limits, Net, net_storage};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
@@ -58,7 +58,7 @@ fn refused<TM: TcpMemory, UM: UdpMemory>(
     len: usize,
     refusal: Error,
 ) {
-    net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
+    net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
         .unwrap();
     let u = net.bind_udp(7000).unwrap();
     net.poll(Instant::ZERO, port);
@@ -157,7 +157,7 @@ fn a_datagram_too_long_for_the_link_is_refused_before_the_first_poll() {
             let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1), LIMITS)
                 .build(&mut port, Instant::ZERO)
                 .unwrap();
-            net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
+            net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
                 .unwrap();
             let u = net.bind_udp(7000).unwrap();
             let to = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);

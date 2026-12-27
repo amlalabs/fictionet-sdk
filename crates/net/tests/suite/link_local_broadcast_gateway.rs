@@ -8,11 +8,12 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use super::accept_wire::{Wire, sum};
+use fictionet_core::Cidr;
 use fictionet_net::Route;
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv4Address};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::{Limits, Net, OwnedNet, UdpSocket};
 
 const HOST_STATION: [u8; 6] = [2, 0, 0, 0, 0, 1];
@@ -32,8 +33,8 @@ struct Host {
     now: i64,
 }
 
-fn cidr(address: [u8; 4], prefix: u8) -> IpCidr {
-    IpCidr::new(Ipv4Address::from(address).into(), prefix).unwrap()
+fn cidr(address: [u8; 4], prefix: u8) -> Cidr {
+    Cidr::new(Ipv4Address::from(address).into(), prefix).unwrap()
 }
 
 fn route(to: [u8; 4], prefix: u8, by: [u8; 4]) -> Route {

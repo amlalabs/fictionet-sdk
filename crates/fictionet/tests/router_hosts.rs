@@ -11,7 +11,7 @@ use fictionet::net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet::net::socket::Endpoint;
 use fictionet::net::socket::tcp::{State, TcpOptions};
 use fictionet::net::time::{Duration, Instant};
-use fictionet::net::wire::{HardwareAddress, IpCidr, Ipv4Address, Ipv6Address};
+use fictionet::net::wire::{HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet::net::{
     Error, Limits, Net, OwnedNet, Route, Secrets, TcpListener, TcpStream, UdpMetadata, UdpSocket,
 };
@@ -19,7 +19,7 @@ use fictionet::wire::{
     Config as WireConfig, Dropped, Due, Lane, Link, Memory as WireMemory, Network, Node, Reason,
     Setup, Size, Tables,
 };
-use fictionet::{Address, Prefix, Time};
+use fictionet::{Address, Cidr, Time};
 
 struct WorldMem;
 
@@ -27,7 +27,7 @@ impl WireMemory for WorldMem {
     type Packet = Vec<u8>;
     type Links = Vec<Link>;
     type Gateways = Vec<bool>;
-    type Routes = Vec<(Prefix, usize)>;
+    type Routes = Vec<(Cidr, usize)>;
     type Nodes = Vec<Node>;
     type Rows = Vec<Option<Due<Vec<u8>>>>;
     type Lanes = Vec<Lane<Self::Rows>>;
@@ -228,8 +228,8 @@ fn core_v6(segs: [u16; 8]) -> Address {
     Address::v6(u128::from_be_bytes(octets))
 }
 
-const fn pfx(addr: Address, len: u8) -> Prefix {
-    Prefix::new(addr, len).expect("valid prefix")
+fn pfx(addr: Address, len: u8) -> Cidr {
+    Cidr::new(addr, len).expect("valid prefix")
 }
 
 fn wire_config(ports: usize, v4_routes: usize, v6_routes: usize) -> WireConfig<WorldMem> {
@@ -246,7 +246,7 @@ fn wire_config(ports: usize, v4_routes: usize, v6_routes: usize) -> WireConfig<W
 
 fn default_v4_route(router: Ipv4Address) -> Route {
     Route {
-        cidr: IpCidr::new(Address::V4([0, 0, 0, 0]), 0).unwrap(),
+        cidr: Cidr::new(Address::V4([0, 0, 0, 0]), 0).unwrap(),
         via_router: Address::from(router),
         preferred_until: None,
         expires_at: None,
@@ -255,7 +255,7 @@ fn default_v4_route(router: Ipv4Address) -> Route {
 
 fn default_v6_route(router: Ipv6Address) -> Route {
     Route {
-        cidr: IpCidr::new(Address::from(Ipv6Address::new(0, 0, 0, 0, 0, 0, 0, 0)), 0).unwrap(),
+        cidr: Cidr::new(Address::from(Ipv6Address::new(0, 0, 0, 0, 0, 0, 0, 0)), 0).unwrap(),
         via_router: Address::from(router),
         preferred_until: None,
         expires_at: None,
@@ -283,8 +283,8 @@ fn make_dual_host(port: usize, id: u8, seed: u8, extra_routes: &[Route]) -> Host
         .build(&mut dev, Instant::ZERO)
         .expect("build net");
     let cidrs = [
-        IpCidr::new(Address::V4([10, id, 0, id]), 24).unwrap(),
-        IpCidr::new(
+        Cidr::new(Address::V4([10, id, 0, id]), 24).unwrap(),
+        Cidr::new(
             Address::from(Ipv6Address::new(
                 0xfd00,
                 u16::from(id),
@@ -1054,13 +1054,13 @@ fn any_ip_world() -> World {
         22,
         &[
             Route {
-                cidr: IpCidr::new(Address::V4([198, 51, 100, 0]), 24).unwrap(),
+                cidr: Cidr::new(Address::V4([198, 51, 100, 0]), 24).unwrap(),
                 via_router: Address::V4([10, 2, 0, 2]),
                 preferred_until: None,
                 expires_at: None,
             },
             Route {
-                cidr: IpCidr::new(
+                cidr: Cidr::new(
                     Address::from(Ipv6Address::new(0x2001, 0x0db8, 0xcafe, 0, 0, 0, 0, 0)),
                     48,
                 )

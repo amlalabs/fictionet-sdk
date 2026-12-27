@@ -4,7 +4,7 @@ use super::*;
 
 #[test]
 fn a_port_is_refused_what_no_router_may_hold() {
-    let with = |hardware, addresses: &[IpCidr]| {
+    let with = |hardware, addresses: &[Cidr]| {
         let wire = Wire::new(Medium::Ethernet, 1500);
         Port::new(wire, hardware, link_secrets(0), addresses).err()
     };

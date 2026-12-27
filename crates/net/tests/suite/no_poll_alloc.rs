@@ -1,11 +1,11 @@
 //! Polling and frame handling make zero heap allocations after construction.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_layer_udp::MIN_RECEIVE_BUFFER;
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv4Address};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::{AcquiringBorrowedNet, Limits, Net};
 
 use super::memory::{Memory, net_sized};
@@ -38,7 +38,7 @@ fn make_net<'a>(
     .build_in(memory.arenas(), dev, Instant::from_millis(0))
     .unwrap();
     if let Some(ip) = addr {
-        net.set_ip_addrs(&[IpCidr::new(Address::from(ip), 24).unwrap()])
+        net.set_ip_addrs(&[Cidr::new(Address::from(ip), 24).unwrap()])
             .unwrap();
     }
     net

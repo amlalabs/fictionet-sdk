@@ -127,9 +127,9 @@ loopback device, sending it one line:
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Instant;
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::socket::Endpoint;
-use fictionet_net::wire::{HardwareAddress, IpCidr};
+use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Error, Limits, Net, Secrets};
 
 fn main() -> Result<(), Error> {
@@ -146,7 +146,7 @@ fn main() -> Result<(), Error> {
     // The listener, its connection, and the client.
     let limits = Limits::new().tcp_sockets(3);
     let mut net = Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut device, Instant::ZERO)?;
-    let address = IpCidr::new(Address::V4([10, 0, 0, 1]), 24)?;
+    let address = Cidr::new(Address::V4([10, 0, 0, 1]), 24)?;
     net.set_ip_addrs(&[address])?;
 
     let mut listener = net.listen(7)?;
@@ -259,9 +259,9 @@ connects after the first is accepted.
 ```rust
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::time::Instant;
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::socket::Endpoint;
-use fictionet_net::wire::{HardwareAddress, IpCidr};
+use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Error, Limits, Net, Secrets, TcpStream};
 
 fn main() -> Result<(), Error> {
@@ -277,7 +277,7 @@ fn main() -> Result<(), Error> {
     // The listener, two connections, and two clients.
     let limits = Limits::new().tcp_sockets(5);
     let mut net = Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut device, Instant::ZERO)?;
-    let address = IpCidr::new(Address::V4([10, 0, 0, 1]), 24)?;
+    let address = Cidr::new(Address::V4([10, 0, 0, 1]), 24)?;
     net.set_ip_addrs(&[address])?;
 
     // tcp_new, tcp_bind, tcp_listen.

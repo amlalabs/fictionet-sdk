@@ -7,13 +7,13 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp;
 use fictionet_net::socket::tcp::TcpOptions;
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_net::{PollIngressSingleResult, PollResult};
 
 use fictionet_net::{Limits, Net, OwnedNet, TcpStream};
@@ -99,7 +99,7 @@ fn network(device: &mut Pipe, hardware: HardwareAddress, seed: u8) -> OwnedNet {
 
 /// Gives `net` the address 10.0.0.`last`/24.
 fn address<TM: TcpMemory, UM: UdpMemory>(net: &mut Net<TM, UM>, last: u8) {
-    net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
+    net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
         .unwrap();
 }
 

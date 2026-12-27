@@ -1,7 +1,7 @@
 //! The addresses and routes an interface is given, kept as given, and what
 //! IP takes from them: its addresses of each family and its routing.
 
-use fictionet_core::{Address, micros_to_ms};
+use fictionet_core::{Address, Cidr, micros_to_ms};
 
 use crate::routes::is_unicast6;
 use crate::{
@@ -16,27 +16,12 @@ pub const IFACE_MAX_ADDR_COUNT: usize = 2 * ADDRESSES;
 /// routes of one family.
 pub const IFACE_MAX_ROUTE_COUNT: usize = ROUTES;
 
-/// An address and the length of its network prefix, as given.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct GivenCidr {
-    /// The address.
-    pub address: Address,
-    /// The prefix length.
-    pub prefix_len: u8,
-}
-
-/// An empty place in a list of addresses.
-pub const NO_GIVEN_CIDR: GivenCidr = GivenCidr {
-    address: Address::V4([0; 4]),
-    prefix_len: 0,
-};
-
 /// A prefix reached through a router, as given. The times are in
 /// microseconds of the interface's clock.
 #[derive(Clone, Copy, Debug)]
 pub struct GivenRoute {
     /// The prefix.
-    pub cidr: GivenCidr,
+    pub cidr: Cidr,
     /// The router it is reached through.
     pub via_router: Address,
     /// Until when the route is preferred; `None` for ever. Kept, never
@@ -48,7 +33,7 @@ pub struct GivenRoute {
 
 /// An empty place in a list of routes.
 pub const NO_GIVEN_ROUTE: GivenRoute = GivenRoute {
-    cidr: NO_GIVEN_CIDR,
+    cidr: Cidr::ANY_V4,
     via_router: Address::V4([0; 4]),
     preferred_until: None,
     expires_at: None,
@@ -101,19 +86,19 @@ const fn same_address(a: Address, b: Address) -> bool {
 #[derive(Clone, Copy, Debug)]
 pub struct GivenAddrs {
     len: usize,
-    view: [GivenCidr; IFACE_MAX_ADDR_COUNT],
+    view: [Cidr; IFACE_MAX_ADDR_COUNT],
 }
 
 impl GivenAddrs {
     /// No address.
     pub const NONE: Self = Self {
         len: 0,
-        view: [NO_GIVEN_CIDR; IFACE_MAX_ADDR_COUNT],
+        view: [Cidr::ANY_V4; IFACE_MAX_ADDR_COUNT],
     };
 
     /// `cidrs` as one list; `None` for more than [`IFACE_MAX_ADDR_COUNT`].
     #[must_use]
-    pub const fn of(cidrs: &[GivenCidr]) -> Option<Self> {
+    pub const fn of(cidrs: &[Cidr]) -> Option<Self> {
         if cidrs.len() > IFACE_MAX_ADDR_COUNT {
             return None;
         }
@@ -129,7 +114,7 @@ impl GivenAddrs {
 
     /// The addresses, in the order given.
     #[must_use]
-    pub fn as_slice(&self) -> &[GivenCidr] {
+    pub fn as_slice(&self) -> &[Cidr] {
         let len = if self.len < IFACE_MAX_ADDR_COUNT {
             self.len
         } else {
@@ -144,7 +129,7 @@ impl GivenAddrs {
         let own = self.as_slice();
         let mut i = 0;
         while i < own.len() {
-            if same_address(own[i].address, address) {
+            if same_address(own[i].address(), address) {
                 return true;
             }
             i += 1;
@@ -171,12 +156,12 @@ impl GivenAddrs {
         let mut i = 0;
         while i < own.len() {
             let cidr = own[i];
-            match cidr.address {
+            match cidr.address() {
                 Address::V4(a) => {
                     if n4 < IFACE_MAX_ADDR_COUNT {
                         v4[n4] = Cidr4 {
                             address: u32::from_be_bytes(a),
-                            prefix: cidr.prefix_len,
+                            prefix: cidr.length(),
                         };
                         n4 += 1;
                     }
@@ -185,7 +170,7 @@ impl GivenAddrs {
                     if n6 < IFACE_MAX_ADDR_COUNT {
                         v6[n6] = Cidr6 {
                             address: u128::from_be_bytes(a),
-                            prefix: cidr.prefix_len,
+                            prefix: cidr.length(),
                         };
                         n6 += 1;
                     }
@@ -272,14 +257,14 @@ impl GivenRoutes {
                 None => u64::MAX,
             };
             let gateway = !held & route.expires_at.is_none();
-            match (route.cidr.address, route.via_router) {
+            match (route.cidr.address(), route.via_router) {
                 (Address::V4(prefix), Address::V4(via)) => {
-                    if gateway & (route.cidr.prefix_len == 0) & (routing.gateway4 == 0) {
+                    if gateway & (route.cidr.length() == 0) & (routing.gateway4 == 0) {
                         routing.gateway4 = u32::from_be_bytes(via);
                     } else if routing.routes4_len < IFACE_MAX_ROUTE_COUNT {
                         routing.routes4[routing.routes4_len] = Route4 {
                             prefix: u32::from_be_bytes(prefix),
-                            prefix_len: route.cidr.prefix_len,
+                            prefix_len: route.cidr.length(),
                             gateway: u32::from_be_bytes(via),
                             expires_at,
                         };
@@ -287,12 +272,12 @@ impl GivenRoutes {
                     }
                 }
                 (Address::V6(prefix), Address::V6(via)) => {
-                    if gateway & (route.cidr.prefix_len == 0) & (routing.gateway6 == 0) {
+                    if gateway & (route.cidr.length() == 0) & (routing.gateway6 == 0) {
                         routing.gateway6 = u128::from_be_bytes(via);
                     } else if routing.routes6_len < IFACE_MAX_ROUTE_COUNT {
                         routing.routes6[routing.routes6_len] = Route6 {
                             prefix: u128::from_be_bytes(prefix),
-                            prefix_len: route.cidr.prefix_len,
+                            prefix_len: route.cidr.length(),
                             gateway: u128::from_be_bytes(via),
                             expires_at,
                         };

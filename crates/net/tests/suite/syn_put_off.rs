@@ -3,12 +3,12 @@
 //! SYN goes at once, and again a second after it first went (RFC 6298 rule
 //! (2.1)).
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp::State;
 use fictionet_net::socket::udp::{DfMode, UdpOptions};
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{HardwareAddress, IpCidr};
+use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{
     Limits, Net,
     phy::{Device, DeviceCapabilities, Medium},
@@ -63,7 +63,7 @@ fn a_syn_without_df_goes_at_once_and_again_in_time() {
     )
     .build(&mut wire, now)
     .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
+    net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
         .unwrap();
     // A router reports a narrow path to 10.0.0.2, so IPv4 sends there without DF.
     let peer = Address::V4([10, 0, 0, 2]);

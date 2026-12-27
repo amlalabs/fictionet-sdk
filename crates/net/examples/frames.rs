@@ -14,11 +14,11 @@ use std::fs::File;
 use std::io::Write;
 use std::path::PathBuf;
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Device, DeviceCapabilities, Loopback, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpCidr};
+use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Limits, Net, Secrets};
 
 /// A loopback device that records each packet as the network receives it.
@@ -136,7 +136,7 @@ fn run(device: &mut Tap) -> Result<(), fictionet_net::Error> {
     let mut net =
         Net::builder(HardwareAddress::Ip, secrets, limits).build(device, Instant::ZERO)?;
     let address = Address::V4([10, 0, 0, 1]);
-    net.set_ip_addrs(&[IpCidr::new(address, 24)?])?;
+    net.set_ip_addrs(&[Cidr::new(address, 24)?])?;
 
     let mut listener = net.listen(7)?;
     let client = net.connect(Endpoint::new(address, 7), 0)?;

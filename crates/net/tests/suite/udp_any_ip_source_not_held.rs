@@ -10,12 +10,12 @@
 //! IPv6 end as IPv4 does here.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::udp::UdpError;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpCidr, Ipv6Address};
+use fictionet_net::wire::{HardwareAddress, Ipv6Address};
 use fictionet_net::{Error, Limits, Net, OwnedNet, UdpMetadata};
 
 /// A bare IP link that keeps the packets sent.
@@ -56,9 +56,9 @@ fn address(v6: bool, last: u8) -> Address {
 
 fn hold(net: &mut OwnedNet, v6: bool, held: &[u8]) {
     let prefix = if v6 { 64 } else { 24 };
-    let cidrs: Vec<IpCidr> = held
+    let cidrs: Vec<Cidr> = held
         .iter()
-        .map(|&last| IpCidr::new(address(v6, last), prefix).unwrap())
+        .map(|&last| Cidr::new(address(v6, last), prefix).unwrap())
         .collect();
     net.set_ip_addrs(&cidrs).unwrap();
 }

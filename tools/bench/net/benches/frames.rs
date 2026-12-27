@@ -226,11 +226,11 @@ pub mod ours {
     use std::rc::Rc;
 
     use super::support::{SECRETS, net_limits};
-    use fictionet_core::Address;
+    use fictionet_core::{Address, Cidr};
     use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
     use fictionet_net::socket::Endpoint;
     use fictionet_net::time::Instant;
-    use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv6Address};
+    use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
     use fictionet_net::{Net, OwnedNet};
 
     pub type Log = Rc<RefCell<Vec<(char, Vec<u8>)>>>;
@@ -257,7 +257,7 @@ pub mod ours {
             let mut n = Net::builder(hw, SECRETS, limits)
                 .build(d, Instant::from_millis(0))
                 .unwrap();
-            n.set_ip_addrs(&[IpCidr::new(addr(v6, last), if v6 { 64 } else { 24 }).unwrap()])
+            n.set_ip_addrs(&[Cidr::new(addr(v6, last), if v6 { 64 } else { 24 }).unwrap()])
                 .unwrap();
             n
         };

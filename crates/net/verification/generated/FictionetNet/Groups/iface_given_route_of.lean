@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.given_GivenRoute
 public import FictionetNet.Groups.iface_types_Route
-public import FictionetNet.Groups.iface_given_of
 public import FictionetNet.Groups.iface_micros_of
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -28,12 +27,11 @@ def iface.given_route_of
   (route : iface.types.Route) :
   Result fictionet_layer_ip.given.GivenRoute
   := do
-  let gc ← iface.given_of route.cidr
   let o ← iface.micros_of route.preferred_until
   let o1 ← iface.micros_of route.expires_at
   ok
     {
-      cidr := gc,
+      cidr := route.cidr,
       via_router := route.via_router,
       preferred_until := o,
       expires_at := o1

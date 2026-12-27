@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetLayerIp.Groups.given_NO_GIVEN_CIDR
+public import FictionetCore.Groups.addresses_Cidr_ANY_V4
 public import FictionetLayerIp.Groups.given_GivenRoute
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -28,7 +28,7 @@ namespace fictionet_layer_ip
 def given.NO_GIVEN_ROUTE : given.GivenRoute :=
   let a := Array.repeat 4#usize 0#u8
   {
-    cidr := given.NO_GIVEN_CIDR,
+    cidr := fictionet_core.addresses.Cidr.ANY_V4,
     via_router := (fictionet_core.addresses.Address.V4 a),
     preferred_until := none,
     expires_at := none

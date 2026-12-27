@@ -13,7 +13,7 @@ use std::error::Error;
 
 use fictionet_codec::parse::{Bytewise, Span};
 use fictionet_codec::parse::{Fed, Parse};
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_engine_dns::query::query_wire;
 use fictionet_engine_dns::responder::{
     Arenas, Ask, BlockedRow, Config as ServerConfig, Data, Limits, Memory, Outcome, RecordRow,
@@ -23,7 +23,7 @@ use fictionet_engine_dns::{Name, Question};
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpCidr};
+use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Net, Secrets};
 use fictionet_proto_dns::dns_message::{self, Event, Message, Record, Scratch, Section};
 
@@ -144,7 +144,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut net =
         Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut device, Instant::ZERO)?;
     let address = Address::V4([10, 0, 0, 1]);
-    net.set_ip_addrs(&[IpCidr::new(address, 24)?])?;
+    net.set_ip_addrs(&[Cidr::new(address, 24)?])?;
     let listening = net.bind_udp(53)?;
     let asking = net.bind_udp(0)?;
     let mut server = server()?;

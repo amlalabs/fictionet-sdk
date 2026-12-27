@@ -5,12 +5,12 @@
 
 use std::collections::BTreeMap;
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::memory::{message_arena, reassembly_arena};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_net::{Error, Net, Secrets};
 
 struct Rng(u64);
@@ -198,7 +198,7 @@ fn one_arena<const R: usize, const MB: usize>(
         return;
     }
     let me = Address::V4([10, 0, 0, 1]);
-    net.set_ip_addrs(&[IpCidr::new(me, 24).unwrap()]).unwrap();
+    net.set_ip_addrs(&[Cidr::new(me, 24).unwrap()]).unwrap();
     let there = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
     let _client = net.connect(there, 0).unwrap();
     net.poll(Instant::from_millis(0), &mut device);

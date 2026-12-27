@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetLayerIp.Groups.given_GivenCidr
+public import FictionetCore.Groups.addresses_Cidr
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,7 +24,7 @@ namespace fictionet_layer_ip
     Source: 'crates/layers/ip/src/given.rs'
     Visibility: public -/
 structure given.GivenRoute where
-  cidr : given.GivenCidr
+  cidr : fictionet_core.addresses.Cidr
   via_router : fictionet_core.addresses.Address
   preferred_until : Option Std.I64
   expires_at : Option Std.I64

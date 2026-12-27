@@ -1,7 +1,7 @@
 use super::*;
 use alloc::vec;
 use alloc::vec::Vec;
-use fictionet_core::{Address, Prefix};
+use fictionet_core::{Address, Cidr};
 
 /// The network's memory as vectors, each made once at its full size.
 struct Vecs;
@@ -10,7 +10,7 @@ impl Memory for Vecs {
     type Packet = Vec<u8>;
     type Links = Vec<Link>;
     type Gateways = Vec<bool>;
-    type Routes = Vec<(Prefix, usize)>;
+    type Routes = Vec<(Cidr, usize)>;
     type Nodes = Vec<Node>;
     type Rows = Vec<Option<Due<Vec<u8>>>>;
     type Lanes = Vec<Lane<Self::Rows>>;
@@ -39,8 +39,8 @@ fn v4(a: u8, b: u8, c: u8, d: u8) -> Address {
     Address::v4(u32::from_be_bytes([a, b, c, d]))
 }
 
-fn prefix(address: Address, length: u8) -> Prefix {
-    Prefix::new(address, length).unwrap()
+fn prefix(address: Address, length: u8) -> Cidr {
+    Cidr::new(address, length).unwrap()
 }
 
 /// A configuration with nothing in it and the memory `Size` gives for
@@ -173,7 +173,6 @@ fn the_longest_prefix_wins_and_the_first_among_equals() {
 #[test]
 fn a_configuration_names_only_attached_ports() {
     let mut config = empty(2, 2, 0);
-    assert!(Prefix::new(v4(10, 0, 0, 0), 33).is_none());
     assert!(!config.route(prefix(v4(10, 0, 0, 0), 8), 0));
     assert_eq!(config.attach(Link { delay: 0, holds: 1 }), Some(0));
     assert!(config.route(prefix(v4(10, 0, 0, 0), 8), 0));

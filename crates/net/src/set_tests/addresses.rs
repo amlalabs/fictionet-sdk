@@ -2,7 +2,7 @@
 //! `net`: IP keeps the lists it was given and chooses the routing from
 //! them.
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 
 use super::rows::{Port, net};
 use crate::Route;
@@ -15,9 +15,7 @@ fn the_stack_keeps_the_addresses_net_was_given() {
     let mut n = net(&mut p, 1, [1; 32], 1, 0);
     let (iface, _) = n.split();
     let given = iface.core().ip_addrs();
-    assert_eq!(given.len(), 1);
-    assert_eq!(given[0].address, Address::V4([10, 0, 0, 1]));
-    assert_eq!(given[0].prefix_len, 24);
+    assert_eq!(given, [Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()]);
 }
 
 #[test]

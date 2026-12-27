@@ -3,9 +3,9 @@
 //! packet to or from it is lost. A new address is tested, and one left out
 //! is withdrawn.
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::socket::Endpoint;
-use fictionet_net::wire::{IpCidr, Ipv6Address};
+use fictionet_net::wire::Ipv6Address;
 use fictionet_net::{Net, OwnedNet};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
@@ -56,8 +56,8 @@ pub(super) fn apply<TM: TcpMemory, UM: UdpMemory>(h: &mut Host<TM, UM>, change: 
     let unrelated = |family| {
         let mut r = route(family, R2);
         r.cidr = match family {
-            V4 => IpCidr::new(Address::V4([30, 0, 0, 0]), 8).unwrap(),
-            V6 => IpCidr::new(
+            V4 => Cidr::new(Address::V4([30, 0, 0, 0]), 8).unwrap(),
+            V6 => Cidr::new(
                 Address::from(Ipv6Address::new(0x2001, 0xdba, 0, 0, 0, 0, 0, 0)),
                 32,
             )

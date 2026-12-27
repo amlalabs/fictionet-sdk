@@ -8,8 +8,8 @@ use fictionet_net::time::Instant;
 use crate::header::{self, Seen};
 use crate::interface::{self, Port, Used, owns};
 use crate::kinds::{
-    covers, is_group, is_group_of_link, is_group_of_routers, is_link_local, is_unicast, is_v4,
-    same, same_family,
+    is_group, is_group_of_link, is_group_of_routers, is_link_local, is_unicast, is_v4, same,
+    same_family,
 };
 use crate::memory::Held;
 use crate::message::{self, Buffer, Neighbor, Report};
@@ -503,13 +503,13 @@ where
         let route = self.route_for(to);
         if let Some(network) = self.broadcast_port(to) {
             return match (route, from) {
-                (Some((port, route)), _) if route.cidr.prefix_len() == 32 => out_of(port, to),
+                (Some((port, route)), _) if route.cidr.length() == 32 => out_of(port, to),
                 (_, Origin::Port(port)) if port == network => here,
                 _ => Way::Never,
             };
         }
         if let Some((port, length)) = self.network_for(to)
-            && !matches!(route, Some((_, route)) if route.cidr.prefix_len() > length)
+            && !matches!(route, Some((_, route)) if route.cidr.length() > length)
         {
             return out_of(port, to);
         }
@@ -532,7 +532,7 @@ where
         let mut at = 0;
         while at < routes.len() {
             let (port, route) = routes[at];
-            let length = route.cidr.prefix_len();
+            let length = route.cidr.length();
             let is_longer = (found == routes.len()) | (length > longest);
             if is_longer & self.leads(port, &route, to) {
                 found = at;
@@ -548,7 +548,7 @@ where
 
     /// Whether `route`, by `port`, is in force and has `to`.
     fn leads(&self, port: usize, route: &Route, to: Address) -> bool {
-        covers(route.cidr.address(), route.cidr.prefix_len(), to)
+        route.cidr.contains(to)
             && same_family(route.via_router, to)
             && is_live(route, self.now)
             && self.port(port).is_some()

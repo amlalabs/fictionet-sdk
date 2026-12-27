@@ -8,13 +8,13 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp;
 use fictionet_net::socket::udp::UdpOptions;
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv4Address};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::{PollResult, Route};
 
 use fictionet_net::{Net, OwnedNet};
@@ -36,7 +36,7 @@ fn host(device: &mut Pipe, mac: EthernetAddress, seed: u64, last: u8, udp: u8) -
     )
     .build(device, Instant::ZERO)
     .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
+    net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
         .unwrap();
     net
 }
@@ -498,7 +498,7 @@ fn icmp_error_retries_from_the_first_transmitted_arp_request() {
 fn a_prefix_changed_and_changed_back_keeps_the_arp_request_spacing() {
     let (mut da, db) = pair_pipes(Medium::Ethernet);
     let mut a = host_a(&mut da);
-    let own = |prefix| [IpCidr::new(Address::V4([10, 0, 0, 1]), prefix).unwrap()];
+    let own = |prefix| [Cidr::new(Address::V4([10, 0, 0, 1]), prefix).unwrap()];
     a.set_ip_addrs(&own(8)).unwrap();
     let hu = a.bind_udp(40000).unwrap();
     let to = Endpoint::from((Address::V4([10, 0, 0, 255]), 9000));
@@ -549,9 +549,9 @@ fn arp_request_names_the_first_address_given() {
     ];
     let mut ms = 0;
     for (peer, list) in (100..).zip(lists) {
-        let cidrs: Vec<IpCidr> = list
+        let cidrs: Vec<Cidr> = list
             .iter()
-            .map(|last| IpCidr::new(Address::V4([10, 0, 0, *last]), 24).unwrap())
+            .map(|last| Cidr::new(Address::V4([10, 0, 0, *last]), 24).unwrap())
             .collect();
         net.set_ip_addrs(&cidrs).unwrap();
         for routes in [false, true] {
@@ -600,7 +600,7 @@ fn settings_set_again_keep_the_wake_of_a_lookup() {
             let _ = net.poll_ingress_single(now, &mut super::NoFrames);
         },
         |net, _| {
-            net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
+            net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
                 .unwrap();
         },
     ];
@@ -638,7 +638,7 @@ fn settings_set_again_keep_the_wake_of_a_lookup() {
 /// finds the ARP cache still full and restores the wake for the first free place.
 #[test]
 fn changing_addresses_keeps_the_wake_of_a_lookup() {
-    let own = |last, prefix| IpCidr::new(Address::V4([10, 0, 0, last]), prefix).unwrap();
+    let own = |last, prefix| Cidr::new(Address::V4([10, 0, 0, last]), prefix).unwrap();
     for (before, after) in [
         (vec![own(1, 24)], vec![own(1, 24), own(3, 24)]),
         (vec![own(1, 24), own(3, 24)], vec![own(1, 24)]),
@@ -742,7 +742,7 @@ fn poll_at_names_the_time_a_syn_waiting_for_a_redirects_router_can_go() {
 /// names the next one: a poll before it would have nothing to send.
 #[test]
 fn a_reply_that_waits_is_offered_again_at_new_addresses() {
-    let ours = |bits| [IpCidr::new(Address::V4([10, 0, 0, 1]), bits).unwrap()];
+    let ours = |bits| [Cidr::new(Address::V4([10, 0, 0, 1]), bits).unwrap()];
     let is_arp = |frame: &Vec<u8>| frame[12..14] == [8, 6];
     for blocked in [false, true] {
         for prefix in [16, 24] {
@@ -806,7 +806,7 @@ fn a_reply_that_waits_is_offered_again_at_new_addresses() {
 /// A way to `to` by the gateway 10.0.0.`gateway`.
 fn by(to: Address, prefix: u8, gateway: u8) -> Route {
     Route {
-        cidr: IpCidr::new(to, prefix).unwrap(),
+        cidr: Cidr::new(to, prefix).unwrap(),
         via_router: Address::V4([10, 0, 0, gateway]),
         preferred_until: None,
         expires_at: None,
@@ -853,7 +853,7 @@ fn goes_after(routes: &[Route], remote: Address, change: impl FnOnce(&mut OwnedN
 fn poll_at_says_now_when_new_addresses_give_a_waiting_send_another_hop() {
     let every = by(Address::V4([0, 0, 0, 0]), 0, 3);
     goes_after(&[every], Address::V4([10, 0, 0, 200]), |net| {
-        let address = IpCidr::new(Address::V4([10, 0, 0, 1]), 25).unwrap();
+        let address = Cidr::new(Address::V4([10, 0, 0, 1]), 25).unwrap();
         net.set_ip_addrs(&[address]).unwrap();
     });
 }
@@ -885,7 +885,7 @@ fn ipv4_identifications_reach_the_wire_without_gaps_across_refusals() {
         )
         .unwrap();
     let to = Endpoint::from((Address::V4([10, 0, 0, 2]), 9000));
-    let address = IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap();
+    let address = Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap();
     let mut ids: Vec<u16> = Vec::new();
     let (mut queued, mut full_queue, mut full_device, mut no_address, mut arp) =
         (0u32, 0u32, 0u32, 0u32, 0u32);

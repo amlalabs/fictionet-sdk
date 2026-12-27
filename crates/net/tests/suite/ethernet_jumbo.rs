@@ -10,11 +10,11 @@ use fictionet_net::{Net, UdpSocket};
 
 /// A network whose interface is configured for a 9000-octet link.
 type JumboNet = Net<OwnedTcp, OwnedUdp<false>, { reassembly_arena(MTU) }, { message_arena(MTU) }>;
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 
 use super::memory::net_sized;
 
@@ -63,7 +63,7 @@ fn net(device: &mut Pipe, last: u8, seed: u64, limits: fictionet_net::Limits) ->
     .ip_arenas()
     .build(device, Instant::from_millis(0))
     .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
+    net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
         .unwrap();
     net
 }

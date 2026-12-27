@@ -5,14 +5,14 @@
 //! send by itself too.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::Route;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp::State;
 use fictionet_net::socket::udp::{SendRefusal, UdpError};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpCidr, Ipv6Address};
+use fictionet_net::wire::{HardwareAddress, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet, TcpStream, UdpSocket};
 
 /// A bare IP link that keeps the packets sent.
@@ -130,7 +130,7 @@ fn host(v6: bool, last: u8, link: &mut Link) -> OwnedNet {
     .build(link, Instant::ZERO)
     .unwrap();
     let prefix = if v6 { 64 } else { 24 };
-    net.set_ip_addrs(&[IpCidr::new(on_link(v6, last), prefix).unwrap()])
+    net.set_ip_addrs(&[Cidr::new(on_link(v6, last), prefix).unwrap()])
         .unwrap();
     net
 }

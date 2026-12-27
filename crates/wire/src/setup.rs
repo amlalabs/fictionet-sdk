@@ -4,7 +4,7 @@
 
 use crate::Memory;
 use crate::lookup::Routing;
-use fictionet_core::{Address, Prefix};
+use fictionet_core::{Address, Cidr};
 
 /// A host's link: the delay a packet spends on it, and how many packets it
 /// holds on the way to its host, until the host pulls them.
@@ -122,7 +122,7 @@ impl<M: Memory> Config<M> {
     /// Sends packets for `prefix` to `port`. The longest prefix that covers
     /// a destination wins, the first added among equals. Refused when the
     /// port is not attached or the memory has no row for the route.
-    pub fn route(&mut self, prefix: Prefix, port: usize) -> bool {
+    pub fn route(&mut self, prefix: Cidr, port: usize) -> bool {
         if !self.attached(port) {
             return false;
         }

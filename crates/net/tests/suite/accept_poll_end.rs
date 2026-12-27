@@ -9,11 +9,11 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
 use std::rc::Rc;
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_net::{Limits, Net, OwnedNet, TcpListener, TcpStream, UdpMetadata, UdpSocket};
 
 struct Rng(u64);
@@ -103,7 +103,7 @@ fn host(last: u8, medium: Medium, rows: usize) -> Host {
     )
     .build(&mut link, Instant::from_millis(0))
     .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(ip(last), 24).unwrap()])
+    net.set_ip_addrs(&[Cidr::new(ip(last), 24).unwrap()])
         .unwrap();
     let listener = (last == 2).then(|| net.listen(80).unwrap());
     let udp = net.bind_udp(53).unwrap();

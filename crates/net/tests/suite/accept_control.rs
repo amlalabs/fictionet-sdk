@@ -3,10 +3,10 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use super::accept_wire::{ACK, Host, ISS, RST, Wire, peer, sum};
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::Medium;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_net::{Error, Limits, Net};
 
 const HOST: [u8; 4] = [10, 0, 0, 1];
@@ -79,7 +79,7 @@ fn accept_control_answers_go_to_their_sender() {
     )
     .build(&mut wire, Instant::ZERO)
     .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
+    net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
         .unwrap();
     let mac = |last| [2, 0, 0, 0, 0, last];
     let frame = |to: [u8; 6], from: [u8; 6], kind: [u8; 2], body: &[u8]| {

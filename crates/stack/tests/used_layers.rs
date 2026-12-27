@@ -24,14 +24,13 @@ pub mod flow;
 pub mod flow_ends;
 
 use fictionet_core::layer::{Layer, Pulled, Rows, Takes};
-use fictionet_core::{Address, CookieKey, DadSource, NdSource, PortSource};
+use fictionet_core::{Address, Cidr, CookieKey, DadSource, NdSource, PortSource};
 use fictionet_interface_datagrams::{
     Datagram, DatagramDelivery, DatagramEndpoints, SendRefusal, Specific, Up, Upward,
 };
 use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest, SendRequest, ToUdp};
 use fictionet_interface_packets::LinkCast;
 use fictionet_interface_streams::tcp::{TcpName, TcpState};
-use fictionet_layer_ip::given::GivenCidr;
 use fictionet_layer_tcp::{
     Arenas as TcpArenas, Config as TcpConfig, Conn, Memory as TcpLayerMemory, NO_RESET, Owed, Run,
     Tcp,
@@ -299,10 +298,7 @@ fn iface(wire: &mut Wire) -> Iface {
         Instant::from_millis(0),
     )
     .expect("the MTU fits");
-    let own = GivenCidr {
-        address: Address::V4(HERE),
-        prefix_len: 24,
-    };
+    let own = Cidr::new(Address::V4(HERE), 24).unwrap();
     let mut other = set(Heap::tcp(), Heap::udp()).expect("nothing uses the layers");
     assert!(iface.set_ip_addrs(&[own], &mut other));
     iface

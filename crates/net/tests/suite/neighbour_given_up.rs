@@ -5,13 +5,13 @@
 //! to do at its own time.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_net::Route;
 use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::udp::UdpError;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv6Address};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet, UdpSocket};
 
 use super::no_neighbour_place_free::{frames, put};
@@ -70,17 +70,17 @@ pub fn host(port: &mut FixedPipe, wire: &mut FixedPipe) -> OwnedNet {
     .build(port, Instant::ZERO)
     .unwrap();
     net.set_ip_addrs(&[
-        IpCidr::new(link_local(1), 64).unwrap(),
-        IpCidr::new(
+        Cidr::new(link_local(1), 64).unwrap(),
+        Cidr::new(
             Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 1)),
             64,
         )
         .unwrap(),
-        IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap(),
+        Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap(),
     ])
     .unwrap();
     net.set_routes(&ROUTERS.map(|router| Route {
-        cidr: IpCidr::new(behind(router), 48).unwrap(),
+        cidr: Cidr::new(behind(router), 48).unwrap(),
         via_router: link_local(router),
         preferred_until: None,
         expires_at: None,

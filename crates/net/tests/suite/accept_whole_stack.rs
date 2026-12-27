@@ -8,12 +8,12 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
 use std::rc::Rc;
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::PollResult;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv6Address};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::{Error, Limits, Net, OwnedNet, TcpListener, TcpStream, UdpMetadata, UdpSocket};
 
 const ROOM: usize = 2048;
@@ -189,7 +189,7 @@ fn host(medium: Medium, last: u8) -> Host {
     )
     .build(&mut link, Instant::from_millis(0))
     .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(ip(last), 24).unwrap()])
+    net.set_ip_addrs(&[Cidr::new(ip(last), 24).unwrap()])
         .unwrap();
     let listener = (last == 2).then(|| net.listen(80).unwrap());
     let udp = net.bind_udp(53).unwrap();
@@ -607,7 +607,7 @@ fn accept_whole_stack_holds_every_address_it_took() {
     for count in 1..=8u8 {
         let mut h = host(Medium::Ethernet, 1);
         let own: Vec<_> = (1..=count)
-            .map(|last| IpCidr::new(ip(last), 24).unwrap())
+            .map(|last| Cidr::new(ip(last), 24).unwrap())
             .collect();
         let before = h.net.ip_addrs().to_vec();
         let taken = h.net.set_ip_addrs(&own).is_ok();
@@ -638,9 +638,8 @@ fn accept_whole_stack_holds_every_address_it_took() {
 #[test]
 fn accept_whole_stack_refuses_settings_for_a_named_reason() {
     let mut h = host(Medium::Ethernet, 1);
-    let v4 = |a, b, c, d, prefix| IpCidr::new(Address::V4([a, b, c, d]), prefix).unwrap();
-    let v6 =
-        |a, d| IpCidr::new(Address::from(Ipv6Address::new(a, 0, 0, 0, 0, 0, 0, d)), 64).unwrap();
+    let v4 = |a, b, c, d, prefix| Cidr::new(Address::V4([a, b, c, d]), prefix).unwrap();
+    let v6 = |a, d| Cidr::new(Address::from(Ipv6Address::new(a, 0, 0, 0, 0, 0, 0, d)), 64).unwrap();
     for refused in [
         vec![v4(0, 0, 0, 7, 24)],
         vec![v4(127, 0, 0, 1, 8)],

@@ -3,11 +3,11 @@
 use std::error::Error;
 use std::io;
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::Route;
 use fictionet_net::phy::Device;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpCidr, Ipv4Address};
+use fictionet_net::wire::{HardwareAddress, Ipv4Address};
 use fictionet_net::{Limits, Net, Secrets};
 use fictionet_router::{LinkSecrets, Port, Router, Slot};
 
@@ -21,8 +21,8 @@ pub fn server<D: Device>(
     secrets: Secrets,
     mut wait: impl FnMut(Option<Instant>) -> io::Result<Instant>,
 ) -> Result<(), Box<dyn Error>> {
-    let inside = IpCidr::new(Address::V4([198, 51, 100, 1]), 24)?;
-    let outside = IpCidr::new(Address::V4([192, 0, 2, 2]), 24)?;
+    let inside = Cidr::new(Address::V4([198, 51, 100, 1]), 24)?;
+    let outside = Cidr::new(Address::V4([192, 0, 2, 2]), 24)?;
     let provider = Ipv4Address::new(192, 0, 2, 1);
     let mut now = Instant::ZERO;
 

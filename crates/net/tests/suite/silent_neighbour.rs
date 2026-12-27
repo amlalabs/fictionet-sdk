@@ -2,11 +2,11 @@
 //! sleeps until the link's next try or the connection's own timer, whatever
 //! number of TCP rows the host has.
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::Device as _;
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv6Address};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::{Limits, Net};
 
 use super::support::fixed_pipe::FixedPipe;
@@ -28,8 +28,8 @@ fn polls_of_a_connect(remote: Address, rows: usize) -> u32 {
     .build(&mut device, Instant::ZERO)
     .unwrap();
     net.set_ip_addrs(&[
-        IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap(),
-        IpCidr::new(
+        Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap(),
+        Cidr::new(
             Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 1)),
             64,
         )

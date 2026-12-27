@@ -8,12 +8,12 @@
 //! `EINVAL` with `IPV6_PKTINFO`).
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::udp::{DfMode, UdpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv6Address};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::{Error, Limits, Net, UdpMetadata, net_storage};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
@@ -75,12 +75,12 @@ fn check_small_link<TM: TcpMemory, UM: UdpMemory>(
         5000,
     );
 
-    let v4 = IpCidr::new(ours4, 24).unwrap();
+    let v4 = Cidr::new(ours4, 24).unwrap();
     net.set_ip_addrs(&[v4]).unwrap();
     if held {
-        let v6 = IpCidr::new(ours6, 64).unwrap();
+        let v6 = Cidr::new(ours6, 64).unwrap();
         assert_eq!(net.set_ip_addrs(&[v4, v6]), Err(Error::Address));
-        assert_eq!(&net.ip_addrs()[..], &[v4]);
+        assert_eq!(net.ip_addrs(), &[v4]);
     }
     if polled {
         for ms in 0..30 {
@@ -225,8 +225,7 @@ fn a_udp_send_to_ipv6_on_a_1280_link_is_accepted() {
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1), LIMITS)
         .build(&mut link, Instant::ZERO)
         .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(ours6, 64).unwrap()])
-        .unwrap();
+    net.set_ip_addrs(&[Cidr::new(ours6, 64).unwrap()]).unwrap();
     let socket = net.bind_udp(4000).unwrap();
     assert_eq!(net.udp_mut(&socket).send_to(&[7u8; 1232], peer6), Ok(()));
     assert_eq!(

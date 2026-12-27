@@ -2,10 +2,10 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetCore.Groups.addresses_Cidr_ANY_V6
 public import FictionetNet.Groups.core_net_ip_addr_Ipv6Addr
 public import FictionetNet.Groups.core_net_ip_addr_Ipv6Addr_impl_octets
 public import FictionetNet.Groups.iface_types_Route
-public import FictionetNet.Groups.iface_types_IPV6_DEFAULT
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,7 +31,7 @@ def iface.types.Route.new_ipv6_gateway
   let a ← core.net.ip_addr.Ipv6Addr.impl.octets gateway
   ok
     {
-      cidr := iface.types.IPV6_DEFAULT,
+      cidr := fictionet_core.addresses.Cidr.ANY_V6,
       via_router := (fictionet_core.addresses.Address.V6 a),
       preferred_until := none,
       expires_at := none

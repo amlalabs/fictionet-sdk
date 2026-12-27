@@ -7,12 +7,12 @@
 //! at the call that UDP can no longer send at the poll is dropped, and its
 //! socket reads why at `take_error` (RFC 1122 section 4.1.4).
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Device, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::udp::{SendRefusal, UdpError};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpCidr, Ipv4Address, Ipv6Address};
+use fictionet_net::wire::{HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::{Error, Limits, Net, OwnedNet, UdpMetadata};
 
 use super::memory::{Link, links};
@@ -35,8 +35,8 @@ const LIMITS: Limits = Limits::new()
 /// queued.
 const NOT_LOCAL: Option<UdpError> = Some(UdpError::Refused(SendRefusal::Arguments));
 
-fn cidr(a: Ipv4Address) -> IpCidr {
-    IpCidr::new(Address::from(a), 24).unwrap()
+fn cidr(a: Ipv4Address) -> Cidr {
+    Cidr::new(Address::from(a), 24).unwrap()
 }
 
 fn to_remote() -> Endpoint {
@@ -273,7 +273,7 @@ fn a_send_naming_an_untested_ipv6_address_goes_from_the_moment_it_is_set() {
     let s = net.bind_udp(PORT).unwrap();
     net.poll(Instant::ZERO, &mut wire);
     let own = Address::from(Ipv6Address::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1));
-    net.set_ip_addrs(&[cidr(LOCAL), IpCidr::new(own, 64).unwrap()])
+    net.set_ip_addrs(&[cidr(LOCAL), Cidr::new(own, 64).unwrap()])
         .unwrap();
     let remote = Endpoint::new(
         Address::from(Ipv6Address::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 2)),
@@ -308,7 +308,7 @@ fn a_send_naming_a_tentative_ipv6_address_is_refused_until_its_test_ends() {
     .unwrap();
     let s = net.bind_udp(PORT).unwrap();
     let own = Address::from(Ipv6Address::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1));
-    net.set_ip_addrs(&[IpCidr::new(own, 64).unwrap()]).unwrap();
+    net.set_ip_addrs(&[Cidr::new(own, 64).unwrap()]).unwrap();
     let remote = Endpoint::new(
         Address::from(Ipv6Address::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 2)),
         REMOTE_PORT,
@@ -354,7 +354,7 @@ fn a_loopback_source_is_refused_at_the_bind_and_at_the_send() {
         let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1), LIMITS)
             .build(&mut wire, Instant::ZERO)
             .unwrap();
-        net.set_ip_addrs(&[cidr(LOCAL), IpCidr::new(own6, 64).unwrap()])
+        net.set_ip_addrs(&[cidr(LOCAL), Cidr::new(own6, 64).unwrap()])
             .unwrap();
         net.poll(Instant::ZERO, &mut wire);
         packets(&mut peer_link).for_each(drop);
@@ -401,7 +401,7 @@ fn a_datagram_to_an_interface_local_group_goes_out_only_on_a_loopback_link() {
             let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1), LIMITS)
                 .build(&mut wire, Instant::ZERO)
                 .unwrap();
-            net.set_ip_addrs(&[IpCidr::new(own, 64).unwrap()]).unwrap();
+            net.set_ip_addrs(&[Cidr::new(own, 64).unwrap()]).unwrap();
             net.poll(Instant::ZERO, &mut wire);
             packets(&mut other).for_each(drop);
             let s = net.bind_udp(PORT).unwrap();
@@ -496,7 +496,7 @@ fn address(v6: bool, last: u8) -> Address {
 
 fn hold(net: &mut OwnedNet, v6: bool, last: u8) {
     let prefix = if v6 { 64 } else { 24 };
-    net.set_ip_addrs(&[IpCidr::new(address(v6, last), prefix).unwrap()])
+    net.set_ip_addrs(&[Cidr::new(address(v6, last), prefix).unwrap()])
         .unwrap();
 }
 

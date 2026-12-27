@@ -5,6 +5,7 @@
 //! own does; the conversions from the stack's refusals are cold, off the
 //! path a call that succeeds takes.
 
+use fictionet_core::PrefixTooLong;
 use fictionet_layer_udp::BootstrapRefusal;
 use fictionet_stack::sockets::{
     AcceptError, BindError, BootstrapError, CloseError, ConnectError, Full, InvalidHandle,
@@ -12,7 +13,6 @@ use fictionet_stack::sockets::{
     UdpSendError,
 };
 
-use crate::wire::PrefixTooLong;
 use crate::{
     iface::{AddressRefused, DeviceRefused, HardwareAddrRefused, InitError, RouteTableFull},
     memory::Arena,

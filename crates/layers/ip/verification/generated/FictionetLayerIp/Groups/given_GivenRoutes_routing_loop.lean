@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetCore.Groups.addresses_Cidr_impl_address
+public import FictionetCore.Groups.addresses_Cidr_impl_length
 public import FictionetCore.Groups.clock_micros_to_ms
 public import FictionetLayerIp.Groups.routes_ROUTES
 public import FictionetLayerIp.Groups.given_GivenRoute
@@ -52,74 +54,75 @@ def given.GivenRoutes.routing_loop
         let expires_at1 ← lift (core.num.U64.saturating_add i2 1#u64)
         ok (route.expires_at, expires_at1)
     let b := core.option.Option.is_none o
+    let a ← fictionet_core.addresses.Cidr.impl.address route.cidr
     let routing1 ←
-      match route.cidr.address with
+      match a with
       | fictionet_core.addresses.Address.V4 «prefix» =>
         match route.via_router with
         | fictionet_core.addresses.Address.V4 via =>
           do
-          let (i2, a, i3) ←
-            if (((¬ held) && b) && (route.cidr.prefix_len = 0#u8)) &&
-              (routing.gateway4 = 0#u32)
+          let i2 ← fictionet_core.addresses.Cidr.impl.length route.cidr
+          let (i3, a1, i4) ←
+            if (((¬ held) && b) && (i2 = 0#u8)) && (routing.gateway4 = 0#u32)
             then
               do
-              let i4 ← lift (core.num.U32.from_be_bytes via)
-              ok (i4, routing.routes4, routing.routes4_len)
+              let i5 ← lift (core.num.U32.from_be_bytes via)
+              ok (i5, routing.routes4, routing.routes4_len)
             else
               do
-              let (a1, i4) ←
+              let (a2, i5) ←
                 if routing.routes4_len < given.IFACE_MAX_ROUTE_COUNT
                 then
                   do
-                  let i5 ← lift (core.num.U32.from_be_bytes «prefix»)
-                  let i6 ← lift (core.num.U32.from_be_bytes via)
-                  let a2 ←
+                  let i6 ← lift (core.num.U32.from_be_bytes «prefix»)
+                  let i7 ← lift (core.num.U32.from_be_bytes via)
+                  let a3 ←
                     Array.update routing.routes4 routing.routes4_len
                       ({
-                         «prefix» := i5,
-                         prefix_len := route.cidr.prefix_len,
-                         gateway := i6,
+                         «prefix» := i6,
+                         prefix_len := i2,
+                         gateway := i7,
                          expires_at
                        } : routes.Route4)
-                  let i7 ← routing.routes4_len + 1#usize
-                  ok (a2, i7)
+                  let i8 ← routing.routes4_len + 1#usize
+                  ok (a3, i8)
                 else ok (routing.routes4, routing.routes4_len)
-              ok (routing.gateway4, a1, i4)
-          ok { routing with gateway4 := i2, routes4 := a, routes4_len := i3 }
+              ok (routing.gateway4, a2, i5)
+          ok { routing with gateway4 := i3, routes4 := a1, routes4_len := i4 }
         | fictionet_core.addresses.Address.V6 _ => ok routing
       | fictionet_core.addresses.Address.V6 «prefix» =>
         match route.via_router with
         | fictionet_core.addresses.Address.V4 _ => ok routing
         | fictionet_core.addresses.Address.V6 via =>
           do
-          let (i2, a, i3) ←
-            if (((¬ held) && b) && (route.cidr.prefix_len = 0#u8)) &&
-              (routing.gateway6 = 0#u128)
+          let i2 ← fictionet_core.addresses.Cidr.impl.length route.cidr
+          let (i3, a1, i4) ←
+            if (((¬ held) && b) && (i2 = 0#u8)) && (routing.gateway6 = 0#u128)
             then
               do
-              let i4 ← lift (core.num.U128.from_be_bytes via)
-              ok (i4, routing.routes6, routing.routes6_len)
+              let i5 ← lift (core.num.U128.from_be_bytes via)
+              ok (i5, routing.routes6, routing.routes6_len)
             else
               do
-              let (a1, i4) ←
+              let (a2, i5) ←
                 if routing.routes6_len < given.IFACE_MAX_ROUTE_COUNT
                 then
                   do
-                  let i5 ← lift (core.num.U128.from_be_bytes «prefix»)
-                  let i6 ← lift (core.num.U128.from_be_bytes via)
-                  let a2 ←
+                  let i6 ← lift (core.num.U128.from_be_bytes «prefix»)
+                  let i7 ← lift (core.num.U128.from_be_bytes via)
+                  let a3 ←
                     Array.update routing.routes6 routing.routes6_len
                       ({
-                         «prefix» := i5,
-                         prefix_len := route.cidr.prefix_len,
-                         gateway := i6,
+                         «prefix» := i6,
+                         prefix_len := i2,
+                         gateway := i7,
                          expires_at
                        } : routes.Route6)
-                  let i7 ← routing.routes6_len + 1#usize
-                  ok (a2, i7)
+                  let i8 ← routing.routes6_len + 1#usize
+                  ok (a3, i8)
                 else ok (routing.routes6, routing.routes6_len)
-              ok (routing.gateway6, a1, i4)
-          ok { routing with gateway6 := i2, routes6 := a, routes6_len := i3 }
+              ok (routing.gateway6, a2, i5)
+          ok { routing with gateway6 := i3, routes6 := a1, routes6_len := i4 }
     let i2 ← i + 1#usize
     given.GivenRoutes.routing_loop own routing1 list i2
   else ok routing

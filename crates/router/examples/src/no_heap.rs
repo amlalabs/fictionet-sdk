@@ -2,11 +2,11 @@
 //! packets, two rules, and a server on the router. The two devices have
 //! different types, so the ports hold an enum of them.
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr, PrefixTooLong};
 use fictionet_net::Route;
 use fictionet_net::phy::{Device, DeviceCapabilities};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpCidr, IpProtocol, Ipv4Address, PrefixTooLong};
+use fictionet_net::wire::{HardwareAddress, IpProtocol, Ipv4Address};
 use fictionet_net::{Limits, Net, Secrets, net_storage};
 use fictionet_router::{Hop, LinkSecrets, Origin, Packet, Port, Refusal, Router, Slot};
 
@@ -91,8 +91,8 @@ pub fn no_heap<T: Device, U: Device, E>(
 where
     E: From<fictionet_router::Error> + From<fictionet_net::Error> + From<PrefixTooLong>,
 {
-    let machines = IpCidr::new(Address::V4([198, 51, 100, 1]), 24)?;
-    let near_end = IpCidr::new(Address::V4([192, 0, 2, 2]), 24)?;
+    let machines = Cidr::new(Address::V4([198, 51, 100, 1]), 24)?;
+    let near_end = Cidr::new(Address::V4([192, 0, 2, 2]), 24)?;
     let far_end = Ipv4Address::new(192, 0, 2, 1);
     let mut now = Instant::ZERO;
 

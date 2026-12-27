@@ -3,10 +3,10 @@
 
 use core::net::Ipv4Addr;
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_net::{AcquiringOwnedNet, Error, Limits, Net};
 
 use super::no_neighbour_place_free::frames;
@@ -40,7 +40,7 @@ const fn to(port: u16) -> Endpoint {
 fn a_declined_send_leaves_nothing_to_commit() {
     for reserved in [false, true] {
         let (mut net, mut port, mut wire) = host();
-        net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
+        net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
             .unwrap();
         let socket = net.bind_udp(1000).unwrap();
         let mut udp = net.udp_mut(&socket);
@@ -64,7 +64,7 @@ fn a_declined_broadcast_leaves_nothing_to_commit() {
     let sent = net.send_broadcast_with(&socket, 67, 5, |_| None::<()>);
     assert_eq!(sent, Ok(None));
     let socket = net.end_bootstrap(socket).unwrap();
-    net.set_ip_addrs(&[IpCidr::new(Ipv4Addr::new(10, 0, 0, 1).into(), 24).unwrap()])
+    net.set_ip_addrs(&[Cidr::new(Ipv4Addr::new(10, 0, 0, 1).into(), 24).unwrap()])
         .unwrap();
     assert_eq!(net.udp_mut(&socket).commit(), Err(Error::InvalidCount));
     net.poll(Instant::ZERO, &mut port);

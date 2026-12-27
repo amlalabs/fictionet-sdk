@@ -5,11 +5,11 @@
 use std::collections::BTreeSet;
 
 use super::accept_wire::Wire;
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_net::{Limits, Net, OwnedNet};
 
 const OURS: [u8; 6] = [2, 0, 0, 0, 0, 1];
@@ -82,7 +82,7 @@ impl Host {
         )
         .build(&mut wire, Instant::ZERO)
         .unwrap();
-        net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
+        net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
             .unwrap();
         let mut host = Self {
             net,
@@ -149,7 +149,7 @@ impl Host {
             }
             Did::Broadcast => {
                 let own = [(1, 24), (97, 29)];
-                let own = own.map(|(h, n)| IpCidr::new(Address::V4([10, 0, 0, h]), n).unwrap());
+                let own = own.map(|(h, n)| Cidr::new(Address::V4([10, 0, 0, h]), n).unwrap());
                 self.net.set_ip_addrs(&own).unwrap();
                 self.open.retain(|x| x.1 != 103);
                 self.pairs.remove(&103);

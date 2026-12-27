@@ -2,8 +2,10 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetCore.Groups.addresses_Cidr
+public import FictionetCore.Groups.addresses_Cidr_impl_address
+public import FictionetCore.Groups.addresses_Cidr_impl_length
 public import FictionetLayerIp.Groups.ADDRESSES
-public import FictionetLayerIp.Groups.given_GivenCidr
 public import FictionetLayerIp.Groups.given_GivenAddrs
 public import FictionetLayerIp.Groups.given_GivenAddrs_as_slice
 public import FictionetLayerIp.Groups.Cidr6
@@ -33,7 +35,8 @@ namespace fictionet_layer_ip
 @[rust_loop]
 def given.GivenAddrs.split_loop
   (v4 : Array Cidr4 8#usize) (n4 : Std.Usize) (v6 : Array Cidr6 8#usize)
-  (n6 : Std.Usize) (own : Slice given.GivenCidr) (i : Std.Usize) :
+  (n6 : Std.Usize) (own : Slice fictionet_core.addresses.Cidr) (i : Std.Usize)
+  :
   Result ((Array Cidr4 8#usize) × Std.Usize × (Array Cidr6 8#usize) ×
     Std.Usize)
   := do
@@ -41,38 +44,39 @@ def given.GivenAddrs.split_loop
   if i < i1
   then
     let cidr ← Slice.index_usize own i
+    let a ← fictionet_core.addresses.Cidr.impl.address cidr
     let (v41, n41, v61, n61) ←
-      match cidr.address with
-      | fictionet_core.addresses.Address.V4 a =>
+      match a with
+      | fictionet_core.addresses.Address.V4 a1 =>
         do
         let i2 ← given.IFACE_MAX_ADDR_COUNT
-        let (a1, i3) ←
+        let (a2, i3) ←
           if n4 < i2
           then
             do
-            let i4 ← lift (core.num.U32.from_be_bytes a)
-            let a2 ←
-              Array.update v4 n4
-                ({ address := i4, «prefix» := cidr.prefix_len } : Cidr4)
+            let i4 ← lift (core.num.U32.from_be_bytes a1)
+            let i5 ← fictionet_core.addresses.Cidr.impl.length cidr
+            let a3 ←
+              Array.update v4 n4 ({ address := i4, «prefix» := i5 } : Cidr4)
             let n42 ← n4 + 1#usize
-            ok (a2, n42)
+            ok (a3, n42)
           else ok (v4, n4)
-        ok (a1, i3, v6, n6)
-      | fictionet_core.addresses.Address.V6 a =>
+        ok (a2, i3, v6, n6)
+      | fictionet_core.addresses.Address.V6 a1 =>
         do
         let i2 ← given.IFACE_MAX_ADDR_COUNT
-        let (a1, i3) ←
+        let (a2, i3) ←
           if n6 < i2
           then
             do
-            let i4 ← lift (core.num.U128.from_be_bytes a)
-            let a2 ←
-              Array.update v6 n6
-                ({ address := i4, «prefix» := cidr.prefix_len } : Cidr6)
+            let i4 ← lift (core.num.U128.from_be_bytes a1)
+            let i5 ← fictionet_core.addresses.Cidr.impl.length cidr
+            let a3 ←
+              Array.update v6 n6 ({ address := i4, «prefix» := i5 } : Cidr6)
             let n62 ← n6 + 1#usize
-            ok (a2, n62)
+            ok (a3, n62)
           else ok (v6, n6)
-        ok (v4, n4, a1, i3)
+        ok (v4, n4, a2, i3)
     let i2 ← i + 1#usize
     given.GivenAddrs.split_loop v41 n41 v61 n61 own i2
   else ok (v4, n4, v6, n6)

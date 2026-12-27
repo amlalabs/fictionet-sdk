@@ -3,11 +3,11 @@
 //! a late poll, what a reset and data do to a call, and a device that refuses some lengths.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv6Address};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::{Error, Limits, Net, OwnedNet, TcpStream};
 
 const HOST: [u8; 4] = [10, 0, 0, 1];
@@ -171,7 +171,7 @@ impl Host {
         )
         .build(&mut wire, ms(0))
         .unwrap();
-        net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
+        net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
             .unwrap();
         Self { net, wire }
     }
@@ -591,8 +591,8 @@ fn accept_wire_a_new_host_asks_for_short_frames() {
         .unwrap();
         let six = |last| Address::from(Ipv6Address::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, last));
         net.set_ip_addrs(&[
-            IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap(),
-            IpCidr::new(six(1), 64).unwrap(),
+            Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap(),
+            Cidr::new(six(1), 64).unwrap(),
         ])
         .unwrap();
         for n in 1..=8 {
@@ -672,7 +672,7 @@ fn accept_wire_short_datagram_has_the_least_frame() {
         )
         .build(&mut wire, ms(0))
         .unwrap();
-        net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
+        net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
             .unwrap();
         let there = fictionet_net::wire::Ipv4Address::new(10, 0, 0, 9);
         net.learn_neighbour4(there, EthernetAddress([2, 0, 0, 0, 0, 9]));
@@ -785,7 +785,7 @@ fn accept_wire_whole_frames_go_on_a_device_of_1514_octets() {
             )
             .build(&mut wire, ms(0))
             .unwrap();
-            net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
+            net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
                 .unwrap();
             let there = fictionet_net::wire::Ipv4Address::new(10, 0, 0, 9);
             net.learn_neighbour4(there, EthernetAddress(PEER_STATION));

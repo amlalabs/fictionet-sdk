@@ -9,12 +9,13 @@
 //! Over IPv6 A looks up as many silent hosts as its Neighbor Cache has places
 //! instead. TCP is told when a lookup ends.
 
+use fictionet_core::Cidr;
 use fictionet_layer_link::NEIGHBOURS;
 use fictionet_layer_link::nd::NEIGHBOURS6;
 use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp::{State, TcpOptions};
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_net::{Limits, Net, OwnedNet, TcpStream};
 
 use super::ninth_lookup::{asked_for, reply};
@@ -38,7 +39,7 @@ fn host(v6: bool, last: u8, rows: usize, device: &mut FixedPipe) -> OwnedNet {
     .build(device, Instant::ZERO)
     .unwrap();
     let prefix = if v6 { 64 } else { 24 };
-    net.set_ip_addrs(&[IpCidr::new(on_link(v6, last), prefix).unwrap()])
+    net.set_ip_addrs(&[Cidr::new(on_link(v6, last), prefix).unwrap()])
         .unwrap();
     net
 }

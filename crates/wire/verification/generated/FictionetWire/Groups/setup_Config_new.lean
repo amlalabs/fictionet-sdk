@@ -42,8 +42,8 @@ def setup.Config.new
   := do
   let o ←
     lookup.Routing.new
-      MemoryInst.coreconvertAsRefSelf_RoutesSlicePairPrefixUsizeInst
-      MemoryInst.coreconvertAsMutSelf_RoutesSlicePairPrefixUsizeInst
+      MemoryInst.coreconvertAsRefSelf_RoutesSlicePairCidrUsizeInst
+      MemoryInst.coreconvertAsMutSelf_RoutesSlicePairCidrUsizeInst
       MemoryInst.coreconvertAsRefSelf_NodesSliceNodeInst
       MemoryInst.coreconvertAsMutSelf_NodesSliceNodeInst memory.routes
       memory.v4 memory.v6

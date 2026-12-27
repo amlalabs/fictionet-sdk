@@ -3,11 +3,11 @@
 //! what it does not name is as it was.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv4Address, Ipv6Address};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::{Error, Limits, Net, OwnedNet, UdpMetadata};
 use fictionet_net::{PollIngressSingleResult, PollResult, Route};
 
@@ -20,7 +20,7 @@ const fn ms(t: i64) -> Instant {
 /// All a program reads of the interface, but for what the call under test sets.
 fn shown(net: &OwnedNet) -> Vec<String> {
     vec![
-        format!("{:?}", &net.ip_addrs()[..]),
+        format!("{:?}", net.ip_addrs()),
         format!("{:?}", &net.routes()[..]),
         format!("{:?}", net.hardware_addr()),
         format!("{:?}", net.any_ip()),
@@ -97,8 +97,8 @@ fn accept_network_calls_polls() {
     assert_eq!(quiet.poll_delay(ms(1)), None);
 }
 
-fn cidr(a: u8, b: u8, c: u8, d: u8, len: u8) -> IpCidr {
-    IpCidr::new(Address::V4([a, b, c, d]), len).unwrap()
+fn cidr(a: u8, b: u8, c: u8, d: u8, len: u8) -> Cidr {
+    Cidr::new(Address::V4([a, b, c, d]), len).unwrap()
 }
 
 fn six(last: u16) -> Address {
@@ -108,13 +108,13 @@ fn six(last: u16) -> Address {
 #[test]
 fn accept_network_calls_addresses() {
     let (mut net, mut wire) = host(1);
-    let list: Vec<IpCidr> = (1..=4)
+    let list: Vec<Cidr> = (1..=4)
         .map(|n| cidr(10, 0, n, 1, 24))
-        .chain((1..=4).map(|n| IpCidr::new(six(n), 64).unwrap()))
+        .chain((1..=4).map(|n| Cidr::new(six(n), 64).unwrap()))
         .collect();
     for n in [0, 1, 5, 8] {
         sets(&mut net, &[0], |net| net.set_ip_addrs(&list[..n])).unwrap();
-        assert_eq!(&net.ip_addrs()[..], &list[..n], "in the order given");
+        assert_eq!(net.ip_addrs(), &list[..n], "in the order given");
     }
     net.poll(ms(1), &mut wire);
     assert_eq!(
@@ -123,7 +123,7 @@ fn accept_network_calls_addresses() {
     );
 
     // Nine, and every address a host may not hold. The list stays as it was.
-    let nine: Vec<IpCidr> = (1..=9).map(|n| cidr(10, 0, n, 1, 24)).collect();
+    let nine: Vec<Cidr> = (1..=9).map(|n| cidr(10, 0, n, 1, 24)).collect();
     let bad = [
         nine,
         vec![cidr(0, 1, 2, 3, 8)],
@@ -132,14 +132,14 @@ fn accept_network_calls_addresses() {
         vec![cidr(255, 255, 255, 255, 32)],
         vec![cidr(10, 0, 0, 1, 24), cidr(10, 0, 0, 255, 24)],
         vec![
-            IpCidr::new(
+            Cidr::new(
                 Address::from(Ipv6Address::new(0xff02, 0, 0, 0, 0, 0, 0, 1)),
                 64,
             )
             .unwrap(),
         ],
-        vec![IpCidr::new(Address::from(Ipv6Address::UNSPECIFIED), 64).unwrap()],
-        vec![IpCidr::new(Address::from(Ipv6Address::LOCALHOST), 128).unwrap()],
+        vec![Cidr::new(Address::from(Ipv6Address::UNSPECIFIED), 64).unwrap()],
+        vec![Cidr::new(Address::from(Ipv6Address::LOCALHOST), 128).unwrap()],
     ];
     for cidrs in bad {
         assert_eq!(
@@ -388,17 +388,17 @@ fn at_once<D: Device + Default>(medium: HardwareAddress) -> (u32, u32, u32) {
     let four = |n: u8| (cidr(10, 0, n, 1, 24), Address::V4([10, 0, n, 9]));
     let six = |n: u16| {
         let at = |last| Address::from(Ipv6Address::new(0x2001, 0xdb8, n, 0, 0, 0, 0, last));
-        (IpCidr::new(at(1), 64).unwrap(), at(9))
+        (Cidr::new(at(1), 64).unwrap(), at(9))
     };
-    let pool: Vec<(IpCidr, Address)> = (1..=6).map(four).chain((1..=6).map(six)).collect();
+    let pool: Vec<(Cidr, Address)> = (1..=6).map(four).chain((1..=6).map(six)).collect();
     let (mut held, mut gone, mut tested) = (0, 0, 0);
     for seed in 1..=60u64 {
         let mut draw = seed * 0x9e37_79b9;
         let (mut net, mut wire) = blank::<D>(medium);
         let mut now = 0;
-        let mut old: Vec<IpCidr> = Vec::new();
+        let mut old: Vec<Cidr> = Vec::new();
         for _ in 0..60 {
-            let mut list: Vec<IpCidr> = Vec::new();
+            let mut list: Vec<Cidr> = Vec::new();
             for family in [0, 6] {
                 let first = below(&mut draw, 6) as usize;
                 for k in 0..below(&mut draw, 5) as usize {
@@ -406,7 +406,7 @@ fn at_once<D: Device + Default>(medium: HardwareAddress) -> (u32, u32, u32) {
                 }
             }
             net.set_ip_addrs(&list).unwrap();
-            assert_eq!(&net.ip_addrs()[..], &list[..]);
+            assert_eq!(net.ip_addrs(), list);
             for (own, peer) in &pool {
                 let six = matches!(own.address(), Address::V6(_));
                 let can = uses(&net, own.address(), *peer);

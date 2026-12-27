@@ -8,12 +8,12 @@
 //! (`sendmsg` from a held address), so it is never lost. IPv4 sends it here.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::udp::{SendRefusal, UdpError};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpCidr, Ipv6Address};
+use fictionet_net::wire::{HardwareAddress, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet, UdpMetadata};
 
 /// A bare IP link that keeps the packets sent.
@@ -58,9 +58,9 @@ fn address(v6: bool, last: u8) -> Address {
 
 fn hold(net: &mut OwnedNet, v6: bool, held: &[u8]) {
     let prefix = if v6 { 64 } else { 24 };
-    let cidrs: Vec<IpCidr> = held
+    let cidrs: Vec<Cidr> = held
         .iter()
-        .map(|&last| IpCidr::new(address(v6, last), prefix).unwrap())
+        .map(|&last| Cidr::new(address(v6, last), prefix).unwrap())
         .collect();
     net.set_ip_addrs(&cidrs).unwrap();
 }
@@ -166,9 +166,9 @@ fn a_datagram_whose_source_is_given_back_before_a_poll_is_sent_or_reported() {
 }
 
 /// The addresses 10.0.0.1, 10.0.0.2 and fd00::1.
-fn held() -> [IpCidr; 3] {
+fn held() -> [Cidr; 3] {
     [(false, 1, 24), (false, 2, 24), (true, 1, 64)]
-        .map(|(v6, last, prefix)| IpCidr::new(address(v6, last), prefix).unwrap())
+        .map(|(v6, last, prefix)| Cidr::new(address(v6, last), prefix).unwrap())
 }
 
 /// A datagram's family, the last octet of its source, and its data.
@@ -179,7 +179,7 @@ type Queued = (bool, u8, &'static [u8]);
 /// at its own time.
 fn one_poll(
     queued: &[Queued],
-    after: &[IpCidr],
+    after: &[Cidr],
     egress_alone: bool,
 ) -> (Vec<Vec<u8>>, Option<UdpError>) {
     let mut link = Link::default();
@@ -219,7 +219,7 @@ fn one_poll(
 #[test]
 fn a_datagram_behind_one_that_goes_is_refused_in_the_same_poll() {
     let [one, _, six] = held();
-    let cases: [([Queued; 3], &[IpCidr]); 2] = [
+    let cases: [([Queued; 3], &[Cidr]); 2] = [
         (
             [
                 (false, 1, b"first"),
@@ -247,7 +247,7 @@ fn a_datagram_behind_one_that_goes_is_refused_in_the_same_poll() {
 /// With `polled`, a poll that the device has no room for follows each change.
 fn from_the_interface_source(
     v6: bool,
-    changes: &[&[IpCidr]],
+    changes: &[&[Cidr]],
     polled: bool,
 ) -> (Vec<(Address, Vec<u8>)>, Option<UdpError>) {
     let mut link = Link::default();
@@ -278,12 +278,12 @@ fn a_datagram_from_the_interface_source_goes_unless_the_host_gave_it_up() {
     let refused = (vec![], Some(UdpError::Refused(SendRefusal::Arguments)));
     for (v6, without) in [(false, [two, six]), (true, [one, two])] {
         for polled in [false, true] {
-            let sent = |changes: &[&[IpCidr]]| from_the_interface_source(v6, changes, polled);
-            let kept: [&[&[IpCidr]]; 2] = [&[], &[&all]];
+            let sent = |changes: &[&[Cidr]]| from_the_interface_source(v6, changes, polled);
+            let kept: [&[&[Cidr]]; 2] = [&[], &[&all]];
             for kept in kept {
                 assert_eq!(sent(kept), goes(v6), "IPv6 {v6}, polled {polled}");
             }
-            let lost: [&[&[IpCidr]]; 3] = [&[&without], &[&[]], &[&without, &all]];
+            let lost: [&[&[Cidr]]; 3] = [&[&without], &[&[]], &[&without, &all]];
             for lost in lost {
                 assert_eq!(sent(lost), refused, "IPv6 {v6}, polled {polled}");
             }

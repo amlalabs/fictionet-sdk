@@ -12,13 +12,13 @@ use std::collections::VecDeque;
 use std::error::Error;
 use std::rc::Rc;
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_engine_dhcp as dhcp;
 use fictionet_engine_dhcp::server;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv4Address};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::{AcquiringOwnedNet, BootstrapSocket, Limits, Net, Secrets, UdpSocket};
 use fictionet_proto_dhcp::dhcp as wire;
 
@@ -257,7 +257,7 @@ fn drive_client(
                 }
                 let prefix = u32::from_be_bytes(mask).leading_ones() as u8;
                 let address = Address::from(Ipv4Address::from_bits(lease.address));
-                net.set_ip_addrs(&[IpCidr::new(address, prefix)?])?;
+                net.set_ip_addrs(&[Cidr::new(address, prefix)?])?;
                 println!("client now has {address}/{prefix}");
             }
             _ => {}
@@ -302,7 +302,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let (mut client_cable, mut server_cable) = Cable::pair();
     let mut client_net = network(&mut client_cable, CLIENT_MAC, 10)?;
     let mut server_net = network(&mut server_cable, SERVER_MAC, 20)?;
-    server_net.set_ip_addrs(&[IpCidr::new(Address::from(SERVER_IP), 24)?])?;
+    server_net.set_ip_addrs(&[Cidr::new(Address::from(SERVER_IP), 24)?])?;
 
     let server_socket = server_net.bind_udp(67)?;
     // A bootstrap socket sends from 0.0.0.0 to the broadcast address.

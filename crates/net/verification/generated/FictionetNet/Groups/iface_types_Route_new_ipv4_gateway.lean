@@ -2,10 +2,10 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetCore.Groups.addresses_Cidr_ANY_V4
 public import FictionetNet.Groups.core_net_ip_addr_Ipv4Addr
 public import FictionetNet.Groups.core_net_ip_addr_Ipv4Addr_impl_octets
 public import FictionetNet.Groups.iface_types_Route
-public import FictionetNet.Groups.iface_types_IPV4_DEFAULT
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,7 +31,7 @@ def iface.types.Route.new_ipv4_gateway
   let a ← core.net.ip_addr.Ipv4Addr.impl.octets gateway
   ok
     {
-      cidr := iface.types.IPV4_DEFAULT,
+      cidr := fictionet_core.addresses.Cidr.ANY_V4,
       via_router := (fictionet_core.addresses.Address.V4 a),
       preferred_until := none,
       expires_at := none

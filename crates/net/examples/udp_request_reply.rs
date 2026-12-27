@@ -5,11 +5,11 @@
 //! cargo run -p fictionet-net --example udp_request_reply
 //! ```
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpCidr};
+use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Error, Limits, Net, Secrets};
 
 fn main() -> Result<(), Error> {
@@ -29,7 +29,7 @@ fn main() -> Result<(), Error> {
     let mut net =
         Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut device, Instant::ZERO)?;
     let address = Address::V4([10, 0, 0, 1]);
-    net.set_ip_addrs(&[IpCidr::new(address, 24)?])?;
+    net.set_ip_addrs(&[Cidr::new(address, 24)?])?;
 
     let server = net.bind_udp(7000)?;
     let client = net.bind_udp(0)?; // Port 0: any free port.

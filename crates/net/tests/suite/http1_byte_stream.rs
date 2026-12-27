@@ -12,7 +12,7 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use fictionet_codec::parse::Span;
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_core::{Time, byte_stream::octets::Octets};
 use fictionet_engine_http1::{
     Command, Config as HttpConfig, Event, Head, Http1, NoClock, RequestContext, ResponseContext,
@@ -24,7 +24,7 @@ use fictionet_interface_byte_stream::socket::{
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp::{State, TcpStatus};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_net::{Error, Net, OwnedNet, TcpStream};
 
 use super::memory::net_tcp_only;
@@ -76,7 +76,7 @@ fn make_net(device: &mut Pipe, last: u8, connections: usize, buffer: usize) -> O
     )
     .build(device, Instant::from_millis(0))
     .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
+    net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
         .unwrap();
     net
 }

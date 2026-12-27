@@ -20,7 +20,7 @@ mod secrets;
 mod storage;
 mod view;
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_stack::sockets::{
     Endpoint, ListenEndpoint, Listening, SocketSet, TcpMemory, TcpSockets, UdpMemory, UdpSockets,
     UdpTo,
@@ -42,7 +42,7 @@ use crate::phy::Device;
 use crate::socket::tcp::TcpOptions;
 use crate::socket::udp::UdpOptions;
 use crate::time::{Duration, Instant};
-use crate::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv4Address};
+use crate::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
 use crate::{
     PollIngressSingleResult, PollResult, Route,
     iface::InterfaceOf,
@@ -161,7 +161,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// The addresses given, an IPv6 one included before the host holds
     /// it ([`Self::set_ip_addrs`]).
     #[must_use]
-    pub fn ip_addrs(&self) -> crate::IpAddrs {
+    pub fn ip_addrs(&self) -> &[Cidr] {
         self.iface.ip_addrs()
     }
 
@@ -182,7 +182,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// above, or a directed broadcast of the list; an IPv6 multicast, `::`
     /// or `::1` address; or any IPv6 address on a link whose IP MTU is under
     /// 1280, which carries no IPv6 (RFC 8200 section 5).
-    pub fn set_ip_addrs(&mut self, cidrs: &[IpCidr]) -> Result<(), Error> {
+    pub fn set_ip_addrs(&mut self, cidrs: &[Cidr]) -> Result<(), Error> {
         self.iface.set_ip_addrs(cidrs, &mut self.sockets)?;
         self.iface
             .poll_maintenance(Instant::from_micros(0), &mut self.sockets);

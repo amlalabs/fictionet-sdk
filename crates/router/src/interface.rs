@@ -3,17 +3,16 @@
 use core::fmt;
 
 use fictionet_core::layer::{Layer, Pulled, Takes};
-use fictionet_core::{Address, DadSource, NdSource};
+use fictionet_core::{Address, Cidr, DadSource, NdSource};
 use fictionet_interface_packets::{Address4Request, AddressRequest, LinkCall, ToIp};
 use fictionet_layer_ip::{
-    Cidr4, Cidr6, GivenAddrs, GivenCidr, IFACE_MAX_ADDR_COUNT, Limit, NO_GIVEN_CIDR, mask4,
-    select_source4, select_source6,
+    Cidr4, Cidr6, GivenAddrs, IFACE_MAX_ADDR_COUNT, Limit, mask4, select_source4, select_source6,
 };
 use fictionet_layer_link::{Config, Link, Medium, Sources};
 use fictionet_net::phy::{Device, Medium as DeviceMedium};
-use fictionet_net::wire::{HardwareAddress, IpCidr};
+use fictionet_net::wire::HardwareAddress;
 
-use crate::kinds::{anycast_of, covers, is_broadcast_of, is_link_local, is_v4, may_hold, same};
+use crate::kinds::{anycast_of, is_broadcast_of, is_link_local, is_v4, may_hold, same};
 use crate::message::Neighbor;
 use crate::places::{self, Places};
 use crate::{Counts, Error, Origin};
@@ -180,10 +179,10 @@ pub const fn at_mut<D>(ports: &mut [Port<D>], port: usize) -> Option<&mut Used<D
 }
 
 /// Whether `list` holds `address`.
-const fn listed(list: &[GivenCidr], address: Address) -> bool {
+const fn listed(list: &[Cidr], address: Address) -> bool {
     let mut at = 0;
     while at < list.len() {
-        if same(list[at].address, address) {
+        if same(list[at].address(), address) {
             return true;
         }
         at += 1;
@@ -192,10 +191,10 @@ const fn listed(list: &[GivenCidr], address: Address) -> bool {
 }
 
 /// Whether `address` is the anycast address of one of the networks of `list`.
-const fn lists_anycast(list: &[GivenCidr], address: Address) -> bool {
+const fn lists_anycast(list: &[Cidr], address: Address) -> bool {
     let mut at = 0;
     while at < list.len() {
-        if let Some(anycast) = anycast_of(list[at].address, list[at].prefix_len)
+        if let Some(anycast) = anycast_of(list[at])
             && same(anycast, address)
         {
             return true;
@@ -230,7 +229,7 @@ impl<D: Device> Port<D> {
         device: D,
         hardware_addr: HardwareAddress,
         secrets: LinkSecrets,
-        ip_addrs: &[IpCidr],
+        ip_addrs: &[Cidr],
     ) -> Result<Self, Error> {
         let of_device = device.capabilities();
         let (medium, station) = match (of_device.medium, hardware_addr) {
@@ -284,20 +283,8 @@ impl<D> Used<D> {
 
     /// Replaces the addresses. `false`, with nothing changed, for a list a
     /// router may not hold.
-    pub fn set_ip_addrs(&mut self, now: u64, cidrs: &[IpCidr]) -> bool {
-        let mut list = [NO_GIVEN_CIDR; IFACE_MAX_ADDR_COUNT];
-        if cidrs.len() > list.len() {
-            return false;
-        }
-        let mut at = 0;
-        while at < cidrs.len() {
-            list[at] = GivenCidr {
-                address: cidrs[at].address(),
-                prefix_len: cidrs[at].prefix_len(),
-            };
-            at += 1;
-        }
-        let Some(own) = GivenAddrs::of(&list[..cidrs.len()]) else {
+    pub fn set_ip_addrs(&mut self, now: u64, cidrs: &[Cidr]) -> bool {
+        let Some(own) = GivenAddrs::of(cidrs) else {
             return false;
         };
         let (v4, n4, v6, n6) = own.split();
@@ -322,14 +309,11 @@ impl<D> Used<D> {
         let new = own.as_slice();
         let mut at = 0;
         while at < old.len() {
-            let GivenCidr {
-                address,
-                prefix_len,
-            } = old[at];
+            let address = old[at].address();
             if !listed(new, address) {
                 self.withdraw(now, address);
             }
-            if let Some(anycast) = anycast_of(address, prefix_len)
+            if let Some(anycast) = anycast_of(old[at])
                 && !listed(old, anycast)
                 && !lists_anycast(new, anycast)
             {
@@ -339,14 +323,11 @@ impl<D> Used<D> {
         }
         let mut at = 0;
         while at < new.len() {
-            let GivenCidr {
-                address,
-                prefix_len,
-            } = new[at];
+            let address = new[at].address();
             if !listed(old, address) & !listed(&new[..at], address) {
                 self.install(now, address, false);
             }
-            if let Some(anycast) = anycast_of(address, prefix_len)
+            if let Some(anycast) = anycast_of(new[at])
                 && !listed(new, anycast)
             {
                 self.install(now, anycast, true);
@@ -398,8 +379,8 @@ impl<D> Used<D> {
         let mut longest = None;
         let mut at = 0;
         while at < own.len() {
-            let length = own[at].prefix_len;
-            if covers(own[at].address, length, address) {
+            let length = own[at].length();
+            if own[at].contains(address) {
                 longest = match longest {
                     Some(other) if other >= length => Some(other),
                     _ => Some(length),
@@ -415,11 +396,7 @@ impl<D> Used<D> {
         let own = self.own.as_slice();
         let mut at = 0;
         while at < own.len() {
-            let GivenCidr {
-                address,
-                prefix_len,
-            } = own[at];
-            if covers(address, prefix_len, a) & covers(address, prefix_len, b) {
+            if own[at].contains(a) & own[at].contains(b) {
                 return true;
             }
             at += 1;
@@ -433,7 +410,7 @@ impl<D> Used<D> {
         let own = self.own.as_slice();
         let mut at = 0;
         while at < own.len() {
-            if is_broadcast_of(own[at].address, own[at].prefix_len, address) {
+            if is_broadcast_of(own[at], address) {
                 return true;
             }
             at += 1;
@@ -442,7 +419,7 @@ impl<D> Used<D> {
     }
 
     /// The port's addresses, with the lengths of their prefixes.
-    pub fn own(&self) -> &[GivenCidr] {
+    pub fn own(&self) -> &[Cidr] {
         self.own.as_slice()
     }
 
@@ -466,7 +443,7 @@ impl<D> Used<D> {
         let own = self.own.as_slice();
         let mut at = 0;
         while at < own.len() {
-            let address = own[at].address;
+            let address = own[at].address();
             if !is_v4(address) & is_link_local(address) {
                 return Some(address);
             }

@@ -21,7 +21,7 @@
 // connection once it is handed over. The TCP layer's own tests
 // (`connection_setup.rs`) make them in SYN-RECEIVED.
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use net::socket::Endpoint;
 use net::Route;
 use net::socket::udp::UdpStatus;
@@ -140,10 +140,10 @@ fn network(
         .ip_arenas()
         .build(device, now)
         .expect("the device and the host's socket limits");
-    let own: Vec<IpCidr> = config
+    let own: Vec<Cidr> = config
         .addresses
         .iter()
-        .map(|(ip, prefix)| IpCidr::new(Address::from(*ip), *prefix).expect("the prefix"))
+        .map(|(ip, prefix)| Cidr::new(Address::from(*ip), *prefix).expect("the prefix"))
         .collect();
     net.set_ip_addrs(&own).expect("the addresses");
     if let Some(IpAddr::V4(router)) = config.router4 {

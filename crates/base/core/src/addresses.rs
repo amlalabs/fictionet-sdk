@@ -1,5 +1,5 @@
-//! The IP address and the address prefix: the two small types every part
-//! that names a host or a network by IP address shares.
+//! The IP address, and the address with the length of its prefix: the two
+//! small types every part that names a host or a network shares.
 
 use core::fmt;
 use core::net::{IpAddr, Ipv4Addr, Ipv6Addr};
@@ -64,42 +64,92 @@ impl fmt::Display for Address {
     }
 }
 
-/// The addresses whose first `length` bits are those of `address`
-/// (RFC 4632 3.1, RFC 4291 2.3). The bits after `length` are kept but never
-/// read. A length of zero covers every address of its family.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Prefix {
+/// An address and the length of its network prefix, `10.0.0.1/24`.
+///
+/// It names a host with its network, as an interface is given it, or the
+/// network alone: every address whose first `length` bits are those of
+/// `address` (RFC 4632 3.1, RFC 4291 2.3). The bits after them are kept, and
+/// [`Self::contains`] does not read them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Cidr {
     address: Address,
     length: u8,
 }
 
-/// The number of bits of an address of this family.
-const fn width(address: Address) -> u8 {
-    match address {
-        Address::V4(_) => 32,
-        Address::V6(_) => 128,
-    }
-}
+impl Cidr {
+    /// Every IPv4 address, `0.0.0.0/0`.
+    pub const ANY_V4: Self = Self {
+        address: Address::V4([0; 4]),
+        length: 0,
+    };
 
-impl Prefix {
-    /// The prefix, or `None` when `length` is longer than the address.
-    #[must_use]
-    pub const fn new(address: Address, length: u8) -> Option<Self> {
-        if length > width(address) {
-            return None;
+    /// Every IPv6 address, `::/0`.
+    pub const ANY_V6: Self = Self {
+        address: Address::V6([0; 16]),
+        length: 0,
+    };
+
+    /// `address/length`.
+    ///
+    /// # Errors
+    ///
+    /// `PrefixTooLong` when `length` is over 32 for an IPv4 address, or over
+    /// 128 for an IPv6 one.
+    pub const fn new(address: Address, length: u8) -> Result<Self, PrefixTooLong> {
+        let width = match address {
+            Address::V4(_) => 32,
+            Address::V6(_) => 128,
+        };
+        if length > width {
+            return Err(PrefixTooLong);
         }
-        Some(Self { address, length })
+        Ok(Self { address, length })
     }
 
-    /// The address the prefix was made from.
+    /// The address, with the bits after the prefix.
+    #[inline]
     #[must_use]
     pub const fn address(&self) -> Address {
         self.address
     }
 
-    /// The number of leading bits that count.
+    /// The length of the prefix in bits.
+    #[inline]
     #[must_use]
     pub const fn length(&self) -> u8 {
         self.length
     }
+
+    /// Whether `address` is in this network.
+    #[must_use]
+    pub const fn contains(&self, address: Address) -> bool {
+        let equal_bits = match (self.address, address) {
+            (Address::V4(own), Address::V4(other)) => {
+                (u32::from_be_bytes(own) ^ u32::from_be_bytes(other)).leading_zeros()
+            }
+            (Address::V6(own), Address::V6(other)) => {
+                (u128::from_be_bytes(own) ^ u128::from_be_bytes(other)).leading_zeros()
+            }
+            _ => return false,
+        };
+        equal_bits >= self.length as u32
+    }
 }
+
+impl fmt::Display for Cidr {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}/{}", self.address, self.length)
+    }
+}
+
+/// [`Cidr::new`] refused a prefix longer than the address.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PrefixTooLong;
+
+impl fmt::Display for PrefixTooLong {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("prefix length longer than the address")
+    }
+}
+
+impl core::error::Error for PrefixTooLong {}

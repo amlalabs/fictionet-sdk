@@ -6,7 +6,7 @@
 
 use std::collections::VecDeque;
 
-use fictionet_core::{Address, DadSource, Ipv4IdKey, NdSource, PortSource};
+use fictionet_core::{Address, Cidr, DadSource, Ipv4IdKey, NdSource, PortSource};
 use fictionet_interface_datagrams::SendRefusal;
 use fictionet_layer_tcp::{Conn, Run, Tcp};
 use fictionet_layer_udp::{
@@ -19,7 +19,7 @@ use fictionet_stack::sockets::{
     UdpMemory, UdpSendError, UdpTo,
 };
 use fictionet_stack::time::Instant;
-use fictionet_stack::{GivenCidr, STANDARD_MESSAGES, STANDARD_REASSEMBLY};
+use fictionet_stack::{STANDARD_MESSAGES, STANDARD_REASSEMBLY};
 
 type Interface = InterfaceOf<STANDARD_REASSEMBLY, STANDARD_MESSAGES>;
 
@@ -157,11 +157,8 @@ const fn v6(last: u8) -> Address {
     Address::V6([0xfd, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, last])
 }
 
-const fn held(address: Address, prefix_len: u8) -> GivenCidr {
-    GivenCidr {
-        address,
-        prefix_len,
-    }
+fn held(address: Address, prefix_len: u8) -> Cidr {
+    Cidr::new(address, prefix_len).unwrap()
 }
 
 /// An interface on a link of `mtu`.

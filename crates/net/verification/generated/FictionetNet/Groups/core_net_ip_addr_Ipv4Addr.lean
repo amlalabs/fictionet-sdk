@@ -26,17 +26,4 @@ namespace fictionet_net
 structure core.net.ip_addr.Ipv4Addr where
   octets : Array Std.U8 4#usize
 
-/-- [core::net::ip_addr::{impl core::cmp::PartialEq<core::net::ip_addr::Ipv4Addr> for core::net::ip_addr::Ipv4Addr}::eq]:
-    Source: '/rustc/library/core/src/net/ip_addr.rs'
-    Name pattern: [core::net::ip_addr::{core::cmp::PartialEq<core::net::ip_addr::Ipv4Addr, core::net::ip_addr::Ipv4Addr>}::eq]
-    Visibility: public -/
-@[rust_fun
-  "core::net::ip_addr::{core::cmp::PartialEq<core::net::ip_addr::Ipv4Addr, core::net::ip_addr::Ipv4Addr>}::eq"]
-def core.net.ip_addr.Ipv4Addr.Insts.CoreCmpPartialEqIpv4Addr.eq
-  (self : core.net.ip_addr.Ipv4Addr) (other : core.net.ip_addr.Ipv4Addr) :
-  Result Bool
-  := do
-  core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 self.octets
-    other.octets
-
 end fictionet_net

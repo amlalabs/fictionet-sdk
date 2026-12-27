@@ -3,10 +3,10 @@
 //! (RFC 894), from a host with a routable address too. No ARP request asks
 //! for it, and no pair for it in the ARP table changes where it goes.
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv4Address};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::{Limits, Net, OwnedNet};
 
 use super::no_neighbour_place_free::{frames, put};
@@ -30,7 +30,7 @@ fn host() -> (OwnedNet, FixedPipe, FixedPipe) {
     )
     .build(&mut port, Instant::ZERO)
     .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 1, 1]), 24).unwrap()])
+    net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 1, 1]), 24).unwrap()])
         .unwrap();
     (net, port, wire)
 }

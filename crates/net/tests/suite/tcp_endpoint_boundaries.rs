@@ -1,11 +1,11 @@
 //! TCP endpoint validation against configured interface address ranges.
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::tcp;
 use fictionet_net::socket::{Endpoint, ListenEndpoint};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpCidr, Ipv4Address, Ipv6Address};
+use fictionet_net::wire::{HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::{Error, Net};
 
 use super::memory::net_tcp_only;
@@ -23,9 +23,9 @@ fn active_open(
     )
     .build(&mut device, Instant::from_millis(0))
     .unwrap();
-    let own: Vec<IpCidr> = addresses
+    let own: Vec<Cidr> = addresses
         .iter()
-        .map(|&(addr, prefix)| IpCidr::new(Address::from(addr), prefix).unwrap())
+        .map(|&(addr, prefix)| Cidr::new(Address::from(addr), prefix).unwrap())
         .collect();
     net.set_ip_addrs(&own).unwrap();
     let remote = Endpoint::new(Address::from(remote), 80);
@@ -163,7 +163,7 @@ fn active_open_rejects_the_ipv6_loopback_address() {
     .build(&mut device, Instant::from_millis(0))
     .unwrap();
     let own = Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 1));
-    net.set_ip_addrs(&[IpCidr::new(own, 64).unwrap()]).unwrap();
+    net.set_ip_addrs(&[Cidr::new(own, 64).unwrap()]).unwrap();
     let remote = Endpoint::new(Address::from(Ipv6Address::new(0, 0, 0, 0, 0, 0, 0, 1)), 80);
     assert_eq!(
         net.connect(remote, (own, 10000)).map(|_| ()),

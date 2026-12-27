@@ -45,7 +45,7 @@
 extern crate alloc;
 
 use crate::heap::{Before, Ranked};
-use fictionet_core::{Prefix, Time};
+use fictionet_core::{Cidr, Time};
 
 mod header;
 mod heap;
@@ -67,7 +67,7 @@ pub trait Memory {
     /// Whether each port leads outside the world.
     type Gateways: AsRef<[bool]> + AsMut<[bool]>;
     /// The routes.
-    type Routes: AsRef<[(Prefix, usize)]> + AsMut<[(Prefix, usize)]>;
+    type Routes: AsRef<[(Cidr, usize)]> + AsMut<[(Cidr, usize)]>;
     /// The nodes of one route tree.
     type Nodes: AsRef<[Node]> + AsMut<[Node]>;
     /// The packets in one link: as many rows as the link holds.

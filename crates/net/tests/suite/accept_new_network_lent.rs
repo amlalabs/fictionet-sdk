@@ -3,14 +3,14 @@
 //! secret in its own use, the receive limit, and a device that must not be touched.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::memory::{
     Arena, SocketArenas, TcpEntry, TcpRun, UdpEntry, UdpMeta, tcp_row, udp_row,
 };
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_net::{Builder, Error, Limits, Net, OwnedNet, Secrets};
 
 use fictionet_layer_tcp::Config as TcpLimits;
@@ -158,7 +158,7 @@ where
 {
     let peer = Address::from(core::net::Ipv4Addr::from(PEER));
     let host = Address::from(core::net::Ipv4Addr::from(HOST));
-    net.set_ip_addrs(&[IpCidr::new(host, 24).unwrap()]).unwrap();
+    net.set_ip_addrs(&[Cidr::new(host, 24).unwrap()]).unwrap();
     for _ in 0..t.connections {
         let stream = net.connect(Endpoint::new(peer, 80), 0).unwrap();
         let status = net.tcp(&stream).status().unwrap();
@@ -227,7 +227,7 @@ fn owned(builder: Builder, now: i64) -> (OwnedNet, Wire) {
         .unwrap();
     assert_eq!(device.calls, 0, "the device was touched");
     let host = Address::from(core::net::Ipv4Addr::from(HOST));
-    net.set_ip_addrs(&[IpCidr::new(host, 24).unwrap()]).unwrap();
+    net.set_ip_addrs(&[Cidr::new(host, 24).unwrap()]).unwrap();
     (net, device)
 }
 

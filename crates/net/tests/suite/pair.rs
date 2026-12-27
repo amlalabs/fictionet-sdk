@@ -6,13 +6,13 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp;
 use fictionet_net::socket::tcp::TcpOptions;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv6Address};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
 
 use fictionet_net::{Net, OwnedNet, TcpStream, UdpSocket};
 
@@ -70,7 +70,7 @@ fn net(device: &mut Pipe, last: u8) -> OwnedNet {
     )
     .build(device, Instant::from_millis(0))
     .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
+    net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
         .unwrap();
     net
 }
@@ -709,7 +709,7 @@ fn virtual_device_unpadded_short_frames_accepted_and_runts_rejected() {
     //    a /23), receive a 41-byte ARP request truncated from target 10.0.0.1
     //    (missing final octet). Blind zero-padding would synthesize 10.0.0.0
     //    and emit a forged ARP reply; strict length validation must drop it.
-    w.a.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, 0]), 23).unwrap()])
+    w.a.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 0]), 23).unwrap()])
         .unwrap();
     let mut arp41_for_10_0_0_1 = Vec::with_capacity(42);
     arp41_for_10_0_0_1.extend_from_slice(&[0xff; 6]);
@@ -733,7 +733,7 @@ fn virtual_device_unpadded_short_frames_accepted_and_runts_rejected() {
     );
 
     // Restore 10.0.0.1/24 for remaining checks.
-    w.a.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
+    w.a.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
         .unwrap();
 
     // 5. 802.1Q VLAN-tagged ARP, truncated or complete, is not this untagged
@@ -772,8 +772,8 @@ fn virtual_device_unpadded_short_frames_accepted_and_runts_rejected() {
     //    - 56B IPv6 with NextHeader=0 (Hop-by-Hop), payload=0: truncated Jumbogram -> rejected
     //    - 59B IPv6 with NextHeader=58 (ICMPv6), payload=8: truncated -> rejected
     w.a.set_ip_addrs(&[
-        IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap(),
-        IpCidr::new(
+        Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap(),
+        Cidr::new(
             Address::from(Ipv6Address::new(0xfe80, 0, 0, 0, 0, 0, 0, 1)),
             64,
         )

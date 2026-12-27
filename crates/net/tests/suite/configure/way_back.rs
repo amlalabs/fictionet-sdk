@@ -73,7 +73,7 @@ impl Case {
             Way::Network | Way::Source if there => self.h.addresses(&[own]),
             Way::Network => {
                 let whole = if self.family == V4 { 32 } else { 128 };
-                let alone = IpCidr::new(own.address(), whole).unwrap();
+                let alone = Cidr::new(own.address(), whole).unwrap();
                 self.h.addresses(&[alone]);
             }
             Way::Source => self.h.addresses(&[]),

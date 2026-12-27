@@ -7,10 +7,10 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
 use std::rc::Rc;
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv6Address};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet};
 
 struct Rng(u64);
@@ -102,8 +102,8 @@ fn network(medium: Medium) -> (Link, OwnedNet) {
     .build(&mut link, Instant::from_millis(0))
     .unwrap();
     net.set_ip_addrs(&[
-        IpCidr::new(Address::V4([10, 0, 0, 2]), 24).unwrap(),
-        IpCidr::new(
+        Cidr::new(Address::V4([10, 0, 0, 2]), 24).unwrap(),
+        Cidr::new(
             Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 2)),
             64,
         )

@@ -19,13 +19,13 @@ use fictionet_net::{
 /// A network whose interface is configured for a 9000-octet link: it uses
 /// each device's MTU here, up to 9000.
 type V6Net = Net<OwnedTcp, OwnedUdp<false>, { reassembly_arena(9000) }, { message_arena(9000) }>;
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
 use fictionet_net::socket::udp::{SendRefusal, UdpError};
 use fictionet_net::socket::{Endpoint, ListenEndpoint};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 
 use super::memory::net_sized;
 
@@ -90,7 +90,7 @@ fn net(device: &mut Pipe, last: u8, address: u128, limits: Limits) -> V6Net {
         .ip_arenas()
         .build(device, Instant::from_millis(0))
         .unwrap();
-    let set = net.set_ip_addrs(&[IpCidr::new(v6(address), 64).unwrap()]);
+    let set = net.set_ip_addrs(&[Cidr::new(v6(address), 64).unwrap()]);
     let ip_mtu = match device.medium {
         Medium::Ethernet => device.mtu - 14,
         _ => device.mtu,
@@ -558,7 +558,7 @@ fn same_ms_sync6_unblocks_a_deferred_tcp_socket_and_gives_udp_the_address() {
     w_udp.a.udp_mut(&uh).send_to(b"no", to).unwrap();
     let zero = UdpMetadata::new(to, Some(v6(0)));
     w_udp.a.udp_mut(&uh).send_to(b"hi", zero).unwrap();
-    let own = w_udp.a.ip_addrs();
+    let own = w_udp.a.ip_addrs().to_vec();
     w_udp.a.set_ip_addrs(&[]).unwrap();
     w_udp.a.set_ip_addrs(&own).unwrap();
     w_udp.log.borrow_mut().clear();
@@ -1469,10 +1469,8 @@ fn bare_ip_first_poll_delivers_waiting_ipv6_udp_after_set_ip_addrs() {
     let t0 = Instant::from_millis(0);
 
     let mut w = World::new(Medium::Ip);
-    w.a.set_ip_addrs(&[IpCidr::new(a_addr, 64).unwrap()])
-        .unwrap();
-    w.b.set_ip_addrs(&[IpCidr::new(b_addr, 64).unwrap()])
-        .unwrap();
+    w.a.set_ip_addrs(&[Cidr::new(a_addr, 64).unwrap()]).unwrap();
+    w.b.set_ip_addrs(&[Cidr::new(b_addr, 64).unwrap()]).unwrap();
 
     // Host B has never been polled; bind port 67 and stage one incoming UDP
     // datagram in host B's receive queue before its first poll.
@@ -1499,8 +1497,8 @@ fn bare_ip_first_poll_delivers_waiting_ipv6_udp_after_set_ip_addrs() {
     // waiting frame at the very first poll after `set_ip_addrs`.
     let t1 = Instant::from_millis(100);
     w.b.set_ip_addrs(&[
-        IpCidr::new(b_addr, 64).unwrap(),
-        IpCidr::new(b_extra, 64).unwrap(),
+        Cidr::new(b_addr, 64).unwrap(),
+        Cidr::new(b_extra, 64).unwrap(),
     ])
     .unwrap();
     let rx2 = w.b.bind_udp((b_extra, 68)).unwrap();
@@ -1546,11 +1544,8 @@ fn untested_ipv6_address_is_held_for_bind_udp_immediately_while_dad_waits() {
 
         let extra = v6(0x2001_0db8_0000_0000_0000_0000_0000_0010);
         w.run(5000, 50);
-        w.a.set_ip_addrs(&[
-            IpCidr::new(v6(A), 64).unwrap(),
-            IpCidr::new(extra, 64).unwrap(),
-        ])
-        .unwrap();
+        w.a.set_ip_addrs(&[Cidr::new(v6(A), 64).unwrap(), Cidr::new(extra, 64).unwrap()])
+            .unwrap();
         let u2 = w.a.bind_udp((extra, 5002)).unwrap();
         w.a.close(u2).unwrap();
     }
@@ -1676,11 +1671,8 @@ fn set_ip_addrs_maintenance_leaves_clock_frames_and_tentative_dad_untouched() {
 
     // Add a second IPv6 address C on host A at t = 5500 ms.
     let extra = v6(0x2001_0db8_0000_0000_0000_0000_0000_0020);
-    w.a.set_ip_addrs(&[
-        IpCidr::new(v6(A), 64).unwrap(),
-        IpCidr::new(extra, 64).unwrap(),
-    ])
-    .unwrap();
+    w.a.set_ip_addrs(&[Cidr::new(v6(A), 64).unwrap(), Cidr::new(extra, 64).unwrap()])
+        .unwrap();
 
     // Zero frames emitted on the wire by set_ip_addrs itself.
     assert_eq!(
@@ -1716,7 +1708,7 @@ fn set_ip_addrs_maintenance_leaves_clock_frames_and_tentative_dad_untouched() {
 
     // A refused set_ip_addrs leaves addresses, frames, and timers intact.
     assert_eq!(
-        w.a.set_ip_addrs(&[IpCidr::new(v6(0), 64).unwrap()]),
+        w.a.set_ip_addrs(&[Cidr::new(v6(0), 64).unwrap()]),
         Err(Error::Address)
     );
     assert_eq!(*w.da.sent.borrow(), sent_before);
@@ -1936,7 +1928,7 @@ fn a_source_with_the_label_of_the_destination_is_chosen() {
     ] {
         for own in [[NATIVE, other], [other, NATIVE]] {
             let mut w = World::new(Medium::Ip);
-            w.a.set_ip_addrs(&own.map(|a| IpCidr::new(v6(a), 64).unwrap()))
+            w.a.set_ip_addrs(&own.map(|a| Cidr::new(v6(a), 64).unwrap()))
                 .unwrap();
             assert_eq!(
                 w.a.source_address(v6(destination)),

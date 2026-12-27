@@ -2,9 +2,8 @@
 //! removed socket's handle names nothing, and a room ends with the poll
 //! after it for good.
 
-use fictionet_core::{Address, DadSource, NdSource, PortSource};
+use fictionet_core::{Address, Cidr, DadSource, NdSource, PortSource};
 use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall};
-use fictionet_layer_ip::given::GivenCidr;
 use fictionet_layer_tcp::{Arenas, Config, Conn, NO_RESET, Owed, Run, Tcp};
 use fictionet_layer_udp::{
     Addresses, Bootstrap, HostConfig, MIN_RECEIVE_BUFFER, Meta, Queue, Socket, SourceCheck, Udp,
@@ -219,10 +218,7 @@ fn interface(address: Address, prefix_len: u8) -> InterfaceOf<REASSEMBLY, MESSAG
         Instant::from_millis(7),
     )
     .expect("the MTU fits");
-    let own = GivenCidr {
-        address,
-        prefix_len,
-    };
+    let own = Cidr::new(address, prefix_len).unwrap();
     assert!(iface.set_ip_addrs(&[own], &mut set::<1, 0>()));
     iface
 }

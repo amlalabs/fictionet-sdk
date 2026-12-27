@@ -406,10 +406,10 @@ mod smol {
 mod ours {
 
     use super::support::{SECRETS, net_limits};
-    use fictionet_core::Address;
+    use fictionet_core::{Address, Cidr};
     use fictionet_net::socket::Endpoint;
     use fictionet_net::socket::tcp;
-    use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr};
+    use fictionet_net::wire::{EthernetAddress, HardwareAddress};
     use fictionet_net::{Limits, Net, OwnedNet, TcpStream, UdpMetadata, UdpSocket};
 
     super::pipe::pipe!(fictionet_net, 128);
@@ -422,7 +422,7 @@ mod ours {
         let mut net = Net::builder(hardware, SECRETS, limits)
             .build(device, Instant::from_millis(0))
             .unwrap();
-        net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
+        net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
             .unwrap();
         net
     }

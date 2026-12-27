@@ -2,12 +2,11 @@
 //! under `any_ip`: to the station it would send to from an address it
 //! holds, and never from a broadcast address of its own networks.
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::Route;
 use fictionet_net::UdpMetadata;
 use fictionet_net::UdpSocket;
 use fictionet_net::socket::Endpoint;
-use fictionet_net::wire::IpCidr;
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 use super::{
@@ -21,7 +20,7 @@ const SITE: Address = Address::V4([198, 51, 100, 5]);
 /// The route that makes every address in `network` the host's.
 fn ours(network: Address, prefix: u8) -> Route {
     Route {
-        cidr: IpCidr::new(network, prefix).unwrap(),
+        cidr: Cidr::new(network, prefix).unwrap(),
         ..default_route(V4, OWN)
     }
 }
@@ -97,7 +96,7 @@ fn sends_from_an_address_that_is_no_broadcast<TM: TcpMemory, UM: UdpMemory>(mut 
     let last = Address::V4([198, 51, 100, 255]);
     let peer = near(V4, PEER);
     assert_eq!(send(&mut h, &u, last, peer).expect("sent").src, last);
-    let pair = IpCidr::new(near(V4, 4), 31).unwrap();
+    let pair = Cidr::new(near(V4, 4), 31).unwrap();
     h.addresses(&[cidr(V4, OWN), pair]);
     assert_eq!(
         send(&mut h, &u, near(V4, 5), peer).expect("sent").src,
@@ -227,7 +226,7 @@ fn any_ip_changed_after_the_sockets_synced_reaches_udp() {
 fn the_last_of_four_addresses_changes<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>) {
     let v4 = |c: u8, d: u8| Address::V4([10, 0, c, d]);
     let table = |last: Address| {
-        [v4(0, 11), v4(0, 12), v4(0, 13), last].map(|at| IpCidr::new(at, 16).unwrap())
+        [v4(0, 11), v4(0, 12), v4(0, 13), last].map(|at| Cidr::new(at, 16).unwrap())
     };
     let (old, new, peer) = (v4(0, 100), v4(3, 228), v4(0, PEER));
     h.addresses(&table(old));

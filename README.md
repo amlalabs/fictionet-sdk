@@ -20,9 +20,9 @@ one network, joined by a loopback device:
 ```rust
 use fictionet::net::phy::{Loopback, Medium};
 use fictionet::net::time::Instant;
-use fictionet::Address;
+use fictionet::{Address, Cidr};
 use fictionet::net::socket::Endpoint;
-use fictionet::net::wire::{HardwareAddress, IpCidr};
+use fictionet::net::wire::HardwareAddress;
 use fictionet::net::{Error, Limits, Net, Secrets};
 
 fn main() -> Result<(), Error> {
@@ -40,7 +40,7 @@ fn main() -> Result<(), Error> {
     let limits = Limits::new().tcp_sockets(3);
     let mut net = Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut device, Instant::ZERO)?;
     let address = Address::V4([10, 0, 0, 1]);
-    net.set_ip_addrs(&[IpCidr::new(address, 24)?])?;
+    net.set_ip_addrs(&[Cidr::new(address, 24)?])?;
 
     let mut listener = net.listen(80)?;
     let client = net.connect(Endpoint::new(address, 80), 0)?;

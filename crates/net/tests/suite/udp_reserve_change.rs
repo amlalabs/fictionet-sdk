@@ -4,12 +4,12 @@
 //! sections 3.2.1.3 and 4.1.3.6), and refuses at the call what it does not
 //! send. The change is made with and without a poll before the commit.
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::udp::UdpError;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpCidr, Ipv6Address};
+use fictionet_net::wire::{HardwareAddress, Ipv6Address};
 use fictionet_net::{Error, Limits, Net, OwnedNet, UdpMetadata, UdpSocket};
 
 /// A bare IP link that keeps the packets sent.
@@ -88,12 +88,12 @@ impl Family {
         }
     }
 
-    fn cidr(self, last: u8) -> IpCidr {
+    fn cidr(self, last: u8) -> Cidr {
         let prefix = match self {
             Self::V4 => 24,
             Self::V6 => 64,
         };
-        IpCidr::new(self.address(last), prefix).unwrap()
+        Cidr::new(self.address(last), prefix).unwrap()
     }
 
     fn peer(self) -> Endpoint {
@@ -158,7 +158,7 @@ impl Host {
     }
 
     fn hold(&mut self, held: &[u8]) {
-        let cidrs: Vec<IpCidr> = held.iter().map(|&last| self.family.cidr(last)).collect();
+        let cidrs: Vec<Cidr> = held.iter().map(|&last| self.family.cidr(last)).collect();
         self.net.set_ip_addrs(&cidrs).unwrap();
     }
 

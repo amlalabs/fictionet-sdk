@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetCore.Groups.addresses_Cidr
 public import FictionetStack.Groups.time_Instant
-public import FictionetNet.Groups.wire_IpCidr
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,7 +25,7 @@ namespace fictionet_net
     Source: 'crates/net/src/iface/types.rs'
     Visibility: public -/
 structure iface.types.Route where
-  cidr : wire.IpCidr
+  cidr : fictionet_core.addresses.Cidr
   via_router : fictionet_core.addresses.Address
   preferred_until : Option fictionet_stack.time.Instant
   expires_at : Option fictionet_stack.time.Instant

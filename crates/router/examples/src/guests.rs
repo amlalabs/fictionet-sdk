@@ -4,11 +4,11 @@
 use std::error::Error;
 use std::io;
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::Route;
 use fictionet_net::phy::Device;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpCidr, Ipv4Address};
+use fictionet_net::wire::{HardwareAddress, Ipv4Address};
 use fictionet_router::{Hop, LinkSecrets, Origin, Packet, Port, Refusal, Router, Slot};
 
 const LAN: usize = 0;
@@ -29,9 +29,9 @@ pub fn guests<D: Device>(
     (wan, wan_mac, wan_secrets): (D, HardwareAddress, LinkSecrets),
     mut wait: impl FnMut(Option<Instant>) -> io::Result<Instant>,
 ) -> Result<(), Box<dyn Error>> {
-    let inside = IpCidr::new(Address::V4([198, 51, 100, 1]), 24)?;
-    let visitors = IpCidr::new(Address::V4([203, 0, 113, 1]), 24)?;
-    let outside = IpCidr::new(Address::V4([192, 0, 2, 2]), 24)?;
+    let inside = Cidr::new(Address::V4([198, 51, 100, 1]), 24)?;
+    let visitors = Cidr::new(Address::V4([203, 0, 113, 1]), 24)?;
+    let outside = Cidr::new(Address::V4([192, 0, 2, 2]), 24)?;
     let provider = Ipv4Address::new(192, 0, 2, 1);
 
     let mut router = Router::new(

@@ -31,13 +31,13 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_layer_udp::MIN_RECEIVE_BUFFER;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::udp::{UdpOptions, UdpStatus};
 use fictionet_net::socket::{Endpoint, ListenEndpoint};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpCidr, Ipv4Address};
+use fictionet_net::wire::{HardwareAddress, Ipv4Address};
 use fictionet_net::{Error, Limits, Net, OwnedNet, UdpMetadata, UdpSocket};
 
 use super::memory::net_sized;
@@ -120,9 +120,9 @@ impl Host {
         let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1), limits)
             .build(&mut wire, Instant::from_millis(0))
             .unwrap();
-        let own: Vec<IpCidr> = addresses
+        let own: Vec<Cidr> = addresses
             .iter()
-            .map(|&a| IpCidr::new(Address::from(a), 24).unwrap())
+            .map(|&a| Cidr::new(Address::from(a), 24).unwrap())
             .collect();
         net.set_ip_addrs(&own).unwrap();
         Self {
@@ -632,7 +632,7 @@ fn test_removing_an_address_invalidates_a_socket_bound_to_it() {
     assert_eq!(&sent[0][12..16], &OTHER_ADDR.octets());
 
     host.net
-        .set_ip_addrs(&[IpCidr::new(Address::from(LOCAL_ADDR), 24).unwrap()])
+        .set_ip_addrs(&[Cidr::new(Address::from(LOCAL_ADDR), 24).unwrap()])
         .unwrap();
     assert_eq!(
         host.send_slice(&h, PAYLOAD, REMOTE_END),

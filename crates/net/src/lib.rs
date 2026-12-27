@@ -27,9 +27,9 @@
 //! ```
 //! use fictionet_net::phy::{Loopback, Medium};
 //! use fictionet_net::time::Instant;
-//! use fictionet_core::Address;
+//! use fictionet_core::{Address, Cidr};
 //! use fictionet_net::socket::Endpoint;
-//! use fictionet_net::wire::{HardwareAddress, IpCidr};
+//! use fictionet_net::wire::HardwareAddress;
 //! use fictionet_net::{Error, Limits, Net, Secrets};
 //!
 //! fn main() -> Result<(), Error> {
@@ -48,7 +48,7 @@
 //!     // client. Allocated now, never after.
 //!     let limits = Limits::new().tcp_sockets(3);
 //!     let mut net = Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut device, Instant::ZERO)?;
-//!     let address = IpCidr::new(Address::V4([10, 0, 0, 1]), 24)?;
+//!     let address = Cidr::new(Address::V4([10, 0, 0, 1]), 24)?;
 //!     net.set_ip_addrs(&[address])?;
 //!
 //!     let mut listener = net.listen(7)?;
@@ -191,9 +191,9 @@
 //! ```
 //! use fictionet_net::phy::{Loopback, Medium};
 //! use fictionet_net::time::Instant;
-//! use fictionet_core::Address;
+//! use fictionet_core::{Address, Cidr};
 //! use fictionet_net::socket::Endpoint;
-//! use fictionet_net::wire::{HardwareAddress, IpCidr};
+//! use fictionet_net::wire::HardwareAddress;
 //! use fictionet_net::{Error, Limits, Net, Secrets, TcpStream};
 //!
 //! fn main() -> Result<(), Error> {
@@ -210,7 +210,7 @@
 //!     // The listener, one connection, and the client: three rows.
 //!     let limits = Limits::new().tcp_sockets(3);
 //!     let mut net = Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut device, Instant::ZERO)?;
-//!     let address = IpCidr::new(Address::V4([10, 0, 0, 1]), 24)?;
+//!     let address = Cidr::new(Address::V4([10, 0, 0, 1]), 24)?;
 //!     net.set_ip_addrs(&[address])?;
 //!
 //!     let mut listener = net.listen(7)?;
@@ -300,7 +300,7 @@ pub mod wire;
 
 /// What a poll did.
 pub use fictionet_stack::iface::{PollIngressSingleResult, PollResult};
-pub use iface::types::{IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, IpAddrs, Route, RouteList};
+pub use iface::types::{IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, Route, RouteList};
 pub use net::{
     AcquiringBorrowedNet, BootstrapSocket, BorrowedNet, BoundUdp, Builder, Error, Limits, Listener,
     Net, Secrets, Socket, SocketError, Tcp, TcpListener, TcpSocket, TcpStream, Udp, UdpMetadata,

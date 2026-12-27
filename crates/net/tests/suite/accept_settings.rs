@@ -3,11 +3,11 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use super::accept_wire::{Wire, sum};
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv4Address, Ipv6Address};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::{Error, Limits, Net, OwnedNet, UdpMetadata};
 use fictionet_net::{PollIngressSingleResult, Route};
 
@@ -49,8 +49,8 @@ fn host(medium: Medium, own: &[(Address, u8)]) -> (OwnedNet, Wire) {
     (net, wire)
 }
 
-fn cidrs(own: &[(Address, u8)]) -> Vec<IpCidr> {
-    own.iter().map(|a| IpCidr::new(a.0, a.1).unwrap()).collect()
+fn cidrs(own: &[(Address, u8)]) -> Vec<Cidr> {
+    own.iter().map(|a| Cidr::new(a.0, a.1).unwrap()).collect()
 }
 
 fn poll(net: &mut OwnedNet, wire: &mut Wire, at: i64) -> Vec<Vec<u8>> {
@@ -235,7 +235,7 @@ fn accept_settings_directed_broadcast() {
 fn accept_settings_routes() {
     let (mut net, _) = host(Medium::Ip, &[(v4(1), 24)]);
     let route = |n: u8| Route {
-        cidr: IpCidr::new(Address::V4([20, n, 0, 0]), 16).unwrap(),
+        cidr: Cidr::new(Address::V4([20, n, 0, 0]), 16).unwrap(),
         via_router: v4(9),
         preferred_until: None,
         expires_at: None,

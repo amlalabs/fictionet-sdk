@@ -12,10 +12,10 @@ use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv6Address};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet, Secrets, net_storage};
 use fictionet_net::{Route, memory::SocketArenas};
 
@@ -173,16 +173,16 @@ fn far(family: Family) -> Address {
     }
 }
 
-fn cidr(family: Family, last: u8) -> IpCidr {
+fn cidr(family: Family, last: u8) -> Cidr {
     let prefix = if family == V4 { 24 } else { 64 };
-    IpCidr::new(near(family, last), prefix).unwrap()
+    Cidr::new(near(family, last), prefix).unwrap()
 }
 
 /// The route to the network of [`far`] through `router`.
 fn route(family: Family, router: u8) -> Route {
     let prefix = if family == V4 { 8 } else { 32 };
     Route {
-        cidr: IpCidr::new(far(family), prefix).unwrap(),
+        cidr: Cidr::new(far(family), prefix).unwrap(),
         via_router: near(family, router),
         preferred_until: None,
         expires_at: None,
@@ -416,7 +416,7 @@ impl<TM: TcpMemory, UM: UdpMemory> Host<TM, UM> {
         }
     }
 
-    fn addresses(&mut self, list: &[IpCidr]) {
+    fn addresses(&mut self, list: &[Cidr]) {
         self.net.set_ip_addrs(list).unwrap();
     }
 

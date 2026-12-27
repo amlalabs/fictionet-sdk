@@ -12,12 +12,13 @@ use std::collections::VecDeque;
 use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
+use fictionet_core::Cidr;
 use fictionet_difftest_guest::{GUEST_MAC, GUEST_V4, GUEST_V6};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::udp::UdpError;
 use fictionet_net::time::Instant as Moment;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_net::{Error, Limits, Net, OwnedNet, Secrets, UdpSocket};
 
 use crate::dst::frames::{self, Checksum, Ip4};
@@ -217,7 +218,7 @@ pub(crate) fn network(mac: [u8; 6], address: IpAddr) -> Result<(OwnedNet, Port, 
             .udp_queue_bytes(2048),
     )
     .build(&mut port, Moment::ZERO)?;
-    let own = IpCidr::new(address.into(), 24)?;
+    let own = Cidr::new(address.into(), 24)?;
     net.set_ip_addrs(&[own])?;
     let mut now_ms = 0;
     while now_ms < 5000 {

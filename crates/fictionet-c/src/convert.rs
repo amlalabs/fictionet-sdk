@@ -1,13 +1,12 @@
 //! The header's structs to the Rust API's types and back.
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr as RustCidr};
 use fictionet_net::socket::tcp::{
     Algorithm, State, TcpOptions as RustTcpOptions, TcpStatus as RustTcpStatus,
 };
 use fictionet_net::socket::udp::UdpStatus as RustUdpStatus;
 use fictionet_net::socket::{Endpoint as RustEndpoint, ListenEndpoint};
 use fictionet_net::time::Duration;
-use fictionet_net::wire::IpCidr;
 
 use crate::error::Code;
 use crate::types::{
@@ -92,8 +91,8 @@ impl Endpoint {
 
 impl Cidr {
     /// The address and prefix.
-    pub(crate) fn rust(&self) -> Result<IpCidr, Code> {
-        IpCidr::new(self.addr.required()?, self.prefix_len).map_err(|_| Code::PrefixTooLong)
+    pub(crate) fn rust(&self) -> Result<RustCidr, Code> {
+        RustCidr::new(self.addr.required()?, self.prefix_len).map_err(|_| Code::PrefixTooLong)
     }
 }
 

@@ -8,14 +8,14 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::Route;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp;
 use fictionet_net::socket::tcp::TcpOptions;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv4Address, Ipv6Address};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6Address};
 
 use fictionet_net::{Net, OwnedNet, UdpMetadata};
 
@@ -75,7 +75,7 @@ fn net(device: &mut Pipe, last: u8) -> OwnedNet {
     )
     .build(device, Instant::from_millis(0))
     .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
+    net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
         .unwrap();
     net
 }
@@ -216,10 +216,10 @@ fn serve_as_ipv6_site(medium: Medium) {
         80,
     );
     guest
-        .set_ip_addrs(&[IpCidr::new(guest_addr.into(), 64).unwrap()])
+        .set_ip_addrs(&[Cidr::new(guest_addr.into(), 64).unwrap()])
         .unwrap();
     server
-        .set_ip_addrs(&[IpCidr::new(server_addr.into(), 64).unwrap()])
+        .set_ip_addrs(&[Cidr::new(server_addr.into(), 64).unwrap()])
         .unwrap();
     let route = Route::new_ipv6_gateway(server_addr);
     guest.set_routes(&[route]).unwrap();

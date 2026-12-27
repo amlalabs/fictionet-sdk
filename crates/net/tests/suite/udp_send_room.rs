@@ -5,11 +5,11 @@
 
 use std::collections::VecDeque;
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpCidr};
+use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Error, Limits, Net, OwnedNet, UdpSocket};
 
 /// A bare IP link that delivers one arriving packet and takes `room` more
@@ -85,7 +85,7 @@ impl Host {
         )
         .build(&mut link, Instant::ZERO)
         .unwrap();
-        net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
+        net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
             .unwrap();
         let socket = net.bind_udp(1000).unwrap();
         Self {

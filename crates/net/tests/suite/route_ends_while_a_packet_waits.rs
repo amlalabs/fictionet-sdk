@@ -2,12 +2,12 @@
 //! route that is left is known, so the packet can go from then on, whatever the host does at that
 //! time: the host asks for a poll, and sends it then.
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::Route;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv4Address, Ipv6Address};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet, UdpSocket};
 
 use super::no_neighbour_place_free::{frames, on_link, put};
@@ -90,7 +90,7 @@ fn route(v6: bool, net: Option<u8>, gateway: u8, ends: Option<Instant>) -> Route
         (Some(_), false) => 16,
     };
     Route {
-        cidr: IpCidr::new(to, prefix).unwrap(),
+        cidr: Cidr::new(to, prefix).unwrap(),
         via_router: on_link(v6, gateway),
         preferred_until: None,
         expires_at: ends,
@@ -130,7 +130,7 @@ fn host(v6: bool, port: &mut FixedPipe, wire: &mut FixedPipe) -> (OwnedNet, UdpS
     .build(port, Instant::ZERO)
     .unwrap();
     let prefix = if v6 { 64 } else { 24 };
-    net.set_ip_addrs(&[IpCidr::new(on_link(v6, 1), prefix).unwrap()])
+    net.set_ip_addrs(&[Cidr::new(on_link(v6, 1), prefix).unwrap()])
         .unwrap();
     net.set_routes(&[route(v6, None, 2, None)]).unwrap();
     for ms in (0..END - 1000).step_by(10) {

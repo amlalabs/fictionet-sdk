@@ -3,10 +3,10 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use super::accept_wire::{Wire, sum};
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::Medium;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpCidr};
+use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Limits, Net, OwnedNet};
 
 const OURS: [[u8; 4]; 2] = [[10, 0, 0, 1], [172, 16, 5, 9]];
@@ -26,7 +26,7 @@ fn network() -> (OwnedNet, Wire) {
     )
     .build(&mut device, Instant::ZERO)
     .unwrap();
-    let held = OURS.map(|[a, b, c, d]| IpCidr::new(Address::V4([a, b, c, d]), 24).unwrap());
+    let held = OURS.map(|[a, b, c, d]| Cidr::new(Address::V4([a, b, c, d]), 24).unwrap());
     net.set_ip_addrs(&held).unwrap();
     (net, device)
 }

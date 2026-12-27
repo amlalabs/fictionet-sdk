@@ -1,6 +1,6 @@
 //! Addresses and prefixes of either family.
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_layer_ip::{Cidr4, Cidr6, Ip, is_unicast4, mask4, mask6};
 use fictionet_net::memory::{STANDARD_MESSAGES, STANDARD_REASSEMBLY};
 use fictionet_stack::IpArena;
@@ -22,32 +22,17 @@ pub const fn same_family(a: Address, b: Address) -> bool {
     )
 }
 
-/// Whether the prefix of `length` bits of `prefix` covers `address`.
-pub const fn covers(prefix: Address, length: u8, address: Address) -> bool {
-    match (prefix, address) {
-        (Address::V4(a), Address::V4(b)) => {
-            (u32::from_be_bytes(a) ^ u32::from_be_bytes(b)) & mask4(length) == 0
+/// Whether `address` is the broadcast address of the IPv4 network of `own`,
+/// in its present form or the older one of all zeros (RFC 1812 section 5.3.5).
+/// A network of two addresses or one has none (RFC 3021).
+pub const fn is_broadcast_of(own: Cidr, address: Address) -> bool {
+    match address {
+        Address::V4(a) => {
+            let host = !mask4(own.length());
+            let part = u32::from_be_bytes(a) & host;
+            (own.length() < 31) & own.contains(address) & ((part == 0) | (part == host))
         }
-        (Address::V6(a), Address::V6(b)) => {
-            (u128::from_be_bytes(a) ^ u128::from_be_bytes(b)) & mask6(length) == 0
-        }
-        _ => false,
-    }
-}
-
-/// Whether `address` is the broadcast address of the IPv4 network of `own`
-/// with a prefix of `length` bits, in its present form or the older one of all
-/// zeros (RFC 1812 section 5.3.5). A network of two addresses or one has none
-/// (RFC 3021).
-pub const fn is_broadcast_of(own: Address, length: u8, address: Address) -> bool {
-    match (own, address) {
-        (Address::V4(own), Address::V4(a)) => {
-            let host = u32::from_be_bytes(a) & !mask4(length);
-            (length < 31)
-                & (u32::from_be_bytes(own) & mask4(length) == u32::from_be_bytes(a) & mask4(length))
-                & ((host == 0) | (host == !mask4(length)))
-        }
-        _ => false,
+        Address::V6(_) => false,
     }
 }
 
@@ -78,12 +63,13 @@ pub const fn is_group_of_routers(address: Address) -> bool {
     }
 }
 
-/// The Subnet-Router anycast address of the network of `own` with a prefix of
-/// `length` bits (RFC 4291 section 2.6.1). A network of two addresses or one
-/// has none (RFC 6164).
-pub const fn anycast_of(own: Address, length: u8) -> Option<Address> {
-    match own {
-        Address::V6(a) if length < 127 => Some(Address::v6(u128::from_be_bytes(a) & mask6(length))),
+/// The Subnet-Router anycast address of the network of `own` (RFC 4291
+/// section 2.6.1). A network of two addresses or one has none (RFC 6164).
+pub const fn anycast_of(own: Cidr) -> Option<Address> {
+    match own.address() {
+        Address::V6(a) if own.length() < 127 => {
+            Some(Address::v6(u128::from_be_bytes(a) & mask6(own.length())))
+        }
         _ => None,
     }
 }

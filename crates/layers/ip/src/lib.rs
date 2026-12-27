@@ -32,8 +32,8 @@ mod v4;
 mod v6;
 
 pub use given::{
-    GivenAddrs, GivenCidr, GivenRoute, GivenRoutes, IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT,
-    NO_GIVEN_CIDR, NO_GIVEN_ROUTE, Routing,
+    GivenAddrs, GivenRoute, GivenRoutes, IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT,
+    NO_GIVEN_ROUTE, Routing,
 };
 pub use icmp::{BURST, Icmp, Limit, MESSAGE_MAX, Message, NO_MESSAGE, QUEUE};
 pub use id4::BUCKETS as ID4_BUCKETS;

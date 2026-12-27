@@ -8,14 +8,14 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::memory::Arena;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp::{Algorithm, State, TcpOptions};
 use fictionet_net::socket::udp::{DfMode, UdpOptions};
 use fictionet_net::socket::{Endpoint, ListenEndpoint};
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{HardwareAddress, IpCidr};
+use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{
     Error, Limits, Net, OwnedNet, Secrets, SocketError, TcpListener, TcpStream, UdpMetadata,
     UdpSocket, net_storage,
@@ -91,8 +91,8 @@ const LIMITS: Limits = Limits::new()
     .udp_datagrams(4)
     .udp_queue_bytes(2048);
 
-fn address(last: u8) -> IpCidr {
-    IpCidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()
+fn address(last: u8) -> Cidr {
+    Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()
 }
 
 fn net_with(device: &mut Pipe, last: u8, limits: Limits) -> OwnedNet {
@@ -919,9 +919,9 @@ fn refusals_are_errors_that_print() {
         Err(Error::Layout(_))
     ));
     let mut n = net_with(&mut d, 1, LIMITS);
-    let refused = n.set_ip_addrs(&[IpCidr::new(Address::V4([127, 0, 0, 1]), 8).unwrap()]);
+    let refused = n.set_ip_addrs(&[Cidr::new(Address::V4([127, 0, 0, 1]), 8).unwrap()]);
     assert_eq!(refused, Err(Error::Address));
-    assert_eq!(&n.ip_addrs()[..], &[address(1)]);
+    assert_eq!(n.ip_addrs(), &[address(1)]);
     // Every error prints a sentence; `?` takes each into `Box<dyn Error>`.
     assert_eq!(
         Error::InvalidHandle.to_string(),

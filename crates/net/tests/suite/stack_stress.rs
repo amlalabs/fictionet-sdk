@@ -9,12 +9,12 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_net::{Limits, Net, OwnedNet, TcpListener, TcpStream, UdpSocket};
 
 use super::memory::{net_sized, net_tcp_buffers};
@@ -103,8 +103,8 @@ fn net(device: &mut Pipe, last: u8, limits: Limits) -> OwnedNet {
         .build(device, Instant::from_millis(0))
         .unwrap();
     net.set_ip_addrs(&[
-        IpCidr::new(v4(last), 24).unwrap(),
-        IpCidr::new(v6(last), 64).unwrap(),
+        Cidr::new(v4(last), 24).unwrap(),
+        Cidr::new(v6(last), 64).unwrap(),
     ])
     .unwrap();
     net

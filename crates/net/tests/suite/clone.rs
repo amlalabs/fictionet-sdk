@@ -4,12 +4,12 @@
 
 use std::collections::VecDeque;
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv6Address};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::{Error, Net, OwnedNet, TcpStream, UdpSocket};
 
 use super::memory::net_sized;
@@ -73,8 +73,8 @@ pub fn host(device: &mut Port, last: u8) -> OwnedNet {
     .build(device, Instant::ZERO)
     .unwrap();
     net.set_ip_addrs(&[
-        IpCidr::new(Address::V4([10, 0, 0, last]), 24).unwrap(),
-        IpCidr::new(
+        Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap(),
+        Cidr::new(
             Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, u16::from(last))),
             64,
         )
@@ -345,8 +345,8 @@ fn both_copies_draw_the_same_random_values() {
         world
             .a
             .set_ip_addrs(&[
-                IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap(),
-                IpCidr::new(address, 64).unwrap(),
+                Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap(),
+                Cidr::new(address, 64).unwrap(),
             ])
             .unwrap();
         let to = Endpoint::new(Address::V4([10, 0, 0, 2]), 81);

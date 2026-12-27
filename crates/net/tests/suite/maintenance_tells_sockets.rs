@@ -3,13 +3,13 @@
 //! put off, and that a neighbour did not answer. A caller may split its
 //! polls without losing either.
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_interface_datagrams::{IcmpMessage, SendRefusal};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::udp::UdpError;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_net::{Limits, Net, OwnedNet};
 
 use super::no_neighbour_place_free::{frames, put};
@@ -48,8 +48,8 @@ fn host(port: &mut FixedPipe, wire: &mut FixedPipe) -> OwnedNet {
     .build(port, Instant::ZERO)
     .unwrap();
     net.set_ip_addrs(&[
-        IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap(),
-        IpCidr::new(v6(ME6), 64).unwrap(),
+        Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap(),
+        Cidr::new(v6(ME6), 64).unwrap(),
     ])
     .unwrap();
     for ms in (0..5000).step_by(10) {

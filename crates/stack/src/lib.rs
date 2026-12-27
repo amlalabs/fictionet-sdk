@@ -92,8 +92,8 @@ pub const STANDARD_REASSEMBLY: usize = reassembly_arena(1500);
 pub const STANDARD_MESSAGES: usize = message_arena(1500);
 
 pub use fictionet_layer_ip::{
-    GivenAddrs, GivenCidr, GivenRoute, GivenRoutes, IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT,
-    NO_GIVEN_CIDR, NO_GIVEN_ROUTE, Routing,
+    GivenAddrs, GivenRoute, GivenRoutes, IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT,
+    NO_GIVEN_ROUTE, Routing,
 };
 
 /// `count`, at most [`IFACE_MAX_ADDR_COUNT`]: the addresses of a list given

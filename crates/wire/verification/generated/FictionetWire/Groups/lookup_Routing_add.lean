@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetCore.Groups.addresses_Prefix
-public import FictionetCore.Groups.addresses_Prefix_impl_address
+public import FictionetCore.Groups.addresses_Cidr
+public import FictionetCore.Groups.addresses_Cidr_impl_address
 public import FictionetWire.Groups.lookup_Node
 public import FictionetWire.Groups.lookup_Routing
 public import FictionetWire.Groups.lookup_grow_loop_body
@@ -28,24 +28,24 @@ namespace fictionet_wire
     Source: 'crates/wire/src/lookup.rs'
     Visibility: public -/
 def lookup.Routing.add
-  {R : Type _} {N : Type _} (coreconvertAsRefRSlicePairPrefixUsizeInst :
-  core.convert.AsRef R (Slice (fictionet_core.addresses.Prefix × Std.Usize)))
-  (coreconvertAsMutRSlicePairPrefixUsizeInst : core.convert.AsMut R (Slice
-  (fictionet_core.addresses.Prefix × Std.Usize)))
+  {R : Type _} {N : Type _} (coreconvertAsRefRSlicePairCidrUsizeInst :
+  core.convert.AsRef R (Slice (fictionet_core.addresses.Cidr × Std.Usize)))
+  (coreconvertAsMutRSlicePairCidrUsizeInst : core.convert.AsMut R (Slice
+  (fictionet_core.addresses.Cidr × Std.Usize)))
   (coreconvertAsRefNSliceNodeInst : core.convert.AsRef N (Slice lookup.Node))
   (coreconvertAsMutNSliceNodeInst : core.convert.AsMut N (Slice lookup.Node))
-  (self : lookup.Routing R N) («prefix» : fictionet_core.addresses.Prefix)
+  (self : lookup.Routing R N) («prefix» : fictionet_core.addresses.Cidr)
   (port : Std.Usize) :
   Result (Bool × (lookup.Routing R N))
   := do
   let (routes, as_mut_back) ←
-    coreconvertAsMutRSlicePairPrefixUsizeInst.as_mut self.routes
+    coreconvertAsMutRSlicePairCidrUsizeInst.as_mut self.routes
   let i := Slice.len routes
   if self.added >= i
   then let t := as_mut_back routes
        ok (false, { self with routes := t })
   else
-    let a ← fictionet_core.addresses.Prefix.impl.address «prefix»
+    let a ← fictionet_core.addresses.Cidr.impl.address «prefix»
     let (t, t1, grown) ←
       match a with
       | fictionet_core.addresses.Address.V4 _ =>
@@ -71,7 +71,7 @@ def lookup.Routing.add
         | fictionet_core.addresses.Address.V6 _ => ok (self.v4_len, len)
       let t2 := as_mut_back routes
       let (routes1, as_mut_back1) ←
-        coreconvertAsMutRSlicePairPrefixUsizeInst.as_mut t2
+        coreconvertAsMutRSlicePairCidrUsizeInst.as_mut t2
       let routes2 ← Slice.update routes1 self.added («prefix», port)
       let i3 ← self.added + 1#usize
       let t3 := as_mut_back1 routes2

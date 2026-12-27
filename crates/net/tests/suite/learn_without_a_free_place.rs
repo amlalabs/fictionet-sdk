@@ -4,12 +4,12 @@
 
 use std::collections::VecDeque;
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::udp::{SendRefusal, UdpError};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_net::{Limits, Net, OwnedNet, UdpSocket};
 
 const MAC: [u8; 6] = [2, 0, 0, 0, 0, 1];
@@ -105,7 +105,7 @@ fn learn_a_ninth(port: &mut Port, room: usize, lookups: u8) -> (OwnedNet, Vec<u8
     )
     .build(port, Instant::ZERO)
     .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(on_link(1), 24).unwrap()])
+    net.set_ip_addrs(&[Cidr::new(on_link(1), 24).unwrap()])
         .unwrap();
     for ms in 0..5 {
         net.poll(t(ms), port);
@@ -226,7 +226,7 @@ fn waiting(port: &mut Port, n: u8) -> OwnedNet {
     )
     .build(port, Instant::ZERO)
     .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(on_link(1), 24).unwrap()])
+    net.set_ip_addrs(&[Cidr::new(on_link(1), 24).unwrap()])
         .unwrap();
     for ms in 0..5 {
         net.poll(t(ms), port);
@@ -295,8 +295,8 @@ fn an_address_that_becomes_a_broadcast_while_its_request_waits_is_not_asked_for(
     let mut port = port();
     let mut net = waiting(&mut port, 4);
     let addresses = [
-        IpCidr::new(on_link(1), 24).unwrap(),
-        IpCidr::new(on_link(97), 29).unwrap(),
+        Cidr::new(on_link(1), 24).unwrap(),
+        Cidr::new(on_link(97), 29).unwrap(),
     ];
     // 10.0.0.103 is the broadcast address of 10.0.0.96/29.
     let socket = net.bind_udp(42_000).unwrap();
@@ -339,7 +339,7 @@ fn teach_after_failed_lookup(port: &mut Port, trace: bool) -> (OwnedNet, UdpSock
     )
     .build(port, Instant::ZERO)
     .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(on_link(1), 24).unwrap()])
+    net.set_ip_addrs(&[Cidr::new(on_link(1), 24).unwrap()])
         .unwrap();
     for ms in 0..5 {
         net.poll(t(ms), port);

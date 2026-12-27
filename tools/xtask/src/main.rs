@@ -851,8 +851,8 @@ fn used_files(
 ///   does not model: it would translate to axioms;
 /// - `Hash`, `Ord` and `PartialOrd` of every type, and `==` of `Route`, call
 ///   `core`'s own on integers, arrays and options, which would translate to
-///   axioms too. The first three of `Address` in core and of `Endpoint` in
-///   stack are left out for the same reason.
+///   axioms too. The first three of `Address` and `Cidr` in core and of
+///   `Endpoint` in stack are left out for the same reason.
 ///
 /// The bodies of the exported macro `net_storage!` expand in a caller's
 /// crate, so no translation of net has them.
@@ -868,7 +868,7 @@ fn left_out(name: &str) -> Vec<String> {
         items.push(format!("{krate}::ascii::trim_ows_str"));
     }
     let compared = match name {
-        "core" => "fictionet_core::addresses::Address",
+        "core" => "fictionet_core::addresses",
         "stack" => "fictionet_stack::sockets::Endpoint",
         "net" => "fictionet_net",
         _ => return items,

@@ -39,8 +39,8 @@ def setup.Config.port_for
   Result (Option Std.Usize)
   := do
   lookup.Routing.port_for
-    MemoryInst.coreconvertAsRefSelf_RoutesSlicePairPrefixUsizeInst
-    MemoryInst.coreconvertAsMutSelf_RoutesSlicePairPrefixUsizeInst
+    MemoryInst.coreconvertAsRefSelf_RoutesSlicePairCidrUsizeInst
+    MemoryInst.coreconvertAsMutSelf_RoutesSlicePairCidrUsizeInst
     MemoryInst.coreconvertAsRefSelf_NodesSliceNodeInst
     MemoryInst.coreconvertAsMutSelf_NodesSliceNodeInst self.routing wanted
 

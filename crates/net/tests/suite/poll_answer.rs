@@ -5,12 +5,12 @@
 
 use std::collections::VecDeque;
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp::{State, TcpOptions};
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv4Address};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::{Error, Limits, Net, OwnedNet, UdpMetadata};
 use fictionet_net::{PollIngressSingleResult, PollResult};
 
@@ -87,7 +87,7 @@ fn host(port: &mut Port, mac: [u8; 6], limits: Limits) -> OwnedNet {
     let mut net = Net::builder(hardware, super::secrets_of(u64::from(mac[5]), 1), limits)
         .build(port, Instant::ZERO)
         .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, mac[5]]), 24).unwrap()])
+    net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, mac[5]]), 24).unwrap()])
         .unwrap();
     for ms in 0..5 {
         net.poll(t(ms), port);
@@ -464,7 +464,7 @@ fn a_poll_after_set_ip_addrs_refused_a_queued_datagram_says_a_socket_changed() {
     );
     net.udp_mut(&socket).send_to(b"FROM-ONE", from_one).unwrap();
     let before = net.udp(&socket).status().unwrap().send_queue;
-    net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, 7]), 24).unwrap()])
+    net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 7]), 24).unwrap()])
         .unwrap();
     let after = net.udp(&socket).status().unwrap().send_queue;
     let answer = net.poll(t(10), &mut port);
@@ -720,7 +720,7 @@ fn a_change_in_polls_of_one_frame_that_find_none_is_told_by_the_next_poll_that_c
             Some(Address::V4([10, 0, 0, 1])),
         );
         net.udp_mut(&socket).send_to(b"FROM-ONE", from_one).unwrap();
-        net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, 7]), 24).unwrap()])
+        net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 7]), 24).unwrap()])
             .unwrap();
         for now in 10..20 {
             assert_eq!(

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetCore.Groups.addresses_Prefix
+public import FictionetCore.Groups.addresses_Cidr
 public import FictionetWire.Groups.lookup_Node
 public import FictionetWire.Groups.lookup_Routing
 public import FictionetWire.Groups.lookup_find_loop_body
@@ -29,10 +29,10 @@ namespace fictionet_wire
     Source: 'crates/wire/src/lookup.rs'
     Visibility: public -/
 def lookup.Routing.port_for
-  {R : Type _} {N : Type _} (coreconvertAsRefRSlicePairPrefixUsizeInst :
-  core.convert.AsRef R (Slice (fictionet_core.addresses.Prefix × Std.Usize)))
-  (coreconvertAsMutRSlicePairPrefixUsizeInst : core.convert.AsMut R (Slice
-  (fictionet_core.addresses.Prefix × Std.Usize)))
+  {R : Type _} {N : Type _} (coreconvertAsRefRSlicePairCidrUsizeInst :
+  core.convert.AsRef R (Slice (fictionet_core.addresses.Cidr × Std.Usize)))
+  (coreconvertAsMutRSlicePairCidrUsizeInst : core.convert.AsMut R (Slice
+  (fictionet_core.addresses.Cidr × Std.Usize)))
   (coreconvertAsRefNSliceNodeInst : core.convert.AsRef N (Slice lookup.Node))
   (coreconvertAsMutNSliceNodeInst : core.convert.AsMut N (Slice lookup.Node))
   (self : lookup.Routing R N) (wanted : fictionet_core.addresses.Address) :

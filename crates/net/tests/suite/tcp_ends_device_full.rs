@@ -4,12 +4,12 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use super::accept_wire::{ACK, FIN, ISS, SYN, Wire, sum};
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv4Address};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::{Error, Limits, Net, OwnedNet, TcpStream, UdpMetadata};
 
 const OWN_MAC: [u8; 6] = [2, 0, 0, 0, 0, 1];
@@ -127,7 +127,7 @@ impl Host {
         )
         .build(&mut wire, Instant::ZERO)
         .unwrap();
-        net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
+        net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
             .unwrap();
         if matches!(medium, Medium::Ethernet) {
             net.learn_neighbour4(Ipv4Address::new(10, 0, 0, 9), EthernetAddress(PEER_MAC));
@@ -523,7 +523,7 @@ fn a_removed_time_wait_socket_frees_its_place_behind_a_refused_frame() {
     )
     .build(&mut wire, Instant::ZERO)
     .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
+    net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
         .unwrap();
     net.learn_neighbour4(Ipv4Address::new(10, 0, 0, 9), EthernetAddress(PEER_MAC));
     let mut host = Host { net, wire };

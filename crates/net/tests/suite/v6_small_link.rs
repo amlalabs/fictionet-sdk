@@ -4,12 +4,12 @@
 //! section 5). On owned and on borrowed memory.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv6Address};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::{Error, Limits, Net, Secrets, net_storage};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
@@ -71,7 +71,7 @@ fn connects<TM: TcpMemory, UM: UdpMemory>(
         Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 2)),
         80,
     );
-    let v4 = IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap();
+    let v4 = Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap();
     let small = mtu < 1280;
     net.set_ip_addrs(&[v4]).unwrap();
     if held {
@@ -79,12 +79,12 @@ fn connects<TM: TcpMemory, UM: UdpMemory>(
         // refused, all of it, and the addresses held stay. Linux makes no
         // IPv6 device under `IPV6_MIN_MTU` (`ipv6_add_dev`), so adding the
         // address fails with `EINVAL` ("IPv6 is disabled on this device").
-        let six = IpCidr::new(ours, 64).unwrap();
+        let six = Cidr::new(ours, 64).unwrap();
         for list in [&[six][..], &[v4, six]] {
             let answer = if small { Err(Error::Address) } else { Ok(()) };
             assert_eq!(net.set_ip_addrs(list), answer, "IP MTU {mtu}, {list:?}");
             let holds = if small { &[v4][..] } else { list };
-            assert_eq!(&net.ip_addrs()[..], holds, "IP MTU {mtu}, {list:?}");
+            assert_eq!(net.ip_addrs(), holds, "IP MTU {mtu}, {list:?}");
         }
     }
     // The set has one row: a refused connect gives it back.

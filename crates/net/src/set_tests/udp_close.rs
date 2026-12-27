@@ -11,9 +11,9 @@ use std::vec::Vec;
 use crate::phy::{Device, DeviceCapabilities, Medium};
 use crate::socket::Endpoint;
 use crate::time::Instant;
-use crate::wire::{EthernetAddress, HardwareAddress, IpCidr};
+use crate::wire::{EthernetAddress, HardwareAddress};
 use crate::{Error, Limits, Net, OwnedNet, Secrets, UdpSocket, net_storage};
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_stack::sockets::{
     BindError, InvalidHandle, TcpMemory, UdpHandle, UdpMemory, UdpRecvError, UdpSendError, UdpTo,
 };
@@ -128,9 +128,9 @@ impl<TM: TcpMemory, UM: UdpMemory> World<TM, UM> {
         let mut peer = Net::builder(station(2), secrets(2), ONE)
             .build(&mut peer_port, Instant::ZERO)
             .unwrap();
-        net.set_ip_addrs(&[IpCidr::new(address(family, 1), 24).unwrap()])
+        net.set_ip_addrs(&[Cidr::new(address(family, 1), 24).unwrap()])
             .unwrap();
-        peer.set_ip_addrs(&[IpCidr::new(address(family, 2), 24).unwrap()])
+        peer.set_ip_addrs(&[Cidr::new(address(family, 2), 24).unwrap()])
             .unwrap();
         let peer_socket = peer.bind_udp(PEER_PORT);
         let mut w = Self {
@@ -373,7 +373,7 @@ fn a_later_refusal_frees_the_row<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, 
     w.poll();
     w.net.close(s).unwrap();
     assert_eq!(w.net.bind_udp(PORT).err(), Some(Error::Full));
-    let other = IpCidr::new(address(w.family, 3), 24).unwrap();
+    let other = Cidr::new(address(w.family, 3), 24).unwrap();
     w.net.set_ip_addrs(&[other]).unwrap();
     w.run(100);
     let s = w.bind(PORT);

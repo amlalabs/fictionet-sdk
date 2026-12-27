@@ -4,9 +4,9 @@
 //! known go in the same poll. A message that waits for its hop keeps its
 //! place. IPv4 (ARP) and IPv6 (Neighbor Discovery).
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv6Address};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet};
 
 use super::no_neighbour_place_free::{frames, put};
@@ -40,12 +40,12 @@ fn network(v6: bool, port: &mut FixedPipe, wire: &mut FixedPipe) -> OwnedNet {
         .build(port, Instant::ZERO)
         .unwrap();
     let ours = if v6 {
-        IpCidr::new(
+        Cidr::new(
             Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 1)),
             64,
         )
     } else {
-        IpCidr::new(Address::V4([10, 0, 0, 1]), 24)
+        Cidr::new(Address::V4([10, 0, 0, 1]), 24)
     };
     net.set_ip_addrs(&[ours.unwrap()]).unwrap();
     for ms in (0..5000).step_by(10) {

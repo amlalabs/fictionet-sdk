@@ -1,14 +1,13 @@
 //! The router: its public calls, and a packet's way through it.
 
-use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Layer, Sending, Takes};
+use fictionet_core::{Address, Cidr};
 use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{Frame, IpInput, LinkCast, ToIp};
 use fictionet_layer_ip::Limit;
 use fictionet_net::Route;
 use fictionet_net::phy::Device;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::IpCidr;
 
 use crate::cuts;
 use crate::flows::Flow;
@@ -239,7 +238,7 @@ where
     /// # Errors
     ///
     /// `NoPort` or `Address`.
-    pub fn set_ip_addrs(&mut self, port: usize, ip_addrs: &[IpCidr]) -> Result<(), Error> {
+    pub fn set_ip_addrs(&mut self, port: usize, ip_addrs: &[Cidr]) -> Result<(), Error> {
         let now = self.table.now_ms();
         let Some(used) = self.table.port_mut(port) else {
             return Err(Error::NoPort);

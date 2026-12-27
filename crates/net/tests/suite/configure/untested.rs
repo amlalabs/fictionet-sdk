@@ -4,10 +4,10 @@
 //! the address assignment."). The address itself is no source and is not
 //! answered for (RFC 4862 sections 5.4 and 5.4.5).
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::Error;
 use fictionet_net::socket::Endpoint;
-use fictionet_net::wire::{IpCidr, Ipv6Address};
+use fictionet_net::wire::Ipv6Address;
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 use super::{
@@ -38,8 +38,8 @@ fn on(net: u16, last: u8) -> Address {
 }
 
 /// The host's address on the network `net`.
-fn own(net: u16) -> IpCidr {
-    IpCidr::new(on(net, OWN), 64).unwrap()
+fn own(net: u16) -> Cidr {
+    Cidr::new(on(net, OWN), 64).unwrap()
 }
 
 /// The host with its address on network 1 tested, and the one on network 2

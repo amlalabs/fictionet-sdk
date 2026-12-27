@@ -6,12 +6,12 @@ use std::io;
 use std::net::IpAddr;
 use std::time::{Duration, Instant as Clock};
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_difftest_guest::{GUEST_MAC, GUEST_MAC1};
 use fictionet_net::Route;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_router::{LinkSecrets, OwnedRouter, Port, Slot};
 
 use crate::vm::{Vm, VmConfig};
@@ -139,7 +139,7 @@ impl Ours {
     pub fn new(seed: u8) -> Self {
         let port = |at: usize| {
             let cidrs =
-                ADDRESSES[at].map(|(ip, len)| IpCidr::new(address(ip), len).expect("a prefix"));
+                ADDRESSES[at].map(|(ip, len)| Cidr::new(address(ip), len).expect("a prefix"));
             let wire = Wire {
                 mtu: MTUS[at],
                 received: VecDeque::new(),
@@ -155,7 +155,7 @@ impl Ours {
         };
         let route = |&(to, len, port, via): &(&str, u8, usize, &str)| {
             let route = Route {
-                cidr: IpCidr::new(address(to), len).expect("a prefix"),
+                cidr: Cidr::new(address(to), len).expect("a prefix"),
                 via_router: address(via),
                 preferred_until: None,
                 expires_at: None,

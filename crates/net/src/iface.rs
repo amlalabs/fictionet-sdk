@@ -28,7 +28,7 @@ pub mod fixed;
 pub mod owned;
 pub mod types;
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_stack::sockets::{SocketSet, TcpMemory, UdpMemory};
 
 pub use arenas::InitError;
@@ -40,12 +40,9 @@ pub use types::{Config, RouteTableFull};
 
 use crate::phy::Device;
 use crate::time::{Duration, Instant};
-use crate::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv4Address};
-use crate::{
-    IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, IpAddrs, PollIngressSingleResult, PollResult,
-    Route, RouteList,
-};
-use fictionet_stack::{GivenCidr, GivenRoute};
+use crate::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
+use crate::{IFACE_MAX_ROUTE_COUNT, PollIngressSingleResult, PollResult, Route, RouteList};
+use fictionet_stack::GivenRoute;
 
 /// The stack refused the device [`InterfaceOf::new`] was given: its IP MTU
 /// is below 68 octets or past what the link takes, or on Ethernet the
@@ -62,7 +59,7 @@ pub struct HardwareAddrRefused;
 /// a host may not hold (RFC 1122 section 3.2.1.3, RFC 4291 sections 2.5
 /// and 2.7), an IPv6 address was given on a link whose IP MTU is under
 /// 1280 octets (RFC 8200 section 5), or there are more than four addresses
-/// of one family (at most [`IFACE_MAX_ADDR_COUNT`] in all).
+/// of one family (at most [`crate::IFACE_MAX_ADDR_COUNT`] in all).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AddressRefused;
 
@@ -87,19 +84,6 @@ impl<const R: usize, const MB: usize> core::fmt::Debug for InterfaceOf<R, MB> {
     }
 }
 
-/// An address as the stack keeps it.
-const fn given_of(cidr: IpCidr) -> GivenCidr {
-    GivenCidr {
-        address: cidr.address(),
-        prefix_len: cidr.prefix_len(),
-    }
-}
-
-/// An address the stack keeps, on the wire.
-const fn cidr_of(cidr: GivenCidr) -> IpCidr {
-    IpCidr::of_parts(cidr.address, cidr.prefix_len)
-}
-
 /// The microseconds of an optional instant.
 const fn micros_of(t: Option<Instant>) -> Option<i64> {
     match t {
@@ -119,7 +103,7 @@ const fn instant_of(micros: Option<i64>) -> Option<Instant> {
 /// A route as the stack keeps it.
 const fn given_route_of(route: Route) -> GivenRoute {
     GivenRoute {
-        cidr: given_of(route.cidr),
+        cidr: route.cidr,
         via_router: route.via_router,
         preferred_until: micros_of(route.preferred_until),
         expires_at: micros_of(route.expires_at),
@@ -129,7 +113,7 @@ const fn given_route_of(route: Route) -> GivenRoute {
 /// A route the stack keeps, as the caller gave it.
 const fn route_of(route: GivenRoute) -> Route {
     Route {
-        cidr: cidr_of(route.cidr),
+        cidr: route.cidr,
         via_router: route.via_router,
         preferred_until: instant_of(route.preferred_until),
         expires_at: instant_of(route.expires_at),
@@ -296,12 +280,8 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
 
     /// The interface's addresses.
     #[must_use]
-    pub fn ip_addrs(&self) -> IpAddrs {
-        let mut list = IpAddrs::new();
-        for &given in self.core.ip_addrs() {
-            let _ = list.push(cidr_of(given));
-        }
-        list
+    pub fn ip_addrs(&self) -> &[Cidr] {
+        self.core.ip_addrs()
     }
 
     /// The source for `destination`, of the addresses the host holds now:
@@ -321,30 +301,14 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// # Errors
     ///
     /// `AddressRefused`, with the addresses as they were, for more than
-    /// half of [`IFACE_MAX_ADDR_COUNT`] in one family, an address a host may
+    /// half of [`crate::IFACE_MAX_ADDR_COUNT`] in one family, an address a host may
     /// not hold, or an IPv6 address on a link whose IP MTU is under 1280.
-    #[allow(
-        clippy::indexing_slicing,
-        clippy::arithmetic_side_effects,
-        reason = "`at` is below both lengths; Aeneas translates no zip"
-    )]
     pub fn set_ip_addrs<TM: TcpMemory, UM: UdpMemory>(
         &mut self,
-        cidrs: &[IpCidr],
+        cidrs: &[Cidr],
         socket_set: &mut SocketSet<TM, UM>,
     ) -> Result<(), AddressRefused> {
-        // One more place than the stack holds, so a longer list reaches its check.
-        let mut list = [fictionet_stack::NO_GIVEN_CIDR; IFACE_MAX_ADDR_COUNT + 1];
-        let count = cidrs.len().min(list.len());
-        let mut at = 0;
-        while at < count {
-            list[at] = given_of(cidrs[at]);
-            at += 1;
-        }
-        if self
-            .core
-            .set_ip_addrs(list.get(..count).unwrap_or(&[]), socket_set)
-        {
+        if self.core.set_ip_addrs(cidrs, socket_set) {
             Ok(())
         } else {
             Err(AddressRefused)

@@ -3,12 +3,12 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use super::accept_wire::{Wire, sum};
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::Route;
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv4Address};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::{Limits, Net, OwnedNet};
 
 const OUR_MAC: [u8; 6] = [2, 0, 0, 0, 0, 1];
@@ -139,10 +139,10 @@ fn network(wire: &mut Wire) -> OwnedNet {
 fn accept_next_hop_of_one_datagram() {
     let mut wire = Wire::new(Medium::Ethernet);
     let mut net = network(&mut wire);
-    net.set_ip_addrs(&[IpCidr::new(v4([192, 0, 2, 1]), 24).unwrap()])
+    net.set_ip_addrs(&[Cidr::new(v4([192, 0, 2, 1]), 24).unwrap()])
         .unwrap();
     net.set_routes(&[Route {
-        cidr: IpCidr::new(v4([198, 51, 100, 0]), 24).unwrap(),
+        cidr: Cidr::new(v4([198, 51, 100, 0]), 24).unwrap(),
         via_router: v4([192, 0, 2, 7]),
         preferred_until: None,
         expires_at: None,
@@ -168,7 +168,7 @@ fn accept_next_hop_of_one_datagram() {
 fn accept_next_hop_of_the_link_local_broadcast() {
     let mut wire = Wire::new(Medium::Ethernet);
     let mut net = network(&mut wire);
-    net.set_ip_addrs(&[IpCidr::new(v4([10, 0, 1, 1]), 24).unwrap()])
+    net.set_ip_addrs(&[Cidr::new(v4([10, 0, 1, 1]), 24).unwrap()])
         .unwrap();
     let socket = net.bind_udp(1000).unwrap();
     net.udp_mut(&socket)
@@ -217,7 +217,7 @@ fn accept_next_hop_of_every_frame() {
                 }
                 let list: Vec<_> = own
                     .iter()
-                    .map(|&(a, p)| IpCidr::new(v4(a), p).unwrap())
+                    .map(|&(a, p)| Cidr::new(v4(a), p).unwrap())
                     .collect();
                 if net.set_ip_addrs(&list).is_ok() {
                     given.own = own;
@@ -240,7 +240,7 @@ fn accept_next_hop_of_every_frame() {
                 let list: Vec<_> = routes
                     .iter()
                     .map(|&(to, p, via, expires)| Route {
-                        cidr: IpCidr::new(v4(to), p).unwrap(),
+                        cidr: Cidr::new(v4(to), p).unwrap(),
                         via_router: v4(via),
                         preferred_until: None,
                         expires_at: expires.map(Instant::from_millis),
@@ -376,7 +376,7 @@ fn echo_request(identifier: u16, sequence: u16) -> Vec<u8> {
 fn beside_a_peer() -> (Wire, OwnedNet) {
     let mut wire = Wire::new(Medium::Ethernet);
     let mut net = network(&mut wire);
-    net.set_ip_addrs(&[IpCidr::new(v4([10, 0, 1, 1]), 24).unwrap()])
+    net.set_ip_addrs(&[Cidr::new(v4([10, 0, 1, 1]), 24).unwrap()])
         .unwrap();
     learn_the_peer(&mut net);
     (wire, net)

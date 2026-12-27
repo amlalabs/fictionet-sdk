@@ -2,11 +2,11 @@
 //! has places to reassemble in: the one whose first fragment came earliest is
 //! given up for a new one, and the others can still complete.
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::Net;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpCidr, Ipv6Address};
+use fictionet_net::wire::{HardwareAddress, Ipv6Address};
 
 use super::memory::net_sized;
 
@@ -130,13 +130,13 @@ fn read_after_six(six: bool, step_us: i64) -> Vec<Vec<u8>> {
     .build(&mut wire, Instant::ZERO)
     .unwrap();
     let cidr = if six {
-        IpCidr::new(
+        Cidr::new(
             Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 1)),
             64,
         )
         .unwrap()
     } else {
-        IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()
+        Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()
     };
     net.set_ip_addrs(&[cidr]).unwrap();
     let socket = net.bind_udp(PORT).unwrap();

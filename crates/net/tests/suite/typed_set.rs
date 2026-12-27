@@ -2,13 +2,13 @@
 //! calls and their counts, the UDP place, the layout, and a device that
 //! lends too little.
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::memory::{Arena, LayoutError};
 use fictionet_net::phy::Device;
 use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpCidr};
+use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{BorrowedNet, Error, Limits, Net, TcpListener, TcpStream};
 
 use super::memory::{Link, Memory, links, net_limits};
@@ -28,7 +28,7 @@ fn net_in<'a>(
     )
     .build_in(memory.arenas(), device, Instant::from_millis(0))
     .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, host]), 24).unwrap()])
+    net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, host]), 24).unwrap()])
         .unwrap();
     net
 }
@@ -257,7 +257,7 @@ fn a_warm_poll_allocates_nothing() {
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(9, 1), limits)
         .build_in(m.arenas(), &mut dev, Instant::from_millis(0))
         .unwrap();
-    net.set_ip_addrs(&[IpCidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
+    net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
         .unwrap();
     let mut listener = net.listen(80).unwrap();
     let remote = Endpoint::new(Address::V4([10, 0, 0, 1]), 80);

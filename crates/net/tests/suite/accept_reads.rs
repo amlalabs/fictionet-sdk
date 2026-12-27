@@ -3,13 +3,13 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use super::accept_wire::{ACK, FIN, Host, ISS, RST, SYN, Wire, peer};
-use fictionet_core::Address;
+use fictionet_core::{Address, Cidr};
 use fictionet_net::Route;
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp::{State, TcpStatus};
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv6Address};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::{Limits, Net, TcpListener, TcpStream};
 
 const BUFFER: usize = 4096;
@@ -319,7 +319,7 @@ fn accept_reads_the_source_its_packets_leave_from() {
     .build(&mut wire, Instant::from_millis(0))
     .unwrap();
     let (wide, narrow) = (Address::V4([10, 0, 0, 1]), Address::V4([10, 1, 0, 1]));
-    let given = [(wide, 8), (narrow, 16)].map(|(a, n)| IpCidr::new(a, n).unwrap());
+    let given = [(wide, 8), (narrow, 16)].map(|(a, n)| Cidr::new(a, n).unwrap());
     net.set_ip_addrs(&given).unwrap();
     let peer = Address::V4([10, 1, 0, 5]);
     assert_eq!(net.source_address(peer), Some(narrow));
@@ -386,16 +386,16 @@ fn accept_reads_settings() {
         let four = |n| Address::V4([10, 0, n, 1]);
         let six = |n| Address::from(Ipv6Address::new(0x2001, 0xdb8, n, 0, 0, 0, 0, 1));
         let given = [(four(2), 24), (six(1), 64), (four(1), 24), (six(2), 64)]
-            .map(|(a, n)| IpCidr::new(a, n).unwrap());
+            .map(|(a, n)| Cidr::new(a, n).unwrap());
         assert!(net.ip_addrs().is_empty());
         assert_eq!(net.source_address(four(1)), None);
         net.set_ip_addrs(&given).unwrap();
-        assert_eq!(&net.ip_addrs()[..], &given);
+        assert_eq!(net.ip_addrs(), given);
         assert!(
-            net.set_ip_addrs(&[IpCidr::new(Address::V4([224, 0, 0, 1]), 4).unwrap()])
+            net.set_ip_addrs(&[Cidr::new(Address::V4([224, 0, 0, 1]), 4).unwrap()])
                 .is_err()
         );
-        assert_eq!(&net.ip_addrs()[..], &given);
+        assert_eq!(net.ip_addrs(), given);
         let source = |last| net.source_address(Address::V4([10, 0, last, 77]));
         assert_eq!((source(1), source(2)), (Some(four(1)), Some(four(2))));
         assert!(source(3).is_some());
