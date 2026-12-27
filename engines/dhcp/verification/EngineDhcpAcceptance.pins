@@ -4120,7 +4120,7 @@ spec DhcpProtoSpec Dhcp.usesSname 7424221755142547184
 spec DhcpProtoSpec Dhcp.word32 12231646601400388357
 spec HostDefaults DhcpHostDefaults.Context 10971262840841550405
 spec HostDefaults DhcpHostDefaults.Value 8587772150042207560
-spec HostDefaults DhcpHostDefaults.broadcastAddress 8866645438120459596
+spec HostDefaults DhcpHostDefaults.broadcastAddress 12346631168960065956
 spec HostDefaults DhcpHostDefaults.hostRequirement 3606732418486773208
 spec HostDefaults DhcpHostDefaults.subnetDefault 5714719053496887178
 spec HostDefaults DhcpHostDefaults.wordBytes 12900604708245277456
@@ -4594,7 +4594,7 @@ spec DhcpProtoSpec Dhcp.usesSname 7424221755142547184
 spec DhcpProtoSpec Dhcp.word32 12231646601400388357
 spec HostDefaults DhcpHostDefaults.Context 10971262840841550405
 spec HostDefaults DhcpHostDefaults.Value 8587772150042207560
-spec HostDefaults DhcpHostDefaults.broadcastAddress 8866645438120459596
+spec HostDefaults DhcpHostDefaults.broadcastAddress 12346631168960065956
 spec HostDefaults DhcpHostDefaults.hostRequirement 3606732418486773208
 spec HostDefaults DhcpHostDefaults.subnetDefault 5714719053496887178
 spec HostDefaults DhcpHostDefaults.wordBytes 12900604708245277456
@@ -5054,7 +5054,7 @@ spec DhcpProtoSpec Dhcp.usesSname 7424221755142547184
 spec DhcpProtoSpec Dhcp.word32 12231646601400388357
 spec HostDefaults DhcpHostDefaults.Context 10971262840841550405
 spec HostDefaults DhcpHostDefaults.Value 8587772150042207560
-spec HostDefaults DhcpHostDefaults.broadcastAddress 8866645438120459596
+spec HostDefaults DhcpHostDefaults.broadcastAddress 12346631168960065956
 spec HostDefaults DhcpHostDefaults.hostRequirement 3606732418486773208
 spec HostDefaults DhcpHostDefaults.subnetDefault 5714719053496887178
 spec HostDefaults DhcpHostDefaults.wordBytes 12900604708245277456
@@ -5481,7 +5481,7 @@ spec DhcpProtoSpec Dhcp.usesSname 7424221755142547184
 spec DhcpProtoSpec Dhcp.word32 12231646601400388357
 spec HostDefaults DhcpHostDefaults.Context 10971262840841550405
 spec HostDefaults DhcpHostDefaults.Value 8587772150042207560
-spec HostDefaults DhcpHostDefaults.broadcastAddress 8866645438120459596
+spec HostDefaults DhcpHostDefaults.broadcastAddress 12346631168960065956
 spec HostDefaults DhcpHostDefaults.hostRequirement 3606732418486773208
 spec HostDefaults DhcpHostDefaults.subnetDefault 5714719053496887178
 spec HostDefaults DhcpHostDefaults.wordBytes 12900604708245277456
@@ -5894,7 +5894,7 @@ spec DhcpProtoSpec Dhcp.usesSname 7424221755142547184
 spec DhcpProtoSpec Dhcp.word32 12231646601400388357
 spec HostDefaults DhcpHostDefaults.Context 10971262840841550405
 spec HostDefaults DhcpHostDefaults.Value 8587772150042207560
-spec HostDefaults DhcpHostDefaults.broadcastAddress 8866645438120459596
+spec HostDefaults DhcpHostDefaults.broadcastAddress 12346631168960065956
 spec HostDefaults DhcpHostDefaults.hostRequirement 3606732418486773208
 spec HostDefaults DhcpHostDefaults.subnetDefault 5714719053496887178
 spec HostDefaults DhcpHostDefaults.wordBytes 12900604708245277456

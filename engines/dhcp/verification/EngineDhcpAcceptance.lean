@@ -502,7 +502,7 @@ binding breaks the statement (RFC 2131: a tick keeps every active binding,
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.tick := @DhcpServerCheck.mutTick)
   (refutes := DhcpServerCheck.refutes_forget)
-  (pin := 12932996108837740167)
+  (pin := 12419165232084173129)
 
 /-! ## 5b. Panic freedom of the server
 
@@ -518,7 +518,7 @@ returns, which breaks the statement. -/
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.tick := @DhcpServerTotalCheck.mutTick)
   (refutes := DhcpServerTotalCheck.refutes_overflow)
-  (pin := 2897023534903890255)
+  (pin := 12300120396341459555)
 
 /-! `DhcpEngineRfc.server_shoulds_rfc` states, for every run of the same
 kind, that every `tick` reporting `true` lets go of each offer whose hold
@@ -535,7 +535,7 @@ shows that a `tick` keeping an offer row whose hold has ended (an arena row
   (witness := DhcpServerShouldCheck.witness)
   (mutant server.Server.tick := @DhcpServerShouldCheck.keepTick)
   (refutes := DhcpServerShouldCheck.refutes_keep)
-  (pin := 18145370732395667050)
+  (pin := 396732109952767255)
 
 /-! `DhcpEngineRfc.server_send_should_rfc` states, for every run of the same
 kind, that every reply meets RFC 2131's SHOULDs on a reply
@@ -553,7 +553,7 @@ statement on the one-call run from the server `Server::new` makes. -/
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.receive := @DhcpServerSendCheck.mutReceive)
   (refutes := DhcpServerSendCheck.refutes_nomsg)
-  (pin := 3119040089705094706)
+  (pin := 5410683597903870199)
 
 /-! `DhcpEngineRfc.server_send_both_rfc` states, for every run of the same
 kind, RFC 2131 section 4.4.5 "The server SHOULD return T1 and T2" as first
@@ -571,7 +571,7 @@ one-call run from the server `Server::new` makes. -/
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.receive := @DhcpServerBothCheck.mutReceive)
   (refutes := DhcpServerBothCheck.refutes_timers)
-  (pin := 50973345563838371)
+  (pin := 12958577027344649450)
 
 /-! ## 6. The vendor SHOULDs on the server's replies
 
