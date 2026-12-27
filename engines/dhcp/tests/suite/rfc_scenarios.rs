@@ -8,7 +8,7 @@
 use crate::support;
 
 use fictionet_engine_dhcp::{
-    Command, Configuration, Lease, Notice, Output, Phase, SendType, XidPolicy,
+    Command, Configuration, Duration, Lease, Notice, Output, Phase, SendType, XidPolicy,
 };
 use support::*;
 
@@ -110,6 +110,27 @@ fn a_short_lease_after_a_slow_offer_still_binds() {
             expiry(&mut run, ADDRESS, sent + 40_000),
             Some(sent + 20_000)
         );
+    }
+}
+
+/// RFC 2131 section 4.4.1: the client "collects DHCPOFFER messages over a
+/// period of time" and selects one of them. Offers it does not accept, more
+/// than it has rows for, do not keep an acceptable one out.
+#[test]
+fn an_acceptable_offer_is_taken_after_many_unacceptable_ones() {
+    for draw in ALL_DRAWS {
+        let mut cfg = config(HW);
+        cfg.minimum_offer_lease = Duration::Seconds(1000);
+        cfg.collect_milliseconds = 1000;
+        let mut run = Run::new(cfg, draw);
+        let xid = run.discover().xid;
+        for _ in 0..5 {
+            run.receive(offer(xid, 600).bytes());
+        }
+        assert_eq!(run.c.phase(), Phase::Selecting);
+        run.receive(offer(xid, 3600).bytes());
+        let outputs = run.at(run.now() + 1000);
+        select_shape(&only(&outputs, SendType::Request), SERVER, ADDRESS);
     }
 }
 

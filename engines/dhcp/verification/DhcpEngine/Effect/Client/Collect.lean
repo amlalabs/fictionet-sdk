@@ -6,9 +6,8 @@ import DhcpEngine.Record.Build
 
 Form: Run + iff (`CollectRun`, `collect_effect`).
 
-`collect` writes the offer (the message, its server and whether it is
-acceptable) to row `offer_count` when a row is free and counts it
-(`CollectRow`), and opens the collection window, `collect_milliseconds`
+`collect` writes the offer (the message and its server) to row `offer_count`
+when a row is free and counts it (`CollectRow`), and opens the collection window, `collect_milliseconds`
 from now, when none is running. `collect_effect` states a run as
 `CollectRun`. It is the only proof that unfolds `Client.collect`. -/
 
@@ -24,39 +23,36 @@ variable {B M V D W S : Type _} {OFFERS OUT : Usize}
   (inst : Memory M V D W S)
 
 /-- The offer rows and their count after `collect` writes the offer. -/
-inductive CollectRow (c : Client B M V D W S OFFERS OUT) (m : Received B) (server : U32)
-    (acc : Bool) : Usize × Array (Option (Offer B)) OFFERS → Prop
+inductive CollectRow (c : Client B M V D W S OFFERS OUT) (m : Received B) (server : U32) : Usize × Array (Option (Offer B)) OFFERS → Prop
   | written {o : Option (Offer B)} {back : Option (Offer B) → Array (Option (Offer B)) OFFERS}
       {a : Array (Option (Offer B)) OFFERS} {k : Usize}
       (room : c.offer_count < OFFERS)
       (slot : Array.index_mut_usize c.offers c.offer_count = ok (o, back))
       (write : Array.update (back o) c.offer_count
-        (some (DhcpBuild.offer m server acc)) = ok a)
+        (some (DhcpBuild.offer m server)) = ok a)
       (count : c.offer_count + 1#usize = ok k) :
-      CollectRow c m server acc (k, a)
-  | full (full : ¬ c.offer_count < OFFERS) : CollectRow c m server acc (c.offer_count, c.offers)
+      CollectRow c m server (k, a)
+  | full (full : ¬ c.offer_count < OFFERS) : CollectRow c m server (c.offer_count, c.offers)
 
 /-- A run of `Client::collect`: one constructor per outcome. -/
-inductive CollectRun (c : Client B M V D W S OFFERS OUT) (m : Received B) (server : U32)
-    (acc : Bool) : Client B M V D W S OFFERS OUT → Prop
+inductive CollectRun (c : Client B M V D W S OFFERS OUT) (m : Received B) (server : U32) : Client B M V D W S OFFERS OUT → Prop
   | opened {k : Usize} {a : Array (Option (Offer B)) OFFERS} {t : U64}
-      (row : CollectRow c m server acc (k, a)) (idle : c.choose_at = none)
+      (row : CollectRow c m server (k, a)) (idle : c.choose_at = none)
       (window : c.now + c.config.collect_milliseconds = ok t) :
-      CollectRun c m server acc { c with choose_at := some t, offer_count := k, offers := a }
+      CollectRun c m server { c with choose_at := some t, offer_count := k, offers := a }
   | running {k : Usize} {a : Array (Option (Offer B)) OFFERS} {x : U64}
-      (row : CollectRow c m server acc (k, a)) (open_ : c.choose_at = some x) :
-      CollectRun c m server acc { c with choose_at := some x, offer_count := k, offers := a }
+      (row : CollectRow c m server (k, a)) (open_ : c.choose_at = some x) :
+      CollectRun c m server { c with choose_at := some x, offer_count := k, offers := a }
 
 /-- The effect lemma of `Client::collect`. -/
-theorem collect_effect (c c' : Client B M V D W S OFFERS OUT) (m : Received B) (server : U32)
-    (acc : Bool) :
-    Client.collect asRef cl inst c m server acc = ok c' ↔ CollectRun c m server acc c' := by
+theorem collect_effect (c c' : Client B M V D W S OFFERS OUT) (m : Received B) (server : U32) :
+    Client.collect asRef cl inst c m server = ok c' ↔ CollectRun c m server c' := by
   unfold Client.collect
   constructor
   · intro h
     obtain ⟨u, -, h⟩ := bind_eq_ok.mp h
     obtain ⟨⟨k, a⟩, hr, h⟩ := bind_eq_ok.mp h
-    have row : CollectRow c m server acc (k, a) := by
+    have row : CollectRow c m server (k, a) := by
       by_cases hlt : c.offer_count < OFFERS
       · rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)] at hr
         obtain ⟨⟨o, back⟩, hs, hr⟩ := bind_eq_ok.mp hr

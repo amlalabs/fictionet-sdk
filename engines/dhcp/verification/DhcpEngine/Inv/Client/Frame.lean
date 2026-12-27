@@ -204,7 +204,7 @@ end ShapeFrame
 inductive Fld where
   | configEq | values | sound | offersPos | queue | queueRoom | shape
   | accepted | start | lastState | lastXid | retry | due | scratchRoom
-  | noReuse | tried | ctxSome | nowLe
+  | noReuse | tried | collected | ctxSome | nowLe
   deriving DecidableEq, Repr
 
 /-- The `Part`s of `Client` that `Shape` reads. -/
@@ -216,8 +216,7 @@ def shapeParts : List Part :=
 /-- The `Part`s of `Client` that `stateOf` reads. -/
 def stateParts : List Part :=
   [.phase, .xid, .requestAt, .startedAt, .discoverSecs, .discoverDestination,
-   .offerCount, .offers, .chosen, .lease, .remembered, .informAddress,
-   .config, .arenasValues, .candidate]
+   .chosen, .lease, .remembered, .informAddress, .config, .arenasValues, .candidate]
 
 /-- The `Part`s of `Client` that each field of `Inv` reads. -/
 def Fld.reads : Fld → List Part
@@ -237,12 +236,13 @@ def Fld.reads : Fld → List Part
   | .scratchRoom => [.arenasScratch]
   | .noReuse => [.rebootRejected]
   | .tried => [.phase, .knownTried, .discoverDestination, .config]
+  | .collected => [.phase, .offerCount, .offers]
   | .ctxSome => [.phase, .candidate]
   | .nowLe => [.now]
 
 /-- Whether `f` reads the ghost state `g`. -/
 def Fld.readsGhost : Fld → Bool
-  | .start | .lastState | .noReuse | .tried => true
+  | .start | .lastState | .noReuse | .tried | .collected => true
   | _ => false
 
 /-- Whether `f` reads the trace `T`. -/
@@ -314,6 +314,8 @@ def Fld.holds (f : Fld) (config : ClientConfig) (vals : Slice U8) (entropy : E)
   | .noReuse => c.reboot_rejected = false → g.noReuse = []
   | .tried => c.phase = .Selecting ∨ c.phase = .Requesting ∨ c.phase = .Rebooting ∨
       c.phase = .Informing → g.broadcastTried = triedOf c
+  | .collected => c.phase = .Selecting → ∀ k < c.offer_count.val, ∀ o,
+      c.offers.val[k]? = some (some o) → msgOf asRef o.message ∈ g.offers
   | .ctxSome => (stateOf asRef inst c g).retryWaiting = true →
       (Dhcp.clientRetryContext (T.map (·.1))).isSome = true
   | .nowLe => c.now.val ≤ 2 ^ 62
@@ -342,6 +344,7 @@ theorem inv_iff (config : ClientConfig) (vals : Slice U8) (entropy : E)
     | scratchRoom => exact h.scratch_room
     | noReuse => exact h.no_reuse
     | tried => exact h.tried
+    | collected => exact h.collected
     | ctxSome => exact h.ctx_some
     | nowLe => exact h.now_le
   · intro h
@@ -362,6 +365,7 @@ theorem inv_iff (config : ClientConfig) (vals : Slice U8) (entropy : E)
         scratch_room := h .scratchRoom
         no_reuse := h .noReuse
         tried := h .tried
+        collected := h .collected
         ctx_some := h .ctxSome
         now_le := h .nowLe }
 
@@ -374,8 +378,6 @@ theorem stateOf_agree {c c' : Client B M V D W S OFFERS OUT} {g : Ghost}
   have hst : c'.started_at = c.started_at := ha .startedAt (by decide)
   have hds : c'.discover_secs = c.discover_secs := ha .discoverSecs (by decide)
   have hdd : c'.discover_destination = c.discover_destination := ha .discoverDestination (by decide)
-  have hoc : c'.offer_count = c.offer_count := ha .offerCount (by decide)
-  have hof : c'.offers = c.offers := ha .offers (by decide)
   have hch : c'.chosen = c.chosen := ha .chosen (by decide)
   have hle : c'.lease = c.lease := ha .lease (by decide)
   have hre : c'.remembered = c.remembered := ha .remembered (by decide)
@@ -383,8 +385,7 @@ theorem stateOf_agree {c c' : Client B M V D W S OFFERS OUT} {g : Ghost}
   have hcf : c'.config = c.config := ha .config (by decide)
   have hvl : c'.arenas.values = c.arenas.values := ha .arenasValues (by decide)
   have hca : c'.candidate = c.candidate := ha .candidate (by decide)
-  simp only [stateOf, offersOf, valsOf, hph, hx, hrq, hst, hds, hdd, hoc, hof, hch, hle, hre,
-    hia, hcf, hvl, hca]
+  simp only [stateOf, valsOf, hph, hx, hrq, hst, hds, hdd, hch, hle, hre, hia, hcf, hvl, hca]
 
 theorem Fld.frame (f : Fld) {config : ClientConfig} {vals : Slice U8} {entropy : E}
     {c c' : Client B M V D W S OFFERS OUT} {g g' : Ghost}
@@ -453,6 +454,13 @@ theorem Fld.frame (f : Fld) {config : ClientConfig} {vals : Slice U8} {entropy :
     have hn : c'.now = c.now := ha .now (by decide)
     have hte := ht rfl
     simp only [Fld.holds, hn, hte] at h ⊢
+    exact h
+  | collected =>
+    have hp : c'.phase = c.phase := ha .phase (by decide)
+    have hn : c'.offer_count = c.offer_count := ha .offerCount (by decide)
+    have ho : c'.offers = c.offers := ha .offers (by decide)
+    have hge := hg rfl
+    simp only [Fld.holds, hp, hn, ho, hge] at h ⊢
     exact h
   | noReuse =>
     have hr : c'.reboot_rejected = c.reboot_rejected := ha .rebootRejected (by decide)

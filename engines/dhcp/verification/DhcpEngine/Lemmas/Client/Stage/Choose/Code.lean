@@ -3,13 +3,11 @@ import DhcpEngine.Lemmas.Client.Stage.Quiet
 import DhcpEngine.Effect.Received.New
 import DhcpEngine.Effect.Received.Clone
 import DhcpEngine.Effect.Client.OfferClone
-import DhcpEngine.Effect.Client.FirstAcceptable
 
 /-! # `Client.choose`, read as the client it leaves
 
-At the end of the collection window `Client.fire_ordinary` takes the first
-acceptable offer (`Client.first_acceptable`) and, when there is one,
-`Client.choose` keeps a clone of it, moves to REQUESTING with its 'xid',
+At the end of the collection window `Client.choose` takes the first offer
+kept: it keeps a clone of it, moves to REQUESTING with its 'xid',
 sends the DHCPREQUEST that selects it and times the first retransmission
 (RFC 2131 §3.1 step 3, §4.4.1). A clone of a payload holds the same octets
 (`CloneLaw`), so the RFC reads the clone as the offer it copies. -/
@@ -36,31 +34,6 @@ theorem index_ok {T : Type} {N : Usize} (a : Std.Array T N) (i : Usize) (o : T)
   · rename_i x hx
     rw [ok_inj h] at hx
     exact hx
-
-/-- A scan of the offer rows answers `found` or the row of an offer before
-`count`. -/
-theorem firstAcceptableRun_spec {a : Std.Array (Option (Offer B)) OFFERS} {count found i r : Usize}
-    (run : DhcpEffect.FirstAcceptableRun a count found i r) :
-    r = found ∨ (r.val < count.val ∧ ∃ o, a.val[r.val]? = some (some o)) := by
-  induction run with
-  | done _ => exact Or.inl rfl
-  | @taken found i r o hm ho _ rest _ =>
-    cases rest with
-    | done _ =>
-      right
-      exact ⟨(UScalar.lt_equiv _ _).1 hm, o, index_ok a i _ ho⟩
-    | taken hc _ _ _ => exact absurd hc (fun h => by have := (UScalar.lt_equiv _ _).1 h; omega)
-    | empty hc _ _ _ => exact absurd hc (fun h => by have := (UScalar.lt_equiv _ _).1 h; omega)
-    | refused hc _ _ _ _ => exact absurd hc (fun h => by have := (UScalar.lt_equiv _ _).1 h; omega)
-  | empty _ _ _ _ ih => exact ih
-  | refused _ _ _ _ _ ih => exact ih
-
-/-- `Client.first_acceptable`: `OFFERS` (none acceptable) or the row of a
-held offer. -/
-theorem first_acceptable_spec (c : Client B M V D W S OFFERS OUT) (r : Usize)
-    (h : Client.first_acceptable asRef cl inst c = ok r) :
-    r = OFFERS ∨ (r.val < c.offer_count.val ∧ ∃ o, c.offers.val[r.val]? = some (some o)) :=
-  firstAcceptableRun_spec ((DhcpEffect.first_acceptable_effect asRef cl inst c r).mp h)
 
 /-- A message built from a payload is built from any payload holding the
 same octets. -/
@@ -131,19 +104,18 @@ structure ChooseResult (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
   client_eq : c₁ = { chooseFrom c offer' with
     outputs := outputs, next_at := some next_at, entropy_index := entropy_index }
 
-/-- `Client.choose` on the held offer `o` in row `row`: a clone `o'` of it is
+/-- `Client.choose` on the held offer `o` in row 0: a clone `o'` of it is
 chosen, the DHCPREQUEST selecting it is queued after `xs`, and the first
 retransmission is timed by the draw at the client's index. -/
-theorem choose_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (row : Usize) (o : Offer B)
-    (h : Client.choose asRef cl inst EInst c entropy row = ok c₁)
-    (hrow : c.offers.val[row.val]? = some (some o))
+theorem choose_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (o : Offer B)
+    (h : Client.choose asRef cl inst EInst c entropy = ok c₁)
+    (hrow : c.offers.val[0]? = some (some o))
     (xs : List (Output B)) (hq : QueueProofs.Holds c.outputs xs) (hroom : xs.length < OUT.val)
     (hn : c.now.val ≤ 2 ^ 62) (he : c.entropy_index.val ≤ 2 ^ 62 + 12) :
     Nonempty (ChooseResult asRef cl inst EInst entropy c c₁ o xs) := by
-  cases (DhcpEffect.choose_effect asRef cl inst EInst c entropy row c₁).mp h with
+  cases (DhcpEffect.choose_effect asRef cl inst EInst c entropy c₁).mp h with
   | @run o0 offer c3 c4 ho0 hc hem h =>
-  rw [index_ok c.offers row o0 ho0, Option.some.injEq] at hrow
-  subst hrow
+  obtain rfl := Option.some.inj ((index_ok c.offers 0#usize o0 ho0).symm.trans hrow)
   cases hc with
   | @some _ o' hcl =>
   obtain ⟨send, q, hmsg, ⟨hq', rfl⟩⟩ := emit_ok_spec asRef cl inst _ _ _ hem xs hq hroom

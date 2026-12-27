@@ -125,7 +125,7 @@ theorem renew_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
           processStartedAt := c.now.val } := by
     show stateOf asRef inst R (oneStep asRef inst g st e).2 = _
     rw [hg', hmx]
-    simp [stateOf, R, cM, hl, hp, offersOf, usesLease, phaseOf, valsOf]
+    simp [stateOf, R, cM, hl, hp, holdsOffers, usesLease, phaseOf, valsOf]
   let r := (oneStep asRef inst g st e).1
   have hsph : (stateOf asRef inst c g).phase = .bound := by simp [stateOf, hp, phaseOf]
   have hsl : (stateOf asRef inst c g).lease = some (leaseOf l) := by simp [stateOf, hl]
@@ -302,6 +302,7 @@ theorem renew_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
                 simp [stateOf, hcand0] at hl'
               · rw [hwait] at hw'; cases hw'
             | tried => exact fun h' => by rcases h' with h' | h' | h' | h' <;> simp [R, cM] at h'
+            | collected => exact fun h => by simp [R, cM] at h
             | ctxSome =>
               exact (fun h' => by
                 rw [hg'] at h'

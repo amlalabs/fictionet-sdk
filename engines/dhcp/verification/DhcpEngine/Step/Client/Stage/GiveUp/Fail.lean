@@ -63,7 +63,7 @@ theorem give_up_fail_step (vals : Slice U8) (entropy : E)
         phase := .init, lease := none, remembered := none, chosen := none, offers := [] } := by
     subst hc₁
     rcases hp with hp | hp <;>
-      simp [stateOf, hp, hl, hinf, hcand, phaseOf, usesLease, offersOf, valsOf]
+      simp [stateOf, hp, hl, hinf, hcand, phaseOf, usesLease, holdsOffers, valsOf]
   let r : Dhcp.ClientRunStep := ⟨stateOf asRef inst c g, .giveUp c.now.val,
     stateOf asRef inst c₁ g, []⟩
   let st : Stage (Client B M V D W S OFFERS OUT) := ⟨c, some (.giveUp c.now.val), c₁⟩
@@ -175,6 +175,7 @@ theorem give_up_fail_step (vals : Slice U8) (entropy : E)
               exact (fun h => by
                 rw [f_phase] at h
                 rcases h with h | h | h | h <;> cases h)
+            | collected => exact fun h => by rw [f_phase] at h; cases h
             | ctxSome =>
               exact (fun hw => by
                 have : r.s'.retryWaiting = true := hw

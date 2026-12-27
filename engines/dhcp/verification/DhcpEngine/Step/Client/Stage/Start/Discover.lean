@@ -29,22 +29,21 @@ theorem discover_state (c c₁ : Client B M V D W S OFFERS OUT) (g : Ghost) (w :
     (hl : c.lease = none) (hch : c.chosen = none) (hinf : c.inform_address = none)
     (f_phase : c₁.phase = .Selecting) (f_xid : c₁.xid = w) (f_req : c₁.request_at = c.now)
     (f_started : c₁.started_at = c.now) (f_secs : c₁.discover_secs = 0#u16)
-    (f_dd : ofU32 c₁.discover_destination = dst) (f_count : c₁.offer_count = 0#usize)
+    (f_dd : ofU32 c₁.discover_destination = dst)
     (f_chosen : c₁.chosen = c.chosen) (f_lease : c₁.lease = c.lease)
     (f_rem : c₁.remembered = none) (f_inf : c₁.inform_address = c.inform_address)
     (f_cand : c₁.candidate = c.candidate) (f_cfg : c₁.config = c.config)
     (f_arenas : c₁.arenas = c.arenas)
     (hmx : m.xid = ofU32 w) (hms : m.secs = 0) :
-    stateOf asRef inst c₁ ⟨dst, dst == Dhcp.limitedBroadcast, g.noReuse⟩ =
+    stateOf asRef inst c₁ ⟨dst, dst == Dhcp.limitedBroadcast, g.noReuse, []⟩ =
       { stateOf asRef inst c g with
         phase := .selecting, xid := m.xid, sentAt := c.now.val,
         processStartedAt := c.now.val, discoverSecs := m.secs, discoverDst := dst,
         offers := [], chosen := none, lease := none, remembered := none, informAddr := none,
         unicastLeft := 0, lastDst := dst, broadcastTried := dst == Dhcp.limitedBroadcast } := by
   have hvals : valsOf inst c₁ = valsOf inst c := by unfold valsOf; rw [f_arenas]
-  have hoff : offersOf asRef c₁ = [] := by unfold offersOf; rw [f_count]; rfl
   simp only [stateOf, f_phase, f_xid, f_req, f_started, f_secs, f_dd, f_chosen, f_lease, f_rem,
-    f_inf, f_cand, f_cfg, hvals, hoff, hch, hl, hinf, hmx, hms, phaseOf, usesLease,
+    f_inf, f_cand, f_cfg, hvals, hch, hl, hinf, hmx, hms, phaseOf, usesLease, holdsOffers,
     Option.map_none, Bool.false_eq_true, ↓reduceIte]
   rfl
 
@@ -112,7 +111,7 @@ theorem start_discover_ok (vals : Slice U8) (entropy : E)
   let m := DhcpEngineSend.sendToMessage c.config vals.val send
   let out : List (Dhcp.ClientSend × Dhcp.Message × Dhcp.Bytes × Dhcp.Dest) :=
     [(.discover dst, m, bytesOf c.config vals send, DhcpEngineSend.sendToDest send)]
-  let g' : Ghost := ⟨dst, dst == Dhcp.limitedBroadcast, g.noReuse⟩
+  let g' : Ghost := ⟨dst, dst == Dhcp.limitedBroadcast, g.noReuse, []⟩
   have hout : outsOf c.config (valsOf inst c) (stateOf asRef inst c g) (.boot none c.now.val)
       (sendsIn c c₁) = out := by
     rw [hsends, hvals]; rfl
@@ -124,7 +123,7 @@ theorem start_discover_ok (vals : Slice U8) (entropy : E)
     show UInt16.ofNat send.secs.val = 0
     rw [hs0]; rfl
   have hstate := discover_state asRef inst c c₁ g w dst m hl hch hinf f_phase f_xid f_req
-    f_started f_secs (by rw [f_dd, ← hdest]) f_count f_chosen f_lease f_rem f_inf f_cand f_cfg
+    f_started f_secs (by rw [f_dd, ← hdest]) f_chosen f_lease f_rem f_inf f_cand f_cfg
     f_arenas hmx hms
   let r : Dhcp.ClientRunStep := ⟨stateOf asRef inst c g, .boot none c.now.val,
     stateOf asRef inst c₁ g', out⟩
@@ -274,6 +273,7 @@ theorem start_discover_ok (vals : Slice U8) (entropy : E)
                 rw [f_kt, hkt, f_phase, f_cfg, hdest, knownDest_broadcast c.config hknown]
                 generalize BROADCAST = _b
                 rfl)
+            | collected => exact fun _ k hk => by rw [f_count] at hk; exact absurd hk (Nat.not_lt_zero _)
             | ctxSome => exact fun _ => by rw [hctx]; rfl
             | _ => exact absurd hf (by decide))
   · intro i hi hge

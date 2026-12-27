@@ -101,9 +101,9 @@ theorem boot_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
     show stateOf asRef inst R (oneStep asRef inst g st e).2 = _
     rw [hg']
     rcases hrb' : rb with _ | _
-    · simp [stateOf, R, rs, hrb', offersOf, usesLease, phaseOf, valsOf]
+    · simp [stateOf, R, rs, hrb', holdsOffers, usesLease, phaseOf, valsOf]
     · obtain ⟨l, hsv, -⟩ := hrb hrb'
-      simp [stateOf, R, rs, hrb', hsv, offersOf, usesLease, phaseOf, valsOf]
+      simp [stateOf, R, rs, hrb', hsv, holdsOffers, usesLease, phaseOf, valsOf]
   let r := (oneStep asRef inst g st e).1
   have hpre : ∀ l', rs = some l' →
       Dhcp.LeaseTimesOk l'.t1 l'.t2 l'.expiry ∧ l'.addr ∉ (stateOf asRef inst c g).noReuse := by
@@ -269,6 +269,7 @@ theorem boot_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
                 rw [hs'] at hl'; cases hl'
               · rw [hwait] at hw'; cases hw'
             | tried => exact fun h' => by rcases h' with h' | h' | h' | h' <;> cases rb <;> simp [R] at h'
+            | collected => exact fun h => by cases rb <;> simp [R] at h
             | ctxSome =>
               exact (fun h' => by
                 rw [hg'] at h'

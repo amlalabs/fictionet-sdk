@@ -31,22 +31,21 @@ theorem reboot_state (c c₁ : Client B M V D W S OFFERS OUT) (g : Ghost) (w : U
     (L : Lease B)
     (f_phase : c₁.phase = .Rebooting) (f_xid : c₁.xid = w) (f_req : c₁.request_at = c.now)
     (f_started : c₁.started_at = c.now) (f_secs : c₁.discover_secs = c.discover_secs)
-    (f_dd : c₁.discover_destination = c.discover_destination) (f_count : c₁.offer_count = 0#usize)
+    (f_dd : c₁.discover_destination = c.discover_destination)
     (f_chosen : c₁.chosen = c.chosen) (f_lease : c₁.lease = c.lease)
     (f_rem : c₁.remembered = some L) (f_inf : c₁.inform_address = c.inform_address)
     (f_cand : c₁.candidate = c.candidate) (f_cfg : c₁.config = c.config)
     (f_arenas : c₁.arenas = c.arenas)
     (hmx : m.xid = ofU32 w) :
-    stateOf asRef inst c₁ ⟨dst, dst == Dhcp.limitedBroadcast, g.noReuse⟩ =
+    stateOf asRef inst c₁ ⟨dst, dst == Dhcp.limitedBroadcast, g.noReuse, []⟩ =
       { stateOf asRef inst c g with
         phase := .rebooting, xid := m.xid, sentAt := c.now.val,
         processStartedAt := c.now.val, offers := [], chosen := none, lease := none,
         remembered := some (leaseOf L), informAddr := none,
         unicastLeft := 0, lastDst := dst, broadcastTried := dst == Dhcp.limitedBroadcast } := by
   have hvals : valsOf inst c₁ = valsOf inst c := by unfold valsOf; rw [f_arenas]
-  have hoff : offersOf asRef c₁ = [] := by unfold offersOf; rw [f_count]; rfl
   simp only [stateOf, f_phase, f_xid, f_req, f_started, f_secs, f_dd, f_chosen, f_lease, f_rem,
-    f_inf, f_cand, f_cfg, hvals, hoff, hch, hl, hinf, hmx, phaseOf, usesLease,
+    f_inf, f_cand, f_cfg, hvals, hch, hl, hinf, hmx, phaseOf, usesLease, holdsOffers,
     Option.map_none, Option.map_some, Bool.false_eq_true, ↓reduceIte]
 
 /-- A start's INIT-REBOOT DHCPREQUEST (`Client.start` from INIT-REBOOT with
@@ -115,7 +114,7 @@ theorem start_reboot_ok (vals : Slice U8) (entropy : E)
   let out : List (Dhcp.ClientSend × Dhcp.Message × Dhcp.Bytes × Dhcp.Dest) :=
     [(.requestInitReboot (leaseOf L).addr, m, bytesOf c.config vals send,
       DhcpEngineSend.sendToDest send)]
-  let g' : Ghost := ⟨dst, dst == Dhcp.limitedBroadcast, g.noReuse⟩
+  let g' : Ghost := ⟨dst, dst == Dhcp.limitedBroadcast, g.noReuse, []⟩
   have hout : outsOf c.config (valsOf inst c) (stateOf asRef inst c g) (.boot (some (leaseOf L)) c.now.val)
       (sendsIn c c₁) = out := by
     rw [hsends, hvals]; rfl
@@ -127,7 +126,7 @@ theorem start_reboot_ok (vals : Slice U8) (entropy : E)
     show UInt16.ofNat send.secs.val = 0
     rw [hs0]; rfl
   have hstate := reboot_state asRef inst c c₁ g w dst m hl hch hinf L f_phase f_xid f_req
-    f_started f_secs f_dd f_count f_chosen f_lease f_rem f_inf f_cand f_cfg f_arenas hmx
+    f_started f_secs f_dd f_chosen f_lease f_rem f_inf f_cand f_cfg f_arenas hmx
   let r : Dhcp.ClientRunStep := ⟨stateOf asRef inst c g, .boot (some (leaseOf L)) c.now.val,
     stateOf asRef inst c₁ g', out⟩
   let st : Stage (Client B M V D W S OFFERS OUT) := ⟨c, some (.boot (some (leaseOf L)) c.now.val), c₁⟩
@@ -267,6 +266,7 @@ theorem start_reboot_ok (vals : Slice U8) (entropy : E)
                 rw [f_kt, hkt, f_phase, f_cfg, hdest, knownDest_broadcast c.config hknown]
                 generalize BROADCAST = _b
                 rfl)
+            | collected => exact fun h => by rw [f_phase] at h; cases h
             | ctxSome => exact fun _ => by rw [hctx]; rfl
             | _ => exact absurd hf (by decide))
   · intro i hi hge

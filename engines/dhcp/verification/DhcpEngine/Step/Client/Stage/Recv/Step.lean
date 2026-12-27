@@ -42,24 +42,16 @@ theorem recv_collect {config : ClientConfig} {vals : Slice U8} {entropy : E}
   set msg := msgOf asRef m with hmsg
   have hlen : c.offer_count.val < c.offers.val.length := by
     rw [c.offers.property]; exact hcount
-  have hoffers : offersOf asRef c₁ = offersOf asRef c ++ [msg] := by
-    unfold offersOf
-    show ((a.val.take k.val).filterMap id).map _ = _
-    rw [ha, hk, take_set_succ _ _ _ hlen, List.filterMap_append, List.map_append]
-    show _ ++ [msgOf asRef o.message] = _
-    rw [hom]
-  have hg : ghostNext g s (.recv msg false c.now.val) c₁ [] = g := by
-    apply ghost_recv_keep
-    rintro ⟨h1, -, -⟩
-    rw [hs] at h1
-    simp only [stateOf, hp, phaseOf] at h1
-    cases h1
-  have hst : stateOf asRef inst c₁ g = { s with offers := s.offers ++ [msg] } := by
-    rw [hs]
-    unfold stateOf
-    rw [hoffers]
+  have hsp : s.phase = .selecting := by simp [hs, stateOf, hp, phaseOf]
+  have hg : ghostNext g s (.recv msg false c.now.val) c₁ [] =
+      { g with offers := g.offers ++ [msg] } := by
+    simp only [ghostNext, List.filter_nil, List.getLast?_nil, hsp, hm, hsel, and_self,
+      reduceCtorEq, false_and, ↓reduceIte]
+  have hst : stateOf asRef inst c₁ { g with offers := g.offers ++ [msg] } =
+      { s with offers := s.offers ++ [msg] } := by
+    simp only [hs, hc₁, stateOf, hp, holdsOffers, ↓reduceIte]
     rfl
-  have hwait : (stateOf asRef inst c₁ g).retryWaiting = s.retryWaiting := by
+  have hwait : (stateOf asRef inst c₁ { g with offers := g.offers ++ [msg] }).retryWaiting = s.retryWaiting := by
     rw [hst]; rfl
   have hshape : Shape asRef c₁ :=
     DhcpClientInvFrame.shape_frame asRef hinv.shape
@@ -98,7 +90,7 @@ theorem recv_collect {config : ClientConfig} {vals : Slice U8} {entropy : E}
   · simp [sendsIn, c₁]
   · rfl
   · rw [hg, hst]
-    exact Dhcp.ClientStep.collect s msg false c.now.val (by simp [hs, stateOf, hp, phaseOf]) hm hsel
+    exact Dhcp.ClientStep.collect s msg false c.now.val hsp hm hsel
   · exact quiet_expiry asRef inst c g _ rfl (fun l hl => (hpre.lease l hl).1)
   · exact quiet_timers asRef inst c g _ _ rfl (fun l hl => (hpre.lease l hl).2)
   · exact quiet_deadline asRef inst EInst c g T hinv hpre.next
@@ -114,6 +106,16 @@ theorem recv_collect {config : ClientConfig} {vals : Slice U8} {entropy : E}
   · exact hfl
   · rw [hg]; exact hinv.no_reuse
   · rw [hg]; exact hinv.tried
+  · rw [hg]
+    intro _ j hj x hx
+    replace hx : (c.offers.val.set c.offer_count.val (some o))[j]? = some (some x) := ha ▸ hx
+    by_cases hjc : j = c.offer_count.val
+    · rw [hjc, List.getElem?_set_self hlen] at hx
+      obtain rfl := Option.some.inj (Option.some.inj hx)
+      exact List.mem_append_right _ (by rw [hom]; exact List.mem_singleton.2 rfl)
+    · rw [List.getElem?_set_ne (Ne.symm hjc)] at hx
+      have hj' : j < k.val := hj
+      exact List.mem_append_left _ (hinv.collected hp j (by omega) x hx)
 
 end Step
 

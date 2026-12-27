@@ -472,6 +472,7 @@ theorem new_contract (config : ClientConfig) (arenas : Arenas M V D W S)
     tried := by
       intro h; rw [hn.phase] at h
       rcases h with h | h | h | h <;> cases h
+    collected := by intro h; rw [hn.phase] at h; cases h
     ctx_some := by
       intro h
       simp [stateOf, hn.phase, phaseOf, Dhcp.ClientState.retryWaiting] at h

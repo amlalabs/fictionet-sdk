@@ -74,7 +74,7 @@ theorem restart_state (c X : Client B M V D W S OFFERS OUT) (t e : U64)
           remembered := none
           noReuse := g'.noReuse } := by
   simp [stateOf, hxid, hreq, hst, hds, hdd, hcfg, valsOf, hval, hia, hld,
-    hbt, offersOf, usesLease, phaseOf]
+    hbt, holdsOffers, usesLease, phaseOf]
 
 
 end RestartHelpers

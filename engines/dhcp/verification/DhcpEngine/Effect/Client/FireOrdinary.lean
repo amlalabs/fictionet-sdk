@@ -3,13 +3,11 @@ import DhcpEngine.Effect.Result
 
 /-! # `Client::fire_ordinary`, the one place proofs read it
 
-Form: Run + iff (`FireOrdinaryRun`, `fire_ordinary_effect`), six outcomes.
+Form: Run + iff (`FireOrdinaryRun`, `fire_ordinary_effect`), five outcomes.
 
 `fire_ordinary` runs a start, a choice, a retransmission or a give-up only
 when the output queue has room (`Client.output_room`): with none it fires
-nothing. The choice runs `choose` on the first acceptable offer's row, or
-clears the choice moment when no row is acceptable; every other timer of
-this kind gives up. `fire_ordinary_effect` is the only proof that unfolds
+nothing. Every other timer of this kind gives up. `fire_ordinary_effect` is the only proof that unfolds
 `Client.fire_ordinary`; `fire_ordinary_full`, `fire_ordinary_true` and
 `fire_ordinary_false_room` read its run. -/
 
@@ -30,17 +28,11 @@ inductive FireOrdinaryRun (entropy : E) (c : Client B M V D W S OFFERS OUT) (t :
   /-- No room for an output: nothing fires. -/
   | full (room : Client.output_room asRef cl inst c = ok false) :
       FireOrdinaryRun entropy c t false c
-  /-- The choice, with an acceptable row: `choose` runs on it. -/
-  | choose {row : Usize} {c₁ : Client B M V D W S OFFERS OUT}
+  /-- The choice. -/
+  | choose {c₁ : Client B M V D W S OFFERS OUT}
       (room : Client.output_room asRef cl inst c = ok true) (timer : t = .Choose)
-      (row_eq : Client.first_acceptable asRef cl inst c = ok row) (inside : row < OFFERS)
-      (choose_eq : Client.choose asRef cl inst EInst c entropy row = ok c₁) :
+      (choose_eq : Client.choose asRef cl inst EInst c entropy = ok c₁) :
       FireOrdinaryRun entropy c t true c₁
-  /-- The choice, with no acceptable row: the choice moment is cleared. -/
-  | unchosen {row : Usize}
-      (room : Client.output_room asRef cl inst c = ok true) (timer : t = .Choose)
-      (row_eq : Client.first_acceptable asRef cl inst c = ok row) (outside : ¬ row < OFFERS) :
-      FireOrdinaryRun entropy c t true { c with choose_at := none }
   /-- The start. -/
   | start {c₁ : Client B M V D W S OFFERS OUT}
       (room : Client.output_room asRef cl inst c = ok true) (timer : t = .Start)
@@ -76,15 +68,9 @@ theorem fire_ordinary_effect (entropy : E) (c : Client B M V D W S OFFERS OUT) (
       rw [ite_eq_left rfl] at h
       cases t
       case Choose =>
-        obtain ⟨row, hrow, h⟩ := bind_eq_ok.mp h
-        by_cases hr : row < OFFERS
-        · rw [ite_eq_left hr] at h
-          obtain ⟨c2, hc2, h⟩ := bind_eq_ok.mp h
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-          exact .choose hb rfl hrow hr hc2
-        · rw [ite_eq_right hr] at h
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-          exact .unchosen hb rfl hrow hr
+        obtain ⟨c2, hc2, h⟩ := bind_eq_ok.mp h
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+        exact .choose hb rfl hc2
       case Start =>
         obtain ⟨c2, hc2, h⟩ := bind_eq_ok.mp h
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
@@ -100,12 +86,9 @@ theorem fire_ordinary_effect (entropy : E) (c : Client B M V D W S OFFERS OUT) (
   · intro run
     cases run with
     | full hb => rw [hb, bind_ok, ite_eq_right (by simp)]
-    | choose hb ht hrow hr hc2 =>
+    | choose hb ht hc2 =>
       subst ht
-      simp only [hb, bind_ok, ↓reduceIte, hrow, hr, hc2]
-    | unchosen hb ht hrow hr =>
-      subst ht
-      simp only [hb, bind_ok, ↓reduceIte, hrow, hr]
+      simp only [hb, bind_ok, ↓reduceIte, hc2]
     | start hb ht hc2 =>
       subst ht
       simp only [hb, bind_ok, ↓reduceIte, hc2]
@@ -152,15 +135,12 @@ theorem fire_ordinary_true (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT
     (h : Client.fire_ordinary asRef cl inst EInst c entropy t = ok (true, c₁)) :
     Client.output_room asRef cl inst c = ok true ∧
       (match t with
-        | .Choose => ∃ row, Client.first_acceptable asRef cl inst c = ok row ∧
-            ((row < OFFERS ∧ Client.choose asRef cl inst EInst c entropy row = ok c₁) ∨
-              (¬ row < OFFERS ∧ c₁ = { c with choose_at := none }))
+        | .Choose => Client.choose asRef cl inst EInst c entropy = ok c₁
         | .Start => Client.start asRef cl inst EInst c entropy = ok c₁
         | .Retry => Client.retry asRef cl inst EInst c entropy = ok c₁
         | _ => Client.give_up asRef cl inst EInst c entropy = ok c₁) := by
   cases (DhcpEffect.fire_ordinary_effect asRef cl inst EInst entropy c t true c₁).mp h with
-  | choose hb ht hrow hr hc2 => subst ht; exact ⟨hb, _, hrow, Or.inl ⟨hr, hc2⟩⟩
-  | unchosen hb ht hrow hr => subst ht; exact ⟨hb, _, hrow, Or.inr ⟨hr, rfl⟩⟩
+  | choose hb ht hc2 => subst ht; exact ⟨hb, hc2⟩
   | start hb ht hc2 => subst ht; exact ⟨hb, hc2⟩
   | retry hb ht hc2 => subst ht; exact ⟨hb, hc2⟩
   | giveUp hb hc hs hr hc2 =>

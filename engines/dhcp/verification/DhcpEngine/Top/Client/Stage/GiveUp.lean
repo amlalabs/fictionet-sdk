@@ -35,7 +35,7 @@ theorem give_up_ok : GiveUpOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EIns
     rw [broadcast_tried_eq] at hbt; exact ok_inj hbt
   have hcfg := hI.config_eq
   subst hcfg
-  have hev : eventOf asRef cl inst c .GiveUp = some (.giveUp c.now.val) := rfl
+  have hev : eventOf asRef c .GiveUp = some (.giveUp c.now.val) := rfl
   rw [hev]
   cases (DhcpEffect.give_up_effect asRef cl inst EInst c entropy c₁).mp hgu' with
   | inform hp h =>
