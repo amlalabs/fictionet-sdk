@@ -276,6 +276,19 @@ theorem sending6 {hop destination : U128} (run : discovery.Link.sending6 Mem a n
     | stale _ _ run => exact apply6 run
     | passed => exact .refl _
 
+/-- The timer of a test that is not over at `now` changes nothing. -/
+theorem _root_.LinkLayerTop.dad_waits (ready : LinkReady a) {place : Usize} {own : nd.Own} (read : a.nd.own.val[place.val]? = some own)
+    (waits : own.dad.sent.val = 1 → now.val < own.last.val + a.nd.retrans_ms.val)
+    (run : discovery.Link.dad_timer Mem a now place = ok b) : b = a := by
+  cases (dad_timer_effect read).mp run with
+  | waits => rfl
+  | ends test =>
+    obtain ⟨_, ran, over⟩ := LinkNdHostRfc.dad_done_once a.nd.retrans_ms _ now _
+    rw [ready.dad_transmits] at test
+    obtain ⟨sent, past⟩ := over.mp (Library.ok_inj (ran.symm.trans test))
+    have := waits sent
+    omega
+
 /-- The timers, while no test of an address is over at `now`. -/
 theorem timers (ready : LinkReady a)
     (tested : ∀ i < a.nd.own_len.val, ∀ own, a.nd.own.val[i]? = some own → own.state = .Tentative → own.dad.sent.val = 1 →
@@ -292,15 +305,8 @@ theorem timers (ready : LinkReady a)
     obtain ⟨-, rows, count, retrans, -⟩ := same
     cases step with
     | dad inside read tentative run =>
-      cases (dad_timer_effect read).mp run with
-      | waits => exact .refl _
-      | ends test =>
-        obtain ⟨verdict, ran, over⟩ := LinkNdHostRfc.dad_done_once timed.nd.retrans_ms _ now _
-        rw [(before.kept.ready ready).dad_transmits] at test
-        obtain ⟨sent, past⟩ := over.mp (Library.ok_inj (ran.symm.trans test))
-        have waits := tested _ (count ▸ inside) _ (rows ▸ read) tentative sent
-        rw [← retrans] at waits
-        omega
+      exact dad_waits (before.kept.ready ready) read
+        (retrans ▸ tested _ (count ▸ inside) _ (rows ▸ read) tentative) run ▸ .refl _
     | neighbour _ _ timer run =>
       refine .trans ?_ (unsendable6 run)
       rcases timer with rfl | timer

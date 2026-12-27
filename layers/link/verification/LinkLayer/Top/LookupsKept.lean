@@ -56,7 +56,7 @@ theorem WaitsUntil6.pull {hop : Std.Array U8 16#usize} {up} (waits : WaitsUntil6
     WaitsUntil6 b (core.num.U128.from_be_bytes hop) t ∨ ∃ failed, up = .Unreachable failed ∧ failed.next_hop = .V6 hop := by
   by_cases quiet : Quiet a now
   · exact nomatch (Library.ok_pair_inj ((pull_quiet Mem quiet).symm.trans ran)).1
-  obtain ⟨_, _, item, popped, passes, rfl, took, tells, cache, routers⟩ := pull_owed_up ((pull_busy Mem quiet).symm.trans ran)
+  obtain ⟨_, _, item, popped, passes, rfl, took, tells, cache, routers, -⟩ := pull_owed_up ((pull_busy Mem quiet).symm.trans ran)
   have swept := (swept_advanced waitsUntil6Keeper waits passes).holds
   obtain ⟨parts, told, ready⟩ := took swept.ready
   by_cases failed : item = .Unreachable (core.num.U128.from_be_bytes hop)
@@ -69,6 +69,21 @@ theorem WaitsUntil6.pull {hop : Std.Array U8 16#usize} {up} (waits : WaitsUntil6
     rw [told] at owed
     exact parts ▸ (List.mem_cons.mp owed).resolve_left (Ne.symm failed)⟩
   exact .inl (kept.at_.unread tells cache routers).until
+
+/-- A pull learns no link address. -/
+theorem NoneLearned.pull {answer} (ran : linkTakes.pull a now = ok (answer, b)) : NoneLearned a b := by
+  by_cases quiet : Quiet a now
+  · exact (Library.ok_pair_inj ((pull_quiet Mem quiet).symm.trans ran)).2 ▸ .refl a
+  replace ran := (pull_busy Mem quiet).symm.trans ran
+  cases (pull_owed_effect Mem _ _ _ _).mp ran with
+  | nothing passes => exact (swept_advanced noneLearnedKeeper (.refl a) passes).holds
+  | up =>
+    obtain ⟨_, _, _, _, passes, -, -, -, cache, -, same, -⟩ := pull_owed_up ran
+    exact (swept_advanced noneLearnedKeeper (.refl a) passes).holds.trans (.same (cache.trans (congrArg (·.cache) same)))
+
+/-- Nor does the clock. -/
+theorem NoneLearned.advance (ran : Link.advance Mem a now = ok b) : NoneLearned a b :=
+  (noneLearnedKeeper.start (.refl a) ran).holds
 
 /-- What a pull hands up is a notice, never a packet. -/
 theorem pull_no_packet {up : fictionet_interface_packets.ToIp (Slice U8)} (ran : linkTakes.pull a now = ok (.Up up, b)) :

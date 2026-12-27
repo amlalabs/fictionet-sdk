@@ -17,13 +17,13 @@ theorem CountKept.of {a b : ArrayLink} (kept : CacheCounted a → CountKept a b)
     fun counted => (kept counted).due counted⟩
 
 /-- What the state machine makes of a neighbour's entry when no message came from it: the entry goes when it
-failed or its timer ran out, its packets are given up only with a lookup whose timer ran out, and an entry
+failed or the timer of its last probe ran out, its packets are given up only with a lookup whose timer ran out, and an entry
 that stays starts its timer anew and is looked up as before. -/
 structure Quietly (n : ArrayNd) (now : U64) (row : nd.Neighbour6) (after : Option nd.Entry) (actions : nd.Actions) :
     Prop where
   routers : actions.routers = .Keep
   gone : after = none → row.failed = true ∨
-    ranOut n now row = true ∧ (row.entry.reach = .Probe ∨ actions.queued = .Unreachable)
+    ranOut n now row = true ∧ (row.entry.reach = .Probe ∧ ¬ row.sent < nd.MAX_UNICAST_SOLICIT ∨ actions.queued = .Unreachable)
   givenUp : actions.queued = .Unreachable →
     row.failed = false ∧ row.entry.reach = .Incomplete ∧ ranOut n now row = true
   stays : ∀ en, after = some en → (row.entry.reach = .Incomplete ↔ en.reach = .Incomplete) ∧
@@ -35,7 +35,8 @@ inductive RowStep (s : ArrayLink) (now : U64) (slot : Nat) (row : nd.Neighbour6)
   | fails (looks : LooksUp row) (out : ranOut s.nd now row = true)
       (run : discovery.Link.fail_resolution6 Mem s now row.address = ok s')
   | forgets (w : RowWritten s s' slot row nd.NO_NEIGHBOUR6) (idle : ¬ LooksUp row)
-      (over : row.failed = true ∨ ranOut s.nd now row = true ∧ row.entry.reach = .Probe)
+      (over : row.failed = true ∨
+        ranOut s.nd now row = true ∧ row.entry.reach = .Probe ∧ ¬ row.sent < nd.MAX_UNICAST_SOLICIT)
   | restarts {new : nd.Neighbour6} (w : RowWritten s s' slot row new) (named : new.address = row.address)
       (live : new.failed = false) (since : new.since = now)
       (known : row.entry.reach = .Incomplete ↔ new.entry.reach = .Incomplete)
@@ -151,18 +152,18 @@ theorem apply6_held_named {s s' : ArrayLink} {slot : Nat} {row : nd.Neighbour6} 
       exact ⟨new, by rw [w.write, List.getElem?_set_self (List.getElem?_eq_some_iff.mp read).1], named⟩
 
 /-- The retransmission timer that ran out. -/
-theorem retrans_quiet {n : ArrayNd} {now : U64} {row : nd.Neighbour6} {sent : U8} {after : Option nd.Entry}
+theorem retrans_quiet {n : ArrayNd} {now : U64} {row : nd.Neighbour6} {after : Option nd.Entry}
     {actions : nd.Actions} (live : row.failed = false) (out : ranOut n now row = true)
     (asked : row.entry.reach = .Incomplete ∨ row.entry.reach = .Probe)
-    (run : RetransRun row.entry sent (after, actions)) : Quietly n now row after actions := by
+    (run : RetransRun row.entry row.sent (after, actions)) : Quietly n now row after actions := by
   cases run with
   | incompleteResend _ _ solicit | probeResend _ _ solicit =>
     rw [soliciting_eq, ok.injEq] at solicit
     subst solicit
     exact ⟨by rw [no_actions_eq], nofun, fun no => by simp [no_actions_eq] at no, by rintro _ ⟨⟩; exact ⟨.rfl, .inr (by simp)⟩⟩
   | incompleteUnreachable waits => exact ⟨by rw [no_actions_eq], fun _ => .inr ⟨out, .inr rfl⟩, fun _ => ⟨live, waits, out⟩, by rintro _ ⟨⟩⟩
-  | probeUnreachable probes =>
-    exact ⟨by rw [no_actions_eq], fun _ => .inr ⟨out, .inl probes⟩, fun no => by simp [no_actions_eq] at no, by rintro _ ⟨⟩⟩
+  | probeUnreachable probes spent =>
+    exact ⟨by rw [no_actions_eq], fun _ => .inr ⟨out, .inl ⟨probes, spent⟩⟩, fun no => by simp [no_actions_eq] at no, by rintro _ ⟨⟩⟩
   | idle still =>
     rcases asked with is | is <;> simp [is] at still
 

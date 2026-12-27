@@ -246,7 +246,7 @@ theorem row_step (held : WaitsAt now a address t) (tells : TellsNone a b) (read 
     refine held.written tells w.read w.write w.kept.nd_routers (cacheNodup_set_zero held.distinct w.write)
       (fun _ looks => absurd looks idle) fun le none_ => ?_
     obtain ⟨-, -, live, -, runs⟩ := none_.rows row (List.mem_of_getElem? read)
-    obtain ⟨out, probes⟩ := over.resolve_left (by simp [live])
+    obtain ⟨out, probes, -⟩ := over.resolve_left (by simp [live])
     exact absurd (ranOut_later le out) (by simp [runs (.inr probes)])
   | restarts w named live since known =>
     exact held.written tells w.read w.write w.kept.nd_routers

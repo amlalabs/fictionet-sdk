@@ -39,11 +39,11 @@ private theorem retried {before popped : ArrayLink} (kept : popped.medium = befo
 theorem pull_owed_up {up : fictionet_interface_packets.ToIp (Slice U8)} (run : Link.pull_owed Mem a now = ok (.Up up, b)) :
     ∃ timed mid item popped, Swept Mem a now timed mid ∧ up = queuedNotice item ∧
       (LinkReady mid → TookNotice mid item popped) ∧ TellsNone popped b ∧ b.nd.cache = popped.nd.cache ∧
-        b.nd.routers = popped.nd.routers := by
+        b.nd.routers = popped.nd.routers ∧ popped.nd = mid.nd ∧ popped.now = mid.now := by
   cases (pull_owed_effect Mem _ _ _ _).mp run with
   | @up timed mid _ _ item capacity start used passes read found places next count retry =>
     refine ⟨timed, mid, item, _, passes, rfl, fun ready => ?_, retried (by rfl) retry,
-      by rw [retryAfterPop_fields Mem (by rfl) retry], by rw [retryAfterPop_fields Mem (by rfl) retry]⟩
+      by rw [retryAfterPop_fields Mem (by rfl) retry], by rw [retryAfterPop_fields Mem (by rfl) retry], rfl, rfl⟩
     obtain rfl := Library.ok_inj ((up_capacity_spec mid).symm.trans places)
     obtain ⟨_, ran, value⟩ := after_spec mid.owed_up_start 32#usize ready.owed_up_start (by clear * -; scalar_tac)
     obtain rfl := Library.ok_inj (next.symm.trans ran)

@@ -128,7 +128,7 @@ theorem lookupOwedKeeper : Keeper (LookupOwed · address) (fun _ => False) False
   notice took _ _ := took.elim
 
 /-- A pull that hands nothing up keeps what the sending side keeps. -/
-theorem pull_nothing_preserves {P : ArrayLink → Prop} (K : SendKeeper now P) (held : P a)
+theorem pull_nothing_preserves {P : ArrayLink → Prop} {looks : Prop} (K : SendKeeperIf looks now P) (held : P a)
     (ran : linkTakes.pull a now = ok (.Nothing, b)) : P b := by
   by_cases quiet : Quiet a now
   · obtain rfl := (Library.ok_pair_inj ((pull_quiet Mem quiet).symm.trans ran)).2

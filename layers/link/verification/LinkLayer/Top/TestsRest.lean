@@ -85,18 +85,18 @@ theorem advance (rests : TestsRest now owed a) : TestsRest now owed (advancedLin
     exact rests.tested
   told := rests.told
 
-/-- The timers that are due, in a call at `now`. -/
-theorem timers (rests : TestsRest now owed a) (reached : min now.val (U64.max - 1) ≤ a.now.val)
-    (run : discovery.Link.timers Mem a a.now = ok b) : TestsRest now owed b :=
-  rests.step (.timers rests.ready (by
+/-- The timers leave the tests, in a call at `now`. -/
+theorem timers_tell (rests : TestsRest now owed a) (reached : min now.val (U64.max - 1) ≤ a.now.val)
+    (run : discovery.Link.timers Mem a a.now = ok b) : TellsNone a b :=
+  .timers rests.ready (by
     have tested := rests.tested
-    rwa [callClock, Nat.max_eq_right reached] at tested) run)
+    rwa [callClock, Nat.max_eq_right reached] at tested) run
 
-theorem due_timers (rests : TestsRest now owed a) (reached : min now.val (U64.max - 1) ≤ a.now.val)
-    (run : (if a.now ≥ a.due then discovery.Link.timers Mem a a.now else ok a) = ok b) : TestsRest now owed b := by
+theorem due_timers_tell (rests : TestsRest now owed a) (reached : min now.val (U64.max - 1) ≤ a.now.val)
+    (run : (if a.now ≥ a.due then discovery.Link.timers Mem a a.now else ok a) = ok b) : TellsNone a b := by
   split at run
-  · exact rests.timers reached run
-  · exact Library.ok_inj run ▸ rests
+  · exact rests.timers_tell reached run
+  · exact Library.ok_inj run ▸ .refl a
 
 /-- One address of the host written, whose test is not over. -/
 theorem own_written {i : Nat} {own new : nd.Own} (rests : TestsRest now owed a) (kept : StepKept a b)
@@ -119,21 +119,35 @@ theorem own_written {i : Nat} {own new : nd.Own} (rests : TestsRest now owed a) 
     · exact rests.tested _ inside _ ((List.getElem?_set_ne this).symm.trans there)
   told address told := rests.told address (show _ ∈ toldUp a from told_of_keeps keeps ▸ told)
 
-theorem quiet_step (rests : TestsRest now owed a) (reached : min now.val (U64.max - 1) ≤ a.now.val)
-    (step : QuietStep a b) : TestsRest now owed b := by
+end TestsRest
+
+/-- What a step does to the tests of the host's addresses: it leaves them, or writes one, of the same address in the same
+state, that is not over after it. -/
+inductive TestsStep (now : U64) (a b : ArrayLink) : Prop
+  | tells (step : TellsNone a b)
+  | written {i : Nat} {own new : nd.Own} (kept : StepKept a b) (keeps : LinkRecord.Keeps [.ndOwn, .due] a b)
+      (read : a.nd.own.val[i]? = some own) (write : b.nd.own.val = a.nd.own.val.set i new) (state : new.state = own.state)
+      (named : new.address = own.address)
+      (waits : (own.state = .Tentative → own.dad.sent.val = 1 → callClock now a < own.last.val + a.nd.retrans_ms.val) →
+        new.state = .Tentative → new.dad.sent.val = 1 → callClock now a < new.last.val + a.nd.retrans_ms.val)
+
+namespace TestsRest
+
+theorem tests_step (rests : TestsRest now owed a) (reached : min now.val (U64.max - 1) ≤ a.now.val)
+    (step : QuietStep a b) : TestsStep now a b := by
   cases step with
-  | due => exact rests.step (.same rfl rfl)
-  | timers run => exact rests.timers reached run
+  | due => exact .tells (.same rfl rfl)
+  | timers run => exact .tells (rests.timers_tell reached run)
   | prune run =>
     rw [prune_owed_eq] at run
     obtain ⟨_, timers, expire⟩ := Library.bind_ok_inv run
-    exact (rests.due_timers reached timers).step
-      (.of_keeps (expire_anycast_owed_step_kept expire) (expire_anycast_owed_keeps_parts Mem expire))
-  | sending6 run => exact rests.step (.sending6 run)
+    exact .tells ((rests.due_timers_tell reached timers).trans
+      (.of_keeps (expire_anycast_owed_step_kept expire) (expire_anycast_owed_keeps_parts Mem expire)))
+  | sending6 run => exact .tells (.sending6 run)
   | resolve6 run =>
     rcases resolve6_steps run with rfl | ⟨timed, timers, look⟩
-    · exact rests
-    refine (rests.due_timers reached timers).step ?_
+    · exact .tells (.refl _)
+    refine .tells ((rests.due_timers_tell reached timers).trans ?_)
     cases (resolve6_now_effect Mem _ _ _ _).mp look with
     | stays => exact .same rfl rfl
     | asks _ _ _ _ _ run => exact .apply6 run
@@ -143,20 +157,26 @@ theorem quiet_step (rests : TestsRest now owed a) (reached : min now.val (U64.ma
     | dad run =>
       obtain ⟨_, _, _, _, _, index, _, rfl⟩ := LinkLayerNdWire.emit_dad_own_update run
       obtain ⟨_, read, write⟩ := LinkLayerResCap.slice_index_mut_ok_bounds _ _ _ _ index
-      refine rests.own_written kept (by frame_same) read (write _) fun _ _ _ => ?_
+      refine .written kept (by frame_same) read (write _) rfl rfl fun _ _ _ => ?_
       have := rests.ready.retrans
       unfold callClock
       dsimp only
       omega
     | ns run =>
       obtain ⟨_, _, _, _, _, keeps⟩ := emit_ns_row run
-      exact rests.step (.of_keeps kept keeps)
-    | rs run => exact rests.step (.of_keeps kept (emit_rs_keeps_parts run))
-    | none => exact rests
-  | popOwed run => exact rests.step (.of_keeps (pop_owed_step_kept run) (pop_owed_keeps_parts Mem run))
+      exact .tells (.of_keeps kept keeps)
+    | rs run => exact .tells (.of_keeps kept (emit_rs_keeps_parts run))
+    | none => exact .tells (.refl a)
+  | popOwed run => exact .tells (.of_keeps (pop_owed_step_kept run) (pop_owed_keeps_parts Mem run))
   | dadRefused run =>
     obtain ⟨_, _, read, write, keeps⟩ := dad_refused_row run
-    exact rests.own_written (dad_refused_step_kept run) keeps read write id
+    exact .written (dad_refused_step_kept run) keeps read write rfl rfl id
+
+theorem quiet_step (rests : TestsRest now owed a) (reached : min now.val (U64.max - 1) ≤ a.now.val)
+    (step : QuietStep a b) : TestsRest now owed b := by
+  cases rests.tests_step reached step with
+  | tells step => exact rests.step step
+  | written kept keeps read write _ _ waits => exact rests.own_written kept keeps read write waits
 
 /-- The lookups of ARP report only that a station is unreachable. -/
 theorem fail_due_arp {t : U64} (rests : TestsRest now owed a) (run : Link.fail_due_arp Mem a t = ok b) :
@@ -313,7 +333,8 @@ theorem emptied (rests : TestsRest now owed a) (empty : a.owed_up_len = 0#usize)
 theorem pull (rests : TestsRest now owed a) (run : linkTakes.pull a now = ok (answer, b)) : TestsRest now owed b := by
   by_cases quiet : Quiet a now
   · exact (Library.ok_pair_inj ((pull_quiet Mem quiet).symm.trans run)).2 ▸ rests
-  · exact owed_pulled (fun _ _ passes => rests.advance.due_timers (advancedLink_reaches a now) passes.timers)
+  · exact owed_pulled
+      (fun _ _ passes => rests.advance.step (rests.advance.due_timers_tell (advancedLink_reaches a now) passes.timers))
       ((pull_busy Mem quiet).symm.trans run)
 
 theorem header {request answer} (rests : TestsRest now owed a) (run : linkLayer.header a request = ok (answer, b)) :
