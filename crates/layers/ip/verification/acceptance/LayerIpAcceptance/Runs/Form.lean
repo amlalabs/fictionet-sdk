@@ -1,6 +1,7 @@
 import LayerIpAcceptance.Runs.Arrive6
 import LayerIpAcceptance.Runs.Ends4
 import LayerIpAcceptance.Runs.Settings
+import RfcFormIpHostDraws4
 
 /-! The RFC rules of the running IP host in the form every layer meets (`Machines.Rfc`): its events,
 what each shows at the four sides, the state after each, and the logs with nothing left to do.
@@ -158,6 +159,29 @@ def Step (asked : Clauses) (c₀ : Config) (pick : RoutePick) (st : IpHost) : Ev
   | .sizes6 destination mmsR mmsS, st' => st' = st ∧ Sizes6 c₀ st destination mmsR mmsS
   | .called ev, st' => IpCallStep c₀ pick st ev st'
 
+/-- The IPv4 Identifications the host drew, after the step from `st` by the event to `st'` (`Draws4`): a datagram a transport sends
+draws one as it leaves, a message as it becomes owed, whether it leaves later or not. Each message still owed keeps the place it
+drew at, to whatever hop it goes. The record reads the step alone: no part of it is chosen. -/
+noncomputable def IpHost.draws4 (c₀ : Config) (pick : RoutePick) (st : IpHost) (ev : Event) (st' : IpHost) (a : Draws4) : Draws4 :=
+  let kept (stays : StackBoundary.Frame → Prop) : Draws4 := { a with waiting := keptWaiting stays st.q.owed a.waiting }
+  let onTime := st.SourceKept c₀ pick st'.clock
+  let goes := fun f => st'.SourceKept c₀ pick st'.clock f ∧ ∃ hop, st'.FirstHopAt c₀ pick st'.clock (frameKey f) hop
+  match ev with
+  | .clock _ => kept onTime
+  | .host ev => a.next (st.hosts c₀) ipChoices st.q ev st'.q
+  | .left .. => a.out (st'.q.sent4.drop st.q.sent4.length)
+  | .leftUnsent .. => { a with waiting := a.waiting.tail }
+  | .ends4 _ _ owe => a.owe ipChoices owe
+  | .reported ev => kept fun f => (∃ six, ReportedSix st.q.six ev six) → (frameKey f).ipv6 = true → goes f
+  | .called (.configure ..) | .called (.anyIp ..) => kept fun f => onTime f ∧ goes f
+  | .called (.group ..) => a.owe ipChoices (st'.q.owed.drop st.q.owed.length)
+  | .redirect .. | .sizes6 .. | .called _ => a
+
+/-- A step of the host with its record of draws, which keeps what this host keeps of RFC 6864 4.3: an Identification repeats only
+once its counter went around (`countedIds4`; `rfc/ip/DEVIATIONS.md`, "IPv4 Identification repeats once a counter wraps"). -/
+def StepDraws4 (asked : Clauses) (c₀ : Config) (pick : RoutePick) : IpHost × Draws4 → Event → IpHost × Draws4 → Prop
+  | (st, a), ev, (st', a') => Step asked c₀ pick st ev st' ∧ a' = st.draws4 c₀ pick ev st' a ∧ countedIds4 c₀ a'.drawn a'.sent
+
 /-- The packet may be left untaken while the ring of owed messages is full: it asks for one more
 message. It is a whole Echo Request for the host, or an IPv6 packet with an error that is answered
 (RFC 1122 3.2.2.6, RFC 4443 4.2; a full ring is the host's limit). Never a Packet Too Big, a
@@ -188,9 +212,13 @@ def Starts (c₀ : Config) (room : Room) (st : IpHost) : Prop :=
     st.picked = [] ∧ Whole.State.Initial st.q ∧ (st.hosts c₀).Start st.q ∧
     st.q.six = ⟨[], [], IpLayerSend.routerOf c₀.gateway6, none⟩
 
+/-- The host the stack makes has drawn no Identification. -/
+def StartsDraws4 (c₀ : Config) (room : Room) : IpHost × Draws4 → Prop
+  | (st, a) => Starts c₀ room st ∧ a = {}
+
 /-- The states a log of the host leads to. -/
-abbrev Reaches (asked : Clauses) (c₀ : Config) (room : Room) (pick : RoutePick) : List Event → IpHost → Prop :=
-  Rfc.Runs (Starts c₀ room) (Step asked c₀ pick)
+def Reaches (asked : Clauses) (c₀ : Config) (room : Room) (pick : RoutePick) (log : List Event) (st : IpHost) : Prop :=
+  ∃ a, Rfc.Runs (StartsDraws4 c₀ room) (StepDraws4 asked c₀ pick) log (st, a)
 
 /-- No timed event happened while a reassembly was past its deadline. -/
 def OnDeadline (asked : Clauses) (c₀ : Config) (room : Room) (pick : RoutePick) (log : List Event) : Prop :=
@@ -199,7 +227,7 @@ def OnDeadline (asked : Clauses) (c₀ : Config) (room : Room) (pick : RoutePick
 /-- The RFC rules of the running IP host, with the clauses `asked`. An arrival brings a clock, and the shared
 form reads `controlOnly` before that clock is in the log, so it is read at a host whose clock moved on. -/
 def rules (asked : Clauses) (c₀ : Config) (room : Room) (pick : RoutePick) : Rfc Event Whole.Below IpAnswer IpCall Whole.Down :=
-  let base := Rfc.ofSteps (Starts c₀ room) (Step asked c₀ pick) (fun st => st.q.owed = [] ∧ st.q.reasm = [] ∧ st.q.held = none)
+  let base := Rfc.ofSteps (StartsDraws4 c₀ room) (StepDraws4 asked c₀ pick) (fun (st, _) => st.q.owed = [] ∧ st.q.reasm = [] ∧ st.q.held = none)
     Event.below Event.above Event.up Event.down Event.time
   { base with
     Finished := fun log => base.Finished log ∧ OnDeadline asked c₀ room pick log

@@ -1,7 +1,7 @@
 import IpLayer.Top.Form.EndOwes4
 import IpLayer.Top.Form.Redirect4
 
-/-! The RFC form of the running IP layer, `ipNativeRoutedRfc`: its events
+/-! The RFC form of the running IP layer, `ipNativeRoutedRfcAnyIds4`: its events
 (`IpNativeRoutedEv`), what each shows at the layer's boundaries, the state after each
 (`IpNativeRoutedStep`), and the logs that are complete. -/
 
@@ -139,8 +139,9 @@ def RoutedOnTimeLog (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : L
     ipNativeRoutedTime c₀ e = some t → ¬ st.q.Overdue t
 
 /-- Routed native IP RFC over the exact same `Whole` boundary types and
-`RfcFormIpReading.ipReading` as `ipNativeEvolvedRfc`. -/
-def ipNativeRoutedRfc (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
+`RfcFormIpReading.ipReading` as `ipNativeEvolvedRfc`. It has no rule on the IPv4
+Identifications: `ipNativeRoutedRfc` has it. -/
+def ipNativeRoutedRfcAnyIds4 (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) :
     Machines.Rfc IpNativeRoutedEv Whole.Below Whole.Up Whole.FromTransport Whole.Down :=
   let base := Machines.Rfc.ofSteps
@@ -154,7 +155,8 @@ def ipNativeRoutedRfc (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 :
     controlOnly := fun log b => ∀ st, IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log st →
       st.ControlOnlyAt c₀ (base.latest log) b }
 
-private theorem latest_of_time {E B U W D : Type} {r r' : Machines.Rfc E B U W D} (same : r.time = r'.time)
+/-- The latest time of a log depends on nothing of the rules but the times of the events. -/
+theorem latest_of_time {E B U W D : Type} {r r' : Machines.Rfc E B U W D} (same : r.time = r'.time)
     (log : List E) : r.latest log = r'.latest log := by
   induction log with
   | nil => rfl
@@ -163,8 +165,8 @@ private theorem latest_of_time {E B U W D : Type} {r r' : Machines.Rfc E B U W D
 /-- What `controlOnly` asks of a log, at the latest time of that log. -/
 theorem ipNativeRouted_controlOnly {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
     {log : List IpNativeRoutedEv} {b : Whole.Below} :
-    (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).controlOnly log b ↔ ∀ st, IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log st →
-      st.ControlOnlyAt c₀ ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest log) b :=
+    (ipNativeRoutedRfcAnyIds4 c₀ e4₀ g4 g6 six₀).controlOnly log b ↔ ∀ st, IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log st →
+      st.ControlOnlyAt c₀ ((ipNativeRoutedRfcAnyIds4 c₀ e4₀ g4 g6 six₀).latest log) b :=
   forall_congr' fun st => Iff.of_eq (congrArg (fun t => _ → st.ControlOnlyAt c₀ t b) (latest_of_time (by rfl) log))
 
 end IpLayerTop

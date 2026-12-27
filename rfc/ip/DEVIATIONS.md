@@ -493,8 +493,8 @@
   theorem (`IpLayerTop.ip_meets_rfc`), the stack's joins, and net's rules. The
   rules the whole stack is held to (`StackAccept.ipRules`) name the same two
   rules, the one broken and the one kept. The routed form of the stack theorem asks the
-  same rule through `IpLayerTop.CountedIds4`, with every datagram sent as its
-  own draw. `Whole.HostStepAnyIds4` takes
+  same rule of the same record, read off the routed host's steps
+  (`IpLayerTop.RoutedDraws4`). `Whole.HostStepAnyIds4` takes
   `Whole.HostStep` from the state with no IPv4 datagram sent, so the one rule
   that reads that list sees only what the step sends
   (`hostStep_iff_anyIds4`), and the same machine with
