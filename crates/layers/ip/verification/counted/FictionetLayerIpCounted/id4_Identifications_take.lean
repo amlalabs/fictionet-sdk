@@ -18,34 +18,35 @@ namespace fictionet_layer_ip.Counted
 
 def id4.Identifications.take
   (self : id4.Identifications) (tuple : id4.Tuple) (now : Std.U64)
-  (lifetime : Std.U64) :
+  (lifetime : Std.U64) (waiting : Bool) :
   C (Std.U16 × id4.Identifications)
   := counted_do
   _root_.Counted.tick.{0}
   let «at» ← id4.Identifications.bucket self tuple
-  let i ← _root_.Counted.lift (Array.index_usize self.until «at»)
+  let «until» ← _root_.Counted.lift (Array.index_usize self.until «at»)
   let id ←
-    if now >= i
+    if («until» = 0#u64) || (((¬ waiting) && (now >= «until»)) && (now >=
+      self.left_until))
     then
       counted_do
-      let i1 ← _root_.Counted.lift (lift (UScalar.cast .U32 «at»))
-      fictionet_core.Counted.endpoints.ipv4_id_start self.key i1 now
+      let i ← _root_.Counted.lift (lift (UScalar.cast .U32 «at»))
+      fictionet_core.Counted.endpoints.ipv4_id_start self.key i now
     else Array.index_usize self.next «at»
-  let i1 ← _root_.Counted.lift (lift (core.num.U16.wrapping_add id 1#u16))
+  let i ← _root_.Counted.lift (lift (core.num.U16.wrapping_add id 1#u16))
   let (_, index_mut_back) ← _root_.Counted.lift (Array.index_mut_usize self.next «at»)
   let «end» ← _root_.Counted.lift (lift (core.num.U64.saturating_add now lifetime))
-  if «end» > i
+  if «end» > «until»
   then
     let a ← _root_.Counted.lift (Array.update self.until «at» «end»)
-    let a1 := index_mut_back i1
+    let a1 := index_mut_back i
     _root_.Counted.C.pure (id, { self with next := a1, «until» := a })
-  else let a := index_mut_back i1
+  else let a := index_mut_back i
        _root_.Counted.C.pure (id, { self with next := a })
 
 theorem id4.Identifications.take.up
   (self : id4.Identifications) (tuple : id4.Tuple) (now : Std.U64)
-  (lifetime : Std.U64)  :
-    Up (fictionet_layer_ip.id4.Identifications.take self tuple now lifetime) (id4.Identifications.take self tuple now lifetime) := by
+  (lifetime : Std.U64) (waiting : Bool)  :
+    Up (fictionet_layer_ip.id4.Identifications.take self tuple now lifetime waiting) (id4.Identifications.take self tuple now lifetime waiting) := by
   have := @fictionet_layer_ip.Counted.id4.Identifications.bucket.up
   have := @fictionet_core.Counted.endpoints.ipv4_id_start.up
   unfold fictionet_layer_ip.id4.Identifications.take id4.Identifications.take
@@ -53,8 +54,8 @@ theorem id4.Identifications.take.up
 
 theorem id4.Identifications.take.down
   (self : id4.Identifications) (tuple : id4.Tuple) (now : Std.U64)
-  (lifetime : Std.U64)  :
-    Down (fictionet_layer_ip.id4.Identifications.take self tuple now lifetime) (id4.Identifications.take self tuple now lifetime) := by
+  (lifetime : Std.U64) (waiting : Bool)  :
+    Down (fictionet_layer_ip.id4.Identifications.take self tuple now lifetime waiting) (id4.Identifications.take self tuple now lifetime waiting) := by
   have := @fictionet_layer_ip.Counted.id4.Identifications.bucket.down
   have := @fictionet_core.Counted.endpoints.ipv4_id_start.down
   unfold fictionet_layer_ip.id4.Identifications.take id4.Identifications.take
@@ -62,9 +63,9 @@ theorem id4.Identifications.take.down
 
 theorem id4.Identifications.take.erase
   (self : id4.Identifications) (tuple : id4.Tuple) (now : Std.U64)
-  (lifetime : Std.U64)  :
-    Erases (fictionet_layer_ip.id4.Identifications.take self tuple now lifetime) (id4.Identifications.take self tuple now lifetime) :=
-  Erases.of (id4.Identifications.take.up self tuple now lifetime) (id4.Identifications.take.down self tuple now lifetime)
+  (lifetime : Std.U64) (waiting : Bool)  :
+    Erases (fictionet_layer_ip.id4.Identifications.take self tuple now lifetime waiting) (id4.Identifications.take self tuple now lifetime waiting) :=
+  Erases.of (id4.Identifications.take.up self tuple now lifetime waiting) (id4.Identifications.take.down self tuple now lifetime waiting)
 
 end fictionet_layer_ip.Counted
 

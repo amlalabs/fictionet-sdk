@@ -77,6 +77,7 @@ public import FictionetLayerIp.Groups.id4_Identifications
 public import FictionetLayerIp.Groups.id4_Identifications_new
 public import FictionetLayerIp.Groups.id4_Identifications_bucket
 public import FictionetLayerIp.Groups.id4_Identifications_take
+public import FictionetLayerIp.Groups.id4_Identifications_left
 public import FictionetLayerIp.Groups.igmp_PROTOCOL
 public import FictionetLayerIp.Groups.igmp_HEADER_LEN
 public import FictionetLayerIp.Groups.igmp_ALL_HOSTS

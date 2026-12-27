@@ -3,7 +3,9 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Icmp_pop_into
+public import FictionetLayerIp.Groups.id4_Identifications_left
 public import FictionetLayerIp.Groups.Host_tick
+public import FictionetLayerIp.Groups.Host_identification_lifetime
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -43,7 +45,9 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) × (Slice Std.U8))
   := do
   let (_, h) ← Host.tick memoryMemoryInst self.host now
-  let (i, out1) ← icmp.Icmp.pop_into memoryMemoryInst h.icmp out
-  ok ({ self with host := { h with icmp := i } }, out1)
+  let lifetime ← Host.identification_lifetime memoryMemoryInst h
+  let i ← id4.Identifications.left h.ident4 h.now lifetime
+  let (i1, out1) ← icmp.Icmp.pop_into memoryMemoryInst h.icmp out
+  ok ({ self with host := { h with icmp := i1, ident4 := i } }, out1)
 
 end fictionet_layer_ip

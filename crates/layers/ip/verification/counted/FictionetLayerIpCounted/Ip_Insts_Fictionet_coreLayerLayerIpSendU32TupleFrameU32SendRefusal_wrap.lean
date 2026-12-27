@@ -74,7 +74,7 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
           let (identification1, i2) ←
             id4.Identifications.take host.ident4
               { source, destination, protocol := request.protocol } host.now
-              lifetime
+              lifetime (host.icmp.len > 0#usize)
           _root_.Counted.C.pure ({ host with ident4 := i2 }, identification1)
       let b ← match df with
                 | Df.Set => _root_.Counted.C.pure true

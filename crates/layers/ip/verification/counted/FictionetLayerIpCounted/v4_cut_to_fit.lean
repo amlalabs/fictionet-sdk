@@ -2,6 +2,7 @@
 module
 public import FictionetLayerIp.Groups.v4_cut_to_fit
 import all FictionetLayerIp.Groups.v4_cut_to_fit
+public import FictionetLayerIpCounted.Host_payload_max4
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -15,35 +16,87 @@ set_option linter.unreachableTactic false
 namespace fictionet_layer_ip.Counted
 
 def v4.cut_to_fit
-  (mtu : Std.Usize) (quote : Slice Std.U8) :
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6)
+  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) («to» : Std.U32)
+  (quote : Slice Std.U8) :
   C (Slice Std.U8)
   := counted_do
   _root_.Counted.tick.{0}
-  let i ← _root_.Counted.lift (v4.HEADER + 8#usize)
-  let room ← _root_.Counted.lift (lift (core.num.Usize.saturating_sub mtu i))
-  let i1 := Slice.len quote
-  if i1 > room
+  let i ← Host.payload_max4 memoryMemoryInst host «to»
+  let i1 ← _root_.Counted.lift (lift (UScalar.cast .Usize i))
+  let path ← _root_.Counted.lift (i1 + v4.HEADER)
+  let most ← if path < 576#usize
+               then _root_.Counted.C.pure path
+               else _root_.Counted.C.pure 576#usize
+  let i2 ← _root_.Counted.lift (v4.HEADER + 8#usize)
+  let room ← _root_.Counted.lift (lift (core.num.Usize.saturating_sub most i2))
+  let i3 := Slice.len quote
+  if i3 > room
   then
     core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice
       Std.U8) quote { «end» := room }
   else _root_.Counted.C.pure quote
 
 theorem v4.cut_to_fit.up
-  (mtu : Std.Usize) (quote : Slice Std.U8)  :
-    Up (fictionet_layer_ip.v4.cut_to_fit mtu quote) (v4.cut_to_fit mtu quote) := by
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6)
+  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) («to» : Std.U32)
+  (quote : Slice Std.U8)  :
+    Up (fictionet_layer_ip.v4.cut_to_fit memoryMemoryInst host «to» quote) (v4.cut_to_fit memoryMemoryInst host «to» quote) := by
+  have := @fictionet_layer_ip.Counted.Host.payload_max4.up
   unfold fictionet_layer_ip.v4.cut_to_fit v4.cut_to_fit
   count_walk
 
 theorem v4.cut_to_fit.down
-  (mtu : Std.Usize) (quote : Slice Std.U8)  :
-    Down (fictionet_layer_ip.v4.cut_to_fit mtu quote) (v4.cut_to_fit mtu quote) := by
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6)
+  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) («to» : Std.U32)
+  (quote : Slice Std.U8)  :
+    Down (fictionet_layer_ip.v4.cut_to_fit memoryMemoryInst host «to» quote) (v4.cut_to_fit memoryMemoryInst host «to» quote) := by
+  have := @fictionet_layer_ip.Counted.Host.payload_max4.down
   unfold fictionet_layer_ip.v4.cut_to_fit v4.cut_to_fit
   count_walk
 
 theorem v4.cut_to_fit.erase
-  (mtu : Std.Usize) (quote : Slice Std.U8)  :
-    Erases (fictionet_layer_ip.v4.cut_to_fit mtu quote) (v4.cut_to_fit mtu quote) :=
-  Erases.of (v4.cut_to_fit.up mtu quote) (v4.cut_to_fit.down mtu quote)
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6)
+  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) («to» : Std.U32)
+  (quote : Slice Std.U8)  :
+    Erases (fictionet_layer_ip.v4.cut_to_fit memoryMemoryInst host «to» quote) (v4.cut_to_fit memoryMemoryInst host «to» quote) :=
+  Erases.of (v4.cut_to_fit.up memoryMemoryInst host «to» quote) (v4.cut_to_fit.down memoryMemoryInst host «to» quote)
 
 end fictionet_layer_ip.Counted
 

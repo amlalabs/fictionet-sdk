@@ -25,6 +25,7 @@ structure id4.Identifications where
   key : (Std.U64 × Std.U64)
   next : Array Std.U16 64#usize
   «until» : Array Std.U64 64#usize
+  left_until : Std.U64
 
 /-- [fictionet_layer_ip::id4::{impl core::clone::Clone for fictionet_layer_ip::id4::Identifications}::clone]:
     Source: 'crates/layers/ip/src/id4.rs'
@@ -34,7 +35,8 @@ def id4.Identifications.Insts.CoreCloneClone.clone
   let p ← (BuiltinClone (Std.U64 × Std.U64)).clone self.key
   let a ← core.array.CloneArray.clone core.clone.CloneU16 self.next
   let a1 ← core.array.CloneArray.clone core.clone.CloneU64 self.until
-  ok { key := p, next := a, «until» := a1 }
+  let i ← lift (core.clone.impls.CloneU64.clone self.left_until)
+  ok { key := p, next := a, «until» := a1, left_until := i }
 
 /-- Trait implementation: [fictionet_layer_ip::id4::{impl core::clone::Clone for fictionet_layer_ip::id4::Identifications}]
     Source: 'crates/layers/ip/src/id4.rs' -/

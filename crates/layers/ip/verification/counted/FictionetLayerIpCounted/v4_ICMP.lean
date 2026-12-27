@@ -2,9 +2,11 @@
 module
 public import FictionetLayerIp.Groups.v4_ICMP
 import all FictionetLayerIp.Groups.v4_ICMP
+public import FictionetLayerIpCounted.Host_identification_lifetime
 public import FictionetLayerIpCounted.Host_next_hop4_for
 public import FictionetLayerIpCounted.icmp_Icmp_push
 public import FictionetLayerIpCounted.icmp_Icmp_slot
+public import FictionetLayerIpCounted.id4_Identifications_take
 public import FictionetProtoIpCounted.icmp_seal4
 public import FictionetProtoIpCounted.icmp_write
 public import FictionetProtoIpCounted.ipv4_write
@@ -50,6 +52,7 @@ def v4.send
     match o with
     | none => _root_.Counted.C.pure host
     | some hop =>
+      let lifetime ← Host.identification_lifetime memoryMemoryInst host
       let (o1, slot_back) ← icmp.Icmp.slot memoryMemoryInst host.icmp
       match o1 with
       | none => let i2 := slot_back none
@@ -93,13 +96,20 @@ def v4.send
                 (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out2
                 { start := v4.HEADER })
             let (_, s6) ← fictionet_proto_ip.Counted.icmp.seal4 s5
+            let (i3, i4) ←
+              id4.Identifications.take host.ident4
+                {
+                  source := «from»,
+                  destination := «to»,
+                  protocol := v4.ICMP
+                } host.now lifetime (host.icmp.len > 0#usize)
             let out3 := index_mut_back3 s6
             let (b1, out4) ←
               fictionet_proto_ip.Counted.ipv4.write out3
                 {
                   tos := 0#u8,
-                  identification := 0#u16,
-                  dont_fragment := true,
+                  identification := i3,
+                  dont_fragment := false,
                   ttl := host.config.hop_limit,
                   protocol := v4.ICMP,
                   source := «from»,
@@ -108,13 +118,13 @@ def v4.send
             if b1
             then
               let place1 := index_mut_back out4
-              let i3 := slot_back (some place1)
-              let i4 ← icmp.Icmp.push memoryMemoryInst i3 length hop
-              _root_.Counted.C.pure { host with icmp := i4 }
+              let i5 := slot_back (some place1)
+              let i6 ← icmp.Icmp.push memoryMemoryInst i5 length hop
+              _root_.Counted.C.pure { host with icmp := i6, ident4 := i4 }
             else
               let place1 := index_mut_back out4
-              let i3 := slot_back (some place1)
-              _root_.Counted.C.pure { host with icmp := i3 }
+              let i5 := slot_back (some place1)
+              _root_.Counted.C.pure { host with icmp := i5, ident4 := i4 }
           else
             let out2 := index_mut_back2 s4
             let place1 := index_mut_back out2
@@ -137,9 +147,11 @@ theorem v4.send.up
   (data : Slice Std.U8)  :
     Up (fictionet_layer_ip.v4.send memoryMemoryInst host ends message data) (v4.send memoryMemoryInst host ends message data) := by
   have := @fictionet_layer_ip.Counted.Host.next_hop4_for.up
+  have := @fictionet_layer_ip.Counted.Host.identification_lifetime.up
   have := @fictionet_layer_ip.Counted.icmp.Icmp.slot.up
   have := @fictionet_proto_ip.Counted.icmp.write.up
   have := @fictionet_proto_ip.Counted.icmp.seal4.up
+  have := @fictionet_layer_ip.Counted.id4.Identifications.take.up
   have := @fictionet_proto_ip.Counted.ipv4.write.up
   have := @fictionet_layer_ip.Counted.icmp.Icmp.push.up
   unfold fictionet_layer_ip.v4.send v4.send
@@ -161,9 +173,11 @@ theorem v4.send.down
   (data : Slice Std.U8)  :
     Down (fictionet_layer_ip.v4.send memoryMemoryInst host ends message data) (v4.send memoryMemoryInst host ends message data) := by
   have := @fictionet_layer_ip.Counted.Host.next_hop4_for.down
+  have := @fictionet_layer_ip.Counted.Host.identification_lifetime.down
   have := @fictionet_layer_ip.Counted.icmp.Icmp.slot.down
   have := @fictionet_proto_ip.Counted.icmp.write.down
   have := @fictionet_proto_ip.Counted.icmp.seal4.down
+  have := @fictionet_layer_ip.Counted.id4.Identifications.take.down
   have := @fictionet_proto_ip.Counted.ipv4.write.down
   have := @fictionet_layer_ip.Counted.icmp.Icmp.push.down
   unfold fictionet_layer_ip.v4.send v4.send

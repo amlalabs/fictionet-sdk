@@ -70,38 +70,14 @@ def v4.timed_out
     then ok host
     else
       let unit ← reasm.Reassembly.unit memoryMemoryInst gathered «at»
+      let total ← slot.head + slot.zero
       let i := Slice.len unit
-      if i < slot.head
+      if i < total
       then ok host
       else
-        let qlen ← if slot.zero < 8#usize
-                     then ok slot.zero
-                     else ok 8#usize
-        let total ← slot.head + qlen
-        let buf := Array.repeat 68#usize 0#u8
-        let (s, index_mut_back) ←
-          core.array.Array.index_mut (core.ops.index.IndexMutSlice
-            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) buf
-            { «end» := slot.head }
-        let s1 ←
+        let first ←
           core.slice.index.Slice.index
             (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) unit
-            { «end» := slot.head }
-        let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
-        let buf1 := index_mut_back s2
-        let (s3, index_mut_back1) ←
-          core.array.Array.index_mut (core.ops.index.IndexMutSlice
-            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) buf1
-            { start := slot.head, «end» := total }
-        let s4 ←
-          core.array.Array.index (core.ops.index.IndexSlice
-            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8))
-            slot.zero_quote { «end» := qlen }
-        let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
-        let buf2 := index_mut_back1 s5
-        let quote ←
-          core.array.Array.index (core.ops.index.IndexSlice
-            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) buf2
             { «end» := total }
         let src ← lift (UScalar.cast .U32 slot.key.source)
         let dst ← lift (UScalar.cast .U32 slot.key.destination)
@@ -111,24 +87,24 @@ def v4.timed_out
         then
           if slot.key.protocol = v4.ICMP
           then
-            let s6 ←
+            let s ←
               core.slice.index.Slice.index
-                (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) quote
+                (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) first
                 { start := slot.head }
-            let b2 ← v4.is_icmp_error s6
+            let b2 ← v4.is_icmp_error s
             if b2
             then ok host
             else
               let «from» ←
                 v4.source_for_error4 memoryMemoryInst host dst src
-              let s7 ← v4.cut_to_fit host.config.mtu quote
+              let quote ← v4.cut_to_fit memoryMemoryInst host src first
               v4.send memoryMemoryInst host («from», src)
-                (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) s7
+                (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) quote
           else
             let «from» ← v4.source_for_error4 memoryMemoryInst host dst src
-            let s6 ← v4.cut_to_fit host.config.mtu quote
+            let quote ← v4.cut_to_fit memoryMemoryInst host src first
             v4.send memoryMemoryInst host («from», src)
-              (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) s6
+              (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) quote
         else ok host
   else ok host
 

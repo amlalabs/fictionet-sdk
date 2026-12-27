@@ -183,32 +183,10 @@ def v4.fragment
                         let (slot, index_mut_back) ←
                           Slice.index_mut_usize s3 «at»
                         let i10 := Slice.len data
-                        let i11 := Slice.len data
-                        let qlen ←
-                          if i11 < 8#usize
-                          then ok (Slice.len data)
-                          else ok 8#usize
-                        let (s4, index_mut_back1) ←
-                          core.array.Array.index_mut
-                            (core.ops.index.IndexMutSlice
-                            (core.slice.index.SliceIndexRangeToUsizeSlice
-                            Std.U8)) slot.zero_quote { «end» := qlen }
-                        let s5 ←
-                          core.slice.index.Slice.index
-                            (core.slice.index.SliceIndexRangeToUsizeSlice
-                            Std.U8) data { «end» := qlen }
-                        let s6 ←
-                          core.slice.Slice.copy_from_slice core.marker.CopyU8
-                            s4 s5
-                        let a := index_mut_back1 s6
-                        let s7 :=
+                        let s4 :=
                           index_mut_back
-                            {
-                              slot
-                                with
-                                zero := i10, cast := link, zero_quote := a
-                            }
-                        let t := as_mut_back s7
+                            { slot with zero := i10, cast := link }
+                        let t := as_mut_back s4
                         let b5 ←
                           reasm.Reassembly.complete memoryMemoryInst
                             { r4 with slots := t } «at»

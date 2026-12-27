@@ -25,6 +25,6 @@ def id4.Identifications.new
   (key : (Std.U64 × Std.U64)) : Result id4.Identifications := do
   let a := Array.repeat 64#usize 0#u16
   let a1 := Array.repeat 64#usize 0#u64
-  ok { key, next := a, «until» := a1 }
+  ok { key, next := a, «until» := a1, left_until := 0#u64 }
 
 end fictionet_layer_ip

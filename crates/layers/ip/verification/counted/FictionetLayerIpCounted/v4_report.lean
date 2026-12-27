@@ -59,11 +59,6 @@ def v4.report
         if b1
         then _root_.Counted.C.pure host
         else
-          let i := Slice.len d
-          let i1 ← _root_.Counted.lift (h.header_len + 8#usize)
-          let quoted ← if i < i1
-                         then _root_.Counted.C.pure (Slice.len d)
-                         else _root_.Counted.C.pure i1
           let o ←
             Host.next_hop4_for memoryMemoryInst host h.destination h.source
               0#u8
@@ -77,20 +72,13 @@ def v4.report
               let (b3, l) ← icmp.Limit.take host.limit4 now
               if b3
               then
-                let s1 ←
-                  _root_.Counted.lift (core.slice.index.Slice.index
-                    (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) d
-                    { «end» := quoted })
-                let quote ← v4.cut_to_fit host.config.mtu s1
+                let quote ←
+                  v4.cut_to_fit memoryMemoryInst { host with limit4 := l }
+                    h.source d
                 v4.send memoryMemoryInst { host with limit4 := l }
                   (h.destination, h.source) error quote
               else _root_.Counted.C.pure { host with limit4 := l }
       else
-        let i := Slice.len d
-        let i1 ← _root_.Counted.lift (h.header_len + 8#usize)
-        let quoted ← if i < i1
-                       then _root_.Counted.C.pure (Slice.len d)
-                       else _root_.Counted.C.pure i1
         let o ←
           Host.next_hop4_for memoryMemoryInst host h.destination h.source 0#u8
         let b1 := core.option.Option.is_none o
@@ -103,11 +91,9 @@ def v4.report
             let (b2, l) ← icmp.Limit.take host.limit4 now
             if b2
             then
-              let s ←
-                _root_.Counted.lift (core.slice.index.Slice.index
-                  (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) d
-                  { «end» := quoted })
-              let quote ← v4.cut_to_fit host.config.mtu s
+              let quote ←
+                v4.cut_to_fit memoryMemoryInst { host with limit4 := l }
+                  h.source d
               v4.send memoryMemoryInst { host with limit4 := l }
                 (h.destination, h.source) error quote
             else _root_.Counted.C.pure { host with limit4 := l }

@@ -128,6 +128,7 @@ public import FictionetLayerIpCounted.icmp_Limit_new
 public import FictionetLayerIpCounted.icmp_Limit_take
 public import FictionetLayerIpCounted.icmp_same_hop
 public import FictionetLayerIpCounted.id4_Identifications_bucket
+public import FictionetLayerIpCounted.id4_Identifications_left
 public import FictionetLayerIpCounted.id4_Identifications_new
 public import FictionetLayerIpCounted.id4_Identifications_take
 public import FictionetLayerIpCounted.initialization4

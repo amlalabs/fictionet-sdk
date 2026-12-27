@@ -59,8 +59,7 @@ def layer.held_through
       | layer.Arrival.Refused why =>
         let t ← TakesInst.held_refused lower why
         ok (upper2, some t)
-  let (lower1, upper2) ← layer.teach LearnsInst ToldInst lower upper1 now
-  let lower2 ← TakesInst.HoldsInst.release lower1 now refused
-  ok (lower2, upper2)
+  let lower1 ← TakesInst.HoldsInst.release lower now refused
+  layer.teach LearnsInst ToldInst lower1 upper1 now
 
 end fictionet_core

@@ -22,7 +22,7 @@ def id4.Identifications.new
   let countedLength64 : Std.Usize := 64#usize
   let a := Array.repeat countedLength64 0#u16
   let a1 := Array.repeat countedLength64 0#u64
-  _root_.Counted.C.pure { key, next := a, «until» := a1 }
+  _root_.Counted.C.pure { key, next := a, «until» := a1, left_until := 0#u64 }
 
 theorem id4.Identifications.new.up
   (key : (Std.U64 × Std.U64))  :

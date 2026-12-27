@@ -26,27 +26,28 @@ namespace fictionet_layer_ip
     Source: 'crates/layers/ip/src/id4.rs' -/
 def id4.Identifications.take
   (self : id4.Identifications) (tuple : id4.Tuple) (now : Std.U64)
-  (lifetime : Std.U64) :
+  (lifetime : Std.U64) (waiting : Bool) :
   Result (Std.U16 × id4.Identifications)
   := do
   let «at» ← id4.Identifications.bucket self tuple
-  let i ← Array.index_usize self.until «at»
+  let «until» ← Array.index_usize self.until «at»
   let id ←
-    if now >= i
+    if («until» = 0#u64) || (((¬ waiting) && (now >= «until»)) && (now >=
+      self.left_until))
     then
       do
-      let i1 ← lift (UScalar.cast .U32 «at»)
-      fictionet_core.endpoints.ipv4_id_start self.key i1 now
+      let i ← lift (UScalar.cast .U32 «at»)
+      fictionet_core.endpoints.ipv4_id_start self.key i now
     else Array.index_usize self.next «at»
-  let i1 ← lift (core.num.U16.wrapping_add id 1#u16)
+  let i ← lift (core.num.U16.wrapping_add id 1#u16)
   let (_, index_mut_back) ← Array.index_mut_usize self.next «at»
   let «end» ← lift (core.num.U64.saturating_add now lifetime)
-  if «end» > i
+  if «end» > «until»
   then
     let a ← Array.update self.until «at» «end»
-    let a1 := index_mut_back i1
+    let a1 := index_mut_back i
     ok (id, { self with next := a1, «until» := a })
-  else let a := index_mut_back i1
+  else let a := index_mut_back i
        ok (id, { self with next := a })
 
 end fictionet_layer_ip

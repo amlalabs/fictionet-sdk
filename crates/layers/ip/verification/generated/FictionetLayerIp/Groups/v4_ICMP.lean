@@ -8,9 +8,11 @@ public import FictionetProtoIp.Groups.ipv4_write
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Icmp_slot
 public import FictionetLayerIp.Groups.icmp_Icmp_push
+public import FictionetLayerIp.Groups.id4_Identifications_take
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_next_hop4_for
+public import FictionetLayerIp.Groups.Host_identification_lifetime
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -63,6 +65,7 @@ def v4.send
     match o with
     | none => ok host
     | some hop =>
+      let lifetime ← Host.identification_lifetime memoryMemoryInst host
       let (o1, slot_back) ← icmp.Icmp.slot memoryMemoryInst host.icmp
       match o1 with
       | none => let i2 := slot_back none
@@ -106,13 +109,20 @@ def v4.send
                 (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out2
                 { start := v4.HEADER }
             let (_, s6) ← fictionet_proto_ip.icmp.seal4 s5
+            let (i3, i4) ←
+              id4.Identifications.take host.ident4
+                {
+                  source := «from»,
+                  destination := «to»,
+                  protocol := v4.ICMP
+                } host.now lifetime (host.icmp.len > 0#usize)
             let out3 := index_mut_back3 s6
             let (b1, out4) ←
               fictionet_proto_ip.ipv4.write out3
                 {
                   tos := 0#u8,
-                  identification := 0#u16,
-                  dont_fragment := true,
+                  identification := i3,
+                  dont_fragment := false,
                   ttl := host.config.hop_limit,
                   protocol := v4.ICMP,
                   source := «from»,
@@ -121,13 +131,13 @@ def v4.send
             if b1
             then
               let place1 := index_mut_back out4
-              let i3 := slot_back (some place1)
-              let i4 ← icmp.Icmp.push memoryMemoryInst i3 length hop
-              ok { host with icmp := i4 }
+              let i5 := slot_back (some place1)
+              let i6 ← icmp.Icmp.push memoryMemoryInst i5 length hop
+              ok { host with icmp := i6, ident4 := i4 }
             else
               let place1 := index_mut_back out4
-              let i3 := slot_back (some place1)
-              ok { host with icmp := i3 }
+              let i5 := slot_back (some place1)
+              ok { host with icmp := i5, ident4 := i4 }
           else
             let out2 := index_mut_back2 s4
             let place1 := index_mut_back out2

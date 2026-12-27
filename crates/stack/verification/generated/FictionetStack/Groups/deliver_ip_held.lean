@@ -76,11 +76,10 @@ def deliver_ip_held
               R MB) ip why
           ok (some o3)
       ok (upper2, o2)
-  let (ip1, upper2) ← error_taken UpperInst ip upper1 now
-  let ip2 ←
+  let ip1 ←
     fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release
       (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
-      R MB) ip1 now refused
-  ok (ip2, upper2)
+      R MB) ip now refused
+  error_taken UpperInst ip1 upper1 now
 
 end fictionet_stack
