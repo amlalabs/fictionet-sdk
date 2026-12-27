@@ -343,9 +343,6 @@ structure SentCorePreserved {B E : Type} (c c1 : conn.Conn B E) : Prop where
   /-- `sent` keeps the SACK duplicate-ACK counter. -/
   send_cold_sack_dups_eq :
     c1.incarnation.send_cold.sack_dups = c.incarnation.send_cold.sack_dups := by first | rfl | assumption
-  /-- `sent` keeps the loss recovery it is in. -/
-  recovery_eq : c1.incarnation.congestion.recovery = c.incarnation.congestion.recovery := by
-    first | rfl | assumption
 
 macro "sent_core_rfl" : tactic =>
   `(tactic| constructor <;> first | rfl | exact Or.inl rfl | exact fun _ => rfl)

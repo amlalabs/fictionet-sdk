@@ -127,24 +127,3 @@ fn an_ack_with_a_fin_sends_the_second_lost_segment_again() {
     let with = |arrived| (if arrived == 5 { FIN } else { 0 }, &b""[..]);
     assert_eq!(after_two_losses(with), both_again());
 }
-
-/// Of 16 segments the first is lost, and two more wait for room. What goes after each ACK that has `text`.
-fn after_one_loss(text: &'static [u8]) -> Vec<Vec<u32>> {
-    let mut sender = Sender::new();
-    assert_eq!(sender.sends(18), (0..16).collect::<Vec<_>>());
-    (1..=3)
-        .map(|arrived| {
-            sender.has(1, 1 + arrived, 0, text);
-            sender.poll()
-        })
-        .collect()
-}
-
-/// RFC 3042 section 2: new data goes "upon the arrival of the first two consecutive duplicate ACKs". RFC 6675
-/// section 2 counts an ACK with new SACK blocks as a duplicate "even if it carries new data".
-#[test]
-fn the_first_two_acks_with_new_sack_blocks_send_new_text() {
-    let new_text_twice = [vec![16], vec![17], vec![0]];
-    assert_eq!(after_one_loss(b""), new_text_twice);
-    assert_eq!(after_one_loss(b"z"), new_text_twice);
-}

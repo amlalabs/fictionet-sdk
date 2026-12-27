@@ -497,8 +497,8 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
       old.1.resent_sync.timer_idle (fun f => hstate ▸ f) (congrArg (·.iss) hsend)
         (congrArg (·.una) hsend) (congrArg (·.max) hsend) (by rw [hsc]) (by rw [hcong])
         (Nat.le_of_eq (by rw [huna])) heo hagreed hentries (fun _ h => by cases h),
-      TcpLayerTopRowRecovery.dupIdle_of_noDups (by
-        rw [hagreed, hentries]; exact TcpLayerTopRowRecovery.noDups_snoc_timer _),
+      TcpLayerTopRowRecovery.dupIdle_of_zero (by
+        rw [hagreed, hentries, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero]),
       TcpLayerTopRowRecovery.FastGate.of_kept_not_fast old.1.fast_gate (fun _ => hco.four)
         (by rw [hstate]) (by rw [hsend]) (by rw [hsend]) (by rw [hcong]) (by rw [hcong])
         (by rw [hag])
@@ -720,7 +720,6 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
       (fun h4 => by
         rw [hsc]
         exact old.2.2.2.sack_dups_idle (by rwa [← hstate]) (by have := congrArg UScalar.val huna; omega))
-      (fun _ apart => absurd (by rw [hsend]; exact huna) apart)
   exact ⟨hRec1, hReads1, hPath1, hSack1⟩
 
 /-- **`LastRecords` across a legacy ECN timer-hold release on any `IsCloseOrOpenState` row.** -/

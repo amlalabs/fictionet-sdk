@@ -23,7 +23,6 @@ import TcpLayer.Lemmas.Handshake.Tick.Trace.CongestionNowNoneOfNotEstablished
 import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
 import TcpLayer.Lemmas.Row.TimerRun
 import TcpLayer.Lemmas.Row.Iw.Count
-import TcpLayer.Lemmas.Row.Iw.NoDups
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Quiet
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
@@ -173,29 +172,28 @@ def ResentSync {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
     (row.congestion.recovery = .Timeout → row.send.una.val < row.send.max.val)
 
 /-- With nothing outstanding the spec counts no duplicate ACK (RFC 5681 section 2: a duplicate
-ACK needs "outstanding data"; RFC 6675 section 2: one that carries SACK information above the
-cumulative ACK; both counts restart at an ACK of new data and at a timeout). The native row counts
-a duplicate only with data outstanding and resets the count at an ACK that advances SND.UNA, so
-with SND.UNA = SND.MAX both counts are zero. -/
+ACK needs "outstanding data"; the count restarts at an ACK of new data and at a timeout). The
+native row counts a duplicate only with data outstanding and resets the count at an ACK that
+advances SND.UNA, so with SND.UNA = SND.MAX the count is zero. -/
 def DupIdle {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
-  HasFourTuple row.state → row.send.una = row.send.max → NoDups inc.agreed (entries inc.log)
+  HasFourTuple row.state → row.send.una = row.send.max → dupAcks inc.agreed (entries inc.log) = 0
 
-theorem dupIdle_of_noDups {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : NoDups inc.agreed (entries inc.log)) : DupIdle row inc := fun _ _ => h
+theorem dupIdle_of_zero {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : dupAcks inc.agreed (entries inc.log) = 0) : DupIdle row inc := fun _ _ => h
 
 theorem dupIdle_of_flight {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : row.send.una ≠ row.send.max) : DupIdle row inc := fun _ e => absurd e h
 
-/-- **The frame.** SND.UNA and SND.MAX kept, and entries that are no arrival and no timeout. -/
-theorem DupIdle.append {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    {es : List (Entry Msg)} (h : DupIdle row inc)
-    (four : HasFourTuple row'.state → HasFourTuple row.state)
+/-- **The frame.** SND.UNA and SND.MAX kept and the count kept (or restarted). -/
+theorem DupIdle.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (h : DupIdle row inc) (four : HasFourTuple row'.state → HasFourTuple row.state)
     (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
-    (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ es)
-    (neutral : ∀ e ∈ es, (∀ x m, e ≠ .received x m) ∧ ∀ t, e ≠ .timerExpired t) :
-    DupIdle row' inc' := fun live idle => by
-  rw [agreed, log]
-  exact (h (four live) (by rwa [una, smax] at idle)).append neutral
+    (dup : dupAcks inc'.agreed (entries inc'.log) = dupAcks inc.agreed (entries inc.log) ∨
+      dupAcks inc'.agreed (entries inc'.log) = 0) : DupIdle row' inc' := by
+  intro hf hu
+  rcases dup with e | e
+  · rw [e]; rw [una, smax] at hu; exact h (four hf) hu
+  · exact e
 
 /-- The go-back-N cover after a retransmission timeout (RFC 5681 section 3.1, RFC 6298
 section 5.4, RFC 6675 section 5.1): for a timeout that expired with data outstanding and no
@@ -389,6 +387,23 @@ theorem fold_snoc_quiet {β : Type} (step : β → List (Entry Msg) × Entry Msg
   · simp [Entry.event?] at ev
   · cases h
 
+/-- An entry that is no receipt and no timeout keeps the duplicate-ACK count. -/
+theorem dupAcks_snoc_nonrx (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (hr : ∀ x m, e ≠ .received x m) (ht : ∀ t, e ≠ .timerExpired t) :
+    dupAcks a (tr ++ [e]) = dupAcks a tr := by
+  unfold dupAcks
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  cases e with
+  | received x m => exact absurd rfl (hr x m)
+  | timerExpired t => exact absurd rfl (ht t)
+  | _ => rfl
+
+/-- A timeout restarts the duplicate-ACK count. -/
+theorem dupAcks_snoc_timer_zero (a : Agreed) (tr : List (Entry Msg)) (t : Nat) :
+    dupAcks a (tr ++ [.timerExpired t]) = 0 := by
+  unfold dupAcks
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+
 /-- An oldest RTO position `y` that is outstanding, or the position of the
 deferred origin when nothing is. -/
 theorem rto_position_cases (a : Agreed) (tr : List (Entry Msg)) (y : UInt32)
@@ -496,22 +511,20 @@ theorem append_quiet_of_snoc {β : Type} (f : List (Entry Msg) → β)
 `IwCount` reads the log through ESTABLISHED, the first ACK of new data, recovery entered, the
 new-text sends and a lost SYN; entries that are no protocol event (or the cwnd-reduced event)
 keep all of them but recovery entered, which only turns on (`iwLogKept_append_silent`).
-`LtCredit` reads whether Limited Transmit is open: entries that are no arrival, no timeout and
-no loss detection keep it (`ltLogKept_append_ltQuiet`, by `LtOpen.snoc`). -/
+`LtCredit` reads whether a Limited Transmit send is allowed: entries that are no arrival and
+no timeout keep it (`ltLogKept_append_ltQuiet`), since a congestion record that starts
+recovery answers a third duplicate ACK (`dupAcks_three_of_fastRetransmitRecord`) while Limited
+Transmit needs one or two. -/
 
 /-- An entry that is no protocol event, or the cwnd-reduced event. -/
 def Silent (e : Entry Msg) : Prop := e.event? = none ∨ ∃ t, e = .wire (.cwndReduced t)
 
-/-- A silent entry that is no timeout and no loss detection. -/
-def LtQuiet (e : Entry Msg) : Prop :=
-  Silent e ∧ (∀ t, e ≠ .timerExpired t) ∧ ∀ t y, e ≠ .lossDetected t y
-
-theorem Quiet.neutral {e : Entry Msg} (q : Quiet e) :
-    (∀ x m, e ≠ .received x m) ∧ ∀ t, e ≠ .timerExpired t := ⟨not_received q, q.2.1⟩
+/-- A silent entry that is no timeout. -/
+def LtQuiet (e : Entry Msg) : Prop := Silent e ∧ ∀ t, e ≠ .timerExpired t
 
 theorem Quiet.silent {e : Entry Msg} (q : Quiet e) : Silent e := q.1
 
-theorem Quiet.ltQuiet {e : Entry Msg} (q : Quiet e) : LtQuiet e := ⟨q.1, q.2.1, q.2.2.2⟩
+theorem Quiet.ltQuiet {e : Entry Msg} (q : Quiet e) : LtQuiet e := ⟨q.1, q.2.1⟩
 
 theorem Silent.not_sent {e : Entry Msg} (h : Silent e) : ∀ t m, e ≠ .sent t m := by
   rintro t m rfl
@@ -587,6 +600,37 @@ theorem recoveryEntered_false_of_append (a : Agreed) (tr es : List (Entry Msg))
   cases hr : recoveryEntered a tr with
   | false => rfl
   | true => rw [recoveryEntered_append a tr es hr] at h; exact absurd h (by simp)
+
+theorem fastRetransmitRecord_false_of_lt {a : Agreed} {tr : List (Entry Msg)}
+    (h : limitedTransmitAllowed a tr = true) : fastRetransmitRecord a tr = false := by
+  cases hf : fastRetransmitRecord a tr with
+  | false => rfl
+  | true =>
+    have h3 := dupAcks_three_of_fastRetransmitRecord a hf
+    unfold limitedTransmitAllowed at h
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+    omega
+
+theorem dupAcks_snoc_ltQuiet (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (q : LtQuiet e) : dupAcks a (tr ++ [e]) = dupAcks a tr := by
+  unfold dupAcks
+  rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append, List.foldl_cons,
+    List.foldl_nil]
+  obtain ⟨hn, ht⟩ := q
+  cases e with
+  | received x m => exact absurd rfl ((Silent.not_received hn) x m)
+  | timerExpired t => exact absurd rfl (ht t)
+  | _ => rfl
+
+theorem newSackInfo_snoc_not_received (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (h : ∀ x m, e ≠ .received x m) : newSackInfo a (tr ++ [e]) = newSackInfo a tr := by
+  unfold newSackInfo
+  rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.filter_append]
+  have hnil : ([(tr, e)] : List (List (Entry Msg) × Entry Msg)).filter (dupAckEntry a) = [] := by
+    cases e with
+    | received x m => exact absurd rfl (h x m)
+    | _ => rfl
+  rw [hnil, List.append_nil]
 
 /-- A run of quiet entries keeps the sending state. -/
 theorem sndState_append_quiet (a : Agreed) (tr es : List (Entry Msg)) (q : ∀ e ∈ es, Quiet e) :

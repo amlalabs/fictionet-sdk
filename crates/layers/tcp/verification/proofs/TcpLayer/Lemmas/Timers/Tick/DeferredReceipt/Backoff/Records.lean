@@ -328,9 +328,7 @@ theorem deferred_backoff_rowRecords
             · exact (hrd0.syn_recv_fresh h2).not_fast fast
             exact TcpLayerTopRowRecovery.not_fast_of_idle_row hrec0 hrd0.fast_una_le hft
               (hsynSent h1 h2) (congrArg UScalar.val huna) fast)
-        dup_idle := TcpLayerTopRowRecovery.dupIdle_of_noDups (by
-          rw [hag, hent]
-          exact (TcpLayerTopRowRecovery.noDups_snoc_timer _).append fun e he => (hq e he).neutral)
+        dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hag, hent, TcpLayerTopRowRecovery.append_quiet_of_snoc _ (TcpLayerTopRowRecovery.dupAcks_snoc_quiet inc.agreed) _ _ hq, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])
         resent_sync := hrec0.resent_sync.timer_idle (t := now.val) (fun _ => hft) (congrArg (·.iss) hwf.send)
           (congrArg (·.una) hwf.send) (congrArg (·.max) hwf.send) (by rw [hwf.send_cold])
           (by rw [hwf.congestion]) (Nat.le_of_eq (by rw [huna])) heo' hag (by rw [hent]; simp) hq
@@ -520,8 +518,7 @@ theorem deferred_backoff_rowRecords
              sack_hist := fun _ blk hb => ?_
              sack_crossed := fun _ blk hb => ?_
              first_owed := TcpLayerTopRowSack.FirstOwed.of_none_out (by rw [hwf.send]; exact Nat.le_of_not_lt hnot_lt)
-             sack_dups := fun _ => .of_zero (by rw [hwf.send_cold]) fun _ => by
-               rw [hag, hent0, TcpLayerTopTimersTickRtoRmiLog.sackDupAcks_rtoBackoff]
+             sack_dups_le := fun _ => by rw [hwf.send_cold]; exact Nat.zero_le _
              sack_dups_idle := fun _ _ => by rw [hwf.send_cold] }
     · rw [hwf.sacked] at hrn
       obtain ⟨hlo, hhi⟩ := hsack.within rn hrn

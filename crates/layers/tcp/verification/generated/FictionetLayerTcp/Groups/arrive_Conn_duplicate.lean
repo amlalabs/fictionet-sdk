@@ -16,6 +16,7 @@ public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.conn_COLD_LIMITED
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
+public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.conn_Conn_clear_limited_transmit
 public import FictionetLayerTcp.Groups.conn_Conn_end_limited_credit
 public import FictionetLayerTcp.Groups.congestion_cubic_duplicate_ack
@@ -23,7 +24,6 @@ public import FictionetLayerTcp.Groups.congestion_cut_once
 public import FictionetLayerTcp.Groups.congestion_flight
 public import FictionetLayerTcp.Groups.congestion_duplicate_ack
 public import FictionetLayerTcp.Groups.arrive_Conn_init_recovery_budget
-public import FictionetLayerTcp.Groups.arrive_Conn_allow_limited_transmit
 public import FictionetLayerTcp.Groups.arrive_Conn_cap_successive_loss
 public import FictionetLayerTcp.Groups.arrive_Conn_sack_recovery
 public import FictionetLayerTcp.Groups.arrive_Conn_ep_round_check
@@ -194,75 +194,57 @@ def arrive.Conn.duplicate
           match self1.incarnation.agreed.sack with
           | conn.Sack.Off => ok (conn.Sack.Off, true)
           | conn.Sack.On => ok (conn.Sack.On, false)
-        if b1
-        then
-          if (¬ was_fast) && (c2.duplicate_acks > 0#u64)
+        let i ←
+          conn.Conn.unsent coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            {
+              self1
+                with
+                incarnation :=
+                  {
+                    self1.incarnation
+                      with
+                      agreed := { self1.incarnation.agreed with sack := s },
+                      congestion := c2,
+                      send_cold := sc,
+                      cc := c1
+                  }
+            }
+        let (i1, s1, i2) ←
+          if (((((¬ was_fast) && (¬ ece_block)) && (c2.duplicate_acks >
+            0#u64)) && (b1 || new_sack)) && (sc.limited_credit < 2#u8)) && (i >
+            0#u64)
           then
-            arrive.Conn.allow_limited_transmit coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst
-              {
-                self1
-                  with
-                  incarnation :=
-                    {
-                      self1.incarnation
-                        with
-                        agreed := { self1.incarnation.agreed with sack := s },
-                        congestion := c2,
-                        send_cold := sc,
-                        cc := c1
-                    }
-              } ece_block
+            do
+            let i3 ← sc.limited_credit + 1#u8
+            let i4 ← lift (self1.incarnation.cold_mask ||| conn.COLD_LIMITED)
+            ok (i4, s, i3)
           else
-            ok
-              {
-                self1
-                  with
-                  incarnation :=
-                    {
-                      self1.incarnation
-                        with
-                        agreed := { self1.incarnation.agreed with sack := s },
-                        congestion := c2,
-                        send_cold := sc,
-                        cc := c1
-                    }
-              }
-        else
-          if new_sack
-          then
-            ok
-              {
-                self1
-                  with
-                  incarnation :=
-                    {
-                      self1.incarnation
-                        with
-                        agreed := { self1.incarnation.agreed with sack := s },
-                        congestion := c2,
-                        send_cold := sc,
-                        cc := c1
-                    }
-              }
-          else
-            conn.Conn.end_limited_credit coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst
-              {
-                self1
-                  with
-                  incarnation :=
-                    {
-                      self1.incarnation
-                        with
-                        agreed := { self1.incarnation.agreed with sack := s },
-                        congestion := c2,
-                        send_cold := sc,
-                        cc := c1
-                    }
-              }
+            do
+            let b2 ←
+              match s with
+              | conn.Sack.Off => ok true
+              | conn.Sack.On => ok false
+            let i3 ← if b2 || new_sack
+                       then ok sc.limited_credit
+                       else ok 0#u8
+            ok (self1.incarnation.cold_mask, s, i3)
+        ok
+          {
+            self1
+              with
+              incarnation :=
+                {
+                  self1.incarnation
+                    with
+                    cold_mask := i1,
+                    agreed := { self1.incarnation.agreed with sack := s1 },
+                    congestion := c2,
+                    send_cold := { sc with limited_credit := i2 },
+                    cc := c1
+                }
+          }
     let b1 ←
       match resend with
       | conn.Resend.No => ok false

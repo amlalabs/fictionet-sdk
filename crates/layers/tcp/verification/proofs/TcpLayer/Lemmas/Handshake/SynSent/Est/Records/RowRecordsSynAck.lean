@@ -357,12 +357,11 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
           intro _ _ _ fast
           rw [hrecA] at fast
           cases fast),
-        dup_idle := TcpLayerTopRowRecovery.dupIdle_of_noDups (by
-          rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed, hE']
-          refine (TcpLayerTopRowRecovery.noDups_snoc_idle (hunaS.trans ?_)
-            fun same => by rw [hacksE] at same; cases same).append fun e he => (tailQ e he).neutral
-          rw [← TcpLayerTopHandshakeSynSentAgreedBase.sndState_agreed_noProc inc.agreed a' _ hnpE]
-          exact (TcpLayerTopHandshakeSynSentEstFields.ofNat_succ _).trans hs.nxt.symm), resent_sync := resent }
+        dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by
+          rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed, hE',
+            TcpLayerTopRowRecovery.append_quiet_of_snoc _ (TcpLayerTopRowRecovery.dupAcks_snoc_quiet a')
+              _ _ tailQ, TcpProtoSpec.dupAcks_snoc_received]
+          simp [hacksE]), resent_sync := resent }
     · intro _ _
       refine ⟨fun e he => ?_, fun he => ?_⟩
       · rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed, hendNew] at he
@@ -655,11 +654,10 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
       (fun _ => by
         rw [hsc]
         exact UScalar.eq_of_val_eq (by
-          have hle := (oldSack.sack_dups fourC).le
+          have hle := oldSack.sack_dups_le fourC
           rw [TcpLayerTopHandshakeSynSentAgreedCongFns.sackDupAcks_zero inc.agreed hnpE] at hle
           change c.send_cold.sack_dups.val = 0
           omega))
-      (fun _ apart => absurd (UScalar.eq_of_val_eq heqA) apart)
   exact ⟨recovery, reads, path, sackA⟩
 
 end

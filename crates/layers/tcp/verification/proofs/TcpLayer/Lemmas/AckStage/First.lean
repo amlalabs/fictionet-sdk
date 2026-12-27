@@ -380,9 +380,10 @@ theorem enter_sack_rxt (x d : conn.Conn B E) (ece adv newSack : Bool)
     (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece adv newSack = ok d) :
     d.congestion.recovery = x.congestion.recovery ∨ d.send_cold.rxt = x.send.una := by
   cases TcpEffect.enter_sack_recovery_to_run iR iM eR eM h with
-  | inRecovery _ dup | beforeRecover _ dup _ _ => obtain ⟨_, _, _, hs, _⟩ := dup.exists_shape; exact Or.inl (by rw [hs])
+  | inRecovery _ => exact Or.inl rfl
+  | beforeRecover _ dup _ _ => obtain ⟨_, _, hs⟩ := dup.exists_shape; exact Or.inl (by rw [hs])
   | noFlight _ _ _ _ => exact Or.inl rfl
-  | noLostEdge _ dup _ _ _ _ _ _ => obtain ⟨_, _, _, hs, _⟩ := dup.exists_shape; exact Or.inl (by rw [hs])
+  | noLostEdge _ dup _ _ _ _ _ _ => obtain ⟨_, _, hs⟩ := dup.exists_shape; exact Or.inl (by rw [hs])
   | entered _ _ _ _ _ _ _ _ _ _ _ _ _ _ href =>
     obtain ⟨m, rfl, -⟩ := refresh_gate iR iM eR eM _ d href
     exact Or.inr rfl
@@ -429,7 +430,7 @@ theorem AckSackStage.first {lwE : PoolProofs.Lawful eR eM} {before row : conn.Co
     (row.send.next = row.send.una ∧ row.send.una < row.send.max) := by
   unfold AckSackStage at stage
   dsimp only at stage
-  obtain ⟨prepared, acked, selected, learned, facts⟩ := stage
+  obtain ⟨prepared, acked, selected, facts⟩ := stage
   rw [← or_assoc]
   rcases facts.row_resend with rRes | resent
   swap
@@ -500,7 +501,7 @@ theorem AckSackStage.first {lwE : PoolProofs.Lawful eR eM} {before row : conn.Co
       · obtain ⟨recoverK, recovK⟩ := (nadvSpec adv).2 en
         have kept : (acked.incarnation.resend = .First → prepared.incarnation.resend = .First) ∧
             acked.send_cold.rxt = prepared.send_cold.rxt := by
-          obtain ⟨_, drun⟩ | ⟨e, _⟩ := dupRun adv
+          obtain ⟨_, ⟨_, drun⟩ | ⟨e, _⟩, _⟩ := dupRun adv
           · obtain ⟨p1, p2⟩ := duplicate_kept iR iM eR eM prepared acked _ _ _ pMss drun
             obtain ⟨d1, -⟩ := duplicate_retx iR iM eR eM prepared acked _ _ _ pMss drun
             refine ⟨fun af => (p1 af).elim id
@@ -522,8 +523,9 @@ theorem AckSackStage.first {lwE : PoolProofs.Lawful eR eM} {before row : conn.Co
     -- the SACK loss entry
     have rx : selected.congestion.recovery = acked.congestion.recovery ∨
         selected.send_cold.rxt = acked.send.una := by
-      rcases ite3 sackRun with e | e
-      · exact enter_sack_rxt iR iM eR eM _ _ _ _ learned e
+      obtain ⟨ns, sackRun'⟩ := sackRun
+      rcases ite3 sackRun' with e | e
+      · exact enter_sack_rxt iR iM eR eM _ _ _ _ ns e
       · exact Or.inl (congrArg (fun r => r.congestion.recovery) (ok_inj e).symm)
     have rx' : selected.send_cold.rxt = acked.send.una := by
       rcases rx with e | e

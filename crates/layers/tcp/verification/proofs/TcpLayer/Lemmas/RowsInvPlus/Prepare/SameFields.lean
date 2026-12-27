@@ -307,7 +307,7 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
         · exact TcpLayerTopRowSack.FirstOwed.of_not_first (by
             change r1.incarnation.resend ≠ .First
             rw [hr]; intro h; cases h))
-      (fun four => by rw [hscold, hcong, hsacked, hsend]; exact hsack0.sack_dups (hft.mp four))
+      (fun four => by rw [hscold]; exact hsack0.sack_dups_le (hft.mp four))
       (Nat.le_of_eq (congrArg (fun sc => sc.sack_dups.val) hscold))
 
 end RowDeferredPlus

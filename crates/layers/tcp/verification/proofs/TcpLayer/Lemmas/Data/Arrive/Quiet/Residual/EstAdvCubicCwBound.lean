@@ -770,7 +770,7 @@ theorem same_ack_no_eceCut_not_fast_cong_eq {B E : Type}
         · split at h4
           · obtain ⟨row1, dup, -, -, -, kstate, kout⟩ :=
               TcpLayerTopDataGeneralGoReactCong.enter_sack_recovery_cong hmss3 h4
-            obtain ⟨_, _, _, hrow1, _⟩ := dup.exists_shape
+            obtain ⟨_, _, hrow1⟩ := dup.exists_shape
             have hrc : row1.congestion = self3.congestion := by rw [hrow1]
             exact ⟨kstate, kout.imp (fun h => by rw [h, hrc]) (fun h => ⟨row1, hrc, h⟩)⟩
           · exact keep (ok_inj h4).symm
@@ -853,7 +853,7 @@ theorem fw1_iss_quiet_ack {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     have hnsyn : (sndState inc.agreed (proj (entries inc.log))).synAcked = false := by
       change (sndState inc.agreed inc.proto).synAcked = false
       rw [(hmatch0.snd_sync hft hissMax).2.2.2.1, hui]; simp
-    have hle := (hrec.2.2.2.sack_dups hft).le
+    have hle := hrec.2.2.2.sack_dups_le hft
     rw [TcpLayerTopHandshakeSynRecvGoCong.sackDupAcks_zero_of_not_synAcked _ _ hnsyn] at hle
     omega
   obtain ⟨-, d_rec, -, -, -, -, d_ep⟩ :=

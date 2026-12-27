@@ -129,7 +129,7 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
       before.congestion.recovery = .Fast ∧
       ((before.send_cold.ep_partial = .Seen ∧ ¬ before.send.una.val < ack.val) ∨
         (before.send.una.val < ack.val ∧ ack.val ≤ before.congestion.recover.val))) ∧
-    (before.send.una.val < ack.val → before.agreed.sack = .Off → row.send_cold.limited_credit = 0#u8) ∧
+    (before.send.una.val < ack.val → row.send_cold.limited_credit = 0#u8) ∧
     (before.send.una.val < ack.val → ack.val = before.send.iss.val + 1 →
       row.congestion.recovery ≠ .Fast → iwBit row = conn.COLD_IW.val) := by
   have advR := fun adv => TcpLayerTopCloseArriveAckSyncSpec.AckSackStage.advancing_recovery
@@ -138,7 +138,7 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
     iR iM eR eM stage nadv unaPos
   unfold TcpLayerTopCloseArriveAckSyncSpec.AckSackStage at stage
   dsimp only at stage
-  obtain ⟨prepared, acked, selected, learned, facts⟩ := stage
+  obtain ⟨prepared, acked, selected, facts⟩ := stage
   have frame := facts.ece_frame
   have pUna := facts.prepared_una
   have pMax := facts.prepared_max
@@ -224,9 +224,10 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
           have fl := rec.flight; rw [preKept.send] at fl; exact fl
         have fast := rec.fast
         have sendEq : selected.send = acked.send := rec.send.trans preKept.send
-        rcases sack_branch iR iM eR eM sackRun with same | erun
+        obtain ⟨ns, sackRun'⟩ := sackRun
+        rcases sack_branch iR iM eR eM sackRun' with same | erun
         · rw [same, none] at fast; cases fast
-        · obtain ⟨-, eL, eEnt⟩ := TcpLayerTopAckStageGate.enter_sack_gate iR iM eR eM _ _ _ _ learned erun
+        · obtain ⟨-, eL, eEnt⟩ := TcpLayerTopAckStageGate.enter_sack_gate iR iM eR eM _ _ _ _ ns erun
           exact Or.inr ⟨none, guard, flight, sendEq, eEnt (by rw [none]; intro e; cases e) fast aL,
             eL aL⟩
     have selNext : selected.send.next = acked.send.next := by
@@ -235,16 +236,15 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
       · rw [sendEq]
     have selL : LimitedMask selected := by
       rcases selFacts with same | ⟨_, _, _, _, _, l⟩
-      · exact same.limited aL
+      · exact aL.of_eq (by rw [same.send_cold]) same.lim_bit
       · exact l
-    have selCredit : before.agreed.sack = .Off → selected.send_cold.limited_credit = 0#u8 := by
-      intro sackOff
-      have run := sackRun
-      simp only [sackOff, Bool.and_false, Bool.false_eq_true, ↓reduceIte] at run
-      rw [← TcpLayerArrive.ok_inj run]
-      exact aZero pL
+    have selCredit : selected.send_cold.limited_credit = 0#u8 := by
+      rcases selFacts with same | ⟨_, _, _, _, entered, _⟩
+      · rw [same.send_cold]
+        exact aZero pL
+      · exact entered.credit_zero
     refine ⟨{ recover_end := fun ne => ?_, limited := rowL selL, fast := fun rf => ?_ }, fun rf seen => ?_,
-      fun _ sackOff => by rw [rCold]; exact selCredit sackOff, fun _ initial notFast => ?_⟩
+      fun _ => by rw [rCold]; exact selCredit, fun _ initial notFast => ?_⟩
     · rcases advR adv with keep | ⟨_, _, _, bound⟩
       · rw [keep, rowMax]
         rcases nextOrRecover with e | r
@@ -260,8 +260,7 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
         obtain ⟨fa1, fa2, fa3, fa4⟩ := fa.1
         have beforeFast := old.fast bFast
         refine fast_of_selected rRes rCold rNext rowCong rowMax {
-          next_eq := by rw [same.send]; exact aNextMax beforeFast.next_eq,
-          credit_zero := (same.fast_credit aFast).trans (aZero pL),
+          next_eq := by rw [same.send]; exact aNextMax beforeFast.next_eq, credit_zero := selCredit,
           budget_positive := ?_, lost_budget := ?_, first_budget := ?_ }
         · rw [same.send_cold]; exact fa1.trans pBudget ▸ beforeFast.budget_positive
         · intro l
@@ -315,7 +314,7 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
         (prepared.congestion.recovery = .Fast → DupFast prepared acked) ∧
         (prepared.congestion.recovery ≠ .Fast → acked.congestion.recovery = .Fast →
           Entered acked) := by
-      obtain ⟨_, drun⟩ | ⟨e, _⟩ := dupRun adv
+      obtain ⟨_, ⟨_, drun⟩ | ⟨e, _⟩, _⟩ := dupRun adv
       · have duplicate := TcpLayerTopAckStageGate.duplicate_gate iR iM eR eM prepared
           acked _ _ _ pMss drun
         exact ⟨duplicate.send_next, duplicate.limited pL, duplicate.fast, duplicate.entered⟩
@@ -333,9 +332,10 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
         have none : acked.congestion.recovery = .None := (congrArg (·.recovery) preKept.congestion).symm.trans rec.idle
         have fast := rec.fast
         have sendEq : selected.send = acked.send := rec.send.trans preKept.send
-        rcases sack_branch iR iM eR eM sackRun with same | erun
+        obtain ⟨ns, sackRun'⟩ := sackRun
+        rcases sack_branch iR iM eR eM sackRun' with same | erun
         · rw [same, none] at fast; cases fast
-        · obtain ⟨-, eL, eEnt⟩ := TcpLayerTopAckStageGate.enter_sack_gate iR iM eR eM _ _ _ _ learned erun
+        · obtain ⟨-, eL, eEnt⟩ := TcpLayerTopAckStageGate.enter_sack_gate iR iM eR eM _ _ _ _ ns erun
           exact Or.inr ⟨none, sendEq, eEnt (by rw [none]; intro e; cases e) fast aL, eL aL⟩
     have selNext : selected.send.next = before.send.next := by
       rcases selFacts with same | ⟨_, sendEq, _⟩
@@ -343,7 +343,7 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
       · rw [sendEq, aNext']
     have selL : LimitedMask selected := by
       rcases selFacts with same | ⟨_, _, _, l⟩
-      · exact same.limited aL
+      · exact aL.of_eq (by rw [same.send_cold]) same.lim_bit
       · exact l
     -- a row in fast recovery after the stage that was not before had SND.NXT = SND.MAX
     have enteredNext : before.congestion.recovery ≠ .Fast →
@@ -393,7 +393,7 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
         refine fast_of_selected rRes rCold rNext rowCong rowMax {
           next_eq := by rw [same.send, aNext', beforeFast.next_eq], credit_zero := ?_, budget_positive := ?_,
           lost_budget := ?_, first_budget := ?_ }
-        · rw [same.fast_credit aRec]
+        · rw [same.send_cold]
           rcases duplicate.credit with ⟨e, -⟩ | e
           · rw [e, pCredit, beforeFast.credit_zero]
           · exact e
@@ -417,15 +417,13 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
       · have bnext := enteredNext bFast rf
         have ent : Entered selected := by
           rcases selFacts with same | ⟨_, _, ent, _⟩
-          · have aFast : acked.congestion.recovery = .Fast :=
-              (congrArg (·.recovery) same.congestion).symm.trans (rowRec.symm.trans rf)
-            have aEnt' := aEnt (by rw [pRec]; exact bFast) aFast
+          · have aEnt' := aEnt (by rw [pRec]; exact bFast) ((congrArg (·.recovery) same.congestion).symm.trans (rowRec.symm.trans rf))
             exact {
               first_owed := same.resend.trans aEnt'.first_owed
               sent_zero := by rw [same.send_cold]; exact aEnt'.sent_zero
               budget_positive := by rw [same.send_cold]; exact aEnt'.budget_positive
               partial_unseen := by rw [same.send_cold]; exact aEnt'.partial_unseen
-              credit_zero := (same.fast_credit aFast).trans aEnt'.credit_zero }
+              credit_zero := by rw [same.send_cold]; exact aEnt'.credit_zero }
           · exact ent
         refine fast_of_selected rRes rCold rNext rowCong rowMax (entered_fast ent ?_)
         rw [selNext, bnext]
@@ -444,15 +442,13 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
         rw [← pPartial, ← duplicate.partial_ack]; exact seen
       · have ent : Entered selected := by
           rcases selFacts with same | ⟨_, _, ent, _⟩
-          · have aFast : acked.congestion.recovery = .Fast :=
-              (congrArg (·.recovery) same.congestion).symm.trans (rowRec.symm.trans rf)
-            have aEnt' := aEnt (by rw [pRec]; exact bFast) aFast
+          · have aEnt' := aEnt (by rw [pRec]; exact bFast) ((congrArg (·.recovery) same.congestion).symm.trans (rowRec.symm.trans rf))
             exact {
               first_owed := same.resend.trans aEnt'.first_owed
               sent_zero := by rw [same.send_cold]; exact aEnt'.sent_zero
               budget_positive := by rw [same.send_cold]; exact aEnt'.budget_positive
               partial_unseen := by rw [same.send_cold]; exact aEnt'.partial_unseen
-              credit_zero := (same.fast_credit aFast).trans aEnt'.credit_zero }
+              credit_zero := by rw [same.send_cold]; exact aEnt'.credit_zero }
           · exact ent
         have np : selected.send_cold.ep_partial = .NotYet := ent.partial_unseen
         rw [rCold, np] at seen; cases seen

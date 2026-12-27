@@ -134,7 +134,7 @@ theorem advancing_ack_round_reason {B E : Type}
       row.send_cold.ep_partial = .Seen ∧ row.incarnation.resend ≠ .Lost) := by
   unfold AckSackStage at stage
   dsimp only at stage
-  obtain ⟨prepared, acked, selected, _, facts⟩ := stage
+  obtain ⟨prepared, acked, selected, facts⟩ := stage
   have frame := facts.ece_frame
   have advance := facts.advancing
   have outcome := facts.sack_outcome
@@ -232,7 +232,7 @@ theorem same_ack_round_reason {B E : Type}
       row.incarnation.resend = before.incarnation.resend) := by
   unfold AckSackStage at stage
   dsimp only at stage
-  obtain ⟨prepared, acked, selected, learned, facts⟩ := stage
+  obtain ⟨prepared, acked, selected, facts⟩ := stage
   have frame := facts.ece_frame
   have sameStage := facts.nonadvancing
   have outcome := facts.sack_outcome
@@ -254,9 +254,9 @@ theorem same_ack_round_reason {B E : Type}
       rw [preKept.congestion, ackedFast] at none
       cases none
   have duplicateFacts : TcpLayerTopAckStageGate.DupFast prepared acked := by
-    obtain ⟨_, run⟩ | ⟨same, _⟩ := duplicateRun noAdvance
+    obtain ⟨newSack, ⟨_, run⟩ | ⟨same, _⟩, _⟩ := duplicateRun noAdvance
     · have preparedMss : prepared.congestion.mss.val ≤ 65535 := by rw [frame.mss_kept]; exact mss
-      exact (TcpLayerTopAckStageGate.duplicate_gate iR iM eR eM prepared acked _ _ learned
+      exact (TcpLayerTopAckStageGate.duplicate_gate iR iM eR eM prepared acked _ _ newSack
         preparedMss run).fast preparedFast
     · rw [same]
       exact TcpLayerTopAckStageGate.DupFast.refl _
@@ -305,7 +305,7 @@ theorem ack_stage_entry_first {B E : Type}
     row.incarnation.resend = .First := by
   unfold AckSackStage at stage
   dsimp only at stage
-  obtain ⟨prepared, acked, selected, _, facts⟩ := stage
+  obtain ⟨prepared, acked, selected, facts⟩ := stage
   have frame := facts.ece_frame
   have advance := facts.advancing
   have duplicate := facts.nonadvancing

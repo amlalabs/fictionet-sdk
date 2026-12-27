@@ -127,8 +127,6 @@ theorem rowRecovery_agreed_same {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Ag
     (TcpLayerTopAgreedSameUserTimers.lossEpisode_same _ _ hS').symm
   have e_dup : dupAcks a' (entries inc.log) = dupAcks inc.agreed (entries inc.log) :=
     (TcpLayerTopAgreedSameRttFns.dupAcks_same (h := hS')).symm
-  have e_sackDup : sackDupAcks a' (entries inc.log) = sackDupAcks inc.agreed (entries inc.log) :=
-    (TcpLayerTopAgreedSameRttFns.sackDupAcks_same (h := hS')).symm
   have e_lim : limitedSent a' (entries inc.log) = limitedSent inc.agreed (entries inc.log) :=
     (TcpLayerTopAgreedSameCongFns.limitedSent_eqA _ _ hS').symm
   have e_pos : earliestRtoPosition a' (entries inc.log) =
@@ -223,8 +221,8 @@ theorem rowRecovery_agreed_same {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Ag
         have o := old.go_back_pending; unfold GoBackPending at o ⊢
         simpa only [hl, hp, e_stream, e_eo, e_sk, e_ow] using o
       dup_idle := by
-        have o := old.dup_idle; unfold DupIdle NoDups at o ⊢
-        simpa only [hl, hp, e_dup, e_sackDup] using o
+        have o := old.dup_idle; unfold DupIdle at o ⊢
+        simpa only [hl, hp, e_dup] using o
       recover_cover := by
         have e_eo : ∀ i, earliestOutstanding a' (proj ((entries inc.log).take i)) =
             earliestOutstanding inc.agreed (proj ((entries inc.log).take i)) := fun i =>
@@ -306,12 +304,10 @@ theorem pathSack_crossing
     (fun four hf hmax => (sack.first_owed four hf hmax).elim
       (fun fast => absurd fast.1 notFast) Or.inr)
     (fun four => by
-      change TcpLayerTopRowSack.SackDups row.send_cold.sack_dups row.congestion.recovery
-        row.sacked.dropped row.send.una row.send.max
-        (sackDupAcks a' (entries (crossingInc inc a' x m).log))
+      change row.send_cold.sack_dups.val ≤ sackDupAcks a' (entries (crossingInc inc a' x m).log)
       rw [crossingInc_entries, TcpLayerTopRowSackDup.sackDupAcks_snoc_received_not_process _ _ _ _ hne,
         ← TcpLayerTopAgreedSameRttFns.sackDupAcks_same (h := hS)]
-      exact sack.sack_dups four)
+      exact sack.sack_dups_le four)
     (Nat.le_refl _)⟩
   · intro four live far
     have old := path.mss_path four live far

@@ -706,20 +706,19 @@ theorem classE3_third_cong (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c s
   have hisdup : isDuplicateAck inc.agreed inc.proto X = true :=
     (TcpLayerTopDataGeneralGoReactCong.same_ack_dup_iff (bufLaw laws) (runsLaw laws) H.env H.match0
       hft hseg hiu rfl H.ackf H.syn hak).mpr ⟨ht, hfinB, hfl, gh, gl⟩
-  obtain ⟨dups4, credit4, mask4, h43⟩ : ∃ dups credit mask, self4 = { self3 with
+  obtain ⟨dups4, mask4, h43⟩ : ∃ dups mask, self4 = { self3 with
       incarnation := { self3.incarnation with
         cold_mask := mask,
-        send_cold := { self3.send_cold with sack_dups := dups, limited_credit := credit } } } := by
-    rcases hentry4 with h | ⟨row1, _, dup, hsec⟩
+        send_cold := { self3.send_cold with sack_dups := dups } } } := by
+    rcases hentry4 with h | ⟨row1, dup, hsec⟩
     · exact h
-    · obtain ⟨_, _, _, hrow1, _⟩ := dup.exists_shape
+    · obtain ⟨_, _, hrow1⟩ := dup.exists_shape
       have hne := hsec.1
       rw [hrow1] at hne
       change self3.congestion.recovery = .None at hne
       rw [d7] at hne; cases hne
   have hc'cong : c'.congestion = self3.congestion := by rw [vcong, hc2cong.1, h43]
-  have hc'cold : c'.send_cold = { self3.send_cold with sack_dups := dups4, limited_credit := credit4 } := by
-    rw [vcold, hc2cold, h43]
+  have hc'cold : c'.send_cold = { self3.send_cold with sack_dups := dups4 } := by rw [vcold, hc2cold, h43]
   have hrec : TcpLayerTopRowsInvPlus.RowRecords deviceMtu (runsLaw laws) c inc :=
     H.recs
   -- the episode's budget against the log's outstanding segments

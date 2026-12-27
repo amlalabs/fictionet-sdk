@@ -609,8 +609,9 @@ theorem rowRecovery_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
         (fun _ => by rw [hsnd]) hno_ack
   case dup_idle =>
     exact fun hf hu => by
-        rw [hag, hlog]
-        exact TcpLayerTopRowIwFrames.noDups_snoc_np hne (old.dup_idle hf hu)
+        rw [hag, hlog, dupAcks_snoc_received, hno_ack, hno_dup]
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        exact old.dup_idle hf hu
   case fast_gate =>
     exact old.fast_gate.snoc_fst id Iff.rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl hag
         hlog (TcpLayerTopRowRecovery.lossEpisode_fst_snoc_received_old _ _ x m hno_ack)
@@ -729,7 +730,7 @@ theorem rowRecords_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
        (fun _ => le_rfl) rfl rfl rfl hag hlog (by rw [hact]; exact nofun))
      (fun four => by
        rw [hag, hlog, TcpLayerTopRowSackDup.sackDupAcks_snoc_received_not_process _ _ _ _ (by rw [hact]; exact nofun)]
-       exact h.2.2.2.sack_dups four)
+       exact h.2.2.2.sack_dups_le four)
      (Nat.le_refl _)⟩
 
 /-- `LastRecords` preserved across a `SYN-SENT` `dropSilent` arrival. -/

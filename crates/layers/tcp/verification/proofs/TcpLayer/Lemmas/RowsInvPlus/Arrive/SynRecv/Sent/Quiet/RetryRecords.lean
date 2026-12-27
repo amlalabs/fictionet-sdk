@@ -258,7 +258,7 @@ theorem rowRecords_synRecv_retry
         rw [una]⟩)
       (fun four => by
         rw [hag, hlog, TcpLayerTopRowSackDup.sackDupAcks_snoc_received_not_process _ _ _ _ hne]
-        exact sack.sack_dups four)
+        exact sack.sack_dups_le four)
       (Nat.le_refl _)
 
 /-- The R1 facts of the rewound row: those of the answered row, which do not read SND.NXT, and

@@ -286,15 +286,14 @@ theorem probe_records {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws
         rw [hcdef, hc]; exact acc.sackedLen
       rw [h0]; rfl
     have noSack : r.seg.hasSackPermitted = false := by rw [ctx.op.synSeg]; rfl
-    have off : sackAgreed incB.proto = false := by
-      rw [hprotoB]
-      simp [sackAgreed, peerSyn, rxs, Event.rx?, Segment.isSyn, sh.r_flags, Cookie.synOnly,
-        sh.r_taken, noSack]
     refine RowSackCong.of_empty hslen (fun _ => ?_)
       (FirstOwed.of_not_first (by change c0.incarnation.resend ≠ .First; rw [hresend0]; nofun))
       (fun _ => by rw [hcold0]; simp [conn.SendCold.EMPTY_eq])
-      (fun _ _ => TcpLayerTopRowSackDup.sackDupAcks_of_not_sackAgreed _ _ off)
-    exact TcpLayerTopRowSackMerge.sackedBlocks_nil_of_not_agreed _ _ off
+    apply TcpLayerTopRowSackMerge.sackedBlocks_nil_of_not_agreed
+    change sackAgreed incB.proto = false
+    rw [hprotoB]
+    simp [sackAgreed, peerSyn, rxs, Event.rx?, Segment.isSyn, sh.r_flags, Cookie.synOnly,
+      sh.r_taken, noSack]
   -- 4. `RowRecovery c0 incB`
   have hrec0 : RowRecovery c0 incB := by
     have hnewreno : newRenoRecoveryEnd incB.agreed (entries incB.log) = some (s.seg.header.seq + 1) := by

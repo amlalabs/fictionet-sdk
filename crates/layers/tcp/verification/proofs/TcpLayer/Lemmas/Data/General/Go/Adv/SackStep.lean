@@ -330,10 +330,26 @@ private theorem adv_entry_lost_edge (lwE : PoolProofs.Lawful eR eM)
     | enter _ _ _ _ enter_ok =>
       obtain ⟨row1, dupStep, hsk4, -, -, -, kout⟩ :=
         TcpLayerTopDataGeneralGoReactCong.enter_sack_recovery_cong (by rw [hcong3.2]; exact hwfc.1) enter_ok
-      obtain ⟨_, _, _, hrow1, dups1Le⟩ := dupStep.exists_shape
+      obtain ⟨_, _, hrow1⟩ := dupStep.exists_shape
       have hdups1Le : row1.send_cold.sack_dups.val ≤ 1 := by
-        rw [hrow1]
-        exact dups1Le.trans (Nat.succ_le_succ (Nat.le_of_eq (congrArg UScalar.val hsd3)))
+        cases dupStep with
+        | keep _ => rw [hsd3]; decide
+        | @bump_inc nextDups _ _ _ _ _ _ hadd hrefresh =>
+          obtain ⟨m0, hm0⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM
+            (TcpEffect.enterSackDupRow self3 nextDups)
+          have hrow1_eq := TcpLayerArrive.ok_inj (hrefresh.symm.trans hm0)
+          have hv : nextDups.val = self3.send_cold.sack_dups.val + (1#u8 : U8).val := by
+            have e := UScalar.add_equiv self3.send_cold.sack_dups 1#u8
+            rw [hadd] at e; simp only [Result.match.ok] at e; exact e.2.1
+          have h0 : self3.send_cold.sack_dups.val = 0 := congrArg UScalar.val hsd3
+          have h1v : (1#u8 : U8).val = 1 := rfl
+          rw [hrow1_eq]; change nextDups.val ≤ 1; omega
+        | @bump_cap _ _ _ _ _ _ hrefresh =>
+          obtain ⟨m0, hm0⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM
+            (TcpEffect.enterSackDupRow self3 self3.incarnation.send_cold.sack_dups)
+          rw [TcpLayerArrive.ok_inj (hrefresh.symm.trans hm0)]
+          change self3.send_cold.sack_dups.val ≤ 1
+          rw [hsd3]; decide
       rcases kout with rfl | hsec
       · have : c2.congestion.recovery = self3.congestion.recovery := by
           rw [htail.1, hrow1]

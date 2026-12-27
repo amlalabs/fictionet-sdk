@@ -220,30 +220,45 @@ structure SackRecoveryEntryFields {B E : Type} (row next : conn.Conn B E) : Prop
 
 /-- The initial SACK duplicate-ACK counter bump step in `enter_sack_recovery` is total and
 preserves `ColdMaskSound` and `COLD_DEFERRED`. -/
-theorem enter_sack_dup_step_total (row : conn.Conn B E) (ece newSack : Bool)
+theorem enter_sack_dup_step_total (row : conn.Conn B E) (newSack : Bool)
     (maskSound : ColdMaskSound row) :
-    ∃ row1, TcpEffect.EnterSackDupStep iR iM eR eM row ece newSack row1 ∧
+    ∃ row1, TcpEffect.EnterSackDupStep iR iM eR eM row newSack row1 ∧
       ColdMaskSound row1 ∧
       (row1.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
         (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
-  by_cases live : row.incarnation.congestion.recovery ≠ .Fast ∧
+  by_cases hcond : row.incarnation.congestion.recovery = .None ∧
       row.incarnation.send.iss < row.incarnation.send.una ∧
-      row.incarnation.send.una < row.incarnation.send.max
-  · obtain ⟨notFast, synchronized, inFlight⟩ := live
-    cases newSack with
-    | true =>
-      obtain ⟨_, refreshed, deferred, sound⟩ :=
-        refresh_cold_mask_spec iR iM eR eM (TcpEffect.enterSackDupRow row ece)
-      exact ⟨_, .counted notFast synchronized inFlight rfl refreshed, sound,
-        deferred.trans (TcpEffect.enterSackDupRow_mask row ece
-          (by rw [conn.COLD_LIMITED_eq, conn.COLD_DEFERRED_eq]; decide))⟩
-    | false =>
-      by_cases sure : row.sacked.dropped ≤ row.incarnation.send.una
-      · exact ⟨row, .keep (.inr (.inr (.inr ⟨rfl, sure⟩))), maskSound, rfl⟩
-      · exact ⟨_, .unseen notFast synchronized inFlight rfl (Nat.lt_of_not_le sure),
-          ⟨maskSound.1, maskSound.2⟩, rfl⟩
-  · simp only [not_and_or, not_not, not_lt] at live
-    exact ⟨row, .keep (live.imp_right (Or.imp_right Or.inl)), maskSound, rfl⟩
+      row.incarnation.send.una < row.incarnation.send.max ∧
+      newSack = true
+  · obtain ⟨hnone, hiss, hflt, hnew⟩ := hcond
+    by_cases hlt : row.incarnation.send_cold.sack_dups < 3#u8
+    · obtain ⟨nextDups, hadd, _⟩ := ok_of_spec (UScalar.add_spec
+        (x := row.incarnation.send_cold.sack_dups) (y := 1#u8) (by
+          have hltv : row.incarnation.send_cold.sack_dups.val < 3 := hlt
+          have h1 : (1#u8).val = 1 := rfl
+          have hmax : UScalar.max .U8 = 255 := by rw [UScalar.max_def]; decide
+          omega))
+      obtain ⟨mask, hmask, hdef, hsound⟩ :=
+        refresh_cold_mask_spec iR iM eR eM (TcpEffect.enterSackDupRow row nextDups)
+      exact ⟨_, .bump_inc hnone hiss hflt hnew hlt hadd hmask, hsound, hdef⟩
+    · obtain ⟨mask, hmask, hdef, hsound⟩ :=
+        refresh_cold_mask_spec iR iM eR eM
+          (TcpEffect.enterSackDupRow row row.incarnation.send_cold.sack_dups)
+      exact ⟨_, .bump_cap hnone hiss hflt hnew (Nat.le_of_not_lt hlt) hmask, hsound, hdef⟩
+  · have hkeep : row.incarnation.congestion.recovery ≠ .None ∨
+        row.incarnation.send.una ≤ row.incarnation.send.iss ∨
+        row.incarnation.send.max ≤ row.incarnation.send.una ∨
+        newSack = false := by
+      by_cases h1 : row.incarnation.congestion.recovery = .None
+      · by_cases h2 : row.incarnation.send.iss < row.incarnation.send.una
+        · by_cases h3 : row.incarnation.send.una < row.incarnation.send.max
+          · by_cases h4 : newSack = true
+            · exact absurd ⟨h1, h2, h3, h4⟩ hcond
+            · exact Or.inr (Or.inr (Or.inr (Bool.eq_false_iff.mpr h4)))
+          · exact Or.inr (Or.inr (Or.inl (Nat.le_of_not_lt h3)))
+        · exact Or.inr (Or.inl (Nat.le_of_not_lt h2))
+      · exact Or.inl h1
+    exact ⟨row, .keep hkeep, maskSound, rfl⟩
 
 /-- The additional SACK pass can enter recovery once three ACKs with new SACK
 octets arrive or the scoreboard marks the first segment lost. -/
@@ -254,7 +269,7 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
     (ceiling : row.incarnation.send.max.val ≤ seq.LIMIT.val)
     (congestionOk : CongestionWf row.incarnation.congestion row.incarnation.cc.cubic) :
     ∃ (next row1 : conn.Conn B E) (edge : U64),
-      TcpEffect.EnterSackDupStep iR iM eR eM row ece newSack row1 ∧
+      TcpEffect.EnterSackDupStep iR iM eR eM row newSack row1 ∧
       assemble.Runs.lost_edge eR eM row.sacked row.incarnation.congestion.mss = ok edge ∧
       arrive.Conn.enter_sack_recovery iR iM eR eM row ece ended newSack = ok next ∧
       next = { row with
@@ -275,8 +290,8 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
        (stops → next = row1) ∧ (¬ stops →
          SackRecoveryEntryFields row next)) := by
   let old := row.incarnation
-  obtain ⟨row1, dupStep, maskSound1, def1⟩ := enter_sack_dup_step_total iR iM eR eM row ece newSack maskSound
-  obtain ⟨dups1, credit1, mask1, hrow1, dups1Le⟩ := dupStep.exists_shape
+  obtain ⟨row1, dupStep, maskSound1, def1⟩ := enter_sack_dup_step_total iR iM eR eM row newSack maskSound
+  obtain ⟨dups1, mask1, hrow1⟩ := dupStep.exists_shape
   subst hrow1
   obtain ⟨edge, edgeRun, _⟩ := runs_lost_edge_total eR eM lwE row.sacked old.send.una.val old.send.max.val
     (TcpLayerSackInv.runsInv_mono board (Nat.le_succ _) (Nat.le_refl _)) ceiling old.congestion.mss congestionOk.1
@@ -303,12 +318,8 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
   obtain ⟨dataFlight, dataRun, dataValue⟩ := seq_sub0_spec flight old.send_cold.limited_sent
   obtain ⟨recover, recoverRun, recoverValue⟩ := seq_sub0_spec old.send.max 1#u64
   have properFlight : congestion.flight old.send.una old.send.max = ok flight := flightRun
-  let counted : conn.Conn B E := { row with
-    incarnation.cold_mask := mask1,
-    incarnation.send_cold := { row.incarnation.send_cold with
-      sack_dups := dups1, limited_credit := credit1 } }
   have start : ∃ (cg : congestion.Congestion) (cc : conn.Cc),
-      TcpEffect.EnterSackRecoveryCc counted dataFlight cg cc ∧
+      TcpEffect.EnterSackRecoveryCc { row with incarnation := { row.incarnation with cold_mask := mask1, send_cold := { row.incarnation.send_cold with sack_dups := dups1 } } } dataFlight cg cc ∧
       cg.mss = old.congestion.mss ∧ cg.repair = old.congestion.repair ∧ cg.ssthresh.val =
         lossThresholdFor (isCubic row.settings.algorithm) dataFlight.val old.congestion.mss.val := by
     cases algorithm : row.settings.algorithm with
@@ -329,14 +340,14 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
         .cubic algorithm run,
         mss, repair, by simpa [isCubic, lossThresholdFor, Nat.mul_comm 7] using threshold⟩
   obtain ⟨cg, cc, ccStep, mss, repair, threshold⟩ := start
-  let cappedCg := TcpEffect.enterSackCapSsthresh counted ece cg
+  let cappedCg := TcpEffect.enterSackCapSsthresh { row with incarnation := { row.incarnation with cold_mask := mask1, send_cold := { row.incarnation.send_cold with sack_dups := dups1 } } } ece cg
   have lowerBound : cappedCg.ssthresh.val ≤ cg.ssthresh.val := by
     dsimp only [cappedCg, TcpEffect.enterSackCapSsthresh]
     cases ece
     · exact Nat.le_refl _
     · change (TcpEffect.lesser cg.ssthresh old.congestion.ssthresh).val ≤ cg.ssthresh.val
       rw [TcpEffect.lesser_val]; exact Nat.min_le_left _ _
-  let entered := TcpEffect.enterSackPreCap counted ece ended cg cc
+  let entered := TcpEffect.enterSackPreCap { row with incarnation := { row.incarnation with cold_mask := mask1, send_cold := { row.incarnation.send_cold with sack_dups := dups1 } } } ece ended cg cc
   obtain ⟨window, th, cappedRun, _, cappedBound, _⟩ := cap_successive_loss_total iR iM eR eM entered
     old.congestion (by
       change cappedCg.mss.val ≤ 65535
@@ -344,26 +355,24 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
         dsimp only [cappedCg, TcpEffect.enterSackCapSsthresh]; cases ece <;> rfl
       rw [hm, mss]; exact congestionOk.1)
   let capped := { entered with incarnation.congestion.cwnd := window, incarnation.congestion.ssthresh := th }
-  let adjusted := TcpEffect.enterSackCapCwnd counted capped ece
+  let adjusted := TcpEffect.enterSackCapCwnd { row with incarnation := { row.incarnation with cold_mask := mask1, send_cold := { row.incarnation.send_cold with sack_dups := dups1 } } } capped ece
   let limited := (mask1 &&& conn.COLD_LIMITED) != 0#u8
   let clearedMask := if limited then mask1 &&& ~~~conn.COLD_LIMITED else mask1
-  let clearedCold :=
-    if limited then { counted.send_cold with limited_sent := 0#u64, limited_credit := 0#u8 }
-    else counted.send_cold
+  let clearedCold := if limited then { { old.send_cold with sack_dups := dups1 } with limited_sent := 0#u64, limited_credit := 0#u8 }
+    else { old.send_cold with sack_dups := dups1 }
   let cleared := { adjusted with incarnation.cold_mask := clearedMask, incarnation.send_cold := clearedCold }
   have clearRun : conn.Conn.clear_limited_transmit iR iM eR eM adjusted = ok cleared := by
     rewrite [conn.Conn.clear_limited_transmit_eq]
     have hcm : adjusted.incarnation.cold_mask = mask1 := by
       dsimp only [adjusted, TcpEffect.enterSackCapCwnd, capped, entered, TcpEffect.enterSackPreCap]
       cases ece <;> rfl
-    have hsc : adjusted.incarnation.send_cold = counted.send_cold := by
+    have hsc : adjusted.incarnation.send_cold = { old.send_cold with sack_dups := dups1 } := by
       dsimp only [adjusted, TcpEffect.enterSackCapCwnd, capped, entered, TcpEffect.enterSackPreCap]
       cases ece <;> rfl
     simp only [TcpLayerTopTimersTickRto.clearLimitedTransmit, hcm, hsc, cleared, clearedMask, clearedCold, limited]
     by_cases branch : ((mask1 &&& conn.COLD_LIMITED) != 0#u8) = true <;>
       simp only [branch, Bool.false_eq_true, ↓reduceIte]
-  have clearDeferred :
-      clearedMask.val &&& conn.COLD_DEFERRED.val = mask1.val &&& conn.COLD_DEFERRED.val := by
+  have clearDeferred : clearedMask.val &&& conn.COLD_DEFERRED.val = mask1.val &&& conn.COLD_DEFERRED.val := by
     unfold clearedMask
     split
     · rw [UScalar.val_and, Nat.and_assoc]
@@ -510,14 +519,14 @@ theorem enter_sack_recovery_retained_loss (lwE : PoolProofs.Lawful eR eM)
     (congestionOk : CongestionWf row.congestion row.cc.cubic)
     (run : arrive.Conn.enter_sack_recovery iR iM eR eM row ece ended newSack = ok next)
     (changed : next.congestion.recovery ≠ row.congestion.recovery) :
-    ∃ row1, TcpEffect.EnterSackDupStep iR iM eR eM row ece newSack row1 ∧
+    ∃ row1, TcpEffect.EnterSackDupStep iR iM eR eM row newSack row1 ∧
       SackRecoveryEntry eR eM lwE row1 next := by
   obtain ⟨out, row1, edge, dupStep, edgeRun, outRun, shape, _, _, _, _, _, _, _, stops, enters⟩ :=
     enter_sack_recovery_total iR iM eR eM lwE row ece ended newSack mask board floor ceiling congestionOk
   rw [run] at outRun
   have eq := TcpLayerArrive.ok_inj outRun
   subst out
-  obtain ⟨dups1, credit1, mask1, hrow1, dups1Le⟩ := dupStep.exists_shape
+  obtain ⟨dups1, mask1, hrow1⟩ := dupStep.exists_shape
   subst hrow1
   have allowed : ¬ (row.congestion.recovery ≠ .None ∨
       row.send.una.val - 1 < row.congestion.recover.val ∨
@@ -550,6 +559,39 @@ theorem enter_sack_recovery_retained_loss (lwE : PoolProofs.Lawful eR eM)
     send := by rw [shape],
     boundary := boundary,
     ecn := (enters allowed).ecn }⟩
+theorem limited_credit_total (mask credit : U8) (grant : Bool)
+    (room : grant = true → credit < 2#u8) :
+    ∃ mask' credit' : U8,
+      (if grant then do
+        let credit' ← credit + 1#u8
+        let mask' ← lift (mask ||| conn.COLD_LIMITED)
+        ok (mask', credit')
+      else ok (mask, credit)) = ok (mask', credit') ∧
+      (mask'.val &&& conn.COLD_TX.val) = (mask.val &&& conn.COLD_TX.val) ∧
+      (mask'.val &&& conn.COLD_RX.val) = (mask.val &&& conn.COLD_RX.val) ∧
+      (mask'.val &&& conn.COLD_DEFERRED.val) = (mask.val &&& conn.COLD_DEFERRED.val) := by
+  cases grant
+  · exact ⟨mask, credit, rfl, rfl, rfl, rfl⟩
+  · have bound : credit.val < 2 := room rfl
+    obtain ⟨next, added, _⟩ := ok_of_spec
+      (UScalar.add_spec (x := credit) (y := 1#u8) (by
+        have maxByte : UScalar.max .U8 = 255 := by
+          rw [UScalar.max_def]
+          simp [UScalarTy.numBits]
+        rw [maxByte]
+        change credit.val + 1 ≤ 255
+        omega))
+    have bit (k : Nat) (separate : (conn.COLD_LIMITED.val &&& k) = 0) :
+        ((mask ||| conn.COLD_LIMITED).val &&& k) = (mask.val &&& k) := by
+      rw [UScalar.val_or, Nat.and_or_distrib_right, separate, Nat.or_zero]
+    refine ⟨mask ||| conn.COLD_LIMITED, next, by simp only [↓reduceIte, added, bind_ok, lift],
+      bit _ ?_, bit _ ?_, bit _ ?_⟩
+    · rewrite [conn.COLD_LIMITED_eq, conn.COLD_TX_eq]
+      decide
+    · rewrite [conn.COLD_LIMITED_eq, conn.COLD_RX_eq]
+      decide
+    · rewrite [conn.COLD_LIMITED_eq, conn.COLD_DEFERRED_eq]
+      decide
 
 /-- `clear_limited_transmit` changes only the mask's Limited Transmit bit and
 the Limited Transmit counters. -/

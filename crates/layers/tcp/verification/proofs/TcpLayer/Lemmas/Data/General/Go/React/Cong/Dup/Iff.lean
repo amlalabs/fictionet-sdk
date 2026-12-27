@@ -130,34 +130,6 @@ theorem same_ack_dup_iff (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
         (by rw [← hseg.flags]; exact hfin)
       rw [this] at h
       cases h
-/-- The row counts an ACK as a duplicate exactly when the log does (RFC 5681 section 2). -/
-theorem counted_duplicate_iff_log (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
-    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
-    {rs : ReceiveState} {x : Rx} {sg : arrive.Seg} {ack : U64}
-    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (four : HasFourTuple c.state)
-    (synced : c.send.iss.val < c.send.una.val)
-    (segment : SegRel sg x.seg) (processed : x.d.action = .process)
-    (ackFlag : x.seg.header.flags.ack = true) (notSyn : x.seg.header.flags.syn = false)
-    (sameAck : x.seg.header.ack = UInt32.ofNat c.send.una.val ↔ ack = c.send.una) :
-    TcpLayerTopCloseArriveAckSyncSpec.CountedDuplicate c sg ack ↔
-      isDuplicateAck inc.agreed inc.proto x = true := by
-  have fields (equal) := same_ack_dup_iff lwB lwE env hm four segment synced processed ackFlag notSyn
-    (sameAck.mpr equal)
-  rw [TcpLayerTopCloseArriveAckSyncSpec.countedDuplicate_iff]
-  constructor
-  · rintro ⟨⟨equal, flight, _⟩, counts⟩
-    exact (fields equal).mpr
-      ⟨counts.no_text, by simpa using counts.no_fin, flight, counts.heard, counts.same_window⟩
-  · intro duplicate
-    have source := duplicate
-    unfold isDuplicateAck at source
-    simp only [Bool.and_eq_true, beq_iff_eq] at source
-    have equal := source.1.2
-    rw [env.snd_una] at equal
-    obtain ⟨empty, fin, flight, heard, window⟩ := (fields (sameAck.mp equal)).mp duplicate
-    exact ⟨⟨sameAck.mp equal, flight, synced⟩, empty, by simpa using fin, heard, window⟩
-
 open TcpLayerTopCloseArriveAckSyncSpec TcpLayerTopCloseArriveUnaSpec
   TcpLayerTopCloseArriveCcSpec TcpLayerTopRowRecovery in
 

@@ -92,7 +92,7 @@ theorem hlt_of_row {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (ntw : row.state ≠ .TimeWait) (est : established inc.agreed inc.proto = true) :
     row.send_cold.limited_credit ≠ 0#u8 →
       limitedTransmitAllowed inc.agreed (entries inc.log) = true :=
-  fun credit => (lt four ntw est credit).1
+  lt four ntw est
 
 /-- New data octets are the octets of the send stream below SND.MAX, counted from ISS + 1. -/
 theorem sentNew_le_max_sub_iss {Bf Rn : Type}

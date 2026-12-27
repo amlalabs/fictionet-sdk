@@ -601,38 +601,33 @@ theorem ingest_sack_blocks_hist (lwE : PoolProofs.Lawful eR eM) (c c' : conn.Con
     · rw [← hlimv]
       simpa only [h0, List.drop_zero] using witness
 
-/-- An octet `p` in `[U, M)` before the right edge (`lt32`) of a block ending in
-`(U, M]` lies below `U` plus that edge's offset. -/
-theorem lt_off_of_lt32 {U M p : Nat} (v : UInt32) (hUp : U ≤ p) (hpM : p < M)
-    (hspan : M - U < 2147483648) (hr : seqOff U v ≤ M - U)
-    (h : lt32 (UInt32.ofNat p) v = true) : p < U + seqOff U v := by
-  have hp : seqOff U (UInt32.ofNat p) = p - U :=
-    TcpLayerTopRowSackMerge.seqOff_ofNat hUp (by omega)
-  have := (TcpLayerTopRowSackMerge.lt32_seqOff_iff U (UInt32.ofNat p) v
-    (by omega) (by omega)).mp h
-  omega
-
-/-- An octet at or above the dropped marker that the scoreboard does not hold is in no reported
-block. -/
-theorem HistOk.uncovered {una maxSeq dropped p : Nat} {board : List (Nat × Nat)}
-    {history : List SackBlock} (ok : HistOk una maxSeq dropped board history)
-    (span : maxSeq - una < 2147483648) (above : una ≤ p) (below : p < maxSeq)
-    (marker : dropped ≤ p) (absent : ¬ inBoard board p) :
-    ∀ block ∈ history, ¬ (le32 block.left (UInt32.ofNat p) = true ∧
-      lt32 (UInt32.ofNat p) block.right = true) := by
-  rintro block member ⟨before, after⟩
-  have bound := (ok.right block member).2
-  have inside := lt_off_of_lt32 block.right above below span bound after
-  by_cases normal : 0 < seqOff una block.left ∧ seqOff una block.left < seqOff una block.right
-  · have here : seqOff una (UInt32.ofNat p) = p - una :=
-      TcpLayerTopRowSackMerge.seqOff_ofNat above (by omega)
-    have start := (TcpLayerTopRowSackMerge.le32_seqOff_iff una block.left (UInt32.ofNat p)
-      (by omega) (by omega)).mp before
-    rcases ok.hist block member normal.1 normal.2 with held | trimmed
-    · exact absent (held p (by omega) inside)
-    · omega
-  · have := ok.crossed block member normal
-    omega
+/-- An incoming block with a hole above the dropped marker cannot be contained
+in any reported block. The marker also accounts for blocks crossed by SND.UNA. -/
+theorem sack_hole_is_new {una maxSeq dropped : Nat} {board : List (Nat × Nat)}
+    {a : Agreed} {tr : List (Entry Msg)} {block : SackBlock} {p : Nat}
+    (span : maxSeq - una < 2147483648)
+    (history : HistOk una maxSeq dropped board (sackedBlocksSinceRto a tr))
+    (valid : specValid una maxSeq block = true)
+    (start : una + seqOff una block.left ≤ p) (stop : p < una + seqOff una block.right)
+    (aboveMarker : dropped ≤ p) (absent : ¬ inBoard board p) :
+    ((sackedBlocksSinceRto a tr).any (fun prior => SackBlock.within block prior)) = false := by
+  apply List.any_eq_false.mpr
+  intro prior member
+  cases contained : SackBlock.within block prior
+  · decide
+  · obtain ⟨_, bound⟩ := history.right prior member
+    have priorRight : seqOff una prior.right < 2147483648 := Nat.lt_of_le_of_lt bound span
+    have blockRight : seqOff una block.right < 2147483648 := by
+      simp only [specValid, Bool.and_eq_true] at valid
+      exact (TcpLayerTopRowSackMerge.lt32_base_iff una block.right).mp valid.1.2 |>.2
+    obtain ⟨right, left⟩ := sackWithin_offsets una block prior (by omega) blockRight priorRight
+      (sackedBlocksSinceRto_narrow a tr prior member) contained
+    by_cases normal : 0 < seqOff una prior.left ∧ seqOff una prior.left < seqOff una prior.right
+    · rcases history.hist prior member normal.1 normal.2 with present | trimmed
+      · exact (absent (present p (by have := left normal.2; omega) (by omega))).elim
+      · omega
+    · have := history.crossed prior member normal
+      omega
 
 /-- **The spec's history across a processed ACK at SND.UNA.** With SND.UNA
 unchanged, every block of the history ends in `(SND.UNA, SND.MAX]`, so the
@@ -708,6 +703,17 @@ theorem covered_of_off {U M p : Nat} (blk : SackBlock)
       (by omega) (by omega)).mpr (by omega),
     (TcpLayerTopRowSackMerge.lt32_seqOff_iff U (UInt32.ofNat p) blk.right
       (by omega) (by omega)).mpr (by omega)⟩
+
+/-- An octet `p` in `[U, M)` before the right edge (`lt32`) of a block ending in
+`(U, M]` lies below `U` plus that edge's offset. -/
+theorem lt_off_of_lt32 {U M p : Nat} (v : UInt32) (hUp : U ≤ p) (hpM : p < M)
+    (hspan : M - U < 2147483648) (hr : seqOff U v ≤ M - U)
+    (h : lt32 (UInt32.ofNat p) v = true) : p < U + seqOff U v := by
+  have hp : seqOff U (UInt32.ofNat p) = p - U :=
+    TcpLayerTopRowSackMerge.seqOff_ofNat hUp (by omega)
+  have := (TcpLayerTopRowSackMerge.lt32_seqOff_iff U (UInt32.ofNat p) v
+    (by omega) (by omega)).mp h
+  omega
 
 end TcpLayerTopRowSackNative
 

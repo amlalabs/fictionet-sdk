@@ -457,10 +457,28 @@ theorem accept_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
       · split at entryRun
         · obtain ⟨row1, dupStep, sacked, send, _, state, outcome⟩ :=
             TcpLayerTopDataGeneralGoReactCong.enter_sack_recovery_cong_with_epoch entryMss entryRun
-          obtain ⟨dups1, credit1, mask1, hrow1, dups1Le⟩ := dupStep.exists_shape
+          obtain ⟨dups1, mask1, hrow1⟩ := dupStep.exists_shape
           have hdups1Le : row1.send_cold.sack_dups.val ≤ 1 := by
-            rw [hrow1]
-            exact dups1Le.trans (Nat.succ_le_succ (Nat.le_of_eq (congrArg UScalar.val hsd3)))
+            cases dupStep with
+            | keep _ => rw [hsd3]; decide
+            | @bump_inc nextDups _ _ _ _ _ _ hadd hrefresh =>
+              obtain ⟨m0, hm0⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM
+                (TcpEffect.enterSackDupRow self3 nextDups)
+              have hrow1_eq := ok_inj (hrefresh.symm.trans hm0)
+              have hv : nextDups.val = self3.send_cold.sack_dups.val + (1#u8 : U8).val := by
+                have e := UScalar.add_spec (x := self3.send_cold.sack_dups) (y := 1#u8) (by
+                  have : self3.send_cold.sack_dups.val = 0 := congrArg UScalar.val hsd3
+                  scalar_tac)
+                rw [hadd] at e; simpa using e
+              have h0 : self3.send_cold.sack_dups.val = 0 := congrArg UScalar.val hsd3
+              have h1v : (1#u8 : U8).val = 1 := rfl
+              rw [hrow1_eq]; change nextDups.val ≤ 1; omega
+            | @bump_cap _ _ _ _ _ _ hrefresh =>
+              obtain ⟨m0, hm0⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM
+                (TcpEffect.enterSackDupRow self3 self3.incarnation.send_cold.sack_dups)
+              rw [ok_inj (hrefresh.symm.trans hm0)]
+              change self3.send_cold.sack_dups.val ≤ 1
+              rw [hsd3]; decide
           rcases outcome with same | ⟨sec1, ep1⟩
           · rw [same, hrow1]
             exact ⟨rfl, rfl, rfl, Or.inl ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩,
@@ -663,7 +681,7 @@ theorem accept_ack_ece_no_eceCut_congestion {B E : Type}
         · obtain ⟨row1, dupStep, -, -, -, -, outcome⟩ :=
             TcpLayerTopDataGeneralGoReactCong.enter_sack_recovery_cong entryMss entryRun
           rcases outcome with same | hsec
-          · obtain ⟨_, _, _, hs, _⟩ := dupStep.exists_shape
+          · obtain ⟨_, _, hs⟩ := dupStep.exists_shape
             rw [same, hs]; exact Or.inl ⟨rfl, rfl⟩
           · exact Or.inr ⟨row1, hsec⟩
         · rw [← ok_inj entryRun]; exact Or.inl ⟨rfl, rfl⟩

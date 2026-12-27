@@ -37,22 +37,19 @@ and `R + 4`. Each term:
 * `303 * L` and `82 * E * L`: the segment's text written into the receive
   buffer, around each early run it overlaps (one copy of at most `L` octets
   for each run, and one more);
-* `58236`: the fixed steps, the sizes' growth (`E + 1`, `R + 4`) included,
+* `57736`: the fixed steps, the sizes' growth (`E + 1`, `R + 4`) included,
   the floor a peer's MSS option is raised to (`conn::floored_send_mss`), the
   pacing of the reply to an empty segment past a closed window, CUBIC's
   one cut of a window of data and its application-limited time, the ECN
   setting of an old SYN,ACK, the persist timer started for text that waits,
   the user timeout of a listener's half-open connection, the millisecond
-  more of the time limits (`seq::full_limit`), the microsecond an ISN is
-  chosen at, the Limited Transmit credit of an ACK with new SACK blocks
-  (`allow_limited_transmit`), the receive window kept over a crossing of
-  active opens and up to the edge already advertised, and ECN turned off by
-  a SYN repeated without it.
+  more of the time limits (`seq::full_limit`), and the microsecond an ISN is
+  chosen at.
 
 The buffers' sizes (`S`, `V`) do not enter: the step copies only the
 segment's text. -/
 def arriveRowBound (R E F _S _V L : Nat) : Nat :=
-  58236 + 3112 * R + 1353 * E + 144 * F + 303 * L + 82 * E * L
+  57736 + 3112 * R + 1353 * E + 144 * F + 303 * L + 82 * E * L
 
 /-! ## Arrive-host lane -/
 
@@ -179,8 +176,8 @@ def tooLargeChosenBound (F R : Nat) : Nat := 10000 + 30 * F + 3 * R
 /-- One row's `plan_row`: a first SYN's ISS seated (its SipHash over the
 four-tuple at most `309` steps), one plan (`planBound`) and at most one
 build, whose header writes each of the `E` early runs (`8 * E`); the rest of
-its fixed steps, a wait resumed and the build included, at most `452`. -/
-def planRowBound (R E F S : Nat) : Nat := 452 + planBound R F S + 8 * E
+its fixed steps, the build's included, at most `450`. -/
+def planRowBound (R E F S : Nat) : Nat := 450 + planBound R F S + 8 * E
 
 /-- One `Tcp.offer`: the row read, ticked unless it was put off below and its
 user timeout is not reached (`151` steps), planned at most twice (a restart

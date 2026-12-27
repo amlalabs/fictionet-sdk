@@ -1,4 +1,3 @@
-import TcpLayer.Effect.Arrive.DuplicateSteps
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -519,16 +518,83 @@ theorem retrans_obs_append_quiet (a : Agreed) (tr es : List (Entry Msg)) (y : UI
     TcpLayerTopTimersTickRtoRmiLog.stall_append tcpEndpointConfig a y 0 es tr hquiet hout
   exact ⟨hstall, TcpLayerTopTimersTickRtoRmiLog.rtoProbeSince_append_quiet a y es tr hquiet hout⟩
 
+open TcpLayerArrive (bind_ok_inv ok_inj) in
 theorem duplicate_rk {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {x d : conn.Conn B E} {seg : arrive.Seg} {ece_block new_sack : Bool}
     (h : arrive.Conn.duplicate iR iM eR eM x seg ece_block new_sack = ok d) : RetKeep x d := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, -, -, rfl⟩ :=
-    TcpEffect.duplicate_writes iR iM eR eM h
-  exact RetKeep.refl _
+  unfold arrive.Conn.duplicate at h
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨first, firstRun, h⟩ := bind_ok_inv h
+  rw [TcpLayerHas.has_eq, bind_ok] at h
+  have firstFrame : RetKeep x first := by
+    split at firstRun
+    · obtain ⟨_, rfl⟩ := TcpLayerArrive.ep_round_check_result iR iM eR eM _ first false firstRun
+      exact RetKeep.refl _
+    · rw [← ok_inj firstRun]; exact RetKeep.refl _
+  split at h
+  · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+    simp only [uncurry_apply_pair] at h
+    split at h
+    · obtain ⟨_, _, _, rfl, -⟩ := TcpLayerArrive.sack_recovery_changes iR iM eR eM _ d h
+      exact firstFrame
+    · rw [← ok_inj h]; exact firstFrame
+  · obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+    obtain ⟨⟨_, _, _⟩, _, h⟩ := bind_ok_inv h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨credited, creditRun, h⟩ := bind_ok_inv h
+    have creditFrame : RetKeep x credited := by
+      split at creditRun
+      · rewrite [conn.Conn.end_limited_credit_eq] at creditRun
+        rw [← ok_inj creditRun]; exact firstFrame
+      · obtain ⟨⟨_, _⟩, _, creditRun⟩ := bind_ok_inv creditRun
+        obtain ⟨_, _, creditRun⟩ := bind_ok_inv creditRun
+        obtain ⟨⟨_, _⟩, _, creditRun⟩ := bind_ok_inv creditRun
+        rw [← ok_inj creditRun]; exact firstFrame
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨third, thirdRun, h⟩ := bind_ok_inv h
+    have thirdFrame : RetKeep x third := by
+      split at thirdRun
+      · obtain ⟨cleared, clearedRun, thirdRun⟩ := bind_ok_inv thirdRun
+        have clearedFrame := creditFrame.trans (clear_limited_transmit_rk clearedRun)
+        obtain ⟨prepared, preparedRun, thirdRun⟩ := bind_ok_inv thirdRun
+        have preparedFrame : RetKeep x prepared := by
+          split at preparedRun
+          · rw [← ok_inj preparedRun]; exact clearedFrame
+          · have hkeep := init_recovery_budget_rk (iR := iR) (iM := iM) (eR := eR) (eM := eM) preparedRun
+            exact clearedFrame.trans (show RetKeep cleared prepared from hkeep)
+        obtain ⟨capped, cappedRun, thirdRun⟩ := bind_ok_inv thirdRun
+        have cappedFrame : RetKeep x capped := by
+          split at cappedRun
+          · rw [← ok_inj cappedRun]; exact preparedFrame
+          · exact preparedFrame.trans (cap_successive_loss_rk cappedRun)
+        obtain ⟨eced, ecedRun, thirdRun⟩ := bind_ok_inv thirdRun
+        have ecedFrame : RetKeep x eced := by
+          split at ecedRun
+          · iterate 3 (obtain ⟨_, _, ecedRun⟩ := bind_ok_inv ecedRun)
+            rw [← ok_inj ecedRun]; exact cappedFrame
+          · rw [← ok_inj ecedRun]; exact cappedFrame
+        obtain ⟨⟨_, _⟩, _, thirdRun⟩ := bind_ok_inv thirdRun
+        obtain ⟨⟨send, _⟩, sendRun, thirdRun⟩ := bind_ok_inv thirdRun
+        have sameSend : send = eced.send := by
+          split at sendRun <;> exact (Prod.mk.inj (ok_inj sendRun)).1.symm
+        subst sameSend
+        have hkeep := refresh_cold_mask_rk (iR := iR) (iM := iM) (eR := eR) (eM := eM) thirdRun
+        exact ecedFrame.trans (show RetKeep eced third from hkeep)
+      · rw [← ok_inj thirdRun]; exact creditFrame
+    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+    simp only [uncurry_apply_pair] at h
+    split at h
+    · obtain ⟨_, _, _, rfl, -⟩ := TcpLayerArrive.sack_recovery_changes iR iM eR eM _ d h
+      exact thirdFrame
+    · rw [← ok_inj h]; exact thirdFrame
 
-open TcpLayerArrive (ok_inj) in
+open TcpLayerArrive (bind_ok_inv ok_inj) in
 /-- `after_ack` returning `.Go` keeps the retransmission state and the send record: only the LAST-ACK close (`.Drop`) rewrites them. -/
 theorem after_ack_go_rk {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}

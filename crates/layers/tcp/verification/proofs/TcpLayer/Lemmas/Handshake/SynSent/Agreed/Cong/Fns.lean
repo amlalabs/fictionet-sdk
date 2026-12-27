@@ -139,11 +139,9 @@ theorem isDuplicateAck_eqA (a a' : Agreed) {p : List Event} (h : NoProc p) (x : 
 
 theorem newSackInfo_eqA (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr)) :
     newSackInfo a tr = newSackInfo a' tr := by
-  have none : ∀ b : Agreed, newSackInfo b tr = false := fun b => by
-    unfold newSackInfo
-    dsimp only
-    rw [List.filter_eq_nil_iff.mpr]
-    · rfl
+  have hf : ∀ b : Agreed, (prefixes tr).filter (dupAckEntry b) = [] := by
+    intro b
+    rw [List.filter_eq_nil_iff]
     intro q hq
     obtain ⟨q1, e⟩ := q
     cases e with
@@ -151,9 +149,10 @@ theorem newSackInfo_eqA (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc 
       obtain ⟨r, hr⟩ := prefixes_mem hq
       have he : Entry.received x m ∈ tr := by rw [← hr]; simp
       have hp : (x.d.action == .process) = false := beq_false_of_ne (notProc_of_mem h he)
-      simp [dupAckEntry, isDuplicateAck, isSackDupAck, hp]
+      simp [dupAckEntry, isDuplicateAck, hp]
     | _ => simp [dupAckEntry]
-  rw [none a, none a']
+  unfold newSackInfo
+  rw [hf a, hf a']; rfl
 
 theorem acksNew_eqA (a a' : Agreed) {p : List Event} (h : NoProc p) (x : Rx) :
     acksNew a p x = acksNew a' p x := by
@@ -296,10 +295,12 @@ theorem limitedSent_eqA : limitedSent a tr = limitedSent a' tr := by
   intro count pe hpe
   have hq := np_prefixes h hpe
   rcases pe with ⟨pre, event⟩
-  cases event <;> simp only [limitedTransmitAllowed, dupAcks_eqA a a' hq, sackDupAcks_eqA a a' hq,
-    inRecovery_eqA a a' hq, newSackInfo_eqA a a' hq, flightSize_eqA a a' hq, sndState_agreed_noProc a a' _ hq,
+  cases event <;> simp only [limitedTransmitAllowed, dupAcks_eqA a a' hq, inRecovery_eqA a a' hq,
+    newSackInfo_eqA a a' hq, flightSize_eqA a a' hq, sndState_agreed_noProc a a' _ hq,
     acksNew_eqA a a' hq, newOctets_eqA a a' hq]
-  split_ifs <;> rfl
+  split_ifs with allowed
+  · exact (ite_eq_left_of_eq_true _ _ (eq_true allowed)).symm
+  · exact (ite_eq_right_of_eq_false _ _ (eq_false allowed)).symm
 
 theorem firstTransmissionIdx_eqA (y : UInt32) :
     firstTransmissionIdx a tr y = firstTransmissionIdx a' tr y := by

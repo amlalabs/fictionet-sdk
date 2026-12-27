@@ -413,23 +413,41 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
     change advanced.send_cold.sack_dups = 0#u8
     exact TcpLayerTopDataGeneralGoAdvCongCc.advance_una_inner_sack_dups_zero h3 (Or.inr s2Sound.2)
   obtain ⟨self4, h4, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
-  obtain ⟨dups4, credit4, mask4, e4⟩ : ∃ dups credit mask, self4 = { self3 with
+  obtain ⟨dups4, mask4, e4⟩ : ∃ dups mask, self4 = { self3 with
       incarnation := { self3.incarnation with
         cold_mask := mask,
-        send_cold := { self3.send_cold with sack_dups := dups, limited_credit := credit } } } := by
+        send_cold := { self3.send_cold with sack_dups := dups } } } := by
     split at h4
     · split at h4
       · split at h4
         · obtain ⟨row1, dupStep, -, -, -, -, outcome⟩ :=
             TcpLayerTopDataGeneralGoReactCong.enter_sack_recovery_cong
               (by rw [s3Mss]; exact hmss) h4
-          obtain ⟨dups1, credit1, mask1, hrow1, dups1Le⟩ := dupStep.exists_shape
+          obtain ⟨dups1, mask1, hrow1⟩ := dupStep.exists_shape
           rcases outcome with same | entry
-          · rw [same, hrow1]; exact ⟨_, _, _, rfl⟩
+          · rw [same, hrow1]; exact ⟨dups1, mask1, rfl⟩
           · exfalso
             have hdups1Le : row1.send_cold.sack_dups.val ≤ 1 := by
-              rw [hrow1]
-              exact dups1Le.trans (Nat.succ_le_succ (Nat.le_of_eq (congrArg UScalar.val hsd3)))
+              cases dupStep with
+              | keep _ => rw [hsd3]; decide
+              | @bump_inc nextDups _ _ _ _ _ _ hadd hrefresh =>
+                obtain ⟨m0, hm0⟩ := TcpLayerTier1.refresh_cold_mask_eq bR bM eR eM
+                  (TcpEffect.enterSackDupRow self3 nextDups)
+                have hrow1_eq := TcpLayerArrive.ok_inj (hrefresh.symm.trans hm0)
+                have hv : nextDups.val = self3.send_cold.sack_dups.val + (1#u8 : U8).val := by
+                  have e := UScalar.add_equiv self3.send_cold.sack_dups 1#u8
+                  rw [hadd] at e
+                  simp only [Result.match.ok] at e
+                  exact e.2.1
+                have h0 : self3.send_cold.sack_dups.val = 0 := congrArg UScalar.val hsd3
+                have h1v : (1#u8 : U8).val = 1 := rfl
+                rw [hrow1_eq]; change nextDups.val ≤ 1; omega
+              | @bump_cap _ _ _ _ _ _ hrefresh =>
+                obtain ⟨m0, hm0⟩ := TcpLayerTier1.refresh_cold_mask_eq bR bM eR eM
+                  (TcpEffect.enterSackDupRow self3 self3.incarnation.send_cold.sack_dups)
+                rw [TcpLayerArrive.ok_inj (hrefresh.symm.trans hm0)]
+                change self3.send_cold.sack_dups.val ≤ 1
+                rw [hsd3]; decide
             obtain ⟨edge, hedge, hlt⟩ := entry.2.2.2.1.resolve_left (by omega)
             rw [hrow1] at hedge hlt
             change assemble.Runs.lost_edge eR eM self3.sacked self3.congestion.mss = ok edge at hedge
@@ -442,18 +460,15 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
             have hw := hboard3.within _ hmem
             have hp := ((TcpLayerScoreboard.apart_iff _).mp hboard3.apart).1 _ hmem
             omega
-        · rw [← TcpLayerArrive.ok_inj h4]; exact ⟨_, _, _, rfl⟩
-      · rw [← TcpLayerArrive.ok_inj h4]; exact ⟨_, _, _, rfl⟩
-    · rw [← TcpLayerArrive.ok_inj h4]; exact ⟨_, _, _, rfl⟩
+        · rw [← TcpLayerArrive.ok_inj h4]; exact ⟨self3.send_cold.sack_dups, self3.cold_mask, rfl⟩
+      · rw [← TcpLayerArrive.ok_inj h4]; exact ⟨self3.send_cold.sack_dups, self3.cold_mask, rfl⟩
+    · rw [← TcpLayerArrive.ok_inj h4]; exact ⟨self3.send_cold.sack_dups, self3.cold_mask, rfl⟩
   subst e4
   -- the window, the zero-window probe, the idle timers and the state's own steps
   obtain ⟨last, tail, hgo⟩ := TcpEffect.accept_ack_tail hgo
   have e8 := after_ack_opened_cc hgo
     (by rw [show last.state = self3.state from congrArg (·.state) tail.1, s3State]; exact hst)
-  have keep : CcKeep { self3 with
-      incarnation.cold_mask := mask4,
-      incarnation.send_cold := { self3.send_cold with
-        sack_dups := dups4, limited_credit := credit4 } } c2 :=
+  have keep : CcKeep { self3 with incarnation := { self3.incarnation with cold_mask := mask4, send_cold := { self3.send_cold with sack_dups := dups4 } } } c2 :=
     (CcKeep.of_tail tail).trans e8.1
   have epoch : c2.cc.cubic = self3.cc.cubic := e8.2.trans (congrArg (·.cc.cubic) tail.1)
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -662,8 +677,13 @@ theorem accept_ack_iss_dup_cong (lwE : PoolProofs.Lawful eR eM)
         · obtain ⟨row1, dupStep, -, -, -, -, outcome⟩ :=
             TcpLayerTopDataGeneralGoReactCong.enter_sack_recovery_cong
               (by rw [s2Mss]; exact hmss) h4
-          have hrow1Eq : row1 = self2 :=
-            dupStep.kept _ _ _ _ (.inr (.inl (by change self2.send.una.val ≤ self2.send.iss.val; omega)))
+          have hrow1Eq : row1 = self2 := by
+            cases dupStep with
+            | keep _ => rfl
+            | bump_inc _ hsync _ _ _ _ _ =>
+              change self2.send.iss.val < self2.send.una.val at hsync; omega
+            | bump_cap _ hsync _ _ _ _ =>
+              change self2.send.iss.val < self2.send.una.val at hsync; omega
           cases hrow1Eq
           rcases outcome with same | entry
           · exact same

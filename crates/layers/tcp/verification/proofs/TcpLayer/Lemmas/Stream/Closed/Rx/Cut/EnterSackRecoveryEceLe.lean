@@ -155,14 +155,15 @@ theorem enter_sack_recovery_ece_le {row next : conn.Conn B E} {ended newSack : B
       next.congestion.cwnd.val ≤ row.congestion.cwnd.val ∧
       next.congestion.ssthresh.val ≤ row.congestion.ssthresh.val := by
   match TcpEffect.enter_sack_recovery_to_run iR iM eR eM run with
-  | .inRecovery _ dupStep | .beforeRecover _ dupStep _ _ =>
-    obtain ⟨_, _, _, hs, _⟩ := dupStep.exists_shape; rw [hs]; exact ⟨rfl, le_rfl, le_rfl⟩
+  | .inRecovery _ => exact ⟨rfl, le_rfl, le_rfl⟩
+  | .beforeRecover _ dupStep _ _ =>
+    obtain ⟨_, _, hs⟩ := dupStep.exists_shape; rw [hs]; exact ⟨rfl, le_rfl, le_rfl⟩
   | .noFlight _ _ _ _ => exact ⟨rfl, le_rfl, le_rfl⟩
   | .noLostEdge _ dupStep _ _ _ _ _ _ =>
-    obtain ⟨_, _, _, hs, _⟩ := dupStep.exists_shape; rw [hs]; exact ⟨rfl, le_rfl, le_rfl⟩
+    obtain ⟨_, _, hs⟩ := dupStep.exists_shape; rw [hs]; exact ⟨rfl, le_rfl, le_rfl⟩
   | .entered (dataFlight := dataFlight) (c := cg) (cc := cc1) (self1 := row1) (self2 := self1) (self4 := self3) (self5 := self4)
       _ dupStep _ _ _ _ _ _ _ ccStep capRun clearRun _ budgetRun finalRun =>
-    obtain ⟨_, _, _, hrow1, _⟩ := dupStep.exists_shape
+    obtain ⟨_, _, hrow1⟩ := dupStep.exists_shape
     subst hrow1
     have startMss : cg.mss = row.congestion.mss := by
       cases ccStep with

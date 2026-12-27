@@ -64,7 +64,6 @@ import TcpLayer.Lemmas.OpenGo.Reads.ReadsFinAckOwedClose
 import TcpLayer.Lemmas.OpenGo.RowRecords.AckHandoff
 import TcpLayer.Lemmas.OpenGo.RowRecords.AckHoldStart
 import TcpLayer.Lemmas.OpenGo.RowRecords.AckIwCountNonadvancing
-import TcpLayer.Lemmas.OpenGo.RowRecords.AckLtCredit
 import TcpLayer.Lemmas.OpenGo.RowRecords.AckRoundStage
 import TcpLayer.Lemmas.OpenGo.RowRecords.AckStageAfter
 import TcpLayer.Lemmas.OpenGo.RowRecords.DeferredRtoOriginProbeTime
@@ -275,7 +274,7 @@ theorem go_fw1SynCong {net : TcpProtoSpec.Network}
     · have hnsyn : (sndState inc.agreed (proj (entries inc.log))).synAcked = false := by
         change (sndState inc.agreed inc.proto).synAcked = false
         rw [(hm.snd_sync hst.four hlt).2.2.2.1, hu0]; simp
-      have hle := (hrec.2.2.2.sack_dups hst.four).le
+      have hle := hrec.2.2.2.sack_dups_le hst.four
       rw [TcpLayerTopHandshakeSynRecvGoCong.sackDupAcks_zero_of_not_synAcked _ _ hnsyn] at hle
       omega
     · have h0 := hrec.2.2.2.sack_dups_idle hst.four (by rw [hu0]; omega)
@@ -345,8 +344,7 @@ theorem ack_advance_open_floor {ack : U64}
         unaLimit henv.cong nsr ntw henv.next_lim henv.send_shift hack lifted adv within openPhase
         echo.1 echo.2
     obtain ⟨window, threshold⟩ := floor oldWindow oldThreshold
-    exact finish before after true tail.1 (outcome.imp (fun ⟨_, _, _, h⟩ => by rw [h]) id)
-      (by rw [beforeCong]; exact frame.mss_kept)
+    exact finish before after true tail.1 (outcome.imp (fun ⟨_, _, h⟩ => by rw [h]) id) (by rw [beforeCong]; exact frame.mss_kept)
       (by rw [beforeCong]; exact threshold) (by rw [beforeCong]; exact window)
   have noEcho : c.agreed.ecn = .Off ∨ (TcpProtoSpec.Flags.ofNat sg.flags.val).ece = false := by
     cases enabled : c.agreed.ecn
@@ -428,7 +426,7 @@ theorem ack_advance_fast_floor {ack : U64}
   have threshold := floor (fun on => Nat.lt_of_le_of_lt (hrec.2.1.fast_una_le hst.four fast)
     (hrec.2.1.fast_recover_lt_ru hst.four on fast)) oldThreshold
   rw [tail.1]
-  rcases outcome with ⟨_, _, _, same⟩ | ⟨_, entered, entry⟩
+  rcases outcome with ⟨_, _, same⟩ | ⟨_, entered, entry⟩
   · rw [same]
     refine ⟨threshold, fun openPhase => ?_⟩
     have past : c.congestion.recover.val < ack.val :=

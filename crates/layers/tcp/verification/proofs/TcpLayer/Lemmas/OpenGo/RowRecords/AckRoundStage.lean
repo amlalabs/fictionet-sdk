@@ -201,7 +201,7 @@ theorem ack_adv_recovery (adv : c.send.una.val < c2.send.una.val) :
         unaLimit henv.cong nsr ntw acked hack lifted advA hle cf henv.cold hsum
     refine ⟨?_, fun fast recover => ⟨cf, ?_⟩⟩
     · rw [tail.1]
-      rcases branch with ⟨_, _, _, same⟩ | ⟨-, -, entered⟩
+      rcases branch with ⟨_, _, same⟩ | ⟨-, -, entered⟩
       · rw [same]
         by_cases over : c.congestion.recover.val < ack.val
         · rw [(full over).1]; intro h; cases h
@@ -210,7 +210,7 @@ theorem ack_adv_recovery (adv : c.send.una.val < c2.send.una.val) :
     · rw [una2]
       refine Nat.le_of_not_lt fun over => ?_
       have fa := full over
-      rcases branch with ⟨_, _, _, same⟩ | ⟨-, -, entered⟩
+      rcases branch with ⟨_, _, same⟩ | ⟨-, -, entered⟩
       · rw [tail.1, same, fa.1] at fast
         cases fast
       · exact noEntry before after.congestion bu bm fa.2.1 entered (by rw [← tail.1]; exact recover)
@@ -238,7 +238,7 @@ theorem ack_adv_recovery (adv : c.send.una.val < c2.send.una.val) :
           unaLimit henv.cong nsr ntw henv.next_lim henv.send_shift hack lifted advA hle cf
           echo.1 echo.2
       exact quiet before after bu bm (by rw [bcong]) (by rw [bcong]; exact frame.recover_kept) tail
-        (branch.imp (fun ⟨_, _, _, h⟩ => by rw [h]) fun ⟨_, _, e⟩ => e)
+        (branch.imp (fun ⟨_, _, h⟩ => by rw [h]) fun ⟨_, _, e⟩ => e)
     · have noEcho : c.agreed.ecn = .Off ∨ (TcpProtoSpec.Flags.ofNat sg.flags.val).ece = false := by
         cases enabled : c.agreed.ecn
         · exact Or.inl rfl
@@ -278,23 +278,6 @@ theorem fast_recover_below_max (cf : c.congestion.recovery = .Fast) :
     ((fastIff.mp cf).elim (fun r => inRecovery r) id)
   exact (episodes ep hep).2.2.2.1
 
-omit hrel hR hNB hDue hcs hack hrun hout x hx es hlog hes in
-/-- At SND.UNA = ISS the row is FIN-WAIT-1 or CLOSING with no text queued, so at most our SYN and
-FIN are in flight. -/
-theorem una_iss_short (same : c.send.una = c.send.iss) :
-    (c.state = .FinWait1 ∨ c.state = .Closing) ∧ c.send.max.val ≤ c.send.iss.val + 2 := by
-  have closeRow : c.state = .FinWait1 ∨ c.state = .Closing := by
-    rcases (hRows.syn_una_iss_sync at_ c hslot hst.four).2 same with e | e | e | e
-    · rcases henv.state with s | s | s | s | s | s <;> rw [s] at e <;> cases e
-    · rcases henv.state with s | s | s | s | s | s <;> rw [s] at e <;> cases e
-    · exact Or.inl e
-    · exact Or.inr e
-  refine ⟨closeRow, ?_⟩
-  rcases closeRow with e | e
-  · exact TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_max_le hRows hslot hm e same
-  · exact TcpLayerTopHandshakeSynRecvGoCong.iss_max_le_of_no_text hRows hslot hst.four
-      (hrec.2.1.closing_no_text e same) same
-
 omit hrel hR hNB hDue hcs hrun hout x hx es hlog hes in
 /-- A non-advancing ACK at SND.UNA = ISS keeps the recovery state: the row is
 FIN-WAIT-1 or CLOSING without text (`syn_una_iss_sync`, `closing_no_text`), SND.MAX <=
@@ -309,13 +292,24 @@ theorem iss_recovery_kept (notAdv : c2.send.una = c.send.una)
     rw [una, ite_eq_left adv] at notAdv
     rw [notAdv] at adv
     exact Nat.lt_irrefl _ adv
-  obtain ⟨closeRow, max2⟩ := una_iss_short hRows hslot hst hm hrec henv same
+  -- at SND.UNA = ISS the row is FIN-WAIT-1 or CLOSING with no text queued
+  have closeRow : c.state = .FinWait1 ∨ c.state = .Closing := by
+    rcases (hRows.syn_una_iss_sync at_ c hslot hst.four).2 same with e | e | e | e
+    · rcases henv.state with s | s | s | s | s | s <;> rw [s] at e <;> cases e
+    · rcases henv.state with s | s | s | s | s | s <;> rw [s] at e <;> cases e
+    · exact Or.inl e
+    · exact Or.inr e
+  have max2 : c.send.max.val ≤ c.send.iss.val + 2 := by
+    rcases closeRow with e | e
+    · exact TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_max_le hRows hslot hm e same
+    · exact TcpLayerTopHandshakeSynRecvGoCong.iss_max_le_of_no_text hRows hslot hst.four
+        (hrec.2.1.closing_no_text e same) same
   have hsd : c.send_cold.sack_dups.val < 3 := by
     by_cases hlt : c.send.iss.val < c.send.max.val
     · have hnsyn : (sndState inc.agreed (proj (entries inc.log))).synAcked = false := by
         change (sndState inc.agreed inc.proto).synAcked = false
         rw [(hm.snd_sync hst.four hlt).2.2.2.1, same]; simp
-      have hle := (hrec.2.2.2.sack_dups hst.four).le
+      have hle := hrec.2.2.2.sack_dups_le hst.four
       rw [TcpLayerTopHandshakeSynRecvGoCong.sackDupAcks_zero_of_not_synAcked _ _ hnsyn] at hle
       omega
     · have h0 := hrec.2.2.2.sack_dups_idle hst.four (by rw [same]; omega)
@@ -354,13 +348,23 @@ theorem ack_issGuardCore (notAdv : c2.send.una = c.send.una)
     rw [una, ite_eq_left adv] at notAdv
     rw [notAdv] at adv
     exact Nat.lt_irrefl _ adv
-  obtain ⟨closeRow, max2⟩ := una_iss_short hRows hslot hst hm hrec henv same
+  have closeRow : c.state = .FinWait1 ∨ c.state = .Closing := by
+    rcases (hRows.syn_una_iss_sync at_ c hslot hst.four).2 same with e | e | e | e
+    · rcases henv.state with s | s | s | s | s | s <;> rw [s] at e <;> cases e
+    · rcases henv.state with s | s | s | s | s | s <;> rw [s] at e <;> cases e
+    · exact Or.inl e
+    · exact Or.inr e
+  have max2 : c.send.max.val ≤ c.send.iss.val + 2 := by
+    rcases closeRow with e | e
+    · exact TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_max_le hRows hslot hm e same
+    · exact TcpLayerTopHandshakeSynRecvGoCong.iss_max_le_of_no_text hRows hslot hst.four
+        (hrec.2.1.closing_no_text e same) same
   have hsd : c.send_cold.sack_dups.val < 3 := by
     by_cases hlt : c.send.iss.val < c.send.max.val
     · have hnsyn : (sndState inc.agreed (proj (entries inc.log))).synAcked = false := by
         change (sndState inc.agreed inc.proto).synAcked = false
         rw [(hm.snd_sync hst.four hlt).2.2.2.1, same]; simp
-      have hle := (hrec.2.2.2.sack_dups hst.four).le
+      have hle := hrec.2.2.2.sack_dups_le hst.four
       rw [TcpLayerTopHandshakeSynRecvGoCong.sackDupAcks_zero_of_not_synAcked _ _ hnsyn] at hle
       omega
     · have h0 := hrec.2.2.2.sack_dups_idle hst.four (by rw [same]; omega)
@@ -511,7 +515,7 @@ the native test `rwg_fast_recover_lt_reduced_until`. -/
 theorem ack_fastRecoverLtRu (on : c.agreed.ecn = .On) (fast : c2.congestion.recovery = .Fast) :
     c2.congestion.recover.val < c2.ecn.reduced_until.val := by
   obtain ⟨ack, -, -, -, r, stage, -, una, smax, cong, ecn2⟩ := ack_stage henv hack
-  obtain ⟨prepared, acked, selected, _, facts⟩ := stage
+  obtain ⟨prepared, acked, selected, facts⟩ := stage
   have frame := facts.ece_frame
   have pu := facts.prepared_una
   have pm := facts.prepared_max
@@ -574,7 +578,7 @@ theorem ack_fastRecoverLtRu (on : c.agreed.ecn = .On) (fast : c2.congestion.reco
     · have prepFast (rr : acked.congestion.recovery = prepared.congestion.recovery) :
           c.congestion.recovery = .Fast := by
         rw [← frame.recovery_kept, ← rr, ← cg2]; exact fast
-      obtain ⟨atUna, drun⟩ | ⟨e, _⟩ := dupRun adv
+      obtain ⟨_, ⟨atUna, drun⟩ | ⟨e, _⟩, _⟩ := dupRun adv
       · have hmss : prepared.congestion.mss.val ≤ 65535 := by rw [frame.mss_kept]; exact henv.cong.1
         obtain ⟨-, -, -, -, dag, nog, yesg⟩ :=
           TcpLayerTopDataGeneralGoSameAckFields.duplicate_ecn hmss drun
@@ -786,13 +790,16 @@ theorem ack_nonadvancing_initial_window (same : c2.send.una = c.send.una)
 
 omit hrel hR hRows hNB hDue hslot hst hcs hm hrec hrun hout x hx es hlog hes in
 theorem ack_nonadvancing_credit (same : c2.send.una = c.send.una)
-    (notFast : c2.congestion.recovery ≠ .Fast) (sackOff : c.agreed.sack = .Off)
-    (active : c2.send_cold.limited_credit ≠ 0#u8) :
+    (notFast : c2.congestion.recovery ≠ .Fast) (active : c2.send_cold.limited_credit ≠ 0#u8) :
     ∃ ack, seq.lift_seq c.send.una sg.ack = ok ack ∧
       ((¬ TcpLayerTopCloseArriveAckSyncSpec.CountedDuplicate c sg ack ∧
           c2.send_cold.limited_credit = c.send_cold.limited_credit) ∨
         (TcpLayerTopCloseArriveAckSyncSpec.CountedDuplicate c sg ack ∧
-          c2.congestion.duplicate_acks.val < 3)) := by
+          c2.congestion.duplicate_acks.val < 3 ∧
+          (c.agreed.sack = .Off ∨ TcpLayerTopCloseArriveAckSyncSpec.SackLearned
+            mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+            mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+            c sack sack_len))) := by
   obtain ⟨ack, lifted, _, r, stage, after, una⟩ := ack_stage_after henv hack
   have go := TcpLayerTopAckStageGate.after_ack_go_gate _ _ _ _ r c2 after
   have step : ¬ c.send.una.val < ack.val := by
@@ -803,7 +810,7 @@ theorem ack_nonadvancing_credit (same : c2.send.una = c.send.una)
   refine ⟨ack, lifted, ?_⟩
   rw [go.send_cold, go.congestion]
   exact stage.nonadvancing_credit _ _ _ _ henv.cong.1 step
-    (by rw [← go.congestion]; exact notFast) sackOff (by rw [← go.send_cold]; exact active)
+    (by rw [← go.congestion]; exact notFast) (by rw [← go.send_cold]; exact active)
 
 omit hrel hNB hDue hrun hout es hlog hes in
 /-- `RowRecovery.lost_owed` of `c2`: a `Lost` resend stays owed only in fast recovery across the

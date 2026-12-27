@@ -89,7 +89,7 @@ private theorem enter_sack_recovery_cong_and_floor {row next : conn.Conn B E}
     {ece ended newSack : Bool}
     (hmss : row.congestion.mss.val ≤ 65535)
     (run : arrive.Conn.enter_sack_recovery iR iM eR eM row ece ended newSack = ok next) :
-    (∃ row1, TcpEffect.EnterSackDupStep iR iM eR eM row ece newSack row1 ∧
+    (∃ row1, TcpEffect.EnterSackDupStep iR iM eR eM row newSack row1 ∧
       next.sacked = row.sacked ∧ next.send = row.send ∧ next.settings = row.settings ∧
       next.state = row.state ∧
       (next = row1 ∨ (SackEntryCong (eR := eR) (eM := eM) row1 row1.sacked next.congestion ∧
@@ -100,8 +100,8 @@ private theorem enter_sack_recovery_cong_and_floor {row next : conn.Conn B E}
       (row.congestion.mss.val ≤ row.congestion.cwnd.val →
         next.congestion.mss.val ≤ next.congestion.cwnd.val)) := by
   have keptStep {row1 : conn.Conn B E}
-      (hdup : TcpEffect.EnterSackDupStep iR iM eR eM row ece newSack row1) (h : next = row1) :
-      (∃ r1, TcpEffect.EnterSackDupStep iR iM eR eM row ece newSack r1 ∧
+      (hdup : TcpEffect.EnterSackDupStep iR iM eR eM row newSack row1) (h : next = row1) :
+      (∃ r1, TcpEffect.EnterSackDupStep iR iM eR eM row newSack r1 ∧
         next.sacked = row.sacked ∧ next.send = row.send ∧ next.settings = row.settings ∧
         next.state = row.state ∧
         (next = r1 ∨ (SackEntryCong (eR := eR) (eM := eM) r1 r1.sacked next.congestion ∧
@@ -112,17 +112,18 @@ private theorem enter_sack_recovery_cong_and_floor {row next : conn.Conn B E}
         (row.congestion.mss.val ≤ row.congestion.cwnd.val →
           next.congestion.mss.val ≤ next.congestion.cwnd.val)) := by
     subst h
-    obtain ⟨dups0, credit0, mask0, hr1, dups0Le⟩ := hdup.exists_shape
+    obtain ⟨dups0, mask0, hr1⟩ := hdup.exists_shape
     subst hr1
     exact ⟨⟨_, hdup, rfl, rfl, rfl, rfl, Or.inl rfl⟩, fun ss => ⟨ss, id⟩⟩
   cases TcpEffect.enter_sack_recovery_to_run iR iM eR eM run with
-  | inRecovery _ dupStep | beforeRecover _ dupStep _ _ => exact keptStep dupStep rfl
+  | inRecovery notNone => exact keptStep (.keep (Or.inl notNone)) rfl
+  | beforeRecover _ dupStep _ _ => exact keptStep dupStep rfl
   | noFlight _ _ _ emptyFlight => exact keptStep (.keep (Or.inr (Or.inr (Or.inl emptyFlight)))) rfl
   | noLostEdge _ dupStep _ _ _ _ _ _ => exact keptStep dupStep rfl
   | @entered unaPrev edge flight dataFlight maxPrev cg cc row1 self1 self3 self4 _
       hr dupStep unaPrevOk pastRecover inFlight edgeOk triggered flightRun dataRun
       ccStep capRun clearRun recRun budgetRun refreshRun =>
-  obtain ⟨dups0, credit0, mask0, hrow1, dups0Le⟩ := dupStep.exists_shape
+  obtain ⟨dups0, mask0, hrow1⟩ := dupStep.exists_shape
   subst hrow1
   have prevVal : unaPrev.val = row.send.una.val - 1 := by
     obtain ⟨f, fRun, fVal⟩ :=
@@ -183,7 +184,7 @@ private theorem enter_sack_recovery_cong_and_floor {row next : conn.Conn B E}
   let row1' : conn.Conn B E := { row with
     incarnation := { row.incarnation with
       cold_mask := mask0,
-      send_cold := { row.incarnation.send_cold with sack_dups := dups0, limited_credit := credit0 } } }
+      send_cold := { row.incarnation.send_cold with sack_dups := dups0 } } }
   let capped := TcpEffect.enterSackCapSsthresh row1' ece cg
   have thresholdFacts : capped.mss = row.congestion.mss ∧ capped.ssthresh.val ≤ cg.ssthresh.val := by
     dsimp only [capped, TcpEffect.enterSackCapSsthresh]
@@ -416,7 +417,7 @@ private theorem enter_sack_recovery_cong_and_floor {row next : conn.Conn B E}
 theorem enter_sack_recovery_cong_with_epoch {row next : conn.Conn B E} {ece ended newSack : Bool}
     (hmss : row.congestion.mss.val ≤ 65535)
     (run : arrive.Conn.enter_sack_recovery iR iM eR eM row ece ended newSack = ok next) :
-    ∃ row1, TcpEffect.EnterSackDupStep iR iM eR eM row ece newSack row1 ∧
+    ∃ row1, TcpEffect.EnterSackDupStep iR iM eR eM row newSack row1 ∧
       next.sacked = row.sacked ∧ next.send = row.send ∧ next.settings = row.settings ∧
       next.state = row.state ∧
       (next = row1 ∨ (SackEntryCong (eR := eR) (eM := eM) row1 row1.sacked next.congestion ∧
@@ -437,7 +438,7 @@ theorem enter_sack_recovery_floor {row next : conn.Conn B E} {ece ended newSack 
 theorem enter_sack_recovery_cong {row next : conn.Conn B E} {ece ended newSack : Bool}
     (hmss : row.congestion.mss.val ≤ 65535)
     (run : arrive.Conn.enter_sack_recovery iR iM eR eM row ece ended newSack = ok next) :
-    ∃ row1, TcpEffect.EnterSackDupStep iR iM eR eM row ece newSack row1 ∧
+    ∃ row1, TcpEffect.EnterSackDupStep iR iM eR eM row newSack row1 ∧
       next.sacked = row.sacked ∧ next.send = row.send ∧ next.settings = row.settings ∧
       next.state = row.state ∧
       (next = row1 ∨ SackEntryCong (eR := eR) (eM := eM) row1 row1.sacked next.congestion) := by

@@ -339,7 +339,7 @@ theorem accept_ack_sync_detail_spec
       accept_ack_stage_core iR iM eR eM lwB lwE c seg sack sack_len ack hir hstate hcms hsend_buf
         flightWf hsacked hiss_lo hiss_hi huna_ge _huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound
         hflight_usize
-    obtain ⟨_, _, _, _, stage⟩ := sackStage
+    obtain ⟨_, _, _, stage⟩ := sackStage
     obtain ⟨_, _, _, _, _, _, _, owner, _⟩ := after_ack_congestion_frame iR iM eR eM r haa
     have keptOwner : c'.orphaned = c.orphaned := owner.trans stage.row_owner
     have recvStorage := And.intro bufferStorage earlyStorage

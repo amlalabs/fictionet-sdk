@@ -302,7 +302,7 @@ theorem ack_cases (hcong : c'.congestion = c2.congestion)
         have estAfter : established inc'.agreed inc'.proto = true := by
           rw [estEq, newAck, Bool.or_true]
         have una2 : c2.send.una = ack := by simpa only [adv, ↓reduceIte] using una
-        obtain ⟨prepared, acked, selected, _, facts⟩ := stage
+        obtain ⟨prepared, acked, selected, facts⟩ := stage
         have advance := facts.advancing
         have outcome := facts.sack_outcome
         have ackedUna := facts.acked_una
@@ -567,17 +567,17 @@ theorem ack_dupIdle (hcong : c'.congestion = c2.congestion)
   have four' : HasFourTuple c2.state → HasFourTuple c.state := fun _ => hst.four
   have hagreed := go_agreed henv hout
   obtain ⟨_, hu, hnxt, _, _, _⟩ := ack_snd_before hR hRows hslot hst hcs hm henv
-  obtain ⟨hu', _, _, _, smax⟩ :=
+  obtain ⟨_, _, _, _, smax⟩ :=
     ack_snd_after hR hRows hslot hst hcs hm henv hack x hx segment ackFlag
-  refine TcpLayerTopRowRecovery.DupIdle.received hrec.1.dup_idle four' hu hnxt hu' smax
-    (fun hno => ?_) hagreed hlog react
+  refine TcpLayerTopRowRecovery.DupIdle.received hrec.1.dup_idle four' hu hnxt (fun hno => ?_)
+    hagreed hlog react
   rcases ack_cases hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes
       hcong segment notSyn ackFlag with
     ⟨hack1, _⟩ | ⟨_, _, una, _⟩ | ⟨hack1, _⟩ | ⟨_, _, una, _⟩
   · rw [hack1] at hno; cases hno
-  · exact una
+  · exact ⟨una, smax⟩
   · rw [hack1] at hno; cases hno
-  · exact una
+  · exact ⟨una, smax⟩
 
 omit hrel hNB hDue hrun in
 /-- **`RowRecovery.fast_gate` of the row after the ACK stage** (`AckSackStage.gate`): the row
@@ -587,8 +587,7 @@ new, or this ACK of new data at or below `recover`, which keeps the episode open
 theorem ack_fastGate (segment : SegRel sg arv.segment)
     (ackFlag : arv.segment.header.flags.ack = true) :
     TcpLayerTopRowRecovery.FastGate c2 inc' ∧
-    (c.send.una.val < c2.send.una.val → c.agreed.sack = .Off →
-      c2.send_cold.limited_credit = 0#u8) ∧
+    (c.send.una.val < c2.send.una.val → c2.send_cold.limited_credit = 0#u8) ∧
     (c.send.una.val < c2.send.una.val → c2.send.una.val = c.send.iss.val + 1 →
       c2.congestion.recovery ≠ .Fast →
       TcpLayerTopAckStageGate.iwBit c2 = conn.COLD_IW.val) := by
@@ -631,8 +630,8 @@ theorem ack_fastGate (segment : SegRel sg arv.segment)
     rw [una2, ite_eq_right hn] at adv
     exact (Nat.lt_irrefl _ adv).elim
   suffices result : TcpLayerTopRowRecovery.FastGate c2 inc' by
-    refine ⟨result, fun adv sackOff => ?_, fun adv initial notFast => ?_⟩
-    · rw [go.send_cold]; exact gCredit (advances adv) sackOff
+    refine ⟨result, fun adv => ?_, fun adv initial notFast => ?_⟩
+    · rw [go.send_cold]; exact gCredit (advances adv)
     · have step := advances adv
       rw [una2, ite_eq_left step] at initial
       have notFast' : r.congestion.recovery ≠ .Fast := by rw [← go.congestion]; exact notFast
@@ -641,7 +640,7 @@ theorem ack_fastGate (segment : SegRel sg arv.segment)
       exact gInitial step initial notFast'
   -- the repair mode is kept by the stage (`AckSackStage`'s last clause)
   have repair2 : c2.congestion.repair = c.congestion.repair := by
-    obtain ⟨_, _, _, _, facts⟩ := stage
+    obtain ⟨_, _, _, facts⟩ := stage
     rw [go.congestion]; exact facts.row_repair
   intro _
   refine ⟨fun ne => ?_, fun _ sackOn => ?_, fun hc => ?_, fun fast => ?_⟩

@@ -338,14 +338,26 @@ end IwNative
 
 /-! ## The Limited Transmit credit across the emit (`LtCredit`) -/
 
-/-- A send without SYN keeps Limited Transmit open: our SYNs are kept. -/
-theorem ltOpen_snoc_sent {a : Agreed} {tr : List (Entry Msg)} {x : Tx} {m : SendMore}
-    (hs : x.seg.isSyn = false) (h : TcpLayerTopRowRecovery.LtOpen a tr) :
-    TcpLayerTopRowRecovery.LtOpen a (tr ++ [.sent x m]) := by
-  refine h.snoc (fun _ _ => nofun) (fun _ => nofun) (fun _ _ => nofun) ?_
-  rw [TcpLayerTopRowRecovery.proj_snoc_sent]
-  unfold sackAgreed
-  rw [TcpLayerTopInv.ourSyns_snoc_sent_keep _ _ hs, TcpLayerTopTimersSendRfc.peerSyn_snoc_sent]
+/-- A send without SYN keeps the log's Limited Transmit verdict: no arrival, no timeout, and our
+SYNs kept. -/
+theorem limitedTransmitAllowed_snoc_sent {a : Agreed} {tr : List (Entry Msg)} {x : Tx}
+    {m : SendMore} (hs : x.seg.isSyn = false) (h : limitedTransmitAllowed a tr = true) :
+    limitedTransmitAllowed a (tr ++ [.sent x m]) = true := by
+  have hr : inRecovery a (tr ++ [.sent x m]) = inRecovery a tr := by
+    unfold inRecovery
+    rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append, List.foldl_cons,
+      List.foldl_nil]
+  have hd : dupAcks a (tr ++ [.sent x m]) = dupAcks a tr :=
+    TcpLayerTopRowRecovery.dupAcks_snoc_nonrx a tr _ (fun _ _ e => by cases e) (fun _ e => by cases e)
+  have hsa : sackAgreed (proj (tr ++ [.sent x m])) = sackAgreed (proj tr) := by
+    rw [TcpLayerTopRowRecovery.proj_snoc_sent]
+    unfold sackAgreed
+    rw [TcpLayerTopInv.ourSyns_snoc_sent_keep _ _ hs, TcpLayerTopTimersSendRfc.peerSyn_snoc_sent]
+  have hn := TcpLayerTopRowRecovery.newSackInfo_snoc_not_received a tr (.sent x m)
+    (fun _ _ e => by cases e)
+  unfold limitedTransmitAllowed at h ⊢
+  simp only at h ⊢
+  rw [hr, hd, hsa, hn]; exact h
 
 /-- Established after the emit: our SYN is acknowledged on the row (`snd_sync`). -/
 theorem emit_iss_lt_una (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
@@ -396,7 +408,7 @@ theorem emit_not_syn (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' 
     omega
 
 /-- **`RowRecovery.lt_credit` across the emit**: the credit never rises (`sent_credit`), and the
-log stays open to Limited Transmit after a send without SYN. -/
+log's verdict is kept by a send without SYN. -/
 theorem emit_lt_credit (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : RowRecovery row inc) :
     TcpLayerTopRowIwCount.LtCredit row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
@@ -427,7 +439,7 @@ theorem emit_lt_credit (C : EmitRecCtx mem laws config key cookieKey deviceMtu s
     all_goals (have e2 : row.incarnation.state = .TimeWait := htw0; rw [e2] at e1; cases e1))
   have old := h.lt_credit C.hfour ntw0 e c0
   rw [hag, hent]
-  exact ltOpen_snoc_sent (emit_not_syn C e) old
+  exact limitedTransmitAllowed_snoc_sent (emit_not_syn C e) old
 
 /-! ## The initial window's count across the emit (`IwCount`) -/
 

@@ -85,7 +85,8 @@ theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
     lastSend h.last_send_sync, fun f => origin (h.deferred_origin (four f)),
     sinceFar h.una_since_far, flightCover h.flight_cover,
     h.resent_sync.append_quiet four iss una smax resentEnd recovery agreed log quiet,
-    h.dup_idle.append four una smax agreed log (fun e he => (quiet e he).neutral), fastGate h.fast_gate,
+    DupIdle.of_same h.dup_idle four una smax (Or.inl (by
+      rw [agreed, log, append_quiet_of_snoc _ (dupAcks_snoc_quiet inc.agreed) _ _ quiet])), fastGate h.fast_gate,
     h.go_back.of_step_quiet (fun hf hlt _ => ⟨four hf, by rw [← next, ← smax]; exact hlt,
         Nat.le_of_eq (by rw [una]), Nat.le_of_eq (by rw [next])⟩) agreed es log
       (fun e he t => (quiet e he).2.1 t),
@@ -196,9 +197,9 @@ theorem RowRecovery.backoff {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnUnsampled_of_timeout hlog quiet, rtoEst h.rto_est_sync,
     lastSend h.last_send_sync, fun f => origin (h.deferred_origin (four' f)),
     sinceFar h.una_since_far, flightCover h.flight_cover, resent h.resent_sync,
-    dupIdle_of_noDups (by
-      rw [agreed, hlog]
-      exact (noDups_snoc_timer t).append fun e he => (quiet e he).neutral), fastGate h.fast_gate,
+    dupIdle_of_zero (by
+      rw [agreed, hlog, append_quiet_of_snoc _ (dupAcks_snoc_quiet inc.agreed) _ _ quiet,
+        dupAcks_snoc_timer_zero]), fastGate h.fast_gate,
     GoBackCover.of_caught (Nat.le_of_eq rewind),
     GoBackPending.of_rewind hlog quiet agreed hout hnxt una smax rewind flightLe,
     RxtHigh.of_noEp (by
@@ -505,7 +506,8 @@ theorem RowRecovery.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
     lastSend h.last_send_sync, fun f => origin (h.deferred_origin (four f)),
     sinceFar h.una_since_far, flightCover_of_idle (by rw [una, smax, idle]),
     h.resent_sync.of_same four iss una smax resentEnd recovery hpositions (fun _ => by rw [hp, agreed]),
-    h.dup_idle.append four una smax agreed log (by simp), fastGate h.fast_gate,
+    DupIdle.of_same h.dup_idle four una smax (Or.inl (by
+      rw [agreed, log, dupAcks_snoc_nonrx _ _ _ (fun _ _ h => by cases h) (fun _ h => by cases h)])), fastGate h.fast_gate,
     h.go_back.of_step_quiet (fun hf hlt _ => ⟨four hf, by rw [← next, ← smax]; exact hlt,
         Nat.le_of_eq (by rw [una]), Nat.le_of_eq (by rw [next])⟩) agreed _ log (by simp),
     h.go_back_pending.of_step (fun hf _ => ⟨four hf, Nat.le_of_eq (by rw [next]),
@@ -665,8 +667,7 @@ theorem RowRecovery.of_tail {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : I
       ⟨[], (List.append_nil _).symm⟩
   · exact h.resent_sync.of_same four (by rw [send]) (by rw [send]) (by rw [send]) (by rw [cold])
       (by rw [cong]) (fun _ => rfl) (fun _ => rfl)
-  · exact h.dup_idle.append four (by rw [send]) (by rw [send]) rfl (List.append_nil _).symm
-      fun _ found => nomatch found
+  · exact DupIdle.of_same h.dup_idle four (by rw [send]) (by rw [send]) (Or.inl rfl)
   · rcases timer with e | ⟨tw, -⟩
     · refine h.timer_start.of_same (fun f => ⟨four f.1, ?_⟩) (by rw [send]) (by rw [send]) (by rw [retrans])
         (by rw [retrans]) e (by rw [rtt])

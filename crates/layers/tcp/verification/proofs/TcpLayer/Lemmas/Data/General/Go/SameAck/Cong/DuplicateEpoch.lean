@@ -457,7 +457,7 @@ theorem duplicate_first_cold {c d : conn.Conn B E} {seg : arrive.Seg} {ece newSa
       (TcpEffect.duplicateCapCongestion c ece cA).recovery = cA.recovery := by
     unfold TcpEffect.duplicateCapCongestion
     split <;> exact ⟨rfl, rfl, rfl⟩
-  obtain ⟨_, _, rfl⟩ := TcpEffect.duplicateLimited_writes limited
+  obtain ⟨_, _, rfl⟩ := limited.writes
   -- the fast retransmit: budget, successive-loss cap, ECN-Echo cap, CWR
   have h3 : self3.congestion.duplicate_acks.val = 3 ∧
       self3.congestion.round_end = c.congestion.round_end ∧

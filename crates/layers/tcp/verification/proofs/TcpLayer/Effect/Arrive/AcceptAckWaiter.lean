@@ -48,9 +48,9 @@ private theorem handle_ece_waiter {row next : conn.Conn B E}
     have kept := refresh_cold_mask_waiter refresh
     exact kept
 
-private theorem enter_sack_dup_step_waiter {row next : conn.Conn B E}
-    {eceBlock newSack : Bool} (h : EnterSackDupStep iR iM eR eM row eceBlock newSack next) : Keeps next row := by
-  obtain ⟨_, _, _, rfl, _⟩ := h.exists_shape
+private theorem enter_sack_dup_step_waiter {row next : conn.Conn B E} {newSack : Bool}
+    (h : EnterSackDupStep iR iM eR eM row newSack next) : Keeps next row := by
+  obtain ⟨_, _, rfl⟩ := h.exists_shape
   keeps_row
 
 private theorem enter_sack_recovery_waiter {row next : conn.Conn B E}
@@ -58,8 +58,8 @@ private theorem enter_sack_recovery_waiter {row next : conn.Conn B E}
     (run : arrive.Conn.enter_sack_recovery iR iM eR eM row eceBlock advancing newSack = ok next) :
     Keeps next row := by
   cases (enter_sack_recovery_effect iR iM eR eM row eceBlock advancing newSack next).mp run with
-  | noFlight => keeps_row
-  | inRecovery _ dupStep | beforeRecover _ dupStep _ _ => exact enter_sack_dup_step_waiter dupStep
+  | inRecovery | noFlight => keeps_row
+  | beforeRecover _ dupStep _ _ => exact enter_sack_dup_step_waiter dupStep
   | noLostEdge _ dupStep _ _ _ _ _ _ => exact enter_sack_dup_step_waiter dupStep
   | @entered _ _ _ _ _ _ _ row1 capped _ _ _ _ dupStep _ _ _ _ _ _ _ _ cap clear _ budget refresh =>
     have dupKeeps := enter_sack_dup_step_waiter dupStep

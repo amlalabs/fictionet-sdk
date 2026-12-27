@@ -584,16 +584,41 @@ theorem iwLogKept_append_silent {inc inc' : Inc Msg} {es : List (Entry Msg)}
     change synLost (proj (entries inc.log)) = true
     rw [log, hsyn] at hs; exact hs
 
-theorem LtOpen.append_ltQuiet {a : Agreed} {tr es : List (Entry Msg)} (h : LtOpen a tr)
-    (quiet : ∀ e ∈ es, LtQuiet e) : LtOpen a (tr ++ es) := by
-  induction es generalizing tr with
-  | nil => simpa using h
-  | cons e es ih =>
-    obtain ⟨silent, timer, loss⟩ := quiet e List.mem_cons_self
-    rw [List.append_cons]
-    refine ih (h.snoc silent.not_received timer loss ?_) fun x hx => quiet x (List.mem_cons_of_mem e hx)
-    unfold sackAgreed peerSyn
-    rw [ourSyns_snoc_silent tr e silent, rxs_snoc_silent tr e silent]
+theorem inRecovery_snoc_ltQuiet (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (q : LtQuiet e) (hf : fastRetransmitRecord a tr = false) :
+    inRecovery a (tr ++ [e]) = inRecovery a tr := by
+  unfold inRecovery
+  rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append, List.foldl_cons,
+    List.foldl_nil]
+  obtain ⟨hn, ht⟩ := q
+  cases e with
+  | received x m => exact absurd rfl ((Silent.not_received hn) x m)
+  | timerExpired t => exact absurd rfl (ht t)
+  | congestion t c => simp [hf]
+  | _ => rfl
+
+theorem limitedTransmitAllowed_snoc_ltQuiet {a : Agreed} {tr : List (Entry Msg)} {e : Entry Msg}
+    (q : LtQuiet e) (h : limitedTransmitAllowed a tr = true) :
+    limitedTransmitAllowed a (tr ++ [e]) = true := by
+  have hr := inRecovery_snoc_ltQuiet a tr e q (fastRetransmitRecord_false_of_lt h)
+  have hd := dupAcks_snoc_ltQuiet a tr e q
+  have hs : sackAgreed (proj (tr ++ [e])) = sackAgreed (proj tr) := by
+    unfold sackAgreed peerSyn; rw [ourSyns_snoc_silent tr e q.1, rxs_snoc_silent tr e q.1]
+  have hn := newSackInfo_snoc_not_received a tr e (Silent.not_received q.1)
+  unfold limitedTransmitAllowed at h ⊢
+  simp only at h ⊢
+  rw [hr, hd, hs, hn]; exact h
+
+theorem limitedTransmitAllowed_append_ltQuiet (a : Agreed) (es : List (Entry Msg)) :
+    ∀ tr : List (Entry Msg), (∀ e ∈ es, LtQuiet e) → limitedTransmitAllowed a tr = true →
+      limitedTransmitAllowed a (tr ++ es) = true := by
+  induction es with
+  | nil => intro tr _ h; simpa using h
+  | cons x xs ih =>
+    intro tr q h
+    rw [show tr ++ x :: xs = (tr ++ [x]) ++ xs by simp]
+    exact ih (tr ++ [x]) (fun e he => q e (List.mem_cons_of_mem x he))
+      (limitedTransmitAllowed_snoc_ltQuiet (q x List.mem_cons_self) h)
 
 /-- A quiet entry is no expiry, send, receive or loss detection, so it keeps
 the timer-resent observer at every position. -/

@@ -245,7 +245,7 @@ theorem ack_cwndLe
         · obtain ⟨-, -, -, -, -, ss, -, -, -, -, cw⟩ := part (Nat.le_of_not_lt over)
           exact ⟨by omega, by omega⟩
       rw [tail.1]
-      rcases branch with ⟨_, _, _, same⟩ | ⟨_, _, entered⟩
+      rcases branch with ⟨_, _, same⟩ | ⟨_, _, entered⟩
       · rw [same]; exact ble
       · exact entryLe before _ after.congestion (by rw [bu, bm]; omega) bmss entered
     · by_cases echo : c.agreed.ecn = .On ∧ (TcpProtoSpec.Flags.ofNat sg.flags.val).ece = true
@@ -262,7 +262,7 @@ theorem ack_cwndLe
           rw [bcong]
           exact ⟨by show ce.cwnd.val ≤ _; omega, by show ce.ssthresh.val ≤ _; omega⟩
         rw [tail.1]
-        rcases branch with ⟨_, _, _, same⟩ | ⟨_, _, entered⟩
+        rcases branch with ⟨_, _, same⟩ | ⟨_, _, entered⟩
         · rw [same]; exact ble
         · exact entryLe before _ after.congestion (by rw [bu, bm]; omega) bmss entered
       · have noEcho : c.agreed.ecn = .Off ∨ (TcpProtoSpec.Flags.ofNat sg.flags.val).ece = false := by
@@ -307,7 +307,7 @@ theorem ack_cwndLe
   · have nadv : ack.val ≤ c.send.una.val := Nat.le_of_not_lt advA
     by_cases entry : TcpLayerTopCloseArriveAckSyncSpec.DuplicateAckEntry c sg ack
     · -- the third duplicate: fast recovery entered, so the SACK check keeps the row
-      obtain ⟨prepared, acked, selected, _, facts⟩ := stage
+      obtain ⟨prepared, acked, selected, facts⟩ := stage
       have frame := facts.ece_frame
       have pu := facts.prepared_una
       have pm := facts.prepared_max
@@ -890,7 +890,7 @@ private theorem go_orphan_deadline
     rw [← same, TcpLayerTopHandshakeSynSentEstLog.outstanding_of_una_eq_nxt emptyFlight] at valid
     cases valid
   obtain ⟨_, _, _, input, stage, run, _⟩ := ack_stage_after henv hack
-  obtain ⟨_, _, _, _, stage⟩ := stage
+  obtain ⟨_, _, _, stage⟩ := stage
   rcases TcpLayerTopCloseArriveAckSyncSpec.after_ack_finWait2_frame _ _ _ _ input run afterState with
     kept | ⟨entered, ownerAck, settingsAck, timerAck, markerAck⟩
   · have oldState : c.state = .FinWait2 := by
@@ -975,7 +975,7 @@ theorem go_records {net : TcpProtoSpec.Network}
           TcpLayerTopOpenGoTail.ack_go_facts (bufLaw laws) (runsLaw laws) henv hack
         rw [k.agreed.trans hag])
       (ss := fun h => absurd h st'.2.1)
-  · have hs2 := ack_sack hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes
+  · have hs2 := ack_sack hR hRows hslot hst hcs hm hrec henv hack hrun hout x hx es hlog hes
       hrepD hsackD hseg hflags.2.2
       (ack_firstOwed hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k hseg
         hflags.2.1 hflags.2.2)
@@ -989,7 +989,7 @@ theorem go_records {net : TcpProtoSpec.Network}
         (by rw [k.cong]) (by rw [k.send]) (fun hm => by rw [k.send] at hm; exact hm)
         (fun _ => by rw [k.send]) (by rw [k.cold]) hsacked (by rw [k.cong]) rfl
         (List.append_nil _).symm (fun _ hm => nomatch hm) (by rw [List.append_nil]))
-      (fun _ => by rw [k.cold, k.cong, k.send, hsacked]; exact hs2.sack_dups four2)
+      (fun _ => by rw [k.cold]; exact hs2.sack_dups_le four2)
       (Nat.le_of_eq (by rw [k.cold]))
 
 end Go

@@ -87,7 +87,7 @@ theorem adv_ack_congestion_cases (lwE : PoolProofs.Lawful eR eM)
       c2.sacked = beforeEntry.sacked ∧ CcKeep afterEntry c2 ∧
       ((afterEntry.congestion = beforeEntry.congestion ∧ ColdKeep beforeEntry afterEntry ∧ afterEntry.ecn = beforeEntry.ecn) ∨
         (∃ (row1 : conn.Conn B E) (ns : Bool),
-          TcpEffect.EnterSackDupStep iR iM eR eM beforeEntry false ns row1 ∧
+          TcpEffect.EnterSackDupStep iR iM eR eM beforeEntry ns row1 ∧
           arrive.Conn.enter_sack_recovery iR iM eR eM beforeEntry false true ns = ok afterEntry ∧
           TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
             row1 row1.sacked afterEntry.congestion)) := by
@@ -179,7 +179,7 @@ theorem adv_ack_congestion_cases (lwE : PoolProofs.Lawful eR eM)
   have entry : entered.state = self3.state ∧ entered.send = self3.send ∧ entered.sacked = self3.sacked ∧
       ((entered.congestion = self3.congestion ∧ ColdKeep self3 entered ∧ entered.ecn = self3.ecn) ∨
       (∃ (row1 : conn.Conn B E) (ns : Bool),
-        TcpEffect.EnterSackDupStep iR iM eR eM self3 false ns row1 ∧
+        TcpEffect.EnterSackDupStep iR iM eR eM self3 ns row1 ∧
         arrive.Conn.enter_sack_recovery iR iM eR eM self3 false true ns = ok entered ∧
         TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
           row1 row1.sacked entered.congestion)) := by
@@ -187,7 +187,7 @@ theorem adv_ack_congestion_cases (lwE : PoolProofs.Lawful eR eM)
         entered.send = self3.send ∧ entered.sacked = self3.sacked ∧
         ((entered.congestion = self3.congestion ∧ ColdKeep self3 entered ∧ entered.ecn = self3.ecn) ∨
           (∃ (row1 : conn.Conn B E) (ns : Bool),
-            TcpEffect.EnterSackDupStep iR iM eR eM self3 false ns row1 ∧
+            TcpEffect.EnterSackDupStep iR iM eR eM self3 ns row1 ∧
             arrive.Conn.enter_sack_recovery iR iM eR eM self3 false true ns = ok entered ∧
             TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
               row1 row1.sacked entered.congestion)) :=
@@ -199,7 +199,7 @@ theorem adv_ack_congestion_cases (lwE : PoolProofs.Lawful eR eM)
         · obtain ⟨row1, dupStep, sacked, send, _, state, outcome⟩ :=
             TcpLayerTopDataGeneralGoReactCong.enter_sack_recovery_cong entryMss entryRun
           rcases outcome with eq1 | taken
-          · obtain ⟨_, _, _, hrow1, _⟩ := dupStep.exists_shape
+          · obtain ⟨_, _, hrow1⟩ := dupStep.exists_shape
             rw [eq1, hrow1]
             exact ⟨rfl, rfl, rfl, Or.inl ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩⟩
           · exact ⟨state, send, sacked, Or.inr ⟨row1, newSack, dupStep, entryRun, taken⟩⟩

@@ -361,7 +361,7 @@ theorem classS_stage (H : CTX) (hS : ClassS c c2 sg ack) :
       · have hnsyn : (sndState inc.agreed (proj (entries inc.log))).synAcked = false := by
           change (sndState inc.agreed inc.proto).synAcked = false
           rw [(H.match0.snd_sync hft hlt).2.2.2.1, hS]; simp
-        have hle := (H.recs.2.2.2.sack_dups hft).le
+        have hle := H.recs.2.2.2.sack_dups_le hft
         rw [TcpLayerTopHandshakeSynRecvGoCong.sackDupAcks_zero_of_not_synAcked _ _ hnsyn] at hle
         omega
       · have h0 := H.recs.2.2.2.sack_dups_idle hft (by rw [hS]; omega)

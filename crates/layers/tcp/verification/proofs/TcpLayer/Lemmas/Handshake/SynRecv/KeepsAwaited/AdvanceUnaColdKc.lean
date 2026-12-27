@@ -287,12 +287,12 @@ theorem ingest_sack_kc (x d : conn.Conn B E)
 theorem enter_sack_kc (x d : conn.Conn B E) (ece : Bool)
     {ended newSack : Bool} (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece ended newSack = ok d) : Kc d = Kc x := by
   cases TcpEffect.enter_sack_recovery_to_run iR iM eR eM h with
-  | inRecovery _ dupStep | beforeRecover _ dupStep _ _ =>
-    obtain ⟨_, _, _, hr1, _⟩ := dupStep.exists_shape; rw [hr1]
+  | inRecovery _ => rfl
+  | beforeRecover _ dupStep _ _ => obtain ⟨_, _, hr1⟩ := dupStep.exists_shape; rw [hr1]
   | noFlight _ _ _ _ => rfl
-  | noLostEdge _ dupStep _ _ _ _ _ _ => obtain ⟨_, _, _, hr1, _⟩ := dupStep.exists_shape; rw [hr1]
+  | noLostEdge _ dupStep _ _ _ _ _ _ => obtain ⟨_, _, hr1⟩ := dupStep.exists_shape; rw [hr1]
   | @entered _ _ _ _ _ _ _ self1 self2 self4 _ _ _ dupStep _ _ _ _ _ _ _ _ capRun clearRun _ budgetRun refreshRun =>
-    obtain ⟨_, _, _, hr1, _⟩ := dupStep.exists_shape
+    obtain ⟨_, _, hr1⟩ := dupStep.exists_shape
     have capStorage : Kc self2 = Kc x := by
       unfold arrive.Conn.cap_successive_loss at capRun
       split at capRun

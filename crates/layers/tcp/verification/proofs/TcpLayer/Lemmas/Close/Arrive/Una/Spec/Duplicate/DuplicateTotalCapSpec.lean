@@ -247,8 +247,8 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
     let counted := { rounded with
       incarnation.congestion := cg2, incarnation.cc := { cubic := cb1 } }
     have limitedSend : ∃ (mask : U8) (cold : conn.SendCold),
-        { counted with incarnation.cold_mask := mask, incarnation.send_cold := cold } =
-          TcpEffect.duplicateLimited rounded ece_block newSack cg2 { cubic := cb1 } ∧
+        TcpEffect.DuplicateLimited iR iM eR eM rounded ece_block newSack cg2 { cubic := cb1 }
+          { counted with incarnation.cold_mask := mask, incarnation.send_cold := cold } ∧
         (mask.val &&& conn.COLD_TX.val) = (c.incarnation.cold_mask.val &&& conn.COLD_TX.val) ∧
         (mask.val &&& conn.COLD_RX.val) = (c.incarnation.cold_mask.val &&& conn.COLD_RX.val) ∧
         (mask.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
@@ -261,17 +261,28 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
         cold.ts_bytes = c.incarnation.send_cold.ts_bytes ∧ cold.ts_offset = c.incarnation.send_cold.ts_offset ∧
         cold.timer_resent = c.incarnation.send_cold.timer_resent ∧
         cold.sack_dups = c.incarnation.send_cold.sack_dups := by
-      obtain ⟨mask, credit, shape⟩ := TcpEffect.duplicateLimited_writes
-        (rfl : _ = TcpEffect.duplicateLimited rounded ece_block newSack cg2 { cubic := cb1 })
-      have bits {k : Nat} (apart : conn.COLD_LIMITED.val &&& k = 0) :
-          mask.val &&& k = c.incarnation.cold_mask.val &&& k := by
-        have kept := TcpEffect.duplicateLimited_mask rounded ece_block newSack cg2 { cubic := cb1 } apart
-        rwa [shape] at kept
-      exact ⟨mask, { counted.incarnation.send_cold with limited_credit := credit }, shape.symm,
-        bits (by rw [conn.COLD_LIMITED_eq, conn.COLD_TX_eq]; decide),
-        bits (by rw [conn.COLD_LIMITED_eq, conn.COLD_RX_eq]; decide),
-        bits (by rw [conn.COLD_LIMITED_eq, conn.COLD_DEFERRED_eq]; decide),
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      by_cases clear : 3#u64 ≤ cg2.duplicate_acks
+      · exact ⟨c.incarnation.cold_mask, { counted.incarnation.send_cold with limited_credit := 0#u8 },
+          .end_credit clear (conn.Conn.end_limited_credit_eq iR iM eR eM counted),
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      · have few : cg2.duplicate_acks < 3#u64 := Nat.lt_of_not_le clear
+        obtain ⟨bytes, unsentRun, _⟩ :=
+          TcpLayerTopCloseArriveSyncSpec.conn_unsent_spec iR iM eR eM counted
+        by_cases grant : TcpEffect.DuplicateLimitedGrantCond rounded ece_block newSack cg2 bytes
+        · obtain ⟨mask, credit, creditRun, tx, rx, deferred⟩ :=
+            limited_credit_total c.incarnation.cold_mask c.incarnation.send_cold.limited_credit true
+              (fun _ => grant.2.2.2.2.1)
+          simp only [↓reduceIte] at creditRun
+          obtain ⟨next, added, creditRun⟩ := TcpLayerScoreboard.bind_ok_inv creditRun
+          simp only [lift, bind_ok] at creditRun
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj creditRun)
+          exact ⟨_, { counted.incarnation.send_cold with limited_credit := next },
+            .grant few unsentRun grant added,
+            tx, rx, deferred, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        · exact ⟨c.incarnation.cold_mask, { counted.incarnation.send_cold with
+              limited_credit := TcpEffect.duplicateKeptCredit rounded newSack },
+            .no_grant few unsentRun grant,
+            rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     obtain ⟨limitMask, limitCold, limitRun, limitTx, limitRx, limitDeferred,
       limitUrgent, limitActive, limitRxt, limitMss, limitLossEnd, limitLossStart,
       limitBytesAt, limitBytes, limitOffset, limitTre, limitSackDups⟩ := limitedSend

@@ -520,9 +520,6 @@ theorem rowRecords_close_open_rto_backoff
           rw [hnext_rto, huna]
           split <;> (rename_i hc; first | rfl | rw [hc]))
       (fun _ => fields.sack_dups_zero)
-      (fun _ _ => by
-        rw [hagreed, hentries]
-        exact TcpLayerTopTimersTickRtoRmiLog.sackDupAcks_rtoBackoff _ _ _ _ _ _ _)
   exact ⟨hRec1, hReads1, hPath1, hSack1⟩
 
 /-- **`LastRecords` across an ordinary RTO backoff on any `IsCloseOrOpenState` row.** -/

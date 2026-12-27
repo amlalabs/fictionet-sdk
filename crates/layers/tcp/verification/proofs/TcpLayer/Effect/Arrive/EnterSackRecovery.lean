@@ -3,13 +3,15 @@ import Library
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Conn.RefreshColdMask
 import TcpLayer.Effect.Congestion.CutOnce
-import TcpLayer.Effect.Arrive.CountSackAck
 
 /-! # `Conn::enter_sack_recovery`, the one place proofs read it
 
-First the ACK is counted (`EnterSackDupStep`). Then, outside every recovery, SACK fast recovery starts when
-`send.una - 1` has reached `recover`, data is in flight (`send.una < send.max`), and either
-`sack_dups ≥ 3` or `Runs::lost_edge` finds lost data past `send.una`.
+`enter_sack_recovery` counts SACK duplicate acknowledgments (up to `3`) when
+the connection is synchronized, in flight, not already in recovery, and the
+incoming segment learned new SACK information, then enters SACK fast recovery
+when `send.una - 1` has reached `recover`, data is in flight
+(`send.una < send.max`), and either `sack_dups ≥ 3` or `Runs::lost_edge` finds
+lost data past `send.una`.
 
 `enter_sack_recovery_effect` states a run as `EnterSackRecoveryRun`. This is
 the only file that unfolds `arrive.Conn.enter_sack_recovery`. -/
@@ -25,6 +27,61 @@ namespace TcpEffect
 variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+
+/-- The row after updating `send_cold.sack_dups` prior to `refresh_cold_mask`. -/
+def enterSackDupRow (self : conn.Conn B E) (dups : U8) : conn.Conn B E :=
+  { self with
+    incarnation := { self.incarnation with
+      send_cold := { self.incarnation.send_cold with sack_dups := dups } } }
+
+/-- Optional saturating increment of `send_cold.sack_dups` (up to `3`) and
+cold-mask refresh at the start of `enter_sack_recovery`. -/
+inductive EnterSackDupStep (self : conn.Conn B E) (newSack : Bool) : conn.Conn B E → Prop
+  | bump_inc {nextDups : U8} {self1 : conn.Conn B E}
+      (recNone : self.incarnation.congestion.recovery = congestion.Recovery.None)
+      (synchronized : self.incarnation.send.iss < self.incarnation.send.una)
+      (inFlight : self.incarnation.send.una < self.incarnation.send.max)
+      (hasNewSack : newSack = true)
+      (lt3 : self.incarnation.send_cold.sack_dups < 3#u8)
+      (addOk : self.incarnation.send_cold.sack_dups + 1#u8 = ok nextDups)
+      (refreshOk : conn.Conn.refresh_cold_mask iR iM eR eM (enterSackDupRow self nextDups) = ok self1) :
+      EnterSackDupStep self newSack self1
+  | bump_cap {self1 : conn.Conn B E}
+      (recNone : self.incarnation.congestion.recovery = congestion.Recovery.None)
+      (synchronized : self.incarnation.send.iss < self.incarnation.send.una)
+      (inFlight : self.incarnation.send.una < self.incarnation.send.max)
+      (hasNewSack : newSack = true)
+      (ge3 : 3#u8 ≤ self.incarnation.send_cold.sack_dups)
+      (refreshOk : conn.Conn.refresh_cold_mask iR iM eR eM
+        (enterSackDupRow self self.incarnation.send_cold.sack_dups) = ok self1) :
+      EnterSackDupStep self newSack self1
+  | keep
+      (no_bump : self.incarnation.congestion.recovery ≠ congestion.Recovery.None ∨
+        self.incarnation.send.una ≤ self.incarnation.send.iss ∨
+        self.incarnation.send.max ≤ self.incarnation.send.una ∨
+        newSack = false) :
+      EnterSackDupStep self newSack self
+
+/-- `EnterSackDupStep` changes only `send_cold.sack_dups` and `cold_mask`. -/
+theorem EnterSackDupStep.exists_shape {self self1 : conn.Conn B E} {newSack : Bool}
+    (h : EnterSackDupStep iR iM eR eM self newSack self1) :
+    ∃ (dups mask : U8),
+      self1 = { self with
+        incarnation := { self.incarnation with
+          cold_mask := mask,
+          send_cold := { self.incarnation.send_cold with sack_dups := dups } } } := by
+  cases h with
+  | @bump_inc nextDups _ _ _ _ _ _ _ refreshOk =>
+    obtain ⟨mask, hmask⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM (enterSackDupRow self nextDups)
+    cases ok_inj (refreshOk.symm.trans hmask)
+    exact ⟨nextDups, mask, rfl⟩
+  | @bump_cap _ _ _ _ _ _ refreshOk =>
+    obtain ⟨mask, hmask⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM
+      (enterSackDupRow self self.incarnation.send_cold.sack_dups)
+    cases ok_inj (refreshOk.symm.trans hmask)
+    exact ⟨self.incarnation.send_cold.sack_dups, mask, rfl⟩
+  | keep _ =>
+    exact ⟨self.incarnation.send_cold.sack_dups, self.incarnation.cold_mask, rfl⟩
 
 /-- The saved recovery-exit state when `advancingAck` is set, else the
 existing `recovery_exit`. -/
@@ -123,15 +180,14 @@ inductive EnterSackRecoveryCc (self : conn.Conn B E) (dataFlight : U64) :
 /-- What a run of `arrive.Conn.enter_sack_recovery` produces. -/
 inductive EnterSackRecoveryRun (self : conn.Conn B E) (eceBlock advancingAck newSack : Bool) :
     conn.Conn B E → Prop
-  /-- Already in Fast or Timeout recovery: the ACK is only counted. -/
-  | inRecovery {self1 : conn.Conn B E}
-      (notNone : self.incarnation.congestion.recovery ≠ congestion.Recovery.None)
-      (dupStep : EnterSackDupStep iR iM eR eM self eceBlock newSack self1) :
-      EnterSackRecoveryRun self eceBlock advancingAck newSack self1
+  /-- Already in Fast or Timeout recovery: kept. -/
+  | inRecovery
+      (notNone : self.incarnation.congestion.recovery ≠ congestion.Recovery.None) :
+      EnterSackRecoveryRun self eceBlock advancingAck newSack self
   /-- `una - 1` is still below `recover`: returns `self1` after optional `sack_dups` update. -/
   | beforeRecover {unaPrev : U64} {self1 : conn.Conn B E}
       (recNone : self.incarnation.congestion.recovery = congestion.Recovery.None)
-      (dupStep : EnterSackDupStep iR iM eR eM self eceBlock newSack self1)
+      (dupStep : EnterSackDupStep iR iM eR eM self newSack self1)
       (unaPrevOk : seq.sub0 self.incarnation.send.una 1#u64 = ok unaPrev)
       (below : unaPrev < self.incarnation.congestion.recover) :
       EnterSackRecoveryRun self eceBlock advancingAck newSack self1
@@ -145,7 +201,7 @@ inductive EnterSackRecoveryRun (self : conn.Conn B E) (eceBlock advancingAck new
   /-- Fewer than three SACK dup ACKs and SACK lost edge does not pass `send.una`: returns `self1`. -/
   | noLostEdge {unaPrev edge : U64} {self1 : conn.Conn B E}
       (recNone : self.incarnation.congestion.recovery = congestion.Recovery.None)
-      (dupStep : EnterSackDupStep iR iM eR eM self eceBlock newSack self1)
+      (dupStep : EnterSackDupStep iR iM eR eM self newSack self1)
       (unaPrevOk : seq.sub0 self.incarnation.send.una 1#u64 = ok unaPrev)
       (pastRecover : self.incarnation.congestion.recover ≤ unaPrev)
       (inFlight : self.incarnation.send.una < self.incarnation.send.max)
@@ -158,7 +214,7 @@ inductive EnterSackRecoveryRun (self : conn.Conn B E) (eceBlock advancingAck new
       {c : congestion.Congestion} {cc : conn.Cc}
       {self1 self2 self4 self5 out : conn.Conn B E}
       (recNone : self.incarnation.congestion.recovery = congestion.Recovery.None)
-      (dupStep : EnterSackDupStep iR iM eR eM self eceBlock newSack self1)
+      (dupStep : EnterSackDupStep iR iM eR eM self newSack self1)
       (unaPrevOk : seq.sub0 self.incarnation.send.una 1#u64 = ok unaPrev)
       (pastRecover : self.incarnation.congestion.recover ≤ unaPrev)
       (inFlight : self.incarnation.send.una < self.incarnation.send.max)
@@ -242,24 +298,96 @@ private theorem enterSackEcn_step (self self4 : conn.Conn B E) :
       rw [← he]
     simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, ha]
 
+private theorem dupStep_iff {self self1 : conn.Conn B E} {newSack : Bool}
+    (hrec : self.incarnation.congestion.recovery = congestion.Recovery.None) :
+    (if ((true && (self.incarnation.send.una > self.incarnation.send.iss)) &&
+        (self.incarnation.send.una < self.incarnation.send.max)) && newSack
+      then do
+        let i ←
+          if self.incarnation.send_cold.sack_dups < 3#u8
+          then self.incarnation.send_cold.sack_dups + 1#u8
+          else ok self.incarnation.send_cold.sack_dups
+        conn.Conn.refresh_cold_mask iR iM eR eM (enterSackDupRow self i)
+      else ok self) = ok self1 ↔
+      EnterSackDupStep iR iM eR eM self newSack self1 := by
+  constructor
+  · intro h
+    by_cases hcond : (((true && (self.incarnation.send.una > self.incarnation.send.iss)) &&
+        (self.incarnation.send.una < self.incarnation.send.max)) && newSack) = true
+    · simp only [hcond, ↓reduceIte] at h
+      simp only [Bool.true_and, Bool.and_eq_true, decide_eq_true_eq, gt_iff_lt] at hcond
+      obtain ⟨⟨hsyn, hflt⟩, hns⟩ := hcond
+      by_cases hlt3 : self.incarnation.send_cold.sack_dups < 3#u8
+      · simp only [hlt3, ↓reduceIte] at h
+        obtain ⟨nextDups, hadd, href⟩ := bind_ok_inv h
+        exact .bump_inc hrec hsyn hflt hns hlt3 hadd href
+      · simp only [hlt3, ↓reduceIte, bind_ok] at h
+        exact .bump_cap hrec hsyn hflt hns (Nat.le_of_not_lt hlt3) h
+    · have hcondF : (((true && (self.incarnation.send.una > self.incarnation.send.iss)) &&
+          (self.incarnation.send.una < self.incarnation.send.max)) && newSack) = false :=
+        Bool.eq_false_iff.mpr hcond
+      simp only [hcondF, Bool.false_eq_true, ↓reduceIte] at h
+      cases ok_inj h
+      have hno : self.incarnation.congestion.recovery ≠ congestion.Recovery.None ∨
+          self.incarnation.send.una ≤ self.incarnation.send.iss ∨
+          self.incarnation.send.max ≤ self.incarnation.send.una ∨
+          newSack = false := by
+        cases newSack
+        · exact Or.inr (Or.inr (Or.inr rfl))
+        · by_cases hsyn : self.incarnation.send.iss < self.incarnation.send.una
+          · by_cases hflt : self.incarnation.send.una < self.incarnation.send.max
+            · exfalso
+              apply hcond
+              simp only [Bool.true_and, Bool.and_true, Bool.and_eq_true, decide_eq_true_eq, gt_iff_lt]
+              exact ⟨hsyn, hflt⟩
+            · exact Or.inr (Or.inr (Or.inl (Nat.le_of_not_lt hflt)))
+          · exact Or.inr (Or.inl (Nat.le_of_not_lt hsyn))
+      exact .keep hno
+  · intro h
+    cases h with
+    | bump_inc _ hsyn hflt hns hlt3 hadd href =>
+      have hcond : (((true && (self.incarnation.send.una > self.incarnation.send.iss)) &&
+          (self.incarnation.send.una < self.incarnation.send.max)) && newSack) = true := by
+        simp only [hns, Bool.true_and, Bool.and_true, Bool.and_eq_true, decide_eq_true_eq, gt_iff_lt]
+        exact ⟨hsyn, hflt⟩
+      simp only [hcond, ↓reduceIte, hlt3, hadd, bind_ok, href]
+    | bump_cap _ hsyn hflt hns hge3 href =>
+      have hcond : (((true && (self.incarnation.send.una > self.incarnation.send.iss)) &&
+          (self.incarnation.send.una < self.incarnation.send.max)) && newSack) = true := by
+        simp only [hns, Bool.true_and, Bool.and_true, Bool.and_eq_true, decide_eq_true_eq, gt_iff_lt]
+        exact ⟨hsyn, hflt⟩
+      have hnotlt : ¬ (self.incarnation.send_cold.sack_dups < 3#u8) := Nat.not_lt_of_le hge3
+      simp only [hcond, ↓reduceIte, hnotlt, bind_ok, href]
+    | keep hno =>
+      have hcondF : (((true && (self.incarnation.send.una > self.incarnation.send.iss)) &&
+          (self.incarnation.send.una < self.incarnation.send.max)) && newSack) = false := by
+        rcases hno with hne | hle1 | hle2 | hns
+        · exact absurd hrec hne
+        · simp [Nat.not_lt_of_le hle1]
+        · simp [Nat.not_lt_of_le hle2]
+        · simp [hns]
+      simp only [hcondF, Bool.false_eq_true, ↓reduceIte]
+
 theorem enter_sack_recovery_to_run {self out : conn.Conn B E}
     {eceBlock advancingAck newSack : Bool}
     (h : arrive.Conn.enter_sack_recovery iR iM eR eM self eceBlock advancingAck newSack = ok out) :
     EnterSackRecoveryRun iR iM eR eM self eceBlock advancingAck newSack out := by
   unfold arrive.Conn.enter_sack_recovery at h
   cases hrec : self.incarnation.congestion.recovery with
-  | Fast | Timeout =>
-    simp only [hrec, bind_ok, uncurry_apply_pair] at h
-    obtain ⟨self1, hdup, h⟩ := bind_ok_inv h
-    simp only [Bool.false_eq_true, ↓reduceIte] at h
+  | Fast =>
+    simp only [hrec, bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h
     cases ok_inj h
-    exact .inRecovery (by rw [hrec]; nofun) ((count_sack_ack_iff iR iM eR eM).mp hdup)
+    exact .inRecovery (by simp [hrec])
+  | Timeout =>
+    simp only [hrec, bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h
+    cases ok_inj h
+    exact .inRecovery (by simp [hrec])
   | None =>
     simp only [hrec, bind_ok, uncurry_apply_pair] at h
     obtain ⟨self1, hdup, h⟩ := bind_ok_inv h
-    have dupStep : EnterSackDupStep iR iM eR eM self eceBlock newSack self1 :=
-      (count_sack_ack_iff iR iM eR eM).mp hdup
-    obtain ⟨_, _, _, hshape, _⟩ := dupStep.exists_shape
+    have dupStep : EnterSackDupStep iR iM eR eM self newSack self1 :=
+      (dupStep_iff iR iM eR eM hrec).mp hdup
+    obtain ⟨dups, mask, hshape⟩ := dupStep.exists_shape
     have hcong1 : self1.incarnation.congestion = self.incarnation.congestion := by rw [hshape]
     have hsend1 : self1.incarnation.send = self.incarnation.send := by rw [hshape]
     simp only [↓reduceIte] at h
@@ -272,7 +400,11 @@ theorem enter_sack_recovery_to_run {self out : conn.Conn B E}
       have hpast : self.incarnation.congestion.recover ≤ unaPrev := Nat.le_of_not_lt hbelow
       by_cases hempty : self.incarnation.send.una >= self.incarnation.send.max
       · simp only [hempty, ↓reduceIte] at h
-        have hself1 : self1 = self := dupStep.kept iR iM eR eM (.inr (.inr hempty))
+        have hself1 : self1 = self := by
+          cases dupStep with
+          | bump_inc _ _ hflt _ _ _ _ => exact absurd hempty (Nat.not_le_of_gt hflt)
+          | bump_cap _ _ hflt _ _ _ => exact absurd hempty (Nat.not_le_of_gt hflt)
+          | keep _ => rfl
         rw [hself1] at h
         cases ok_inj h
         exact .noFlight hrec unaPrevOk hpast hempty
@@ -361,14 +493,15 @@ theorem enter_sack_recovery_of_run {self res : conn.Conn B E}
     arrive.Conn.enter_sack_recovery iR iM eR eM self eceBlock advancingAck newSack = ok res := by
   unfold arrive.Conn.enter_sack_recovery
   match h with
-  | .inRecovery (notNone := notNone) (dupStep := dupStep) =>
-    rw [(count_sack_ack_iff iR iM eR eM).mpr dupStep, bind_ok]
+  | .inRecovery (notNone := notNone) =>
     cases hrec : self.incarnation.congestion.recovery with
     | None => exact absurd hrec notNone
-    | Fast | Timeout => simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+    | Fast => simp
+    | Timeout => simp
   | .beforeRecover (unaPrev := unaPrev) (self1 := self1) (recNone := recNone)
       (dupStep := dupStep) (unaPrevOk := unaPrevOk) (below := below) =>
-    have hdup := (count_sack_ack_iff iR iM eR eM).mpr dupStep
+    have hdup := (dupStep_iff iR iM eR eM recNone).mpr dupStep
+    dsimp only [enterSackDupRow] at hdup
     simp only [recNone, bind_ok, uncurry_apply_pair]
     rw [hdup, bind_ok]
     simp only [bind_ok, ↓reduceIte, unaPrevOk, below]
@@ -377,8 +510,10 @@ theorem enter_sack_recovery_of_run {self res : conn.Conn B E}
     have notBelow : ¬ unaPrev < self.incarnation.congestion.recover :=
       Nat.not_lt_of_le pastRecover
     have geUna : self.incarnation.send.una >= self.incarnation.send.max := emptyFlight
-    have hdup := (count_sack_ack_iff iR iM eR eM (eceBlock := eceBlock) (newSack := newSack)).mpr
-      (.keep (.inr (.inr (.inl emptyFlight))))
+    have hdup := (dupStep_iff iR iM eR eM (newSack := newSack) recNone).mpr
+      (EnterSackDupStep.keep (iR := iR) (iM := iM) (eR := eR) (eM := eM) (newSack := newSack)
+        (Or.inr (Or.inr (Or.inl emptyFlight))))
+    dsimp only [enterSackDupRow] at hdup
     simp only [recNone, bind_ok, uncurry_apply_pair]
     rw [hdup, bind_ok]
     simp only [bind_ok, ↓reduceIte, unaPrevOk, notBelow, geUna]
@@ -389,7 +524,8 @@ theorem enter_sack_recovery_of_run {self res : conn.Conn B E}
       Nat.not_lt_of_le pastRecover
     have notEmpty : ¬ self.incarnation.send.una >= self.incarnation.send.max :=
       Nat.not_le_of_gt inFlight
-    have hdup := (count_sack_ack_iff iR iM eR eM).mpr dupStep
+    have hdup := (dupStep_iff iR iM eR eM recNone).mpr dupStep
+    dsimp only [enterSackDupRow] at hdup
     have hnoTrig : ((self1.incarnation.send_cold.sack_dups < 3#u8) &&
         (edge <= self.incarnation.send.una)) = true := by
       simp only [Bool.and_eq_true, decide_eq_true_eq]
@@ -404,7 +540,7 @@ theorem enter_sack_recovery_of_run {self res : conn.Conn B E}
       (edgeOk := edgeOk) (triggered := triggered) (flightOk := flightOk)
       (dataFlightOk := dataFlightOk) (ccStep := ccStep) (capOk := capOk) (clearOk := clearOk)
       (maxPrevOk := maxPrevOk) (budgetOk := budgetOk) (refreshOk := refreshOk) =>
-    obtain ⟨_, _, _, hshape, _⟩ := dupStep.exists_shape
+    obtain ⟨dups, mask, hshape⟩ := dupStep.exists_shape
     have hcong1 : self1.incarnation.congestion = self.incarnation.congestion := by rw [hshape]
     have hsend1 : self1.incarnation.send = self.incarnation.send := by rw [hshape]
     have notBelow : ¬ unaPrev < self.incarnation.congestion.recover :=
@@ -417,7 +553,7 @@ theorem enter_sack_recovery_of_run {self res : conn.Conn B E}
       rcases triggered with hge3 | hgt
       · exact Or.inl (Nat.not_lt_of_le hge3)
       · exact Or.inr (Nat.not_le_of_gt hgt)
-    have hdup := (count_sack_ack_iff iR iM eR eM).mpr dupStep
+    have hdup := (dupStep_iff iR iM eR eM recNone).mpr dupStep
     have hexit :
         (if advancingAck then
           ok (some ({ cwnd := self.incarnation.congestion.cwnd,
@@ -460,6 +596,7 @@ theorem enter_sack_recovery_of_run {self res : conn.Conn B E}
         else ok self2) = ok (enterSackCapCwnd self1 self2 eceBlock) := by
       rw [← hcong1]
       exact enterSackCapCwnd_step self1 self2 eceBlock
+    dsimp only [enterSackDupRow] at hdup
     simp only [recNone, bind_ok, uncurry_apply_pair]
     rw [hdup, bind_ok]
     simp only [bind_ok, ↓reduceIte, unaPrevOk, notBelow, notEmpty, edgeOk, hnoTrigF,

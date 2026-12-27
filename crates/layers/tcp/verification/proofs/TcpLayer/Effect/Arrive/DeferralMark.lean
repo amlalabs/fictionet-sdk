@@ -1,6 +1,5 @@
 import TcpLayer.Effect.Alive.ZwpAcked
 import TcpLayer.Effect.Arrive.DuplicateSteps
-import TcpLayer.Effect.Arrive.EnterSackRecovery
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 
 /-! # The mark of a row that the layer below put off, through the receipt of a segment
@@ -25,9 +24,10 @@ def deferralMark (mask : U8) : Nat := mask.val &&& conn.COLD_DEFERRED.val
 /-- `next` is marked as `row` is. -/
 abbrev MarkKept (next row : conn.Conn B E) : Prop := deferralMark next.cold_mask = deferralMark row.cold_mask
 
-private theorem limited_apart : conn.COLD_LIMITED.val &&& conn.COLD_DEFERRED.val = 0 := by
-  rw [conn.COLD_LIMITED_eq, conn.COLD_DEFERRED_eq]
-  decide
+private theorem mark_or_limited (mask : U8) : deferralMark (mask ||| conn.COLD_LIMITED) = deferralMark mask := by
+  unfold deferralMark
+  rw [UScalar.val_or, Nat.and_or_distrib_right, conn.COLD_LIMITED_eq, conn.COLD_DEFERRED_eq]
+  exact Nat.or_zero _
 
 private theorem mark_without_limited (mask : U8) :
     deferralMark (mask &&& ~~~conn.COLD_LIMITED) = deferralMark mask := by
@@ -51,13 +51,6 @@ theorem zwp_acked_mark (run : alive.Conn.zwp_acked iR iM eR eM row = ok next) : 
   cases (zwp_acked_effect iR iM eR eM row next).mp run with
   | beforeSyn _ refresh | afterSyn _ refresh => exact (refresh_mark refresh).trans (congrArg deferralMark rfl)
 
-theorem EnterSackDupStep.mark {eceBlock newSack : Bool}
-    (step : EnterSackDupStep iR iM eR eM row eceBlock newSack next) : MarkKept next row := by
-  cases step with
-  | counted _ _ _ _ refresh =>
-    exact (refresh_mark refresh).trans (enterSackDupRow_mask row eceBlock limited_apart)
-  | unseen | keep => rfl
-
 theorem duplicate_mark {seg : arrive.Seg} {eceBlock newSack : Bool}
     (run : arrive.Conn.duplicate iR iM eR eM row seg eceBlock newSack = ok next) : MarkKept next row := by
   have counted {out : conn.Conn B E} (ep : DuplicateEpCheck iR iM eR eM row out) : MarkKept out row := by
@@ -71,17 +64,13 @@ theorem duplicate_mark {seg : arrive.Seg} {eceBlock newSack : Bool}
   | uncounted ep _ tail => exact (ended tail).trans (counted ep)
   | @duplicate _ _ _ _ _ first second third _ ep _ _ _ _ limited resend tail =>
     have credited : MarkKept second first := by
-      rw [limited]
-      unfold duplicateLimited
-      dsimp only
-      split
-      · rfl
-      · split
-        · split <;> rfl
-        · rfl
-        · split
-          · exact allowLimited_mask _ eceBlock limited_apart
-          · rfl
+      cases limited with
+      | end_credit _ run =>
+        rw [conn.Conn.end_limited_credit_eq] at run
+        obtain rfl := Library.ok_inj run
+        rfl
+      | grant => exact mark_or_limited _
+      | no_grant => rfl
     have resent : MarkKept third second := by
       cases resend with
       | keep => rfl

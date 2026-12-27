@@ -733,7 +733,7 @@ theorem ack_spec_round {ds : fictionet_proto_tcp.segment.Summary}
       fun on => (Bool.and_eq_true _ _).mpr ⟨ourOn on syns, peerOn.mp on⟩, ackLe, blocks⟩
   have repair : c2.congestion.repair = c.congestion.repair := by
     rw [cong]
-    obtain ⟨_, _, _, _, facts⟩ := stage
+    obtain ⟨_, _, _, facts⟩ := stage
     exact facts.row_repair
   refine TcpLayerTopRoundArrive.specRound_ack old (go_agreed henv hout) hlog
     (fun e member => burst_entries_no_sent (x := x) (m := m) hes e (List.mem_cons_of_mem _ member))

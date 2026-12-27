@@ -4,7 +4,6 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Congestion.CutOnce
 import TcpLayer.Effect.Arrive.DuplicateRun
-import TcpLayer.Effect.Conn.EndLimitedCredit
 
 /-! # `Conn::duplicate`, the one place proofs read it
 
@@ -22,7 +21,9 @@ advance `SND.UNA`:
    - Runs `congestion.duplicate_ack` (Reno) or `congestion.cubic_duplicate_ack`
      (Cubic) (`DuplicateCc`), then caps `cwnd` and `ssthresh` at the prior
      values on `self1` when `eceBlock` is set (`duplicateCapCongestion`).
-   - Updates the Limited Transmit credit (`duplicateLimited`).
+   - Updates Limited Transmit credit (`DuplicateLimited`): ends credit when
+     `duplicate_acks ≥ 3`; otherwise grants one credit and sets `COLD_LIMITED`
+     when eligible, or keeps or clears credit.
    - When congestion control requests `Resend.First` (`DuplicateResend`), clears
      Limited Transmit, records `loss_flight` and zeros `sack_resent`, runs
      `init_recovery_budget` and `cap_successive_loss` when entering recovery,
@@ -55,6 +56,10 @@ private def repairSackFlag : congestion.Repair → Bool
   | .Sack => true
   | .Partial => false
 
+private def sackOffFlag : conn.Sack → Bool
+  | .Off => true
+  | .On => false
+
 private def resendFirstFlag : conn.Resend → Bool
   | .First => true
   | _ => false
@@ -71,8 +76,27 @@ private theorem repairSackFlag_true_iff (r : congestion.Repair) :
 private theorem repairSackFlag_false_iff (r : congestion.Repair) :
     repairSackFlag r = false ↔ r ≠ congestion.Repair.Sack := by cases r <;> simp [repairSackFlag]
 
+private theorem sackOffFlag_true_iff (s : conn.Sack) :
+    sackOffFlag s = true ↔ s = conn.Sack.Off := by cases s <;> simp [sackOffFlag]
+
 private theorem resendFirstFlag_true_iff (r : conn.Resend) :
     resendFirstFlag r = true ↔ r = conn.Resend.First := by cases r <;> simp [resendFirstFlag]
+
+private def duplicateLimitedFlag (self1 : conn.Conn B E) (eceBlock newSack : Bool)
+    (c2 : congestion.Congestion) (unsent : U64) : Bool :=
+  (((((¬ recoveryFastFlag self1.incarnation.congestion.recovery) && (¬ eceBlock)) &&
+    (c2.duplicate_acks > 0#u64)) &&
+    (sackOffFlag self1.incarnation.agreed.sack || newSack)) &&
+    (self1.incarnation.send_cold.limited_credit < 2#u8)) &&
+    (unsent > 0#u64)
+
+private theorem duplicateLimitedFlag_iff (self1 : conn.Conn B E) (eceBlock newSack : Bool)
+    (c2 : congestion.Congestion) (unsent : U64) :
+    duplicateLimitedFlag self1 eceBlock newSack c2 unsent = true ↔
+      DuplicateLimitedGrantCond self1 eceBlock newSack c2 unsent := by
+  unfold duplicateLimitedFlag DuplicateLimitedGrantCond
+  simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, Bool.not_eq_true,
+    recoveryFastFlag_false_iff, sackOffFlag_true_iff, gt_iff_lt, and_assoc]
 
 private def uncountedFlag (self1 : conn.Conn B E) (seg : arrive.Seg) : Bool :=
   (((seg.text > 0#usize) || ((seg.flags &&& arrive.FIN) != 0#u8)) ||
@@ -127,6 +151,19 @@ private def ccBody (self1 : conn.Conn B E) (lossFlight : U64) :
         (self1.incarnation.send.una < self1.incarnation.ecn.reduced_until)
     ok (c2, ({ cubic := c3 } : conn.Cc), r2)
 
+private def limitedBody (self1 : conn.Conn B E) (eceBlock newSack : Bool)
+    (c2 : congestion.Congestion) (cc : conn.Cc) : Result (conn.Conn B E) :=
+  if c2.duplicate_acks >= 3#u64 then
+    conn.Conn.end_limited_credit iR iM eR eM
+      { self1 with incarnation := { self1.incarnation with congestion := c2, cc := cc } }
+  else do
+    let unsent ← conn.Conn.unsent iR iM eR eM
+      { self1 with incarnation := { self1.incarnation with congestion := c2, cc := cc } }
+    if duplicateLimitedFlag self1 eceBlock newSack c2 unsent then do
+      let credit ← self1.incarnation.send_cold.limited_credit + 1#u8
+      ok (duplicateGrantRow self1 c2 cc credit)
+    else ok (duplicateKeptRow self1 newSack c2 cc)
+
 private def eceCwndBody (self6 : conn.Conn B E) (eceBlock : Bool) : Result (conn.Conn B E) :=
   if eceBlock then do
     let threeMss ← 3#u64 * self6.incarnation.congestion.mss
@@ -162,7 +199,8 @@ private def body (self : conn.Conn B E) (seg : arrive.Seg) (eceBlock newSack : B
     let flight ← congestion.flight self1.incarnation.send.una self1.incarnation.send.max
     let lossFlight ← lossFlightBody self1 flight
     let (c, cc, resend) ← ccBody self1 lossFlight
-    let self2 := duplicateLimited self1 eceBlock newSack (duplicateCapCongestion self1 eceBlock c) cc
+    let c2 := duplicateCapCongestion self1 eceBlock c
+    let self2 ← limitedBody iR iM eR eM self1 eceBlock newSack c2 cc
     let self3 ← resendBody iR iM eR eM self1 self2 flight eceBlock resend
     sackTailBody iR iM eR eM self3.incarnation.congestion.recovery self3
 
@@ -295,31 +333,47 @@ private theorem duplicate_body (self : conn.Conn B E) (seg : arrive.Seg)
       (duplicateCapCongestion_step self1 eceBlock c)).trans ?_
     rw [bind_ok]
     refine (congrArg (fun m => Std.bind m _)
-      (?_ : _ = ok (duplicateLimited self1 eceBlock newSack
-        (duplicateCapCongestion self1 eceBlock c) cc))).trans ?_
-    · unfold duplicateLimited
-      by_cases three : (duplicateCapCongestion self1 eceBlock c).duplicate_acks >= 3#u64
-      · simp only [three, ↓reduceIte, conn.Conn.end_limited_credit_eq]
-      · simp only [three, ↓reduceIte]
-        cases sack : self1.incarnation.agreed.sack with
-        | Off =>
-          have same : { self1.incarnation.agreed with sack := conn.Sack.Off } =
-              self1.incarnation.agreed := by rw [← sack]
-          simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, same, allow_limited_transmit_eq]
-          cases self1.incarnation.congestion.recovery <;>
-            simp only [recoveryFastFlag, not_true_eq_false, Bool.false_eq_true, not_false_eq_true,
-              decide_true, decide_false, Bool.true_and, Bool.false_and, ↓reduceIte,
-              decide_eq_true_eq, gt_iff_lt]
-          all_goals split <;> rfl
-        | On =>
-          have same : { self1.incarnation.agreed with sack := conn.Sack.On } =
-              self1.incarnation.agreed := by rw [← sack]
-          simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, same,
-            conn.Conn.end_limited_credit_eq]
-          split <;> rfl
-    rw [bind_ok]
-    generalize duplicateLimited self1 eceBlock newSack (duplicateCapCongestion self1 eceBlock c) cc =
-      self2
+      (?_ : _ = limitedBody iR iM eR eM self1 eceBlock newSack
+        (duplicateCapCongestion self1 eceBlock c) cc)).trans ?_
+    · unfold limitedBody duplicateLimitedFlag duplicateGrantRow duplicateKeptRow duplicateKeptCredit
+      by_cases hge : (duplicateCapCongestion self1 eceBlock c).duplicate_acks >= 3#u64
+      · simp only [hge, ↓reduceIte]
+      · simp only [hge, ↓reduceIte]
+        refine (congrArg (fun m => Std.bind m _)
+          (?_ : _ = ok (self1.incarnation.agreed.sack,
+            sackOffFlag self1.incarnation.agreed.sack))).trans ?_
+        · cases self1.incarnation.agreed.sack <;> rfl
+        simp only [bind_ok, uncurry_apply_pair]
+        refine congrArg (fun k => Std.bind (conn.Conn.unsent iR iM eR eM
+          { self1 with incarnation := { self1.incarnation with
+            congestion := duplicateCapCongestion self1 eceBlock c, cc := cc } }) k)
+          (funext fun unsent => ?_)
+        by_cases hcond :
+            ((((((¬ recoveryFastFlag self1.incarnation.congestion.recovery) && (¬ eceBlock)) &&
+              ((duplicateCapCongestion self1 eceBlock c).duplicate_acks > 0#u64)) &&
+              (sackOffFlag self1.incarnation.agreed.sack || newSack)) &&
+              (self1.incarnation.send_cold.limited_credit < 2#u8)) &&
+              (unsent > 0#u64)) = true
+        · have h_ag : { self1.incarnation.agreed with sack := self1.incarnation.agreed.sack } =
+              self1.incarnation.agreed := rfl
+          simp only [hcond, ↓reduceIte, lift, Std.bind_assoc, bind_ok, uncurry_apply_pair, h_ag]
+        · simp only [hcond, Bool.false_eq_true, ↓reduceIte]
+          cases hsack : self1.incarnation.agreed.sack with
+          | Off =>
+            have ha : { self1.incarnation.agreed with sack := conn.Sack.Off } =
+                self1.incarnation.agreed := by rw [← hsack]
+            simp only [bind_ok, Bool.true_or, ↓reduceIte, uncurry_apply_pair, ha]
+          | On =>
+            have ha : { self1.incarnation.agreed with sack := conn.Sack.On } =
+                self1.incarnation.agreed := by rw [← hsack]
+            cases newSack with
+            | false =>
+              simp only [bind_ok, Bool.false_or, Bool.false_eq_true, ↓reduceIte,
+                uncurry_apply_pair, ha]
+            | true =>
+              simp only [bind_ok, Bool.false_or, ↓reduceIte, uncurry_apply_pair, ha]
+    refine congrArg (fun k => Std.bind (limitedBody iR iM eR eM self1 eceBlock newSack
+      (duplicateCapCongestion self1 eceBlock c) cc) k) (funext fun self2 => ?_)
     refine (congrArg (fun m => Std.bind m _)
       (?_ : _ = ok (resendFirstFlag resend))).trans ?_
     · cases resend <;> rfl
@@ -471,6 +525,39 @@ private theorem ccBody_iff (self1 : conn.Conn B E) (lossFlight : U64)
     | cubic alg dup_ok =>
       simp only [alg, dup_ok, bind_ok, uncurry_apply_pair, Congestion.cut_once_eq]
 
+private theorem limitedBody_iff (self1 : conn.Conn B E) (eceBlock newSack : Bool)
+    (c2 : congestion.Congestion) (cc : conn.Cc) (self2 : conn.Conn B E) :
+    limitedBody iR iM eR eM self1 eceBlock newSack c2 cc = ok self2 ↔
+      DuplicateLimited iR iM eR eM self1 eceBlock newSack c2 cc self2 := by
+  unfold limitedBody
+  constructor
+  · intro h
+    by_cases hge : c2.duplicate_acks >= 3#u64
+    · simp only [hge, ↓reduceIte] at h; exact .end_credit hge h
+    · simp only [hge, ↓reduceIte] at h
+      have hlt : c2.duplicate_acks < 3#u64 := Nat.lt_of_not_le hge
+      obtain ⟨unsent, hunsent, h⟩ := bind_ok_inv h
+      by_cases hcond : duplicateLimitedFlag self1 eceBlock newSack c2 unsent = true
+      · simp only [hcond, ↓reduceIte] at h
+        obtain ⟨credit, hcredit, h⟩ := bind_ok_inv h
+        cases ok_inj h
+        exact .grant hlt hunsent ((duplicateLimitedFlag_iff _ _ _ _ _).mp hcond) hcredit
+      · simp only [hcond] at h
+        cases ok_inj h
+        exact .no_grant hlt hunsent fun hc => hcond ((duplicateLimitedFlag_iff _ _ _ _ _).mpr hc)
+  · intro h
+    cases h with
+    | end_credit ge_three end_ok => simp only [ge_three, ↓reduceIte, end_ok]
+    | grant lt_three unsent_ok cond credit_ok =>
+      have hnot : ¬ (c2.duplicate_acks >= 3#u64) := Nat.not_le_of_gt lt_three
+      simp only [hnot, ↓reduceIte, unsent_ok, bind_ok,
+        (duplicateLimitedFlag_iff _ _ _ _ _).mpr cond, credit_ok]
+    | no_grant lt_three unsent_ok not_cond =>
+      have hnot : ¬ (c2.duplicate_acks >= 3#u64) := Nat.not_le_of_gt lt_three
+      have hcond : duplicateLimitedFlag self1 eceBlock newSack c2 _ = false :=
+        Bool.eq_false_iff.mpr fun hc => not_cond ((duplicateLimitedFlag_iff _ _ _ _ _).mp hc)
+      simp only [hnot, ↓reduceIte, unsent_ok, bind_ok, hcond, Bool.false_eq_true]
+
 private theorem eceCwndBody_iff (self6 : conn.Conn B E) (eceBlock : Bool)
     (self7 : conn.Conn B E) :
     eceCwndBody self6 eceBlock = ok self7 ↔ DuplicateEceCwnd self6 eceBlock self7 := by
@@ -558,12 +645,13 @@ theorem duplicate_to_run {self out : conn.Conn B E} {seg : arrive.Seg}
     obtain ⟨flight, hflight, h⟩ := bind_ok_inv h
     obtain ⟨lossFlight, hlf, h⟩ := bind_ok_inv h
     obtain ⟨c, cc, resend, hcc, h⟩ := bind_triple_ok_inv h
+    obtain ⟨self2, hlim, h⟩ := bind_ok_inv h
     obtain ⟨self3, hres, h⟩ := bind_ok_inv h
     exact .duplicate ep ((uncountedFlag_false_iff self1 seg).mp hflag) hflight
       ((lossFlightBody_iff self1 flight lossFlight).mp hlf)
       ((ccBody_iff self1 lossFlight c cc resend).mp hcc)
-      rfl
-      ((resendBody_iff iR iM eR eM self1 _ flight eceBlock resend self3).mp hres)
+      ((limitedBody_iff iR iM eR eM self1 eceBlock newSack _ cc self2).mp hlim)
+      ((resendBody_iff iR iM eR eM self1 self2 flight eceBlock resend self3).mp hres)
       ((sackTailBody_iff iR iM eR eM self3.incarnation.congestion.recovery self3 out).mp h)
   · simp only [hflag, ↓reduceIte] at h
     exact .uncounted ep ((uncountedFlag_true_iff self1 seg).mp hflag)
@@ -594,12 +682,16 @@ theorem duplicate_of_run {self res : conn.Conn B E} {seg : arrive.Seg}
       (lossFlightBody_iff self1 flight lossFlight).mpr loss_flight
     have hcc : ccBody self1 lossFlight = ok (c, cc, resend) :=
       (ccBody_iff self1 lossFlight c cc resend).mpr cc_step
+    have hlim : limitedBody iR iM eR eM self1 eceBlock newSack
+        (duplicateCapCongestion self1 eceBlock c) cc = ok self2 :=
+      (limitedBody_iff iR iM eR eM self1 eceBlock newSack
+        (duplicateCapCongestion self1 eceBlock c) cc self2).mpr limited
     have hres : resendBody iR iM eR eM self1 self2 flight eceBlock resend = ok self3 :=
       (resendBody_iff iR iM eR eM self1 self2 flight eceBlock resend self3).mpr resend_step
     have htail : sackTailBody iR iM eR eM self3.incarnation.congestion.recovery self3 = ok res :=
       (sackTailBody_iff iR iM eR eM self3.incarnation.congestion.recovery self3 res).mpr tail
     simp only [hep, bind_ok, hflag, Bool.false_eq_true, ↓reduceIte, flight_ok, hlf, hcc,
-      uncurry_apply_pair, ← limited, hres, htail]
+      uncurry_apply_pair, hlim, hres, htail]
 
 /-- The effect lemma of `Conn::duplicate`. -/
 theorem duplicate_effect (self : conn.Conn B E) (seg : arrive.Seg) (eceBlock newSack : Bool)

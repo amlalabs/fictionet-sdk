@@ -158,12 +158,13 @@ theorem enter_sack_recovery_timer_rtt {x d : conn.Conn B E} {ece : Bool}
     {ended newSack : Bool} (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece ended newSack = ok d) :
     d.timers.retransmit = x.timers.retransmit ∧ d.rtt = x.rtt ∧ d.state = x.state := by
   match TcpEffect.enter_sack_recovery_to_run iR iM eR eM h with
-  | .inRecovery _ dup | .beforeRecover _ dup _ _ => obtain ⟨_, _, _, hs, _⟩ := dup.exists_shape; rw [hs]; exact ⟨rfl, rfl, rfl⟩
+  | .inRecovery _ => exact ⟨rfl, rfl, rfl⟩
+  | .beforeRecover _ dup _ _ => obtain ⟨_, _, hs⟩ := dup.exists_shape; rw [hs]; exact ⟨rfl, rfl, rfl⟩
   | .noFlight _ _ _ _ => exact ⟨rfl, rfl, rfl⟩
-  | .noLostEdge _ dup _ _ _ _ _ _ => obtain ⟨_, _, _, hs, _⟩ := dup.exists_shape; rw [hs]; exact ⟨rfl, rfl, rfl⟩
+  | .noLostEdge _ dup _ _ _ _ _ _ => obtain ⟨_, _, hs⟩ := dup.exists_shape; rw [hs]; exact ⟨rfl, rfl, rfl⟩
   | .entered (self1 := s1) (self2 := s2) (self4 := s4) (self5 := s5) (dupStep := dup)
       (capOk := capOk) (clearOk := clearOk) (budgetOk := budgetOk) (refreshOk := refreshOk) .. =>
-    obtain ⟨_, _, _, hs1, _⟩ := dup.exists_shape
+    obtain ⟨_, _, hs1⟩ := dup.exists_shape
     have k1 : TailKeep x s2 ∧ s2.state = x.state := by
       unfold arrive.Conn.cap_successive_loss at capOk
       split at capOk
@@ -207,13 +208,16 @@ section 5: SND.UNA below SND.MAX). -/
 theorem enter_sack_recovery_una {x d : conn.Conn B E} {ece : Bool}
     {ended newSack : Bool} (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece ended newSack = ok d) :
     d = x ∨ x.send.una.val < x.send.max.val := by
-  refine or_iff_not_imp_right.mpr fun idle => ?_
   cases TcpEffect.enter_sack_recovery_to_run iR iM eR eM h with
-  | inRecovery _ dup | beforeRecover _ dup _ _ =>
-    exact dup.kept iR iM eR eM (.inr (.inr (Nat.le_of_not_lt idle)))
-  | noFlight _ _ _ _ => rfl
-  | noLostEdge _ _ _ _ inFlight _ _ _ => exact absurd inFlight idle
-  | entered _ _ _ _ inFlight _ _ _ _ _ _ _ _ _ _ => exact absurd inFlight idle
+  | inRecovery _ => exact Or.inl rfl
+  | beforeRecover _ dup _ _ =>
+    cases dup with
+    | bump_inc _ _ hlt _ _ _ _ => exact Or.inr hlt
+    | bump_cap _ _ hlt _ _ _ => exact Or.inr hlt
+    | keep _ => exact Or.inl rfl
+  | noFlight _ _ _ _ => exact Or.inl rfl
+  | noLostEdge _ _ _ _ hlt _ _ _ => exact Or.inr hlt
+  | entered _ _ _ _ hlt _ _ _ _ _ _ _ _ _ _ => exact Or.inr hlt
 
 /-- The marker the SACK entry into fast recovery (RFC 6675 section 5) leaves
 on the advancing ACK to `ack` as a window reduction under ECN (RFC 3168

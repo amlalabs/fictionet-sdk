@@ -4,7 +4,6 @@ import TcpWork.Keeps.ArriveConnEpRoundCheck
 import TcpWork.Calls.ArriveConnSackRecovery
 import TcpWork.Keeps.ArriveConnSackRecovery
 import TcpWork.Keeps.ConnConnEndLimitedCredit
-import TcpWork.Keeps.ArriveConnAllowLimitedTransmit
 import TcpWork.Keeps.ConnConnClearLimitedTransmit
 import TcpWork.Keeps.ArriveConnInitRecoveryBudget
 import TcpWork.Keeps.ArriveConnCapSuccessiveLoss

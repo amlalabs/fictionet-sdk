@@ -95,7 +95,7 @@ theorem duplicate_ece_le {c d : conn.Conn B E} {seg : arrive.Seg} {newSack : Boo
     obtain ⟨_, rfl, -⟩ := ep.writes
     have sameMss : cg.mss = c.congestion.mss :=
       (TcpLayerTopCloseArriveCcSpec.duplicate_cc_spec (by exact hmss) cc).1
-    obtain ⟨_, _, rfl⟩ := TcpEffect.duplicateLimited_writes limited
+    obtain ⟨_, _, rfl⟩ := limited.writes
     -- under ECN-Echo the minimum with the old values
     have capCwnd : (TcpEffect.lesser cg.cwnd c.congestion.cwnd).val ≤ c.congestion.cwnd.val := by
       rw [TcpEffect.lesser_val]; exact Nat.min_le_right _ _
@@ -319,7 +319,7 @@ theorem adv_cut_cong (lwE : PoolProofs.Lawful eR eM)
   obtain ⟨cm, cw, css⟩ := cut (fun h => h.elim hg1 hg2) hne
   have hmssB : bE.congestion.mss.val ≤ 65535 := by rw [beforeCong]; show ce.mss.val ≤ _; rw [cm]; exact hwf.1
   rw [tail.1]
-  rcases branch with ⟨_, _, _, same⟩ | ⟨_, run, -⟩
+  rcases branch with ⟨_, _, same⟩ | ⟨_, run, -⟩
   · rw [same, beforeCong]
     exact ⟨cm, cw, css⟩
   · obtain ⟨n1, n2, n3⟩ := enter_sack_recovery_ece_le hmssB run

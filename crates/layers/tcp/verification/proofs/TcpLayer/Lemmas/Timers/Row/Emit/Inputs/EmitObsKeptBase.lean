@@ -443,7 +443,7 @@ theorem recordsInv_after_emit
   exact recordsInv_after H hold
     ⟨hrec_new hrec0, hrd_new hrd0,
       rowPathCong_after_emit hp0 hcore hpm hcm,
-      rowSackCong_after_emit hs0 (fun live idle => (hrec0.dup_idle live idle).2) hcore hmax hfirst⟩
+      rowSackCong_after_emit hs0 hcore hmax hfirst⟩
     (TcpLayerTopTimersTickCloseRow.orphanDeadlineStep_snoc_match matched (TcpLayerTopFrame.appendOwn_entries inc _)
       rfl rfl hcore.closing_state.1.mp
       hcore.orphaned_eq hcore.time_wait_eq hcore.tw_at_far_eq) hretry

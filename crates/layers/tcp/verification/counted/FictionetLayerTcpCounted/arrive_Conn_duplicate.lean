@@ -2,7 +2,6 @@
 module
 public import FictionetLayerTcp.Groups.arrive_Conn_duplicate
 import all FictionetLayerTcp.Groups.arrive_Conn_duplicate
-public import FictionetLayerTcpCounted.arrive_Conn_allow_limited_transmit
 public import FictionetLayerTcpCounted.arrive_Conn_cap_successive_loss
 public import FictionetLayerTcpCounted.arrive_Conn_ep_round_check
 public import FictionetLayerTcpCounted.arrive_Conn_init_recovery_budget
@@ -15,6 +14,7 @@ public import FictionetLayerTcpCounted.congestion_flight
 public import FictionetLayerTcpCounted.conn_COLD_LIMITED
 public import FictionetLayerTcpCounted.conn_Conn_clear_limited_transmit
 public import FictionetLayerTcpCounted.conn_Conn_end_limited_credit
+public import FictionetLayerTcpCounted.conn_Conn_unsent
 public import FictionetLayerTcpCounted.seq_min64
 public import FictionetLayerTcpCounted.seq_sub0
 public import CoreProofs.Lemmas.CountedBound
@@ -178,75 +178,57 @@ def arrive.Conn.duplicate
           match self1.incarnation.agreed.sack with
           | conn.Sack.Off => _root_.Counted.C.pure (conn.Sack.Off, true)
           | conn.Sack.On => _root_.Counted.C.pure (conn.Sack.On, false)
-        if b1
-        then
-          if (¬ was_fast) && (c2.duplicate_acks > 0#u64)
+        let i ←
+          conn.Conn.unsent coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            {
+              self1
+                with
+                incarnation :=
+                  {
+                    self1.incarnation
+                      with
+                      agreed := { self1.incarnation.agreed with sack := s },
+                      congestion := c2,
+                      send_cold := sc,
+                      cc := c1
+                  }
+            }
+        let (i1, s1, i2) ←
+          if (((((¬ was_fast) && (¬ ece_block)) && (c2.duplicate_acks >
+            0#u64)) && (b1 || new_sack)) && (sc.limited_credit < 2#u8)) && (i >
+            0#u64)
           then
-            arrive.Conn.allow_limited_transmit coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst
-              {
-                self1
-                  with
-                  incarnation :=
-                    {
-                      self1.incarnation
-                        with
-                        agreed := { self1.incarnation.agreed with sack := s },
-                        congestion := c2,
-                        send_cold := sc,
-                        cc := c1
-                    }
-              } ece_block
+            counted_do
+            let i3 ← _root_.Counted.lift (sc.limited_credit + 1#u8)
+            let i4 ← _root_.Counted.lift (lift (self1.incarnation.cold_mask ||| conn.COLD_LIMITED))
+            _root_.Counted.C.pure (i4, s, i3)
           else
-            _root_.Counted.C.pure
-              {
-                self1
-                  with
-                  incarnation :=
-                    {
-                      self1.incarnation
-                        with
-                        agreed := { self1.incarnation.agreed with sack := s },
-                        congestion := c2,
-                        send_cold := sc,
-                        cc := c1
-                    }
-              }
-        else
-          if new_sack
-          then
-            _root_.Counted.C.pure
-              {
-                self1
-                  with
-                  incarnation :=
-                    {
-                      self1.incarnation
-                        with
-                        agreed := { self1.incarnation.agreed with sack := s },
-                        congestion := c2,
-                        send_cold := sc,
-                        cc := c1
-                    }
-              }
-          else
-            conn.Conn.end_limited_credit coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst
-              {
-                self1
-                  with
-                  incarnation :=
-                    {
-                      self1.incarnation
-                        with
-                        agreed := { self1.incarnation.agreed with sack := s },
-                        congestion := c2,
-                        send_cold := sc,
-                        cc := c1
-                    }
-              }
+            counted_do
+            let b2 ←
+              match s with
+              | conn.Sack.Off => _root_.Counted.C.pure true
+              | conn.Sack.On => _root_.Counted.C.pure false
+            let i3 ← if b2 || new_sack
+                       then _root_.Counted.C.pure sc.limited_credit
+                       else _root_.Counted.C.pure 0#u8
+            _root_.Counted.C.pure (self1.incarnation.cold_mask, s, i3)
+        _root_.Counted.C.pure
+          {
+            self1
+              with
+              incarnation :=
+                {
+                  self1.incarnation
+                    with
+                    cold_mask := i1,
+                    agreed := { self1.incarnation.agreed with sack := s1 },
+                    congestion := c2,
+                    send_cold := { sc with limited_credit := i2 },
+                    cc := c1
+                }
+          }
     let b1 ←
       match resend with
       | conn.Resend.No => _root_.Counted.C.pure false
@@ -436,7 +418,7 @@ theorem arrive.Conn.duplicate.up
   have := @fictionet_layer_tcp.Counted.congestion.cut_once.up
   have := @fictionet_layer_tcp.Counted.seq.min64.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.end_limited_credit.up
-  have := @fictionet_layer_tcp.Counted.arrive.Conn.allow_limited_transmit.up
+  have := @fictionet_layer_tcp.Counted.conn.Conn.unsent.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.clear_limited_transmit.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.init_recovery_budget.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.cap_successive_loss.up
@@ -462,7 +444,7 @@ theorem arrive.Conn.duplicate.down
   have := @fictionet_layer_tcp.Counted.congestion.cut_once.down
   have := @fictionet_layer_tcp.Counted.seq.min64.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.end_limited_credit.down
-  have := @fictionet_layer_tcp.Counted.arrive.Conn.allow_limited_transmit.down
+  have := @fictionet_layer_tcp.Counted.conn.Conn.unsent.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.clear_limited_transmit.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.init_recovery_budget.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.cap_successive_loss.down

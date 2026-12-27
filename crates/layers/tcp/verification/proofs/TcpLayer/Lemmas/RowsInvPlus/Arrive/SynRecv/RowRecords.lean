@@ -530,12 +530,15 @@ private theorem accept_ack_full_sack_dups_zero {B E : Type}
       | keep _ => exact hsd3
       | enter _ _ _ _ enter_ok =>
         match TcpEffect.enter_sack_recovery_to_run iR iM eR eM enter_ok with
+        | .inRecovery _ => exact hsd3
         | .noFlight _ _ _ _ => exact hsd3
-        | .inRecovery _ dupStep | .beforeRecover _ dupStep _ _ =>
-          rw [dupStep.kept iR iM eR eM (.inr (.inr (by
-            change self3.send.max.val ≤ self3.send.una.val
-            rw [huna3, hmax3, hfull])))]
-          exact hsd3
+        | .beforeRecover _ dupStep _ _ =>
+          cases dupStep with
+          | keep _ => exact hsd3
+          | bump_inc _ _ hlt _ _ _ _ | bump_cap _ _ hlt _ _ _ =>
+            change self3.send.una.val < self3.send.max.val at hlt
+            rw [huna3, hmax3, hfull] at hlt
+            exact False.elim (Nat.lt_irrefl _ hlt)
         | .noLostEdge _ _ _ _ hlt _ _ _ | .entered _ _ _ _ hlt _ _ _ _ _ _ _ _ _ _ =>
           change self3.send.una.val < self3.send.max.val at hlt
           rw [huna3, hmax3, hfull] at hlt
@@ -765,7 +768,7 @@ theorem synRecvGo_rowSackCong {mem : memory.Memory M Bf Rn Rw Ow}
   refine TcpLayerTopRowSack.RowSackCong.of_empty
     (TcpLayerTopRowsInvPlusClose.runs_len_zero_of_eq hruns') (fun _ => ?_)
     (TcpLayerTopRowSack.FirstOwed.of_none_out (Nat.le_of_eq (congrArg UScalar.val heq).symm))
-    (fun _ => hc'_dups) (fun _ apart => absurd heq apart)
+    (fun _ => hc'_dups)
   -- the history
   obtain ⟨es, hlog, hes⟩ := hout.burst
   have hackv : ack.val = row.send.iss.val + 1 := by omega

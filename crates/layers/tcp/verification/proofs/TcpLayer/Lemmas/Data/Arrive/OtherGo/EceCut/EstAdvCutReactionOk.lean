@@ -310,7 +310,7 @@ theorem est_adv_cut_bound
     TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_ece (runsLaw laws) env.sacked hlim
       env.cong notSynReceived notTimeWait env.next_lim env.send_shift hgo hlift hadv hle hnf hon
       hece
-  rcases branch with ⟨_, _, _, same⟩ | ⟨_, _, entered⟩
+  rcases branch with ⟨_, _, same⟩ | ⟨_, _, entered⟩
   · have hg := hcut.2
     unfold eceGuard at hg
     simp only [not_or] at hg

@@ -161,7 +161,7 @@ theorem duplicate_ecn {x d : conn.Conn B E} {seg : arrive.Seg} {ece newSack : Bo
       (x.agreed.ecn = .On → d.ecn.cwr_owed = true ∧ d.ecn.reduced_until = x.send.max) ∧
       (x.agreed.ecn = .Off → d.ecn = x.ecn)) := by
   have frame : d.timers.retransmit = x.timers.retransmit ∧ d.agreed = x.agreed := by
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, -, -, rfl⟩ :=
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, -, -, -, rfl⟩ :=
       TcpEffect.duplicate_writes iR iM eR eM h
     exact ⟨rfl, rfl⟩
   rcases TcpLayerTopCloseArriveCcSpec.duplicate_cases hmss h with ⟨counts, starts⟩ | ⟨other, keeps⟩
@@ -196,7 +196,7 @@ theorem duplicate_stage_quiet {c x d : conn.Conn B E} {seg : arrive.Seg} {ack : 
   rcases stage with ⟨atUna, ran⟩ | ⟨same, _⟩
   · obtain ⟨retransmit, -, -, -, agreed, ecn, -⟩ := duplicate_ecn hmss ran
     have send : d.send = x.send := by
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, -, -, rfl⟩ :=
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, -, -, -, rfl⟩ :=
         TcpEffect.duplicate_writes iR iM eR eM ran
       rfl
     rcases TcpLayerTopCloseArriveCcSpec.duplicate_cases hmss ran with ⟨counts, starts⟩ | ⟨-, keeps⟩
@@ -258,20 +258,21 @@ theorem enter_sack_recovery_ecn {x d : conn.Conn B E} {ece ended newSack : Bool}
     (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece ended newSack = ok d) :
     ((EcnKeep x d ∧ d.congestion = x.congestion) ∨ EcnEntry x d) ∧ d.state = x.state := by
   cases TcpEffect.enter_sack_recovery_to_run iR iM eR eM h with
-  | inRecovery _ dupStep | beforeRecover _ dupStep _ _ =>
-    obtain ⟨_, _, _, hr1, _⟩ := dupStep.exists_shape; subst hr1
+  | inRecovery _ => exact ⟨Or.inl ⟨EcnKeep.refl x, rfl⟩, rfl⟩
+  | beforeRecover _ dupStep _ _ =>
+    obtain ⟨_, _, hr1⟩ := dupStep.exists_shape; subst hr1
     exact ⟨Or.inl ⟨⟨rfl, rfl, rfl⟩, rfl⟩, rfl⟩
   | noFlight _ _ _ _ => exact ⟨Or.inl ⟨EcnKeep.refl x, rfl⟩, rfl⟩
   | noLostEdge _ dupStep _ _ _ _ _ _ =>
-    obtain ⟨_, _, _, hr1, _⟩ := dupStep.exists_shape; subst hr1
+    obtain ⟨_, _, hr1⟩ := dupStep.exists_shape; subst hr1
     exact ⟨Or.inl ⟨⟨rfl, rfl, rfl⟩, rfl⟩, rfl⟩
   | @entered _ _ flight _ maxPrev _ _ self1 self2 self4 self5 _ hr dupStep _ _ _ _ _ _ _ _ capRun clearRun _ budgetRun refreshRun =>
-    obtain ⟨dups1, credit1, mask1, hr1, dups1Le⟩ := dupStep.exists_shape
+    obtain ⟨dups1, mask1, hr1⟩ := dupStep.exists_shape
     subst hr1
     let row1' : conn.Conn B E := { x with
       incarnation := { x.incarnation with
         cold_mask := mask1,
-        send_cold := { x.incarnation.send_cold with sack_dups := dups1, limited_credit := credit1 } } }
+        send_cold := { x.incarnation.send_cold with sack_dups := dups1 } } }
     have k1 : EcnKeep x self2 ∧ self2.state = x.state := by
       unfold arrive.Conn.cap_successive_loss at capRun
       split at capRun

@@ -399,8 +399,10 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
               (fun _ _ h => by cases h))
           (fun _ => by rw [hag', hsnd_eq])
     case dup_idle =>
-      exact hrec0.dup_idle.append (es := [e]) (by rw [ha_shape]; exact id) (by rw [ha_shape])
-        (by rw [ha_shape]) hag' hent' (List.forall_mem_singleton.mpr ⟨fun _ _ => nofun, fun _ => nofun⟩)
+      exact TcpLayerTopRowRecovery.DupIdle.of_same hrec0.dup_idle
+          (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape]) (Or.inl (by
+            rw [hag', hent']; unfold dupAcks
+            rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]))
     case fast_gate =>
       exact hrec0.fast_gate.snoc_same (e := e) (by rw [ha_shape]; exact id) (by rw [ha_shape])
           (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
@@ -467,10 +469,22 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
       change established inc'.agreed inc'.proto = true at he
       rw [hag', hest_eq] at he
       refine ⟨he, fun hl => ?_⟩
-      rw [hag', hent']
-      refine hl.snoc (fun _ _ => nofun) (fun _ => nofun) (fun _ _ => nofun) ?_
       have hp : proj (entries inc.log ++ [e]) = inc'.proto := by rw [← hent']; rfl
-      rw [hp]; unfold sackAgreed; rw [hos_eq, hps_eq]; rfl
+      have hr : inRecovery inc.agreed (entries inc.log ++ [e]) = inRecovery inc.agreed (entries inc.log) := by
+        unfold inRecovery
+        rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+      have hd : dupAcks inc.agreed (entries inc.log ++ [e]) = dupAcks inc.agreed (entries inc.log) := by
+        unfold dupAcks
+        rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+      have hn : newSackInfo inc.agreed (entries inc.log ++ [e]) = newSackInfo inc.agreed (entries inc.log) :=
+        TcpLayerTopRowRecovery.newSackInfo_snoc_not_received _ _ _ (fun _ _ h => by
+          change Entry.wire (.pathMtuReduced t n) = _ at h; cases h)
+      have hs : sackAgreed (proj (entries inc.log ++ [e])) = sackAgreed (proj (entries inc.log)) := by
+        rw [hp]; unfold sackAgreed; rw [hos_eq, hps_eq]; rfl
+      rw [hag', hent']
+      unfold limitedTransmitAllowed at hl ⊢
+      simp only at hl ⊢
+      rw [hr, hd, hs, hn]; exact hl
   · -- 2. `RowReads after inc'`
     have hq := TcpLayerTopRowReads.RObs.kept_of_quietEv (deviceMtu := deviceMtu) (ev := ev) hag' hproto' hq_ev
       (fun _ _ h => by rw [show ev = Event.pathMtuReduced t n from rfl] at h; cases h)
@@ -643,7 +657,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
       (by rw [ha_shape]; exact id) (by rw [ha_shape]) hag' hent'
       (fun x hx _ => by obtain rfl := List.mem_singleton.mp hx; nofun)
       (fun x hx _ _ => by obtain rfl := List.mem_singleton.mp hx; nofun)
-      (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+      (by rw [ha_shape]) (Nat.le_of_eq (by rw [ha_shape])) (by rw [ha_shape])
       (TcpLayerTopRowSack.FirstOwed.frame_cut hsack0.first_owed (by rw [ha_shape]; exact id)
         (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape])
         (by rw [ha_shape]; exact id) (fun _ => by rw [ha_shape]) (by rw [ha_shape])
@@ -660,7 +674,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
               proj (entries inc.log) ++ [Event.pathMtuReduced t n] by
             unfold proj; simp [List.filterMap_append, Entry.event?]]
           rw [TcpProtoSpec.Progress.sndState_quiet ⟨rfl, rfl⟩ _ _]))
-      (by rw [ha_shape]) (by rw [ha_shape])
+      (Nat.le_of_eq (by rw [ha_shape]))
 
 /-- A path-MTU cut that lowers the congestion MSS leaves it positive: the lowered
 value is the path room less the headers (`pmtu_cmss_pos`), and the written row

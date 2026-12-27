@@ -582,8 +582,8 @@ theorem arrive_ack_with_sack_stage_spec
     have stage' : AckSackStage iR iM eR eM lwE c (TcpEffect.ackCongestion c ack).ssthresh r seg ack sack
         sack_len := by
       rw [TcpEffect.ackCongestion_of_syn synAck]
-      obtain ⟨prepared, acked, selected, learned, facts⟩ := stage
-      exact ⟨prepared, acked, selected, learned, { facts with
+      obtain ⟨prepared, acked, selected, facts⟩ := stage
+      exact ⟨prepared, acked, selected, { facts with
         prepared_limited := fun hl => facts.prepared_limited (hl.of_eq rfl bitEq)
         prepared_initial_bit := facts.prepared_initial_bit.trans iwEq }⟩
     exact ⟨step, c', r, hrun.trans run, after, stage', finalStall after original,

@@ -775,8 +775,9 @@ theorem emit_dup_idle (C : EmitRecCtx mem laws config key cookieKey deviceMtu s'
   have hent : entries (Inc.appendOwn inc [.entry (.sent tx more)]).log =
       entries inc.log ++ [.sent tx more] := by rw [appendOwn_entries]; rfl
   have hag : (Inc.appendOwn inc [.entry (.sent tx more)]).agreed = inc.agreed := rfl
-  rw [hag, hent]
-  refine (h.dup_idle C.hfour ?_).append (by simp)
+  rw [hag, hent, TcpLayerTopRowRecovery.dupAcks_snoc_nonrx _ _ _ (fun _ _ e => by cases e)
+    (fun _ e => by cases e)]
+  apply h.dup_idle C.hfour
   have hu : row'.incarnation.send.una = row.incarnation.send.una := C.hcur.una
   have hm := C.hcur.max_val
   have unaMax : row.incarnation.send.una.val ≤ row.incarnation.send.max.val := C.ready.una_max

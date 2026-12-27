@@ -467,18 +467,16 @@ theorem crossing_recovery_unsent {B E : Type}
         change established a (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a x more).proto = true at establishedAfter
         rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_proto, notEst] at establishedAfter
         cases establishedAfter
-      dup_idle := TcpLayerTopRowRecovery.dupIdle_of_noDups (by
-        change TcpLayerTopRowRecovery.NoDups a
-          (entries (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a x more).log)
-        rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_entries]
-        have before := old.dup_idle four (unaIss.trans maxIss.symm)
-        refine TcpLayerTopRowRecovery.noDups_snoc_received (fun _ => ⟨⟨?_, ?_⟩, ?_⟩) ?_
-        · exact (TcpLayerTopHandshakeSynSentAgreedRttFns.dupAcks_noProc (a := a) (a' := inc.agreed)
-            (q := entries inc.log) noProc).trans before.1
-        · exact (TcpLayerTopHandshakeSynSentAgreedRttFns.sackDupAcks_noProc (a := a) (a' := inc.agreed)
-            (q := entries inc.log) noProc).trans before.2
-        · simp [isDuplicateAck, ackOff]
-        · simp [isSackDupAck, ackOff])
+      dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by
+        change dupAcks a (entries (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a x more).log) = 0
+        rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_entries,
+          TcpProtoSpec.dupAcks_snoc_received]
+        have hdup : isDuplicateAck a (proj (entries inc.log)) x = false := by
+          unfold isDuplicateAck; simp [ackOff]
+        have h0 : dupAcks a (entries inc.log) = 0 :=
+          (TcpLayerTopHandshakeSynSentAgreedRttFns.dupAcks_noProc (a := a) (a' := inc.agreed)
+            (q := entries inc.log) noProc).trans (old.dup_idle four (unaIss.trans maxIss.symm))
+        simp [hdup, h0])
       resent_sync := by
         have idle0 : row.send.max.val ≤ row.send.una.val := Nat.le_of_eq (by rw [maxIss, unaIss])
         have resentEnd := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_resent_end bR bM eR eM

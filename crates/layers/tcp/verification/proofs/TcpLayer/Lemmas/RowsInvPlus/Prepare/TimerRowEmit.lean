@@ -525,8 +525,7 @@ theorem timer_row_emit_told
       (ends := fun _ => .of_four (hcore.hasFourTuple_iff.mpr ready0.live))
       ⟨hstepP.recovery_after recovery, hstepP.reads_after reads,
         TcpLayerTopTimersRowEmitInputs.rowPathCong_after_emit path hcore hpm_eq hcm_eq,
-        TcpLayerTopTimersRowEmitInputs.rowSackCong_after_emit sack
-          (fun live idle => (recovery.dup_idle live idle).2) hcore (by
+        TcpLayerTopTimersRowEmitInputs.rowSackCong_after_emit sack hcore (by
           obtain ⟨_, cur⟩ := TcpLayerTopTimersBurstSent.sent_cursor _ _ _ _ _ _ _ _ hsent
           show row.incarnation.send.max.val ≤ row'.incarnation.send.max.val
           rw [cur.max_val]
