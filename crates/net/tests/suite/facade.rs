@@ -452,6 +452,38 @@ fn an_endpoint_whose_conversion_panics_takes_no_row() {
     assert!(taken.is_empty(), "rows still free of 3 and 3: {taken:?}");
 }
 
+/// A call that opens a socket with settings gives its row back when the
+/// caller's closure panics: every row is free again.
+#[test]
+fn a_settings_closure_that_panics_takes_no_row() {
+    type Open = fn(&mut OwnedNet);
+    let opens: [(&str, Open); 3] = [
+        ("listen_with", |net| {
+            drop(net.listen_with(80, |_| panic!("the caller's settings")));
+        }),
+        ("connect_with", |net| {
+            drop(net.connect_with(server_end(80), 0, |_| panic!("the caller's settings")));
+        }),
+        ("bind_udp_with", |net| {
+            drop(net.bind_udp_with(53, |_| panic!("the caller's settings")));
+        }),
+    ];
+    let mut taken = Vec::new();
+    for (call, open) in opens {
+        let (mut net, ..) = world();
+        let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| open(&mut net)));
+        assert!(run.is_err(), "{call} never ran its closure");
+        let tcp = (0..4).take_while(|i| net.listen(1000 + i).is_ok()).count();
+        let udp = (0..4)
+            .take_while(|i| net.bind_udp(1000 + i).is_ok())
+            .count();
+        if (tcp, udp) != (3, 3) {
+            taken.push((call, tcp, udp));
+        }
+    }
+    assert!(taken.is_empty(), "rows still free of 3 and 3: {taken:?}");
+}
+
 #[test]
 fn a_udp_port_is_bound_once_for_an_address() {
     let (mut a, _da, _b, _db) = world();
