@@ -28,12 +28,11 @@ const LIMITS: fictionet_net::Limits =
 /// A network at 10.0.0.`last` with hardware address `mac` on `device`, its
 /// sources seeded from `seed` and its UDP ports from `[udp; 32]`.
 fn host(device: &mut Pipe, mac: EthernetAddress, seed: u64, last: u8, udp: u8) -> OwnedNet {
-    let mut net = Net::builder(super::net_config_of(
+    let mut net = Net::builder(
         HardwareAddress::Ethernet(mac),
-        seed,
-        udp,
-    ))
-    .limits(LIMITS)
+        super::secrets_of(seed, udp),
+        LIMITS,
+    )
     .build(device, Instant::ZERO)
     .unwrap();
     net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap()])

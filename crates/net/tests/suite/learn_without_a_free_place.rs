@@ -93,10 +93,16 @@ fn carries(frame: &[u8], payload: &[u8], mac: [u8; 6]) -> bool {
 /// the learned place first.
 fn learn_a_ninth(port: &mut Port, room: usize, lookups: u8) -> (OwnedNet, Vec<u8>) {
     let hardware = HardwareAddress::Ethernet(EthernetAddress(MAC));
-    let mut net = Net::builder(super::net_config_of(hardware, 1346, 1))
-        .limits(Limits::new().udp(10, 4, 2048))
-        .build(port, Instant::ZERO)
-        .unwrap();
+    let mut net = Net::builder(
+        hardware,
+        super::secrets_of(1346, 1),
+        Limits::new()
+            .udp_sockets(10)
+            .udp_datagrams(4)
+            .udp_queue_bytes(2048),
+    )
+    .build(port, Instant::ZERO)
+    .unwrap();
     net.set_ip_addrs(&[IpCidr::new(on_link(1), 24).unwrap()])
         .unwrap();
     for ms in 0..5 {
@@ -208,10 +214,16 @@ fn a_lookup_that_had_no_place_yet_is_still_made() {
 /// device that takes no frame.
 fn waiting(port: &mut Port, n: u8) -> OwnedNet {
     let hardware = HardwareAddress::Ethernet(EthernetAddress(MAC));
-    let mut net = Net::builder(super::net_config_of(hardware, 1346, 1))
-        .limits(Limits::new().udp(12, 4, 2048))
-        .build(port, Instant::ZERO)
-        .unwrap();
+    let mut net = Net::builder(
+        hardware,
+        super::secrets_of(1346, 1),
+        Limits::new()
+            .udp_sockets(12)
+            .udp_datagrams(4)
+            .udp_queue_bytes(2048),
+    )
+    .build(port, Instant::ZERO)
+    .unwrap();
     net.set_ip_addrs(&[IpCidr::new(on_link(1), 24).unwrap()])
         .unwrap();
     for ms in 0..5 {
@@ -315,10 +327,16 @@ fn a_waiting_request_is_not_sent_without_an_address() {
 
 fn teach_after_failed_lookup(port: &mut Port, trace: bool) -> (OwnedNet, UdpSocket, IpEndpoint) {
     let hardware = HardwareAddress::Ethernet(EthernetAddress(MAC));
-    let mut net = Net::builder(super::net_config_of(hardware, 1346, 1))
-        .limits(Limits::new().udp(1, 4, 2048))
-        .build(port, Instant::ZERO)
-        .unwrap();
+    let mut net = Net::builder(
+        hardware,
+        super::secrets_of(1346, 1),
+        Limits::new()
+            .udp_sockets(1)
+            .udp_datagrams(4)
+            .udp_queue_bytes(2048),
+    )
+    .build(port, Instant::ZERO)
+    .unwrap();
     net.set_ip_addrs(&[IpCidr::new(on_link(1), 24).unwrap()])
         .unwrap();
     for ms in 0..5 {

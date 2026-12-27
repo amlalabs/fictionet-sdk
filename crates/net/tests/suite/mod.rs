@@ -96,32 +96,22 @@ mod v6_small_link;
 /// The key of IPv4's Identifications in every test network.
 pub const IPV4_ID_KEY: [u8; 32] = [6; 32];
 
-/// Network settings with `hardware` and every entropy source seeded from
-/// the test number `seed` and its place, and UDP ports
-/// drawn from `[udp; 32]`, so a run repeats.
-pub fn net_config_of(
-    hardware: fictionet_net::wire::HardwareAddress,
-    seed: u64,
-    udp: u8,
-) -> fictionet_net::Config {
-    use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource};
-    use fictionet_net::LinkSources;
+/// The secrets of a test network: each from the test number `seed` and its
+/// place, and the UDP ports' `[udp; 32]`, so a run repeats.
+pub fn secrets_of(seed: u64, udp: u8) -> fictionet_net::Secrets {
     let of = |place: u8| {
         let mut bytes = [place; 32];
         bytes[..8].copy_from_slice(&seed.to_le_bytes());
         bytes
     };
-    fictionet_net::Config::new(
-        hardware,
-        IsnKey::new(of(1)),
-        PortSource::new(of(2)),
-        LinkSources {
-            nd: NdSource::new(of(3)),
-            dad: DadSource::new(of(6)),
-        },
-        Ipv4IdKey::new(IPV4_ID_KEY),
-    )
-    .udp_ports(UdpPortSource::new([udp; 32]))
+    fictionet_net::Secrets {
+        tcp_sequence_numbers: of(1),
+        tcp_ports: of(2),
+        udp_ports: [udp; 32],
+        ipv4_identifications: IPV4_ID_KEY,
+        neighbor_times: of(3),
+        duplicate_address_nonces: of(6),
+    }
 }
 
 /// A device that has no frame and takes none. A poll of one frame on it

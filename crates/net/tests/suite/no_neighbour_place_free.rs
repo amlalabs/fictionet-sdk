@@ -29,10 +29,16 @@ pub fn on_link(v6: bool, host: u8) -> IpAddress {
 /// The host `host` on `port` at 0 ms.
 fn host_on(v6: bool, host: u8, port: &mut FixedPipe) -> OwnedNet {
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, host]));
-    let mut net = Net::builder(super::net_config_of(hardware, u64::from(host), host))
-        .limits(Limits::new().udp(1 + usize::from(PLACES), 4, 2048))
-        .build(port, Instant::ZERO)
-        .unwrap();
+    let mut net = Net::builder(
+        hardware,
+        super::secrets_of(u64::from(host), host),
+        Limits::new()
+            .udp_sockets(1 + usize::from(PLACES))
+            .udp_datagrams(4)
+            .udp_queue_bytes(2048),
+    )
+    .build(port, Instant::ZERO)
+    .unwrap();
     let prefix = if v6 { 64 } else { 24 };
     net.set_ip_addrs(&[IpCidr::new(on_link(v6, host), prefix).unwrap()])
         .unwrap();

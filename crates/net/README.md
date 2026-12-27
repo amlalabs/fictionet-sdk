@@ -17,10 +17,10 @@ beside the router and the protocols.
   interface or queue. `phy::Loopback` is one for tests.
 - **Time.** Pass the current time to `poll`. `poll_at` and `poll_delay` say when
   to call it next.
-- **Random values.** `Config::new` takes secret 32-byte values, each for one
+- **Random values.** `Secrets` holds secret 32-byte values, each for one
   use. Draw each on its own from a secure random source, new for each machine.
-- **Memory.** `Net::builder(config).tcp(connections, receive_bytes, send_bytes)`
-  and `.udp(sockets, datagrams, bytes)` say how much. `.build(..)` allocates it
+- **Memory.** `Limits` says how many sockets there are and how large their
+  buffers. `Net::builder(hardware, secrets, limits).build(..)` allocates them
   once. `.build_in(..)` takes memory you declare with `net_storage!`. Nothing is
   allocated after that, and no table grows.
 

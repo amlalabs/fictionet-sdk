@@ -65,11 +65,14 @@ fn net<const R: usize, const MB: usize>(device: &mut Pipe, last: u8, v6: bool) -
         Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last])),
         _ => HardwareAddress::Ip,
     };
-    let mut net = Net::builder(super::net_config_of(hardware, u64::from(last), last))
-        .limits(net_tcp_only(1, 65535))
-        .ip_arenas()
-        .build(device, Instant::from_millis(0))
-        .unwrap();
+    let mut net = Net::builder(
+        hardware,
+        super::secrets_of(u64::from(last), last),
+        net_tcp_only(1, 65535),
+    )
+    .ip_arenas()
+    .build(device, Instant::from_millis(0))
+    .unwrap();
     let own = [
         IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap(),
         IpCidr::new(v6_of(last), 64).unwrap(),

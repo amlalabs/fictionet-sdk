@@ -8,20 +8,24 @@ use std::collections::VecDeque;
 use std::vec;
 use std::vec::Vec;
 
-use crate::LinkSources;
 use crate::phy::{Device, DeviceCapabilities, Medium};
 use crate::time::Instant;
 use crate::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv6Address};
-use crate::{Config, Error, Limits, Net, OwnedNet, UdpSocket, net_storage};
-use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource};
+use crate::{Error, Limits, Net, OwnedNet, Secrets, UdpSocket, net_storage};
 use fictionet_stack::sockets::{
     BindError, InvalidHandle, TcpMemory, UdpHandle, UdpMemory, UdpRecvError, UdpSendError,
 };
 
 /// Two UDP sockets of queues of four datagrams, and no TCP.
-pub(super) const TWO: Limits = Limits::new().udp(2, 4, 2048);
+pub(super) const TWO: Limits = Limits::new()
+    .udp_sockets(2)
+    .udp_datagrams(4)
+    .udp_queue_bytes(2048);
 /// One UDP socket of the same queues.
-pub(super) const ONE: Limits = Limits::new().udp(1, 4, 2048);
+pub(super) const ONE: Limits = Limits::new()
+    .udp_sockets(1)
+    .udp_datagrams(4)
+    .udp_queue_bytes(2048);
 net_storage!(ram, TWO);
 
 /// The port the closed sockets were bound to, and the peer's.
@@ -71,18 +75,20 @@ pub(super) fn address(family: Family, last: u8) -> IpAddress {
     }
 }
 
-pub(super) fn config(last: u8) -> Config {
-    Config::new(
-        HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last])),
-        IsnKey::new([last; 32]),
-        PortSource::new([last ^ 1; 32]),
-        LinkSources {
-            nd: NdSource::new([last ^ 2; 32]),
-            dad: DadSource::new([last ^ 3; 32]),
-        },
-        Ipv4IdKey::new([last ^ 5; 32]),
-    )
-    .udp_ports(UdpPortSource::new([last ^ 4; 32]))
+/// The hardware address of host `last`.
+pub(super) const fn station(last: u8) -> HardwareAddress {
+    HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]))
+}
+
+pub(super) const fn secrets(last: u8) -> Secrets {
+    Secrets {
+        tcp_sequence_numbers: [last; 32],
+        tcp_ports: [last ^ 1; 32],
+        udp_ports: [last ^ 4; 32],
+        ipv4_identifications: [last ^ 5; 32],
+        neighbor_times: [last ^ 2; 32],
+        duplicate_address_nonces: [last ^ 3; 32],
+    }
 }
 
 /// The source port and data of the UDP datagram in an Ethernet frame.
@@ -117,8 +123,7 @@ impl<TM: TcpMemory, UM: UdpMemory> World<TM, UM> {
     /// knowing the other's hardware address.
     pub(super) fn new(mut net: Net<TM, UM>, port: Port, family: Family) -> Self {
         let mut peer_port = Port::default();
-        let mut peer = Net::builder(config(2))
-            .limits(ONE)
+        let mut peer = Net::builder(station(2), secrets(2), ONE)
             .build(&mut peer_port, Instant::ZERO)
             .unwrap();
         net.set_ip_addrs(&[IpCidr::new(address(family, 1), 24).unwrap()])
@@ -226,20 +231,26 @@ macro_rules! on_each {
             crate::set_tests::udp_close::Family::V6,
         ] {
             let mut port = crate::set_tests::udp_close::Port::default();
-            let net = crate::Net::builder(crate::set_tests::udp_close::config(1))
-                .limits($limits)
-                .build(&mut port, crate::time::Instant::ZERO)
-                .unwrap();
+            let net = crate::Net::builder(
+                crate::set_tests::udp_close::station(1),
+                crate::set_tests::udp_close::secrets(1),
+                $limits,
+            )
+            .build(&mut port, crate::time::Instant::ZERO)
+            .unwrap();
             $rule(crate::set_tests::udp_close::World::new(net, port, family));
 
             let mut buffers = ram::Buffers::new();
             let mut rows = ram::Rows::new();
             let mut port = crate::set_tests::udp_close::Port::default();
             let arenas = rows.storage(&mut buffers);
-            let net = crate::Net::builder(crate::set_tests::udp_close::config(1))
-                .limits($limits)
-                .build_in(arenas, &mut port, crate::time::Instant::ZERO)
-                .unwrap();
+            let net = crate::Net::builder(
+                crate::set_tests::udp_close::station(1),
+                crate::set_tests::udp_close::secrets(1),
+                $limits,
+            )
+            .build_in(arenas, &mut port, crate::time::Instant::ZERO)
+            .unwrap();
             $rule(crate::set_tests::udp_close::World::new(net, port, family));
         }
     };
@@ -527,8 +538,7 @@ fn a_closed_socket_with_nothing_to_send_frees_its_row_at_once() {
 #[test]
 fn a_closed_bootstrap_sockets_broadcast_is_refused_and_frees_its_row() {
     let mut port = Port::default();
-    let mut net = Net::builder(config(1))
-        .limits(ONE)
+    let mut net = Net::builder(station(1), secrets(1), ONE)
         .acquiring()
         .build(&mut port, Instant::ZERO)
         .unwrap();

@@ -16,10 +16,13 @@ fn active_open(
     source: Option<Ipv4Address>,
 ) -> Result<(), Error> {
     let mut device = Loopback::new(Medium::Ip);
-    let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
-        .limits(net_tcp_only(1, 64))
-        .build(&mut device, Instant::from_millis(0))
-        .unwrap();
+    let mut net = Net::builder(
+        HardwareAddress::Ip,
+        super::secrets_of(1, 1),
+        net_tcp_only(1, 64),
+    )
+    .build(&mut device, Instant::from_millis(0))
+    .unwrap();
     let own: Vec<IpCidr> = addresses
         .iter()
         .map(|&(addr, prefix)| IpCidr::new(IpAddress::Ipv4(addr), prefix).unwrap())
@@ -152,10 +155,13 @@ fn active_open_rejects_this_network_and_loopback() {
 #[test]
 fn active_open_rejects_the_ipv6_loopback_address() {
     let mut device = Loopback::new(Medium::Ip);
-    let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
-        .limits(net_tcp_only(1, 64))
-        .build(&mut device, Instant::from_millis(0))
-        .unwrap();
+    let mut net = Net::builder(
+        HardwareAddress::Ip,
+        super::secrets_of(1, 1),
+        net_tcp_only(1, 64),
+    )
+    .build(&mut device, Instant::from_millis(0))
+    .unwrap();
     let own = IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 1);
     net.set_ip_addrs(&[IpCidr::new(own, 64).unwrap()]).unwrap();
     let remote = IpEndpoint::new(IpAddress::v6(0, 0, 0, 0, 0, 0, 0, 1), 80);

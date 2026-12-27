@@ -12,26 +12,25 @@ This program sends a UDP datagram from one socket to another on one network.
 It is whole: paste it into `src/main.rs` and run it.
 
 ```rust
-use fictionet::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource};
-use fictionet::net::LinkSources;
 use fictionet::net::phy::{Loopback, Medium};
 use fictionet::net::time::Instant;
 use fictionet::net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
-use fictionet::net::{Config, Error, Net};
+use fictionet::net::{Error, Limits, Net, Secrets};
 
 fn main() -> Result<(), Error> {
     let mut device = Loopback::new(Medium::Ip);
     // Fixed here. A real program draws each from a secure random source.
-    let config = Config::new(
-        HardwareAddress::Ip,
-        IsnKey::new([1; 32]),
-        PortSource::new([2; 32]),
-        LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
-        Ipv4IdKey::new([5; 32]),
-    )
-    .udp_ports(UdpPortSource::new([6; 32]));
-    // Two UDP sockets, each with room for 4 datagrams in 2048 bytes.
-    let mut net = Net::builder(config).udp(2, 4, 2048).build(&mut device, Instant::ZERO)?;
+    let secrets = Secrets {
+        tcp_sequence_numbers: [1; 32],
+        tcp_ports: [2; 32],
+        udp_ports: [3; 32],
+        ipv4_identifications: [4; 32],
+        neighbor_times: [5; 32],
+        duplicate_address_nonces: [6; 32],
+    };
+    // Two UDP sockets.
+    let limits = Limits::new().udp_sockets(2);
+    let mut net = Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut device, Instant::ZERO)?;
     let address = IpAddress::v4(10, 0, 0, 1);
     net.set_ip_addrs(&[IpCidr::new(address, 24)?])?;
 

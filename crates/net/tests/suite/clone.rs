@@ -63,10 +63,13 @@ pub fn host(device: &mut Port, last: u8) -> OwnedNet {
         Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last])),
         Medium::Ip => HardwareAddress::Ip,
     };
-    let mut net = Net::builder(super::net_config_of(hardware, u64::from(last), last))
-        .limits(net_sized(3, 16384, 2, 8, 8192))
-        .build(device, Instant::ZERO)
-        .unwrap();
+    let mut net = Net::builder(
+        hardware,
+        super::secrets_of(u64::from(last), last),
+        net_sized(3, 16384, 2, 8, 8192),
+    )
+    .build(device, Instant::ZERO)
+    .unwrap();
     net.set_ip_addrs(&[
         IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap(),
         IpCidr::new(IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, u16::from(last)), 64).unwrap(),

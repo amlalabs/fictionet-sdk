@@ -29,12 +29,11 @@ fn make_net<'a>(
     dev: &mut FixedPipe,
     addr: Option<Ipv4Address>,
 ) -> AcquiringBorrowedNet<'a> {
-    let mut net = Net::builder(super::net_config_of(
+    let mut net = Net::builder(
         HardwareAddress::Ethernet(mac),
-        seed,
-        udp,
-    ))
-    .limits(limits)
+        super::secrets_of(seed, udp),
+        limits,
+    )
     .acquiring()
     .build_in(memory.arenas(), dev, Instant::from_millis(0))
     .unwrap();

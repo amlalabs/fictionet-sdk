@@ -54,10 +54,19 @@ pub fn advertisement(router: u16) -> Vec<u8> {
 /// address, and a route through each.
 pub fn host(port: &mut FixedPipe, wire: &mut FixedPipe) -> OwnedNet {
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1]));
-    let mut net = Net::builder(super::net_config_of(hardware, 1, 1))
-        .limits(Limits::new().tcp(8, 2048, 2048).udp(20, 4, 2048))
-        .build(port, Instant::ZERO)
-        .unwrap();
+    let mut net = Net::builder(
+        hardware,
+        super::secrets_of(1, 1),
+        Limits::new()
+            .tcp_sockets(8)
+            .tcp_receive_bytes(2048)
+            .tcp_send_bytes(2048)
+            .udp_sockets(20)
+            .udp_datagrams(4)
+            .udp_queue_bytes(2048),
+    )
+    .build(port, Instant::ZERO)
+    .unwrap();
     net.set_ip_addrs(&[
         IpCidr::new(link_local(1), 64).unwrap(),
         IpCidr::new(IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 1), 64).unwrap(),

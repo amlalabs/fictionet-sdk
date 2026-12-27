@@ -4,16 +4,17 @@
 //! section 5). On owned and on borrowed memory.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource};
-use fictionet_net::LinkSources;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
-use fictionet_net::{Config, Error, Limits, Net, net_storage};
+use fictionet_net::{Error, Limits, Net, Secrets, net_storage};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
-const LIMITS: Limits = Limits::new().tcp(1, 512, 512);
+const LIMITS: Limits = Limits::new()
+    .tcp_sockets(1)
+    .tcp_receive_bytes(512)
+    .tcp_send_bytes(512);
 net_storage!(ram, LIMITS);
 
 /// A link of IP MTU `mtu` that takes every frame and brings none.
@@ -46,21 +47,14 @@ impl Device for Port {
     }
 }
 
-fn config(medium: Medium) -> Config {
-    Config::new(
-        match medium {
-            Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1])),
-            Medium::Ip => HardwareAddress::Ip,
-        },
-        IsnKey::new([1; 32]),
-        PortSource::new([2; 32]),
-        LinkSources {
-            nd: NdSource::new([3; 32]),
-            dad: DadSource::new([4; 32]),
-        },
-        Ipv4IdKey::new([6; 32]),
-    )
-}
+const SECRETS: Secrets = Secrets {
+    tcp_sequence_numbers: [1; 32],
+    tcp_ports: [2; 32],
+    udp_ports: [5; 32],
+    ipv4_identifications: [6; 32],
+    neighbor_times: [3; 32],
+    duplicate_address_nonces: [4; 32],
+};
 
 /// Connects on a link of IP MTU `mtu`, with the IPv6 address given to the
 /// interface (`held`) or not, and with it named as the source or not.
@@ -127,14 +121,17 @@ fn joins<TM: TcpMemory, UM: UdpMemory>(net: &mut Net<TM, UM>, mtu: usize) {
 }
 
 fn on_each_memory(medium: Medium, mtu: usize) {
+    let hardware = match medium {
+        Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1])),
+        Medium::Ip => HardwareAddress::Ip,
+    };
     for held in [false, true] {
         let mut port = Port {
             medium,
             mtu,
             frame: Vec::new(),
         };
-        let mut net = Net::builder(config(medium))
-            .limits(LIMITS)
+        let mut net = Net::builder(hardware, SECRETS, LIMITS)
             .build(&mut port, Instant::ZERO)
             .unwrap();
         connects(&mut net, medium, mtu, held);
@@ -142,8 +139,7 @@ fn on_each_memory(medium: Medium, mtu: usize) {
 
         let mut buffers = ram::Buffers::new();
         let mut rows = ram::Rows::new();
-        let mut net = Net::builder(config(medium))
-            .limits(LIMITS)
+        let mut net = Net::builder(hardware, SECRETS, LIMITS)
             .build_in(rows.storage(&mut buffers), &mut port, Instant::ZERO)
             .unwrap();
         connects(&mut net, medium, mtu, held);

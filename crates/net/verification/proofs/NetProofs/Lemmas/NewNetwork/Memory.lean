@@ -35,14 +35,14 @@ theorem new_memory {cfg : sockets.layout.SocketConfig} {memory : NetCalls.HeapMe
   · unfold fictionet_net.iface.build.unbound
     rfl
 
-theorem on_settings {config : NetConfig} {cfg : sockets.layout.SocketConfig} {memory : NetCalls.HeapMemory} {dev : D}
+theorem on_settings {b : Builder acquire R MB} {memory : NetCalls.HeapMemory} {dev : D}
     {now : time.Instant} {state : (NetCalls.heap acquire R MB driver).State}
     {start : PublicNetStart (NetCalls.heap acquire R MB driver) state}
-    (asked : NetCalls.Asked (p := NetCalls.heap acquire R MB driver) config cfg memory dev now start) :
-    OnSettings (p := heapOf acquire R MB driver) config cfg memory dev now start where
+    (asked : NetCalls.Asked (p := NetCalls.heap acquire R MB driver) b (sizesOf b.limits) memory dev now start) :
+    OnSettings (p := heapOf acquire R MB driver) b memory dev now start where
   now := asked.now
   device := asked.device
-  address := asked.address.trans (by cases config.hardware <;> rfl)
+  address := asked.address.trans (by cases b.hardware <;> rfl)
   receiveLimit := asked.receiveLimit
   linkSources := asked.linkSources
   ports := asked.ports

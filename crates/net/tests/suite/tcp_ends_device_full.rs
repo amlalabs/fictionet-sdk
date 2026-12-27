@@ -114,10 +114,19 @@ impl Host {
             Medium::Ip => HardwareAddress::Ip,
             _ => HardwareAddress::Ethernet(EthernetAddress(OWN_MAC)),
         };
-        let mut net = Net::builder(super::net_config_of(hardware, 1, 1))
-            .limits(Limits::new().tcp(4, 4096, 4096).udp(2, 8, 8192))
-            .build(&mut wire, Instant::ZERO)
-            .unwrap();
+        let mut net = Net::builder(
+            hardware,
+            super::secrets_of(1, 1),
+            Limits::new()
+                .tcp_sockets(4)
+                .tcp_receive_bytes(4096)
+                .tcp_send_bytes(4096)
+                .udp_sockets(2)
+                .udp_datagrams(8)
+                .udp_queue_bytes(8192),
+        )
+        .build(&mut wire, Instant::ZERO)
+        .unwrap();
         net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap()])
             .unwrap();
         if matches!(medium, Medium::Ethernet) {
@@ -498,12 +507,17 @@ fn a_connection_put_off_behind_a_refused_arp_request_ends_too() {
 #[test]
 fn a_removed_time_wait_socket_frees_its_place_behind_a_refused_frame() {
     let mut wire = Wire::new(Medium::Ethernet);
-    let mut net = Net::builder(super::net_config_of(
+    let mut net = Net::builder(
         HardwareAddress::Ethernet(EthernetAddress(OWN_MAC)),
-        1,
-        1,
-    ))
-    .limits(Limits::new().tcp(1, 4096, 4096).udp(1, 8, 8192))
+        super::secrets_of(1, 1),
+        Limits::new()
+            .tcp_sockets(1)
+            .tcp_receive_bytes(4096)
+            .tcp_send_bytes(4096)
+            .udp_sockets(1)
+            .udp_datagrams(8)
+            .udp_queue_bytes(8192),
+    )
     .build(&mut wire, Instant::ZERO)
     .unwrap();
     net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap()])

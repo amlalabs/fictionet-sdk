@@ -5,11 +5,11 @@
 
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{IpAddress, IpEndpoint};
+use fictionet_net::wire::{HardwareAddress, IpAddress, IpEndpoint};
 use fictionet_net::{Error, Net, TcpStream};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
-use super::tcp_read_after_end::{BUFFER, LIMITS, Port, World, config, ram};
+use super::tcp_read_after_end::{BUFFER, LIMITS, Port, World, ram, secrets};
 
 /// Writes `data` at the start of the send room and commits it.
 fn queue<TM: TcpMemory, UM: UdpMemory>(
@@ -49,14 +49,13 @@ macro_rules! on_each_memory {
         #[test]
         fn $rule() {
             let mut port = Port::default();
-            let net = Net::builder(config(1)).limits(LIMITS).build(&mut port, Instant::ZERO).unwrap();
+            let net = Net::builder(HardwareAddress::Ip, secrets(1), LIMITS).build(&mut port, Instant::ZERO).unwrap();
             rules::$rule(World::new(net, port));
 
             let mut port = Port::default();
             let mut buffers = ram::Buffers::new();
             let mut rows = ram::Rows::new();
-            let net = Net::builder(config(1)).limits(LIMITS)
-                .build_in(rows.storage(&mut buffers), &mut port, Instant::ZERO).unwrap();
+            let net = Net::builder(HardwareAddress::Ip, secrets(1), LIMITS).build_in(rows.storage(&mut buffers), &mut port, Instant::ZERO).unwrap();
             rules::$rule(World::new(net, port));
         }
     )*};

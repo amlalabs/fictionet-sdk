@@ -73,10 +73,16 @@ struct Host {
 impl Host {
     fn new() -> Self {
         let mut link = Link::default();
-        let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
-            .limits(Limits::new().udp(1, ENTRIES, OCTETS))
-            .build(&mut link, Instant::ZERO)
-            .unwrap();
+        let mut net = Net::builder(
+            HardwareAddress::Ip,
+            super::secrets_of(1, 1),
+            Limits::new()
+                .udp_sockets(1)
+                .udp_datagrams(ENTRIES)
+                .udp_queue_bytes(OCTETS),
+        )
+        .build(&mut link, Instant::ZERO)
+        .unwrap();
         net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap()])
             .unwrap();
         let socket = net.bind_udp(1000).unwrap();

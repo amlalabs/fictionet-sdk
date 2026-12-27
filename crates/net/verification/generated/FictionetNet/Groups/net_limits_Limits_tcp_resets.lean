@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetNet.Groups.net_limits_Limits
-public import FictionetNet.Groups.net_config_Config
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -20,14 +19,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_net
-/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<ACQUIRE, R, MB>}::limits]:
-    Source: 'crates/net/src/net/builder.rs'
+/-- [fictionet_net::net::limits::{fictionet_net::net::limits::Limits}::tcp_resets]:
+    Source: 'crates/net/src/net/limits.rs'
     Visibility: public -/
-def net.builder.Builder.impl.limits
-  {ACQUIRE : Bool} {R : Std.Usize} {MB : Std.Usize}
-  (self : net.builder.Builder ACQUIRE R MB) (limits : net.limits.Limits) :
-  Result (net.builder.Builder ACQUIRE R MB)
+def net.limits.Limits.tcp_resets
+  (self : net.limits.Limits) (count : Std.Usize) :
+  Result net.limits.Limits
   := do
-  ok { self with limits }
+  ok { self with tcp := { self.tcp with resets := count } }
 
 end fictionet_net

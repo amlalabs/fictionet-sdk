@@ -1,14 +1,10 @@
 //! A network's life: its memory, making and destroying it, polling, and
 //! the interface's addresses, routes and groups.
 
-use fictionet_core::{
-    CookieKey, DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource,
-};
-use fictionet_net::Config as RustConfig;
 use fictionet_net::Net as RustNet;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, Ipv4Address};
-use fictionet_net::{IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, LinkSources, PollResult, Route};
+use fictionet_net::{IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, PollResult, Route, Secrets};
 
 use crate::args::{Put, optional, put_optional, slice, value};
 use crate::device::Device;
@@ -17,30 +13,16 @@ use crate::memory::{Plan, cut};
 use crate::state::{MAGIC, Net, Out, State, enter, run};
 use crate::types::{Cidr, Config, Device as CDevice, FAMILY_IPV4, FAMILY_IPV6, Ip, Limits};
 
-/// The Rust settings of `c` on a device of `medium`.
-const fn settings(c: &Config, ethernet: bool) -> RustConfig {
-    let hardware = if ethernet {
-        HardwareAddress::Ethernet(EthernetAddress(c.mac))
-    } else {
-        HardwareAddress::Ip
-    };
-    let mut config = RustConfig::new(
-        hardware,
-        IsnKey::new(c.isn_key),
-        PortSource::new(c.tcp_ports),
-        LinkSources {
-            nd: NdSource::new(c.nd),
-            dad: DadSource::new(c.dad),
-        },
-        Ipv4IdKey::new(c.ipv4_ids),
-    );
-    if c.has_udp_ports != 0 {
-        config = config.udp_ports(UdpPortSource::new(c.udp_ports));
+/// The secrets of `c`.
+const fn secrets(c: &Config) -> Secrets {
+    Secrets {
+        tcp_sequence_numbers: c.tcp_sequence_numbers,
+        tcp_ports: c.tcp_ports,
+        udp_ports: c.udp_ports,
+        ipv4_identifications: c.ipv4_identifications,
+        neighbor_times: c.neighbor_times,
+        duplicate_address_nonces: c.duplicate_address_nonces,
     }
-    if c.has_cookie_key != 0 {
-        config = config.cookie_key(CookieKey::new(c.cookie_key));
-    }
-    config
 }
 
 /// Writes in `*size` how many octets of memory `fnet_new` needs for
@@ -89,15 +71,23 @@ pub unsafe extern "C" fn fnet_new(
         }
         // SAFETY: the caller's contract for `device`.
         let mut device = unsafe { Device::new(&device) }?;
-        let ethernet = device.ethernet();
-        let config = settings(&config, ethernet);
+        let hardware = if device.ethernet() {
+            HardwareAddress::Ethernet(EthernetAddress(config.mac))
+        } else {
+            HardwareAddress::Ip
+        };
         let plan = Plan::new(&limits)?;
         // SAFETY: the caller's contract for `memory`.
         let parts = unsafe { cut(memory, size, &plan) }?;
-        let rust = RustNet::builder(config)
-            .limits(plan.limits)
-            .acquiring()
-            .build_in(parts.arenas, &mut device, Instant::from_micros(now_us))?;
+        let mut builder = RustNet::builder(hardware, secrets(&config), plan.limits);
+        if config.has_cookie_key != 0 {
+            builder = builder.syn_cookies(config.cookie_key);
+        }
+        let rust = builder.acquiring().build_in(
+            parts.arenas,
+            &mut device,
+            Instant::from_micros(now_us),
+        )?;
         let made = Net {
             magic: MAGIC,
             polling: false,

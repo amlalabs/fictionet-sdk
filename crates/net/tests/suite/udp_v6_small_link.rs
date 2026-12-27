@@ -15,7 +15,13 @@ use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, I
 use fictionet_net::{Error, Limits, Net, UdpMetadata, net_storage};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
-const LIMITS: Limits = Limits::new().tcp(1, 512, 512).udp(1, 4, 70_000);
+const LIMITS: Limits = Limits::new()
+    .tcp_sockets(1)
+    .tcp_receive_bytes(512)
+    .tcp_send_bytes(512)
+    .udp_sockets(1)
+    .udp_datagrams(4)
+    .udp_queue_bytes(70_000);
 net_storage!(ram, LIMITS);
 
 /// A link of IP MTU `mtu` that keeps the frames sent and brings none.
@@ -159,8 +165,7 @@ fn a_udp_send_to_ipv6_on_a_link_below_1280_is_refused_at_the_call() {
                                 frame: Vec::new(),
                                 sent: Vec::new(),
                             };
-                            let mut net = Net::builder(super::net_config_of(hardware, 1, 1))
-                                .limits(LIMITS)
+                            let mut net = Net::builder(hardware, super::secrets_of(1, 1), LIMITS)
                                 .build(&mut link, Instant::ZERO)
                                 .unwrap();
                             check_small_link(
@@ -180,8 +185,7 @@ fn a_udp_send_to_ipv6_on_a_link_below_1280_is_refused_at_the_call() {
                             };
                             let mut buffers = ram::Buffers::new();
                             let mut rows = ram::Rows::new();
-                            let mut net = Net::builder(super::net_config_of(hardware, 1, 1))
-                                .limits(LIMITS)
+                            let mut net = Net::builder(hardware, super::secrets_of(1, 1), LIMITS)
                                 .build_in(rows.storage(&mut buffers), &mut link, Instant::ZERO)
                                 .unwrap();
                             check_small_link(
@@ -212,8 +216,7 @@ fn a_udp_send_to_ipv6_on_a_1280_link_is_accepted() {
         frame: Vec::new(),
         sent: Vec::new(),
     };
-    let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
-        .limits(LIMITS)
+    let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1), LIMITS)
         .build(&mut link, Instant::ZERO)
         .unwrap();
     net.set_ip_addrs(&[IpCidr::new(ours6, 64).unwrap()])

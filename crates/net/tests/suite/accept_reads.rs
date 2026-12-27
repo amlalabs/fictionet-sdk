@@ -291,10 +291,19 @@ fn accept_reads_a_udp_socket() {
 #[test]
 fn accept_reads_the_source_its_packets_leave_from() {
     let mut wire = Wire::new(Medium::Ip);
-    let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
-        .limits(Limits::new().tcp(1, 4096, 4096).udp(1, 8, 8192))
-        .build(&mut wire, Instant::from_millis(0))
-        .unwrap();
+    let mut net = Net::builder(
+        HardwareAddress::Ip,
+        super::secrets_of(1, 1),
+        Limits::new()
+            .tcp_sockets(1)
+            .tcp_receive_bytes(4096)
+            .tcp_send_bytes(4096)
+            .udp_sockets(1)
+            .udp_datagrams(8)
+            .udp_queue_bytes(8192),
+    )
+    .build(&mut wire, Instant::from_millis(0))
+    .unwrap();
     let (wide, narrow) = (IpAddress::v4(10, 0, 0, 1), IpAddress::v4(10, 1, 0, 1));
     let given = [(wide, 8), (narrow, 16)].map(|(a, n)| IpCidr::new(a, n).unwrap());
     net.set_ip_addrs(&given).unwrap();
@@ -320,10 +329,19 @@ fn accept_reads_settings() {
             HardwareAddress::Ip
         };
         let mut wire = Wire::new(medium);
-        let mut net = Net::builder(super::net_config_of(hardware, 1, 1))
-            .limits(Limits::new().tcp(1, 4096, 4096).udp(1, 8, 8192))
-            .build(&mut wire, Instant::from_millis(0))
-            .unwrap();
+        let mut net = Net::builder(
+            hardware,
+            super::secrets_of(1, 1),
+            Limits::new()
+                .tcp_sockets(1)
+                .tcp_receive_bytes(4096)
+                .tcp_send_bytes(4096)
+                .udp_sockets(1)
+                .udp_datagrams(8)
+                .udp_queue_bytes(8192),
+        )
+        .build(&mut wire, Instant::from_millis(0))
+        .unwrap();
         assert_eq!(net.hardware_addr(), hardware);
         assert_eq!(
             net.set_hardware_addr(mac(2)).is_ok(),

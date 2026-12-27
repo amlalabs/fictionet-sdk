@@ -53,16 +53,14 @@ impl Device for Pipe {
 
 /// A network at 10.0.0.`last` on `device`, its sockets' memory `limits`.
 fn net(device: &mut Pipe, last: u8, seed: u64, limits: fictionet_net::Limits) -> JumboNet {
-    let config = super::net_config_of(
+    let mut net = Net::builder(
         HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last])),
-        seed,
-        last,
-    );
-    let mut net = Net::builder(config)
-        .limits(limits)
-        .ip_arenas()
-        .build(device, Instant::from_millis(0))
-        .unwrap();
+        super::secrets_of(seed, last),
+        limits,
+    )
+    .ip_arenas()
+    .build(device, Instant::from_millis(0))
+    .unwrap();
     net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap()])
         .unwrap();
     net

@@ -13,9 +13,9 @@ public import FictionetStack.Groups.time_Instant
 public import FictionetNet.Groups.iface_owned_OwnedTcp
 public import FictionetNet.Groups.iface_owned_OwnedUdp
 public import FictionetNet.Groups.iface_owned_owned_on
-public import FictionetNet.Groups.net_config_Config
+public import FictionetNet.Groups.net_limits_Limits
 public import FictionetNet.Groups.net_error_Error
-public import FictionetNet.Groups.net_interface
+public import FictionetNet.Groups.net_builder_Builder_interface
 public import FictionetNet.Groups.net_Net
 public import FictionetNet.Groups.net_limits_Limits_config
 public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromInitError_from
@@ -57,15 +57,15 @@ def net.builder.Builder.build
     (fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize) (Array
     Std.U128 4#usize)) R MB) net.error.Error) × D)
   := do
+  let limits ← net.limits.Limits.config self.limits
   let (r, device1) ←
-    net.interface R MB fictionet_stackdeviceDeviceInst self.config self.limits
-      device now
+    net.builder.Builder.interface fictionet_stackdeviceDeviceInst self device
+      now
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
     let (on, keys) := val
-    let sc ← net.limits.Limits.config self.limits
-    let r1 ← iface.owned.owned_on ACQUIRE sc keys
+    let r1 ← iface.owned.owned_on ACQUIRE limits keys
     let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue val1 =>

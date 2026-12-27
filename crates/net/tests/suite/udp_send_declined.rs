@@ -14,11 +14,17 @@ use super::support::fixed_pipe::FixedPipe;
 fn host() -> (AcquiringOwnedNet, FixedPipe, FixedPipe) {
     let (mut port, wire) = FixedPipe::pair();
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1]));
-    let net = Net::builder(super::net_config_of(hardware, 1, 1))
-        .limits(Limits::new().udp(1, 4, 2048))
-        .acquiring()
-        .build(&mut port, Instant::ZERO)
-        .unwrap();
+    let net = Net::builder(
+        hardware,
+        super::secrets_of(1, 1),
+        Limits::new()
+            .udp_sockets(1)
+            .udp_datagrams(4)
+            .udp_queue_bytes(2048),
+    )
+    .acquiring()
+    .build(&mut port, Instant::ZERO)
+    .unwrap();
     (net, port, wire)
 }
 

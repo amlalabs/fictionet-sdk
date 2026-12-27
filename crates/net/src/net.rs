@@ -13,10 +13,10 @@
 )]
 
 mod builder;
-mod config;
 mod error;
 mod handles;
 mod limits;
+mod secrets;
 mod storage;
 mod view;
 
@@ -26,13 +26,13 @@ use fictionet_stack::sockets::{
 };
 
 pub use builder::Builder;
-pub use config::Config;
 pub use error::{Error, SocketError};
 use handles::private::Here;
 pub use handles::{
     BootstrapSocket, BoundUdp, Socket, TcpListener, TcpSocket, TcpStream, UdpSocket,
 };
 pub use limits::Limits;
+pub use secrets::Secrets;
 pub use view::{Listener, Tcp, Udp, UdpMetadata, UdpTable};
 
 #[cfg(feature = "alloc")]
@@ -46,10 +46,9 @@ use crate::wire::{
 };
 use crate::{
     PollIngressSingleResult, PollResult, Route,
-    iface::{Config as InterfaceConfig, InterfaceOf, SetKeys},
+    iface::InterfaceOf,
     memory::{BorrowTcp, BorrowUdp, STANDARD_MESSAGES, STANDARD_REASSEMBLY},
 };
-use fictionet_core::UdpPortSource;
 
 /// Runs its closure when dropped: gives a row just taken back when the
 /// caller's settings closure panics. Forgotten once that closure has returned.
@@ -101,40 +100,13 @@ pub type AcquiringOwnedNet = Net<OwnedTcp, OwnedUdp<true>>;
 pub type AcquiringBorrowedNet<'a> = Net<BorrowTcp<'a>, BorrowUdp<'a, true>>;
 
 impl BorrowedNet<'_> {
-    /// A network to make with the settings `config`: say how many sockets
-    /// it holds, then [`Builder::build`] or [`Builder::build_in`].
-    pub const fn builder(config: Config) -> Builder {
-        Builder::new(config)
+    /// A network to make on an interface of address `hardware`, with
+    /// `secrets` the program drew and the sockets `limits` allows. Then come
+    /// the optional settings, and [`Builder::build`] or
+    /// [`Builder::build_in`].
+    pub const fn builder(hardware: HardwareAddress, secrets: Secrets, limits: Limits) -> Builder {
+        Builder::new(hardware, secrets, limits)
     }
-}
-
-/// The interface of `config` on `device`, and the sockets' secrets,
-/// checked against `limits`.
-fn interface<D: Device + ?Sized, const R: usize, const MB: usize>(
-    config: Config,
-    limits: &Limits,
-    device: &mut D,
-    now: Instant,
-) -> Result<(InterfaceOf<R, MB>, SetKeys), Error> {
-    let udp_ports = match config.udp_ports {
-        Some(p) => p,
-        // No UDP socket draws a port.
-        None if limits.udp.sockets == 0 => UdpPortSource::new([0; 32]),
-        None => return Err(Error::NoUdpPorts),
-    };
-    let keys = SetKeys {
-        isn: config.isn_key,
-        cookie: config.cookie_key,
-        udp_ports,
-    };
-    let config = InterfaceConfig {
-        hardware_addr: config.hardware,
-        receive_limit: config.receive_limit,
-        ports: config.ports,
-        link_sources: config.link,
-        ipv4_ids: config.ipv4_ids,
-    };
-    Ok((InterfaceOf::new(config, device, now)?, keys))
 }
 
 /// The limited broadcast address a bootstrap send goes to, from 0.0.0.0.
@@ -655,7 +627,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// dropped: the following polls send them in order, after the neighbor's
     /// address is known as for an open socket. Its row is free once each has
     /// gone or been refused (at once when there are none), so until then
-    /// [`Self::bind_udp`] may answer `Full`: give [`Limits::udp`] a row more
+    /// [`Self::bind_udp`] may answer `Full`: give [`Limits::udp_sockets`] one more
     /// when a program closes a socket and opens the next before it polls. No
     /// one is told of a datagram refused after the close, or of an ICMP
     /// error about one. A datagram [`Self::send_broadcast`] queued from

@@ -14,12 +14,10 @@ use std::fs::File;
 use std::io::Write;
 use std::path::PathBuf;
 
-use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource};
-use fictionet_net::LinkSources;
 use fictionet_net::phy::{Device, DeviceCapabilities, Loopback, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
-use fictionet_net::{Config, Net};
+use fictionet_net::{Limits, Net, Secrets};
 
 /// A loopback device that records each packet as the network receives it.
 struct Tap {
@@ -121,19 +119,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 fn run(device: &mut Tap) -> Result<(), fictionet_net::Error> {
     // Fixed so the output repeats. A real program reads each of these from
     // its platform's secure random source.
-    let config = Config::new(
-        HardwareAddress::Ip,
-        IsnKey::new([1; 32]),
-        PortSource::new([2; 32]),
-        LinkSources {
-            nd: NdSource::new([3; 32]),
-            dad: DadSource::new([4; 32]),
-        },
-        Ipv4IdKey::new([6; 32]),
-    );
-    let mut net = Net::builder(config)
-        .tcp(3, 2048, 2048)
-        .build(device, Instant::ZERO)?;
+    let secrets = Secrets {
+        tcp_sequence_numbers: [1; 32],
+        tcp_ports: [2; 32],
+        udp_ports: [5; 32],
+        ipv4_identifications: [6; 32],
+        neighbor_times: [3; 32],
+        duplicate_address_nonces: [4; 32],
+    };
+    let limits = Limits::new()
+        .tcp_sockets(3)
+        .tcp_receive_bytes(2048)
+        .tcp_send_bytes(2048);
+    let mut net =
+        Net::builder(HardwareAddress::Ip, secrets, limits).build(device, Instant::ZERO)?;
     let address = IpAddress::v4(10, 0, 0, 1);
     net.set_ip_addrs(&[IpCidr::new(address, 24)?])?;
 

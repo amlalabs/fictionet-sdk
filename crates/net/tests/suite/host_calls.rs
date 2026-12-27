@@ -8,7 +8,6 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_core::CookieKey;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
 use fictionet_net::time::{Duration, Instant};
@@ -57,15 +56,13 @@ impl Device for Pipe {
 const LIMITS: Limits = net_tcp_only(4, 65535);
 
 /// The network at 10.0.0.`last`, its UDP ports drawn from `[last; 32]`.
-fn net(device: &mut Pipe, last: u8, cookie_key: Option<CookieKey>) -> OwnedNet {
-    let mut config = super::net_config_of(HardwareAddress::Ip, u64::from(last), last);
+fn net(device: &mut Pipe, last: u8, cookie_key: Option<[u8; 32]>) -> OwnedNet {
+    let secrets = super::secrets_of(u64::from(last), last);
+    let mut builder = Net::builder(HardwareAddress::Ip, secrets, LIMITS);
     if let Some(key) = cookie_key {
-        config = config.cookie_key(key);
+        builder = builder.syn_cookies(key);
     }
-    let mut net = Net::builder(config)
-        .limits(LIMITS)
-        .build(device, Instant::from_millis(0))
-        .unwrap();
+    let mut net = builder.build(device, Instant::from_millis(0)).unwrap();
     net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap()])
         .unwrap();
     net
@@ -111,7 +108,7 @@ impl World {
         Self::with_server_cookie_key(None)
     }
 
-    fn with_server_cookie_key(key: Option<CookieKey>) -> Self {
+    fn with_server_cookie_key(key: Option<[u8; 32]>) -> Self {
         let x: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let y: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let log = Rc::new(RefCell::new(Vec::new()));
@@ -260,7 +257,7 @@ fn two_listeners_on_one_port_each_take_a_handshake() {
 
 #[test]
 fn configured_syn_cookie_admits_the_next_live_listener() {
-    let mut w = World::with_server_cookie_key(Some(CookieKey::new([19; 32])));
+    let mut w = World::with_server_cookie_key(Some([19; 32]));
     let mut first_listener = listener(&mut w.b, 80);
     let client = connect(&mut w.a, 10000).unwrap();
     w.settle(0);

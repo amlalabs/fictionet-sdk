@@ -85,10 +85,13 @@ impl Host {
         };
         // Two TCP connections of 4096-octet buffers; one UDP socket of
         // queues of 4 datagrams and 8192 octets.
-        let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, id as u8))
-            .limits(net_sized(2, 4096, 1, 4, 8192))
-            .build(&mut wire, Instant::from_millis(0))
-            .unwrap();
+        let mut net = Net::builder(
+            HardwareAddress::Ip,
+            super::secrets_of(1, id as u8),
+            net_sized(2, 4096, 1, 4, 8192),
+        )
+        .build(&mut wire, Instant::from_millis(0))
+        .unwrap();
         net.set_ip_addrs(&[address]).unwrap();
         let socket = net.bind_udp(PORT).unwrap();
         let mut host = Self {

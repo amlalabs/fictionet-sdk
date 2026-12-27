@@ -119,10 +119,19 @@ fn arp(kind: u8, from: ([u8; 4], [u8; 6]), to: ([u8; 4], [u8; 6])) -> Vec<u8> {
 
 fn network(wire: &mut Wire) -> OwnedNet {
     let address = HardwareAddress::Ethernet(EthernetAddress(OUR_MAC));
-    Net::builder(super::net_config_of(address, 1, 1))
-        .limits(Limits::new().tcp(4, 4096, 4096).udp(4, 8, 8192))
-        .build(wire, Instant::ZERO)
-        .unwrap()
+    Net::builder(
+        address,
+        super::secrets_of(1, 1),
+        Limits::new()
+            .tcp_sockets(4)
+            .tcp_receive_bytes(4096)
+            .tcp_send_bytes(4096)
+            .udp_sockets(4)
+            .udp_datagrams(8)
+            .udp_queue_bytes(8192),
+    )
+    .build(wire, Instant::ZERO)
+    .unwrap()
 }
 
 /// The program of `WrongHop.lean`: an address, a route, two neighbours, one datagram beyond the network.

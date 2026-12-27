@@ -6,13 +6,12 @@ use std::io;
 use std::net::IpAddr;
 use std::time::{Duration, Instant as Clock};
 
-use fictionet_core::{DadSource, NdSource};
 use fictionet_difftest_guest::{GUEST_MAC, GUEST_MAC1};
+use fictionet_net::Route;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr};
-use fictionet_net::{LinkSources, Route};
-use fictionet_router::{OwnedRouter, Port, Slot};
+use fictionet_router::{LinkSecrets, OwnedRouter, Port, Slot};
 
 use crate::vm::{Vm, VmConfig};
 
@@ -149,12 +148,12 @@ impl Ours {
                 sent: Vec::new(),
                 writing: Vec::new(),
             };
-            let random = LinkSources {
-                nd: NdSource::new([seed; 32]),
-                dad: DadSource::new([seed ^ 1; 32]),
+            let secrets = LinkSecrets {
+                neighbor_times: [seed; 32],
+                duplicate_address_nonces: [seed ^ 1; 32],
             };
             let station = HardwareAddress::Ethernet(EthernetAddress(STATIONS[at]));
-            Port::new(wire, station, random, &cidrs).expect("a port")
+            Port::new(wire, station, secrets, &cidrs).expect("a port")
         };
         let route = |&(to, len, port, via): &(&str, u8, usize, &str)| {
             let route = Route {

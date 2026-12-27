@@ -57,7 +57,7 @@ fn layout_grows_with_limits_and_refuses_bad_ones() {
     let more = size_of(&limits()).unwrap();
     assert!(more > small);
     let bad = Limits {
-        udp_payload_bytes: 10,
+        udp_queue_bytes: 10,
         ..limits()
     };
     assert_eq!(size_of(&bad), Err(c(Code::Layout)));
@@ -108,12 +108,6 @@ fn new_refuses_what_it_cannot_take() {
     let mut memory = vec![0u8; size];
     let short = make(&mut memory[..size - 1], &config(1), &l, &dev).0;
     assert_eq!(short, c(Code::Memory));
-    let mut no_ports = config(1);
-    no_ports.has_udp_ports = 0;
-    assert_eq!(
-        make(&mut memory, &no_ports, &l, &dev).0,
-        c(Code::NoUdpPorts)
-    );
     let mut bad_medium = dev;
     bad_medium.medium = 9;
     assert_eq!(

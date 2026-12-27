@@ -64,10 +64,16 @@ fn packet6(data: &[u8]) -> Vec<u8> {
 
 fn host() -> (Wire, OwnedNet) {
     let mut wire = Wire::new(Medium::Ip);
-    let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
-        .limits(Limits::new().udp(1, 4, 4096))
-        .build(&mut wire, Instant::ZERO)
-        .unwrap();
+    let mut net = Net::builder(
+        HardwareAddress::Ip,
+        super::secrets_of(1, 1),
+        Limits::new()
+            .udp_sockets(1)
+            .udp_datagrams(4)
+            .udp_queue_bytes(4096),
+    )
+    .build(&mut wire, Instant::ZERO)
+    .unwrap();
     net.set_ip_addrs(&[
         IpCidr::new(Ipv4Address::from(HOST4).into(), 24).unwrap(),
         IpCidr::new(Ipv6Address::from(HOST6).into(), 64).unwrap(),

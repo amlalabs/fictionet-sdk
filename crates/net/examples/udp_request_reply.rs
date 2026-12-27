@@ -5,32 +5,27 @@
 //! cargo run -p fictionet-net --example udp_request_reply
 //! ```
 
-use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource};
-use fictionet_net::LinkSources;
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
-use fictionet_net::{Config, Error, Net};
+use fictionet_net::{Error, Limits, Net, Secrets};
 
 fn main() -> Result<(), Error> {
     let mut device = Loopback::new(Medium::Ip);
     // Fixed so the output repeats. A real program reads each of these from
     // its platform's secure random source.
-    let config = Config::new(
-        HardwareAddress::Ip,
-        IsnKey::new([1; 32]),
-        PortSource::new([2; 32]),
-        LinkSources {
-            nd: NdSource::new([3; 32]),
-            dad: DadSource::new([4; 32]),
-        },
-        Ipv4IdKey::new([6; 32]),
-    )
-    .udp_ports(UdpPortSource::new([5; 32]));
+    let secrets = Secrets {
+        tcp_sequence_numbers: [1; 32],
+        tcp_ports: [2; 32],
+        udp_ports: [5; 32],
+        ipv4_identifications: [6; 32],
+        neighbor_times: [3; 32],
+        duplicate_address_nonces: [4; 32],
+    };
     // Two UDP sockets, each queuing 4 datagrams in 2048 bytes.
-    let mut net = Net::builder(config)
-        .udp(2, 4, 2048)
-        .build(&mut device, Instant::ZERO)?;
+    let limits = Limits::new().udp_sockets(2);
+    let mut net =
+        Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut device, Instant::ZERO)?;
     let address = IpAddress::v4(10, 0, 0, 1);
     net.set_ip_addrs(&[IpCidr::new(address, 24)?])?;
 

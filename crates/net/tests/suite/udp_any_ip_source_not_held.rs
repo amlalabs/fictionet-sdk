@@ -95,10 +95,16 @@ fn datagrams(v6: bool, link: &mut Link) -> Vec<(IpAddress, Vec<u8>)> {
 }
 
 fn host(link: &mut Link) -> OwnedNet {
-    Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
-        .limits(Limits::new().udp(2, 4, 4096))
-        .build(link, Instant::ZERO)
-        .unwrap()
+    Net::builder(
+        HardwareAddress::Ip,
+        super::secrets_of(1, 1),
+        Limits::new()
+            .udp_sockets(2)
+            .udp_datagrams(4)
+            .udp_queue_bytes(4096),
+    )
+    .build(link, Instant::ZERO)
+    .unwrap()
 }
 
 /// How the two sends ended.

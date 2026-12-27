@@ -3,11 +3,11 @@
 use std::error::Error;
 use std::io;
 
+use fictionet_net::Route;
 use fictionet_net::phy::Device;
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, Ipv4Address};
-use fictionet_net::{LinkSources, Route};
-use fictionet_router::{Origin, Packet, Port, Refusal, Router, Rule, Slot};
+use fictionet_router::{LinkSecrets, Origin, Packet, Port, Refusal, Router, Rule, Slot};
 
 const GUESTS: usize = 1;
 const WAN: usize = 2;
@@ -38,9 +38,9 @@ impl Rule for Limit {
 
 /// `wait` sleeps until a device has a frame or the time given has come.
 pub fn limit<D: Device>(
-    (lan, lan_mac, lan_random): (D, HardwareAddress, LinkSources),
-    (guests, guests_mac, guests_random): (D, HardwareAddress, LinkSources),
-    (wan, wan_mac, wan_random): (D, HardwareAddress, LinkSources),
+    (lan, lan_mac, lan_secrets): (D, HardwareAddress, LinkSecrets),
+    (guests, guests_mac, guests_secrets): (D, HardwareAddress, LinkSecrets),
+    (wan, wan_mac, wan_secrets): (D, HardwareAddress, LinkSecrets),
     mut report: impl FnMut(u64),
     mut wait: impl FnMut(Option<Instant>) -> io::Result<Instant>,
 ) -> Result<(), Box<dyn Error>> {
@@ -59,9 +59,9 @@ pub fn limit<D: Device>(
 
     let mut router = Router::new(
         [
-            Port::new(lan, lan_mac, lan_random, &[inside])?,
-            Port::new(guests, guests_mac, guests_random, &[visitors])?,
-            Port::new(wan, wan_mac, wan_random, &[outside])?,
+            Port::new(lan, lan_mac, lan_secrets, &[inside])?,
+            Port::new(guests, guests_mac, guests_secrets, &[visitors])?,
+            Port::new(wan, wan_mac, wan_secrets, &[outside])?,
         ],
         [(WAN, Route::new_ipv4_gateway(provider))],
         limit,

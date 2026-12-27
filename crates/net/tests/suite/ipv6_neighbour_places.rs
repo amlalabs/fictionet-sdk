@@ -64,10 +64,16 @@ impl Link {
     fn new() -> Self {
         let (mut port, wire) = FixedPipe::pair();
         let hardware = HardwareAddress::Ethernet(EthernetAddress(OUR_MAC));
-        let mut net = Net::builder(super::net_config_of(hardware, 1, 1))
-            .limits(Limits::new().udp(16, 4, 2048))
-            .build(&mut port, Instant::ZERO)
-            .unwrap();
+        let mut net = Net::builder(
+            hardware,
+            super::secrets_of(1, 1),
+            Limits::new()
+                .udp_sockets(16)
+                .udp_datagrams(4)
+                .udp_queue_bytes(2048),
+        )
+        .build(&mut port, Instant::ZERO)
+        .unwrap();
         net.set_ip_addrs(&[IpCidr::new(
             IpAddress::from(core::net::Ipv6Addr::from(address(1))),
             64,

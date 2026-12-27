@@ -19,12 +19,11 @@ fn net_in<'a>(
     host: u8,
     limits: Limits,
 ) -> BorrowedNet<'a> {
-    let mut net = Net::builder(super::net_config_of(
+    let mut net = Net::builder(
         HardwareAddress::Ip,
-        u64::from(host),
-        host,
-    ))
-    .limits(limits)
+        super::secrets_of(u64::from(host), host),
+        limits,
+    )
     .build_in(memory.arenas(), device, Instant::from_millis(0))
     .unwrap();
     net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, host), 24).unwrap()])
@@ -220,17 +219,15 @@ fn a_device_that_lends_too_little_sends_nothing() {
 fn the_layout_counts_every_run_table_and_refuses_bad_limits() {
     let limits = net_limits(3, 2);
     let need = limits.layout().unwrap();
-    let t = &limits.tcp;
-    let per_row = t.early_runs + t.runs + fictionet_layer_tcp::flight_runs_for(t.send_bytes);
+    let per_row =
+        8 + fictionet_layer_tcp::runs_for(4096) + fictionet_layer_tcp::flight_runs_for(4096);
     assert_eq!(need.tcp_runs, 3 * per_row);
-    assert_eq!(need.tcp_bytes, 3 * (t.receive_bytes + t.send_bytes));
-    assert_eq!(need.udp_meta, 2 * 2 * limits.udp.entries);
-    assert_eq!(need.udp_bytes, 2 * 2 * limits.udp.payload_bytes);
-    let mut bad = limits;
-    bad.tcp.resets = 0;
+    assert_eq!(need.tcp_bytes, 3 * (4096 + 4096));
+    assert_eq!(need.udp_meta, 2 * 2 * 8);
+    assert_eq!(need.udp_bytes, 2 * 2 * 4096);
+    let bad = limits.tcp_resets(0);
     assert_eq!(bad.layout(), Err(LayoutError::InvalidConfig));
-    let mut big = limits;
-    big.tcp.connections = usize::MAX;
+    let big = limits.tcp_sockets(usize::MAX);
     assert_eq!(big.layout(), Err(LayoutError::Overflow));
 }
 
@@ -241,9 +238,11 @@ fn a_short_arena_is_refused_before_anything_is_written() {
     let mut short = limits.layout().unwrap();
     short.tcp_bytes -= 1;
     let mut m = Memory::new(&short);
-    let got = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
-        .limits(limits)
-        .build_in(m.arenas(), &mut a, Instant::from_millis(0));
+    let got = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1), limits).build_in(
+        m.arenas(),
+        &mut a,
+        Instant::from_millis(0),
+    );
     assert_eq!(got.err(), Some(Error::TooSmall(Arena::TcpBytes)));
 }
 
@@ -253,8 +252,7 @@ fn a_warm_poll_allocates_nothing() {
     let mut dev = FixedLoopback::<8, 1500>::new(Medium::Ip);
     let limits = net_limits(2, 0);
     let mut m = memory(&limits);
-    let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 9, 1))
-        .limits(limits)
+    let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(9, 1), limits)
         .build_in(m.arenas(), &mut dev, Instant::from_millis(0))
         .unwrap();
     net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap()])

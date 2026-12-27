@@ -8,16 +8,15 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource};
+use fictionet_net::memory::Arena;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint, IpListenEndpoint};
 use fictionet_net::{
-    Config, Error, Limits, Net, OwnedNet, SocketError, TcpListener, TcpStream, UdpMetadata,
+    Error, Limits, Net, OwnedNet, Secrets, SocketError, TcpListener, TcpStream, UdpMetadata,
     UdpSocket, net_storage,
 };
-use fictionet_net::{LinkSources, memory::Arena};
 
 type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
 
@@ -69,30 +68,32 @@ fn pipes() -> (Pipe, Pipe) {
     (a, b)
 }
 
-/// Settings with every source seeded from `seed`, so a run repeats.
-fn config(seed: u8) -> Config {
-    Config::new(
-        HardwareAddress::Ip,
-        IsnKey::new([seed; 32]),
-        PortSource::new([seed ^ 1; 32]),
-        LinkSources {
-            nd: NdSource::new([seed ^ 2; 32]),
-            dad: DadSource::new([seed ^ 3; 32]),
-        },
-        Ipv4IdKey::new([6; 32]),
-    )
-    .udp_ports(UdpPortSource::new([seed ^ 4; 32]))
+/// Every secret made from `seed`, so a run repeats.
+const fn secrets(seed: u8) -> Secrets {
+    Secrets {
+        tcp_sequence_numbers: [seed; 32],
+        tcp_ports: [seed ^ 1; 32],
+        udp_ports: [seed ^ 4; 32],
+        ipv4_identifications: [6; 32],
+        neighbor_times: [seed ^ 2; 32],
+        duplicate_address_nonces: [seed ^ 3; 32],
+    }
 }
 
-const LIMITS: Limits = Limits::new().tcp(3, 4096, 4096).udp(3, 4, 2048);
+const LIMITS: Limits = Limits::new()
+    .tcp_sockets(3)
+    .tcp_receive_bytes(4096)
+    .tcp_send_bytes(4096)
+    .udp_sockets(3)
+    .udp_datagrams(4)
+    .udp_queue_bytes(2048);
 
 fn address(last: u8) -> IpCidr {
     IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap()
 }
 
 fn net_with(device: &mut Pipe, last: u8, limits: Limits) -> OwnedNet {
-    let mut net = Net::builder(config(last))
-        .limits(limits)
+    let mut net = Net::builder(HardwareAddress::Ip, secrets(last), limits)
         .build(device, Instant::ZERO)
         .unwrap();
     net.set_ip_addrs(&[address(last)]).unwrap();
@@ -154,16 +155,61 @@ fn connect(
 }
 
 #[test]
-fn limits_default_to_the_layers_values() {
-    let l = Limits::new();
-    assert_eq!(l, Limits::default());
-    assert_eq!((l.tcp.connections, l.udp.sockets), (0, 0));
-    assert_eq!(l.tcp.early_runs, fictionet_layer_tcp::EARLY_RUNS);
-    assert_eq!(l.tcp.resets, fictionet_layer_tcp::RESETS);
-    assert_eq!(l.udp.payload_bytes, fictionet_layer_udp::MIN_RECEIVE_BUFFER);
-    let t = Limits::new().tcp(2, 1000, 3000);
-    assert_eq!(t.tcp.runs, fictionet_layer_tcp::runs_for(3000));
-    assert!(Limits::new().udp(1, 0, 2048).layout().is_err());
+fn limits_hold_their_defaults_until_set() {
+    let one = Limits::new().tcp_sockets(1).udp_sockets(1);
+    let named = Limits::default()
+        .udp_queue_bytes(65_536)
+        .udp_datagrams(16)
+        .udp_sockets(1)
+        .tcp_resets(4)
+        .tcp_early_runs(256)
+        .tcp_send_bytes(65_536)
+        .tcp_receive_bytes(65_536)
+        .tcp_sockets(1);
+    assert_eq!(one, named);
+    let none = Limits::new().layout().unwrap();
+    assert_eq!((none.tcp_rows, none.tcp_bytes, none.tcp_runs), (0, 0, 0));
+    assert_eq!((none.udp_rows, none.udp_bytes, none.udp_meta), (0, 0, 0));
+    // The record of what is on its way is as long as the send buffer asks.
+    let runs = Limits::new()
+        .tcp_sockets(1)
+        .tcp_send_bytes(3000)
+        .layout()
+        .unwrap()
+        .tcp_runs;
+    let send = fictionet_layer_tcp::runs_for(3000) + fictionet_layer_tcp::flight_runs_for(3000);
+    assert_eq!(runs, 256 + send);
+    assert!(Limits::new().udp_datagrams(0).layout().is_err());
+}
+
+#[test]
+fn a_network_without_sockets_says_which_limit_to_set() {
+    let (mut d, _) = pipes();
+    let mut net = net_with(&mut d, 1, Limits::new());
+    let refused = [
+        net.listen(80).err(),
+        net.bind_udp(80).err(),
+        net.connect(server_end(80), 0).err(),
+    ];
+    for e in refused {
+        let text = e.unwrap().to_string();
+        assert!(
+            text.contains("tcp_sockets") && text.contains("udp_sockets"),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn secrets_print_none_of_their_octets() {
+    let shown = format!("{:?}", secrets(0xab));
+    assert_eq!(shown, "Secrets { .. }");
+    let builder = Net::builder(HardwareAddress::Ip, secrets(0xab), LIMITS).syn_cookies([0xab; 32]);
+    let shown = format!("{builder:?}");
+    assert!(
+        !shown.contains("171") && !shown.to_lowercase().contains("ab,"),
+        "{shown}"
+    );
 }
 
 #[test]
@@ -694,7 +740,10 @@ fn a_handle_of_another_generation_is_refused_and_comes_back() {
 #[test]
 fn a_handle_used_on_another_network_acts_on_the_row_of_its_place() {
     let (mut d1, mut d2) = pipes();
-    let limits = Limits::new().udp(1, 2, 2048);
+    let limits = Limits::new()
+        .udp_sockets(1)
+        .udp_datagrams(2)
+        .udp_queue_bytes(2048);
     let mut x = net_with(&mut d1, 1, limits);
     let mut y = net_with(&mut d2, 2, limits);
     let of_y = y.bind_udp(53).unwrap();
@@ -735,10 +784,12 @@ fn a_listener_used_on_another_network_listens_there() {
 #[test]
 fn ipv4_bootstrap_round_trip() {
     let (mut d, _) = pipes();
-    let limits = Limits::new().udp(2, 2, 2048);
+    let limits = Limits::new()
+        .udp_sockets(2)
+        .udp_datagrams(2)
+        .udp_queue_bytes(2048);
     // An ordinary network refuses, and gives the socket back.
-    let mut plain = Net::builder(config(1))
-        .limits(limits)
+    let mut plain = Net::builder(HardwareAddress::Ip, secrets(1), limits)
         .build(&mut d, Instant::ZERO)
         .unwrap();
     let u = plain.bind_udp(68).unwrap();
@@ -750,8 +801,7 @@ fn ipv4_bootstrap_round_trip() {
     plain.close(u).unwrap();
 
     let (mut d, mut peer) = pipes();
-    let mut net = Net::builder(config(2))
-        .limits(limits)
+    let mut net = Net::builder(HardwareAddress::Ip, secrets(2), limits)
         .acquiring()
         .build(&mut d, Instant::ZERO)
         .unwrap();
@@ -783,36 +833,17 @@ fn ipv4_bootstrap_round_trip() {
 #[test]
 fn refusals_are_errors_that_print() {
     let (mut d, _) = pipes();
-    let bare = Config::new(
-        HardwareAddress::Ip,
-        IsnKey::new([1; 32]),
-        PortSource::new([2; 32]),
-        LinkSources {
-            nd: NdSource::new([3; 32]),
-            dad: DadSource::new([4; 32]),
-        },
-        Ipv4IdKey::new([6; 32]),
-    );
-    let e = Net::builder(bare)
-        .limits(Limits::new().udp(1, 1, 2048))
-        .build(&mut d, Instant::ZERO)
-        .err();
-    assert_eq!(e, Some(Error::NoUdpPorts));
     let mut small = pipes().0;
     small.mtu = 60;
     assert_eq!(
-        Net::builder(config(1))
-            .limits(LIMITS)
+        Net::builder(HardwareAddress::Ip, secrets(1), LIMITS)
             .build(&mut small, Instant::ZERO)
             .err(),
         Some(Error::Device)
     );
-    let mut bad = LIMITS;
-    bad.tcp.resets = 0;
+    let bad = LIMITS.tcp_resets(0);
     assert!(matches!(
-        Net::builder(config(1))
-            .limits(bad)
-            .build(&mut d, Instant::ZERO),
+        Net::builder(HardwareAddress::Ip, secrets(1), bad).build(&mut d, Instant::ZERO),
         Err(Error::Layout(_))
     ));
     let mut n = net_with(&mut d, 1, LIMITS);
@@ -827,7 +858,10 @@ fn refusals_are_errors_that_print() {
     fn boxed() -> Result<(), Box<dyn std::error::Error>> {
         Err(Error::Full)?
     }
-    assert_eq!(boxed().unwrap_err().to_string(), "no free socket row");
+    assert_eq!(
+        boxed().unwrap_err().to_string(),
+        "every socket the limits allow is in use (tcp_sockets, udp_sockets)"
+    );
 }
 
 const MAX: Limits = LIMITS;
@@ -840,9 +874,14 @@ fn borrowed_networks_on_declared_storage_reuse_the_buffers() {
     let (mut d, _) = pipes();
     for run in 0..3 {
         let mut rows = ram::Rows::new();
-        let limits = Limits::new().tcp(1 + run, 4096, 4096).udp(run, 4, 2048);
-        let mut n = Net::builder(config(1))
-            .limits(limits)
+        let limits = Limits::new()
+            .tcp_sockets(1 + run)
+            .tcp_receive_bytes(4096)
+            .tcp_send_bytes(4096)
+            .udp_sockets(run)
+            .udp_datagrams(4)
+            .udp_queue_bytes(2048);
+        let mut n = Net::builder(HardwareAddress::Ip, secrets(1), limits)
             .build_in(rows.storage(&mut buffers), &mut d, Instant::ZERO)
             .unwrap();
         let l = n.listen(80).unwrap();
@@ -850,8 +889,11 @@ fn borrowed_networks_on_declared_storage_reuse_the_buffers() {
         n.close(l).unwrap();
     }
     let mut rows = ram::Rows::new();
-    let more = Limits::new().tcp(LIMITS.tcp.connections + 1, 4096, 4096);
-    match Net::builder(config(1)).limits(more).build_in(
+    let more = Limits::new()
+        .tcp_sockets(4)
+        .tcp_receive_bytes(4096)
+        .tcp_send_bytes(4096);
+    match Net::builder(HardwareAddress::Ip, secrets(1), more).build_in(
         rows.storage(&mut buffers),
         &mut d,
         Instant::ZERO,
@@ -860,11 +902,17 @@ fn borrowed_networks_on_declared_storage_reuse_the_buffers() {
         other => panic!("{:?}", other.err()),
     }
     let mut rows = ram::Rows::new();
-    let mut n = Net::builder(config(2))
-        .limits(Limits::new().udp(1, 4, 2048))
-        .acquiring()
-        .build_in(rows.storage(&mut buffers), &mut d, Instant::ZERO)
-        .unwrap();
+    let mut n = Net::builder(
+        HardwareAddress::Ip,
+        secrets(2),
+        Limits::new()
+            .udp_sockets(1)
+            .udp_datagrams(4)
+            .udp_queue_bytes(2048),
+    )
+    .acquiring()
+    .build_in(rows.storage(&mut buffers), &mut d, Instant::ZERO)
+    .unwrap();
     let u = n.bind_udp(68).unwrap();
     let boot = n.start_bootstrap(u).unwrap();
     n.close(boot).unwrap();
@@ -1028,27 +1076,37 @@ fn close_lets_the_connection_a_listener_was_taking_close() {
 fn the_builder_makes_each_kind_of_network() {
     let (mut d, _) = pipes();
     // Not acquiring: no socket may bootstrap.
-    let mut plain = Net::builder(config(1))
-        .udp(1, 2, 2048)
-        .build(&mut d, Instant::ZERO)
-        .unwrap();
+    let mut plain = Net::builder(
+        HardwareAddress::Ip,
+        secrets(1),
+        Limits::new()
+            .udp_sockets(1)
+            .udp_datagrams(2)
+            .udp_queue_bytes(2048),
+    )
+    .build(&mut d, Instant::ZERO)
+    .unwrap();
     let u = plain.bind_udp(68).unwrap();
     let refused = plain.start_bootstrap(u).unwrap_err();
     assert_eq!(refused.error(), Error::NotAcquiring);
     // Acquiring: it may.
-    let mut acquiring = Net::builder(config(2))
-        .udp(1, 2, 2048)
-        .acquiring()
-        .build(&mut d, Instant::ZERO)
-        .unwrap();
+    let mut acquiring = Net::builder(
+        HardwareAddress::Ip,
+        secrets(2),
+        Limits::new()
+            .udp_sockets(1)
+            .udp_datagrams(2)
+            .udp_queue_bytes(2048),
+    )
+    .acquiring()
+    .build(&mut d, Instant::ZERO)
+    .unwrap();
     let u = acquiring.bind_udp(68).unwrap();
     let boot = acquiring.start_bootstrap(u).unwrap();
     acquiring.close(boot).unwrap();
-    // `limits` takes every count at once, the tuned fields too.
-    let mut tuned = LIMITS;
-    tuned.tcp.early_runs = 2;
-    let mut net = Net::builder(config(3))
-        .limits(tuned)
+    // One limit tuned leaves the others as they were.
+    let tuned = LIMITS.tcp_early_runs(2);
+    let mut net = Net::builder(HardwareAddress::Ip, secrets(3), tuned)
         .build(&mut d, Instant::ZERO)
         .unwrap();
     net.set_ip_addrs(&[address(1)]).unwrap();
@@ -1065,16 +1123,28 @@ fn ip_arenas_take_a_device_mtu_above_1500() {
     d.mtu = 9000;
     let (local, remote) = (IpAddress::v4(10, 0, 0, 1), IpAddress::v4(10, 0, 0, 2));
     // The standard arenas take a 1500-octet link: the interface uses that.
-    let mut standard = Net::builder(config(1))
-        .tcp(1, 4096, 4096)
-        .build(&mut d, Instant::ZERO)
-        .unwrap();
+    let mut standard = Net::builder(
+        HardwareAddress::Ip,
+        secrets(1),
+        Limits::new()
+            .tcp_sockets(1)
+            .tcp_receive_bytes(4096)
+            .tcp_send_bytes(4096),
+    )
+    .build(&mut d, Instant::ZERO)
+    .unwrap();
     standard.set_ip_addrs(&[address(1)]).unwrap();
-    let mut jumbo = Net::builder(config(1))
-        .tcp(1, 4096, 4096)
-        .ip_arenas::<{ reassembly_arena(9000) }, { message_arena(9000) }>()
-        .build(&mut d, Instant::ZERO)
-        .unwrap();
+    let mut jumbo = Net::builder(
+        HardwareAddress::Ip,
+        secrets(1),
+        Limits::new()
+            .tcp_sockets(1)
+            .tcp_receive_bytes(4096)
+            .tcp_send_bytes(4096),
+    )
+    .ip_arenas::<{ reassembly_arena(9000) }, { message_arena(9000) }>()
+    .build(&mut d, Instant::ZERO)
+    .unwrap();
     jumbo.set_ip_addrs(&[address(1)]).unwrap();
     let (_, one) = standard.udp_max_sizes(local, remote, 0);
     let (_, nine) = jumbo.udp_max_sizes(local, remote, 0);

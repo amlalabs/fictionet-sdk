@@ -12,16 +12,14 @@ use std::collections::VecDeque;
 use std::error::Error;
 use std::rc::Rc;
 
-use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource};
 use fictionet_engine_dhcp as dhcp;
 use fictionet_engine_dhcp::server;
-use fictionet_net::LinkSources;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{
     EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address,
 };
-use fictionet_net::{AcquiringOwnedNet, BootstrapSocket, Config, Net, UdpSocket};
+use fictionet_net::{AcquiringOwnedNet, BootstrapSocket, Limits, Net, Secrets, UdpSocket};
 use fictionet_proto_dhcp::dhcp as wire;
 
 const CLIENT_MAC: EthernetAddress = EthernetAddress([2, 0, 0, 0, 0, 2]);
@@ -82,20 +80,20 @@ fn network(
     mac: EthernetAddress,
     seed: u8,
 ) -> Result<AcquiringOwnedNet, fictionet_net::Error> {
-    let config = Config::new(
-        HardwareAddress::Ethernet(mac),
-        IsnKey::new([seed; 32]),
-        PortSource::new([seed + 1; 32]),
-        LinkSources {
-            nd: NdSource::new([seed + 2; 32]),
-            dad: DadSource::new([seed + 3; 32]),
-        },
-        Ipv4IdKey::new([seed + 4; 32]),
-    )
-    .udp_ports(UdpPortSource::new([seed + 4; 32]));
+    let secrets = Secrets {
+        tcp_sequence_numbers: [seed; 32],
+        tcp_ports: [seed + 1; 32],
+        udp_ports: [seed + 4; 32],
+        ipv4_identifications: [seed + 4; 32],
+        neighbor_times: [seed + 2; 32],
+        duplicate_address_nonces: [seed + 3; 32],
+    };
     // `acquiring`: a UDP socket may be used before there is an address.
-    Net::builder(config)
-        .udp(1, 4, 4096)
+    let limits = Limits::new()
+        .udp_sockets(1)
+        .udp_datagrams(4)
+        .udp_queue_bytes(4096);
+    Net::builder(HardwareAddress::Ethernet(mac), secrets, limits)
         .acquiring()
         .build(cable, Instant::ZERO)
 }

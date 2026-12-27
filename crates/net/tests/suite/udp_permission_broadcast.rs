@@ -14,11 +14,17 @@ use fictionet_net::{Error, Limits, Net, UdpMetadata};
 #[test]
 fn a_send_from_the_unspecified_address_goes_to_the_broadcast_address_alone() {
     let mut link = Loopback::new(Medium::Ip);
-    let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
-        .limits(Limits::new().udp(1, 4, 4096))
-        .acquiring()
-        .build(&mut link, Instant::ZERO)
-        .unwrap();
+    let mut net = Net::builder(
+        HardwareAddress::Ip,
+        super::secrets_of(1, 1),
+        Limits::new()
+            .udp_sockets(1)
+            .udp_datagrams(4)
+            .udp_queue_bytes(4096),
+    )
+    .acquiring()
+    .build(&mut link, Instant::ZERO)
+    .unwrap();
     let s = net.bind_udp(68).unwrap();
     let s = net.start_bootstrap(s).unwrap();
     let zero = Some(IpAddress::v4(0, 0, 0, 0));

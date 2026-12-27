@@ -3,11 +3,11 @@
 use std::error::Error;
 use std::io;
 
+use fictionet_net::Route;
 use fictionet_net::phy::Device;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpProtocol, Ipv4Address};
-use fictionet_net::{LinkSources, Route};
-use fictionet_router::{Hop, Origin, Packet, Port, Refusal, Router, Slot};
+use fictionet_router::{Hop, LinkSecrets, Origin, Packet, Port, Refusal, Router, Slot};
 
 const GUESTS: usize = 1;
 const WAN: usize = 2;
@@ -24,9 +24,9 @@ fn no_ssh_for_guests(packet: &mut Packet<'_>, _: &mut Hop) -> Result<(), Refusal
 
 /// `wait` sleeps until a device has a frame or the time given has come.
 pub fn ssh<D: Device>(
-    (lan, lan_mac, lan_random): (D, HardwareAddress, LinkSources),
-    (guests, guests_mac, guests_random): (D, HardwareAddress, LinkSources),
-    (wan, wan_mac, wan_random): (D, HardwareAddress, LinkSources),
+    (lan, lan_mac, lan_secrets): (D, HardwareAddress, LinkSecrets),
+    (guests, guests_mac, guests_secrets): (D, HardwareAddress, LinkSecrets),
+    (wan, wan_mac, wan_secrets): (D, HardwareAddress, LinkSecrets),
     mut wait: impl FnMut(Option<Instant>) -> io::Result<Instant>,
 ) -> Result<(), Box<dyn Error>> {
     let inside = IpCidr::new(IpAddress::v4(198, 51, 100, 1), 24)?;
@@ -36,9 +36,9 @@ pub fn ssh<D: Device>(
 
     let mut router = Router::new(
         [
-            Port::new(lan, lan_mac, lan_random, &[inside])?,
-            Port::new(guests, guests_mac, guests_random, &[visitors])?,
-            Port::new(wan, wan_mac, wan_random, &[outside])?,
+            Port::new(lan, lan_mac, lan_secrets, &[inside])?,
+            Port::new(guests, guests_mac, guests_secrets, &[visitors])?,
+            Port::new(wan, wan_mac, wan_secrets, &[outside])?,
         ],
         [(WAN, Route::new_ipv4_gateway(provider))],
         no_ssh_for_guests,

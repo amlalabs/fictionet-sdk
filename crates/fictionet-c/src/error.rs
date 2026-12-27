@@ -75,21 +75,19 @@ pub enum Code {
     RouteTableFull = -24,
     /// `FNET_ERR_PREFIX_TOO_LONG`: a prefix longer than its addresses.
     PrefixTooLong = -25,
-    /// `FNET_ERR_NO_UDP_PORTS`: UDP sockets and no UDP port source.
-    NoUdpPorts = -26,
     /// `FNET_ERR_MEMORY`: the memory given is shorter than `fnet_layout`
     /// said.
-    Memory = -27,
+    Memory = -26,
     /// `FNET_ERR_NULL`: a pointer the call needs is null.
-    Null = -28,
+    Null = -27,
     /// `FNET_ERR_ARGUMENT`: an argument out of range: an unknown family,
     /// medium or congestion control, a missing callback, or a pointer that
     /// is not a live network.
-    Argument = -29,
+    Argument = -28,
     /// `FNET_ERR_BUSY`: a buffer is out (`fnet_*_reserve`,
     /// `fnet_*_fill_buf`) and this is not the call that gives it back, or
     /// the network is inside `fnet_poll`.
-    Busy = -30,
+    Busy = -29,
 }
 
 impl Code {
@@ -98,7 +96,7 @@ impl Code {
     pub const fn message(self) -> &'static CStr {
         match self {
             Self::Ok => c"success",
-            Self::Full => c"no free socket row",
+            Self::Full => c"every socket the limits allow is in use (tcp_sockets, udp_sockets)",
             Self::InvalidHandle => c"the handle names no live socket of this network",
             Self::InvalidState => c"the socket's state does not take the call",
             Self::Unaddressable => c"an address or port is unspecified or unreachable",
@@ -123,7 +121,6 @@ impl Code {
             Self::Address => c"an address a host may not hold",
             Self::RouteTableFull => c"the route table is full",
             Self::PrefixTooLong => c"a prefix longer than its addresses",
-            Self::NoUdpPorts => c"no UDP port source for the UDP sockets",
             Self::Memory => c"the memory is shorter than fnet_layout said",
             Self::Null => c"a pointer the call needs is null",
             Self::Argument => c"an argument out of range",
@@ -132,7 +129,7 @@ impl Code {
     }
 
     /// Every code, for the message lookup.
-    const ALL: [Self; 31] = [
+    const ALL: [Self; 30] = [
         Self::Ok,
         Self::Full,
         Self::InvalidHandle,
@@ -159,7 +156,6 @@ impl Code {
         Self::Address,
         Self::RouteTableFull,
         Self::PrefixTooLong,
-        Self::NoUdpPorts,
         Self::Memory,
         Self::Null,
         Self::Argument,
@@ -197,7 +193,6 @@ impl From<Error> for Code {
             Error::Address => Self::Address,
             Error::RouteTableFull => Self::RouteTableFull,
             Error::PrefixTooLong => Self::PrefixTooLong,
-            Error::NoUdpPorts => Self::NoUdpPorts,
         }
     }
 }

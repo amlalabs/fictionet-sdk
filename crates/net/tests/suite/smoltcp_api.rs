@@ -18,7 +18,6 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_core::CookieKey;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp::{self, TcpStatus};
 use fictionet_net::time::Instant;
@@ -60,15 +59,13 @@ impl Device for Pipe {
 
 /// The network at 10.0.0.`last`: three TCP rows of 4096-octet buffers,
 /// UDP ports drawn from `[last; 32]`.
-fn net(device: &mut Pipe, last: u8, cookie_key: Option<CookieKey>) -> OwnedNet {
-    let mut config = super::net_config_of(HardwareAddress::Ip, 0x5eed + u64::from(last), last);
+fn net(device: &mut Pipe, last: u8, cookie_key: Option<[u8; 32]>) -> OwnedNet {
+    let secrets = super::secrets_of(0x5eed + u64::from(last), last);
+    let mut builder = Net::builder(HardwareAddress::Ip, secrets, net_tcp_only(3, 4096));
     if let Some(key) = cookie_key {
-        config = config.cookie_key(key);
+        builder = builder.syn_cookies(key);
     }
-    let mut net = Net::builder(config)
-        .limits(net_tcp_only(3, 4096))
-        .build(device, Instant::from_millis(0))
-        .unwrap();
+    let mut net = builder.build(device, Instant::from_millis(0)).unwrap();
     net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap()])
         .unwrap();
     net
@@ -89,8 +86,8 @@ impl World {
         Self::with_server_cookie_key(None)
     }
 
-    /// The server network `b` built with `key` (`Config::cookie_key`).
-    fn with_server_cookie_key(key: Option<CookieKey>) -> Self {
+    /// The server network `b` built with `key` (`Builder::syn_cookies`).
+    fn with_server_cookie_key(key: Option<[u8; 32]>) -> Self {
         let x: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let y: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let mut da = Pipe {
@@ -255,7 +252,7 @@ fn two_listeners_on_one_port_take_two_connections() {
 /// the new socket once it listens.
 #[test]
 fn a_port_keeps_listening_while_its_only_socket_is_established() {
-    let mut w = World::with_server_cookie_key(Some(CookieKey::new([23; 32])));
+    let mut w = World::with_server_cookie_key(Some([23; 32]));
     let mut listener = w.listener(80);
     let c1 = w.client(10001);
     w.settle();
@@ -285,7 +282,7 @@ fn a_port_keeps_listening_while_its_only_socket_is_established() {
 /// socket that listens next.
 #[test]
 fn data_sent_before_the_next_listen_arrives_after_it() {
-    let mut w = World::with_server_cookie_key(Some(CookieKey::new([23; 32])));
+    let mut w = World::with_server_cookie_key(Some([23; 32]));
     let mut listener = w.listener(80);
     let c1 = w.client(10001);
     w.settle();

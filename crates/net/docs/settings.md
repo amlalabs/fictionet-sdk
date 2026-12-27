@@ -9,8 +9,7 @@ when you compile:
 use fictionet_net::memory::{message_arena, reassembly_arena};
 
 const IP_MTU: usize = 9000;
-let net = Net::builder(config)
-    .tcp(4, 65536, 65536)
+let net = Net::builder(hardware, secrets, limits)
     .ip_arenas::<{ reassembly_arena(IP_MTU) }, { message_arena(IP_MTU) }>()
     .build(&mut device, now)?;
 ```
@@ -24,7 +23,7 @@ less than 68 bytes.
 A listener takes one connection at a time. Between one connection and the next
 call of `accept`, a client that connects is reset, as in smoltcp.
 
-`Config::cookie_key` changes that. While a connection that the port accepted is
+`Builder::syn_cookies` changes that. While a connection that the port accepted is
 still open, a client that finds no free listener gets an answer with a SYN
 cookie (RFC 4987) and a window of 0, and takes no socket. Its next packet that
 arrives once a listener is free opens the connection. Until then its packets

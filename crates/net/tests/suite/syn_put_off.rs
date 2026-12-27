@@ -48,10 +48,19 @@ impl Device for Wire {
 fn a_syn_without_df_goes_at_once_and_again_in_time() {
     let mut wire = Wire::default();
     let mut now = Instant::ZERO;
-    let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
-        .limits(Limits::new().tcp(1, 4096, 4096).udp(2, 16, 8192))
-        .build(&mut wire, now)
-        .unwrap();
+    let mut net = Net::builder(
+        HardwareAddress::Ip,
+        super::secrets_of(1, 1),
+        Limits::new()
+            .tcp_sockets(1)
+            .tcp_receive_bytes(4096)
+            .tcp_send_bytes(4096)
+            .udp_sockets(2)
+            .udp_datagrams(16)
+            .udp_queue_bytes(8192),
+    )
+    .build(&mut wire, now)
+    .unwrap();
     net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap()])
         .unwrap();
     // A router reports a narrow path to 10.0.0.2, so IPv4 sends there without DF.

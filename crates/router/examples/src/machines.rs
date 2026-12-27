@@ -1,11 +1,10 @@
 //! Virtual machines that start and stop, each on its own port and network,
 //! with one router between them.
 
-use fictionet_net::LinkSources;
 use fictionet_net::phy::Device;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, IpCidr};
-use fictionet_router::{Error, OwnedRouter, Port, Router, Slot};
+use fictionet_router::{Error, LinkSecrets, OwnedRouter, Port, Router, Slot};
 
 /// The router, with the machines' devices in its ports.
 #[derive(Clone)]
@@ -28,10 +27,10 @@ impl<D: Device> Machines<D> {
         n: usize,
         device: D,
         mac: HardwareAddress,
-        random: LinkSources,
+        secrets: LinkSecrets,
         gateway: IpCidr,
     ) -> Result<(), Error> {
-        let port = Port::new(device, mac, random, &[gateway])?;
+        let port = Port::new(device, mac, secrets, &[gateway])?;
         self.router.set_port(n, port)
     }
 

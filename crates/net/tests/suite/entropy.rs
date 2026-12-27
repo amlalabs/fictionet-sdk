@@ -10,7 +10,7 @@ use fictionet_net::time::Instant;
 use fictionet_net::wire::{
     EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address,
 };
-use fictionet_net::{Config, Net};
+use fictionet_net::{Net, Secrets};
 
 use super::memory::net_tcp_only;
 
@@ -89,17 +89,20 @@ fn syn_sequence(frame: &[u8]) -> Option<u32> {
 }
 
 /// The source port and sequence number of the SYN an interface built from
-/// `cfg` sends for a connection whose local port it picks itself.
-fn first_syn(cfg: Config) -> (u16, u32) {
+/// `secrets` sends for a connection whose local port it picks itself.
+fn first_syn(secrets: Secrets) -> (u16, u32) {
     let mut device = QueueDevice {
         rx: VecDeque::new(),
         tx: VecDeque::new(),
         frame: Vec::new(),
     };
-    let mut net = Net::builder(cfg)
-        .limits(net_tcp_only(1, 4096))
-        .build(&mut device, Instant::ZERO)
-        .unwrap();
+    let mut net = Net::builder(
+        HardwareAddress::Ethernet(CLIENT_MAC),
+        secrets,
+        net_tcp_only(1, 4096),
+    )
+    .build(&mut device, Instant::ZERO)
+    .unwrap();
     net.set_ip_addrs(&[IpCidr::new(IpAddress::Ipv4(CLIENT_IP), 24).unwrap()])
         .unwrap();
     let remote = IpEndpoint::new(IpAddress::Ipv4(SERVER_IP), 80);
@@ -121,19 +124,17 @@ fn first_syn(cfg: Config) -> (u16, u32) {
     panic!("the SYN went")
 }
 
-/// Network settings whose port source is `ports` and whose ISN key is
-/// `isn_key`, every other source fixed.
-fn sources(ports: [u8; 32], isn_key: [u8; 32]) -> Config {
-    Config::new(
-        HardwareAddress::Ethernet(CLIENT_MAC),
-        fictionet_core::IsnKey::new(isn_key),
-        fictionet_core::PortSource::new(ports),
-        fictionet_net::LinkSources {
-            nd: fictionet_core::NdSource::new([3; 32]),
-            dad: fictionet_core::DadSource::new([6; 32]),
-        },
-        fictionet_core::Ipv4IdKey::new([6; 32]),
-    )
+/// The secrets of a network whose TCP ports come from `ports` and sequence
+/// numbers from `isn_key`, every other one fixed.
+const fn sources(ports: [u8; 32], isn_key: [u8; 32]) -> Secrets {
+    Secrets {
+        tcp_sequence_numbers: isn_key,
+        tcp_ports: ports,
+        udp_ports: [5; 32],
+        ipv4_identifications: [6; 32],
+        neighbor_times: [3; 32],
+        duplicate_address_nonces: [6; 32],
+    }
 }
 
 /// The ephemeral ports a host picks are on the wire, so they must not

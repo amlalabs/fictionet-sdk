@@ -23,14 +23,19 @@ use super::support::fixed_pipe::FixedPipe;
 /// The host at `10.0.0.<last>` or `fd00::<last>`, of `rows` TCP rows.
 fn host(v6: bool, last: u8, rows: usize, device: &mut FixedPipe) -> OwnedNet {
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]));
-    let mut net = Net::builder(super::net_config_of(hardware, u64::from(last), last))
-        .limits(
-            Limits::new()
-                .tcp(rows, 4096, 4096)
-                .udp(NEIGHBOURS6, 16, 8192),
-        )
-        .build(device, Instant::ZERO)
-        .unwrap();
+    let mut net = Net::builder(
+        hardware,
+        super::secrets_of(u64::from(last), last),
+        Limits::new()
+            .tcp_sockets(rows)
+            .tcp_receive_bytes(4096)
+            .tcp_send_bytes(4096)
+            .udp_sockets(NEIGHBOURS6)
+            .udp_datagrams(16)
+            .udp_queue_bytes(8192),
+    )
+    .build(device, Instant::ZERO)
+    .unwrap();
     let prefix = if v6 { 64 } else { 24 };
     net.set_ip_addrs(&[IpCidr::new(on_link(v6, last), prefix).unwrap()])
         .unwrap();

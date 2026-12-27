@@ -225,7 +225,7 @@ pub mod ours {
     use std::collections::VecDeque;
     use std::rc::Rc;
 
-    use super::support::{net_config, net_limits};
+    use super::support::{SECRETS, net_limits};
     use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
     use fictionet_net::time::Instant;
     use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
@@ -252,8 +252,7 @@ pub mod ours {
         let mk = |d: &mut Pipe, last: u8| -> OwnedNet {
             let hw = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]));
             let limits = net_limits(1, 65535, 1, 8, 8192);
-            let mut n = Net::builder(net_config(hw))
-                .limits(limits)
+            let mut n = Net::builder(hw, SECRETS, limits)
                 .build(d, Instant::from_millis(0))
                 .unwrap();
             n.set_ip_addrs(&[IpCidr::new(addr(v6, last), if v6 { 64 } else { 24 }).unwrap()])

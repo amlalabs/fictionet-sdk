@@ -10,7 +10,13 @@ use fictionet_net::{Error, Limits, Net, net_storage};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 /// Every number differs, so no two lengths can be swapped unseen.
-const LIMITS: Limits = Limits::new().tcp(3, 1024, 512).udp(2, 5, 1536);
+const LIMITS: Limits = Limits::new()
+    .tcp_sockets(3)
+    .tcp_receive_bytes(1024)
+    .tcp_send_bytes(512)
+    .udp_sockets(2)
+    .udp_datagrams(5)
+    .udp_queue_bytes(1536);
 net_storage!(ram, LIMITS);
 
 type Device = FixedLoopback<8, 1500>;
@@ -45,18 +51,16 @@ fn every_socket_is_free<TM: TcpMemory, UM: UdpMemory>(net: &mut Net<TM, UM>) {
 
 #[test]
 fn a_built_network_has_every_socket_of_its_limits_free() {
-    let config = || super::net_config_of(HardwareAddress::Ip, 1, 1);
+    let secrets = || super::secrets_of(1, 1);
     let mut device = Device::new(Medium::Ip);
-    let mut owned = Net::builder(config())
-        .limits(LIMITS)
+    let mut owned = Net::builder(HardwareAddress::Ip, secrets(), LIMITS)
         .build(&mut device, Instant::ZERO)
         .unwrap();
     every_socket_is_free(&mut owned);
 
     let mut buffers = ram::Buffers::new();
     let mut rows = ram::Rows::new();
-    let mut lent = Net::builder(config())
-        .limits(LIMITS)
+    let mut lent = Net::builder(HardwareAddress::Ip, secrets(), LIMITS)
         .build_in(rows.storage(&mut buffers), &mut device, Instant::ZERO)
         .unwrap();
     every_socket_is_free(&mut lent);

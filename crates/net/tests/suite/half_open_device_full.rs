@@ -35,10 +35,19 @@ fn syn() -> Vec<u8> {
 /// When the half-open connection is over, with `room` for a resend or none.
 fn over_at(room: usize) -> i64 {
     let mut wire = Wire::new(Medium::Ip);
-    let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
-        .limits(Limits::new().tcp(4, 4096, 4096).udp(2, 8, 8192))
-        .build(&mut wire, Instant::ZERO)
-        .unwrap();
+    let mut net = Net::builder(
+        HardwareAddress::Ip,
+        super::secrets_of(1, 1),
+        Limits::new()
+            .tcp_sockets(4)
+            .tcp_receive_bytes(4096)
+            .tcp_send_bytes(4096)
+            .udp_sockets(2)
+            .udp_datagrams(8)
+            .udp_queue_bytes(8192),
+    )
+    .build(&mut wire, Instant::ZERO)
+    .unwrap();
     net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap()])
         .unwrap();
     let listener = net

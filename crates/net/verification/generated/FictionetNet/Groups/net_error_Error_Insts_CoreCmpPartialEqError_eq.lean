@@ -81,7 +81,6 @@ def net.error.Error.Insts.CoreCmpPartialEqError.eq
       | net.error.Error.Address => ok true
       | net.error.Error.RouteTableFull => ok true
       | net.error.Error.PrefixTooLong => ok true
-      | net.error.Error.NoUdpPorts => ok true
     | net.error.Error.TooSmall __self_0 =>
       match other with
       | net.error.Error.Full => ok true
@@ -112,14 +111,12 @@ def net.error.Error.Insts.CoreCmpPartialEqError.eq
       | net.error.Error.Address => ok true
       | net.error.Error.RouteTableFull => ok true
       | net.error.Error.PrefixTooLong => ok true
-      | net.error.Error.NoUdpPorts => ok true
     | net.error.Error.ArenasRefused => ok true
     | net.error.Error.Device => ok true
     | net.error.Error.HardwareAddress => ok true
     | net.error.Error.Address => ok true
     | net.error.Error.RouteTableFull => ok true
     | net.error.Error.PrefixTooLong => ok true
-    | net.error.Error.NoUdpPorts => ok true
   else ok false
 
 /-- Trait implementation: [fictionet_net::net::error::{impl core::cmp::PartialEq<fictionet_net::net::error::Error> for fictionet_net::net::error::Error}]

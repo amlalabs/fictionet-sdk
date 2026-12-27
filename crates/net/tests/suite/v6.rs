@@ -85,9 +85,7 @@ fn net(device: &mut Pipe, last: u8, address: u128, limits: Limits) -> V6Net {
         Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last])),
         _ => HardwareAddress::Ip,
     };
-    let config = super::net_config_of(hardware, u64::from(last), last);
-    let mut net = Net::builder(config)
-        .limits(limits)
+    let mut net = Net::builder(hardware, super::secrets_of(u64::from(last), last), limits)
         .ip_arenas()
         .build(device, Instant::from_millis(0))
         .unwrap();

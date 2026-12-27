@@ -61,17 +61,22 @@ pub(super) const fn v4(last: u8) -> IpAddress {
 }
 
 fn limits() -> Limits {
-    Limits::new().tcp(3, 4096, 4096).udp(3, 4, 2048)
+    Limits::new()
+        .tcp_sockets(3)
+        .tcp_receive_bytes(4096)
+        .tcp_send_bytes(4096)
+        .udp_sockets(3)
+        .udp_datagrams(4)
+        .udp_queue_bytes(2048)
 }
 
 pub(super) fn host(last: u8) -> (OwnedNet, Wire) {
     let mut wire = Wire::default();
-    let mut net = Net::builder(super::net_config_of(
+    let mut net = Net::builder(
         HardwareAddress::Ip,
-        u64::from(last),
-        last,
-    ))
-    .limits(limits())
+        super::secrets_of(u64::from(last), last),
+        limits(),
+    )
     .build(&mut wire, Instant::ZERO)
     .unwrap();
     net.set_ip_addrs(&[IpCidr::new(v4(last), 24).unwrap()])
@@ -455,8 +460,7 @@ fn accept_socket_calls_bootstrap() {
     assert_eq!(plain.udp(&socket).status().unwrap().endpoint.port, 68);
 
     let mut wire = Wire::default();
-    let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
-        .limits(limits())
+    let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1), limits())
         .acquiring()
         .build(&mut wire, Instant::ZERO)
         .unwrap();

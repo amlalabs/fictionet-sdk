@@ -30,7 +30,7 @@
 /* A network at 10.0.0.<host> with memory of its own. */
 static fnet_err_t host(uint8_t *memory, size_t cap, const fnet_device_t *device, uint8_t n,
                        fnet_net_t **net) {
-    fnet_limits_t limits = {.udp_sockets = 1, .udp_packets = 4, .udp_payload_bytes = 2048};
+    fnet_limits_t limits = {.udp_sockets = 1, .udp_datagrams = 4, .udp_queue_bytes = 2048};
     size_t size;
     fnet_err_t e = fnet_layout(&limits, &size);
     if (e != FNET_OK) {

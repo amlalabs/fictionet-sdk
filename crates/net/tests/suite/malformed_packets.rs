@@ -139,11 +139,14 @@ fn listener_takes(packet: Vec<u8>) -> (tcp::State, Vec<Vec<u8>>) {
         rx: rx.clone(),
         tx: tx.clone(),
     };
-    let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
-        .limits(net_tcp_only(1, 1024))
-        .acquiring()
-        .build(&mut device, Instant::from_millis(0))
-        .unwrap();
+    let mut net = Net::builder(
+        HardwareAddress::Ip,
+        super::secrets_of(1, 1),
+        net_tcp_only(1, 1024),
+    )
+    .acquiring()
+    .build(&mut device, Instant::from_millis(0))
+    .unwrap();
     net.set_ip_addrs(&[
         IpCidr::new(IpAddress::v4(10, 0, 0, 2), 24).unwrap(),
         IpCidr::new(IpAddress::v6(0xfe80, 0, 0, 0, 0, 0, 0, 2), 64).unwrap(),
@@ -375,8 +378,7 @@ fn malformed_frames_never_panic_on_ip_or_ethernet() {
         };
         // TCP buffers of 1024 octets; UDP queues of 4 datagrams of 2048
         // octets.
-        let mut net = Net::builder(super::net_config_of(hw, 2, 1))
-            .limits(net_sized(1, 1024, 2, 4, 2048))
+        let mut net = Net::builder(hw, super::secrets_of(2, 1), net_sized(1, 1024, 2, 4, 2048))
             .acquiring()
             .build(&mut device, Instant::from_millis(0))
             .unwrap();

@@ -95,16 +95,13 @@ pub enum Error {
     RouteTableFull,
     /// A prefix longer than its family's addresses.
     PrefixTooLong,
-    /// The limits hold UDP sockets and no UDP port source was given
-    /// (`Config::udp_ports`).
-    NoUdpPorts,
 }
 
 impl core::fmt::Display for Error {
     #[cold]
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let what = match self {
-            Self::Full => "no free socket row",
+            Self::Full => "every socket the limits allow is in use (tcp_sockets, udp_sockets)",
             Self::InvalidHandle => "the handle names no live socket of this network",
             Self::InvalidState => "the socket's state does not take the call",
             Self::Unaddressable => "an address or port is unspecified or unreachable",
@@ -133,7 +130,6 @@ impl core::fmt::Display for Error {
             }
             Self::RouteTableFull => "the route table is full",
             Self::PrefixTooLong => "a prefix longer than its addresses",
-            Self::NoUdpPorts => "no UDP port source for the UDP sockets",
         };
         f.write_str(what)
     }

@@ -297,7 +297,7 @@ mod smol {
 
 mod ours {
 
-    use super::support::{net_config, net_limits};
+    use super::support::{SECRETS, net_limits};
     use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
     use fictionet_net::{Limits, Net, OwnedNet, TcpStream, UdpSocket};
 
@@ -308,9 +308,7 @@ mod ours {
             Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last])),
             _ => HardwareAddress::Ip,
         };
-        let config = net_config(hardware);
-        let mut net = Net::builder(config)
-            .limits(limits)
+        let mut net = Net::builder(hardware, SECRETS, limits)
             .build(device, Instant::from_millis(0))
             .unwrap();
         net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap()])

@@ -15,11 +15,6 @@ namespace NetAccept
 theorem etherOf_eq (hardware : fictionet_net.wire.HardwareAddress) : NetCalls.macOf hardware = etherOf hardware := by
   cases hardware <;> rfl
 
-theorem ports_iff (config : NetConfig) (limits : NetLimits) :
-    NetCalls.HasPorts config limits ↔ PortsGiven config limits := by
-  unfold NetCalls.HasPorts PortsGiven
-  cases config.udp_ports <;> simp
-
 /-- The IP MTU of the statement is the one the interface uses. -/
 theorem uses_mtu_iff (R MB : Usize) (caps : device.DeviceCapabilities) (mtu : Nat) :
     UsesMtu R MB caps mtu ↔ mtu = StackGlue.Poll.usedMtu R MB caps := by

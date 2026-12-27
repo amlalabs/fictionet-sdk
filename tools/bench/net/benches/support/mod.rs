@@ -1,8 +1,7 @@
 //! Settings the benches build on both stacks: fixed entropy sources, so a
 //! run repeats, and the limits of a Fictionet `Net`.
 
-use fictionet_core::UdpPortSource;
-use fictionet_net::{Config, Limits};
+use fictionet_net::{Limits, Secrets};
 
 /// Settings on a hardware address `H`, with fixed entropy.
 pub trait Fixed<H> {
@@ -17,23 +16,15 @@ impl Fixed<smoltcp::wire::HardwareAddress> for smoltcp::iface::Config {
     }
 }
 
-/// The settings of a net on `hardware`, with each source its own fixed
-/// 32 octets.
-pub const fn net_config(hardware: fictionet_net::wire::HardwareAddress) -> Config {
-    use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource};
-    use fictionet_net::LinkSources;
-    Config::new(
-        hardware,
-        IsnKey::new([1; 32]),
-        PortSource::new([2; 32]),
-        LinkSources {
-            nd: NdSource::new([3; 32]),
-            dad: DadSource::new([6; 32]),
-        },
-        Ipv4IdKey::new([6; 32]),
-    )
-    .udp_ports(UdpPortSource::new([7; 32]))
-}
+/// A net's secrets, each its own fixed 32 octets.
+pub const SECRETS: Secrets = Secrets {
+    tcp_sequence_numbers: [1; 32],
+    tcp_ports: [2; 32],
+    udp_ports: [7; 32],
+    ipv4_identifications: [6; 32],
+    neighbor_times: [3; 32],
+    duplicate_address_nonces: [6; 32],
+};
 
 /// The limits of a net: `connections` TCP connections of `tcp_bytes`
 /// octets each way, and `udp_sockets` UDP sockets whose queues each hold
@@ -46,6 +37,10 @@ pub const fn net_limits(
     udp_bytes: usize,
 ) -> Limits {
     Limits::new()
-        .tcp(connections, tcp_bytes, tcp_bytes)
-        .udp(udp_sockets, entries, udp_bytes)
+        .tcp_sockets(connections)
+        .tcp_receive_bytes(tcp_bytes)
+        .tcp_send_bytes(tcp_bytes)
+        .udp_sockets(udp_sockets)
+        .udp_datagrams(entries)
+        .udp_queue_bytes(udp_bytes)
 }

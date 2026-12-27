@@ -9,15 +9,17 @@
 //! cargo run -p fictionet-net --example declared_memory --no-default-features
 //! ```
 
-use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource};
 use fictionet_net::phy::{FixedLoopback, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
-use fictionet_net::{Config, Error, Limits, LinkSources, Net, net_storage};
+use fictionet_net::{Error, Limits, Net, Secrets, net_storage};
 
 /// The most this program ever uses: two UDP sockets, each queuing 2
 /// datagrams in 1500 bytes. A queue holds at least 1452 bytes.
-const MAX: Limits = Limits::new().udp(2, 2, 1500);
+const MAX: Limits = Limits::new()
+    .udp_sockets(2)
+    .udp_datagrams(2)
+    .udp_queue_bytes(1500);
 // Declares `ram::Buffers` and `ram::Rows`, sized for `MAX`.
 net_storage!(ram, MAX);
 
@@ -26,23 +28,20 @@ fn main() -> Result<(), Error> {
     let mut device = FixedLoopback::<4, 1500>::new(Medium::Ip);
     // Fixed so the output repeats. A real program reads each of these from
     // its platform's secure random source.
-    let config = Config::new(
-        HardwareAddress::Ip,
-        IsnKey::new([1; 32]),
-        PortSource::new([2; 32]),
-        LinkSources {
-            nd: NdSource::new([3; 32]),
-            dad: DadSource::new([4; 32]),
-        },
-        Ipv4IdKey::new([6; 32]),
-    )
-    .udp_ports(UdpPortSource::new([5; 32]));
+    let secrets = Secrets {
+        tcp_sequence_numbers: [1; 32],
+        tcp_ports: [2; 32],
+        udp_ports: [5; 32],
+        ipv4_identifications: [6; 32],
+        neighbor_times: [3; 32],
+        duplicate_address_nonces: [4; 32],
+    };
 
     // All on the stack here. `Buffers` borrows nothing, so it can also be
     // placed wherever the program keeps its memory.
     let mut buffers = ram::Buffers::new();
     let mut rows = ram::Rows::new();
-    let mut net = Net::builder(config).limits(MAX).build_in(
+    let mut net = Net::builder(HardwareAddress::Ip, secrets, MAX).build_in(
         rows.storage(&mut buffers),
         &mut device,
         Instant::ZERO,

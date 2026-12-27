@@ -15,12 +15,11 @@ mod rule;
 
 use std::collections::VecDeque;
 
-use fictionet_core::{DadSource, NdSource};
+use fictionet_net::Route;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr};
-use fictionet_net::{LinkSources, Route};
-use fictionet_router::{Error, OwnedRouter, Port, Router, Rule, Slot};
+use fictionet_router::{Error, LinkSecrets, OwnedRouter, Port, Router, Rule, Slot};
 
 /// A device that keeps what is sent, and takes no more than `room` frames.
 #[derive(Clone)]
@@ -118,10 +117,10 @@ pub fn addresses(wire: &Wire, at: u8) -> Vec<IpCidr> {
     all
 }
 
-pub const fn random(at: u8) -> LinkSources {
-    LinkSources {
-        nd: NdSource::new([at; 32]),
-        dad: DadSource::new([at + 100; 32]),
+pub const fn link_secrets(at: u8) -> LinkSecrets {
+    LinkSecrets {
+        neighbor_times: [at; 32],
+        duplicate_address_nonces: [at + 100; 32],
     }
 }
 
@@ -135,7 +134,7 @@ pub const fn hardware(medium: Medium, at: u8) -> HardwareAddress {
 pub fn port(wire: Wire, at: u8) -> Port<Wire> {
     let hardware = hardware(wire.medium, at);
     let addresses = addresses(&wire, at);
-    Port::new(wire, hardware, random(at), &addresses).unwrap()
+    Port::new(wire, hardware, link_secrets(at), &addresses).unwrap()
 }
 
 /// The route to `to` through the machine `via` on `port`.

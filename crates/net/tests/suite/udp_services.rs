@@ -27,12 +27,11 @@ fn network(
     udp: u8,
     ip: Option<Ipv4Address>,
 ) -> AcquiringOwnedNet {
-    let mut net = Net::builder(super::net_config_of(
+    let mut net = Net::builder(
         HardwareAddress::Ethernet(address),
-        u64::from(address.0[5]),
-        udp,
-    ))
-    .limits(net_sized(0, 4096, 1, 3, 4096))
+        super::secrets_of(u64::from(address.0[5]), udp),
+        net_sized(0, 4096, 1, 3, 4096),
+    )
     .acquiring()
     .build(device, Instant::ZERO)
     .unwrap();

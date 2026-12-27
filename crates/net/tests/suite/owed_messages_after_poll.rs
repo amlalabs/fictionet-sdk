@@ -6,7 +6,7 @@
 
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr};
-use fictionet_net::{Net, OwnedNet};
+use fictionet_net::{Limits, Net, OwnedNet};
 
 use super::no_neighbour_place_free::{frames, put};
 use super::support::fixed_pipe::FixedPipe;
@@ -35,7 +35,7 @@ fn address(v6: bool, host: u8) -> Vec<u8> {
 /// The network of host 1 on `port`, its address usable, at 5 s.
 fn network(v6: bool, port: &mut FixedPipe, wire: &mut FixedPipe) -> OwnedNet {
     let hardware = HardwareAddress::Ethernet(EthernetAddress(mac(OURS)));
-    let mut net = Net::builder(super::net_config_of(hardware, 1, 5))
+    let mut net = Net::builder(hardware, super::secrets_of(1, 5), Limits::new())
         .build(port, Instant::ZERO)
         .unwrap();
     let ours = if v6 {

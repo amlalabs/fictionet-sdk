@@ -74,10 +74,16 @@ impl Device for Port {
 fn solicited(seed: u64, polls: &[i64], advertised: i64) -> Vec<i64> {
     let mut port = Port::default();
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1]));
-    let mut net = Net::builder(super::net_config_of(hardware, seed, 1))
-        .limits(Limits::new().tcp(1, 512, 512))
-        .build(&mut port, Instant::ZERO)
-        .unwrap();
+    let mut net = Net::builder(
+        hardware,
+        super::secrets_of(seed, 1),
+        Limits::new()
+            .tcp_sockets(1)
+            .tcp_receive_bytes(512)
+            .tcp_send_bytes(512),
+    )
+    .build(&mut port, Instant::ZERO)
+    .unwrap();
     let ours = IpAddress::v6(0xfe80, 0, 0, 0, 0, 0, 0, 1);
     net.set_ip_addrs(&[IpCidr::new(ours, 64).unwrap()]).unwrap();
     let mut times = Vec::new();

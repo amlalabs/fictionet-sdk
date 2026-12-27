@@ -54,11 +54,6 @@ theorem runs_for_val (send : Usize) : ∃ runs, memory.runs_for send = ok runs �
     rw [twoRun, bind_ok, someRun, bind_ok, run]
   · rw [show runs.val = some.val + 1 from val, someVal, twoVal]
 
-/-- A new network owes resets in more than no place. -/
-theorem resets_some : RESETS.val ≠ 0 := by
-  unfold RESETS
-  decide
-
 /-- The mark for a report or a reset that waits is not the empty mark. -/
 theorem deferred_owed_some : DEFERRED_OWED ≠ 0#u8 := by
   unfold DEFERRED_OWED

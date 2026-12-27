@@ -121,10 +121,13 @@ fn read_after_six(six: bool, step_us: i64) -> Vec<Vec<u8>> {
         waiting: None,
         frame: Vec::new(),
     };
-    let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
-        .limits(net_sized(1, 4096, 1, 4, 8192))
-        .build(&mut wire, Instant::ZERO)
-        .unwrap();
+    let mut net = Net::builder(
+        HardwareAddress::Ip,
+        super::secrets_of(1, 1),
+        net_sized(1, 4096, 1, 4, 8192),
+    )
+    .build(&mut wire, Instant::ZERO)
+    .unwrap();
     let cidr = if six {
         IpCidr::new(IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 1), 64).unwrap()
     } else {

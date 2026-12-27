@@ -2,19 +2,22 @@
 //! packets, two rules, and a server on the router. The two devices have
 //! different types, so the ports hold an enum of them.
 
+use fictionet_net::Route;
 use fictionet_net::phy::{Device, DeviceCapabilities};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{
     HardwareAddress, IpAddress, IpCidr, IpProtocol, Ipv4Address, PrefixTooLong,
 };
-use fictionet_net::{Config, Limits, Net, net_storage};
-use fictionet_net::{LinkSources, Route};
-use fictionet_router::{Hop, Origin, Packet, Port, Refusal, Router, Slot};
+use fictionet_net::{Limits, Net, Secrets, net_storage};
+use fictionet_router::{Hop, LinkSecrets, Origin, Packet, Port, Refusal, Router, Slot};
 
 const TAP: usize = 0;
 const TUNNEL: usize = 1;
 
-const SOCKETS: Limits = Limits::new().tcp(2, 2048, 2048);
+const SOCKETS: Limits = Limits::new()
+    .tcp_sockets(2)
+    .tcp_receive_bytes(2048)
+    .tcp_send_bytes(2048);
 net_storage!(ram, SOCKETS);
 
 enum Side<T, U> {
@@ -77,13 +80,13 @@ fn no_mail(packet: &mut Packet<'_>, _: &mut Hop) -> Result<(), Refusal> {
     }
 }
 
-/// `config` is the `Net`'s, on `HardwareAddress::Ip`. `wait` sleeps until a
+/// `secrets` are the `Net`'s. `wait` sleeps until a
 /// device has a frame or the time given has come.
 pub fn no_heap<T: Device, U: Device, E>(
-    (tap, tap_mac, tap_random): (T, HardwareAddress, LinkSources),
-    (tunnel, tunnel_random): (U, LinkSources),
+    (tap, tap_mac, tap_secrets): (T, HardwareAddress, LinkSecrets),
+    (tunnel, tunnel_secrets): (U, LinkSecrets),
     slots: &mut [Slot<1500>],
-    config: Config,
+    secrets: Secrets,
     mut wait: impl FnMut(Option<Instant>) -> Result<Instant, E>,
 ) -> Result<(), E>
 where
@@ -96,11 +99,11 @@ where
 
     let mut router = Router::new(
         [
-            Port::new(Side::Tap(tap), tap_mac, tap_random, &[machines])?,
+            Port::new(Side::Tap(tap), tap_mac, tap_secrets, &[machines])?,
             Port::new(
                 Side::Tunnel(tunnel),
                 HardwareAddress::Ip,
-                tunnel_random,
+                tunnel_secrets,
                 &[near_end],
             )?,
         ],
@@ -110,7 +113,7 @@ where
     )?;
 
     let (mut rows, mut buffers) = (ram::Rows::new(), ram::Buffers::new());
-    let mut net = Net::builder(config).limits(SOCKETS).build_in(
+    let mut net = Net::builder(HardwareAddress::Ip, secrets, SOCKETS).build_in(
         rows.storage(&mut buffers),
         &mut router,
         now,

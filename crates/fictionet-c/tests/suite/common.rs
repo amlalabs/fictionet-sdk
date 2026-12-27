@@ -122,15 +122,14 @@ unsafe extern "C" fn send(user: *mut c_void) {
 /// Settings with fixed sources: real programs draw them from randomness.
 pub const fn config(seed: u8) -> Config {
     Config {
-        isn_key: [seed; 32],
+        tcp_sequence_numbers: [seed; 32],
         tcp_ports: [seed ^ 1; 32],
         udp_ports: [seed ^ 2; 32],
-        nd: [seed ^ 3; 32],
-        dad: [seed ^ 4; 32],
-        ipv4_ids: [seed ^ 5; 32],
+        neighbor_times: [seed ^ 3; 32],
+        duplicate_address_nonces: [seed ^ 4; 32],
+        ipv4_identifications: [seed ^ 5; 32],
         cookie_key: [0; 32],
         mac: [2, 0, 0, 0, 0, seed],
-        has_udp_ports: 1,
         has_cookie_key: 0,
     }
 }
@@ -139,11 +138,11 @@ pub const fn config(seed: u8) -> Config {
 pub const fn limits() -> Limits {
     Limits {
         tcp_sockets: 4,
-        tcp_rx_bytes: 2048,
-        tcp_tx_bytes: 2048,
+        tcp_receive_bytes: 2048,
+        tcp_send_bytes: 2048,
         udp_sockets: 2,
-        udp_packets: 4,
-        udp_payload_bytes: 2048,
+        udp_datagrams: 4,
+        udp_queue_bytes: 2048,
     }
 }
 

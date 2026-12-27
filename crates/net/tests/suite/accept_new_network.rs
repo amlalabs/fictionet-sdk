@@ -5,15 +5,11 @@
 
 use std::collections::BTreeMap;
 
-use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource};
+use fictionet_net::memory::{message_arena, reassembly_arena};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
-use fictionet_net::{Config, Error, Limits, Net};
-use fictionet_net::{
-    LinkSources,
-    memory::{message_arena, reassembly_arena},
-};
+use fictionet_net::{Error, Net, Secrets};
 
 struct Rng(u64);
 
@@ -97,37 +93,34 @@ fn one_arena<const R: usize, const MB: usize>(
     } else {
         HardwareAddress::Ip
     };
-    let mut config = Config::new(
-        hardware,
-        IsnKey::new([1; 32]),
-        PortSource::new([2; 32]),
-        LinkSources {
-            nd: NdSource::new([3; 32]),
-            dad: DadSource::new([4; 32]),
-        },
-        Ipv4IdKey::new([6; 32]),
-    );
-    let ports = rng.below(3) != 0;
-    if ports {
-        config = config.udp_ports(UdpPortSource::new([5; 32]));
-    }
-    let mut limits = Limits::new()
-        .tcp(
-            rng.of(&[0, 1, 2]),
-            rng.of(&[0, 1, 1024]),
-            rng.of(&[0, 1, 512]),
-        )
-        .udp(
-            rng.of(&[0, 1, 2]),
-            rng.of(&[0, 1, 3]),
-            rng.of(&[1451, 1452, 2000]),
-        );
+    let secrets = Secrets {
+        tcp_sequence_numbers: [1; 32],
+        tcp_ports: [2; 32],
+        udp_ports: [5; 32],
+        ipv4_identifications: [6; 32],
+        neighbor_times: [3; 32],
+        duplicate_address_nonces: [4; 32],
+    };
+    let mut t = fictionet_layer_tcp::Config {
+        connections: rng.of(&[0, 1, 2]),
+        receive_bytes: rng.of(&[0, 1, 1024]),
+        send_bytes: rng.of(&[0, 1, 512]),
+        runs: 0,
+        early_runs: fictionet_layer_tcp::EARLY_RUNS,
+        resets: fictionet_layer_tcp::RESETS,
+    };
+    let mut u = fictionet_layer_udp::Config {
+        sockets: rng.of(&[0, 1, 2]),
+        entries: rng.of(&[0, 1, 3]),
+        payload_bytes: rng.of(&[1451, 1452, 2000]),
+    };
     match rng.below(12) {
-        0 => limits.tcp.resets = 0,
-        1 => limits.tcp.receive_bytes = usize::MAX / 2 + 1,
-        2 => limits.udp.payload_bytes = usize::MAX / 2,
+        0 => t.resets = 0,
+        1 => t.receive_bytes = usize::MAX / 2 + 1,
+        2 => u.payload_bytes = usize::MAX / 2,
         _ => {}
     }
+    let limits = super::memory::limits_of(&t, &u);
 
     // What the RFCs and the documentation say.
     let on_ethernet = medium == Medium::Ethernet;
@@ -144,7 +137,6 @@ fn one_arena<const R: usize, const MB: usize>(
         && (mtu < 1280 || holds(R) + 40 >= 1500)
         && MB / 4 <= 65535
         && station;
-    let (t, u) = (limits.tcp, limits.udp);
     let valid = t.resets != 0
         && t.receive_bytes <= usize::MAX / 2
         && t.send_bytes <= usize::MAX / 2
@@ -158,19 +150,14 @@ fn one_arena<const R: usize, const MB: usize>(
         && (2 * u.sockets).checked_mul(u.payload_bytes).is_some();
 
     let now = rng.of(&[0, 1, 1000, 86_400_000, 1 << 40]);
-    let answer = Net::builder(config)
-        .limits(limits)
+    let answer = Net::builder(hardware, secrets, limits)
         .ip_arenas::<R, MB>()
         .build(&mut device, Instant::from_millis(now));
     let mut hit = |arm| *arms.entry(arm).or_default() += 1;
     let mut net = match answer {
-        Err(Error::NoUdpPorts) => {
-            assert!(u.sockets != 0 && !ports);
-            return hit("no UDP ports");
-        }
         Err(Error::Device) => {
             assert!(
-                (u.sockets == 0 || ports) && !serves,
+                !serves,
                 "refused R {R} MB {MB} mtu {near} {medium:?} {hardware:?}"
             );
             return hit(if !station {
@@ -182,7 +169,7 @@ fn one_arena<const R: usize, const MB: usize>(
             });
         }
         Err(Error::Layout(_)) => {
-            assert!((u.sockets == 0 || ports) && serves && !(valid && fits));
+            assert!(serves && !(valid && fits));
             return hit(if valid {
                 "layout overflows"
             } else {
@@ -191,21 +178,14 @@ fn one_arena<const R: usize, const MB: usize>(
         }
         // The allocator has no such room.
         Err(Error::ArenasRefused) => {
-            assert!(
-                (u.sockets == 0 || ports)
-                    && serves
-                    && valid
-                    && fits
-                    && u.payload_bytes > 1 << 40
-                    && u.sockets != 0
-            );
+            assert!(serves && valid && fits && u.payload_bytes > 1 << 40 && u.sockets != 0);
             return hit("no room");
         }
         Err(e) => panic!("{e:?}"),
         Ok(net) => net,
     };
     assert!(
-        (u.sockets == 0 || ports) && serves && valid && fits,
+        serves && valid && fits,
         "made R {R} MB {MB} mtu {near} {medium:?} {hardware:?} {limits:?}"
     );
     hit("made");
@@ -251,5 +231,5 @@ fn a_new_network_is_as_asked() {
         one_arena::<0, 0>(&mut rng, &mut arms);
     }
     println!("{arms:#?}");
-    assert_eq!(arms.len(), 10, "arms not reached");
+    assert_eq!(arms.len(), 9, "arms not reached");
 }

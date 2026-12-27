@@ -13,18 +13,16 @@ use std::error::Error;
 
 use fictionet_codec::parse::{Bytewise, Span};
 use fictionet_codec::parse::{Fed, Parse};
-use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource};
 use fictionet_engine_dns::query::query_wire;
 use fictionet_engine_dns::responder::{
     Arenas, Ask, BlockedRow, Config as ServerConfig, Data, Limits, Memory, Outcome, RecordRow,
     Server, Transport, ZoneRow, layout,
 };
 use fictionet_engine_dns::{Name, Question};
-use fictionet_net::LinkSources;
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
-use fictionet_net::{Config, Net};
+use fictionet_net::{Net, Secrets};
 use fictionet_proto_dns::dns_message::{self, Event, Message, Record, Scratch, Section};
 
 /// Names as they are on the wire: each label after its length, then 0.
@@ -132,20 +130,17 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut device = Loopback::new(Medium::Ip);
     // Fixed so the output repeats. A real program reads each of these from
     // its platform's secure random source.
-    let config = Config::new(
-        HardwareAddress::Ip,
-        IsnKey::new([1; 32]),
-        PortSource::new([2; 32]),
-        LinkSources {
-            nd: NdSource::new([3; 32]),
-            dad: DadSource::new([4; 32]),
-        },
-        Ipv4IdKey::new([6; 32]),
-    )
-    .udp_ports(UdpPortSource::new([5; 32]));
-    let mut net = Net::builder(config)
-        .udp(2, 4, 2048)
-        .build(&mut device, Instant::ZERO)?;
+    let secrets = Secrets {
+        tcp_sequence_numbers: [1; 32],
+        tcp_ports: [2; 32],
+        udp_ports: [5; 32],
+        ipv4_identifications: [6; 32],
+        neighbor_times: [3; 32],
+        duplicate_address_nonces: [4; 32],
+    };
+    let limits = fictionet_net::Limits::new().udp_sockets(2);
+    let mut net =
+        Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut device, Instant::ZERO)?;
     let address = IpAddress::v4(10, 0, 0, 1);
     net.set_ip_addrs(&[IpCidr::new(address, 24)?])?;
     let listening = net.bind_udp(53)?;

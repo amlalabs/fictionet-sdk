@@ -53,7 +53,6 @@ inductive net.error.Error where
 | Address : net.error.Error
 | RouteTableFull : net.error.Error
 | PrefixTooLong : net.error.Error
-| NoUdpPorts : net.error.Error
 
 /-- [fictionet_net::net::error::{impl core::convert::From<fictionet_net::iface::DeviceRefused> for fictionet_net::net::error::Error}::from]:
     Source: 'crates/net/src/net/error.rs'; this code is generated from a macro invocation in: 'crates/net/src/net/error.rs'

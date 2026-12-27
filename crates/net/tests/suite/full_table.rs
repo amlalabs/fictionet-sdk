@@ -67,10 +67,19 @@ impl Host {
     fn after(script: &[Did]) -> Self {
         let mut wire = Wire::new(Medium::Ethernet);
         let hardware = HardwareAddress::Ethernet(EthernetAddress(OURS));
-        let mut net = Net::builder(super::net_config_of(hardware, 7, 1))
-            .limits(Limits::new().tcp(1, 4096, 4096).udp(64, 4, 2048))
-            .build(&mut wire, Instant::ZERO)
-            .unwrap();
+        let mut net = Net::builder(
+            hardware,
+            super::secrets_of(7, 1),
+            Limits::new()
+                .tcp_sockets(1)
+                .tcp_receive_bytes(4096)
+                .tcp_send_bytes(4096)
+                .udp_sockets(64)
+                .udp_datagrams(4)
+                .udp_queue_bytes(2048),
+        )
+        .build(&mut wire, Instant::ZERO)
+        .unwrap();
         net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap()])
             .unwrap();
         let mut host = Self {

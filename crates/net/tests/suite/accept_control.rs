@@ -65,11 +65,19 @@ fn accept_control_answers_in_the_order_they_were_owed() {
 #[test]
 fn accept_control_answers_go_to_their_sender() {
     let mut wire = Wire::new(Medium::Ethernet);
-    let config = super::net_config_of(HardwareAddress::Ethernet(EthernetAddress(HOST_MAC)), 1, 1);
-    let mut net = Net::builder(config)
-        .limits(Limits::new().tcp(1, 1024, 1024).udp(1, 1, 1500))
-        .build(&mut wire, Instant::ZERO)
-        .unwrap();
+    let mut net = Net::builder(
+        HardwareAddress::Ethernet(EthernetAddress(HOST_MAC)),
+        super::secrets_of(1, 1),
+        Limits::new()
+            .tcp_sockets(1)
+            .tcp_receive_bytes(1024)
+            .tcp_send_bytes(1024)
+            .udp_sockets(1)
+            .udp_datagrams(1)
+            .udp_queue_bytes(1500),
+    )
+    .build(&mut wire, Instant::ZERO)
+    .unwrap();
     net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap()])
         .unwrap();
     let mac = |last| [2, 0, 0, 0, 0, last];

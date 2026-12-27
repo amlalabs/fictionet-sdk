@@ -3,21 +3,20 @@
 //! A closed handle is gone:
 //!
 //! ```compile_fail,E0382
-//! # use fictionet_net::{Net, Config};
-//! # use fictionet_net::LinkSources;
-//! # use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource};
+//! # use fictionet_net::{Limits, Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::wire::{HardwareAddress, IpAddress, IpEndpoint};
 //! # let mut device = Loopback::new(Medium::Ip);
-//! # let config = Config::new(
-//! #     HardwareAddress::Ip,
-//! #     IsnKey::new([1; 32]),
-//! #     PortSource::new([2; 32]),
-//! #     LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
-//! #     Ipv4IdKey::new([6; 32]),
-//! # );
-//! # let mut net = Net::builder(config).tcp(1, 2048, 2048).build(&mut device, Instant::ZERO).unwrap();
+//! # let secrets = Secrets {
+//! #     tcp_sequence_numbers: [1; 32],
+//! #     tcp_ports: [2; 32],
+//! #     udp_ports: [3; 32],
+//! #     ipv4_identifications: [4; 32],
+//! #     neighbor_times: [5; 32],
+//! #     duplicate_address_nonces: [6; 32],
+//! # };
+//! # let mut net = Net::builder(HardwareAddress::Ip, secrets, Limits::new().tcp_sockets(1)).build(&mut device, Instant::ZERO).unwrap();
 //! let s = net.connect(IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80), 0).unwrap();
 //! net.close(s).unwrap();
 //! let _ = net.tcp_mut(&s).send(b"x"); // refused: `s` moved into close
@@ -26,21 +25,20 @@
 //! A listener is not a stream:
 //!
 //! ```compile_fail,E0308
-//! # use fictionet_net::{Net, Config};
-//! # use fictionet_net::LinkSources;
-//! # use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource};
+//! # use fictionet_net::{Limits, Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::wire::HardwareAddress;
 //! # let mut device = Loopback::new(Medium::Ip);
-//! # let config = Config::new(
-//! #     HardwareAddress::Ip,
-//! #     IsnKey::new([1; 32]),
-//! #     PortSource::new([2; 32]),
-//! #     LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
-//! #     Ipv4IdKey::new([6; 32]),
-//! # );
-//! # let mut net = Net::builder(config).tcp(1, 2048, 2048).build(&mut device, Instant::ZERO).unwrap();
+//! # let secrets = Secrets {
+//! #     tcp_sequence_numbers: [1; 32],
+//! #     tcp_ports: [2; 32],
+//! #     udp_ports: [3; 32],
+//! #     ipv4_identifications: [4; 32],
+//! #     neighbor_times: [5; 32],
+//! #     duplicate_address_nonces: [6; 32],
+//! # };
+//! # let mut net = Net::builder(HardwareAddress::Ip, secrets, Limits::new().tcp_sockets(1)).build(&mut device, Instant::ZERO).unwrap();
 //! let l = net.listen(80).unwrap();
 //! let _ = net.tcp_mut(&l).send(b"x"); // refused: a listener is not a stream
 //! ```
@@ -48,21 +46,20 @@
 //! Only a [`BootstrapSocket`] sends from 0.0.0.0:
 //!
 //! ```compile_fail,E0308
-//! # use fictionet_net::{Net, Config};
-//! # use fictionet_net::LinkSources;
-//! # use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource};
+//! # use fictionet_net::{Limits, Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::wire::HardwareAddress;
 //! # let mut device = Loopback::new(Medium::Ip);
-//! # let config = Config::new(
-//! #     HardwareAddress::Ip,
-//! #     IsnKey::new([1; 32]),
-//! #     PortSource::new([2; 32]),
-//! #     LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
-//! #     Ipv4IdKey::new([6; 32]),
-//! # ).udp_ports(UdpPortSource::new([5; 32]));
-//! # let mut net = Net::builder(config).udp(1, 2, 2048).build(&mut device, Instant::ZERO).unwrap();
+//! # let secrets = Secrets {
+//! #     tcp_sequence_numbers: [1; 32],
+//! #     tcp_ports: [2; 32],
+//! #     udp_ports: [3; 32],
+//! #     ipv4_identifications: [4; 32],
+//! #     neighbor_times: [5; 32],
+//! #     duplicate_address_nonces: [6; 32],
+//! # };
+//! # let mut net = Net::builder(HardwareAddress::Ip, secrets, Limits::new().udp_sockets(1)).build(&mut device, Instant::ZERO).unwrap();
 //! let u = net.bind_udp(68).unwrap();
 //! let _ = net.send_broadcast(&u, 67, b"x"); // refused: needs a BootstrapSocket
 //! ```
@@ -70,21 +67,20 @@
 //! A view that reads cannot send:
 //!
 //! ```compile_fail,E0599
-//! # use fictionet_net::{Net, Config};
-//! # use fictionet_net::LinkSources;
-//! # use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource};
+//! # use fictionet_net::{Limits, Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::wire::{HardwareAddress, IpAddress, IpEndpoint};
 //! # let mut device = Loopback::new(Medium::Ip);
-//! # let config = Config::new(
-//! #     HardwareAddress::Ip,
-//! #     IsnKey::new([1; 32]),
-//! #     PortSource::new([2; 32]),
-//! #     LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
-//! #     Ipv4IdKey::new([6; 32]),
-//! # );
-//! # let mut net = Net::builder(config).tcp(1, 2048, 2048).build(&mut device, Instant::ZERO).unwrap();
+//! # let secrets = Secrets {
+//! #     tcp_sequence_numbers: [1; 32],
+//! #     tcp_ports: [2; 32],
+//! #     udp_ports: [3; 32],
+//! #     ipv4_identifications: [4; 32],
+//! #     neighbor_times: [5; 32],
+//! #     duplicate_address_nonces: [6; 32],
+//! # };
+//! # let mut net = Net::builder(HardwareAddress::Ip, secrets, Limits::new().tcp_sockets(1)).build(&mut device, Instant::ZERO).unwrap();
 //! let s = net.connect(IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80), 0).unwrap();
 //! let _ = net.tcp(&s).send(b"x"); // refused: `tcp` reads; `tcp_mut` sends
 //! ```
@@ -92,21 +88,20 @@
 //! Nor change a listener's settings:
 //!
 //! ```compile_fail,E0599
-//! # use fictionet_net::{Net, Config};
-//! # use fictionet_net::LinkSources;
-//! # use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource};
+//! # use fictionet_net::{Limits, Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::wire::HardwareAddress;
 //! # let mut device = Loopback::new(Medium::Ip);
-//! # let config = Config::new(
-//! #     HardwareAddress::Ip,
-//! #     IsnKey::new([1; 32]),
-//! #     PortSource::new([2; 32]),
-//! #     LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
-//! #     Ipv4IdKey::new([6; 32]),
-//! # );
-//! # let mut net = Net::builder(config).tcp(1, 2048, 2048).build(&mut device, Instant::ZERO).unwrap();
+//! # let secrets = Secrets {
+//! #     tcp_sequence_numbers: [1; 32],
+//! #     tcp_ports: [2; 32],
+//! #     udp_ports: [3; 32],
+//! #     ipv4_identifications: [4; 32],
+//! #     neighbor_times: [5; 32],
+//! #     duplicate_address_nonces: [6; 32],
+//! # };
+//! # let mut net = Net::builder(HardwareAddress::Ip, secrets, Limits::new().tcp_sockets(1)).build(&mut device, Instant::ZERO).unwrap();
 //! let l = net.listen(80).unwrap();
 //! let o = net.listener(&l).options().unwrap();
 //! let _ = net.listener(&l).set_options(&o); // refused: `listener_mut` changes it
@@ -116,21 +111,20 @@
 //! while a borrow of them lives:
 //!
 //! ```compile_fail,E0502
-//! # use fictionet_net::{Net, Config};
-//! # use fictionet_net::LinkSources;
-//! # use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource};
+//! # use fictionet_net::{Limits, Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::wire::{HardwareAddress, IpAddress, IpEndpoint};
 //! # let mut device = Loopback::new(Medium::Ip);
-//! # let config = Config::new(
-//! #     HardwareAddress::Ip,
-//! #     IsnKey::new([1; 32]),
-//! #     PortSource::new([2; 32]),
-//! #     LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
-//! #     Ipv4IdKey::new([6; 32]),
-//! # );
-//! # let mut net = Net::builder(config).tcp(1, 2048, 2048).build(&mut device, Instant::ZERO).unwrap();
+//! # let secrets = Secrets {
+//! #     tcp_sequence_numbers: [1; 32],
+//! #     tcp_ports: [2; 32],
+//! #     udp_ports: [3; 32],
+//! #     ipv4_identifications: [4; 32],
+//! #     neighbor_times: [5; 32],
+//! #     duplicate_address_nonces: [6; 32],
+//! # };
+//! # let mut net = Net::builder(HardwareAddress::Ip, secrets, Limits::new().tcp_sockets(1)).build(&mut device, Instant::ZERO).unwrap();
 //! let s = net.connect(IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80), 0).unwrap();
 //! let tcp = net.tcp(&s);
 //! let data = tcp.peek(64).unwrap();

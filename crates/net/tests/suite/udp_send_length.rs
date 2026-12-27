@@ -10,7 +10,13 @@ use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
 use fictionet_net::{Error, Limits, Net, net_storage};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
-const LIMITS: Limits = Limits::new().tcp(1, 512, 512).udp(1, 4, 2048);
+const LIMITS: Limits = Limits::new()
+    .tcp_sockets(1)
+    .tcp_receive_bytes(512)
+    .tcp_send_bytes(512)
+    .udp_sockets(1)
+    .udp_datagrams(4)
+    .udp_queue_bytes(2048);
 net_storage!(ram, LIMITS);
 
 /// A link of IP MTU `mtu` that keeps what it is given and brings nothing.
@@ -79,15 +85,14 @@ fn refused<TM: TcpMemory, UM: UdpMemory>(
 }
 
 fn on_each_memory(mtu: usize, len: usize, refusal: Error) {
-    let config = || super::net_config_of(HardwareAddress::Ip, 1, 1);
+    let secrets = || super::secrets_of(1, 1);
     let port = || Port {
         mtu,
         frame: Vec::new(),
         sent: Vec::new(),
     };
     let mut p = port();
-    let mut net = Net::builder(config())
-        .limits(LIMITS)
+    let mut net = Net::builder(HardwareAddress::Ip, secrets(), LIMITS)
         .build(&mut p, Instant::ZERO)
         .unwrap();
     refused(&mut net, &mut p, len, refusal);
@@ -95,8 +100,7 @@ fn on_each_memory(mtu: usize, len: usize, refusal: Error) {
     let mut p = port();
     let mut buffers = ram::Buffers::new();
     let mut rows = ram::Rows::new();
-    let mut net = Net::builder(config())
-        .limits(LIMITS)
+    let mut net = Net::builder(HardwareAddress::Ip, secrets(), LIMITS)
         .build_in(rows.storage(&mut buffers), &mut p, Instant::ZERO)
         .unwrap();
     refused(&mut net, &mut p, len, refusal);
@@ -145,9 +149,7 @@ fn a_datagram_too_long_for_the_link_is_refused_before_the_first_poll() {
                 frame: Vec::new(),
                 sent: Vec::new(),
             };
-            let config = super::net_config_of(HardwareAddress::Ip, 1, 1);
-            let mut net = Net::builder(config)
-                .limits(LIMITS)
+            let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1), LIMITS)
                 .build(&mut port, Instant::ZERO)
                 .unwrap();
             net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap()])
@@ -175,8 +177,7 @@ fn a_bootstrap_broadcast_too_long_for_the_link_is_refused_before_the_first_poll(
         frame: Vec::new(),
         sent: Vec::new(),
     };
-    let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
-        .limits(LIMITS)
+    let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1), LIMITS)
         .acquiring()
         .build(&mut port, Instant::ZERO)
         .unwrap();

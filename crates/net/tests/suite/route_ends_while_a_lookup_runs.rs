@@ -14,10 +14,19 @@ use super::support::fixed_pipe::FixedPipe;
 
 fn host(last: u8, address: IpAddress, prefix: u8, device: &mut FixedPipe) -> OwnedNet {
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]));
-    let mut net = Net::builder(super::net_config_of(hardware, u64::from(last), last))
-        .limits(Limits::new().tcp(3, 4096, 4096).udp(1, 4, 2048))
-        .build(device, Instant::ZERO)
-        .unwrap();
+    let mut net = Net::builder(
+        hardware,
+        super::secrets_of(u64::from(last), last),
+        Limits::new()
+            .tcp_sockets(3)
+            .tcp_receive_bytes(4096)
+            .tcp_send_bytes(4096)
+            .udp_sockets(1)
+            .udp_datagrams(4)
+            .udp_queue_bytes(2048),
+    )
+    .build(device, Instant::ZERO)
+    .unwrap();
     net.set_ip_addrs(&[IpCidr::new(address, prefix).unwrap()])
         .unwrap();
     net

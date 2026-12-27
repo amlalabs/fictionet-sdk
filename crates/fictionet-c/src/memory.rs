@@ -85,14 +85,16 @@ impl Plan {
     pub fn new(limits: &Limits) -> Result<Self, Code> {
         let mut rust = RustLimits::new();
         if limits.tcp_sockets > 0 {
-            rust = rust.tcp(limits.tcp_sockets, limits.tcp_rx_bytes, limits.tcp_tx_bytes);
+            rust = rust
+                .tcp_sockets(limits.tcp_sockets)
+                .tcp_receive_bytes(limits.tcp_receive_bytes)
+                .tcp_send_bytes(limits.tcp_send_bytes);
         }
         if limits.udp_sockets > 0 {
-            rust = rust.udp(
-                limits.udp_sockets,
-                limits.udp_packets,
-                limits.udp_payload_bytes,
-            );
+            rust = rust
+                .udp_sockets(limits.udp_sockets)
+                .udp_datagrams(limits.udp_datagrams)
+                .udp_queue_bytes(limits.udp_queue_bytes);
         }
         let layout = rust.layout().map_err(|_| Code::Layout)?;
         let tcp_n = limits

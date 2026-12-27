@@ -32,10 +32,19 @@ fn v6(bits: u128) -> IpAddress {
 /// A host at `10.0.0.1` and `fd00::1` whose addresses are tested, at 4990 ms.
 fn host(port: &mut FixedPipe, wire: &mut FixedPipe) -> OwnedNet {
     let hardware = HardwareAddress::Ethernet(EthernetAddress(ME));
-    let mut net = Net::builder(super::net_config_of(hardware, 1, 1))
-        .limits(Limits::new().tcp(12, 2048, 2048).udp(1, 8, 2048))
-        .build(port, Instant::ZERO)
-        .unwrap();
+    let mut net = Net::builder(
+        hardware,
+        super::secrets_of(1, 1),
+        Limits::new()
+            .tcp_sockets(12)
+            .tcp_receive_bytes(2048)
+            .tcp_send_bytes(2048)
+            .udp_sockets(1)
+            .udp_datagrams(8)
+            .udp_queue_bytes(2048),
+    )
+    .build(port, Instant::ZERO)
+    .unwrap();
     net.set_ip_addrs(&[
         IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap(),
         IpCidr::new(v6(ME6), 64).unwrap(),

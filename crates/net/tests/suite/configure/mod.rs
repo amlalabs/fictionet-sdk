@@ -12,12 +12,11 @@ use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr};
-use fictionet_net::{Config, Limits, Net, OwnedNet, net_storage};
-use fictionet_net::{LinkSources, Route, memory::SocketArenas};
+use fictionet_net::{Limits, Net, OwnedNet, Secrets, net_storage};
+use fictionet_net::{Route, memory::SocketArenas};
 
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
@@ -51,12 +50,12 @@ impl Wire {
         }
     }
 
-    /// The settings of a host on this link.
-    fn config(&self) -> Config {
+    /// The hardware address of the host on this link.
+    const fn hardware(&self) -> HardwareAddress {
         if self.bare {
-            config_at(HardwareAddress::Ip, OWN)
+            HardwareAddress::Ip
         } else {
-            config(OWN)
+            station(OWN)
         }
     }
 }
@@ -105,7 +104,13 @@ impl Device for Wire {
     }
 }
 
-const LIMITS: Limits = Limits::new().tcp(2, 8192, 8192).udp(2, 16, 8192);
+const LIMITS: Limits = Limits::new()
+    .tcp_sockets(2)
+    .tcp_receive_bytes(8192)
+    .tcp_send_bytes(8192)
+    .udp_sockets(2)
+    .udp_datagrams(16)
+    .udp_queue_bytes(8192);
 net_storage!(ram, LIMITS);
 
 /// Runs `$test(host, ...)` on a host that owns its memory and on one that
@@ -359,23 +364,20 @@ struct Host<TM: TcpMemory, UM: UdpMemory> {
     sent: Vec<Sent>,
 }
 
-/// Settings with every source seeded from `last`, so a run repeats.
-fn config(last: u8) -> Config {
-    config_at(HardwareAddress::Ethernet(EthernetAddress(mac(last))), last)
+const fn station(last: u8) -> HardwareAddress {
+    HardwareAddress::Ethernet(EthernetAddress(mac(last)))
 }
 
-fn config_at(address: HardwareAddress, last: u8) -> Config {
-    Config::new(
-        address,
-        IsnKey::new([last; 32]),
-        PortSource::new([last ^ 0x10; 32]),
-        LinkSources {
-            nd: NdSource::new([last ^ 0x20; 32]),
-            dad: DadSource::new([last ^ 0x30; 32]),
-        },
-        Ipv4IdKey::new([6; 32]),
-    )
-    .udp_ports(UdpPortSource::new([last ^ 0x40; 32]))
+/// Every secret made from `last`, so a run repeats.
+const fn secrets(last: u8) -> Secrets {
+    Secrets {
+        tcp_sequence_numbers: [last; 32],
+        tcp_ports: [last ^ 0x10; 32],
+        udp_ports: [last ^ 0x40; 32],
+        ipv4_identifications: [6; 32],
+        neighbor_times: [last ^ 0x20; 32],
+        duplicate_address_nonces: [last ^ 0x30; 32],
+    }
 }
 
 impl Host<fictionet_net::memory::OwnedTcp, fictionet_net::memory::OwnedUdp<false>> {
@@ -385,8 +387,7 @@ impl Host<fictionet_net::memory::OwnedTcp, fictionet_net::memory::OwnedUdp<false
 
     fn owned_on(bare: bool) -> Self {
         let mut wire = Wire::on(bare);
-        let net = Net::builder(wire.config())
-            .limits(LIMITS)
+        let net = Net::builder(wire.hardware(), secrets(OWN), LIMITS)
             .build(&mut wire, Instant::ZERO)
             .unwrap();
         Self::on(net, wire)
@@ -400,8 +401,7 @@ impl<'a> Host<fictionet_net::memory::BorrowTcp<'a>, fictionet_net::memory::Borro
 
     fn borrowed_on(arenas: SocketArenas<'a>, bare: bool) -> Self {
         let mut wire = Wire::on(bare);
-        let net = Net::builder(wire.config())
-            .limits(LIMITS)
+        let net = Net::builder(wire.hardware(), secrets(OWN), LIMITS)
             .build_in(arenas, &mut wire, Instant::ZERO)
             .unwrap();
         Self::on(net, wire)

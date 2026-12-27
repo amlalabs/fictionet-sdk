@@ -184,15 +184,14 @@ fn layouts(c: &mut String) {
         c,
         "fnet_config_t",
         Config {
-            isn_key,
+            tcp_sequence_numbers,
             tcp_ports,
             udp_ports,
-            nd,
-            dad,
-            ipv4_ids,
+            neighbor_times,
+            duplicate_address_nonces,
+            ipv4_identifications,
             cookie_key,
             mac,
-            has_udp_ports,
             has_cookie_key
         }
     );
@@ -201,11 +200,11 @@ fn layouts(c: &mut String) {
         "fnet_limits_t",
         Limits {
             tcp_sockets,
-            tcp_rx_bytes,
-            tcp_tx_bytes,
+            tcp_receive_bytes,
+            tcp_send_bytes,
             udp_sockets,
-            udp_packets,
-            udp_payload_bytes
+            udp_datagrams,
+            udp_queue_bytes
         }
     );
     layout!(
@@ -312,7 +311,6 @@ fn constants(c: &mut String) {
         ("FNET_ERR_ADDRESS", Code::Address),
         ("FNET_ERR_ROUTE_TABLE_FULL", Code::RouteTableFull),
         ("FNET_ERR_PREFIX_TOO_LONG", Code::PrefixTooLong),
-        ("FNET_ERR_NO_UDP_PORTS", Code::NoUdpPorts),
         ("FNET_ERR_MEMORY", Code::Memory),
         ("FNET_ERR_NULL", Code::Null),
         ("FNET_ERR_ARGUMENT", Code::Argument),

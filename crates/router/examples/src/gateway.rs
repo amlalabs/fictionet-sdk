@@ -4,18 +4,18 @@
 use std::error::Error;
 use std::io;
 
+use fictionet_net::Route;
 use fictionet_net::phy::Device;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, Ipv4Address};
-use fictionet_net::{LinkSources, Route};
-use fictionet_router::{Port, Router, Slot};
+use fictionet_router::{LinkSecrets, Port, Router, Slot};
 
 const WAN: usize = 1;
 
 /// `wait` sleeps until a device has a frame or the time given has come.
 pub fn gateway<D: Device>(
-    (lan, lan_mac, lan_random): (D, HardwareAddress, LinkSources),
-    (wan, wan_mac, wan_random): (D, HardwareAddress, LinkSources),
+    (lan, lan_mac, lan_secrets): (D, HardwareAddress, LinkSecrets),
+    (wan, wan_mac, wan_secrets): (D, HardwareAddress, LinkSecrets),
     mut wait: impl FnMut(Option<Instant>) -> io::Result<Instant>,
 ) -> Result<(), Box<dyn Error>> {
     let inside = IpCidr::new(IpAddress::v4(198, 51, 100, 1), 24)?;
@@ -24,8 +24,8 @@ pub fn gateway<D: Device>(
 
     let mut router = Router::new(
         [
-            Port::new(lan, lan_mac, lan_random, &[inside])?,
-            Port::new(wan, wan_mac, wan_random, &[outside])?,
+            Port::new(lan, lan_mac, lan_secrets, &[inside])?,
+            Port::new(wan, wan_mac, wan_secrets, &[outside])?,
         ],
         [(WAN, Route::new_ipv4_gateway(provider))],
         (),

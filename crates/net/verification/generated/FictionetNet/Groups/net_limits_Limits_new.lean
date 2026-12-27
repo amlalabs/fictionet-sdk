@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.RESETS
 public import FictionetLayerTcp.Groups.memory_EARLY_RUNS
 public import FictionetLayerTcp.Groups.memory_runs_for
-public import FictionetLayerUdp.Groups.MIN_RECEIVE_BUFFER
 public import FictionetNet.Groups.net_limits_Limits
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -27,23 +26,20 @@ namespace fictionet_net
     Source: 'crates/net/src/net/limits.rs'
     Visibility: public -/
 def net.limits.Limits.new : Result net.limits.Limits := do
-  let i ← fictionet_layer_tcp.memory.runs_for 0#usize
+  let i ← fictionet_layer_tcp.memory.runs_for 65536#usize
   ok
     {
       tcp :=
         {
           connections := 0#usize,
-          receive_bytes := 0#usize,
-          send_bytes := 0#usize,
+          receive_bytes := 65536#usize,
+          send_bytes := 65536#usize,
           runs := i,
           early_runs := fictionet_layer_tcp.memory.EARLY_RUNS,
           resets := fictionet_layer_tcp.RESETS
         },
       udp :=
-        {
-          sockets := 0#usize,
-          entries := 1#usize,
-          payload_bytes := fictionet_layer_udp.MIN_RECEIVE_BUFFER
+        { sockets := 0#usize, entries := 16#usize, payload_bytes := 65536#usize
         }
     }
 

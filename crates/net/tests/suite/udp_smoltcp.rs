@@ -117,8 +117,7 @@ impl Host {
             rx: inbound.clone(),
             tx: outbound.clone(),
         };
-        let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
-            .limits(limits)
+        let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1), limits)
             .build(&mut wire, Instant::from_millis(0))
             .unwrap();
         let own: Vec<IpCidr> = addresses

@@ -6,7 +6,7 @@ use super::*;
 fn a_port_is_refused_what_no_router_may_hold() {
     let with = |hardware, addresses: &[IpCidr]| {
         let wire = Wire::new(Medium::Ethernet, 1500);
-        Port::new(wire, hardware, random(0), addresses).err()
+        Port::new(wire, hardware, link_secrets(0), addresses).err()
     };
     let good = hardware(Medium::Ethernet, 0);
     let group = HardwareAddress::Ethernet(EthernetAddress([1, 0, 0, 0, 0, 1]));
@@ -24,10 +24,15 @@ fn a_port_is_refused_what_no_router_may_hold() {
     assert_eq!(with(good, &five), Some(Error::Address));
 
     let small = Wire::new(Medium::Ip, 67);
-    let made = Port::new(small, HardwareAddress::Ip, random(0), &[]);
+    let made = Port::new(small, HardwareAddress::Ip, link_secrets(0), &[]);
     assert_eq!(made.err(), Some(Error::Device));
     let narrow = Wire::new(Medium::Ip, 1279);
-    let made = Port::new(narrow, HardwareAddress::Ip, random(0), &[cidr(v6(A6), 64)]);
+    let made = Port::new(
+        narrow,
+        HardwareAddress::Ip,
+        link_secrets(0),
+        &[cidr(v6(A6), 64)],
+    );
     assert_eq!(made.err(), Some(Error::Address));
 }
 
@@ -119,7 +124,7 @@ fn ports_have_devices_of_different_types_in_an_enum() {
     let ports = [Either::Once(Some(p.clone())), Either::Wire(wire)].map(|device| {
         let net = nets.next().unwrap();
         let own = cidr(v4([10, 0, net, 1]), 24);
-        Port::new(device, HardwareAddress::Ip, random(net), &[own]).unwrap()
+        Port::new(device, HardwareAddress::Ip, link_secrets(net), &[own]).unwrap()
     });
     let mut router = Router::new(ports, [], (), [Slot::<1500>::EMPTY; 2]).unwrap();
     router.poll(at_ms(0));

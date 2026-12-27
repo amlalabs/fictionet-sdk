@@ -6,17 +6,18 @@
 
 use std::collections::VecDeque;
 
-use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource};
-use fictionet_net::LinkSources;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
-use fictionet_net::{Config, Error, Limits, Net, OwnedNet, TcpListener, TcpStream, net_storage};
+use fictionet_net::{Error, Limits, Net, OwnedNet, Secrets, TcpListener, TcpStream, net_storage};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 pub(super) const BUFFER: usize = 4096;
-pub(super) const LIMITS: Limits = Limits::new().tcp(2, BUFFER, BUFFER);
+pub(super) const LIMITS: Limits = Limits::new()
+    .tcp_sockets(2)
+    .tcp_receive_bytes(BUFFER)
+    .tcp_send_bytes(BUFFER);
 net_storage!(pub(super) ram, LIMITS);
 
 /// One end of the link.
@@ -49,17 +50,15 @@ impl Device for Port {
     }
 }
 
-pub(super) fn config(last: u8) -> Config {
-    Config::new(
-        HardwareAddress::Ip,
-        IsnKey::new([last; 32]),
-        PortSource::new([last ^ 1; 32]),
-        LinkSources {
-            nd: NdSource::new([last ^ 2; 32]),
-            dad: DadSource::new([last ^ 3; 32]),
-        },
-        Ipv4IdKey::new([6; 32]),
-    )
+pub(super) const fn secrets(last: u8) -> Secrets {
+    Secrets {
+        tcp_sequence_numbers: [last; 32],
+        tcp_ports: [last ^ 1; 32],
+        udp_ports: [5; 32],
+        ipv4_identifications: [6; 32],
+        neighbor_times: [last ^ 2; 32],
+        duplicate_address_nonces: [last ^ 3; 32],
+    }
 }
 
 /// The network under test, 10.0.0.1, and its peer, 10.0.0.2.
@@ -76,8 +75,7 @@ pub(super) struct World<TM: TcpMemory, UM: UdpMemory> {
 impl<TM: TcpMemory, UM: UdpMemory> World<TM, UM> {
     pub(super) fn new(mut net: Net<TM, UM>, port: Port) -> Self {
         let mut peer_port = Port::default();
-        let mut peer = Net::builder(config(2))
-            .limits(LIMITS)
+        let mut peer = Net::builder(HardwareAddress::Ip, secrets(2), LIMITS)
             .build(&mut peer_port, Instant::ZERO)
             .unwrap();
         let address = |last| IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap();
@@ -229,13 +227,13 @@ macro_rules! on_each_memory {
         #[test]
         fn $rule() {
             let mut port = Port::default();
-            let net = Net::builder(config(1)).limits(LIMITS).build(&mut port, Instant::ZERO).unwrap();
+            let net = Net::builder(HardwareAddress::Ip, secrets(1), LIMITS).build(&mut port, Instant::ZERO).unwrap();
             rules::$rule(World::new(net, port));
 
             let mut port = Port::default();
             let mut buffers = ram::Buffers::new();
             let mut rows = ram::Rows::new();
-            let net = Net::builder(config(1)).limits(LIMITS).build_in(rows.storage(&mut buffers), &mut port, Instant::ZERO)
+            let net = Net::builder(HardwareAddress::Ip, secrets(1), LIMITS).build_in(rows.storage(&mut buffers), &mut port, Instant::ZERO)
             .unwrap();
             rules::$rule(World::new(net, port));
         }

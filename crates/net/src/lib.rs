@@ -22,32 +22,30 @@
 //!
 //! A TCP server and a client on one network, over a loopback device. You
 //! own the loop: each `poll` takes the device and the current time.
-//! [`Config::new`] takes the secret random values, one for each use.
+//! [`Secrets`] holds the secret random values, one for each use.
 //!
 //! ```
-//! use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource};
-//! use fictionet_net::LinkSources;
 //! use fictionet_net::phy::{Loopback, Medium};
 //! use fictionet_net::time::Instant;
 //! use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
-//! use fictionet_net::{Config, Error, Net};
+//! use fictionet_net::{Error, Limits, Net, Secrets};
 //!
 //! fn main() -> Result<(), Error> {
 //!     // A device that receives every frame it sends.
 //!     let mut device = Loopback::new(Medium::Ip);
 //!     // Read each secret from your platform's secure random source.
-//!     let config = Config::new(
-//!         HardwareAddress::Ip,
-//!         IsnKey::new([1; 32]),
-//!         PortSource::new([2; 32]),
-//!         LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
-//!         Ipv4IdKey::new([6; 32]),
-//!     );
-//!     // Three TCP sockets (the listener, the connection it accepts and the
-//!     // client), each with 4096-octet buffers. Allocated now, never after.
-//!     let mut net = Net::builder(config)
-//!         .tcp(3, 4096, 4096)
-//!         .build(&mut device, Instant::ZERO)?;
+//!     let secrets = Secrets {
+//!         tcp_sequence_numbers: [1; 32],
+//!         tcp_ports: [2; 32],
+//!         udp_ports: [3; 32],
+//!         ipv4_identifications: [4; 32],
+//!         neighbor_times: [5; 32],
+//!         duplicate_address_nonces: [6; 32],
+//!     };
+//!     // Three TCP sockets: the listener, the connection it accepts and the
+//!     // client. Allocated now, never after.
+//!     let limits = Limits::new().tcp_sockets(3);
+//!     let mut net = Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut device, Instant::ZERO)?;
 //!     let address = IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24)?;
 //!     net.set_ip_addrs(&[address])?;
 //!
@@ -81,16 +79,15 @@
 //!
 //! # A network
 //!
-//! [`Net::builder`] starts a network from a [`Config`], which holds the
-//! hardware address and the secret entropy sources, each drawn by the
-//! program from its platform's randomness. The [`Builder`] says how many
-//! sockets and how large their buffers (`.tcp(..)`, `.udp(..)`, or a whole
-//! [`Limits`]), then makes the network: `.build(..)` allocates the memory
-//! once; `.build_in(..)` takes memory the program hands in, which
+//! [`Net::builder`] starts a network from its hardware address, its
+//! [`Secrets`], each drawn by the program from its platform's randomness,
+//! and its [`Limits`]: how many sockets and how large their buffers. The
+//! [`Builder`] takes the optional settings and makes the network:
+//! `.build(..)` allocates the memory once; `.build_in(..)` takes memory the program hands in, which
 //! [`net_storage!`](crate::net_storage) declares. Nothing is allocated
 //! after, and no table grows.
 //!
-//! Every socket takes one row of its table: `.tcp(4, ..)` is
+//! Every socket takes one row of its table: `.tcp_sockets(4)` is
 //! four TCP rows, shared by listeners and connections. A listener holds a
 //! row while it listens, and each accepted connection takes the row it
 //! was accepted on, so a server with one listener and four open
@@ -191,25 +188,25 @@
 //! client finished, with a client on the same network to talk to it.
 //!
 //! ```
-//! use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource};
-//! use fictionet_net::LinkSources;
 //! use fictionet_net::phy::{Loopback, Medium};
 //! use fictionet_net::time::Instant;
 //! use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
-//! use fictionet_net::{Error, Net, Config, TcpStream};
+//! use fictionet_net::{Error, Limits, Net, Secrets, TcpStream};
 //!
 //! fn main() -> Result<(), Error> {
 //!     let mut device = Loopback::new(Medium::Ip);
 //!     // Draw each source from your platform's secure randomness.
-//!     let config = Config::new(
-//!         HardwareAddress::Ip,
-//!         IsnKey::new([1; 32]),
-//!         PortSource::new([2; 32]),
-//!         LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
-//!         Ipv4IdKey::new([6; 32]),
-//!     );
+//!     let secrets = Secrets {
+//!         tcp_sequence_numbers: [1; 32],
+//!         tcp_ports: [2; 32],
+//!         udp_ports: [3; 32],
+//!         ipv4_identifications: [4; 32],
+//!         neighbor_times: [5; 32],
+//!         duplicate_address_nonces: [6; 32],
+//!     };
 //!     // The listener, one connection, and the client: three rows.
-//!     let mut net = Net::builder(config).tcp(3, 4096, 4096).build(&mut device, Instant::ZERO)?;
+//!     let limits = Limits::new().tcp_sockets(3);
+//!     let mut net = Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut device, Instant::ZERO)?;
 //!     let address = IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24)?;
 //!     net.set_ip_addrs(&[address])?;
 //!
@@ -298,13 +295,12 @@ pub mod socket;
 pub mod time;
 pub mod wire;
 
-pub use fictionet_layer_link::Sources as LinkSources;
 /// What a poll did.
 pub use fictionet_stack::iface::{PollIngressSingleResult, PollResult};
 pub use iface::types::{IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, IpAddrs, Route, RouteList};
 pub use net::{
-    AcquiringBorrowedNet, BootstrapSocket, BorrowedNet, BoundUdp, Builder, Config, Error, Limits,
-    Listener, Net, Socket, SocketError, Tcp, TcpListener, TcpSocket, TcpStream, Udp, UdpMetadata,
+    AcquiringBorrowedNet, BootstrapSocket, BorrowedNet, BoundUdp, Builder, Error, Limits, Listener,
+    Net, Secrets, Socket, SocketError, Tcp, TcpListener, TcpSocket, TcpStream, Udp, UdpMetadata,
     UdpSocket, UdpTable,
 };
 #[cfg(feature = "alloc")]

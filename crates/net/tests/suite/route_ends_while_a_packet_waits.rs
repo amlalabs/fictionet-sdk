@@ -107,10 +107,19 @@ fn port_unreachable6() -> Vec<u8> {
 /// The host at `END - 1000`, with a default route by a gateway it knows.
 fn host(v6: bool, port: &mut FixedPipe, wire: &mut FixedPipe) -> (OwnedNet, UdpSocket) {
     let hardware = HardwareAddress::Ethernet(EthernetAddress(US));
-    let mut net = Net::builder(super::net_config_of(hardware, 1, 1))
-        .limits(Limits::new().tcp(2, 2048, 2048).udp(1, 4, 2048))
-        .build(port, Instant::ZERO)
-        .unwrap();
+    let mut net = Net::builder(
+        hardware,
+        super::secrets_of(1, 1),
+        Limits::new()
+            .tcp_sockets(2)
+            .tcp_receive_bytes(2048)
+            .tcp_send_bytes(2048)
+            .udp_sockets(1)
+            .udp_datagrams(4)
+            .udp_queue_bytes(2048),
+    )
+    .build(port, Instant::ZERO)
+    .unwrap();
     let prefix = if v6 { 64 } else { 24 };
     net.set_ip_addrs(&[IpCidr::new(on_link(v6, 1), prefix).unwrap()])
         .unwrap();

@@ -1,7 +1,6 @@
 //! The router as a host: echo replies, and a `Net` of its own.
 
-use fictionet_core::{Ipv4IdKey, IsnKey, PortSource};
-use fictionet_net::{Config, Net};
+use fictionet_net::{Limits, Net, Secrets};
 
 use super::*;
 
@@ -123,34 +122,47 @@ fn errors_to_the_net_are_limited_in_rate_too() {
     assert_eq!(errors, 10);
 }
 
-pub const fn config(n: u8) -> Config {
-    Config::new(
-        HardwareAddress::Ip,
-        IsnKey::new([n; 32]),
-        PortSource::new([n; 32]),
-        random(n),
-        Ipv4IdKey::new([n; 32]),
-    )
+pub const fn secrets(n: u8) -> Secrets {
+    Secrets {
+        tcp_sequence_numbers: [n; 32],
+        tcp_ports: [n; 32],
+        udp_ports: [n; 32],
+        ipv4_identifications: [n; 32],
+        neighbor_times: [n; 32],
+        duplicate_address_nonces: [n + 100; 32],
+    }
 }
 
 #[test]
 fn a_net_on_the_router_takes_connections_through_every_port() {
     let mut now = 0;
     let mut r = rig(&[IP, IP], vec![]);
-    let mut net = Net::builder(config(1))
-        .tcp(4, 4096, 4096)
-        .build(&mut r.router, at_ms(0))
-        .unwrap();
+    let mut net = Net::builder(
+        HardwareAddress::Ip,
+        secrets(1),
+        Limits::new()
+            .tcp_sockets(4)
+            .tcp_receive_bytes(4096)
+            .tcp_send_bytes(4096),
+    )
+    .build(&mut r.router, at_ms(0))
+    .unwrap();
     r.router.attach(&mut net).unwrap();
     let mut listener = net.listen(80).unwrap();
     net.poll(at_ms(now), &mut r.router);
 
     // A machine on port 1 connects to the router's address on port 0.
     let mut cable = Wire::new(Medium::Ip, 1500);
-    let mut far = Net::builder(config(2))
-        .tcp(4, 4096, 4096)
-        .build(&mut cable, at_ms(0))
-        .unwrap();
+    let mut far = Net::builder(
+        HardwareAddress::Ip,
+        secrets(2),
+        Limits::new()
+            .tcp_sockets(4)
+            .tcp_receive_bytes(4096)
+            .tcp_send_bytes(4096),
+    )
+    .build(&mut cable, at_ms(0))
+    .unwrap();
     far.set_ip_addrs(&[cidr(v4(B), 24)]).unwrap();
     far.set_routes(&[Route::new_ipv4_gateway([10, 0, 1, 1].into())])
         .unwrap();

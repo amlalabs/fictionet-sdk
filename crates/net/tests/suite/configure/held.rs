@@ -8,8 +8,8 @@ use fictionet_net::{Net, OwnedNet};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 use super::{
-    Family, Host, LIMITS, OWN, PEER, R1, R2, TCP, UDP, V4, V6, Wire, both, cidr, config, datagram,
-    default_route, echo, frame, near, route,
+    Family, Host, LIMITS, OWN, PEER, R1, R2, TCP, UDP, V4, V6, Wire, both, cidr, datagram,
+    default_route, echo, frame, near, route, secrets, station,
 };
 
 const SECOND: u8 = 0x77;
@@ -164,8 +164,7 @@ fn datagrams_go_both_ways<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>, cha
 
 fn a_connection_does_not_stall<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>, change: Change) {
     let mut wire = Wire::default();
-    let mut peer: OwnedNet = Net::builder(config(PEER))
-        .limits(LIMITS)
+    let mut peer: OwnedNet = Net::builder(station(PEER), secrets(PEER), LIMITS)
         .build(&mut wire, fictionet_net::time::Instant::ZERO)
         .unwrap();
     peer.set_ip_addrs(&[cidr(V6, PEER)]).unwrap();

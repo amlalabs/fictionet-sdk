@@ -133,6 +133,22 @@ pub const fn net_limits(connections: usize, sockets: usize) -> fictionet_net::Li
     net_sized(connections, 4096, sockets, 8, 4096)
 }
 
+/// The limits with the numbers of `t` and `u`.
+pub const fn limits_of(
+    t: &fictionet_layer_tcp::Config,
+    u: &fictionet_layer_udp::Config,
+) -> fictionet_net::Limits {
+    fictionet_net::Limits::new()
+        .tcp_sockets(t.connections)
+        .tcp_receive_bytes(t.receive_bytes)
+        .tcp_send_bytes(t.send_bytes)
+        .tcp_early_runs(t.early_runs)
+        .tcp_resets(t.resets)
+        .udp_sockets(u.sockets)
+        .udp_datagrams(u.entries)
+        .udp_queue_bytes(u.payload_bytes)
+}
+
 /// Limits of `connections` TCP connections of `buffer`-octet buffers each
 /// way, and `sockets` UDP sockets of `entries` datagrams and `payload`
 /// octets a queue.
@@ -143,12 +159,14 @@ pub const fn net_sized(
     entries: usize,
     payload: usize,
 ) -> fictionet_net::Limits {
-    let mut l = fictionet_net::Limits::new()
-        .tcp(connections, buffer, buffer)
-        .udp(sockets, entries, payload);
-    l.tcp.early_runs = 8;
-    l.tcp.resets = 4;
-    l
+    fictionet_net::Limits::new()
+        .tcp_sockets(connections)
+        .tcp_receive_bytes(buffer)
+        .tcp_send_bytes(buffer)
+        .udp_sockets(sockets)
+        .udp_datagrams(entries)
+        .udp_queue_bytes(payload)
+        .tcp_early_runs(8)
 }
 
 /// Limits of `connections` TCP connections of `buffer`-octet buffers each
@@ -170,11 +188,7 @@ pub const fn net_tcp_buffers(
     receive: usize,
     send: usize,
 ) -> fictionet_net::Limits {
-    let mut l = limits;
-    l.tcp.receive_bytes = receive;
-    l.tcp.send_bytes = send;
-    l.tcp.runs = fictionet_layer_tcp::runs_for(send);
-    l
+    limits.tcp_receive_bytes(receive).tcp_send_bytes(send)
 }
 
 /// A network at 10.0.0.`host` on `device` holding `limits`, its UDP ports
@@ -185,12 +199,11 @@ pub fn net_at(
     udp: u8,
     limits: fictionet_net::Limits,
 ) -> fictionet_net::OwnedNet {
-    let mut net = fictionet_net::Net::builder(super::net_config_of(
+    let mut net = fictionet_net::Net::builder(
         HardwareAddress::Ip,
-        u64::from(host),
-        udp,
-    ))
-    .limits(limits)
+        super::secrets_of(u64::from(host), udp),
+        limits,
+    )
     .build(device, Instant::from_millis(0))
     .unwrap();
     net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, host), 24).unwrap()])

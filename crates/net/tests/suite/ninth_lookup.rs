@@ -167,10 +167,19 @@ struct World {
 fn world(n: u8) -> World {
     let mut port = new_port();
     let hardware = HardwareAddress::Ethernet(EthernetAddress(MAC));
-    let mut net = Net::builder(super::net_config_of(hardware, 1351, 1))
-        .limits(Limits::new().tcp(1, 1024, 1024).udp(44, 4, 2048))
-        .build(&mut port, Instant::ZERO)
-        .unwrap();
+    let mut net = Net::builder(
+        hardware,
+        super::secrets_of(1351, 1),
+        Limits::new()
+            .tcp_sockets(1)
+            .tcp_receive_bytes(1024)
+            .tcp_send_bytes(1024)
+            .udp_sockets(44)
+            .udp_datagrams(4)
+            .udp_queue_bytes(2048),
+    )
+    .build(&mut port, Instant::ZERO)
+    .unwrap();
     net.set_ip_addrs(&[IpCidr::new(on_link(1), 24).unwrap()])
         .unwrap();
     for ms in 0..5 {

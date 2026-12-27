@@ -71,10 +71,19 @@ impl Host {
     fn new(routes: &[Route]) -> Self {
         let mut wire = Wire::new(Medium::Ethernet);
         let hardware = HardwareAddress::Ethernet(EthernetAddress(HOST_STATION));
-        let mut net = Net::builder(super::net_config_of(hardware, 1, 1))
-            .limits(Limits::new().tcp(2, 4096, 4096).udp(1, 4, 2048))
-            .build(&mut wire, Instant::ZERO)
-            .unwrap();
+        let mut net = Net::builder(
+            hardware,
+            super::secrets_of(1, 1),
+            Limits::new()
+                .tcp_sockets(2)
+                .tcp_receive_bytes(4096)
+                .tcp_send_bytes(4096)
+                .udp_sockets(1)
+                .udp_datagrams(4)
+                .udp_queue_bytes(2048),
+        )
+        .build(&mut wire, Instant::ZERO)
+        .unwrap();
         net.set_ip_addrs(&[cidr(HOST, 8)]).unwrap();
         net.set_routes(routes).unwrap();
         net.learn_neighbour4(Ipv4Address::from(ROUTER), EthernetAddress(ROUTER_STATION));

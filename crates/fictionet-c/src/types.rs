@@ -55,23 +55,21 @@ pub struct Cidr {
 #[derive(Clone, Copy, Debug)]
 pub struct Config {
     /// The key of TCP's initial sequence numbers (RFC 6528).
-    pub isn_key: [u8; 32],
+    pub tcp_sequence_numbers: [u8; 32],
     /// The source of TCP's ephemeral ports (RFC 6056).
     pub tcp_ports: [u8; 32],
-    /// The source of UDP's ephemeral ports, read when `has_udp_ports`.
+    /// The source of UDP's ephemeral ports (RFC 6056).
     pub udp_ports: [u8; 32],
     /// Neighbor discovery's source (RFC 4861).
-    pub nd: [u8; 32],
+    pub neighbor_times: [u8; 32],
     /// Duplicate address detection's source (RFC 7527).
-    pub dad: [u8; 32],
+    pub duplicate_address_nonces: [u8; 32],
     /// The key of IPv4's Identifications (RFC 6864).
-    pub ipv4_ids: [u8; 32],
+    pub ipv4_identifications: [u8; 32],
     /// The SYN cookie key, read when `has_cookie_key`.
     pub cookie_key: [u8; 32],
     /// The Ethernet address, read when the device's medium is Ethernet.
     pub mac: [u8; 6],
-    /// 1: `udp_ports` is given; a network with UDP sockets needs it.
-    pub has_udp_ports: u8,
     /// 1: SYN cookies on, with `cookie_key`.
     pub has_cookie_key: u8,
 }
@@ -84,15 +82,15 @@ pub struct Limits {
     /// TCP rows: listeners and connections share them.
     pub tcp_sockets: usize,
     /// Octets of each TCP receive buffer.
-    pub tcp_rx_bytes: usize,
+    pub tcp_receive_bytes: usize,
     /// Octets of each TCP send buffer.
-    pub tcp_tx_bytes: usize,
+    pub tcp_send_bytes: usize,
     /// UDP rows.
     pub udp_sockets: usize,
     /// Datagrams each UDP queue holds.
-    pub udp_packets: usize,
+    pub udp_datagrams: usize,
     /// Octets each UDP queue holds.
-    pub udp_payload_bytes: usize,
+    pub udp_queue_bytes: usize,
 }
 
 /// The receive callback: the oldest received frame and its length, or

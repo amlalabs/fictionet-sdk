@@ -87,10 +87,19 @@ fn network(medium: Medium) -> (Link, OwnedNet) {
         Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 2])),
         _ => HardwareAddress::Ip,
     };
-    let mut net = Net::builder(super::net_config_of(hardware, 7, 7))
-        .limits(Limits::new().tcp(1, 1024, 1024).udp(1, 2, 2048))
-        .build(&mut link, Instant::from_millis(0))
-        .unwrap();
+    let mut net = Net::builder(
+        hardware,
+        super::secrets_of(7, 7),
+        Limits::new()
+            .tcp_sockets(1)
+            .tcp_receive_bytes(1024)
+            .tcp_send_bytes(1024)
+            .udp_sockets(1)
+            .udp_datagrams(2)
+            .udp_queue_bytes(2048),
+    )
+    .build(&mut link, Instant::from_millis(0))
+    .unwrap();
     net.set_ip_addrs(&[
         IpCidr::new(IpAddress::v4(10, 0, 0, 2), 24).unwrap(),
         IpCidr::new(IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 2), 64).unwrap(),

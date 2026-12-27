@@ -205,8 +205,8 @@ crate's tests build both with the system's C compiler and run them.
   BSD socket layer**: none. DHCP and DNS are engines in the SDK that run
   over a UDP socket (`fictionet-engine-dhcp`, `fictionet-engine-dns`), in
   Rust; a C DHCP client uses `fnet_start_bootstrap`.
-- **Tuning the TCP layer's run and reset tables** (`Limits::tcp.early_runs`
-  and `resets` in Rust): the C limits take their defaults.
+- **Tuning the TCP layer's run and reset tables** (`Limits::tcp_early_runs`
+  and `Limits::tcp_resets` in Rust): the C limits take their defaults.
 - **`LWIP_TCP_KEEPALIVE` defaults and `TCP_MSS` as build options**: the
   settings are per socket (`fnet_tcp_options_t`), and the MSS follows the
   device's MTU.

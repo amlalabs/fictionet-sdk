@@ -4,15 +4,14 @@ use std::collections::VecDeque;
 use std::format;
 use std::vec::Vec;
 
-use fictionet_core::{Address, DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource};
+use fictionet_core::Address;
 use fictionet_stack::sockets::{BindError, InvalidHandle, ListenEndpoint};
 
-use crate::LinkSources;
 use crate::phy::{Device, DeviceCapabilities, Medium};
 use crate::socket::tcp::State;
 use crate::time::Instant;
 use crate::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
-use crate::{Config, Error, Net, OwnedNet};
+use crate::{Error, Limits, Net, OwnedNet, Secrets};
 
 /// One end of a bare-IP link: the frames it received and the frames it
 /// sent.
@@ -47,22 +46,27 @@ impl Device for Port {
 
 /// A network at 10.0.0.`last` of `tcp` and `udp` rows, its ISN key `isn`.
 pub(super) fn net(port: &mut Port, last: u8, isn: [u8; 32], tcp: usize, udp: usize) -> OwnedNet {
-    let config = Config::new(
+    let secrets = Secrets {
+        tcp_sequence_numbers: isn,
+        tcp_ports: [last ^ 1; 32],
+        udp_ports: [last ^ 4; 32],
+        ipv4_identifications: [last ^ 5; 32],
+        neighbor_times: [last ^ 2; 32],
+        duplicate_address_nonces: [last ^ 3; 32],
+    };
+    let mut net = Net::builder(
         HardwareAddress::Ip,
-        IsnKey::new(isn),
-        PortSource::new([last ^ 1; 32]),
-        LinkSources {
-            nd: NdSource::new([last ^ 2; 32]),
-            dad: DadSource::new([last ^ 3; 32]),
-        },
-        Ipv4IdKey::new([last ^ 5; 32]),
+        secrets,
+        Limits::new()
+            .tcp_sockets(tcp)
+            .tcp_receive_bytes(4096)
+            .tcp_send_bytes(4096)
+            .udp_sockets(udp)
+            .udp_datagrams(2)
+            .udp_queue_bytes(2048),
     )
-    .udp_ports(UdpPortSource::new([last ^ 4; 32]));
-    let mut net = Net::builder(config)
-        .tcp(tcp, 4096, 4096)
-        .udp(udp, 2, 2048)
-        .build(port, Instant::ZERO)
-        .unwrap();
+    .build(port, Instant::ZERO)
+    .unwrap();
     let own = IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap();
     net.set_ip_addrs(&[own]).unwrap();
     net

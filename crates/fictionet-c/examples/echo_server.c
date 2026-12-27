@@ -39,7 +39,7 @@ int main(void) {
     fnet_device_t device = wire_device(&wire);
 
     /* The listener, one connection, and the client: three TCP rows. */
-    fnet_limits_t limits = {.tcp_sockets = 3, .tcp_rx_bytes = 4096, .tcp_tx_bytes = 4096};
+    fnet_limits_t limits = {.tcp_sockets = 3, .tcp_receive_bytes = 4096, .tcp_send_bytes = 4096};
     size_t size;
     CHECK(fnet_layout(&limits, &size));
     if (size > sizeof memory) {

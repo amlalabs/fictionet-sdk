@@ -228,12 +228,17 @@ fn host(seed: u64) -> (Wire, OwnedNet) {
         room: usize::MAX,
         frame: Vec::new(),
     };
-    let mut net = Net::builder(super::net_config_of(
+    let mut net = Net::builder(
         HardwareAddress::Ethernet(EthernetAddress(OWN_MAC)),
-        seed,
-        1,
-    ))
-    .limits(Limits::new().tcp(1, 2048, 2048).udp(1, 4, 4096))
+        super::secrets_of(seed, 1),
+        Limits::new()
+            .tcp_sockets(1)
+            .tcp_receive_bytes(2048)
+            .tcp_send_bytes(2048)
+            .udp_sockets(1)
+            .udp_datagrams(4)
+            .udp_queue_bytes(4096),
+    )
     .build(&mut wire, Instant::ZERO)
     .unwrap();
     net.set_ip_addrs(&[

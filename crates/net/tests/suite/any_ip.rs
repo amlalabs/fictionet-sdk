@@ -67,10 +67,13 @@ fn net(device: &mut Pipe, last: u8) -> OwnedNet {
     };
     // TCP buffers of 4096 octets; UDP queues of 4 datagrams of 2048
     // octets; one row of each.
-    let mut net = Net::builder(super::net_config_of(hardware, u64::from(last), last))
-        .limits(net_sized(1, 4096, 1, 4, 2048))
-        .build(device, Instant::from_millis(0))
-        .unwrap();
+    let mut net = Net::builder(
+        hardware,
+        super::secrets_of(u64::from(last), last),
+        net_sized(1, 4096, 1, 4, 2048),
+    )
+    .build(device, Instant::from_millis(0))
+    .unwrap();
     net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap()])
         .unwrap();
     net

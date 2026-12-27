@@ -174,10 +174,19 @@ fn host(medium: Medium, last: u8) -> Host {
         Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last])),
         _ => HardwareAddress::Ip,
     };
-    let mut net = Net::builder(super::net_config_of(hardware, u64::from(last), last))
-        .limits(Limits::new().tcp(ROWS, ROOM, ROOM).udp(1, 4, 4096))
-        .build(&mut link, Instant::from_millis(0))
-        .unwrap();
+    let mut net = Net::builder(
+        hardware,
+        super::secrets_of(u64::from(last), last),
+        Limits::new()
+            .tcp_sockets(ROWS)
+            .tcp_receive_bytes(ROOM)
+            .tcp_send_bytes(ROOM)
+            .udp_sockets(1)
+            .udp_datagrams(4)
+            .udp_queue_bytes(4096),
+    )
+    .build(&mut link, Instant::from_millis(0))
+    .unwrap();
     net.set_ip_addrs(&[IpCidr::new(ip(last), 24).unwrap()])
         .unwrap();
     let listener = (last == 2).then(|| net.listen(80).unwrap());

@@ -80,14 +80,13 @@ static fnet_device_t wire_device(struct wire *w) {
 static fnet_config_t example_config(uint8_t seed) {
     fnet_config_t c = {0};
     for (int i = 0; i < 32; i++) {
-        c.isn_key[i] = seed;
+        c.tcp_sequence_numbers[i] = seed;
         c.tcp_ports[i] = seed ^ 1;
         c.udp_ports[i] = seed ^ 2;
-        c.nd[i] = seed ^ 3;
-        c.dad[i] = seed ^ 4;
-        c.ipv4_ids[i] = seed ^ 5;
+        c.neighbor_times[i] = seed ^ 3;
+        c.duplicate_address_nonces[i] = seed ^ 4;
+        c.ipv4_identifications[i] = seed ^ 5;
     }
-    c.has_udp_ports = 1;
     return c;
 }
 

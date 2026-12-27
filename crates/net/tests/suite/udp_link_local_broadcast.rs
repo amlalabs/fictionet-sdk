@@ -20,10 +20,16 @@ const TO_ALL: [u8; 4] = [169, 254, 255, 255];
 fn host() -> (OwnedNet, FixedPipe, FixedPipe) {
     let (mut port, wire) = FixedPipe::pair();
     let hardware = HardwareAddress::Ethernet(EthernetAddress(HOST));
-    let mut net = Net::builder(super::net_config_of(hardware, 1263, 1))
-        .limits(Limits::new().udp(1, 4, 2048))
-        .build(&mut port, Instant::ZERO)
-        .unwrap();
+    let mut net = Net::builder(
+        hardware,
+        super::secrets_of(1263, 1),
+        Limits::new()
+            .udp_sockets(1)
+            .udp_datagrams(4)
+            .udp_queue_bytes(2048),
+    )
+    .build(&mut port, Instant::ZERO)
+    .unwrap();
     net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 1, 1), 24).unwrap()])
         .unwrap();
     (net, port, wire)

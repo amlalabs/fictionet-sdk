@@ -84,8 +84,7 @@ fn t(ms: i64) -> Instant {
 /// 10.0.0.`mac[5]`/24 on `port`, polled a few times, with nothing sent kept.
 fn host(port: &mut Port, mac: [u8; 6], limits: Limits) -> OwnedNet {
     let hardware = HardwareAddress::Ethernet(EthernetAddress(mac));
-    let mut net = Net::builder(super::net_config_of(hardware, u64::from(mac[5]), 1))
-        .limits(limits)
+    let mut net = Net::builder(hardware, super::secrets_of(u64::from(mac[5]), 1), limits)
         .build(port, Instant::ZERO)
         .unwrap();
     net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, mac[5]), 24).unwrap()])
@@ -109,7 +108,14 @@ fn at_the_give_up(
     PollResult,
 ) {
     let mut port = Port::new();
-    let mut net = host(&mut port, MAC, Limits::new().tcp(rows, 2048, 2048));
+    let mut net = host(
+        &mut port,
+        MAC,
+        Limits::new()
+            .tcp_sockets(rows)
+            .tcp_receive_bytes(2048)
+            .tcp_send_bytes(2048),
+    );
     net.learn_neighbour4(PEER, EthernetAddress(PEER_MAC));
     let c = net.connect(IpEndpoint::new(PEER.into(), 80), 0).unwrap();
     let mut now = t(10);
@@ -181,7 +187,12 @@ fn the_poll_that_gives_a_connection_up_says_a_socket_changed_and_no_later_poll_d
 /// the handshake is done.
 fn connected() -> (OwnedNet, Port, fictionet_net::TcpStream) {
     let (mut ours, mut theirs) = (Port::new(), Port::new());
-    let limits = || Limits::new().tcp(2, 2048, 2048);
+    let limits = || {
+        Limits::new()
+            .tcp_sockets(2)
+            .tcp_receive_bytes(2048)
+            .tcp_send_bytes(2048)
+    };
     let mut net = host(&mut ours, MAC, limits());
     let mut peer = host(&mut theirs, PEER_MAC, limits());
     net.learn_neighbour4(PEER, EthernetAddress(PEER_MAC));
@@ -289,7 +300,14 @@ fn echo_request(from: u8) -> Vec<u8> {
 /// failed and two more echo requests are in the device.
 fn a_lookup_about_to_fail() -> (OwnedNet, Port, fictionet_net::UdpSocket) {
     let mut port = Port::new();
-    let mut net = host(&mut port, MAC, Limits::new().udp(1, ENTRIES, 4096));
+    let mut net = host(
+        &mut port,
+        MAC,
+        Limits::new()
+            .udp_sockets(1)
+            .udp_datagrams(ENTRIES)
+            .udp_queue_bytes(4096),
+    );
     net.learn_neighbour4(PEER, EthernetAddress(PEER_MAC));
     let socket = net.bind_udp(1000).unwrap();
     for id in 0..ENTRIES as u8 {
@@ -390,11 +408,17 @@ fn a_poll_that_hands_a_send_error_to_its_socket_says_a_socket_changed() {
 fn a_poll_that_refuses_a_queued_datagram_says_a_socket_changed() {
     let mut port = Port::new();
     let hardware = HardwareAddress::Ethernet(EthernetAddress(MAC));
-    let mut net = Net::builder(super::net_config_of(hardware, 1, 1))
-        .limits(Limits::new().udp(1, ENTRIES, 4096))
-        .acquiring()
-        .build(&mut port, Instant::ZERO)
-        .unwrap();
+    let mut net = Net::builder(
+        hardware,
+        super::secrets_of(1, 1),
+        Limits::new()
+            .udp_sockets(1)
+            .udp_datagrams(ENTRIES)
+            .udp_queue_bytes(4096),
+    )
+    .acquiring()
+    .build(&mut port, Instant::ZERO)
+    .unwrap();
     net.poll(t(0), &mut port);
     port.sent.clear();
     let socket = net.bind_udp(68).unwrap();
@@ -422,7 +446,14 @@ fn a_poll_that_refuses_a_queued_datagram_says_a_socket_changed() {
 #[test]
 fn a_poll_after_set_ip_addrs_refused_a_queued_datagram_says_a_socket_changed() {
     let mut port = Port::new();
-    let mut net = host(&mut port, MAC, Limits::new().udp(1, ENTRIES, 4096));
+    let mut net = host(
+        &mut port,
+        MAC,
+        Limits::new()
+            .udp_sockets(1)
+            .udp_datagrams(ENTRIES)
+            .udp_queue_bytes(4096),
+    );
     net.learn_neighbour4(PEER, EthernetAddress(PEER_MAC));
     let socket = net.bind_udp(1000).unwrap();
     let from_one = UdpMetadata::new(
@@ -470,7 +501,14 @@ fn a_poll_egress_that_hands_a_send_error_to_its_socket_says_a_socket_changed() {
 /// peer is given up, the last one being that poll's.
 fn times_until_given_up(rows: usize) -> Vec<Instant> {
     let mut port = Port::new();
-    let mut net = host(&mut port, MAC, Limits::new().tcp(rows, 2048, 2048));
+    let mut net = host(
+        &mut port,
+        MAC,
+        Limits::new()
+            .tcp_sockets(rows)
+            .tcp_receive_bytes(2048)
+            .tcp_send_bytes(2048),
+    );
     net.learn_neighbour4(PEER, EthernetAddress(PEER_MAC));
     let c = net.connect(IpEndpoint::new(PEER.into(), 80), 0).unwrap();
     let mut times = vec![t(10)];
@@ -496,7 +534,14 @@ fn times_until_given_up(rows: usize) -> Vec<Instant> {
 fn a_poll_ingress_single_does_not_take_tcps_report_and_say_packet_processed() {
     for rows in [1, 2] {
         let mut port = Port::new();
-        let mut net = host(&mut port, MAC, Limits::new().tcp(rows, 2048, 2048));
+        let mut net = host(
+            &mut port,
+            MAC,
+            Limits::new()
+                .tcp_sockets(rows)
+                .tcp_receive_bytes(2048)
+                .tcp_send_bytes(2048),
+        );
         net.learn_neighbour4(PEER, EthernetAddress(PEER_MAC));
         let c = net.connect(IpEndpoint::new(PEER.into(), 80), 0).unwrap();
         let times = times_until_given_up(rows);
@@ -565,7 +610,14 @@ fn a_segment_tcp_answers_with_a_reset_is_not_read_as_no_change() {
     const SYN: u8 = 0x02;
     for (name, spoil) in [("good checksum", 0), ("bad checksum", 1)] {
         let mut port = Port::new();
-        let mut net = host(&mut port, MAC, Limits::new().tcp(2, 2048, 2048));
+        let mut net = host(
+            &mut port,
+            MAC,
+            Limits::new()
+                .tcp_sockets(2)
+                .tcp_receive_bytes(2048)
+                .tcp_send_bytes(2048),
+        );
         net.learn_neighbour4(PEER, EthernetAddress(PEER_MAC));
         let _listener = net.listen(80).unwrap();
         net.poll(t(10), &mut port);
@@ -613,7 +665,14 @@ fn a_poll_of_one_frame_that_finds_none_ends_the_room_to_write() {
 #[test]
 fn a_poll_of_one_frame_that_finds_none_frees_the_row_of_a_closed_connection_that_is_over() {
     let mut port = Port::new();
-    let mut net = host(&mut port, MAC, Limits::new().tcp(1, 2048, 2048));
+    let mut net = host(
+        &mut port,
+        MAC,
+        Limits::new()
+            .tcp_sockets(1)
+            .tcp_receive_bytes(2048)
+            .tcp_send_bytes(2048),
+    );
     let remote = IpEndpoint::new(PEER.into(), 80);
     let socket = net.connect(remote, 0).unwrap();
     net.close(socket).unwrap();
@@ -643,7 +702,14 @@ fn a_change_in_polls_of_one_frame_that_find_none_is_told_by_the_next_poll_that_c
     ];
     for tells in tellers {
         let mut port = Port::new();
-        let mut net = host(&mut port, MAC, Limits::new().udp(1, ENTRIES, 4096));
+        let mut net = host(
+            &mut port,
+            MAC,
+            Limits::new()
+                .udp_sockets(1)
+                .udp_datagrams(ENTRIES)
+                .udp_queue_bytes(4096),
+        );
         net.learn_neighbour4(PEER, EthernetAddress(PEER_MAC));
         let socket = net.bind_udp(1000).unwrap();
         net.poll(t(9), &mut port);

@@ -6,10 +6,9 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use fictionet_core::UdpPortSource;
-use fictionet_net::Net;
 use fictionet_net::time::Duration;
 use fictionet_net::wire::IpEndpoint;
+use fictionet_net::{Limits, Net};
 use fictionet_router_examples::gateway::gateway;
 use fictionet_router_examples::guests::guests;
 use fictionet_router_examples::limit::limit;
@@ -20,7 +19,7 @@ use fictionet_router_examples::ssh::ssh;
 use fictionet_router_examples::translation::{Translate, translation};
 use fictionet_router_examples::two_rules::two_rules;
 
-use super::host::config;
+use super::host::secrets;
 use super::*;
 
 const LAN: usize = 0;
@@ -82,7 +81,7 @@ impl Device for Cable {
     }
 }
 
-type End = (Cable, HardwareAddress, LinkSources);
+type End = (Cable, HardwareAddress, LinkSecrets);
 type Outcome = Result<(), Box<dyn AnyError>>;
 
 /// What a program waits with: it says until when, and hears what time it is.
@@ -112,7 +111,9 @@ impl Run {
         program: impl FnOnce([End; N], Wait) -> Outcome + Send + 'static,
     ) -> Self {
         let cables: [Cable; N] = core::array::from_fn(|_| Cable::new());
-        let ends = cables.clone().map(|c| (c, HardwareAddress::Ip, random(0)));
+        let ends = cables
+            .clone()
+            .map(|c| (c, HardwareAddress::Ip, link_secrets(0)));
         let (until, hears_until) = channel();
         let (says_time, time) = channel();
         thread::spawn(move || {
@@ -258,7 +259,13 @@ fn machines_start_and_stop() {
         let gateway = cidr(v4([10, 0, n, 1]), 24);
         let wire = Wire::new(Medium::Ip, 1500);
         machines
-            .start(n.into(), wire, HardwareAddress::Ip, random(n), gateway)
+            .start(
+                n.into(),
+                wire,
+                HardwareAddress::Ip,
+                link_secrets(n),
+                gateway,
+            )
             .unwrap();
     };
     start(&mut machines, 0);
@@ -282,10 +289,16 @@ fn machines_start_and_stop() {
 /// What a machine behind `port` of `run` hears from the server at `to`.
 fn hears(run: &mut Run, port: usize, own: [u8; 4], to: [u8; 4]) -> Vec<u8> {
     let mut cable = Wire::new(Medium::Ip, 1500);
-    let mut net = Net::builder(config(2))
-        .tcp(1, 4096, 4096)
-        .build(&mut cable, run.now)
-        .unwrap();
+    let mut net = Net::builder(
+        HardwareAddress::Ip,
+        secrets(2),
+        Limits::new()
+            .tcp_sockets(1)
+            .tcp_receive_bytes(4096)
+            .tcp_send_bytes(4096),
+    )
+    .build(&mut cable, run.now)
+    .unwrap();
     net.set_ip_addrs(&[cidr(v4(own), 24)]).unwrap();
     let mut gateway = own;
     gateway[3] = 1;
@@ -315,7 +328,7 @@ fn hears(run: &mut Run, port: usize, own: [u8; 4], to: [u8; 4]) -> Vec<u8> {
 
 #[test]
 fn the_server_on_the_gateway_is_heard_on_both_sides() {
-    let mut run = Run::start(|[lan, wan], w| server(lan, wan, config(1), |t| w.wait(t)));
+    let mut run = Run::start(|[lan, wan], w| server(lan, wan, secrets(1), |t| w.wait(t)));
     assert_eq!(hears(&mut run, LAN, HOME, [198, 51, 100, 1]), b"hello");
     assert_eq!(hears(&mut run, LAN, HOME, ROUTER), b"hello");
     assert_eq!(hears(&mut run, 1, [192, 0, 2, 1], ROUTER), b"hello");
@@ -325,7 +338,7 @@ fn the_server_on_the_gateway_is_heard_on_both_sides() {
 fn the_program_without_a_heap_keeps_its_rules_and_serves() {
     let program = |[tap, tunnel]: [End; 2], w: Wait| {
         let mut slots = vec![Slot::EMPTY; 16];
-        no_heap::<_, _, Box<dyn AnyError>>(tap, (tunnel.0, tunnel.2), &mut slots, config(1), |t| {
+        no_heap::<_, _, Box<dyn AnyError>>(tap, (tunnel.0, tunnel.2), &mut slots, secrets(1), |t| {
             Ok(w.wait(t)?)
         })
     };
@@ -471,11 +484,16 @@ fn the_routers_own_socket_and_a_machine_inside_share_a_port() {
     let outside = [10, 0, 1, 1];
     let rule = Translate::<256>::new(1, v4(outside));
     let mut r = rig_with(&[IP, IP], vec![], rule);
-    let config = config(1).udp_ports(UdpPortSource::new([1; 32]));
-    let mut net = Net::builder(config)
-        .udp(1, 4, 2048)
-        .build(&mut r.router, at_ms(0))
-        .unwrap();
+    let mut net = Net::builder(
+        HardwareAddress::Ip,
+        secrets(1),
+        Limits::new()
+            .udp_sockets(1)
+            .udp_datagrams(4)
+            .udp_queue_bytes(2048),
+    )
+    .build(&mut r.router, at_ms(0))
+    .unwrap();
     r.router.attach(&mut net).unwrap();
     let own = net.bind_udp(PORT).unwrap();
     let server = (B, 53);

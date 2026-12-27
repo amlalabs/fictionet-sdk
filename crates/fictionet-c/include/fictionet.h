@@ -70,11 +70,10 @@ typedef int32_t fnet_err_t;
 #define FNET_ERR_ADDRESS (-23)          /* an address a host may not hold */
 #define FNET_ERR_ROUTE_TABLE_FULL (-24) /* the route table is full */
 #define FNET_ERR_PREFIX_TOO_LONG (-25)  /* a prefix longer than its addresses */
-#define FNET_ERR_NO_UDP_PORTS (-26)     /* UDP sockets and no UDP port source */
-#define FNET_ERR_MEMORY (-27)           /* memory shorter than fnet_layout said */
-#define FNET_ERR_NULL (-28)             /* a pointer the call needs is NULL */
-#define FNET_ERR_ARGUMENT (-29)         /* unknown enum value, missing callback, or not a live network */
-#define FNET_ERR_BUSY (-30)             /* a buffer is out, or the network is polling (a device callback called back) */
+#define FNET_ERR_MEMORY (-26)           /* memory shorter than fnet_layout said */
+#define FNET_ERR_NULL (-27)             /* a pointer the call needs is NULL */
+#define FNET_ERR_ARGUMENT (-28)         /* unknown enum value, missing callback, or not a live network */
+#define FNET_ERR_BUSY (-29)             /* a buffer is out, or the network is polling (a device callback called back) */
 
 /* The sentence for an error code; static, never NULL. */
 const char *fnet_error_message(fnet_err_t code);
@@ -110,16 +109,15 @@ typedef struct fnet_net fnet_net_t;
 /* Secret entropy sources, each drawn separately from the platform's
  * secure randomness, and the hardware address. */
 typedef struct {
-    uint8_t isn_key[32];    /* TCP initial sequence numbers (RFC 6528) */
-    uint8_t tcp_ports[32];  /* TCP ephemeral ports (RFC 6056) */
-    uint8_t udp_ports[32];  /* UDP ephemeral ports, read when has_udp_ports */
-    uint8_t nd[32];         /* neighbor discovery (RFC 4861) */
-    uint8_t dad[32];        /* duplicate address detection (RFC 7527) */
-    uint8_t ipv4_ids[32];   /* IPv4 Identifications (RFC 6864) */
-    uint8_t cookie_key[32]; /* SYN cookies, read when has_cookie_key */
-    uint8_t mac[6];         /* read when the device's medium is Ethernet */
-    uint8_t has_udp_ports;  /* 1: needed when the network has UDP sockets */
-    uint8_t has_cookie_key; /* 1: SYN cookies on */
+    uint8_t tcp_sequence_numbers[32];      /* TCP initial sequence numbers (RFC 6528) */
+    uint8_t tcp_ports[32];                 /* TCP ephemeral ports (RFC 6056) */
+    uint8_t udp_ports[32];                 /* UDP ephemeral ports (RFC 6056) */
+    uint8_t neighbor_times[32];            /* neighbor discovery (RFC 4861) */
+    uint8_t duplicate_address_nonces[32];  /* duplicate address detection (RFC 7527) */
+    uint8_t ipv4_identifications[32];      /* IPv4 Identifications (RFC 6864) */
+    uint8_t cookie_key[32];                /* SYN cookies, read when has_cookie_key */
+    uint8_t mac[6];                        /* read when the device's medium is Ethernet */
+    uint8_t has_cookie_key;                /* 1: SYN cookies on */
 } fnet_config_t;
 
 /* How many sockets a network holds and their buffers, fixed at fnet_new.
@@ -130,11 +128,11 @@ typedef struct {
  * that a call that makes a socket gives FNET_ERR_FULL. */
 typedef struct {
     size_t tcp_sockets;
-    size_t tcp_rx_bytes;      /* each TCP receive buffer */
-    size_t tcp_tx_bytes;      /* each TCP send buffer */
+    size_t tcp_receive_bytes;  /* each TCP receive buffer */
+    size_t tcp_send_bytes;     /* each TCP send buffer */
     size_t udp_sockets;
-    size_t udp_packets;       /* datagrams each UDP queue holds */
-    size_t udp_payload_bytes; /* octets each UDP queue holds */
+    size_t udp_datagrams;      /* datagrams each UDP queue holds */
+    size_t udp_queue_bytes;    /* octets each UDP queue holds */
 } fnet_limits_t;
 
 #define FNET_MEDIUM_IP 0       /* IP packets, no link header (a TUN device) */

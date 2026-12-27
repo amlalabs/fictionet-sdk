@@ -3,21 +3,21 @@
 use std::error::Error;
 use std::io;
 
+use fictionet_net::Route;
 use fictionet_net::phy::Device;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, Ipv4Address};
-use fictionet_net::{Config, Net};
-use fictionet_net::{LinkSources, Route};
-use fictionet_router::{Port, Router, Slot};
+use fictionet_net::{Limits, Net, Secrets};
+use fictionet_router::{LinkSecrets, Port, Router, Slot};
 
 const WAN: usize = 1;
 
-/// `config` is the `Net`'s, on `HardwareAddress::Ip`. `wait` sleeps until a
+/// `secrets` are the `Net`'s. `wait` sleeps until a
 /// device has a frame or the time given has come.
 pub fn server<D: Device>(
-    (lan, lan_mac, lan_random): (D, HardwareAddress, LinkSources),
-    (wan, wan_mac, wan_random): (D, HardwareAddress, LinkSources),
-    config: Config,
+    (lan, lan_mac, lan_secrets): (D, HardwareAddress, LinkSecrets),
+    (wan, wan_mac, wan_secrets): (D, HardwareAddress, LinkSecrets),
+    secrets: Secrets,
     mut wait: impl FnMut(Option<Instant>) -> io::Result<Instant>,
 ) -> Result<(), Box<dyn Error>> {
     let inside = IpCidr::new(IpAddress::v4(198, 51, 100, 1), 24)?;
@@ -27,17 +27,16 @@ pub fn server<D: Device>(
 
     let mut router = Router::new(
         [
-            Port::new(lan, lan_mac, lan_random, &[inside])?,
-            Port::new(wan, wan_mac, wan_random, &[outside])?,
+            Port::new(lan, lan_mac, lan_secrets, &[inside])?,
+            Port::new(wan, wan_mac, wan_secrets, &[outside])?,
         ],
         [(WAN, Route::new_ipv4_gateway(provider))],
         (),
         vec![Slot::<1500>::EMPTY; 64],
     )?;
 
-    let mut net = Net::builder(config)
-        .tcp(4, 4096, 4096)
-        .build(&mut router, now)?;
+    let limits = Limits::new().tcp_sockets(4);
+    let mut net = Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut router, now)?;
     router.attach(&mut net)?;
     let mut listener = net.listen(80)?;
 

@@ -12,14 +12,12 @@ use std::collections::VecDeque;
 use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
-use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource};
 use fictionet_difftest_guest::{GUEST_MAC, GUEST_V4, GUEST_V6};
-use fictionet_net::LinkSources;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::udp::UdpError;
 use fictionet_net::time::Instant as Moment;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
-use fictionet_net::{Config, Error, Limits, Net, OwnedNet, UdpSocket};
+use fictionet_net::{Error, Limits, Net, OwnedNet, Secrets, UdpSocket};
 
 use crate::dst::frames::{self, Checksum, Ip4};
 use crate::link::Direction;
@@ -205,21 +203,27 @@ pub(crate) const fn of(a: IpAddr) -> IpAddress {
 /// duplicate address test: the network, its port, with no frame in it, and
 /// the time in milliseconds.
 pub(crate) fn network(mac: [u8; 6], address: IpAddr) -> Result<(OwnedNet, Port, i64), Error> {
-    let config = Config::new(
-        HardwareAddress::Ethernet(EthernetAddress(mac)),
-        IsnKey::new([1; 32]),
-        PortSource::new([2; 32]),
-        LinkSources {
-            nd: NdSource::new([3; 32]),
-            dad: DadSource::new([4; 32]),
-        },
-        Ipv4IdKey::new([6; 32]),
-    )
-    .udp_ports(UdpPortSource::new([5; 32]));
+    let secrets = Secrets {
+        tcp_sequence_numbers: [1; 32],
+        tcp_ports: [2; 32],
+        udp_ports: [5; 32],
+        ipv4_identifications: [6; 32],
+        neighbor_times: [3; 32],
+        duplicate_address_nonces: [4; 32],
+    };
     let mut port = Port::default();
-    let mut net = Net::builder(config)
-        .limits(Limits::new().tcp(2, 4096, 4096).udp(2, 4, 2048))
-        .build(&mut port, Moment::ZERO)?;
+    let mut net = Net::builder(
+        HardwareAddress::Ethernet(EthernetAddress(mac)),
+        secrets,
+        Limits::new()
+            .tcp_sockets(2)
+            .tcp_receive_bytes(4096)
+            .tcp_send_bytes(4096)
+            .udp_sockets(2)
+            .udp_datagrams(4)
+            .udp_queue_bytes(2048),
+    )
+    .build(&mut port, Moment::ZERO)?;
     let own = IpCidr::new(of(address), 24)?;
     net.set_ip_addrs(&[own])?;
     let mut now_ms = 0;

@@ -20,32 +20,31 @@
 /// borrow of one: the program's startup hands the buffers over.
 ///
 /// ```
-/// use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource};
-/// use fictionet_net::{Limits, Net, Config, net_storage};
-/// # use fictionet_net::LinkSources;
+/// use fictionet_net::{Limits, Net, Secrets, net_storage};
 /// # use fictionet_net::phy::{Loopback, Medium};
 /// # use fictionet_net::time::Instant;
 /// # use fictionet_net::wire::HardwareAddress;
 ///
 /// // At module level: the module the macro declares sees `MAX` there.
-/// const MAX: Limits = Limits::new().tcp(2, 2048, 2048);
+/// const MAX: Limits = Limits::new().tcp_sockets(2);
 /// net_storage!(ram, MAX);
 ///
 /// # fn main() {
 /// # let mut device = Loopback::new(Medium::Ip);
-/// # let config = || Config::new(
-/// #     HardwareAddress::Ip,
-/// #     IsnKey::new([1; 32]),
-/// #     PortSource::new([2; 32]),
-/// #     LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
-/// #     Ipv4IdKey::new([6; 32]),
-/// # );
+/// # let secrets = || Secrets {
+/// #     tcp_sequence_numbers: [1; 32],
+/// #     tcp_ports: [2; 32],
+/// #     udp_ports: [3; 32],
+/// #     ipv4_identifications: [4; 32],
+/// #     neighbor_times: [5; 32],
+/// #     duplicate_address_nonces: [6; 32],
+/// # };
 /// let mut buffers = ram::Buffers::new();
 /// for run in 0..2 {
 ///     // Fresh rows each time; the same buffers.
 ///     let mut rows = ram::Rows::new();
-///     let limits = Limits::new().tcp(1 + run, 2048, 2048);
-///     let net = Net::builder(config()).limits(limits).build_in(rows.storage(&mut buffers), &mut device, Instant::ZERO);
+///     let limits = Limits::new().tcp_sockets(1 + run);
+///     let net = Net::builder(HardwareAddress::Ip, secrets(), limits).build_in(rows.storage(&mut buffers), &mut device, Instant::ZERO);
 ///     assert!(net.is_ok());
 /// }
 /// # }

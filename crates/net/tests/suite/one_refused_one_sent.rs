@@ -114,11 +114,19 @@ fn units(link: &mut Link) -> Vec<Unit> {
 }
 
 fn host(v6: bool, last: u8, link: &mut Link) -> OwnedNet {
-    let config = super::net_config_of(HardwareAddress::Ip, u64::from(last), last);
-    let mut net = Net::builder(config)
-        .limits(Limits::new().tcp(3, 16384, 16384).udp(3, 4, 8192))
-        .build(link, Instant::ZERO)
-        .unwrap();
+    let mut net = Net::builder(
+        HardwareAddress::Ip,
+        super::secrets_of(u64::from(last), last),
+        Limits::new()
+            .tcp_sockets(3)
+            .tcp_receive_bytes(16384)
+            .tcp_send_bytes(16384)
+            .udp_sockets(3)
+            .udp_datagrams(4)
+            .udp_queue_bytes(8192),
+    )
+    .build(link, Instant::ZERO)
+    .unwrap();
     let prefix = if v6 { 64 } else { 24 };
     net.set_ip_addrs(&[IpCidr::new(on_link(v6, last), prefix).unwrap()])
         .unwrap();

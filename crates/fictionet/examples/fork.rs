@@ -8,8 +8,7 @@
 use fictionet::net::phy::{Loopback, Medium};
 use fictionet::net::time::Instant;
 use fictionet::net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
-use fictionet::net::{Config, Error, Net, OwnedNet, TcpStream};
-use fictionet::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, net::LinkSources};
+use fictionet::net::{Error, Limits, Net, OwnedNet, Secrets, TcpStream};
 
 /// Polls `net` for 100 ms from `start`, and gives what `reader` then reads.
 fn run(
@@ -28,20 +27,18 @@ fn run(
 
 fn main() -> Result<(), Error> {
     // A real program draws these from its platform's secure randomness.
-    let config = Config::new(
-        HardwareAddress::Ip,
-        IsnKey::new([1; 32]),
-        PortSource::new([2; 32]),
-        LinkSources {
-            nd: NdSource::new([3; 32]),
-            dad: DadSource::new([4; 32]),
-        },
-        Ipv4IdKey::new([6; 32]),
-    );
+    let secrets = Secrets {
+        tcp_sequence_numbers: [1; 32],
+        tcp_ports: [2; 32],
+        udp_ports: [5; 32],
+        ipv4_identifications: [6; 32],
+        neighbor_times: [3; 32],
+        duplicate_address_nonces: [4; 32],
+    };
     let mut wire = Loopback::new(Medium::Ip);
-    let mut net = Net::builder(config)
-        .tcp(3, 4096, 4096)
-        .build(&mut wire, Instant::ZERO)?;
+    let limits = Limits::new().tcp_sockets(3);
+    let mut net =
+        Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut wire, Instant::ZERO)?;
     let host = IpAddress::v4(10, 0, 0, 1);
     net.set_ip_addrs(&[IpCidr::new(host, 24)?])?;
 

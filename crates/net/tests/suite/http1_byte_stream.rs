@@ -68,10 +68,13 @@ impl Device for Pipe {
 
 fn make_net(device: &mut Pipe, last: u8, connections: usize, buffer: usize) -> OwnedNet {
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]));
-    let mut net = Net::builder(super::net_config_of(hardware, u64::from(last), last))
-        .limits(net_tcp_only(connections, buffer))
-        .build(device, Instant::from_millis(0))
-        .unwrap();
+    let mut net = Net::builder(
+        hardware,
+        super::secrets_of(u64::from(last), last),
+        net_tcp_only(connections, buffer),
+    )
+    .build(device, Instant::from_millis(0))
+    .unwrap();
     net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap()])
         .unwrap();
     net

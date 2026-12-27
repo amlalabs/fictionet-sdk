@@ -19,14 +19,14 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_net
-/-- [fictionet_net::net::limits::{fictionet_net::net::limits::Limits}::udp]:
-    Source: 'crates/net/src/net/limits.rs'
+/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<ACQUIRE, R, MB>}::receive_limit]:
+    Source: 'crates/net/src/net/builder.rs'
     Visibility: public -/
-def net.limits.Limits.impl.udp
-  (self : net.limits.Limits) (sockets : Std.Usize) (entries : Std.Usize)
-  (payload_bytes : Std.Usize) :
-  Result net.limits.Limits
+def net.builder.Builder.impl.receive_limit
+  {ACQUIRE : Bool} {R : Std.Usize} {MB : Std.Usize}
+  (self : net.builder.Builder ACQUIRE R MB) (bytes : Std.Usize) :
+  Result (net.builder.Builder ACQUIRE R MB)
   := do
-  ok { self with udp := { sockets, entries, payload_bytes } }
+  ok { self with receive_limit := bytes }
 
 end fictionet_net

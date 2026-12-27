@@ -15,10 +15,16 @@ use super::support::fixed_pipe::FixedPipe;
 fn polls_of_a_connect(remote: IpAddress, rows: usize) -> u32 {
     let (mut device, mut far_end) = FixedPipe::pair();
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1]));
-    let mut net = Net::builder(super::net_config_of(hardware, 1, 5))
-        .limits(Limits::new().tcp(rows, 4096, 4096))
-        .build(&mut device, Instant::ZERO)
-        .unwrap();
+    let mut net = Net::builder(
+        hardware,
+        super::secrets_of(1, 5),
+        Limits::new()
+            .tcp_sockets(rows)
+            .tcp_receive_bytes(4096)
+            .tcp_send_bytes(4096),
+    )
+    .build(&mut device, Instant::ZERO)
+    .unwrap();
     net.set_ip_addrs(&[
         IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap(),
         IpCidr::new(IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 1), 64).unwrap(),

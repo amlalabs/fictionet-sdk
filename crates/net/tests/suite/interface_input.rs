@@ -16,12 +16,11 @@ use super::support::fixed_pipe::FixedPipe;
 fn an_all_zero_or_multicast_ethernet_address_is_refused_at_new() {
     for address in [[0; 6], [1, 0, 0, 0, 0, 2]] {
         let (mut d, _) = FixedPipe::pair();
-        let got = Net::builder(super::net_config_of(
+        let got = Net::builder(
             HardwareAddress::Ethernet(EthernetAddress(address)),
-            1,
-            1,
-        ))
-        .limits(Limits::new())
+            super::secrets_of(1, 1),
+            Limits::new(),
+        )
         .build(&mut d, Instant::ZERO);
         assert_eq!(got.err(), Some(Error::Device));
     }
@@ -45,8 +44,7 @@ fn a_hardware_address_of_another_medium_is_refused() {
 fn an_all_zero_or_multicast_ethernet_address_is_refused_later() {
     let (mut d, _) = FixedPipe::pair();
     let own = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1]));
-    let mut net = Net::builder(super::net_config_of(own, 1, 1))
-        .limits(Limits::new())
+    let mut net = Net::builder(own, super::secrets_of(1, 1), Limits::new())
         .build(&mut d, Instant::ZERO)
         .unwrap();
     for address in [[0; 6], [1, 0, 0, 0, 0, 2]] {
@@ -71,8 +69,7 @@ fn the_hardware_address_is_the_links() {
     let other = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 9]));
     // An IP device given an Ethernet address runs IP: no hardware address.
     let (mut a, _) = links();
-    let mut net = Net::builder(super::net_config_of(ethernet, 1, 1))
-        .limits(Limits::new())
+    let mut net = Net::builder(ethernet, super::secrets_of(1, 1), Limits::new())
         .build(&mut a, Instant::ZERO)
         .unwrap();
     assert_eq!(net.hardware_addr(), HardwareAddress::Ip);
@@ -81,8 +78,7 @@ fn the_hardware_address_is_the_links() {
     // An Ethernet device given no hardware address is refused: on an
     // Ethernet, IP datagrams go in Ethernet frames (RFC 894).
     let (mut d, _) = FixedPipe::pair();
-    let built = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
-        .limits(Limits::new())
+    let built = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1), Limits::new())
         .build(&mut d, Instant::ZERO);
     assert_eq!(built.err(), Some(Error::Device));
 }

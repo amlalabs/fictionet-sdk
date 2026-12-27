@@ -64,27 +64,22 @@ pub mod wire;
 pub mod ours {
     use fictionet_net as net;
 
-    /// This branch's stack takes one source per consumer of randomness:
-    /// each is seeded from `seed` and its place.
-    fn config_of(hardware: HardwareAddress, seed: u64) -> net::Config {
-        use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource};
-        use fictionet_net::LinkSources;
+    /// The stack takes one secret for each use of randomness: each is made
+    /// from `seed` and its place.
+    fn secrets_of(seed: u64) -> net::Secrets {
         let of = |place: u8| {
             let mut bytes = [place; 32];
             bytes[..8].copy_from_slice(&seed.to_le_bytes());
             bytes
         };
-        net::Config::new(
-            hardware,
-            IsnKey::new(of(1)),
-            PortSource::new(of(2)),
-            LinkSources {
-                nd: NdSource::new(of(3)),
-                dad: DadSource::new(of(6)),
-            },
-            Ipv4IdKey::new(of(8)),
-        )
-        .udp_ports(UdpPortSource::new(of(7)))
+        net::Secrets {
+            tcp_sequence_numbers: of(1),
+            tcp_ports: of(2),
+            udp_ports: of(7),
+            ipv4_identifications: of(8),
+            neighbor_times: of(3),
+            duplicate_address_nonces: of(6),
+        }
     }
 
     /// The network, for the largest device MTU a scenario draws (9000): its

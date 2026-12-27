@@ -83,7 +83,7 @@ mod table;
 mod view;
 
 pub use flows::Flow;
-pub use interface::Port;
+pub use interface::{LinkSecrets, Port};
 pub use memory::Slot;
 #[cfg(feature = "alloc")]
 pub use router::OwnedRouter;

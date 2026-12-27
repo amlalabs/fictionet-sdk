@@ -80,12 +80,17 @@ fn host(last: u8) -> Host {
         frame: Vec::new(),
         full: false,
     };
-    let mut net = Net::builder(super::net_config_of(
+    let mut net = Net::builder(
         HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last])),
-        u64::from(last),
-        last,
-    ))
-    .limits(Limits::new().tcp(4, 2048, 2048).udp(1, 4, 4096))
+        super::secrets_of(u64::from(last), last),
+        Limits::new()
+            .tcp_sockets(4)
+            .tcp_receive_bytes(2048)
+            .tcp_send_bytes(2048)
+            .udp_sockets(1)
+            .udp_datagrams(4)
+            .udp_queue_bytes(4096),
+    )
     .build(&mut link, Instant::from_millis(0))
     .unwrap();
     net.set_ip_addrs(&[IpCidr::new(ip(last), 24).unwrap()])

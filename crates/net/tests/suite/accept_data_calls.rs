@@ -402,13 +402,21 @@ fn a_datagram_shown_stays_the_oldest_until_it_is_taken() {
 #[test]
 fn accept_data_calls_to_every_host() {
     let (_, mut wire) = host(1);
-    let limits = Limits::new().tcp(1, 1024, 1024).udp(2, 1, 1500);
-    let config = super::net_config_of(fictionet_net::wire::HardwareAddress::Ip, 1, 1);
-    let mut net = Net::builder(config)
-        .limits(limits)
-        .acquiring()
-        .build(&mut wire, Instant::ZERO)
-        .unwrap();
+    let limits = Limits::new()
+        .tcp_sockets(1)
+        .tcp_receive_bytes(1024)
+        .tcp_send_bytes(1024)
+        .udp_sockets(2)
+        .udp_datagrams(1)
+        .udp_queue_bytes(1500);
+    let mut net = Net::builder(
+        fictionet_net::wire::HardwareAddress::Ip,
+        super::secrets_of(1, 1),
+        limits,
+    )
+    .acquiring()
+    .build(&mut wire, Instant::ZERO)
+    .unwrap();
     let socket = net.bind_udp(68).unwrap();
     let socket = net.start_bootstrap(socket).ok().unwrap();
     for turn in 0..2 {

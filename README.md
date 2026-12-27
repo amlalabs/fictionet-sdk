@@ -18,26 +18,25 @@ It needs Rust 1.99 or later. This program is a TCP server and its client on
 one network, joined by a loopback device:
 
 ```rust
-use fictionet::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource};
-use fictionet::net::LinkSources;
 use fictionet::net::phy::{Loopback, Medium};
 use fictionet::net::time::Instant;
 use fictionet::net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
-use fictionet::net::{Config, Error, Net};
+use fictionet::net::{Error, Limits, Net, Secrets};
 
 fn main() -> Result<(), Error> {
     let mut device = Loopback::new(Medium::Ip);
     // Fixed here. A real program draws each from a secure random source.
-    let config = Config::new(
-        HardwareAddress::Ip,
-        IsnKey::new([1; 32]),
-        PortSource::new([2; 32]),
-        LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
-        Ipv4IdKey::new([5; 32]),
-    );
-    // Three TCP sockets (a listener and both ends of a connection), each
-    // with 4096 bytes to receive and 4096 to send.
-    let mut net = Net::builder(config).tcp(3, 4096, 4096).build(&mut device, Instant::ZERO)?;
+    let secrets = Secrets {
+        tcp_sequence_numbers: [1; 32],
+        tcp_ports: [2; 32],
+        udp_ports: [3; 32],
+        ipv4_identifications: [4; 32],
+        neighbor_times: [5; 32],
+        duplicate_address_nonces: [6; 32],
+    };
+    // Three TCP sockets: a listener and both ends of a connection.
+    let limits = Limits::new().tcp_sockets(3);
+    let mut net = Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut device, Instant::ZERO)?;
     let address = IpAddress::v4(10, 0, 0, 1);
     net.set_ip_addrs(&[IpCidr::new(address, 24)?])?;
 

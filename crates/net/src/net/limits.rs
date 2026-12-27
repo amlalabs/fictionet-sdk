@@ -2,81 +2,117 @@
 
 use fictionet_stack::sockets::{LayoutError, SocketConfig, SocketLayout, socket_layout};
 
-/// How many TCP connections and UDP sockets a net holds, and the octets of
-/// their buffers: the memory it takes, fixed when it is made.
+/// How many sockets a net holds and the octets of their buffers: the memory
+/// it takes, fixed when it is made.
 ///
-/// [`Limits::new`] holds none of either. [`Limits::tcp`] and
-/// [`Limits::udp`] set the counts and sizes most programs set; the fields
-/// hold the rest, for tuning.
+/// Each limit has its default until its method sets it. With the defaults a
+/// TCP socket takes 195 KiB of memory and a UDP socket 132 KiB (on a 64-bit
+/// machine).
 ///
 /// ```
 /// use fictionet_net::Limits;
 ///
-/// const MAX: Limits = {
-///     let mut limits = Limits::new().tcp(4, 2048, 2048).udp(2, 4, 2048);
-///     // Fewer runs of out-of-order text held per connection, for a small
-///     // device.
-///     limits.tcp.early_runs = 8;
-///     limits
-/// };
+/// const MAX: Limits = Limits::new()
+///     .tcp_sockets(4)
+///     .tcp_receive_bytes(2048)
+///     .tcp_send_bytes(2048)
+///     // Few pieces of out-of-order text, for a small device.
+///     .tcp_early_runs(8)
+///     .udp_sockets(2)
+///     .udp_datagrams(4)
+///     .udp_queue_bytes(2048);
 /// assert!(MAX.layout().is_ok());
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
-    /// The TCP layer's limits; zero connections for no TCP sockets.
-    pub tcp: fictionet_layer_tcp::Config,
-    /// The UDP layer's limits; zero sockets for no UDP sockets.
-    pub udp: fictionet_layer_udp::Config,
+    tcp: fictionet_layer_tcp::Config,
+    udp: fictionet_layer_udp::Config,
 }
 
 impl Limits {
-    /// No TCP connections and no UDP sockets. The other fields hold
-    /// values the layers take: the default early runs and ring of resets,
-    /// and one UDP queue entry of `MIN_RECEIVE_BUFFER` octets.
+    /// No sockets, and the default of every other limit.
     #[must_use]
     pub const fn new() -> Self {
         Self {
             tcp: fictionet_layer_tcp::Config {
                 connections: 0,
-                receive_bytes: 0,
-                send_bytes: 0,
-                runs: fictionet_layer_tcp::runs_for(0),
+                receive_bytes: 65_536,
+                send_bytes: 65_536,
+                runs: fictionet_layer_tcp::runs_for(65_536),
                 early_runs: fictionet_layer_tcp::EARLY_RUNS,
                 resets: fictionet_layer_tcp::RESETS,
             },
             udp: fictionet_layer_udp::Config {
                 sockets: 0,
-                entries: 1,
-                payload_bytes: fictionet_layer_udp::MIN_RECEIVE_BUFFER,
+                entries: 16,
+                payload_bytes: 65_536,
             },
         }
     }
 
-    /// `connections` TCP connections, each with a receive buffer of
-    /// `receive_bytes` octets and a send buffer of `send_bytes`, and a
-    /// scoreboard sized for the send buffer.
+    /// How many TCP sockets, listeners and connections together. The default
+    /// is 0: every `listen` and `connect` answers `Full`.
     #[must_use]
-    pub const fn tcp(
-        mut self,
-        connections: usize,
-        receive_bytes: usize,
-        send_bytes: usize,
-    ) -> Self {
-        self.tcp.connections = connections;
-        self.tcp.receive_bytes = receive_bytes;
-        self.tcp.send_bytes = send_bytes;
-        self.tcp.runs = fictionet_layer_tcp::runs_for(send_bytes);
+    pub const fn tcp_sockets(mut self, count: usize) -> Self {
+        self.tcp.connections = count;
         self
     }
 
-    /// `sockets` UDP sockets (a closed one counts until the datagrams it
-    /// queued have gone), each queue holding `entries` datagrams in
-    /// `payload_bytes` octets.
+    /// The octets of each TCP socket's receive buffer, all of them memory.
+    /// The default is 65,536.
     #[must_use]
-    pub const fn udp(mut self, sockets: usize, entries: usize, payload_bytes: usize) -> Self {
-        self.udp.sockets = sockets;
-        self.udp.entries = entries;
-        self.udp.payload_bytes = payload_bytes;
+    pub const fn tcp_receive_bytes(mut self, bytes: usize) -> Self {
+        self.tcp.receive_bytes = bytes;
+        self
+    }
+
+    /// The octets of each TCP socket's send buffer. The buffer and the record
+    /// of what is on its way take about twice as much memory. The default is
+    /// 65,536.
+    #[must_use]
+    pub const fn tcp_send_bytes(mut self, bytes: usize) -> Self {
+        self.tcp.send_bytes = bytes;
+        self.tcp.runs = fictionet_layer_tcp::runs_for(bytes);
+        self
+    }
+
+    /// How many pieces of out-of-order text each TCP socket holds, each
+    /// piece 16 octets of memory. The default is 256.
+    #[must_use]
+    pub const fn tcp_early_runs(mut self, count: usize) -> Self {
+        self.tcp.early_runs = count;
+        self
+    }
+
+    /// How many resets wait to be sent, for all TCP sockets together, each
+    /// 96 octets of memory. The default is 4.
+    #[must_use]
+    pub const fn tcp_resets(mut self, count: usize) -> Self {
+        self.tcp.resets = count;
+        self
+    }
+
+    /// How many UDP sockets; a closed one counts until the datagrams it
+    /// queued have gone. The default is 0: every `bind_udp` answers `Full`.
+    #[must_use]
+    pub const fn udp_sockets(mut self, count: usize) -> Self {
+        self.udp.sockets = count;
+        self
+    }
+
+    /// How many datagrams each of a UDP socket's two queues holds, each 104
+    /// octets of memory beside its data. The default is 16.
+    #[must_use]
+    pub const fn udp_datagrams(mut self, count: usize) -> Self {
+        self.udp.entries = count;
+        self
+    }
+
+    /// The octets of each of a UDP socket's two queues, all of them memory.
+    /// The default is 65,536, which holds any datagram.
+    #[must_use]
+    pub const fn udp_queue_bytes(mut self, bytes: usize) -> Self {
+        self.udp.payload_bytes = bytes;
         self
     }
 

@@ -1,14 +1,15 @@
 //! A port: its link and its addresses.
 
-use fictionet_core::Address;
+use core::fmt;
+
 use fictionet_core::layer::{Layer, Pulled, Takes};
+use fictionet_core::{Address, DadSource, NdSource};
 use fictionet_interface_packets::{Address4Request, AddressRequest, LinkCall, ToIp};
 use fictionet_layer_ip::{
     Cidr4, Cidr6, GivenAddrs, GivenCidr, IFACE_MAX_ADDR_COUNT, Limit, NO_GIVEN_CIDR, mask4,
     select_source4, select_source6,
 };
-use fictionet_layer_link::{Config, Link, Medium};
-use fictionet_net::LinkSources;
+use fictionet_layer_link::{Config, Link, Medium, Sources};
 use fictionet_net::phy::{Device, Medium as DeviceMedium};
 use fictionet_net::wire::{HardwareAddress, IpCidr};
 
@@ -16,6 +17,31 @@ use crate::kinds::{anycast_of, covers, is_broadcast_of, is_link_local, is_v4, ma
 use crate::message::Neighbor;
 use crate::places::{self, Places};
 use crate::{Counts, Error, Origin};
+
+/// The secrets of a [`Port`]. Each field needs its own 32 fresh random
+/// octets, which the program draws from its platform's secure randomness.
+pub struct LinkSecrets {
+    /// Picks Neighbor Discovery's random times (RFC 4861).
+    pub neighbor_times: [u8; 32],
+    /// Makes the nonces of duplicate address detection (RFC 7527).
+    pub duplicate_address_nonces: [u8; 32],
+}
+
+impl LinkSecrets {
+    const fn into_sources(self) -> Sources {
+        Sources {
+            nd: NdSource::new(self.neighbor_times),
+            dad: DadSource::new(self.duplicate_address_nonces),
+        }
+    }
+}
+
+/// Shows none of the octets.
+impl fmt::Debug for LinkSecrets {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("LinkSecrets").finish_non_exhaustive()
+    }
+}
 
 /// One port of a router: a device, with the router's addresses on its link.
 ///
@@ -194,8 +220,8 @@ impl<D> Port<D> {
 }
 
 impl<D: Device> Port<D> {
-    /// The port on `device`. `hardware_addr`, `random` and `ip_addrs` are as
-    /// for a `Net`; each address's prefix is a network on this link.
+    /// The port on `device`, with `secrets` the program drew. `hardware_addr`
+    /// and `ip_addrs` are as for a `Net`; each address's prefix is a network on this link.
     ///
     /// # Errors
     ///
@@ -203,7 +229,7 @@ impl<D: Device> Port<D> {
     pub fn new(
         device: D,
         hardware_addr: HardwareAddress,
-        random: LinkSources,
+        secrets: LinkSecrets,
         ip_addrs: &[IpCidr],
     ) -> Result<Self, Error> {
         let of_device = device.capabilities();
@@ -221,7 +247,7 @@ impl<D: Device> Port<D> {
             places::empty(),
             medium,
             station,
-            random,
+            secrets.into_sources(),
             mtu,
         );
         let Some(link) = link else {

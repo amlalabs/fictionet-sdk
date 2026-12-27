@@ -89,8 +89,7 @@ fn pair_pipes(medium: Medium) -> (Pipe, Pipe) {
 /// A network on `device` with `hardware`, seeded `seed`, its UDP ports
 /// drawn from `[seed; 32]`, holding [`LIMITS`].
 fn network(device: &mut Pipe, hardware: HardwareAddress, seed: u8) -> OwnedNet {
-    Net::builder(super::net_config_of(hardware, u64::from(seed), seed))
-        .limits(LIMITS)
+    Net::builder(hardware, super::secrets_of(u64::from(seed), seed), LIMITS)
         .build(device, Instant::ZERO)
         .unwrap()
 }
@@ -128,14 +127,20 @@ fn bounded_ingress_distinguishes_arp_vs_socket_packets_and_bounds_work() {
     let (la, lb) = (net_sized(0, 128, 2, 4, MIN), net_sized(0, 128, 2, 4, MIN));
     let mut ma = Memory::new(&la.layout().unwrap());
     let mut mb = Memory::new(&lb.layout().unwrap());
-    let mut a = Net::builder(super::net_config_of(HardwareAddress::Ethernet(mac_a), 1, 1))
-        .limits(la)
-        .build_in(ma.arenas(), &mut da, Instant::ZERO)
-        .unwrap();
-    let mut b = Net::builder(super::net_config_of(HardwareAddress::Ethernet(mac_b), 2, 2))
-        .limits(lb)
-        .build_in(mb.arenas(), &mut db, Instant::ZERO)
-        .unwrap();
+    let mut a = Net::builder(
+        HardwareAddress::Ethernet(mac_a),
+        super::secrets_of(1, 1),
+        la,
+    )
+    .build_in(ma.arenas(), &mut da, Instant::ZERO)
+    .unwrap();
+    let mut b = Net::builder(
+        HardwareAddress::Ethernet(mac_b),
+        super::secrets_of(2, 2),
+        lb,
+    )
+    .build_in(mb.arenas(), &mut db, Instant::ZERO)
+    .unwrap();
     address(&mut a, 1);
     address(&mut b, 2);
 

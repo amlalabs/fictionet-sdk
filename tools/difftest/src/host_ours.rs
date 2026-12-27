@@ -123,14 +123,10 @@ fn network(
     rows: usize,
     tcp_bytes: (usize, usize),
 ) -> HostNet {
-    let settings = config_of(
-        HardwareAddress::Ethernet(EthernetAddress(config.mac)),
-        config.seed,
-    );
+    let hardware = HardwareAddress::Ethernet(EthernetAddress(config.mac));
     let (rx, tx) = tcp_bytes;
-    let mut net: HostNet = net::Net::builder(settings)
-        .tcp(rows, rx, tx)
-        .udp(UDP_SOCKETS, UDP_ENTRIES, UDP_BYTES)
+    let mut net: HostNet = net::Net::builder(hardware, secrets_of(config.seed), net::Limits::new().tcp_sockets(rows).tcp_receive_bytes(rx).tcp_send_bytes(tx)
+        .udp_sockets(UDP_SOCKETS).udp_datagrams(UDP_ENTRIES).udp_queue_bytes(UDP_BYTES))
         .acquiring()
         .ip_arenas()
         .build(device, now)

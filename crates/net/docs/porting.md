@@ -50,13 +50,12 @@ what prints with `{}`, and what dropping the network does.
   `get` and `get_mut`.
 - **Memory is sized once.** `Net::builder` sets
   how many TCP and UDP rows a network has and their buffer sizes
-  (`.tcp(..)`, `.udp(..)`, or a whole `Limits`); every
+  (`Limits`); every
   socket of a protocol has the same buffers. `.build(..)` allocates once;
   `.build_in(..)` takes memory that `net_storage!`
   declares. Nothing grows after.
-- **Randomness is yours.** `Config` takes one
-  secret source per use: TCP sequence numbers, TCP ports, neighbor
-  discovery, and UDP ports when the network has UDP sockets. smoltcp takes
+- **Randomness is yours.** `Secrets` holds one secret for
+  each use, such as TCP sequence numbers and UDP ports. smoltcp takes
   one `random_seed`; lwIP calls `LWIP_RAND()`.
 - **One error type.** Every call returns `Error`, which
   prints with `{}`; a refused call that took a handle gives it back in
@@ -66,7 +65,7 @@ what prints with `{}`, and what dropping the network does.
 
 | smoltcp | Fictionet |
 |---|---|
-| `Interface::new` + `SocketSet::new` | `Net::builder(config).tcp(n, rx, tx).udp(n, entries, bytes).build(&mut device, now)?` |
+| `Interface::new` + `SocketSet::new` | `Net::builder(hardware, secrets, limits).build(&mut device, now)?` |
 | `iface.update_ip_addrs(f)` | `net.set_ip_addrs(&[address])?` (the whole list; refuses an address a host may not hold) |
 | `iface.routes_mut()` | `net.set_routes(&[Route::new_ipv4_gateway(router)])?` (the whole list) |
 | `iface.join_multicast_group(a)` | `net.join_multicast_group(a)` |
@@ -124,26 +123,26 @@ The same program on a `Net`, with a client on the same network, over a
 loopback device, sending it one line:
 
 ```rust
-use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource};
-use fictionet_net::LinkSources;
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
-use fictionet_net::{Error, Net, Config};
+use fictionet_net::{Error, Limits, Net, Secrets};
 
 fn main() -> Result<(), Error> {
     let mut device = Loopback::new(Medium::Ip);
     // Draw each source from your platform's secure randomness.
-    let config = Config::new(
-        HardwareAddress::Ip,
-        IsnKey::new([1; 32]),
-        PortSource::new([2; 32]),
-        LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
-        Ipv4IdKey::new([6; 32]),
-    );
+    let secrets = Secrets {
+        tcp_sequence_numbers: [1; 32],
+        tcp_ports: [2; 32],
+        udp_ports: [3; 32],
+        ipv4_identifications: [4; 32],
+        neighbor_times: [5; 32],
+        duplicate_address_nonces: [6; 32],
+    };
     // The listener, its connection, and the client.
-    let mut net = Net::builder(config).tcp(3, 4096, 4096).build(&mut device, Instant::ZERO)?;
+    let limits = Limits::new().tcp_sockets(3);
+    let mut net = Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut device, Instant::ZERO)?;
     let address = IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24)?;
     net.set_ip_addrs(&[address])?;
 
@@ -203,7 +202,7 @@ fn main() -> Result<(), Error> {
 
 | lwIP | Fictionet |
 |---|---|
-| `netif_add`, `netif_set_up` | `Net::builder(config)..build(..)`, or `.build_in(..)` on static memory |
+| `netif_add`, `netif_set_up` | `Net::builder(hardware, secrets, limits).build(..)`, or `.build_in(..)` on static memory |
 | `netif_set_addr` | `net.set_ip_addrs(&[address])?` and `net.set_routes(&[route])?` |
 | the receive loop and `sys_check_timeouts()` | `net.poll(now, &mut device)`; sleep for `net.poll_delay(now)` |
 | `pbuf` | none: the device lends each frame's bytes in place, and the views lend the socket buffers in place (`send_with`, `recv_with`, `reserve`, `fill_buf`) |
@@ -251,28 +250,28 @@ On a `Net` the callbacks become the work after each poll: `accept` is
 `on_accept`, and the receive is `on_recv`, which takes only what it could
 send. The listener keeps listening on a fresh row after each connection,
 as lwIP's does. A SYN that arrives while the listener has no row free is
-reset, unless `Config::cookie_key` is set; here the second client
+reset, unless `Builder::syn_cookies` is set; here the second client
 connects after the first is accepted.
 
 ```rust
-use fictionet_core::{DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource};
-use fictionet_net::LinkSources;
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
-use fictionet_net::{Error, Net, Config, TcpStream};
+use fictionet_net::{Error, Limits, Net, Secrets, TcpStream};
 
 fn main() -> Result<(), Error> {
     let mut device = Loopback::new(Medium::Ip);
-    let config = Config::new(
-        HardwareAddress::Ip,
-        IsnKey::new([1; 32]),
-        PortSource::new([2; 32]),
-        LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
-        Ipv4IdKey::new([6; 32]),
-    );
+    let secrets = Secrets {
+        tcp_sequence_numbers: [1; 32],
+        tcp_ports: [2; 32],
+        udp_ports: [3; 32],
+        ipv4_identifications: [4; 32],
+        neighbor_times: [5; 32],
+        duplicate_address_nonces: [6; 32],
+    };
     // The listener, two connections, and two clients.
-    let mut net = Net::builder(config).tcp(5, 4096, 4096).build(&mut device, Instant::ZERO)?;
+    let limits = Limits::new().tcp_sockets(5);
+    let mut net = Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut device, Instant::ZERO)?;
     let address = IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24)?;
     net.set_ip_addrs(&[address])?;
 

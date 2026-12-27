@@ -32,11 +32,9 @@ caller's time. -/
 theorem new_network_is_as_asked : NewNetworkIsAsAsked where
   settings := settings_kept
   build R MB driver b dev caps capable now := by
-    rcases NetCalls.build_cases (R := R) (MB := MB) capable b now with ⟨no, run⟩ | ⟨ports, no, run⟩ |
-      ⟨ports, suits, rest⟩
-    · exact ⟨_, run, fun given => no ((ports_iff _ _).mpr given), no_network⟩
-    · exact ⟨_, run, ⟨(ports_iff _ _).mp ports, fun serves => no ((serves_iff _ _ _ _).mpr serves)⟩, no_network⟩
-    have device := And.intro ((ports_iff _ _).mp ports) ((serves_iff _ _ _ _).mp suits)
+    rcases NetCalls.build_cases capable b now with ⟨no, run⟩ | ⟨suits, rest⟩
+    · exact ⟨_, run, fun serves => no ((serves_iff _ _ _ _).mpr serves), no_network⟩
+    have device := (serves_iff _ _ _ _).mp suits
     rcases rest with ⟨no, run⟩ | ⟨taken, no, run⟩ | ⟨taken, fits, no, run⟩ |
       ⟨taken, fits, given, numbered, net, run, memory, fresh, start, asked⟩
     · exact ⟨_, run, ⟨device, no⟩, no_network⟩

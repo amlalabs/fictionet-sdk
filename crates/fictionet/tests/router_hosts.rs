@@ -14,18 +14,13 @@ use fictionet::net::wire::{
     HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address, Ipv6Address,
 };
 use fictionet::net::{
-    Config as NetConfig, Error, Limits, Net, OwnedNet, TcpListener, TcpStream, UdpMetadata,
-    UdpSocket,
+    Error, Limits, Net, OwnedNet, Route, Secrets, TcpListener, TcpStream, UdpMetadata, UdpSocket,
 };
 use fictionet::wire::{
     Config as WireConfig, Dropped, Due, Lane, Link, Memory as WireMemory, Network, Node, Reason,
     Setup, Size, Tables,
 };
 use fictionet::{Address, Prefix, Time};
-use fictionet::{
-    DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource,
-    net::{LinkSources, Route},
-};
 
 struct WorldMem;
 
@@ -270,20 +265,22 @@ fn default_v6_route(router: Ipv6Address) -> Route {
 
 fn make_dual_host(port: usize, id: u8, seed: u8, extra_routes: &[Route]) -> Host {
     let mut dev = PortDev::new(1500);
-    let cfg = NetConfig::new(
-        HardwareAddress::Ip,
-        IsnKey::new([seed; 32]),
-        PortSource::new([seed.wrapping_add(1); 32]),
-        LinkSources {
-            nd: NdSource::new([seed.wrapping_add(2); 32]),
-            dad: DadSource::new([seed.wrapping_add(3); 32]),
-        },
-        Ipv4IdKey::new([seed.wrapping_add(4); 32]),
-    )
-    .udp_ports(UdpPortSource::new([seed.wrapping_add(4); 32]));
-    let limits = Limits::new().tcp(6, 4096, 4096).udp(4, 8, 2048);
-    let mut net = Net::builder(cfg)
-        .limits(limits)
+    let secrets = Secrets {
+        tcp_sequence_numbers: [seed; 32],
+        tcp_ports: [seed.wrapping_add(1); 32],
+        udp_ports: [seed.wrapping_add(4); 32],
+        ipv4_identifications: [seed.wrapping_add(4); 32],
+        neighbor_times: [seed.wrapping_add(2); 32],
+        duplicate_address_nonces: [seed.wrapping_add(3); 32],
+    };
+    let limits = Limits::new()
+        .tcp_sockets(6)
+        .tcp_receive_bytes(4096)
+        .tcp_send_bytes(4096)
+        .udp_sockets(4)
+        .udp_datagrams(8)
+        .udp_queue_bytes(2048);
+    let mut net = Net::builder(HardwareAddress::Ip, secrets, limits)
         .build(&mut dev, Instant::ZERO)
         .expect("build net");
     let cidrs = [

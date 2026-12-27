@@ -22,7 +22,7 @@ use crate::wire::{HardwareAddress, IpAddress, IpCidr, Ipv4Address, Ipv6Address};
 /// The most addresses an interface holds, half of them of each family.
 pub const IFACE_MAX_ADDR_COUNT: usize = fictionet_stack::IFACE_MAX_ADDR_COUNT;
 
-/// An interface's settings, from [`Config`](crate::Config).
+/// An interface's settings, from a [`Builder`](crate::Builder).
 #[derive(Debug)]
 pub struct Config {
     /// The hardware address.

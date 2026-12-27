@@ -46,11 +46,19 @@ impl Device for Sink {
 
 /// A net on `device` holding `addresses`, settled for 3 s.
 fn host(device: &mut Sink, addresses: &[IpCidr]) -> OwnedNet {
-    let config = super::net_config_of(HardwareAddress::Ip, 1, 5);
-    let mut net = Net::builder(config)
-        .limits(Limits::new().tcp(1, 2048, 2048).udp(2, 4, 4096))
-        .build(device, Instant::from_millis(0))
-        .unwrap();
+    let mut net = Net::builder(
+        HardwareAddress::Ip,
+        super::secrets_of(1, 5),
+        Limits::new()
+            .tcp_sockets(1)
+            .tcp_receive_bytes(2048)
+            .tcp_send_bytes(2048)
+            .udp_sockets(2)
+            .udp_datagrams(4)
+            .udp_queue_bytes(4096),
+    )
+    .build(device, Instant::from_millis(0))
+    .unwrap();
     net.set_ip_addrs(addresses).unwrap();
     let mut t = 0;
     while t <= 3000 {

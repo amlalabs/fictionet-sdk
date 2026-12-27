@@ -77,10 +77,16 @@ impl Host {
     /// Holds the address of each family in `held` alone.
     fn new(held: &[bool]) -> Self {
         let mut link = Link::default();
-        let net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
-            .limits(Limits::new().udp(1, 4, 4096))
-            .build(&mut link, Instant::ZERO)
-            .unwrap();
+        let net = Net::builder(
+            HardwareAddress::Ip,
+            super::secrets_of(1, 1),
+            Limits::new()
+                .udp_sockets(1)
+                .udp_datagrams(4)
+                .udp_queue_bytes(4096),
+        )
+        .build(&mut link, Instant::ZERO)
+        .unwrap();
         let mut host = Self { net, link, now: 0 };
         host.hold(held);
         host.run(10);

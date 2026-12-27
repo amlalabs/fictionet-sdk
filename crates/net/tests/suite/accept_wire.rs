@@ -156,10 +156,19 @@ const fn ms(t: i64) -> Instant {
 impl Host {
     pub fn new() -> Self {
         let mut wire = Wire::new(Medium::Ip);
-        let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
-            .limits(Limits::new().tcp(4, 4096, 4096).udp(2, 8, 8192))
-            .build(&mut wire, ms(0))
-            .unwrap();
+        let mut net = Net::builder(
+            HardwareAddress::Ip,
+            super::secrets_of(1, 1),
+            Limits::new()
+                .tcp_sockets(4)
+                .tcp_receive_bytes(4096)
+                .tcp_send_bytes(4096)
+                .udp_sockets(2)
+                .udp_datagrams(8)
+                .udp_queue_bytes(8192),
+        )
+        .build(&mut wire, ms(0))
+        .unwrap();
         net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap()])
             .unwrap();
         Self { net, wire }
@@ -553,10 +562,19 @@ fn accept_wire_a_new_host_asks_for_short_frames() {
             Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1])),
             _ => HardwareAddress::Ip,
         };
-        let mut net = Net::builder(super::net_config_of(address, 1, 1))
-            .limits(Limits::new().tcp(4, 4096, 4096).udp(2, 8, 8192))
-            .build(&mut wire, ms(0))
-            .unwrap();
+        let mut net = Net::builder(
+            address,
+            super::secrets_of(1, 1),
+            Limits::new()
+                .tcp_sockets(4)
+                .tcp_receive_bytes(4096)
+                .tcp_send_bytes(4096)
+                .udp_sockets(2)
+                .udp_datagrams(8)
+                .udp_queue_bytes(8192),
+        )
+        .build(&mut wire, ms(0))
+        .unwrap();
         let six = |last| IpAddress::v6(0x2001, 0xdb8, 0, 0, 0, 0, 0, last);
         net.set_ip_addrs(&[
             IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap(),
@@ -627,10 +645,19 @@ fn accept_wire_short_datagram_has_the_least_frame() {
     for (refuses, goes) in refuses.into_iter().zip([false, true]) {
         let mut wire = Wire::new(Medium::Ethernet);
         let mac = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1]));
-        let mut net = Net::builder(super::net_config_of(mac, 1, 1))
-            .limits(Limits::new().tcp(4, 4096, 4096).udp(2, 8, 8192))
-            .build(&mut wire, ms(0))
-            .unwrap();
+        let mut net = Net::builder(
+            mac,
+            super::secrets_of(1, 1),
+            Limits::new()
+                .tcp_sockets(4)
+                .tcp_receive_bytes(4096)
+                .tcp_send_bytes(4096)
+                .udp_sockets(2)
+                .udp_datagrams(8)
+                .udp_queue_bytes(8192),
+        )
+        .build(&mut wire, ms(0))
+        .unwrap();
         net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap()])
             .unwrap();
         let there = fictionet_net::wire::Ipv4Address::new(10, 0, 0, 9);
@@ -731,10 +758,19 @@ fn accept_wire_whole_frames_go_on_a_device_of_1514_octets() {
                 asked: Vec::new(),
             };
             let mac = HardwareAddress::Ethernet(EthernetAddress(STATION));
-            let mut net = Net::builder(super::net_config_of(mac, 1, 1))
-                .limits(Limits::new().tcp(4, 16384, 16384).udp(2, 8, 8192))
-                .build(&mut wire, ms(0))
-                .unwrap();
+            let mut net = Net::builder(
+                mac,
+                super::secrets_of(1, 1),
+                Limits::new()
+                    .tcp_sockets(4)
+                    .tcp_receive_bytes(16384)
+                    .tcp_send_bytes(16384)
+                    .udp_sockets(2)
+                    .udp_datagrams(8)
+                    .udp_queue_bytes(8192),
+            )
+            .build(&mut wire, ms(0))
+            .unwrap();
             net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap()])
                 .unwrap();
             let there = fictionet_net::wire::Ipv4Address::new(10, 0, 0, 9);

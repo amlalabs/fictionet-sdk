@@ -281,10 +281,19 @@ impl Device for Link {
 #[test]
 fn accept_network_calls_hardware() {
     let mut wire = Link::default();
-    let mut net = Net::builder(super::net_config_of(station(1), 1, 1))
-        .limits(Limits::new().tcp(1, 4096, 4096).udp(1, 4, 2048))
-        .build(&mut wire, ms(0))
-        .unwrap();
+    let mut net = Net::builder(
+        station(1),
+        super::secrets_of(1, 1),
+        Limits::new()
+            .tcp_sockets(1)
+            .tcp_receive_bytes(4096)
+            .tcp_send_bytes(4096)
+            .udp_sockets(1)
+            .udp_datagrams(4)
+            .udp_queue_bytes(2048),
+    )
+    .build(&mut wire, ms(0))
+    .unwrap();
     net.set_ip_addrs(&[cidr(10, 0, 0, 1, 24)]).unwrap();
     sets(&mut net, &[2], |net| net.set_hardware_addr(station(5))).unwrap();
     assert_eq!(net.hardware_addr(), station(5));
@@ -331,10 +340,19 @@ const fn station(last: u8) -> HardwareAddress {
 /// A network on `medium` with no address, and its device.
 fn blank<D: Device + Default>(medium: HardwareAddress) -> (OwnedNet, D) {
     let mut wire = D::default();
-    let net = Net::builder(super::net_config_of(medium, 7, 7))
-        .limits(Limits::new().tcp(1, 4096, 4096).udp(4, 4, 2048))
-        .build(&mut wire, ms(0))
-        .unwrap();
+    let net = Net::builder(
+        medium,
+        super::secrets_of(7, 7),
+        Limits::new()
+            .tcp_sockets(1)
+            .tcp_receive_bytes(4096)
+            .tcp_send_bytes(4096)
+            .udp_sockets(4)
+            .udp_datagrams(4)
+            .udp_queue_bytes(2048),
+    )
+    .build(&mut wire, ms(0))
+    .unwrap();
     (net, wire)
 }
 
