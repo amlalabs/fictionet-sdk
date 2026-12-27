@@ -348,8 +348,8 @@ end SeveralListeners
       emptyBuilt) : Result _) = ok (0#u8, rBad, emptyBuilt) := by
       dsimp only [rBad, reopenRow, defReopen]
       rw [sat_sub_u64_eq 100#u64 1#u64 99#u64 (by decide)]
-    have h := (claim asRef asMut asRefRuns asMutRuns reopenRow rBad (Array.repeat 32#usize 0#u8) emptyBuilt emptyBuilt
-      0#u64 0#u8 syn_unsent_reopen_wit rfl hp).1
+    have h := (claim asRef asMut asRefRuns asMutRuns reopenRow rBad (Array.repeat 32#usize 0#u8) (micros := 0#u64)
+      emptyBuilt emptyBuilt 0#u64 0#u8 syn_unsent_reopen_wit rfl hp).1
     revert h
     decide)
   (pin := 11877842457298121771)

@@ -35,6 +35,6 @@ theorem shrinks_plan_row {row : conn.Conn B E} {key : Array Std.U8 32#usize} {mi
 theorem plan_row.keeps {row : conn.Conn B E} {key : Array Std.U8 32#usize} {micros : Std.U64} {built : output.Built}
     {now : Std.U64} {p : Std.U8 × conn.Conn B E × output.Built} {c : Nat}
     (h : (plan_row i1 i2 i3 i4 row key micros built now).run = ok (p, c)) : Shrinks row p.2.1 :=
-  shrinks_plan_row ((plan_row.erase i1 i2 i3 i4 row key built now p).mpr ⟨c, h⟩)
+  shrinks_plan_row ((plan_row.erase i1 i2 i3 i4 row key micros built now p).mpr ⟨c, h⟩)
 
 end fictionet_layer_tcp.Counted
