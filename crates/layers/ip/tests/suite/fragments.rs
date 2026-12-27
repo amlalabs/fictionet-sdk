@@ -1896,6 +1896,41 @@ fn a_destination_unreachable_over_the_mtu_goes_with_its_quote_cut_to_fit() {
     );
 }
 
+/// A Destination Unreachable quotes as much of the refused datagram as fits in 576 octets, or in the
+/// link's MTU when that is less, as Linux does (`__icmp_send`, `net/ipv4/icmp.c`). RFC 1122 section
+/// 3.2.2 allows more than eight octets of data; RFC 1812 section 4.3.2.3 asks routers for as many as
+/// 576 octets hold.
+#[test]
+fn a_destination_unreachable_quotes_as_much_as_576_octets_hold() {
+    for mtu in [68, 300, 575, 576, 577, 1500] {
+        for data in [0, 7, 8, 9, 40, 227, 528, 529, 1000] {
+            for options in [0, 40] {
+                let length = 20 + options + data;
+                if length > mtu {
+                    continue;
+                }
+                let mut l = layer_at(mtu);
+                let datagram = with_options(frag4(200, 16, 0, false, 0, &counting(data)), options);
+                let Arrival::Up(up) = l.arrive(0, v4in(&datagram)) else {
+                    panic!("a datagram to this host goes up");
+                };
+                l.refused(0, PairRefusal::Neither(up));
+                let out = drain(&mut l, 0);
+                assert_eq!(out.len(), 1, "MTU {mtu}, {data} octets of data");
+                let quoted = length.min(mtu.min(576) - 28);
+                assert_eq!(
+                    &out[0][28..],
+                    &datagram[..quoted],
+                    "MTU {mtu}, {data} octets of data, {options} of options"
+                );
+                assert_eq!(header4(&out[0]).unwrap().total_len, 28 + quoted);
+                assert_eq!(internet(&out[0][..20]), 0);
+                assert_eq!(internet(&out[0][20..]), 0);
+            }
+        }
+    }
+}
+
 /// The Destination Unreachable about a refused datagram comes from the address the datagram was sent
 /// to, held or only taken in under `any_ip`, and has at most the 576 octets that every host takes
 /// (RFC 791 section 3.1), whatever the datagram's options and length.
