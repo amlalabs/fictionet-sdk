@@ -40,7 +40,7 @@ theorem configured_commit_recovers_ip_control
     ∃ (stages : NativeStackConfigureStages before addrs4 addrs4_len addrs6 addrs6_len routing out) (es₂ : List IpConfigEv),
       IpConfiguredPostCommit before addrs6 addrs6_len routing out ∧
       IpConfiguredControlAt hosts ctor c' (liveAddrs4 out.ip) (liveAddresses6 out.ip)
-        (liveRoutes4 out.ip) (liveRoutes6 out.ip) g4 g6 out.ip (g₂ ++ es₂) h₂
+        (triedRoutes4 out.ip) (triedRoutes6 out.ip) g4 g6 out.ip (g₂ ++ es₂) h₂
         (configuredState q out.ip (stages.rechecked q.owed)) := by
   intro c'
   obtain ⟨stages, es₂, _, _, body, post, -⟩ := stack_configure_post_commit_fields hcfg live.rel
@@ -71,7 +71,7 @@ theorem configured_commit_recovers_ip_control_of_stable
     ∃ (stages : NativeStackConfigureStages before addrs4 addrs4_len addrs6 addrs6_len routing out) (es₂ : List IpConfigEv),
       IpConfiguredPostCommit before addrs6 addrs6_len routing out ∧
       IpConfiguredControlAt hosts ctor c' (liveAddrs4 out.ip) (liveAddresses6 out.ip)
-        (liveRoutes4 out.ip) (liveRoutes6 out.ip) g4 g6 out.ip (g₂ ++ es₂) h₂
+        (triedRoutes4 out.ip) (triedRoutes6 out.ip) g4 g6 out.ip (g₂ ++ es₂) h₂
         (configuredState q out.ip (stages.rechecked q.owed)) :=
   configured_commit_recovers_ip_control hcfg
     (IpConfiguredControlAt.of_ipConfigRel_stable (atIp := atIp) (owedEq := owedEq) body hStable)
@@ -104,7 +104,7 @@ theorem configured_commit_recovers_ip_control_of_staged
     ∃ (stages : NativeStackConfigureStages before addrs4 addrs4_len addrs6 addrs6_len routing out) (es₂ : List IpConfigEv),
       IpConfiguredPostCommit before addrs6 addrs6_len routing out ∧
       IpConfiguredControlAt hosts ctor c' (liveAddrs4 out.ip) (liveAddresses6 out.ip)
-        (liveRoutes4 out.ip) (liveRoutes6 out.ip) g4 g6 out.ip (g₂ ++ es₂) h₂
+        (triedRoutes4 out.ip) (triedRoutes6 out.ip) g4 g6 out.ip (g₂ ++ es₂) h₂
         (configuredState q out.ip (stages.rechecked liveOwed)) := by
   intro c'
   obtain ⟨stages⟩ := Stack_configure_native_stages hcfg
@@ -122,7 +122,7 @@ theorem configured_commit_recovers_ip_control_of_staged
     rfl post.gateway6Eq post.v4Ok post.addrs6Eq (fun held => hSixMtu (post.unique_before held))
     post.sixValid post.redirectGateway post.last4Cleared post.last6Cleared.1
     ⟨post.pmtu4Kept.1.trans hPmtu4.1, post.pmtu4Kept.2.trans hPmtu4.2⟩ hPay4 hPay6 body'.live_owed hWire
-    (fun noRoutes => stages.rechecked_owed_ok post.bounds noRoutes post.gateway6Eq
+    (fun noRoutes => stages.rechecked_owed_ok post.bounds (triedRoutes6_eq_nil.mp noRoutes) post.gateway6Eq
       fun f hf => ⟨(hOwedWire f hf).1, (hOwedWire f hf).2.1⟩)
   have hRel' : IpConfigRel hosts ctor out.ip (g₂ ++ es₂) h₂ := ⟨q, _, body'⟩
   refine ⟨stages, es₂, post, {
@@ -164,6 +164,7 @@ theorem next_hop4_lookup
     obtain ⟨s4, hs4, _, ht4⟩ := live.inv.addr4
     have : s4 = ip.host.v4.to_slice := Result.ok_injective hs4.symm
     subst this; simpa only [Array.val_to_slice, liveAddrs4] using ht4
+  replace hlpm := longest4_tried hlpm
   rw [live.inv.routes4Take] at hlpm
   rw [live.inv.cfgEq, he4] at hrun
   exact ⟨sg, hlpm, hrun⟩
@@ -186,6 +187,7 @@ theorem next_hop6_lookup
     have : s6 = ip.host.v6.to_slice := Result.ok_injective hs6.symm
     subst this
     exact congrArg₂ Addresses6.mk (by simpa only [Array.val_to_slice, liveAddrs6] using ht6) live.inv.six.networks.symm
+  replace hlpm := longest6_tried hlpm
   rw [live.inv.routes6Take] at hlpm
   rw [show liveGateway6 ip = c.gateway6 from congrArg Config.gateway6 live.inv.cfgEq, he6] at hrun
   exact ⟨sg, hlpm, hrun⟩

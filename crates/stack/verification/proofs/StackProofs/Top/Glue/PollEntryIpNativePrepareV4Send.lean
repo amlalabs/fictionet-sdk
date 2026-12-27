@@ -63,7 +63,7 @@ theorem native_v4_source_for_error4_spec
         ∃ from_,
           v4.source_for_error4_loop (ipMem R MB) s.host.config s.host.v4 s.host.v4_len s.host.v6 s.host.v6_len
             s.host.last4 s.host.last6 s.host.limit s.host.limit4 s.host.icmp
-            s.host.payload_max s.host.routes4_len s.host.routes6_len s.host.now s.host.last4_until
+            s.host.payload_max s.host.routes4_len s.host.routes6_len s.host.default4 s.host.default6 s.host.now s.host.last4_until
             s.host.last6_until s.host.routes4 s.host.routes6 s.host.want_wake s.host.redirect4_src
             s.host.redirect4_dst s.host.redirect4_tos s.host.redirect4_set s.host.redirect4_gw
             s.host.groups4_len s.host.groups6_len s.host.groups4 s.host.groups6 s.host.pmtu6

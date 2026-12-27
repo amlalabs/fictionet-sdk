@@ -57,7 +57,8 @@ theorem lost_hop (stood : Stood codeOffsets s n state m g r) (rest : AtRest stat
     rw [← holds.link, bare] at is
     cases medium : m.base.medium <;> simp [medium] at is ⊢
   refine ⟨hop, stood.with_.made.asks reached stood.with_.records holds bare made asks,
-    ⟨holds.medium.trans ether, told.resolve_left (by rw [none_ ether]; exact List.not_mem_nil)⟩,
+    ⟨holds.medium.trans ether,
+      (told.resolve_left (by rw [none_ ether]; exact List.not_mem_nil)).imp fun _ => .imp_right fun up => ⟨_, up⟩⟩,
     ⟨e, there, _, bytes, tos, above, ?_, ?_, down, up⟩, _, more, lost⟩
   · exact congrArg RfcFormIpReading.ipAddrOf (tcpToAddr_inj source)
   · exact congrArg RfcFormIpReading.ipAddrOf (tcpToAddr_inj destination)

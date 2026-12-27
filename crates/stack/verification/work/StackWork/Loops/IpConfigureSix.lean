@@ -144,7 +144,7 @@ theorem host_add6_six (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl R
 /-- The fields `Host.hold6_loop` answers, read from a host. -/
 abbrev hold6Fields (h : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :=
   (h.config, h.v4, h.v4_len, h.v6, h.v6_len, h.last4, h.last6, h.limit, h.limit4, h.icmp,
-    h.payload_max, h.routes4_len, h.routes6_len, h.now, h.last4_until, h.last6_until, h.routes4,
+    h.payload_max, h.routes4_len, h.routes6_len, h.default4, h.default6, h.now, h.last4_until, h.last6_until, h.routes4,
     h.routes6, h.want_wake, h.redirect4_src, h.redirect4_dst, h.redirect4_tos, h.redirect4_set,
     h.redirect4_gw, h.groups4_len, h.groups6_len, h.groups4, h.groups6, h.pmtu6, h.path_mtu_entries,
     h.has_pmtu4, h.has_pmtu6, h.ident4, h.link_mtu6, h.six.addresses, h.six.len,

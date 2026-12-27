@@ -36,7 +36,7 @@ theorem IpEgressClockReadyAt.of_arrive {tick : U64} {s next : StackDriven.IpStat
     fun live => (atTick live).2.trans timeEq.symm, fun nonempty => ?_⟩
   obtain ⟨was, same⟩ := atTick (.of_routes6 nonempty)
   rcases IpLayerTop.arrive_last_route6 StackDriven.ipMem_laws ran with ⟨route, end_⟩ | ⟨route, -⟩
-  · rw [route, end_, same, ← was]; exact ready.fresh (routes.liveRoutes6_eq ▸ nonempty)
+  · rw [route, end_, same, ← was]; exact ready.fresh (routes.has_routes6 nonempty)
   · rw [route]; exact .inl rfl
 
 #print axioms IpEgressClockReadyAt.of_arrive

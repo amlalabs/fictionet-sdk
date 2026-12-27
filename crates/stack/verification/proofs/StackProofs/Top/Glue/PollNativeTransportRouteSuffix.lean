@@ -110,7 +110,7 @@ private theorem transport_wrap_v4_suffix
   have clean' : IpNativeStaticRoutes6Clean r6 q₂.paths :=
     atSt.clean6.of_same_routes routes
   have reached := atSt.of_routed_suffix_with_paths localRun (atSt.hops_after localRun)
-    after fitted.settled.limits fitted.limit4_eq (Prod.mk.inj (wrap_held4 actual)).2.trans noStale' clean'
+    after fitted.settled fitted.limit4_eq (Prod.mk.inj (wrap_held4 actual)).2.trans noStale' clean'
     (by rw [shape]; exact atSt.v6_entries) latest (by rw [shape]) below above up down rfl
     (atSt.control.after localRun) (by simp [xs])
   have frameEvent : NativeTransportFrameEvent s'.host.now.val s.host.now.val
@@ -190,7 +190,7 @@ private theorem transport_wrap_v6_suffix
     apply List.Forall₂.cons _ .nil
     simp [RfcFormIpReading.ipReading, frame, ipAddrOf_eq, ipWire_eq_ev]
   have reached := atSt.of_routed_suffix localRun (atSt.hops_after localRun)
-    after fitted.settled.limits fitted.limit4_eq redirect
+    after fitted.settled fitted.limit4_eq redirect
     (by rw [shape]) (by rw [shape]; exact atSt.v6_entries) latest (by rw [shape]) below above up down
     (taken := by simp [xs])
   have frameEvent : NativeTransportFrameEvent s'.host.now.val s.host.now.val

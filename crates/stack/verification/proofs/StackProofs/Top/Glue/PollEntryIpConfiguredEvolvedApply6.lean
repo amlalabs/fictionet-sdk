@@ -29,7 +29,7 @@ theorem apply6_static_spec
     (hsmall : s.host.six.len.val ≤ 8) (hfit : SixFitBounds s)
     (hvalid : ∀ e ∈ s.host.six.addresses.val.take s.host.six.len.val,
       e.«prefix».val ≤ 128 ∧ e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1)
-    (hr6 : liveRoutes6 s = r6) (fs : List StackBoundary.Frame)
+    (hr6 : triedRoutes6 s = r6) (fs : List StackBoundary.Frame)
     (howed : Owes (StackEffect.Tx.ipMem R MB) s.host.icmp fs)
     (hcnt : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max) :
     ∃ s', Apply6StaticPost s now r6 fs s' := by

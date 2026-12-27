@@ -45,25 +45,31 @@ example {six₀ : StartSix} (ip : StackDriven.IpState R MB) :
     ¬ IpPlaces six₀ { ip with host := { ip.host with route_limits := (8#usize, 4#usize) } } :=
   fun places => absurd (show (4 : Nat) = 8 from congrArg (·.2.2.val) places.1) (by decide)
 
+/-- A call of IP among the hypotheses leaves what only a configuration and the setters decide. -/
+macro "same_settled" : tactic =>
+  `(tactic| first
+    | exact (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws (by assumption))).settled
+    | exact (SameFitted.of (IpLayerTop.want_reads StackDriven.ipMem_laws (by assumption))).settled
+    | exact (SameFitted.of ((IpLayerTop.wrap_reads StackDriven.ipMem_laws (by assumption)).mono fun _ _ => IpLayerTop.Wrapped.fitted)).settled
+    | exact (SameFitted.of (IpLayerTop.emit_reads StackDriven.ipMem_laws (by assumption))).settled
+    | exact (SameFitted.of (IpLayerTop.unsent_reads StackDriven.ipMem_laws (by assumption))).settled
+    | exact (SameFitted.of (IpLayerTop.prepare_reads StackDriven.ipMem_laws (by assumption))).settled
+    | exact SameSettled.of (IpLayerTop.refused_reads StackDriven.ipMem_laws (by assumption))
+    | exact SameSettled.of (IpLayerTop.release_reads StackDriven.ipMem_laws (by assumption))
+    | exact (SameFitted.of (IpLayerTop.path_too_big_reads StackDriven.ipMem_laws (by assumption))).settled
+    | exact (SameFitted.of (IpLayerTop.set_acquiring4_reads StackDriven.ipMem_laws (by assumption))).settled
+    | exact (SameFitted.of_reads fun _ => IpLayerTop.unblocked_reads (by assumption)).settled
+    | exact (SameFitted.of (IpLayerTop.lower_progress_reads StackDriven.ipMem_laws (by assumption))).settled
+    | exact (SameFitted.of (IpLayerTop.expire_reads StackDriven.ipMem_laws (by assumption))).settled
+    | exact (SameFitted.of (IpLayerTop.apply6_reads StackDriven.ipMem_laws (by assumption))).settled)
+
 /-- The limits of IP's tables are the same after a call of IP among the hypotheses. -/
 macro "keeps_places" : tactic =>
-  `(tactic| first
-    | rfl
-    | assumption
-    | exact (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws (by assumption))).settled.limits
-    | exact (SameFitted.of (IpLayerTop.want_reads StackDriven.ipMem_laws (by assumption))).settled.limits
-    | exact (SameFitted.of ((IpLayerTop.wrap_reads StackDriven.ipMem_laws (by assumption)).mono fun _ _ => IpLayerTop.Wrapped.fitted)).settled.limits
-    | exact (SameFitted.of (IpLayerTop.emit_reads StackDriven.ipMem_laws (by assumption))).settled.limits
-    | exact (SameFitted.of (IpLayerTop.unsent_reads StackDriven.ipMem_laws (by assumption))).settled.limits
-    | exact (SameFitted.of (IpLayerTop.prepare_reads StackDriven.ipMem_laws (by assumption))).settled.limits
-    | exact (SameSettled.of (IpLayerTop.refused_reads StackDriven.ipMem_laws (by assumption))).limits
-    | exact (SameSettled.of (IpLayerTop.release_reads StackDriven.ipMem_laws (by assumption))).limits
-    | exact (SameFitted.of (IpLayerTop.path_too_big_reads StackDriven.ipMem_laws (by assumption))).settled.limits
-    | exact (SameFitted.of (IpLayerTop.set_acquiring4_reads StackDriven.ipMem_laws (by assumption))).settled.limits
-    | exact (SameFitted.of_reads fun _ => IpLayerTop.unblocked_reads (by assumption)).settled.limits
-    | exact (SameFitted.of (IpLayerTop.lower_progress_reads StackDriven.ipMem_laws (by assumption))).settled.limits
-    | exact (SameFitted.of (IpLayerTop.expire_reads StackDriven.ipMem_laws (by assumption))).settled.limits
-    | exact (SameFitted.of (IpLayerTop.apply6_reads StackDriven.ipMem_laws (by assumption))).settled.limits)
+  `(tactic| first | rfl | assumption | exact SameSettled.limits (by same_settled))
+
+/-- The routes are as they were set after a call of IP among the hypotheses. -/
+macro "keeps_tables" : tactic =>
+  `(tactic| first | rfl | assumption | exact SameSettled.liveTables_eq (by same_settled))
 
 /-- IP has the start's places: of a relation at the state before the call, kept by the call. Each
 relation adds its own rule. -/
@@ -99,7 +105,7 @@ private theorem runs_places6 {Ev : Type} {Step : IpEvolvedState → Ev → IpEvo
     (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) Step l st) :
     st.places6 = six₀.places := by
   induction runs with
-  | nil start => exact start.1.2.2.2.2.2
+  | nil start => exact start.1.2.2.2.2.2.1
   | snoc _ step ih => exact (keeps step).trans ih
 
 theorem ipNativeEvolvedRuns_places6 {l : List IpEvolvedEv}

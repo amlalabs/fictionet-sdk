@@ -68,8 +68,7 @@ theorem IpEvolvedAt.kept_setting {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 :
   have runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
       (l ++ [.setting ev]) st' := .snoc atSt.runs step
   have init : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.setting ev]) st' :=
-    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
-      runs
+    runs_any_start runs
   have above : ipEvolvedAbove c₀ (.setting ev) = [] := by
     cases ev with
     | timeout ms ok => exact absurd rfl (quiet ms ok)

@@ -454,18 +454,11 @@ theorem ipEvolved_v4_entered
       (LeftOwed (StackEffect.Tx.ipMem R MB) h0 (callNow now) → LeftOwed (StackEffect.Tx.ipMem R MB) s.host (callNow now)) ∧
       h0.redirect4_set = s.host.redirect4_set ∧ redirOf h0 = redirOf s.host ∧
       (h0.now = s.host.now ∨ h0.now.val = t) := by
-  have hr4_len : r4.length = s.host.routes4_len.val := by
-    rw [← atSt.inv.routes4Take]; unfold liveRoutes4
-    rw [List.length_take, s.host.routes4.property]; exact Nat.min_eq_left atSt.inv.routes4Len
+  have empty : s.host.routes4_len = 0#usize ↔ r4 = [] := atSt.inv.routes4Take ▸ triedRoutes4_empty
   by_cases hr4 : r4 = []
-  · have hr4z : (s.host.routes4_len != 0#usize) = false := by
-      have hv : s.host.routes4_len.val = 0 := by rw [← hr4_len, hr4]; rfl
-      have : s.host.routes4_len = 0#usize := UScalar.eq_of_val_eq hv; simp [this]
+  · have hr4z : (s.host.routes4_len != 0#usize) = false := by simp [empty.mpr hr4]
     exact ⟨s.host, by simp [hr4z], atSt.inv, ht, id, rfl, rfl, Or.inl rfl⟩
-  · have hr4nz : (s.host.routes4_len != 0#usize) = true := by
-      have hpos : 0 < r4.length := List.length_pos_iff.mpr hr4
-      have hne : s.host.routes4_len ≠ 0#usize := fun hz => by rw [hz] at hr4_len; change r4.length = 0 at hr4_len; omega
-      simpa using hne
+  · have hr4nz : (s.host.routes4_len != 0#usize) = true := by simpa using mt empty.mp hr4
     have hcn_lt : (callNow now).val < U64.max := by rw [callNow_val]; have := atSt.inv.nowBelowMax; omega
     have hcn_id : callNow (callNow now) = callNow now := UScalar.eq_of_val_eq (by rw [callNow_val]; omega)
     obtain ⟨h0, hset_ok, h0_now, _, _, hinv0⟩ := atSt.inv.with_set_now_later (callNow now)

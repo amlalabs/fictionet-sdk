@@ -71,29 +71,6 @@ theorem ipEvolvedRfc_clock_eq
       max (min now.val (U64.max - 1)) s.host.now.val := by
   simp only [Machines.Rfc.clock, Machines.callTime, atSt.now_eq]
 
-theorem IpEvolvedAt.snoc_routed
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
-    {st : IpEvolvedState} {q' : Whole.State} {ev : Whole.Ev}
-    {lookupNow : Nat} {sg4 : Option U32} {sg6 : Option U128}
-    (atSt : IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (hNr : ¬ ev.Reconfig)
-    (hTime : lookupNow = st.q.aged ∨
-      (Whole.wholeAnyIds4 (hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩ 0) ipChoices).time ev = some lookupNow)
-    (hR4 : ∀ gw, sg4 = some gw → ∃ dst4,
-      LongestPrefixRoute4 (r4.map toSpecRoute4) dst4 lookupNow (some gw.bv))
-    (hR6 : ∀ gw, sg6 = some gw → ∃ dst6,
-      LongestPrefixRoute6 (r6.map toSpecRoute6) dst6 lookupNow (some gw.bv))
-    (hStep : Whole.Step (hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) sg4 sg6) ipChoices st.q ev q')
-    (quiet : ¬ ev.SetsHost := by not_sets_host) (silent : ev.readsIds4 = false := by reads_no_ids4) :
-    Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
-      (l ++ [.routed ev lookupNow sg4 sg6]) { st with q := q' } :=
-  .snoc atSt.runs ⟨quiet, hNr, hTime, by rw [atSt.routes4Eq]; exact hR4, by rw [atSt.routes6Eq]; exact hR6,
-    q', .quiet (by rw [atSt.hostConfig_eq]; exact hStep) silent, rfl⟩
-
 /-- Append an arbitrary event suffix `es` and call suffix `xs` to `Kept`,
 given that the new trace runs to `st'` and the four I/O channels match. -/
 theorem kept_evolved_append
@@ -161,7 +138,8 @@ theorem runs_normal_of_whole
     (hHostCfg : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hNr : ∀ ev ∈ evs, ¬ ev.Reconfig) (hNs : ∀ ev ∈ evs, ¬ ev.SetsHost)
     (hRuns : Machines.Rfc.Runs (· = st.q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) evs q')
-    (hRd : ∀ e ∈ evs, e.readsIds4 = false) :
+    (hRd : ∀ e ∈ evs, e.readsIds4 = false)
+    (stays : ∀ e ∈ evs, ∀ st q, IpEvolvedState.after st e q = { st with q := q }) :
     Machines.Rfc.Runs (· = st) (IpEvolvedStep c₀) (evs.map .normal) { st with q := q' } := by
   induction hRuns with
   | nil h0 => subst h0; exact .nil rfl
@@ -171,12 +149,14 @@ theorem runs_normal_of_whole
     have hns_pre : ∀ ev ∈ es, ¬ ev.SetsHost := fun ev hm => hNs ev (List.mem_append_left _ hm)
     have hnr_e : ¬ e.Reconfig := hNr e (List.mem_append_right _ (List.mem_singleton_self _))
     rw [List.map_append, List.map_singleton]
-    refine .snoc (ih hnr_pre hns_pre fun x hx => hRd x (List.mem_append_left _ hx))
-      (IpEvolvedStep.normal (hNs e (List.mem_append_right _ (List.mem_singleton_self _))) q2 hnr_e ?_
-        (hRd e (List.mem_append_right _ (List.mem_singleton_self _))))
+    refine .snoc (ih hnr_pre hns_pre (fun x hx => hRd x (List.mem_append_left _ hx))
+        fun x hx => stays x (List.mem_append_left _ hx))
+      (IpEvolvedStep.normal_stays (hNs e (List.mem_append_right _ (List.mem_singleton_self _))) q2 hnr_e ?_
+        (hRd e (List.mem_append_right _ (List.mem_singleton_self _)))
+        (stays e (List.mem_append_right _ (List.mem_singleton_self _)) _ _))
     have hhc : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
       have h6 : q1.six = st.q.six ∧ q1.slots = st.q.slots ∧ (st.hosts c₀).now q1 = (st.hosts c₀).now st.q := by
-        clear hNr hNs hRd ih hstep hnr_e hnr_pre
+        clear hNr hNs hRd stays ih hstep hnr_e hnr_pre
         induction hpre with
         | nil h0 => subst h0; exact ⟨rfl, rfl, rfl⟩
         | @snoc _ _ _ e' _ hst' ih' =>
@@ -313,9 +293,9 @@ theorem ipEvolvedInv_of_hostSameCore
     sent4Ids := by rw [hqSent4, hid, hnow]; exact h.sent4Ids
     heldNone := by rw [hqHeld]; exact h.heldNone
     routes4Len := by rw [hr4l]; exact h.routes4Len
-    routes4Take := by show h'.routes4.val.take h'.routes4_len.val = r4; rw [hr4, hr4l]; exact h.routes4Take
+    routes4Take := by rw [← h.routes4Take, triedRoutes4, triedRoutes4, liveRoutes4, liveRoutes4, hr4, hr4l, hcore.default4]
     routes6Len := by rw [hr6l]; exact h.routes6Len
-    routes6Take := by show h'.routes6.val.take h'.routes6_len.val = r6; rw [hr6, hr6l]; exact h.routes6Take
+    routes6Take := by rw [← h.routes6Take, triedRoutes6, triedRoutes6, liveRoutes6, liveRoutes6, hr6, hr6l, hcore.default6]
     agedLe := by rw [hqAged, hnow]; exact h.agedLe
     slotsFrozen := by rw [hqSlots]; exact h.slotsFrozen
     ringFrozen := by rw [hqRing, hcnt']; exact h.ringFrozen
@@ -507,7 +487,6 @@ end EvolvedInvHelpers
 
 
 #print axioms ipEvolvedRfc_clock_eq
-#print axioms IpEvolvedAt.snoc_routed
 #print axioms kept_evolved_append
 #print axioms controlOnly_of_evolvedAt
 #print axioms runs_normal_of_whole

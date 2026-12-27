@@ -18,7 +18,7 @@ variable {R MB : Usize} {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : L
 
 /-- `v4_held_native_spec` for a host that takes in no IPv4 address. -/
 theorem v4_held_native_none_taken {host : StackHost R MB} (valid : RoutedConfigOk c e4 e6 g4 g6)
-    (config : host.config = c) (routes : host.routes4.val.take host.routes4_len.val = r4)
+    (config : host.config = c) (routes : (ipAdmissionView host).tried4 = r4)
     (plain4 : c.any_ip = false ∨ r4 = [])
     (addr4 : ∃ a, (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok a ∧
       host.v4_len.val ≤ a.length ∧ a.val.take host.v4_len.val = e4)

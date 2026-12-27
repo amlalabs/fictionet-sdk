@@ -80,13 +80,22 @@ private def rowOf (r : given.GivenRoute) : Option routes.Route4 :=
 /-- The IPv4 rows in use. -/
 def rowsOf (table : given.Routing) : List routes.Route4 := table.routes4.val.take table.routes4_len.val
 
-/-- One route goes at the end of the rows, or is the default gateway and stands in no row. -/
-private theorem routeStep_rows (own : List fictionet_core.addresses.Cidr) (table : given.Routing) (r : given.GivenRoute)
-    (room : table.routes4_len.val < 8) :
-    let next := IpGiven.routeStep own table r
+/-- An IPv4 default route through a router that is not the host itself. -/
+private abbrev default4 (own : List fictionet_core.addresses.Cidr) : given.GivenRoute → Bool :=
+  IpGiven.isDefault own (.V4 (Array.repeat 4#usize 0#u8))
+
+private theorem isDefault_v4 (own : List fictionet_core.addresses.Cidr) (via : Std.Array U8 4#usize) :
+    IpGiven.isDefault own (.V4 via) = default4 own := by
+  funext ⟨⟨net, _⟩, router, _, _⟩
+  cases net <;> cases router <;> rfl
+
+/-- One of the routes `all` goes at the end of the rows, or is their only default route and stands in no row. -/
+private theorem routeStep_rows (own : List fictionet_core.addresses.Cidr) (all : List given.GivenRoute)
+    (table : given.Routing) (r : given.GivenRoute) (room : table.routes4_len.val < 8) :
+    let next := IpGiven.routeStep own all table r
     next.routes4_len.val ≤ table.routes4_len.val + 1 ∧
     (rowsOf next = rowsOf table ++ (rowOf r).toList ∧ next.gateway4 = table.gateway4 ∨
-      rowsOf next = rowsOf table ∧ table.gateway4 = 0#u32 ∧ r.expires_at = none ∧
+      rowsOf next = rowsOf table ∧ all.countP (default4 own) = 1 ∧ default4 own r = true ∧ r.expires_at = none ∧
         ∃ row, rowOf r = some row ∧ row.prefix_len.val = 0 ∧ next.gateway4 = row.gateway) := by
   have succ : (⟨table.routes4_len.bv + BitVec.ofNat _ 1⟩ : Usize).val = table.routes4_len.val + 1 := by
     obtain ⟨z, run, value⟩ := Library.ok_of_spec (Usize.add_spec (x := table.routes4_len) (y := 1#usize) (by scalar_tac))
@@ -97,35 +106,50 @@ private theorem routeStep_rows (own : List fictionet_core.addresses.Cidr) (table
   case V4.V4 net via =>
     split_ifs with default
     · simp only [Bool.and_eq_true, beq_iff_eq, Option.isNone_iff_eq_none] at default
-      exact ⟨Nat.le_succ _, .inr ⟨rfl, UScalar.eq_of_val_eq default.2, default.1.1.2, _, rfl, default.1.2, rfl⟩⟩
+      obtain ⟨⟨⟨other, never⟩, zero⟩, one⟩ := default
+      rw [isDefault_v4] at one
+      exact ⟨Nat.le_succ _, .inr ⟨rfl, one, by simpa [IpGiven.isDefault, IpGiven.sameFamily, zero] using other,
+        never, _, rfl, zero, rfl⟩⟩
     · refine ⟨succ.le, .inl ⟨?_, rfl⟩⟩
       simp only [rowsOf, succ, Array.set_val_eq, Option.toList_some]
       exact IpGiven.take_set_succ _ _ _ (by simp; omega)
   all_goals (try split_ifs) <;> exact ⟨Nat.le_succ _, .inl ⟨(List.append_nil _).symm, by trivial⟩⟩
 
 /-- What IP has of the routes given: a row for each that is not the default gateway, and nothing else. -/
-private structure Holds (rs : List given.GivenRoute) (table : given.Routing) : Prop where
+private structure Holds (own : List fictionet_core.addresses.Cidr) (rs : List given.GivenRoute)
+    (table : given.Routing) : Prop where
   few : table.routes4_len.val ≤ rs.length
   origin : ∀ row ∈ rowsOf table, ∃ r ∈ rs, rowOf r = some row
   all : ∀ r ∈ rs, ∀ row, rowOf r = some row → row ∈ rowsOf table ∨
     row.prefix_len.val = 0 ∧ (row.gateway ≠ 0#u32 → table.gateway4 ≠ 0#u32)
   gateway : table.gateway4 = 0#u32 ∨
-    ∃ r ∈ rs, ∃ row, rowOf r = some row ∧ row.prefix_len.val = 0 ∧ r.expires_at = none ∧ row.gateway = table.gateway4
+    ∃ r ∈ rs, default4 own r = true ∧
+      ∃ row, rowOf r = some row ∧ row.prefix_len.val = 0 ∧ r.expires_at = none ∧ row.gateway = table.gateway4
 
-private theorem holds_routing (own : List fictionet_core.addresses.Cidr) (rs : List given.GivenRoute) (few : rs.length ≤ 8) :
-    Holds rs (rs.foldl (IpGiven.routeStep own) given.Routing.NONE) := by
+/-- A gateway held is a default route, so the only default route of all finds none held. -/
+private theorem holds_routing (own : List fictionet_core.addresses.Cidr) {all : List given.GivenRoute}
+    (few : all.length ≤ 8) {rs : List given.GivenRoute} (first : rs <+: all) :
+    Holds own rs (rs.foldl (IpGiven.routeStep own all) given.Routing.NONE) := by
   induction rs using List.reverseRecOn with
   | nil =>
     have empty : given.Routing.NONE.routes4_len.val = 0 := by simp [given.Routing.NONE]
     exact ⟨by simp [empty], by simp [rowsOf, empty], by simp, .inl (by simp [given.Routing.NONE])⟩
   | append_singleton done r ih =>
-    simp only [List.length_append, List.length_singleton] at few
-    obtain ⟨short, origin, all, gateway⟩ := ih (by omega)
+    have within := first.length_le
+    simp only [List.length_append, List.length_singleton] at within
+    obtain ⟨short, origin, every, gateway⟩ := ih ((List.prefix_append ..).trans first)
+    have free (one : all.countP (default4 own) = 1) (is : default4 own r = true) :
+        (done.foldl (IpGiven.routeStep own all) given.Routing.NONE).gateway4 = 0#u32 :=
+      gateway.resolve_right fun ⟨old, there, default, _⟩ => by
+        have two := first.sublist.countP_le (p := default4 own)
+        have := List.countP_pos_iff.mpr ⟨old, there, default⟩
+        simp only [List.countP_append, List.countP_singleton, is, ↓reduceIte] at two
+        omega
     rw [List.foldl_append, List.foldl_cons, List.foldl_nil]
-    obtain ⟨len, step⟩ := routeStep_rows own _ r (Nat.lt_of_le_of_lt short few)
+    obtain ⟨len, step⟩ := routeStep_rows own all _ r (Nat.lt_of_le_of_lt short (by omega))
     constructor
     · grind
-    all_goals rcases step with ⟨rows, same⟩ | ⟨rows, free, never, row, is, zero, same⟩ <;> grind
+    all_goals rcases step with ⟨rows, same⟩ | ⟨rows, one, is_, never, row, is, zero, same⟩ <;> grind
 
 private theorem rowOf_reads {r : given.GivenRoute} {row : routes.Route4} (is : rowOf r = some row) :
     row.prefix_len = r.cidr.length ∧ row.gateway.val = valueOf r.via_router ∧
@@ -175,14 +199,14 @@ variable {own : List fictionet_core.addresses.Cidr} {rs : List given.GivenRoute}
 
 /-- The router that IP takes, of the row it selected or else the default gateway, is the one of a best route. -/
 theorem best_router {hop : U32} (few : rs.length ≤ 8) (soon : clock.toNat / 1000 < U64.max)
-    (chosen : LongestPrefixRoute4 ((rowsOf (rs.foldl (IpGiven.routeStep own) given.Routing.NONE)).map toSpecRoute4)
+    (chosen : LongestPrefixRoute4 ((rowsOf (rs.foldl (IpGiven.routeStep own rs) given.Routing.NONE)).map toSpecRoute4)
       dst.bv (clock.toNat / 1000) (selected.map UScalar.bv))
     (router : selected = some hop ∨ selected = none ∧
-      (rs.foldl (IpGiven.routeStep own) given.Routing.NONE).gateway4 = hop ∧ hop ≠ 0#u32) :
+      (rs.foldl (IpGiven.routeStep own rs) given.Routing.NONE).gateway4 = hop ∧ hop ≠ 0#u32) :
     ∃ r ∈ rs, Leads clock dst.val r ∧ hop.val = valueOf r.via_router ∧
       ∀ other ∈ rs, Leads clock dst.val other → other.cidr.length.val ≤ r.cidr.length.val := by
-  have table := holds_routing own rs few
-  have best {row : routes.Route4} (longest : ∀ other ∈ rowsOf (rs.foldl (IpGiven.routeStep own) given.Routing.NONE),
+  have table := holds_routing own few (List.prefix_refl rs)
+  have best {row : routes.Route4} (longest : ∀ other ∈ rowsOf (rs.foldl (IpGiven.routeStep own rs) given.Routing.NONE),
         routeMatches4 (clock.toNat / 1000) dst.bv (toSpecRoute4 other) → other.prefix_len.val ≤ row.prefix_len.val) :
       ∀ other ∈ rs, Leads clock dst.val other → other.cidr.length.val ≤ row.prefix_len.val := by
     intro other mem leads
@@ -198,7 +222,7 @@ theorem best_router {hop : U32} (few : rs.length ≤ 8) (soon : clock.toNat / 10
     obtain ⟨len, router, -⟩ := rowOf_reads is
     exact ⟨r, there, (matches_iff is soon dst).mp leads, (congrArg BitVec.toNat via).symm.trans router,
       len ▸ best fun other mem => longest _ (List.mem_map_of_mem mem)⟩
-  · rcases table.gateway with none | ⟨r, there, row, is, zero, never, via⟩
+  · rcases table.gateway with none | ⟨r, there, -, row, is, zero, never, via⟩
     · exact absurd (same.symm.trans none) set
     obtain ⟨len, router, expires⟩ := rowOf_reads is
     have hopIs : row.gateway = hop := via.trans same
@@ -211,13 +235,13 @@ theorem best_router {hop : U32} (few : rs.length ≤ 8) (soon : clock.toNat / 10
 
 /-- When IP selected no row and has no default gateway, no route leads there. -/
 theorem no_router (few : rs.length ≤ 8) (soon : clock.toNat / 1000 < U64.max)
-    (chosen : LongestPrefixRoute4 ((rowsOf (rs.foldl (IpGiven.routeStep own) given.Routing.NONE)).map toSpecRoute4)
+    (chosen : LongestPrefixRoute4 ((rowsOf (rs.foldl (IpGiven.routeStep own rs) given.Routing.NONE)).map toSpecRoute4)
       dst.bv (clock.toNat / 1000) none)
-    (none_ : (rs.foldl (IpGiven.routeStep own) given.Routing.NONE).gateway4 = 0#u32) :
+    (none_ : (rs.foldl (IpGiven.routeStep own rs) given.Routing.NONE).gateway4 = 0#u32) :
     ∀ r ∈ rs, ¬ Leads clock dst.val r := by
   intro r mem leads
   obtain ⟨row, is⟩ := row_of_leads leads
-  rcases (holds_routing own rs few).all r mem row is with there | ⟨-, set⟩
+  rcases (holds_routing own few (List.prefix_refl rs)).all r mem row is with there | ⟨-, set⟩
   · exact chosen _ (List.mem_map_of_mem there) ((matches_iff is soon dst).mpr leads)
   · exact set (fun zero => leads.2.2.1 (by rw [← (rowOf_reads is).2.1, zero]; rfl)) none_
 
@@ -236,8 +260,8 @@ open Classical in
 any other to a router of the best route that leads there at `clock`, which is no broadcast address. -/
 theorem hop4_right {c : Config} {e4 : List Cidr4} {src hop : U32} {tos : U8}
     (few : rs.length ≤ 8) (sizes : ∀ e ∈ e4, e.«prefix».val ≤ 32) (soon : clock.toNat / 1000 < U64.max)
-    (gateway : c.gateway4 = (rs.foldl (IpGiven.routeStep own) given.Routing.NONE).gateway4)
-    (chosen : LongestPrefixRoute4 ((rowsOf (rs.foldl (IpGiven.routeStep own) given.Routing.NONE)).map toSpecRoute4)
+    (gateway : c.gateway4 = (rs.foldl (IpGiven.routeStep own rs) given.Routing.NONE).gateway4)
+    (chosen : LongestPrefixRoute4 ((rowsOf (rs.foldl (IpGiven.routeStep own rs) given.Routing.NONE)).map toSpecRoute4)
       dst.bv (clock.toNat / 1000) (selected.map UScalar.bv))
     (ran : hop4WithStatic c e4 none selected src dst tos = some hop) :
     if Straight (netsOf e4) src.val dst.val ∨ dst.val = 0 ∨ ToAll (netsOf e4) dst.val ∨ dst.val / 2 ^ 28 = 14 then

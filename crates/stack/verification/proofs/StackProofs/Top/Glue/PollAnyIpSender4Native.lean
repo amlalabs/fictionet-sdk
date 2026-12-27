@@ -61,7 +61,7 @@ theorem IpNativeEvolvedInv.sender_reads (inv : IpNativeEvolvedInv c e4 e6 r4 r6 
     IpAdmissionReads (ipMem R MB) s.host (ipAdmissionView s.host) ∧
     (ipAdmissionView s.host).config = c ∧
     (ipAdmissionView s.host).addresses4 = e4 ∧
-    (ipAdmissionView s.host).routes4 = r4 := by
+    (ipAdmissionView s.host).tried4 = r4 := by
   obtain ⟨addrs, read, fits, taken⟩ := inv.addr4
   obtain rfl : addrs = s.host.v4.to_slice := (Library.ok_inj read).symm
   obtain ⟨addrs6, read6, fits6, _⟩ := inv.addr6
@@ -91,7 +91,7 @@ theorem IpNativeEvolvedInv.takenSender4_run (inv : IpNativeEvolvedInv c e4 e6 r4
 theorem IpNativeEvolvedInv.sender_lookup4 (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (src dst : U32) (tos : U8)
     (own : takenSender4 c e4 r4 s.host.now src = true ∨ OwnSource4 (ipMem R MB) s.host src) :
-    routes.lookup4 s.host.routes4.to_slice s.host.routes4_len dst s.host.now =
+    routes.lookup4 s.host.routes4.to_slice s.host.routes4_len s.host.default4 dst s.host.now =
         ok (selectRoute4 r4 dst s.host.now) ∧
       SenderHop4 c e4 r4 (redirOf s.host) s.host.now src dst tos
         (senderHop4 c e4 r4 (redirOf s.host) s.host.now (selectRoute4 r4 dst s.host.now) src dst tos) ∧
@@ -99,16 +99,15 @@ theorem IpNativeEvolvedInv.sender_lookup4 (inv : IpNativeEvolvedInv c e4 e6 r4 r
         ok (senderHop4 c e4 r4 (redirOf s.host) s.host.now (selectRoute4 r4 dst s.host.now) src dst tos) := by
   obtain ⟨takes, holds, takesRun, holdsRun, _, holdsIs, is⟩ := inv.takenSender4_run src
   obtain ⟨addrs, read, bound, entries⟩ := inv.addr4
-  obtain ⟨selected, tableRun, longest, hopSpec⟩ := next_hop4_for_at_static_taken_spec
+  obtain ⟨selected, tableRun, _, hopSpec⟩ := next_hop4_for_at_static_taken_spec
     (ipMem R MB) s.host addrs s.host.routes4.to_slice read bound rfl src dst tos s.host.now takesRun
-  have rows : s.host.routes4.to_slice.val.take s.host.routes4_len.val = r4 := by
-    simpa only [Array.val_to_slice, liveRoutes4] using inv.routes4Take
+  have rows : triedOrder (·.prefix_len) s.host.default4.val (s.host.routes4.to_slice.val.take s.host.routes4_len.val) = r4 := by
+    simpa only [Array.val_to_slice, triedRoutes4, liveRoutes4] using inv.routes4Take
   have chosen : selected = selectRoute4 r4 dst s.host.now := by
-    have scan := lookup4_eq_selectRoute4 s.host.routes4.to_slice s.host.routes4_len dst s.host.now
+    have scan := lookup4_eq_selectRoute4 s.host.routes4.to_slice s.host.routes4_len s.host.default4 dst s.host.now
     rw [rows] at scan
     exact Library.ok_inj (tableRun.symm.trans scan)
   subst chosen
-  rw [rows] at longest
   obtain ⟨hop, hopRun, hopIs⟩ := ok_of_spec hopSpec
   rw [inv.cfgEq, entries] at hopIs
   change hop = if takes && takenDirect4 e4 src dst then some dst else
@@ -130,7 +129,7 @@ theorem IpNativeEvolvedInv.sender_lookup4 (inv : IpNativeEvolvedInv c e4 e6 r4 r
         have far : takenDirect4 e4 src dst = false := by
           unfold takenDirect4; rw [← holdsIs]; rfl
         rw [far]; simp
-  exact ⟨tableRun, ⟨_, longest, rfl⟩, by rw [hopRun, same]⟩
+  exact ⟨tableRun, ⟨_, selectRoute4_longest r4 dst s.host.now, rfl⟩, by rw [hopRun, same]⟩
 
 /-- With an IPv4 static route nothing is cached, so the header from an address only taken in
 takes the way of a held one. -/

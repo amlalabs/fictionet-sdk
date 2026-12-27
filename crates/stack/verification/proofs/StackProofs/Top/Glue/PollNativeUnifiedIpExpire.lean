@@ -44,7 +44,7 @@ theorem ipNativeUnifiedAt_expire
     fitted := SameFitted.of (IpLayerTop.expire_reads StackDriven.ipMem_laws ran)
     runs_E := ipNativeRouted_runs_append atSt.runs ended.runs
     between := ended.between
-    meta_eq := ⟨rest (·.gateway4), rest (·.addrs4), rest (·.routes4), rest (·.routes6), rest (·.q.six),
+    meta_eq := ⟨rest (·.gateway4), rest (·.addrs4), rest (·.tried4), rest (·.tried6), rest (·.q.six),
       rest (·.q.paths.routes)⟩
     same := ipNativeRoutedRuns_same ended.runs fun ev member => ⟨_, (ended.between ev member).timed⟩
     aged_nil := fun _ => rest (·.q.aged)

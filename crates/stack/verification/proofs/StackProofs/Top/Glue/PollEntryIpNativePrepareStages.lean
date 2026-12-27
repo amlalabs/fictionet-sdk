@@ -81,39 +81,6 @@ theorem runs_append_native
   | nil hi => subst hi; simpa using h1
   | snoc _ hs ih => rw [← List.append_assoc]; exact ih.snoc hs
 
-private theorem runs_normal_to_native
-    {c₀ : Config} {g4 : List U32} {g6 : List U128}
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {st : IpEvolvedState} {es : List Whole.Ev} {q' : Whole.State}
-    (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
-    (hRuns : Machines.Rfc.Runs (· = st.q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) es q')
-    (hNr : ∀ e ∈ es, ¬ e.Reconfig) (hNs : ∀ e ∈ es, ¬ e.SetsHost)
-    (hRd : ∀ e ∈ es, e.readsIds4 = false) :
-    Machines.Rfc.Runs (· = st) (IpEvolvedStep c₀) (es.map .normal) { st with q := q' } := by
-  induction hRuns with
-  | nil hi => subst hi; exact .nil rfl
-  | @snoc pre q0 q1 e hpre hs ih =>
-    have hnr_pre : ∀ x ∈ pre, ¬ x.Reconfig := fun x hx => hNr x (List.mem_append_left _ hx)
-    have hns_pre : ∀ x ∈ pre, ¬ x.SetsHost := fun x hx => hNs x (List.mem_append_left _ hx)
-    have hnr_e : ¬ e.Reconfig := hNr e (List.mem_append_right _ (by simp))
-    have hsix : q0.six = st.q.six ∧ (st.hosts c₀).now q0 = (st.hosts c₀).now st.q := by
-      clear ih hs hnr_e hNr hNs hnr_pre hRd
-      induction hpre with
-      | nil hi => subst hi; exact ⟨rfl, rfl⟩
-      | @snoc _ _ _ e' _ hs0 ih0 =>
-        obtain ⟨six, now⟩ := ih0 (fun x hx => hns_pre x (List.mem_append_left _ hx))
-        exact ⟨(Whole.step_six hs0).trans six, (Whole.step_now hs0
-          (hns_pre e' (List.mem_append_right _ (List.mem_singleton_self _)))).trans now⟩
-    have hHost0 : ({ st with q := q0 } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
-      have same : ({ st with q := q0 } : IpEvolvedState).hostConfig c₀ = (st.hosts c₀).now q0 := by
-        simp only [IpEvolvedState.hostConfig, IpEvolvedState.hosts, hostsOfConfig, Whole.Hosts.now]
-      rw [same, hsix.2]; exact hHost
-    rw [List.map_append, List.map_singleton]
-    exact (ih hnr_pre hns_pre fun x hx => hRd x (List.mem_append_left _ hx)).snoc (IpEvolvedStep.normal (hNs e (List.mem_append_right _ (List.mem_singleton_self _))) q1 hnr_e (by
-      change Whole.Step (({ st with q := q0 } : IpEvolvedState).hostConfig c₀) ipChoices q0 e q1
-      rw [hHost0]; exact hs) (hRd e (List.mem_append_right _ (List.mem_singleton_self _))))
-
-
 private theorem runs_nil_eq {S E : Type} {init : S → Prop} {step : S → E → S → Prop} {s : S}
     (h : Machines.Rfc.Runs init step [] s) : init s := by
   generalize hl : ([] : List E) = l at h
@@ -134,8 +101,8 @@ structure NativePrepareStagesPost
   runs_E : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) (l ++ E) st2
   sil_E : ∀ e ∈ E, ipEvolvedBelow c₀ e = [] ∧ ipEvolvedAbove c₀ e = [] ∧
     ipEvolvedUp c₀ e = [] ∧ ipEvolvedDown c₀ e = [] ∧ ipEvolvedTime c₀ e = some (callNow now).val
-  meta_eq : st2.gateway4 = st.gateway4 ∧ st2.addrs4 = st.addrs4 ∧ st2.routes4 = st.routes4 ∧
-    st2.routes6 = st.routes6 ∧ st2.q.six = st.q.six
+  meta_eq : st2.gateway4 = st.gateway4 ∧ st2.addrs4 = st.addrs4 ∧ st2.tried4 = st.tried4 ∧
+    st2.tried6 = st.tried6 ∧ st2.q.six = st.q.six
   same : st2.SameSettings st
   aged_nil : E = [] → st2.q.aged = st.q.aged
   hostConfig2 : st2.hostConfig c₀ = hostOf c e4 e6 st2.groups4 st2.groups6
@@ -227,8 +194,8 @@ theorem ipNativeEvolvedCleanRel_prepare_stages
         Machines.Rfc.Runs (· = st) (IpEvolvedStep c₀) es_age st_a ∧
         (∀ e ∈ es_age, ipEvolvedBelow c₀ e = [] ∧ ipEvolvedAbove c₀ e = [] ∧
           ipEvolvedUp c₀ e = [] ∧ ipEvolvedDown c₀ e = [] ∧ ipEvolvedTime c₀ e = some (callNow now).val) ∧
-        (st_a.gateway4 = st.gateway4 ∧ st_a.addrs4 = st.addrs4 ∧ st_a.routes4 = st.routes4 ∧
-          st_a.routes6 = st.routes6 ∧
+        (st_a.gateway4 = st.gateway4 ∧ st_a.addrs4 = st.addrs4 ∧ st_a.tried4 = st.tried4 ∧
+          st_a.tried6 = st.tried6 ∧
           st_a.q = { st.q with
             pmtu4 := st_a.q.pmtu4
             paths := { st.q.paths with paths := st_a.q.paths.paths }
@@ -274,8 +241,8 @@ theorem ipNativeEvolvedCleanRel_prepare_stages
         Machines.Rfc.Runs (· = st_a) (IpEvolvedStep c₀) es_drop st1 ∧
         (∀ e ∈ es_drop, ipEvolvedBelow c₀ e = [] ∧ ipEvolvedAbove c₀ e = [] ∧
           ipEvolvedUp c₀ e = [] ∧ ipEvolvedDown c₀ e = [] ∧ ipEvolvedTime c₀ e = some (callNow now).val) ∧
-        (st1.gateway4 = st.gateway4 ∧ st1.addrs4 = st.addrs4 ∧ st1.routes4 = st.routes4 ∧
-          st1.routes6 = st.routes6 ∧ st1.q = { st_a.q with owed := st1.q.owed }) ∧
+        (st1.gateway4 = st.gateway4 ∧ st1.addrs4 = st.addrs4 ∧ st1.tried4 = st.tried4 ∧
+          st1.tried6 = st.tried6 ∧ st1.q = { st_a.q with owed := st1.q.owed }) ∧
         h1.pmtu6 = h0c.pmtu6 ∧ h1.has_pmtu6 = h0c.has_pmtu6 ∧ h1.path_mtu_entries = h0c.path_mtu_entries ∧
         h1.payload_max = h0c.payload_max ∧ h1.config = h0c.config ∧ redirOf h1 = redirOf s.host ∧
         (h1.now = s.host.now ∨ h1.now = callNow now) ∧ h0c.now.val ≤ h1.now.val ∧
@@ -342,10 +309,11 @@ theorem ipNativeEvolvedCleanRel_prepare_stages
         by_cases hd : P.drops = []
         · rw [P.none_dropped hd]
         · rw [P.now_eq hd, hmin]; exact Nat.le_max_right _ _
-      have hrun_nat := runs_normal_to_native hHost_a P.settled.runs (by
+      have hrun_nat := runs_normal_of_whole hHost_a (by
         intro e he; obtain ⟨f, _, rfl⟩ := List.mem_map.mp he; simp [Whole.Ev.Reconfig]) (by
-        intro e he; obtain ⟨f, _, rfl⟩ := List.mem_map.mp he; simp [Whole.Ev.SetsHost])
+        intro e he; obtain ⟨f, _, rfl⟩ := List.mem_map.mp he; simp [Whole.Ev.SetsHost]) P.settled.runs
         (by intro e he; obtain ⟨f, _, rfl⟩ := List.mem_map.mp he; rfl)
+        (by intro e he _ _; obtain ⟨f, _, rfl⟩ := List.mem_map.mp he; rfl)
       have hpf : IpHeadFitsAt (ipMem R MB) P.ring P.active h0c.payload_max.2 (callNow now) h0c.config.path_mtu_expiry_ms.2 := by
         have h := P.headFits; rw [hmax_c] at h; exact h
       refine ⟨{ h0c with icmp := P.ring, now := P.clock }, { st_a with q := P.state },
@@ -390,8 +358,8 @@ theorem ipNativeEvolvedCleanRel_prepare_stages
         Machines.Rfc.Runs (· = st1) (IpEvolvedStep c₀) es_exp st2 ∧
         (∀ e ∈ es_exp, ipEvolvedBelow c₀ e = [] ∧ ipEvolvedAbove c₀ e = [] ∧
           ipEvolvedUp c₀ e = [] ∧ ipEvolvedDown c₀ e = [] ∧ ipEvolvedTime c₀ e = some (callNow now).val) ∧
-        (st2.gateway4 = st.gateway4 ∧ st2.addrs4 = st.addrs4 ∧ st2.routes4 = st.routes4 ∧
-          st2.routes6 = st.routes6 ∧ st2.q.six = st.q.six ∧ st2.q.aged = st_a.q.aged ∧
+        (st2.gateway4 = st.gateway4 ∧ st2.addrs4 = st.addrs4 ∧ st2.tried4 = st.tried4 ∧
+          st2.tried6 = st.tried6 ∧ st2.q.six = st.q.six ∧ st2.q.aged = st_a.q.aged ∧
           st2.q.paths = st_a.q.paths) ∧
         s2.host.pmtu6 = h1.pmtu6 ∧ s2.host.has_pmtu6 = h1.has_pmtu6 ∧
         s2.host.path_mtu_entries = h1.path_mtu_entries ∧ s2.host.payload_max = h1.payload_max ∧
@@ -689,8 +657,8 @@ structure NativeTimedSteps
   runs_E : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) (l ++ E) st2
   sil_E : ∀ e ∈ E, ipEvolvedBelow c₀ e = [] ∧ ipEvolvedAbove c₀ e = [] ∧
     ipEvolvedUp c₀ e = [] ∧ ipEvolvedDown c₀ e = [] ∧ ipEvolvedTime c₀ e = some (callNow now).val
-  meta_eq : st2.gateway4 = st.gateway4 ∧ st2.addrs4 = st.addrs4 ∧ st2.routes4 = st.routes4 ∧
-    st2.routes6 = st.routes6 ∧ st2.q.six = st.q.six
+  meta_eq : st2.gateway4 = st.gateway4 ∧ st2.addrs4 = st.addrs4 ∧ st2.tried4 = st.tried4 ∧
+    st2.tried6 = st.tried6 ∧ st2.q.six = st.q.six
   same : st2.SameSettings st
   aged_nil : E = [] → st2.q.aged = st.q.aged
   hostConfig2 : st2.hostConfig c₀ = hostOf c e4 e6 st2.groups4 st2.groups6
@@ -729,7 +697,7 @@ theorem IpNativeEvolvedAt.timed_tail
     have hrun_nil : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) (l ++ []) st2 := by
       simpa [hE_nil] using sp.runs_E
     have hrunInit_nil : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ []) st2 :=
-      runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hrun_nil
+      runs_any_start hrun_nil
     exact ⟨[], st2, {
       cfgBase := by rw [sp.same.settings c₀, sp.meta_eq.1]; exact atSt.cfgBase
       addrs4Eq := sp.meta_eq.2.1.trans atSt.addrs4Eq
@@ -757,7 +725,7 @@ theorem IpNativeEvolvedAt.timed_tail
       rw [show l ++ es = (l ++ E) ++ [ageEv] by simp [es, List.append_assoc]]
       exact sp.runs_E.snoc hStepNat
     have hrunInit_fin : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) st_fin :=
-      runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hrun_fin
+      runs_any_start hrun_fin
     have hsil_es : ∀ e ∈ es, ipEvolvedBelow c₀ e = [] ∧ ipEvolvedAbove c₀ e = [] ∧
         ipEvolvedUp c₀ e = [] ∧ ipEvolvedDown c₀ e = [] ∧ ipEvolvedTime c₀ e = some (callNow now).val := by
       intro e he

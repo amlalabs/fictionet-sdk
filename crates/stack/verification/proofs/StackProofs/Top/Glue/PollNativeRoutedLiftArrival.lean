@@ -131,7 +131,7 @@ theorem ipNativeRoutedAt_arrive_v4_no_output
   have initRuns {es endState} (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
       (IpNativeRoutedStep c₀) (l ++ es) endState) :
       IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) endState :=
-    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) runs
+    runs_any_start runs
   let ev : IpNativeRoutedEv := .evolved (.normal (.recv4 (wire p.val) (castOf link) .none))
   have runs := atSt.runs.snoc step
   have kept : Kept r RfcFormIpReading.ipReading (l ++ [ev]) (h ++ [.below b]) :=

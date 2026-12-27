@@ -33,10 +33,10 @@ private theorem address_v6_is_v6 {x : U128} {a : addresses.Address}
 private theorem next_hop6_at_loop_is_v6
     {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : fictionet_layer_ip.Config) (i i1 : Usize) (t : R6)
+    (c : fictionet_layer_ip.Config) (i i1 first : Usize) (t : R6)
     (destination : U128) (tick : U64) (addrs : Slice fictionet_layer_ip.Cidr6)
     (idx : Usize) (hop : addresses.Address)
-    (h : fictionet_layer_ip.Host.next_hop6_at_loop mem c i i1 t destination tick addrs idx =
+    (h : fictionet_layer_ip.Host.next_hop6_at_loop mem c i i1 first t destination tick addrs idx =
       ok (some hop)) :
     ∃ bytes, hop = .V6 bytes := by
   have hGwV6 : ∀ (hRun :
@@ -52,7 +52,7 @@ private theorem next_hop6_at_loop_is_v6
   have hBase : ∀ (hRun :
       (if i1 > 0#usize then do
         let s ← mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref t
-        let o ← fictionet_layer_ip.routes.lookup6 s i1 destination tick
+        let o ← fictionet_layer_ip.routes.lookup6 s i1 first destination tick
         match o with
         | none =>
           if c.gateway6 = 0#u128 then ok none
@@ -74,7 +74,7 @@ private theorem next_hop6_at_loop_is_v6
         cases Option.some.inj (Library.ok_inj hEq); exact address_v6_is_v6 hV6
     · simp only [hR6, ↓reduceIte] at hRun; exact hGwV6 hRun
   have hFuel : ∀ fuel idx, i.val - idx.val ≤ fuel →
-      fictionet_layer_ip.Host.next_hop6_at_loop mem c i i1 t destination tick addrs idx =
+      fictionet_layer_ip.Host.next_hop6_at_loop mem c i i1 first t destination tick addrs idx =
         ok (some hop) → ∃ bytes, hop = .V6 bytes := by
     intro fuel
     induction fuel with
@@ -144,7 +144,7 @@ private theorem next_hop6_is_v6
         exact address_v6_is_v6 hV6
       | false =>
         obtain ⟨addrs, _, hLoop⟩ := Library.bind_ok_inv h
-        exact next_hop6_at_loop_is_v6 mem host.config host.v6_len host.routes6_len host.routes6
+        exact next_hop6_at_loop_is_v6 mem host.config host.v6_len host.routes6_len host.default6 host.routes6
           destination host.now addrs 0#usize hop hLoop
 
 /-- When `Link.supports_family` refuses an offer destination and IP produces a

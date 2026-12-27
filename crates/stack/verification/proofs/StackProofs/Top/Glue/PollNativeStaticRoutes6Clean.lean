@@ -317,7 +317,7 @@ private theorem whole_step_routes_subset {cfg : HostConfig} {ch : Whole.Choices}
     rcases hfail with rfl | ⟨_, _, hadv⟩
     · exact fun _ hm => Or.inl hm
     · rw [hadv.1]; exact fun _ hm => Or.inl hm
-  | linkUnreachable _ =>
+  | linkUnreachable _ _ =>
     obtain ⟨_, ⟨rfl | ⟨_, gone⟩, _⟩, rfl⟩ := hstep
     · exact fun _ left => .inl (List.mem_filter.mp left).1
     · rw [gone.1]; exact fun _ hm => Or.inl hm
@@ -447,7 +447,7 @@ theorem ipNativeEvolvedRuns_routes6Clean
     IpNativeStaticRoutes6Clean st.routes6 st.q.paths := by
   induction runs with
   | nil init =>
-    rw [init.2.2.2.1]
+    rw [init.2.2.2.2.1]
     exact IpNativeStaticRoutes6Clean.of_empty _
   | @snoc log mid after ev hprev hstep ih =>
     have hmid := ih (fun pre e s0 s1 hr hs ⟨post, heq⟩ =>
@@ -595,7 +595,7 @@ theorem ipNative_wrap4_breaks_last6Fresh_on_clock_advance
     Last6Fresh r6 s ∧
       ∃ s', (ipLayer R MB).wrap s now rq out = ok (s', out') ∧ ¬ Last6Fresh r6 s' := by
   have hBefore : Last6Fresh r6 s := fun _ _ => freshBefore
-  obtain ⟨host_new, hwrap, hnow, _, _, _, _, _, _, _, _, _, _, _, _, _, hlast6, huntil6, _⟩ :=
+  obtain ⟨host_new, hwrap, hnow, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hlast6, huntil6, _⟩ :=
     ipNativeEvolvedInv_wrap4_exact hinv entries cache floorHeld hfloor hsrc_eq hdst_eq hsrc_ok
       id after hAllocation hw
   refine ⟨hBefore, { s with host := host_new }, hwrap, fun hFreshAfter => ?_⟩

@@ -37,10 +37,10 @@ inductive OwedControlSourceAllowed (cfg : HostConfig) (frame : StackBoundary.Fra
 recorded output time. The first-hop rule decides whether the answer is used. -/
 inductive OwedControlStaticLookupAt (state : IpEvolvedState) (now : Nat) (key : PathKey) : Prop where
   | ipv4 (family : key.ipv6 = false) (selected : Option U32)
-      (lookup : OrderedRoute4Match state.routes4 (addr4 key.destination) now selected)
+      (lookup : OrderedRoute4Match state.tried4 (addr4 key.destination) now selected)
   | ipv6 (family : key.ipv6 = true) (tick : U64) (clock : tick.val = now)
       (selected : Option U128)
-      (lookup : selectRoute6 state.routes6 ⟨addr6 key.destination⟩ tick = selected)
+      (lookup : selectRoute6 state.tried6 ⟨addr6 key.destination⟩ tick = selected)
 
 /-- The additional output obligations on the actual owed frame in the
 reached state. Its routing key comes from its wire bytes. -/
@@ -50,7 +50,7 @@ structure OwedControlOutputAt
   source : OwedControlSourceAllowed (state.hostConfig c₀) frame
   staticLookup : OwedControlStaticLookupAt state now (Whole.frameKey frame)
   nextHop : OrderedFirstHopWithStatic (state.hostConfig c₀)
-    state.routes4 state.routes6 state.q.paths now (Whole.frameKey frame) frame.nextHop
+    state.tried4 state.tried6 state.q.paths now (Whole.frameKey frame) frame.nextHop
 
 /-- The stronger clause for every owed output in the actual native history.
 The prefix determines the reached routing and source state. -/
@@ -99,7 +99,7 @@ theorem OwedControlOutputAt.firstHop
     {state : IpEvolvedState} {now : Nat} {frame : StackBoundary.Frame}
     (valid : OwedControlOutputAt c₀ state now frame) :
     FirstHopWithStatic (state.hostConfig c₀)
-      state.routes4 state.routes6 state.q.paths now (Whole.frameKey frame) frame.nextHop :=
+      state.tried4 state.tried6 state.q.paths now (Whole.frameKey frame) frame.nextHop :=
   valid.nextHop.toFirstHopWithStatic
 
 #print axioms IpNativeOwedOutputsValid.empty

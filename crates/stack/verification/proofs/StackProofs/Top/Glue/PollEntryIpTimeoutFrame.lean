@@ -27,10 +27,10 @@ abbrev withLife (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (timeout : U64) :
   { h with config := { h.config with reassembly_timeout_ms := timeout } }
 
 private theorem next_hop6_loop_withLife (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    {c : Config} {timeout : U64} {i i1 : Usize} {t : R6} {to_ : U128} {now : U64} {addresses : Slice Cidr6} :
+    {c : Config} {timeout : U64} {i i1 first : Usize} {t : R6} {to_ : U128} {now : U64} {addresses : Slice Cidr6} :
     ∀ n (at_ : Usize), i.val - at_.val ≤ n →
-      Host.next_hop6_at_loop mem { c with reassembly_timeout_ms := timeout } i i1 t to_ now addresses at_ =
-        Host.next_hop6_at_loop mem c i i1 t to_ now addresses at_ := by
+      Host.next_hop6_at_loop mem { c with reassembly_timeout_ms := timeout } i i1 first t to_ now addresses at_ =
+        Host.next_hop6_at_loop mem c i i1 first t to_ now addresses at_ := by
   intro n
   induction n with
   | zero =>

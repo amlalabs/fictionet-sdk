@@ -30,7 +30,7 @@ theorem evolved_drops
     obtain ⟨_, dropped, is⟩ := List.mem_map.mp inside
     obtain ⟨f, _, was⟩ := List.mem_map.mp dropped
     exact ⟨f, by rw [← is, ← was]⟩
-  refine ⟨_, runs_normal_of_whole host ?_ ?_ runs ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨_, runs_normal_of_whole host ?_ ?_ runs ?_ ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro e inside no
     obtain ⟨f, _, rfl⟩ := List.mem_map.mp inside
     cases no
@@ -38,6 +38,9 @@ theorem evolved_drops
     obtain ⟨f, _, rfl⟩ := List.mem_map.mp inside
     cases no
   · intro e inside
+    obtain ⟨f, _, rfl⟩ := List.mem_map.mp inside
+    rfl
+  · intro e inside _ _
     obtain ⟨f, _, rfl⟩ := List.mem_map.mp inside
     rfl
   all_goals try refine List.flatMap_eq_nil_iff.mpr ?_

@@ -25,7 +25,7 @@ theorem ipNative_last6Fresh_of_set_now {s : StackDriven.IpState R MB}
     (hClock : s.host.now.val ≤ callTime now)
     (hSet : Host.set_now (ipMem R MB) s.host now = ok host') :
     host'.now.val = callTime now ∧
-      IpSendLast6Fresh (liveRoutes6 { s with host := host' }) { s with host := host' } := by
+      IpSendLast6Fresh (triedRoutes6 { s with host := host' }) { s with host := host' } := by
   rw [IpLayerHost.set_now_route_cache_eq_of_le _ _ _ (by rw [callNow_val]; exact hClock)] at hSet
   obtain rfl := (Library.ok_inj hSet).symm
   refine ⟨callNow_val now, ?_⟩
@@ -71,11 +71,11 @@ theorem HasRoutes.of_lens {s next : StackDriven.IpState R MB}
     (live : HasRoutes next) : HasRoutes s := by
   rwa [HasRoutes, len4, len6] at live
 
-theorem HasRoutes.of_routes4 {s : StackDriven.IpState R MB} (live : liveRoutes4 s ≠ []) : HasRoutes s :=
-  .inl fun zero => live (by rw [liveRoutes4, zero]; rfl)
+theorem HasRoutes.of_routes4 {s : StackDriven.IpState R MB} (live : triedRoutes4 s ≠ []) : HasRoutes s :=
+  .inl (mt triedRoutes4_empty.mp live)
 
-theorem HasRoutes.of_routes6 {s : StackDriven.IpState R MB} (live : liveRoutes6 s ≠ []) : HasRoutes s :=
-  .inr fun zero => live (by rw [liveRoutes6, zero]; rfl)
+theorem HasRoutes.of_routes6 {s : StackDriven.IpState R MB} (live : triedRoutes6 s ≠ []) : HasRoutes s :=
+  .inr (mt triedRoutes6_empty.mp live)
 
 /-- The native lower fast path can skip IP preparation only when there are
 no live IPv6 routes. Its route-cache freshness condition is then vacuous. -/
@@ -99,7 +99,7 @@ theorem ipNative_prepare_skip_last6Fresh {s : Stack R MB}
     (hSkip : tx.Stack.needs_ip_drain s = ok false)
     (hClock : s.ip.host.now.val ≤ s.last_now.val)
     (hPrepare : (ipLayer R MB).prepare s.ip s.last_now = ok (header, next)) :
-    header = none ∧ ¬ HasRoutes next ∧ IpSendLast6Fresh (liveRoutes6 next) next := by
+    header = none ∧ ¬ HasRoutes next ∧ IpSendLast6Fresh (triedRoutes6 next) next := by
   rw [ip_prepare_when_stack_skips s hSkip hClock] at hPrepare
   obtain ⟨host', hPath, hReturn⟩ := Library.bind_ok_inv hPrepare
   obtain ⟨rfl, rfl⟩ := (Prod.mk.inj (Library.ok_inj hReturn))
@@ -132,8 +132,8 @@ theorem ipNative_wrap6_static_last6Fresh
         destination := core.num.U128.from_be_bytes da } = ok (written, out')) :
     ∃ next, (ipLayer R MB).wrap s now rq out = ok (next, out') ∧
       next.host.now.val = callTime now ∧ s.host.now.val ≤ next.host.now.val ∧
-      liveRoutes6 next = liveRoutes6 s ∧
-      IpSendLast6Fresh (liveRoutes6 next) next := by
+      triedRoutes6 next = triedRoutes6 s ∧
+      IpSendLast6Fresh (triedRoutes6 next) next := by
   let eff := if callNow now > s.host.now then callNow now else s.host.now
   let base := { s.host with now := eff }
   have hEff : (if callNow now > s.host.now then ok (callNow now) else ok s.host.now) =
@@ -156,12 +156,12 @@ theorem ipNative_wrap6_static_last6Fresh
   obtain ⟨host1, hSet⟩ : ∃ host1, Host.set_now (ipMem R MB) base (callNow now) = ok host1 :=
     ⟨_, set_now_route_cache_eq (ipMem R MB) base (callNow now)⟩
   have hFrames : host1.v6_len = s.host.v6_len ∧
-      host1.routes6 = s.host.routes6 ∧ host1.routes6_len = s.host.routes6_len ∧
+      host1.routes6 = s.host.routes6 ∧ host1.routes6_len = s.host.routes6_len ∧ host1.default6 = s.host.default6 ∧
       host1.config = s.host.config := by
     rw [set_now_route_cache_eq] at hSet
     cases Library.ok_inj hSet
-    exact ⟨rfl, rfl, rfl, rfl⟩
-  obtain ⟨hV6Len, hTable, hLen, hCfg⟩ := hFrames
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨hV6Len, hTable, hLen, hFirst, hCfg⟩ := hFrames
   have hAddr1 : host1.v6_len.val ≤ host1.v6.to_slice.length := by
     rw [hV6Len]
     simpa [Array.to_slice, Slice.length] using hAddr
@@ -206,7 +206,7 @@ theorem ipNative_wrap6_static_last6Fresh
     last6_until := if refreshStaticRoute6 host1 src dst then deadline else host1.last6_until }
   refine ⟨{ s with host := host2 }, ?_, hNow1, hClock.trans_eq hNow1.symm, ?_, ?_⟩
   · rw [hWrap, hSet, bind_ok, ← hCfg, hRawWrap, bind_ok, Std.uncurry_apply_pair]
-  · simp only [liveRoutes6, host2, hTable, hLen]
+  · simp only [triedRoutes6, liveRoutes6, host2, hTable, hLen, hFirst]
   · intro hNonempty
     by_cases hRefresh : refreshStaticRoute6 host1 src dst
     · right
@@ -223,27 +223,29 @@ theorem ipNative_wrap6_static_last6Fresh
     · have hKeep := hfresh1.2 hNonempty
       simpa only [host2, hRefresh, ↓reduceIte] using hKeep
 
+/-- IP tries the same IPv6 routes in the same order after a send. -/
+theorem IpWrapFieldsPreserved.triedRoutes6_eq {s next : StackDriven.IpState R MB} {tick : U64}
+    (fields : IpWrapFieldsPreserved s next tick) : triedRoutes6 next = triedRoutes6 s := by
+  rw [triedRoutes6, triedRoutes6, liveRoutes6, liveRoutes6, fields.routes6, fields.routes6_len, fields.default6]
+
 /-- Every successful native wrap at the settled poll clock preserves the
 IPv6 cache freshness needed by the next header, on either address family. -/
 theorem ipNative_wrap_preserves_last6Fresh_at_poll_clock
     {s next : StackDriven.IpState R MB} {rq : IpSend U32 Unit}
     {now : U64} {out out' : Slice U8}
     (hClock : callTime now = s.host.now.val)
-    (hFresh : IpSendLast6Fresh (liveRoutes6 s) s)
+    (hFresh : IpSendLast6Fresh (triedRoutes6 s) s)
     (hWrap : (ipLayer R MB).wrap s now rq out = ok (next, out')) :
-    next.host.now.val = callTime now ∧ liveRoutes6 next = liveRoutes6 s ∧
-      IpSendLast6Fresh (liveRoutes6 next) next := by
+    next.host.now.val = callTime now ∧ triedRoutes6 next = triedRoutes6 s ∧
+      IpSendLast6Fresh (triedRoutes6 next) next := by
   have fields := ip_wrap_fields_preserved hWrap
   have hCall : (callNow now).val = s.host.now.val := (callNow_val now).trans hClock
   have hNextClock : next.host.now.val = (callNow now).val := by
     rw [fields.now_eq, core.cmp.impls.OrdU64.max_val, hCall, Nat.max_self]
-  have hRoutes : liveRoutes6 next = liveRoutes6 s := by
-    rw [liveRoutes6, liveRoutes6, fields.routes6, fields.routes6_len]
+  have hRoutes := fields.triedRoutes6_eq
   refine ⟨hNextClock.trans (callNow_val now), hRoutes, fun hNonempty => ?_⟩
-  have hOldRoutes : liveRoutes6 s ≠ [] := hRoutes ▸ hNonempty
-  have hCount : s.host.routes6_len ≠ 0#usize := by
-    intro hZero
-    exact hOldRoutes (by rw [liveRoutes6, hZero]; rfl)
+  have hOldRoutes : triedRoutes6 s ≠ [] := hRoutes ▸ hNonempty
+  have hCount : s.host.routes6_len ≠ 0#usize := mt triedRoutes6_empty.mp hOldRoutes
   have hOldFresh : s.host.last6.2.2 = none ∨ callNow now < s.host.last6_until := by
     rcases hFresh hOldRoutes with hEmpty | hDeadline
     · exact Or.inl hEmpty

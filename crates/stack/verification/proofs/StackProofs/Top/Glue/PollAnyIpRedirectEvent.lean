@@ -31,12 +31,12 @@ theorem _root_.IpLayerTop.RedirectAnswer4.held {c₀ : Config} {st : IpEvolvedSt
 
 theorem _root_.IpLayerTop.RedirectRerouted4.of_static {c₀ : Config} {st : IpEvolvedState} {now : Nat} {paths' : HostPaths}
     {owed owed' : List StackBoundary.Frame}
-    (moved : ReroutedWithStatic (st.hostConfig c₀) st.routes4 st.routes6 paths' now owed owed') :
+    (moved : ReroutedWithStatic (st.hostConfig c₀) st.tried4 st.tried6 paths' now owed owed') :
     RedirectRerouted4 c₀ st now paths' owed owed' :=
-  moved.imp fun _ _ ⟨bytes, tos, hop⟩ => ⟨bytes, tos, hop.imp id .inl⟩
+  moved.imp fun _ _ ⟨bytes, tos, hop⟩ => ⟨bytes, tos, hop.imp id fun first => .inl (firstHop_tried.mp first)⟩
 
 open IpLayerTop.IpEvolvedState in
-theorem _root_.IpLayerTop.IpEvolvedState.takes4_no_routes {st : IpEvolvedState} (empty : st.routes4 = []) (clock : U64) (a : U32) :
+theorem _root_.IpLayerTop.IpEvolvedState.takes4_no_routes {st : IpEvolvedState} (empty : st.tried4 = []) (clock : U64) (a : U32) :
     st.takes4 clock a = false := by
   unfold takes4; rw [empty]
   show (_ && Option.any _ none) = false
@@ -44,13 +44,13 @@ theorem _root_.IpLayerTop.IpEvolvedState.takes4_no_routes {st : IpEvolvedState} 
 
 /-- With no static route nothing is taken in, and the rerouting is the one over the cache. -/
 theorem _root_.IpLayerTop.RedirectRerouted4.no_routes {c₀ : Config} {st : IpEvolvedState} {now : Nat} {paths' : HostPaths}
-    {owed owed' : List StackBoundary.Frame} (empty4 : st.routes4 = []) (empty6 : st.routes6 = [])
+    {owed owed' : List StackBoundary.Frame} (empty4 : st.tried4 = []) (empty6 : st.tried6 = [])
     (moved : RedirectRerouted4 c₀ st now paths' owed owed') :
     Whole.Rerouted (st.hostConfig c₀) paths' owed owed' := by
   refine (reroutedWithStatic_nil_iff _ paths' now _ _).mp (moved.imp fun f f' ⟨bytes, tos, hop⟩ => ⟨bytes, tos, ?_⟩)
   rcases hop with same_ | static | ⟨clock, source, destination, _, first⟩
   · exact .inl same_
-  · rw [empty4, empty6] at static; exact .inr static
+  · rw [triedOrder_eq_nil.mp empty4, triedOrder_eq_nil.mp empty6] at static; exact .inr static
   · refine .inr ?_
     have nothing : st.takenFrom4 clock source destination = {} := by
       unfold IpEvolvedState.takenFrom4; rw [st.takes4_no_routes empty4]; rfl

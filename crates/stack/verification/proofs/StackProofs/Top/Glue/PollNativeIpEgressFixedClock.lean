@@ -29,11 +29,16 @@ tick, and with an IPv6 one the cached route has not ended. -/
 structure IpEgressClockReadyAt (tick : U64) (s : StackDriven.IpState R MB) : Prop where
   ceiling : s.host.now.val ≤ callTime tick
   settled : HasRoutes s → s.host.now.val = callTime tick
-  fresh : IpSendLast6Fresh (liveRoutes6 s) s
+  fresh : IpSendLast6Fresh (triedRoutes6 s) s
 
 theorem IpPollClockReady.toIpEgressClockReadyAt {stack : Stack R MB} (h : IpPollClockReady stack) :
     IpEgressClockReadyAt stack.last_now stack.ip :=
   ⟨by rw [callTime_eq_val_of_lt_max h.clockBound]; exact h.lowerReady.ipClock, h.cacheFresh.1, h.cacheFresh.2⟩
+
+/-- A step that settles the tables leaves no IPv6 route where there was none. -/
+theorem SameSettled.has_routes6 {s next : StackDriven.IpState R MB} (same : SameSettled s next)
+    (nonempty : triedRoutes6 next ≠ []) : triedRoutes6 s ≠ [] := by
+  rwa [ne_eq, triedRoutes6_eq_nil, same.liveRoutes6_eq, ← triedRoutes6_eq_nil] at nonempty
 
 /-- A call that keeps the routes, and with one installed the clock and the cached
 route, keeps IP ready. -/
@@ -48,7 +53,7 @@ private theorem IpEgressClockReadyAt.of_kept {tick : U64} {s next : StackDriven.
     exact h.settled (.of_lens routes.routeLens.1 routes.routeLens.2 live)
   · obtain ⟨clock, cached, untilEq⟩ := kept (.of_routes6 nonempty)
     rw [cached, clock, untilEq]
-    exact h.fresh (routes.liveRoutes6_eq ▸ nonempty)
+    exact h.fresh (routes.has_routes6 nonempty)
 
 theorem IpEgressClockReadyAt.of_prepare {tick : U64} {s next : StackDriven.IpState R MB}
     {header : Option (layer.Header (Frame U32))}
@@ -72,7 +77,7 @@ theorem IpEgressClockReadyAt.of_wrap {tick : U64} {s next : StackDriven.IpState 
       (h.settled (.of_lens routes.routeLens.1 routes.routeLens.2 live)).symm h.fresh ran).1
   · intro nonempty
     exact (ipNative_wrap_preserves_last6Fresh_at_poll_clock
-      (h.settled (.of_routes6 (routes.liveRoutes6_eq ▸ nonempty))).symm h.fresh ran).2.2 nonempty
+      (h.settled (.of_routes6 (routes.has_routes6 nonempty))).symm h.fresh ran).2.2 nonempty
 
 theorem IpEgressClockReadyAt.of_want {tick : U64} {s next : StackDriven.IpState R MB}
     {rq : IpSend U32 Unit} (h : IpEgressClockReadyAt tick s)

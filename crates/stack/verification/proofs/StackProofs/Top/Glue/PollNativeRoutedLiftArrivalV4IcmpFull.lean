@@ -40,7 +40,7 @@ theorem ipNativeRoutedAt_refused_icmp_error
     ⟨(IpEvolvedStep.normal id _ (by simp [Whole.Ev.Reconfig]) rfl), IpEvolvedEv.noEnd4 rfl⟩
   have runs := atSt.runs.snoc step
   have init : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st :=
-    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) runs
+    runs_any_start runs
   have kept : Kept r RfcFormIpReading.ipReading (l ++ [ev])
       (h ++ [.above (.refusal (.Neither (.Upward (.Error pr err))))]) :=
     kept_native_routed_append init atSt.kept

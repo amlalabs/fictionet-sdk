@@ -21,15 +21,15 @@ theorem IpNativeStaticRoutes4Clean.of_commit
     {c₀ : Config} {before after : IpEvolvedState} {change : IpCommit} (s : StackDriven.IpState R MB)
     (committed : IpEvolvedStep c₀ before (.commit change) after)
     (redirect : redirOf s.host = change.redirect (before.settings c₀)
-      ⟨before.gateway4, before.addrs4, before.routes4⟩)
+      ⟨before.gateway4, before.addrs4, before.tried4⟩)
     (legal : ∀ row ∈ change.routes4, bcastHop4 change.addrs4 row.gateway = false) :
-    IpNativeStaticRoutes4Clean after.addrs4 after.routes4 s after.q.paths := by
+    IpNativeStaticRoutes4Clean after.addrs4 after.tried4 s after.q.paths := by
   obtain ⟨_, rfl⟩ := committed
   refine ⟨fun _ _ member _ => ?_, ?_⟩
   · rw [redirect]
     exact mem_redirectRoutes member
   · intro r₁ member _ _ _ broadcast
-    rw [legal r₁ member] at broadcast
+    rw [legal r₁ (mem_triedOrder.mp member)] at broadcast
     cases broadcast
 
 /-- If an off-link IPv4 send persists its RFC cache entry while static

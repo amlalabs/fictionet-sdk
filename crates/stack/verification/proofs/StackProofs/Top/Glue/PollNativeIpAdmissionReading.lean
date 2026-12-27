@@ -22,6 +22,8 @@ def ipAdmissionView (host : StackDifftest.StackHost R MB) : IpAdmissionView wher
   addresses6 := ⟨host.v6.val.take host.v6_len.val, configuredCidrs host.six⟩
   routes4 := host.routes4.val.take host.routes4_len.val
   routes6 := host.routes6.val.take host.routes6_len.val
+  default4 := host.default4.val
+  default6 := host.default6.val
   redirect4 := redirOf host
   stored := host.now
 

@@ -17,7 +17,7 @@ namespace StackAccept
 second on. -/
 structure MayTell (clock : Nat) (u : Up) : Prop where
   failure : ∀ f, u ≠ .ip (.failure f)
-  unreachable : ∀ hop, u = .unreachable hop → hop.length = 4 → 1000 ≤ clock
+  unreachable : ∀ hop silent, u = .unreachable hop silent → hop.length = 4 → 1000 ≤ clock
 
 /-- What is owed to IP in `new` was so in `old`, or Link may tell it at `clock`. -/
 structure AddsTold (clock : Nat) (old new : List Up) : Prop where
@@ -42,8 +42,8 @@ theorem push {cap : Option Nat} {list more : List Up} (no : ∀ u ∈ more, MayT
   · exact same _
   · exact append no
 
-theorem six (a : _root_.Link.Nd.Ip6) : MayTell clock (.unreachable a.toList) :=
-  ⟨nofun, by rintro _ ⟨⟩ four; simp at four⟩
+theorem six {silent : Bool} (a : _root_.Link.Nd.Ip6) : MayTell clock (.unreachable a.toList silent) :=
+  ⟨nofun, by rintro _ _ ⟨⟩ four; simp at four⟩
 
 theorem reports (list : List StackBoundary.AddressReport) : ∀ u ∈ list.map Up.report, MayTell clock u := by
   intro u mem
@@ -190,7 +190,7 @@ theorem step_moves {c : Config} {q q' : State} {e : Ev} (step : _root_.Link.Call
     refine ⟨Nat.le_refl _, Nat.le_max_left .., .append fun u mem => ?_⟩
     rw [List.mem_singleton.mp mem]
     obtain ⟨-, _, -, old⟩ := retries
-    exact ⟨nofun, fun _ _ _ => show 1000 ≤ q.arp.clock by omega⟩
+    exact ⟨nofun, fun _ _ _ _ => show 1000 ≤ q.arp.clock by omega⟩
   case station e =>
     simp only [_root_.Link.Calls.Step] at step
     obtain ⟨arp, _, own, -, rfl, -, -⟩ := step
@@ -240,7 +240,7 @@ theorem step_moves {c : Config} {q q' : State} {e : Ev} (step : _root_.Link.Call
   case evict t claim a =>
     simp only [_root_.Link.Calls.Step] at step
     obtain ⟨after, -, -, -, _, -, gone⟩ := step
-    have one : AddsTold t q.nd.owedUp (q.nd.owedUp ++ [.unreachable a.toList]) :=
+    have one : AddsTold t q.nd.owedUp (q.nd.owedUp ++ [.unreachable a.toList false]) :=
       .append fun u mem => List.mem_singleton.mp mem ▸ AddsTold.six a
     cases claim <;> simp only [EvictClaim.Removes] at gone
     case router =>
@@ -345,12 +345,12 @@ theorem link_owes {c : Config} {log : List LinkEvent} {x : LinkHost}
       exact max_le_max ih.1 (Nat.le_max_left ..)
     · refine (moves.owes.each u mem).elim (fun old => ?_) id
       obtain ⟨failure, unreachable⟩ := ih.2 u old
-      exact ⟨failure, fun hop is four => (unreachable hop is four).trans moves.forward⟩
+      exact ⟨failure, fun hop silent is four => (unreachable hop silent is four).trans moves.forward⟩
 
 /-- A record of Link in which no event is a second old says of no IPv4 hop that nobody answered. -/
 theorem early_no_failure {c : Config} {log : List LinkEvent} (allowed : (linkForm c).Allowed log)
-    (early : (linkForm c).latest log < 1000) {e : LinkEvent} (mem : e ∈ log) {hop : List UInt8}
-    (tells : .unreachable hop ∈ (linkForm c).up e) : hop.length ≠ 4 := by
+    (early : (linkForm c).latest log < 1000) {e : LinkEvent} (mem : e ∈ log) {hop : List UInt8} {silent : Bool}
+    (tells : .unreachable hop silent ∈ (linkForm c).up e) : hop.length ≠ 4 := by
   obtain ⟨x, runs⟩ := allowed
   induction runs with
   | nil => cases mem
@@ -369,7 +369,7 @@ theorem early_no_failure {c : Config} {log : List LinkEvent} (allowed : (linkFor
           obtain ⟨_, _, is, -⟩ := step
           obtain ⟨clock, owes⟩ := link_owes before
           intro four
-          have := (owes _ (by rw [is]; simp)).unreachable hop rfl four
+          have := (owes _ (by rw [is]; simp)).unreachable hop silent rfl four
           omega
         case station e =>
           cases e

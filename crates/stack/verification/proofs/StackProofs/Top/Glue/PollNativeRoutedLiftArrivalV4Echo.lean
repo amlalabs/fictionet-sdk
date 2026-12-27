@@ -84,8 +84,10 @@ theorem native_v4_deliver_echo_routed
     have after : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host1 } state :=
       .of_routed after (by rw [limits]; exact inv.six.held_assigned)
     refine ⟨host', run, host1, clock, by rw [kept], by rw [kept]; exact redirect, after, ?_⟩
+    have sends := Library.ok_inj
+      ((after.routed.reads.sends4_run h.destination).symm.trans (after.reading.1.sends4_run h.destination))
     unfold hostTaking4
-    rw [after.view_eq, after.takenFor4_eq info.source_eq info.destination_eq]
+    rw [← sends, after.takenFor4_eq info.source_eq info.destination_eq]
     refine outcome.imp_right fun ⟨action, owe, step, left, first⟩ => ⟨action, owe, step, .of_routed left ?_, first⟩
     rw [kept, limits]; exact inv.six.held_assigned
   by_cases full : s.host.icmp.count.val ≤ s.host.icmp.len.val

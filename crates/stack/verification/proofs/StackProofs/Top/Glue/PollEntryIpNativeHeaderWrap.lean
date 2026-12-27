@@ -59,6 +59,7 @@ theorem ipNativeEvolvedInv_wrap4_exact
       host_new.v6 = s.host.v6 ∧ host_new.v6_len = s.host.v6_len ∧
       host_new.routes4 = s.host.routes4 ∧ host_new.routes4_len = s.host.routes4_len ∧
       host_new.routes6 = s.host.routes6 ∧ host_new.routes6_len = s.host.routes6_len ∧
+      host_new.default4 = s.host.default4 ∧ host_new.default6 = s.host.default6 ∧
       host_new.groups4 = s.host.groups4 ∧ host_new.groups4_len = s.host.groups4_len ∧
       host_new.groups6 = s.host.groups6 ∧ host_new.groups6_len = s.host.groups6_len ∧
       host_new.last6 = s.host.last6 ∧ host_new.last6_until = s.host.last6_until ∧
@@ -90,7 +91,7 @@ theorem ipNativeEvolvedInv_wrap4_exact
   have clock := ipEff_val now s.host.now
   refine ⟨_, run, clock,
     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     identification, fun d nh same => ?_, ⟨fun routed => ?_, fun src dst nh same => ?_⟩, fun redirect => ?_, rfl⟩
   · rcases hops with rfl | rfl | ⟨_, _, rfl, noRedirect, _, hop⟩
     · exact hinv.last4 d nh same
@@ -261,9 +262,9 @@ theorem ipNativeEvolvedInv_wrap6_exact_with_redirect
       rw [set_now_route_cache_eq] at hset1; cases Library.ok_inj hset1; exact hs6le
     have hs6eq_1 : s6.val.take host1.v6_len.val = e6.held := by
       rw [set_now_route_cache_eq] at hset1; cases Library.ok_inj hset1; exact hs6eq
-    have hr6take_1 : host1.routes6.to_slice.val.take host1.routes6_len.val = r6 := by
+    have hr6take_1 : triedOrder (·.prefix_len) host1.default6.val (host1.routes6.to_slice.val.take host1.routes6_len.val) = r6 := by
       rw [set_now_route_cache_eq] at hset1; cases Library.ok_inj hset1
-      simpa only [Array.val_to_slice, liveRoutes6] using hinv.routes6Take
+      simpa only [Array.val_to_slice, triedRoutes6, liveRoutes6] using hinv.routes6Take
     have hcfg1 : host1.config.gateway6 = c.gateway6 := by
       have set := congrArg (fun x => x.gateway6) hinv1.cfgEq; exact set
     let hop : Option U128 :=
@@ -310,7 +311,6 @@ theorem ipNativeEvolvedInv_wrap6_exact_with_redirect
         by_cases sameDst : cachedDst = dst128 <;>
         by_cases due : host1.last6_until ≤ host1.now <;>
         simp [src128, dst128, sameSrc, sameDst, due, used, hV6Det, hexp, hw, compare]
-    rw [hr6take_1] at hsafe hwit
     have hdead_gt : host1.now.val < deadline.val := by
       rcases hwit with rfl | ⟨_, _, hgt, rfl⟩
       · have hmax64 : core.num.U64.MAX.val = U64.max := by simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
@@ -344,7 +344,7 @@ theorem ipNativeEvolvedInv_wrap6_exact_with_redirect
             simp only [hop] at hnh'
             split_ifs at hnh' with hheld'
             exact ⟨hheld', host1.now, le_rfl, hnh',
-              fun _ => ⟨hdead_gt, hsafe⟩⟩
+              fun _ => ⟨hdead_gt, fun row inside => hsafe row (mem_triedOrder.mp (hr6take_1 ▸ inside))⟩⟩
           · simp only [host_new, href, ↓reduceIte] at heq' ⊢
             exact hinv1.routeCache.last6_valid src' dst' nh' heq' } }⟩
     · rw [hwrap_step, hne6]; simp only [↓reduceIte, hset1, bind_ok]

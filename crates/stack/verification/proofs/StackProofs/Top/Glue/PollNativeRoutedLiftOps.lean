@@ -367,9 +367,9 @@ theorem IpNativeRoutedInv.next_hop4_lookup
       hs4 hs4le rfl src dst tos now own
   obtain ⟨res, hrun, hres⟩ := ok_of_spec hspec
   rw [h.cfgEq, hs4eq] at hres
-  have hr4eq : s.host.routes4.to_slice.val.take s.host.routes4_len.val = r4 := by
-    simpa only [Array.val_to_slice, liveRoutes4] using h.routes4Take
-  rw [hr4eq] at hlpm
+  rw [Array.val_to_slice] at hlpm
+  replace hlpm := longest4_tried (ip := s) hlpm
+  rw [h.routes4Take] at hlpm
   exact ⟨res, ⟨sg, hlpm, hres⟩, hrun⟩
 
 /-- Exact live IPv6 next-hop lookup on `IpNativeRoutedInv`. -/
@@ -389,9 +389,9 @@ theorem IpNativeRoutedInv.next_hop6_lookup
       hs6 hs6le rfl dst now
   obtain ⟨res, hrun, hres⟩ := ok_of_spec hspec
   rw [h.cfgEq, hs6eq, ← h.six.networks] at hres
-  have hr6eq : s.host.routes6.to_slice.val.take s.host.routes6_len.val = r6 := by
-    simpa only [Array.val_to_slice, liveRoutes6] using h.routes6Take
-  rw [hr6eq] at hlpm
+  rw [Array.val_to_slice] at hlpm
+  replace hlpm := longest6_tried (ip := s) hlpm
+  rw [h.routes6Take] at hlpm
   exact ⟨hop6Of (sg.getD c.gateway6) e6 dst, ⟨sg, hlpm, rfl⟩, by rw [hrun, hres]⟩
 
 /-- `Host.payload_max6` readback on `IpNativeRoutedInv`. -/

@@ -52,8 +52,8 @@ theorem IpNativeUnifiedRel.transport_wrap_v4
         st.q.aged (senderOf c e4 e6 r4 r6 s.host.now rq) selected (redirOf s.host))) _ := step
   rw [atSt.aged] at stepAt
   refine ⟨c, e4, e6, r4, r6, st, _, _, selected, dg, atSt, chosen, ⟨atSt.aged.symm, ?_⟩, stepAt⟩
-  rw [← atSt.aged, atSt.routes4Eq]
-  exact longest
+  rw [← atSt.aged]
+  exact longest4_set (atSt.routes4Eq ▸ longest)
 
 /-- The exact IPv6 counterpart. IPv6's native direct/link-local/multicast
 choice takes precedence over its operative longest-prefix or default hop. -/

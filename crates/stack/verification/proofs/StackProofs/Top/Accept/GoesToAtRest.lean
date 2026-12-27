@@ -125,22 +125,23 @@ theorem goesTo_at_rest_iff (stood : Stood o s n state m g r)
     stood.with_.reached.lower.ready.ipClock.trans clock
   obtain ⟨_, _, _, _, _, _, at_⟩ := stood.with_.reached.ipRel.1
   have sameRoutes {st : IpEvolvedState} (run : ControlRun s.ip (ipStart s) r.ipLog st) :
-      st.routes4 = view.routes4 ∧ st.routes6 = view.routes6 := by
+      st.tried4 = view.tried4 ∧ st.tried6 = view.tried6 := by
     have runs := controlRun_runs run
     rw [stood.with_.holds.ip, stood.with_.records.ipLog] at runs
-    obtain ⟨-, -, r4Eq, r6Eq, -⟩ := ipNativeRoutedRuns_det runs at_.runsInit
+    obtain ⟨r4Eq, r6Eq⟩ := ipNativeRoutedRuns_tried_det runs at_.runsInit
     exact ⟨r4Eq.trans (at_.routes4Eq.trans (at_.inv.routed.reads4 reads).2.2.symm),
       r6Eq.trans (at_.routes6Eq.trans (at_.inv.routed.reads6 reads).2.2.symm)⟩
   have exp4 {st : IpEvolvedState} (run : ControlRun s.ip (ipStart s) r.ipLog st) :
-      ∀ route ∈ st.routes4, u.val < route.expires_at.val ↔ start.val < route.expires_at.val := by
+      ∀ route ∈ st.tried4, u.val < route.expires_at.val ↔ start.val < route.expires_at.val := by
     intro route mem
-    rw [(sameRoutes run).1] at mem
-    exact ⟨later.trans_lt, fun after => rest4 route mem (ipClock.trans_lt after)⟩
+    have held := mem_triedOrder.mp ((sameRoutes run).1 ▸ mem)
+    exact ⟨later.trans_lt, fun after => rest4 route held (ipClock.trans_lt after)⟩
   have exp6 {st : IpEvolvedState} (run : ControlRun s.ip (ipStart s) r.ipLog st) :
       ∀ route ∈ st.routes6, u.val < route.expires_at.val ↔ start.val < route.expires_at.val := by
     intro route mem
-    rw [(sameRoutes run).2] at mem
-    exact ⟨later.trans_lt, fun after => rest6 route mem (ipClock.trans_lt after)⟩
+    have held : route ∈ st.tried6 := mem_triedOrder.mpr mem
+    rw [(sameRoutes run).2] at held
+    exact ⟨later.trans_lt, fun after => rest6 route (mem_triedOrder.mp held) (ipClock.trans_lt after)⟩
   exact ⟨fun ⟨st, run, first⟩ =>
       ⟨st, run, (orderedFirstHopWithStatic_iff_of_expires (exp4 run) (exp6 run)).mp first⟩,
     fun ⟨st, run, first⟩ =>

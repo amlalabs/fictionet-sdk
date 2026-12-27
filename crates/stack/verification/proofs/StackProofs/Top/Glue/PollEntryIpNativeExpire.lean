@@ -24,7 +24,7 @@ theorem ipNativeEvolvedCleanRel_expire
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} (now : U64)
-    (plain4 : s.host.config.any_ip = false ∨ liveRoutes4 s = [])
+    (plain4 : s.host.config.any_ip = false ∨ triedRoutes4 s = [])
     (rel : IpNativeEvolvedCleanRel c₀ e4₀ g4 g6 six₀ ctor s l h)
     (hClk : s.host.now.val ≤ callTime now) :
     ∃ s' es, Ip.expire (ipMem R MB) s now = ok s' ∧
@@ -72,7 +72,7 @@ theorem ipNativeEvolvedRel_expire_of_routes4_empty
     (hClk : s.host.now.val ≤ callTime now) (empty : s.host.routes4_len = 0#usize) :
     ∃ s' es, Ip.expire (ipMem R MB) s now = ok s' ∧
       IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es) h := by
-  obtain ⟨s', es, ran, after⟩ := ipNativeEvolvedCleanRel_expire now (.inr (by simp [liveRoutes4, empty]))
+  obtain ⟨s', es, ran, after⟩ := ipNativeEvolvedCleanRel_expire now (.inr (triedRoutes4_empty.mp empty))
     (IpNativeEvolvedCleanRel.of_routes4_empty rel empty) hClk
   exact ⟨s', es, ran, after.toNative⟩
 

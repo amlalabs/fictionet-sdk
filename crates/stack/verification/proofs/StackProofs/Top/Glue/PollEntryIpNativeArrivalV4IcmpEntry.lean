@@ -193,7 +193,14 @@ theorem ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576
       rcases sShape with rfl | ⟨_, _, drops, _, rfl⟩
       · exact List.forall_mem_nil _
       · exact List.forall_mem_cons.mpr ⟨rfl, List.forall_mem_map.mpr fun _ _ => rfl⟩
-    have nativePre := (runs_normal_of_whole atE.hostConfig_eq sOrdinary notSets sRuns readsNone)
+    have stays : ∀ ev ∈ pre, ∀ st q, IpEvolvedState.after st ev q = { st with q := q } := fun ev mem _ _ => by
+      rcases sShape with rfl | ⟨_, _, drops, _, rfl⟩
+      · cases mem
+      · rcases List.mem_cons.mp mem with rfl | mem
+        · rfl
+        · obtain ⟨_, _, rfl⟩ := List.mem_map.mp mem
+          rfl
+    have nativePre := runs_normal_of_whole atE.hostConfig_eq sOrdinary notSets sRuns readsNone stays
     have reasmPre : state.reasm = qE.reasm := by
       refine reasm_of_silent_run sRuns ?_
       intro ev member before after step
@@ -252,7 +259,7 @@ theorem ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576
     have initRuns {lg endState} (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
         (IpEvolvedStep c₀) lg endState) :
         IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ lg endState :=
-      runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) runs
+      runs_any_start runs
     have finalize {hostF qF es xs}
         (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
           (l ++ es) { st with q := qF })
@@ -297,8 +304,8 @@ theorem ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576
       have ranIcmp : IpEvolvedStep c₀ { st with q := state } ev { st with q := q1 } := by
         refine ⟨by simp [recv, Whole.Ev.SetsHost], by simp [recv, Whole.Ev.Reconfig], Or.inr rfl, ?_, ?_, q1, ?_, rfl⟩
         · intro gw isGateway
-          rw [atSt.routes4Eq, time]
-          exact selected gw isGateway
+          rw [time]
+          exact (selected gw isGateway).imp fun _ best => longest4_set (atSt.routes4Eq ▸ best)
         · intro gw impossible
           cases impossible
         · refine .quiet ?_ rfl

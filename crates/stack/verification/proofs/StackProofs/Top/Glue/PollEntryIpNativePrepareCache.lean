@@ -24,7 +24,7 @@ theorem ipNative_prepare_last6Fresh
     (hPrepare : (ipLayer R MB).prepare s tick = ok (header, next)) :
     next.host.routes6_len = s.host.routes6_len ∧
       (HasRoutes next → next.host.now.val = callTime tick) ∧
-      IpSendLast6Fresh (liveRoutes6 next) next := by
+      IpSendLast6Fresh (triedRoutes6 next) next := by
   change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
     (ipMem R MB) s tick = _ at hPrepare
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare at hPrepare

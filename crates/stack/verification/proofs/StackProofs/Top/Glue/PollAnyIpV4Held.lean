@@ -50,7 +50,7 @@ theorem takenFor4_free (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {w : L
 /-- A state of the relation may take it in at the stack's clock, for an event in which no datagram arrives. -/
 theorem asTaken4_taking {c₀ : Config} {st : IpEvolvedState} (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (host : ({ st with q := q } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6)
-    (anyIp : st.anyIp = c.any_ip) (addresses : st.addrs4 = e4) (routes : st.routes4 = r4) (w : List UInt8) :
+    (anyIp : st.anyIp = c.any_ip) (addresses : st.addrs4 = e4) (routes : st.tried4 = r4) (w : List UInt8) :
     ({ st with q := q } : IpEvolvedState).Taking c₀ s.host.now (asTaken4 s.host w) none :=
   have all := takenFor4_taking inv host anyIp addresses routes (p := w) none (fun _ no => by cases no)
   ⟨all.v4, fun _ no => (nomatch no), fun _ _ no => (nomatch no)⟩

@@ -28,7 +28,7 @@ theorem ipNativeRoutedInv_header_never4_selected
     (aged : st.q.aged = s.host.now.val)
     (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (idKey : c.ipv4_id_key = c₀.ipv4_id_key)
-    (anyIp : st.anyIp = c.any_ip) (addressed : st.addrs4 = e4) (rows : st.routes4 = r4)
+    (anyIp : st.anyIp = c.any_ip) (addressed : st.addrs4 = e4) (rows : st.tried4 = r4)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     (destination : rq.destination = .V4 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Never why))
@@ -91,7 +91,7 @@ theorem ipNativeRoutedInv_header_never4_event
     (aged : st.q.aged = s.host.now.val)
     (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (idKey : c.ipv4_id_key = c₀.ipv4_id_key)
-    (anyIp : st.anyIp = c.any_ip) (addressed : st.addrs4 = e4) (rows : st.routes4 = r4)
+    (anyIp : st.anyIp = c.any_ip) (addressed : st.addrs4 = e4) (rows : st.tried4 = r4)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     (destination : rq.destination = .V4 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Never why)) :

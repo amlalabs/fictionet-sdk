@@ -67,7 +67,7 @@ private theorem next_hop (at_ : LowerAt m (unlimitedStack i.stack)) (routes : Ip
   obtain ⟨taken, answer⟩ := answered at_ asks named ran nofun reads unheld
   rw [routes.2.next_hop4 reads source destination tos] at answer
   rcases routes.2 view reads with none_ | clock
-  · simp [IpAdmissionView.takes4, none_.1, selectRoute4] at taken
+  · simp [IpAdmissionView.takes4, IpAdmissionView.tried4, triedOrder_nil, none_.1, selectRoute4] at taken
   · dsimp only
     rw [← clock] at answer ⊢
     exact ⟨taken, answer⟩

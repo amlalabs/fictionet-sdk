@@ -1,3 +1,4 @@
+import IpLayer.Top.Runs.AnyStart
 import IpLayer.Top.Runs.Answered4
 import IpLayer.Top.Runs.GroupHop4
 import IpLayer.Top.Runs.OwedTime
@@ -52,7 +53,7 @@ theorem AccountedLog.answers {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U12
     rintro change rfl
     exact station (IpSettingStep.group_hop4 step.1 made version).1
   have runs : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ before a :=
-    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) earlier.runs
+    runs_any_start earlier.runs
   refine ⟨owedMade_timed made called, ?_⟩
   rcases ipNativeRoutedRuns_answers4 runs step answered.block mtu made called (by omega) with
     came | ⟨now, p, link, why, owe, _, rule, -, reports⟩

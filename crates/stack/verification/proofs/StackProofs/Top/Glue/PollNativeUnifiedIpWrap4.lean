@@ -100,7 +100,7 @@ theorem IpNativeUnifiedAt.wrap_v4_quiet
   have clean' : IpNativeStaticRoutes6Clean r6 q₂.paths :=
     atSt.clean6.of_same_routes routes
   have reached := atSt.of_routed_suffix_with_paths localRun (atSt.hops_after localRun)
-    after fitted.settled.limits fitted.limit4_eq (Prod.mk.inj (wrap_held4 actual)).2.trans noStale' clean'
+    after fitted.settled fitted.limit4_eq (Prod.mk.inj (wrap_held4 actual)).2.trans noStale' clean'
     (by rw [shape]; exact atSt.v6_entries) latest (by rw [shape]) below above up down rfl
     (atSt.control.after localRun) (by simp [xs])
   exact ⟨s', out', es, selected, actual, wroteLen, suffix, selectedRoute,

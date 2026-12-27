@@ -24,7 +24,7 @@ theorem _root_.IpLayerTop.IpEvolvedState.Taking.holds6 {c₀ : Config} {st : IpE
   rw [none] at takes
   simp only [List.any_nil, Bool.and_eq_true] at takes
   obtain ⟨_, router⟩ := takes
-  cases (selectRoute6 st.routes6 d at_) <;> simp at router
+  cases (selectRoute6 st.tried6 d at_) <;> simp at router
 
 #print axioms IpEvolvedState.Taking.holds6
 

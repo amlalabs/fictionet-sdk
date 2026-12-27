@@ -53,6 +53,7 @@ theorem ipEvolvedInv_next_hop4_for_at
         ok (hop4WithStatic c e4 (redirOf s.host) sg src dst tos) := by
   obtain ⟨sg, hlpm, hrun⟩ := ip_next_hop4_live_lookup hinv.bounds src dst tos now
     (own_source4_none_taken hinv.cfgEq hinv.routes4Take plain4 hinv.addr4 hinv.addr6 _)
+  replace hlpm := longest4_tried hlpm
   rw [hinv.routes4Take] at hlpm
   rw [hinv.cfgEq, ipEvolvedInv_liveAddrs4 hinv] at hrun
   exact ⟨sg, hlpm, hrun⟩
@@ -92,7 +93,7 @@ private theorem source_for_error4_loop_evolved
         v4.source_for_error4_loop (StackEffect.Tx.ipMem R MB)
           s.host.config s.host.v4 s.host.v4_len s.host.v6 s.host.v6_len
           s.host.last4 s.host.last6 s.host.limit s.host.limit4
-          s.host.icmp s.host.payload_max s.host.routes4_len s.host.routes6_len s.host.now
+          s.host.icmp s.host.payload_max s.host.routes4_len s.host.routes6_len s.host.default4 s.host.default6 s.host.now
           s.host.last4_until s.host.last6_until s.host.routes4 s.host.routes6
           s.host.want_wake s.host.redirect4_src s.host.redirect4_dst s.host.redirect4_tos
           s.host.redirect4_set s.host.redirect4_gw s.host.groups4_len s.host.groups6_len

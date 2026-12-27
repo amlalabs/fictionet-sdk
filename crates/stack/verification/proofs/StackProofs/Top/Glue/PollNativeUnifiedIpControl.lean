@@ -42,8 +42,7 @@ theorem IpNativeUnifiedRel.set_acquiring4_step
   have hRuns' := atSt.snoc_normal (q' := q') (ev := .setAcquiring4 enabled) rfl (by simp [Whole.Ev.Reconfig])
   have hRunsInit' : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀
       (l ++ [.evolved (.normal (.setAcquiring4 enabled))]) { st with q := q' } :=
-    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
-      hRuns'
+    runs_any_start hRuns'
   have hInv' : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q' :=
     { atSt.inv with
       pmax := atSt.inv.pmax.frame rfl rfl rfl
@@ -72,6 +71,7 @@ theorem IpNativeUnifiedRel.set_acquiring4_step
     · simpa [Machines.Rfc.madeDown, downs_append, downs, Ev.asDown, List.filterMap_cons,
         List.filterMap_nil, ipNativeRoutedRfc, Machines.Rfc.ofSteps, hD, List.flatMap_append] using atSt.kept.down
   exact ⟨s', hSet, rfl, c, e4, e6, r4, r6, { st with q := q' }, { atSt with
+    tables := .trans (by keeps_tables) atSt.tables
     places := atSt.places.kept (by keeps_places), runs := hRuns', inv := hInv'
     kept := hKept'
     control := atSt.control.step (atSt.step_normal (q' := q') (ev := .setAcquiring4 enabled) rfl (by simp [Whole.Ev.Reconfig]))

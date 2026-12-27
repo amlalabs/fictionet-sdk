@@ -131,8 +131,8 @@ theorem six_looks (host : IpHost R MB) (now : U64) (holds : host.v6.val.take hos
     now host.v6.to_slice host.routes6.to_slice rfl (by simpa [Array.to_slice, Slice.length] using fits) rfl off
     [owed] owes half
   refine ⟨after, run, ?_⟩
-  rw [← left.frames_len, Array.val_to_slice, Array.val_to_slice, holds, given, routed, direct, begun,
-    List.filterMap_cons, stays_until, List.filterMap_nil]
+  rw [← left.frames_len, Array.val_to_slice, Array.val_to_slice, holds, given, routed, triedOrder_no_default (by decide),
+    direct, begun, List.filterMap_cons, stays_until, List.filterMap_nil]
   have clock : (core.cmp.impls.OrdU64.max now 0#u64).val = now.val := by
     unfold core.cmp.impls.OrdU64.max
     split_ifs with less

@@ -299,7 +299,7 @@ theorem ran_four {s : Settings} {log : List IpNativeRoutedEv} {st : IpEvolvedSta
     (run : ControlRun s.ip (ipStart s) log st) : Four st := by
   induction run with
   | nil made =>
-    obtain ⟨-, -, -, -, initial, ⟨-, gateway, -⟩, -⟩ := made
+    obtain ⟨-, -, -, -, -, -, initial, ⟨-, gateway, -⟩, -⟩ := made
     refine ⟨initial.1.1 ▸ (fun _ no => nomatch no), fun g mem => ?_⟩
     rw [gateway] at mem
     replace mem : g ∈ (RfcFormIpReading.ipGateway4 s.ip.gateway4).toList := mem

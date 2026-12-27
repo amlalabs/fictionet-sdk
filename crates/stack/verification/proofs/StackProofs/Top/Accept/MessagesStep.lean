@@ -60,7 +60,7 @@ theorem owed_places {state : p.State} {m : PublicModel p} (reached : PublicReach
     (starts : ∀ q, m.base.ipStart q → q.ring = 4) : state.ifaceState.stack.ip.host.icmp.count.val = 4 := by
   obtain ⟨_, _, _, _, _, _, at_⟩ := reached.lower.lower.ip
   obtain ⟨_, start, same⟩ := routedRuns_ring at_.runs
-  exact at_.inv.ringFrozen.symm.trans (same.trans (starts _ start.2.2.2.2.2.2))
+  exact at_.inv.ringFrozen.symm.trans (same.trans (starts _ start.2.2.2.2.2.2.2.2))
 
 theorem Answering.frame {state : p.State} {m : PublicModel p} (reached : PublicReached p state m)
     (bare : state.ifaceState.stack.link.medium = .Ip) (ring : ∀ q, m.base.ipStart q → q.ring = 4)

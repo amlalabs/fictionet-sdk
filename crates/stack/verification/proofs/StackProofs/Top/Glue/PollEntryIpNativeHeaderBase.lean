@@ -103,28 +103,16 @@ theorem IpNativeEvolvedInv.routes4_empty_iff
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (h : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
-    s.host.routes4_len = 0#usize ↔ r4 = [] := by
-  have htake := h.routes4Take
-  have hle := h.routes4Len
-  have hlen : r4.length = s.host.routes4_len.val := by
-    rw [← htake]; simp [liveRoutes4]; omega
-  constructor
-  · intro hz; rw [hz] at hlen; exact List.eq_nil_of_length_eq_zero hlen
-  · intro hr; rw [hr] at hlen; exact UScalar.eq_of_val_eq hlen.symm
+    s.host.routes4_len = 0#usize ↔ r4 = [] :=
+  h.routes4Take ▸ triedRoutes4_empty
 
 theorem IpNativeEvolvedInv.routes6_empty_iff
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (h : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
-    s.host.routes6_len = 0#usize ↔ r6 = [] := by
-  have htake := h.routes6Take
-  have hle := h.routes6Len
-  have hlen : r6.length = s.host.routes6_len.val := by
-    rw [← htake]; simp [liveRoutes6]; omega
-  constructor
-  · intro hz; rw [hz] at hlen; exact List.eq_nil_of_length_eq_zero hlen
-  · intro hr; rw [hr] at hlen; exact UScalar.eq_of_val_eq hlen.symm
+    s.host.routes6_len = 0#usize ↔ r6 = [] :=
+  h.routes6Take ▸ triedRoutes6_empty
 
 /-- Exact live IPv4 next-hop lookup on `IpNativeEvolvedInv`. -/
 theorem IpNativeEvolvedInv.next_hop4_lookup
@@ -143,9 +131,9 @@ theorem IpNativeEvolvedInv.next_hop4_lookup
       hs4 hs4le rfl src dst tos now own
   obtain ⟨res, hrun, hres⟩ := ok_of_spec hspec
   rw [h.cfgEq, hs4eq] at hres
-  have hr4eq : s.host.routes4.to_slice.val.take s.host.routes4_len.val = r4 := by
-    simpa only [Array.val_to_slice, liveRoutes4] using h.routes4Take
-  rw [hr4eq] at hlpm
+  rw [Array.val_to_slice] at hlpm
+  replace hlpm := longest4_tried (ip := s) hlpm
+  rw [h.routes4Take] at hlpm
   exact ⟨res, ⟨sg, hlpm, hres⟩, hrun⟩
 
 /-- Exact live IPv6 next-hop lookup on `IpNativeEvolvedInv`. -/
@@ -165,9 +153,9 @@ theorem IpNativeEvolvedInv.next_hop6_lookup
       hs6 hs6le rfl dst now
   obtain ⟨res, hrun, hres⟩ := ok_of_spec hspec
   rw [h.cfgEq, hs6eq, ← h.six.networks] at hres
-  have hr6eq : s.host.routes6.to_slice.val.take s.host.routes6_len.val = r6 := by
-    simpa only [Array.val_to_slice, liveRoutes6] using h.routes6Take
-  rw [hr6eq] at hlpm
+  rw [Array.val_to_slice] at hlpm
+  replace hlpm := longest6_tried (ip := s) hlpm
+  rw [h.routes6Take] at hlpm
   exact ⟨hop6Of (sg.getD c.gateway6) e6 dst, ⟨sg, hlpm, rfl⟩, by rw [hrun, hres]⟩
 
 /-- `Host.payload_max6` readback on `IpNativeEvolvedInv` across the full native
@@ -190,7 +178,7 @@ theorem IpConfiguredRouteCache.last6_hop_at_now
     {c : Config} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB}
     (hc : IpConfiguredRouteCache c e6 r4 r6 s)
-    (hRoutes6 : liveRoutes6 s = r6)
+    (hRoutes6 : triedRoutes6 s = r6)
     (hFresh : Last6Fresh r6 s)
     {src dst nh : U128} (hHit : s.host.last6 = (src, dst, some nh)) :
     e6.held.any (fun e => decide (e.address = src)) = true ∧
@@ -204,13 +192,9 @@ theorem IpConfiguredRouteCache.last6_hop_at_now
   · obtain ⟨_, hsafe⟩ := hlim hr6
     have hlt : s.host.now.val < s.host.last6_until.val :=
       hFresh hr6 (by rw [hHit]; simp)
-    have hTake : s.host.routes6.to_slice.val.take s.host.routes6_len.val = r6 := by
-      simpa only [Array.val_to_slice, liveRoutes6] using hRoutes6
-    have hSel := selectRoute6_longest_prefix s.host.routes6.to_slice s.host.routes6_len dst t₀
-    rw [hTake] at hSel
     exact ⟨selectRoute6 r6 dst t₀,
       longestPrefixRoute6_before_deadline r6 dst t₀ s.host.now s.host.last6_until
-        ht₀ hlt hsafe ((selectRoute6 r6 dst t₀).map (fun x : U128 => x.bv)) hSel,
+        ht₀ hlt hsafe _ (selectRoute6_longest r6 dst t₀),
       hhop.symm⟩
 
 /-- Monotonic `Host.set_now` preserves `IpNativeEvolvedInv` and establishes

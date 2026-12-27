@@ -133,6 +133,7 @@ theorem ipConfiguredInv_next_hop6_at
         ok ((hop6Of (sg.getD c.gateway6) e6 dst).map
           fun nh => .V6 (core.num.U128.to_be_bytes nh)) := by
   obtain ⟨sg, hlpm, hrun⟩ := ip_next_hop6_live_lookup hinv.bounds dst now
+  replace hlpm := longest6_tried hlpm
   rw [hinv.routes6Take] at hlpm
   rw [show liveGateway6 s = c.gateway6 from congrArg Config.gateway6 hinv.cfgEq,
     ipConfiguredInv_liveAddresses6 hinv] at hrun

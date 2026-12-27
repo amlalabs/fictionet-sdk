@@ -1,3 +1,4 @@
+import IpLayer.Top.Form.Stays
 import StackProofs.Top.Glue.PollIpExpireStep
 import StackProofs.Top.Glue.PollEntryIpNativePreparedUnsent
 import StackProofs.Top.Glue.PollEntryIpNativePreparedEmit
@@ -81,8 +82,7 @@ theorem IpNativeEvolvedAt.runsInit
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ l st :=
-  runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
-    atSt.runs
+  runs_any_start atSt.runs
 
 theorem IpNativeEvolvedAt.snoc_counted
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -94,12 +94,13 @@ theorem IpNativeEvolvedAt.snoc_counted
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (hStep : CountedIds4 c (Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices) st.q ev q')
     (hNr : ¬ ev.Reconfig)
-    (quiet : ¬ ev.SetsHost := by not_sets_host) :
+    (quiet : ¬ ev.SetsHost := by not_sets_host)
+    (stays : st.after ev q' = { st with q := q' } := by rfl) :
     Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
       (l ++ [.normal ev]) { st with q := q' } :=
-  .snoc atSt.runs (IpEvolvedStep.counted quiet q' hNr (by
+  .snoc atSt.runs (IpEvolvedStep.counted_stays quiet q' hNr (by
     change CountedIds4 c₀ (Whole.Step (st.hostConfig c₀) ipChoices) st.q ev q'
-    rw [atSt.hostConfig_eq]; exact hStep.of_key (by rw [atSt.cfgBase])))
+    rw [atSt.hostConfig_eq]; exact hStep.of_key (by rw [atSt.cfgBase])) stays)
 
 theorem IpNativeEvolvedAt.snoc_normal
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -112,10 +113,11 @@ theorem IpNativeEvolvedAt.snoc_normal
     (hStep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q ev q')
     (hNr : ¬ ev.Reconfig)
     (quiet : ¬ ev.SetsHost := by not_sets_host)
-    (silent : ev.readsIds4 = false := by rfl) :
+    (silent : ev.readsIds4 = false := by rfl)
+    (stays : st.after ev q' = { st with q := q' } := by rfl) :
     Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
       (l ++ [.normal ev]) { st with q := q' } :=
-  atSt.snoc_counted (.quiet hStep silent) hNr quiet
+  atSt.snoc_counted (.quiet hStep silent) hNr quiet stays
 
 private theorem native_forall₂_snoc {α β : Type} {R : α → β → Prop}
     {xs : List α} {ys : List β} {x : α} {y : β}
@@ -174,8 +176,7 @@ theorem IpNativeEvolvedRel.set_acquiring4_step
   have hRuns' := atSt.snoc_normal (q' := q') (ev := .setAcquiring4 enabled) rfl (by simp [Whole.Ev.Reconfig])
   have hRunsInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.normal (.setAcquiring4 enabled)])
       { st with q := q' } :=
-    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
-      hRuns'
+    runs_any_start hRuns'
   have hInv' : IpNativeEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q' := { atSt.inv with
     pmax := atSt.inv.pmax.frame rfl rfl rfl
     routeCache := ⟨atSt.inv.routeCache.last4_empty, atSt.inv.routeCache.last6_valid⟩
@@ -223,8 +224,7 @@ theorem ipNativeEvolvedRel_call_maxSizes
       ans.1.val ans.2.val)
   have hRuns' := atSt.snoc_normal hstep (by simp [Whole.Ev.Reconfig])
   have hRunsInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st :=
-    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
-      hRuns'
+    runs_any_start hRuns'
   have hB : ipEvolvedBelow c₀ ev = [] := rfl
   have hA : ipEvolvedAbove c₀ ev = [.maxSizes ⟨false, natBytes 4 query.1.val, natBytes 4 query.2.1.val, query.2.2.val⟩] := rfl
   have hU : ipEvolvedUp c₀ ev = [.maxSizes ans.1.val ans.2.val] := rfl
@@ -310,8 +310,7 @@ theorem ipNativeEvolvedRel_call_pathTooBig
       change Whole.Step (({ st with q := qa } : IpEvolvedState).hostConfig c₀) ipChoices qa _ q'
       rw [hHostA]; exact hStepP))
   have hRunsInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [eva, evp]) { st with q := q' } :=
-    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
-      hRunsP
+    runs_any_start hRunsP
   have hBA : ipEvolvedBelow c₀ eva = [] := rfl
   have hAA : ipEvolvedAbove c₀ eva = [] := rfl
   have hUA : ipEvolvedUp c₀ eva = [] := rfl

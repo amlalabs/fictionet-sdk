@@ -1,3 +1,4 @@
+import IpLayer.Top.Form.Stays
 import IpLayer.Top.PutOff
 import IpLayer.Top.Runs.DefaultRoutes4
 import StackProofs.Top.Control.LeftOnly
@@ -36,7 +37,7 @@ variable {R MB : Usize}
 /-- State-level unified native IP relation over `IpNativeRoutedStep` /
 `ipNativeRoutedRfc`, combining `IpNativeRoutedInv`, IPv4 Redirect cache cleanliness (`noStale4`), IPv6 route-cache
 cleanliness (`clean6`), no Redirect in force after a record that took none (`noRedirect`), and then the hop of each owed IPv4 message
-chosen at an event of the record (`hops`), the native limit on the
+chosen at an event of the record (`hops`), the routes as they were set (`tables`), the native limit on the
 rate of IPv4 errors, which has counted those the record owes (`errors`), the reason for every event of
 a record of covered events (`control`), and the reason for each packet left alone (`left`). -/
 structure IpNativeUnifiedAt
@@ -48,8 +49,9 @@ structure IpNativeUnifiedAt
     (st : IpEvolvedState) : Prop where
   cfgBase : c = { st.settings c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 }
   addrs4Eq : st.addrs4 = e4
-  routes4Eq : st.routes4 = r4
-  routes6Eq : st.routes6 = r6
+  routes4Eq : st.tried4 = r4
+  routes6Eq : st.tried6 = r6
+  tables : liveTables s = (st.routes4, st.routes6)
   places : IpPlaces six₀ s
   runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) l st
   inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s st.q
@@ -106,8 +108,7 @@ theorem IpNativeUnifiedAt.runsInit
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st :=
-  runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
-    atSt.runs
+  runs_any_start atSt.runs
 
 /-- With no Redirect taken, all that its next events need. -/
 theorem IpNativeUnifiedAt.defaultHops
@@ -175,9 +176,10 @@ theorem IpNativeUnifiedAt.step_normal
     {ev : Whole.Ev} {q' : Whole.State}
     (hstep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q ev q') (hnr : ¬ ev.Reconfig)
     (other : endsReasm4 ev = false := by rfl)
-    (quiet : ¬ ev.SetsHost := by not_sets_host) (silent : ev.readsIds4 = false := by reads_no_ids4) :
+    (quiet : ¬ ev.SetsHost := by not_sets_host) (silent : ev.readsIds4 = false := by reads_no_ids4)
+    (stays : st.after ev q' = { st with q := q' } := by rfl) :
     IpNativeRoutedStep c₀ st (.evolved (.normal ev)) { st with q := q' } := by
-  refine ⟨(IpEvolvedStep.normal quiet q' hnr ?_ silent), IpEvolvedEv.noEnd4 other⟩
+  refine ⟨(IpEvolvedStep.normal_stays quiet q' hnr ?_ silent stays), IpEvolvedEv.noEnd4 other⟩
   show Whole.Step (st.hostConfig c₀) ipChoices st.q ev q'
   rw [atSt.hostConfig_eq]; exact hstep
 
@@ -187,10 +189,11 @@ theorem IpNativeUnifiedAt.snoc_normal
     {ev : Whole.Ev} {q' : Whole.State}
     (hstep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q ev q') (hnr : ¬ ev.Reconfig)
     (other : endsReasm4 ev = false := by rfl)
-    (quiet : ¬ ev.SetsHost := by not_sets_host) (silent : ev.readsIds4 = false := by reads_no_ids4) :
+    (quiet : ¬ ev.SetsHost := by not_sets_host) (silent : ev.readsIds4 = false := by reads_no_ids4)
+    (stays : st.after ev q' = { st with q := q' } := by rfl) :
     Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
       (l ++ [.evolved (.normal ev)]) { st with q := q' } :=
-  atSt.runs.snoc (atSt.step_normal hstep hnr other quiet silent)
+  atSt.runs.snoc (atSt.step_normal hstep hnr other quiet silent stays)
 
 theorem IpNativeUnifiedAt.toRoutedAt
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
@@ -308,10 +311,10 @@ theorem IpNativeUnifiedRel.at_live_routes
     (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor ip₁ l h)
     (hEq : ip₁ = ip₂) :
     ∃ c e4 e6 st,
-      IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 (liveRoutes4 ip₂) (liveRoutes6 ip₂) ip₁ l h st := by
+      IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 (triedRoutes4 ip₂) (triedRoutes6 ip₂) ip₁ l h st := by
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  have hr4 : liveRoutes4 ip₂ = r4 := by rw [← hEq]; exact atSt.inv.routes4Take
-  have hr6 : liveRoutes6 ip₂ = r6 := by rw [← hEq]; exact atSt.inv.routes6Take
+  have hr4 : triedRoutes4 ip₂ = r4 := by rw [← hEq]; exact atSt.inv.routes4Take
+  have hr6 : triedRoutes6 ip₂ = r6 := by rw [← hEq]; exact atSt.inv.routes6Take
   exact ⟨c, e4, e6, st, hr4.symm ▸ hr6.symm ▸ atSt⟩
 
 /-- Constructor seed for `IpNativeUnifiedRel` directly from `InterfaceOf.new`
@@ -346,8 +349,10 @@ theorem ipNativeUnifiedRel_start_of_iface_new {D : Type}
     cases hr with
     | nil h0 => exact h0
     | snoc _ _ => exact absurd hl.symm (List.append_ne_nil_of_right_ne_nil _ (List.cons_ne_nil _ _))
-  have hr4 : r4 = [] := atSt.routes4Eq.symm.trans hInit.2.2.1
-  have hAssNil : st.q.six.assigned = [] := by rw [hInit.2.2.2.2.2.1.1]; rfl
+  obtain ⟨-, -, none4, -, none6, -, initial, hosts, -⟩ := id hInit
+  have hr4 : r4 = [] := by rw [← atSt.routes4Eq, triedOrder_eq_nil]; exact none4
+  have hr6 : r6 = [] := by rw [← atSt.routes6Eq, triedOrder_eq_nil]; exact none6
+  have hAssNil : st.q.six.assigned = [] := by rw [hosts.1]; rfl
   have hAssFromNil : assignedFrom s.stack.ip.host.six 0 = [] := by
     have hMap := assigned_configuredOf s.stack.ip.host.six st.q.six atSt.inv.six.configured
     rw [hAssNil] at hMap
@@ -356,11 +361,13 @@ theorem ipNativeUnifiedRel_start_of_iface_new {D : Type}
     c, e4, e6, r4, r6, st,
     { atSt with
       inv := atSt.inv
+      tables := Prod.ext ((triedRoutes4_eq_nil.mp (atSt.inv.routes4Take.trans hr4)).trans none4.symm)
+        ((triedRoutes6_eq_nil.mp (atSt.inv.routes6Take.trans hr6)).trans none6.symm)
       noStale4 := Or.inl hr4
       noRedirect := fun _ => Option.eq_none_iff_forall_ne_some.mpr fun ⟨rs, rd, rt, rg⟩ learned => by
         have entry := List.mem_of_find?_eq_some (atSt.inv.paths.inForce rs rd rt rg learned)
-        rw [hInit.2.2.2.2.1.1.1] at entry; cases entry
-      hops := fun _ f owed => by rw [hInit.2.2.2.2.1.2.1] at owed; cases owed
+        rw [initial.1.1] at entry; cases entry
+      hops := fun _ f owed => by rw [initial.2.1] at owed; cases owed
       errors := errorsCounted_of_iface_new hNew _
       control := fun _ => .nil hInit
       left := .nil _ }⟩

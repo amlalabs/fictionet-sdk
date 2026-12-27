@@ -213,7 +213,7 @@ theorem stack_new_answers (R0 MB0 : Usize) (medium : fictionet_layer_link.Medium
     refine runThen hc1 ?_
     refine runThen (empty_prefix _) (runThen (LinkLayerTop.has_no_ipv4_broadcasts active noBroadcasts _ rfl)
       (runThen (a := active) rfl (runThen hc2 (runThen hc3 ?_))))
-    refine runThen (install_routes_none_id ip.host noR4 noR6 last4 until4 last6 until6)
+    refine runThen (install_routes_none_id ip.host noR4 noR6 (ip_new_first_defaults ipNew) last4 until4 last6 until6)
       (runThen ipCfgRun (runThen (set_gateway4_settled unsetCfg (by rw [cfg.outEq]; exact noOwed) gateway)
         (runThen (empty_prefix _) (runThen ip6Step (runThen copiedRun (runThen sync rfl))))))
   obtain ⟨stack, setupRun⟩ := setup

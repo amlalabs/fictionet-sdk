@@ -145,7 +145,7 @@ theorem ipNative_route4_wrap_replay
     (sourceDefined : (core.num.U32.from_be_bytes sa).val / 2 ^ 24 ≠ 0)
     (destinationDefined : (core.num.U32.from_be_bytes da).val / 2 ^ 24 ≠ 0)
     (destinationNotLoopback : (core.num.U32.from_be_bytes da).val / 2 ^ 24 ≠ 127)
-    (table : routes.lookup4 s.host.routes4.to_slice s.host.routes4_len
+    (table : routes.lookup4 s.host.routes4.to_slice s.host.routes4_len s.host.default4
       (core.num.U32.from_be_bytes da) s.host.now = ok selected)
     (lookup : Host.next_hop4_for_at (ipMem R MB) s.host (core.num.U32.from_be_bytes sa)
       (core.num.U32.from_be_bytes da) rq.tos s.host.now = ok (some gateway))
@@ -196,7 +196,7 @@ theorem ipNative_static_route4_wrap_replay
     (sourceDefined : (core.num.U32.from_be_bytes sa).val / 2 ^ 24 ≠ 0)
     (destinationDefined : (core.num.U32.from_be_bytes da).val / 2 ^ 24 ≠ 0)
     (destinationNotLoopback : (core.num.U32.from_be_bytes da).val / 2 ^ 24 ≠ 127)
-    (table : routes.lookup4 s.host.routes4.to_slice s.host.routes4_len
+    (table : routes.lookup4 s.host.routes4.to_slice s.host.routes4_len s.host.default4
       (core.num.U32.from_be_bytes da) s.host.now = ok (some gateway))
     (lookup : Host.next_hop4_for_at (ipMem R MB) s.host (core.num.U32.from_be_bytes sa)
       (core.num.U32.from_be_bytes da) rq.tos s.host.now = ok (some gateway))

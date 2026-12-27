@@ -99,6 +99,10 @@ theorem SameSettled.liveRoutes6_eq {ip next : StackDriven.IpState R MB} (same : 
     liveRoutes6 next = liveRoutes6 ip := by
   simpa [ipHostView, tablesView, liveRoutes6] using IpHostView.Settled.routes6 same
 
+theorem SameSettled.liveTables_eq {ip next : StackDriven.IpState R MB} (same : SameSettled ip next) :
+    liveTables next = liveTables ip :=
+  Prod.ext same.liveRoutes4_eq same.liveRoutes6_eq
+
 theorem SameSettled.anyIp {ip next : StackDriven.IpState R MB} (same : SameSettled ip next) :
     next.host.config.any_ip = ip.host.config.any_ip := IpHostView.Settled.anyIp same
 

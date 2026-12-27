@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV4FragHeldSpec
+import IpLayer.Top.Form.Stays
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Core
 import IpLayer.Lemmas.Redirect
 
@@ -59,7 +60,7 @@ theorem ipNativeEvolvedRel_heldThen_v4_of_lt_576
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     (now : U64) (hlt : c₀.mtu.val < 576)
     (hcfgBase : c = { st.settings c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 })
-    (haddrs4 : st.addrs4 = e4) (hroutes4 : st.routes4 = r4) (hroutes6 : st.routes6 = r6)
+    (haddrs4 : st.addrs4 = e4) (hroutes4 : st.tried4 = r4) (hroutes6 : st.tried6 = r6)
     (hruns : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) l st)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) st.q.reasm)
     (hkept : Kept (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h)
@@ -74,7 +75,7 @@ theorem ipNativeEvolvedRel_heldThen_v4_of_lt_576
   have hMtu : c.mtu = c₀.mtu := by rw [hcfgBase]
   have hlt_c : c.mtu.val < 576 := by rw [hMtu]; exact hlt
   have hrun0 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ l st :=
-    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hruns
+    runs_any_start hruns
   have hclk_eq : r.clock l now = s.host.now.val := by
     simp only [Machines.Rfc.clock, Machines.callTime, r, ← hnow_eq]; omega
   let qRel : Whole.State := { st.q with reasm := st.q.reasm.filter (fun e => decide (e.1 ≠ hd.k)), held := none }
@@ -120,10 +121,11 @@ theorem ipNativeEvolvedRel_heldThen_v4_of_lt_576
       by simp [RfcFormIpReading.ipHostChoices], by simp [RfcFormIpReading.ipHostChoices], by simp [qRel]⟩
   have hrun_comp : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
       (l ++ [.normal ev_comp]) { st with q := qRel } :=
-    .snoc hruns (IpEvolvedStep.normal (Whole.not_setsHost_of_above_nil (H := hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩ 1) (ch := ipChoices) hcomp_abv) qRel (Whole.not_reconfig_of_below_nil (H := hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩ 1) (ch := ipChoices) hcomp_bel hcomp_abv)
-      (by change Whole.Step (st.hostConfig c₀) ipChoices st.q ev_comp qRel; rw [hhc]; exact hstep_comp))
+    .snoc hruns (IpEvolvedStep.normal_stays (Whole.not_setsHost_of_above_nil (H := hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩ 1) (ch := ipChoices) hcomp_abv) qRel (Whole.not_reconfig_of_below_nil (H := hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩ 1) (ch := ipChoices) hcomp_bel hcomp_abv)
+      (by change Whole.Step (st.hostConfig c₀) ipChoices st.q ev_comp qRel; rw [hhc]; exact hstep_comp)
+      (stays := IpEvolvedState.after_of_below c₀ hcomp_bel))
   have hrunInit_comp : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.normal ev_comp]) { st with q := qRel } :=
-    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hrun_comp
+    runs_any_start hrun_comp
   have hnow_comp : sRel.host.now.val = r.latest (l ++ [.normal ev_comp]) := by
     rw [hsRel_host, IpLayerTop.latest_append, ← hnow_eq]
     rcases hcomp_tm with htn | hts
@@ -136,7 +138,7 @@ theorem ipNativeEvolvedRel_heldThen_v4_of_lt_576
       .snoc hruns (IpEvolvedStep.normal id qRel (by intro hr; cases hr)
         (by change Whole.Step (st.hostConfig c₀) ipChoices st.q _ qRel; rw [hhc]; exact hstep_drop))
     have hrunInitD : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [evD]) { st with q := qRel } :=
-      runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hrunD
+      runs_any_start hrunD
     have hkeptD : Kept r RfcFormIpReading.ipReading (l ++ [evD]) (h ++ [.released]) :=
       kept_native_evolved_append hrunInitD hkept rfl rfl (by simp [ups, evD, ipEvolvedUp, Whole.whole, Machines.Rfc.ofSteps])
         (by simp [downs, evD, ipEvolvedDown, Whole.whole, Machines.Rfc.ofSteps])
@@ -189,7 +191,7 @@ theorem ipNativeEvolvedRel_heldThen_v4_of_lt_576
                 (l ++ [.normal ev_comp, evE]) { st with q := qRel } := by
               simpa [List.append_assoc] using hrun2a
             have hrunInit2 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ ((l ++ [.normal ev_comp]) ++ [evE]) { st with q := qRel } :=
-              runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hrun2a
+              runs_any_start hrun2a
             have hkept2 : Kept r RfcFormIpReading.ipReading (l ++ [.normal ev_comp, evE])
                 (h ++ [.up (.record hd.u), .above (.refusal (.Neither (.Upward (.Error pr e))))]) := by
               rw [show l ++ [.normal ev_comp, evE] = (l ++ [.normal ev_comp]) ++ [evE] by simp,
@@ -230,7 +232,7 @@ theorem ipNativeEvolvedRel_heldThen_v4_of_lt_576
               simpa [List.append_assoc] using hrun2a
             have hrunInit2 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ ((l ++ [.normal ev_comp]) ++ [evH])
                 { st with q := { qRel with owed := qRel.owed ++ owe2 } } :=
-              runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hrun2a
+              runs_any_start hrun2a
             have hkept2 : Kept r RfcFormIpReading.ipReading (l ++ [.normal ev_comp, evH])
                 (h ++ [.up (.record hd.u), .above (.refusal (.Neither (.Upward (.Transport pr dg))))]) := by
               rw [show l ++ [.normal ev_comp, evH] = (l ++ [.normal ev_comp]) ++ [evH] by simp,
@@ -273,7 +275,7 @@ theorem ipNativeEvolvedRel_heldThen_v4_of_lt_576
           simpa [List.append_assoc] using hrun2a
         have hrunInit2 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ ((l ++ [.normal ev_comp]) ++ [evH])
             { st with q := { qRel with owed := qRel.owed ++ owe2 } } :=
-          runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hrun2a
+          runs_any_start hrun2a
         have hkept2 : Kept r RfcFormIpReading.ipReading (l ++ [.normal ev_comp, evH])
             (h ++ [.up (.record hd.u), .above (.refusal (.Refused ⟨dg⟩))]) := by
           rw [show l ++ [.normal ev_comp, evH] = (l ++ [.normal ev_comp]) ++ [evH] by simp,

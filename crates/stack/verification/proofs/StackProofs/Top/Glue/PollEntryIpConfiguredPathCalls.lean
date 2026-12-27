@@ -313,8 +313,7 @@ theorem ipEvolvedRel_call_maxSizes
       ans.1.val ans.2.val)
   have hRuns' := atSt.snoc_normal hstep (by simp [Whole.Ev.Reconfig])
   have hRunsInit' : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st :=
-    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
-      hRuns'
+    runs_any_start hRuns'
   have hB : ipEvolvedBelow c₀ ev = [] := rfl
   have hA : ipEvolvedAbove c₀ ev = [.maxSizes ⟨false, natBytes 4 query.1.val, natBytes 4 query.2.1.val, query.2.2.val⟩] := rfl
   have hU : ipEvolvedUp c₀ ev = [.maxSizes ans.1.val ans.2.val] := rfl
@@ -402,8 +401,7 @@ theorem ipEvolvedRel_call_pathTooBig
       change Whole.Step (({ st with q := qa } : IpEvolvedState).hostConfig c₀) ipChoices qa _ q'
       rw [hHostA]; exact hStepP))
   have hRunsInit' : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [eva, evp]) { st with q := q' } :=
-    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
-      hRunsP
+    runs_any_start hRunsP
   have hBA : ipEvolvedBelow c₀ eva = [] := rfl
   have hAA : ipEvolvedAbove c₀ eva = [] := rfl
   have hUA : ipEvolvedUp c₀ eva = [] := rfl

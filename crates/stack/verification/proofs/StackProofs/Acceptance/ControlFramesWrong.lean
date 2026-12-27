@@ -31,7 +31,7 @@ abbrev Refusal.handed (r : Refusal) : Whole.FromTransport := .handBack r.packet 
 def Answer (c₀ : Config) (st : IpEvolvedState) (r : Refusal) (owe : List StackBoundary.Frame) : Prop :=
   (∃ cfg, cfg.local4 = (st.hostConfig c₀).local4 ∧ HandBack4 cfg st.q.paths r.packet r.link r.why owe) ∧
   ∀ f ∈ owe, version f.bytes ≠ 6 ∧ ∃ taken now, taken.v4 = none ∧
-    OrderedFirstHopWithStatic (hostConfigTaking (st.hostConfig c₀) taken) st.routes4 st.routes6 st.q.paths now
+    OrderedFirstHopWithStatic (hostConfigTaking (st.hostConfig c₀) taken) st.tried4 st.routes6 st.q.paths now
       (key4 f.bytes) f.nextHop
 
 theorem above_one {c₀ : Config} (e : IpNativeRoutedEv) : (ipNativeRoutedAbove c₀ e).length ≤ 1 := by

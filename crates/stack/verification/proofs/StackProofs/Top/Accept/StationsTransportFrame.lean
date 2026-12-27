@@ -26,8 +26,8 @@ structure HasSettings {R MB : Usize} (stack : Stack R MB) (held : List (Nat × N
   valid : ∀ e ∈ liveAddrs4 stack.ip, e.address.val / 2 ^ 24 < 224
   broadcasts : BroadcastsOf stack.link (liveAddrs4 stack.ip)
   few : routes.length ≤ 8
-  routes : ∃ own, liveRoutes4 stack.ip = rowsOf (routes.foldl (IpGiven.routeStep own) given.Routing.NONE) ∧
-    stack.ip.host.config.gateway4 = (routes.foldl (IpGiven.routeStep own) given.Routing.NONE).gateway4
+  routes : ∃ own, liveRoutes4 stack.ip = rowsOf (routes.foldl (IpGiven.routeStep own routes) given.Routing.NONE) ∧
+    stack.ip.host.config.gateway4 = (routes.foldl (IpGiven.routeStep own routes) given.Routing.NONE).gateway4
 
 /-- Four octets of the packet in a frame, as a number. -/
 private theorem long_in {frame packet pad : List U8} (is : frame.drop 14 = packet ++ pad) {i : Nat}
@@ -82,7 +82,7 @@ theorem TransportFrame.station (made : TransportFrame turn request head room pac
     live.transport_wrap_v4 to_ made.header made.size made.ran
   have inv := at_.inv
   obtain rfl : liveAddrs4 turn.iface.stack.ip = e4 := inv.live.1
-  obtain rfl : liveRoutes4 turn.iface.stack.ip = r4 := inv.routes4Take
+  obtain rfl : triedRoutes4 turn.iface.stack.ip = r4 := inv.routes4Take
   obtain rfl : turn.iface.stack.ip.host.config = c := inv.cfgEq
   obtain ⟨routed, rows, gateway⟩ := settings.routes
   rw [plain] at chosen
@@ -92,7 +92,8 @@ theorem TransportFrame.station (made : TransportFrame turn request head room pac
   have source : long frame 26 = _ := long_in (i := 12) is holds.2.2.2.2.1
   have destination : long frame 30 = _ := long_in (i := 16) is holds.2.2.2.2.2
   have right := nativeWrap4_right settings.few settings.sizes soon gateway (fun some_ => by
-    rw [timed (.of_routes4 (rows ▸ some_)), callTime_eq_val_of_lt_max (now ▸ soon), now]) (rows ▸ chosen) from_ to_ goes (by
+    rw [timed (.of_routes4 (mt triedRoutes4_eq_nil.mp (rows ▸ some_))), callTime_eq_val_of_lt_max (now ▸ soon), now])
+    (fun _ => rows ▸ IpLayerTop.mem_triedOrder) chosen from_ to_ goes (by
       rw [settings.held, source] at own
       obtain ⟨_, listed, same⟩ := List.mem_map.mp own
       obtain ⟨e, there, rfl⟩ := List.mem_map.mp listed

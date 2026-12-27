@@ -42,7 +42,7 @@ theorem ipEvolvedRuns_snoc_inv {l : List IpEvolvedEv} {e : IpEvolvedEv} {st' : I
 theorem ipEvolvedRuns_specInv {l : List IpEvolvedEv} {st : IpEvolvedState}
     (h : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ l st) : IpLayerRuns.SpecInv st.q := by
   induction h with
-  | nil hi => exact IpLayerRuns.specInv_init hi.2.2.2.2.1
+  | nil hi => exact IpLayerRuns.specInv_init hi.2.2.2.2.2.2.1
   | snoc _ hs ih => exact ipEvolvedStep_specInv ih hs
 
 /-- An event with a time of its own is no setting call, and leaves every setting as it was. -/
@@ -70,7 +70,7 @@ theorem ipEvolvedRuns_settings {l : List IpEvolvedEv} {st : IpEvolvedState}
 private theorem ipEvolvedRuns_slots {l : List IpEvolvedEv} {st : IpEvolvedState}
     (h : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ l st) : st.q.slots = six₀.slots := by
   induction h with
-  | nil hi => exact hi.2.2.2.2.2.1.2.2.2.2
+  | nil hi => exact hi.2.2.2.2.2.2.2.1.2.2.2.2
   | snoc _ hs ih => exact (ipEvolvedStep_slots hs).trans ih
 
 /-- `ipEvolvedRuns_det`, with the loopback setting and IPv4 reassembly timeout of the RFC
@@ -86,13 +86,13 @@ theorem ipEvolvedRuns_det_all {l : List IpEvolvedEv} {s1 s2 : IpEvolvedState}
   | nil hi1 =>
     have hi2 := ipEvolvedRuns_nil_inv h2
     exact ⟨hi1.1.1.trans hi2.1.1.symm, hi1.2.1.trans hi2.2.1.symm,
-      hi1.2.2.1.trans hi2.2.2.1.symm, hi1.2.2.2.1.trans hi2.2.2.2.1.symm,
-      hi1.2.2.2.2.1.fields.reasm_nil.trans hi2.2.2.2.2.1.fields.reasm_nil.symm,
-      hi1.2.2.2.2.1.fields.held_none.trans hi2.2.2.2.2.1.fields.held_none.symm,
-      hi1.2.2.2.2.2.1.1.trans hi2.2.2.2.2.2.1.1.symm,
-      hi1.2.2.2.2.2.1.2.2.1.trans hi2.2.2.2.2.2.1.2.2.1.symm,
-      hi1.2.2.2.2.2.1.2.2.2.1.trans hi2.2.2.2.2.2.1.2.2.2.1.symm,
-      hi1.2.2.2.2.2.1.2.1.trans hi2.2.2.2.2.2.1.2.1.symm⟩
+      hi1.2.2.1.trans hi2.2.2.1.symm, hi1.2.2.2.2.1.trans hi2.2.2.2.2.1.symm,
+      hi1.2.2.2.2.2.2.1.fields.reasm_nil.trans hi2.2.2.2.2.2.2.1.fields.reasm_nil.symm,
+      hi1.2.2.2.2.2.2.1.fields.held_none.trans hi2.2.2.2.2.2.2.1.fields.held_none.symm,
+      hi1.2.2.2.2.2.2.2.1.1.trans hi2.2.2.2.2.2.2.2.1.1.symm,
+      hi1.2.2.2.2.2.2.2.1.2.2.1.trans hi2.2.2.2.2.2.2.2.1.2.2.1.symm,
+      hi1.2.2.2.2.2.2.2.1.2.2.2.1.trans hi2.2.2.2.2.2.2.2.1.2.2.2.1.symm,
+      hi1.2.2.2.2.2.2.2.1.2.1.trans hi2.2.2.2.2.2.2.2.1.2.1.symm⟩
   | snoc hprev1 hs1 ih =>
     obtain ⟨s0, hprev2, hs2⟩ := ipEvolvedRuns_snoc_inv h2
     obtain ⟨a, b, c, d, e, f, g, lb, tm, qg⟩ := ih hprev2

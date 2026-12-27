@@ -22,7 +22,7 @@ theorem IpNativeUnifiedAt.v6_control_waits {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six�
       (hostConfigTaking (hostOf c e4 e6 st.groups4 st.groups6) (st.takenFor6 c₀ t p)) [] b) :
     (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).controlOnly l b := by
   refine ipNativeRoutedRfc_controlOnly.2 fun reached runs => ?_
-  obtain ⟨_, _, _, routes, _, _, six⟩ := ipNativeRoutedRuns_det runs atSt.runsInit
+  obtain ⟨_, _, _, _, _, _, six⟩ := ipNativeRoutedRuns_det runs atSt.runsInit
   have anyIp := (ipNativeRoutedRuns_settings runs).1.trans (ipNativeRoutedRuns_settings atSt.runsInit).1.symm
   have bare : ({ v6 := (st.takenFor6 c₀ t p).v6 } : TakenAddress) = st.takenFor6 c₀ t p := by
     unfold IpEvolvedState.takenFor6
@@ -32,7 +32,7 @@ theorem IpNativeUnifiedAt.v6_control_waits {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six�
   · have takes := takenFor6_takes d named
     rw [← clock.resolve_left (by rw [named]; nofun)] at takes
     unfold IpEvolvedState.takes6 at takes ⊢
-    rwa [anyIp, routes, six]
+    rwa [anyIp, (ipNativeRoutedRuns_tried_det runs atSt.runsInit).2, six]
   · rw [ipNativeRoutedRuns_hostConfig_det runs atSt.runsInit, atSt.hostConfig_eq, bare]
     exact control
 

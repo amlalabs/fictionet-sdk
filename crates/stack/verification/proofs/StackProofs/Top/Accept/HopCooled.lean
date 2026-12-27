@@ -130,12 +130,14 @@ private theorem fails_after {en : Option Entry} {ev : Event} (fails : (nudStep e
 
 private theorem nud_cools {ev : Event} {router : Option Ip6} (sent : ∀ k, ev = .retransTimeout k → k = n.sent b)
     (cools : (n.afterNud c t b ev router).failedUntil a = some til) :
-    n.failedUntil a = some til ∨ .unreachable a.toList ∈ (n.afterNud c t b ev router).owedUp ∧ n.sent a ≠ 0 ∧ til ≤ 2 ^ 64 - 2 := by
+    n.failedUntil a = some til ∨ .unreachable a.toList true ∈ (n.afterNud c t b ev router).owedUp ∧ n.sent a ≠ 0 ∧
+      til ≤ 2 ^ 64 - 2 := by
   have fails (failed : (nudStep (n.cache b) ev).2.contains .addressUnreachable = true) : n.sent b ≠ 0 := by
     obtain ⟨k, is, some_⟩ := fails_after failed
     exact sent k is ▸ some_
   have applied : (n.applyNud c.resolutionOwedUp c.unreachableMs t b ev).failedUntil a = some til → n.failedUntil a = some til ∨
-      .unreachable a.toList ∈ (n.applyNud c.resolutionOwedUp c.unreachableMs t b ev).owedUp ∧ n.sent a ≠ 0 ∧ til ≤ 2 ^ 64 - 2 := by
+      .unreachable a.toList true ∈ (n.applyNud c.resolutionOwedUp c.unreachableMs t b ev).owedUp ∧ n.sent a ≠ 0 ∧
+        til ≤ 2 ^ 64 - 2 := by
     unfold NdState.applyNud
     dsimp only
     split
@@ -172,7 +174,7 @@ end Cools
 private theorem step_cooled6_bounded {c : Config} {q q' : State} {e : Ev} (step : _root_.Link.Calls.Step c q e q')
     (told : ∀ why dropped, e ≠ .deviceRefusedOwn why dropped) {a : Ip6} {til : Nat}
     (cools : q'.nd.failedUntil a = some til) :
-    q.nd.failedUntil a = some til ∨ .unreachable a.toList ∈ q'.nd.owedUp ∧ q.nd.sent a ≠ 0 ∧ til ≤ 2 ^ 64 - 2 := by
+    q.nd.failedUntil a = some til ∨ .unreachable a.toList true ∈ q'.nd.owedUp ∧ q.nd.sent a ≠ 0 ∧ til ≤ 2 ^ 64 - 2 := by
   cases e with
   | nud t b ev router =>
     obtain ⟨-, when_, -, _, -, -, rfl⟩ := step
@@ -187,13 +189,14 @@ IP. -/
 theorem step_cooled6 {c : Config} {q q' : State} {e : Ev} (step : _root_.Link.Calls.Step c q e q')
     (told : ∀ why dropped, e ≠ .deviceRefusedOwn why dropped) {a : Ip6} {til : Nat}
     (cools : q'.nd.failedUntil a = some til) :
-    q.nd.failedUntil a = some til ∨ .unreachable a.toList ∈ q'.nd.owedUp ∧ q.nd.sent a ≠ 0 :=
+    q.nd.failedUntil a = some til ∨ .unreachable a.toList true ∈ q'.nd.owedUp ∧ q.nd.sent a ≠ 0 :=
   (step_cooled6_bounded step told cools).imp_right fun ⟨owed, sent, _⟩ => ⟨owed, sent⟩
 
 /-- A hop whose lookup failed: it was so before, or the event ends three requests that nobody answered, and tells IP. -/
 theorem step_cooled {c : Config} {q q' : State} {e : Ev} (step : _root_.Link.Calls.Step c q e q')
     {row : _root_.Link.Bytes × Nat} (cools : row ∈ q'.failed4) :
-    row ∈ q.failed4 ∨ row.1.length = 4 ∧ .unreachable row.1 ∈ q'.nd.owedUp ∧ ∃ t, (row.1, t) ∈ q.arp.unanswered := by
+    row ∈ q.failed4 ∨ row.1.length = 4 ∧ .unreachable row.1 true ∈ q'.nd.owedUp ∧
+      ∃ t, (row.1, t) ∈ q.arp.unanswered := by
   cases e with
   | arpResolutionFailed hop =>
     simp only [_root_.Link.Calls.Step] at step
@@ -219,13 +222,13 @@ def AskedIn (wire hop : _root_.Link.Bytes) : Prop := RequestFor wire hop ∨ Sol
 
 /-- What Link's record says of a hop: a request for it was made, and it was told as unreachable, or that is still owed. -/
 structure LookupFailed (c : Config) (log : List LinkEvent) (x : LinkHost) (hop : _root_.Link.Bytes) : Prop where
-  told : .unreachable hop ∈ x.state.nd.owedUp ∨ ∃ e ∈ log, .unreachable hop ∈ (linkForm c).up e
+  told : .unreachable hop true ∈ x.state.nd.owedUp ∨ ∃ e ∈ log, .unreachable hop true ∈ (linkForm c).up e
   asked : c.bareIp = false ∧ ∃ wire, .frame wire ∈ (linkForm c).madeDown log ∧ AskedIn wire hop
 
 /-- A notice that Link owes IP it still owes after an event of its record, or the event handed it up. -/
 private theorem link_owed {c : Config} {q q' : LinkHost} {e : LinkEvent} (step : LinkStep c q e q') {hop : _root_.Link.Bytes}
-    (old : .unreachable hop ∈ q.state.nd.owedUp) :
-    .unreachable hop ∈ q'.state.nd.owedUp ∨ .unreachable hop ∈ (linkForm c).up e := by
+    (old : .unreachable hop true ∈ q.state.nd.owedUp) :
+    .unreachable hop true ∈ q'.state.nd.owedUp ∨ .unreachable hop true ∈ (linkForm c).up e := by
   cases e with
   | rule => obtain ⟨-, _, step, rfl⟩ := step; exact step_owed step old
   | address4 | address6 =>

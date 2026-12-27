@@ -42,7 +42,7 @@ theorem IpNativeUnifiedRel.in_force {l : List IpNativeRoutedEv} {h : List IpEv} 
     addresses4 := by rw [addresses4, at_.addrs4Eq, whole.live.1]
     addresses6 := by rw [six, at_.inv.six.configured, configuredOf_cidrs]
     gateway4 := by rw [liveGateway4, config, gateway4]
-    routes4 := by rw [routes4, at_.routes4Eq, whole.routes4Take]
-    routes6 := by rw [routes6, at_.routes6Eq, whole.routes6Take] }
+    routes4 := routes4.trans (congrArg Prod.fst at_.tables).symm
+    routes6 := routes6.trans (congrArg Prod.snd at_.tables).symm }
 
 end StackGlue.Poll

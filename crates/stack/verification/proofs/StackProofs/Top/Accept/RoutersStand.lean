@@ -70,7 +70,7 @@ theorem RoutersStand.step {call : PublicCall p before after} {step : Step} (stan
     rw [follows.ipLog] at here
     refine (List.mem_append.mp here).elim (stand.named e) fun here => ?_
     have table := IpGiven.routing_routers6 (P := fun router => 1 < router.val)
-      after.ifaceState.cx.given_addrs.list after.ifaceState.cx.given_routes.list fun r inside via is => by
+      after.ifaceState.cx.given_addrs.list after.ifaceState.cx.given_routes.list _ fun r inside via is => by
         have := PublicCall.keeps_routers call permitted r inside
         rw [is] at this
         exact Nat.lt_of_not_le fun small => this (.inl small)

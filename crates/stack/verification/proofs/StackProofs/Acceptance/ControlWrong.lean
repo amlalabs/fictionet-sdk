@@ -102,6 +102,11 @@ theorem SameHost.trans {a b c : IpEvolvedState} (ab : SameHost a b) (bc : SameHo
   refine ⟨?_, ab.book.trans bc.book⟩
   rw [bc.rest, ab.rest]
 
+/-- An event that takes nothing from below leaves the host as it was but for its book. -/
+theorem after_quiet {H : Whole.Hosts} {st : IpEvolvedState} {ev : Whole.Ev} {q' : Whole.State}
+    (below : (rules H).below ev = []) : st.after ev q' = { st with q := q' } := by
+  cases ev <;> first | rfl | exact absurd below (List.cons_ne_nil _ _)
+
 /-- A quiet event sends at most the first owed message. -/
 theorem quiet {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (step : IpNativeRoutedStep c₀ st e st')
     (still : Quiet c₀ e) (none : st.q.reasm = []) :
@@ -119,15 +124,15 @@ theorem quiet {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (
     | normal ev =>
       obtain ⟨⟨-, _, ⟨⟨q', step, rfl⟩, -⟩, rfl⟩, -⟩ := step
       obtain ⟨same, moves⟩ := hostStep_quiet step below above none
-      exact ⟨⟨rfl, same.sent4⟩, moves⟩
+      exact ⟨⟨after_quiet (H := st.hosts c₀) below, same.sent4⟩, moves⟩
     | routed ev =>
       obtain ⟨-, -, -, -, -, _, ⟨⟨q', step, rfl⟩, -⟩, rfl⟩ := step
       obtain ⟨same, moves⟩ := step_quiet (H := st.hosts c₀) step below above none
-      exact ⟨⟨rfl, same.sent4⟩, moves⟩
+      exact ⟨⟨after_quiet (H := st.hosts c₀) below, same.sent4⟩, moves⟩
     | taken ev =>
       obtain ⟨-, -, -, -, -, -, _, ⟨⟨q', step, rfl⟩, -⟩, rfl⟩ := step
       obtain ⟨same, moves⟩ := takenStep_quiet (H := st.hosts c₀) step below above none
-      exact ⟨⟨rfl, same.sent4⟩, moves⟩
+      exact ⟨⟨after_quiet (H := st.hosts c₀) below, same.sent4⟩, moves⟩
     | routedWrap4 =>
       obtain ⟨_, _, _, _, _, _, _, rfl, -⟩ := step
       exact absurd above (List.cons_ne_nil _ _)
@@ -180,7 +185,7 @@ theorem handedBack {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRouted
       case handBack4 =>
         obtain ⟨rfl, rfl, rfl⟩ := above
         obtain ⟨owes, rfl⟩ := step
-        exact ⟨_, _, _, rfl, owes, rfl, by simp⟩
+        exact ⟨_, _, _, rfl, owes, rfl, by simp [IpEvolvedState.passed4, IpEvolvedState.passed6]⟩
       case handBack6 =>
         obtain ⟨rfl, rfl, rfl⟩ := above
         exact (six rfl).elim
@@ -190,7 +195,7 @@ theorem handedBack {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRouted
       case handBack4 =>
         obtain ⟨rfl, rfl, rfl⟩ := above
         obtain ⟨owes, rfl⟩ := step
-        exact ⟨_, _, _, rfl, owes, rfl, by simp⟩
+        exact ⟨_, _, _, rfl, owes, rfl, by simp [IpEvolvedState.passed4, IpEvolvedState.passed6]⟩
       case handBack6 =>
         obtain ⟨rfl, rfl, rfl⟩ := above
         exact (six rfl).elim
@@ -200,7 +205,7 @@ theorem handedBack {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRouted
       case handBack4 =>
         obtain ⟨rfl, rfl, rfl⟩ := above
         obtain ⟨owes, rfl⟩ := step
-        exact ⟨_, _, _, rfl, owes, rfl, by simp⟩
+        exact ⟨_, _, _, rfl, owes, rfl, by simp [IpEvolvedState.passed4, IpEvolvedState.passed6]⟩
       case handBack6 =>
         obtain ⟨rfl, rfl, rfl⟩ := above
         exact (six rfl).elim
@@ -336,7 +341,9 @@ def host : IpEvolvedState where
   gateway4 := 0#u32
   addrs4 := [⟨167772162#u32, 24#u8⟩]
   routes4 := []
+  default4 := 0
   routes6 := []
+  default6 := 0
   q := { paths := ⟨[], [], [], []⟩, owed := [], errors6 := [], sent4 := [], sent6 := [], sent6Frag := [], reasm := [],
          slots := 4, ring := 4, timeout4 := 60000 }
 

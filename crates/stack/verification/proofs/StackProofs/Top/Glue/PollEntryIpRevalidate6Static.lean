@@ -108,8 +108,8 @@ private theorem revalidated_owed_hop_static_spec
         if (header.source = 0#u128 ∧ header.destination = mld.ALL_MLDV2_ROUTERS) ∨
             ((addresses.val.take host.v6_len.val).any (fun c => decide (c.address = header.source))) = true
         then (hop6Of
-            ((selectRoute6 (table.val.take host.routes6_len.val) header.destination now).getD
-              host.config.gateway6)
+            ((selectRoute6 (triedOrder (·.prefix_len) host.default6.val (table.val.take host.routes6_len.val))
+              header.destination now).getD host.config.gateway6)
             ⟨addresses.val.take host.v6_len.val, configuredCidrs host.six⟩ header.destination).map
           (fun hop => .V6 (core.num.U128.to_be_bytes hop))
         else none) := by
@@ -159,7 +159,7 @@ theorem revalidated_frame6_static_spec
       let packet := frameAt message bs host.icmp.size.val slot.val
       chosen.map (fun hop => { packet with nextHop := addrOf hop }) =
         revalidate_frame6_static host.config.gateway6 ⟨addresses.val.take host.v6_len.val, configuredCidrs host.six⟩
-          (table.val.take host.routes6_len.val) now packet := by
+          (triedOrder (·.prefix_len) host.default6.val (table.val.take host.routes6_len.val)) now packet := by
   let packet := frameAt message bs host.icmp.size.val slot.val
   have nextHop : packet.nextHop = addrOf message.hop := rfl
   cases family : message.hop with
@@ -200,7 +200,8 @@ theorem revalidated_frame6_static_spec
       have destinationEq : (⟨BitVec.ofNat 128 (v6Dst packet.bytes)⟩ : U128) = header.destination := by rw [← destination, U128.BitVec_ofNat_val]
       simp only [Option.bind_some, enough, version, true_and, ↓reduceIte, sourceEq, destinationEq]
       split
-      · cases route : hop6Of ((selectRoute6 (table.val.take host.routes6_len.val) header.destination now).getD host.config.gateway6)
+      · cases route : hop6Of ((selectRoute6 (triedOrder (·.prefix_len) host.default6.val (table.val.take host.routes6_len.val))
+            header.destination now).getD host.config.gateway6)
             ⟨addresses.val.take host.v6_len.val, configuredCidrs host.six⟩ header.destination with
         | none => simp only [Option.map_none]
         | some hop => simp only [Option.map_some, (addrOf_v6 hop).2]
@@ -221,8 +222,8 @@ structure RevalidatedOwed6Static
   start_eq : updated.icmp.start = host.icmp.start
   owes : Owes mem updated.icmp
     (fs.filterMap (revalidate_frame6_static host.config.gateway6
-      ⟨addresses.val.take host.v6_len.val, configuredCidrs host.six⟩ (table.val.take host.routes6_len.val)
-      (core.cmp.impls.OrdU64.max now host.now)))
+      ⟨addresses.val.take host.v6_len.val, configuredCidrs host.six⟩
+      (triedOrder (·.prefix_len) host.default6.val (table.val.take host.routes6_len.val)) (core.cmp.impls.OrdU64.max now host.now)))
 
 /-- Exact theorem for the IPv6 pass of `Host.revalidate_owed`, `any_ip` off, under the existing storage and
 bounds assumptions, without requiring `host.routes6_len = 0`. -/
@@ -241,7 +242,7 @@ theorem revalidate_owed6_static_spec
   obtain ⟨updated, run, frame, count, size, start, owes⟩ := native_revalidate_owed_checked mem laws
     host now .V6 (revalidate_frame6_static host.config.gateway6
         ⟨addresses.val.take host.v6_len.val, configuredCidrs host.six⟩
-      (table.val.take host.routes6_len.val) (core.cmp.impls.OrdU64.max now host.now))
+      (triedOrder (·.prefix_len) host.default6.val (table.val.take host.routes6_len.val)) (core.cmp.impls.OrdU64.max now host.now))
     (fun other same ms bs slot message hms hbs room bytes arena active stored fits => by
       rw [same] at hms hbs room bytes arena active fits ⊢
       exact revalidated_frame6_static_spec mem { host with icmp := other.icmp } addresses table
@@ -257,7 +258,6 @@ end StaticRevalidation
 #print axioms selectRoute6_expired_cons
 #print axioms selectRoute6_tie_first_wins
 #print axioms lookup6_eq_selectRoute6
-#print axioms selectRoute6_longest_prefix
 #print axioms revalidate_frame6_static_ipv4
 #print axioms revalidate_frame6_static_bytes
 #print axioms revalidate_frame6_static_eq_when_no_routes

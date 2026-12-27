@@ -240,7 +240,7 @@ theorem ipNativeRoutedStep_routedRedirect4_whole_to_evolved_of_empty_r4
   replace hans := hans.held
   rw [hcfg_eq] at hans
   rw [hcfg_eq, hostConfigTaking_none] at hacc hrecv
-  have hrer0 : Whole.Rerouted (st.hostConfig c₀) paths' st.q.owed owed' := hrer.no_routes hEmpty4 hEmpty6
+  have hrer0 : Whole.Rerouted (st.hostConfig c₀) paths' st.q.owed owed' := hrer.no_routes (triedOrder_eq_nil.mpr hEmpty4) (triedOrder_eq_nil.mpr hEmpty6)
   refine ⟨rfl, ⟨id, { st.q with paths := paths', owed := owed' }, ?_, hst'⟩, congrArg (·.q.six) hst'⟩
   refine .quietHost ((Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).mpr ?_) rfl
   exact StepIcmp4Facts.step (paths := paths') (owed' := owed') {
@@ -271,7 +271,7 @@ theorem ipNativeRoutedStep_routedRedirect4_reasm_to_evolved_of_empty_r4
   replace hans := hans.held
   rw [hcfg_eq] at hans
   rw [hcfg_eq, hostConfigTaking_none] at hacc hrecv
-  have hrer0 : Whole.Rerouted (st.hostConfig c₀) paths' st.q.owed owed' := hrer.no_routes hEmpty4 hEmpty6
+  have hrer0 : Whole.Rerouted (st.hostConfig c₀) paths' st.q.owed owed' := hrer.no_routes (triedOrder_eq_nil.mpr hEmpty4) (triedOrder_eq_nil.mpr hEmpty6)
   refine ⟨rfl, ⟨id, { st.q with
     paths := paths', owed := owed'
     reasm := st.q.reasm.filter (fun e => decide (e.1 ≠ k))
@@ -324,7 +324,7 @@ theorem ipNativeRoutedRuns_routes6Clean
     IpNativeStaticRoutes6Clean st.routes6 st.q.paths := by
   induction hRun with
   | nil hStart =>
-    obtain ⟨_, _, _, hr6, _, _, _⟩ := hStart
+    obtain ⟨_, _, _, _, hr6, _⟩ := hStart
     rw [hr6]; exact IpNativeStaticRoutes6Clean.of_empty _
   | snoc hPre hStep ih =>
     rename_i es qa qb e
@@ -345,8 +345,8 @@ structure IpNativeRoutedAt
     (st : IpEvolvedState) : Prop where
   cfgBase : c = { st.settings c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 }
   addrs4Eq : st.addrs4 = e4
-  routes4Eq : st.routes4 = r4
-  routes6Eq : st.routes6 = r6
+  routes4Eq : st.tried4 = r4
+  routes6Eq : st.tried6 = r6
   places : IpPlaces six₀ s
   runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) l st
   inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s st.q
@@ -400,13 +400,13 @@ theorem ipNativeRoutedRel_start_of_iface_new {D : Type}
     | snoc _ _ => exact absurd hl.symm (List.append_ne_nil_of_right_ne_nil _ (List.cons_ne_nil _ _))
   have hsTrue : ipEvolvedStart (initStackIpConfig mtu loopback ipv4Ids.seed) [] [] [] publicInitialSix
       (fun _ => True) st :=
-    ⟨hs.1, hs.2.1, hs.2.2.1, hs.2.2.2.1, hs.2.2.2.2.1, hs.2.2.2.2.2.1, trivial⟩
+    ⟨hs.1, hs.2.1, hs.2.2.1, hs.2.2.2.1, hs.2.2.2.2.1, hs.2.2.2.2.2.1, hs.2.2.2.2.2.2.1, hs.2.2.2.2.2.2.2.1, trivial⟩
   refine ⟨mtu, loopback, hmtu, hlo, hhi, hroom, hfit, hegr, c, e4, e6, r4, r6, st,
     { atSt with
       places := atSt.places.kept (by keeps_places)
       runs := .nil hs
       clean6 := by
-        have : r6 = [] := atSt.routes6Eq.symm.trans hs.2.2.2.1
+        have : r6 = [] := atSt.routes6Eq.symm.trans (triedOrder_eq_nil.mpr hs.2.2.2.2.1)
         rw [this]; exact IpNativeStaticRoutes6Clean.of_empty _
       kept := ⟨⟨st, .nil hsTrue⟩, rfl, rfl, .nil, .nil⟩
       now_eq := by simpa [Machines.Rfc.latest, ipNativeRoutedRfc, ipNativeEvolvedRfc] using atSt.now_eq }⟩

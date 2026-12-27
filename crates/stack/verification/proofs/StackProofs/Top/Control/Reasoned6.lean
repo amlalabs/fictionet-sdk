@@ -52,6 +52,7 @@ theorem JudgedStep.of_reasoned (one : ReasonedStep c₀ st e st') (untold : ipNa
       | _ => cases quiet
   obtain ⟨-, reason, -⟩ := one
   unfold Arrived
+  rw [answerable6_tried]
   cases is_ : wholeEvent e with
   | none => trivial
   | some ev =>

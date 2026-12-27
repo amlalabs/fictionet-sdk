@@ -281,7 +281,7 @@ theorem v6_timed_out_evolved
         pk, x, hx_eq, henc, hmay, hexts, htail_pk, hi_enc⟩ := hpost
       have hrouted : RoutedFrame6 c e4 e6 r6 g4 g6 (redirOf s.host) s.host.now.val
           (selectRoute6 r6 ⟨BitVec.ofNat 128 (v6Src (wire inv.val))⟩ s.host.now) f :=
-        .of_encodes hinv (henc Ipv6Walk.C (fun _ => rfl)) (hfdst_f.trans
+        .of_encodes (henc Ipv6Walk.C (fun _ => rfl)) (hfdst_f.trans
           (Nat.mod_eq_of_lt (IpLayerWire.beNat_lt _ 8 16)).symm) howed
       rw [hinv_v6_src_dst.2.1] at hs_nz hs_nl hs_nm hfdst_f
       rw [hinv_v6_src_dst.2.2] at hallow hsrc_a

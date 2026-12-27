@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollEntryRoutesSpec
 import IpLayer.Top.Configure6.Answers
 import StackProofs.Effect.Stack.InstallRoutes
 import IpLayer.Lemmas.Host.StaticRouteSelection
+import IpLayer.Top.Routes.SameRows
 import IpLayer.Lemmas.Host.HostJoinGroup6
 import IpLayer.Effect.Apply6
 import IpLayer.Step.Send
@@ -38,6 +39,23 @@ def liveAddrs4 (ip : StackDriven.IpState R MB) : List Cidr4 := ip.host.v4.val.ta
 def liveGateway4 (ip : StackDriven.IpState R MB) : U32 := ip.host.config.gateway4
 def liveRoutes4 (ip : StackDriven.IpState R MB) : List routes.Route4 := ip.host.routes4.val.take ip.host.routes4_len.val
 def liveRoutes6 (ip : StackDriven.IpState R MB) : List routes.Route6 := ip.host.routes6.val.take ip.host.routes6_len.val
+/-- The routes of both families as they were set. -/
+def liveTables (ip : StackDriven.IpState R MB) := (liveRoutes4 ip, liveRoutes6 ip)
+/-- The routes in the order IP tries them. -/
+def triedRoutes4 (ip : StackDriven.IpState R MB) : List routes.Route4 :=
+  triedOrder (·.prefix_len) ip.host.default4.val (liveRoutes4 ip)
+def triedRoutes6 (ip : StackDriven.IpState R MB) : List routes.Route6 :=
+  triedOrder (·.prefix_len) ip.host.default6.val (liveRoutes6 ip)
+theorem triedRoutes4_eq_nil {ip : StackDriven.IpState R MB} : triedRoutes4 ip = [] ↔ liveRoutes4 ip = [] := triedOrder_eq_nil
+theorem triedRoutes6_eq_nil {ip : StackDriven.IpState R MB} : triedRoutes6 ip = [] ↔ liveRoutes6 ip = [] := triedOrder_eq_nil
+theorem triedRoutes4_empty {ip : StackDriven.IpState R MB} : ip.host.routes4_len = 0#usize ↔ triedRoutes4 ip = [] := by
+  rw [triedRoutes4_eq_nil, liveRoutes4, List.take_eq_nil_iff, UScalar.eq_equiv]
+  have full : ip.host.routes4.val ≠ [] := List.ne_nil_of_length_pos (by rw [ip.host.routes4.property]; decide)
+  exact (or_iff_left full).symm
+theorem triedRoutes6_empty {ip : StackDriven.IpState R MB} : ip.host.routes6_len = 0#usize ↔ triedRoutes6 ip = [] := by
+  rw [triedRoutes6_eq_nil, liveRoutes6, List.take_eq_nil_iff, UScalar.eq_equiv]
+  have full : ip.host.routes6.val ≠ [] := List.ne_nil_of_length_pos (by rw [ip.host.routes6.property]; decide)
+  exact (or_iff_left full).symm
 def liveAddrs6 (ip : StackDriven.IpState R MB) : List Cidr6 := ip.host.v6.val.take ip.host.v6_len.val
 /-- The IPv6 addresses held, and those configured. -/
 def liveAddresses6 (ip : StackDriven.IpState R MB) : Addresses6 := ⟨liveAddrs6 ip, configuredCidrs ip.host.six⟩
@@ -104,6 +122,16 @@ theorem ip_next_hop4_live_taken_lookup {ip : StackDriven.IpState R MB} (hb : IpL
   refine ⟨taken, sg, ours, by simpa only [Array.val_to_slice, liveRoutes4] using hlpm, ?_⟩
   rw [hrun, heq]; simp only [Array.val_to_slice, liveAddrs4]
   rfl
+
+/-- The longest live routes of the tables are those of the tables in the order tried. -/
+theorem longest4_tried {ip : StackDriven.IpState R MB} {to_ : BitVec 32} {now : Nat} {gateway : Option (BitVec 32)}
+    (best : LongestPrefixRoute4 ((liveRoutes4 ip).map toSpecRoute4) to_ now gateway) :
+    LongestPrefixRoute4 ((triedRoutes4 ip).map toSpecRoute4) to_ now gateway :=
+  longest4_same_rows (fun _ => mem_triedOrder.symm) best
+theorem longest6_tried {ip : StackDriven.IpState R MB} {to_ : BitVec 128} {now : Nat} {gateway : Option (BitVec 128)}
+    (best : LongestPrefixRoute6 ((liveRoutes6 ip).map toSpecRoute6) to_ now gateway) :
+    LongestPrefixRoute6 ((triedRoutes6 ip).map toSpecRoute6) to_ now gateway :=
+  longest6_same_rows (fun _ => mem_triedOrder.symm) best
 
 theorem ip_next_hop4_live_lookup {ip : StackDriven.IpState R MB} (hb : IpLiveBounds ip) (src dst : U32) (tos : U8) (now : U64)
     (own : OwnSource4 (StackEffect.Tx.ipMem R MB) ip.host src) :

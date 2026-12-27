@@ -16,11 +16,11 @@ namespace fictionet_layer_ip.Counted
 
 /-- Taking the Redirect, with `n` IPv4 addresses and `r` IPv4 routes. -/
 noncomputable def takeRedirectCost (n r : Nat) : Nat :=
-  19 + routes.is_unicast4.cost + 10 * n + 4 * r
+  21 + routes.is_unicast4.cost + 10 * n + 6 * r
 
 /-- Putting the Redirect back, with `n` IPv4 addresses and `r` IPv4 routes. -/
 noncomputable def keepRedirectCost (n r : Nat) : Nat :=
-  70 + 4 * routes.is_unicast4.cost + 36 * n + 12 * r
+  76 + 4 * routes.is_unicast4.cost + 36 * n + 18 * r
 
 section
 variable {M : Type _} {A4 : Type _} {A6 : Type _} {R4 : Type _} {R6 : Type _}
@@ -30,7 +30,7 @@ variable {M : Type _} {A4 : Type _} {A6 : Type _} {R4 : Type _} {R6 : Type _}
 private theorem next_hop4_le (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (self : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (source destination : U32) (tos : U8) (now : U64) :
     Bounded (Host.next_hop4_for_at mem self source destination tos now)
-      (18 + routes.is_unicast4.cost + 10 * self.v4_len.val + 4 * self.routes4_len.val) := by
+      (20 + routes.is_unicast4.cost + 10 * self.v4_len.val + 6 * self.routes4_len.val) := by
   apply (Host.next_hop4_for_at.work mem self source destination tos now).mono
   simp only [show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero]
   omega
@@ -51,7 +51,7 @@ theorem Host.keep_redirect4_work (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb 
       (keepRedirectCost self.v4_len.val self.routes4_len.val) := by
   have hop := fun s d t => next_hop4_le mem self s d t now
   have sends : ∀ a, Bounded (Host.sends_from4 mem self a)
-      (10 + routes.is_unicast4.cost + 6 * self.v4_len.val + 2 * self.routes4_len.val) := fun a =>
+      (11 + routes.is_unicast4.cost + 6 * self.v4_len.val + 3 * self.routes4_len.val) := fun a =>
     (Host.sends_from4.work mem self a).mono (by
       simp only [show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero]; omega)
   unfold keepRedirectCost Host.keep_redirect4

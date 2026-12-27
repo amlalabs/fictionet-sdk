@@ -16,7 +16,7 @@ theorem ipNativeRoutedRuns_same {c₀ : Config} {es : List IpNativeRoutedEv} {st
     (runs : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es st')
     (timed : ∀ e ∈ es, ∃ t, ipNativeRoutedTime c₀ e = some t) : st'.SameSettings st := by
   induction runs with
-  | nil same => subst same; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  | nil same => subst same; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | snoc _ step ih =>
     obtain ⟨t, now⟩ := timed _ (List.mem_append_right _ (List.mem_singleton_self _))
     exact (ipNativeRoutedStep_keeps_settings now step).trans

@@ -196,9 +196,7 @@ theorem ipNativeEvolvedRel_prepared_emit
         (l ++ [ev, ageEvent]) after := by
       rw [show l ++ [ev, ageEvent] = (l ++ [ev]) ++ [ageEvent] by simp]
       exact (related.runs.snoc step).snoc stepAge
-    have startImp : ∀ st, ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor st → ipEvolvedStart c₀ e4₀ g4 g6 six₀ (fun _ => True) st :=
-      fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩
-    have fromStart := runs_start_imp startImp runs
+    have fromStart := runs_any_start runs
     have wire : RfcFormIpReading.ipReading.down (.unit hd.requested out'.val) (.frame frame) := by
       change frame = _
       cases frame
@@ -253,7 +251,7 @@ theorem ipNativeEvolvedRel_prepared_emit
             rw [IpLayerTop.latest_append, latest_singleton_some _ _ _ timeOut,
               latest_singleton_some _ _ _ timeAge, Nat.max_self]
           rw [IpLayerTop.latest_append, latest, ← related.now_eq, Nat.max_eq_right effGe] }
-    · exact ipNativeEvolved_onTime_of_runs (runs_start_imp startImp related.runs)
+    · exact ipNativeEvolved_onTime_of_runs (runs_any_start related.runs)
         (fun k a member _ => related.inv.sound k a member) fromStart agedInv.heldNone
         (agedInv.owedFits mtu) atTime
 

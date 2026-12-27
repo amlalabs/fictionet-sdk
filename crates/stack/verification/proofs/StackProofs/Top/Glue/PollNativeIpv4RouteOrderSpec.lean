@@ -36,7 +36,7 @@ theorem ipNative_next_hop4_at_ordered_lookup
     (src dst : U32) (tos : U8) (now : U64)
     (own : OwnSource4 (ipMem R MB) s.host src) :
     ∃ selected : Option U32,
-      routes.lookup4 s.host.routes4.to_slice s.host.routes4_len dst now = ok selected ∧
+      routes.lookup4 s.host.routes4.to_slice s.host.routes4_len s.host.default4 dst now = ok selected ∧
       OrderedRoute4Match r4 dst.bv now.val selected ∧
       Host.next_hop4_for_at (ipMem R MB) s.host src dst tos now =
         ok (hop4WithStatic c e4 (redirOf s.host) selected src dst tos) := by
@@ -44,10 +44,10 @@ theorem ipNative_next_hop4_at_ordered_lookup
   obtain ⟨selected, tableRun, _, hopSpec⟩ := next_hop4_for_at_static_lookup_spec
     (ipMem R MB) s.host addrs s.host.routes4.to_slice read bound rfl src dst tos now own
   obtain ⟨selected', tableRun', hord⟩ :=
-    lookup4_ordered_spec s.host.routes4.to_slice s.host.routes4_len dst now
+    lookup4_ordered_spec s.host.routes4.to_slice s.host.routes4_len s.host.default4 dst now
   obtain rfl := Library.ok_inj (tableRun.symm.trans tableRun')
-  have rows : s.host.routes4.to_slice.val.take s.host.routes4_len.val = r4 := by
-    simpa only [Array.val_to_slice, liveRoutes4] using inv.routes4Take
+  have rows : triedOrder (·.prefix_len) s.host.default4.val (s.host.routes4.to_slice.val.take s.host.routes4_len.val) = r4 := by
+    simpa only [Array.val_to_slice, triedRoutes4, liveRoutes4] using inv.routes4Take
   rw [rows] at hord
   obtain ⟨hop, hopRun, hopEq⟩ := ok_of_spec hopSpec
   rw [inv.cfgEq, entries] at hopEq

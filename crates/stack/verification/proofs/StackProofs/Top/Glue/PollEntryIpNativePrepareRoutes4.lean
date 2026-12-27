@@ -367,7 +367,7 @@ theorem no_expire4ReplyOk_of_all_none_of_noBcastTie
     {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
-    (hR4Eq : st.routes4 = r4) (hR6Eq : st.routes6 = r6)
+    (hR4Eq : st.tried4 = r4) (hR6Eq : st.tried6 = r6)
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     (noTie : Routes4NoBcastTie e4 r4)
@@ -377,7 +377,7 @@ theorem no_expire4ReplyOk_of_all_none_of_noBcastTie
     ¬ ∃ fs, Expire4ReplyOk c₀ (st.hostConfig c₀) st.routes4 st.routes6 st.q.paths eff.val z fs := by
   rintro ⟨fs, hne, _, out, sent, x, herr, hcut, hcar, hfw⟩
   obtain ⟨f0, hf0_mem⟩ := List.exists_mem_of_ne_nil fs hne
-  have hf0_fh := (hfw f0 hf0_mem).2.2
+  have hf0_fh : FirstHopWithStatic _ st.tried4 st.tried6 _ _ _ _ := firstHop_tried.mpr (hfw f0 hf0_mem).2.2
   have hf0_tos := (hfw f0 hf0_mem).2.1
   have hown : (hostOf c e4 e6 g4 g6).local4 (natBytes 4 out.header.src.toNat) = true := by
     rw [hHost] at herr; exact (herr.fields).src_own
@@ -415,7 +415,7 @@ theorem expire4ReplyOk_of_queued_te_of_noStaleRoute4
     {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
-    (hMtu : c.mtu = c₀.mtu) (hR4Eq : st.routes4 = r4) (hR6Eq : st.routes6 = r6)
+    (hMtu : c.mtu = c₀.mtu) (hR4Eq : st.tried4 = r4) (hR6Eq : st.tried6 = r6)
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     {eff : U64} {from_ dstU srcU nh : U32} {z : Host.Zero} {quote : Slice U8}
@@ -467,7 +467,10 @@ theorem expire4ReplyOk_of_queued_te_of_noStaleRoute4
   refine ⟨by simp, hno_icmp_err, out, sent, .timeExceeded 1 (wire quote.val), by rw [hHost]; exact herr_resp,
     by rw [hHost]; exact hcut, by rw [hHost]; exact hcar_rep, fun g hg => ?_⟩
   simp only [List.mem_singleton] at hg; subst hg
-  exact ⟨by rw [← hMtu]; exact hflen_le_mtu, hftos, by rw [hHost, hR4Eq, hR6Eq]; exact hfh_f⟩
+  refine ⟨by rw [← hMtu]; exact hflen_le_mtu, hftos, (firstHop_tried (first4 := st.default4) (first6 := st.default6)).mp ?_⟩
+  change FirstHopWithStatic _ st.tried4 st.tried6 _ _ _ _
+  rw [hHost, hR4Eq, hR6Eq]
+  exact hfh_f
 
 end NativePrepareRoutes4
 

@@ -93,7 +93,7 @@ theorem IpNativeUnifiedAt.wrap_v6_quiet
     apply List.Forall₂.cons _ .nil
     simp [RfcFormIpReading.ipReading, frame, ipAddrOf_eq, ipWire_eq_ev]
   have reached := atSt.of_routed_suffix localRun (atSt.hops_after localRun)
-    after fitted.settled.limits fitted.limit4_eq redirect
+    after fitted.settled fitted.limit4_eq redirect
     (by rw [shape]) (by rw [shape]; exact atSt.v6_entries) latest (by rw [shape]) below above up down
     (taken := by simp [xs])
   exact ⟨s', out', es, actual, wroteLen, suffix, fresh,

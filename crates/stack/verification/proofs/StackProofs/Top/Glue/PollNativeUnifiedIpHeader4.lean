@@ -79,7 +79,7 @@ theorem IpNativeUnifiedAt.headerRefusal_v4_quiet
     exact .snoc initial ⟨step, IpEvolvedEv.noEnd4 (IpEvolvedEv.endsReasm4_of_above above)⟩
   let xs : List IpEv := [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]
   have reached := atSt.of_routed_suffix (xs := xs) localRun (atSt.hops_after localRun (touchesHops4_of_request above))
-    atSt.inv rfl rfl rfl rfl atSt.v6_entries
+    atSt.inv (.refl s) rfl rfl rfl atSt.v6_entries
     (by rw [IpLayerTop.latest_append, latest_singleton_none r ev untimed, Nat.max_zero]; exact atSt.now_eq)
     atSt.aged
     (by rw [List.flatMap_singleton, show ipNativeRoutedBelow c₀ ev = _ from below]

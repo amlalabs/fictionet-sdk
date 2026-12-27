@@ -66,8 +66,7 @@ theorem IpNativeUnifiedAt.kept_setting
   have runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
       (l ++ [.evolved (.setting ev)]) st' := .snoc atSt.runs ⟨step, IpEvolvedEv.noEnd4 rfl⟩
   have init : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.evolved (.setting ev)]) st' :=
-    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
-      runs
+    runs_any_start runs
   have above : ipNativeRoutedAbove c₀ (.evolved (.setting ev)) = [] := by
     cases ev with
     | timeout ms ok => exact absurd rfl (quiet ms ok)
@@ -150,7 +149,7 @@ theorem IpNativeUnifiedAt.group_step
     groupCallOf_born atSt.multicastReady (live4.trans atSt.addrs4Eq.symm) whole.ringFrozen, rfl⟩
   obtain ⟨runs, history, latest, control⟩ := atSt.kept_setting step (fun _ _ same => by cases same)
   exact { atSt with
-    places := atSt.places.kept (by rw [kept]; rfl), runs := runs, inv := inv
+    places := atSt.places.kept (by rw [kept]; rfl), tables := .trans (by rw [kept]; rfl) atSt.tables, runs := runs, inv := inv
     noStale4 := by rw [redirect]; exact atSt.noStale4
     kept := history, control := control, left := atSt.left.append_log
     noRedirect := atSt.noRedirect_after redirect.trans

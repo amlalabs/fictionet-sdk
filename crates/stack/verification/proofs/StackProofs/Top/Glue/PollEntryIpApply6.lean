@@ -82,7 +82,7 @@ structure Apply6StaticTruncPost
   size : s'.host.icmp.size = s.host.icmp.size
   owes : Owes (ipMem R MB) s'.host.icmp
     (fs.filterMap ((ipAdmissionView s'.host).recheck .V6 (core.cmp.impls.OrdU64.max now s.host.now)))
-  routes : liveRoutes6 s = r6
+  routes : triedRoutes6 s = r6
 
 /-- `Apply6StaticTruncPost` keeps both IPv4 and IPv6 multicast membership tables
 untouched. -/
@@ -105,7 +105,7 @@ theorem apply6_static_trunc_spec
     (hsmall : s.host.six.len.val ≤ 8)
     (hvalid : ∀ e ∈ s.host.six.addresses.val.take s.host.six.len.val,
       e.«prefix».val ≤ 128 ∧ e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1)
-    (hr6 : liveRoutes6 s = r6) (fs : List StackBoundary.Frame)
+    (hr6 : triedRoutes6 s = r6) (fs : List StackBoundary.Frame)
     (howed : Owes (ipMem R MB) s.host.icmp fs)
     (hcnt : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max) :
     ∃ s', Apply6StaticTruncPost s now r6 fs s' := by
@@ -155,7 +155,7 @@ theorem apply6_static_of_assigned_le
     (hFit : (assignedFrom s.host.six 0).length ≤ stackV6Cap s)
     (hvalid : ∀ e ∈ s.host.six.addresses.val.take s.host.six.len.val,
       e.«prefix».val ≤ 128 ∧ e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1)
-    (hr6 : liveRoutes6 s = r6) (fs : List StackBoundary.Frame)
+    (hr6 : triedRoutes6 s = r6) (fs : List StackBoundary.Frame)
     (howed : Owes (ipMem R MB) s.host.icmp fs)
     (hcnt : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max) :
     ∃ s', Apply6StaticPost s now r6 fs s' := by

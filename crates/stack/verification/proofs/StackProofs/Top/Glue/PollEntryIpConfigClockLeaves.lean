@@ -89,11 +89,11 @@ private theorem host_add6_keeps_now {R MB : Usize}
 private theorem host_hold6_loop_keeps_now {R MB : Usize}
     {h : StackIpHost R MB} {dep : Bool} {at_ : Usize} {res}
     (hl : fictionet_layer_ip.Host.hold6_loop (ipMem R MB) h dep at_ = ok res) :
-    res.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = h.now := by
+    res.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = h.now := by
   revert h at_ res hl
   apply fictionet_layer_ip.Host.hold6_loop.fixpoint_induct
     (motive := fun f => ∀ h at_ res, f h at_ = ok res →
-      res.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = h.now)
+      res.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = h.now)
   · exact Loop.answers_admissible2 _
   · intro f ih h at_ res hl
     dsimp only at hl

@@ -170,7 +170,7 @@ theorem native_v4_redirect_taking
       unfold IpAdmissionView.takes4 at takes
       simp only [Bool.and_eq_true] at takes
       have found := takes.2
-      cases selected : selectRoute4 view.routes4 a view.stored with
+      cases selected : selectRoute4 view.tried4 a view.stored with
       | none => rw [selected] at found; cases found
       | some router =>
         rw [selected] at found

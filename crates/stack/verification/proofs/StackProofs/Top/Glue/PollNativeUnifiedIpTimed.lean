@@ -38,8 +38,8 @@ structure UnifiedTimedSteps
   fitted : SameFitted s s3
   runs_E : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) (l ++ E) st2
   between : ∀ e ∈ E, Between (callNow now).val e
-  meta_eq : st2.gateway4 = st.gateway4 ∧ st2.addrs4 = st.addrs4 ∧ st2.routes4 = st.routes4 ∧
-    st2.routes6 = st.routes6 ∧ st2.q.six = st.q.six ∧ st2.q.paths.routes = st.q.paths.routes
+  meta_eq : st2.gateway4 = st.gateway4 ∧ st2.addrs4 = st.addrs4 ∧ st2.tried4 = st.tried4 ∧
+    st2.tried6 = st.tried6 ∧ st2.q.six = st.q.six ∧ st2.q.paths.routes = st.q.paths.routes
   same : st2.SameSettings st
   aged_nil : E = [] → st2.q.aged = st.q.aged
   hostConfig2 : st2.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6
@@ -117,12 +117,14 @@ theorem IpNativeUnifiedAt.timed_tail
     have hrun_nil : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) (l ++ []) st2 := by
       simpa [hE_nil] using sp.runs_E
     have hrunInit_nil : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ []) st2 :=
-      runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hrun_nil
+      runs_any_start hrun_nil
     exact ⟨[], st2, {
       cfgBase := by rw [sp.same.settings c₀, sp.meta_eq.1]; exact atSt.cfgBase
       addrs4Eq := sp.meta_eq.2.1.trans atSt.addrs4Eq
       routes4Eq := sp.meta_eq.2.2.1.trans atSt.routes4Eq
-      routes6Eq := sp.meta_eq.2.2.2.1.trans atSt.routes6Eq, places := atSt.places.kept sp.fitted.settled.limits
+      routes6Eq := sp.meta_eq.2.2.2.1.trans atSt.routes6Eq
+      tables := (sp.fitted.settled.liveTables_eq.trans atSt.tables).trans sp.same.tables.symm
+      places := atSt.places.kept sp.fitted.settled.limits
       runs := hrun_nil
       inv := by rw [sp.same.groups4, sp.same.groups6]; exact sp.inv3
       v6_entries := by rw [sp.same.groups4, sp.same.groups6]; exact sp.inv6_2
@@ -161,7 +163,7 @@ theorem IpNativeUnifiedAt.timed_tail
       rw [show l ++ es = (l ++ E) ++ [ageEv] by simp [es, List.append_assoc]]
       exact sp.runs_E.snoc hStepNat
     have hrunInit_fin : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) st_fin :=
-      runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hrun_fin
+      runs_any_start hrun_fin
     have between : ∀ e ∈ es, Between (callNow now).val e :=
       List.forall_mem_append.mpr ⟨sp.between, List.forall_mem_singleton.mpr rfl⟩
     have hsil_es : ∀ e ∈ es, e.SilentAt c₀ (callNow now).val := fun e he => (between e he).silent
@@ -183,7 +185,9 @@ theorem IpNativeUnifiedAt.timed_tail
         rw [sp.same.settings c₀, sp.meta_eq.1]; exact atSt.cfgBase
       addrs4Eq := sp.meta_eq.2.1.trans atSt.addrs4Eq
       routes4Eq := sp.meta_eq.2.2.1.trans atSt.routes4Eq
-      routes6Eq := sp.meta_eq.2.2.2.1.trans atSt.routes6Eq, places := atSt.places.kept sp.fitted.settled.limits
+      routes6Eq := sp.meta_eq.2.2.2.1.trans atSt.routes6Eq
+      tables := (sp.fitted.settled.liveTables_eq.trans atSt.tables).trans sp.same.tables.symm
+      places := atSt.places.kept sp.fitted.settled.limits
       runs := hrun_fin
       inv := by
         show IpNativeRoutedInv c e4 e6 r4 r6 st2.groups4 st2.groups6 s3 q_fin

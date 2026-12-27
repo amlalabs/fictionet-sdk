@@ -20,15 +20,15 @@ theorem Apply6StaticTruncPost.recheck_view
     {fs : List StackBoundary.Frame}
     (post : Apply6StaticTruncPost { s with host := { s.host with six := six } } now r6 fs s')
     {c₀ : Config} {st : IpEvolvedState} (any : s.host.config.any_ip = st.anyIp)
-    (routes : r6 = st.routes6) (stored : s.host.now.val = st.q.aged) (clock : U64) :
+    (routes : r6 = st.tried6) (stored : s.host.now.val = st.q.aged) (clock : U64) :
     (ipAdmissionView s'.host).recheck .V6 clock =
       (st.reconfigView c₀ ⟨installedAssigned6 s six, configuredCidrs six⟩ (gatewayOf six)).recheck .V6 clock := by
   obtain ⟨addresses, read, _, _, held⟩ := post.addresses
   have same : addresses = s'.host.v6.to_slice := Result.ok_injective read.symm
   subst same
   have config : s'.host.config = { s.host.config with gateway6 := gatewayOf six } := by rw [post.shape]
-  have table : liveRoutes6 s' = r6 := by
-    rw [← post.routes]; unfold liveRoutes6; rw [post.shape]
+  have table : triedRoutes6 s' = r6 := by
+    rw [← post.routes]; unfold triedRoutes6 liveRoutes6; rw [post.shape]
   have now' : s'.host.now = s.host.now := by rw [post.shape]
   refine IpAdmissionView.recheck_six_congr ?_ ?_ ?_ ?_ ?_ clock
   · show s'.host.config.any_ip = st.anyIp

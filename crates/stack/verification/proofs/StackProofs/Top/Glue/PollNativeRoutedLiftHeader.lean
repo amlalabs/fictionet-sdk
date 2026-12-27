@@ -123,7 +123,7 @@ theorem IpNativeRoutedAt.runsInit
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
     (atSt : IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st :=
-  runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) atSt.runs
+  runs_any_start atSt.runs
 
 /-- Lift an `IpNativeRoutedHeaderRfcPost` into `IpNativeRoutedHeaderClause`,
 preserving `IpNativeRoutedInv` and `IpNativeStaticRoutes6Clean`. -/
@@ -158,9 +158,10 @@ theorem ipNativeRoutedRel_header_of_rfcPost
       let eva : IpNativeRoutedEv := .evolved (.normal (.age (r.clock l now) keep4 keep6))
       let es : List IpNativeRoutedEv := [ev1, eva]
       have hStep1R : IpNativeRoutedStep c₀ st ev1 { st with q := q1 } :=
-        ⟨(IpEvolvedStep.counted (by cases e <;> first | exact id | cases hAbv1) q1 hNr1 (by
+        ⟨(IpEvolvedStep.counted_stays (by cases e <;> first | exact id | cases hAbv1) q1 hNr1 (by
           change CountedIds4 c₀ (Whole.Step (st.hostConfig c₀) ipChoices) st.q e q1
-          rw [atSt.hostConfig_eq]; exact hStep1.of_key (by rw [atSt.cfgBase]))),
+          rw [atSt.hostConfig_eq]; exact hStep1.of_key (by rw [atSt.cfgBase]))
+          (by cases e <;> first | rfl | cases hAbv1)),
           IpEvolvedEv.noEnd4 (IpEvolvedEv.endsReasm4_of_above (c₀ := c₀) (hAbv1.trans rfl))⟩
       have hHost1 : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
         unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hInv1.six (hInv1.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) hInv1.loopback hInv1.timeout4
@@ -172,7 +173,7 @@ theorem ipNativeRoutedRel_header_of_rfcPost
           (l ++ es) { st with q := q2 } := by
         rw [show l ++ es = (l ++ [ev1]) ++ [eva] by simp [es]]; exact (atSt.runs.snoc hStep1R).snoc hStep2R
       have hRunsInit2 : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) { st with q := q2 } :=
-        runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRuns2
+        runs_any_start hRuns2
       have hB1 : ipNativeRoutedBelow c₀ ev1 = [] := hBel1
       have hA1 : ipNativeRoutedAbove c₀ ev1 = [.send (sendOf rq (wire (out.val.drop hd.len.val)))] := hAbv1
       have hU1 : ipNativeRoutedUp c₀ ev1 = [] := hUp1
@@ -229,13 +230,14 @@ theorem ipNativeRoutedRel_header_of_rfcPost
       obtain ⟨e, hStep, hNr, hBel, hAbv, hUp, hDwn, hTime⟩ := hunsentSpec (r.clock l now) f
       let ev : IpNativeRoutedEv := .evolved (.normal e)
       have hStepR : IpNativeRoutedStep c₀ st ev st :=
-        ⟨(IpEvolvedStep.counted (by cases e <;> first | exact id | cases hAbv) st.q hNr (by
+        ⟨(IpEvolvedStep.counted_stays (by cases e <;> first | exact id | cases hAbv) st.q hNr (by
           change CountedIds4 c₀ (Whole.Step (st.hostConfig c₀) ipChoices) st.q e st.q
-          rw [atSt.hostConfig_eq]; exact hStep.of_key (by rw [atSt.cfgBase]))),
+          rw [atSt.hostConfig_eq]; exact hStep.of_key (by rw [atSt.cfgBase]))
+          (by cases e <;> first | rfl | cases hAbv)),
           IpEvolvedEv.noEnd4 (IpEvolvedEv.endsReasm4_of_above (c₀ := c₀) (hAbv.trans rfl))⟩
       have hRuns' := atSt.runs.snoc hStepR
       have hRunsInit' : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st :=
-        runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRuns'
+        runs_any_start hRuns'
       have hB : ipNativeRoutedBelow c₀ ev = [.unsent (sendRefusalOf f)] := hBel
       have hA : ipNativeRoutedAbove c₀ ev = [.request (RfcFormIpReading.ipRequestOf rq)] := hAbv
       have hU : ipNativeRoutedUp c₀ ev = [.refused (sendRefusalOf f)] := hUp
@@ -269,13 +271,14 @@ theorem ipNativeRoutedRel_header_of_rfcPost
     obtain ⟨e, hStep, hNr, hBel, hAbv, hUp, hDwn, hTime⟩ := hrfc.never f ho (r.clock l now)
     let ev : IpNativeRoutedEv := .evolved (.normal e)
     have hStepR : IpNativeRoutedStep c₀ st ev st :=
-      ⟨(IpEvolvedStep.counted (by cases e <;> first | exact id | cases hAbv) st.q hNr (by
+      ⟨(IpEvolvedStep.counted_stays (by cases e <;> first | exact id | cases hAbv) st.q hNr (by
         change CountedIds4 c₀ (Whole.Step (st.hostConfig c₀) ipChoices) st.q e st.q
-        rw [atSt.hostConfig_eq]; exact hStep.of_key (by rw [atSt.cfgBase]))),
+        rw [atSt.hostConfig_eq]; exact hStep.of_key (by rw [atSt.cfgBase]))
+          (by cases e <;> first | rfl | cases hAbv)),
           IpEvolvedEv.noEnd4 (IpEvolvedEv.endsReasm4_of_above (c₀ := c₀) (hAbv.trans rfl))⟩
     have hRuns' := atSt.runs.snoc hStepR
     have hRunsInit' : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st :=
-      runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRuns'
+      runs_any_start hRuns'
     have hB : ipNativeRoutedBelow c₀ ev = [] := hBel
     have hA : ipNativeRoutedAbove c₀ ev = [.request (RfcFormIpReading.ipRequestOf rq)] := hAbv
     have hU : ipNativeRoutedUp c₀ ev = [.refused (sendRefusalOf f)] := hUp
@@ -304,29 +307,29 @@ theorem ipNativeRoutedRel_header_of_rfcPost
       hAt, ipNativeRouted_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
         hRunsInit' atSt.inv.heldNone (atSt.inv.owedFits hMtu) hAt⟩
 
-/-- Exact `IpNativeRoutedHeaderClause` for any IPv4 request when `liveRoutes4 s = []`. -/
+/-- Exact `IpNativeRoutedHeaderClause` for any IPv4 request when `triedRoutes4 s = []`. -/
 theorem ipNativeRoutedRel_header_v4_of_empty_r4
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize}
     (rel : IpNativeRoutedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
-    (hEmpty4 : liveRoutes4 s = []) (hdst : rq.destination = .V4 da) :
+    (hEmpty4 : triedRoutes4 s = []) (hdst : rq.destination = .V4 da) :
     IpNativeRoutedHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq := by
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
   have hr4 : r4 = [] := atSt.inv.routes4Take.symm.trans hEmpty4; subst hr4
   obtain ⟨_, hrfc⟩ := ipNativeRoutedInv_header_v4_rfc atSt.inv atSt.aged hdst
   exact ipNativeRoutedRel_header_of_rfcPost atSt hrfc
 
-/-- Exact `IpNativeRoutedHeaderClause` for any IPv6 request when `liveRoutes6 s = []`
-and `liveRoutes4 s = []` (full empty-route projection). -/
+/-- Exact `IpNativeRoutedHeaderClause` for any IPv6 request when `triedRoutes6 s = []`
+and `triedRoutes4 s = []` (full empty-route projection). -/
 theorem ipNativeRoutedRel_header_of_empty_routes
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
     (rq : IpSend U32 Unit)
     (rel : IpNativeRoutedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
-    (hEmpty4 : liveRoutes4 s = []) (hEmpty6 : liveRoutes6 s = []) :
+    (hEmpty4 : triedRoutes4 s = []) (hEmpty6 : triedRoutes6 s = []) :
     IpNativeRoutedHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq := by
   cases hdst : rq.destination with
   | V4 da => exact ipNativeRoutedRel_header_v4_of_empty_r4 rel hEmpty4 hdst
@@ -354,12 +357,12 @@ structure IpNativeRoutedStaticHeaderObligation
     (six₀ : StartSix) (ctor : Whole.State → Prop)
     (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv)
     (rq : IpSend U32 Unit) : Prop where
-  routedV4 : ∀ da, rq.destination = .V4 da → liveRoutes4 s ≠ [] →
+  routedV4 : ∀ da, rq.destination = .V4 da → triedRoutes4 s ≠ [] →
     (∀ c e4 e6 r4 r6 st o,
       IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
       IpNativeRoutedHeaderPost c e4 e6 r4 r6 st.groups4 st.groups6 s st.q rq o →
       IpNativeRoutedHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq)
-  routedV6 : ∀ da, rq.destination = .V6 da → (liveRoutes4 s ≠ [] ∨ liveRoutes6 s ≠ []) →
+  routedV6 : ∀ da, rq.destination = .V6 da → (triedRoutes4 s ≠ [] ∨ triedRoutes6 s ≠ []) →
     (∀ c e4 e6 r4 r6 st o,
       IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
       IpNativeRoutedHeaderPost c e4 e6 r4 r6 st.groups4 st.groups6 s st.q rq o →
@@ -378,16 +381,16 @@ theorem ipNativeRoutedRel_header_of_static_obligation
     IpNativeRoutedHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq := by
   cases hdst : rq.destination with
   | V4 da =>
-    by_cases h4 : liveRoutes4 s = []
+    by_cases h4 : triedRoutes4 s = []
     · exact ipNativeRoutedRel_header_v4_of_empty_r4 rel h4 hdst
     · obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
       obtain ⟨o, hp⟩ := ipNativeRoutedInv_header_v4 atSt.inv atSt.aged hdst
       exact ob.routedV4 da hdst h4 c e4 e6 r4 r6 st o atSt hp
   | V6 da =>
-    by_cases h46 : liveRoutes4 s = [] ∧ liveRoutes6 s = []
+    by_cases h46 : triedRoutes4 s = [] ∧ triedRoutes6 s = []
     · exact ipNativeRoutedRel_header_of_empty_routes rq rel h46.1 h46.2
-    · have hne : liveRoutes4 s ≠ [] ∨ liveRoutes6 s ≠ [] := by
-        by_cases h4 : liveRoutes4 s = []
+    · have hne : triedRoutes4 s ≠ [] ∨ triedRoutes6 s ≠ [] := by
+        by_cases h4 : triedRoutes4 s = []
         · exact Or.inr fun h6 => h46 ⟨h4, h6⟩
         · exact Or.inl h4
       have hLift := ob.routedV6 da hdst hne

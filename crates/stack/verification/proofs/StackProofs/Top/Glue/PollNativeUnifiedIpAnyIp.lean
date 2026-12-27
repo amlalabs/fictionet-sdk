@@ -86,6 +86,7 @@ theorem IpNativeUnifiedAt.any_ip_step
       show { c with any_ip := on } = _
       rw [atSt.cfgBase]; rfl
     places := atSt.places.kept (by rw [kept.ip]; rfl)
+    tables := .trans (by rw [kept.ip]; rfl) atSt.tables
     runs := runs, inv := inv
     noStale4 := by rw [redirect]; exact atSt.noStale4
     kept := history, control := control, left := atSt.left.append_log

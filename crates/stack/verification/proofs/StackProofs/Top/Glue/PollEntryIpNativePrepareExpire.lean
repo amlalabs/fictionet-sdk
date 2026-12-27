@@ -35,7 +35,7 @@ structure NativeExpirePost
   silent : ∀ e ∈ es, ipEvolvedBelow c₀ e = [] ∧ ipEvolvedAbove c₀ e = [] ∧
     ipEvolvedUp c₀ e = [] ∧ ipEvolvedDown c₀ e = [] ∧ ipEvolvedTime c₀ e = some eff.val
   sameMeta : st'.gateway4 = st.gateway4 ∧ st'.addrs4 = st.addrs4 ∧
-    st'.routes4 = st.routes4 ∧ st'.routes6 = st.routes6 ∧ st'.q.six = st.q.six ∧
+    st'.tried4 = st.tried4 ∧ st'.tried6 = st.tried6 ∧ st'.q.six = st.q.six ∧
     st'.q.aged = st.q.aged ∧ st'.q.paths = st.q.paths
   inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' st'.q
   inv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) st'.q.reasm
@@ -64,7 +64,7 @@ private theorem ipNativeEvolvedInv_expire_loop
     ∀ (fuel : Nat) (s : StackDriven.IpState R MB) (st : IpEvolvedState) (atIdx : Usize),
       atIdx.val ≤ s.reasm.count.val → s.reasm.count.val - atIdx.val ≤ fuel →
       st.hostConfig c₀ = hostOf c e4 e6 g4 g6 →
-      st.routes4 = r4 → st.routes6 = r6 →
+      st.tried4 = r4 → st.tried6 = r6 →
       IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s st.q →
       ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm →
       (r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths) →
@@ -80,8 +80,8 @@ private theorem ipNativeEvolvedInv_expire_loop
         Machines.Rfc.Runs (· = st) (IpEvolvedStep c₀) es st' ∧
         (∀ e ∈ es, ipEvolvedBelow c₀ e = [] ∧ ipEvolvedAbove c₀ e = [] ∧
           ipEvolvedUp c₀ e = [] ∧ ipEvolvedDown c₀ e = [] ∧ ipEvolvedTime c₀ e = some eff.val) ∧
-        (st'.gateway4 = st.gateway4 ∧ st'.addrs4 = st.addrs4 ∧ st'.routes4 = st.routes4 ∧
-          st'.routes6 = st.routes6 ∧ st'.q.six = st.q.six ∧ st'.q.aged = st.q.aged ∧ st'.q.paths = st.q.paths) ∧
+        (st'.gateway4 = st.gateway4 ∧ st'.addrs4 = st.addrs4 ∧ st'.tried4 = st.tried4 ∧
+          st'.tried6 = st.tried6 ∧ st'.q.six = st.q.six ∧ st'.q.aged = st.q.aged ∧ st'.q.paths = st.q.paths) ∧
         IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' st'.q ∧
         ReasmV6Inv (hostOf c e4 e6 g4 g6) st'.q.reasm ∧
         redirOf s'.host = redirOf s.host ∧
@@ -138,8 +138,8 @@ private theorem ipNativeEvolvedInv_expire_loop
             Machines.Rfc.Runs (· = st) (IpEvolvedStep c₀) es1 st1 ∧
             (∀ e ∈ es1, ipEvolvedBelow c₀ e = [] ∧ ipEvolvedAbove c₀ e = [] ∧
               ipEvolvedUp c₀ e = [] ∧ ipEvolvedDown c₀ e = [] ∧ ipEvolvedTime c₀ e = some eff.val) ∧
-            (st1.gateway4 = st.gateway4 ∧ st1.addrs4 = st.addrs4 ∧ st1.routes4 = st.routes4 ∧
-              st1.routes6 = st.routes6 ∧ st1.q.six = st.q.six ∧ st1.q.aged = st.q.aged ∧ st1.q.paths = st.q.paths) ∧
+            (st1.gateway4 = st.gateway4 ∧ st1.addrs4 = st.addrs4 ∧ st1.tried4 = st.tried4 ∧
+              st1.tried6 = st.tried6 ∧ st1.q.six = st.q.six ∧ st1.q.aged = st.q.aged ∧ st1.q.paths = st.q.paths) ∧
             IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s1 st1.q ∧
             ReasmV6Inv (hostOf c e4 e6 g4 g6) st1.q.reasm ∧
             redirOf s1.host = redirOf s.host ∧
@@ -290,7 +290,7 @@ theorem ipNativeEvolvedInv_expire
     {s : StackDriven.IpState R MB} {st : IpEvolvedState} (eff : U64)
     (hMtu : c.mtu = c₀.mtu)
     (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
-    (hR4 : st.routes4 = r4) (hR6 : st.routes6 = r6)
+    (hR4 : st.tried4 = r4) (hR6 : st.tried6 = r6)
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths) (noTie : Routes4NoBcastTie e4 r4)

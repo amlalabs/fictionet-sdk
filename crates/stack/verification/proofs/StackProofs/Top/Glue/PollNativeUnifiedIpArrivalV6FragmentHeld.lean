@@ -38,13 +38,13 @@ theorem IpNativeUnifiedAt.refused6
   intro r
   obtain ⟨s'', es', st', run, took⟩ := atSt.routedAt.refused6 admitted h handed back
   obtain ⟨q', rfl⟩ : ∃ q', st' = { st with q := q' } := ⟨_, took.same.1⟩
-  obtain ⟨limits, limit4, redirect⟩ := took.host
+  obtain ⟨-, limit4, redirect⟩ := took.host
   have shows : UnifiedFragmentSuffix c₀ h [.above (.refusal why)] es' :=
     { took.tells with
       events := fun e inside => ⟨_, took.events e inside⟩, quiet4 := took.quiet4, taken := by simp }
   rw [show r.clock l now = callTime now from Nat.max_eq_left (atSt.now_eq ▸ admitted)]
   obtain ⟨extra, _, here, -, tail, at_, onTime⟩ := atSt.close_v6_fragment quiet took.run shows took.left took.same.2.2
-    limits limit4 redirect took.same.2.1 admitted (at_callTime took.timed)
+    (.of (IpLayerTop.refused_reads StackDriven.ipMem_laws run)) limit4 redirect took.same.2.1 admitted (at_callTime took.timed)
     (atSt.in_time (took.clock.imp_left fun ⟨same, still, untimed⟩ => ⟨same, congrArg (·.q) still, untimed⟩))
   exact ⟨s'', es' ++ extra, run, ⟨⟨_, _, _, _, _, _, here⟩, tail⟩, at_, onTime⟩
 
@@ -56,7 +56,7 @@ theorem IpNativeUnifiedAt.held_v6_fragment
     (held : Holds6 (ipMem R MB) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ (callNow now) address s'
       { st with q := q' })
     (table : q'.six = st.q.six)
-    (limits : tableLimits s'.host = tableLimits s.host) (limit4 : s'.host.limit4 = s.host.limit4)
+    (settled : SameSettled s s') (limit4 : s'.host.limit4 = s.host.limit4)
     (redirect : redirOf s'.host = redirOf s.host) (routes : q'.paths.routes = st.q.paths.routes)
     (admitted : s.host.now.val ≤ callTime now) (clock : s'.host.now = callNow now)
     (timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At (callTime now) es) :
@@ -73,13 +73,13 @@ theorem IpNativeUnifiedAt.held_v6_fragment
   let done := routedEv ev (callNow now) address none
   have nowT : free.host.now.val = callTime now := by rw [host, clock, callNow_val]; rfl
   have before := runs_append_list atSt.runsInit (steps_of_judged run)
-  have inv := atSt.native left table (by rw [host]; exact limits)
+  have inv := atSt.native left table (settled.trans (SameFitted.of_host host).settled)
   -- Steps after the ones of the arrival, on the record
   have goes {fs : List IpNativeRoutedEv} {ys : List IpEv}
       (judged : Machines.Rfc.Runs (· = st) (JudgedStep c₀) (es ++ fs) { st with q := released q' k })
       (obs : UnifiedFragmentSuffix c₀ (h ++ xs) ys fs) (at_ : r.At (callTime now) fs) :=
     atSt.close_v6_fragment quiet judged (shows.append obs) left table
-      (by rw [host]; exact limits) (by rw [host]; exact limit4) (by rw [host]; exact redirect) routes admitted
+      (settled.trans (SameFitted.of_host host).settled) (by rw [host]; exact limit4) (by rw [host]; exact redirect) routes admitted
       (at_append timed at_) (.inr nowT)
   have clocked : r.clock (l ++ es) now = callTime now := by
     refine Nat.max_eq_left ?_

@@ -73,9 +73,9 @@ private theorem next_hop4_for_redirect {c e4 e6 r4 r6 g4 g6 s q}
     (own_source4_none_taken inv.cfgEq inv.routes4Take plain4 inv.addr4 inv.addr6 _)
   obtain ⟨hop, run, exactHop⟩ := ok_of_spec spec
   rw [inv.cfgEq, same] at exactHop
-  have routes : s.host.routes4.to_slice.val.take s.host.routes4_len.val = r4 := by
-    simpa only [Array.val_to_slice, liveRoutes4] using inv.routes4Take
-  rw [routes] at selected
+  rw [Array.val_to_slice] at selected
+  replace selected := longest4_tried (ip := s) selected
+  rw [inv.routes4Take] at selected
   exact ⟨sg, selected, run.trans (congrArg Result.ok exactHop)⟩
 
 /-- Native `v4.handle_redirect` on `IpNativeEvolvedInv` with live static routes

@@ -155,7 +155,7 @@ theorem ipNativeEvolvedAt_refused_v4_unaddressed
       change Whole.Step (({ st with q := qa } : IpEvolvedState).hostConfig c₀) ipChoices qa _ qa
       rw [hHostA]; exact hStepR))
   have hRunInitR : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [eva, evr]) { st with q := qa } :=
-    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRunsR
+    runs_any_start hRunsR
   have hKeptR : Kept r RfcFormIpReading.ipReading (l ++ [eva, evr]) (h ++ [.above (.refusal why)]) :=
     kept_native_evolved_append hRunInitR atSt.kept
       (by simp [ipEvolvedBelow, eva, evr, Whole.whole, Machines.Rfc.ofSteps, tookBelow])

@@ -77,7 +77,7 @@ theorem _root_.IpLayerTop.DefaultHops4.next (before : DefaultHops4 c₀ log st) 
     · exact hops.left same fun f inside _ => by simpa using inside
     · refine hops.made same rfl fun f inside four => .inr ⟨⟨now, fits now rfl⟩, rfl, ?_⟩
       exact .of_first (address := {}) routes four.long (fun _ _ => rfl) (by
-        rw [hostConfigTaking_none]; exact (each f inside).2.2)
+        rw [hostConfigTaking_none]; exact orderedFirstHop_tried6.mpr (each f inside).2.2)
 
 /-- A run of such events. -/
 theorem _root_.IpLayerTop.DefaultHops4.run (before : DefaultHops4 c₀ log st)

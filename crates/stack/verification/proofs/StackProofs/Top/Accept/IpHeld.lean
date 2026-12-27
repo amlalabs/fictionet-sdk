@@ -121,7 +121,7 @@ theorem HeldIn.start {initial : p.State} {start : PublicNetStart p initial} {m :
   generalize none_ : ([] : List IpNativeRoutedEv) = log at runs
   cases runs with
   | nil init =>
-    obtain ⟨_, addrs4, -, -, -, ⟨six, -⟩, -⟩ := init
+    obtain ⟨_, addrs4, -, -, -, -, -, ⟨six, -⟩, -⟩ := init
     refine (heldIn_rules now.addresses4 now.addresses6).2 ⟨?_, ?_⟩
     · rw [addrs4]; exact fun c (here : c ∈ []) => nomatch here
     · rw [six]; exact fun c (here : c ∈ []) => nomatch here

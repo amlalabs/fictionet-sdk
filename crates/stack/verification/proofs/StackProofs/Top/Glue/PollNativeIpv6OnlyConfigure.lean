@@ -246,11 +246,11 @@ private theorem keep_redirect4_without_address {R MB : Usize} (ip : StackDriven.
     unfold Host.keep_redirect4
     simp only [source, off, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, ite_self]
 
-/-- Installing no routes leaves both tables empty and forgets the last lookups. -/
+/-- Installing no routes leaves both tables empty, starts at their first places and forgets the last lookups. -/
 private theorem install_no_routes {R MB : Usize} (ip : StackDriven.IpState R MB) :
     install_routes ip.host fictionet_layer_ip.given.Routing.NONE = ok { ip.host with
-      routes4_len := 0#usize, last4 := (0#u32, none), last4_until := core.num.U64.MAX
-      routes6_len := 0#usize, last6 := (0#u128, 0#u128, none), last6_until := core.num.U64.MAX } := by
+      routes4_len := 0#usize, default4 := 0#usize, last4 := (0#u32, none), last4_until := core.num.U64.MAX
+      routes6_len := 0#usize, default6 := 0#usize, last6 := (0#u128, 0#u128, none), last6_until := core.num.U64.MAX } := by
   unfold install_routes
   simp only [Host.clear_routes4, Std.bind_ok]
   rw [install_routes_loop0]

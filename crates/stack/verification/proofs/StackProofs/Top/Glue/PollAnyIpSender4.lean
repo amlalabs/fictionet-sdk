@@ -157,7 +157,7 @@ theorem firstHop4_sender {paths : HostPaths} {hop : List UInt8}
 
 /-- The address is one the step may count as the host's own. -/
 theorem senderAddress4_taking {c₀ : Config} {st : IpEvolvedState}
-    (anyIp : st.anyIp = c.any_ip) (addresses : st.addrs4 = e4) (rows : st.routes4 = r4)
+    (anyIp : st.anyIp = c.any_ip) (addresses : st.addrs4 = e4) (rows : st.tried4 = r4)
     (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6) :
     st.Taking c₀ clock (senderAddress4 c e4 r4 clock src dst) none := by
   cases is : takenSender4 c e4 r4 clock src with

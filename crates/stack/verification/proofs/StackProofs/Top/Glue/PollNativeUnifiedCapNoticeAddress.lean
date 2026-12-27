@@ -50,11 +50,11 @@ private theorem IpNativeUnifiedAt.address_unchanged_quiet
   exact atSt.notice_arrives_quiet (ev := .evolved (.normal (.linkAddress rep))) htail (ipEvQuiet_of_normal _) rfl
     (arrive_address now r_ report lower) (st' := st) { atSt with
       places := atSt.places.kept (by rw [hhost]; rfl)
+      tables := (SameFitted.of_host hhost).settled.liveTables_eq.trans atSt.tables
       runs := runs
       inv := inv'
       noStale4 := by rw [hhost]; exact atSt.noStale4
-      kept := kept_native_routed_append (runs_start_imp (fun _ hi =>
-          ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) runs) atSt.kept
+      kept := kept_native_routed_append (runs_any_start runs) atSt.kept
         rfl rfl .nil .nil
       control := atSt.control.step step
       left := atSt.left.append (by simp)
@@ -89,7 +89,7 @@ private theorem IpNativeUnifiedAt.address_changed_quiet
     (st.q.six.report rep) changed
     (by rw [hgw]; unfold Whole.Six.report; cases rep <;> exact atSt.inv.six.gateway)
     (by rw [hrt]; unfold Whole.Six.report; cases rep <;> exact atSt.inv.six.router)
-    (.linkAddress rep) rfl rfl (Or.inr ⟨rep, rfl, rfl⟩) rfl
+    (.linkAddress rep) rfl (.refl s) (Or.inr ⟨rep, rfl, rfl⟩) rfl
     s2 post
     (fun same => moved (congrArg Whole.Six.configured same))
     (fun _ lower => arrive_address now r_ (report.trans post.run) lower)

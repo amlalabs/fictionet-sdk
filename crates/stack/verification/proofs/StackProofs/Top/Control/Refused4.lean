@@ -59,12 +59,12 @@ theorem refused4_explained {past : List Nat} {at_ : U64} {p : List UInt8} {link 
     · rename_i named _; exact (takenFor4_none named).symm
   have time : ipNativeRoutedTime c₀ e = some at_.val := (arrivalEv4_reads _ _ _ _).2.2.2.2.trans rfl
   have routed : ∀ more, st.q.owed ++ owe = st.q.owed ++ more → ∀ f ∈ more, byteAt f.bytes 0 / 16 = 4 ∧
-      OrderedFirstHopWithStatic (hostConfigTaking (st.hostConfig c₀) (takenIn e)) st.routes4 st.routes6 st.q.paths at_.val
+      OrderedFirstHopWithStatic (hostConfigTaking (st.hostConfig c₀) (takenIn e)) st.tried4 st.routes6 st.q.paths at_.val
         (Whole.key4 f.bytes) f.nextHop := by
     rintro more added
     obtain rfl : owe = more := List.append_cancel_left added
     rw [address]
-    exact answer.routed
+    exact fun f inside => (answer.routed f inside).imp_right orderedFirstHop_tried6.mp
   refine ⟨?_, fun _ more added f inside => ⟨at_.val, .inr time, ?_⟩, ?_, fun _ _ known => ?_,
     fun _ known _ => ?_, fun _ known _ f inside _ => ?_⟩
   · simp only [Explained, is_]
@@ -75,14 +75,14 @@ theorem refused4_explained {past : List Nat} {at_ : U64} {p : List UInt8} {link 
     · exact .groupFrame group
     · exact .limit limit
     · exact .ring ring
-    · exact .noHop noHop
+    · exact .noHop fun ⟨hop, first⟩ => noHop ⟨hop, orderedFirstHop_tried6.mpr first⟩
   · obtain ⟨four, first⟩ := routed more added f inside
     rw [ite_eq_right (by unfold version; omega)]
     exact first
   · simp only [Arrived, is_, IpLayerAcceptance.Runs.Told6]
   · cases (rule_of_wholeEvent is_).symm.trans known; trivial
   · cases is_.symm.trans known; rfl
-  · cases is_.symm.trans known; exact ⟨_, time, (routed _ rfl f inside).2⟩
+  · cases is_.symm.trans known; exact ⟨_, time, orderedFirstHop_tried6.mpr (routed _ rfl f inside).2⟩
 
 variable {start : IpEvolvedState → Prop} {l es : List IpNativeRoutedEv}
 

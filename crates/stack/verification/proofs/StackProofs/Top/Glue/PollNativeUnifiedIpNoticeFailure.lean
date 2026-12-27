@@ -1,7 +1,8 @@
 import StackProofs.Top.Glue.PollNativeUnifiedCapNotices
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalNotices
 import StackProofs.Top.Glue.IpSameReading
-import IpLayer.Top.UnreachableRedirect4
+import IpLayer.Top.Routed.SilentRouter
+import StackProofs.Top.Glue.PollNativeFragment6
 
 /-! Link failure and unreachable receipts on the unified native relation. -/
 
@@ -34,8 +35,7 @@ theorem ipNativeUnifiedRel_notice_failure_quiet
     ⟨(IpEvolvedStep.normal id st.q (by simp [Whole.Ev.Reconfig]) ⟨st.q.paths, Or.inl rfl, rfl⟩), IpEvolvedEv.noEnd4 rfl⟩
   have runs := atSt.runs.snoc step
   have runsInit : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st :=
-    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1,
-      hi.2.2.2.2.2.1, trivial⟩) runs
+    runs_any_start runs
   have actual : (ipTakes R MB).arrive s now (.Packet (.Failure f)) = ok (.Done, s) := by
     dsimp only [ipTakes]
     unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
@@ -64,31 +64,59 @@ theorem ipNativeUnifiedRel_notice_unreachable_quiet
     (rel : IpQuietFrom (IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h) :
     IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Unreachable u) := by
   obtain ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, htail⟩ := rel
-  obtain ⟨s', actual, host, left⟩ := atSt.inv.arrive_unreachable now u
-  have redir := kept_of (arrive_unreachable_redirect4 StackDriven.ipMem_laws actual)
-  dsimp only [ipHostView, tablesView] at redir
-  let ev : IpNativeRoutedEv := .evolved (.normal (.linkUnreachable (RfcFormIpReading.ipAddrOf u.next_hop)))
-  have step : IpNativeRoutedStep c₀ st ev { st with q := hopLost u.next_hop st.q } :=
-    ⟨.normal id _ (by simp [Whole.Ev.Reconfig]) (step_hopLost _ st.q u.next_hop), IpEvolvedEv.noEnd4 rfl⟩
-  have runs := atSt.runs.snoc step
-  have runsInit : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) { st with q := hopLost u.next_hop st.q } :=
-    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1,
-      hi.2.2.2.2.2.1, trivial⟩) runs
-  exact atSt.notice_arrives_quiet (ev := ev) htail (ipEvQuiet_of_normal _) rfl actual (st' := { st with q := hopLost u.next_hop st.q }) { atSt with
-    places := atSt.places.kept (congrArg tableLimits host :)
-    runs, inv := left
-    noStale4 := by rw [redir]; exact atSt.noStale4.imp_right (·.past _)
-    clean6 := atSt.clean6.of_subset_routes fun _ left => .inl (List.mem_filter.mp left).1
-    kept := kept_native_routed_append runsInit atSt.kept rfl rfl .nil .nil
-    control := atSt.control.step step
-    left := atSt.left.append (by simp)
-    noRedirect := atSt.noRedirect_after fun none_ => by rw [redir, none_]; rfl
-    hops := atSt.hops_step step
-    errors := atSt.errors_after (by rw [host])
-    now_eq := by
-      rw [host, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]
-      exact atSt.now_eq
-    aged := by rw [host]; exact atSt.aged }
+  obtain ⟨four, six⟩ := Prod.mk.inj atSt.tables
+  obtain ⟨s', es, q, actual, run, here, table, times⟩ := atSt.routedAt.arrive_unreachable StackDriven.ipMem_laws
+    ⟨_, rfl, by simpa [liveRoutes4] using four.symm⟩ ⟨_, rfl, by simpa [liveRoutes6] using six.symm⟩ now u
+  replace actual : (ipTakes R MB).arrive s now (.Unreachable u) = ok (.Done, s') := actual
+  have fitted := SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws actual)
+  have redirect := kept_of (arrive_unreachable_redirect4 StackDriven.ipMem_laws actual)
+  dsimp only [ipHostView, tablesView] at redirect
+  let lost : IpNativeRoutedEv := .evolved (.normal (.linkUnreachable (RfcFormIpReading.ipAddrOf u.next_hop) u.silent))
+  obtain ⟨quiet, still, unjudged_, noError, below, above, up, down⟩ : (∀ ev ∈ es ++ [lost], IpEvQuiet ev) ∧
+      (es ++ [lost]).any (·.touchesHops4) = false ∧ (es ++ [lost]).all unjudged = true ∧ errorTimes4 (es ++ [lost]) = [] ∧
+      (es ++ [lost]).flatMap (ipNativeRoutedBelow c₀) =
+        tookBelow RfcFormIpReading.ipReading h (.below (.Unreachable u) :: Machines.Calls.answer .Done) ∧
+      (es ++ [lost]).flatMap (ipNativeRoutedAbove c₀) = [] ∧ (es ++ [lost]).flatMap (ipNativeRoutedUp c₀) = [] ∧
+      (es ++ [lost]).flatMap (ipNativeRoutedDown c₀) = [] := by
+    rcases times with ⟨rfl, -⟩ | ⟨⟨_, _, rfl⟩, -⟩ <;>
+      exact ⟨by simp [lost, ipEvQuiet_of_normal], rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨now_eq, aged, at_⟩ : s'.host.now.val = (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ (es ++ [lost])) ∧
+      q.aged = s'.host.now.val ∧
+      (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now) (es ++ [lost]) := by
+    have untimed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).time lost = none := rfl
+    simp only [IpLayerTop.latest_append, latest_singleton_none _ _ untimed, Nat.max_zero, ← atSt.now_eq, Machines.Rfc.clock]
+    rcases times with ⟨rfl, rfl, clock⟩ | ⟨⟨keep4, keep6, rfl⟩, aged, clock⟩
+    · exact ⟨by simp [Machines.Rfc.latest, clock], by rw [clock]; exact atSt.aged,
+        List.forall_mem_singleton.mpr fun _ timed => by cases untimed.symm.trans timed⟩
+    · have timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).time (.evolved (.normal (.age s'.host.now.val keep4 keep6))) =
+          some s'.host.now.val := rfl
+      rw [show (callNow now).val = callTime now from callNow_val now] at clock
+      refine ⟨by rw [latest_singleton_some _ _ _ timed]; omega, aged, ?_⟩
+      rintro ev member t when
+      rcases List.mem_append.mp member with aging | last
+      · rw [List.mem_singleton.mp aging, timed] at when; cases when; exact clock
+      · rw [List.mem_singleton.mp last, untimed] at when; cases when
+  have runs := runs_append_list atSt.runs run
+  exact atSt.notice_done_quiet htail quiet at_ actual (st' := IpEvolvedState.after { st with q } _ _) { atSt with
+    routes4Eq := rfl
+    routes6Eq := rfl
+    tables := fitted.settled.liveTables_eq.trans atSt.tables
+    places := atSt.places.kept fitted.settled.limits
+    runs
+    inv := .of_routed here.inv (by
+      rw [address_limits_eq fitted.settled.limits]
+      exact table.symm ▸ atSt.inv.six.held_assigned)
+    noStale4 := Decidable.or_iff_not_imp_left.mpr here.entries4
+    clean6 := here.entries6
+    noRedirect := atSt.noRedirect_after fun none_ => by rw [redirect, none_]; rfl
+    hops := atSt.hops_after run still
+    v6_entries := here.stored
+    kept := kept_native_routed_append (runs_any_start runs) atSt.kept below above (up ▸ .nil) (down ▸ .nil)
+    now_eq
+    errors := atSt.errors_after fitted.limit4_eq noError
+    aged
+    control := atSt.control.after run unjudged_
+    left := atSt.left.append (by simp) }
 
 theorem ipNativeUnifiedRel_notice_unreachable
     {c₀ e4₀ g4 g6 six₀ ctor s l h}

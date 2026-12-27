@@ -19,15 +19,6 @@ variable {R MB : Usize} {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : L
   {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {s : StackDriven.IpState R MB}
   {q : Whole.State}
 
-/-- The reading of the host's memory is the one IP's own theorems use. -/
-private theorem ipAdmissionView_eq (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) :
-    ipAdmissionView s.host = hostView c e4 e6 r4 r6 s.host := by
-  obtain ⟨_, config, addresses4, routes4⟩ := inv.reading
-  obtain ⟨addresses, read, _, addresses6⟩ := inv.addr6
-  obtain rfl := Library.ok_inj read
-  exact IpAdmissionView.mk.injEq .. ▸
-    ⟨config, addresses4, ipAdmissionView_addresses6 addresses6 inv.six.networks, routes4, inv.routes6Take, rfl, rfl⟩
-
 /-- The native next hop to the source of the IPv4 datagram `p`, from an address the host holds or
 takes in for `p`, is the first hop the rules of the ordered table give. -/
 theorem hostTaking4_orderedFirstHop (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -39,7 +30,8 @@ theorem hostTaking4_orderedFirstHop (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6
     ∃ next, (ipAdmissionView s.host).nextHop4 s.host.now from_ to_ tos = some next ∧ hop = natBytes 4 next.val := by
   subst asked
   unfold hostTaking4 takenFor4 at own ⊢
-  rw [ipAdmissionView_eq inv] at own ⊢
+  rw [← IpAdmissionView.arrivesFor4_inOrder, inv.view_eq] at own ⊢
+  rw [← IpAdmissionView.nextHop4_inOrder, inv.view_eq]
   exact (orderedFirstHop4_iff inv.paths.failed (by rw [addr4_natBytes]; exact selectRoute4_ordered r4 _ _)).trans
     (inv.routed.first_hop4 noStale ((IpAdmissionView.taking_local4 (hostView c e4 e6 r4 r6 s.host) e6 g4 g6 _ _ _).mp own))
 

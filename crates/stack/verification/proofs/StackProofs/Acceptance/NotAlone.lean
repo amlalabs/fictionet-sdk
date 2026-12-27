@@ -43,7 +43,7 @@ theorem early_answered {o : Offsets} {s : Settings} {steps : List Step} {g : Pro
     (replay : Replay o s steps g r) (some_ : steps ≠ []) (early : msOf g.now < 1000) {before : Records} {now since : Nat}
     {path : PathKey} {hop : List UInt8} (goes : GoesTo s before now path hop) (v4 : path.ipv6 = false)
     (dst : path.destination.length = 4) : ¬ Unanswered s r since hop := by
-  rintro ⟨-, e, mem, tells⟩
+  rintro ⟨-, e, mem, _, tells⟩
   exact early_no_failure (replay.linkAllowed some_) (Nat.lt_of_le_of_lt (link_until replay) early) (List.mem_of_mem_drop mem) tells
     (goes_to_four goes v4 dst)
 

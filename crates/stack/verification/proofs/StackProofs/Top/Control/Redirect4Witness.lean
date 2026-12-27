@@ -21,7 +21,7 @@ namespace StackGlue.Poll.Redirect4Witness
 private def built : Config := initStackIpConfig 1500#usize false (Array.repeat 32#usize 0#u8)
 private def host : IpEvolvedState := {
   anyIp := false, groups4 := [], groups6 := [], timeout4 := 30000#u64, gateway4 := 0xc0000201#u32
-  addrs4 := [⟨0xc0000202#u32, 24#u8⟩], routes4 := [], routes6 := [], places6 := 0
+  addrs4 := [⟨0xc0000202#u32, 24#u8⟩], routes4 := [], default4 := 0, routes6 := [], default6 := 0, places6 := 0
   q := { initialWholeState 4 4 with gateway4 := some [192, 0, 2, 1] } }
 private def cfg : HostConfig := host.hostConfig built
 

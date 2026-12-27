@@ -36,7 +36,7 @@ def answer4 : Whole.Ev → List StackBoundary.Frame
 def AnswerRule4 (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) (st' : IpEvolvedState) : Prop :=
   (e.rule = none → ReasmNoRedirect4 st.q → ¬ TakesNoRedirect c₀ e) ∧ ∀ ev address, e.rule = some (ev, address) → ev.AtArrival4 ∧ PlainAnswer4 st.q ev ∧ (answer4 ev ≠ [] →
     ∃ now, ipNativeRoutedTime c₀ e = some now ∧
-      RoutedOwe4 (hostConfigTaking (st.hostConfig c₀) address) st.routes4 st.routes6 st.q.paths now (answer4 ev)) ∧
+      RoutedOwe4 (hostConfigTaking (st.hostConfig c₀) address) st.tried4 st.tried6 st.q.paths now (answer4 ev)) ∧
     (Asks4 ev → st'.q.owed = st.q.owed ++ owedMadeBy ev)
 
 /-- The event asks nothing, or the messages it makes are there to see. -/
@@ -79,7 +79,7 @@ theorem answerRule4_redirect {t : Nat} {selected4 : Option U32} {p : List UInt8}
 theorem answerRule4_answered {ev : Whole.Ev} {t : U64} {address : TakenAddress} {sg4 : Option U32} {now : Nat}
     (kind : ev.AtArrival4) (empty : address.v4 = none → address = {})
     (clock : ipNativeRoutedTime c₀ (.evolved (.normal ev)) = some now)
-    (routed : RoutedOwe4 (hostConfigTaking (st.hostConfig c₀) address) st.routes4 st.routes6 st.q.paths now
+    (routed : RoutedOwe4 (hostConfigTaking (st.hostConfig c₀) address) st.tried4 st.tried6 st.q.paths now
       (answer4 ev)) (first : PlainAnswer4 st.q ev)
     (kept : Asks4 ev → st'.q.owed = st.q.owed ++ owedMadeBy ev := by keeps_owed4) :
     AnswerRule4 c₀ st (arrivalEv4 ev t address sg4) st' := by

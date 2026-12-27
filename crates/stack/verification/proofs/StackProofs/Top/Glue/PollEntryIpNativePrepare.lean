@@ -85,7 +85,7 @@ theorem ipNativeEvolvedCleanRel_prepare_spec
     (now : U64)
     (rel : IpNativeEvolvedCleanRel c₀ e4₀ g4 g6 six₀ ctor s l h)
     (hClk : s.host.now.val ≤ callTime now)
-    (plain4 : s.host.config.any_ip = false ∨ liveRoutes4 s = []) :
+    (plain4 : s.host.config.any_ip = false ∨ triedRoutes4 s = []) :
     let m := ipTakes R MB
     let r := ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀
     ∃ o s' es, m.LayerInst.prepare s now = ok (o, s') ∧
@@ -212,7 +212,7 @@ theorem ipNativeEvolvedRel_prepare_spec_of_routes4_empty
             r.Recoverable (l ++ es) (r.latest (l ++ es)) →
               QuietEnd true m s' (r.Finished (l ++ es)))) := by
   obtain ⟨o, s', es, hprep, hclean', hAt, hSome, hNone⟩ :=
-    ipNativeEvolvedCleanRel_prepare_spec (plain4 := .inr (by simp [liveRoutes4, hr4Empty])) now (IpNativeEvolvedCleanRel.of_routes4_empty rel hr4Empty) hClk
+    ipNativeEvolvedCleanRel_prepare_spec (plain4 := .inr (triedRoutes4_empty.mp hr4Empty)) now (IpNativeEvolvedCleanRel.of_routes4_empty rel hr4Empty) hClk
   exact ⟨o, s', es, hprep, hclean'.toNative, hAt, hSome, hNone⟩
 
 end NativePrepare

@@ -125,9 +125,9 @@ structure IpConfiguredInv
   heldNone : q.held = none
   anyIpOff : c.any_ip = false
   routes4Len : s.host.routes4_len.val ≤ 8
-  routes4Take : liveRoutes4 s = r4
+  routes4Take : triedRoutes4 s = r4
   routes6Len : s.host.routes6_len.val ≤ 8
-  routes6Take : liveRoutes6 s = r6
+  routes6Take : triedRoutes6 s = r6
   expiry6Min : 300000 ≤ c.path_mtu_expiry_ms.2.val
   expiry4Min : 600000 ≤ c.path_mtu_expiry_ms.1.val
   agedLe : q.aged ≤ s.host.now.val
@@ -162,9 +162,9 @@ theorem IpConfiguredInv.of_ipInv
     owedOk6 := fun _ f hf _ => h.owedOk f hf
     paths := .of_pathsInv h.paths
     routes4Len := by rw [h.routes4Empty]; decide
-    routes4Take := by simp [liveRoutes4, h.routes4Empty]
+    routes4Take := by simp [triedRoutes4, liveRoutes4, h.routes4Empty, triedOrder_nil]
     routes6Len := by rw [h.routes6Empty]; decide
-    routes6Take := by simp [liveRoutes6, h.routes6Empty]
+    routes6Take := by simp [triedRoutes6, liveRoutes6, h.routes6Empty, triedOrder_nil]
     sixValid := h.sixFit.valid
     six := .of_sixRel h.six h.sixLen (Nat.le_min.mpr
       ⟨by simpa [Array.to_slice, Slice.length] using h.sixFit.arena s.host.v6.to_slice rfl, h.sixFit.limit⟩) }
@@ -317,12 +317,12 @@ theorem build_post_commit_inv
     (hOwedOut : Owes (StackEffect.Tx.ipMem R MB) outIp.host.icmp owed)
     (hOwedWire : ∀ f ∈ owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧
       (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes))
-    (hOwedOk6 : liveRoutes6 outIp = [] → ∀ f ∈ owed, f.nextHop.length ≠ 4 →
+    (hOwedOk6 : triedRoutes6 outIp = [] → ∀ f ∈ owed, f.nextHop.length ≠ 4 →
       OwedFrameOk { c with gateway4 := liveGateway4 outIp, gateway6 := IpLayerSix.gatewayOf outIp.host.six }
         (liveAddrs4 outIp) (liveAddresses6 outIp) g4 g6 (redirOf outIp.host) f) :
     let c' : Config :=
       { c with gateway4 := liveGateway4 outIp, gateway6 := IpLayerSix.gatewayOf outIp.host.six }
-    IpConfiguredInv c' (liveAddrs4 outIp) (liveAddresses6 outIp) (liveRoutes4 outIp) (liveRoutes6 outIp)
+    IpConfiguredInv c' (liveAddrs4 outIp) (liveAddresses6 outIp) (triedRoutes4 outIp) (triedRoutes6 outIp)
       g4 g6 outIp (configuredState q outIp owed) := by
   intro c'
   have hCfgEq : outIp.host.config = c' := by
@@ -445,7 +445,7 @@ theorem ipConfiguredInv_of_post_commit
     (hOwedOut : Owes (StackEffect.Tx.ipMem R MB) out.ip.host.icmp (stages.rechecked q.owed)) :
     let c' : Config :=
       { c with gateway4 := routing.gateway4, gateway6 := IpLayerSix.gatewayOf out.ip.host.six }
-    IpConfiguredInv c' (liveAddrs4 out.ip) (liveAddresses6 out.ip) (liveRoutes4 out.ip) (liveRoutes6 out.ip)
+    IpConfiguredInv c' (liveAddrs4 out.ip) (liveAddresses6 out.ip) (triedRoutes4 out.ip) (triedRoutes6 out.ip)
       g4 g6 out.ip (configuredState q out.ip (stages.rechecked q.owed)) := by
   have hMtu6 : liveAddrs6 out.ip ≠ [] → 1280 ≤ c.mtu.val := fun held => by
     have room : min 4 before.ip.host.address_limits.2.val ≠ 0 := fun zero => held (by
@@ -465,7 +465,7 @@ theorem ipConfiguredInv_of_post_commit
   have hBuilt := build_post_commit_inv hPrev post.aux post.bounds rfl post.gateway6Eq
     post.v4Ok post.addrs6Eq hMtu6 post.sixValid post.redirectGateway post.last4Cleared
     post.last6Cleared.1 post.pmtu4Kept post.payloadMax4 post.payloadMax6 hOwedOut hWire
-    (fun noRoutes => stages.rechecked_owed_ok post.bounds noRoutes post.gateway6Eq
+    (fun noRoutes => stages.rechecked_owed_ok post.bounds (triedRoutes6_eq_nil.mp noRoutes) post.gateway6Eq
       fun f hf => ⟨(hPrev.owedWire f hf).1, (hPrev.owedWire f hf).2.1⟩)
   simpa only [post.gateway4Eq] using hBuilt
 

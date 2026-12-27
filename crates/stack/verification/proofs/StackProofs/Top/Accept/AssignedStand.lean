@@ -104,7 +104,7 @@ theorem AssignedStand.of_start {start : PublicNetStart p before} (made : p.Initi
     generalize none_ : ([] : List IpNativeRoutedEv) = log at runs
     cases runs with
     | nil init =>
-      obtain ⟨_, -, -, -, -, ⟨six, -⟩, -⟩ := init
+      obtain ⟨_, -, -, -, -, -, -, ⟨six, -⟩, -⟩ := init
       obtain ⟨_, inside, -⟩ := marked
       rw [six] at inside
       cases inside

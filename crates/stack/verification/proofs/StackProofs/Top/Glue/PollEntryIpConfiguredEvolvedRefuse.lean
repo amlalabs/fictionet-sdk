@@ -41,7 +41,7 @@ theorem ipEvolved_close
     (hrun0 : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ l st0)
     (hsound0 : ∀ k r, (k, r) ∈ st0.q.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r)
     (hcfgBase : c = { st'.settings c₀ with gateway4 := st'.gateway4, gateway6 := c.gateway6 })
-    (haddrs4 : st'.addrs4 = e4) (hroutes4 : st'.routes4 = r4) (hroutes6 : st'.routes6 = r6)
+    (haddrs4 : st'.addrs4 = e4) (hroutes4 : st'.tried4 = r4) (hroutes6 : st'.tried6 = r6)
     (hruns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) (l ++ es) st')
     (hinv' : IpEvolvedInv c e4 e6 r4 r6 st'.groups4 st'.groups6 s' st'.q)
     (hinv6' : ReasmV6Inv (hostOf c e4 e6 st'.groups4 st'.groups6) st'.q.reasm)
@@ -56,7 +56,7 @@ theorem ipEvolved_close
       Machines.Calls.OnTime (ipEvolvedRfc c₀ e4₀ g4 g6 six₀) l es' t t := by
   have hMtu : c.mtu = c₀.mtu := by rw [hcfgBase]
   have hrunInit' : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) st' :=
-    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hruns'
+    runs_any_start hruns'
   rcases haged_or with haged | hnow_t
   · exact ⟨es, st', {
       cfgBase := hcfgBase, addrs4Eq := haddrs4, routes4Eq := hroutes4, routes6Eq := hroutes6, places := places
@@ -74,7 +74,7 @@ theorem ipEvolved_close
         change Whole.Step (st'.hostConfig c₀) ipChoices st'.q (.age s'.host.now.val k4 k6) qa
         rw [hhc]; exact hStep))
     have hrunInitA : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ (es ++ [evA])) { st' with q := qa } :=
-      runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hrunsA
+      runs_any_start hrunsA
     have hAtA : (ipEvolvedRfc c₀ e4₀ g4 g6 six₀).At t (es ++ [evA]) := by
       intro x hx tx htx
       simp only [List.mem_append, List.mem_singleton] at hx
@@ -214,7 +214,7 @@ theorem ipEvolvedRel_refused_v4
       let ev' : Whole.Ev := .errorBack pr.val (RfcFormIpReading.ipErrorOf e)
       have hrun' := atSt.snoc_normal (q' := st.q) (ev := ev') rfl (by intro hr; cases hr)
       have hrunInit' : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.normal ev']) st :=
-        runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hrun'
+        runs_any_start hrun'
       have hkept' := ipEvolved_kept_snoc (xs := [.above (.refusal (.Neither (.Upward (.Error pr e))))])
         hrunInit' atSt.kept rfl
         (by simp [ipEvolvedAbove, Whole.whole, Machines.Rfc.ofSteps, ev', Machines.Calls.tookAbove, RfcFormIpReading.ipReading])
@@ -246,7 +246,7 @@ theorem ipEvolvedRel_refused_v4
         simpa [ev', heff_val] using href.step
       have hrun' := atSt.snoc_normal hstep (by intro hr; cases hr)
       have hrunInit' : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.normal ev']) { st with q := { st.q with owed := st.q.owed ++ owe } } :=
-        runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hrun'
+        runs_any_start hrun'
       have hkept' := ipEvolved_kept_snoc (xs := [.above (.refusal (.Neither (.Upward (.Transport pr d))))])
         hrunInit' atSt.kept rfl
         (by simp [ipEvolvedAbove, Whole.whole, Machines.Rfc.ofSteps, ev', Machines.Calls.tookAbove, RfcFormIpReading.ipReading, ipWire_eq_ev, ipCastOf_eq_ev])
@@ -276,7 +276,7 @@ theorem ipEvolvedRel_refused_v4
       simpa [ev', heff_val] using href.step
     have hrun' := atSt.snoc_normal hstep (by intro hr; cases hr)
     have hrunInit' : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.normal ev']) { st with q := { st.q with owed := st.q.owed ++ owe } } :=
-      runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hrun'
+      runs_any_start hrun'
     have hkept' := ipEvolved_kept_snoc (xs := [.above (.refusal (.Refused ⟨d⟩))])
       hrunInit' atSt.kept rfl
       (by simp [ipEvolvedAbove, Whole.whole, Machines.Rfc.ofSteps, ev', Machines.Calls.tookAbove, RfcFormIpReading.ipReading, ipWire_eq_ev, ipCastOf_eq_ev])

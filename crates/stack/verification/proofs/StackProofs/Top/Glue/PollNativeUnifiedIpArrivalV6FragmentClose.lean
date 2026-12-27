@@ -76,9 +76,9 @@ variable {c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6} {r4 : List route
 /-- The stack's invariant of IP, from IP's own, when the IPv6 table and its limits are as they were. -/
 theorem IpNativeUnifiedAt.native (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (left : RoutedAt (ipMem R MB) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ s' { st with q := q' })
-    (table : q'.six = st.q.six) (limits : tableLimits s'.host = tableLimits s.host) :
+    (table : q'.six = st.q.six) (settled : SameSettled s s') :
     IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q' :=
-  .of_routed left.inv (by rw [table, address_limits_eq limits]; exact atSt.inv.six.held_assigned)
+  .of_routed left.inv (by rw [table, address_limits_eq settled.limits]; exact atSt.inv.six.held_assigned)
 
 /-- **The steps `es` go on the record**, and the clock's own after them when the call moved it to `t`. Without that no
 step has a time (`sync`). -/
@@ -87,7 +87,7 @@ theorem IpNativeUnifiedAt.close_v6_fragment
     (run : Machines.Rfc.Runs (· = st) (JudgedStep c₀) es { st with q := q' }) (shows : UnifiedFragmentSuffix c₀ h xs es)
     (left : RoutedAt (ipMem R MB) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ s' { st with q := q' })
     (table : q'.six = st.q.six)
-    (limits : tableLimits s'.host = tableLimits s.host) (limit4 : s'.host.limit4 = s.host.limit4)
+    (settled : SameSettled s s') (limit4 : s'.host.limit4 = s.host.limit4)
     (redirect : redirOf s'.host = redirOf s.host) (routes : q'.paths.routes = st.q.paths.routes)
     (admitted : s.host.now.val ≤ t) (timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t es)
     (sync : (q'.aged = s'.host.now.val ∧ s'.host.now.val = (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es)) ∨
@@ -104,12 +104,12 @@ theorem IpNativeUnifiedAt.close_v6_fragment
       (clock : s'.host.now.val = r.latest (l ++ log)) (aged : q.aged = s'.host.now.val) (atTime : r.At t log) :
       IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ log) (h ++ xs) { st with q } ∧
         q.six = st.q.six ∧ EventTailFrom IpEvQuiet l₀ (l ++ log) ∧ r.At t log ∧ OnTime r l log t t := by
-    have live := atSt.native here table limits
+    have live := atSt.native here table settled
     have hops := fun plain : ∀ ev ∈ l ++ log, TakesNoRedirect c₀ ev =>
       (JudgedStep.hops4 ran (fun e inside => let ⟨_, event⟩ := obs.events e inside; event.ruled)
         (fun e inside => plain e (List.mem_append_right _ inside)) (fitsClock_of_latest clock)
         (atSt.defaultHops fun e inside => plain e (List.mem_append_left _ inside))).hops
-    have result := atSt.of_routed_suffix (steps_of_judged ran) hops live limits limit4 redirect routes here.stored
+    have result := atSt.of_routed_suffix (steps_of_judged ran) hops live settled limit4 redirect routes here.stored
       clock aged obs.below obs.above obs.up obs.down obs.quiet4 (.inr ran) obs.taken
     exact ⟨result, table, quiet.append (fun e he => let ⟨_, event⟩ := obs.events e he; ipEvQuiet_of_preservesSix (event.preservesSix c₀)), atTime,
       ipNativeRouted_onTime_of_runs atSt.runsInit (fun k entry member _ => atSt.inv.sound k entry member)

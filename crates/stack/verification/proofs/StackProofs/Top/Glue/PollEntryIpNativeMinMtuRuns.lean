@@ -44,7 +44,7 @@ theorem ipNativeEvolvedRuns_snoc_inv {l : List IpEvolvedEv} {e : IpEvolvedEv} {s
 theorem ipNativeEvolvedRuns_specInv {l : List IpEvolvedEv} {st : IpEvolvedState}
     (h : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ l st) : IpLayerRuns.SpecInv st.q := by
   induction h with
-  | nil hi => exact IpLayerRuns.specInv_init hi.2.2.2.2.1
+  | nil hi => exact IpLayerRuns.specInv_init hi.2.2.2.2.2.2.1
   | snoc _ hs ih => exact ipEvolvedStep_specInv ih hs
 
 /-- An IP host event with a time of its own is not one of the two setter calls. -/
@@ -63,6 +63,14 @@ private theorem lbto_after_of_not_setsHost {ev : Whole.Ev} (keeps : ¬ ev.SetsHo
 private theorem gateway4_after_of_not_setsHost {ev : Whole.Ev} (keeps : ¬ ev.SetsHost)
     (g : Option (List UInt8)) : ev.gateway4After g = g := by
   cases ev <;> first | rfl | exact absurd trivial keeps
+
+/-- An event with a time of its own leaves the routes as they were set. -/
+theorem ipEvolvedStep_tables {st st' : IpEvolvedState} {e : IpEvolvedEv} {t : Nat}
+    (timed : ipEvolvedTime c₀ e = some t) (step : IpEvolvedStep c₀ st e st') :
+    (st'.routes4, st'.routes6) = (st.routes4, st.routes6) := by
+  cases e with
+  | commit | setting => cases timed
+  | _ => simp only [IpEvolvedStep, TableByReport, IpEvolvedMove, IpEvolvedMoveIds4] at step; grind
 
 /-- An event with a time of its own leaves every setting as it was, the RFC state's loopback
 setting, IPv4 reassembly timeout and IPv4 default gateway included. -/
@@ -137,7 +145,7 @@ theorem ipNativeEvolvedRuns_settings {l : List IpEvolvedEv} {st : IpEvolvedState
 private theorem ipNativeEvolvedRuns_slots {l : List IpEvolvedEv} {st : IpEvolvedState}
     (h : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ l st) : st.q.slots = six₀.slots := by
   induction h with
-  | nil hi => exact hi.2.2.2.2.2.1.2.2.2.2
+  | nil hi => exact hi.2.2.2.2.2.2.2.1.2.2.2.2
   | snoc _ hs ih => exact (ipEvolvedStep_slots hs).trans ih
 
 theorem ipNativeEvolvedRuns_det {l : List IpEvolvedEv} {s1 s2 : IpEvolvedState}
@@ -152,13 +160,13 @@ theorem ipNativeEvolvedRuns_det {l : List IpEvolvedEv} {s1 s2 : IpEvolvedState}
   | nil hi1 =>
     have hi2 := ipNativeEvolvedRuns_nil_inv h2
     exact ⟨hi1.1.1.trans hi2.1.1.symm, hi1.2.1.trans hi2.2.1.symm,
-      hi1.2.2.1.trans hi2.2.2.1.symm, hi1.2.2.2.1.trans hi2.2.2.2.1.symm,
-      hi1.2.2.2.2.1.fields.reasm_nil.trans hi2.2.2.2.2.1.fields.reasm_nil.symm,
-      hi1.2.2.2.2.1.fields.held_none.trans hi2.2.2.2.2.1.fields.held_none.symm,
-      hi1.2.2.2.2.2.1.1.trans hi2.2.2.2.2.2.1.1.symm,
-      hi1.2.2.2.2.2.1.2.2.1.trans hi2.2.2.2.2.2.1.2.2.1.symm,
-      hi1.2.2.2.2.2.1.2.2.2.1.trans hi2.2.2.2.2.2.1.2.2.2.1.symm,
-      hi1.2.2.2.2.2.1.2.1.trans hi2.2.2.2.2.2.1.2.1.symm⟩
+      hi1.2.2.1.trans hi2.2.2.1.symm, hi1.2.2.2.2.1.trans hi2.2.2.2.2.1.symm,
+      hi1.2.2.2.2.2.2.1.fields.reasm_nil.trans hi2.2.2.2.2.2.2.1.fields.reasm_nil.symm,
+      hi1.2.2.2.2.2.2.1.fields.held_none.trans hi2.2.2.2.2.2.2.1.fields.held_none.symm,
+      hi1.2.2.2.2.2.2.2.1.1.trans hi2.2.2.2.2.2.2.2.1.1.symm,
+      hi1.2.2.2.2.2.2.2.1.2.2.1.trans hi2.2.2.2.2.2.2.2.1.2.2.1.symm,
+      hi1.2.2.2.2.2.2.2.1.2.2.2.1.trans hi2.2.2.2.2.2.2.2.1.2.2.2.1.symm,
+      hi1.2.2.2.2.2.2.2.1.2.1.trans hi2.2.2.2.2.2.2.2.1.2.1.symm⟩
   | snoc hprev1 hs1 ih =>
     obtain ⟨s0, hprev2, hs2⟩ := ipNativeEvolvedRuns_snoc_inv h2
     obtain ⟨a, b, c, d, e, f, g, lb, tm, qg⟩ := ih hprev2

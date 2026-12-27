@@ -82,7 +82,7 @@ theorem kept_refuted {slot : Usize} {n : Nat} {rest : List (Nat × Datagram)}
   · exact no
   · rw [left.source] at six; cases six
   · rw [left.source] at six; cases six
-  · rw [IpEvolvedState.takes4, (host st run).routes] at took
+  · rw [IpEvolvedState.takes4, IpEvolvedState.tried4, (host st run).routes, triedOrder_nil] at took
     exact absurd (Bool.and_eq_true_iff.mp took).2 nofun
 
 /-- From any IPv4 source, one taken by `any_ip` too, no datagram is kept by a stack that asks for no neighbour. -/

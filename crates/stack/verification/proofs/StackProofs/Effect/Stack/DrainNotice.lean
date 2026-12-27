@@ -4,6 +4,7 @@ import CallTime
 import IpLayer.Effect.AddressReport
 import IpLayer.Effect.Host.Add6
 import IpLayer.Effect.Ip.Unblocked
+import IpLayer.Top.Routes.PassDefault
 import IpLayer.Lemmas.Host.HostJoinGroup6
 import IpLayer.Step.DropTo
 import StackProofs.Lemmas.EffectSupport
@@ -13,7 +14,8 @@ import StackProofs.Lemmas.EffectSupport
 `drain_link_up` gives IP every notice the link queued (`deliver_link_up_notice`).
 An address report or a parameter notice naming a new router makes IP rebuild
 its IPv6 addresses (`Ip.apply6`); an unreachable notice drops the ICMP
-messages owed to that hop. With no ICMP message owed and an IPv6
+messages owed to that hop and, when its router was silent, passes over the
+default route through it. With no ICMP message owed and an IPv6
 configuration of at most eight addresses, every one of them succeeds and
 keeps IP's reassembly, its ICMP queue, its wake times and the length of its
 IPv6 configuration (`KeepsQuiet`). -/
@@ -90,7 +92,7 @@ theorem add6_shape (h : StackHost R MB) (cidr : Cidr6) :
 /-- The fields `Host.hold6_loop` answers, read from a host. -/
 abbrev hold6Fields (h : StackHost R MB) :=
   (h.config, h.v4, h.v4_len, h.v6, h.v6_len, h.last4, h.last6, h.limit, h.limit4, h.icmp,
-    h.payload_max, h.routes4_len, h.routes6_len, h.now, h.last4_until, h.last6_until, h.routes4,
+    h.payload_max, h.routes4_len, h.routes6_len, h.default4, h.default6, h.now, h.last4_until, h.last6_until, h.routes4,
     h.routes6, h.want_wake, h.redirect4_src, h.redirect4_dst, h.redirect4_tos, h.redirect4_set,
     h.redirect4_gw, h.groups4_len, h.groups6_len, h.groups4, h.groups6, h.pmtu6, h.path_mtu_entries,
     h.has_pmtu4, h.has_pmtu6, h.ident4, h.link_mtu6, h.six.addresses, h.six.len,
@@ -276,13 +278,24 @@ theorem deliver_parameters_eq (ip : StackIp R MB) (now : U64) (p : fictionet_int
 theorem deliver_unreachable_eq (ip : StackIp R MB) (now : U64)
     (u : fictionet_interface_packets.AddressUnreachable (Slice U8)) :
     deliver_link_up_notice ip now (.Unreachable u) = (do
-      let ip1 ← Ip.unreachable (StackEffect.stackMem R MB) ip u.next_hop
-      let ip2 ← Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
-        (StackEffect.stackMem R MB) ip1
-      ok (true, ip2)) := by
-  simp [deliver_link_up_notice,
+      let given ← Ip.unreachable (StackEffect.stackMem R MB) ip u.next_hop
+      let left ← IpEffect.afterSilence (StackEffect.stackMem R MB) u.silent now u.next_hop given
+      let ip1 ← Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
+        (StackEffect.stackMem R MB) left
+      ok (true, ip1)) := by
+  simp [deliver_link_up_notice, IpEffect.afterSilence,
     Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive,
     Machines.call_time_eq, StackEffect.stackMem]
+
+/-- What IP does besides for a silent router keeps it quiet. -/
+theorem after_silence_quiet (ip : StackIp R MB) (silent : Bool) (now : U64) (hop : fictionet_core.addresses.Address) :
+    ∃ ip', IpEffect.afterSilence (StackEffect.stackMem R MB) silent now hop ip = ok ip' ∧ KeepsQuiet ip ip' := by
+  unfold IpEffect.afterSilence
+  cases silent
+  · exact ⟨ip, rfl, .refl ip⟩
+  have timed := IpLayerHost.set_now_route_cache_eq (StackEffect.stackMem R MB) ip.host (Machines.callNow now)
+  obtain ⟨host, run, passed⟩ := IpLayerTop.set_now_pass_default (ip := ip) rfl rfl timed hop
+  refine ⟨{ ip with host }, by rw [ite_eq_left rfl, timed, Std.bind_ok, run], rfl, ?_, ?_, ?_⟩ <;> rw [passed.host]
 
 /-- A step that keeps the host and the reassembly keeps IP quiet. -/
 private theorem keepsQuiet_of_host {ip ip' : StackIp R MB} (host : ip'.host = ip.host)
@@ -313,30 +326,10 @@ theorem deliver_quiet (ip : StackIp R MB) (now : U64) (record : fictionet_interf
     refine ⟨ip2, ?_, (q0.trans q1).trans (keepsQuiet_of_host host2 reasm2)⟩
     rw [deliver_parameters_eq, run0, bind_ok, run1, bind_ok, run2, bind_ok]
   | Unreachable u =>
-    have quiet : KeepsQuiet ip (IpLayerDropTo.gaveUp ip u.next_hop) := ⟨rfl, rfl, rfl, rfl⟩
-    obtain ⟨ip2, run2, host2, reasm2⟩ := lower_progress_frame (IpLayerDropTo.gaveUp ip u.next_hop)
-    refine ⟨ip2, ?_, quiet.trans (keepsQuiet_of_host host2 reasm2)⟩
-    rw [deliver_unreachable_eq, unreachable_empty ip u.next_hop hicmp, bind_ok]
-    rw [run2, bind_ok]
-
-/-- The address of an IPv6 unreachable notice is in the IP slot after delivery. -/
-theorem deliver_unreachable_v6_slot (ip : StackIp R MB) (now : U64)
-    (hop : U128) (delivered : StackIp R MB)
-    (run : deliver_link_up_notice ip now (.Unreachable {
-      next_hop := .V6 (core.num.U128.to_be_bytes hop)
-      packet := fictionet_layer_link.EMPTY_PACKET.to_slice }) = ok (true, delivered)) : delivered.failed_v6 = hop := by
-  rw [deliver_unreachable_eq] at run
-  obtain ⟨mid, unreachable, run⟩ := Library.bind_ok_inv run
-  obtain ⟨next, progress, run⟩ := Library.bind_ok_inv run
-  have same : next = delivered := congrArg Prod.snd (Library.ok_inj run)
-  subst next
-  have slot : mid.failed_v6 = hop := by
-    obtain ⟨_, -, rfl⟩ := IpLayerDropTo.unreachable_ran unreachable
-    exact AddressOctets.u128_from_to hop
-  rcases IpEffect.ip_lower_progress_effect (StackEffect.stackMem R MB) mid with unchanged | cleared
-  · rw [unchanged] at progress
-    exact (congrArg Ip.failed_v6 (Library.ok_inj progress)).symm.trans slot
-  · rw [cleared] at progress
-    exact (congrArg Ip.failed_v6 (Library.ok_inj progress)).symm.trans slot
+    have given : KeepsQuiet ip (IpLayerDropTo.gaveUp ip u.next_hop) := ⟨rfl, rfl, rfl, rfl⟩
+    obtain ⟨left, passes, quiet⟩ := after_silence_quiet (IpLayerDropTo.gaveUp ip u.next_hop) u.silent now u.next_hop
+    obtain ⟨ip2, run2, host2, reasm2⟩ := lower_progress_frame left
+    refine ⟨ip2, ?_, (given.trans quiet).trans (keepsQuiet_of_host host2 reasm2)⟩
+    rw [deliver_unreachable_eq, unreachable_empty ip u.next_hop hicmp, bind_ok, passes, bind_ok, run2, bind_ok]
 
 end StackDifftest

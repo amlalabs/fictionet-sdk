@@ -37,7 +37,7 @@ private def settings : Config := initStackIpConfig 1500#usize false (Array.repea
 /-- The host, with `q` for the rest of its state. -/
 private def hostWith (q : Whole.State) : IpEvolvedState :=
   { anyIp := false, groups4 := [], groups6 := [], timeout4 := 60000#u64, gateway4 := 0#u32, addrs4 := []
-    routes4 := [], routes6 := [], places6 := 4
+    routes4 := [], default4 := 0, routes6 := [], default6 := 0, places6 := 4
     q := { q with six := ⟨[], [(hereWire, 64)], none, none⟩ } }
 
 private def idle : Whole.State := initialWholeState 4 4

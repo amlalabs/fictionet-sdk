@@ -27,6 +27,18 @@ theorem ip_new_redirect_unset {R MB : Usize} {config : fictionet_layer_ip.Config
     rw [hostEq, host.outEq]
     rfl
 
+/-- The first default route of each family is the one in use at the start. -/
+theorem ip_new_first_defaults {R MB : Usize} {config : fictionet_layer_ip.Config}
+    {limits : fictionet_layer_ip.memory.Limits} {ip : StackEffect.StackIp R MB}
+    (hnew : fictionet_layer_ip.Ip.new (ipMem R MB) config limits
+      (StackEffect.stackIpArenas R MB) = ok (some ip)) :
+    ip.host.default4 = 0#usize ∧ ip.host.default6 = 0#usize := by
+  cases (IpEffect.ip_new_effect (ipMem R MB) _ _ _ _).mp hnew with
+  | created _ _ _ _ hostNew _ hostEq _ =>
+    obtain ⟨_, host⟩ := (IpEffect.host_new_effect (ipMem R MB) _ _ _ _ _ _ _ _).mp hostNew
+    rw [hostEq, host.outEq]
+    exact ⟨rfl, rfl⟩
+
 theorem take_redirect4_unset {R MB : Usize} (ip : StackEffect.StackIp R MB) (now : U64)
     (unset : ip.host.redirect4_set = false) :
     fictionet_layer_ip.Host.take_redirect4 (ipMem R MB) ip.host now = ok (none, ip.host) := by

@@ -95,7 +95,7 @@ theorem IpNativeUnifiedAt.of_routed_suffix_with_paths
     (run : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es { st with q := q' })
     (hops : (∀ ev ∈ l ++ es, TakesNoRedirect c₀ ev) → OwedHops4 c₀ (l ++ es) { st with q := q' })
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q')
-    (limits : tableLimits s'.host = tableLimits s.host)
+    (settled : SameSettled s s')
     (limit4 : s'.host.limit4 = s.host.limit4)
     (redirect : redirOf s.host = none → redirOf s'.host = none)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s'.host) q'.paths)
@@ -114,14 +114,14 @@ theorem IpNativeUnifiedAt.of_routed_suffix_with_paths
       { st with q := q' } := by
   have runs := runs_append_list atSt.runs run
   have runsInit : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) _ :=
-    runs_start_imp (fun _ hi =>
-      ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) runs
+    runs_any_start runs
   exact {
     cfgBase := atSt.cfgBase
     addrs4Eq := atSt.addrs4Eq
     routes4Eq := atSt.routes4Eq
     routes6Eq := atSt.routes6Eq
-    places := atSt.places.kept limits
+    places := atSt.places.kept settled.limits
+    tables := settled.liveTables_eq.trans atSt.tables
     runs
     inv
     noStale4 := noStale
@@ -144,7 +144,7 @@ theorem IpNativeUnifiedAt.of_routed_suffix
     (run : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es { st with q := q' })
     (hops : (∀ ev ∈ l ++ es, TakesNoRedirect c₀ ev) → OwedHops4 c₀ (l ++ es) { st with q := q' })
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q')
-    (limits : tableLimits s'.host = tableLimits s.host)
+    (settled : SameSettled s s')
     (limit4 : s'.host.limit4 = s.host.limit4)
     (redirect : redirOf s'.host = redirOf s.host)
     (routes : q'.paths.routes = st.q.paths.routes)
@@ -161,7 +161,7 @@ theorem IpNativeUnifiedAt.of_routed_suffix
     (taken : ∀ b, .offered b ∉ xs := by simp) :
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es) (h ++ xs)
       { st with q := q' } :=
-  atSt.of_routed_suffix_with_paths run hops inv limits limit4
+  atSt.of_routed_suffix_with_paths run hops inv settled limit4
     redirect.trans
     (atSt.noStale4.imp id (fun clean e member ipv4 => by
       rw [redirect]

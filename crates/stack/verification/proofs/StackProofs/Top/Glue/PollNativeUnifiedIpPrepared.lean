@@ -110,8 +110,7 @@ theorem ipNativeUnifiedRel_prepared_emit_quiet
     rw [show l ++ [ev, ageEvent] = (l ++ [ev]) ++ [ageEvent] by simp]
     exact (related.runs.snoc step1).snoc stepAge
   have hRunsInit : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev, ageEvent]) after :=
-    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
-      hRuns
+    runs_any_start hRuns
   have effClock : effVal = r.clock l now := by
     rw [show r.clock l now = max (Machines.callTime now) (r.latest l) by rfl, ← related.now_eq]
   have hAt : r.At (r.clock l now) [ev, ageEvent] := by
@@ -145,13 +144,15 @@ theorem ipNativeUnifiedRel_prepared_emit_quiet
       rcases he with rfl | rfl <;> simp [ev, ageEvent, IpEvQuiet])⟩, hAt, ?_⟩
   · have ⟨⟨⟨_, _, _, stateEq⟩, _⟩, _⟩ := stepAge
     have hShape : after = { state with q := after.q } := by
-      rw [stateEq]
+      rw [stateEq]; rfl
     exact {
       cfgBase := by show c = { after.settings c₀ with gateway4 := after.gateway4, gateway6 := c.gateway6 }
                     rw [hShape]; exact related.cfgBase
       addrs4Eq := by show after.addrs4 = e4; rw [hShape]; exact related.addrs4Eq
-      routes4Eq := by show after.routes4 = r4; rw [hShape]; exact related.routes4Eq
-      routes6Eq := by show after.routes6 = r6; rw [hShape]; exact related.routes6Eq, places := related.places.kept (by keeps_places)
+      routes4Eq := by show after.tried4 = r4; rw [hShape]; exact related.routes4Eq
+      routes6Eq := by show after.tried6 = r6; rw [hShape]; exact related.routes6Eq
+      tables := by show liveTables _ = (after.routes4, after.routes6); rw [hShape]; exact .trans (by keeps_tables) related.tables
+      places := related.places.kept (by keeps_places)
       runs := hRuns
       inv := by rw [hShape]; exact inv'
       noStale4 := related.noStale4.imp id (fun hns e hm hv4 => by
@@ -220,8 +221,7 @@ theorem ipNativeUnifiedRel_prepared_unsent_quiet
     .evolved (.configuredOutUnsent frame (RfcFormIpReading.ipSendRefusalOf why))
   have hRuns := related.runs.snoc step
   have hRunsInit : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) next :=
-    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
-      hRuns
+    runs_any_start hRuns
   have hAt : r.At (r.clock l now) [ev] := fun x hx _ ht => by
     simp only [List.mem_singleton] at hx; subst hx; cases ht
   have hKept : Kept r RfcFormIpReading.ipReading (l ++ [ev])
@@ -246,8 +246,10 @@ theorem ipNativeUnifiedRel_prepared_unsent_quiet
     cfgBase := by show c = { next.settings c₀ with gateway4 := next.gateway4, gateway6 := c.gateway6 }
                   rw [hShape]; exact related.cfgBase
     addrs4Eq := by show next.addrs4 = e4; rw [hShape]; exact related.addrs4Eq
-    routes4Eq := by show next.routes4 = r4; rw [hShape]; exact related.routes4Eq
-    routes6Eq := by show next.routes6 = r6; rw [hShape]; exact related.routes6Eq, places := related.places.kept (by keeps_places)
+    routes4Eq := by show next.tried4 = r4; rw [hShape]; exact related.routes4Eq
+    routes6Eq := by show next.tried6 = r6; rw [hShape]; exact related.routes6Eq
+    tables := by show liveTables _ = (next.routes4, next.routes6); rw [hShape]; exact .trans (by keeps_tables) related.tables
+    places := related.places.kept (by keeps_places)
     runs := hRuns
     inv := by rw [hShape]; exact inv'
     noStale4 := related.noStale4.imp id (fun hns e hm hv4 => by

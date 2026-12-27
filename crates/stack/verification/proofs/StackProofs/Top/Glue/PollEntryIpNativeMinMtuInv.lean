@@ -233,9 +233,9 @@ structure IpNativeEvolvedInv
     (IpLayerId4.counters s.host.ident4) q.sent4
   heldNone : q.held = none
   routes4Len : s.host.routes4_len.val ≤ 8
-  routes4Take : liveRoutes4 s = r4
+  routes4Take : triedRoutes4 s = r4
   routes6Len : s.host.routes6_len.val ≤ 8
-  routes6Take : liveRoutes6 s = r6
+  routes6Take : triedRoutes6 s = r6
   expiry6Min : 300000 ≤ c.path_mtu_expiry_ms.2.val
   expiry4Min : 600000 ≤ c.path_mtu_expiry_ms.1.val
   agedLe : q.aged ≤ s.host.now.val

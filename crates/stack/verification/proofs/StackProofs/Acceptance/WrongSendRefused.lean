@@ -28,7 +28,7 @@ theorem large_refusal_refuted (s : Settings) (r : Records) (g : Program) (addres
   · simp [v4, headers] at more
     omega
   · rw [nothing] at run
-    obtain ⟨-, -, -, -, ⟨-, -, -, -, -, -, -, -, -, -, -, -, empty, -⟩, -⟩ := runs_nil_eq run
+    obtain ⟨-, -, -, -, -, -, ⟨-, -, -, -, -, -, -, -, -, -, -, -, empty, -⟩, -⟩ := runs_nil_eq run
     rw [empty] at less
     simp [v4, headers, HostPaths.sendLimit, discovers, Whole.Pmtu4Cache.limit, Whole.Pmtu4Cache.empty, Whole.State.cfg6,
       HostConfig.withLinkMtu6, IpEvolvedState.hostConfig, IpEvolvedState.hosts, hostsOfConfig, Whole.Hosts.now,

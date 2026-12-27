@@ -85,42 +85,44 @@ theorem earliest_expiry6_gt {table : Slice routes.Route6} {len : Usize} {now e :
 /-- Exact summary of the IP and Host fields preserved and bounded across
 `Ip.wrap` (and across native TCP `.Sent` on both media). -/
 structure IpWrapFieldsPreserved (ip ip' : StackDriven.IpState R MB) (tick : U64) : Prop where
-  reasm : ip'.reasm = ip.reasm
-  deferred_at : ip'.deferred_at = ip.deferred_at
-  retry : ip'.retry = ip.retry
-  failed_v6 : ip'.failed_v6 = ip.failed_v6
-  config : ip'.host.config = ip.host.config
-  v4 : ip'.host.v4 = ip.host.v4
-  v4_len : ip'.host.v4_len = ip.host.v4_len
-  v6 : ip'.host.v6 = ip.host.v6
-  v6_len : ip'.host.v6_len = ip.host.v6_len
-  limit : ip'.host.limit = ip.host.limit
-  limit4 : ip'.host.limit4 = ip.host.limit4
-  icmp : ip'.host.icmp = ip.host.icmp
-  payload_max : ip'.host.payload_max = ip.host.payload_max
-  routes4_len : ip'.host.routes4_len = ip.host.routes4_len
-  routes6_len : ip'.host.routes6_len = ip.host.routes6_len
-  routes4 : ip'.host.routes4 = ip.host.routes4
-  routes6 : ip'.host.routes6 = ip.host.routes6
-  want_wake : ip'.host.want_wake = ip.host.want_wake
-  redirect4_src : ip'.host.redirect4_src = ip.host.redirect4_src
-  redirect4_dst : ip'.host.redirect4_dst = ip.host.redirect4_dst
-  redirect4_tos : ip'.host.redirect4_tos = ip.host.redirect4_tos
-  redirect4_gw : ip'.host.redirect4_gw = ip.host.redirect4_gw
-  groups4_len : ip'.host.groups4_len = ip.host.groups4_len
-  groups6_len : ip'.host.groups6_len = ip.host.groups6_len
-  groups4 : ip'.host.groups4 = ip.host.groups4
-  groups6 : ip'.host.groups6 = ip.host.groups6
-  pmtu6 : ip'.host.pmtu6 = ip.host.pmtu6
-  path_mtu_entries : ip'.host.path_mtu_entries = ip.host.path_mtu_entries
-  has_pmtu4 : ip'.host.has_pmtu4 = ip.host.has_pmtu4
-  has_pmtu6 : ip'.host.has_pmtu6 = ip.host.has_pmtu6
-  link_mtu6 : ip'.host.link_mtu6 = ip.host.link_mtu6
-  six : ip'.host.six = ip.host.six
-  acquiring4 : ip'.host.acquiring4 = ip.host.acquiring4
-  pmtu4 : ip'.host.pmtu4 = ip.host.pmtu4
-  address_limits : ip'.host.address_limits = ip.host.address_limits
-  route_limits : ip'.host.route_limits = ip.host.route_limits
+  reasm : ip'.reasm = ip.reasm := by rfl
+  deferred_at : ip'.deferred_at = ip.deferred_at := by rfl
+  retry : ip'.retry = ip.retry := by rfl
+  failed_v6 : ip'.failed_v6 = ip.failed_v6 := by rfl
+  config : ip'.host.config = ip.host.config := by rfl
+  v4 : ip'.host.v4 = ip.host.v4 := by rfl
+  v4_len : ip'.host.v4_len = ip.host.v4_len := by rfl
+  v6 : ip'.host.v6 = ip.host.v6 := by rfl
+  v6_len : ip'.host.v6_len = ip.host.v6_len := by rfl
+  limit : ip'.host.limit = ip.host.limit := by rfl
+  limit4 : ip'.host.limit4 = ip.host.limit4 := by rfl
+  icmp : ip'.host.icmp = ip.host.icmp := by rfl
+  payload_max : ip'.host.payload_max = ip.host.payload_max := by rfl
+  routes4_len : ip'.host.routes4_len = ip.host.routes4_len := by rfl
+  routes6_len : ip'.host.routes6_len = ip.host.routes6_len := by rfl
+  routes4 : ip'.host.routes4 = ip.host.routes4 := by rfl
+  routes6 : ip'.host.routes6 = ip.host.routes6 := by rfl
+  default4 : ip'.host.default4 = ip.host.default4 := by rfl
+  default6 : ip'.host.default6 = ip.host.default6 := by rfl
+  want_wake : ip'.host.want_wake = ip.host.want_wake := by rfl
+  redirect4_src : ip'.host.redirect4_src = ip.host.redirect4_src := by rfl
+  redirect4_dst : ip'.host.redirect4_dst = ip.host.redirect4_dst := by rfl
+  redirect4_tos : ip'.host.redirect4_tos = ip.host.redirect4_tos := by rfl
+  redirect4_gw : ip'.host.redirect4_gw = ip.host.redirect4_gw := by rfl
+  groups4_len : ip'.host.groups4_len = ip.host.groups4_len := by rfl
+  groups6_len : ip'.host.groups6_len = ip.host.groups6_len := by rfl
+  groups4 : ip'.host.groups4 = ip.host.groups4 := by rfl
+  groups6 : ip'.host.groups6 = ip.host.groups6 := by rfl
+  pmtu6 : ip'.host.pmtu6 = ip.host.pmtu6 := by rfl
+  path_mtu_entries : ip'.host.path_mtu_entries = ip.host.path_mtu_entries := by rfl
+  has_pmtu4 : ip'.host.has_pmtu4 = ip.host.has_pmtu4 := by rfl
+  has_pmtu6 : ip'.host.has_pmtu6 = ip.host.has_pmtu6 := by rfl
+  link_mtu6 : ip'.host.link_mtu6 = ip.host.link_mtu6 := by rfl
+  six : ip'.host.six = ip.host.six := by rfl
+  acquiring4 : ip'.host.acquiring4 = ip.host.acquiring4 := by rfl
+  pmtu4 : ip'.host.pmtu4 = ip.host.pmtu4 := by rfl
+  address_limits : ip'.host.address_limits = ip.host.address_limits := by rfl
+  route_limits : ip'.host.route_limits = ip.host.route_limits := by rfl
   now_eq : ip'.host.now = core.cmp.impls.OrdU64.max (Machines.callNow tick) ip.host.now
   last4_until_gt : Machines.callNow tick < ip.host.last4_until →
     Machines.callNow tick < ip'.host.last4_until
@@ -192,16 +194,6 @@ theorem ip_wrap_fields_preserved {ip ip' : StackDriven.IpState R MB} {tick : U64
       simp only [hdst] at h
       cases (Library.ok_pair_inj h).1
       exact {
-        reasm := rfl, deferred_at := rfl, retry := rfl, failed_v6 := rfl,
-        config := rfl, v4 := rfl, v4_len := rfl, v6 := rfl, v6_len := rfl,
-        limit := rfl, limit4 := rfl, icmp := rfl, payload_max := rfl,
-        routes4_len := rfl, routes6_len := rfl, routes4 := rfl, routes6 := rfl,
-        want_wake := rfl, redirect4_src := rfl, redirect4_dst := rfl,
-        redirect4_tos := rfl, redirect4_gw := rfl, groups4_len := rfl,
-        groups6_len := rfl, groups4 := rfl, groups6 := rfl, pmtu6 := rfl,
-        path_mtu_entries := rfl, has_pmtu4 := rfl, has_pmtu6 := rfl,
-        link_mtu6 := rfl, six := rfl, acquiring4 := rfl,
-        pmtu4 := rfl, address_limits := rfl, route_limits := rfl,
         now_eq := hiEq, last4_until_gt := id, last6_until_gt := id,
         last6_fresh_at_tick := fun _ fresh => fresh }
     | V4 d =>
@@ -237,16 +229,6 @@ theorem ip_wrap_fields_preserved {ip ip' : StackDriven.IpState R MB} {tick : U64
       cases (Library.ok_pair_inj h).1
       rw [hdrawn, hhostShape.1]
       exact {
-        reasm := rfl, deferred_at := rfl, retry := rfl, failed_v6 := rfl,
-        config := rfl, v4 := rfl, v4_len := rfl, v6 := rfl, v6_len := rfl,
-        limit := rfl, limit4 := rfl, icmp := rfl, payload_max := rfl,
-        routes4_len := rfl, routes6_len := rfl, routes4 := rfl, routes6 := rfl,
-        want_wake := rfl, redirect4_src := rfl, redirect4_dst := rfl,
-        redirect4_tos := rfl, redirect4_gw := rfl, groups4_len := rfl,
-        groups6_len := rfl, groups4 := rfl, groups6 := rfl, pmtu6 := rfl,
-        path_mtu_entries := rfl, has_pmtu4 := rfl, has_pmtu6 := rfl,
-        link_mtu6 := rfl, six := rfl, acquiring4 := rfl,
-        pmtu4 := rfl, address_limits := rfl, route_limits := rfl,
         now_eq := hiEq, last4_until_gt := hhostShape.2, last6_until_gt := id,
         last6_fresh_at_tick := fun _ fresh => fresh }
   | V6 s =>
@@ -256,16 +238,6 @@ theorem ip_wrap_fields_preserved {ip ip' : StackDriven.IpState R MB} {tick : U64
       simp only [hdst] at h
       cases (Library.ok_pair_inj h).1
       exact {
-        reasm := rfl, deferred_at := rfl, retry := rfl, failed_v6 := rfl,
-        config := rfl, v4 := rfl, v4_len := rfl, v6 := rfl, v6_len := rfl,
-        limit := rfl, limit4 := rfl, icmp := rfl, payload_max := rfl,
-        routes4_len := rfl, routes6_len := rfl, routes4 := rfl, routes6 := rfl,
-        want_wake := rfl, redirect4_src := rfl, redirect4_dst := rfl,
-        redirect4_tos := rfl, redirect4_gw := rfl, groups4_len := rfl,
-        groups6_len := rfl, groups4 := rfl, groups6 := rfl, pmtu6 := rfl,
-        path_mtu_entries := rfl, has_pmtu4 := rfl, has_pmtu6 := rfl,
-        link_mtu6 := rfl, six := rfl, acquiring4 := rfl,
-        pmtu4 := rfl, address_limits := rfl, route_limits := rfl,
         now_eq := hiEq, last4_until_gt := id, last6_until_gt := id,
         last6_fresh_at_tick := fun _ fresh => fresh }
     | V6 d =>
@@ -366,16 +338,6 @@ theorem ip_wrap_fields_preserved {ip ip' : StackDriven.IpState R MB} {tick : U64
             · cases Library.ok_inj hu6; exact hlt
       rw [hw6Shape.1, hhostShape.1]
       exact {
-        reasm := rfl, deferred_at := rfl, retry := rfl, failed_v6 := rfl,
-        config := rfl, v4 := rfl, v4_len := rfl, v6 := rfl, v6_len := rfl,
-        limit := rfl, limit4 := rfl, icmp := rfl, payload_max := rfl,
-        routes4_len := rfl, routes6_len := rfl, routes4 := rfl, routes6 := rfl,
-        want_wake := rfl, redirect4_src := rfl, redirect4_dst := rfl,
-        redirect4_tos := rfl, redirect4_gw := rfl, groups4_len := rfl,
-        groups6_len := rfl, groups4 := rfl, groups6 := rfl, pmtu6 := rfl,
-        path_mtu_entries := rfl, has_pmtu4 := rfl, has_pmtu6 := rfl,
-        link_mtu6 := rfl, six := rfl, acquiring4 := rfl,
-        pmtu4 := rfl, address_limits := rfl, route_limits := rfl,
         now_eq := hhostShape.2.1,
         last4_until_gt := hhostShape.2.2.1,
         last6_until_gt := fun hlt => hw6Shape.2 (hhostShape.2.2.2.1 hlt),

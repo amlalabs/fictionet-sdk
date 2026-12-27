@@ -35,6 +35,7 @@ theorem ip_notice_done {ip ip' : StackDriven.IpState R MB} {now : U64}
   | Unreachable _ =>
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     exact (Library.ok_pair_inj run).1.symm
   | Parameters _ =>
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run

@@ -397,7 +397,7 @@ theorem ipNativeEvolvedAt_arrive_v4_icmp_without_echo_or_redirect_of_lt_576
         change Whole.Step (({ st with q := qE } : IpEvolvedState).hostConfig c₀) ipChoices qE _ qa
         rw [cfgEq]; exact stepAge))
     have runsInit : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ ((l ++ preN) ++ [ev, age]) { st with q := qa } :=
-      runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) runs
+      runs_any_start runs
     have kept : Kept r RfcFormIpReading.ipReading ((l ++ preN) ++ [ev, age]) (h ++ .below b :: answer a) := by
       refine kept_native_evolved_append runsInit atE.kept ?_ ?_ ?_ ?_
       · rcases outcome with ⟨rfl, _⟩ | ⟨_, rfl, _, _⟩ <;>

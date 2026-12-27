@@ -54,15 +54,16 @@ theorem IpNativeEvolvedAt.step_routed
     (hLpm6 : ∀ gw, sg6 = some gw → ∃ dst6,
       LongestPrefixRoute6 (r6.map toSpecRoute6) dst6 s.host.now.val (some gw.bv))
     (hStep : Whole.Step (hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) sg4 sg6) ipChoices st.q ev q')
-    (quiet : ¬ ev.SetsHost := by not_sets_host) (silent : ev.readsIds4 = false := by reads_no_ids4) :
+    (quiet : ¬ ev.SetsHost := by not_sets_host) (silent : ev.readsIds4 = false := by reads_no_ids4)
+    (stays : st.after ev q' = { st with q := q' } := by rfl) :
     IpEvolvedStep c₀ st (.routed ev st.q.aged sg4 sg6) { st with q := q' } := by
-  refine ⟨quiet, hNr, Or.inl rfl, ?_, ?_, q', .quiet ?_ silent, rfl⟩
+  refine ⟨quiet, hNr, Or.inl rfl, ?_, ?_, q', .quiet ?_ silent, stays.symm⟩
   · intro gw hgw
-    rw [atSt.routes4Eq, atSt.aged]
-    exact hLpm4 gw hgw
+    rw [atSt.aged]
+    exact (hLpm4 gw hgw).imp fun _ best => longest4_set (atSt.routes4Eq ▸ best)
   · intro gw hgw
-    rw [atSt.routes6Eq, atSt.aged]
-    exact hLpm6 gw hgw
+    rw [atSt.aged]
+    exact (hLpm6 gw hgw).imp fun _ best => longest6_set (atSt.routes6Eq ▸ best)
   · rw [atSt.hostConfig_eq]
     exact hStep
 
@@ -97,8 +98,7 @@ theorem ipNativeEvolvedRel_never_clause_of_step
   have hRuns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
       (l ++ [e]) st := .snoc atSt.runs hSt
   have hRunsInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [e]) st :=
-    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
-      hRuns'
+    runs_any_start hRuns'
   have hKept' : Kept r RfcFormIpReading.ipReading (l ++ [e])
       (h ++ [.above (.request rq), .up (.never f)]) := by
     refine ⟨⟨_, hRunsInit'⟩, ?_, ?_, ?_, ?_⟩

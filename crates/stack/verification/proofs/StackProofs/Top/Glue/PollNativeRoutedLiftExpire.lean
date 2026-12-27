@@ -39,7 +39,7 @@ theorem _root_.IpLayerTop.Between.silent {t : Nat} {ev : IpNativeRoutedEv} (betw
 theorem IpNativeRoutedInv.at_ (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (stored : ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm) (unfinished : ∀ e ∈ st.q.reasm, ¬ ∃ n z, Finished e.2 n z)
     (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6) (anyIp : st.anyIp = c.any_ip) (addresses4 : st.addrs4 = e4)
-    (routes4 : st.routes4 = r4) (routes6 : st.routes6 = r6)
+    (routes4 : st.tried4 = r4) (routes6 : st.tried6 = r6)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths) (clean6 : IpNativeStaticRoutes6Clean r6 st.q.paths) :
     RoutedAt (ipMem R MB) c₀ ⟨c, e4, e6, r4, r6, g4, g6⟩ s st :=
   { inv := inv.routed, stored, unfinished, host, anyIp, addresses4, routes4, routes6

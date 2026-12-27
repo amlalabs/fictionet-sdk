@@ -60,7 +60,7 @@ theorem IpNativeEvolvedInv.reading (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6
     IpAdmissionReads (ipMem R MB) s.host (ipAdmissionView s.host) ∧
     (ipAdmissionView s.host).config = c ∧
     (ipAdmissionView s.host).addresses4 = e4 ∧
-    (ipAdmissionView s.host).routes4 = r4 := by
+    (ipAdmissionView s.host).tried4 = r4 := by
   obtain ⟨addrs, read, fits, taken⟩ := inv.addr4
   obtain rfl : addrs = s.host.v4.to_slice := (Library.ok_inj read).symm
   obtain ⟨addrs6, read6, fits6, _⟩ := inv.addr6
@@ -68,21 +68,21 @@ theorem IpNativeEvolvedInv.reading (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6
   exact ⟨ipAdmissionView_reads s.host (by simpa using fits) (by simpa using fits6), inv.cfgEq,
     by simpa [ipAdmissionView] using taken, inv.routes4Take⟩
 
-/-- The stack's reading is IP's own. -/
+/-- The stack's reading, its routes in the order tried, is IP's own. -/
 theorem IpNativeEvolvedInv.view_eq (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
-    ipAdmissionView s.host = hostView c e4 e6 r4 r6 s.host := inv.routed.view_eq inv.reading.1
+    (ipAdmissionView s.host).inOrder = hostView c e4 e6 r4 r6 s.host := inv.routed.view_eq inv.reading.1
 
 /-- The stack takes in for a datagram what IP does for its source and destination. -/
 theorem IpNativeEvolvedInv.takenFor4_eq (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {p : List UInt8}
     {source destination : U32} (from_ : source.val = v4Src p) (to_ : destination.val = v4Dst p) :
     takenFor4 s.host p = (hostView c e4 e6 r4 r6 s.host).arrivesFor4 source destination := by
   unfold takenFor4
-  rw [inv.view_eq, show wireSource4 p = source from word4_of from_, show wireDestination4 p = destination from word4_of to_]
+  rw [← IpAdmissionView.arrivesFor4_inOrder, inv.view_eq, show wireSource4 p = source from word4_of from_, show wireDestination4 p = destination from word4_of to_]
 
 /-- The stack takes in for a datagram what the state of the relation does at its clock. -/
 theorem takenFor4_state {c₀ : Config} {st : IpEvolvedState} (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6) (anyIp : st.anyIp = c.any_ip)
-    (addresses : st.addrs4 = e4) (routes : st.routes4 = r4) (p : List UInt8) :
+    (addresses : st.addrs4 = e4) (routes : st.tried4 = r4) (p : List UInt8) :
     takenFor4 s.host p = st.takenFor4 s.host.now p := by
   obtain ⟨_, config, held, listed⟩ := inv.reading
   refine (IpEvolvedState.takenFor4_view (view := ipAdmissionView s.host) (by rw [config]; exact anyIp.symm)
@@ -176,7 +176,7 @@ theorem arrivalEv4_reads (ev : Whole.Ev) (t : U64) (address : TakenAddress) (sg4
 /-- What the stack takes in for a datagram, the state of the relation may take in at its clock. -/
 theorem takenFor4_taking (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (host : ({ st with q := q } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6)
-    (anyIp : st.anyIp = c.any_ip) (addresses : st.addrs4 = e4) (routes : st.routes4 = r4)
+    (anyIp : st.anyIp = c.any_ip) (addresses : st.addrs4 = e4) (routes : st.tried4 = r4)
     {p : List UInt8} (datagram : Option (List UInt8))
     (about : ∀ d, datagram = some d → d = p ∧ 20 ≤ p.length) :
     ({ st with q := q } : IpEvolvedState).Taking c₀ s.host.now (takenFor4 s.host p) datagram := by
@@ -226,8 +226,10 @@ theorem arrivalEv4_step {ev : Whole.Ev} {t : U64} {address : TakenAddress} {sg4 
         (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) ipChoices q ev q')
     (other : endsReasm4 ev = false := by rfl)
     (quiet : ¬ ev.SetsHost := by not_sets_host)
-    (silent : ev.readsIds4 = false := by reads_no_ids4) :
+    (silent : ev.readsIds4 = false := by reads_no_ids4)
+    (stays : ({ st with q := q } : IpEvolvedState).after ev q' = { st with q := q' } := by rfl) :
     IpNativeRoutedStep c₀ { st with q := q } (arrivalEv4 ev t address sg4) { st with q := q' } := by
+  rw [← stays]
   unfold arrivalEv4
   cases named : address.v4 with
   | some d =>

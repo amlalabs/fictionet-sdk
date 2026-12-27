@@ -21,7 +21,7 @@ the stored clock, and nothing else. -/
 theorem _root_.IpLayerTop.IpAdmissionView.recheck_six_congr {view other : IpAdmissionView}
     (any : view.config.any_ip = other.config.any_ip)
     (router : view.config.gateway6 = other.config.gateway6)
-    (addresses : view.addresses6 = other.addresses6) (routes : view.routes6 = other.routes6)
+    (addresses : view.addresses6 = other.addresses6) (routes : view.tried6 = other.tried6)
     (stored : view.stored = other.stored) (clock : U64) :
     view.recheck .V6 clock = other.recheck .V6 clock := by
   funext frame

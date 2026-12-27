@@ -137,7 +137,7 @@ native `routes.lookup4` result and `fictionet_layer_ip.Host.next_hop4_for_at` fo
 the off-table probe. -/
 def RoutedHops (rows : List routes.Route4) (hop : U32) (host : StackHost R0 MB0) : Prop :=
   OrderedRoute4Match rows routedPeer4.bv host.now.val (some hop) ∧
-  routes.lookup4 host.routes4.to_slice host.routes4_len routedPeer4 host.now = ok (some hop) ∧
+  routes.lookup4 host.routes4.to_slice host.routes4_len host.default4 routedPeer4 host.now = ok (some hop) ∧
   fictionet_layer_ip.Host.next_hop4_for_at (ipMem R0 MB0) host bareIpLoopbackCidr.address routedPeer4 0#u8 host.now =
     ok (some hop) ∧
   fictionet_layer_ip.Host.next_hop4_for_at (ipMem R0 MB0) host bareIpLoopbackCidr.address routedOffTable4 0#u8 host.now =
@@ -159,10 +159,11 @@ theorem routed_loopback_now_lt (s : iface.InterfaceOf R0 MB0) :
 match of the two installed rows, and the native next hop is the selection
 rule applied to the loopback address, the default gateway and that match. -/
 theorem routed_loopback_next_hop (r0 r1 : routes.Route4) (s : iface.InterfaceOf R0 MB0)
-    (ready : RoutedLoopbackReady r0 r1 s.stack) (dst : U32) (sel : Option U32)
+    (ready : RoutedLoopbackReady r0 r1 s.stack) (longer : ∀ row ∈ [r0, r1], row.prefix_len ≠ 0#u8)
+    (dst : U32) (sel : Option U32)
     (ordered : OrderedRoute4Match [r0, r1] dst.bv (routedPolled s).stack.ip.host.now.val sel) :
     routes.lookup4 (routedPolled s).stack.ip.host.routes4.to_slice (routedPolled s).stack.ip.host.routes4_len
-        dst (routedPolled s).stack.ip.host.now = ok sel ∧
+        (routedPolled s).stack.ip.host.default4 dst (routedPolled s).stack.ip.host.now = ok sel ∧
     Host.next_hop4_for_at (ipMem R0 MB0) (routedPolled s).stack.ip.host bareIpLoopbackCidr.address dst 0#u8
         (routedPolled s).stack.ip.host.now =
       ok (hop4WithStatic routedHopConfig [bareIpLoopbackCidr] none sel bareIpLoopbackCidr.address dst 0#u8) := by
@@ -170,7 +171,8 @@ theorem routed_loopback_next_hop (r0 r1 : routes.Route4) (s : iface.InterfaceOf 
       (routedPolled s).stack.ip.host.routes4_len.val = [r0, r1] := by
     simp only [Array.val_to_slice, ready.routes4Len]
     exact ready.routes4
-  have lookup := lookup4_eq_of_orderedRoute4Match _ _ dst _ (by rw [table]; exact ordered)
+  have lookup := lookup4_eq_of_orderedRoute4Match _ _ (routedPolled s).stack.ip.host.default4 dst _
+    (by rw [table, triedOrder_no_default longer]; exact ordered)
   obtain ⟨sel', run, _, spec⟩ := next_hop4_for_at_static_lookup_spec (ipMem R0 MB0)
     (routedPolled s).stack.ip.host (routedPolled s).stack.ip.host.v4.to_slice
     (routedPolled s).stack.ip.host.routes4.to_slice rfl (by simp [ready.v4Len]) rfl

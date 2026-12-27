@@ -154,7 +154,7 @@ variable {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
 
 theorem RoutedV4Log.runsInit (log : RoutedV4Log c₀ e4₀ g4 g6 six₀ ctor st counts l₀ l h limit redirect n q) :
     IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l { st with q := q } :=
-  runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) log.runs
+  runs_any_start log.runs
 
 /-- Append one call's events to a reached log. The call left no packet alone. -/
 theorem RoutedV4Log.append
@@ -176,7 +176,7 @@ theorem RoutedV4Log.append
     RoutedV4Log c₀ e4₀ g4 g6 six₀ ctor st counts l₀ (l ++ es) (h ++ xs) limit' redirect' n' q' := by
   have runs := runs_append_list log.runs suffix.runs
   have init : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) _ :=
-    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) runs
+    runs_any_start runs
   exact {
     runs := runs
     kept := kept_native_routed_append init log.kept (obs.below.trans belowEq) (obs.above.trans aboveEq)
@@ -343,12 +343,13 @@ theorem RoutedV4Arrival.arrives {s s' : StackDriven.IpState R MB}
     rw [List.append_nil] at settled
     have allowed : r.controlOnly (l ++ es) (RfcFormIpReading.ipReading.below (downs h) (.record (.Packet (.Ipv4 p link)))) :=
       ipNativeRouted_controlOnly.mpr fun reached runs => by
-        obtain ⟨_, addresses, routes, _⟩ := ipNativeRoutedRuns_det runs settled.runsInit
+        obtain ⟨_, addresses, _⟩ := ipNativeRoutedRuns_det runs settled.runsInit
         rw [← settled.latest]
         change reached.ControlOnlyAt c₀ _ (.input (.ipv4 (wire p.val) (RfcFormIpReading.ipCastOf link)))
         rw [ipCastOf_eq_ev]
         exact IpEvolvedState.controlOnlyAt_ipv4 (st := { st with q := q })
-          ((ipNativeRoutedRuns_settings runs).1.trans (ipNativeRoutedRuns_settings settled.runsInit).1.symm) addresses routes asks
+          ((ipNativeRoutedRuns_settings runs).1.trans (ipNativeRoutedRuns_settings settled.runsInit).1.symm) addresses
+          (ipNativeRoutedRuns_tried_det runs settled.runsInit).1 asks
     have next := settled.leave allowed fun run =>
       ⟨_, run, by rwa [ready.inv.ringFrozen, ready.inv.owed.frames_len], asks.isEcho4⟩
     exact ⟨.Done, s', run, trivial, Or.inr ⟨rfl, waits left, _, allowed,
@@ -511,7 +512,7 @@ theorem routed_v4_enter
       (r4 = [] ∨ (callNow now).val ≤ hE.now.val) := by
   by_cases empty : s.host.routes4_len = 0#usize
   · exact ⟨s.host, st.q, [], by simp [empty], ready, rfl, .nil, .nil, rfl, id,
-      .inl (by rw [← ready.inv.routes4Take]; simp [liveRoutes4, empty])⟩
+      .inl (ready.inv.routes4Take ▸ triedRoutes4_empty.mp empty)⟩
   · have tick : (callNow now).val = callTime now := callNow_val now
     have limit : (callNow now).val < U64.max := by
       rw [callNow_val]

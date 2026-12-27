@@ -68,8 +68,8 @@ private theorem hops_of_ready (r0 r1 : routes.Route4) (hop : U32) (nonzero : hop
     (s : iface.InterfaceOf R0 MB0) (ready : RoutedLoopbackReady r0 r1 s.stack) :
     RoutedHops [r0, r1] hop (routedPolled s).stack.ip.host := by
   have early := routed_loopback_now_lt s
-  obtain ⟨peerLookup, peerNext⟩ := routed_loopback_next_hop r0 r1 s ready routedPeer4 _ (order _ early)
-  obtain ⟨_, offNext⟩ := routed_loopback_next_hop r0 r1 s ready routedOffTable4 _
+  obtain ⟨peerLookup, peerNext⟩ := routed_loopback_next_hop r0 r1 s ready (routed_rows_longer which0 which1) routedPeer4 _ (order _ early)
+  obtain ⟨_, offNext⟩ := routed_loopback_next_hop r0 r1 s ready (routed_rows_longer which0 which1) routedOffTable4 _
     (routed_off_table r0 r1 _ which0 which1)
   refine ⟨order _ early, peerLookup, ?_, ?_, nonzero⟩
   · rw [peerNext, chosen]

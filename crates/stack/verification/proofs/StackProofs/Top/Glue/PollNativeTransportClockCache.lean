@@ -166,7 +166,7 @@ theorem ip_want_keeps_cache_fields
     (hw : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
       (ipMem R MB) ip now req = ok ip') :
     (∃ ans, Host.header_for (ipMem R MB) ip.host req = ok ans) ∧
-    ip'.host.now = ip.host.now ∧ ip'.host.routes6 = ip.host.routes6 ∧
+    ip'.host.now = ip.host.now ∧ triedRoutes6 ip' = triedRoutes6 ip ∧
     ip'.host.routes6_len = ip.host.routes6_len ∧
     ip'.host.last6 = ip.host.last6 ∧ ip'.host.last6_until = ip.host.last6_until ∧
     ip'.host.routes4_len = ip.host.routes4_len := by
@@ -188,9 +188,7 @@ private theorem ipPollClockReady_after_want {s : Stack R MB} {ip' : StackDriven.
     (hw : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
       (ipMem R MB) s.ip now req = ok ip') :
     IpPollClockReady { s with ip := ip', turn := t } := by
-  obtain ⟨_, hNow, hR6, hR6Len, hLast6, hLast6U, hR4Len⟩ := ip_want_keeps_cache_fields hw
-  have hRoutes : liveRoutes6 ip' = liveRoutes6 s.ip := by
-    rw [liveRoutes6, liveRoutes6, hR6, hR6Len]
+  obtain ⟨_, hNow, hRoutes, hR6Len, hLast6, hLast6U, hR4Len⟩ := ip_want_keeps_cache_fields hw
   refine
     { lowerReady := ⟨ready.lowerReady.linkDue, ready.lowerReady.linkClock,
         by rw [hNow]; exact ready.lowerReady.ipClock⟩
@@ -440,7 +438,7 @@ private theorem send_udp_eth_false_stack {driver : device.Device D}
 private theorem ipPollClockReady_of_sent {s s' : Stack R MB}
     (ready : IpPollClockReady s) (hLower : LowerStackReady s') (hNow : s'.last_now = s.last_now)
     (hClock' : HasRoutes s'.ip → callTime s'.last_now = s'.ip.host.now.val)
-    (hFresh' : IpSendLast6Fresh (liveRoutes6 s'.ip) s'.ip) : IpPollClockReady s' :=
+    (hFresh' : IpSendLast6Fresh (triedRoutes6 s'.ip) s'.ip) : IpPollClockReady s' :=
   ⟨hLower, by rw [hNow]; exact ready.clockBound, ⟨fun h => (hClock' h).symm, hFresh'⟩⟩
 
 /-- Every `InterfaceOf.tcp_step` (on bare IP or Ethernet, across all 4 `Went`

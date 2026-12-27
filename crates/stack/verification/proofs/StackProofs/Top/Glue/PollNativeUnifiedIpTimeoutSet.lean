@@ -46,8 +46,7 @@ theorem IpNativeUnifiedAt.kept_timeout
   have runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
       (l ++ [.evolved (.setting (.timeout ms answer))]) st' := .snoc atSt.runs ⟨step, IpEvolvedEv.noEnd4 rfl⟩
   have init : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.evolved (.setting (.timeout ms answer))]) st' :=
-    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
-      runs
+    runs_any_start runs
   refine ⟨runs, ⟨⟨_, init⟩, ?_, ?_, ?_, ?_⟩, ?_, atSt.control.step ⟨step, IpEvolvedEv.noEnd4 rfl⟩⟩
   · rw [List.flatMap_append, tookBelow_append, atSt.kept.below]
     exact congrArg (tookBelow RfcFormIpReading.ipReading [] h ++ ·) (by cases answer <;> rfl)
@@ -85,7 +84,8 @@ theorem IpNativeUnifiedAt.timeout_step
       cfgBase := by
         show { c with reassembly_timeout_ms := ms } = _
         rw [atSt.cfgBase]
-      addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq, places := atSt.places.kept (by keeps_places)
+      addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq, tables := .trans (by keeps_tables) atSt.tables
+      places := atSt.places.kept (by keeps_places)
       runs := runs, inv := (atSt.inv.with_timeout taken)
       noStale4 := atSt.noStale4, clean6 := atSt.clean6
       v6_entries := atSt.v6_entries

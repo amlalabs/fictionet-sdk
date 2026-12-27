@@ -1,3 +1,5 @@
+import IpLayer.Top.Form.Stays
+import IpLayer.Top.Runs.AnyStart
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedCommit
 import StackProofs.Top.Glue.PollEntryIpPlaces6
 import StackProofs.Top.Glue.PollPublicReachedSettingsAddressLimitConfigure
@@ -41,8 +43,8 @@ structure IpEvolvedAt
     (st : IpEvolvedState) : Prop where
   cfgBase : c = { st.settings c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 }
   addrs4Eq : st.addrs4 = e4
-  routes4Eq : st.routes4 = r4
-  routes6Eq : st.routes6 = r6
+  routes4Eq : st.tried4 = r4
+  routes6Eq : st.tried6 = r6
   places : IpPlaces six₀ s
   runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) l st
   inv : IpEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 s st.q
@@ -85,8 +87,7 @@ theorem IpEvolvedAt.runsInit
     {st : IpEvolvedState}
     (atSt : IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     IpEvolvedRuns c₀ e4₀ g4 g6 six₀ l st :=
-  runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
-    atSt.runs
+  runs_any_start atSt.runs
 
 theorem IpEvolvedAt.unfinished
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -146,12 +147,13 @@ theorem IpEvolvedAt.snoc_counted
     (atSt : IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (hStep : CountedIds4 c (Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices) st.q ev q')
     (hNr : ¬ ev.Reconfig)
-    (quiet : ¬ ev.SetsHost := by not_sets_host) :
+    (quiet : ¬ ev.SetsHost := by not_sets_host)
+    (stays : st.after ev q' = { st with q := q' } := by rfl) :
     Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
       (l ++ [.normal ev]) { st with q := q' } :=
-  .snoc atSt.runs (IpEvolvedStep.counted quiet q' hNr (by
+  .snoc atSt.runs (IpEvolvedStep.counted_stays quiet q' hNr (by
     change CountedIds4 c₀ (Whole.Step (st.hostConfig c₀) ipChoices) st.q ev q'
-    rw [atSt.hostConfig_eq]; exact hStep.of_key (by rw [atSt.cfgBase])))
+    rw [atSt.hostConfig_eq]; exact hStep.of_key (by rw [atSt.cfgBase])) stays)
 
 theorem IpEvolvedAt.snoc_normal
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -164,10 +166,11 @@ theorem IpEvolvedAt.snoc_normal
     (hStep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q ev q')
     (hNr : ¬ ev.Reconfig)
     (quiet : ¬ ev.SetsHost := by not_sets_host)
-    (silent : ev.readsIds4 = false := by rfl) :
+    (silent : ev.readsIds4 = false := by rfl)
+    (stays : st.after ev q' = { st with q := q' } := by rfl) :
     Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
       (l ++ [.normal ev]) { st with q := q' } :=
-  atSt.snoc_counted (.quiet hStep silent) hNr quiet
+  atSt.snoc_counted (.quiet hStep silent) hNr quiet stays
 
 /-- A native configuration the host accepts is the one event `.commit` of its change: no
 frame, no delivery, and the clock and the live reassemblies as they were. It holds after
@@ -186,12 +189,12 @@ theorem IpEvolvedAt.commit_step
     IpConfiguredPostCommit before addrs6 addrs6_len routing out ∧
       IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor
         { c with gateway4 := change.gateway4, gateway6 := change.gateway6 }
-        change.addrs4 change.addrs6 change.routes4 change.routes6 out.ip
+        change.addrs4 change.addrs6 (triedRoutes4 out.ip) (triedRoutes6 out.ip) out.ip
         (l ++ [.commit change]) h
         { st with
           gateway4 := change.gateway4, addrs4 := change.addrs4
-          routes4 := change.routes4, routes6 := change.routes6
-          q := change.state (st.settings c₀) ⟨st.gateway4, st.addrs4, st.routes4⟩ st.q } := by
+          routes4 := change.routes4, default4 := 0, routes6 := change.routes6, default6 := 0
+          q := change.state (st.settings c₀) ⟨st.gateway4, st.addrs4, st.tried4⟩ st.q } := by
   intro change
   have gateway : c.gateway4 = st.gateway4 := by rw [atSt.cfgBase]
   obtain ⟨post, fits, inv⟩ := IpEvolvedInv.commit (base := st.settings c₀) hcfg atSt.inv atSt.aged
@@ -201,19 +204,18 @@ theorem IpEvolvedAt.commit_step
   let after : IpEvolvedState :=
     { st with
       gateway4 := change.gateway4, addrs4 := change.addrs4
-      routes4 := change.routes4, routes6 := change.routes6
-      q := change.state (st.settings c₀) ⟨st.gateway4, st.addrs4, st.routes4⟩ st.q }
+      routes4 := change.routes4, default4 := 0, routes6 := change.routes6, default6 := 0
+      q := change.state (st.settings c₀) ⟨st.gateway4, st.addrs4, st.tried4⟩ st.q }
   have runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
       (l ++ [.commit change]) after := .snoc atSt.runs ⟨fits, rfl⟩
   have init : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.commit change]) after :=
-    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
-      runs
+    runs_any_start runs
   have now := post.aux.stable.now
   refine ⟨post, {
     cfgBase := by
       show { c with gateway4 := change.gateway4, gateway6 := change.gateway6 } = _
       rw [atSt.cfgBase]
-    addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl, places := atSt.places.kept (stack_configure_keeps_table_limits hcfg)
+    addrs4Eq := rfl, routes4Eq := post.tried.1, routes6Eq := post.tried.2, places := atSt.places.kept (stack_configure_keeps_table_limits hcfg)
     runs := runs, inv := inv
     v6_entries := atSt.v6_entries
     kept := ⟨⟨_, init⟩,
@@ -258,8 +260,7 @@ theorem IpEvolvedRel.set_acquiring4_step
   have hRuns' := atSt.snoc_normal (q' := q') (ev := .setAcquiring4 enabled) rfl (by simp [Whole.Ev.Reconfig])
   have hRunsInit' : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.normal (.setAcquiring4 enabled)])
       { st with q := q' } :=
-    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
-      hRuns'
+    runs_any_start hRuns'
   have hInv' : IpEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q' := { atSt.inv with
     pmax := atSt.inv.pmax.frame rfl rfl rfl
     routeCache := ⟨atSt.inv.routeCache.last4_empty, atSt.inv.routeCache.last6_valid⟩

@@ -53,7 +53,7 @@ theorem IpNativeEvolvedInv.takenSender6_run (inv : IpNativeEvolvedInv c e4 e6 r4
   have reads := ipAdmissionView_reads s.host (by simpa using fits) (by simpa using fits6)
   have config : (ipAdmissionView s.host).config = c := inv.cfgEq
   have held : (ipAdmissionView s.host).addresses6 = e6 := ipAdmissionView_addresses6 taken inv.six.networks
-  have rows : (ipAdmissionView s.host).routes6 = r6 := inv.routes6Take
+  have rows : (ipAdmissionView s.host).tried6 = r6 := inv.routes6Take
   have holds : (ipAdmissionView s.host).holds6 =
       fun router => e6.held.any fun cidr => decide (cidr.address = router) := by
     funext router; rw [IpAdmissionView.holds6, held]

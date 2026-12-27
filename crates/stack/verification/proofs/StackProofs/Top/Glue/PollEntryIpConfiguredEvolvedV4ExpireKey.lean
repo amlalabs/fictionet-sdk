@@ -41,7 +41,7 @@ structure EndSlot4EvolvedPost
   ev_kind : ev = .configuredExpire4 eff.val k owe ∨ (owe = [] ∧ ev = .normal (.expireReasm4 eff.val k []))
   step : ∀ (st : IpEvolvedState),
     st.hostConfig c₀ = hostOf c e4 e6 g4 g6 →
-    st.routes4 = r4 → st.routes6 = r6 → st.q = q →
+    st.tried4 = r4 → st.tried6 = r6 → st.q = q →
     IpEvolvedStep c₀ st ev
       { st with q := { q with owed := q.owed ++ owe, reasm := q.reasm.filter (fun p => decide (p.1 ≠ k)) } }
   inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h1, reasm := r1 }
@@ -143,7 +143,9 @@ theorem end_slot4_evolved
           subst hq hr4 hr6
           refine ⟨r_ent, hmem, hk_v4, hexp, hunf, ?_, by dsimp only [qr']; rw [hheld_eq]⟩
           rw [hhc]
-          rcases hto_post.reply with ⟨rfl, hsil⟩ | hrep
+          have reply := hto_post.reply
+          simp only [expire4ReplyOk_tried] at reply
+          rcases reply with ⟨rfl, hsil⟩ | hrep
           · left; refine ⟨rfl, ?_⟩
             rcases hsil with h1 | h2 | h3 | ⟨z, hz, hloc | hown | hnoexp⟩
             · exact Or.inl h1

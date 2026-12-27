@@ -148,6 +148,7 @@ theorem routed_v4_held_read
       (Whole.not_setsHost_of_above_nil (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) aboveW)
       (Whole.readsIds4_of_silent (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6))
         (H' := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) (ch' := ipChoices) aboveW downW)
+      (IpEvolvedState.after_of_below c₀ belowW)
   have suffixC : RoutedV4Suffix c₀ { st with q := q } s.host.now.val t [evC] t qRel := by
     rw [atClock]; exact .one (st := { st with q := q }) routedC ordinaryC timeC (answerRule4_quiet kind silent kept)
   have obsC : RoutedV4Obs c₀ [evC] [] [] [up] := .one belowC aboveC upC downC

@@ -78,7 +78,7 @@ private theorem runs_v6_reasm_origin
   induction run with
   | nil initial =>
     intro kr held
-    rw [initial.2.2.2.2.1.fields.reasm_nil] at held
+    rw [initial.2.2.2.2.2.2.1.fields.reasm_nil] at held
     cases held
   | @snoc before s s' e _ step ih =>
     intro kr held key

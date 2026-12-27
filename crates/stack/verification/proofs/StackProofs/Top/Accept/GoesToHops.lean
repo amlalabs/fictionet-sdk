@@ -33,8 +33,8 @@ theorem GoesTo.any_source6 (stood : Stood codeOffsets s n state m g r) {source o
     unfold ipStart
     rw [stood.with_.holds.ip, stood.with_.records.ipLog]
     exact (at_.control stood.with_.reached.covered).control.any_start
-  have first := goes.in_run stood run
-  refine ⟨st, run, ?_⟩
+  have first := firstHop_set6.mp (goes.in_run stood run)
+  refine ⟨st, run, firstHop_set6.mpr ?_⟩
   rw [stood.with_.holds.ip, at_.hostConfig_eq, at_.routes4Eq, at_.routes6Eq] at first ⊢
   exact at_.inv.routed.any_source6 at_.clean6 first
 

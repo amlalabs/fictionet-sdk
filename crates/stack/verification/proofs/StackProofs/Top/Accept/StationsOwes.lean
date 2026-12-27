@@ -77,7 +77,8 @@ theorem CallRan.owes (c : CallRan codeOffsets s n call m next seen entries calls
   have gateway : turn.iface.stack.ip.host.config.gateway4 = st.gateway4 :=
     (congrArg (·.gateway4) atSt.inv.cfgEq).trans (congrArg (·.gateway4) atEnd.cfgBase)
   have routes : st.routes4 = liveRoutes4 turn.iface.stack.ip :=
-    atEnd.routes4Eq.trans atSt.inv.routes4Take.symm
+    (congrArg Prod.fst atEnd.tables).symm.trans
+      (SameFitted.of (IpLayerTop.prepare_reads StackDriven.ipMem_laws ran)).settled.liveRoutes4_eq
   have by_ : t.val ≤ msOf step.now := by
     refine chosen.le (fun e inside t time => ?_) fun e inside t is => ?_ <;> rcases List.mem_append.mp inside with old | new
     · exact now ▸ reached.ip_times old time
@@ -92,15 +93,16 @@ theorem CallRan.owes (c : CallRan codeOffsets s n call m next seen entries calls
         cases e <;> first | exact absurd rfl ((quiet _ new).1 _) | exact absurd rfl ((quiet _ new).2 _) | cases is
       | _ => cases is
   rw [ms] at by_
-  obtain ⟨hop, chose, is⟩ := goes (by
+  obtain ⟨from_, hop, chose, is⟩ := goes (by
     rw [settings.held] at source
     simpa [IpEvolvedState.holds4, addrs, UScalar.eq_equiv, wireSource4_val, netsOf] using source)
   obtain ⟨own, rows, router⟩ := settings.routes
   -- What the routes gave at any clock that reads as the time the hop was chosen.
   have right (made : Int) (reads : made.toNat / 1000 = t.val) := by
-    have best := (selectRoute4_ordered st.routes4 (wireDestination4 f.bytes) t).toLongestPrefixRoute4
-    rw [← reads, routes, rows] at best
-    rw [IpEvolvedState.hop4, addrs, routes, rows] at chose
+    have best := selectRoute4_longest_of_mem (order := { st with default4 := from_ }.tried4)
+      (fun row => mem_triedOrder.trans (.of_eq (congrArg (row ∈ ·) (routes.trans rows)))) (wireDestination4 f.bytes) t
+    rw [← reads] at best
+    rw [IpEvolvedState.hop4, addrs] at chose
     exact hop4_right settings.few settings.sizes (by scalar_tac) (gateway.symm.trans router) best chose
   simp only [UScalar.eq_equiv, wireSource4_val, wireDestination4_val] at right
   by_cases group : v4Dst f.bytes / 2 ^ 28 = 14

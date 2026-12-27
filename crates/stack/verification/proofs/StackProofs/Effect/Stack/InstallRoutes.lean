@@ -37,10 +37,10 @@ private abbrev accepted (seen capacity : Nat) := min seen (min 8 capacity)
 def withRoutes4 (host : StackHost R MB)
     (table : Array routes.Route4 8#usize) (count : Usize) : StackHost R MB :=
   { host with
-    routes4 := table, routes4_len := count,
+    routes4 := table, routes4_len := count, default4 := 0#usize,
     last4 := (0#u32, none), last4_until := core.num.U64.MAX }
 
-private theorem add_route4_readback (host : StackHost R MB) (entry : routes.Route4) :
+private theorem add_route4_readback (host : StackHost R MB) (entry : routes.Route4) (first : host.default4 = 0#usize) :
     if host.routes4_len.val < min 8 host.route_limits.fst.val then
       ∃ table count,
         Host.add_route4 (stackMem R MB) host entry = ok (true, withRoutes4 host table count) ∧
@@ -76,7 +76,7 @@ private theorem add_route4_readback (host : StackHost R MB) (entry : routes.Rout
     have rowSize : updated.length = (8#usize).val := by
       simp [Slice.length, rowVals]
     rw [update, bind_ok, increment, bind_ok]
-    exact ⟨back updated, cnt, rfl, (written updated rowSize).trans rowVals, inc⟩
+    exact ⟨back updated, cnt, by rw [withRoutes4, ← first], (written updated rowSize).trans rowVals, inc⟩
   · rw [ite_eq_right room]
     change (if (decide (host.routes4_len ≥ Slice.len places) ||
       decide (host.routes4_len ≥ host.route_limits.fst)) = true then _ else _) = _
@@ -92,10 +92,10 @@ private theorem add_route4_readback (host : StackHost R MB) (entry : routes.Rout
 def withRoutes6 (host : StackHost R MB)
     (table : Array routes.Route6 8#usize) (count : Usize) : StackHost R MB :=
   { host with
-    routes6 := table, routes6_len := count,
+    routes6 := table, routes6_len := count, default6 := 0#usize,
     last6 := (0#u128, 0#u128, none), last6_until := core.num.U64.MAX }
 
-private theorem add_route6_readback (host : StackHost R MB) (entry : routes.Route6) :
+private theorem add_route6_readback (host : StackHost R MB) (entry : routes.Route6) (first : host.default6 = 0#usize) :
     if host.routes6_len.val < min 8 host.route_limits.snd.val then
       ∃ table count,
         Host.add_route6 (stackMem R MB) host entry = ok (true, withRoutes6 host table count) ∧
@@ -131,7 +131,7 @@ private theorem add_route6_readback (host : StackHost R MB) (entry : routes.Rout
     have rowSize : updated.length = (8#usize).val := by
       simp [Slice.length, rowVals]
     rw [update, bind_ok, increment, bind_ok]
-    exact ⟨back updated, cnt, rfl, (written updated rowSize).trans rowVals, inc⟩
+    exact ⟨back updated, cnt, by rw [withRoutes6, ← first], (written updated rowSize).trans rowVals, inc⟩
   · rw [ite_eq_right room]
     change (if (decide (host.routes6_len ≥ Slice.len places) ||
       decide (host.routes6_len ≥ host.route_limits.snd)) = true then _ else _) = _
@@ -171,7 +171,7 @@ private theorem install_routes_loop0_readback (initial : StackHost R MB) (routin
       have incVal : following.val = cursor.val + 1 := inc
       have less : 8 - following.val < 8 - cursor.val := by omega
       have nextBound : following.val ≤ min routing.routes4_len.val 8 := by omega
-      have effect := add_route4_readback (withRoutes4 initial stored storedCount) entry
+      have effect := add_route4_readback (withRoutes4 initial stored storedCount) entry rfl
       change (if storedCount.val < min 8 initial.route_limits.fst.val then _ else _) at effect
       by_cases room : storedCount.val < min 8 initial.route_limits.fst.val
       · rw [ite_eq_left room] at effect
@@ -245,7 +245,7 @@ private theorem install_routes_loop1_readback (initial : StackHost R MB) (incomi
       have incVal : following.val = cursor.val + 1 := inc
       have less : 8 - following.val < 8 - cursor.val := by omega
       have nextBound : following.val ≤ min requested.val 8 := by omega
-      have effect := add_route6_readback (withRoutes6 initial stored storedCount) entry
+      have effect := add_route6_readback (withRoutes6 initial stored storedCount) entry rfl
       change (if storedCount.val < min 8 initial.route_limits.snd.val then _ else _) at effect
       by_cases room : storedCount.val < min 8 initial.route_limits.snd.val
       · rw [ite_eq_left room] at effect
@@ -319,18 +319,25 @@ theorem install_routes_readback (host : StackHost R MB) (routing : fictionet_lay
   rw [clear6, bind_ok]
   exact run6
 
+/-- The first default route of each installed table is the one in use. -/
+theorem install_routes_defaults {host after : StackHost R MB} {routing : fictionet_layer_ip.given.Routing}
+    (run : install_routes host routing = ok after) : after.default4 = 0#usize ∧ after.default6 = 0#usize := by
+  obtain ⟨_, _, _, _, installed, -⟩ := install_routes_readback host routing
+  cases Result.ok_injective (run.symm.trans installed)
+  exact ⟨rfl, rfl⟩
+
 /-- The native static lookups on the installed tables select an unexpired
 longest-prefix route among the accepted configuration entries. -/
 theorem install_routes_lookup_rfc (host : StackHost R MB) (routing : fictionet_layer_ip.given.Routing) :
     ∃ configured, install_routes host routing = ok configured ∧
       (∀ (dst : U32) (now : U64), ∃ res,
-        routes.lookup4 configured.routes4.to_slice configured.routes4_len dst now = ok res ∧
+        routes.lookup4 configured.routes4.to_slice configured.routes4_len configured.default4 dst now = ok res ∧
         LongestPrefixRoute4
           ((routing.routes4.val.take (min routing.routes4_len.val (min 8 host.route_limits.1.val))).map
              (fun r => ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩))
           dst.bv now.val (res.map UScalar.bv)) ∧
       (∀ (dst : U128) (now : U64), ∃ res,
-        routes.lookup6 configured.routes6.to_slice configured.routes6_len dst now = ok res ∧
+        routes.lookup6 configured.routes6.to_slice configured.routes6_len configured.default6 dst now = ok res ∧
         LongestPrefixRoute6
           ((routing.routes6.val.take (min routing.routes6_len.val (min 8 host.route_limits.2.val))).map
              (fun r => ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩))
@@ -339,12 +346,12 @@ theorem install_routes_lookup_rfc (host : StackHost R MB) (routing : fictionet_l
     install_routes_readback host routing
   refine ⟨_, installed, ?_, ?_⟩
   · intro dst now
-    obtain ⟨result, run, longest⟩ := IpLayerRoutes.lookup4_rfc table4.to_slice count4 dst now
+    obtain ⟨result, run, longest⟩ := IpLayerRoutes.lookup4_rfc table4.to_slice count4 0#usize dst now
     refine ⟨result, run, ?_⟩
     rw [Array.val_to_slice, entries4, count4Val] at longest
     exact longest
   · intro dst now
-    obtain ⟨result, run, longest⟩ := IpLayerRoutes.lookup6_rfc table6.to_slice count6 dst now
+    obtain ⟨result, run, longest⟩ := IpLayerRoutes.lookup6_rfc table6.to_slice count6 0#usize dst now
     refine ⟨result, run, ?_⟩
     rw [Array.val_to_slice, entries6, count6Val] at longest
     exact longest

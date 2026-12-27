@@ -1,4 +1,4 @@
-import IpLayer.Top.Routed.Unreachable
+import IpLayer.Top.Routed.Frame
 import StackProofs.Top.Driven.Rel
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInv
 
@@ -23,8 +23,8 @@ theorem IpNativeEvolvedInv.routed (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 
     RoutedInv (ipMem R MB) c e4 e6 r4 r6 g4 g6 s q :=
   { inv with
     routeCache := { inv.routeCache with }
-    routes4Take := ⟨s.host.routes4.to_slice, rfl, by simpa using inv.routes4Len, by simpa [liveRoutes4] using inv.routes4Take⟩
-    routes6Take := ⟨s.host.routes6.to_slice, rfl, by simpa using inv.routes6Len, by simpa [liveRoutes6] using inv.routes6Take⟩
+    routes4Take := ⟨s.host.routes4.to_slice, rfl, by simpa using inv.routes4Len, by simpa [triedRoutes4, liveRoutes4] using inv.routes4Take⟩
+    routes6Take := ⟨s.host.routes6.to_slice, rfl, by simpa using inv.routes6Len, by simpa [triedRoutes6, liveRoutes6] using inv.routes6Take⟩
     six := { inv.six with } }
 
 theorem IpNativeEvolvedInv.of_routed (inv : RoutedInv (ipMem R MB) c e4 e6 r4 r6 g4 g6 s q)
@@ -37,19 +37,9 @@ theorem IpNativeEvolvedInv.of_routed (inv : RoutedInv (ipMem R MB) c e4 e6 r4 r6
   exact { inv with
     routeCache := { inv.routeCache with }
     routes4Len := by simpa using len4
-    routes4Take := by simpa [liveRoutes4] using take4
+    routes4Take := by simpa [triedRoutes4, liveRoutes4] using take4
     routes6Len := by simpa using len6
-    routes6Take := by simpa [liveRoutes6] using take6
+    routes6Take := by simpa [triedRoutes6, liveRoutes6] using take6
     six := { inv.six with held_assigned := held } }
-
-/-- The stack's IP takes the notice of an unreachable next hop, as IP proves it (`RoutedInv.arrive_unreachable`). -/
-theorem IpNativeEvolvedInv.arrive_unreachable (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (now : U64)
-    (notice : fictionet_interface_packets.AddressUnreachable (Slice U8)) :
-    ∃ s', (StackDriven.Prepare.ipTakes R MB).arrive s now (.Unreachable notice) = ok (.Done, s') ∧
-      s'.host = { s.host with
-        icmp := s'.host.icmp, redirect4_set := IpLayerDropTo.holdsPast s.host notice.next_hop } ∧
-      IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' (IpLayerDropTo.hopLost notice.next_hop q) := by
-  obtain ⟨s', run, host, left⟩ := inv.routed.arrive_unreachable now notice
-  exact ⟨s', run, host, .of_routed left (by rw [host]; exact inv.six.held_assigned)⟩
 
 end StackGlue.Poll

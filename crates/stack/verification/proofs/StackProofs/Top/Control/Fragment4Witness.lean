@@ -1,3 +1,4 @@
+import IpLayer.Top.Form.Stays
 import StackProofs.Top.Control.Arrive4
 import StackProofs.Top.Control.Stray4
 
@@ -21,9 +22,10 @@ private def cfg : HostConfig := start.hostConfig settings
 private theorem normal {q q' : Whole.State} {ev : Whole.Ev} (reconfig : ¬ ev.Reconfig) (kind : ¬ ev.SetsHost)
     (noEnd : endsReasm4 ev = false)
     (step : Whole.Step ((hostWith q).hostConfig settings) ipChoices q ev q')
-    (silent : ev.readsIds4 = false := by reads_no_ids4) :
+    (silent : ev.readsIds4 = false := by reads_no_ids4)
+    (stays : (hostWith q).after ev q' = hostWith q' := by rfl) :
     IpNativeRoutedStep settings (hostWith q) (.evolved (.normal ev)) (hostWith q') :=
-  ⟨IpEvolvedStep.normal kind _ reconfig step silent, IpEvolvedEv.noEnd4 noEnd⟩
+  ⟨IpEvolvedStep.normal_stays kind _ reconfig step silent stays, IpEvolvedEv.noEnd4 noEnd⟩
 
 /-! ## A fragment the host keeps -/
 

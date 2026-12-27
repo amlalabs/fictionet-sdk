@@ -23,7 +23,7 @@ theorem ipNative_next_hop4_at_exact_static_lookup
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State} {now : U64} {src dst : U32} {tos : U8} {selected hop : Option U32}
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    (table : routes.lookup4 s.host.routes4.to_slice s.host.routes4_len dst now = ok selected)
+    (table : routes.lookup4 s.host.routes4.to_slice s.host.routes4_len s.host.default4 dst now = ok selected)
     (lookup : Host.next_hop4_for_at (ipMem R MB) s.host src dst tos now = ok hop) :
     LongestPrefixRoute4 (r4.map toSpecRoute4) dst.bv now.val (selected.map UScalar.bv) ∧
       hop = if (ipAdmissionView s.host).takes4 src && takenDirect4 e4 src dst then some dst
@@ -33,9 +33,9 @@ theorem ipNative_next_hop4_at_exact_static_lookup
     (ipMem R MB) s.host addrs s.host.routes4.to_slice read bound rfl src dst tos now
     (inv.sender_reads.1.takes4_run src)
   obtain rfl := Library.ok_inj (actualTable.symm.trans table)
-  have rows : s.host.routes4.to_slice.val.take s.host.routes4_len.val = r4 := by
-    simpa only [Array.val_to_slice, liveRoutes4] using inv.routes4Take
-  rw [rows] at longest
+  rw [Array.val_to_slice] at longest
+  replace longest := longest4_tried (ip := s) longest
+  rw [inv.routes4Take] at longest
   obtain ⟨result, ran, hopEq⟩ := ok_of_spec spec
   obtain rfl := Library.ok_inj (ran.symm.trans lookup)
   rw [inv.cfgEq, entries] at hopEq
@@ -153,7 +153,7 @@ theorem ipNative_route4_firstHop
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State} {now : U64} {src dst hop : U32} {tos : U8} {selected : Option U32}
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    (table : routes.lookup4 s.host.routes4.to_slice s.host.routes4_len dst now = ok selected)
+    (table : routes.lookup4 s.host.routes4.to_slice s.host.routes4_len s.host.default4 dst now = ok selected)
     (lookup : Host.next_hop4_for_at (ipMem R MB) s.host src dst tos now = ok (some hop)) :
     let cfg := hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) selected none)
       ((ipAdmissionView s.host).takenFrom4 src dst)
@@ -164,9 +164,9 @@ theorem ipNative_route4_firstHop
   refine ⟨longest, ?_⟩
   obtain ⟨reads, config, addresses, rows⟩ := inv.sender_reads
   have chosen : selected = selectRoute4 r4 dst now := by
-    have scan := lookup4_eq_selectRoute4 s.host.routes4.to_slice s.host.routes4_len dst now
-    rw [show s.host.routes4.to_slice.val.take s.host.routes4_len.val = r4 by
-      simpa only [Array.val_to_slice, liveRoutes4] using inv.routes4Take] at scan
+    have scan := lookup4_eq_selectRoute4 s.host.routes4.to_slice s.host.routes4_len s.host.default4 dst now
+    rw [show triedOrder (·.prefix_len) s.host.default4.val (s.host.routes4.to_slice.val.take s.host.routes4_len.val) = r4 by
+      simpa only [Array.val_to_slice, triedRoutes4, liveRoutes4] using inv.routes4Take] at scan
     exact Library.ok_inj (table.symm.trans scan)
   have noRow : r4 = [] → selected = none := by rintro rfl; rw [chosen]; rfl
   subst chosen
@@ -189,7 +189,7 @@ theorem ipNative_static_route4_firstHop
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State} {now : U64} {src dst gateway hop : U32} {tos : U8}
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    (table : routes.lookup4 s.host.routes4.to_slice s.host.routes4_len dst now = ok (some gateway))
+    (table : routes.lookup4 s.host.routes4.to_slice s.host.routes4_len s.host.default4 dst now = ok (some gateway))
     (lookup : Host.next_hop4_for_at (ipMem R MB) s.host src dst tos now = ok (some hop))
     (remote : direct4 (hostConfigTaking (hostOf c e4 e6 g4 g6) ((ipAdmissionView s.host).takenFrom4 src dst))
       (natBytes 4 src.val) (natBytes 4 dst.val) = false)
@@ -217,7 +217,7 @@ theorem IpNativeEvolvedAt.static_route4_firstHop
     {six₀ : StartSix} {ctor : Whole.State → Prop} {events : List IpEvolvedEv} {history : List IpEv}
     {st : IpEvolvedState} {src dst gateway hop : U32} {tos : U8}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s events history st)
-    (table : routes.lookup4 s.host.routes4.to_slice s.host.routes4_len dst s.host.now = ok (some gateway))
+    (table : routes.lookup4 s.host.routes4.to_slice s.host.routes4_len s.host.default4 dst s.host.now = ok (some gateway))
     (lookup : Host.next_hop4_for_at (ipMem R MB) s.host src dst tos s.host.now = ok (some hop))
     (remote : direct4 (hostConfigTaking (hostOf c e4 e6 st.groups4 st.groups6)
       ((ipAdmissionView s.host).takenFrom4 src dst)) (natBytes 4 src.val) (natBytes 4 dst.val) = false)
@@ -233,8 +233,9 @@ theorem IpNativeEvolvedAt.static_route4_firstHop
     rw [atSt.addrs4Eq]
     exact hostsOfConfig_now atSt.cfgBase atSt.inv.six (atSt.inv.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) atSt.inv.loopback atSt.inv.timeout4
   dsimp only
-  rw [atSt.routes4Eq, atSt.aged, cfgEq]
-  exact ipNative_static_route4_firstHop atSt.inv table lookup remote miss
+  rw [atSt.aged, cfgEq]
+  exact (ipNative_static_route4_firstHop atSt.inv table lookup remote miss).imp_left fun best =>
+    longest4_set (atSt.routes4Eq ▸ best)
 
 #print axioms ipNative_next_hop4_at_exact_static_lookup
 #print axioms ipNative_static_route4_firstHop

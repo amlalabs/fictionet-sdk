@@ -178,9 +178,9 @@ structure IpConfiguredSendInv
   heldNone : q.held = none
   anyIpOff : c.any_ip = false
   routes4Len : s.host.routes4_len.val ≤ 8
-  routes4Take : liveRoutes4 s = r4
+  routes4Take : triedRoutes4 s = r4
   routes6Len : s.host.routes6_len.val ≤ 8
-  routes6Take : liveRoutes6 s = r6
+  routes6Take : triedRoutes6 s = r6
   expiry6Min : 300000 ≤ c.path_mtu_expiry_ms.2.val
   expiry4Min : 600000 ≤ c.path_mtu_expiry_ms.1.val
   agedLe : q.aged ≤ s.host.now.val
@@ -260,28 +260,12 @@ theorem bounds (h : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q) : IpLiveBounds 
     hMtuLo, hMtuHi, hMtu6Lo, hMtu6Hi, h.icmpCountHalf⟩
 
 theorem routes4_empty_iff (h : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q) :
-    s.host.routes4_len = 0#usize ↔ r4 = [] := by
-  have hle : s.host.routes4_len.val ≤ s.host.routes4.val.length := by
-    have h8 : (8#usize : Usize).val = 8 := rfl
-    have := h.routes4Len; have := s.host.routes4.property; omega
-  constructor
-  · intro hz; rw [← h.routes4Take]; simp [liveRoutes4, hz]
-  · intro hnil
-    have hl : (liveRoutes4 s).length = 0 := by rw [h.routes4Take, hnil]; rfl
-    simp only [liveRoutes4, List.length_take, Nat.min_eq_left hle] at hl
-    exact UScalar.eq_of_val_eq hl
+    s.host.routes4_len = 0#usize ↔ r4 = [] :=
+  h.routes4Take ▸ triedRoutes4_empty
 
 theorem routes6_empty_iff (h : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q) :
-    s.host.routes6_len = 0#usize ↔ r6 = [] := by
-  have hle : s.host.routes6_len.val ≤ s.host.routes6.val.length := by
-    have h8 : (8#usize : Usize).val = 8 := rfl
-    have := h.routes6Len; have := s.host.routes6.property; omega
-  constructor
-  · intro hz; rw [← h.routes6Take]; simp [liveRoutes6, hz]
-  · intro hnil
-    have hl : (liveRoutes6 s).length = 0 := by rw [h.routes6Take, hnil]; rfl
-    simp only [liveRoutes6, List.length_take, Nat.min_eq_left hle] at hl
-    exact UScalar.eq_of_val_eq hl
+    s.host.routes6_len = 0#usize ↔ r6 = [] :=
+  h.routes6Take ▸ triedRoutes6_empty
 
 /-- Updating `deferred_at` and `retry` preserves `IpConfiguredSendInv` verbatim. -/
 theorem with_retry (h : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q)
@@ -383,6 +367,7 @@ theorem next_hop4_lookup (h : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q)
     obtain ⟨s4, hs4, _, ht4⟩ := h.addr4
     have : s4 = s.host.v4.to_slice := Result.ok_injective hs4.symm
     subst this; simpa only [Array.val_to_slice, liveAddrs4] using ht4
+  replace hlpm := longest4_tried hlpm
   rw [h.routes4Take] at hlpm
   rw [h.cfgEq, he4] at hrun
   exact ⟨hop4WithStatic c e4 (redirOf s.host) sg src dst tos, ⟨sg, hlpm, rfl⟩, hrun⟩
@@ -400,6 +385,7 @@ theorem next_hop6_lookup (h : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q)
     have : s6 = s.host.v6.to_slice := Result.ok_injective hs6.symm
     subst this
     exact congrArg₂ Addresses6.mk (by simpa only [Array.val_to_slice, liveAddrs6] using ht6) h.six.networks.symm
+  replace hlpm := longest6_tried hlpm
   rw [h.routes6Take] at hlpm
   rw [show liveGateway6 s = c.gateway6 from congrArg Config.gateway6 h.cfgEq, he6] at hrun
   exact ⟨hop6Of (sg.getD c.gateway6) e6 dst, ⟨sg, hlpm, rfl⟩, hrun⟩

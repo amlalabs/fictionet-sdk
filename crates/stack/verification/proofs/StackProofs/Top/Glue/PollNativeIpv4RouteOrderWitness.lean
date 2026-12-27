@@ -326,13 +326,13 @@ theorem orderWitness_configure_both_orders_accepted
       IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor
         { c with gateway4 := 0#u32, gateway6 := IpLayerSix.gatewayOf outA.ip.host.six }
         [orderWitnessCidr4] ⟨[], []⟩ [orderWitnessRowBcast exp, orderWitnessRowUnicast exp]
-        (liveRoutes6 outA.ip) outA.ip (l ++ [evA]) h stA) ∧
+        (triedRoutes6 outA.ip) outA.ip (l ++ [evA]) h stA) ∧
     (∃ stB evB,
       (before.ip.host.redirect4_set = false → stB.q.paths.routes = []) ∧
       IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor
         { c with gateway4 := 0#u32, gateway6 := IpLayerSix.gatewayOf outB.ip.host.six }
         [orderWitnessCidr4] ⟨[], []⟩ [orderWitnessRowUnicast exp, orderWitnessRowBcast exp]
-        (liveRoutes6 outB.ip) outB.ip (l ++ [evB]) h stB) := by
+        (triedRoutes6 outB.ip) outB.ip (l ++ [evB]) h stB) := by
   have ha : appliedA = true := orderWitness_stack_configure_accepts hcfgA
   have hb : appliedB = true := orderWitness_stack_configure_accepts hcfgB
   subst ha; subst hb
@@ -351,11 +351,17 @@ theorem orderWitness_configure_both_orders_accepted
     rw [postA.routes4Eq, hLenA]; simp [orderWitnessRoutingBcastFirst, orderWitnessRouting, Array.make]
   have hR4B : liveRoutes4 outB.ip = [orderWitnessRowUnicast exp, orderWitnessRowBcast exp] := by
     rw [postB.routes4Eq, hLenB]; simp [orderWitnessRoutingUnicastFirst, orderWitnessRouting, Array.make]
+  have triedA : triedRoutes4 outA.ip = [orderWitnessRowBcast exp, orderWitnessRowUnicast exp] := by
+    rw [triedRoutes4, hR4A]
+    exact triedOrder_no_default (by simp [orderWitnessRowBcast, orderWitnessRowUnicast])
+  have triedB : triedRoutes4 outB.ip = [orderWitnessRowUnicast exp, orderWitnessRowBcast exp] := by
+    rw [triedRoutes4, hR4B]
+    exact triedOrder_no_default (by simp [orderWitnessRowBcast, orderWitnessRowUnicast])
   obtain ⟨hNotTieA, hNotTieB⟩ := orderWitness_not_noBcastTie_both_orders exp before.ip.host.now.val hnow
   have gatewayA : liveGateway4 outA.ip = 0#u32 := postA.gateway4Eq
   have gatewayB : liveGateway4 outB.ip = 0#u32 := postB.gateway4Eq
-  simp only [commitOf, gatewayA, postA.gateway6Eq, hA4A, hR4A, orderWitness_no_addrs6 postA] at atA
-  simp only [commitOf, gatewayB, postB.gateway6Eq, hA4B, hR4B, orderWitness_no_addrs6 postB] at atB
+  simp only [commitOf, gatewayA, postA.gateway6Eq, hA4A, hR4A, triedA, orderWitness_no_addrs6 postA] at atA
+  simp only [commitOf, gatewayB, postB.gateway6Eq, hA4B, hR4B, triedB, orderWitness_no_addrs6 postB] at atB
   refine ⟨rfl, rfl, hA4A, hA4B, hR4A, hR4B,
     postA.aux.stable.now, postB.aux.stable.now,
     orderWitness_redirect postA, orderWitness_redirect postB,
@@ -381,7 +387,7 @@ theorem orderWitness_bcast_first_native_effects
     let r4 := [orderWitnessRowBcast exp, orderWitnessRowUnicast exp]
     let k : PathKey := ⟨false, natBytes 4 orderWitnessSrc4.val, natBytes 4 orderWitnessDst4.val, 0⟩
     OrderedRoute4Winner r4 orderWitnessDst4.bv s.host.now.val 0 (orderWitnessRowBcast exp) ∧
-    routes.lookup4 s.host.routes4.to_slice s.host.routes4_len orderWitnessDst4 s.host.now =
+    routes.lookup4 s.host.routes4.to_slice s.host.routes4_len s.host.default4 orderWitnessDst4 s.host.now =
       ok (some orderWitnessBcastRouter) ∧
     Host.next_hop4_for_at (ipMem R MB) s.host orderWitnessSrc4 orderWitnessDst4 0#u8 s.host.now = ok none ∧
     (¬ ∃ hop, OrderedFirstHopWithStatic (hostOf c [orderWitnessCidr4] ⟨[], n6⟩ st.groups4 st.groups6) r4 r6 st.q.paths s.host.now.val k hop) ∧
@@ -496,7 +502,7 @@ theorem orderWitness_unicast_first_native_effects
     let r4 := [orderWitnessRowUnicast exp, orderWitnessRowBcast exp]
     let k : PathKey := ⟨false, natBytes 4 orderWitnessSrc4.val, natBytes 4 orderWitnessDst4.val, 0⟩
     OrderedRoute4Winner r4 orderWitnessDst4.bv s.host.now.val 0 (orderWitnessRowUnicast exp) ∧
-    routes.lookup4 s.host.routes4.to_slice s.host.routes4_len orderWitnessDst4 s.host.now =
+    routes.lookup4 s.host.routes4.to_slice s.host.routes4_len s.host.default4 orderWitnessDst4 s.host.now =
       ok (some orderWitnessUnicastRouter) ∧
     Host.next_hop4_for_at (ipMem R MB) s.host orderWitnessSrc4 orderWitnessDst4 0#u8 s.host.now =
       ok (some orderWitnessUnicastRouter) ∧

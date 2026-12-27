@@ -55,7 +55,7 @@ private theorem Rested.answering (rest : Rested g most start m) {timestamp eff :
     rwa [max_instant_ms_val] at most
   have big : 9223372036854775 < U64.max - 1 := by simp [U64.max, U64.numBits]
   have table : start.ifaceState.cx.addressing.routing =
-      g.routes.foldl (IpGiven.routeStep start.ifaceState.cx.given_addrs.list) given.Routing.NONE := by
+      g.routes.foldl (IpGiven.routeStep start.ifaceState.cx.given_addrs.list g.routes) given.Routing.NONE := by
     rw [← rest.given.routes]; exact Library.ok_inj (before.held.context.routed.symm.trans (IpGiven.given_routes_routing_spec _ _))
   refine ⟨link ▸ rest.silent, by rw [link]; exact rest.limit, ?_, by rw [ip]; exact congrArg netsOf addresses,
     by rw [ip]; exact rest.owes, by rw [ip]; exact errors, rest.ports⟩

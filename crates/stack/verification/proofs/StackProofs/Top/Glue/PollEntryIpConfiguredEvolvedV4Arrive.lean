@@ -67,7 +67,7 @@ theorem v4_arrive_evolved
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
-    (hR4Eq : st.routes4 = r4) (hR6Eq : st.routes6 = r6)
+    (hR4Eq : st.tried4 = r4) (hR6Eq : st.tried6 = r6)
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm)
     (hunf : ∀ e ∈ st.q.reasm, ¬ ∃ n z, Finished e.2 n z)

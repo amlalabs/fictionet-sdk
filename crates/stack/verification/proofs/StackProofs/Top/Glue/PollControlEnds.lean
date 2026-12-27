@@ -1,4 +1,5 @@
 import IpLayer.Top.Routed.Reasons6
+import IpLayer.Top.Routes.SameRows
 import StackProofs.Top.Glue.PollControlRunSteps
 
 /-! # The reasons IP gives for its errors are those of the text
@@ -17,20 +18,27 @@ namespace StackGlue.Poll
 
 variable {c₀ : Config}
 
+/-- The path of the answer to an IPv6 packet has the same first hops with the routes in the order tried. -/
+theorem answerable6_tried (st : IpEvolvedState) : Answerable6 st = fun cfg p =>
+    ∃ hop, OrderedFirstHopWithStatic cfg st.tried4 st.tried6 st.q.paths st.q.aged (answerTo6 p) hop := by
+  funext cfg p
+  exact propext (exists_congr fun _ =>
+    ⟨.same_rows nofun fun _ => mem_triedOrder.symm, .same_rows nofun fun _ => mem_triedOrder⟩)
+
 /-- The five reasons read off the native report are those of the text. -/
 theorem quietError6_reasons {st : IpEvolvedState} {now : Nat} {p : List UInt8} {group : Bool}
-    (quiet : IpLayerTop.QuietError6 (st.hostConfig c₀) st.routes4 st.routes6 st.q now p group) :
+    (quiet : IpLayerTop.QuietError6 (st.hostConfig c₀) st.tried4 st.tried6 st.q now p group) :
     StackAccept.QuietError6 c₀ st now p group := by
   rcases quiet with forbidden | limit | ring | noHop | noAddress
   · exact .forbidden forbidden
   · exact .limit limit
   · exact .ring ring
-  · exact .noHop noHop
+  · exact .noHop fun ⟨hop, first⟩ => noHop ⟨hop, first.same_rows nofun fun _ => mem_triedOrder.symm⟩
   · exact .noAddress noAddress
 
 /-- The reasons for a silent end read off the native record are those of the text. -/
 theorem quietEnd6_reasons {st : IpEvolvedState} {now : Nat} {r : FictionetSpec.Ip.Host.Reassembly}
-    (quiet : IpLayerTop.QuietEnd6 (st.hostConfig c₀) st.routes4 st.routes6 st.q now r) :
+    (quiet : IpLayerTop.QuietEnd6 (st.hostConfig c₀) st.tried4 st.tried6 st.q now r) :
     StackAccept.QuietEnd6 c₀ st now r := by
   rcases quiet with first | overlap | ⟨z, first, quiet⟩
   · exact .noFirst first
@@ -47,7 +55,7 @@ theorem explained_of_reasoned {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (
   | some ev =>
     have rule := rule_of_wholeEvent is_
     refine ⟨?_, fun _ more added f inside =>
-      (routed _ _ rule more added f inside).imp fun _ goes => ⟨goes.1.imp_left And.left, goes.2⟩⟩
+      (routed _ _ rule more added f inside).imp fun _ goes => ⟨goes.1.imp_left And.left, orderedFirstHop_tried6.mp goes.2⟩⟩
     unfold Reasoned6 at reason
     rw [rule] at reason
     unfold Explained

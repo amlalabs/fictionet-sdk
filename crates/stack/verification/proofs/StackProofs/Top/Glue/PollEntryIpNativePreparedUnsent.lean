@@ -62,8 +62,7 @@ theorem ipNativeEvolvedRel_prepared_unsent
       ⟨rest, queue, by simpa only [mtu] using wireSize.1, wireSize.2.1, rfl⟩
     have runs := related.runs.snoc step
     have fromStart : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) next :=
-      runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1,
-        hi.2.2.2.2.2.1, trivial⟩) runs
+      runs_any_start runs
     have inv : IpNativeEvolvedInv c e4 e6 r4 r6 state.groups4 state.groups6 s' next.q :=
       { related.inv with
         pmax := related.inv.pmax.frame rfl rfl rfl
@@ -106,8 +105,7 @@ theorem ipNativeEvolvedRel_prepared_unsent
           change s.host.now.val = _
           rw [related.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero] }
     · exact ipNativeEvolved_onTime_of_runs
-        (runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1,
-          hi.2.2.2.2.2.1, trivial⟩) related.runs)
+        (runs_any_start related.runs)
         (fun k a member _ => related.inv.sound k a member)
         fromStart related.inv.heldNone (inv.owedFits mtu) atTime
 

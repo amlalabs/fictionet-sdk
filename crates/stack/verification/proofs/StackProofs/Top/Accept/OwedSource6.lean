@@ -24,11 +24,10 @@ theorem AssignedStand.owed_source6 (stand : AssignedStand state m) (reached : Pu
     (owed : f ∈ st.q.owed) (six : f.nextHop.length = 16) (single : Host.multicast6 f.nextHop = false) :
     ¬ NoneAssigned6 state.ifaceState.stack.link := by
   have own := run.own_hops fun start => .start start fun _ no => by cases no
-  have unheld := run.unheld6 (fun start => .start start fun _ no => by cases no) fun start => start.2.2.2.2.1.2.1
+  have unheld := run.unheld6 (fun start => .start start fun _ no => by cases no) fun start => start.2.2.2.2.2.2.1.2.1
   obtain ⟨packet, -⟩ := (own.owed f owed).resolve_left fun four => by have := four.hop; omega
   have runs : IpNativeRoutedRuns m.base.ipCfg [] [] [] publicInitialSix m.ipLog st :=
-    runs_start_imp (fun _ start => ⟨start.1, start.2.1, start.2.2.1, start.2.2.2.1, start.2.2.2.2.1, start.2.2.2.2.2.1,
-      trivial⟩) run.runs
+    runs_any_start run.runs
   obtain ⟨_, _, _, _, _, _, at_⟩ := reached_ip reached
   obtain ⟨-, -, -, -, -, -, same⟩ := ipNativeRoutedRuns_det runs at_.runsInit
   cases held : st.q.six.held with

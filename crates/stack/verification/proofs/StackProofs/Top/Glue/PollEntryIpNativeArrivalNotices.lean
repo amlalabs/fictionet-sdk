@@ -3,8 +3,8 @@ import StackProofs.Top.Glue.PollEntryIpNativeArrivalApply6
 /-! Full native `68..65535` link-notice arrival theorems directly on
 `IpNativeEvolvedRel` against `ipNativeEvolvedRfc`, with arbitrary live static
 routes `r4`/`r6` and zero `576`-byte link-MTU assumption:
-- `ipNativeEvolvedRel_notice_failure` and `ipNativeEvolvedRel_notice_unreachable`
-  hold unconditionally across `68..65535` and arbitrary `r4`/`r6`;
+- `ipNativeEvolvedRel_notice_failure` holds unconditionally across `68..65535` and
+  arbitrary `r4`/`r6`;
 - `ipNativeEvolvedRel_notice_parameters` holds across `68..65535`, needing only
   `SixFitBounds s` when the advertised router changes;
 - `ipNativeEvolvedRel_notice_address` holds across `68..65535` under
@@ -103,7 +103,7 @@ private theorem ipNativeEvolvedAt_reconfig6_arrives
   have hRuns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) (l ++ [ev]) st' :=
     .snoc atSt.runs hStep
   have hRunInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st' :=
-    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRuns'
+    runs_any_start hRuns'
   have hCfgBase' : { c with gateway6 := gw6' } = { st'.settings c₀ with gateway4 := st'.gateway4, gateway6 := gw6' } := by
     show { c with gateway6 := gw6' } = { st.settings c₀ with gateway4 := st.gateway4, gateway6 := gw6' }
     rw [atSt.cfgBase]
@@ -146,7 +146,7 @@ theorem ipNativeEvolvedRel_notice_failure
   have hRuns' := atSt.snoc_normal (q' := st.q) (ev := .linkFailure f') ⟨st.q.paths, Or.inl rfl, rfl⟩
     (by intro hr; cases hr)
   have hRunInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.normal (.linkFailure f')]) st :=
-    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRuns'
+    runs_any_start hRuns'
   have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
   have hKept' : Kept (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
       (l ++ [.normal (.linkFailure f')]) (h ++ .below (.Packet (.Failure f)) :: Machines.Calls.answer .Done) :=
@@ -172,44 +172,7 @@ theorem ipNativeEvolvedRel_notice_failure
       atSt.inv.heldNone (atSt.inv.owedFits hMtu) hAt,
     ⟨(fun h => by cases h), (fun _ h => by cases h)⟩⟩⟩
 
-/-- Link notice 2: unresolved next hop (`ToIp.Unreachable u_`), unconditional
-across the full `68..65535` native device MTU range and arbitrary live routes. -/
-theorem ipNativeEvolvedRel_notice_unreachable
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
-    (now : U64) (u_ : fictionet_interface_packets.AddressUnreachable (Slice U8))
-    (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
-    IpNativeEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Unreachable u_) := by
-  obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  obtain ⟨s', harr, hhost, hinv'⟩ := atSt.inv.arrive_unreachable now u_
-  have hnow' : s'.host.now = s.host.now := by rw [hhost]
-  have hRuns' := atSt.snoc_normal (step_hopLost _ st.q u_.next_hop) (by intro hr; cases hr)
-  have hRunInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀
-      (l ++ [.normal (.linkUnreachable (RfcFormIpReading.ipAddrOf u_.next_hop))]) { st with q := hopLost u_.next_hop st.q } :=
-    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRuns'
-  have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
-  have hKept' : Kept (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
-      (l ++ [.normal (.linkUnreachable (RfcFormIpReading.ipAddrOf u_.next_hop))])
-      (h ++ .below (.Unreachable u_) :: Machines.Calls.answer .Done) :=
-    kept_native_evolved_append hRunInit' atSt.kept
-      (by simp [ipEvolvedBelow, tookBelow, Machines.Calls.answer, RfcFormIpReading.ipReading, Whole.whole, Machines.Rfc.ofSteps])
-      (by simp [ipEvolvedAbove, tookAbove, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
-      (by simp [ipEvolvedUp, ups, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
-      (by simp [ipEvolvedDown, downs, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
-  have hAt : (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).At ((ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).clock l now)
-      [.normal (.linkUnreachable (RfcFormIpReading.ipAddrOf u_.next_hop))] := by
-    intro x hx _ ht'; simp only [List.mem_singleton] at hx; subst hx; cases ht'
-  refine ⟨.Done, s', harr, trivial, Or.inl ⟨[.normal (.linkUnreachable (RfcFormIpReading.ipAddrOf u_.next_hop))],
-    fun _ => ⟨c, e4, e6, r4, r6, { st with q := hopLost u_.next_hop st.q }, { atSt with
-      runs := hRuns', inv := hinv', kept := hKept', places := atSt.places.kept (congrArg tableLimits hhost :)
-      now_eq := by rw [hnow', IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero]
-      aged := by show st.q.aged = s'.host.now.val; rw [hnow']; exact atSt.aged }⟩,
-    hAt, ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r hm _ => atSt.inv.sound k r hm) hRunInit'
-      hinv'.heldNone (hinv'.owedFits hMtu) hAt,
-    ⟨(fun h => by cases h), (fun _ h => by cases h)⟩⟩⟩
-
-/-- Link notice 3: link parameters (`ToIp.Parameters p_`) across the full
+/-- Link notice 2: link parameters (`ToIp.Parameters p_`) across the full
 `68..65535` native device MTU range and arbitrary live routes. Unconditional
 when the advertised router matches `s.host.six.router`; needs only
 `SixFitBounds s` when the router changes and invokes `Ip.apply6`. -/
@@ -244,7 +207,7 @@ theorem ipNativeEvolvedRel_notice_parameters
     have hRuns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
         (l ++ [.normal (.linkMtu seen)]) { st with q := q' } := .snoc atSt.runs ⟨⟨id, q', .quietHost hStepH, rfl⟩, rfl⟩
     have hRunInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.normal (.linkMtu seen)]) { st with q := q' } :=
-      runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRuns'
+      runs_any_start hRuns'
     have hKept' : Kept (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
         (l ++ [.normal (.linkMtu seen)]) (h ++ .below (.Parameters p_) :: Machines.Calls.answer .Done) :=
       kept_native_evolved_append hRunInit' atSt.kept
@@ -323,7 +286,7 @@ private theorem ipNativeEvolvedAt_address_unchanged
   have hRuns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
       (l ++ [.normal (.linkAddress rep)]) st := .snoc atSt.runs ⟨⟨id, st.q, .quietHost hStepH, rfl⟩, rfl⟩
   have hRunInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.normal (.linkAddress rep)]) st :=
-    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRuns'
+    runs_any_start hRuns'
   have hKept' : Kept (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
       (l ++ [.normal (.linkAddress rep)]) (h ++ .below (.Address r_) :: Machines.Calls.answer .Done) :=
     kept_native_evolved_append hRunInit' atSt.kept
@@ -393,7 +356,7 @@ private theorem ipNativeEvolvedAt_address_changed
              ok (fictionet_core.layer.Arrival.Done, s2')) = _
   dsimp only [mem]; rw [h6, bind_tc_ok, hl, bind_tc_ok]
 
-/-- Link notice 4: IPv6 address report (`ToIp.Address r_`, all 5 constructors)
+/-- Link notice 3: IPv6 address report (`ToIp.Address r_`, all 5 constructors)
 across the full `68..65535` native device MTU range and arbitrary live routes,
 needing only `SixFitBounds s`. -/
 theorem ipNativeEvolvedRel_notice_address

@@ -35,27 +35,10 @@ theorem IpEvolvedInv.next_hop6 {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
       ok ((hop6Of ((selectRoute6 r6 dst s.host.now).getD c.gateway6) e6 dst).map fun y =>
         .V6 (core.num.U128.to_be_bytes y)) := by
   obtain ⟨addresses, read, bound, same⟩ := inv.addr6
-  have rows : s.host.routes6.to_slice.val.take s.host.routes6_len.val = r6 := by
-    simpa only [Array.val_to_slice, liveRoutes6] using inv.routes6Take
+  have rows : triedOrder (·.prefix_len) s.host.default6.val (s.host.routes6.to_slice.val.take s.host.routes6_len.val) = r6 := by
+    simpa only [Array.val_to_slice, triedRoutes6, liveRoutes6] using inv.routes6Take
   rw [Host.next_hop6, next_hop6_at_static_exact _ s.host addresses s.host.routes6.to_slice read bound rfl, same,
     ← inv.six.networks, rows, inv.cfgEq]
-
-/-- The host picks the longest static route to the destination. -/
-theorem IpEvolvedInv.longest6 {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State} (inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (dst : U128) :
-    LongestPrefixRoute6 (r6.map toSpecRoute6) dst.bv s.host.now.val
-      ((selectRoute6 r6 dst s.host.now).map UScalar.bv) :=
-  selectRoute6_longest s.host.routes6.to_slice s.host.routes6_len
-    (by simpa only [Array.val_to_slice, liveRoutes6] using inv.routes6Take) dst s.host.now
-
-/-- The router of that route, when there is one. -/
-theorem IpEvolvedInv.router6 {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State} (inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {dst gw : U128}
-    (chosen : selectRoute6 r6 dst s.host.now = some gw) :
-    gw ≠ 0#u128 ∧ LongestPrefixRoute6 (r6.map toSpecRoute6) dst.bv s.host.now.val (some gw.bv) :=
-  ⟨selectRoute6_nonzero r6 dst s.host.now chosen, by have longest := inv.longest6 dst; rwa [chosen] at longest⟩
 
 /-- Static-route black-box wrapper for 3-piece `v6.report` on `IpEvolvedInv`. -/
 theorem v6_report_evolved_3
@@ -126,7 +109,9 @@ theorem v6_report_evolved_3
       hv6 hdst_nl (fun src same => by rw [source src same]; exact hinv.next_hop6 srcU) rep hrep_msg
   have kept := kept_of_owed (v6_report_owed ..) run
   refine ⟨h', owe, run, core, by rw [kept], by rw [kept], by rw [kept], last, owes, count, size, limit,
-    fun _ => hinv.router6, ?_⟩
+    fun _ chosen => ⟨selectRoute6_nonzero r6 srcU s.host.now chosen, ?_⟩, ?_⟩
+  · have longest := selectRoute6_longest r6 srcU s.host.now
+    rwa [show selectRoute6 r6 srcU s.host.now = _ from chosen] at longest
   cases owe with
   | none => exact outcome
   | some f =>

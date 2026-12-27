@@ -180,8 +180,8 @@ theorem ipNativeEvolvedAt_wrap6_operative
     have hReqDst : req.destination = natBytes 16 dst.val := by
       simp [req, RfcFormIpReading.ipSendOf, destination, RfcFormIpReading.ipAddrOf,
         IpLayerSend.ipWire_eq_wire, dst, u128_from_be_bytes_wire]
-    rw [atSt.routes6Eq, hReqDst, addr6_natBytes, atSt.aged]
-    exact hLongest
+    rw [hReqDst, addr6_natBytes, atSt.aged]
+    exact longest6_set (atSt.routes6Eq ▸ hLongest)
   let sender := senderOf c e4 e6 r4 r6 s.host.now rq
   let cfg := hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) none selected) sender
   have hSent6 : Whole.Sends6 cfg req frame := by rw [hFrameEq]; exact hwb.built

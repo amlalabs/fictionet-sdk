@@ -21,7 +21,7 @@ theorem nextHop4_firstHop_within {view : IpAdmissionView} {c : Config} {stored :
     {e6 : Addresses6} {r4 : List routes.Route4} {g4 : List U32} {g6 : List U128}
     {source destination : U32} {tos : U8} {clock : U64} {paths : HostPaths} {hop : List UInt8}
     (config : view.config = { c with reassembly_timeout_ms := stored }) (addresses : view.addresses4 = e4)
-    (rows : view.routes4 = r4)
+    (rows : view.tried4 = r4)
     (held : FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) (selectRoute4 r4 destination clock) none) paths
         ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩ hop ↔
       ∃ next, hop4WithStatic c e4 view.redirect4 (selectRoute4 r4 destination clock) source destination tos =
@@ -36,14 +36,14 @@ theorem nextHop4_firstHop_within {view : IpAdmissionView} {c : Config} {stored :
     (by
       rw [config]
       exact (firstHop4_congr (cfg' := hostConfigWithStatic (hostOf { c with reassembly_timeout_ms := stored }
-        view.addresses4 e6 g4 g6) (selectRoute4 view.routes4 destination clock) none)
+        view.addresses4 e6 g4 g6) (selectRoute4 view.tried4 destination clock) none)
         (cfg := hostConfigWithStatic (hostOf c view.addresses4 e6 g4 g6)
-          (selectRoute4 view.routes4 destination clock) none) rfl rfl rfl).trans held)
+          (selectRoute4 view.tried4 destination clock) none) rfl rfl rfl).trans held)
   rw [config] at wide
   exact (firstHop4_congr (cfg' := hostConfigTaking (hostConfigWithStatic (hostOf c view.addresses4 e6 g4 g6)
-    (selectRoute4 view.routes4 destination clock) none) (view.takenFrom4 source destination))
+    (selectRoute4 view.tried4 destination clock) none) (view.takenFrom4 source destination))
     (cfg := hostConfigTaking (hostConfigWithStatic (hostOf { c with reassembly_timeout_ms := stored }
-      view.addresses4 e6 g4 g6) (selectRoute4 view.routes4 destination clock) none)
+      view.addresses4 e6 g4 g6) (selectRoute4 view.tried4 destination clock) none)
       (view.takenFrom4 source destination)) rfl rfl rfl).trans wide
 
 #print axioms nextHop4_firstHop_within

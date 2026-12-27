@@ -34,10 +34,10 @@ theorem ipNativeRouted_hop4_selected
     · exact (sourceOk zero).symm.imp id (own_source4_of_any inv.addr4)
   obtain ⟨tableRun, _, lookup⟩ := inv.sender_lookup4 src dst tos own
   obtain ⟨selected, table, ordered⟩ :=
-    lookup4_ordered_spec s.host.routes4.to_slice s.host.routes4_len dst s.host.now
+    lookup4_ordered_spec s.host.routes4.to_slice s.host.routes4_len s.host.default4 dst s.host.now
   cases Library.ok_inj (tableRun.symm.trans table)
-  rw [show s.host.routes4.to_slice.val.take s.host.routes4_len.val = r4 by
-    simpa only [Array.val_to_slice, liveRoutes4] using inv.routes4Take] at ordered
+  rw [show triedOrder (·.prefix_len) s.host.default4.val (s.host.routes4.to_slice.val.take s.host.routes4_len.val) = r4 by
+    simpa only [Array.val_to_slice, triedRoutes4, liveRoutes4] using inv.routes4Take] at ordered
   refine ⟨_, ordered, ?_⟩
   cases found with
   | lookup _ route => exact Library.ok_inj (lookup.symm.trans route)

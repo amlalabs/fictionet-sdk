@@ -15,8 +15,6 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
-
 /-- The IPv6 packet `f` is owed at `now` over `selected`, the longest static route to its
 destination, or over the default router with none. -/
 structure RoutedFrame6 (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (r6 : List routes.Route6)
@@ -31,17 +29,16 @@ structure RoutedFrame6 (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (r6 : Li
 
 /-- A frame that encodes an IPv6 packet to `dst` is owed over the longest static route to `dst`. -/
 theorem RoutedFrame6.of_encodes {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State} (inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+    {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {now : U64}
     {redirect : Option (U32 × U32 × U8 × U32)} {f : StackBoundary.Frame} {dst : U128}
     {cfg : Ipv6Config} {packet : Ipv6Packet} (encodes : Ipv6Encodes cfg packet f.bytes)
     (to_ : v6Dst f.bytes = dst.val)
-    (owed : OwedFrameOk { c with gateway6 := (selectRoute6 r6 dst s.host.now).getD c.gateway6 }
+    (owed : OwedFrameOk { c with gateway6 := (selectRoute6 r6 dst now).getD c.gateway6 }
       e4 e6 g4 g6 redirect f) :
-    RoutedFrame6 c e4 e6 r6 g4 g6 redirect s.host.now.val (selectRoute6 r6 dst s.host.now) f := by
+    RoutedFrame6 c e4 e6 r6 g4 g6 redirect now.val (selectRoute6 r6 dst now) f := by
   have shape := IpLayerSend.encoded6_shape encodes
-  refine ⟨shape.1, shape.2, owed, fun _ chosen => selectRoute6_nonzero r6 dst s.host.now chosen, ?_⟩
+  refine ⟨shape.1, shape.2, owed, fun _ chosen => selectRoute6_nonzero r6 dst now chosen, ?_⟩
   rw [destination6_eq f.bytes shape.1, to_, addr6_natBytes]
-  exact inv.longest6 dst
+  exact selectRoute6_longest r6 dst now
 
 end StackGlue.Poll

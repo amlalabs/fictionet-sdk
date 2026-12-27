@@ -37,7 +37,7 @@ structure Answered4 (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv)
   kept : ∀ ev, wholeEvent e = some ev → Asks4 ev → st'.q.owed = st.q.owed ++ owedMadeBy ev
   routed : ∀ ev, wholeEvent e = some ev → Asks4 ev → ∀ f ∈ owedMadeBy ev, byteAt f.bytes 0 / 16 = 4 →
     ∃ now, ipNativeRoutedTime c₀ e = some now ∧
-      OrderedFirstHopWithStatic (hostConfigTaking (st.hostConfig c₀) (takenIn e)) st.routes4 st.routes6 st.q.paths now
+      OrderedFirstHopWithStatic (hostConfigTaking (st.hostConfig c₀) (takenIn e)) st.tried4 st.tried6 st.q.paths now
         (key4 f.bytes) f.nextHop
 
 /-- Of another event it says nothing. -/

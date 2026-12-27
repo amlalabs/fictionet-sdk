@@ -23,7 +23,7 @@ variable {c₀ : Config} {st st' : IpEvolvedState} {t : U64} {p : List UInt8} {l
 theorem judged_handBack6
     (one : ReasonedStep c₀ st (routedEv (.handBack6 t.val p link why owe) t address none) st') (six : version p = 6)
     (quiet : owe = none →
-      IpLayerTop.QuietError6 (st.hostConfig c₀) st.routes4 st.routes6 st.q t.val p (link != .unicast)) :
+      IpLayerTop.QuietError6 (st.hostConfig c₀) st.tried4 st.tried6 st.q t.val p (link != .unicast)) :
     JudgedStep c₀ st (routedEv (.handBack6 t.val p link why owe) t address none) st' := by
   have is_ : wholeEvent (routedEv (.handBack6 t.val p link why owe) t address none) =
       some (.handBack6 t.val p link why owe) := by unfold routedEv; split <;> rfl
@@ -33,7 +33,7 @@ theorem judged_handBack6
     rw [is_]
     exact ⟨six, fun none_ => quietError6_reasons (quiet none_)⟩
   · obtain ⟨now, time, first⟩ := one.2.2 _ _ (rule_of_wholeEvent is_) more is f inside
-    exact ⟨now, time.imp_left And.left, first⟩
+    exact ⟨now, time.imp_left And.left, orderedFirstHop_tried6.mp first⟩
   · unfold Arrived
     rw [is_]
     trivial

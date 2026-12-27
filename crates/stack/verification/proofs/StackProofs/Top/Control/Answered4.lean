@@ -77,7 +77,7 @@ theorem arrival4_explained (log : List IpNativeRoutedEv) {ev : Whole.Ev} (step :
     obtain ⟨four, first⟩ := routed f inside
     refine ⟨now, .inr clock, ?_⟩
     rw [ite_eq_right (by unfold version; omega)]
-    exact first
+    exact orderedFirstHop_tried6.mp first
   · cases ev <;> first | exact absurd rfl answers | simp only [Arrived, is_, IpLayerAcceptance.Runs.Told6]
   · cases (rule_of_wholeEvent is_).symm.trans known; exact block
   · cases is_.symm.trans known; exact kept

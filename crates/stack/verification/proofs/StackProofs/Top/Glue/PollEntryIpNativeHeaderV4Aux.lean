@@ -78,7 +78,7 @@ theorem ipNativeEvolvedInv_wrap4_core
   obtain ⟨out', dg, hwb⟩ := sender4_built_of_write (r4 := r4) (r6 := r6) (clock := s.host.now) hinv.cfgOk rq sa da out 0
     hsrc_eq hdst_eq (by omega) (by omega) httl_nz hsrc_ok hdst0 hdst_nlb floorHeld identification
   obtain ⟨host_new, hwrap, hnow_new, hcfg_n, hv4_n, hv4l_n, hv6_n, hv6l_n,
-      hr4_n, hr4l_n, hr6_n, hr6l_n, hg4_n, hg4l_n, hg6_n, hg6l_n, _, _,
+      hr4_n, hr4l_n, hr6_n, hr6l_n, hd4_n, hd6_n, hg4_n, hg4l_n, hg6_n, hg6l_n, _, _,
       hicmp_n, hpmax_n, hlim_n, hlim4_n, hpm6_n, hpme_n, hhp4_n, hhp6_n, hlm6_n, hpm4_n,
       hsix_n, hacq_n, hlims_n, hid_sel, hl4_n, hcache_n, hl4r_n, hredir_n⟩ :=
     ipNativeEvolvedInv_wrap4_exact hinv entries pmtuView floorHeld rfl hsrc_eq hdst_eq
@@ -134,9 +134,9 @@ theorem ipNativeEvolvedInv_wrap4_core
     ident4Key := hkey'.trans hinv.ident4Key
     sent4Ids := hsaved'
     routes4Len := by show host_new.routes4_len.val ≤ 8; rw [hr4l_n]; exact hinv.routes4Len
-    routes4Take := by show liveRoutes4 { s with host := host_new } = r4; simp only [liveRoutes4, hr4_n, hr4l_n]; exact hinv.routes4Take
+    routes4Take := by rw [← hinv.routes4Take, triedRoutes4, triedRoutes4, liveRoutes4, liveRoutes4, hr4_n, hr4l_n, hd4_n]
     routes6Len := by show host_new.routes6_len.val ≤ 8; rw [hr6l_n]; exact hinv.routes6Len
-    routes6Take := by show liveRoutes6 { s with host := host_new } = r6; simp only [liveRoutes6, hr6_n, hr6l_n]; exact hinv.routes6Take
+    routes6Take := by rw [← hinv.routes6Take, triedRoutes6, triedRoutes6, liveRoutes6, liveRoutes6, hr6_n, hr6l_n, hd6_n]
     agedLe := by show q.aged ≤ host_new.now.val; rw [hnow_eff]; exact hinv.agedLe.trans hlater
     ringFrozen := by show q.ring = host_new.icmp.count.val; rw [hicmp_n]; exact hinv.ringFrozen
     pmtu := by

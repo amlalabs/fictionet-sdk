@@ -1,3 +1,4 @@
+import IpLayer.Top.Runs.AnyStart
 import StackProofs.Acceptance.ControlOwed
 
 /-! # An explained record starts at a state the text allows
@@ -20,9 +21,7 @@ theorem ControlRun.any_start {st : IpEvolvedState}
     (run : ControlRun c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) log st) :
     ControlRun c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ fun _ => True) log st := by
   induction run with
-  | nil made =>
-    obtain ⟨settings, addrs, routes4, routes6, initial, start, _⟩ := made
-    exact .nil ⟨settings, addrs, routes4, routes6, initial, start, trivial⟩
+  | nil made => exact .nil (ipEvolvedStart_any made)
   | next _ step explained routed arrived before => exact .next before step explained routed arrived
 
 theorem IpBusy.any_start {b : Whole.Below} (busy : IpBusy c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) log b) :

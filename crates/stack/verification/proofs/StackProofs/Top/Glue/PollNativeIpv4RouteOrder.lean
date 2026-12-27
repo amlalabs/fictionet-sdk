@@ -219,17 +219,17 @@ theorem no_orderedExpire4ReplyOk_of_all_none
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
-    (hR4Eq : st.routes4 = r4) (hR6Eq : st.routes6 = r6)
+    (hR4Eq : st.tried4 = r4) (hR6Eq : st.tried6 = r6)
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     {eff : U64} {srcU : U32} {z : Host.Zero} {selected : Option U32}
     (hsrc_bv : BitVec.ofNat 32 (v4Src z.invoking) = srcU.bv)
     (hord : OrderedRoute4Match r4 srcU.bv eff.val selected)
     (hall_none : ∀ e ∈ e4, hop4WithStatic c e4 (redirOf s.host) selected e.address srcU 0#u8 = none) :
-    ¬ ∃ fs, OrderedExpire4ReplyOk c₀ (st.hostConfig c₀) st.routes4 st.routes6 st.q.paths eff.val z fs := by
+    ¬ ∃ fs, OrderedExpire4ReplyOk c₀ (st.hostConfig c₀) st.tried4 st.routes6 st.q.paths eff.val z fs := by
   rintro ⟨fs, hne, _, out, part, x, herr, hcut, hcar, hfw⟩
   obtain ⟨f0, hf0_mem⟩ := List.exists_mem_of_ne_nil fs hne
-  have hf0_fh := (hfw f0 hf0_mem).2.2
+  have hf0_fh : OrderedFirstHopWithStatic _ st.tried4 st.tried6 _ _ _ _ := orderedFirstHop_tried6.mpr (hfw f0 hf0_mem).2.2
   have hf0_tos := (hfw f0 hf0_mem).2.1
   have hown : (hostOf c e4 e6 g4 g6).local4 (natBytes 4 out.header.src.toNat) = true := by
     rw [hHost] at herr; exact herr.fields.src_own
@@ -273,7 +273,7 @@ inductive OrderedTimeExceededOutcome
       (full : s.host.icmp.len.val = s.host.icmp.count.val)
   | hopRefused (empty : owe = []) (sameLen : h'.icmp.len = s.host.icmp.len)
       (selected : Option U32)
-      (table : routes.lookup4 s.host.routes4.to_slice s.host.routes4_len to_ s.host.now = ok selected)
+      (table : routes.lookup4 s.host.routes4.to_slice s.host.routes4_len s.host.default4 to_ s.host.now = ok selected)
       (ordered : OrderedRoute4Match r4 to_.bv s.host.now.val selected)
       (noHop : hop4WithStatic c e4 (redirOf s.host) selected from_ to_ 0#u8 = none)
       (noOrderedFirstHop : (r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths) →
@@ -281,7 +281,7 @@ inductive OrderedTimeExceededOutcome
           ⟨false, natBytes 4 from_.val, natBytes 4 to_.val, 0⟩ hop)
   | queued (selected : Option U32) (nh : U32) (f : StackBoundary.Frame) (out : Ipv4Datagram)
       (single : owe = [f]) (incLen : h'.icmp.len.val = s.host.icmp.len.val + 1)
-      (table : routes.lookup4 s.host.routes4.to_slice s.host.routes4_len to_ s.host.now = ok selected)
+      (table : routes.lookup4 s.host.routes4.to_slice s.host.routes4_len s.host.default4 to_ s.host.now = ok selected)
       (ordered : OrderedRoute4Match r4 to_.bv s.host.now.val selected)
       (hopEq : hop4WithStatic c e4 (redirOf s.host) selected from_ to_ 0#u8 = some nh)
       (orderedFirstHop : (r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths) →
@@ -536,14 +536,14 @@ theorem ipNativeEvolvedAt_header_noRoute_v4_ordered
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Never .NoRoute)) :
     let dst32 := core.num.U32.from_be_bytes da
     ∃ selected : Option U32,
-      routes.lookup4 s.host.routes4.to_slice s.host.routes4_len dst32 s.host.now = ok selected ∧
+      routes.lookup4 s.host.routes4.to_slice s.host.routes4_len s.host.default4 dst32 s.host.now = ok selected ∧
       OrderedRoute4Match r4 dst32.bv s.host.now.val selected ∧
       IpNativeHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq := by
   set dst32 := core.num.U32.from_be_bytes da
   obtain ⟨selected, tableRun, hord⟩ :=
-    lookup4_ordered_spec s.host.routes4.to_slice s.host.routes4_len dst32 s.host.now
-  have rows : s.host.routes4.to_slice.val.take s.host.routes4_len.val = r4 := by
-    simpa only [Array.val_to_slice, liveRoutes4] using atSt.inv.routes4Take
+    lookup4_ordered_spec s.host.routes4.to_slice s.host.routes4_len s.host.default4 dst32 s.host.now
+  have rows : triedOrder (·.prefix_len) s.host.default4.val (s.host.routes4.to_slice.val.take s.host.routes4_len.val) = r4 := by
+    simpa only [Array.val_to_slice, triedRoutes4, liveRoutes4] using atSt.inv.routes4Take
   rw [rows] at hord
   refine ⟨selected, tableRun, hord, ?_⟩
   apply ipNativeEvolvedAt_header_noRoute_v4 atSt destination header

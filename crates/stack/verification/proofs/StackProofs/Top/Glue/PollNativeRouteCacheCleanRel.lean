@@ -142,7 +142,7 @@ theorem ipEvolvedLogHasRoutes6_eq_of_runs
     ipEvolvedLogHasRoutes6 l false = !st.routes6.isEmpty := by
   induction runs with
   | nil init =>
-    rw [init.2.2.2.1]; rfl
+    rw [init.2.2.2.2.1]; rfl
   | @snoc log mid after ev hprev hstep ih =>
     rw [ipEvolvedLogHasRoutes6_append, ih]
     have hr := ipEvolvedStep_routes6_eq hstep

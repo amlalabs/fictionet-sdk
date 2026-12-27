@@ -24,8 +24,8 @@ structure RoutesByProgram (view : IpAdmissionView) (now : U64) (g : Program) (cl
   sizes : ∀ e ∈ view.addresses4, e.«prefix».val ≤ 32
   soon : now.val < U64.max
   now : now.val = clock.toNat / 1000
-  rows : ∃ own, view.routes4 = rowsOf (g.routes.foldl (IpGiven.routeStep own) given.Routing.NONE) ∧
-    view.config.gateway4 = (g.routes.foldl (IpGiven.routeStep own) given.Routing.NONE).gateway4
+  rows : ∃ own, view.routes4 = rowsOf (g.routes.foldl (IpGiven.routeStep own g.routes) given.Routing.NONE) ∧
+    view.config.gateway4 = (g.routes.foldl (IpGiven.routeStep own g.routes) given.Routing.NONE).gateway4
   redirect : ∀ r, view.redirect4 = some r → Redirected g r.2.1.val
 
 theorem RoutesByProgram.kept {R MB : Usize} {host host' : StackDifftest.StackHost R MB} {now : U64} {g : Program} {clock : Int}
@@ -51,8 +51,8 @@ private theorem hopBack_cases (by_ : RoutesByProgram view host.now g clock) (pla
     (Straight nets (long p 16) (long p 12) ∧ hopBack host p tos = some (wordAt p 12)) ∨
     ¬ Straight nets (long p 16) (long p 12) ∧ (Redirected g (long p 12) ∨
       ∀ hop, hopBack host p tos = some hop ↔
-        (selectRoute4 (view).routes4 (wordAt p 12) host.now = some hop ∨
-          selectRoute4 (view).routes4 (wordAt p 12) host.now = none ∧ (view).config.gateway4 = hop ∧ hop ≠ 0#u32) ∧
+        (selectRoute4 (view).tried4 (wordAt p 12) host.now = some hop ∨
+          selectRoute4 (view).tried4 (wordAt p 12) host.now = none ∧ (view).config.gateway4 = hop ∧ hop ≠ 0#u32) ∧
         bcastHop4 (view).addresses4 hop = false) := by
   have own : takenDirect4 (view).addresses4 (wordAt p 16) (wordAt p 12) = false := by
     obtain ⟨e, member, same⟩ := plain_held plain.taken
@@ -60,7 +60,7 @@ private theorem hopBack_cases (by_ : RoutesByProgram view host.now g clock) (pla
       List.any_eq_true.mpr ⟨e, member, decide_eq_true (UScalar.eq_of_val_eq same)⟩
     simp [takenDirect4, held]
   have hop : hopBack host p tos = hop4WithStatic (view).config (view).addresses4 (view).redirect4
-      (selectRoute4 (view).routes4 (wordAt p 12) host.now) (wordAt p 16) (wordAt p 12) tos := by
+      (selectRoute4 (view).tried4 (wordAt p 12) host.now) (wordAt p 16) (wordAt p 12) tos := by
     rw [hopBack, IpAdmissionView.nextHop4, own, Bool.and_false, ite_eq_right Bool.false_ne_true]
   obtain ⟨zero, -, low, -, -, last⟩ := plain.2.2.2.2.2.2.2.2.2
   have direct := direct_iff (c := (view).config) by_.sizes (wordAt p 16) (wordAt p 12)
@@ -79,7 +79,7 @@ private theorem hopBack_cases (by_ : RoutesByProgram view host.now g clock) (pla
   refine .inr ⟨near, ?_⟩
   have away := mt direct.mp (mt justNear near)
   have static := hop4WithStatic_iff (view).config (view).addresses4
-    (selectRoute4 (view).routes4 (wordAt p 12) host.now) (wordAt p 16) (wordAt p 12) tos
+    (selectRoute4 (view).tried4 (wordAt p 12) host.now) (wordAt p 16) (wordAt p 12) tos
   simp only [wordAt_val, ite_eq_right away] at static
   cases learned : (view).redirect4 with
   | none => rw [learned] at hop; exact .inr fun next => by rw [hop]; exact static next
@@ -94,14 +94,15 @@ private theorem hopBack_cases (by_ : RoutesByProgram view host.now g clock) (pla
 
 /-- The routes of the program lead to the sender as IP's table does. -/
 private theorem chosen (by_ : RoutesByProgram view host.now g clock) : ∃ own,
-    (view).config.gateway4 = (g.routes.foldl (IpGiven.routeStep own) given.Routing.NONE).gateway4 ∧
-    LongestPrefixRoute4 ((rowsOf (g.routes.foldl (IpGiven.routeStep own) given.Routing.NONE)).map toSpecRoute4)
+    (view).config.gateway4 = (g.routes.foldl (IpGiven.routeStep own g.routes) given.Routing.NONE).gateway4 ∧
+    LongestPrefixRoute4 ((rowsOf (g.routes.foldl (IpGiven.routeStep own g.routes) given.Routing.NONE)).map toSpecRoute4)
       (wordAt p 12).bv (clock.toNat / 1000)
-      ((selectRoute4 (view).routes4 (wordAt p 12) host.now).map UScalar.bv) := by
+      ((selectRoute4 (view).tried4 (wordAt p 12) host.now).map UScalar.bv) := by
   obtain ⟨own, rows, gateway⟩ := by_.rows
-  have row := selectRoute4_longest (rowsOf (g.routes.foldl (IpGiven.routeStep own) given.Routing.NONE)) (wordAt p 12) host.now
-  rw [by_.now] at row
-  exact ⟨own, gateway, by rw [rows]; exact row⟩
+  have row := selectRoute4_longest_of_mem (order := (view).tried4) (rows := (view).routes4) (fun _ => mem_triedOrder)
+    (wordAt p 12) host.now
+  rw [by_.now, rows] at row
+  exact ⟨own, gateway, row⟩
 
 /-- The host finds a first hop for the answer that surely has one. -/
 theorem hop_of_hasHop (by_ : RoutesByProgram view host.now g clock) (plain : PlainPacket nets most p)
@@ -112,15 +113,15 @@ theorem hop_of_hasHop (by_ : RoutesByProgram view host.now g clock) (plain : Pla
   obtain ⟨-, ⟨r, mem, leads, -⟩, legal⟩ := has.resolve_left far
   obtain ⟨own, gateway, row⟩ := chosen (p := p) by_
   have soon := by_.now ▸ by_.soon
-  have found {hop : U32} (router : selectRoute4 (view).routes4 (wordAt p 12) host.now = some hop ∨
-      selectRoute4 (view).routes4 (wordAt p 12) host.now = none ∧ (view).config.gateway4 = hop ∧ hop ≠ 0#u32) :
+  have found {hop : U32} (router : selectRoute4 (view).tried4 (wordAt p 12) host.now = some hop ∨
+      selectRoute4 (view).tried4 (wordAt p 12) host.now = none ∧ (view).config.gateway4 = hop ∧ hop ≠ 0#u32) :
       hopBack host p tos ≠ none := by
     obtain ⟨best, there, leads, via, longest⟩ := best_router by_.few soon row (gateway ▸ router)
     rw [wordAt_val] at leads longest
     have narrow := mt (bcastHop4_iff (view).addresses4 hop).mp (via ▸ legal best ⟨there, leads, longest⟩)
     rw [(hops hop).mpr ⟨router, Bool.eq_false_iff.mpr narrow⟩]
     exact Option.some_ne_none _
-  cases selected : selectRoute4 (view).routes4 (wordAt p 12) host.now with
+  cases selected : selectRoute4 (view).tried4 (wordAt p 12) host.now with
   | some hop => exact found (.inl selected)
   | none =>
     by_cases set : (view).config.gateway4 = 0#u32

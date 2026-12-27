@@ -86,8 +86,7 @@ theorem ipNativeEvolvedAt_wrap4_operative
         some ⟨redirectPathKey rs rd rt, natBytes 4 rg.val⟩ :=
     fun rs rd rt rg hred => (atSt.inv.paths.inForce rs rd rt rg hred)
   have hLongestSt : LongestPrefixRoute4 (st.routes4.map toSpecRoute4) (addr4 req.destination)
-      st.q.aged (selected.map UScalar.bv) := by
-    rw [atSt.routes4Eq]; exact longest
+      st.q.aged (selected.map UScalar.bv) := longest4_set (atSt.routes4Eq ▸ longest)
   have counted : SentCounted4 (EndpointsProofs.foldKey c₀.ipv4_id_key) after.sent4 :=
     inv'.sent4Ids.sentCountedAs (inv'.ident4Key.trans (by rw [atSt.cfgBase]))
   have hHostCfg : hostConfigTaking (hostConfigWithStatic (st.hostConfig c₀) selected none)

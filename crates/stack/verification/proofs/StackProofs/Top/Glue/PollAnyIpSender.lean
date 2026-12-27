@@ -80,7 +80,7 @@ theorem sendHost_of_off (off : c.any_ip = false) :
 
 /-- The sender is an address the step may count as the host's own. -/
 theorem senderOf_taking {c₀ : Config} {st : IpEvolvedState}
-    (anyIp : st.anyIp = c.any_ip) (addresses : st.addrs4 = e4) (rows4 : st.routes4 = r4) (rows6 : st.routes6 = r6)
+    (anyIp : st.anyIp = c.any_ip) (addresses : st.addrs4 = e4) (rows4 : st.tried4 = r4) (rows6 : st.tried6 = r6)
     (held : st.q.six.held = e6.held.map cidr6Of) (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6) :
     st.Taking c₀ clock (senderOf c e4 e6 r4 r6 clock rq) none := by
   have nothing : st.Taking c₀ clock {} none :=

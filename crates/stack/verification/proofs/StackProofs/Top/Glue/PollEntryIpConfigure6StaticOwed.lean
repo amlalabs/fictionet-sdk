@@ -178,9 +178,11 @@ theorem revalidate_owed6_assigned_v6_static_route_divergence_witness
     · apply UScalar.eq_of_val_eq
       have h50v : (50#u64).val = 50 := rfl
       have : ¬ (host.now.val < (50#u64).val) := h; omega
+  have order : triedOrder (·.prefix_len) host.default6 [v6StaticRouteA, v6StaticRouteB] = [v6StaticRouteA, v6StaticRouteB] :=
+    triedOrder_no_default (by decide)
   have hOw' : Owes (StackEffect.Tx.ipMem R MB) updated.icmp
       ([v4OwedFrame, v6UnicastFrame].filterMap (revalidate_frame6_static 0#u128 addrs rs 50#u64)) := by
-    simpa only [hGw0, Array.val_to_slice, hV6, hSix, hR6, hMax50] using hRev.owes
+    simpa only [hGw0, Array.val_to_slice, hV6, hSix, hR6, order, hMax50] using hRev.owes
   have hv4Eq : revalidate_frame6_static 0#u128 addrs rs 50#u64 v4OwedFrame = some v4OwedFrame :=
     revalidate_frame6_static_ipv4 0#u128 addrs rs 50#u64 v4OwedFrame (by decide)
   rw [List.filterMap_cons, hv4Eq, List.filterMap_cons, h50, List.filterMap_nil] at hOw'

@@ -41,8 +41,7 @@ theorem IpNativeUnifiedAt.record_header_never_quiet
     ⟨step, IpEvolvedEv.noEnd4 (IpEvolvedEv.endsReasm4_of_above above)⟩
   have runs := atSt.runs.snoc routed
   have runsInit : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st :=
-    runs_start_imp (fun _ hi =>
-      ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) runs
+    runs_any_start runs
   have timed : r.At (r.clock l now) [ev] := by
     intro event member t time
     rw [List.mem_singleton.mp member, show r.time ev = none from untimed] at time

@@ -452,8 +452,10 @@ theorem ipNativeEvolvedAt_header_tooLarge_v4_provisional
     refine ⟨sg4, (senderOf c e4 e6 r4 r6 s.host.now rq), atSt.sender_taking, ?_, ?_,
       below, above, up, down, time⟩
     · intro gw hgw
-      rw [atSt.routes4Eq, atSt.aged, hkey []]
-      simpa [addr4_natBytes] using hLpm gw hgw
+      rw [atSt.aged, hkey []]
+      have best := hLpm gw hgw
+      rw [← atSt.routes4Eq] at best
+      simpa [addr4_natBytes] using longest4_set best
     · rw [atSt.hostConfig_eq]
       refine ⟨{ st.q with paths := view }, ?_,
         wholeState_restore_staticRoutePathView st.q (redirOf s.host) false⟩
@@ -500,8 +502,10 @@ theorem ipNativeEvolvedAt_header_noRoute_v4_provisional
     refine ⟨sg4, (senderOf c e4 e6 r4 r6 s.host.now rq), atSt.sender_taking, ?_, ?_,
       below, above, up, down, time⟩
     · intro gw hgw
-      rw [atSt.routes4Eq, atSt.aged, hkey []]
-      simpa [addr4_natBytes] using hLpm gw hgw
+      rw [atSt.aged, hkey []]
+      have best := hLpm gw hgw
+      rw [← atSt.routes4Eq] at best
+      simpa [addr4_natBytes] using longest4_set best
     · rw [atSt.hostConfig_eq]
       refine ⟨{ st.q with paths := view }, ?_,
         wholeState_restore_staticRoutePathView st.q (redirOf s.host) false⟩

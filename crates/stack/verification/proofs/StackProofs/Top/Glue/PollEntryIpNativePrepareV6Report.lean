@@ -65,9 +65,9 @@ theorem native_v6_report_time_exceeded_3
   intro fullInv
   obtain ⟨addresses, read, bound, same⟩ := haddr6
   let source : U128 := ⟨BitVec.ofNat 128 (v6Src (wire inv0.val))⟩
-  let live := host.routes6.to_slice.val.take host.routes6_len.val
+  let tried := triedOrder (·.prefix_len) host.default6.val (host.routes6.to_slice.val.take host.routes6_len.val)
   obtain ⟨h', owe, run, core, last, owes, count, size, limit, outcome⟩ :=
-    v6_report_spec_3 (ipMem R MB) c e4 e6 g4 g6 ((selectRoute6 live source host.now).getD c.gateway6) host q now cast hml
+    v6_report_spec_3 (ipMem R MB) c e4 e6 g4 g6 ((selectRoute6 tried source host.now).getD c.gateway6) host q now cast hml
       hcfg { hok with } ⟨addresses, read, bound, same⟩ howes hsz_ge hadd_cap hlim hmono inv0 inv1 inv2 h40 hv6 hdst_nl
       (fun src from_ => by
         rw [show src = source from

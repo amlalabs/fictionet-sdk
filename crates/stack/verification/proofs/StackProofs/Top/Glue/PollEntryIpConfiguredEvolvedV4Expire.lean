@@ -77,6 +77,13 @@ structure V4TimedOutEvolvedPost
       (hostOf c e4 e6 g4 g6).local4 (destination4 z.header) = true ∧
       Expire4ReplyOk c₀ (hostOf c e4 e6 g4 g6) r4 r6 q.paths s.host.now.val z owe)
 
+/-- The reply may go over any of the longest routes, so the order they are tried in does not matter to it. -/
+theorem expire4ReplyOk_tried {c₀ : Config} {cfg : HostConfig} {r4 : List routes.Route4} {r6 : List routes.Route6}
+    {first4 first6 : Nat} {paths : HostPaths} {now : Nat} {z : Zero} {owe : List StackBoundary.Frame} :
+    Expire4ReplyOk c₀ cfg (triedOrder (·.prefix_len) first4 r4) (triedOrder (·.prefix_len) first6 r6) paths now z owe ↔
+      Expire4ReplyOk c₀ cfg r4 r6 paths now z owe := by
+  simp only [Expire4ReplyOk, firstHop_tried]
+
 private theorem no_expire4ReplyOk_of_suppressed
     {c₀ : Config} {cfg : HostConfig} {r4 : List routes.Route4} {r6 : List routes.Route6}
     {paths : HostPaths} {now : Nat} {z : Zero}

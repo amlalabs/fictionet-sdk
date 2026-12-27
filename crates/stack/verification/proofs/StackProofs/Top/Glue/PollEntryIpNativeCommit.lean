@@ -70,7 +70,7 @@ theorem IpNativeEvolvedInv.commit
     change.Fits c.gateway4 q ∧
     redirOf out.ip.host = change.redirect base ⟨c.gateway4, e4, r4⟩ ∧
     IpNativeEvolvedInv { c with gateway4 := change.gateway4, gateway6 := change.gateway6 }
-      change.addrs4 change.addrs6 change.routes4 change.routes6 g4 g6 out.ip q' := by
+      change.addrs4 change.addrs6 (triedRoutes4 out.ip) (triedRoutes6 out.ip) g4 g6 out.ip q' := by
   intro change q'
   have routing4 : routing4Of before.ip = ⟨c.gateway4, e4, r4⟩ := by
     obtain ⟨s4, read, _, taken⟩ := inv.addr4
@@ -78,7 +78,7 @@ theorem IpNativeEvolvedInv.commit
     subst this
     have addrs : liveAddrs4 before.ip = e4 := by
       rw [← taken]; simp only [Array.val_to_slice, liveAddrs4]
-    show (⟨before.ip.host.config.gateway4, liveAddrs4 before.ip, liveRoutes4 before.ip⟩ : IpRouting4) = _
+    show (⟨before.ip.host.config.gateway4, liveAddrs4 before.ip, triedRoutes4 before.ip⟩ : IpRouting4) = _
     rw [inv.cfgEq, addrs, inv.routes4Take]
   obtain ⟨post, fits, redirect, _, owed⟩ := commit_native
     (base := base) run inv.nativeBounds.toLiveBounds

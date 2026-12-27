@@ -25,7 +25,7 @@ open IpLayerTop.IpEvolvedState in
 /-- The host's own reading of its source addresses is the state's. -/
 theorem _root_.IpLayerTop.IpEvolvedState.takenFrom4_view {st : IpEvolvedState} {view : IpAdmissionView}
     (anyIp : view.config.any_ip = st.anyIp) (addresses : view.addresses4 = st.addrs4)
-    (routes : view.routes4 = st.routes4) (source destination : U32) :
+    (routes : view.tried4 = st.tried4) (source destination : U32) :
     st.takenFrom4 view.stored source destination = view.takenFrom4 source destination := by
   unfold takenFrom4 IpAdmissionView.takenFrom4
   rw [takes4_view anyIp addresses routes, ← addresses]
@@ -46,7 +46,7 @@ theorem RoutedRedirectTaken.event {w : List UInt8} {link : StackBoundary.LinkCas
       (r4 = [] ∨ NoStaleRoute4 (redirOf h') paths) ∧
       (∀ e ∈ paths.routes, e.key.ipv6 = true → e ∈ q.paths.routes) ∧
       ∀ {c₀ : Config} {st : IpEvolvedState}, st.hostConfig c₀ = hostOf c e4 e6 g4 g6 → st.anyIp = c.any_ip →
-        st.addrs4 = e4 → st.routes4 = r4 → st.q.paths = q.paths →
+        st.addrs4 = e4 → st.tried4 = r4 → st.q.paths = q.paths →
         (asked = {} ∨ (arrived.val = st.q.aged ∨ arrived.val = s.host.now.val ∨
           (st.q.aged = s.host.now.val ∧ arrived.val ≤ s.host.now.val)) ∧ st.Taking c₀ arrived asked (some w)) →
         RedirectAnswer4 c₀ st s.host.now.val w link act sg taken paths ∧
@@ -57,11 +57,8 @@ theorem RoutedRedirectTaken.event {w : List UInt8} {link : StackBoundary.LinkCas
     (ipAdmissionView s.host).redirectTaking arrived asked w, run, now_, limit, rfl, rfl, ?_, inv', stale, keep,
     fun cfg anyIp addresses routes4 paths_ askedOk => ?_⟩
   · intro gw is
-    have longest := selectRoute4_longest (s.host.routes4.to_slice.val.take s.host.routes4_len.val)
-      (wireDestination4 ((payload4 w).drop 8)) s.host.now
-    have listed : s.host.routes4.to_slice.val.take s.host.routes4_len.val = r4 := by
-      rw [Array.val_to_slice]; exact inv.routes4Take
-    rw [listed, is] at longest
+    have longest := selectRoute4_longest r4 (wireDestination4 ((payload4 w).drop 8)) s.host.now
+    rw [is] at longest
     exact ⟨_, longest⟩
   rename_i st
   have same_ (a b : U32) : st.takenFrom4 s.host.now a b = (ipAdmissionView s.host).takenFrom4 a b :=
@@ -81,7 +78,7 @@ theorem RoutedRedirectTaken.event {w : List UInt8} {link : StackBoundary.LinkCas
 clock, whatever the host owes. -/
 theorem native_v4_deliver_redirect_taking
     (cfg : ({ st with q := q } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6)
-    (anyIp : st.anyIp = c.any_ip) (addresses : st.addrs4 = e4) (routes4 : st.routes4 = r4)
+    (anyIp : st.anyIp = c.any_ip) (addresses : st.addrs4 = e4) (routes4 : st.tried4 = r4)
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
     (now : U64) (moved_ : r4 = [] ∨ now.val ≤ s.host.now.val) (normalized : callNow now = now) (aged : q.aged = s.host.now.val)
@@ -161,8 +158,8 @@ theorem native_v4_deliver_redirect_taking
   unfold IpNativeRoutedStep RoutedOver
   dsimp only
   rw [cfg, askedIs]
-  exact ⟨hp1v, ⟨hwf, hwh, haddr, hclean⟩, taken_source_route_allowed taken, recv, by rw [routes4]; exact selected, paths, owed, answer, moved,
-    keep, rfl⟩
+  exact ⟨hp1v, ⟨hwf, hwh, haddr, hclean⟩, taken_source_route_allowed taken, recv,
+    fun gw is => (selected gw is).imp fun _ best => longest4_set (routes4 ▸ best), paths, owed, answer, moved, keep, rfl⟩
 
 #print axioms RoutedRedirectTaken.event
 #print axioms native_v4_deliver_redirect_taking

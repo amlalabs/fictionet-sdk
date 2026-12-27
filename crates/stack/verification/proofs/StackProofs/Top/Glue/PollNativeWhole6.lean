@@ -26,7 +26,7 @@ variable {R MB : Usize} {c₀ : Config} {hosted : Hosted} {s s' : StackDriven.Ip
   {a : fictionet_core.layer.Arrival RfcFormIpReading.IpLayerUp fictionet_interface_packets.Taken}
 
 /-- With no route the host takes in no address. -/
-theorem takenFor6_free (free : st.routes6 = []) (at_ : U64) {p : List UInt8} : st.takenFor6 c₀ at_ p = {} := by
+theorem takenFor6_free (free : st.tried6 = []) (at_ : U64) {p : List UInt8} : st.takenFor6 c₀ at_ p = {} := by
   have takes : ∀ d, st.takes6 at_ d = false := fun d => by simp [IpEvolvedState.takes6, free, selectRoute6_nil]
   simp [IpEvolvedState.takenFor6, takes]
 

@@ -42,8 +42,8 @@ theorem ipNativeUnifiedRel_notice_parameters_quiet
   obtain ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, htail⟩ := rel
   obtain ⟨host, params, hnow1, hsix1, -, -, hredir1, -, inv1⟩ :=
     ipNativeEvolvedInv_link_parameters atSt.inv p_
-  have hlim1 : tableLimits host = tableLimits s.host :=
-    (SameFitted.of (IpLayerTop.link_parameters_reads StackDriven.ipMem_laws params)).settled.limits
+  have settled : SameSettled s { s with host := host } :=
+    (SameFitted.of (IpLayerTop.link_parameters_reads StackDriven.ipMem_laws params)).settled
   let seen := RfcFormIpReading.ipLinkParametersOf p_
   let q' := { st.q with linkMtu6 := linkMtuAfter c.mtu.val st.q.linkMtu6 seen }
   by_cases same : host.six.router = p_.router
@@ -64,12 +64,12 @@ theorem ipNativeUnifiedRel_notice_parameters_quiet
     exact atSt.notice_arrives_quiet (ev := .evolved (.normal (.linkMtu seen))) htail (ipEvQuiet_of_normal _) rfl
       (arrive_parameters now p_ params router lower)
       (st' := { st with q := q' }) { atSt with
-        places := atSt.places.kept (by rw [hhost]; exact hlim1)
+        places := atSt.places.kept (by rw [hhost]; exact settled.limits)
+        tables := (settled.trans (SameFitted.of_host hhost).settled).liveTables_eq.trans atSt.tables
         runs := runs
         inv := inv'
         noStale4 := by rw [hhost]; show r4 = [] ∨ NoStaleRoute4 (redirOf host) _; rw [hredir1]; exact atSt.noStale4
-        kept := kept_native_routed_append (runs_start_imp (fun _ hi =>
-            ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) runs) atSt.kept
+        kept := kept_native_routed_append (runs_any_start runs) atSt.kept
           rfl rfl .nil .nil
         control := atSt.control.step step
         left := atSt.left.append (by simp)
@@ -89,7 +89,7 @@ theorem ipNativeUnifiedRel_notice_parameters_quiet
       simp only [changed, ↓reduceIte]; exact post.run
     exact atSt.reconfig6_arrives_quiet htail { s with host := host } q' inv1 hnow1 rfl rfl hredir1 rfl six1 rfl rfl
       inv1.mtu_of_installed { st.q.six with router := seen.router } inv1.six.configured inv1.six.gateway rfl (.linkMtu seen)
-      rfl hlim1
+      rfl settled
       (Or.inl ⟨seen, rfl, by dsimp only [q']; rw [atSt.hostConfig_eq, hostOf_mtu6]⟩)
       rfl s2 post (router_differs inv1.six.router same) (fun _ lower => arrive_parameters now p_ params router lower)
 

@@ -178,6 +178,7 @@ structure IpConfiguredPostCommit
     min routing.routes4_len.val (min 8 before.ip.host.route_limits.1.val)
   routes6LenEq : out.ip.host.routes6_len.val =
     min routing.routes6_len.val (min 8 before.ip.host.route_limits.2.val)
+  defaultsEq : out.ip.host.default4 = 0#usize ∧ out.ip.host.default6 = 0#usize
   routes4Eq : liveRoutes4 out.ip = routing.routes4.val.take out.ip.host.routes4_len.val
   routes6Eq : liveRoutes6 out.ip = routing.routes6.val.take out.ip.host.routes6_len.val
   redirect : out.ip.host.redirect4_set = false ∨ redirOf out.ip.host = redirOf before.ip.host
@@ -465,6 +466,15 @@ private theorem stack_configure_post_commit_native_with_events
     rw [sixFrame]
     show redirOf stages.gatewaySet.host = _
     rw [frame, keptEq]; rfl
+  have hDefaults : out.ip.host.default4 = 0#usize ∧ out.ip.host.default6 = 0#usize := by
+    obtain ⟨_, ran⟩ := IpEffect.configured_to_run (StackEffect.Tx.ipMem R MB) _ _ stages.configureIp
+    rw [sixFrame]
+    show stages.gatewaySet.host.default4 = _ ∧ stages.gatewaySet.host.default6 = _
+    rw [frame]
+    show stages.configured.host.default4 = _ ∧ stages.configured.host.default6 = _
+    have first := StackEffect.install_routes_defaults stages.routes
+    rw [ran.outEq]
+    exact first
   let es₂ : List IpConfigEv := .clearAddrs4 :: es1 ++ [
     .installRoutes (liveRoutes4 { before.ip with host := stages.routed })
       (liveRoutes6 { before.ip with host := stages.routed }),
@@ -491,7 +501,7 @@ private theorem stack_configure_post_commit_native_with_events
     sixDeprecated := by rw [hSixDp6, asked, hSixBefore]
     sixValid := fun e he => by rw [hSixAddrs6] at he; exact hS6Valid e (List.mem_of_mem_take he)
     routes4LenEq := hR4LenOut, routes6LenEq := hR6LenOut
-    routes4Eq := hR4EqOut, routes6Eq := hR6EqOut
+    defaultsEq := hDefaults, routes4Eq := hR4EqOut, routes6Eq := hR6EqOut
     redirect := by
       rw [hRedirOut, hRedSet6]
       have same : ipV.host.redirect4_set = stages.gw.kept.redirect4_set := by

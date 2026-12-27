@@ -348,7 +348,7 @@ private theorem ipNativeEvolvedAt_refused_v4_datagram_of_lt_576
       change Whole.Step (st0.hostConfig c₀) ipChoices q0 _ qa
       rw [hHost0]; exact hStepA))
   have hRunInitR : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [evr, eva]) { st with q := qa } :=
-    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRunsA
+    runs_any_start hRunsA
   have hKeptR : Kept r RfcFormIpReading.ipReading (l ++ [evr, eva]) (h ++ [.above (.refusal why)]) :=
     kept_native_evolved_append hRunInitR atSt.kept
       (by simp [ipEvolvedBelow, eva, evr, Whole.whole, Machines.Rfc.ofSteps, tookBelow])
@@ -416,7 +416,7 @@ theorem ipNativeEvolvedRel_refused_v4_of_lt_576
       let ev' : Whole.Ev := .errorBack pr.val (RfcFormIpReading.ipErrorOf er)
       have hRuns' := atSt.snoc_normal (q' := st.q) (ev := ev') rfl (by intro hr; cases hr)
       have hRunInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.normal ev']) st :=
-        runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRuns'
+        runs_any_start hRuns'
       have hKept' : Kept r RfcFormIpReading.ipReading (l ++ [.normal ev'])
           (h ++ [.above (.refusal (.Neither (.Upward (.Error pr er))))]) :=
         kept_native_evolved_append hRunInit' atSt.kept

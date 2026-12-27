@@ -22,8 +22,8 @@ structure SendView (c₀ c : Config) (e4 : List Cidr4) (e6 : Addresses6) (r4 : L
   host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6
   anyIp : st.anyIp = c.any_ip
   addresses : st.addrs4 = e4
-  rows4 : st.routes4 = r4
-  rows6 : st.routes6 = r6
+  rows4 : st.tried4 = r4
+  rows6 : st.tried6 = r6
   held : st.q.six.held = e6.held.map cidr6Of
 
 theorem IpNativeEvolvedAt.sendView {e4₀ g4 g6 six₀ ctor s l h}
@@ -47,11 +47,13 @@ theorem send6_step {ev : Whole.Ev} {q' : Whole.State} {selected : Option U128} {
       LongestPrefixRoute6 (r6.map toSpecRoute6) dst clock.val (some router.bv))
     (step : Whole.Step (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none selected)
       (senderOf c e4 e6 r4 r6 clock rq)) ipChoices st.q ev q')
-    (quiet : ¬ ev.SetsHost := by not_sets_host) (silent : ev.readsIds4 = false := by reads_no_ids4) :
+    (quiet : ¬ ev.SetsHost := by not_sets_host) (silent : ev.readsIds4 = false := by reads_no_ids4)
+    (stays : st.after ev q' = { st with q := q' } := by rfl) :
     IpEvolvedStep c₀ st (sendEv ev clock (senderOf c e4 e6 r4 r6 clock rq) none selected)
       { st with q := q' } :=
   sendEv_step steady plain aged.symm (view.taking clock) datagram (fun _ h => nomatch h)
-    (fun router chosen => ⟨dst, by rw [view.rows6]; exact longest router chosen⟩) (by rw [view.host]; exact .quiet step silent) quiet
+    (fun router chosen => ⟨dst, longest6_set (view.rows6 ▸ longest router chosen)⟩)
+    (by rw [view.host]; exact .quiet step silent) quiet stays
 
 end SendView
 

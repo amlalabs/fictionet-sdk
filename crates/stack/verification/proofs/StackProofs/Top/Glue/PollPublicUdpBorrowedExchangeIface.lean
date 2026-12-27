@@ -220,7 +220,10 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
     v4 := hostPlaces, v4_len := 1#usize, last4 := (0#u32, none), last4_until := core.num.U64.MAX }
   let link1 : LinkLayerState.ArrayLink := { s0.stack.link with
     addresses := linkPlaces, addresses_len := 1#usize, arp_due := core.num.U64.MAX }
-  have emptyRoutes := install_routes_none_id h r4 r6 rfl rfl l6 l6u
+  have firstDefaults : s0.stack.ip.host.default4 = 0#usize ∧ s0.stack.ip.host.default6 = 0#usize := by
+    rw [ipEq, configured.outEq]
+    exact (ip_new_first_defaults ipNew :)
+  have emptyRoutes := install_routes_none_id h r4 r6 firstDefaults rfl rfl l6 l6u
   let ip1 : StackEffect.StackIp R0 MB0 := { s0.stack.ip with host := h }
   obtain ⟨wCfg, configuredIp, applyConfig⟩ := fresh_ip_configured ip1 (mtu := 1500#usize) (by decide)
     (by change s0.stack.ip.host.config.mtu = _; rw [cfgEq]; rfl) mtu6

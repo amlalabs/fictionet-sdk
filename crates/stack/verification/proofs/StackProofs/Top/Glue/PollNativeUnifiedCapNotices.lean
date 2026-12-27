@@ -30,6 +30,21 @@ theorem routes6Clean_strip6 (r6 : List routes.Route6) (paths : HostPaths) :
     IpNativeStaticRoutes6Clean r6 (strip6 paths) :=
   fun _ _ member => by simpa using (List.mem_filter.mp member).2
 
+/-- Quiet-tail arrival clause of a notice that answers `Done` and adds quiet events. -/
+theorem IpNativeUnifiedAt.notice_done_quiet
+    {c₀ c c' e4₀ e4 e4' e6 e6' r4 r4' r6 r6' g4 g6 six₀ ctor l₀ s s' l h st st' now b es}
+    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (htail : EventTailFrom IpEvQuiet l₀ l) (hquiet : ∀ ev ∈ es, IpEvQuiet ev)
+    (at_ : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now) es)
+    (run : (ipTakes R MB).arrive s now b = ok (.Done, s'))
+    (next : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c' e4' e6' r4' r6' s'
+      (l ++ es) (h ++ .below b :: Machines.Calls.answer .Done) st') :
+    IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now b :=
+  ⟨.Done, s', run, trivial, .inl ⟨es, fun _ => ⟨⟨_, _, _, _, _, _, next⟩, htail.append hquiet⟩, at_,
+    ipNativeRouted_onTime_of_runs atSt.runsInit (fun k r hm _ => atSt.inv.sound k r hm)
+      next.runsInit next.inv.heldNone (next.inv.owedFits next.mtu_eq_base) at_,
+    nofun, nofun⟩⟩
+
 /-- Quiet-tail arrival clause of a notice that answers `Done` and adds one quiet untimed event. -/
 theorem IpNativeUnifiedAt.notice_arrives_quiet
     {c₀ c c' e4₀ e4 e4' e6 e6' r4 r4' r6 r6' g4 g6 six₀ ctor l₀ s s' l h st st' now b ev}
@@ -39,17 +54,9 @@ theorem IpNativeUnifiedAt.notice_arrives_quiet
     (run : (ipTakes R MB).arrive s now b = ok (.Done, s'))
     (next : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c' e4' e6' r4' r6' s'
       (l ++ [ev]) (h ++ .below b :: Machines.Calls.answer .Done) st') :
-    IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now b := by
-  have hAt : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At
-      ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now) [ev] := by
-    intro x hx t ht
-    rw [List.mem_singleton.mp hx, untimed] at ht; cases ht
-  exact ⟨.Done, s', run, trivial, Or.inl ⟨[ev],
-    fun _ => ⟨⟨_, _, _, _, _, _, next⟩, htail.append fun x hx => by simp at hx; subst hx; exact hquiet⟩, hAt,
-    ipNativeRouted_onTime_of_runs atSt.runsInit (fun k r hm _ => atSt.inv.sound k r hm)
-      next.runsInit next.inv.heldNone
-      (next.inv.owedFits next.mtu_eq_base) hAt,
-    (fun held => by cases held), (fun _ up => by cases up)⟩⟩
+    IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now b :=
+  atSt.notice_done_quiet htail (List.forall_mem_singleton.mpr hquiet)
+    (List.forall_mem_singleton.mpr fun _ timed => by rw [untimed] at timed; cases timed) run next
 
 /-- The arrival clause of a notice that answers `Done` and adds one event without a time. -/
 theorem IpNativeUnifiedAt.notice_arrives
@@ -85,7 +92,7 @@ theorem IpNativeUnifiedAt.reconfig6_arrives_quiet
     (hvgw : v.gateway = routerOf six1.gateway) (hvrt : v.router = routerOf six1.router)
     (evW : Whole.Ev)
     (made : v = sixAfterReport st.q.six evW)
-    (hlim1 : tableLimits s1.host = tableLimits s.host)
+    (settled : SameSettled s s1)
     (hCase : (∃ lp, evW = .linkMtu lp ∧
         q1 = { st.q with linkMtu6 := linkMtuAfter (st.hostConfig c₀).mtu6 st.q.linkMtu6 lp }) ∨
       (∃ ar, evW = .linkAddress ar ∧ q1 = st.q))
@@ -119,8 +126,7 @@ theorem IpNativeUnifiedAt.reconfig6_arrives_quiet
           paths := strip6 q1.paths
           owed := q1.owed.filterMap ((st.reconfigView c₀ e6' (gatewayOf six1)).recheck .V6 now6) } }
   have hReport : SixAfterReport st.places6 st.q.six evW six' :=
-    (atSt.places.kept hlim1).reported (ipNativeRoutedRuns_places6 atSt.runs) rfl made
-      differs
+    (atSt.places.kept settled.limits).reported (ipNativeRoutedRuns_places6 atSt.runs) rfl made differs
   have hHeld : six'.held = e6'.held.map (fun e => (natBytes 16 e.address.val, e.«prefix».val)) := inv3.six.held
   have hNetworks : six'.configured.map (·.cidr) = e6'.configured.map cidr6Of := by
     show v.configured.map (·.cidr) = _
@@ -141,7 +147,10 @@ theorem IpNativeUnifiedAt.reconfig6_arrives_quiet
       cfgBase := by
         show { c with gateway6 := gatewayOf six1 } = { st.settings c₀ with gateway4 := st.gateway4, gateway6 := gatewayOf six1 }
         rw [atSt.cfgBase]
-      places := atSt.places.kept (by rw [hhost, post.shape]; exact hlim1)
+      places := atSt.places.kept (by rw [hhost, post.shape]; exact settled.limits)
+      tables := by
+        rw [(SameFitted.of_host hhost).settled.liveTables_eq, post.shape]
+        exact settled.liveTables_eq.trans atSt.tables
       runs := hRuns
       inv := inv3
       noStale4 := by
@@ -149,8 +158,7 @@ theorem IpNativeUnifiedAt.reconfig6_arrives_quiet
         rw [hpaths1]; exact noStaleRoute4_strip6 atSt.noStale4
       clean6 := routes6Clean_strip6 r6 q1.paths
       v6_entries := by show ReasmV6Inv _ q1.reasm; rw [hreasm1]; exact atSt.v6_entries
-      kept := kept_native_routed_append (runs_start_imp (fun _ hi =>
-          ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRuns) atSt.kept
+      kept := kept_native_routed_append (runs_any_start hRuns) atSt.kept
         ((List.flatMap_singleton ..).trans hB) rfl .nil .nil
       control := atSt.control.step hStep (by rcases hCase with ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩ <;> rfl)
       left := atSt.left.append (by simp)
@@ -176,7 +184,7 @@ theorem IpNativeUnifiedAt.reconfig6_arrives
     (hvgw : v.gateway = routerOf six1.gateway) (hvrt : v.router = routerOf six1.router)
     (evW : Whole.Ev)
     (made : v = sixAfterReport st.q.six evW)
-    (hlim1 : tableLimits s1.host = tableLimits s.host)
+    (settled : SameSettled s s1)
     (hCase : (∃ lp, evW = .linkMtu lp ∧
         q1 = { st.q with linkMtu6 := linkMtuAfter (st.hostConfig c₀).mtu6 st.q.linkMtu6 lp }) ∨
       (∃ ar, evW = .linkAddress ar ∧ q1 = st.q))
@@ -190,6 +198,6 @@ theorem IpNativeUnifiedAt.reconfig6_arrives
       (ipTakes R MB).arrive s now b = ok (.Done, s3)) :
     IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now b :=
   (atSt.reconfig6_arrives_quiet (l₀ := l) (.refl) s1 q1 inv1 hnow1 haged1 hreasm1 hredir1 hpaths1
-    six1 haddr hlen hMtuOk v hconf hvgw hvrt evW made hlim1 hCase hB s2 post differs run).imp (·.1)
+    six1 haddr hlen hMtuOk v hconf hvgw hvrt evW made settled hCase hB s2 post differs run).imp (·.1)
 
 end StackGlue.Poll

@@ -94,71 +94,6 @@ theorem dispatch_notice {U : Type} (UpperInst : Upper U)
   obtain ⟨next, told⟩ := hupper informed
   exact ⟨informed, next, handed, told⟩
 
-/-- A pull before both deadlines hands up the head of the physical FIFO and
-pops it; when the ring held the ordinary limit and the router is untold, it
-queues the router report again (`retried l`). It keeps the outbound queue
-and timers, and the ND state but the router told.
-Restated from `l2.owed_up = l.owed_up ∧ l2.owed_up_len.val = n ∧ l2.nd = l.nd ∧
-ringElems l.owed_up.val l.owed_up_start.val (n + 1) 32 = item :: ringElems l2.owed_up.val
-l2.owed_up_start.val n 32`: on the current code a pop from a full ring retries the router report,
-which changes the ring and `router_told` (native test
-`a_full_notice_queue_does_not_hide_router_expiry`, crates/layers/link/tests/suite/nd.rs). The premise
-`upward_notices ≤ 32` is new: without it the retry writes past the 32-place ring and the pull
-fails (Lean check: owed_up_len = upward_notices = 49, head 15, Ethernet, untold router). -/
-theorem pull_owed_up_before_due_with_order (l : LinkLayerState.ArrayLink) (now : U64) (n : Nat)
-    (hlen : l.owed_up_len.val = n + 1) (hstart : l.owed_up_start.val < 32)
-    (hlnow : l.now.val < l.due.val) (hnow : now.val < l.due.val)
-    (harp : max now.val l.now.val < l.arp_due.val) (hnotices : l.upward_notices.val ≤ 32) (hnext : l.nd.router_next.val < 2) :
-    ∃ (item : fictionet_layer_link.OwedUp) (l2 : LinkLayerState.ArrayLink),
-      Std.Array.index_usize l.owed_up l.owed_up_start = ok item ∧
-      fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
-        LinkLayerState.Mem l now = ok (.Up (LinkLayerState.queuedNotice item), l2) ∧
-      (retried l = [] → l2.owed_up = l.owed_up) ∧ l2.owed_up_start.val < 32 ∧
-      l2.owed_up_len.val = n + (retried l).length ∧
-      l2.now.val < l2.due.val ∧ l2.now.val < l2.arp_due.val ∧
-      l2.owed_len = l.owed_len ∧ l2.owed = l.owed ∧ l2.owed_start = l.owed_start ∧
-      l2.due = l.due ∧ l2.arp_due = l.arp_due ∧ l2.nd = { l.nd with router_told := l2.nd.router_told } ∧
-      LinkLayerState.ringElems l.owed_up.val l.owed_up_start.val (n + 1) 32 ++ retried l =
-        item :: LinkLayerState.ringElems l2.owed_up.val l2.owed_up_start.val l2.owed_up_len.val 32 ∧
-      l2.medium = l.medium ∧ l2.upward_notices = l.upward_notices ∧
-      untoldRouter l2 + (retried l).length = untoldRouter l := by
-  have hlength : l.owed_up.val.length = 32 := l.owed_up.property
-  have hindex : l.owed_up_start.val < l.owed_up.val.length := by simpa only [hlength] using hstart
-  obtain ⟨item, head, value⟩ := ok_of_spec
-    (Std.Array.index_usize_spec l.owed_up l.owed_up_start hindex)
-  have ndQuiet : max now.val l.now.val < l.due.val := by omega
-  obtain ⟨nextStart, nextLength, run, next, shorter⟩ :=
-    LinkLayerState.pull_queued_notice_before_due l now item head (by omega) hstart
-      (callTime_max_lt ndQuiet) (callTime_max_lt harp)
-  have nextLt : nextStart.val < 32 := by rw [next]; omega
-  obtain ⟨l2, retry, frame, kept, len2, untold, ring2⟩ :=
-    retry_spec l (if LinkLayerState.callNow now > l.now then LinkLayerState.callNow now else l.now)
-      nextStart nextLength shorter nextLt (fun _ => hnotices) hnext
-  have pull : fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
-      LinkLayerState.Mem l now = ok (.Up (LinkLayerState.queuedNotice item), l2) := by
-    rw [run]
-    dsimp only
-    rw [retry, Std.bind_ok]
-  have clock : (if LinkLayerState.callNow now > l.now then LinkLayerState.callNow now else l.now).val =
-      max (min now.val (U64.max - 1)) l.now.val := by
-    rw [LinkLayerState.advance_now_val]; omega
-  have nowEq : l2.now = (if LinkLayerState.callNow now > l.now then LinkLayerState.callNow now else l.now) := by
-    rw [frame]
-  have startEq : l2.owed_up_start = nextStart := by rw [frame]
-  refine ⟨item, l2, head, pull, kept, by rw [startEq]; exact nextLt, by rw [len2]; omega,
-    ?_, ?_, by rw [frame], by rw [frame], by rw [frame], by rw [frame], by rw [frame], by rw [frame],
-    ?_, by rw [frame], by rw [frame], untold⟩
-  · rw [nowEq, clock, frame]
-    exact callTime_max_lt ndQuiet
-  · rw [nowEq, clock, frame]
-    exact callTime_max_lt harp
-  · rw [startEq, ring2, LinkLayerState.ringElems_pop _ _ n 32 (by decide), List.cons_append]
-    congr 1
-    · rw [Nat.mod_eq_of_lt hstart]
-      simpa only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hindex,
-        Option.getD_some] using value.symm
-    · rw [next, (by omega : nextLength.val = n)]
-
 /-- What the drain has left to hand up: the notices owed up, the ARP
 resolutions that will fail into notices, and the router report a pop may
 retry (`untoldRouter`). Each pull that hands a notice up lowers it by one. -/
@@ -245,8 +180,8 @@ router is untold (`retried scanned`).
 Restated from `next = { scanned with owed_up_start := next.owed_up_start, owed_up_len :=
 next.owed_up_len } ∧ … ∧ next.owed_up_len.val = k`: the retry changes the ring and `router_told`
 (native test `a_full_notice_queue_does_not_hide_router_expiry`). The ring's order and the
-measure's fall are added; the premise that a full ring's limit fits the 32 places is new, as
-for `pull_owed_up_before_due_with_order`. -/
+measure's fall are added; the premise that a full ring's limit fits the 32 places is new:
+without it the retry writes past the 32-place ring and the pull fails. -/
 theorem pull_slow (l : ArrayLink) (now : U64) (scanned : ArrayLink)
     (slow : ¬ (l.owed_up_len = 0#usize ∧ now < l.due ∧ now < l.arp_due))
     (ndQuiet : (clockAfter l now).val < l.due.val)

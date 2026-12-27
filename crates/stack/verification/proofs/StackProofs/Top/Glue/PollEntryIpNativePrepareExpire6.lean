@@ -175,9 +175,9 @@ theorem ipNativeEvolvedInv_end_slot6
       sent4Ids := by rw [hcore.ident4, hnow1]; simpa [Whole.State.owe] using hinv_eff.sent4Ids
       heldNone := by exact hinv.heldNone
       routes4Len := by rw [hcore.routes4_len]; exact hinv.routes4Len
-      routes4Take := by show h1.routes4.val.take h1.routes4_len.val = r4; rw [hroutes.1, hcore.routes4_len]; exact hinv.routes4Take
+      routes4Take := by rw [← hinv.routes4Take, triedRoutes4, triedRoutes4, liveRoutes4, liveRoutes4, hroutes.1, hcore.routes4_len, hcore.default4]
       routes6Len := by rw [hcore.routes6_len]; exact hinv.routes6Len
-      routes6Take := by show h1.routes6.val.take h1.routes6_len.val = r6; rw [hroutes.2.1, hcore.routes6_len]; exact hinv.routes6Take
+      routes6Take := by rw [← hinv.routes6Take, triedRoutes6, triedRoutes6, liveRoutes6, liveRoutes6, hroutes.2.1, hcore.routes6_len, hcore.default6]
       agedLe := by rw [hnow1]; simpa [Whole.State.owe] using hinv_eff.agedLe
       slotsFrozen := by show (q.owe q.paths owe).slots = r1.count.val; rw [hfree_post.count_eq]; simpa [Whole.State.owe] using hinv.slotsFrozen
       ringFrozen := by show (q.owe q.paths owe).ring = h1.icmp.count.val; rw [hcore.icmp_count]; simpa [Whole.State.owe] using hinv.ringFrozen

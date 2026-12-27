@@ -98,7 +98,7 @@ private theorem rules_four {c : fictionet_layer_ip.Config} {log : List IpNativeR
     (runs : IpNativeRoutedRuns c [] [] [] publicInitialSix log st) : Four st := by
   induction log using List.reverseRecOn generalizing st with
   | nil =>
-    obtain ⟨-, -, -, -, initial, ⟨-, router, -⟩, -⟩ := ipNativeRoutedRuns_nil_inv runs
+    obtain ⟨-, -, -, -, -, -, initial, ⟨-, router, -⟩, -⟩ := ipNativeRoutedRuns_nil_inv runs
     exact ⟨initial.1.1 ▸ (fun _ no => nomatch no), fun g mem => gateway_four (router ▸ mem)⟩
   | append_singleton log e ih => obtain ⟨_, runs, step⟩ := ipNativeRoutedRuns_snoc_inv runs; exact (ih runs).step step
 

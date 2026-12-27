@@ -18,7 +18,7 @@ open IpLayerTop.IpAdmissionView in
 theorem _root_.IpLayerTop.IpAdmissionView.sends4_iff (view : IpAdmissionView) (source : U32) :
     view.sends4 source = true ↔ view.holds4 source = true ∨
       (view.config.any_ip = true ∧ unicastSource4 source = true ∧
-        (∃ gateway, selectRoute4 view.routes4 source view.stored = some gateway ∧
+        (∃ gateway, selectRoute4 view.tried4 source view.stored = some gateway ∧
           view.holds4 gateway = true) ∧ bcast4 view.addresses4 source = false) := by
   simp only [sends4, takes4, Bool.or_eq_true, Bool.and_eq_true, Option.any_eq_true, and_assoc,
     Bool.not_eq_true']
@@ -27,7 +27,7 @@ open IpLayerTop.IpAdmissionView in
 theorem _root_.IpLayerTop.IpAdmissionView.sends6_iff (view : IpAdmissionView) (source : U128) :
     view.sends6 source = true ↔ view.holds6 source = true ∨
       (view.config.any_ip = true ∧ unicastSource6 source = true ∧
-        ∃ gateway, selectRoute6 view.routes6 source view.stored = some gateway ∧
+        ∃ gateway, selectRoute6 view.tried6 source view.stored = some gateway ∧
           view.holds6 gateway = true) := by
   simp only [sends6, Bool.or_eq_true, Bool.and_eq_true, Option.any_eq_true, and_assoc]
 

@@ -119,8 +119,7 @@ theorem _root_.StackGlue.Poll.IpNativeUnifiedRel.routing_read {R MB : Usize}
     (congrArg (·.gateway4) native.cfgEq).trans (congrArg (·.gateway4) actual.cfgBase)
   exact ⟨addrs.trans (actual.addrs4Eq.trans native.live.1.symm),
     (congrArg (·.configured) six).trans actual.inv.six.configured, gateway.trans gatewayRead.symm,
-    routes4.trans (actual.routes4Eq.trans actual.inv.routes4Take.symm),
-    routes6.trans (actual.routes6Eq.trans actual.inv.routes6Take.symm)⟩
+    routes4.trans (congrArg Prod.fst actual.tables).symm, routes6.trans (congrArg Prod.snd actual.tables).symm⟩
 
 /-- Every control run of the records has the native IP table's static addressing and routes. -/
 theorem ip_routing_read {state : p.State} {m : PublicModel p} {s : Settings} {st : IpLayerTop.IpEvolvedState}

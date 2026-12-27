@@ -87,7 +87,8 @@ theorem ipNativeAdmittedOperations_of_empty_routes
     (routes4_len_eq_zero_of_liveRoutes4_nil (emptyRoutes rel).1)
   arrive := arrive
   header := fun rq rel =>
-    ipNativeEvolvedRel_header_of_empty_routes rq rel (emptyRoutes rel).1 (emptyRoutes rel).2
+    ipNativeEvolvedRel_header_of_empty_routes rq rel (triedRoutes4_eq_nil.mpr (emptyRoutes rel).1)
+      (triedRoutes6_eq_nil.mpr (emptyRoutes rel).2)
   prepare := fun now rel hClk =>
     ipNativeEvolvedRel_prepare_spec_of_routes4_empty now rel hClk
       (routes4_len_eq_zero_of_liveRoutes4_nil (emptyRoutes rel).1)

@@ -1,3 +1,4 @@
+import IpLayer.Top.Form.Stays
 import StackProofs.Top.Glue.PollAnyIpNothingTaken4
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuRefuse
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalHighMtu
@@ -138,7 +139,7 @@ theorem ipNativeEvolved_v4_done_close
           change Whole.Step (({ st with q := q1 } : IpEvolvedState).hostConfig c₀) ipChoices q1 _ q1
           rw [hHost1]; exact hstep4))
   have hRunInit1 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ (pre ++ [ev4])) { st with q := q1 } :=
-    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRuns1
+    runs_any_start hRuns1
   have hKept1 : Kept r RfcFormIpReading.ipReading (l ++ (pre ++ [ev4]))
       (h ++ .below (.Packet (.Ipv4 p link)) :: Machines.Calls.answer .Done) := by
     rcases hpreCase with ⟨rfl, _, _⟩ | ⟨k4, k6, rfl, _, _, _⟩ <;>
@@ -203,7 +204,8 @@ theorem ipNativeEvolvedAt_v4_entered_untimed
     (hU : List.Forall₂ RfcFormIpReading.ipReading.up (ups xs) ([IpEvolvedEv.normal ev].flatMap (ipEvolvedUp c₀)))
     (hD : List.Forall₂ RfcFormIpReading.ipReading.down (downs xs) ([IpEvolvedEv.normal ev].flatMap (ipEvolvedDown c₀)))
     (quiet : ¬ ev.SetsHost := by not_sets_host) (silent : ev.readsIds4 = false := by reads_no_ids4)
-    (limits : tableLimits s'.host = tableLimits s.host := by keeps_places) :
+    (limits : tableLimits s'.host = tableLimits s.host := by keeps_places)
+    (stays : ({ st with q := q1 } : IpEvolvedState).after ev q' = { st with q := q' } := by rfl) :
     IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ (pre ++ [.normal ev])) (h ++ xs) { st with q := q' } ∧
       (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).At ((ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).clock l now) (pre ++ [.normal ev]) ∧
       Machines.Calls.OnTime (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) l (pre ++ [.normal ev])
@@ -220,13 +222,13 @@ theorem ipNativeEvolvedAt_v4_entered_untimed
   have hRuns1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
       (l ++ (pre ++ [.normal ev])) { st with q := q' } := by
     rw [← List.append_assoc]
-    exact .snoc hRunsP (IpEvolvedStep.normal quiet q' hnr (by
+    exact .snoc hRunsP (IpEvolvedStep.normal_stays quiet q' hnr (by
       change Whole.Step (({ st with q := q1 } : IpEvolvedState).hostConfig c₀) ipChoices q1 _ q'
-      rw [hHost1]; exact hstep) silent)
+      rw [hHost1]; exact hstep) silent stays)
   have hRunInitP : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ pre) { st with q := q1 } :=
-    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRunsP
+    runs_any_start hRunsP
   have hRunInit1 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ (pre ++ [.normal ev])) { st with q := q' } :=
-    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRuns1
+    runs_any_start hRuns1
   have hKeptP : Kept r RfcFormIpReading.ipReading (l ++ pre) h := by
     rcases hpreCase with ⟨rfl, _, _⟩ | ⟨k4, k6, rfl, _, _, _⟩
     · simpa using atSt.kept
@@ -295,7 +297,7 @@ theorem ipNativeEvolvedAt_v4_enter_at
       atSt.snoc_normal hStepA (by intro hr; cases hr)
     have hRunInit : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.normal (.age (max (callNow now).val s.host.now.val) k4 k6)])
         { st with q := q1 } :=
-      runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRuns
+      runs_any_start hRuns
     have hKept : Kept r RfcFormIpReading.ipReading (l ++ [.normal (.age (max (callNow now).val s.host.now.val) k4 k6)]) h := by
       simpa using kept_native_evolved_append (xs := []) hRunInit atSt.kept rfl rfl .nil .nil
     have hlatest : r.latest (l ++ [.normal (.age (max (callNow now).val s.host.now.val) k4 k6)]) = max (callNow now).val s.host.now.val := by

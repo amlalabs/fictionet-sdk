@@ -300,6 +300,9 @@ theorem bare_ip_loopback_configured_interface_quiet
       rw [ipEq, cfgWitness.outEq, hostEq, host.outEq]
       simp [IpEffect.clearedHost, IpEffect.hostNewState, owed.lenEq, NO_CONFIGURED6,
         initStackIpConfig, lay.addresses4Eq, hLim4, hReasmEarliest]
+  have firstDefaults : before.stack.ip.host.default4 = 0#usize ∧ before.stack.ip.host.default6 = 0#usize := by
+    rw [ipEq, cfgWitness.outEq]
+    exact (ip_new_first_defaults ipNew :)
   let s := before.stack
   let broadcasts := Array.repeat 4#usize 0#u32
   obtain ⟨kept, hostPlaces, linkPlaces, keeps, installed, hostHead, _⟩ :=
@@ -345,7 +348,8 @@ theorem bare_ip_loopback_configured_interface_quiet
       unfold bareIpLoopbackAddressing iface.Addressing.NONE; rfl
     have hostReset : ({ s.ip.host with v4_len := 0#usize } : StackHost R0 MB0) = s.ip.host := by
       rw [← hIp0Fields.2.2.2.2.2.2.1]
-    have emptyRt := install_routes_none_id h hIp0Fields.2.2.2.2.1 hIp0Fields.2.2.2.2.2.1 rfl rfl
+    have emptyRt := install_routes_none_id h hIp0Fields.2.2.2.2.1 hIp0Fields.2.2.2.2.2.1
+      firstDefaults rfl rfl
       hIp0Fields.2.2.2.2.2.2.2.2.2.2.1 hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.1
     have ip6 : Ip.configure6 (ipMem R0 MB0) configuredIp s.last_now (initEmptySlice Cidr6) fictionet_layer_ip.given.Routing.NONE.gateway6 =
         ok ip6Out := by

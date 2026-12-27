@@ -59,6 +59,7 @@ private structure FreshBareIpStack (s : Stack R0 MB0) : Prop where
   icmpEmpty : s.ip.host.icmp.len = 0#usize
   routes4Empty : s.ip.host.routes4_len = 0#usize
   routes6Empty : s.ip.host.routes6_len = 0#usize
+  firstDefaults : s.ip.host.default4 = 0#usize ∧ s.ip.host.default6 = 0#usize
   last6 : s.ip.host.last6 = (0#u128, 0#u128, none)
   last6Until : s.ip.host.last6_until = core.num.U64.MAX
   sixEmpty : s.ip.host.six.len = 0#usize
@@ -171,6 +172,7 @@ private theorem bare_ip_loopback_fresh (s : iface.InterfaceOf R0 MB0)
     icmpEmpty := quietIcmp
     routes4Empty := r4
     routes6Empty := r6
+    firstDefaults := by rw [ipEq, configured.outEq]; exact (ip_new_first_defaults ipNew :)
     last6 := cleared.1
     last6Until := cleared.2
     sixEmpty := sixLen
@@ -208,7 +210,7 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
     addresses_len := 1#usize
     arp_due := core.num.U64.MAX }
   have emptyRoutes := install_routes_none_id h fresh.routes4Empty fresh.routes6Empty
-    rfl rfl fresh.last6 fresh.last6Until
+    fresh.firstDefaults rfl rfl fresh.last6 fresh.last6Until
   let ip : StackEffect.StackIp R0 MB0 := { s.ip with host := h }
   obtain ⟨_, configuredIp, applyConfig⟩ := fresh_ip_configured ip (mtu := 1500#usize) (by decide)
     (by change s.ip.host.config.mtu = _; rw [fresh.config]; rfl) fresh.linkMtu6

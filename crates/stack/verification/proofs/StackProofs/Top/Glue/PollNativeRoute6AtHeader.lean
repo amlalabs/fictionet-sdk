@@ -53,7 +53,7 @@ theorem ipNative_route6_for_at_poll_clock
   have hTick : selectRoute6 r6 dst s.ip.host.now = selectRoute6 r6 dst (callNow s.last_now) := by
     by_cases hEmpty : r6 = []
     · simp only [hEmpty, selectRoute6_nil]
-    · have hLive : liveRoutes6 s.ip ≠ [] := by rwa [inv.routes6Take]
+    · have hLive : triedRoutes6 s.ip ≠ [] := by rwa [inv.routes6Take]
       have hNow : s.ip.host.now = callNow s.last_now :=
         UScalar.eq_of_val_eq ((ready.1 (.of_routes6 hLive)).trans (callNow_val _).symm)
       rw [hNow]
@@ -66,7 +66,7 @@ theorem ipNative_route6_for_at_poll_clock
     rw [next_hop6_at_static_exact (ipMem R MB) s.ip.host addrs s.ip.host.routes6.to_slice
       hRead hBound rfl]
     rw [hAddrs, inv.cfgEq, ← inv.six.networks, Array.val_to_slice]
-    change ok ((hop6Of ((selectRoute6 (liveRoutes6 s.ip) dst s.ip.host.now).getD c.gateway6) e6 dst).map _) = _
+    change ok ((hop6Of ((selectRoute6 (triedRoutes6 s.ip) dst s.ip.host.now).getD c.gateway6) e6 dst).map _) = _
     rw [inv.routes6Take, hTick]
   have hActual := (IpEffect.route6_for_effect (ipMem R MB) s.ip.host request dst _).mp hRoute
   cases hActual with

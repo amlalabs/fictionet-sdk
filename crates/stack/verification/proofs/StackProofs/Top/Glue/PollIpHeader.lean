@@ -58,21 +58,21 @@ private theorem ipv6_address_some {value : U128} {address : addresses.Address}
   exact ⟨_, (Option.some.inj (Library.ok_inj run)).symm⟩
 
 private theorem ipv6_route_loop_returns_v6
-    (cfg : fictionet_layer_ip.Config) (count routeCount : Usize)
+    (cfg : fictionet_layer_ip.Config) (count routeCount first : Usize)
     (routes : Std.Array fictionet_layer_ip.routes.Route6 8#usize)
     (destination : U128) (now : U64)
     (rows : Slice fictionet_layer_ip.Cidr6) :
     ∀ (index : Usize) (address : addresses.Address),
-      fictionet_layer_ip.Host.next_hop6_at_loop (ipMem R MB) cfg count routeCount routes
+      fictionet_layer_ip.Host.next_hop6_at_loop (ipMem R MB) cfg count routeCount first routes
         destination now rows index = ok (some address) → ∃ octets, address = .V6 octets := by
   suffices ∀ (index : Usize) (result : Option addresses.Address),
-      fictionet_layer_ip.Host.next_hop6_at_loop (ipMem R MB) cfg count routeCount routes
+      fictionet_layer_ip.Host.next_hop6_at_loop (ipMem R MB) cfg count routeCount first routes
         destination now rows index = ok result →
       ∀ address, result = some address → ∃ octets, address = .V6 octets by
     intro index address run
     exact this index (some address) run address rfl
   apply fictionet_layer_ip.Host.next_hop6_at_loop.fixpoint_induct (ipMem R MB)
-    cfg count routeCount routes destination now rows
+    cfg count routeCount first routes destination now rows
     (motive := fun loop => ∀ index result, loop index = ok result →
       ∀ address, result = some address → ∃ octets, address = .V6 octets)
   · exact Loop.answers_admissible1 _
@@ -116,7 +116,7 @@ private theorem ipv6_route_returns_v6 {ip : StackDriven.IpState R MB} {destinati
       split at run
       · exact ipv6_address_some run
       · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        exact ipv6_route_loop_returns_v6 _ _ _ _ _ _ _ _ _ run
+        exact ipv6_route_loop_returns_v6 _ _ _ _ _ _ _ _ _ _ run
 
 /-- A ready IPv6 header keeps the destination's address family at its
 next hop, including a selected static route or a cached gateway. -/

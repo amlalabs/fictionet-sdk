@@ -44,7 +44,7 @@ theorem datagrams_left4_any_ip (stood : Stood codeOffsets s n state m g r) (rest
   let atClock := { view.toIpAdmissionView with stored := t }
   have fields := recorded.inv.routed.reads4 reads
   have addresses : atClock.addresses4 = st.addrs4 := fields.2.1.trans recorded.addrs4Eq.symm
-  have routes4 : atClock.routes4 = st.routes4 := fields.2.2.trans recorded.routes4Eq.symm
+  have routes4 : atClock.tried4 = st.tried4 := fields.2.2.trans recorded.routes4Eq.symm
   have anyIp : atClock.config.any_ip = st.anyIp :=
     congrArg (·.any_ip) (fields.1.trans recorded.cfgBase)
   have taken : st.takes4 t source = true :=
@@ -69,7 +69,7 @@ theorem datagrams_left4_any_ip (stood : Stood codeOffsets s n state m g r) (rest
       have key : pathOf (natBytes 4 source.val) (natBytes 4 destination.val) 0 =
           ⟨false, natBytes 4 source.val, natBytes 4 destination.val, 0⟩ := by simp [pathOf, natBytes]
       rw [key]
-      exact first
+      exact orderedFirstHop_tried6.mp first
   · rw [four_octets, ← at_]
     exact duty
 

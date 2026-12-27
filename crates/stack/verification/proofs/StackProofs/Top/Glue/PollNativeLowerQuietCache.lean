@@ -18,7 +18,7 @@ variable {R MB : Usize}
 routes as they are then; the IPv6 cache is fresh at that clock. -/
 def IpLast6FreshAtPollClock (s : Stack R MB) : Prop :=
   (HasRoutes s.ip → s.ip.host.now.val = callTime s.last_now) ∧
-    IpSendLast6Fresh (liveRoutes6 s.ip) s.ip
+    IpSendLast6Fresh (triedRoutes6 s.ip) s.ip
 
 private theorem prepare_ip_last6_fresh {s next : Stack R MB} {offered : Option tx.IpStep}
     (hClock : s.ip.host.now.val ≤ callTime s.last_now)
@@ -26,7 +26,7 @@ private theorem prepare_ip_last6_fresh {s next : Stack R MB} {offered : Option t
     next.last_now = s.last_now ∧ IpLast6FreshAtPollClock next := by
   obtain ⟨-, now⟩ := StackEffect.Tx.prepare_ip_link (P := fun _ => True) run trivial (fun _ => trivial) fun _ _ => trivial
   obtain ⟨clock, fresh⟩ := StackEffect.Tx.prepare_ip_ip
-    (P := fun ip => (HasRoutes ip → ip.host.now.val = callTime s.last_now) ∧ IpSendLast6Fresh (liveRoutes6 ip) ip)
+    (P := fun ip => (HasRoutes ip → ip.host.now.val = callTime s.last_now) ∧ IpSendLast6Fresh (triedRoutes6 ip) ip)
     run (fun prepared => (ipNative_prepare_last6Fresh hClock prepared).2) fun {_ _ _} kept unsent => by
       unfold StackEffect.Tx.ipUnsent Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent at unsent
       obtain ⟨_, _, unsent⟩ := Library.bind_ok_inv unsent
@@ -77,7 +77,7 @@ private theorem prepare_lower_ip_last6_fresh {s next : Stack R MB}
           have hFinal : next = afterRetry := by cases offer <;> exact (Library.ok_pair_inj run).2.symm
           subst next
           refine ⟨hRetryFields.1.trans (hLinkNow.trans hNow), ?_⟩
-          unfold IpLast6FreshAtPollClock HasRoutes IpSendLast6Fresh liveRoutes6 at hFresh ⊢
+          unfold IpLast6FreshAtPollClock HasRoutes IpSendLast6Fresh triedRoutes6 liveRoutes6 at hFresh ⊢
           rwa [hRetryFields.1, hRetryFields.2, hLinkNow, hLinkIp]
 
 private theorem prepare_lower_skip_last6_fresh {s : Stack R MB} {host : StackIpHost R MB}

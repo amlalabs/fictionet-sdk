@@ -56,6 +56,14 @@ theorem routed_row_matches (row : routes.Route4) (now : Nat) (early : now < 1844
     · simp only [toSpecRoute4, routedRowWide, routedRowNarrow, routedRowTwin, routedPrefix4, routedPeer4]
       decide
 
+/-- None of the installed rows is a default route. -/
+theorem routed_rows_longer {r0 r1 : routes.Route4}
+    (which0 : r0 = routedRowWide ∨ r0 = routedRowNarrow ∨ r0 = routedRowTwin)
+    (which1 : r1 = routedRowWide ∨ r1 = routedRowNarrow ∨ r1 = routedRowTwin) :
+    ∀ row ∈ [r0, r1], row.prefix_len ≠ 0#u8 := by
+  rcases which0 with rfl | rfl | rfl <;> rcases which1 with rfl | rfl | rfl <;>
+    simp [routedRowWide, routedRowNarrow, routedRowTwin]
+
 theorem routed_off_table (r0 r1 : routes.Route4) (now : Nat)
     (which0 : r0 = routedRowWide ∨ r0 = routedRowNarrow ∨ r0 = routedRowTwin)
     (which1 : r1 = routedRowWide ∨ r1 = routedRowNarrow ∨ r1 = routedRowTwin) :

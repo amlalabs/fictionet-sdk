@@ -50,17 +50,18 @@ theorem no_failure_told (lower : LowerKept s r) (logged : e ∈ r.ipLog) (f : St
 /-- **Every run of IP's record gives a path the same first hops.** -/
 theorem GoesTo.in_run (stood : Stood o s n state m g r) {now : Nat} {path : PathKey} {hop : List UInt8}
     (goes : GoesTo s r now path hop) {st : IpEvolvedState} (run : ControlRun s.ip (ipStart s) r.ipLog st) :
-    OrderedFirstHopWithStatic (st.hostConfig s.ip) st.routes4 st.routes6 st.q.paths now path hop := by
+    OrderedFirstHopWithStatic (st.hostConfig s.ip) st.tried4 st.routes6 st.q.paths now path hop := by
   obtain ⟨_, run', first⟩ := goes
   have ⟨reached, records⟩ := And.intro stood.with_.reached stood.with_.records
-  exact same_hops (controlRun_runs run') (controlRun_runs run)
+  exact orderedFirstHop_tried6.mp <| same_hops (controlRun_runs run') (controlRun_runs run)
     (fun _ logged => reached.leaves_no_route (records.ipLog ▸ logged))
-    (fun _ => no_failure_told (.of_left_out reached stood.with_.holds stood.starts records)) first
+    (fun _ => no_failure_told (.of_left_out reached stood.with_.holds stood.starts records))
+    (orderedFirstHop_tried6.mpr first)
 
 /-- So a path with no next hop in one run has none. -/
 theorem Stood.no_hop (stood : Stood o s n state m g r) {now : Nat} {path : PathKey}
     (none_ : IpNow s r fun st => ¬ ∃ hop,
-      OrderedFirstHopWithStatic (st.hostConfig s.ip) st.routes4 st.routes6 st.q.paths now path hop) :
+      OrderedFirstHopWithStatic (st.hostConfig s.ip) st.tried4 st.routes6 st.q.paths now path hop) :
     ¬ ∃ hop, GoesTo s r now path hop := by
   obtain ⟨_, run, none_⟩ := none_
   exact fun ⟨hop, goes⟩ => none_ ⟨hop, goes.in_run stood run⟩

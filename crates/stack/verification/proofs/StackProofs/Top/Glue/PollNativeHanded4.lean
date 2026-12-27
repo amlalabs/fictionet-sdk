@@ -34,11 +34,11 @@ theorem takenFor4_clock (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) {at_ :
     takenFor4 { s.host with now := at_ } p = takenFor4 s.host p := by
   rcases still with none_ | same
   · obtain ⟨_, _, _, listed⟩ := inv.reading
-    have empty : (ipAdmissionView s.host).routes4 = [] := listed.trans none_
+    have empty : (ipAdmissionView s.host).tried4 = [] := listed.trans none_
     have takes (a : U32) : (ipAdmissionView { s.host with now := at_ }).takes4 a =
         (ipAdmissionView s.host).takes4 a := by
       unfold IpAdmissionView.takes4
-      rw [empty, show (ipAdmissionView { s.host with now := at_ }).routes4 = [] from empty]
+      rw [empty, show (ipAdmissionView { s.host with now := at_ }).tried4 = [] from empty]
       rfl
     unfold takenFor4 IpAdmissionView.arrivesFor4 IpAdmissionView.takenFrom4
     rw [takes]
@@ -120,9 +120,9 @@ structure RefusalAnswer4 (c₀ : Config) (st : IpEvolvedState) (past : List Nat)
     link = .multicast ∨
     ¬ Icmp6RateLimited ipChoices.burst ipChoices.perSecond ((past ++ [at_.val]).map (· / ipChoices.tickMs)) ∨
     st.q.ring ≤ st.q.owed.length ∨
-    ¬ ∃ hop, OrderedFirstHopWithStatic cfg st.routes4 st.routes6 st.q.paths at_.val
+    ¬ ∃ hop, OrderedFirstHopWithStatic cfg st.tried4 st.tried6 st.q.paths at_.val
       ⟨false, destination4 p, source4 p, 0⟩ hop
-  routed : RoutedOwe4 (hostConfigTaking (st.hostConfig c₀) (st.takenFor4 at_ p)) st.routes4 st.routes6 st.q.paths
+  routed : RoutedOwe4 (hostConfigTaking (st.hostConfig c₀) (st.takenFor4 at_ p)) st.tried4 st.tried6 st.q.paths
     at_.val owe
   from_ : ∀ f ∈ owe, source4 f.bytes = destination4 p ∧ f.bytes.length ≤ 576
 
@@ -130,7 +130,7 @@ structure RefusalAnswer4 (c₀ : Config) (st : IpEvolvedState) (past : List Nat)
 theorem RefusedMessage4.answer {host : StackDifftest.StackHost R MB} {past : List Nat} {at_ : U64} {p : List UInt8}
     {link : StackBoundary.LinkCast} {limit limit' : icmp.Limit} {owe : List StackBoundary.Frame}
     (message : RefusedMessage4 (hostTaking4 c e4 e6 g4 g6 host p) r4 r6 st.q at_.val p link limit limit' owe)
-    (config : st.hostConfig c₀ = hostOf c e4 e6 g4 g6) (routes4 : st.routes4 = r4) (routes6 : st.routes6 = r6)
+    (config : st.hostConfig c₀ = hostOf c e4 e6 g4 g6) (routes4 : st.tried4 = r4) (routes6 : st.tried6 = r6)
     (taken : takenFor4 host p = st.takenFor4 at_ p) (version : byteAt p 0 / 16 = 4)
     (handed : (hostTaking4 c e4 e6 g4 g6 host p).local4 (destination4 p) = true →
       Handed4 (hostTaking4 c e4 e6 g4 g6 host p) p)

@@ -11,6 +11,7 @@ import StackProofs.Top.Glue.PollNativeRoutedReassembledV4Redirect
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedArriveV4
 import IpLayer.Lemmas.V4.Reasm.V4Reassembled
 import IpLayer.Lemmas.Redirect
+import IpLayer.Top.Form.Stays
 import IpLayer.Top.Runs.Began4
 
 /-! Native completion of an IPv4 reassembly on the routed native IP invariant:
@@ -73,8 +74,8 @@ structure V4SilentRouted
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s s' : StackDriven.IpState R MB) (q q' : Whole.State) (t : Nat) (ev : IpNativeRoutedEv) : Prop where
   step : ∀ st : IpEvolvedState, st.hostConfig c₀ = hostOf c e4 e6 g4 g6 →
-    st.anyIp = c.any_ip → st.addrs4 = e4 → st.routes4 = r4 → st.routes6 = r6 → st.q = q → IpNativeRoutedStep c₀ st ev { st with q := q' }
-  rule : ∀ st : IpEvolvedState, st.hostConfig c₀ = hostOf c e4 e6 g4 g6 → st.routes4 = r4 → st.routes6 = r6 →
+    st.anyIp = c.any_ip → st.addrs4 = e4 → st.tried4 = r4 → st.tried6 = r6 → st.q = q → IpNativeRoutedStep c₀ st ev { st with q := q' }
+  rule : ∀ st : IpEvolvedState, st.hostConfig c₀ = hostOf c e4 e6 g4 g6 → st.tried4 = r4 → st.tried6 = r6 →
     st.q = q → AnswerRule4 c₀ st ev { st with q := q' }
   below_nil : ipNativeRoutedBelow c₀ ev = []
   above_nil : ipNativeRoutedAbove c₀ ev = []
@@ -141,7 +142,8 @@ theorem V4ReassembledWholeRouted.silent {c₀ c : Config} {e4 : List Cidr4} {e6 
     post.step
   rcases post.time_ok with ⟨_, rfl, rfl⟩ | timed
   · rw [hostConfigTaking_none, takenStep_self] at step
-    refine ⟨(IpEvolvedStep.normal (Whole.not_setsHost_of_above_nil post.above_nil) q' post.not_reconfig ?_ (Whole.readsIds4_of_silent post.above_nil post.down_nil)), IpEvolvedEv.noEnd4 post.other⟩
+    refine ⟨(IpEvolvedStep.normal_stays (Whole.not_setsHost_of_above_nil post.above_nil) q' post.not_reconfig ?_ (Whole.readsIds4_of_silent post.above_nil post.down_nil)
+      (IpEvolvedState.after_of_below c₀ post.below_nil)), IpEvolvedEv.noEnd4 post.other⟩
     change Whole.Step (st.hostConfig c₀) ipChoices st.q ev q'
     rw [host, start]
     simpa [hostConfigWithStatic] using step
@@ -159,8 +161,9 @@ theorem V4ReassembledWholeRouted.silent {c₀ c : Config} {e4 : List Cidr4} {e6 
         exact ⟨all.v4, all.v6, all.source⟩
     have native := arrivalEv4_step (st := st) (by rw [here]; exact host) post.not_reconfig
       (.inr (timed.trans (by rw [atTime]))) nothing taking
-      (fun gw chosen => by rw [routes4]; exact post.route_ok gw chosen) step post.other
+      (fun gw chosen => (post.route_ok gw chosen).imp fun _ best => longest4_set (routes4 ▸ best)) step post.other
       (Whole.not_setsHost_of_above_nil post.above_nil) (Whole.readsIds4_of_silent post.above_nil post.down_nil)
+      (IpEvolvedState.after_of_below c₀ post.below_nil)
     rw [here] at native; exact native
 
 /-- Postcondition of `v4.reassembled`: the datagram is held, or the messages `drops` at the head of
@@ -676,10 +679,8 @@ theorem v4_reassembled_routed
                   (takenFor4 s.host (wire unit1.val))
                 have hrok : ∀ gw, sg4 = some gw → ∃ dst4,
                     LongestPrefixRoute4 (r4.map toSpecRoute4) dst4 s.host.now.val (some gw.bv) := fun gw chosen => by
-                  have longest := selectRoute4_longest (s.host.routes4.to_slice.val.take s.host.routes4_len.val) h1.source s.host.now
-                  have listed : s.host.routes4.to_slice.val.take s.host.routes4_len.val = r4 := by
-                    simpa [liveRoutes4] using hinv.routes4Take
-                  rw [listed, show selectRoute4 r4 h1.source s.host.now = some gw from chosen] at longest
+                  have longest := selectRoute4_longest r4 h1.source s.host.now
+                  rw [show selectRoute4 r4 h1.source s.host.now = some gw from chosen] at longest
                   exact ⟨_, longest⟩
                 have haccW : Accepted4 wide (wire unit1.val) (castOf sl.cast) := by
                   rw [hostM] at hacc1; exact hacc1
@@ -760,7 +761,7 @@ theorem v4_reassembled_routed
                         rw [host, askedIs]
                         refine ⟨r, sl.total.val, z, body, ecn.val, st', owed', by rw [start]; exact hmem, hk_v4, hfin,
                           by rw [start]; exact hfit_lim, hreasm_body, hecn_rfc, hfull_eq, hlg_eq.symm, hp1v, haccM, hri_none,
-                          by rw [routes4]; exact selected, answer, by rw [start]; exact moved, by rw [start]; exact keeps6, ?_⟩
+                          fun gw is => (selected gw is).imp fun _ best => longest4_set (routes4 ▸ best), answer, by rw [start]; exact moved, by rw [start]; exact keeps6, ?_⟩
                         rw [start]; simp [qrRest, hinv.heldNone]
                       rule := fun _ _ _ _ start =>
                         ⟨fun _ stored _ => stored.joined (by rw [start]; exact hmem) hk_v4 hfin hreasm_body hfull_eq

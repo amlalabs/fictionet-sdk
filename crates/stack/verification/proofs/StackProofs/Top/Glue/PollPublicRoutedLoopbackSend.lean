@@ -105,8 +105,8 @@ private theorem routed_send (r0 r1 : fictionet_layer_ip.routes.Route4) (hop : U3
     unchanged, samePoll⟩ := routed_loopback_set_addressing_poll r0 r1 sources ports ipv4Ids stamp
   -- the native hop readback on the polled host
   have early := routed_loopback_now_lt configured
-  obtain ⟨peerLookup, peerNext⟩ := routed_loopback_next_hop r0 r1 configured ready routedPeer4 _ (order _ early)
-  obtain ⟨_, offNext⟩ := routed_loopback_next_hop r0 r1 configured ready routedOffTable4 _
+  obtain ⟨peerLookup, peerNext⟩ := routed_loopback_next_hop r0 r1 configured ready (routed_rows_longer which0 which1) routedPeer4 _ (order _ early)
+  obtain ⟨_, offNext⟩ := routed_loopback_next_hop r0 r1 configured ready (routed_rows_longer which0 which1) routedOffTable4 _
     (routed_off_table r0 r1 _ which0 which1)
   have hopRoute : fictionet_layer_ip.Host.next_hop4_for_at (ipMem R0 MB0) (routedPolled configured).stack.ip.host
       bareIpLoopbackCidr.address routedPeer4 0#u8 (routedPolled configured).stack.ip.host.now = ok (some hop) := by

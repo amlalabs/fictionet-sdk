@@ -1,3 +1,4 @@
+import IpLayer.Top.Form.Stays
 import StackProofs.Top.Glue.PollControlOther
 import StackProofs.Top.Glue.PollNativeRoutedStepSettings
 import StackProofs.Top.Glue.PollNativeRoutedLiftExpire
@@ -45,7 +46,8 @@ theorem runs_native_normal_to_routed
     (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hRuns : Machines.Rfc.Runs (· = st.q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) es q')
     (hNr : ∀ e ∈ es, ¬ e.Reconfig) (hNs : ∀ e ∈ es, ¬ e.SetsHost)
-    (other : ∀ e ∈ es, endsReasm4 e = false) (hRd : ∀ e ∈ es, e.readsIds4 = false) :
+    (other : ∀ e ∈ es, endsReasm4 e = false) (hRd : ∀ e ∈ es, e.readsIds4 = false)
+    (stays : ∀ e ∈ es, ∀ st q, IpEvolvedState.after st e q = { st with q := q }) :
     Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) (es.map (fun e => .evolved (.normal e))) { st with q := q' } := by
   induction hRuns with
   | nil hi => subst hi; exact .nil rfl
@@ -54,7 +56,7 @@ theorem runs_native_normal_to_routed
     have hnr_e : ¬ e.Reconfig := hNr e (List.mem_append_right _ (by simp))
     have hns_pre : ∀ x ∈ pre, ¬ x.SetsHost := fun x hx => hNs x (List.mem_append_left _ hx)
     have hnow : (st.hosts c₀).now q0 = (st.hosts c₀).now st.q := by
-      clear ih hs hnr_e hNr hNs hnr_pre other hRd
+      clear ih hs hnr_e hNr hNs hnr_pre other hRd stays
       induction hpre with
       | nil hi => subst hi; rfl
       | snoc _ hs0 ih0 =>
@@ -64,9 +66,10 @@ theorem runs_native_normal_to_routed
       exact hnow.trans hHost
     rw [List.map_append, List.map_singleton]
     exact (ih hnr_pre hns_pre (fun x hx => other x (List.mem_append_left _ hx))
-      fun x hx => hRd x (List.mem_append_left _ hx)).snoc ⟨(IpEvolvedStep.normal (hNs e (List.mem_append_right _ (List.mem_singleton_self _))) q1 hnr_e (by
+      (fun x hx => hRd x (List.mem_append_left _ hx)) fun x hx => stays x (List.mem_append_left _ hx)).snoc ⟨(IpEvolvedStep.normal_stays (hNs e (List.mem_append_right _ (List.mem_singleton_self _))) q1 hnr_e (by
       change Whole.Step (({ st with q := q0 } : IpEvolvedState).hostConfig c₀) ipChoices q0 e q1
-      rw [hHost0]; exact hs) (hRd e (List.mem_append_right _ (List.mem_singleton_self _)))), IpEvolvedEv.noEnd4 (other e (List.mem_append_right _ (by simp)))⟩
+      rw [hHost0]; exact hs) (hRd e (List.mem_append_right _ (List.mem_singleton_self _)))
+      (stays e (List.mem_append_right _ (List.mem_singleton_self _)) _ _)), IpEvolvedEv.noEnd4 (other e (List.mem_append_right _ (by simp)))⟩
 
 /-- Restore the original route table across consecutive native owed drops. -/
 theorem runs_outTooBig_restore_routes_ps {cfg : HostConfig} {ch : Choices}
@@ -108,8 +111,8 @@ structure RoutedPrepareStagesPostFor
   prep_ok : (ipTakes R MB).LayerInst.prepare s now = ok (o, s3)
   runs_E : Machines.Rfc.Runs initial (IpNativeRoutedStep c₀) (l ++ E) st2
   between : ∀ e ∈ E, Between (callNow now).val e
-  meta_eq : st2.gateway4 = st.gateway4 ∧ st2.addrs4 = st.addrs4 ∧ st2.routes4 = st.routes4 ∧
-    st2.routes6 = st.routes6 ∧ st2.q.six = st.q.six ∧ st2.q.paths.routes = st.q.paths.routes
+  meta_eq : st2.gateway4 = st.gateway4 ∧ st2.addrs4 = st.addrs4 ∧ st2.tried4 = st.tried4 ∧
+    st2.tried6 = st.tried6 ∧ st2.q.six = st.q.six ∧ st2.q.paths.routes = st.q.paths.routes
   same : st2.SameSettings st
   aged_nil : E = [] → st2.q.aged = st.q.aged
   hostConfig2 : st2.hostConfig c₀ = hostOf c e4 e6 g4 g6
@@ -162,7 +165,7 @@ theorem ipNativeRouted_prepare_stages_from
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm)
     (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hCfg : c = { st.settings c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 })
-    (hAddr : st.addrs4 = e4) (hR4 : st.routes4 = r4) (hR6 : st.routes6 = r6)
+    (hAddr : st.addrs4 = e4) (hR4 : st.tried4 = r4) (hR6 : st.tried6 = r6)
     (hSpec : IpLayerRuns.SpecInv st.q)
     (runs : Machines.Rfc.Runs initial (IpNativeRoutedStep c₀) l st)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
@@ -216,8 +219,8 @@ theorem ipNativeRouted_prepare_stages_from
         IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h0c } st_a.q ∧
         AccountedRun c₀ st es_age st_a ∧
         (∀ e ∈ es_age, Between (callNow now).val e) ∧
-        (st_a.gateway4 = st.gateway4 ∧ st_a.addrs4 = st.addrs4 ∧ st_a.routes4 = st.routes4 ∧
-          st_a.routes6 = st.routes6 ∧
+        (st_a.gateway4 = st.gateway4 ∧ st_a.addrs4 = st.addrs4 ∧ st_a.tried4 = st.tried4 ∧
+          st_a.tried6 = st.tried6 ∧
           st_a.q = { st.q with
             pmtu4 := st_a.q.pmtu4
             paths := { st.q.paths with paths := st_a.q.paths.paths }
@@ -262,8 +265,8 @@ theorem ipNativeRouted_prepare_stages_from
         IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h1 } st1.q ∧
         AccountedRun c₀ st_a es_drop st1 ∧
         (∀ e ∈ es_drop, Between (callNow now).val e) ∧
-        (st1.gateway4 = st.gateway4 ∧ st1.addrs4 = st.addrs4 ∧ st1.routes4 = st.routes4 ∧
-          st1.routes6 = st.routes6 ∧ st1.q = { st_a.q with owed := st1.q.owed }) ∧
+        (st1.gateway4 = st.gateway4 ∧ st1.addrs4 = st.addrs4 ∧ st1.tried4 = st.tried4 ∧
+          st1.tried6 = st.tried6 ∧ st1.q = { st_a.q with owed := st1.q.owed }) ∧
         h1.pmtu6 = h0c.pmtu6 ∧ h1.has_pmtu6 = h0c.has_pmtu6 ∧ h1.path_mtu_entries = h0c.path_mtu_entries ∧
         h1.payload_max = h0c.payload_max ∧ h1.config = h0c.config ∧ redirOf h1 = redirOf s.host ∧
         (h1.now = s.host.now ∨ h1.now = callNow now) ∧ h0c.now.val ≤ h1.now.val ∧
@@ -358,6 +361,7 @@ theorem ipNativeRouted_prepare_stages_from
         intro e he; obtain ⟨f, _, rfl⟩ := List.mem_map.mp he; simp [Whole.Ev.SetsHost])
         (by intro e he; obtain ⟨f, _, rfl⟩ := List.mem_map.mp he; rfl)
         (by intro e he; obtain ⟨f, _, rfl⟩ := List.mem_map.mp he; rfl)
+        (by intro e he _ _; obtain ⟨f, _, rfl⟩ := List.mem_map.mp he; rfl)
       have hinv1_r : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := { h0c with icmp := P.ring, now := P.clock } } q_restored := by
         have hnow_inv := hinvc.with_now hclk_ge hclk_lt
         have hsi := P.inv
@@ -419,8 +423,8 @@ theorem ipNativeRouted_prepare_stages_from
         redirOf s2.host = redirOf s.host ∧
         AccountedRun c₀ st1 es_exp st2 ∧
         (∀ e ∈ es_exp, Between (callNow now).val e) ∧
-        (st2.gateway4 = st.gateway4 ∧ st2.addrs4 = st.addrs4 ∧ st2.routes4 = st.routes4 ∧
-          st2.routes6 = st.routes6 ∧ st2.q.six = st.q.six ∧ st2.q.aged = st_a.q.aged ∧
+        (st2.gateway4 = st.gateway4 ∧ st2.addrs4 = st.addrs4 ∧ st2.tried4 = st.tried4 ∧
+          st2.tried6 = st.tried6 ∧ st2.q.six = st.q.six ∧ st2.q.aged = st_a.q.aged ∧
           st2.q.paths = st_a.q.paths) ∧
         s2.host.pmtu6 = h1.pmtu6 ∧ s2.host.has_pmtu6 = h1.has_pmtu6 ∧
         s2.host.path_mtu_entries = h1.path_mtu_entries ∧ s2.host.payload_max = h1.payload_max ∧

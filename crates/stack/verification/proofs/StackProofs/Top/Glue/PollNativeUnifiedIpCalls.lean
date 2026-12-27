@@ -48,8 +48,7 @@ theorem ipNativeUnifiedRel_call_maxSizes_quiet
       ans.1.val ans.2.val))
   have hRuns' := atSt.snoc_normal hstep (by simp [Whole.Ev.Reconfig])
   have hRunsInit' : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st :=
-    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
-      hRuns'
+    runs_any_start hRuns'
   have hB : ipNativeRoutedBelow c₀ ev = [] := rfl
   have hA : ipNativeRoutedAbove c₀ ev = [.maxSizes
     ⟨false, natBytes 4 query.1.val, natBytes 4 query.2.1.val, query.2.2.val⟩] := rfl
@@ -78,6 +77,7 @@ theorem ipNativeUnifiedRel_call_maxSizes_quiet
     simp only [List.mem_singleton] at hx; subst hx; cases ht
   have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
   exact ⟨ans, [ev], hans, ⟨⟨c, e4, e6, r4, r6, st, { atSt with
+    tables := .trans (by keeps_tables) atSt.tables
     places := atSt.places.kept (by keeps_places), runs := hRuns'
     kept := hKept'
     control := atSt.control.step (atSt.step_normal hstep (by simp [Whole.Ev.Reconfig]))
@@ -164,8 +164,7 @@ theorem ipNativeUnifiedRel_call_pathTooBig_quiet
       rw [hHostA]; exact hStepP)), IpEvolvedEv.noEnd4 rfl⟩
   have hRunsP := runs_append_list atSt.runs more
   have hRunsInit' : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [eva, evp]) { st with q := q' } :=
-    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
-      hRunsP
+    runs_any_start hRunsP
   have hRoutesEq : q'.paths.routes = st.q.paths.routes := by
     rw [hroutes', hShapeA]
   have hB : [eva, evp].flatMap (ipNativeRoutedBelow c₀) = [] := rfl
@@ -196,6 +195,7 @@ theorem ipNativeUnifiedRel_call_pathTooBig_quiet
       change some eff.val = some tx at htx; injection htx with htx; omega)
   have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
   exact ⟨s', [eva, evp], hrun, ⟨⟨c, e4, e6, r4, r6, { st with q := q' }, { atSt with
+    tables := .trans (by keeps_tables) atSt.tables
     places := atSt.places.kept (by keeps_places), runs := hRunsP, inv := hInv'
     noStale4 := atSt.noStale4.imp id (fun hns e hm hv4 => by
       rw [hRedir']; exact hns e (hRoutesEq ▸ hm) hv4)

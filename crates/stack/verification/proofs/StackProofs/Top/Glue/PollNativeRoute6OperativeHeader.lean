@@ -189,8 +189,7 @@ theorem ipNativeEvolvedAt_header_v6_now
             ipChoices q1 _ q2
           rw [hHost1]; exact hStep2))
       have hRunsInit2 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) { st with q := q2 } :=
-        runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1,
-          hi.2.2.2.2.2.1, trivial⟩) hRuns2
+        runs_any_start hRuns2
       have hT1' : ipEvolvedTime c₀ ev = some (r.clock l now) := by rw [hT1, hs'Clock]
       have hBA : ipEvolvedBelow c₀ eva = [] := rfl
       have hAA : ipEvolvedAbove c₀ eva = [] := rfl

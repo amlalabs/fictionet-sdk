@@ -27,13 +27,12 @@ variable {R MB : Usize} {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : L
 
 /-- No route, or `any_ip` off: nothing is taken in. -/
 theorem takes4_none {host : StackHost R MB} (config : host.config = c)
-    (routes : host.routes4.val.take host.routes4_len.val = r4)
+    (routes : (ipAdmissionView host).tried4 = r4)
     (plain4 : c.any_ip = false ∨ r4 = []) (address : U32) :
     (ipAdmissionView host).takes4 address = false := by
   rcases plain4 with off | rfl
   · exact IpAdmissionView.takes4_off (by rw [← config] at off; exact off) address
-  · have none_ : (ipAdmissionView host).routes4 = [] := routes
-    simp [IpAdmissionView.takes4, none_, selectRoute4_nil]
+  · simp [IpAdmissionView.takes4, routes, selectRoute4_nil]
 
 /-- What these theorems read of the host: its settings and tables. -/
 private theorem reads_of {host : StackHost R MB}
@@ -53,7 +52,7 @@ private theorem reads_of {host : StackHost R MB}
 theorem addressed4_none_taken (mem) (same : mem = ipMem R MB) {c' : Config}
     (valid : ConfigOk c' e4 e6 g4 g6) (host : StackHost R MB)
     (like : c' = { c with mtu := c'.mtu }) (config : host.config = c)
-    (routes : host.routes4.val.take host.routes4_len.val = r4) (plain4 : c.any_ip = false ∨ r4 = [])
+    (routes : (ipAdmissionView host).tried4 = r4) (plain4 : c.any_ip = false ∨ r4 = [])
     (addr4 : ∃ a, (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok a ∧
       host.v4_len.val ≤ a.length ∧ a.val.take host.v4_len.val = e4)
     (addr6 : ∃ a, (ipMem R MB).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok a ∧
@@ -84,7 +83,7 @@ theorem addressed4_none_taken (mem) (same : mem = ipMem R MB) {c' : Config}
 
 /-- A host that takes in no IPv4 address sends only from its own. -/
 theorem own_source4_none_taken {host : StackHost R MB} (config : host.config = c)
-    (routes : host.routes4.val.take host.routes4_len.val = r4) (plain4 : c.any_ip = false ∨ r4 = [])
+    (routes : (ipAdmissionView host).tried4 = r4) (plain4 : c.any_ip = false ∨ r4 = [])
     (addr4 : ∃ a, (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok a ∧
       host.v4_len.val ≤ a.length ∧ a.val.take host.v4_len.val = e4)
     (addr6 : ∃ a, (ipMem R MB).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok a ∧
@@ -96,7 +95,7 @@ theorem own_source4_none_taken {host : StackHost R MB} (config : host.config = c
 
 /-- A host that takes in no IPv4 address sends from the ones it holds. -/
 theorem sends_from4_none_taken {host : StackHost R MB} (config : host.config = c)
-    (routes : host.routes4.val.take host.routes4_len.val = r4) (plain4 : c.any_ip = false ∨ r4 = [])
+    (routes : (ipAdmissionView host).tried4 = r4) (plain4 : c.any_ip = false ∨ r4 = [])
     (addr4 : ∃ a, (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok a ∧
       host.v4_len.val ≤ a.length ∧ a.val.take host.v4_len.val = e4)
     (addr6 : ∃ a, (ipMem R MB).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok a ∧
@@ -112,7 +111,7 @@ theorem sends_from4_none_taken {host : StackHost R MB} (config : host.config = c
 /-- A host that takes in no IPv4 address reads a held datagram as with `any_ip` off. -/
 theorem held_none_taken {host : StackHost R MB} {mtu : Usize}
     (valid : ConfigOk { c with mtu } e4 e6 g4 g6) (config : host.config = c)
-    (routes : host.routes4.val.take host.routes4_len.val = r4) (plain4 : c.any_ip = false ∨ r4 = [])
+    (routes : (ipAdmissionView host).tried4 = r4) (plain4 : c.any_ip = false ∨ r4 = [])
     (addr4 : ∃ a, (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok a ∧
       host.v4_len.val ≤ a.length ∧ a.val.take host.v4_len.val = e4)
     (addr6 : ∃ a, (ipMem R MB).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok a ∧
@@ -149,7 +148,7 @@ theorem V4HeldDelivered.of_any_ip_off {cast : fictionet_interface_packets.LinkCa
 
 /-- `v4_held_spec` for a host that takes in no IPv4 address. -/
 theorem v4_held_none_taken {host : StackHost R MB} (valid : ConfigOk c e4 e6 g4 g6) (config : host.config = c)
-    (routes : host.routes4.val.take host.routes4_len.val = r4) (plain4 : c.any_ip = false ∨ r4 = [])
+    (routes : (ipAdmissionView host).tried4 = r4) (plain4 : c.any_ip = false ∨ r4 = [])
     (addr4 : ∃ a, (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok a ∧
       host.v4_len.val ≤ a.length ∧ a.val.take host.v4_len.val = e4)
     (addr6 : ∃ a, (ipMem R MB).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok a ∧

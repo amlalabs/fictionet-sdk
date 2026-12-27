@@ -87,7 +87,7 @@ theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hMtu : c.mtu = c₀.mtu)
-    (hR4Eq : st.routes4 = r4) (hR6Eq : st.routes6 = r6)
+    (hR4Eq : st.tried4 = r4) (hR6Eq : st.tried6 = r6)
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     (noTie : Routes4NoBcastTie e4 r4)
