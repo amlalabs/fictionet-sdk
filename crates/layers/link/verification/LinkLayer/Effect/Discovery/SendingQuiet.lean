@@ -397,38 +397,27 @@ theorem link_sending6_preserves_quiet_fields {l l' : ArrayLink}
             cases hr0 : n.entry.reach <;> rw [hr0] at hb3 <;>
               (obtain ⟨hr1, hr2⟩ := Library.ok_pair_inj hb3
                first | (rw [hb3t] at hr2; exact absurd hr2 (by decide)) | exact ⟨rfl, hr1.symm⟩)
+          by_cases hfail : n.failed = true
+          · rcases LinkEffect.neighbour_timer_applies hs2 with rfl | ⟨-, _, place, forgotten⟩ | ⟨live, -⟩
+            · exact ⟨LinkQuietFields.refl _, fun hnd _ => hnd, fun _ _ _ _ _ => hpl⟩
+            · obtain ⟨quiet, due⟩ := forget6_quiet forgotten
+              refine ⟨quiet, fun hnd _ => by rw [← quiet.now, due]; exact hnd, ?_⟩
+              intro sl2 n1 has2 hrow2 hStale
+              rw [haddrEq] at place
+              cases Library.ok_inj (place.symm.trans hpl)
+              have hrow_no : n1 = nd.NO_NEIGHBOUR6 := by
+                obtain ⟨_, found, emptied, -⟩ := LinkLayerResCap.forget6_fields forgotten
+                rw [LinkLayerState.mem_cache_ref] at has2
+                cases Library.ok_inj has2
+                have there := (slice_index_ok_val hrow2).2
+                rw [Array.val_to_slice, emptied,
+                  List.getElem?_set_self (List.getElem?_eq_some_iff.mp found).1] at there
+                exact (Option.some.inj there).symm
+              rw [hrow_no] at hStale; simp [nd.NO_NEIGHBOUR6] at hStale
+            · simp [hfail] at live
           unfold discovery.Link.neighbour_timer at hs2
           dsimp only at hs2
           rw [haddrEq] at hs2
-          by_cases hfail : n.failed = true
-          · rw [ite_eq_left hfail] at hs2
-            obtain ⟨hq2, hnd2, _⟩ := apply6_update_no_actions_quiet hempty1 hpl hlen hmiss
-              (fun _ he => by cases he) (fun _ _ _ _ _ he => by cases he) hs2
-            refine ⟨hq2, fun hnd hlt => hnd2 hnd hq1.1.now hlt, ?_⟩
-            intro sl2 n1 has2 hrow2 hStale
-            cases (LinkEffect.apply6_effect Mem s1 l.now addr none nd.NO_ACTIONS .No s2).mp hs2 with
-            | unreachable _ hq _ => simp [nd.NO_ACTIONS] at hq
-            | kept settle rest =>
-              cases settle.routers with
-              | remove hr _ => simp [nd.NO_ACTIONS] at hr
-              | keep =>
-                have hpl' := hpl; rw [settle.place] at hpl'; cases Library.ok_inj hpl'
-                have hlen' := hlen; rw [settle.size] at hlen'; cases Library.ok_inj hlen'
-                cases rest with
-                | absent hna =>
-                  have hlt_at : at_.val < sl.val.length := (slice_index_ok_val hrow).1
-                  unfold nd.Nd.cache_len at hlen; rw [has, Std.bind_ok] at hlen; cases Library.ok_inj hlen
-                  exact absurd hlt_at (by simpa [Slice.len] using hna)
-                | forget _ forgotten =>
-                  have hrow_no : n1 = nd.NO_NEIGHBOUR6 := by
-                    obtain ⟨_, found, emptied, -⟩ := LinkLayerResCap.forget6_fields forgotten
-                    rw [LinkLayerState.mem_cache_ref] at has2
-                    cases Library.ok_inj has2
-                    have there := (slice_index_ok_val hrow2).2
-                    rw [Array.val_to_slice, emptied,
-                      List.getElem?_set_self (List.getElem?_eq_some_iff.mp found).1] at there
-                    exact (Option.some.inj there).symm
-                  rw [hrow_no] at hStale; simp [nd.NO_NEIGHBOUR6] at hStale
           · rw [ite_eq_right hfail, hrReach.2] at hs2
             pop hs2; split at hs2
             · unfold nd.nud_step at hs2

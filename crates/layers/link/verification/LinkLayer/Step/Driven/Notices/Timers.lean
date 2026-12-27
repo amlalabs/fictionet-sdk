@@ -246,29 +246,27 @@ theorem timer_step_kept {now : U64} {s s' : ArrayLink} (step : LinkLayerArp.Time
       refine first.trans ?_
       rw [← first.now counted] at run
       refine unsendable6_kept (fun r read' zero => ?_) run
-      rcases neighbour_timer_quiet timer with rfl | ⟨_, _, quiet, app⟩
-      · exact absurd zero (Option.some.inj (read'.symm.trans read) ▸ held)
-      · cases apply6_held counted.distinct read held quiet app with
-        | same is =>
-          subst is
-          exact absurd zero (Option.some.inj (read'.symm.trans read) ▸ held)
-        | fails _ _ _ fail =>
-          rcases fail_resolution6_steps counted.distinct (by simpa using (List.getElem?_eq_some_iff.mp read).1) read rfl held fail with
-            rfl | ⟨s1, s2, mid, deadline, queue, drop, marked, write, pass⟩
-          · exact absurd zero (Option.some.inj (read'.symm.trans read) ▸ held)
-          · have sameNd : s2.nd = s.nd := (drop_owed_na_to_keeps_parts Mem drop).nd.trans (queue_up_keeps_parts Mem queue).nd
-            have cache : timed.nd.cache.val = s.nd.cache.val.set place.val (failedRow row deadline) := by
-              rw [(pass_router_keeps_parts Mem pass).nd_cache, write, sameNd]
-            rw [cache, List.getElem?_set_self (List.getElem?_eq_some_iff.mp read).1, Option.some.injEq] at read'
-            rw [← read'] at zero
-            exact absurd zero held
-        | forgets w _ _ =>
-          rw [w.write, List.getElem?_set_self (List.getElem?_eq_some_iff.mp read).1, Option.some.injEq] at read'
-          rw [← read', no_neighbour6_eq]
-        | restarts w named _ _ _ =>
-          rw [w.write, List.getElem?_set_self (List.getElem?_eq_some_iff.mp read).1, Option.some.injEq] at read'
-          rw [← read', named] at zero
+      cases neighbour_timer_held counted.distinct read held timer with
+      | same is =>
+        subst is
+        exact absurd zero (Option.some.inj (read'.symm.trans read) ▸ held)
+      | fails _ _ _ fail =>
+        rcases fail_resolution6_steps counted.distinct (by simpa using (List.getElem?_eq_some_iff.mp read).1) read rfl held fail with
+          rfl | ⟨s1, s2, mid, deadline, queue, drop, marked, write, pass⟩
+        · exact absurd zero (Option.some.inj (read'.symm.trans read) ▸ held)
+        · have sameNd : s2.nd = s.nd := (drop_owed_na_to_keeps_parts Mem drop).nd.trans (queue_up_keeps_parts Mem queue).nd
+          have cache : timed.nd.cache.val = s.nd.cache.val.set place.val (failedRow row deadline) := by
+            rw [(pass_router_keeps_parts Mem pass).nd_cache, write, sameNd]
+          rw [cache, List.getElem?_set_self (List.getElem?_eq_some_iff.mp read).1, Option.some.injEq] at read'
+          rw [← read'] at zero
           exact absurd zero held
+      | forgets w _ _ =>
+        rw [w.write, List.getElem?_set_self (List.getElem?_eq_some_iff.mp read).1, Option.some.injEq] at read'
+        rw [← read', no_neighbour6_eq]
+      | restarts w named _ _ _ =>
+        rw [w.write, List.getElem?_set_self (List.getElem?_eq_some_iff.mp read).1, Option.some.injEq] at read'
+        rw [← read', named] at zero
+        exact absurd zero held
   | router read held over write drop run => exact router_timer_kept read held over write drop run
   | due => exact .unread (by frame_same) (·.unread)
 

@@ -3,6 +3,7 @@ import LinkLayer.Top.Form.Agree
 import LinkLayer.Top.Form.PacketsUp
 import LinkLayer.Top.Form.EventSetting
 import LinkLayer.Top.Form.DisabledV6.Pull
+import LinkLayer.Lemmas.Nd.ConfirmAbsent
 
 /-! # `refused`, `pull`, `want` and `call` on Ethernet under MTU 1280 -/
 
@@ -743,48 +744,17 @@ theorem disabledV6EthConfigRel_call {c₀ : _root_.Link.Calls.Config}
       change Link.call Mem s now (.Confirm cf) = _; unfold Link.call; rw [hadv, Std.bind_ok]
       change (do let s2' ← discovery.Link.confirm6 Mem s1 s1.now cf; ok (fictionet_interface_packets.LinkAnswer.Done, s2')) = _
       rw [hcf_run, bind_tc_ok]
-    let a_cf := ip6Of cf.neighbor
-    let q2 : _root_.Link.Calls.State :=
-      { q1 with nd := { q1.nd with failedUntil := fun x => if x = a_cf then none else q1.nd.failedUntil x } }
-    have hst_cf : _root_.Link.Calls.Step c q1 (.confirm now1.val ⟨bytes16 cf.neighbor⟩) q2 := by
-      refine ⟨by rw [hclk1], false, missedAt_false_of_not_overdue inv1.q_missed_false (inv1.not_overdue_real now1.val), ?_⟩
-      left; refine ⟨a_cf, LinkLayerState.ip6Of_toList cf.neighbor, ?_⟩
-      rw [hq1_at]
-      have hca := inv1.nd_empty.q_cache_none; have hm := inv1.q_missed_false; have hns := inv1.nd_empty.q_owedNs_nil
-      dsimp only [q2]; cases q1 with | mk arp addrs4 dups nd0 failed4 =>
-        cases nd0
-        simp only [_root_.Link.Nd.Host.nudStep, _root_.Link.Nd.Host.Confirm.event,
-          _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setObservedEntry,
-          _root_.Link.Calls.NdState.setEntry] at hca hm hns ⊢
-        have hca_a := hca a_cf; subst hm hns; simp [hca_a]
-        exact funext fun x => by
-          by_cases hx : x = a_cf
-          · rw [ite_eq_left hx]; exact hca x
-          · rw [ite_eq_right hx]
-    have hsh_q2 : StateInv (shadowCfg c) (shadowLink s1) (shadowState q2) :=
-      LinkStateFrame.inv_frame inv1.shadow [] [.ndFailedUntil] (by frame_same) (by frame_same)
-        (by
-          state_frame_rest
-          case ndCooldown =>
-            intro addr hnz dl hlt; dsimp only [shadowState, q2]
-            by_cases heq : ip6Of addr = a_cf
-            · rw [ite_eq_left heq]; constructor
-              · intro hc; cases hc
-              · rintro ⟨row, hmem, haddr, -, -⟩; exact absurd (haddr.symm.trans (inv1.nd_empty.cache_empty row hmem)) hnz
-            · rw [ite_eq_right heq]; exact inv1.shadow.nd_cooldown addr hnz dl hlt)
-    have inv2 : DisabledV6EthInv c s1 q2 :=
-      mk_disabled_inv inv1 rfl rfl rfl hlt_max inv1.nd_empty.owed_no_nd
-        inv1.q_link_mtu inv1.q_ipv6_disabled inv1.q_missed_false
-        inv1.nd_empty.q_own_nil inv1.nd_empty.q_dups_nil inv1.nd_empty.q_cache_none
-        inv1.nd_empty.q_routers_none inv1.nd_empty.q_owedNa_nil inv1.nd_empty.q_owedNs_nil
-        inv1.nd_empty.q_enabled_none inv1.nd_empty.q_rs_nil hsh_q2 inv1.cap inv1.fresh
+    have hst_cf : _root_.Link.Calls.Step c q1 (.confirm now1.val ⟨bytes16 cf.neighbor⟩) q1 :=
+      LinkStep.confirm_absent cf.neighbor hclk1
+        (missedAt_false_of_not_overdue inv1.q_missed_false (inv1.not_overdue_real now1.val))
+        (inv1.nd_empty.q_cache_none _) inv1.nd_empty.q_owedNs_nil inv1.q_missed_false
     have body2 := body.extend_normal (.snoc hrun_t hst_cf)
       (xs := [.above (.call (.Confirm cf)), .up (.answer fictionet_interface_packets.LinkAnswer.Done)])
       (by rw [List.flatMap_append, ht_b]; rfl) (by rw [List.flatMap_append, ht_a]; rfl)
       (by rw [List.flatMap_append, ht_u, List.nil_append]; exact .cons rfl .nil)
-      (by rw [List.flatMap_append, ht_d]; exact .nil) inv2
+      (by rw [List.flatMap_append, ht_d]; exact .nil) inv1
     exact ⟨.Done, s1, (es_t ++ [_root_.Link.Calls.Ev.confirm now1.val ⟨bytes16 cf.neighbor⟩]).map LinkConfigEv.normal,
-      hcall, ⟨{ cs with state := q2 }, body2⟩, hat_snoc _ (Or.inr rfl),
+      hcall, ⟨{ cs with state := q1 }, body2⟩, hat_snoc _ (Or.inr rfl),
       disabledV6EthConfig_onTime body2.runs body2.inv _ _, (fun e he => by simp at he; rcases he with ⟨a, -, rfl⟩ | rfl <;> exact ⟨_, rfl⟩), linkConfigKept_logs_call body.kept body2.kept (fun e he => by simp at he; rcases he with ⟨a, -, rfl⟩ | rfl <;> exact ⟨_, rfl⟩)⟩
   | Report addr =>
     have hrep_run : discovery.Link.report Mem s1 addr = ok none := by

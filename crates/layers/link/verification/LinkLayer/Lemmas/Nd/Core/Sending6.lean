@@ -882,7 +882,6 @@ theorem neighbour_timer_failed {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
       s'.due.val ≤ s.due.val ∧
       StateInv c s' q' := by
   have hn_mem : n ∈ s.nd.cache.val := List.mem_of_getElem? hn
-  have hn_nm := inv.cache_nonmcast n hn_mem hnz
   have hwn : n.want_ns = .Nothing := (inv.cache_failed n hn_mem hnz hfl).2.1
   have hq_none : q.nd.cache (ip6Of n.address) = none := by
     rw [cache_of_mem inv hn_mem hnz, hfl]; rfl
@@ -929,19 +928,16 @@ theorem neighbour_timer_failed {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
   have hstep : _root_.Link.Calls.Step c q (.tick s.now.val)
       (apply6QBase s q n.address none nd.NO_ACTIONS discovery.Confirmed.No m) := by
     rw [hqb]; exact ⟨by rw [inv.clock_eq], m, hm, rfl⟩
-  obtain ⟨s', es, q', happly, hs'_eq, hpost, hruns, hsil, _, hinv'⟩ :=
-    apply6_spec inv n.address none nd.NO_ACTIONS discovery.Confirmed.No m hm hnz hn_nm
-      (fun _ h => by cases h) ⟨by simp [LinkEffect.no_actions_eq], by simp [LinkEffect.no_actions_eq]⟩
-      (fun _ h => by cases h) (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq])
-      (fun _ h => by cases h) (fun _ h => by cases h) false (fun _ => cacheRow_failure_due inv hn hnz (fun _ => hdue))
-  have hruns := hruns.resolve_right Apply6Refusal.no_proposal
-  have hnt : discovery.Link.neighbour_timer Mem s s.now n = ok s' := by
-    unfold discovery.Link.neighbour_timer
-    rw [ite_eq_left_of_eq_true _ _ (eq_true hfl)]
-    exact happly
-  exact ⟨s', .tick s.now.val :: es, q', hnt, runs_append (runs_single_step hstep) hruns,
-    fun e he => (List.mem_cons.mp he).elim (fun h => h ▸ ⟨⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩, trivial⟩)
-      (fun h => (hsil e h).quiet hn_mem rfl),
-    hs'_eq, hpost.due_le, hinv'⟩
+  obtain ⟨first⟩ := apply6_step12 inv n.address none nd.NO_ACTIONS .No m hm hnz (by simp [LinkEffect.no_actions_eq])
+    (by simp [LinkEffect.no_actions_eq])
+  obtain ⟨-, same⟩ := first.hs2_no_unr.2 (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq])
+  have found := place_of_row s.nd inv.cache_nodup hpl hn hnz
+  obtain rfl : first.at0 = place := Library.ok_inj ((same ▸ first.hat0).symm.trans found)
+  obtain ⟨s', forgotten, left⟩ := apply6_forget_row inv n.address nd.NO_ACTIONS .No m hm hnz
+    (by simp [LinkEffect.no_actions_eq]) first false hpl fun row member at_ _ => huniq row member at_ ▸ hdue
+  rw [same] at forgotten
+  exact ⟨s', [.tick s.now.val], _, (neighbour_timer_forgets s s.now found hpl hfl).trans forgotten,
+    runs_single_step hstep, fun e he => List.mem_singleton.mp he ▸ ⟨⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩, trivial⟩,
+    left.frame, left.post.due_le, left.inv⟩
 
 end LinkLayerNdCore

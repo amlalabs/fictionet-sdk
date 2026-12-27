@@ -47,8 +47,9 @@ private theorem dad_timer_now_rs {s s' : ArrayLink} {now : U64} {at' : Usize}
 private theorem neighbour_timer_now_rs {s s' : ArrayLink} {now : U64} {n : nd.Neighbour6}
     (h : discovery.Link.neighbour_timer Mem s now n = ok s') :
     s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
-  rcases LinkEffect.neighbour_timer_applies h with rfl | ⟨_, _, run⟩
+  rcases LinkEffect.neighbour_timer_applies h with rfl | ⟨-, _, -, run⟩ | ⟨-, _, _, run⟩
   · exact ⟨rfl, rfl⟩
+  · exact forget6_now_rs run
   · exact apply6_now_rs run
 
 private theorem unsendable6_now_rs {s s' : ArrayLink} {now : U64} {place : Usize}

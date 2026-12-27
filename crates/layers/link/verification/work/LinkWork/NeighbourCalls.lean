@@ -9,14 +9,15 @@ set_option autoImplicit false
 
 namespace fictionet_layer_link.Counted
 
-private theorem cacheCapacity (self : ArrayNd) (rows : Slice nd.Neighbour6)
-    (read : Mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref self.cache = ok rows) :
+/-- The configured neighbour table has eight places. -/
+theorem cache_capacity (cache : Array nd.Neighbour6 8#usize) (rows : Slice nd.Neighbour6)
+    (read : Mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref cache = ok rows) :
     (Slice.len rows).val ≤ 8 := by
-  change Array.Insts.CoreConvertAsRefSlice.as_ref self.cache = ok rows at read
+  change Array.Insts.CoreConvertAsRefSlice.as_ref cache = ok rows at read
   rw [array_as_ref_eq] at read
   have e := Library.ok_inj read
   subst rows
-  simp only [Slice.len_val, Slice.length, Array.val_to_slice, self.cache.property]
+  simp only [Slice.len_val, Slice.length, Array.val_to_slice, cache.property]
   scalar_tac
 
 private theorem routerCapacity (self : ArrayNd) (rows : Slice nd.Router6)
@@ -31,11 +32,11 @@ private theorem routerCapacity (self : ArrayNd) (rows : Slice nd.Router6)
 
 theorem nd.Nd.place_configured_work (self : ArrayNd) (address : U128) :
     Bounded (nd.Nd.place Mem self address) 10 :=
-  nd.Nd.place.work (N := 8) Mem self address (cacheCapacity self)
+  nd.Nd.place.work (N := 8) Mem self address (cache_capacity self.cache)
 
 theorem nd.Nd.first_empty_configured_work (self : ArrayNd) :
     Bounded (nd.Nd.first_empty Mem self) 10 :=
-  nd.Nd.first_empty.work (N := 8) Mem self (cacheCapacity self)
+  nd.Nd.first_empty.work (N := 8) Mem self (cache_capacity self.cache)
 
 theorem nd.Nd.is_router_configured_work (self : ArrayNd) (address : U128) :
     Bounded (nd.Nd.is_router Mem self address) 4 :=

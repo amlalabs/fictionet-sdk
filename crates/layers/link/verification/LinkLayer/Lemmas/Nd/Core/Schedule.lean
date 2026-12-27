@@ -7,6 +7,7 @@ import LinkLayer.Lemmas.Nd.HostRfc
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
 import LinkLayer.Effect.OweUp
+import LinkLayer.Effect.Discovery.Apply6
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
@@ -51,16 +52,37 @@ theorem forget6_spec (s : ArrayLink) (at' : Usize) {row : nd.Neighbour6} (read :
   rw [mem_cache_ref, Std.bind_ok, index, Std.bind_ok, note_ns_evicted_spec, Std.bind_ok, mem_cache_mut, array_as_mut_eq,
     Std.bind_ok, uncurry_apply_pair, update, Std.bind_ok]
 
-/-- `apply6` with no entry to write and nothing to tell forgets the row it finds. -/
+/-- A row of the cache says whether its lookup failed. -/
+theorem row_failed (s : ArrayLink) {at' : Usize} {row : nd.Neighbour6} (read : s.nd.cache.val[at'.val]? = some row) :
+    LinkEffect.RowFailed Mem s at' row.failed := by
+  obtain ⟨inside, value⟩ := List.getElem?_eq_some_iff.mp read
+  obtain ⟨_, index, found⟩ := LinkStationSend.ok_of_spec
+    (Slice.index_usize_spec s.nd.cache.to_slice at' (by simpa [Slice.length, Array.val_to_slice] using inside))
+  obtain rfl : row = _ := value.symm.trans (by simpa [Array.val_to_slice] using found.symm)
+  exact ⟨_, _, mem_cache_ref _, index, rfl⟩
+
+/-- `apply6` with no entry to write and nothing to tell forgets the live row it finds. -/
 theorem apply6_forgets (s : ArrayLink) (now : U64) {address : U128} {place : Usize} {actions : nd.Actions}
-    (found : nd.Nd.place Mem s.nd address = ok place) (inside : place.val < 8)
+    {row : nd.Neighbour6} (found : nd.Nd.place Mem s.nd address = ok place)
+    (read : s.nd.cache.val[place.val]? = some row) (live : row.failed = false)
     (keeps : actions.routers = .Keep) (quiet : actions.queued ≠ .Unreachable) :
     discovery.Link.apply6 Mem s now address none actions .No = discovery.Link.forget6 Mem s place := by
-  have inside : place < 8#usize := inside
+  have inside : place < 8#usize := by simpa using (List.getElem?_eq_some_iff.mp read).1
+  obtain ⟨_, _, slice, index, failed⟩ := row_failed s read
+  change Array.Insts.CoreConvertAsRefSlice.as_ref s.nd.cache = _ at slice
   unfold discovery.Link.apply6
   cases queued : actions.queued <;>
-    simp only [keeps, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, found, cache_len_eq, inside]
+    simp only [keeps, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, found, cache_len_eq, inside, slice, index,
+      failed.trans live]
   exact absurd queued quiet
+
+/-- The timer of a failed row forgets the row. -/
+theorem neighbour_timer_forgets (s : ArrayLink) (now : U64) {row : nd.Neighbour6} {place : Usize}
+    (found : nd.Nd.place Mem s.nd row.address = ok place) (inside : place.val < 8) (failed : row.failed = true) :
+    discovery.Link.neighbour_timer Mem s now row = discovery.Link.forget6 Mem s place := by
+  have inside : place < 8#usize := inside
+  unfold discovery.Link.neighbour_timer
+  simp only [failed, ↓reduceIte, found, Std.bind_ok, cache_len_eq, inside]
 
 export LinkLayerState (owe_up_spec)
 

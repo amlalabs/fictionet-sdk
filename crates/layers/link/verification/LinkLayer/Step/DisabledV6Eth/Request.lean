@@ -3,6 +3,7 @@ import LinkLayer.Step.DisabledV6Eth.AddressOff
 import LinkLayer.Lemmas.Arp.Hint.Header
 import LinkLayer.Step.DisabledV6Eth.Output
 import LinkLayer.Effect.Constants
+import LinkLayer.Lemmas.Nd.ConfirmAbsent
 
 
 /-! # Disabled Ethernet proof: Request -/
@@ -168,56 +169,12 @@ theorem disabled_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       unfold Link.call; rw [hadv, Std.bind_ok]
       change (do let s2' ← discovery.Link.confirm6 Mem s1 s1.now cf; ok (fictionet_interface_packets.LinkAnswer.Done, s2')) = _
       rw [hcf_run, bind_tc_ok]
-    let a_cf := ip6Of cf.neighbor
-    let q2 : _root_.Link.Calls.State :=
-      { q1 with nd := { q1.nd with failedUntil := fun x => if x = a_cf then none else q1.nd.failedUntil x } }
-    have hst_cf : _root_.Link.Calls.Step c q1 (.confirm now1.val ⟨bytes16 cf.neighbor⟩) q2 := by
-      refine ⟨by rw [hclk1], false, missedAt_false_of_not_overdue inv1.q_missed_false (inv1.not_overdue_real now1.val), ?_⟩
-      left
-      refine ⟨a_cf, LinkLayerState.ip6Of_toList cf.neighbor, ?_⟩
-      rw [hq1_at]
-      have hca := inv1.nd_empty.q_cache_none
-      have hm := inv1.q_missed_false
-      have hna := inv1.nd_empty.q_owedNa_nil
-      have hns := inv1.nd_empty.q_owedNs_nil
-      dsimp only [q2]
-      cases q1 with | mk arp addrs4 dups nd0 failed4 =>
-        cases nd0
-        simp only [_root_.Link.Nd.Host.nudStep, _root_.Link.Nd.Host.Confirm.event,
-          _root_.Link.Calls.NdState.act,
-          _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry] at hca hm hna hns ⊢
-        have hca_a := hca a_cf
-        subst hm hns
-        simp [hca_a]
-        exact funext fun x => by
-          by_cases hx : x = a_cf
-          · rw [ite_eq_left hx]; exact hca x
-          · rw [ite_eq_right hx]
-    have hsh_q2 : StateInv (shadowCfg c) (shadowLink s1) (shadowState q2) :=
-      LinkStateFrame.inv_frame inv1.shadow [] [.ndFailedUntil]
-        (by frame_same)
-        (by frame_same)
-        (by
-          state_frame_rest
-          case ndCooldown =>
-            intro addr hnz dl hlt
-            dsimp only [shadowState, q2]
-            by_cases heq : ip6Of addr = a_cf
-            · rw [ite_eq_left heq]
-              constructor
-              · intro hc; cases hc
-              · rintro ⟨row, hmem, haddr, -, -⟩
-                exact absurd (haddr.symm.trans (inv1.nd_empty.cache_empty row hmem)) hnz
-            · rw [ite_eq_right heq]
-              exact inv1.shadow.nd_cooldown addr hnz dl hlt)
-    have inv2 : DisabledV6EthInv c s1 q2 :=
-      mk_disabled_inv inv1 rfl rfl rfl hlt_max inv1.nd_empty.owed_no_nd
-        inv1.q_link_mtu inv1.q_ipv6_disabled inv1.q_missed_false
-        inv1.nd_empty.q_own_nil inv1.nd_empty.q_dups_nil inv1.nd_empty.q_cache_none
-        inv1.nd_empty.q_routers_none inv1.nd_empty.q_owedNa_nil inv1.nd_empty.q_owedNs_nil
-        inv1.nd_empty.q_enabled_none inv1.nd_empty.q_rs_nil hsh_q2 inv1.cap inv1.fresh
+    have hst_cf : _root_.Link.Calls.Step c q1 (.confirm now1.val ⟨bytes16 cf.neighbor⟩) q1 :=
+      LinkStep.confirm_absent cf.neighbor hclk1
+        (missedAt_false_of_not_overdue inv1.q_missed_false (inv1.not_overdue_real now1.val))
+        (inv1.nd_empty.q_cache_none _) inv1.nd_empty.q_owedNs_nil inv1.q_missed_false
     have hrun_es : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c)
-        (es_t ++ [.confirm now1.val ⟨bytes16 cf.neighbor⟩]) q2 := .snoc hrun_t hst_cf
+        (es_t ++ [.confirm now1.val ⟨bytes16 cf.neighbor⟩]) q1 := .snoc hrun_t hst_cf
     have hrun2 := runs_append hrun hrun_es
     have hkept2 := disabled_kept_extend hrun hrun_es hkept
       (xs := [.above (.call (.Confirm cf)), .up (.answer fictionet_interface_packets.LinkAnswer.Done)])
@@ -226,7 +183,7 @@ theorem disabled_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       (by rw [List.flatMap_append, ht_u, List.nil_append]; exact List.Forall₂.cons rfl .nil)
       (by rw [List.flatMap_append, ht_d]; exact List.Forall₂.nil)
     exact ⟨.Done, s1, es_t ++ [.confirm now1.val ⟨bytes16 cf.neighbor⟩], hcall,
-      ⟨q2, hrun2, hkept2, inv2⟩,
+      ⟨q1, hrun2, hkept2, inv1⟩,
       (fun e he t' ht' => by
         rw [hclk_eq, ← hnow1_val]
         rcases List.mem_append.mp he with h1 | h2
@@ -235,7 +192,7 @@ theorem disabled_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
           · rw [hsome] at ht'; exact Option.some.inj ht'.symm
         · simp at h2; subst h2
           exact Option.some.inj ht'.symm),
-      disabled_onTime hrun2 inv2 _ _⟩
+      disabled_onTime hrun2 inv1 _ _⟩
   | Report addr =>
     have hrep_run : discovery.Link.report Mem s1 addr = ok none := by
       unfold discovery.Link.report

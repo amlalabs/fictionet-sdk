@@ -2,6 +2,7 @@ import LinkWork.Loops.TimerWork
 import LinkWork.SearchCalls
 import LinkWork.ReportQuery
 import LinkWork.Deadline
+import LinkWork.NeighbourCalls
 import LinkWork.Loops.UnheldSearch
 
 /-! # Work of configured neighbour maintenance -/
@@ -55,23 +56,31 @@ theorem discovery.Link.unsendable6_configured_work (self : ArrayLink) (now : U64
 theorem discovery.Link.neighbour_timer_work (self : ArrayLink) (now : U64)
     (entry : nd.Neighbour6) (A : Nat)
     (applyCost : ∀ self address after actions, Bounded
-      (discovery.Link.apply6 Mem self now address after actions discovery.Confirmed.No) A) :
+      (discovery.Link.apply6 Mem self now address after actions discovery.Confirmed.No) A)
+    (forgets : 15 + noteWork ≤ A) :
     Bounded (discovery.Link.neighbour_timer Mem self now entry)
       (1 + (elapsed.cost + nd.nud_step.cost + A)) := by
+  have cacheLength := cache_capacity
+  have placeCost := nd.Nd.place_configured_work
+  have lenCost := nd.Nd.cache_len_configured_work
+  have forgetCost := discovery.Link.forget6_configured_work
   unfold discovery.Link.neighbour_timer
-  bound_done_split
+  bound_walk
+  bound_prep
+  all_goals omega
 
 theorem discovery.Link.timers_loop1_configured_source_work
     (self : ArrayLink) (now : U64) (at_ : Usize) (A : Nat)
     (applyCost : ∀ self address after actions, Bounded
-      (discovery.Link.apply6 Mem self now address after actions discovery.Confirmed.No) A) :
+      (discovery.Link.apply6 Mem self now address after actions discovery.Confirmed.No) A)
+    (forgets : 15 + noteWork ≤ A) :
     Bounded (discovery.Link.timers_loop1 Mem self now at_)
       (2 + (8 - at_.val) *
         (4 + (1 + (elapsed.cost + nd.nud_step.cost + A)) +
           discovery.Link.configured_unsendable6_cost)) := by
   apply discovery.Link.timers_loop1_work self now at_ _ _
   · intro next entry
-    exact discovery.Link.neighbour_timer_work next now entry A applyCost
+    exact discovery.Link.neighbour_timer_work next now entry A applyCost forgets
   · intro next place
     exact discovery.Link.unsendable6_configured_work next now place
 

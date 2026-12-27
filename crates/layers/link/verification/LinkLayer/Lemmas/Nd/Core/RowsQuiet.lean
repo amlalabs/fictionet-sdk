@@ -98,7 +98,7 @@ theorem RowsQuiet.apply6 {address : U128} {en : nd.Entry} {actions : nd.Actions}
   obtain ⟨now, own, len, retrans⟩ := same
   have target : ∀ n ∈ s'.nd.cache.val, n.address = address → n.entry.reach = .Stale ∨ n.entry.reach = .Delay := by
     intro n member at_
-    obtain ⟨_, is, entry, -⟩ := post.target_cache_entry n member at_
+    obtain ⟨_, is, entry, -⟩ := post.target_cache_entry n member at_ (post.target_cache_live en rfl n member at_)
     cases is
     rw [entry]
     exact waits
@@ -108,7 +108,8 @@ theorem RowsQuiet.apply6 {address : U128} {en : nd.Entry} {actions : nd.Actions}
     rw [now, retrans]
     by_cases at_ : n.address = address
     · refine ⟨fun delay => ?_, fun other => ?_⟩
-      · obtain ⟨_, is, entry, ⟨old, held, oldAt, oldReach, since, -⟩ | since, -⟩ := post.target_cache_entry n member at_
+      · obtain ⟨_, is, entry, ⟨old, held, oldAt, oldReach, since, -⟩ | since, -⟩ :=
+          post.target_cache_entry n member at_ live
         · cases is
           have was : old.entry.reach = .Delay := by rw [oldReach, ← entry]; exact delay
           have oldUsed : old.address ≠ 0#u128 := by rw [oldAt, ← at_]; exact used

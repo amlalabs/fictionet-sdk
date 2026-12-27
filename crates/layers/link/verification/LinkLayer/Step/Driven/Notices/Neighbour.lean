@@ -168,18 +168,13 @@ theorem retrans_quiet {n : ArrayNd} {now : U64} {row : nd.Neighbour6} {after : O
   | idle still =>
     rcases asked with is | is <;> simp [is] at still
 
-/-- The timer of an entry changes nothing, or is a step of the state machine. -/
-theorem neighbour_timer_quiet {s s' : ArrayLink} {now : U64} {row : nd.Neighbour6}
+/-- The timer of a live entry changes nothing, or is a step of the state machine. -/
+theorem neighbour_timer_quiet {s s' : ArrayLink} {now : U64} {row : nd.Neighbour6} (live : row.failed = false)
     (run : discovery.Link.neighbour_timer Mem s now row = ok s') :
     s' = s ∨ ∃ after actions, Quietly s.nd now row after actions ∧
       discovery.Link.apply6 Mem s now row.address after actions .No = ok s' := by
   unfold discovery.Link.neighbour_timer at run
-  by_cases failed : row.failed = true
-  · rw [ite_eq_left failed] at run
-    refine .inr ⟨_, _, ?_, run⟩
-    exact ⟨by rw [no_actions_eq], fun _ => .inl failed, fun no => by simp [no_actions_eq] at no, nofun⟩
-  rw [ite_eq_right failed] at run
-  have live := Bool.eq_false_iff.mpr failed
+  rw [ite_eq_right (by simp [live])] at run
   have timer {time : U64} {x : Result ArrayLink} (lasting : lasts s.nd row.entry.reach = some time.val)
       (run : (do let over ← elapsed now row.since time; if over then x else ok s) = ok s') :
       s' = s ∨ (ranOut s.nd now row = true ∧ x = ok s') := by
@@ -214,15 +209,27 @@ theorem neighbour_timer_quiet {s s' : ArrayLink} {now : U64} {row : nd.Neighbour
     | retrans again =>
       exact ⟨after, actions, retrans_quiet live out (by simp [state]) (retrans_timeout_to_run _ _ _ again), run⟩
 
+/-- The timer of a held entry changes at most its row. -/
+theorem neighbour_timer_held {s s' : ArrayLink} {now : U64} {slot : Nat} {row : nd.Neighbour6} (distinct : CacheNodup s)
+    (read : s.nd.cache.val[slot]? = some row) (held : row.address ≠ 0#u128)
+    (run : discovery.Link.neighbour_timer Mem s now row = ok s') : RowStep s now slot row s' := by
+  cases failed : row.failed with
+  | true =>
+    obtain ⟨emptied, kept⟩ := failed_timer distinct read held failed run
+    exact .forgets ⟨read, emptied, kept.mono⟩ (fun looks => by simp [looks.2] at failed) (.inl failed)
+  | false =>
+    rcases neighbour_timer_quiet failed run with rfl | ⟨_, _, quiet, run⟩
+    · exact .same rfl
+    · exact apply6_held distinct read held quiet run
+
 theorem neighbour_timer_kept {s s' : ArrayLink} {slot : Nat} {row : nd.Neighbour6}
     (read : s.nd.cache.val[slot]? = some row) (held : row.address ≠ 0#u128)
     (run : discovery.Link.neighbour_timer Mem s s.now row = ok s') : CountKept s s' := by
-  unfold discovery.Link.neighbour_timer at run
   by_cases failed : row.failed = true
-  · rw [ite_eq_left failed] at run
-    refine apply6_held_kept read held ?_ ?_ run
-    · exact ⟨by rw [no_actions_eq], fun _ => .inl failed, fun no => by simp [no_actions_eq] at no, nofun⟩
-    · intro no; simp [no_actions_eq] at no
+  · refine .of fun counted => ?_
+    obtain ⟨emptied, kept⟩ := failed_timer counted.distinct read held failed run
+    exact forget_kept ⟨read, emptied, kept.mono⟩ (LinkLayerArp.neighbour_timer_step_kept run).ready (.inl failed)
+  unfold discovery.Link.neighbour_timer at run
   rw [ite_eq_right failed] at run
   have live := Bool.eq_false_iff.mpr failed
   have timer {time : U64} {x : Result ArrayLink} (lasting : lasts s.nd row.entry.reach = some time.val)

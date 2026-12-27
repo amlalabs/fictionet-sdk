@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.unheld_Lost
 public import FictionetLayerLink.Groups.unheld_PLACES
+public import FictionetLayerLink.Groups.unheld_Unheld_place_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

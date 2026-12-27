@@ -3,6 +3,7 @@ import LinkLayer.Top.Form.LogsOwn
 import LinkLayer.Top.Form.BareIp.Rel
 import TcpProtoSpec.Decide
 import LinkLayer.Top.Form.FirstSolicit
+import LinkLayer.Lemmas.Nd.ConfirmAbsent
 
 /-! # The bare IP link meets the link's form
 
@@ -468,32 +469,11 @@ theorem bareIpConfig_call {c₀ : _root_.Link.Calls.Config} {s l h} (now : U64)
     rw [hcf, Std.bind_ok]
     have hmiss : _root_.Link.Calls.missedAt (effectiveConfig c₀ cs) q1.nd time false := by
       simp [_root_.Link.Calls.missedAt, inv1.nd_not_missed, bare_not_overdue inv1 time]
-    have hq1_at : q1.at time = q1 := LinkLayerNdWire.state_at_self rfl
-    let q1' : _root_.Link.Calls.State := { q1 with nd := { q1.nd with
-      failedUntil := fun x => if x = ip6Of cf.neighbor then none else q1.nd.failedUntil x } }
-    have inv1' : BareIpInv (ahead := ahead) (effectiveConfig c₀ cs) s1 q1' := { inv1 with }
-    have hst : _root_.Link.Calls.Step (effectiveConfig c₀ cs) q1 (.confirm time (readConfirm cf)) q1' := by
-      refine ⟨Nat.le_refl _, false, hmiss, Or.inl ⟨ip6Of cf.neighbor, LinkLayerState.ip6Of_toList cf.neighbor, ?_⟩⟩
-      have hcache := inv1.nd_cache_none (ip6Of cf.neighbor)
-      have hnud_none : _root_.Link.Nd.Host.nudStep (q1.nd.cache (ip6Of cf.neighbor))
-          (_root_.Link.Nd.Host.Confirm.event (readConfirm cf)) = (none, []) := by rw [hcache]; rfl
-      have hact_nil : ∀ (n : _root_.Link.Calls.NdState) (a : _root_.Link.Nd.Ip6), n.act a [] = n := by
-        intro n a; unfold _root_.Link.Calls.NdState.act
-        simp only [List.contains_nil, Bool.false_eq_true, ↓reduceIte, List.filter_nil, List.map_nil, List.append_nil, _root_.Link.Calls.pushOwedUp_nil]
-      simp only [hnud_none, Option.any_none, hact_nil, hq1_at]
-      have hset : { q1.nd.setObservedEntry time (ip6Of cf.neighbor) none false with missedDeadline := false } =
-          { q1.nd with failedUntil := fun x => if x = ip6Of cf.neighbor then none else q1.nd.failedUntil x } := by
-        have hm := inv1.nd_not_missed; have hns := inv1.nd_owedNs_nil
-        unfold _root_.Link.Calls.NdState.setObservedEntry _root_.Link.Calls.NdState.setEntry
-        simp only [hcache, Option.map_none, Option.isNone_none, ne_eq, not_true_eq_false, decide_false, Bool.or_self,
-          Bool.false_and, Bool.false_eq_true, and_false, ↓reduceIte, hns, List.filter_nil]
-        cases hnd : q1.nd; simp only [hnd] at hcache hm hns; subst hm hns
-        congr 1; funext x; split_ifs with hx
-        · subst hx; exact hcache.symm
-        · rfl
-      rw [hset]
+    have hst : _root_.Link.Calls.Step (effectiveConfig c₀ cs) q1 (.confirm time (readConfirm cf)) q1 :=
+      LinkStep.confirm_absent cf.neighbor rfl hmiss (inv1.nd_cache_none _) inv1.nd_owedNs_nil
+        inv1.nd_not_missed
     have hrun_es := LinkLayerState.runs_append (LinkLayerProgress.runs_single_step hstep_t) (LinkLayerProgress.runs_single_step hst)
-    have body' := body.extend_normal hrun_es inv1' body.used_le
+    have body' := body.extend_normal hrun_es inv1 body.used_le
       (xs := [.above (.call (.Confirm cf)), .up (.answer .Done)])
       (by simp [Machines.Calls.tookBelow, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
       (by simp [Machines.Calls.tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading, readConfirm, bytes16, _root_.Link.Calls.linkBytes16])

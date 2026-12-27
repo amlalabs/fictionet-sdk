@@ -1139,6 +1139,78 @@ fn a_routers_lookup_takes_the_last_room_for_a_notice() {
     }
 }
 
+/// RFC 4861 section 7.2.5: with no entry for the target "the advertisement
+/// SHOULD be silently discarded". Linux `ndisc_recv_na` leaves a failed entry
+/// alone.
+#[test]
+fn a_message_with_no_link_address_to_keep_leaves_a_failed_lookup_held() {
+    let from = |to: u128, m: &[u8]| icmp6(group_mac(to), PEER, YOU, to, 255, m);
+    let messages = [
+        icmp6(
+            OURS,
+            PEER,
+            YOU,
+            ME,
+            255,
+            &na(false, true, true, YOU, Some(PEER)),
+        ),
+        from(ALL_NODES, &na(false, false, true, YOU, Some(PEER))),
+        from(solicited_node(ME), &ns(ME, None)),
+        from(ALL_NODES, &ra(64, 0, 0, 0, None, None)),
+    ];
+    for (which, message) in messages.iter().enumerate() {
+        let mut l = assigned();
+        let request = hop(YOU);
+        l.want(3000, &request);
+        for now in [3000, 4000, 5000] {
+            assert_eq!(solicited(drain(&mut l, now)), vec![YOU]);
+        }
+        assert!(solicited(drain(&mut l, 6000)).is_empty());
+        assert!(l.resolution_failed(request.next_hop));
+        l.arrive(6500, Wire { bytes: message });
+        drain(&mut l, 6500);
+        assert!(
+            matches!(
+                l.header(&request),
+                Sending::Never(SendRefusal::LocalNetwork)
+            ),
+            "message {which}"
+        );
+        drain(&mut l, 9000);
+        assert!(
+            matches!(l.header(&request), Sending::Later),
+            "message {which}"
+        );
+    }
+}
+
+/// A neighbour whose resolution failed is not looked up again before IP has
+/// taken the failure, which is that of the packets that waited till then.
+#[test]
+fn no_lookup_starts_while_ip_is_owed_the_failure_of_the_last_one() {
+    let mut l = assigned();
+    let _ = pull_all(&mut l, 3000);
+    let (again, other) = (hop(YOU), hop(ROUTER));
+    l.want(3000, &again);
+    for now in [3000, 4000, 5000] {
+        assert_eq!(solicited(drain(&mut l, now)), vec![YOU]);
+    }
+    assert!(solicited(drain(&mut l, 6000)).is_empty());
+    assert!(
+        solicited(drain(&mut l, 9000)).is_empty(),
+        "the hold is over"
+    );
+    l.want(9000, &again);
+    l.want(9000, &other);
+    assert_eq!(solicited(drain(&mut l, 9000)), vec![ROUTER]);
+    assert_eq!(
+        pull_all(&mut l, 9000),
+        [format!("unreach:{:?}", again.next_hop)]
+    );
+    l.want(9000, &again);
+    assert_eq!(solicited(drain(&mut l, 9000)), vec![YOU]);
+}
+
 #[test]
 fn a_router_advertisement_does_not_change_a_failed_neighbors_cooldown() {
     // 100 ms is the least Retrans Timer an advertisement sets.

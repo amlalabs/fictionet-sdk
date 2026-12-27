@@ -251,7 +251,7 @@ theorem x_hint_ok : x.neighbour_hint.until ≠ 0#u64 →
         first | exact absurd he_ab List.not_mem_nil | (have h := List.mem_singleton.mp he_ab; cases h)
     | _ =>
       first | exact absurd he_ab List.not_mem_nil | (have h := List.mem_singleton.mp he_ab; cases h))
-  (pin := 8030046665224441605)
+  (pin := 5445139531056328979)
 
 #print axioms link_starts_net_default
 #print axioms LinkLayerNdBridge.link_meets_rfc

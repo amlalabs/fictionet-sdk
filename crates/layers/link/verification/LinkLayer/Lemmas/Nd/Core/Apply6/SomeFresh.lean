@@ -1,4 +1,4 @@
-import LinkLayer.Lemmas.Nd.Core.Apply6.NoneBranch
+import LinkLayer.Lemmas.Nd.Core.Apply6.WithoutEntry
 import LinkLayer.Effect.Constants
 
 /-! # Neighbor Discovery `apply6` fresh-entry insertion branch -/
@@ -729,7 +729,10 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
         have hcooldown_col : NdCooldownInv (s.nd.cache.val.set at1.val place) s.now.val q_col.nd := by
           intro a hanz dl hdl
           rw [hqcol_cd a]
-          have hqb_a := apply6QBase_failedUntil s q address (some en) actions confirmed m observed a
+          have hqb_a : q_base.nd.failedUntil (ip6Of a) =
+              if observed = true ∧ a = address then none else q.nd.failedUntil (ip6Of a) :=
+            (apply6QBase_failedUntil s q address (some en) actions confirmed m observed a).trans
+              (by simp only [Option.isSome_some, Bool.and_true])
           by_cases hab : a = before.address
           · subst hab
             have hne_addr : before.address ≠ address := hnot_in at1.val hat1_lt8 before hbef_get

@@ -59,15 +59,26 @@ theorem apply6_row {after : Option nd.Entry} {actions : nd.Actions} (distinct : 
       rw [cache, List.getElem?_set_self (by simpa using eight)]
       exact ⟨_, rfl, .inl rfl⟩
 
+/-- The timer of a failed row of the cache empties its place. -/
+theorem failed_timer (distinct : CacheNodup s) (read : s.nd.cache.val[slot]? = some row) (held : row.address ≠ 0#u128)
+    (failed : row.failed = true) (run : discovery.Link.neighbour_timer Mem s now row = ok s') :
+    s'.nd.cache.val = s.nd.cache.val.set slot nd.NO_NEIGHBOUR6 ∧ LinkRecord.Keeps [.ndCache, .ndNsUnheld] s s' := by
+  have inside : slot < 8 := by simpa using (List.getElem?_eq_some_iff.mp read).1
+  rw [neighbour_timer_forgets s now (place_eq_of_nodup distinct inside read rfl held) (by simpa using inside) failed] at run
+  obtain ⟨_, -, emptied, kept⟩ := forget6_fields run
+  exact ⟨by simpa using emptied, kept⟩
+
 theorem neighbour_timer_row (distinct : CacheNodup s) (read : s.nd.cache.val[slot]? = some row)
     (held : row.address ≠ 0#u128) (run : discovery.Link.neighbour_timer Mem s now row = ok s') :
     ∃ new, s'.nd.cache.val[slot]? = some new ∧ (new.address = row.address ∨ new = nd.NO_NEIGHBOUR6) := by
   have same (stays : ok s = ok s') :
       ∃ new, s'.nd.cache.val[slot]? = some new ∧ (new.address = row.address ∨ new = nd.NO_NEIGHBOUR6) :=
     Library.ok_inj stays ▸ ⟨row, read, .inl rfl⟩
+  by_cases failed : row.failed = true
+  · rw [(failed_timer distinct read held failed run).1, List.getElem?_set_self (List.getElem?_eq_some_iff.mp read).1]
+    exact ⟨_, rfl, .inr rfl⟩
   unfold discovery.Link.neighbour_timer at run
-  split at run
-  · exact apply6_row distinct read held (by simp [no_actions_eq]) run
+  rw [ite_eq_right failed] at run
   cases reach : row.entry.reach <;> simp only [reach] at run
   case Stale => exact same run
   all_goals
@@ -76,11 +87,11 @@ theorem neighbour_timer_row (distinct : CacheNodup s) (read : s.nd.cache.val[slo
     case isFalse => exact same run
     obtain ⟨⟨after, actions⟩, step, run⟩ := Library.bind_ok_inv run
     refine apply6_row distinct read held ?_ run
-  case isFalse.Reachable.isTrue =>
+  case Reachable.isTrue =>
     rw [nud_step_reachable_timeout reach] at step
     obtain ⟨-, rfl⟩ := Prod.mk.inj (Library.ok_inj step)
     simp [no_actions_eq]
-  case isFalse.Delay.isTrue =>
+  case Delay.isTrue =>
     rw [nud_step_delay_timeout reach] at step
     obtain ⟨-, rfl⟩ := Prod.mk.inj (Library.ok_inj step)
     simp [no_actions_eq]

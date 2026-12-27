@@ -27,15 +27,7 @@ theorem discovery.Link.apply6_work (self : ArrayLink) (now : U64) (address : U12
     (failCost : ∀ l a, Bounded (discovery.Link.fail_resolution6 Mem l now a) F)
     (finishCost : ∀ l at_ place, Bounded (discovery.Link.finish_apply6 Mem l now at_ place) G) :
     Bounded (discovery.Link.apply6 Mem self now address after actions confirmed) (apply6_bound F G) := by
-  have cacheLength : ∀ (a : Array nd.Neighbour6 8#usize) (rows : Slice nd.Neighbour6),
-      Mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref a = ok rows →
-      (Slice.len rows).val ≤ 8 := by
-    intro a rows run
-    rw [mem_cache_ref] at run
-    have e := Library.ok_inj run
-    subst rows
-    simp only [Slice.len_val, Slice.length, Array.val_to_slice, a.property]
-    scalar_tac
+  have cacheLength := cache_capacity
   have removeCost := discovery.Link.remove_router_configured_work
   have placeCost := nd.Nd.place_configured_work
   have lenCost := nd.Nd.cache_len_configured_work
@@ -59,7 +51,9 @@ theorem discovery.Link.timers_loop1_composed_work (self : ArrayLink) (now : U64)
         (4 + (1 + (elapsed.cost + nd.nud_step.cost + apply6_bound F G)) +
           discovery.Link.configured_unsendable6_cost)) := by
   apply discovery.Link.timers_loop1_configured_source_work self now at_ _
-  intro l address after actions
-  exact discovery.Link.apply6_work l now address after actions discovery.Confirmed.No F G failCost finishCost
+  · intro l address after actions
+    exact discovery.Link.apply6_work l now address after actions discovery.Confirmed.No F G failCost finishCost
+  · unfold apply6_bound
+    omega
 
 end fictionet_layer_link.Counted

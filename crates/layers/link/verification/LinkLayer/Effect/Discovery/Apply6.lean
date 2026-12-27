@@ -8,7 +8,7 @@ import LinkLayer.Effect.Discovery.Confirmed
 neighbor cache: it drops the default router when the step says so, fails
 address resolution when the queued packets are unreachable, and otherwise
 writes the entry the step produced into the cache. With no entry it clears
-the row of the address, if there is one. With an entry it updates the row of
+the live row of the address, if there is one. With an entry it updates the row of
 the address, or takes a free or replaceable row (`claim_of` + `nd::Nd::victim`)
 for an address the cache does not hold, gives up the evicted row
 (`give_up_place`), notes its spacing (`note_ns_evicted`), and hands the new row
@@ -154,17 +154,22 @@ structure Apply6Place (s1 : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : 
       confirmed := apply6Confirmed now en.reach fresh before
         (apply6Restamp (apply6Moved fresh before same) confirmed en.reach actions.solicit) } = ok s'
 
+/-- The row at `at'` is there and says that its lookup failed, or that it did not. -/
+def RowFailed (s : Link M A N O N6 R6 D6 Ow OU) (at' : Usize) (failed : Bool) : Prop :=
+  ∃ rows row, mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref s.nd.cache = ok rows ∧
+    Slice.index_usize rows at' = ok row ∧ row.failed = failed
+
 /-- What a run does after the prefix, by whether the step has an entry and
 whether the cache holds the address. -/
 inductive Apply6Rest (s1 : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U128)
     (actions : nd.Actions) (confirmed : discovery.Confirmed) (pl len : Usize) :
     Option nd.Entry → Link M A N O N6 R6 D6 Ow OU → Prop
-  /-- No entry, a row for the address: the row is forgotten. -/
-  | forget {s2 : Link M A N O N6 R6 D6 Ow OU} (found : pl < len)
+  /-- No entry, a live row for the address: the row is forgotten. -/
+  | forget {s2 : Link M A N O N6 R6 D6 Ow OU} (found : pl < len ∧ RowFailed mem s1 pl false)
       (forgotten : discovery.Link.forget6 mem s1 pl = ok s2) :
       Apply6Rest s1 now address actions confirmed pl len none s2
-  /-- No entry, no row for the address: nothing changes. -/
-  | absent (missing : ¬ pl < len) : Apply6Rest s1 now address actions confirmed pl len none s1
+  /-- No entry, no live row for the address: nothing changes. -/
+  | absent (missing : pl < len → RowFailed mem s1 pl true) : Apply6Rest s1 now address actions confirmed pl len none s1
   /-- An entry for an address the cache does not hold, and no row to take. -/
   | full {en : nd.Entry} {claim : nd.Claim} (missing : pl = len)
       (claimOf : discovery.Link.claim_of mem s1 address actions.solicit = ok claim)
@@ -523,10 +528,14 @@ theorem apply6_to_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U
       { routers := routers, kept := hq, place := hpl, size := hlen }
     replace h := ite_ok_cases h
     rcases h with ⟨found, h⟩ | ⟨missing, h⟩
-    · exact .kept settle (.forget found h)
-    · rw [ok.injEq] at h
-      subst h
-      exact .kept settle (.absent missing)
+    · obtain ⟨rows, slice, h⟩ := Library.bind_ok_inv h
+      obtain ⟨row, index, h⟩ := Library.bind_ok_inv h
+      rcases ite_ok_cases h with ⟨failed, h⟩ | ⟨live, h⟩
+      · cases Library.ok_inj h
+        exact .kept settle (.absent fun _ => ⟨rows, row, slice, index, failed⟩)
+      · exact .kept settle (.forget ⟨found, rows, row, slice, index, Bool.eq_false_iff.mpr live⟩ h)
+    · cases Library.ok_inj h
+      exact .kept settle (.absent fun found => absurd found missing)
   | some en =>
     try simp only [] at h
     replace h := Library.bind_ok_inv h
@@ -614,11 +623,21 @@ theorem apply6_of_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U
     | forget found forgotten =>
       try simp only []
       refine Library.bind_eq_ok.mpr ⟨_, settle.size, ?_⟩
-      exact ite_intro_pos found forgotten
+      obtain ⟨inside, _, _, slice, index, live⟩ := found
+      refine ite_intro_pos inside ?_
+      refine Library.bind_eq_ok.mpr ⟨_, slice, ?_⟩
+      refine Library.bind_eq_ok.mpr ⟨_, index, ?_⟩
+      exact ite_intro_neg (by simp [live]) forgotten
     | absent missing =>
       try simp only []
       refine Library.bind_eq_ok.mpr ⟨_, settle.size, ?_⟩
-      exact ite_intro_neg missing rfl
+      by_cases inside : pl < len
+      · obtain ⟨_, _, slice, index, failed⟩ := missing inside
+        refine ite_intro_pos inside ?_
+        refine Library.bind_eq_ok.mpr ⟨_, slice, ?_⟩
+        refine Library.bind_eq_ok.mpr ⟨_, index, ?_⟩
+        exact ite_intro_pos failed rfl
+      · exact ite_intro_neg inside rfl
     | full missing claimOf victim =>
       try simp only []
       refine Library.bind_eq_ok.mpr ⟨_, settle.size, ?_⟩

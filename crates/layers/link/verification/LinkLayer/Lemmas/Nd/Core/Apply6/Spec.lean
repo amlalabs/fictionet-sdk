@@ -1,4 +1,3 @@
-import LinkLayer.Lemmas.Nd.Core.Apply6.NoneBranch
 import LinkLayer.Lemmas.Nd.Core.Apply6.SomeUpdate
 import LinkLayer.Lemmas.Nd.Core.Apply6.Finish
 import LinkLayer.Effect.QueueUp
@@ -74,9 +73,13 @@ theorem apply6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
   obtain ⟨h12⟩ := apply6_step12 inv address after1 actions confirmed m hm haddr_nz hnu hkeep
   cases after1 with
   | none =>
-    obtain ⟨s', es, q', hrun, hshape, hpost, hruns, rfl, hinv'⟩ :=
-      apply6_none_branch inv address actions confirmed m hm haddr_nz hsol_reach h12 observed hquiet
-    exact ⟨s', [], q', hrun, hshape, hpost, Or.inl hruns, by simp, ⟨(fun _ h => by cases h), by simp, fun _ => rfl⟩, hinv'⟩
+    have asks : actions.solicit = .Nothing := by
+      cases asks : actions.solicit with
+      | Nothing => rfl
+      | Multicast => obtain ⟨_, none_, _⟩ := hsol_reach.1 asks; cases none_
+      | Unicast => obtain ⟨_, none_, _⟩ := hsol_reach.2 asks; cases none_
+    obtain ⟨s', run, left⟩ := apply6_without_entry inv address actions confirmed m hm haddr_nz asks h12 observed
+    exact ⟨s', [], _, run, left.frame, left.post, Or.inl (.nil rfl), by simp, ⟨nofun, by simp, fun _ => rfl⟩, left.inv⟩
   | some en =>
     by_cases hfresh : h12.at0 = 8#usize
     · have h08 : h12.at0.val = 8 := by rw [hfresh]; rfl
@@ -113,13 +116,13 @@ theorem apply6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
           due_le := le_refl _
           owed_unchanged := fun _ _ => ⟨rfl, rfl, rfl⟩
           other_cache_mem := fun _ h _ _ => h
-          target_cache_entry := fun nb hnb ha => absurd ha (hnot_mem nb hnb)
+          target_cache_entry := fun nb hnb ha _ => absurd ha (hnot_mem nb hnb)
           routers_preserved := fun r hr hnz => ⟨r, hr, hnz, rfl⟩
           target_cache_exists := fun _ _ hcond => (noTarget hcond).elim,
           owed_len_le := le_refl _
           routers_kept := fun _ _ => ⟨rfl, rfl, rfl, le_refl _, Or.inl ⟨rfl, rfl⟩⟩
           target_cache_set := fun _ _ hcond => (noTarget hcond).elim,
-          target_cache_live := fun nb hnb ha => absurd ha (hnot_mem nb hnb) }
+          target_cache_live := fun _ _ nb hnb ha => absurd ha (hnot_mem nb hnb) }
         refine ⟨hpost_s, ⟨hnot_mem, ?_, rfl, rfl, rfl⟩, ?_⟩
         · refine ⟨inv.allowClaimEviction_eq, cache_none_of_absent inv address hnot_mem,
             ⟨readEntry en, rfl, ?_⟩, hcapacity⟩

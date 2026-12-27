@@ -1,3 +1,4 @@
+import LinkLayer.Lemmas.Nd.Core.TimerRow
 import LinkLayer.Effect.Discovery.FinishApply6
 import LinkLayer.Lemmas.Nd.Bridge.Base.CachePass
 import LinkLayer.Lemmas.Nd.Core.DropOwed
@@ -154,13 +155,13 @@ theorem neighbour_timer_lighter {c : _root_.Link.Calls.Config} {q : _root_.Link.
     {slot : Nat} (read : s.nd.cache.val[slot]? = some row) (held : row.address ≠ 0#u128) (waits : row.want_ns = .Nothing)
     (run : discovery.Link.neighbour_timer Mem s now row = ok s') : Lighter s s' := by
   have sent := (inv.cache_fields row (List.mem_of_getElem? read) held).sent_le
+  by_cases failed : row.failed = true
+  · obtain ⟨emptied, kept⟩ := failed_timer inv.cache_nodup read held failed run
+    exact .of_row read emptied (cacheSlotWeight_expire row held failed) kept.mono (by rw [kept.owed_len])
+      (knownNdCount_congr kept.owed kept.owed_start kept.owed_len).le
+  have live : row.failed = false := by simpa using failed
   unfold discovery.Link.neighbour_timer at run
-  split at run
-  · rename_i failed
-    exact apply6_lighter inv read held (by simp [no_actions_eq]) (by simp [no_actions_eq])
-      (fun _ => cacheSlotWeight_expire row held failed) (fun _ _ _ none_ => by cases none_) run
-  rename_i live
-  have live : row.failed = false := by simpa using live
+  rw [ite_eq_right failed] at run
   cases reach : row.entry.reach <;> simp only [reach] at run
   case Stale => exact Library.ok_inj run ▸ .refl s
   all_goals
@@ -169,14 +170,14 @@ theorem neighbour_timer_lighter {c : _root_.Link.Calls.Config} {q : _root_.Link.
     case isFalse => exact Library.ok_inj run ▸ .refl s
     obtain ⟨⟨after, actions⟩, step, run⟩ := Library.bind_ok_inv run
     replace run : discovery.Link.apply6 Mem s now row.address after actions .No = ok s' := run
-  case isFalse.Reachable.isTrue =>
+  case Reachable.isTrue =>
     rw [nud_step_reachable_timeout reach] at step
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj step)
     refine apply6_lighter inv read held (by simp [no_actions_eq]) (by simp [no_actions_eq]) (fun none_ => by cases none_)
       (fun new address alive entry _ => ?_) run
     rw [Option.some.injEq] at entry
     simp [cacheSlotWeight, address, held, alive, live, reach, ← entry]
-  case isFalse.Delay.isTrue =>
+  case Delay.isTrue =>
     rw [nud_step_delay_timeout reach] at step
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj step)
     refine apply6_lighter inv read held (by simp [no_actions_eq]) (by simp [no_actions_eq]) (fun none_ => by cases none_)

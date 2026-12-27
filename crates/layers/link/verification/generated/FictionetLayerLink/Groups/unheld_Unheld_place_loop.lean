@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.unheld_Lost
 public import FictionetLayerLink.Groups.unheld_PLACES
-public import FictionetLayerLink.Groups.unheld_before
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -21,30 +20,28 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::unheld::{fictionet_layer_link::unheld::Unheld}::oldest]: loop 0:
+/-- [fictionet_layer_link::unheld::{fictionet_layer_link::unheld::Unheld}::place]: loop 0:
     Source: 'crates/layers/link/src/unheld.rs' -/
 @[rust_loop]
-def unheld.Unheld.oldest_loop
-  (self : unheld.Unheld) (oldest : Std.Usize) («at» : Std.Usize) :
+def unheld.Unheld.place_loop
+  (self : unheld.Unheld) (address : Std.U128) («at» : Std.Usize) :
   Result Std.Usize
   := do
   if «at» < unheld.PLACES
   then
     let l ← Array.index_usize self.places «at»
-    let l1 ← Array.index_usize self.places oldest
-    let b ← unheld.before l.asked l1.asked
-    let oldest1 ← if b
-                    then ok «at»
-                    else ok oldest
-    let at1 ← «at» + 1#usize
-    unheld.Unheld.oldest_loop self oldest1 at1
-  else ok oldest
+    if l.address = address
+    then ok «at»
+    else let at1 ← «at» + 1#usize
+         unheld.Unheld.place_loop self address at1
+  else ok unheld.PLACES
 partial_fixpoint
 
-/-- [fictionet_layer_link::unheld::{fictionet_layer_link::unheld::Unheld}::oldest]:
+/-- [fictionet_layer_link::unheld::{fictionet_layer_link::unheld::Unheld}::place]:
     Source: 'crates/layers/link/src/unheld.rs' -/
 @[expose, reducible]
-def unheld.Unheld.oldest (self : unheld.Unheld) : Result Std.Usize := do
-  unheld.Unheld.oldest_loop self 0#usize 1#usize
+def unheld.Unheld.place
+  (self : unheld.Unheld) (address : Std.U128) : Result Std.Usize := do
+  unheld.Unheld.place_loop self address 0#usize
 
 end fictionet_layer_link

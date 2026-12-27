@@ -10,10 +10,10 @@ public import FictionetLayerLink.Groups.nd_is_multicast
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_Nd_cache_len
 public import FictionetLayerLink.Groups.nd_Nd_assigned_source_loop
+public import FictionetLayerLink.Groups.nd_Nd_place_loop
 public import FictionetLayerLink.Groups.nd_Event
 public import FictionetLayerLink.Groups.nd_Nd_is_router_loop
 public import FictionetLayerLink.Groups.nd_Nd_victim_loop
-public import FictionetLayerLink.Groups.nd_Nd_place_loop
 public import FictionetLayerLink.Groups.discovery_Link_claim_of
 public import FictionetLayerLink.Groups.discovery_Link_apply6
 public import FictionetLayerLink.Groups.Link_has_resolution_credit_loop0

@@ -65,7 +65,14 @@ def discovery.Link.apply6
     | none =>
       let i ← nd.Nd.cache_len memoryMemoryInst self1.nd
       if «at» < i
-      then discovery.Link.forget6 memoryMemoryInst self1 «at»
+      then
+        let s ←
+          _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
+            self1.nd.cache)
+        let n ← _root_.Counted.lift (Slice.index_usize s «at»)
+        if n.failed
+        then _root_.Counted.C.pure self1
+        else discovery.Link.forget6 memoryMemoryInst self1 «at»
       else _root_.Counted.C.pure self1
     | some en =>
       let i ← nd.Nd.cache_len memoryMemoryInst self1.nd

@@ -255,37 +255,4 @@ theorem timers_preserves_inactive {c : _root_.Link.Calls.Config}
   obtain ⟨nb1, hnb1, hnb1a, hnb1l, hnb1r⟩ := pass.inactive k nb (Nat.zero_le _) hk8 (hs0_cache ▸ hnb) hn_live hstale
   exact ⟨nb1, by change n3.nd.cache.val[k]? = some nb1; rwa [loop2.cache_eq], hnb1a, hnb1l, hnb1r⟩
 
-def HasHole (cache : Std.Array nd.Neighbour6 8#usize) : Prop :=
-  ∃ j < 8, ∃ n, cache.val[j]? = some n ∧ n.address = 0#u128
-
-def HasInc (cache : Std.Array nd.Neighbour6 8#usize) : Prop :=
-  ∃ j < 8, ∃ n, cache.val[j]? = some n ∧ n.address ≠ 0#u128 ∧ n.failed = false ∧ n.entry.reach = .Incomplete
-
-def NotExpiredProbe (now retrans : U64) (n : nd.Neighbour6) : Prop :=
-  n.address ≠ 0#u128 → n.failed = false → n.entry.reach = .Probe → n.want_ns = .Nothing → n.deadline ≤ now →
-  n.sent.val < 3 ∨ now.val < n.since.val + retrans.val
-
-theorem queue_up_preserves_nd_now {s s' : ArrayLink} {b : Bool} {item : OwedUp} {limit : Usize}
-    (h : Link.queue_up Mem s item limit = ok (b, s')) :
-    s'.nd = s.nd ∧ s'.now = s.now ∧ s'.due = s.due := by
-  have keep := LinkEffect.queue_up_keeps_parts Mem h
-  exact ⟨keep.nd, keep.now, keep.due⟩
-
-theorem owe_up_preserves_nd_now {s s' : ArrayLink} {b : Bool} {item : OwedUp}
-    (h : Link.owe_up Mem s item = ok (b, s')) :
-    s'.nd = s.nd ∧ s'.now = s.now ∧ s'.due = s.due :=
-  queue_up_preserves_nd_now ((LinkEffect.owe_up_run Mem).mp h)
-
-theorem pop_owed_preserves_nd_now {s s' : ArrayLink} {item : Owed} {k : Usize}
-    (hpop : Link.pop_owed Mem s k = ok (item, s')) :
-    s'.nd = s.nd ∧ s'.now = s.now ∧ s'.due = s.due ∧ s'.owed_len.val + 1 = s.owed_len.val := by
-  have keep := LinkEffect.pop_owed_keeps_parts Mem hpop
-  exact ⟨keep.nd, keep.now, keep.due, LinkEffect.pop_owed_len Mem hpop⟩
-
-theorem drop_owed_na_to_preserves_nd_now {s s' : ArrayLink} {dst : U128}
-    (h : discovery.Link.drop_owed_na_to Mem s dst = ok s') :
-    s'.nd = s.nd ∧ s'.now = s.now ∧ s'.due = s.due := by
-  have kept := LinkEffect.drop_owed_na_to_keeps_parts Mem h
-  exact ⟨kept.nd, kept.now, kept.due⟩
-
 end LinkLayerNdBridge

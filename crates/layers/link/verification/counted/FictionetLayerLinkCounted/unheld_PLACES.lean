@@ -2,6 +2,7 @@
 module
 public import FictionetLayerLink.Groups.unheld_PLACES
 import all FictionetLayerLink.Groups.unheld_PLACES
+public import FictionetLayerLinkCounted.unheld_before
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -14,84 +15,85 @@ set_option linter.unreachableTactic false
 
 namespace fictionet_layer_link.Counted
 
-def unheld.Unheld.place_loop
-  (self : unheld.Unheld) (address : Std.U128) («at» : Std.Usize) :
+def unheld.Unheld.oldest_loop
+  (self : unheld.Unheld) (oldest : Std.Usize) («at» : Std.Usize) :
   C Std.Usize
   := counted_do
   if «at» < unheld.PLACES
   then
     _root_.Counted.tick.{0}
     let l ← _root_.Counted.lift (Array.index_usize self.places «at»)
-    if l.address = address
-    then _root_.Counted.C.pure «at»
-    else let at1 ← _root_.Counted.lift («at» + 1#usize)
-         unheld.Unheld.place_loop self address at1
-  else _root_.Counted.C.pure unheld.PLACES
+    let l1 ← _root_.Counted.lift (Array.index_usize self.places oldest)
+    let b ← unheld.before l.asked l1.asked
+    let oldest1 ← if b
+                    then _root_.Counted.C.pure «at»
+                    else _root_.Counted.C.pure oldest
+    let at1 ← _root_.Counted.lift («at» + 1#usize)
+    unheld.Unheld.oldest_loop self oldest1 at1
+  else _root_.Counted.C.pure oldest
 partial_fixpoint
 
-def unheld.Unheld.place
-  (self : unheld.Unheld) (address : Std.U128) :
+def unheld.Unheld.oldest (self : unheld.Unheld) :
   C Std.Usize
   := counted_do
   _root_.Counted.tick.{0}
-  unheld.Unheld.place_loop self address 0#usize
+  unheld.Unheld.oldest_loop self 0#usize 1#usize
 
-theorem unheld.Unheld.place_loop.up
-  (self : unheld.Unheld) (address : Std.U128) («at» : Std.Usize)  :
-    Up (fictionet_layer_link.unheld.Unheld.place_loop self address «at») (unheld.Unheld.place_loop self address «at») := by
+theorem unheld.Unheld.oldest_loop.up
+  (self : unheld.Unheld) (oldest : Std.Usize) («at» : Std.Usize)  :
+    Up (fictionet_layer_link.unheld.Unheld.oldest_loop self oldest «at») (unheld.Unheld.oldest_loop self oldest «at») := by
+  have := @fictionet_layer_link.Counted.unheld.before.up
   apply (up_iff_okThen _ _).mpr
-  revert «at»
-  apply fictionet_layer_link.unheld.Unheld.place_loop.fixpoint_induct (motive := fun countedF => ∀ «at»,
-    OkThen (countedF «at») (fun countedR => ∃ countedC, (unheld.Unheld.place_loop self address «at»).run = ok (countedR, countedC)))
-  · repeat' (apply Lean.Order.admissible_pi; intro)
+  revert oldest «at»
+  apply fictionet_layer_link.unheld.Unheld.oldest_loop.fixpoint_induct (motive := fun countedF => ∀ oldest «at»,
+    OkThen (countedF oldest «at») (fun countedR => ∃ countedC, (unheld.Unheld.oldest_loop self oldest «at»).run = ok (countedR, countedC)))
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
-    have ih' := fun «at» => (up_iff_okThen (recF «at») _).mpr (recIh «at»)
-    intro «at»
+    have ih' := fun oldest «at» => (up_iff_okThen (recF oldest «at») _).mpr (recIh oldest «at»)
+    intro oldest «at»
     apply (up_iff_okThen _ _).mp
     beta_reduce
-    first | rw [unheld.Unheld.place_loop] | rw [unheld.Unheld.place_loop.eq_def]
+    first | rw [unheld.Unheld.oldest_loop] | rw [unheld.Unheld.oldest_loop.eq_def]
     count_walk
 
-theorem unheld.Unheld.place_loop.down
-  (self : unheld.Unheld) (address : Std.U128) («at» : Std.Usize)  :
-    Down (fictionet_layer_link.unheld.Unheld.place_loop self address «at») (unheld.Unheld.place_loop self address «at») := by
+theorem unheld.Unheld.oldest_loop.down
+  (self : unheld.Unheld) (oldest : Std.Usize) («at» : Std.Usize)  :
+    Down (fictionet_layer_link.unheld.Unheld.oldest_loop self oldest «at») (unheld.Unheld.oldest_loop self oldest «at») := by
+  have := @fictionet_layer_link.Counted.unheld.before.down
   apply (down_iff_okThen _ _).mpr
-  revert «at»
-  apply unheld.Unheld.place_loop.fixpoint_induct (motive := fun countedG => ∀ «at»,
-    OkThen (countedG «at»).run (fun countedP => fictionet_layer_link.unheld.Unheld.place_loop self address «at» = ok countedP.1))
-  · repeat' (apply Lean.Order.admissible_pi; intro)
+  revert oldest «at»
+  apply unheld.Unheld.oldest_loop.fixpoint_induct (motive := fun countedG => ∀ oldest «at»,
+    OkThen (countedG oldest «at»).run (fun countedP => fictionet_layer_link.unheld.Unheld.oldest_loop self oldest «at» = ok countedP.1))
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
-    have ih' := fun «at» => (down_iff_okThen _ (recG «at»)).mpr (recIh «at»)
-    intro «at»
+    have ih' := fun oldest «at» => (down_iff_okThen _ (recG oldest «at»)).mpr (recIh oldest «at»)
+    intro oldest «at»
     apply (down_iff_okThen _ _).mp
     beta_reduce
-    first | rw [fictionet_layer_link.unheld.Unheld.place_loop] | rw [fictionet_layer_link.unheld.Unheld.place_loop.eq_def]
+    first | rw [fictionet_layer_link.unheld.Unheld.oldest_loop] | rw [fictionet_layer_link.unheld.Unheld.oldest_loop.eq_def]
     count_walk
 
-theorem unheld.Unheld.place_loop.erase
-  (self : unheld.Unheld) (address : Std.U128) («at» : Std.Usize)  :
-    Erases (fictionet_layer_link.unheld.Unheld.place_loop self address «at») (unheld.Unheld.place_loop self address «at») :=
-  Erases.of (unheld.Unheld.place_loop.up self address «at») (unheld.Unheld.place_loop.down self address «at»)
+theorem unheld.Unheld.oldest_loop.erase
+  (self : unheld.Unheld) (oldest : Std.Usize) («at» : Std.Usize)  :
+    Erases (fictionet_layer_link.unheld.Unheld.oldest_loop self oldest «at») (unheld.Unheld.oldest_loop self oldest «at») :=
+  Erases.of (unheld.Unheld.oldest_loop.up self oldest «at») (unheld.Unheld.oldest_loop.down self oldest «at»)
 
-theorem unheld.Unheld.place.up
-  (self : unheld.Unheld) (address : Std.U128)  :
-    Up (fictionet_layer_link.unheld.Unheld.place self address) (unheld.Unheld.place self address) := by
-  have := @fictionet_layer_link.Counted.unheld.Unheld.place_loop.up
-  unfold fictionet_layer_link.unheld.Unheld.place unheld.Unheld.place
+theorem unheld.Unheld.oldest.up (self : unheld.Unheld)  :
+    Up (fictionet_layer_link.unheld.Unheld.oldest self) (unheld.Unheld.oldest self) := by
+  have := @fictionet_layer_link.Counted.unheld.Unheld.oldest_loop.up
+  unfold fictionet_layer_link.unheld.Unheld.oldest unheld.Unheld.oldest
   count_walk
 
-theorem unheld.Unheld.place.down
-  (self : unheld.Unheld) (address : Std.U128)  :
-    Down (fictionet_layer_link.unheld.Unheld.place self address) (unheld.Unheld.place self address) := by
-  have := @fictionet_layer_link.Counted.unheld.Unheld.place_loop.down
-  unfold fictionet_layer_link.unheld.Unheld.place unheld.Unheld.place
+theorem unheld.Unheld.oldest.down (self : unheld.Unheld)  :
+    Down (fictionet_layer_link.unheld.Unheld.oldest self) (unheld.Unheld.oldest self) := by
+  have := @fictionet_layer_link.Counted.unheld.Unheld.oldest_loop.down
+  unfold fictionet_layer_link.unheld.Unheld.oldest unheld.Unheld.oldest
   count_walk
 
-theorem unheld.Unheld.place.erase
-  (self : unheld.Unheld) (address : Std.U128)  :
-    Erases (fictionet_layer_link.unheld.Unheld.place self address) (unheld.Unheld.place self address) :=
-  Erases.of (unheld.Unheld.place.up self address) (unheld.Unheld.place.down self address)
+theorem unheld.Unheld.oldest.erase (self : unheld.Unheld)  :
+    Erases (fictionet_layer_link.unheld.Unheld.oldest self) (unheld.Unheld.oldest self) :=
+  Erases.of (unheld.Unheld.oldest.up self) (unheld.Unheld.oldest.down self)
 
 end fictionet_layer_link.Counted

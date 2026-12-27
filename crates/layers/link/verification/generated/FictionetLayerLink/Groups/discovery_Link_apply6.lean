@@ -9,15 +9,15 @@ public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_Nd_cache_len
 public import FictionetLayerLink.Groups.discovery_active_at
+public import FictionetLayerLink.Groups.nd_Nd_place_loop
 public import FictionetLayerLink.Groups.nd_Routers
 public import FictionetLayerLink.Groups.nd_Queued
 public import FictionetLayerLink.Groups.nd_DELAY_FIRST_PROBE_TIME_MS
-public import FictionetLayerLink.Groups.unheld_Unheld_asked
-public import FictionetLayerLink.Groups.nd_Nd_victim_loop
-public import FictionetLayerLink.Groups.nd_Nd_place_loop
-public import FictionetLayerLink.Groups.discovery_same_reach
 public import FictionetLayerLink.Groups.discovery_Link_note_ns_evicted
 public import FictionetLayerLink.Groups.discovery_Link_forget6
+public import FictionetLayerLink.Groups.unheld_Unheld_asked
+public import FictionetLayerLink.Groups.nd_Nd_victim_loop
+public import FictionetLayerLink.Groups.discovery_same_reach
 public import FictionetLayerLink.Groups.discovery_Link_finish_apply6
 public import FictionetLayerLink.Groups.discovery_Link_fail_resolution6
 public import FictionetLayerLink.Groups.discovery_Link_give_up_place
@@ -80,7 +80,14 @@ def discovery.Link.apply6
     | none =>
       let i ← nd.Nd.cache_len memoryMemoryInst self1.nd
       if «at» < i
-      then discovery.Link.forget6 memoryMemoryInst self1 «at»
+      then
+        let s ←
+          memoryMemoryInst.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
+            self1.nd.cache
+        let n ← Slice.index_usize s «at»
+        if n.failed
+        then ok self1
+        else discovery.Link.forget6 memoryMemoryInst self1 «at»
       else ok self1
     | some en =>
       let i ← nd.Nd.cache_len memoryMemoryInst self1.nd

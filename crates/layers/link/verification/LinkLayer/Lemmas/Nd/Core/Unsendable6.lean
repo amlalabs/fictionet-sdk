@@ -122,10 +122,9 @@ theorem unsendable6_spec (inv : StateInv c s q) {place : Usize} (inside : place.
           then [_root_.Link.Calls.Up.unreachable (ip6Of row.address).toList] else [] } told.now.val m := sameNow ▸ missed
     obtain ⟨first⟩ := apply6_step12 gone.inv row.address none nd.NO_ACTIONS .No m missedTold held
       (by simp [no_actions_eq]) (by simp [no_actions_eq])
-    obtain ⟨_, _, q', forgets, -, -, runs, rfl, inv'⟩ := apply6_none_branch gone.inv row.address nd.NO_ACTIONS .No m
-      missedTold held ⟨by simp [no_actions_eq], by simp [no_actions_eq]⟩ first false
-      fun _ => cacheRow_failure_due gone.inv readTold held fun failed => by simp [live] at failed
-    rw [apply6_forgets told told.now (place_of_row told.nd gone.inv.cache_nodup inside readTold held) inside
+    obtain ⟨_, forgets, left⟩ := apply6_without_entry gone.inv row.address nd.NO_ACTIONS .No m missedTold held
+      (by simp [no_actions_eq]) first false
+    rw [apply6_forgets told told.now (place_of_row told.nd gone.inv.cache_nodup inside readTold held) readTold live
       (by simp [no_actions_eq]) (by simp [no_actions_eq]), forget] at forgets
     obtain rfl := Library.ok_inj forgets
     obtain ⟨_, -, forgotten⟩ := forget6_spec told place readTold
@@ -138,8 +137,8 @@ theorem unsendable6_spec (inv : StateInv c s q) {place : Usize} (inside : place.
     have spaced := unsendable.spaced
     unfold discovery.Link.ns_ready at spaced
     rw [when_elapsed_spec] at spaced
-    refine ⟨_, [.nsEnds s.now.val (ip6Of row.address)], q', run, runs_single_step ?_,
-      by simpa using ⟨⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩, trivial⟩, by rw [gone.frame], gone.longer, inv'⟩
+    refine ⟨_, [.nsEnds s.now.val (ip6Of row.address)], _, run, runs_single_step ?_,
+      by simpa using ⟨⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩, trivial⟩, by rw [gone.frame], gone.longer, left.inv⟩
     refine LinkStep.nsEnds_iff.mpr ⟨m, readEntry row.entry, {
       clock_le := inv.clock_eq.le
       ipv6_on := inv.ipv6_enabled
@@ -166,7 +165,7 @@ theorem unsendable6_spec (inv : StateInv c s q) {place : Usize} (inside : place.
         have := of_decide_eq_true (Library.ok_inj spaced)
         omega
       · exact absurd rfl (absent row member held)
-    · rw [runs_nil_eq runs, state_at_self q s.now.val inv.clock_eq]
+    · rw [state_at_self q s.now.val inv.clock_eq]
       simp [apply6QBase, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, readActions, no_actions_eq,
         readConfirmed, sameNow]
 

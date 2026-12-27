@@ -255,11 +255,8 @@ theorem row_step (held : WaitsAt now a address t) (tells : TellsNone a b) (read 
 
 theorem neighbour_timer (held : WaitsAt now a address t) (read : a.nd.cache.val[slot]? = some row)
     (some_ : row.address ≠ 0#u128) (run : discovery.Link.neighbour_timer Mem a now row = ok b) :
-    WaitsAt now b address t := by
-  have tells := TellsNone.neighbour_timer run
-  rcases neighbour_timer_quiet run with rfl | ⟨_, _, quiet, run⟩
-  · exact held
-  · exact held.row_step tells read some_ (apply6_held held.distinct read some_ quiet run)
+    WaitsAt now b address t :=
+  held.row_step (TellsNone.neighbour_timer run) read some_ (neighbour_timer_held held.distinct read some_ run)
 
 private theorem untested_rows {n : ArrayNd} (width : n.own_len.val ≤ 4) (none_ : nd.Nd.has_tentative Mem n = ok false) {i own}
     (inside : i < n.own_len.val) (read : n.own.val[i]? = some own) : own.state ≠ .Tentative := by
@@ -435,20 +432,18 @@ theorem sending6 {hop destination : U128} (held : WaitsAt now a address t)
       | passed => exact ⟨held, fun _ => by rw [Option.some.inj (reread.symm.trans read)]⟩
       | reachable reachable _ run =>
         refine ⟨held.neighbour_timer read live run, fun stale => ?_⟩
-        rcases neighbour_timer_quiet run with rfl | ⟨_, _, quiet, run⟩
-        · rw [Option.some.inj (reread.symm.trans read)]
-        · cases apply6_held held.distinct read live quiet run with
-          | same is =>
-            subst is
-            rw [Option.some.inj (reread.symm.trans read)]
-          | fails looks => exact absurd looks.1 (by simp [reachable])
-          | forgets w =>
-            rw [w.write, List.getElem?_set_self (List.getElem?_eq_some_iff.mp read).1] at reread
-            rw [← Option.some.inj reread, no_neighbour6_eq] at stale
-            cases stale
-          | restarts w named =>
-            rw [w.write, List.getElem?_set_self (List.getElem?_eq_some_iff.mp read).1] at reread
-            rw [← Option.some.inj reread, named]
+        cases neighbour_timer_held held.distinct read live run with
+        | same is =>
+          subst is
+          rw [Option.some.inj (reread.symm.trans read)]
+        | fails looks => exact absurd looks.1 (by simp [reachable])
+        | forgets w =>
+          rw [w.write, List.getElem?_set_self (List.getElem?_eq_some_iff.mp read).1] at reread
+          rw [← Option.some.inj reread, no_neighbour6_eq] at stale
+          cases stale
+        | restarts w named =>
+          rw [w.write, List.getElem?_set_self (List.getElem?_eq_some_iff.mp read).1] at reread
+          rw [← Option.some.inj reread, named]
     cases use with
     | passed => exact held
     | stale state step run =>
