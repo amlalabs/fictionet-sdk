@@ -8,6 +8,7 @@ use crate::wire::{IpAddress, IpEndpoint, IpListenEndpoint};
 
 /// TCP sockets.
 pub mod tcp {
+    pub use fictionet_interface_datagrams::IcmpMessage;
     pub use fictionet_stack::sockets::{
         Algorithm, CloseError, ConnectError, ListenError, OptionsError, RecvError, SendError,
         State, TcpOptions, TcpStatus,

@@ -36,7 +36,7 @@ mod owned;
 mod types;
 
 use fictionet_core::Address;
-use fictionet_stack::sockets::{SocketSet, TcpMemory, UdpMemory};
+use fictionet_stack::sockets::SocketSet;
 
 pub(crate) use arenas::InitError;
 pub use arenas::{Arena, BorrowTcp, BorrowUdp, Buf, Runs, TcpRow, UdpRow};
@@ -53,6 +53,8 @@ pub use fictionet_stack::iface::{PollIngressSingleResult, PollResult};
 pub use fictionet_stack::sockets::{
     Endpoint, Full, InvalidHandle, LayoutError, ListenEndpoint, SocketLayout, TcpEntry, UdpEntry,
 };
+/// What a [`Net`](crate::Net)'s two memory types are, for code over any of them.
+pub use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 /// What an interface's arenas take: the octets of IP's reassembly and ICMP
 /// message arenas for a link MTU, the standard ones (for a 1500-octet link),
 /// and the largest MTU a pair of them takes.
