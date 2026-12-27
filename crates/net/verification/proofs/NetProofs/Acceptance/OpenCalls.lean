@@ -1,3 +1,4 @@
+import NetProofs.Acceptance.Options
 import NetProofs.Acceptance.SocketCalls
 import StackProofs.Top.Glue.PollNetTracePortDraws
 import StackProofs.Top.Glue.PollNetTraceStart
@@ -12,9 +13,11 @@ import StackProofs.Top.Glue.PollReturnsSyncSockets
   net's name for it and, from `close`, with the socket; nothing else of the network changes. Each
   clause is an equation, so the call also returns whenever the stack's calls and the program's
   conversions do.
+  `listen`, `connect` and `bind_udp` are `listen_with`, `connect_with` and `bind_udp_with` with the settings a new
+  value has (`plainTcp`, `plainUdp`), so what is said of the three `_with` calls is said of them too.
 * `OpensMeet`: on a network the program reached, what an answer means. A listener is in LISTEN on the
   endpoint named, a stream in SYN-SENT to the remote named (RFC 9293 3.10.1), a UDP socket bound to
-  the endpoint named; its handle named no socket before. `listen` is refused only for port 0 or for
+  the endpoint named; its handle named no socket before. `listen_with` is refused only for port 0, a hop limit of 0 or
   want of a row, and `connect` never answers Ok for a remote no connection can have.
 * `RefusalsMeet`: after a refusal other than `Full` one row was used and is free again, every
   other row has the state, tag and generation it had, and no call answers `Full` while a row is free. The TCP layer's row under the
@@ -44,8 +47,7 @@ Not said here:
 * that `connect` still returns when the stack must choose the port and 2^68 connects went before: the port
   source has 2^70 octets, a choice takes four, and past its end the call panics;
 * that a connect to an IPv6 remote without a way to it is refused: routers and prefixes a router told of are not
-  among what a program reads;
-* `listen_with`, `connect_with`, `bind_udp_with`: not translated. -/
+  among what a program reads. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackGlue.Poll NetCalls
@@ -63,9 +65,15 @@ abbrev BroadcastSocket := fictionet_net.net.handles.BootstrapSocket
 structure OpenCalls where
   listen : ∀ (p : PublicProfile) {T : Type}, core.convert.Into T LocalEnd → NetOf p → T →
     Result (SocketAnswer TcpListener × NetOf p)
+  listenWith : ∀ (p : PublicProfile) {T : Type}, core.convert.Into T LocalEnd → NetOf p → T → TcpOptions →
+    Result (SocketAnswer TcpListener × NetOf p)
   connect : ∀ (p : PublicProfile) {T S : Type}, core.convert.Into T RemoteEnd → core.convert.Into S LocalEnd →
     NetOf p → T → S → Result (SocketAnswer TcpStream × NetOf p)
+  connectWith : ∀ (p : PublicProfile) {T S : Type}, core.convert.Into T RemoteEnd → core.convert.Into S LocalEnd →
+    NetOf p → T → S → TcpOptions → Result (SocketAnswer TcpStream × NetOf p)
   bindUdp : ∀ (p : PublicProfile) {T : Type}, core.convert.Into T LocalEnd → NetOf p → T →
+    Result (SocketAnswer BoundSocket × NetOf p)
+  bindUdpWith : ∀ (p : PublicProfile) {T : Type}, core.convert.Into T LocalEnd → NetOf p → T → UdpOptions →
     Result (SocketAnswer BoundSocket × NetOf p)
   accept : ∀ p : PublicProfile, NetOf p → TcpListener → Result (SocketAnswer (Option TcpStream) × NetOf p × TcpListener)
   closeStream : ∀ p : PublicProfile, NetOf p → TcpStream → Result (SocketGives Unit TcpStream × NetOf p)
@@ -76,8 +84,11 @@ structure OpenCalls where
 /-- The ones that run. -/
 def nativeOpens : OpenCalls where
   listen p := fictionet_net.net.Net.listen p.tcp p.udp
+  listenWith p := fictionet_net.net.Net.listen_with p.tcp p.udp
   connect p := fictionet_net.net.Net.connect p.tcp p.udp
+  connectWith p := fictionet_net.net.Net.connect_with p.tcp p.udp
   bindUdp p := fictionet_net.net.Net.bind_udp p.tcp p.udp
+  bindUdpWith p := fictionet_net.net.Net.bind_udp_with p.tcp p.udp
   accept p := fictionet_net.net.Net.accept p.tcp p.udp
   closeStream p := fictionet_net.net.Net.close p.tcp p.udp
     fictionet_net.net.handles.TcpStream.Insts.Fictionet_netNetHandlesSocket
@@ -119,23 +130,18 @@ variable {p : PublicProfile}
 
 def withSockets (n : NetOf p) (sockets : p.Sockets) : NetOf p := { n with sockets }
 
-/-- A TCP socket is a row the stack adds, with the settings a new row has. `opening` is the call that opens
-it. When any of them refuses, the row is given up again; what that answers the program is not told. -/
-def onNewTcp {S : Type} (n : NetOf p)
-    (opening : NetOf p → sockets.TcpHandle → sockets.tcp.TcpOptions → Result (SocketAnswer S × NetOf p)) :
-    Result (SocketAnswer S × NetOf p) := do
+/-- A TCP socket is a row the stack adds and gives `options`. `opening` is the call that opens it. When either
+refuses, the row is given up again; what that answers the program is not told. -/
+def onNewTcp {S : Type} (n : NetOf p) (options : TcpOptions)
+    (opening : NetOf p → sockets.TcpHandle → Result (SocketAnswer S × NetOf p)) : Result (SocketAnswer S × NetOf p) := do
   let (added, ss) ← sockets.SocketSet.add_tcp p.tcp p.udp n.sockets
   match added with
   | .Err _ => ok (.Err .Full, withSockets n ss)
   | .Ok h => do
-    let settings ← sockets.tcp.TcpSockets.options p.tcp ss.tcp h
-    let (answer, left) ← (match settings with
-      | .Err e => ok (.Err (dead e), withSockets n ss)
-      | .Ok settings => do
-        let (set, tcp) ← sockets.tcp.TcpSockets.set_options p.tcp ss.tcp h settings
-        match set with
-        | .Err e => ok (.Err (tcpOptionRefused e), withTcp (withSockets n ss) tcp)
-        | .Ok _ => opening (withTcp (withSockets n ss) tcp) h settings : Result (SocketAnswer S × NetOf p))
+    let (set, tcp) ← sockets.tcp.TcpSockets.set_options p.tcp ss.tcp h options
+    let (answer, left) ← (match set with
+      | .Err e => ok (.Err (tcpOptionRefused e), withTcp (withSockets n ss) tcp)
+      | .Ok _ => opening (withTcp (withSockets n ss) tcp) h : Result (SocketAnswer S × NetOf p))
     match answer with
     | .Ok socket => ok (.Ok socket, left)
     | .Err e => do
@@ -143,20 +149,16 @@ def onNewTcp {S : Type} (n : NetOf p)
       ok (.Err e, withSockets left ss)
 
 /-- The same for a UDP socket. -/
-def onNewUdp {S : Type} (n : NetOf p) (opening : NetOf p → sockets.UdpHandle → Result (SocketAnswer S × NetOf p)) :
-    Result (SocketAnswer S × NetOf p) := do
+def onNewUdp {S : Type} (n : NetOf p) (options : UdpOptions)
+    (opening : NetOf p → sockets.UdpHandle → Result (SocketAnswer S × NetOf p)) : Result (SocketAnswer S × NetOf p) := do
   let (added, ss) ← sockets.SocketSet.add_udp p.tcp p.udp n.sockets
   match added with
   | .Err _ => ok (.Err .Full, withSockets n ss)
   | .Ok h => do
-    let settings ← sockets.udp_calls.UdpSockets.options p.udp ss.udp h
-    let (answer, left) ← (match settings with
-      | .Err e => ok (.Err (dead e), withSockets n ss)
-      | .Ok settings => do
-        let (set, udp) ← sockets.udp_calls.UdpSockets.set_options p.udp ss.udp h settings
-        match set with
-        | .Err e => ok (.Err (udpOptionRefused e), withUdp (withSockets n ss) udp)
-        | .Ok _ => opening (withUdp (withSockets n ss) udp) h : Result (SocketAnswer S × NetOf p))
+    let (set, udp) ← sockets.udp_calls.UdpSockets.set_options p.udp ss.udp h options
+    let (answer, left) ← (match set with
+      | .Err e => ok (.Err (udpOptionRefused e), withUdp (withSockets n ss) udp)
+      | .Ok _ => opening (withUdp (withSockets n ss) udp) h : Result (SocketAnswer S × NetOf p))
     match answer with
     | .Ok socket => ok (.Ok socket, left)
     | .Err e => do
@@ -180,27 +182,35 @@ end
 /-- Each call is the stack's. -/
 structure RunsMeet (calls : OpenCalls) : Prop where
   listen : ∀ (p : PublicProfile) {T : Type} (into : core.convert.Into T LocalEnd) (n : NetOf p) (at_ : T),
-    calls.listen p into n at_ = do
+    calls.listen p into n at_ = calls.listenWith p into n at_ plainTcp
+  connect : ∀ (p : PublicProfile) {T S : Type} (toRemote : core.convert.Into T RemoteEnd)
+    (toLocal : core.convert.Into S LocalEnd) (n : NetOf p) (remote : T) (from_ : S),
+    calls.connect p toRemote toLocal n remote from_ = calls.connectWith p toRemote toLocal n remote from_ plainTcp
+  bindUdp : ∀ (p : PublicProfile) {T : Type} (into : core.convert.Into T LocalEnd) (n : NetOf p) (at_ : T),
+    calls.bindUdp p into n at_ = calls.bindUdpWith p into n at_ plainUdp
+  /-- The listener keeps the options, for each connection it takes. -/
+  listenWith : ∀ (p : PublicProfile) {T : Type} (into : core.convert.Into T LocalEnd) (n : NetOf p) (at_ : T)
+    (options : TcpOptions), calls.listenWith p into n at_ options = do
       let named ← into.into at_
-      onNewTcp n fun n h options => do
+      onNewTcp n options fun n h => do
         let (answer, tcp) ← sockets.tcp_calls.TcpSockets.listen p.tcp n.sockets.tcp h (stackListenEndpoint named)
         ok (told listenRefused (fun _ => { listening := { row := some h, «local» := stackListenEndpoint named, options } })
           answer, withTcp n tcp)
-  /-- What `connect` draws, a port, is drawn from the interface's source. -/
-  connect : ∀ (p : PublicProfile) {T S : Type} (toRemote : core.convert.Into T RemoteEnd)
-    (toLocal : core.convert.Into S LocalEnd) (n : NetOf p) (remote : T) (from_ : S),
-    calls.connect p toRemote toLocal n remote from_ = do
+  /-- What `connect_with` draws, a port, is drawn from the interface's source. -/
+  connectWith : ∀ (p : PublicProfile) {T S : Type} (toRemote : core.convert.Into T RemoteEnd)
+    (toLocal : core.convert.Into S LocalEnd) (n : NetOf p) (remote : T) (from_ : S) (options : TcpOptions),
+    calls.connectWith p toRemote toLocal n remote from_ options = do
       let remote ← toRemote.into remote
       let named ← toLocal.into from_
-      onNewTcp n fun n h _ => do
+      onNewTcp n options fun n h => do
         let (answer, tcp, cx) ← sockets.tcp_calls.TcpSockets.connect p.tcp n.sockets.tcp h n.iface.core.cx
           n.iface.core.stack (stackEndpoint remote) (stackListenEndpoint named)
         ok (told connectRefused (fun _ => { h }) answer,
           { withTcp n tcp with iface := { core := { n.iface.core with cx } } })
-  bindUdp : ∀ (p : PublicProfile) {T : Type} (into : core.convert.Into T LocalEnd) (n : NetOf p) (at_ : T),
-    calls.bindUdp p into n at_ = do
+  bindUdpWith : ∀ (p : PublicProfile) {T : Type} (into : core.convert.Into T LocalEnd) (n : NetOf p) (at_ : T)
+    (options : UdpOptions), calls.bindUdpWith p into n at_ options = do
       let named ← into.into at_
-      onNewUdp n fun n h => do
+      onNewUdp n options fun n h => do
         let (answer, ss) ← iface.InterfaceOf.bind_udp p.tcp p.udp n.iface.core n.sockets h (stackListenEndpoint named)
         ok (told bindRefused (fun _ => { h }) answer, withSockets n ss)
   /-- A stream is given only when the stack gives its row; the listener is the one the stack left. -/
@@ -280,53 +290,60 @@ def Unspecified : addresses.Address → Prop
   | .V4 a => ∀ o ∈ a.val, o = 0#u8
   | .V6 a => ∀ o ∈ a.val, o = 0#u8
 
-/-- What an answer of a call that opens a socket means, on a network the program reached. -/
+/-- What an answer of a call that opens a socket means, on a network the program reached, whatever its options. -/
 structure OpensMeet (calls : OpenCalls) : Prop where
   /-- "Passive open": the connection is in LISTEN when the call answers. -/
   listens : ∀ {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd} {n left : NetOf p} {at_ : T}
-    {named : LocalEnd} {listener : TcpListener}, Reached n → into.into at_ = ok named →
-    calls.listen p into n at_ = ok (.Ok listener, left) →
-      named.port ≠ 0#u16 ∧ listener.listening.local = stackListenEndpoint named ∧
+    {options : TcpOptions} {named : LocalEnd} {listener : TcpListener}, Reached n → into.into at_ = ok named →
+    calls.listenWith p into n at_ options = ok (.Ok listener, left) →
+      named.port ≠ 0#u16 ∧ ¬ NoHops options ∧ listener.listening.local = stackListenEndpoint named ∧
+      listener.listening.options = options ∧
       ∃ h, listener.listening.row = some h ∧ NoTcp n h ∧
         TcpIs left h fun s => s.state = .Listen ∧ s.listen = stackListenEndpoint named
   listenRefuses : ∀ {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd} {n left : NetOf p} {at_ : T}
-    {named : LocalEnd} {e : Error}, Reached n → into.into at_ = ok named →
-    calls.listen p into n at_ = ok (.Err e, left) → e = .Full ∨ (e = .Unaddressable ∧ named.port = 0#u16)
+    {options : TcpOptions} {named : LocalEnd} {e : Error}, Reached n → into.into at_ = ok named →
+    calls.listenWith p into n at_ options = ok (.Err e, left) →
+      e = .Full ∨ (e = .InvalidOption ∧ NoHops options) ∨ (e = .Unaddressable ∧ named.port = 0#u16)
   /-- "Active open": the connection is in SYN-SENT when the call answers, between the ends the program
   named. The network picks what it left open, and never port 0. -/
   connects : ∀ {p : PublicProfile} {T S : Type} {toRemote : core.convert.Into T RemoteEnd}
-    {toLocal : core.convert.Into S LocalEnd} {n left : NetOf p} {to_ : T} {from_ : S} {remote : RemoteEnd}
-    {named : LocalEnd} {stream : TcpStream}, Reached n → toRemote.into to_ = ok remote → toLocal.into from_ = ok named →
-    calls.connect p toRemote toLocal n to_ from_ = ok (.Ok stream, left) →
-      remote.port ≠ 0#u16 ∧ ¬ NoPeer (stackEndpoint remote).address ∧ ¬ NoWay n (stackEndpoint remote).address ∧
-      NoTcp n stream.h ∧
+    {toLocal : core.convert.Into S LocalEnd} {n left : NetOf p} {to_ : T} {from_ : S} {options : TcpOptions}
+    {remote : RemoteEnd} {named : LocalEnd} {stream : TcpStream}, Reached n → toRemote.into to_ = ok remote →
+    toLocal.into from_ = ok named →
+    calls.connectWith p toRemote toLocal n to_ from_ options = ok (.Ok stream, left) →
+      remote.port ≠ 0#u16 ∧ ¬ NoHops options ∧ ¬ NoPeer (stackEndpoint remote).address ∧
+      ¬ NoWay n (stackEndpoint remote).address ∧ NoTcp n stream.h ∧
       TcpIs left stream.h fun s => s.state = .SynSent ∧ s.remote = some (stackEndpoint remote) ∧
         ∃ here, s.local = some here ∧ here.port ≠ 0#u16 ∧ (named.port ≠ 0#u16 → here.port = named.port) ∧
           ∀ a, (stackListenEndpoint named).address = some a → here.address = a
   /-- A bind to 0.0.0.0 or `::`, if it is taken, may be shown as one to every address: whether it must be
   taken is open. -/
   binds : ∀ {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd} {n left : NetOf p} {at_ : T}
-    {named : LocalEnd} {socket : BoundSocket}, Reached n → into.into at_ = ok named →
-    calls.bindUdp p into n at_ = ok (.Ok socket, left) →
-      NoUdp n socket.h ∧ UdpIs left socket.h fun s => s.is_open = true ∧ s.endpoint.port ≠ 0#u16 ∧
+    {options : UdpOptions} {named : LocalEnd} {socket : BoundSocket}, Reached n → into.into at_ = ok named →
+    calls.bindUdpWith p into n at_ options = ok (.Ok socket, left) →
+      options.hop_limit ≠ some 0#u8 ∧ NoUdp n socket.h ∧
+      UdpIs left socket.h fun s => s.is_open = true ∧ s.endpoint.port ≠ 0#u16 ∧
         (named.port ≠ 0#u16 → s.endpoint.port = named.port) ∧
         (s.endpoint.address = (stackListenEndpoint named).address ∨
           s.endpoint.address = none ∧ ∃ a, (stackListenEndpoint named).address = some a ∧ Unspecified a)
   /-- The calls return. `AddressesSet`: the program's memory takes the list of the interface's addresses. -/
   listenReturns : ∀ {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd} {n : NetOf p} {at_ : T}
-    {named : LocalEnd}, Reached n → into.into at_ = ok named → ∃ answer, calls.listen p into n at_ = ok answer
+    {options : TcpOptions} {named : LocalEnd}, Reached n → into.into at_ = ok named →
+    ∃ answer, calls.listenWith p into n at_ options = ok answer
   connectReturns : ∀ {p : PublicProfile} {T S : Type} {toRemote : core.convert.Into T RemoteEnd}
-    {toLocal : core.convert.Into S LocalEnd} {n : NetOf p} {to_ : T} {from_ : S} {remote : RemoteEnd} {named : LocalEnd},
+    {toLocal : core.convert.Into S LocalEnd} {n : NetOf p} {to_ : T} {from_ : S} {options : TcpOptions}
+    {remote : RemoteEnd} {named : LocalEnd},
     Reached n → toRemote.into to_ = ok remote → toLocal.into from_ = ok named → named.port ≠ 0#u16 →
-    ∃ answer, calls.connect p toRemote toLocal n to_ from_ = ok answer
+    ∃ answer, calls.connectWith p toRemote toLocal n to_ from_ options = ok answer
   /-- Whatever port the program names, 0 too: then the stack chooses it. -/
   connectDrawsReturns : ∀ {p : PublicProfile} {T S : Type} {toRemote : core.convert.Into T RemoteEnd}
-    {toLocal : core.convert.Into S LocalEnd} {n : NetOf p} {to_ : T} {from_ : S} {remote : RemoteEnd} {named : LocalEnd},
+    {toLocal : core.convert.Into S LocalEnd} {n : NetOf p} {to_ : T} {from_ : S} {options : TcpOptions}
+    {remote : RemoteEnd} {named : LocalEnd},
     ReachedInConnects n (2 ^ 68) → toRemote.into to_ = ok remote → toLocal.into from_ = ok named →
-    ∃ answer, calls.connect p toRemote toLocal n to_ from_ = ok answer
+    ∃ answer, calls.connectWith p toRemote toLocal n to_ from_ options = ok answer
   bindReturns : ∀ {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd} {n : NetOf p} {at_ : T}
-    {named : LocalEnd}, AddressesSet p → Reached n → into.into at_ = ok named →
-    ∃ answer, calls.bindUdp p into n at_ = ok answer
+    {options : UdpOptions} {named : LocalEnd}, AddressesSet p → Reached n → into.into at_ = ok named →
+    ∃ answer, calls.bindUdpWith p into n at_ options = ok answer
 
 /-! ## What a refusal leaves -/
 
@@ -372,14 +389,19 @@ end
 
 /-- "The row is free again then", and "`Full` when no row is free". -/
 structure RefusalsMeet (calls : OpenCalls) : Prop where
-  listen : ∀ {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd} {n left : NetOf p} {at_ : T} {e : Error},
-    Reached n → calls.listen p into n at_ = ok (.Err e, left) → (e ≠ .Full → TcpFreed n left) ∧ (e = .Full → ¬ TcpRoom n)
-  connect : ∀ {p : PublicProfile} {T S : Type} {toRemote : core.convert.Into T RemoteEnd}
-    {toLocal : core.convert.Into S LocalEnd} {n left : NetOf p} {to_ : T} {from_ : S} {e : Error}, Reached n →
-    calls.connect p toRemote toLocal n to_ from_ = ok (.Err e, left) →
+  listen : ∀ {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd} {n left : NetOf p} {at_ : T}
+    {options : TcpOptions} {e : Error},
+    Reached n → calls.listenWith p into n at_ options = ok (.Err e, left) →
       (e ≠ .Full → TcpFreed n left) ∧ (e = .Full → ¬ TcpRoom n)
-  bindUdp : ∀ {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd} {n left : NetOf p} {at_ : T} {e : Error},
-    Reached n → calls.bindUdp p into n at_ = ok (.Err e, left) → (e ≠ .Full → UdpFreed n left) ∧ (e = .Full → ¬ UdpRoom n)
+  connect : ∀ {p : PublicProfile} {T S : Type} {toRemote : core.convert.Into T RemoteEnd}
+    {toLocal : core.convert.Into S LocalEnd} {n left : NetOf p} {to_ : T} {from_ : S} {options : TcpOptions}
+    {e : Error}, Reached n →
+    calls.connectWith p toRemote toLocal n to_ from_ options = ok (.Err e, left) →
+      (e ≠ .Full → TcpFreed n left) ∧ (e = .Full → ¬ TcpRoom n)
+  bindUdp : ∀ {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd} {n left : NetOf p} {at_ : T}
+    {options : UdpOptions} {e : Error},
+    Reached n → calls.bindUdpWith p into n at_ options = ok (.Err e, left) →
+      (e ≠ .Full → UdpFreed n left) ∧ (e = .Full → ¬ UdpRoom n)
 
 /-- The statement, for the calls `calls`. -/
 def OpenCallsMeet (calls : OpenCalls) : Prop := RunsMeet calls ∧ OpensMeet calls ∧ RefusalsMeet calls

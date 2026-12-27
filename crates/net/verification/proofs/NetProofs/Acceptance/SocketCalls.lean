@@ -21,7 +21,7 @@ Named from the proofs beside the calls: `PublicProfile` and `NetOf` (a network o
 and `stackEndpoint`, `givenAddress`, `shownAddress` (the same address in the types of `net` and the stack).
 
 Not here: the calls that take a
-function (`bind_udp_with` and its kind), which are not translated. After a reset or a timeout that
+function (`send_to_with` and its kind), which are not translated. After a reset or a timeout that
 threw queued octets away `take_abandoned` does not count them: a fault of the stack's call, which this text does
 not say. -/
 
