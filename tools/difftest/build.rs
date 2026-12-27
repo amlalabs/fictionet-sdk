@@ -19,6 +19,10 @@
 //! (`librattle_network.so`), built elsewhere, from the directory
 //! `RATTLE_NETWORK_DIR` names, where the programs also look for it when they
 //! run; `src/rattle.rs` calls it.
+//!
+//! With the `formal-tcpip` feature: compiles the single-threaded build of
+//! Formal-TCPIP from the source tree `FORMAL_TCPIP_SRC` names, and the shim
+//! in `formal-tcpip/`, into the binary; `src/formal_tcpip.rs` calls it.
 
 fn main() {
     println!("cargo:rerun-if-env-changed=LWIP_SRC");
@@ -37,6 +41,59 @@ fn main() {
     println!("cargo:rerun-if-env-changed=RATTLE_NETWORK_DIR");
     #[cfg(feature = "rattle")]
     rattle();
+    println!("cargo:rerun-if-env-changed=FORMAL_TCPIP_SRC");
+    println!("cargo:rerun-if-changed=formal-tcpip");
+    #[cfg(feature = "formal-tcpip")]
+    formal_tcpip();
+}
+
+/// Compiles Formal-TCPIP: the files of its `CMake` target `tcpip_stack_nosys`
+/// but for its sockets and mDNS, which nothing here calls.
+#[cfg(feature = "formal-tcpip")]
+fn formal_tcpip() {
+    let Some(root) = std::env::var_os("FORMAL_TCPIP_SRC").map(std::path::PathBuf::from) else {
+        panic!("the formal-tcpip feature needs FORMAL_TCPIP_SRC: the Formal-TCPIP source tree");
+    };
+    let code = root.join("code");
+    let stack = code.join("generated/stack");
+    let mut build = cc::Build::new();
+    build
+        .std("c99")
+        .include(code.join("include"))
+        .include(&stack)
+        .define("FSA_HOST_NO_SYS", "1")
+        // More places than its 12 and 16, so that a scenario's sockets fit,
+        // and room for the longest datagram it puts together.
+        .define("TCPIP_STACK_CAP_TCP_CONNECTION", "256")
+        .define("TCPIP_STACK_CAP_UDP_ENDPOINT", "64")
+        .define("FSA_HOST_UDP_MAX_PAYLOAD", "6600")
+        .file("formal-tcpip/shim.c")
+        .file(code.join("src/host_runtime.c"))
+        .file(code.join("ports/nosys/tcpip_os_port_nosys.c"))
+        .file(stack.join("tcpip_stack.c"));
+    for module in [
+        "sys_port",
+        "frame_pool",
+        "stack_actor",
+        "eth_ip",
+        "arp",
+        "udp",
+        "tcp",
+        "reass",
+        "ip6",
+        "ndp",
+        "reass6",
+        "dhcp",
+        "dns",
+        "igmp",
+        "mldv2",
+        "dhcp6",
+        "autoip",
+        "sntp",
+    ] {
+        build.file(stack.join(format!("fsa_{module}.c")));
+    }
+    build.opt_level(2).warnings(false).compile("formal_tcpip");
 }
 
 /// Links rattle-network's library.
