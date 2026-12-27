@@ -109,7 +109,7 @@ theorem sendable_shorter {unsent mss shorter text some_ : U64} (positive : 0 < s
       have := TcpEffect.min64_val fits'
       have := TcpEffect.min64_val out'
       omega
-  | held slow window edge usable both double deny =>
+  | @held _ _ _ bothLen _ slow window edge usable both double deny =>
     cases run with
     | fast guard => cases guard.symm.trans slow
     | held => exact absurd goes (Nat.lt_irrefl 0)
@@ -124,7 +124,17 @@ theorem sendable_shorter {unsent mss shorter text some_ : U64} (positive : 0 < s
       simp only [Bool.or_eq_false_iff, Bool.or_eq_true, decide_eq_false_iff_not, decide_eq_true_eq] at allow deny
       obtain ⟨⟨⟨small, over⟩, less⟩, again⟩ := deny
       rcases allow with ((large | over') | less') | again'
-      · exact small (le.trans large)
+      · have ⟨full, room⟩ := Bool.and_eq_true_iff.mp large
+        have shorterFits : decide (bothLen ≥ shorter) = true := decide_eq_true (le.trans (of_decide_eq_true full))
+        have belowRoom : (decide (shorter.val ≤ row.incarnation.send.edge.val -
+            row.incarnation.send.next.val)) = true ∨
+            ((match row.settings.nagle with | .On => false | .Off => true) ||
+              decide (row.incarnation.send.next = row.incarnation.send.una)) = true := by
+          rcases Bool.or_eq_true_iff.mp room with unheld | edge
+          · exact .inr unheld
+          · exact .inl (decide_eq_true (le.trans (of_decide_eq_true edge)))
+        have cap := Bool.or_eq_true_iff.mpr belowRoom.symm
+        exact Bool.false_ne_true (small.symm.trans (Bool.and_eq_true_iff.mpr ⟨shorterFits, cap⟩))
       · exact absurd (over'.symm.trans over) (by decide)
       · exact absurd (less'.symm.trans less) (by decide)
       · exact again again'

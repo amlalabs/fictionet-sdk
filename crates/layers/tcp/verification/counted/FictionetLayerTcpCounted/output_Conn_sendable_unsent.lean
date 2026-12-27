@@ -43,16 +43,16 @@ def output.Conn.sendable_unsent
       match self.settings.nagle with
       | conn.Nagle.On => _root_.Counted.C.pure false
       | conn.Nagle.Off => _root_.Counted.C.pure true
+    let left ← seq.sub0 self.incarnation.send.edge self.incarnation.send.next
     let i1 ← 2#u64 * both
-    if (((both >= mss) || ((b || (self.incarnation.send.next =
-      self.incarnation.send.una)) && (unsent <= usable))) || ((b ||
-      (self.incarnation.send.next = self.incarnation.send.una)) && (i1 >=
-      self.incarnation.send.max_window))) || (self.incarnation.send.next <
-      self.incarnation.send.max)
-    then
-      let i2 ← seq.min64 both mss
-      let i3 ← seq.sub0 self.incarnation.send.edge self.incarnation.send.next
-      seq.min64 i2 i3
+    if ((((both >= mss) && ((b || (self.incarnation.send.next =
+      self.incarnation.send.una)) || (left >= mss))) || ((b ||
+      (self.incarnation.send.next = self.incarnation.send.una)) && (unsent <=
+      usable))) || ((b || (self.incarnation.send.next =
+      self.incarnation.send.una)) && (i1 >= self.incarnation.send.max_window)))
+      || (self.incarnation.send.next < self.incarnation.send.max)
+    then let i2 ← seq.min64 both mss
+         seq.min64 i2 left
     else _root_.Counted.C.pure 0#u64
 
 theorem output.Conn.sendable_unsent.up

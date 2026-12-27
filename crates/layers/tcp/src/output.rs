@@ -144,13 +144,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let usable = sub0(s.una + window, s.next);
         let both = min64(unsent, usable);
         let bracket = matches!(self.settings.nagle, Nagle::Off) | (s.next == s.una);
-        let full = both >= mss;
+        let left = sub0(s.edge, s.next);
+        // With data in flight, Nagle needs a full segment after the right-edge cap.
+        let full = (both >= mss) & (bracket | (left >= mss));
         let all = bracket & (unsent <= usable);
         let half = bracket & (2 * both >= s.max_window);
         if full | all | half | (s.next < s.max) {
             // "The initial transmission MUST be within the window announced
             // by the most recent <ACK>" (RFC 7323 section 2.4).
-            min64(min64(both, mss), sub0(s.edge, s.next))
+            min64(min64(both, mss), left)
         } else {
             0
         }

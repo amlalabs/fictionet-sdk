@@ -521,6 +521,43 @@ fn new_text_goes_up_to_the_window_and_the_highest_edge_and_no_further() {
     }
 }
 
+/// A shortened usable window cannot release a short segment while text is unacknowledged.
+#[test]
+fn nagle_holds_text_when_the_right_edge_cannot_fit_a_segment() {
+    let mut run = (1..1000)
+        .map(|seed| Run::new(seed, false, 0, Some(1_000)))
+        .find(|run| run.mss == 536)
+        .expect("a connection with the default MSS");
+    let setting = TcpHostCall::Set {
+        name: run.name,
+        setting: TcpSetting::Nagle(true),
+    };
+    assert_eq!(run.a.host_call(run.now, setting), TcpHostAnswer::Taken);
+    run.poll(u64::MAX);
+    run.later(20);
+    let start = run.next;
+    run.acked(start, true, false, 1_000);
+    run.send(500);
+    run.poll(u64::MAX);
+    assert_eq!(run.next.wrapping_sub(start), 500);
+
+    // This older ACK acknowledges 400 octets without moving the right edge.
+    run.acked(start.wrapping_add(400), false, false, 0);
+    let next = run.next;
+    run.send(536);
+    run.poll(u64::MAX);
+    assert_eq!(
+        run.next, next,
+        "the right edge leaves room for only 500 octets"
+    );
+    assert_eq!(run.queued, 536);
+
+    run.acked(next, true, false, 1_000);
+    run.poll(u64::MAX);
+    assert_eq!(run.next.wrapping_sub(next), 536);
+    assert_eq!(run.queued, 0);
+}
+
 /// Text sent before goes again only by what is left of the last window taken: the peer took its
 /// right edge back to 636 octets, and an old segment acknowledges 536 of them.
 #[test]
