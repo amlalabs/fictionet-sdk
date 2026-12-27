@@ -609,7 +609,7 @@ the statement on the one-call run. -/
   (witness := DhcpClientCheck.witness)
   (mutant Client.step := @DhcpClientCheck.mutStep)
   (refutes := DhcpClientCheck.refutes_drain)
-  (pin := 17099129215422794673)
+  (pin := 8359637010793451063)
 
 /-! ## RFC coverage across `DhcpProtoSpec` and `DhcpBehavior`
 

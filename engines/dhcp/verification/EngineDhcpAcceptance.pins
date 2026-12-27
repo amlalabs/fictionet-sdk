@@ -1906,7 +1906,7 @@ spec DhcpProtoSpec Dhcp.Overload.usesFile.match_1 16625801889371394211
 spec DhcpProtoSpec Dhcp.Overload.usesSname.match_1 6994268721592401799
 
 theorem DhcpEngineRfc.client_meets_rfc_rfc
-statement 2802536738
+statement 3654022150
 spec DhcpProtoSpec Dhcp.Area 6401561821210811508
 spec DhcpProtoSpec Dhcp.AreaScan 18162624097804321529
 spec DhcpBehavior Dhcp.Backoff 7460476991838215034
@@ -2374,9 +2374,11 @@ spec DhcpProtoSpec Dhcp.Overload.usesSname.match_1 6994268721592401799
 spec DhcpProtoSpec Dhcp.Req.mustHold._sparseCasesOn_1 12338526510315420358
 spec DhcpProtoSpec Dhcp.Req.mustHold.match_1 1290841300674846681
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.ghost_eq._sparseCasesOn_1 1119116762412531601
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.ghost_eq._sparseCasesOn_10 2517554607421319379
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.ghost_eq._sparseCasesOn_6 3583767427918581128
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.ghost_eq._sparseCasesOn_7 1131880169276022816
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.ghost_eq.match_1 8663172133750802391
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.ghost_eq.match_10 5883330750684045035
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.ghost_eq.match_4 9540610621393252283
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.ghost_eq.match_6 6392822858840632081
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq._sparseCasesOn_1 4288271925775407407
@@ -2395,22 +2397,23 @@ own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq.match_27 6666273
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq.match_4 17543749929052235683
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq.match_6 3258241793710392012
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq.match_8 13337068439860105888
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.pumped_eq._sparseCasesOn_5 18307846654052326022
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.pumped_eq.match_1 5598403951595545491
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.pumped_eq.match_3 13658415335010857777
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.pumped_eq.match_5 1872521181051423877
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.pumped_eq.match_8 12708559886692823151
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.pumped_eq._sparseCasesOn_3 18307846654052326022
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.pumped_eq.match_1 5491639155066876021
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.pumped_eq.match_3 13054108068999677093
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.pumped_eq.match_6 12708559886692823151
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.src_eq.match_1 9872143231743330248
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.src_eq.match_3 123712458974474724
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.src_eq.match_5 7315963239346019145
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.src_eq.match_7 17855742350068796651
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.state_eq._sparseCasesOn_11 18211038500547704467
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.state_eq._sparseCasesOn_5 4971075994659307904
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.state_eq._sparseCasesOn_8 18211038500547704467
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.state_eq._sparseCasesOn_8 7512917414901939828
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.state_eq.match_1 2709824580595105047
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.state_eq.match_11 11112913789886565449
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.state_eq.match_11 11617373524833642075
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.state_eq.match_14 11112913789886565449
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.state_eq.match_3 3384146140997056504
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.state_eq.match_5 15034184316145241253
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.state_eq.match_8 18207622281456253391
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.state_eq.match_8 3668822547527537889
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.steps_eq.match_1 13900758644084797072
 
 theorem DhcpEngineRfc.client_message_dest_rfc
