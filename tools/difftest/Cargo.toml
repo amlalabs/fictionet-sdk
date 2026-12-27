@@ -56,20 +56,20 @@ cc = { version = "1.2", optional = true }
 
 [dependencies]
 fictionet-difftest-guest = { path = "guest" }
-fictionet-layer-tcp = { path = "../../layers/tcp" }
+fictionet-layer-tcp = { path = "../../crates/layers/tcp" }
 # dlopen and its flags for the C stacks the lwip and freertos features load.
 libc = { version = "0.2", optional = true }
-fictionet-core = { path = "../../base/core" }
-fictionet-codec = { path = "../../base/codec" }
-fictionet-engine-dhcp = { path = "../../engines/dhcp" }
-fictionet-engine-dns = { path = "../../engines/dns" }
-fictionet-proto-dhcp = { path = "../../protocols/dhcp" }
-fictionet-proto-dns = { path = "../../protocols/dns" }
-fictionet-net = { path = "../../net" }
-fictionet-router = { path = "../../router" }
-fictionet-layer-ip = { path = "../../layers/ip" }
-fictionet-layer-udp = { path = "../../layers/udp" }
-fictionet-stack = { path = "../../stack", default-features = false }
+fictionet-core = { path = "../../crates/base/core" }
+fictionet-codec = { path = "../../crates/base/codec" }
+fictionet-engine-dhcp = { path = "../../crates/engines/dhcp" }
+fictionet-engine-dns = { path = "../../crates/engines/dns" }
+fictionet-proto-dhcp = { path = "../../crates/protocols/dhcp" }
+fictionet-proto-dns = { path = "../../crates/protocols/dns" }
+fictionet-net = { path = "../../crates/net" }
+fictionet-router = { path = "../../crates/router" }
+fictionet-layer-ip = { path = "../../crates/layers/ip" }
+fictionet-layer-udp = { path = "../../crates/layers/udp" }
+fictionet-stack = { path = "../../crates/stack", default-features = false }
 # The same smoltcp the benches use, with IPv6, fragments and its DHCP and DNS
 # sockets for the scenarios that need them. No congestion-control features:
 # those change smoltcp's default controller in every build that shares it.

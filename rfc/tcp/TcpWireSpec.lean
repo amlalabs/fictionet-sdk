@@ -16,9 +16,9 @@ The wire format of TCP segments and options (RFC 9293 §§3.1–3.2, RFC 7323
   `Encodes`, `OptionChoice`).
 
 A codec decides these rules from the segment octets and pseudo-header alone;
-`protocols/tcp` proves its code meets them (`TcpSegmentRfc`, `TcpOptionRfc`).
+`crates/protocols/tcp` proves its code meets them (`TcpSegmentRfc`, `TcpOptionRfc`).
 Host state-machine, connection-log, configuration and clock rules live in
-`TcpProtoSpec` (which imports this module) and are proved by `layers/tcp`.
+`TcpProtoSpec` (which imports this module) and are proved by `crates/layers/tcp`.
 -/
 
 namespace TcpProtoSpec

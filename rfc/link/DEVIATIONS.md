@@ -1,7 +1,7 @@
 # Where Fictionet's link layer departs from, or chooses within, the RFCs
 
 The spec in `Link/Spec/` states the RFCs. This file lists every place the
-implementation in `layers/link` and `protocols/link` knowingly does something
+implementation in `crates/layers/link` and `crates/protocols/link` knowingly does something
 the RFC text does not require, or picks one reading of text that allows
 several.
 

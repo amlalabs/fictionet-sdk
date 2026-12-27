@@ -9,7 +9,7 @@ arriving packet, or on the layer's own state, passes it when written as a
 `notation` over RFC spec constants, since a notation leaves no constant; and
 so does a conclusion of hand-written clauses with antecedents of their own,
 or an API that admits only some calls. `#stack_shape` checks the form (checks B and C).
-`base/core/verification/README.md`, "The shape of a top theorem", says how to use
+`crates/base/core/verification/README.md`, "The shape of a top theorem", says how to use
 it.
 
 `#stack_shape t (starts := s₁ s₂ …)` refuses `t`, listing every check it

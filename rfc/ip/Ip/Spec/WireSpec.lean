@@ -13,7 +13,7 @@ The IP spec is three modules, all in the namespace `FictionetSpec.Ip`:
 * `IpWireSpec` (this module): the wire format. How octets decode and encode,
   which octets a receiver must or may reject, the fields that identify a
   fragment's datagram, and the address formats. A codec decides these rules
-  from the octets alone; `protocols/ip` proves its code meets them.
+  from the octets alone; `crates/protocols/ip` proves its code meets them.
 * `IpExtWireSpec`: the wire encodings of optional extensions the stack does
   not implement yet (the RFC 4303 ESP plaintext, RFC 4884 extension
   structures on ICMP errors). Listed as optional, not implemented.
@@ -21,7 +21,7 @@ The IP spec is three modules, all in the namespace `FictionetSpec.Ip`:
   sending by address, option processing, fragmentation and reassembly,
   forwarding, the ICMP messages a node originates and its actions on those it
   receives. These rules relate octets to a node's state, configuration,
-  clock or choices; the IP layer meets them (`layers/ip`).
+  clock or choices; the IP layer meets them (`crates/layers/ip`).
 
 ## MUST and MUST NOT index
 

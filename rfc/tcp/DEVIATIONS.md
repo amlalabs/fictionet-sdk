@@ -1,7 +1,7 @@
 # Where Fictionet's TCP departs from, or chooses within, the RFCs
 
 The spec in `TcpProtoSpec/` states the RFCs. This file lists every place the
-implementation in `layers/tcp` knowingly does something the RFC text does not
+implementation in `crates/layers/tcp` knowingly does something the RFC text does not
 require, or picks one reading of text that allows several.
 
 Each entry: what the implementation does, the RFC text, which kind of entry it
@@ -53,7 +53,7 @@ Kinds:
   says. Shown by `passive_syn_received_user_timeout_waits_for_syn_ack_resend`,
   `passive_syn_received_user_timeout_closes_after_syn_ack_resend`, and
   `passive_syn_received_close_arms_user_timeout`
-  (`layers/tcp/tests/suite/connection_setup.rs`).
+  (`crates/layers/tcp/tests/suite/connection_setup.rs`).
 - **Goes away:** no.
 
 ## An R2 below R1 takes effect after R1
@@ -72,7 +72,7 @@ Kinds:
   does not compare the two: a short `TCP_USER_TIMEOUT` closes before
   `tcp_retries1` is reached (6.12, by its source, not run). Shown by
   `r2_set_below_r1_closes_after_r1_plus_one_timeouts`
-  (`layers/tcp/tests/suite/user_calls_and_settings.rs`).
+  (`crates/layers/tcp/tests/suite/user_calls_and_settings.rs`).
 - **Goes away:** no.
 
 ## Retransmit timer re-armed on every resend of SND.UNA
@@ -582,7 +582,7 @@ Kinds:
   a run is held, including FIN-WAIT-1 entered by a CLOSE in SYN-RECEIVED while
   our SYN is unacknowledged. `SendRules` and `SackFullOk` read `synced` (the
   peer's SYN processed) where they read `established`
-  (`layers/tcp/tests/suite/sack_blocks_before_established.rs`).
+  (`crates/layers/tcp/tests/suite/sack_blocks_before_established.rs`).
 - **RFC 2018 2:** "The other is the SACK option itself, which may be sent over
   an established connection once permission has been given by
   SACK-permitted." **RFC 2018 3:** "The SACK option is to be used to convey
@@ -684,7 +684,7 @@ Kinds:
   the peer has. Linux does not read them: `tcp_sequence` drops the segment and
   an ACK answers it (6.12, by its source, not run). Shown by
   `zero_length_ack_outside_a_zero_window_owes_ack`
-  (`layers/tcp/tests/suite/cold_path_regressions.rs`).
+  (`crates/layers/tcp/tests/suite/cold_path_regressions.rs`).
 - **Goes away:** no.
 
 ## An empty segment into a closed window goes at SND.UNA
@@ -780,7 +780,7 @@ Kinds:
   first and looks at the end of the connection only when nothing is left there
   (6.12, by its source, not run). Tests: `octets_left_in_closing`,
   `octets_left_in_last_ack` and `octets_left_in_time_wait`
-  (`net/tests/suite/tcp_read_after_end.rs`).
+  (`crates/net/tests/suite/tcp_read_after_end.rs`).
 - **Goes away:** no.
 
 ## RECEIVE in CLOSED says how the connection ended
@@ -814,7 +814,7 @@ Kinds:
   SYN-SENT, where we go on as RFC 9293 3.9.2.2 (MUST-56) asks (6.12, by its
   source, not run). Shown by
   `failed_ipv6_resolution_is_reported_as_address_unreachable`
-  (`layers/tcp/tests/suite/unread_reports.rs`).
+  (`crates/layers/tcp/tests/suite/unread_reports.rs`).
 - **Goes away:** no.
 
 ## An unread report is replaced by the next of its kind
@@ -835,7 +835,7 @@ Kinds:
   would have no bound. Linux keeps one too: `tcp_v6_err` writes over
   `sk_err_soft` (6.12, by its source, not run). Shown by
   `an_unread_icmp_report_is_replaced_by_the_next_and_by_no_other_kind`
-  (`layers/tcp/tests/suite/unread_reports.rs`).
+  (`crates/layers/tcp/tests/suite/unread_reports.rs`).
 - **Goes away:** no.
 
 ## A connection given up in FIN-WAIT-2 is dropped after a timer
@@ -856,7 +856,7 @@ Kinds:
   `fin_wait_2_trickling_peer_is_deleted_after_tcp_fin_timeout`,
   `fin_timeout_far_is_clamped_to_tcp_fin_timeout_max` and
   `fin_wait_2_socket_with_a_reader_stays_open`
-  (`layers/tcp/tests/suite/timers_liveness.rs`).
+  (`crates/layers/tcp/tests/suite/timers_liveness.rs`).
 - **Goes away:** no.
 
 ## Several segments go again at once after a smaller path
@@ -875,7 +875,7 @@ Kinds:
   that are too large as lost and sends them again up to its congestion window
   (by its source, not run). In
   `a_smaller_path_sends_again_what_was_too_large`
-  (`layers/tcp/tests/suite/paws_and_retry.rs`) the path falls to 576 before
+  (`crates/layers/tcp/tests/suite/paws_and_retry.rs`) the path falls to 576 before
   any data is acknowledged: 4 segments go at once, which is the initial window
   at the new segment size, and 2 when the peer's window is 600 octets.
 - **Goes away:** no.
@@ -995,7 +995,7 @@ Kinds:
   FIN-WAIT-2, "If insufficient incoming segments are queued to satisfy the
   request, queue the request."
 - **Kind:** Chooses (the caller keeps the request). Tests:
-  `layers/tcp/tests/suite/receive_before_open.rs`.
+  `crates/layers/tcp/tests/suite/receive_before_open.rs`.
 - **Goes away:** no.
 
 ## An active OPEN does not take over a listener
@@ -1053,5 +1053,5 @@ Kinds:
 - **Why:** a segment the layer below does not take cannot go, and the RFC does
   not speak of that case. Shown by
   `an_ack_put_off_goes_when_the_layer_below_lets_go`
-  (`layers/tcp/tests/suite/let_go.rs`).
+  (`crates/layers/tcp/tests/suite/let_go.rs`).
 - **Goes away:** no.
