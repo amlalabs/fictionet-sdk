@@ -16,6 +16,22 @@ namespace StackAccept
 open StackGlue.Poll
 open TcpLayerTop (localAddrOf remoteAddrOf)
 
+/-- The native ends and service of the reply give its recorded path. -/
+theorem reset_path {q : QueuedReply} {network : fictionet_proto_tcp.segment.Network} {tos : U8}
+    (goes : TcpTop.GoesOver network tos q) :
+    pathOf (endsOf q).1 (endsOf q).2 (serviceOf q) =
+      pathOf (wireOf (localAddrOf network)) (wireOf (remoteAddrOf network)) tos.val := by
+  cases q with
+  | reply =>
+    obtain ⟨from_, to_, rfl⟩ := goes
+    dsimp only [endsOf, serviceOf]
+    rw [from_, to_]
+    rfl
+  | conn =>
+    obtain ⟨rfl, rfl, octet⟩ := goes
+    rw [octet]
+    rfl
+
 variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program} {r : Records}
   {clock : Int}
 
@@ -31,19 +47,7 @@ theorem reset_put_off_held (stood : Stood codeOffsets s n state m g r) (rest : A
   obtain ⟨item, goes, waits⟩ :=
     all.first_reset stood.with_.reached.tcp.1 put (stood.with_.records.tcpLog ▸ owed) first
   generalize item.ends.network = network, item.tos = tos at goes waits
-  have path : pathOf (endsOf q).1 (endsOf q).2 (serviceOf q) =
-      pathOf (wireOf (localAddrOf network)) (wireOf (remoteAddrOf network)) tos.val := by
-    cases q with
-    | reply =>
-      obtain ⟨from_, to_, rfl⟩ := goes
-      dsimp only [endsOf, serviceOf]
-      rw [from_, to_]
-      rfl
-    | conn =>
-      obtain ⟨rfl, rfl, octet⟩ := goes
-      rw [octet]
-      rfl
-  rw [path]
+  rw [reset_path goes]
   cases network with
   | V4 => exact path_held4 stood rest (waits nofun)
   | V6 => exact path_held6 stood rest small (waits nofun) _
