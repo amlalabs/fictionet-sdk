@@ -434,6 +434,94 @@ pub fn text_never_acknowledged(read: u64, seen: &[Seen]) -> Option<String> {
     })
 }
 
+/// The stack under test gave up at `closed`, R2 after it first sent an octet
+/// (RFC 9293 3.8.3), and the last copy that came to the peer, 10 s and more
+/// before, drew nothing: "When the receiving TCP peer has a zero window and
+/// a segment arrives, it must still send an acknowledgment" (3.8.6.1).
+/// 128807 (ours>formal): the link lost seven probes of a shut window, and
+/// the eighth, 60 s before the end, got its answer after 69 s.
+pub fn last_copy_unanswered(closed: i64, seen: &[Seen]) -> Option<String> {
+    let before = &seen[..seen.partition_point(|x| x.at < closed)];
+    let last = before.iter().rposition(|x| {
+        x.way == Direction::Out && !x.sent && !x.tcp.payload.is_empty() && !x.tcp.has(flag::RST)
+    })?;
+    let (at, seq) = (before[last].at, before[last].tcp.seq);
+    let first = before
+        .iter()
+        .find(|x| x.way == Direction::Out && x.sent && x.tcp.seq == seq)?;
+    let answered = before[last..]
+        .iter()
+        .any(|x| x.way == Direction::In && x.sent);
+    (!answered && closed - at >= 10_000_000 && closed - first.at >= R2_US).then(|| {
+        format!(
+            "octets sent again from {seq} on reached the peer at {at} us, and it answered nothing in the {} ms to the end of R2",
+            (closed - at) / 1000
+        )
+    })
+}
+
+/// The peer has more to send, every octet it sent was acknowledged, the last
+/// window it heard is 0, and it sent nothing since for longer than any
+/// retransmission timeout, nor asked the link for our address: "The sending
+/// TCP peer must regularly transmit at least one octet of new data (if
+/// available)" (RFC 9293 3.8.6.1). 2872 (ours>formal): the link lost the ACK
+/// that opened the window.
+pub fn window_never_probed(asked: &[i64], seen: &[Seen], end: i64) -> Option<String> {
+    let of = |way, sent| seen.iter().filter(move |x| (x.way, x.sent) == (way, sent));
+    if of(Direction::In, true).any(|x| x.tcp.flags & (flag::FIN | flag::RST) != 0) {
+        return None;
+    }
+    let heard = of(Direction::Out, false).rfind(|x| x.tcp.has(flag::ACK))?;
+    let ack = heard.tcp.ack;
+    let unacknowledged =
+        of(Direction::In, true).any(|x| lt(ack, x.tcp.seq.wrapping_add(x.tcp.len())));
+    let spoke = of(Direction::In, true).any(|x| x.at > heard.at);
+    (heard.tcp.window == 0
+        && !unacknowledged
+        && !spoke
+        && end - heard.at > SILENCE_US
+        && asked.iter().all(|at| *at <= heard.at))
+    .then(|| {
+        format!(
+            "the peer heard a window of 0 at {ack} at {} us and sent no probe in the {} ms to the end of the run",
+            heard.at,
+            (end - heard.at) / 1000
+        )
+    })
+}
+
+/// The peer took the stack under test's FIN and every octet of its own was
+/// acknowledged to it with a window open, and for longer than any
+/// retransmission timeout it sent nothing more, not its FIN either, nor did
+/// it ask the link for our address. Its application closes when it reads the
+/// end. 740781 (ours>smol): smoltcp asked for another address, a duplicate,
+/// once a second, and its limit of one request a second is for all of them.
+pub fn never_closed(asked: &[i64], seen: &[Seen], end: i64) -> Option<String> {
+    let of = |way, sent| seen.iter().filter(move |x| (x.way, x.sent) == (way, sent));
+    if of(Direction::In, true).any(|x| x.tcp.flags & (flag::FIN | flag::RST) != 0) {
+        return None;
+    }
+    let fin = of(Direction::Out, true).find(|x| x.tcp.has(flag::FIN))?;
+    let fin = fin.tcp.seq.wrapping_add(fin.tcp.len());
+    let last = of(Direction::In, true).last()?;
+    let heard = of(Direction::Out, false).rfind(|x| x.tcp.has(flag::ACK))?;
+    let unacknowledged =
+        of(Direction::In, true).any(|x| lt(heard.tcp.ack, x.tcp.seq.wrapping_add(x.tcp.len())));
+    let since = last.at.max(heard.at);
+    (last.tcp.ack == fin
+        && !unacknowledged
+        && heard.tcp.window > 0
+        && end - since > SILENCE_US
+        && asked.iter().all(|at| *at <= since))
+    .then(|| {
+        format!(
+            "the peer acknowledged our FIN at {} us and sent neither its own nor anything else in the {} ms to the end of the run",
+            last.at,
+            (end - since) / 1000
+        )
+    })
+}
+
 /// Data the stack under test sent again and again reached the peer, and
 /// nothing came back: neither its ACK nor, where the peer had it already,
 /// the ACK an old segment gets.
@@ -1562,7 +1650,29 @@ pub(super) fn faults(s: &Scenario, out: &Outcome, i: usize, class: Class) -> Vec
             "resent-unanswered",
             "RFC 9293 3.10.7.4 (a segment that is not acceptable gets an ACK; one that is, is acknowledged), 3.8.6.3",
             matches!(class, Class::Stuck | Class::Broken)
-                .then(|| resent_unanswered(&seen))
+                .then(|| {
+                    resent_unanswered(&seen).or_else(|| {
+                        let (closed, _) = *out.subject[i]
+                            .states
+                            .last()
+                            .filter(|(_, state)| *state == TcpState::Closed)?;
+                        last_copy_unanswered(closed, &seen)
+                    })
+                })
+                .flatten(),
+        ),
+        (
+            "never-closed",
+            "RFC 9293 3.6 (Case 2: the user of the side that gets the FIN closes, and its TCP sends a FIN)",
+            (class == Class::Stuck && !out.peer_ended[i] && reads_to_the_end(peer.mode))
+                .then(|| never_closed(&asked, &seen, out.elapsed))
+                .flatten(),
+        ),
+        (
+            "window-never-probed",
+            "RFC 9293 3.8.6.1 (MUST-36: zero-window probing)",
+            (class == Class::Stuck && all.is_some_and(|all| out.subject[i].rx < all))
+                .then(|| window_never_probed(&asked, &seen, out.elapsed))
                 .flatten(),
         ),
     ];
@@ -1593,9 +1703,10 @@ mod tests {
     use super::{
         Seen, acknowledged_not_read, acks_below_its_sequence, both_finished, fin_given_up,
         fin_reset_early, fin_wait_2_given_up, held_back, irs_from_another_syn,
-        keep_alive_answered_below, misplaced_fin, never_sent_again, resent_unanswered,
-        reset_for_nothing, shutdown_refused, syn_received_fin_reset, taken,
-        text_never_acknowledged, window_shut_for_good, wrong_syn_ack,
+        keep_alive_answered_below, last_copy_unanswered, misplaced_fin, never_closed,
+        never_sent_again, resent_unanswered, reset_for_nothing, shutdown_refused,
+        syn_received_fin_reset, taken, text_never_acknowledged, window_never_probed,
+        window_shut_for_good, wrong_syn_ack,
     };
     use crate::link::Direction::{self, In, Out};
     use crate::wire::{Tcp, TcpOptions, flag};
@@ -2372,6 +2483,77 @@ mod tests {
         let mut told = earlier(true);
         told.pop();
         assert!(never_sent_again(&told, end, 10_000_000).is_some());
+    }
+
+    #[test]
+    fn a_peer_that_answers_no_copy_until_r2_is_at_fault() {
+        // 128807 (ours>formal): the link loses each probe of a shut window
+        // but the last.
+        let run = |came_ms: i64, answer_ms: i64| {
+            vec![
+                seen(1_000, Out, false, (500, 101, flag::ACK, 100)),
+                seen(1_500, In, true, (101, 600, flag::ACK, 0)),
+                seen(2_500, Out, true, (600, 101, flag::ACK, 1)),
+                seen(came_ms, Out, true, (600, 101, flag::ACK, 1)),
+                seen(came_ms, Out, false, (600, 101, flag::ACK, 1)),
+                seen(answer_ms, In, true, (101, 600, flag::ACK, 0)),
+            ]
+        };
+        let closed = 185_000_000;
+        assert!(last_copy_unanswered(closed, &run(125_000, 194_000)).is_some());
+        // Controls: an answer, a copy that came just before the end, and an
+        // end before R2.
+        assert!(last_copy_unanswered(closed, &run(125_000, 125_001)).is_none());
+        assert!(last_copy_unanswered(closed, &run(180_000, 194_000)).is_none());
+        assert!(last_copy_unanswered(60_000_000, &run(40_000, 194_000)).is_none());
+    }
+
+    #[test]
+    fn a_peer_that_never_probes_a_shut_window_is_at_fault() {
+        // 2872 (ours>formal): the ACK that shuts the window comes, and the
+        // one that opens it does not.
+        let run = |window: u16, probe: bool| {
+            let mut shut = seen(3, Out, false, (500, 201, flag::ACK, 0));
+            shut.tcp.window = window;
+            let mut run = vec![
+                seen(2, In, true, (101, 500, flag::ACK, 100)),
+                shut,
+                seen(3, Out, true, (500, 201, flag::ACK, 0)),
+            ];
+            if probe {
+                run.push(seen(1_000, In, true, (201, 500, flag::ACK, 1)));
+            }
+            run
+        };
+        let end = 300_000_000;
+        assert!(window_never_probed(&[], &run(0, false), end).is_some());
+        // Controls: a probe, an open window, a run that ends too soon, and a
+        // peer that asks for our address and gets no answer.
+        assert!(window_never_probed(&[], &run(0, true), end).is_none());
+        assert!(window_never_probed(&[], &run(100, false), end).is_none());
+        assert!(window_never_probed(&[], &run(0, false), 60_000_000).is_none());
+        assert!(window_never_probed(&[1_000_000], &run(0, false), end).is_none());
+    }
+
+    #[test]
+    fn a_peer_that_never_sends_its_fin_is_at_fault() {
+        // 740781 (ours>smol): smoltcp acknowledges our FIN and never asks the
+        // link for our address again.
+        let run = |ack: u32, flags: u8| {
+            vec![
+                seen(1, Out, true, (500, 101, flag::ACK | flag::FIN, 0)),
+                seen(2, Out, false, (500, 101, flag::ACK | flag::FIN, 0)),
+                seen(2, In, true, (101, ack, flags, 0)),
+            ]
+        };
+        let end = 300_000_000;
+        assert!(never_closed(&[], &run(501, flag::ACK), end).is_some());
+        // Controls: our FIN not acknowledged, its FIN sent, a run that ends
+        // too soon, and a peer that asks for our address in vain.
+        assert!(never_closed(&[], &run(500, flag::ACK), end).is_none());
+        assert!(never_closed(&[], &run(501, flag::ACK | flag::FIN), end).is_none());
+        assert!(never_closed(&[], &run(501, flag::ACK), 60_000_000).is_none());
+        assert!(never_closed(&[1_000_000], &run(501, flag::ACK), end).is_none());
     }
 
     #[test]

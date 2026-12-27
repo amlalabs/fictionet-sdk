@@ -267,6 +267,7 @@ fn spoilers(s: &Scenario, out: &Outcome, i: usize) -> Vec<(&'static str, &'stati
     if (user_timeout.is_some() || keep_alive) && lossy
         || delayed_ack_outlasts_timeout
         || user_timeout.is_some() && closed_before_an_ack_was_due(out, c, i)
+        || user_timeout.is_some_and(|ms| user_timeout_ran_out(out, c, i, ms))
     {
         v.push((
             "give-up",
@@ -661,6 +662,37 @@ fn datagram_replaced_while_resolving(s: &Scenario, out: &Outcome, i: usize, v6: 
             })
     });
     !went && learned_after(s, out, v6, s.udp[i].at).is_some()
+}
+
+/// Whether the stack under test closed with its oldest octet without an ACK,
+/// `timeout_ms` or longer after it first sent it, though it came to the peer:
+/// the user timeout then ends the connection as asked (RFC 9293 3.8.3).
+/// 131397 (ours>formal): the peer never took text that came to it in
+/// SYN-RECEIVED, and the program had set 723 ms.
+fn user_timeout_ran_out(out: &Outcome, c: &super::plan::Conn, i: usize, timeout_ms: u64) -> bool {
+    let Some((closed, TcpState::Closed)) = out.subject[i].states.last().copied() else {
+        return false;
+    };
+    let past = |a: u32, b: u32| (a.wrapping_sub(b) as i32) > 0;
+    let all = segments(out);
+    let until = || segments_of(&all, c).filter(|(at, ..)| *at <= closed);
+    let una = until()
+        .filter(|(_, d, sent, _, t)| *d == Direction::In && !*sent && t.has(flag::ACK))
+        .map(|(.., t)| t.ack)
+        .reduce(|una, ack| if past(ack, una) { ack } else { una });
+    let Some(una) = una else { return false };
+    // The program's clock and the wire's differ by less than 1 ms.
+    let waited = i64::try_from(timeout_ms)
+        .unwrap_or(i64::MAX)
+        .saturating_mul(1000)
+        - 1000;
+    let oldest = || {
+        until().filter(|(_, d, _, _, t)| {
+            *d == Direction::Out && !past(t.seq, una) && past(t.seq.wrapping_add(t.len()), una)
+        })
+    };
+    let sent_at = oldest().find(|(_, _, sent, ..)| *sent).map(|x| x.0);
+    sent_at.is_some_and(|at| closed - at >= waited) && oldest().any(|(_, _, sent, ..)| !*sent)
 }
 
 /// Whether the stack under test closed while the ACK of its oldest text was
@@ -7529,6 +7561,34 @@ mod tests {
         // Control: IPv6 memory is apart.
         out.peer_frag_memory = Some((0, 4_194_760));
         assert_eq!(delivery(&out).len(), 1);
+    }
+
+    #[test]
+    fn a_user_timeout_that_ran_out_ends_a_connection_as_asked() {
+        // 131397 (ours>formal): the peer never takes 449 octets that came to
+        // it in SYN-RECEIVED, and the program set 723 ms.
+        let ended = |closed: i64, came: bool, acked: u32| {
+            let mut s = plain();
+            s.conns[0].tcp.timeout_ms = Some(723);
+            let (o, i, a) = (Direction::Out, Direction::In, flag::ACK);
+            let mut events = vec![
+                ev(&s, 1_000, i, false, 5, 101, flag::SYN | a, 0, &[]),
+                ev(&s, 2_000, o, true, 101, 6, a, 449, &[]),
+                ev(&s, 2_500, o, false, 101, 6, a, 449, &[]),
+                ev(&s, 4_000, i, false, 6, acked, a, 0, &[]),
+            ];
+            if !came {
+                events.remove(2);
+            }
+            let mut out = outcome(&s, events, EdgeLog::default());
+            out.subject[0].states =
+                vec![(1_000, TcpState::Established), (closed, TcpState::Closed)];
+            user_timeout_ran_out(&out, &s.conns[0], 0, 723)
+        };
+        assert!(ended(725_500, true, 101));
+        assert!(!ended(600_000, true, 101), "control: too early");
+        assert!(!ended(725_500, false, 101), "control: it never came");
+        assert!(!ended(725_500, true, 550), "control: all acknowledged");
     }
 
     #[test]
