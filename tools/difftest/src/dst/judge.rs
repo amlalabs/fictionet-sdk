@@ -3330,11 +3330,15 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
                 .filter_map(|(.., t)| rel(t.ack, isn))
                 .max()
                 .unwrap_or(0);
-            // The data delivered to the receiver while its last ACK offered
-            // an open window, and how far past the ISN it reaches with no
-            // hole. A zero-window probe the receiver drops is no data it
-            // owes an ACK for (RFC 9293 3.8.6.1; fan-out 2026-11-30,
-            // 13476935, 13653766).
+            // The data the receiver has to take: text at its RCV.NXT, inside
+            // the window it offered (RFC 9293 3.10.7.4). Text above a gap it
+            // may leave out (277128, smol>smol: it came once, was not kept,
+            // and the link lost every later copy). A zero-window probe the
+            // receiver drops is no data it owes an ACK for (RFC 9293
+            // 3.8.6.1; fan-out 2026-11-30, 13476935, 13653766).
+            // RFC 7323 5.3 R1: text with a TSval older than TS.Recent is
+            // dropped. The receiver's TSecr tells a TS.Recent it had
+            // (816801, ours>smol: overtaken by a segment with a newer one).
             // RFC 5961 5.2: text whose ACK is below SND.UNA - MAX.SND.WND
             // of the receiver is discarded, "MUST" (1400000154540: a copy
             // held on the way came with an ACK 2418 octets old).
@@ -3348,28 +3352,53 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
                     })
                     .and_then(|(.., t)| t.options.wscale)
             };
-            let shift = match (syn_of(sender), syn_of(super::world::other(sender))) {
-                (Some(w), Some(_)) => u32::from(w.min(14)),
-                _ => 0,
+            let scales = (syn_of(sender), syn_of(super::world::other(sender)));
+            // A SYN's window is never scaled (RFC 7323 2.2).
+            let window = |t: &Tcp, scale: Option<u8>| match scales {
+                (Some(_), Some(_)) if !t.has(flag::SYN) => {
+                    u32::from(t.window) << scale.unwrap_or(0).min(14)
+                }
+                _ => u32::from(t.window),
             };
             // One pass, each segment judged by those before it: the window
             // of the receiver's last ACK, and the sender's SND.UNA and
             // MAX.SND.WND as the ACKs it was delivered set them (the scans
             // of every earlier segment made a seed of 9830495 take hours).
+            // `cover` is RCV.NXT and `edge` the furthest right edge offered,
+            // both past the ISN.
             let mut data: Vec<&Tcp> = Vec::new();
             let (mut window_open, mut una, mut max_wnd) = (true, None::<u32>, 0u32);
+            let (mut cover, mut edge, mut recent) = (1u32, None::<u32>, None::<u32>);
             for (_, d, sent, _, t) in &segs {
                 let delivered = !*sent && *d == sender && mine(t);
                 if delivered && !t.payload.is_empty() && window_open {
                     let stale = una.is_some_and(|una| {
                         (una.wrapping_sub(max_wnd).wrapping_sub(t.ack) as i32) > 0
                     });
-                    if !stale {
-                        data.push(t);
+                    let old = recent
+                        .zip(t.options.timestamps)
+                        .is_some_and(|(recent, (v, _))| (recent.wrapping_sub(v) as i32) > 0);
+                    if let Some(from) = rel(t.seq, isn).filter(|a| *a <= cover)
+                        && !stale
+                        && !old
+                    {
+                        let end = from.saturating_add(t.payload.len() as u32);
+                        let end = edge.map_or(end, |e| end.min(e));
+                        if end > cover {
+                            cover = end;
+                            data.push(t);
+                        }
                     }
                 }
                 if *sent && *d != sender && (t.dport, t.sport) == sp && t.has(flag::ACK) {
                     window_open = t.window > 0;
+                    if let Some(ack) = rel(t.ack, isn) {
+                        cover = cover.max(ack);
+                        edge = edge.max(Some(ack.saturating_add(window(t, scales.1))));
+                    }
+                    if let Some((_, echo)) = t.options.timestamps {
+                        recent = Some(echo);
+                    }
                 }
                 if delivered && t.has(flag::ACK) && !t.has(flag::RST) {
                     una = Some(una.map_or(t.ack, |x| {
@@ -3379,23 +3408,7 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
                             x
                         }
                     }));
-                    // A SYN's window is never scaled (RFC 7323 2.2).
-                    let wnd = u32::from(t.window) << if t.has(flag::SYN) { 0 } else { shift };
-                    max_wnd = max_wnd.max(wnd);
-                }
-            }
-            let mut ranges: Vec<(u32, u32)> = data
-                .iter()
-                .filter_map(|t| {
-                    let a = rel(t.seq, isn)?;
-                    Some((a, a.saturating_add(t.payload.len() as u32)))
-                })
-                .collect();
-            ranges.sort_unstable();
-            let mut cover = 1u32;
-            for (a, b) in ranges {
-                if a <= cover {
-                    cover = cover.max(b);
+                    max_wnd = max_wnd.max(window(t, scales.0));
                 }
             }
             if seq_moved.is_some() {
@@ -3434,7 +3447,6 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
                         t.options
                             .timestamps
                             .is_some_and(|(v, _)| rel(v, base).is_some_and(|x| x > tdist))
-                            && rel(t.seq, isn).is_some_and(|q| q < cover)
                     });
                     if let Some(t) = past {
                         j.notes.push("ts-wrap-crossed");
@@ -6439,6 +6451,87 @@ mod tests {
         ));
         let found = rules(&s, &outcome(&s, events, log));
         assert!(!found.contains(&"seq-wrap-stall"), "{found:?}");
+    }
+
+    #[test]
+    fn text_the_receiver_may_leave_out_is_no_wrap_stall() {
+        let mut s = plain();
+        s.conns[0].extra.wrap[0] = Some(super::super::plan::Wrap {
+            seq_before: Some(100),
+            ts_before: None,
+        });
+        let isn = 0u32.wrapping_sub(100);
+        let log = EdgeLog {
+            shift: [(Some(7), None), (None, None)],
+            ..EdgeLog::default()
+        };
+        let (o, i, a) = (Direction::Out, Direction::In, flag::ACK);
+        let text = |at: i64, from: u32, len: usize, val: u32| {
+            let seq = isn.wrapping_add(from);
+            ev_ts(&s, at, o, false, seq, 6, a, len, (val, 1))
+        };
+        let answer = |at: i64, to: u32, echo: u32| {
+            let ack = isn.wrapping_add(to);
+            ev_ts(&s, at, i, true, 6, ack, a, 0, (1, echo))
+        };
+        let stall_in = |window: u16, rest: Vec<crate::monitor::Event>| {
+            let syn = (flag::SYN, flag::SYN | a);
+            let mut events = vec![
+                ev_ts(&s, 0, o, true, isn, 0, syn.0, 0, (9, 0)),
+                ev_ts(&s, 1, i, true, 5, isn.wrapping_add(1), syn.1, 0, (1, 9)),
+            ];
+            events.extend(rest);
+            for e in events.iter_mut().filter(|e| e.direction == i) {
+                let t = super::super::frames::ETH + 20;
+                super::super::edge::patch(&mut e.frame, t, t + 16, t + 14, &window.to_be_bytes());
+            }
+            rules(&s, &outcome(&s, events, log.clone())).contains(&"seq-wrap-stall")
+        };
+        let stall = |rest| stall_in(60_000, rest);
+        // 816801 (ours>smol): the text at the gap comes after text with a
+        // newer TSval (RFC 7323 5.3 R1 drops it).
+        let overtaken = |val: u32| {
+            stall(vec![
+                text(10, 1, 50, 20),
+                answer(10, 51, 20),
+                text(11, 51, 150, val),
+                answer(11, 51, 20),
+            ])
+        };
+        assert!(!overtaken(19));
+        assert!(overtaken(20), "control: as new as the last");
+        assert!(overtaken(21), "control: newer");
+        // 277128 (smol>smol): the text comes above a gap, and the text that
+        // fills the gap is followed by no second copy.
+        let filled = |again: bool| {
+            let mut rest = vec![
+                text(10, 51, 150, 20),
+                answer(10, 1, 9),
+                text(11, 1, 50, 20),
+                answer(11, 51, 20),
+            ];
+            if again {
+                rest.push(text(12, 51, 150, 21));
+                rest.push(answer(12, 51, 20));
+            }
+            stall(rest)
+        };
+        assert!(!filled(false));
+        assert!(filled(true), "control: it comes at RCV.NXT");
+        // 106332 (against Formal-TCPIP): 2^32 is past the right edge.
+        let offered = |window: u16| {
+            stall_in(
+                window,
+                vec![
+                    text(10, 1, 50, 20),
+                    answer(10, 51, 20),
+                    text(11, 51, 150, 20),
+                    answer(11, 51, 20),
+                ],
+            )
+        };
+        assert!(!offered(40));
+        assert!(offered(60), "control: 2^32 is inside the window");
     }
 
     #[test]
