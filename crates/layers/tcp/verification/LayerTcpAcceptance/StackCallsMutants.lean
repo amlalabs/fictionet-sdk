@@ -216,7 +216,7 @@ private def itWaits : List TcpSettleEv :=
 private def itsLog : Inc Msg := ⟨⟨.fresh, exWireAgreed, [], [anOpen.ev]⟩, R3Witnesses.p2⟩
 
 /-- It waits by the rule; so a host that tells no connection of the failure is refused, and one that tells
-it is not (amlalabs/fictionet-sdk-build#1199). -/
+it is not. -/
 theorem nobody_told_refused :
     ¬ ToldOk (fun _ => [itsLog]) itWaits 7 [] ∧ Waiting (fun _ => [itsLog]) itWaits 2 7 := by
   have holds : (recordAt (fun _ => [itsLog]) [HostEv.conn 2 anOpen] 2).tcbs.isEmpty = false := by

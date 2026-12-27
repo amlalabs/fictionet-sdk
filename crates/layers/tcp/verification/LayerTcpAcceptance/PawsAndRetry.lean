@@ -15,8 +15,9 @@ reading:
   limit: this TCP answers at once, as Linux does (`a_refused_segment_is_answered_without_the_delay`).
   The pace of such answers may hold it back (`rfc/tcp/DEVIATIONS.md`, "Answers to unacceptable
   segments are paced per connection"), and the 500 ms do not count when the layer below did (`AckDeferredBelow`;
-  whether that may lift the limit is amlalabs/fictionet-sdk-build#1198). An old <SYN> in TIME-WAIT gets
-  no answer: "Otherwise, silently drop the incoming SYN segment" (RFC 6191 2, `OldSynDropped`).
+  that this lifts the limit is a departure, `rfc/tcp/DEVIATIONS.md`, "An ACK the layer below puts off has no
+  0.5-second limit"). An old <SYN> in TIME-WAIT gets no answer: "Otherwise, silently drop the incoming SYN
+  segment" (RFC 6191 2, `OldSynDropped`).
 
 Why octets go again is not a clause of its own here. The form asks `RetransmitTimingOkFor`, with the late retry
 for a smaller path that this host uses, of every connection of every reading, and `MeetsRfc` asks that a

@@ -136,7 +136,7 @@ is, why, and whether it is meant to go away. Kinds are as in
   address is not taken. "Bounded ARP table" (above) says which place it takes
   and when it has none. At the last number of the clock, which stands for no
   time, the lock time does not hold: the pair replaces one updated less than a
-  second ago. That is a defect (#1330).
+  second ago. That is a defect.
   A pair for a multicast address, the limited broadcast address or a directed
   broadcast address of the interface is not taken. The sender filter below is
   not applied to it.
@@ -346,9 +346,9 @@ is, why, and whether it is meant to go away. Kinds are as in
   withdraws the address and installs it again, with room in the queue, is told.
 - **RFC 4862 section 5.4:** an address that needs no test, or passed it, is
   assigned to the interface.
-- **Kind:** Departs. It is a defect (#555).
+- **Kind:** Departs. It is a defect.
 - **Why:** the link ignores that its queue took no record.
-- **Goes away:** yes, with the fix of #555.
+- **Goes away:** yes, once the link no longer drops the record.
 
 ## Enhanced duplicate address detection nonce reuse
 

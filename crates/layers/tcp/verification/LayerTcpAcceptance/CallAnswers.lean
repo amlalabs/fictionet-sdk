@@ -14,8 +14,8 @@ log (RFC 9293 3.9.1, 3.10.1 to 3.10.6):
   the octets ready, up to the count asked for, and an error only when none is ready;
 * an OPEN: refused with an error exactly when that error has a cause (`ActiveCause`, `PassiveCause`).
 
-`CallAnswers tcpTakes Tcp.settle inPlaceCall` is what must be proved. What a STATUS says is not here
-(amlalabs/fictionet-sdk-build#988), nor the calls by place. -/
+`CallAnswers tcpTakes Tcp.settle inPlaceCall` is what must be proved. What a STATUS says is not here,
+nor the calls by place. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
