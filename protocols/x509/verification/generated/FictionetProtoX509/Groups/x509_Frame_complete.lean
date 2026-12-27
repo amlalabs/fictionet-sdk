@@ -84,7 +84,7 @@ def x509.Frame.complete (self : x509.Frame) : Result Bool := do
   | x509.Kind.ExplicitVersion => ok (self.next = 1#usize)
   | x509.Kind.CertificateExtensions => ok (self.next = 1#usize)
   | x509.Kind.CrlExtensions => ok (self.next = 1#usize)
-  | x509.Kind.Revoked => ok true
+  | x509.Kind.Revoked => ok (self.count != 0#usize)
   | x509.Kind.GeneralNames => ok (self.count != 0#usize)
   | x509.Kind.RelativeName => ok (self.count != 0#usize)
   | x509.Kind.OtherValue => ok (self.next = 1#usize)
