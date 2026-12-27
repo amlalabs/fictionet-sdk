@@ -37,31 +37,16 @@ def Udp.deferred_chosen
     let (o, row_mut_back) ←
       memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut
         self.rows self.chosen
-    let t ←
-      match o with
-      | none => ok (row_mut_back none)
-      | some s => ok (row_mut_back (some { s with deferred := true }))
-    let next ← self.chosen + 1#usize
-    if next < count
-    then
+    match o with
+    | none =>
+      let t := row_mut_back none
       ok
-        {
-          self
-            with
-            rows := t,
-            turn := next,
-            chosen := core.num.Usize.MAX,
-            deferred_at := now
+        { self with rows := t, chosen := core.num.Usize.MAX, deferred_at := now
         }
-    else
+    | some s =>
+      let t := row_mut_back (some { s with deferred := true })
       ok
-        {
-          self
-            with
-            rows := t,
-            turn := 0#usize,
-            chosen := core.num.Usize.MAX,
-            deferred_at := now
+        { self with rows := t, chosen := core.num.Usize.MAX, deferred_at := now
         }
   else ok { self with chosen := core.num.Usize.MAX }
 
