@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollPublicLearnNeighbourStage
 import StackProofs.Top.Glue.PollPublicUdpBindTable
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindQueue
+import StackProofs.Top.Glue.PollPublicUdpGiveUpRoom
 import StackProofs.Top.Glue.PollPublicUdpRowNames
 import StackProofs.Top.Glue.PollTcpTableRanAccept
 import StackProofs.Top.Glue.PollTcpTableRanClose
@@ -97,6 +98,7 @@ theorem PublicCall.udp_names {before after : p.State} {m : PublicModel p} (reach
     have sent := (udpSockets_send_room_call storage entries ran written length).names
     cases answer <;> exact sent
   | udpSendWritten _ _ _ _ ran => exact (udpSockets_send_written_call storage entries ran).names
+  | giveUpUdpRoom _ _ _ _ ran => exact same (by rw [(udpSockets_give_up_room_call entries ran).rest])
   | udpRecv _ _ answer _ ran =>
     have native := native_udp_recv_of_run storage (reached.udp.carrier.rows.readable storage) ran
     cases answer with

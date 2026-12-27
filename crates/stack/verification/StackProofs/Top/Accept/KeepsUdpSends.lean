@@ -1,15 +1,16 @@
 import StackProofs.Top.Accept.UdpSendItems
 import StackProofs.Top.Accept.UdpEntryWrittenOf
 import StackProofs.Top.Glue.PollNetTraceStepUdpSendRoom
+import StackProofs.Top.Glue.PollPublicUdpGiveUpRoom
 import StackProofs.Top.Glue.PollNetTraceUdpSendSlice
 
-/-! # The step law for the SENDs of a UDP socket
+/-! # The step law for the SENDs of a UDP socket and for its room given up
 
 `send_slice`, and `send_room` with `send_written`, write the send queue of one row and the reservation of its entry. A
-room that is given is the reservation, in the place of an earlier one; `send_written` and `send_slice` give it up; a
-refused `send_room` leaves it. The ledger holds a placed datagram as the entry does (`DraftAsPlaced`).
+room that is given is the reservation, in the place of an earlier one; `send_written`, `send_slice` and `give_up_room`
+give it up; a refused `send_room` leaves it. The ledger holds a placed datagram as the entry does (`DraftAsPlaced`).
 
-Three of the calls of the step law, not a clause of the whole-stack statement. -/
+Four of the calls of the step law, not a clause of the whole-stack statement. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 
@@ -59,7 +60,7 @@ theorem not_named_of_refused {e : sockets.UdpEntry}
     (refused : sockets.udp.UdpSockets.row_of p.udp set.udp handle = ok (.Err ())) : ¬ UdpNamed set handle e :=
   fun ⟨_, ⟨_, read, here⟩, tag⟩ => udp_named_not_refused read here tag refused
 
-/-! ## The three calls -/
+/-! ## The four calls -/
 
 /-- A room that was given is shorter than the mark for none. -/
 private theorem room_length {m : PublicModel p} (reached : PublicReached p before m) {slot : Usize}
@@ -137,6 +138,25 @@ theorem keepsProgram_udpSendWritten (handle : sockets.UdpHandle) (minted : handl
       (sameUdpRows_of_written entries rfl rfl (.of_row rows.read rows.wrote rfl rows.other)) (.inr rfl)
       (by simp [put])
 
+theorem keepsProgram_giveUpUdpRoom (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
+    (answer : core.result.Result Unit sockets.InvalidHandle) (now : p.UdpTable)
+    (ran : sockets.udp_calls.UdpSockets.give_up_room p.udp before.sockets.udp handle = ok (answer, now)) :
+    KeepsProgram o s (PublicCall.giveUpUdpRoom (p := p) (before := before) handle minted answer now ran) := by
+  intro n m next seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
+  refine stands.keeps_send saw shown rfl read tells clock rfl fun table => ?_
+  have told_ := tells.2.1
+  rw [shown.said] at told_
+  cases udpSockets_give_up_room_call p.storage.udpEntries ran with
+  | refused _ same =>
+    obtain rfl := same
+    obtain rfl := told_.2.2.2
+    exact table
+  | gone selected written rest =>
+    obtain rfl := told_.2.2.2
+    exact table.gave_up selected.selected written none_len
+      (sameUdpRows_of_written written rfl rfl (.of_same fun _ => by rw [rest]))
+      (.inr rfl) (by simp [put])
+
 theorem keepsProgram_udpSendSlice (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (data : Slice U8)
     (to_ : sockets.udp.UdpTo) (answer : core.result.Result Unit sockets.udp.UdpSendError) (now : p.UdpTable)
     (ran : sockets.udp_calls.UdpSockets.send_slice p.udp before.sockets.udp before.ifaceState.stack handle data to_ =
@@ -180,6 +200,7 @@ theorem keepsProgram_udpSendSlice (handle : sockets.UdpHandle) (minted : handle.
 
 #print axioms keepsProgram_udpSendRoom
 #print axioms keepsProgram_udpSendWritten
+#print axioms keepsProgram_giveUpUdpRoom
 #print axioms keepsProgram_udpSendSlice
 
 end StackAccept

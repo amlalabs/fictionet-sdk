@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollNetTraceStepAddTcp
 import StackProofs.Top.Glue.PollNetTraceStepLearnNeighbour4
 import StackProofs.Top.Glue.PollNetTraceStepReleaseTcp
 import StackProofs.Top.Glue.PollNetTraceStepRemoveTcp
+import StackProofs.Top.Glue.PollPublicUdpGiveUpRoom
 import StackProofs.Top.Glue.PollPublicUdpLifecycleSettled
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeEffect
 import UdpLayer.Top.New
@@ -84,6 +85,7 @@ theorem PublicReached.udp_sizes_kept {before after : p.State} {model : PublicMod
       handle len to_ answer back written ran length rfl rfl).keeps storage entriesLaw
     rw [keeps.table]
     exact ⟨rfl, rfl⟩
+  | giveUpUdpRoom _ _ _ _ ran => rw [(udpSockets_give_up_room_call entriesLaw ran).rest]; exact ⟨rfl, rfl⟩
   | udpSendWritten handle _ answer next ran =>
     have keeps := (NativeUdpSplitSend.written (after := before.withUdp next) handle answer ran rfl).keeps
       storage entriesLaw

@@ -78,6 +78,7 @@ mod udp_path_mtu;
 mod udp_permission_broadcast;
 mod udp_reassembly_room;
 mod udp_reserve_change;
+mod udp_send_declined;
 mod udp_send_length;
 mod udp_send_room;
 mod udp_services;

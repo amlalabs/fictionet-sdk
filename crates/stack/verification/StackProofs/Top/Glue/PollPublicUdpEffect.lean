@@ -2,6 +2,7 @@ import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Glue.PollPublicUdpBindTable
 import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollPublicLearnNeighbourStage
+import StackProofs.Top.Glue.PollPublicUdpGiveUpRoom
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeLedger
 import StackProofs.Top.Glue.PollTcpTableRanAccept
 import StackProofs.Top.Glue.PollTcpTableRanClose
@@ -9,8 +10,8 @@ import StackProofs.Top.Glue.PollTcpTableRanOpen
 
 /-! # What every public call does to the UDP table
 
-`PublicReached.udp_effect`: a call ends the room of the socket it sends on or closes, gives one to the socket whose
-`send_room` it answered, adds a socket, or takes no room from any (`UdpCallEffect`). -/
+`PublicReached.udp_effect`: a call ends the room of the socket it sends on, closes or gives the room up of, gives one
+to the socket whose `send_room` it answered, adds a socket, or takes no room from any (`UdpCallEffect`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -23,7 +24,7 @@ variable {p : PublicProfile} {before after : p.State} {m : PublicModel p}
 /-- The call ends the room of `handle`, whatever it answers. -/
 def PublicCall.EndsRoom (call : PublicCall p before after) (handle : sockets.UdpHandle) : Prop :=
   match call with
-  | .udpSendSlice h .. | .udpSendWritten h .. | .closeUdp h .. | .removeUdp h .. => h = handle
+  | .udpSendSlice h .. | .udpSendWritten h .. | .giveUpUdpRoom h .. | .closeUdp h .. | .removeUdp h .. => h = handle
   | _ => False
 
 /-- The call gave `handle` a room, and its caller left `octets` in it. -/
@@ -81,6 +82,8 @@ theorem PublicReached.udp_effect (reached : PublicReached p before m) (call : Pu
       (congrArg back (by cases answer <;> rfl)) rfl)) fun _ => named minted
   | udpSendWritten handle minted answer _ ran =>
     exact effect (.splitSend (.written handle answer ran rfl)) fun _ => named minted
+  | giveUpUdpRoom _ minted _ _ ran =>
+    exact (udpSockets_give_up_room_call p.storage.udpEntries ran).effect reached.udp.carrier.table minted _
   | udpRecv handle minted answer _ ran => exact effect (.table (.recv handle answer ran) rfl) fun _ => named minted
   | udpRecvSlice handle minted out answer _ filled ran =>
     exact effect (.table (.recvSlice handle out filled answer ran) rfl) fun _ => named minted

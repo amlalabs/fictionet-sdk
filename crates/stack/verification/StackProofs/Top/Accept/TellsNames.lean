@@ -18,9 +18,9 @@ def Program.SameUdpNames (g g' : Program) : Prop := g'.udps = g.udps ∧ g'.port
 /-- The program placed the same datagrams. -/
 def Program.SameDrafts (g g' : Program) : Prop := g'.draft = g.draft ∧ g'.drafted = g.drafted
 
-/-- A SEND of UDP's user side, whole or in its two halves. -/
+/-- A SEND of UDP's user side, whole or in its two halves, or its room given up. -/
 def onUdpSend : ProgramCall → Bool
-  | .udpSend .. | .udpRoom .. | .udpWritten .. => true
+  | .udpSend .. | .udpRoom .. | .udpWritten .. | .udpRoomGivenUp .. => true
   | _ => false
 
 /-- A permission to send from 0.0.0.0 given or ended. -/
@@ -139,6 +139,9 @@ private theorem Tells.sameUdp {step : Step} (tells : Tells o s r more g told ste
   | udpWritten _ answer => cases answer with
     | Ok _ => obtain ⟨-, rfl, -⟩ := udp; exact ⟨⟨rfl, rfl, rfl⟩, nofun, fun _ => rfl⟩
     | Err _ => obtain ⟨-, -, rfl, -⟩ := udp; exact ⟨⟨rfl, rfl, rfl⟩, nofun, fun _ => rfl⟩
+  | udpRoomGivenUp _ answer => cases answer with
+    | Ok _ => obtain ⟨-, -, -, rfl⟩ := udp; exact ⟨⟨rfl, rfl, rfl⟩, nofun, fun _ => rfl⟩
+    | Err _ => exact same udp.2.2.2
   | udpShown _ _ answer => cases answer with
     | Ok _ => obtain ⟨-, -, -, -, -, rfl⟩ := udp; exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
     | Err _ => exact same udp.2.2.1

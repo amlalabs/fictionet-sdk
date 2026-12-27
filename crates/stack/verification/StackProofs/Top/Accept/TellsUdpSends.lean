@@ -3,12 +3,13 @@ import StackProofs.Top.Accept.TellsCalls
 import StackProofs.Top.Accept.UdpSendFull
 import StackProofs.Top.Accept.UdpSendQueued
 
-/-! # `Tells` for the SENDs of a UDP socket
+/-! # `Tells` for the SENDs of a UDP socket and for its room given up
 
-`tellsCall_send` is what the three calls share: one that queued no datagram showed nothing, and one that did put the
-datagram on record and nothing else. With it `TellsCall` is proved for `send_slice`, `send_room` and `send_written`,
-whatever they answer. That the host's own addresses are of the kinds an interface takes (`AddressesHeld`) and that the
-send queues have the places asked for (`SizesHeld`) are what stands at every state of a run. -/
+`tellsCall_send` is what the four calls share: one that queued no datagram showed nothing, and one that did put the
+datagram on record and nothing else. With it `TellsCall` is proved for `send_slice`, `send_room`, `send_written`
+and `give_up_room`, whatever they answer. That the host's own addresses are of the kinds an interface takes
+(`AddressesHeld`) and that the send queues have the places asked for (`SizesHeld`) are what stands at every state of a
+run. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 
@@ -237,8 +238,20 @@ theorem tellsCall_udpSendWritten (addresses : AddressesHeld before.ifaceState.cx
       rw [show written.val.length = _ from live.stands.length]
       exact datagramRefused_of_ends_now stands addresses minted stands.records.ipLog selected judged
 
+theorem tellsCall_giveUpUdpRoom (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
+    (answer : core.result.Result Unit sockets.InvalidHandle) (now : p.UdpTable)
+    (ran : sockets.udp_calls.UdpSockets.give_up_room p.udp before.sockets.udp handle = ok (answer, now)) :
+    TellsCall o s (PublicCall.giveUpUdpRoom (p := p) (before := before) handle minted answer now ran) := by
+  refine tellsCall_send rfl rfl (fun _ => False) (fun made => (made : False).elim) (fun stands _ => ?_)
+    fun _ none_ => none_.elim
+  cases udpSockets_give_up_room_call p.storage.udpEntries ran with
+  | refused lookup => exact ⟨_, ⟨rfl, rfl, unknown_of_refused stands lookup, rfl⟩, trivial⟩
+  | gone selected =>
+    exact ⟨_, ⟨rfl, rfl, (stands.program.udps handle).mpr ⟨_, udpNamed_of_selected minted selected⟩, rfl⟩, trivial⟩
+
 #print axioms tellsCall_udpSendSlice
 #print axioms tellsCall_udpSendRoom
 #print axioms tellsCall_udpSendWritten
+#print axioms tellsCall_giveUpUdpRoom
 
 end StackAccept

@@ -69,6 +69,10 @@ private theorem draft_was (tells : Tells o s r more g told one) {h : sockets.Udp
         cases answer with
         | Ok _ => obtain ⟨-, rfl, -⟩ := udp; exact ⟨other some_, rfl⟩
         | Err _ => obtain ⟨-, -, rfl, -⟩ := udp; exact ⟨other some_, rfl⟩
+      | udpRoomGivenUp _ answer =>
+        cases answer with
+        | Ok _ => obtain ⟨-, -, -, rfl⟩ := udp; exact ⟨other some_, rfl⟩
+        | Err _ => obtain ⟨-, -, -, rfl⟩ := udp; exact ⟨some_, rfl⟩
       | udpRoom k len to_ answer =>
         cases answer with
         | Err _ => obtain ⟨-, -, rfl | rfl, -⟩ := udp <;> [exact ⟨some_, rfl⟩; exact ⟨other some_, rfl⟩]
@@ -95,6 +99,11 @@ private theorem draft_over {h : sockets.UdpHandle} (mine : h ∈ g.udps) (ends :
     cases answer with
     | Ok _ => obtain ⟨-, rfl, -⟩ := udp; simp [put]
     | Err _ => obtain ⟨-, -, rfl, -⟩ := udp; simp [put]
+  | giveUpUdpRoom _ _ answer =>
+    obtain rfl := ends
+    cases answer with
+    | Ok _ => obtain ⟨-, -, -, rfl⟩ := udp; simp [put]
+    | Err _ => exact (udp.2.2.1 mine).elim
   | udpSendSlice _ _ _ _ answer =>
     obtain rfl := ends
     cases answer with

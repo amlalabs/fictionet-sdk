@@ -461,7 +461,7 @@ impl<UM: UdpMemory, T: DerefMut<Target = UdpSockets<UM>>> Udp<T> {
 }
 
 /// Room for a datagram of `len` octets to `to`, which `fill` fills: sent
-/// when `fill` answers `Some`, else as if it was not made.
+/// when `fill` answers `Some`, else given up.
 pub(super) fn udp_send_with<UM: UdpMemory, const R: usize, const MB: usize, T>(
     sockets: &mut UdpSockets<UM>,
     stack: &Stack<R, MB>,
@@ -474,6 +474,8 @@ pub(super) fn udp_send_with<UM: UdpMemory, const R: usize, const MB: usize, T>(
     let filled = fill(room);
     if filled.is_some() {
         sockets.send_written(stack, h)?;
+    } else {
+        sockets.give_up_room(h)?;
     }
     Ok(filled)
 }
@@ -507,7 +509,9 @@ where
     }
 
     /// Lends `fill` the `len` octets of the next datagram to `to`, in place:
-    /// `Some` from `fill` queues it, `None` queues nothing.
+    /// `Some` from `fill` queues it, `None` queues nothing. Either way a
+    /// place from [`Self::reserve`] is given up, since `fill` may have
+    /// written over it.
     ///
     /// # Errors
     ///

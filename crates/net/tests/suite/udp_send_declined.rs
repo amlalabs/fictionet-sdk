@@ -1,0 +1,64 @@
+//! A send whose `fill` answers `None` queues nothing, and no later `commit`
+//! queues it.
+
+use core::net::Ipv4Addr;
+
+use fictionet_net::time::Instant;
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::{AcquiringOwnedNet, Error, Limits, Net};
+
+use super::no_neighbour_place_free::frames;
+use super::support::fixed_pipe::FixedPipe;
+
+/// A network that may acquire its address, and the wire it is on.
+fn host() -> (AcquiringOwnedNet, FixedPipe, FixedPipe) {
+    let (mut port, wire) = FixedPipe::pair();
+    let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1]));
+    let net = Net::builder(super::net_config_of(hardware, 1, 1))
+        .limits(Limits::new().udp(1, 4, 2048))
+        .acquiring()
+        .build(&mut port, Instant::ZERO)
+        .unwrap();
+    (net, port, wire)
+}
+
+const fn to(port: u16) -> IpEndpoint {
+    IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), port)
+}
+
+/// The place of a declined send is given up, and with it the place reserved
+/// before it, whose octets `fill` may have written over.
+#[test]
+fn a_declined_send_leaves_nothing_to_commit() {
+    for reserved in [false, true] {
+        let (mut net, mut port, mut wire) = host();
+        net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap()])
+            .unwrap();
+        let socket = net.bind_udp(1000).unwrap();
+        let mut udp = net.udp_mut(&socket);
+        if reserved {
+            udp.reserve(3, to(2000)).unwrap().copy_from_slice(b"one");
+        }
+        assert_eq!(udp.send_to_with(5, to(3000), |_| None::<()>), Ok(None));
+        assert_eq!(udp.commit(), Err(Error::InvalidCount), "{reserved}");
+        net.poll(Instant::ZERO, &mut port);
+        assert_eq!(frames(&mut wire), [] as [Vec<u8>; 0], "{reserved}");
+    }
+}
+
+/// The same for a broadcast from 0.0.0.0, once the socket is an ordinary one
+/// again and has `commit`.
+#[test]
+fn a_declined_broadcast_leaves_nothing_to_commit() {
+    let (mut net, mut port, mut wire) = host();
+    let socket = net.bind_udp(68).unwrap();
+    let socket = net.start_bootstrap(socket).unwrap();
+    let sent = net.send_broadcast_with(&socket, 67, 5, |_| None::<()>);
+    assert_eq!(sent, Ok(None));
+    let socket = net.end_bootstrap(socket).unwrap();
+    net.set_ip_addrs(&[IpCidr::new(Ipv4Addr::new(10, 0, 0, 1).into(), 24).unwrap()])
+        .unwrap();
+    assert_eq!(net.udp_mut(&socket).commit(), Err(Error::InvalidCount));
+    net.poll(Instant::ZERO, &mut port);
+    assert_eq!(frames(&mut wire), [] as [Vec<u8>; 0]);
+}

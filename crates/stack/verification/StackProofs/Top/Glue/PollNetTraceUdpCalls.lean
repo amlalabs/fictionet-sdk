@@ -11,7 +11,7 @@ upper side. Each arm is read off the native reads of the call: the place `row_of
 the row the table held there, and for a receive the oldest datagram of the row's queue and the layer's
 own `Socket.receive` on it. So the record is one (`PublicCall.UdpCallsOf.unique`).
 
-STATED SO FAR: `addUdp` and `udpSendRoom` (no call of the layer: nothing), `closeUdp` and `removeUdp`
+STATED SO FAR: `addUdp`, `udpSendRoom` and `giveUpUdpRoom` (no call of the layer: nothing), `closeUdp` and `removeUdp`
 (the layer's CLOSE of the row, where the place held one), `endBootstrap`, `permitBootstrap`, `udpRecv`
 and `udpRecvSlice`.
 
@@ -220,6 +220,7 @@ def UdpBindEnters {UM UE U P Rows Addr : Type} (udp : sockets.UdpMemory UM UE U 
 def PublicCall.UdpCallsOf {before after : p.State} : PublicCall p before after → PublicModel p → UdpRecord → Prop
   | .addUdp .., _, record => record = .ran [] []
   | .udpSendRoom .., _, record => record = .ran [] []
+  | .giveUpUdpRoom .., _, record => record = .ran [] []
   | .udpSendSlice _ _ _ _ (.Err _) _ _, _, record => record = .ran [] []
   | .udpSendWritten _ _ (.Err _) _ _, _, record => record = .ran [] []
   | .closeUdp handle _ answer _ _, _, record => UdpCloseRecord p.udp before.sockets.udp handle answer record

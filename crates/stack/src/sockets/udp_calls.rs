@@ -290,8 +290,9 @@ impl<UM: UdpMemory> UdpSockets<UM> {
 
     /// The `len` octets of the send queue the next datagram to `to` is to
     /// fill. Nothing is queued until [`Self::send_written`] says the
-    /// datagram is written; another send, a place given anew or a close of
-    /// the socket before then gives the place up.
+    /// datagram is written; another send, a place given anew,
+    /// [`Self::give_up_room`] or a close of the socket before then gives
+    /// the place up.
     ///
     /// # Errors
     ///
@@ -387,6 +388,21 @@ impl<UM: UdpMemory> UdpSockets<UM> {
             Some(_) => Ok(()),
             None => Err(UdpSendError::WouldBlock),
         }
+    }
+
+    /// Gives up the place [`Self::send_room`] last gave: no
+    /// [`Self::send_written`] queues it. A socket without one answers the
+    /// same. What is queued already, and every other socket, stays.
+    ///
+    /// # Errors
+    ///
+    /// `InvalidHandle` when `h` names no live socket.
+    pub fn give_up_room(&mut self, h: UdpHandle) -> Result<(), InvalidHandle> {
+        let at = self.row_of(h)?;
+        if let Some(e) = self.entries.as_mut().get_mut(at) {
+            e.pending = Pending::NONE;
+        }
+        Ok(())
     }
 
     /// Takes the oldest datagram: its octets, which no poll can change

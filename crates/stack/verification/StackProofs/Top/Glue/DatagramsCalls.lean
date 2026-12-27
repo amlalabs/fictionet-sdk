@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollNetTraceUdpSendWritten
 import StackProofs.Top.Glue.PollPublicPollJoinUdpReturns
 import StackProofs.Top.Glue.PollPublicUdpBindTable
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindNative
+import StackProofs.Top.Glue.PollPublicUdpGiveUpRoom
 import StackProofs.Top.Glue.PollPublicUdpLifecycleAddLayerFrame
 import StackProofs.Top.Glue.PollPublicUdpLifecycleCloseOutcome
 import StackProofs.Top.Glue.PollPublicUdpLifecycleRemoveClose
@@ -133,6 +134,7 @@ theorem PublicCall.puts_off_none (call : PublicCall p before after) (alone : cal
   | bindUdp _ _ _ _ _ ran => exact bound state.body.reads ran
   | setUdpOptions _ _ _ _ _ ran => exact same (by rw [(udp_set_options_of_run entries ran).2])
   | takeUdpError _ _ _ _ ran => exact same (by rw [(udp_take_error_of_run entries ran).2])
+  | giveUpUdpRoom _ _ _ _ ran => exact same (by rw [(udpSockets_give_up_room_call entries ran).rest])
   | permitBootstrap _ _ _ _ ran => exact permitted state.body.reads ran
   | endBootstrap _ _ _ _ ran =>
     rcases socketSet_end_ipv4_bootstrap_layer ran with ⟨-, -, rfl⟩ | ⟨_, _, -, ends, -, rfl⟩

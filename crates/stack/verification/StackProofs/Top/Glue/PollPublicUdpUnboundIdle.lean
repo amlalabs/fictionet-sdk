@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollNetTraceUdpSendSlice
-import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeEffect
+import StackProofs.Top.Glue.PollPublicUdpGiveUpRoom
 
 /-! # A UDP socket that is bound to nothing has nothing queued to send
 
@@ -129,6 +129,13 @@ theorem UdpUnboundIdle.sendWritten (idle : UdpUnboundIdle udp before) {RS MS : S
   | moved _ _ _ _ _ rows entries | refused _ _ _ _ _ rows entries => exact idle.entry entries rfl rows.rows
   | queued selected _ _ _ _ rows entries =>
     exact idle.bound ⟨entries, rows.other⟩ rows.wrote fun free => bound rfl _ _ selected.selected rows.read free
+
+theorem UdpUnboundIdle.giveUpRoom (idle : UdpUnboundIdle udp before)
+    {answer : core.result.Result Unit sockets.InvalidHandle} (call : UdpRoomGivenUp udp before after handle answer) :
+    UdpUnboundIdle udp after := by
+  cases call with
+  | refused _ same => rw [same]; exact idle
+  | gone _ written rest => exact idle.entry written rfl fun _ => by rw [rest]
 
 private theorem set_written {slot : Usize} {entries : Slice sockets.UdpEntry} {entry next : sockets.UdpEntry}
     (read : (entriesOf udp).as_ref before.entries = ok entries) (here : entries[slot]? = some entry)

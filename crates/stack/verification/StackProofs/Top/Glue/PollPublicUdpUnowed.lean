@@ -8,6 +8,7 @@ import StackProofs.Top.Glue.PollPublicLearnNeighbourStage
 import StackProofs.Top.Glue.PollPublicPollEquations
 import StackProofs.Top.Glue.PollPublicTcpLifecycleClosedOps
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindSync
+import StackProofs.Top.Glue.PollPublicUdpGiveUpRoom
 import StackProofs.Top.Glue.PollPublicUdpLifecycleAddLayerFrame
 import StackProofs.Top.Glue.PollPublicUdpLifecycleCloseOutcome
 import StackProofs.Top.Glue.PollPublicUdpLifecycleRemoveClose
@@ -125,6 +126,8 @@ theorem PublicReached.udpUnowed (reached : PublicReached p before m) (unowed : b
     rw [← show loanReturned answer written = udpRoomReturned answer written by cases answer <;> rfl] at filled
     exact kept (next := back (loanReturned answer written)) (by rw [filled.fields])
   | udpSendWritten _ _ _ _ ran => exact kept (udpSockets_send_written_call layer entries ran).report_slot.1
+  | giveUpUdpRoom _ _ _ next ran =>
+    exact kept (next := next) (by rw [(udpSockets_give_up_room_call entries ran).rest])
   | udpRecv _ _ answer _ ran =>
     have done := native_udp_recv_of_run layer (reached.udp.carrier.rows.readable layer) ran
     cases answer with

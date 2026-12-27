@@ -132,6 +132,7 @@ theorem PublicReached.other_calls_return (reached : PublicReached p before m) (k
   | udpSendSlice _ minted => exact reached.udpSendSlice_returns _ minted _ _
   | udpSendRoom _ minted => exact reached.udpSendRoom_returns _ minted _ _
   | udpSendWritten _ minted => exact reached.udpSendWritten_returns _ minted
+  | giveUpUdpRoom _ minted => exact PublicAsk.giveUpUdpRoom_returns _ minted
   | udpRecv _ minted => exact reached.udpRecv_returns _ minted
   | udpRecvSlice _ minted => exact reached.udpRecvSlice_returns _ minted _
   | udpStatus _ minted => exact reached.udpStatus_returns _ minted
