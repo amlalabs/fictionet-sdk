@@ -52,7 +52,7 @@ private theorem brought (runs : Machines.Rfc.Runs (fun x => x = linkConfigInit c
       · exact before (ih ea (List.mem_of_mem_filter old))
       · exact .inl ⟨address, mac, clock, List.mem_concat_self, by rw [List.mem_singleton.mp new]⟩
 
-/-- An ARP packet under EtherType 0806 is the claim of its frame. -/
+/-- An ARP packet taken from a frame is the claim of the frame. -/
 private theorem claim_of_taken {frame : List U8} {f : _root_.Link.Eth.Frame} {packet : _root_.Link.Arp.Packet}
     {address : U32} {mac : Std.Array U8 6#usize}
     (received : _root_.Link.Eth.Receives (frame.map _root_.Link.ofWire) (.ok f))
@@ -60,13 +60,15 @@ private theorem claim_of_taken {frame : List U8} {f : _root_.Link.Eth.Frame} {pa
     (taken : _root_.Link.Arp.ofFrame f = some (.ok packet)) (spa : packet.spa = bytes4 address)
     (sha : packet.sha = mac.val.map _root_.Link.ofWire) :
     LinkLayerTop.claim frame = some (address.val, mac.val) := by
-  obtain ⟨_, typed⟩ := typed
+  obtain ⟨data, typed⟩ := typed
   simp only [_root_.Link.Arp.ofFrame, _root_.Link.Eth.Frame.client, typed, ↓reduceIte] at taken
   split at taken
-  · rename_i untagged
-    obtain ⟨kind, rfl⟩ := typed_received received untagged typed
-    rw [Option.some.injEq, ← List.map_drop] at taken
-    rw [claim_of_arp ((word_eq frame 12).trans kind.symm), packetClaim_of_decode taken spa sha mac.property]
+  · rename_i free
+    have back : data = (data.map _root_.Link.toWire).map _root_.Link.ofWire := by
+      simp only [List.map_map, Function.comp_def, LinkWire.ofWire_toWire, List.map_id']
+    rw [Option.some.injEq, back] at taken
+    rw [claim_of_carried (_root_.Link.Eth.carried_iff.mpr ⟨f, received, free, back ▸ typed, by decide⟩),
+      packetClaim_of_decode taken spa sha mac.property]
   · cases taken
 
 private theorem named (runs : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs)

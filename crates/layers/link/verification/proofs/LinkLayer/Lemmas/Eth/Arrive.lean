@@ -178,7 +178,7 @@ theorem arp_val : ARP.val = _root_.Link.Eth.etherTypeArp := by
 
 theorem handsUp_typed_ipv4 {r : _root_.Link.Eth.Recognition} {f : _root_.Link.Eth.Frame}
     {bytes : Slice U8} {cast : fictionet_interface_packets.LinkCast}
-    (hrecog : r.Recognizes f.dst) (htag : f.tag = none) (hown : ¬ _root_.Link.Eth.OwnMulticast r f)
+    (hrecog : r.Recognizes f.dst) (htag : f.NoVlan) (hown : ¬ _root_.Link.Eth.OwnMulticast r f)
     (hpay : f.payload = .typed _root_.Link.Eth.etherTypeIPv4 (bytes.val.map _root_.Link.ofWire))
     (hcast : readCast cast = _root_.Link.Eth.cast f.dst) :
     _root_.Link.Eth.HandsUp r f (some (readIpInput (.Ipv4 bytes cast))) := by
@@ -187,7 +187,7 @@ theorem handsUp_typed_ipv4 {r : _root_.Link.Eth.Recognition} {f : _root_.Link.Et
 
 theorem handsUp_typed_ipv6 {r : _root_.Link.Eth.Recognition} {f : _root_.Link.Eth.Frame}
     {bytes : Slice U8} {cast : fictionet_interface_packets.LinkCast}
-    (hrecog : r.Recognizes f.dst) (htag : f.tag = none)
+    (hrecog : r.Recognizes f.dst) (htag : f.NoVlan)
     (hpay : f.payload = .typed _root_.Link.Eth.etherTypeIPv6 (bytes.val.map _root_.Link.ofWire))
     (hgrp : isGroupCast cast = _root_.Link.Eth.isGroup f.dst) :
     _root_.Link.Eth.HandsUp r f (some (readIpInput (.Ipv6 bytes (isGroupCast cast)))) := by
@@ -206,7 +206,7 @@ theorem handsUp_typed_other {r : _root_.Link.Eth.Recognition} {f : _root_.Link.E
     (hne6 : et ≠ _root_.Link.Eth.etherTypeIPv6) :
     _root_.Link.Eth.HandsUp r f none := by
   unfold _root_.Link.Eth.HandsUp _root_.Link.Eth.HandsUpClient
-  by_cases hrec : r.Recognizes f.dst ∧ f.tag = none ∧ ¬ _root_.Link.Eth.OwnMulticast r f
+  by_cases hrec : r.Recognizes f.dst ∧ f.NoVlan ∧ ¬ _root_.Link.Eth.OwnMulticast r f
   · simp [hrec, hpay, hne4, hne6]
   · simp only [hrec, ↓reduceIte]
 
@@ -214,7 +214,7 @@ theorem handsUp_llc_none {r : _root_.Link.Eth.Recognition} {f : _root_.Link.Eth.
     {llc : _root_.Link.Bytes} (hpay : f.payload = .llc llc) :
     _root_.Link.Eth.HandsUp r f none := by
   unfold _root_.Link.Eth.HandsUp _root_.Link.Eth.HandsUpClient
-  by_cases hrec : r.Recognizes f.dst ∧ f.tag = none ∧ ¬ _root_.Link.Eth.OwnMulticast r f
+  by_cases hrec : r.Recognizes f.dst ∧ f.NoVlan ∧ ¬ _root_.Link.Eth.OwnMulticast r f
   · simp only [hrec, hpay]
     cases _root_.Link.Eth.snapClient llc with
     | none => trivial
@@ -422,11 +422,11 @@ theorem not_carriesNd_of_llc {b : _root_.Link.Bytes} {f : _root_.Link.Eth.Frame}
   rintro ⟨ip, icmp, -, -, d, hfd, -⟩
   rw [hpay] at hfd; cases hfd
 
-/-- A tagged frame goes nowhere: not to IP (`HandsUp`), not to ARP
+/-- A frame of a VLAN goes nowhere: not to IP (`HandsUp`), not to ARP
 (`Arp.ofFrame`), not to Neighbor Discovery (`CarriesNd`). -/
 theorem tagged_ip_step {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) {b : _root_.Link.Bytes} {f : _root_.Link.Eth.Frame}
-    (hrec : _root_.Link.Eth.Receives b (.ok f)) (htag : f.tag ≠ none) :
+    (hrec : _root_.Link.Eth.Receives b (.ok f)) (htag : ¬ f.NoVlan) :
     _root_.Link.Calls.Step c q (.station (.ip b f none)) q := by
   have harp : _root_.Link.Arp.ofFrame f = none := by simp [_root_.Link.Arp.ofFrame, htag]
   have hup : _root_.Link.Eth.HandsUp c.station.recog f none := by

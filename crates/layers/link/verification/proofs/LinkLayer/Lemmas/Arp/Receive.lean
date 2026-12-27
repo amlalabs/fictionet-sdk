@@ -54,7 +54,7 @@ structure ArpSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_
 theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (b : _root_.Link.Bytes) (f : _root_.Link.Eth.Frame) (p : Slice U8)
     (hrec : _root_.Link.Eth.Receives b (.ok f))
-    (hrecog : c.station.recog.Recognizes f.dst) (htag : f.tag = none)
+    (hrecog : c.station.recog.Recognizes f.dst) (htag : f.NoVlan)
     (hpay : f.payload = .typed _root_.Link.Eth.etherTypeArp (p.val.map _root_.Link.ofWire))
     (read : ¬ ArpUnread s p) :
     ∃ s' es q', ArpSpecPost c s q b p s' es q' := by

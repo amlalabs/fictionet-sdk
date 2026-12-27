@@ -106,8 +106,8 @@ theorem LinkTold.rows {told : List (Nat × List U8)} {s : ArrayLink} (h : LinkTo
     exact (ih.more (List.subset_cons_self _ _)).learn before.called.choose_spec.ready.2.1 List.mem_cons_self ran
   | @arrive told s now frame answer s_ before ran ih =>
     refine (arrive_heard (toldKeeper _) ⟨before.called.choose_spec.ready.2.1, ih.more (List.subset_append_right _ _)⟩
-      (fun arp p data => List.mem_append_left _ ?_) ran).2
-    rw [claim_of_arp arp, Option.toList_some, List.mem_singleton, data]
+      (fun p carries => List.mem_append_left _ ?_) ran).2
+    rw [claim_of_carried carries, Option.toList_some, List.mem_singleton]
   | other before call ih => exact other_told before.called.choose_spec ih call
 
 end LinkLayerTop

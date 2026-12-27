@@ -47,14 +47,12 @@ private theorem ipv4_up (ethernet : c₀.bareIp = false)
         cases same
         cases Option.mem_toList.mp there
         obtain ⟨⟨_, _, ⟨received, _, up, _⟩, _⟩, _⟩ := step
-        have untagged : f.tag = none := by unfold _root_.Link.Eth.HandsUp at up; grind
+        have free : f.NoVlan := by unfold _root_.Link.Eth.HandsUp at up; grind
         have came : _root_.Link.Calls.Below.frame wire ∈ l.flatMap (linkConfigRfc c₀).below :=
           List.mem_flatMap_of_mem logged List.mem_cons_self
         rw [kept.below] at came
         obtain ⟨frame, crossed, rfl⟩ := frame_of_tookBelow came
-        obtain ⟨kind, data⟩ := typed_received received untagged (plain _ logged)
-        exact ⟨frame, crossed, (word_eq _ 12).trans kind.symm,
-          LinkLayerReceive.map_ofWire_inj (data.trans List.map_drop.symm)⟩
+        exact ⟨frame, crossed, _root_.Link.Eth.carried_iff.mpr ⟨f, received, free, plain _ logged, by decide⟩⟩
       | _ => cases made
     | bareIpIn _ _ => cases ethernet.symm.trans step.1.1
     | up _ _ =>

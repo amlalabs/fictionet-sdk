@@ -233,18 +233,16 @@ theorem disabledV6EthConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.
                   cases heq; exact ⟨fun ⟨_, _, _, _, _, d, hfd, _⟩ => hv6 ⟨d, hfd⟩, Or.inr hv6⟩),
                 medium := Or.inr inv1.shadow.bareIp_false }⟩
           exact hfinish_same .Done _ harr (Or.inl rfl) hst rfl rfl .nil rfl (Or.inl rfl) trivial
-    by_cases htag_some : frame.tag.isSome = true
+    by_cases htag_some : LinkEthDecode.onVlan frame.tag = true
     · have harr : linkTakes.arrive s now below = ok (.Done, s1) := by
         cases hdisp with
         | typed untagged => rw [untagged] at htag_some; cases htag_some
         | _ => exact hE
-      have hftag_ne : f.tag ≠ none := by intro h; simp [f] at h; simp [h] at htag_some
+      have hftag_ne : ¬ f.NoVlan := fun off => by
+        rw [LinkEthDecode.noVlan_iff.mp off] at htag_some; cases htag_some
       exact hdone_drop harr (by unfold _root_.Link.Eth.HandsUp; simp [hftag_ne])
         (fun x hof => by simp [_root_.Link.Arp.ofFrame, hftag_ne] at hof)
-    · have hftag0 : f.tag = none := by
-        cases h : frame.tag with
-        | none => simp [f, h]
-        | some v => simp [h] at htag_some
+    · have hftag0 : f.NoVlan := LinkEthDecode.noVlan_iff.mpr (Bool.eq_false_iff.mpr htag_some)
       obtain ⟨cast, cast_of_post⟩ := LinkLayerEthArrive.cast_of_spec frame.destination
       have hcast_ok := cast_of_post.run; have hcast_eq := cast_of_post.read_cast; have huni_iff := cast_of_post.unicast_iff
       by_cases hother : ((!LinkLayerEthArrive.isGroupCast cast) && decide (frame.destination.val ≠ s1.address.val)) = true

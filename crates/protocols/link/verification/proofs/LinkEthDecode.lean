@@ -51,6 +51,23 @@ theorem reserved_vid (v : U16) : v &&& 4095#u16 = 4095#u16 ↔
   change v.val &&& (2^12 - 1) = 4095 ↔ v.val % 4096 = 4095
   rw [Nat.and_two_pow_sub_one_eq_mod]
 
+/-- Whether a frame with the tag `tag` belongs to a VLAN: number 0 says that
+the tag holds only a priority (IEEE 802.1Q table 9-2). -/
+def onVlan : Option U16 → Bool
+  | none => false
+  | some control => control &&& 4095#u16 != 0#u16
+
+theorem noVlan_iff {dst src : Link.Eth.Mac} {tag : Option U16} {payload : Link.Eth.Payload} :
+    Link.Eth.Frame.NoVlan ⟨dst, src, tag.map tci, payload⟩ ↔ onVlan tag = false := by
+  cases tag with
+  | none => simp [Link.Eth.Frame.NoVlan, onVlan]
+  | some control =>
+    have number : (tci control).vid = 0 ↔ control &&& 4095#u16 = 0#u16 := by
+      rw [Fin.ext_iff, tci_vid, UScalar.eq_equiv, UScalar.val_and]
+      change control.val % 4096 = 0 ↔ control.val &&& (2^12 - 1) = 0
+      rw [Nat.and_two_pow_sub_one_eq_mod]
+    simpa [Link.Eth.Frame.NoVlan, onVlan] using number
+
 theorem header_meaning (l : Bytes) :
     mac (LinkEthRead.headerValue l).destination = Link.Eth.macAt (l.map Link.ofWire) 0 ∧
     mac (LinkEthRead.headerValue l).source = Link.Eth.macAt (l.map Link.ofWire) 6 ∧

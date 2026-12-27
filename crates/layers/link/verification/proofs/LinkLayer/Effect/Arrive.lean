@@ -1,5 +1,7 @@
 import FictionetLayerLink
 import Library
+import LinkEthDecode
+import LinkLayer.Effect.ArriveShort
 import LinkLayer.Effect.LongestFrame
 import LinkLayer.Effect.Ipv6Disabled
 
@@ -24,11 +26,23 @@ set_option autoImplicit false
 
 namespace LinkEffect
 
-/-- Result of `Link::arrive`. -/
-abbrev ArriveOut (M A N O N6 R6 D6 Ow OU : Type) :=
-  fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp (Slice U8))
-    fictionet_interface_frames.Device ×
-  Link M A N O N6 R6 D6 Ow OU
+/-- `on_a_vlan` answers whether a tag puts its frame on a VLAN. -/
+theorem on_a_vlan_run (control : U16) :
+    on_a_vlan control = ok (LinkEthDecode.onVlan (some control)) := by
+  simp only [on_a_vlan, lift, Std.bind_ok, LinkEthDecode.onVlan]
+
+/-- The arrival's tag test (`on_a_vlan`) answers whether the frame belongs to a VLAN. -/
+theorem onVlan_run (tag : Option U16) :
+    (match tag with
+      | none => ok false
+      | some control => do
+        let b ← on_a_vlan control
+        if b then ok true else ok false) = ok (LinkEthDecode.onVlan tag) := by
+  cases tag with
+  | none => rfl
+  | some control =>
+    simp only [on_a_vlan_run, Std.bind_ok]
+    cases LinkEthDecode.onVlan (some control) <;> rfl
 
 /-- Every `Slice U8` fits within `Usize.MAX`. -/
 theorem slice_len_not_gt_max (s : Slice U8) : ¬ Slice.len s > core.num.Usize.MAX := by
@@ -52,11 +66,11 @@ inductive ArriveEth
       ArriveEth mem s1 below (.Done, s1)
   | tagged {frame : fictionet_proto_link.ethernet.Frame}
       (dec : decodeAt mem s1 below.bytes = ok (.Ok frame))
-      (hasTag : core.option.Option.is_some frame.tag = true) :
+      (hasTag : LinkEthDecode.onVlan frame.tag = true) :
       ArriveEth mem s1 below (.Done, s1)
   | otherUnicast {frame : fictionet_proto_link.ethernet.Frame}
       (dec : decodeAt mem s1 below.bytes = ok (.Ok frame))
-      (untagged : core.option.Option.is_some frame.tag = false)
+      (untagged : LinkEthDecode.onVlan frame.tag = false)
       (isUnicast : cast_of frame.destination = ok .Unicast)
       (other : core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8
         frame.destination s1.address = ok true) :
@@ -65,7 +79,7 @@ inductive ArriveEth
       {cast : fictionet_interface_packets.LinkCast} {neq : Bool}
       {llcPayload : fictionet_codec.parse.Span}
       (dec : decodeAt mem s1 below.bytes = ok (.Ok frame))
-      (untagged : core.option.Option.is_some frame.tag = false)
+      (untagged : LinkEthDecode.onVlan frame.tag = false)
       (castEq : cast_of frame.destination = ok cast)
       (neqEq : core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8
         frame.destination s1.address = ok neq)
@@ -79,7 +93,7 @@ inductive ArriveEth
         (fictionet_interface_packets.ToIp (Slice U8)) fictionet_interface_frames.Device}
       {s2 : Link M A N O N6 R6 D6 Ow OU}
       (dec : decodeAt mem s1 below.bytes = ok (.Ok frame))
-      (untagged : core.option.Option.is_some frame.tag = false)
+      (untagged : LinkEthDecode.onVlan frame.tag = false)
       (castEq : cast_of frame.destination = ok cast)
       (neqEq : core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8
         frame.destination s1.address = ok neq)
@@ -187,7 +201,7 @@ theorem arrive_eth_eq_at
         let r ← decodeAt mem s1 below.bytes
         match r with
         | .Ok frame =>
-          if core.option.Option.is_some frame.tag
+          if LinkEthDecode.onVlan frame.tag
           then ok (.Done, s1)
           else do
             let cast ← cast_of frame.destination
@@ -216,7 +230,10 @@ theorem arrive_eth_eq_at
     ite_eq_right Bool.false_ne_true, ite_eq_right hlength]
   unfold decodeAt longestAt
   conv_rhs => simp only [Std.bind_assoc_eq, Std.bind_assoc]
-  congr 1
+  refine congrArg (Std.bind _) (funext fun _ => congrArg (Std.bind _) (funext fun r => ?_))
+  cases r with
+  | Err _ => rfl
+  | Ok frame => exact (congrArg (Std.bind · _) (onVlan_run frame.tag)).trans (Std.bind_ok ..)
 
 /-- Simplifies `Link::arrive` on Ethernet (`Medium::Ethernet`) when the frame
 fits within `receive_limit`, reaches general decode, and `longest_frame` succeeds. -/
@@ -239,7 +256,7 @@ theorem arrive_eth_eq
         let r ← fictionet_proto_link.ethernet.decode_up_to below.bytes l
         match r with
         | .Ok frame =>
-          if core.option.Option.is_some frame.tag
+          if LinkEthDecode.onVlan frame.tag
           then ok (.Done, s1)
           else do
             let cast ← cast_of frame.destination
@@ -261,31 +278,6 @@ theorem arrive_eth_eq
               | .Llc _ => ok (.Done, s1)
         | .Err _ => ok (.Done, s1)) := by
   rw [arrive_eth_eq_at mem self now now1 below s1 htime hmed hadv hfits hfast hlength, decodeAt_eq hlong]
-
-/-- A short frame either goes to the same client as a decoded frame, or
-is dropped without changing the link. -/
-theorem arrive_short_client_or_drop
-    {M A N O N6 R6 D6 Ow OU : Type}
-    {mem : memory.Memory M A N O N6 R6 D6 Ow OU}
-    {s : Link M A N O N6 R6 D6 Ow OU} {octets : Slice U8}
-    {res : ArriveOut M A N O N6 R6 D6 Ow OU}
-    (h : Link.arrive_short mem s octets = ok res) :
-    res = (.Done, s) ∨ ∃ source kind cast bytes,
-      Link.client mem s source kind cast bytes = ok res := by
-  unfold Link.arrive_short at h
-  obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-  split at h
-  · iterate 6
-      obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-    split at h
-    · exact Or.inl (Result.ok_injective h).symm
-    · iterate 15
-        obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-      split at h
-      · exact Or.inl (Result.ok_injective h).symm
-      · obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-        exact Or.inr ⟨_, _, _, _, h⟩
-  · exact Or.inl (Result.ok_injective h).symm
 
 theorem arrive_to_run
     {M A N O N6 R6 D6 Ow OU : Type}
@@ -345,7 +337,10 @@ theorem arrive_to_run
             exact .eth htime hmed hadv hover (.decodeErr hdec) hfast hshort
           | Ok frame =>
             dsimp only at h
-            cases htag : core.option.Option.is_some frame.tag with
+            obtain ⟨vlan, hvlan, h⟩ := Library.bind_ok_inv h
+            obtain rfl : vlan = LinkEthDecode.onVlan frame.tag :=
+              Result.ok_injective (hvlan.symm.trans (onVlan_run frame.tag))
+            cases htag : LinkEthDecode.onVlan frame.tag with
             | true =>
               rw [htag, ite_eq_left rfl] at h
               obtain rfl := Result.ok_injective h

@@ -180,28 +180,15 @@ private theorem unbounded_short {limit : Usize} (client : ReceivePolicyClient li
     (run : Link.arrive_short Mem before bytes = ok (answer, after)) :
     Link.arrive_short Mem (withLimit limit before) bytes = ok (answer, withLimit limit after) ∧
       after.receive_limit = before.receive_limit := by
-  unfold Link.arrive_short at run ⊢
-  rw [show (withLimit limit before).address = before.address from rfl]
-  obtain ⟨_, complete, run⟩ := Library.bind_ok_inv run
-  rw [complete, Std.bind_ok]
-  split at run <;> rename_i branch <;> simp only [branch, ↓reduceIte]
-  · iterate 6
-      obtain ⟨_, read, run⟩ := Library.bind_ok_inv run
-      rw [read, Std.bind_ok]
-    split at run <;> rename_i branch <;> simp only [branch, ↓reduceIte]
-    · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-      exact ⟨rfl, rfl⟩
-    · iterate 15
-        obtain ⟨_, read, run⟩ := Library.bind_ok_inv run
-        rw [read, Std.bind_ok]
-      split at run <;> rename_i branch <;> simp only [branch, ↓reduceIte]
-      · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-        exact ⟨rfl, rfl⟩
-      · obtain ⟨_, read, run⟩ := Library.bind_ok_inv run
-        rw [read, Std.bind_ok]
-        exact client run
+  obtain ⟨read, reads⟩ := arrive_short_reads Mem before.address bytes
+  rw [reads before rfl] at run
+  rw [reads (withLimit limit before) rfl]
+  obtain ⟨taken, was, run⟩ := Library.bind_ok_inv run
+  rw [was, Std.bind_ok]
+  rcases taken with _ | ⟨source, kind, cast, data⟩
   · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
     exact ⟨rfl, rfl⟩
+  · exact client run
 
 private theorem unbounded_ethernet {limit : Usize} (client : ReceivePolicyClient limit)
     {before after : ArrayLink} {frame : fictionet_interface_frames.Wire (Slice U8)}

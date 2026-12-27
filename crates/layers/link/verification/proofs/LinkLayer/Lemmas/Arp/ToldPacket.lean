@@ -27,13 +27,21 @@ private theorem four_octets (l : List U8) (i : Nat) (room : i + 4 ≤ l.length) 
     Nat.add_assoc, Nat.reduceAdd]
   omega
 
-/-- The claim of an ARP frame is that of its packet. -/
-theorem claim_of_arp {frame : List U8} (arp : word frame 12 = 0x0806) :
-    claim frame = some (packetClaim (frame.drop 14)) := by
-  have shift (i : Nat) : octet (frame.drop 14) i = octet frame (14 + i) := by
-    simp only [octet, List.getElem?_drop]
-  rw [claim, ite_eq_left arp]
-  simp only [packetClaim, word, shift, List.drop_drop, Nat.reduceAdd]
+theorem word_eq (frame : List U8) (i : Nat) :
+    word frame i = _root_.Link.be16At (frame.map _root_.Link.ofWire) i := by
+  rw [LinkLayerReceive.be16At_map]
+  simp only [word, octet, List.getD_eq_getElem?_getD]
+  cases frame[i]? <;> cases frame[i + 1]? <;> rfl
+
+/-- The claim of a frame that carries an ARP packet is that of the packet. -/
+theorem claim_of_carried {frame p : List U8}
+    (carries : _root_.Link.Eth.carried (frame.map _root_.Link.ofWire) =
+      some (_root_.Link.Eth.etherTypeArp, p.map _root_.Link.ofWire)) :
+    claim frame = some (packetClaim p) := by
+  simp only [claim, carries, ↓reduceIte, packetClaim, word_eq, ← List.map_drop, ← List.map_take, List.map_map,
+    Function.comp_def, LinkWire.toWire_ofWire, List.map_id', Option.some.injEq, Prod.mk.injEq, and_true,
+    _root_.Link.be32At, _root_.Link.be16At, Nat.reduceAdd]
+  omega
 
 /-- The sender that the rules read in a packet, when its addresses have four and six octets. -/
 theorem packetClaim_of_decode {p : List U8} {packet : _root_.Link.Arp.Packet} {address : U32} {mac : List U8}

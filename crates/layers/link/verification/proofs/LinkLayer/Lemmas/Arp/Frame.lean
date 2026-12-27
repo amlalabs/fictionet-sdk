@@ -19,7 +19,7 @@ namespace LinkLayerArp
 theorem arp_spec_kept {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (b : _root_.Link.Bytes) (f : _root_.Link.Eth.Frame) (p : Slice U8)
     (receives : _root_.Link.Eth.Receives b (.ok f))
-    (recognizes : c.station.recog.Recognizes f.dst) (untagged : f.tag = none)
+    (recognizes : c.station.recog.Recognizes f.dst) (untagged : f.NoVlan)
     (payload : f.payload = .typed _root_.Link.Eth.etherTypeArp (p.val.map _root_.Link.ofWire))
     (read : ¬ LinkEffect.ArpUnread s p) :
     ∃ s' observed mid forgot q',

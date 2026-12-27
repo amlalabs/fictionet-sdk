@@ -117,16 +117,16 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
           | .Typed n sp => .typed n.val (((below.bytes.val.drop sp.start.val).take (sp.end.val - sp.start.val)).map _root_.Link.ofWire)
           | .Llc sp => .llc (((below.bytes.val.drop sp.start.val).take (sp.end.val - sp.start.val)).map _root_.Link.ofWire) }
     have hrec_f : _root_.Link.Eth.Receives b (.ok f) := hreceives
-    by_cases htagged : frame.tag.isSome = true
-    · -- A tagged frame: not this station's (RFC 894, RFC 826, RFC 2464 section 3)
+    by_cases htagged : LinkEthDecode.onVlan frame.tag = true
+    · -- A frame of a VLAN: not this station's
       have hE : ok (.Done, s1) = E := by
         cases hdisp with
         | typed untagged => rw [untagged] at htagged; cases htagged
         | _ => rfl
       have hstep_ip : _root_.Link.Calls.Step c q1 (.station (.ip b f none)) q1 :=
-        LinkLayerEthArrive.tagged_ip_step inv1 hrec_f (by intro h; simp [f] at h; simp [h] at htagged)
+        LinkLayerEthArrive.tagged_ip_step inv1 hrec_f (fun off => by rw [LinkEthDecode.noVlan_iff.mp off] at htagged; cases htagged)
       exact ⟨_, _, _, _, arrived_by_station inv start hnow1_val (hE0.trans hE.symm) (Or.inl rfl) hstep_ip rfl rfl rfl rfl rfl⟩
-    have hftag : f.tag = none := by cases h : frame.tag <;> simp_all [f]
+    have hftag : f.NoVlan := LinkEthDecode.noVlan_iff.mpr (Bool.eq_false_iff.mpr htagged)
     obtain ⟨cast, cast_post⟩ := LinkLayerEthArrive.cast_of_spec frame.destination
     have hcast_ok := cast_post.run
     have hcast_eq := cast_post.read_cast
