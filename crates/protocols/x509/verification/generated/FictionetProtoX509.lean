@@ -16,9 +16,14 @@ public import FictionetProtoX509.Groups.x509_MAX_PEM_DATA
 public import FictionetProtoX509.Groups.x509_MAX_PEM_LINE
 public import FictionetProtoX509.Groups.x509_PEM_CERTIFICATE
 public import FictionetProtoX509.Groups.x509_PEM_CRL
+public import FictionetProtoX509.Groups.x509_X25519_BYTES
+public import FictionetProtoX509.Groups.x509_X448_BYTES
 public import FictionetProtoX509.Groups.x509_ED25519_BYTES
+public import FictionetProtoX509.Groups.x509_ED448_BYTES
+public import FictionetProtoX509.Groups.x509_ECDSA_WITH_SHA224_BYTES
 public import FictionetProtoX509.Groups.x509_ECDSA_WITH_SHA256_BYTES
 public import FictionetProtoX509.Groups.x509_ECDSA_WITH_SHA384_BYTES
+public import FictionetProtoX509.Groups.x509_ECDSA_WITH_SHA512_BYTES
 public import FictionetProtoX509.Groups.x509_EC_PUBLIC_KEY_BYTES
 public import FictionetProtoX509.Groups.x509_SUBJECT_ALT_NAME_BYTES
 public import FictionetProtoX509.Groups.x509_oid_COMMON_NAME

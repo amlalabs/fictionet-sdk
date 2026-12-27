@@ -42,11 +42,21 @@ pub const PEM_CERTIFICATE: &str = "CERTIFICATE";
 /// PEM label for a certificate revocation list.
 pub const PEM_CRL: &str = "X509 CRL";
 
+const X25519_BYTES: [u8; 3] = [0x2b, 0x65, 0x6e];
+
+const X448_BYTES: [u8; 3] = [0x2b, 0x65, 0x6f];
+
 const ED25519_BYTES: [u8; 3] = [0x2b, 0x65, 0x70];
+
+const ED448_BYTES: [u8; 3] = [0x2b, 0x65, 0x71];
+
+const ECDSA_WITH_SHA224_BYTES: [u8; 8] = [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x01];
 
 const ECDSA_WITH_SHA256_BYTES: [u8; 8] = [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02];
 
 const ECDSA_WITH_SHA384_BYTES: [u8; 8] = [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x03];
+
+const ECDSA_WITH_SHA512_BYTES: [u8; 8] = [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x04];
 
 const EC_PUBLIC_KEY_BYTES: [u8; 7] = [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01];
 
@@ -1465,6 +1475,75 @@ mod tests {
         );
     }
     #[test]
+    fn x509_curve_and_ecdsa_algorithms_forbid_parameters() -> Result<(), Error> {
+        let oids: [&[u8]; 5] = [
+            // id-X25519 (1.3.101.110), RFC 8410 section 3.
+            &[0x2b, 0x65, 0x6e],
+            // id-X448 (1.3.101.111), RFC 8410 section 3.
+            &[0x2b, 0x65, 0x6f],
+            // id-Ed448 (1.3.101.113), RFC 8410 section 3.
+            &[0x2b, 0x65, 0x71],
+            // ecdsa-with-SHA224 (1.2.840.10045.4.3.1), RFC 5758 section 3.2.
+            &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x01],
+            // ecdsa-with-SHA512 (1.2.840.10045.4.3.4), RFC 5758 section 3.2.
+            &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x04],
+        ];
+        let null = tlv(5, &[]);
+        for algorithm in oids {
+            let without = alg(algorithm, &[]);
+            cuts(Kind::AlgorithmIdentifier, &without)?;
+            assert_eq!(
+                view::read(
+                    &mut AlgorithmIdentifier::parser(),
+                    &without,
+                    0,
+                    &mut Tree::default(),
+                )?,
+                without.len()
+            );
+
+            let oid_tlv = id(algorithm);
+            let emitted = AlgorithmIdentifier {
+                oid: Span {
+                    start: 0,
+                    end: oid_tlv.len(),
+                },
+                parameters: Span::EMPTY,
+            }
+            .emitter(&oid_tlv)?;
+            assert_eq!(same_in_any_room(|| emitted.clone()), without);
+
+            let with_null = alg(algorithm, &null);
+            refused(Kind::AlgorithmIdentifier, &with_null);
+            assert!(matches!(
+                view::read(
+                    &mut AlgorithmIdentifier::parser(),
+                    &with_null,
+                    0,
+                    &mut Tree::default(),
+                ),
+                Err(Error::Value)
+            ));
+
+            let source = [oid_tlv.as_slice(), null.as_slice()].concat();
+            assert!(matches!(
+                AlgorithmIdentifier {
+                    oid: Span {
+                        start: 0,
+                        end: oid_tlv.len(),
+                    },
+                    parameters: Span {
+                        start: oid_tlv.len(),
+                        end: source.len(),
+                    },
+                }
+                .emitter(&source),
+                Err(Error::Value)
+            ));
+        }
+        Ok(())
+    }
+    #[test]
     fn x509_versions_gate_optional_fields() {
         refused(
             Kind::TbsCertificate,
@@ -2224,15 +2303,17 @@ impl Get {
         }
         Ok(())
     }
-    /// 1 for a signature algorithm with no parameters, 2 for an EC public key.
+    /// 1 for an algorithm with no parameters, 2 for an EC public key.
     fn signature_flags(&self) -> u8 {
-        if Self::is_oid(self.length, self.number, ED25519_BYTES) {
-            return 1;
-        }
-        if Self::is_oid(self.length, self.number, ECDSA_WITH_SHA256_BYTES) {
-            return 1;
-        }
-        if Self::is_oid(self.length, self.number, ECDSA_WITH_SHA384_BYTES) {
+        if Self::is_oid(self.length, self.number, X25519_BYTES)
+            || Self::is_oid(self.length, self.number, X448_BYTES)
+            || Self::is_oid(self.length, self.number, ED25519_BYTES)
+            || Self::is_oid(self.length, self.number, ED448_BYTES)
+            || Self::is_oid(self.length, self.number, ECDSA_WITH_SHA224_BYTES)
+            || Self::is_oid(self.length, self.number, ECDSA_WITH_SHA256_BYTES)
+            || Self::is_oid(self.length, self.number, ECDSA_WITH_SHA384_BYTES)
+            || Self::is_oid(self.length, self.number, ECDSA_WITH_SHA512_BYTES)
+        {
             return 1;
         }
         if Self::is_oid(self.length, self.number, EC_PUBLIC_KEY_BYTES) {
