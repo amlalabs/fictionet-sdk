@@ -82,15 +82,22 @@ theorem PublicSourceIngress.head_kept (storage : UdpStorageLaws udp.fictionet_la
     {handle : sockets.UdpHandle} {slot : Usize} {row : Socket U P} {back : Option (Socket U P) → Rows}
     {m : Meta} {rest : List Meta} {met : Slice Meta} {pay : Slice U8}
     (head : UdpHeadFound udp before.udp handle slot row back m rest met pay) :
-    ∃ row' back' ms met' pay', UdpHeadFound udp after.udp handle slot row' back' m (rest ++ ms) met' pay' ∧
-      udpReadOctets pay'.val m = udpReadOctets pay.val m ∧ ms.map (.of slot pay'.val) = udpGainedOn gained slot := by
+    ∃ row' back' m' rest' ms met' pay',
+      UdpHeadFound udp after.udp handle slot row' back' m' (rest' ++ ms) met' pay' ∧
+      udpReadOctets pay'.val m' = udpReadOctets pay.val m ∧ udpReadPeer m' = udpReadPeer m ∧
+      rest'.map (waitingOf pay'.val) = rest.map (waitingOf pay.val) ∧
+      ms.map (.of slot pay'.val) = udpGainedOn gained slot := by
   cases done.rows.row slot with
   | none old => cases Library.ok_inj (old.symm.trans head.read)
   | @some old new old_ read' _ _ grew =>
     obtain rfl := Option.some.inj (Library.ok_inj (old_.symm.trans head.read))
-    obtain ⟨ms, met', pay', view, older, gains⟩ := grew _ _ _ head.view
+    obtain ⟨kept, ms, met', pay', view, older, gains⟩ := grew _ _ _ head.view
+    obtain ⟨m', rest', rfl, sameHead, restKept⟩ := List.map_eq_cons_iff.mp older
+    obtain ⟨hLocal, hRemote, hPort, _, hEntry, hData⟩ := Waiting.mk.inj sameHead
     obtain ⟨back', found⟩ := done.found storage head.rowOf read' view
-    exact ⟨new, back', ms, met', pay', found, by rw [udpReadOctets, older m List.mem_cons_self]; rfl, gains⟩
+    exact ⟨new, back', m', rest', ms, met', pay', found,
+      by simp only [udpReadOctets, optLen, hData, hEntry],
+      by simp only [udpReadPeer, hRemote, hPort, hLocal], restKept, gains⟩
 
 theorem PublicSourceIngress.first_read (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
     {before after : Socks} (done : PublicSourceIngress udp c₀ facts₀ n history before after events pulls gained)
@@ -107,7 +114,8 @@ theorem PublicSourceIngress.first_read (storage : UdpStorageLaws udp.fictionet_l
   | none old => cases Library.ok_inj (old.symm.trans read)
   | @some old new old_ read' _ _ grew =>
     obtain rfl := Option.some.inj (Library.ok_inj (old_.symm.trans read))
-    obtain ⟨ms, met', pay', view', _, gains⟩ := grew _ _ _ view
+    obtain ⟨kept, ms, met', pay', view', older, gains⟩ := grew _ _ _ view
+    obtain rfl : kept = [] := List.map_eq_nil_iff.mp older
     rw [gain] at gains
     cases ms with
     | nil => cases gains

@@ -154,8 +154,9 @@ theorem ex_queues : ∀ i s, i.val < (1#usize).val → oneRow.row exLayer.rows i
     0 < met.length ∧ (optionsOf exDg).length + (Udp.maxLength - Udp.headerLen) ≤ pay.length ∧
     pay.length + pay.length ≤ Usize.max ∧ met.length + met.length ≤ Usize.max ∧
     s.rx.len.val ≤ met.length ∧ s.rx.tail.val ≤ pay.length ∧
+    (s.rx.len.val = 0 → s.rx.tail.val = 0) ∧
     (s.rx.len.val ≠ 0 → s.rx.start.val < met.length ∧
-      ∀ m ∈ met.val[s.rx.start.val]?, m.offset.val ≤ pay.length) := by
+      ∀ j, j < s.rx.len.val → ∀ m ∈ met.val[(s.rx.start.val + j) % met.length]?, m.offset.val ≤ pay.length) := by
   intro i s hi hrow met pay hm hp
   obtain ⟨-, hs⟩ := oneRow_some hi hrow
   simp only [exLayer, Option.some.injEq] at hs
@@ -173,6 +174,7 @@ theorem ex_queues : ∀ i s, i.val < (1#usize).val → oneRow.row exLayer.rows i
     meta_fit := by ex_queue_simp ; omega
     len_le := by ex_queue_simp ; simp
     tail_le := by ex_queue_simp ; simp
+    empty_tail := by ex_queue_simp ; intro _; rfl
     front := by ex_queue_simp ; exact fun h => absurd rfl h }
 
 /-- A datagram the layer refuses to deliver to the socket bound to its port

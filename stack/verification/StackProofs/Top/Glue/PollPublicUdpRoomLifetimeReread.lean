@@ -127,7 +127,7 @@ end Metas
 variable {UM U P Rows Addr : Type} {mem : memory.Memory UM U P Rows Addr}
 
 theorem UdpRxGrown.refl (q : Queue U P) : UdpRxGrown mem q q :=
-  fun _ met pay view => ⟨[], met, pay, by rwa [List.append_nil], fun _ _ => rfl⟩
+  fun es met pay view => ⟨es, [], met, pay, by rwa [List.append_nil], rfl⟩
 
 /-- Checking a socket's sources keeps its binding and its receive queue, and ages its send queue. -/
 theorem udpCheckSource_aged (storage : UdpStorageLaws mem) {row next : Socket U P} {s4 : U32} {s6 : U128}

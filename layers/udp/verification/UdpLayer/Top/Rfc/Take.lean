@@ -1,6 +1,7 @@
 import RfcFormUdpViews
 import UdpLayer.Lemmas.Rfc.Options
 import UdpLayer.Lemmas.Rfc.Sources
+import UdpLayer.Lemmas.QueueSend
 import UdpLayer.Record.Clause.Host
 import UdpLayer.Record.Clause.Unclaimed
 import UdpLayer.Record.Build.PortUnreachable
@@ -130,8 +131,9 @@ theorem take_rfc
       0 < met.length ∧ a.options.length + (Udp.maxLength - Udp.headerLen) ≤ pay.length ∧
       pay.length + pay.length ≤ Usize.max ∧ met.length + met.length ≤ Usize.max ∧
       s.rx.len.val ≤ met.length ∧ s.rx.tail.val ≤ pay.length ∧
+      (s.rx.len.val = 0 → s.rx.tail.val = 0) ∧
       (s.rx.len.val ≠ 0 → s.rx.start.val < met.length ∧
-        ∀ m ∈ met.val[s.rx.start.val]?, m.offset.val ≤ pay.length)) :
+        ∀ j, j < s.rx.len.val → ∀ m ∈ met.val[(s.rx.start.val + j) % met.length]?, m.offset.val ≤ pay.length)) :
     ∃ r self', Udp.take mem self dg =
         ok (r, self') ∧
       ∃ ctx, a.ctx {} = some ctx ∧
@@ -159,16 +161,28 @@ theorem take_rfc
             ∃ (met : Slice Meta) (pay : Slice U8) (at' : Usize) (data : List U8),
               mem.coreconvertAsRefSelf_MetaSliceMetaInst.as_ref s.rx.meta = ok met ∧ mem.coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref s.rx.payload = ok pay ∧
               octs data = a.options ++ d.data ∧ at'.val + data.length ≤ pay.length ∧
-              (∃ met' m sp c k, mem.coreconvertAsRefSelf_MetaSliceMetaInst.as_ref q.meta = ok met' ∧
-                met'.val = met.val.set ((s.rx.start.val + s.rx.len.val) % met.length) m ∧
+              (let gap := if at'.val < s.rx.tail.val then pay.length - s.rx.tail.val else 0
+              ∃ met' pay' m sp c k, mem.coreconvertAsRefSelf_MetaSliceMetaInst.as_ref q.meta = ok met' ∧
+                mem.coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref q.payload = ok pay' ∧
+                met'.length = met.length ∧ pay'.length = pay.length ∧
+                met'.val[(s.rx.start.val + s.rx.len.val) % met.length]? = some m ∧
+                (pay'.val.drop at'.val).take data.length = data ∧
                 m.local = dst ∧ m.remote = src ∧ m.offset = at' ∧ m.len.val = data.length ∧
                 d.srcPort = (if m.port.val = 0 then none else some m.port.val) ∧
                 m.entry = .Datagram sp c k ∧ k.val = a.options.length ∧
                 sp.map (fun x => match (generalizing := false) x with
                   | fictionet_core.addresses.Address.V4 y => octs y.val
                   | fictionet_core.addresses.Address.V6 y => octs y.val) = d.specificDestination ∧
-                (c = .Checked ↔ d.checksummed = true)) ∧
-              (∃ pay', mem.coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref q.payload = ok pay' ∧ pay'.val = pay.val.setSlice! at'.val data) ∧
+                (c = .Checked ↔ d.checksummed = true) ∧
+                ∀ j, j < s.rx.len.val → ∀ old ∈ met.val[(s.rx.start.val + j) % met.length]?,
+                  ∃ moved_m, met'.val[(s.rx.start.val + j) % met.length]? = some moved_m ∧
+                    moved_m.local = old.local ∧ moved_m.remote = old.remote ∧ moved_m.port = old.port ∧
+                    moved_m.len = old.len ∧ moved_m.entry = old.entry ∧
+                    moved_m.offset.val = old.offset.val + gap ∧
+                    ((∀ m0 ∈ met.val[s.rx.start.val]?, m0.offset.val ≤ old.offset.val) →
+                      old.offset.val + old.len.val ≤ s.rx.tail.val →
+                      (pay'.val.drop moved_m.offset.val).take moved_m.len.val =
+                      (pay.val.drop old.offset.val).take old.len.val)) ∧
               q.start = s.rx.start ∧ q.len.val = s.rx.len.val + 1 ∧
               q.tail.val = at'.val + data.length) := by
   -- The notations' matches are elaborated in this file: their lemmas, restated here.
@@ -441,9 +455,9 @@ theorem take_rfc
         obtain ⟨c, hcs, hcsv⟩ := checksummed_spec s0 H hpS0
         have hoptl : opts.length = a.options.length := by
           rw [← hoptsv, octs_length]
-        obtain ⟨b, q', hpo⟩ := push_parts_spec mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst (Lawful.of_chain hM) (Lawful.of_chain hP) s.rx
+        obtain ⟨b, q', hpo⟩ := UdpQueue.push_parts_raw_spec mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst (Lawful.of_chain hM) (Lawful.of_chain hP) s.rx
           (UdpBuild.queueMeta dst src sport 0#usize 0#usize (.Datagram sp c (Slice.len opts))) opts s2 met pay hmet
-          hpay hroom.len_le hroom.front hroom.tail_le hroom.meta_fit
+          hpay hroom.meta_pos hroom.len_le hroom.tail_le hroom.pay_fit hroom.meta_fit hroom.empty_tail hroom.front
         have hpush := hpo.call
         have hfalse := hpo.full
         have htrue := hpo.queued
@@ -486,8 +500,7 @@ theorem take_rfc
         · obtain ⟨at', len, hpqo⟩ := htrue rfl
           have hlenv := hpqo.len_val
           have hat := hpqo.fits
-          have hmq := hpqo.metas
-          obtain ⟨pay', hpq, hpv⟩ := hpqo.payload
+          obtain ⟨met', pay', hmq, hpq, hml, hpl, hslot_new, hpay_new, hmoved⟩ := hpqo.metas
           have hst := hpqo.start
           have hln := hpqo.len_succ
           have htl := hpqo.tail
@@ -495,24 +508,15 @@ theorem take_rfc
             ⟨ctx, hctx, UdpClause.deliver_iff.mpr
               { receive := hD, port_held := hpmem, receives := hrecv, options_eq := rfl,
                 tos_eq := Or.inl rfl }⟩, hnorej, met, pay, at',
-            opts.val ++ s2.val, hmet, hpay, ?_, ?_, ?_, ⟨pay', hpq, hpv⟩, hst, hln, ?_⟩
+            opts.val ++ s2.val, hmet, hpay, ?_, ?_, ?_, hst, hln, ?_⟩
           · rw [List.map_append, hoptsv, hs2data]
           · simp only [List.length_append, Slice.length] at hlenv hat ⊢; omega
-          · refine ⟨_, (UdpBuild.queueMeta dst src sport at' len (.Datagram sp c (Slice.len opts))), sp, c,
-              Slice.len opts, hmq, ?_, rfl,
-              rfl, rfl, by simp only [List.length_append, Slice.length] at hlenv ⊢; omega,
-              rfl, rfl, by rw [slice_len_val, hoptl], ?_, ?_⟩
-            · rw [Slice.set_val_eq]
-              congr 1
-              simp only [UScalar.val, BitVec.toNat_ofNat]
-              have hlt : (s.rx.start.val + s.rx.len.val) % met.length <
-                  2 ^ UScalarTy.Usize.numBits := by
-                have := met.property
-                have := Nat.mod_lt (s.rx.start.val + s.rx.len.val) (show 0 < met.length by omega)
-                have hmx : Usize.max < 2 ^ UScalarTy.Usize.numBits := by scalar_tac
-                simp only [Slice.length] at *
-                omega
-              exact Nat.mod_eq_of_lt hlt
+          · refine ⟨met', pay', (UdpBuild.queueMeta dst src sport at' len (.Datagram sp c (Slice.len opts))), sp, c,
+              Slice.len opts, hmq, hpq, hml, hpl, hslot_new, ?_, rfl, rfl, rfl,
+              by simp only [List.length_append, Slice.length] at hlenv ⊢; omega,
+              rfl, rfl, by rw [slice_len_val, hoptl], ?_, ?_, hmoved⟩
+            · rw [show (opts.val ++ s2.val).length = len.val by simp only [List.length_append, Slice.length] at hlenv ⊢; omega]
+              exact hpay_new
             · rw [hDsd]
               cases sp with
               | none => rfl
