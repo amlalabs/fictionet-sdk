@@ -62,7 +62,7 @@ pub struct Limits {
     pub slots: usize,
     /// The most data octets of a datagram reassembled: at least 576 less
     /// its header for IPv4 (RFC 1122 section 3.3.2), 1500 for IPv6 (RFC
-    /// 8200 section 5), at most [`DATA_MAX`].
+    /// 8200 section 5), at most 65,472.
     pub data_max: usize,
     /// How many ICMP messages are kept owed at once. One more is not sent,
     /// as an ICMP message lost on the way (RFC 1122 section 3.2.2 lets a
@@ -135,7 +135,7 @@ pub struct Layout {
     /// Reassembly slots.
     pub slots: usize,
     /// The most data octets of a datagram reassembled, a multiple of eight
-    /// no more than [`DATA_MAX`].
+    /// no more than 65,472.
     pub data_max: usize,
     /// Octets of the reassembly arena: [`slot_bytes`] of `data_max` for
     /// each slot.
@@ -184,7 +184,7 @@ impl PartialEq for Layout {
 /// What `limits` need.
 ///
 /// The data of a slot is a whole number of eight-octet blocks (RFC 791
-/// section 3.2), and no more than [`DATA_MAX`]. The octets of an arena that
+/// section 3.2), and no more than 65,472. The octets of an arena that
 /// do not fit a `usize` are `usize::MAX`, which [`Arenas::fit`] refuses.
 #[must_use]
 pub const fn layout(limits: &Limits) -> Layout {
@@ -250,7 +250,7 @@ pub const fn reassembly_data(mtu: usize) -> usize {
 
 /// The most data octets each of `slots` slots of a `bytes`-octet
 /// reassembly arena holds, in whole eight-octet blocks, at most
-/// [`DATA_MAX`]: the [`Limits::data_max`] that arena fits, the inverse of
+/// 65,472: the [`Limits::data_max`] that arena fits, the inverse of
 /// [`slot_bytes`].
 #[must_use]
 pub const fn data_in(bytes: usize, slots: usize) -> usize {

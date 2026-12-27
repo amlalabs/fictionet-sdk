@@ -922,11 +922,11 @@ fn read_bytes(function: ReadFunction, quantity: u16) -> usize {
 }
 
 /// The exception codes a server may give a read of a primary table: the
-/// codes of the Error rows of [APP] 6.1 to 6.4 (01 to 04), Server Device
-/// Busy ([TCP] 4.4.2.2) and the two gateway codes ([APP] 7). Acknowledge
+/// codes of the Error rows of \[APP\] 6.1 to 6.4 (01 to 04), Server Device
+/// Busy (\[TCP\] 4.4.2.2) and the two gateway codes (\[APP\] 7). Acknowledge
 /// goes with programming commands and Memory Parity Error with the file
 /// functions, so neither answers a read. Every other value is outside the
-/// table of [APP] 7, which [APP] 4.1 makes part of the exception PDU.
+/// table of \[APP\] 7, which \[APP\] 4.1 makes part of the exception PDU.
 fn read_exception_code(code: u8) -> bool {
     if code == 0 {
         return false;
@@ -980,8 +980,8 @@ fn read_normal(
 /// Decode a complete read response PDU against the request it answers.
 /// Invalid requests are rejected before inspecting a response. Exception
 /// replies must match the function, be exactly two bytes and carry a code a
-/// server may give a read ([APP] 4.1, 7). Any other reply has an incorrect
-/// format, a negative confirmation ([TCP] 4.4.1.3).
+/// server may give a read (\[APP\] 4.1, 7). Any other reply has an incorrect
+/// format, a negative confirmation (\[TCP\] 4.4.1.3).
 pub fn read_response(
     function: ReadFunction,
     request: ReadRange,
@@ -1032,7 +1032,7 @@ pub enum FileWriteError {
 
 /// The static address check of one file sub-request whose record length
 /// is `sub.quantity` registers: reference type 6, a nonzero file number,
-/// and records 0-9999 ([APP] 6.14, 6.15).
+/// and records 0-9999 (\[APP\] 6.14, 6.15).
 const fn file_address_ok(sub: FileReadSub) -> bool {
     let file = sub.file.get();
     let record = sub.record.get();
@@ -1090,7 +1090,7 @@ pub fn read_file_write(data: &[u8]) -> Result<Span, FileWriteError> {
     })
 }
 
-/// A request PDU, read by its function code ([APP] 4.1, 5, 6). The data
+/// A request PDU, read by its function code (\[APP\] 4.1, 5, 6). The data
 /// stays in the PDU: every span is a range of the bytes after the function
 /// code.
 #[derive(Clone, Copy, Debug)]
@@ -1112,7 +1112,7 @@ pub enum Request {
     ReadWrite(ReadWriteRegisters),
     Fifo(u16),
     Mei(MeiRequest),
-    /// A user-defined function code, 65-72 or 100-110 ([APP] 5), whose
+    /// A user-defined function code, 65-72 or 100-110 (\[APP\] 5), whose
     /// data is opaque to this codec.
     UserDefined {
         function: u8,
@@ -1120,7 +1120,7 @@ pub enum Request {
     },
 }
 
-/// Why a request PDU has no reading ([APP] 4.1, 5, 6, Annex A).
+/// Why a request PDU has no reading (\[APP\] 4.1, 5, 6, Annex A).
 #[derive(Clone, Copy, Debug)]
 pub enum RequestError {
     Empty,
@@ -1142,7 +1142,7 @@ pub enum RequestError {
     IllegalReadDevIdCode,
 }
 
-/// Read a whole request PDU. A request function code is 1 to 127 ([APP]
+/// Read a whole request PDU. A request function code is 1 to 127 (\[APP\]
 /// 4.1); each public code is read by its own reader, a user-defined code
 /// keeps its data, and reserved and unassigned codes have no reading.
 pub fn read_pdu(pdu: &[u8]) -> Result<Request, RequestError> {
@@ -1160,19 +1160,19 @@ pub fn read_pdu(pdu: &[u8]) -> Result<Request, RequestError> {
 }
 
 /// "Function code "0" is not valid", and 128-255 are "used for exception
-/// responses" ([APP] 4.1): a request carries 1 to 127.
+/// responses" (\[APP\] 4.1): a request carries 1 to 127.
 #[must_use]
 pub const fn request_function(function: u8) -> bool {
     (function != 0) & (function < 128)
 }
 
-/// The user-defined function codes, 65-72 and 100-110 ([APP] 5).
+/// The user-defined function codes, 65-72 and 100-110 (\[APP\] 5).
 #[must_use]
 pub const fn user_defined_function(function: u8) -> bool {
     ((function >= 65) & (function <= 72)) | ((function >= 100) & (function <= 110))
 }
 
-/// The function codes reserved for legacy products ([APP] Annex A).
+/// The function codes reserved for legacy products (\[APP\] Annex A).
 const fn reserved_function(function: u8) -> bool {
     (function == 9)
         | (function == 10)
@@ -1214,7 +1214,7 @@ fn read_function(function: u8, data: &[u8]) -> Result<Request, RequestError> {
 }
 
 /// A code with no public function: user-defined, reserved, or unassigned
-/// ([APP] 5, Annex A).
+/// (\[APP\] 5, Annex A).
 const fn request_other(function: u8, data: &[u8]) -> Result<Request, RequestError> {
     if user_defined_function(function) {
         return Ok(Request::UserDefined {
@@ -1394,7 +1394,7 @@ pub type CoilsEmitter<'a> = Seq<Seq<PutArray<6>, PutBytes<'a>>, PutArray<1>>;
 
 /// Emit a Write Multiple Coils request (15). `packed` holds the coil
 /// values, eight to a byte, the lowest coil in the least significant bit
-/// ([APP] 6.11). The bits past `quantity` in the last byte are written as
+/// (\[APP\] 6.11). The bits past `quantity` in the last byte are written as
 /// zero, as "Unused bits in the last data byte should be zero-filled".
 /// Quantities outside 1-1968, address spans past 65535 and a `packed` of
 /// any length but the quantity's byte count produce no bytes.

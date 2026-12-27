@@ -14,7 +14,7 @@
 //! `SupplementalData` follows RFC 4680.
 //!
 //! Each structure is read whole from the front of its bytes with [`read`]
-//! and written with [`write`]. Read a record header before its fragment,
+//! and written with [`write()`]. Read a record header before its fragment,
 //! and a handshake envelope before its body. Body structures are selected
 //! using the negotiated version and key exchange, which are not repeated in
 //! those bodies; read a body from only its envelope's bytes. Spans count
