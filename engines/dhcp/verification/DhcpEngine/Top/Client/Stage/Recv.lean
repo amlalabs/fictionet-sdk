@@ -485,7 +485,7 @@ theorem answer_ok (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice U8}
     exact recv_nak asRef cl inst EInst c g T m
       { reread c idx scr with
         reboot_rejected := (c.reboot_rejected || isRebooting c.phase),
-        previous_address := c.lease.map (·.configuration.address),
+        previous_address := (c.lease.map (·.configuration.address)).or c.previous_address,
         outputs := q, nak_backoff_ms := nb }
       tt e a ns hpre hp (hm _ hk rfl)
       (by rw [hmt, hk]; rfl) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl he hfl hq (by omega) hnot

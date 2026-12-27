@@ -348,7 +348,7 @@ theorem bind_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
   let R : Client B M V D W S OFFERS OUT := { c with
     next_at := none, phase := Phase.Bound, lease := some l, candidate := none,
     chosen := none, remembered := none, choose_at := none, offer_count := 0#usize,
-    offers := a, outputs := q' }
+    previous_address := none, offers := a, outputs := q' }
   let st : Stage (Client B M V D W S OFFERS OUT) := ⟨c, some e, R⟩
   let nr : List Dhcp.IPv4 :=
     if (stateOf asRef inst c g).phase = .requesting then g.noReuse.filter (· ≠ (leaseOf l).addr)
@@ -417,7 +417,8 @@ theorem bind_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
   have hlast : ((T ++ [(r, st)]).map (·.1)).getLast? = some r := by simp
   have hinv' : Inv asRef inst EInst c.config vals entropy R (oneStep asRef inst g st e).2
       (T ++ [(r, st)]) := DhcpClientInvFrame.inv_frame_with_shape asRef inst EInst hinv
-        [.nextAt, .phase, .lease, .candidate, .chosen, .remembered, .chooseAt, .offerCount, .offers, .outputs]
+        [.nextAt, .phase, .lease, .candidate, .chosen, .remembered, .chooseAt, .offerCount,
+          .previousAddress, .offers, .outputs]
         (by intro p hp; cases p <;> first | exact absurd (by decide) hp | rfl)
         false (fun h => by cases h) false (fun h => by cases h)
         (by

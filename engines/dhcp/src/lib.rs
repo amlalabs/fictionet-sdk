@@ -2634,9 +2634,11 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
             Some(l) => Some(l.configuration.address),
             None => None,
         };
-        self.previous_address = address;
         match address {
-            Some(a) => self.notice(Notice::StopAddress(a)),
+            Some(a) => {
+                self.previous_address = Some(a);
+                self.notice(Notice::StopAddress(a));
+            }
             None => {}
         }
         // dhcpcd `dhcp_handledhcp`: "If we constantly get NAKS then we
@@ -2748,7 +2750,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
         self.choose_at = None;
         self.notice(Notice::Initialized(configuration));
         self.push(Output::AnnounceAddress(address));
-        match self.previous_address {
+        match self.previous_address.take() {
             Some(old) => {
                 if old != address {
                     self.notice(Notice::AddressChanged(old, address));

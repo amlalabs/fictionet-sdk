@@ -51,12 +51,7 @@ def Client.nak
     match address with
     | none =>
       ok
-        {
-          self
-            with
-            reboot_rejected := (self.reboot_rejected || b),
-            previous_address := address,
-            lease := o
+        { self with reboot_rejected := (self.reboot_rejected || b), lease := o
         }
     | some a =>
       Client.notice coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst

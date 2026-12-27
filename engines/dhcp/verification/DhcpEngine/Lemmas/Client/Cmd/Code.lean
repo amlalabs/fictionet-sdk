@@ -193,7 +193,7 @@ theorem bind_of_ok (c c₁ : Client B M V D W S OFFERS OUT) (l : Lease B)
     ∃ a q' new, c₁ = { c with
         next_at := none, phase := Phase.Bound, lease := some l, candidate := none,
         chosen := none, remembered := none, choose_at := none, offer_count := 0#usize,
-        offers := a, outputs := q' } ∧
+        previous_address := none, offers := a, outputs := q' } ∧
       QueueProofs.Holds q' (xs ++ new) ∧ new.length ≤ 3 ∧ ∀ o ∈ new, ∀ s, o ≠ .Send s := by
   cases (DhcpEffect.bind_effect asRef cl inst c c₁).mp h with
   | none hc' => rw [hc] at hc'; cases hc'

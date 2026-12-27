@@ -8,7 +8,8 @@
 use crate::support;
 
 use fictionet_engine_dhcp::{
-    Command, Configuration, Duration, Lease, Notice, Output, Phase, SendType, XidPolicy,
+    Command, Configuration, Duration, Lease, Notice, Output, Phase, ProbeResult, SendType,
+    XidPolicy,
 };
 use support::*;
 
@@ -531,5 +532,83 @@ fn options_overloaded_into_file_and_sname_are_read() {
             expiry(&mut run, ADDRESS, sent + 2_000_000),
             Some(sent + 1_000_000)
         );
+    }
+}
+
+/// The address changes the client told its host of.
+fn changes(outputs: &[Output<Buf>]) -> Vec<(u32, u32)> {
+    outputs
+        .iter()
+        .filter_map(|o| match o {
+            Output::Notice(Notice::AddressChanged(old, new)) => Some((*old, *new)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// From the next DHCPDISCOVER to a DHCPREQUEST for `address`: its identifier.
+fn requested(run: &mut Run, address: u32) -> u32 {
+    let events = run.until(run.now() + 20_000, discovered);
+    let xid = only(&events.last().unwrap().1, SendType::Discover).xid;
+    let offer = Reply::new(OFFER, xid, address, HW)
+        .server(SERVER)
+        .seconds(51, 600);
+    run.receive(offer.bytes());
+    only(&run.drain(), SendType::Request).xid
+}
+
+/// To BOUND with `address`: what the client put out on the way.
+fn bound_to(run: &mut Run, address: u32) -> Vec<Output<Buf>> {
+    let xid = requested(run, address);
+    let ack = Reply::new(ACK, xid, address, HW)
+        .server(SERVER)
+        .seconds(51, 600);
+    run.receive(ack.bytes());
+    run.drain();
+    run.probe(address, ProbeResult::Clear);
+    assert_eq!(run.c.address(), Some(address));
+    run.drain()
+}
+
+/// The lease of ADDRESS runs out.
+fn expired(run: &mut Run) {
+    let horizon = run.now() + 700_000;
+    expiry(run, ADDRESS, horizon).unwrap();
+}
+
+/// RFC 2131 section 4.4.5, of a lease that expired: "If the client is given
+/// a new network address, it MUST NOT continue using the previous network
+/// address and SHOULD notify the local users of the problem." A DHCPNAK on
+/// the way to the new address does not make the client forget the old one.
+#[test]
+fn a_new_address_is_told_after_an_expiry_and_a_nak() {
+    for draw in ALL_DRAWS {
+        let mut run = Run::new(config(HW), draw);
+        run.command(Command::Boot(None));
+        bound_to(&mut run, ADDRESS);
+        expired(&mut run);
+        let xid = requested(&mut run, ADDRESS);
+        run.receive(Reply::new(NAK, xid, 0, HW).server(SERVER).bytes());
+        run.drain();
+        let outputs = bound_to(&mut run, ADDRESS + 1);
+        assert_eq!(changes(&outputs), [(ADDRESS, ADDRESS + 1)]);
+    }
+}
+
+/// The same address again after a release is no change, though the client
+/// had another one before (RFC 2131 section 4.4.5).
+#[test]
+fn an_address_change_is_told_once() {
+    for draw in ALL_DRAWS {
+        let mut run = Run::new(config(HW), draw);
+        run.command(Command::Boot(None));
+        bound_to(&mut run, ADDRESS);
+        expired(&mut run);
+        let outputs = bound_to(&mut run, ADDRESS + 1);
+        assert_eq!(changes(&outputs), [(ADDRESS, ADDRESS + 1)]);
+        run.command(Command::Release);
+        run.drain();
+        run.command(Command::Boot(None));
+        assert_eq!(changes(&bound_to(&mut run, ADDRESS + 1)), []);
     }
 }
