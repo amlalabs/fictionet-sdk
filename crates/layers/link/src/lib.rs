@@ -1138,6 +1138,18 @@ impl<M: Memory> Link<M> {
         self.place_for(now, Origin::Peer)
     }
 
+    /// The place the sender `address` of a peer's packet takes at `now`:
+    /// none for zero, which an ARP probe has "to avoid polluting ARP caches"
+    /// (RFC 5227 section 2.1.1), or for an address of this host's, else the
+    /// one of [`Link::place_for`].
+    #[must_use]
+    pub fn place_to_add(&self, address: u32, now: u64) -> usize {
+        if address == 0 || self.ours(address) {
+            return self.neighbours_len();
+        }
+        self.place_for(now, Origin::Peer)
+    }
+
     /// The earliest time a place frees for a lookup of this host's, when
     /// none is free now: a held place once spaced, an unresolved one once
     /// its lookup fails.
@@ -1208,7 +1220,7 @@ impl<M: Memory> Link<M> {
     /// failed lookup of `address` ends, and the triplet is added, in the
     /// address's own place, a free one, for a pair this host is taught that
     /// of a lookup not asked yet ([`Link::place_to_teach`]), or a peer's
-    /// least recently updated ([`Link::place_for`]). With no such place it
+    /// least recently updated ([`Link::place_to_add`]). With no such place it
     /// is not kept: a peer's packet never takes the place of an address
     /// this host resolves. Answers whether it was held (the merge flag).
     pub fn learn(
@@ -1255,7 +1267,7 @@ impl<M: Memory> Link<M> {
         if at == count {
             at = match insert {
                 Insert::Yes => self.place_to_teach(now),
-                _ => self.place_for(now, Origin::Peer),
+                _ => self.place_to_add(address, now),
             };
         }
         if at == count {

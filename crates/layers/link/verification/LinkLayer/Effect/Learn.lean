@@ -15,7 +15,7 @@ call 7, rfc/link DEVIATIONS.md), when nothing changes; the answer (the merge
 flag) is `true` either way. Otherwise, when `insert`, the triplet
 takes the address's own place, keeping its spacing and who made it, or a new
 one: for a pair the host is taught (`Insert::Yes`) the one of
-`Link::place_to_teach`, for a peer's packet the one of `Link::place_for`
+`Link::place_to_teach`, for a peer's packet the one of `Link::place_to_add`
 (call 6, rfc/link DEVIATIONS.md). With none it is not kept: a peer's packet
 never takes this host's place. Kept or not, such a triplet ends the hold after a
 failed lookup of its address (`Link::forget_failure`). The answer is then `false`.
@@ -66,15 +66,15 @@ inductive LearnBefore (s : Link M A N O N6 R6 D6 Ow OU) (at_ count : Usize) : Wh
   | none (outside : ¬ at_ < count) : LearnBefore s at_ count (.Never, .Peer)
 
 /-- The place a new triplet takes: the address's own, else the one
-`place_to_teach` gives a pair the host is taught, or `place_for` a peer's
+`place_to_teach` gives a pair the host is taught, or `place_to_add` a peer's
 packet. -/
-inductive LearnPlace (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (insert : Insert) (at_ count : Usize) :
+inductive LearnPlace (s : Link M A N O N6 R6 D6 Ow OU) (address : U32) (now : U64) (insert : Insert) (at_ count : Usize) :
     Usize → Prop
-  | own (has : at_ ≠ count) : LearnPlace s now insert at_ count at_
+  | own (has : at_ ≠ count) : LearnPlace s address now insert at_ count at_
   | peer {place : Usize} (lacks : at_ = count) (untaught : insert ≠ .Yes)
-      (offered : Link.place_for mem s now .Peer = ok place) : LearnPlace s now insert at_ count place
+      (offered : Link.place_to_add mem s address now = ok place) : LearnPlace s address now insert at_ count place
   | taught {place : Usize} (lacks : at_ = count) (yes : insert = .Yes)
-      (offered : Link.place_to_teach mem s now = ok place) : LearnPlace s now insert at_ count place
+      (offered : Link.place_to_teach mem s now = ok place) : LearnPlace s address now insert at_ count place
 
 /-- The effect relation of `Link::learn`, one constructor per outcome. -/
 inductive LearnRun (s : Link M A N O N6 R6 D6 Ow OU) (address : U32) (link : Std.Array U8 6#usize)
@@ -128,7 +128,7 @@ inductive LearnRun (s : Link M A N O N6 R6 D6 Ow OU) (address : U32) (link : Std
       (add : insert ≠ .No)
       (forget : Link.forget_failure mem s address = ok s₁)
       (kept : LearnBefore mem s₁ at_ count before)
-      (none : LearnPlace mem s₁ now insert at_ count count) :
+      (none : LearnPlace mem s₁ address now insert at_ count count) :
       LearnRun s address link now insert announced false s₁
   /-- Not held, to be added, and a place: the hold after a failed lookup of the address ended, the triplet
   written there, `neighbours_used` raised if needed, and the hint updated. -/
@@ -142,7 +142,7 @@ inductive LearnRun (s : Link M A N O N6 R6 D6 Ow OU) (address : U32) (link : Std
       (add : insert ≠ .No)
       (forget : Link.forget_failure mem s address = ok s₁)
       (kept : LearnBefore mem s₁ at_ count before)
-      (taken : LearnPlace mem s₁ now insert at_ count at1)
+      (taken : LearnPlace mem s₁ address now insert at_ count at1)
       (room : at1 ≠ count)
       (nextUsed : at1 + 1#usize = ok used1)
       (asMut : mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s₁.neighbours =
@@ -185,17 +185,17 @@ private theorem of_before {s : Link M A N O N6 R6 D6 Ow OU} {at_ count : Usize} 
   | none outside => rw [ite_eq_right outside]
 
 /-- The place as `learn` computes it. -/
-private abbrev placeTaken (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (insert : Insert) (at_ count : Usize) :
+private abbrev placeTaken (s : Link M A N O N6 R6 D6 Ow OU) (address : U32) (now : U64) (insert : Insert) (at_ count : Usize) :
     Result Usize :=
   if at_ = count then
     match insert with
-    | .No => Link.place_for mem s now .Peer
-    | .Peer => Link.place_for mem s now .Peer
+    | .No => Link.place_to_add mem s address now
+    | .Peer => Link.place_to_add mem s address now
     | .Yes => Link.place_to_teach mem s now
   else ok at_
 
-private theorem place_of' {s : Link M A N O N6 R6 D6 Ow OU} {now : U64} {insert : Insert} {at_ count at1 : Usize}
-    (h : placeTaken mem s now insert at_ count = ok at1) : LearnPlace mem s now insert at_ count at1 := by
+private theorem place_of' {s : Link M A N O N6 R6 D6 Ow OU} {address : U32} {now : U64} {insert : Insert} {at_ count at1 : Usize}
+    (h : placeTaken mem s address now insert at_ count = ok at1) : LearnPlace mem s address now insert at_ count at1 := by
   unfold placeTaken at h
   by_cases lacks : at_ = count
   · rw [ite_eq_left lacks] at h
@@ -206,8 +206,8 @@ private theorem place_of' {s : Link M A N O N6 R6 D6 Ow OU} {now : U64} {insert 
     cases Result.ok_injective h
     exact .own lacks
 
-private theorem of_place {s : Link M A N O N6 R6 D6 Ow OU} {now : U64} {insert : Insert} {at_ count at1 : Usize}
-    (h : LearnPlace mem s now insert at_ count at1) : placeTaken mem s now insert at_ count = ok at1 := by
+private theorem of_place {s : Link M A N O N6 R6 D6 Ow OU} {address : U32} {now : U64} {insert : Insert} {at_ count at1 : Usize}
+    (h : LearnPlace mem s address now insert at_ count at1) : placeTaken mem s address now insert at_ count = ok at1 := by
   unfold placeTaken
   cases h with
   | own has => rw [ite_eq_right has]

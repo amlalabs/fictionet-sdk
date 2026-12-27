@@ -1,11 +1,12 @@
 import LinkLayer.Effect.Learn
+import LinkLayer.Effect.PlaceToAdd
 import LinkLayer.Effect.PlaceToTeach
 import LinkLayer.Lemmas.Arp.NextArp
 
 /-! # What `Link::learn` reads
 
-Two links with the same ARP table and next ARP work, the same time a pair is kept, the same group addresses and as
-many addresses learn alike (`learn_same`), whatever else differs: the MTU, the receive limit, the clock. -/
+Two links with the same ARP table and next ARP work, the same time a pair is kept, the same group addresses and the
+same addresses learn alike (`learn_same`), whatever else differs: the MTU, the receive limit, the clock. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link LinkLayerState
@@ -26,13 +27,13 @@ private theorem forget_failure_same {s t s₁ : ArrayLink} {address : U32} (rows
     exact .ran (by rw [rows]; exact asMut) forgets (by rw [← next]; exact LinkLayerArp.next_arp_same rfl count)
 
 /-- `learn` reads the ARP cache, its usage and hint, how long a pair is kept, which addresses are a
-group's, whether the link has an address, and when its next ARP work is due: where these are the same it does the
+group's, the link's own addresses, and when its next ARP work is due: where these are the same it does the
 same. -/
 theorem learn_same {s t s' : ArrayLink} {address : U32} {link : Std.Array U8 6#usize}
     {now : U64} {insert : Insert} {announced : Announced} {merged : Bool}
     (rows : t.neighbours = s.neighbours) (used : t.neighbours_used = s.neighbours_used)
     (hint : t.neighbour_hint = s.neighbour_hint) (keep : t.keep_ms = s.keep_ms)
-    (count : t.addresses_len = s.addresses_len) (due : t.arp_due = s.arp_due)
+    (table : t.addresses = s.addresses) (count : t.addresses_len = s.addresses_len) (due : t.arp_due = s.arp_due)
     (group : Link.arp_group4 Mem t address = Link.arp_group4 Mem s address)
     (ran : Link.learn Mem s address link now insert announced = ok (merged, s')) :
     Link.learn Mem t address link now insert announced = ok (merged, { t with
@@ -51,12 +52,13 @@ theorem learn_same {s t s' : ArrayLink} {address : U32} {link : Std.Array U8 6#u
     | own inside asRef read => exact .own inside (by rw [rows]; exact asRef) read
     | none outside => exact .none outside
   have takes {s t : ArrayLink} {i count p : Usize} (rows : t.neighbours = s.neighbours)
-      (h : LearnPlace Mem s now insert i count p) :
-      LearnPlace Mem t now insert i count p := by
+      (table : t.addresses = s.addresses) (len : t.addresses_len = s.addresses_len)
+      (h : LearnPlace Mem s address now insert i count p) :
+      LearnPlace Mem t address now insert i count p := by
     cases h with
     | own has => exact .own has
     | peer lacks untaught offered =>
-      exact .peer lacks untaught (by rw [place_for_same Mem rows]; exact offered)
+      exact .peer lacks untaught (by rw [place_to_add_same Mem rows table len]; exact offered)
     | taught lacks yes offered => exact .taught lacks yes (by rw [place_to_teach_same Mem rows]; exact offered)
   have remembers {a b x : ArrayLink} {i : Usize} (same : b.neighbours = a.neighbours)
       (h : Link.remember_neighbour Mem a i = ok x) :
@@ -76,7 +78,7 @@ theorem learn_same {s t s' : ArrayLink} {address : U32} {link : Std.Array U8 6#u
     rw [show s'.neighbours_used = t.neighbours_used by rw [frame, used],
       show s'.neighbour_hint = t.neighbour_hint by rw [frame, hint]]
     exact .full (group.trans ordinary) (len.trans count') (place.trans at_) ((held _).trans none) add
-      (forget_failure_same rows count due forget) (before (by rfl) kept) (takes (by rfl) noPlace)
+      (forget_failure_same rows count due forget) (before (by rfl) kept) (takes (by rfl) (by rw [frame]; exact table) (by rw [frame]; exact count) noPlace)
   | locked ordinary count at_ live asMut write lock =>
     dsimp only
     rw [← used, ← hint, ← due]
@@ -102,7 +104,7 @@ theorem learn_same {s t s' : ArrayLink} {address : U32} {link : Std.Array U8 6#u
     dsimp only
     rw [show s₁.neighbours_used = t.neighbours_used by rw [frame, used], ← keep]
     exact .added (group.trans ordinary) (len.trans count') (place.trans at_) ((held _).trans none) add
-      (forget_failure_same rows count due forget) (before (by rfl) kept) (takes (by rfl) taken) room nextUsed asMut
+      (forget_failure_same rows count due forget) (before (by rfl) kept) (takes (by rfl) (by rw [frame]; exact table) (by rw [frame]; exact count) taken) room nextUsed asMut
       write ran
 
 end LinkEffect

@@ -289,7 +289,7 @@ theorem request_header_after_scan_spec
 
 theorem learn_insert_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize)
     (insert : Insert) (announced : Announced) (adds : insert ≠ .No)
-    (ordinary : fictionet_layer_link.Link.arp_group4 Mem s addr = ok false)
+    (ordinary : fictionet_layer_link.Link.arp_group4 Mem s addr = ok false) (few : s.addresses_len.val ≤ 4)
     (hnot_held : ∀ n ∈ s.neighbours.val, n.address = addr → ¬ (n.kept = .Resolved ∧ s.now.val < n.until.val))
     (hnodup : ∀ i j, i < 8 → j < 8 → i ≠ j →
       ∀ n1 n2, s.neighbours.val[i]? = some n1 → s.neighbours.val[j]? = some n2 →
@@ -476,8 +476,8 @@ theorem learn_insert_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#us
       obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
       have hj8 : j < 8 := by rw [hnb8] at hj; exact hj
       exact hidx_prev j (by rw [hidx8]; exact hj8) _ (List.getElem?_eq_getElem hj) hmk
-    have picks : LearnPlace Mem s₁ s.now insert idx 8#usize 8#usize ∨ ∃ (at1 : Usize) (old : Neighbour),
-        at1.val < 8 ∧ LearnPlace Mem s₁ s.now insert idx 8#usize at1 ∧
+    have picks : LearnPlace Mem s₁ addr s.now insert idx 8#usize 8#usize ∨ ∃ (at1 : Usize) (old : Neighbour),
+        at1.val < 8 ∧ LearnPlace Mem s₁ addr s.now insert idx 8#usize at1 ∧
         s₁.neighbours.val[at1.val]? = some old ∧
         (old.kept = .Empty ∨ (isPending old.kept → insert = .Yes ∧ old.kept = .Wanted) ∧
           (match old.asked with | .Never => True | .At t => t.val + 1000 ≤ s.now.val)) := by
@@ -494,7 +494,7 @@ theorem learn_insert_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#us
           exact .inr ⟨fun waits => (by rw [resolved] at waits; cases waits), (spacedNow_iff _ _).mp spaced⟩
       by_cases yes : insert = .Yes
       · obtain ⟨at1, teach⟩ := place_to_teach_spec s₁ s.now
-        have taken := LearnPlace.taught hidx8 yes teach.run
+        have taken := LearnPlace.taught (address := addr) hidx8 yes teach.run
         by_cases low : at1.val < 8
         · obtain ⟨old, hold_get, unused | ⟨-, may | ⟨gives, -⟩⟩⟩ := teach.found low
           · exact .inr ⟨at1, old, low, taken, hold_get, gone (.inl unused)⟩
@@ -506,7 +506,9 @@ theorem learn_insert_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#us
             omega)
           exact .inl taken
       · obtain ⟨fp, place_post⟩ := place_for_spec s₁ s.now .Peer
-        have taken := LearnPlace.peer hidx8 yes place_post.run
+        rcases place_to_add_run addr (by rw [forgotten.rest]; exact few) place_post.run with none_ | offered
+        · exact .inl (.peer hidx8 yes none_)
+        have taken := LearnPlace.peer hidx8 yes offered
         by_cases low : fp.val < 8
         · obtain ⟨old, hold_get, unused | gives | ⟨ours, -⟩⟩ := place_post.found low
           · exact .inr ⟨fp, old, low, taken, hold_get, gone (.inl unused)⟩

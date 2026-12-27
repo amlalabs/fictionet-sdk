@@ -12,8 +12,8 @@ public import FictionetLayerLink.Groups.Link_arp_group4
 public import FictionetLayerLink.Groups.Link_remember_neighbour
 public import FictionetLayerLink.Groups.Link_place_of_loop0
 public import FictionetLayerLink.Groups.Link_held
-public import FictionetLayerLink.Groups.Link_place_for
 public import FictionetLayerLink.Groups.Link_place_to_teach
+public import FictionetLayerLink.Groups.Link_place_to_add
 public import FictionetLayerLink.Groups.Announced
 public import FictionetLayerLink.Groups.Insert
 public import FictionetLayerLink.Groups.Link_forget_failure_loop
@@ -109,10 +109,9 @@ def Link.learn
           if «at» = count
           then
             match insert with
-            | Insert.No =>
-              Link.place_for memoryMemoryInst self2 now Origin.Peer
+            | Insert.No => Link.place_to_add memoryMemoryInst self2 address now
             | Insert.Peer =>
-              Link.place_for memoryMemoryInst self2 now Origin.Peer
+              Link.place_to_add memoryMemoryInst self2 address now
             | Insert.Yes => Link.place_to_teach memoryMemoryInst self2 now
           else ok «at»
         if at1 = count

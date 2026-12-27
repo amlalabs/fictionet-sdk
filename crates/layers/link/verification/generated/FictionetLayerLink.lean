@@ -323,6 +323,7 @@ public import FictionetLayerLink.Groups.Link_place_for
 public import FictionetLayerLink.Groups.Link_takes_known
 public import FictionetLayerLink.Groups.Link_first_wanted_loop
 public import FictionetLayerLink.Groups.Link_place_to_teach
+public import FictionetLayerLink.Groups.Link_place_to_add
 public import FictionetLayerLink.Groups.Link_freed_at_loop
 public import FictionetLayerLink.Groups.Link_lookup_slot
 public import FictionetLayerLink.Groups.Link_cached_link
