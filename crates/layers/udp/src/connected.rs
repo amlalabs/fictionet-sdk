@@ -10,7 +10,7 @@ use fictionet_interface_datagrams::{
 };
 use fictionet_proto_udp::datagram::{self, Checksum};
 
-use crate::{HEADER, ToIp, udp_addresses};
+use crate::{HEADER, ToIp, checksum_ok, udp_addresses};
 
 const UDP: u8 = 17;
 const HEADER_OCTETS: u32 = HEADER as u32;
@@ -135,15 +135,12 @@ impl ConnectedUdp {
         {
             return None;
         }
-        let Some(addresses) = udp_addresses(&self.remote.address, &self.local.address) else {
-            return None;
-        };
         let Ok(received) = datagram::read(incoming.datagram()) else {
             return None;
         };
         if received.header.source.get() != self.remote.port
             || received.header.destination.get() != self.local.port
-            || !datagram::verify(&addresses, received.octets)
+            || !checksum_ok(&self.remote.address, &self.local.address, received.octets)
         {
             return None;
         }
