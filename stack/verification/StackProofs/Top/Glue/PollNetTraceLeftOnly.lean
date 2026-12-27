@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollNetTraceStepQuietLink
 import StackProofs.Lemmas.LeftOnly
+import StackProofs.Lemmas.KeptBeside
 import LinkLayer.Top.LeftRules
 
 /-! # What Link leaves alone
@@ -44,7 +45,8 @@ theorem configuredLinkRelForMedium_leftNormal_meets_rfc
       (fun _ _ => True) RfcFormIpReading.ipBack
       (LinkLeftNormalFrom (linkConfigRfc cfg) (configuredLinkLogRelForMedium cfg deviceMtu medium ahead) l₀)
       _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu) := by
-  refine StackAccept.MeetsRfc.with_leftOnly (configuredLinkRelForMedium_normal_meets_rfc cfg deviceMtu hmtu medium l₀ ahead) ?_
+  refine StackAccept.MeetsRfc.beside (configuredLinkRelForMedium_normal_meets_rfc cfg deviceMtu hmtu medium l₀ ahead)
+    StackAccept.LeftOnly.grows ?_
   intro s l h now b rel
   have fits : b.bytes.length ≤ s.receive_limit.val := by
     have hmax : s.receive_limit = core.num.Usize.MAX := by

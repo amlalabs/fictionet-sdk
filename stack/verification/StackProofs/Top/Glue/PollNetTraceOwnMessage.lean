@@ -91,7 +91,7 @@ private theorem merge_refusal {Bl Ab₁ Ab₂ Rq₁ Rq₂ Ur₁ Ur₂ Rd Rf Q₁
 /-- What IP took back it had handed up. -/
 theorem PublicCrossed.refused_after_up {p : PublicProfile} {m : PublicModel p} (reached : PublicCrossed p m) {why}
     (refused : .above (.refusal why) ∈ m.ipEvents) : ∃ x, .up (.record x) ∈ m.ipEvents := by
-  obtain ⟨crossed, H, cross, -, linked, merged⟩ := reached.upper
+  obtain ⟨crossed, H, cross, -, linked, merged, -⟩ := reached.upper
   suffices ∃ b, .record b ∈ came H by
     obtain ⟨b, here⟩ := this
     exact ⟨b, (List.mem_filter.mp (StackJoinParts.handed_up_of_came linked here)).1⟩

@@ -164,10 +164,11 @@ theorem PublicReached.udpAccepted {next : p.UdpTable} {call : PublicCall p befor
   · intro _ here; simp [udpSendSeen] at here
   · intro _ here; rw [read] at here; cases here
   · intro _ here; rw [over] at here; cases here
-  · obtain ⟨lower, ip, tcp, _, crossed, H, below, written, linked, merge⟩ := reached.crossed
+  · obtain ⟨lower, ip, tcp, _, crossed, H, below, written, linked, merge, answered⟩ := reached.crossed
     refine ⟨lower, ip, tcp, st'.kept.toKept, _, _, events.crossed below, (written.quiet (send_items_finish events.model)).born _, ?_,
       .second added.model merge
-      (fun b here => by rw [(send_items_below events.model).1] at here; cases here) (send_items_below events.model).2⟩
+      (fun b here => by rw [(send_items_below events.model).1] at here; cases here) (send_items_below events.model).2,
+      answered.on_second (send_items_lifted events.model _ _ _ _ _ _)⟩
     constructor
     · rw [linked.1, came_append, (send_items_lifted events.model _ _ _ _ _ _).1, List.append_nil]
     · rw [linked.2, downs_append, (send_items_lifted events.model _ _ _ _ _ _).2, List.append_nil]
