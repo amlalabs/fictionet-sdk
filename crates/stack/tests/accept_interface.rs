@@ -15,8 +15,8 @@ use fictionet_layer_udp::{
 use fictionet_stack::device::{Device, DeviceCapabilities, Medium};
 use fictionet_stack::iface::InterfaceOf;
 use fictionet_stack::sockets::{
-    Capacities, Endpoint, ListenEndpoint, SocketSet, TcpEntry, TcpMemory, UdpEntry, UdpMemory,
-    UdpTo,
+    Capacities, Endpoint, ListenEndpoint, Listening, SocketSet, State, TcpEntry, TcpHandle,
+    TcpMemory, UdpEntry, UdpMemory, UdpTo,
 };
 use fictionet_stack::time::{Duration, Instant};
 
@@ -615,4 +615,187 @@ fn poll_at_says_now_after_new_addresses() {
     iface.poll(now, &mut wire, &mut sockets);
     assert_eq!(wire.frame[12..14], [8, 0], "the SYN goes at {now:?}");
     assert_eq!(due, Some(now));
+}
+
+struct Line {
+    rx: Vec<Vec<u8>>,
+    tx: Vec<Vec<u8>>,
+    frame: Vec<u8>,
+    held: Vec<u8>,
+}
+
+impl Line {
+    /// The flags, the number and the acknowledgment of each packet sent since the last look.
+    fn sent(&mut self) -> Vec<(u8, u32, u32)> {
+        core::mem::take(&mut self.tx)
+            .iter()
+            .map(|p| {
+                (
+                    p[33],
+                    u32::from_be_bytes(p[24..28].try_into().unwrap()),
+                    u32::from_be_bytes(p[28..32].try_into().unwrap()),
+                )
+            })
+            .collect()
+    }
+}
+
+impl Device for Line {
+    fn capabilities(&self) -> DeviceCapabilities {
+        DeviceCapabilities {
+            medium: Medium::Ip,
+            max_transmission_unit: 1500,
+            loopback: false,
+        }
+    }
+    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+        if self.rx.is_empty() {
+            return None;
+        }
+        self.held = self.rx.remove(0);
+        Some(&self.held)
+    }
+    fn release(&mut self) {}
+    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+        self.frame = vec![0; len];
+        Some(&mut self.frame)
+    }
+    fn send(&mut self) {
+        self.tx.push(core::mem::take(&mut self.frame));
+    }
+}
+
+fn sum16(octets: &[u8]) -> u16 {
+    let mut total = 0u32;
+    for pair in octets.chunks(2) {
+        total += u32::from(u16::from_be_bytes([pair[0], pair[1]]));
+    }
+    while total > 0xFFFF {
+        total = (total & 0xFFFF) + (total >> 16);
+    }
+    !(total as u16)
+}
+
+fn bare(from: u8, sport: u16, to: u8, dport: u16, seq: u32, ack: u32, flags: u8) -> Vec<u8> {
+    let mut p = vec![
+        0x45, 0, 0, 40, 0, 0, 0x40, 0, 64, 6, 0, 0, 10, 0, 0, from, 10, 0, 0, to,
+    ];
+    let check = sum16(&p);
+    p[10..12].copy_from_slice(&check.to_be_bytes());
+    let mut tcp = Vec::new();
+    tcp.extend(sport.to_be_bytes());
+    tcp.extend(dport.to_be_bytes());
+    tcp.extend(seq.to_be_bytes());
+    tcp.extend(ack.to_be_bytes());
+    tcp.extend([0x50, flags, 0x10, 0, 0, 0, 0, 0]);
+    let mut pseudo = vec![10, 0, 0, from, 10, 0, 0, to, 0, 6, 0, 20];
+    pseudo.extend(&tcp);
+    let check = sum16(&pseudo);
+    tcp[16..18].copy_from_slice(&check.to_be_bytes());
+    p.extend(tcp);
+    p
+}
+
+/// A host at 10.0.0.1 with a listener on port 4000 whose row took a SYN (number 1000) from 10.0.0.2 port 80 and
+/// answered it: the interface, the sockets, the line, the listener, its row and the number of the SYN,ACK.
+fn half_open() -> (
+    Iface,
+    SocketSet<FixedMem, FixedMem>,
+    Line,
+    Listening,
+    TcpHandle,
+    u32,
+) {
+    let mut iface = iface(Medium::Ip, None);
+    let mut sockets = fresh_sockets();
+    assert!(iface.set_ip_addrs(
+        &[GivenCidr {
+            address: Address::V4([10, 0, 0, 1]),
+            prefix_len: 24,
+        }],
+        &mut sockets
+    ));
+    let mut line = Line {
+        rx: Vec::new(),
+        tx: Vec::new(),
+        frame: Vec::new(),
+        held: Vec::new(),
+    };
+    let spare = sockets.add_tcp().unwrap();
+    let options = sockets.tcp().options(spare).unwrap();
+    sockets.remove_tcp(spare).unwrap();
+    let mut listener = Listening {
+        row: None,
+        local: ListenEndpoint {
+            address: None,
+            port: 4000,
+        },
+        options,
+    };
+    assert_eq!(sockets.accept(&mut listener), Ok(None));
+    let h = listener.row.unwrap();
+    line.rx.push(bare(2, 80, 1, 4000, 1000, 0, 2));
+    iface.poll(Instant::from_millis(9), &mut line, &mut sockets);
+    let [(18, number, 1001)] = line.sent()[..] else {
+        panic!("the row answers the SYN");
+    };
+    assert_eq!(sockets.tcp().status(h).unwrap().state, State::SynReceived);
+    (iface, sockets, line, listener, h, number)
+}
+
+/// `accept` gives a connection whose handshake is done, in ESTABLISHED.
+#[test]
+fn accept_gives_a_row_whose_handshake_is_done() {
+    let (mut iface, mut sockets, mut line, mut listener, h, number) = half_open();
+    assert_eq!(sockets.accept(&mut listener), Ok(None));
+    line.rx
+        .push(bare(2, 80, 1, 4000, 1001, number.wrapping_add(1), 16));
+    iface.poll(Instant::from_millis(10), &mut line, &mut sockets);
+    assert_eq!(sockets.tcp().status(h).unwrap().state, State::Established);
+    assert_eq!(sockets.accept(&mut listener), Ok(Some(h)));
+    assert_ne!(listener.row, Some(h));
+}
+
+/// The program gives CLOSE on a listening row in SYN-RECEIVED (RFC 9293 3.10.4: the FIN goes and the row enters
+/// FIN-WAIT-1). The handshake is not over: the row sends its SYN,ACK again. `accept` does not give the row, before the
+/// FIN has gone or after, until the other end acknowledges the SYN. Then it gives it, in FIN-WAIT-1, and the row goes
+/// on as a closed connection does: no SYN,ACK again, FIN-WAIT-2 when its FIN is acknowledged.
+#[test]
+fn accept_gives_no_row_closed_in_syn_received_before_its_syn_is_acknowledged() {
+    let (mut iface, mut sockets, mut line, mut listener, h, number) = half_open();
+    sockets.tcp_mut().close(h).unwrap();
+    assert_eq!(sockets.accept(&mut listener), Ok(None), "before the FIN");
+    iface.poll(Instant::from_millis(10), &mut line, &mut sockets);
+    assert_eq!(line.sent(), [(17, number.wrapping_add(1), 1001)]);
+    assert_eq!(sockets.tcp().status(h).unwrap().state, State::FinWait1);
+    assert_eq!(sockets.accept(&mut listener), Ok(None), "after the FIN");
+    assert_eq!(listener.row, Some(h));
+    iface.poll(Instant::from_millis(1500), &mut line, &mut sockets);
+    assert!(
+        line.sent().contains(&(18, number, 1001)),
+        "the SYN,ACK goes again"
+    );
+    assert_eq!(
+        sockets.accept(&mut listener),
+        Ok(None),
+        "the SYN is not acknowledged"
+    );
+
+    line.rx
+        .push(bare(2, 80, 1, 4000, 1001, number.wrapping_add(1), 16));
+    iface.poll(Instant::from_millis(1600), &mut line, &mut sockets);
+    assert_eq!(sockets.tcp().status(h).unwrap().state, State::FinWait1);
+    assert_eq!(sockets.accept(&mut listener), Ok(Some(h)));
+    assert_ne!(listener.row, Some(h));
+    for ms in [4000, 9000] {
+        iface.poll(Instant::from_millis(ms), &mut line, &mut sockets);
+        assert!(
+            line.sent().iter().all(|p| p.0 & 2 == 0),
+            "no SYN after its ACK"
+        );
+    }
+    line.rx
+        .push(bare(2, 80, 1, 4000, 1001, number.wrapping_add(2), 16));
+    iface.poll(Instant::from_millis(9100), &mut line, &mut sockets);
+    assert_eq!(sockets.tcp().status(h).unwrap().state, State::FinWait2);
 }
