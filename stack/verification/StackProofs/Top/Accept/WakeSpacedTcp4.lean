@@ -42,11 +42,10 @@ theorem syn_held_at_rest (stood : Stood codeOffsets s n state m g r)
     (atStart : AtRest state (msOf from_)) (restU : AtRest state (msOf clockU))
     {d : Dial} (dialled : d ∈ g.dials)
     (none_ : ConnectionNow codeOffsets s r d.nm fun c log =>
-      ended (proj (entries log)) = false ∧
-        (phase c.agreed (proj (entries log)) ≠ .start ∨ activeOpen log = true) ∧
-        ourSyns (proj (entries log)) = []) :
+      (phase c.agreed (proj (entries log)) ≠ .start ∨ activeOpen log = true) ∧
+        ended (proj (entries log)) = false ∧ ourSyns (proj (entries log)) = []) :
     Held s r False (msOf clockU) (d.path r) := by
-  obtain ⟨_, _, _, named, reads, now_, _, live, begun, unsent⟩ := none_
+  obtain ⟨_, _, _, named, reads, now_, _, begun, live, unsent⟩ := none_
   obtain ⟨named, reads, now_⟩ := reads_at_model stood.with_.holds stood.with_.records named reads now_
   obtain ⟨_, run, later⟩ := atStart.tcp_wake_past stood.with_.reached stood.with_.table.ready
   have put := TcpTop.nothing_left_syn stood.with_.reached.tcp.1 run later reads named now_ live begun unsent
@@ -73,7 +72,9 @@ theorem segment_held_at_rest (stood : Stood codeOffsets s n state m g r)
       ¬ (0 < queued c.agreed (entries log) ∧ AwaitsTick c.agreed (entries log) (msOf from_)) ∧
       ¬ EcnHeld c.agreed (entries log) (msOf from_) ∧
       HasSource s r (connectionPath r nm c).source ∧ GoesTo s r (msOf from_) (connectionPath r nm c) hop) :
-    ConnectionNow codeOffsets s r nm fun c _ =>
+    ConnectionNow codeOffsets s r nm fun c log => (MayGo c log ∧
+      ¬ (0 < queued c.agreed (entries log) ∧ AwaitsTick c.agreed (entries log) (msOf from_)) ∧
+      ¬ EcnHeld c.agreed (entries log) (msOf from_)) ∧
       HasSource s r (connectionPath r nm c).source ∧
       GoesTo s r (msOf from_) (connectionPath r nm c) hop ∧
       Held s r False (msOf clockU) (connectionPath r nm c) := by
@@ -82,7 +83,8 @@ theorem segment_held_at_rest (stood : Stood codeOffsets s n state m g r)
     ⟨cs, c, log, named, reads, now_, took, rfl⟩
   suffices put : TcpTop.PutOff p.tcp.fictionet_layer_tcpmemoryMemoryInst
       (tcpAtMtu state.sockets.tcp.host m.base.mtu) (tcpNameId nm) from
-    ⟨cs, c, log, named, reads, now_, took, src, goes, put_off_held stood restU current put⟩
+    ⟨cs, c, log, named, reads, now_, took, ⟨⟨live, mayGo⟩, noTick, noHold⟩, src, goes,
+      put_off_held stood restU current put⟩
   obtain ⟨named, reads, now_⟩ := reads_at_model stood.with_.holds stood.with_.records named reads now_
   obtain ⟨_, run, later⟩ := atStart.tcp_wake_past stood.with_.reached stood.with_.table.ready
   have rel := stood.with_.reached.tcp.1

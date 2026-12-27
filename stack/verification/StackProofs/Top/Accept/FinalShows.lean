@@ -1,6 +1,5 @@
 import StackProofs.Top.Accept.ArpShown
 import StackProofs.Top.Accept.LearnsShown
-import StackProofs.Top.Accept.FinalOpenSpaced
 import StackProofs.Top.Accept.FinalReads
 import StackProofs.Top.Accept.FinalRest
 import StackProofs.Top.Accept.LateRest
@@ -30,16 +29,12 @@ import StackProofs.Top.Accept.LinkGivenRecord
 import StackProofs.Top.Accept.MessagesAnswered
 import StackProofs.Top.Accept.SourcesShown
 import StackProofs.Top.Accept.StationsOwes
+import StackProofs.Top.Accept.WakeSpaced
 
 /-! # The last join: `CallShows` for one call
 
 What came on record in one call of a program is what the program, the device and the clock saw, from
-what stands before the call. Proved fields: `frames`, `carried`, `link`, `ip`, `tcp`, `asked`, `clock`,
-`tcpClock`, `cause`, `arp`, `sources`, `stale`, `messages`, `refusedOwn`, `settings`; `inForce` (from
-`RecordsHold` after the call); `polled` but for the fields `late`, `now`, `spaced` and `spacedMessage` of `WakesFor`;
-and `reads`.
-Every other field is an open lemma of a FinalOpen file, so this
-is NOT a proved clause. -/
+what stands before the call. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -93,7 +88,7 @@ theorem polled (c : CallRan codeOffsets s n call m next seen entries calls items
     (.of_ip (WakeIpBoth.of_call call c.there table c.holds.ip c.records.ipLog c.ran.shown))
     (.of_tcp (WakeTcp.of_call codeOffsets call c.there table
       (by rw [tcpRules_code, c.holds.tcp, c.holds.tcpKey, c.holds.cookieKey, c.holds.mtu]) c.records.tcpLog c.ran.shown))
-    c.wakeLate c.wakeNow (FinalOpen.wakeSpaced c) (FinalOpen.wakeSpacedMessage c) c.wakeLater
+    c.wakeLate c.wakeNow c.wakeSpaced c.wakeSpacedMessage c.wakeLater
 
 theorem reads (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
     (hold : RecordsHold codeOffsets s (r.and (recordsSeen seen items))) (what : Reading) (said : step.call = .reads what) :

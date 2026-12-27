@@ -141,6 +141,14 @@ theorem ipHas_iff (reached : PublicReached p state m) (ip : s.ip = m.base.ipCfg)
       refine held ⟨rfl, here, st, log ▸ run, ?_⟩
       exact (reads st).trans <| Bool.eq_false_iff.mpr fun own => no ((ipHas_six reached ip run a).mpr own)
 
+/-- An IPv6 address of the host in one run of IP's record is shown by the interface, and is not under test. -/
+theorem own6_now (reached : PublicReached p state m) (ip : s.ip = m.base.ipCfg) (log : r.ipLog = m.ipLog)
+    {a : Std.Array U8 16#usize}
+    (own : IpNow s r fun st => (st.hostConfig s.ip).own6 (RfcFormIpReading.ipAddrOf (.V6 a)) = true) :
+    HoldsNow state.ifaceState.cx.addressing (.V6 a) ∧ ¬ Tentative s r state.ifaceState.cx.addressing (.V6 a) := by
+  obtain ⟨_, run, own⟩ := own
+  exact (ipHas_iff reached ip log _).mp ((ipHas_six reached ip (log ▸ run) a).mpr own)
+
 #print axioms holdsSource_reads
 #print axioms ipHas_iff
 

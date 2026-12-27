@@ -44,15 +44,14 @@ private theorem Stood.addresses4 (stood : Stood codeOffsets s n state m g r) {st
   rfl
 
 /-- **A source that IP does not have** is not shown by the interface, or is under test. -/
-theorem source_unsent (stood : Stood codeOffsets s n state m g r) (no : NotHeld s r (d.path r).source) :
-    ¬ HoldsNow state.ifaceState.cx.addressing d.source ∨ Tentative s r state.ifaceState.cx.addressing d.source := by
+theorem source_unsent (stood : Stood codeOffsets s n state m g r) {a : addresses.Address}
+    (no : NotHeld s r (RfcFormIpReading.ipAddrOf a)) :
+    ¬ HoldsNow state.ifaceState.cx.addressing a ∨ Tentative s r state.ifaceState.cx.addressing a := by
   refine or_iff_not_imp_left.mpr fun shown => ?_
   have shown := not_not.mp shown
-  change NotHeld s r (RfcFormIpReading.ipAddrOf d.source) at no
-  cases is : d.source with
-  | V6 a => exact is ▸ ⟨by rw [is]; rfl, shown, no⟩
+  cases a with
+  | V6 a => exact ⟨rfl, shown, no⟩
   | V4 a =>
-    rw [is] at shown no
     obtain ⟨_, held, same⟩ := shown
     obtain ⟨cidr, among, rfl⟩ := List.mem_map.mp held
     obtain ⟨st, run, none_⟩ := no

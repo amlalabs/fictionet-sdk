@@ -31,7 +31,7 @@ private theorem not_unspecified_of_run {a : addresses.Address} (run : sockets.ud
     exact nz (UScalar.eq_of_val_eq zero)
 
 /-- Every address held by a valid interface context is specified. -/
-private theorem not_unspecified_of_holdsNow {cx : iface.context.Context} (held : AddressesHeld cx) {a : addresses.Address}
+theorem not_unspecified_of_holdsNow {cx : iface.context.Context} (held : AddressesHeld cx) {a : addresses.Address}
     (holds : HoldsNow cx.addressing a) : ¬ Unspecified a := by
   cases a with
   | V4 octets =>
