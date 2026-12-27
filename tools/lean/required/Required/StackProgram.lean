@@ -126,7 +126,7 @@ TcpProtoSpec.Core.TsEcnState 9927610411845384558
 TcpProtoSpec.Decide 9031770764338222289
 TcpProtoSpec.Endpoint.AbortAndOpen 3630927665825666474
 TcpProtoSpec.Endpoint.ApplicationCalls 4216813486472003128
-TcpProtoSpec.Endpoint.ApplicationReports 15558465527513617614
+TcpProtoSpec.Endpoint.ApplicationReports 8822565689494741819
 TcpProtoSpec.Endpoint.Configuration 3353739921983143185
 TcpProtoSpec.Endpoint.Congestion 9812500828048721453
 TcpProtoSpec.Endpoint.CongestionRecords 11949978245569887414
@@ -138,7 +138,7 @@ TcpProtoSpec.Endpoint.IpInterface 2787703599144686150
 TcpProtoSpec.Endpoint.KeepAlive 7524805913368287193
 TcpProtoSpec.Endpoint.Log 13368026103306279437
 TcpProtoSpec.Endpoint.LossDetection 10797945967127702154
-TcpProtoSpec.Endpoint.Mandatory 12973818112590005412
+TcpProtoSpec.Endpoint.Mandatory 4900299558909007789
 TcpProtoSpec.Endpoint.Prefixes 10485306013597229441
 TcpProtoSpec.Endpoint.ReceiveAfterEnd 15916491574480830669
 TcpProtoSpec.Endpoint.ReceiveData 17932723618976226441

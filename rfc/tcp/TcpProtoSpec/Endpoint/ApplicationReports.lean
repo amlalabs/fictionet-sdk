@@ -38,17 +38,21 @@ variable {Message : Type}
 /-- The report owed for a connection reset by the peer's <RST> after the
 protocol log `p`: "connection refused" in SYN-RECEIVED (§3.10.7.4, second
 check; a reset there closes the connection only after an active OPEN, a
-passive one goes back to LISTEN, `RxAction.toListen`), else an abort
-(§3.6, MUST-12). -/
+passive one goes back to LISTEN, `RxAction.toListen`). In TIME-WAIT both FINs
+are acknowledged, so the connection "closed normally" (§3.6, MUST-12);
+§3.10.7.4 deletes the TCB there and names no signal. Else it is an abort: in
+CLOSING and LAST-ACK this side's FIN may not have arrived. -/
 def resetReport (a : Agreed) (p : List Event) : Report :=
-  if phase a p = .synReceived then .refused else .aborted
+  if phase a p = .synReceived then .refused
+  else if timeWait a p then .closedNormally
+  else .aborted
 
 /-- RFC 9293 §3.6: "If the local TCP connection is closed by the remote side
 due to a FIN or RST received from the remote side, then the local
 application MUST be informed whether it closed normally or was aborted
-(MUST-12)." A reset by the peer's <RST> is reported as an abort, or as
-"connection refused" in SYN-RECEIVED after an active OPEN (§3.10.7.4,
-`resetReport`); the deletion that ends the FIN handshake (LAST-ACK,
+(MUST-12)." A reset by the peer's <RST> is reported as an abort, as
+"connection refused" in SYN-RECEIVED after an active OPEN (§3.10.7.4), or as a
+normal close in TIME-WAIT (`resetReport`); the deletion that ends the FIN handshake (LAST-ACK,
 TIME-WAIT, at its timeout or its hand-off) as a normal close. The report is part of the response
 (`inResponse`): the RFC gives it no place among the rest. -/
 def CloseReportOk (a : Agreed) (tr : List (Entry Message)) : Prop :=

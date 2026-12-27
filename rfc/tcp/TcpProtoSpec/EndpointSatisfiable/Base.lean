@@ -730,7 +730,7 @@ theorem wit_reportSound : ReportSoundOk ecfg agreed wit := by
   intro i t r h
   wit_at i h
   obtain ⟨rfl, rfl⟩ := h
-  exact ⟨19, twEnd, .timeWaitDone, by decide +kernel, rfl, Or.inr (Or.inl rfl)⟩
+  exact .inl ⟨19, twEnd, .timeWaitDone, by decide +kernel, rfl, Or.inr (Or.inl rfl)⟩
 
 /-- The active side sends no <SYN,ACK>. -/
 theorem wit_timestampOffer : TimestampOfferOk agreed wit false := by

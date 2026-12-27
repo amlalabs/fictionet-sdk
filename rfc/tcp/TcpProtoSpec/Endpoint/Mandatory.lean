@@ -28,8 +28,9 @@ variable {Message : Type}
 /-- Reverse soundness of upward `Report` entries (RFC 9293 §§3.6 MUST-12,
 3.8.3 MUST-20, 3.8.5 MUST-32/33, 3.9.1.8 MUST-47, 3.10.4, 3.10.8):
 every `.report t r` must be backed by the corresponding qualifying event:
-* `.closedNormally`: in the response to `.wire (.closed _ .finished)`, `.timeWaitDone` or `.handOff`;
-* `.aborted`: in the response to a peer `.reset`, `.wire (.closed _ .abort)`,
+* `.closedNormally`: in the response to `.wire (.closed _ .finished)`, `.timeWaitDone` or `.handOff`, or to a
+  peer `.reset` taken in TIME-WAIT;
+* `.aborted`: in the response to a peer `.reset` taken in another state, `.wire (.closed _ .abort)`,
   `.wire (.closed _ .timeout)`, `.user _ .abort`, or `.reclaimed`;
 * `.refused`: in the response to a peer `.reset` taken in SYN-RECEIVED;
 * `.closing`: in the response to `.user _ .close` in `Phase.start` or `.synSent` with queued data;
@@ -50,10 +51,13 @@ def ReportSoundOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)
   ∀ i t (r : Report), tr[i]? = some (Entry.report t r) →
     match r with
     | .closedNormally =>
-      ∃ j tc c, inResponse tr j i = true ∧ tr[j]? = some (.wire (.closed tc c)) ∧
-        (c = .finished ∨ c = .timeWaitDone ∨ c = .handOff)
+      (∃ j tc c, inResponse tr j i = true ∧ tr[j]? = some (.wire (.closed tc c)) ∧
+        (c = .finished ∨ c = .timeWaitDone ∨ c = .handOff)) ∨
+      (∃ j x m, inResponse tr j i = true ∧ tr[j]? = some (.received x m) ∧ x.d.action = .reset ∧
+        timeWait a (proj (tr.take j)) = true)
     | .aborted =>
-      (∃ j x m, inResponse tr j i = true ∧ tr[j]? = some (.received x m) ∧ x.d.action = .reset) ∨
+      (∃ j x m, inResponse tr j i = true ∧ tr[j]? = some (.received x m) ∧ x.d.action = .reset ∧
+        timeWait a (proj (tr.take j)) = false) ∨
       (∃ j tc, inResponse tr j i = true ∧ tr[j]? = some (.wire (.closed tc .abort))) ∨
       (∃ j tc, inResponse tr j i = true ∧ tr[j]? = some (.wire (.closed tc .timeout))) ∨
       (∃ j tu, inResponse tr j i = true ∧ tr[j]? = some (.user tu .abort)) ∨
