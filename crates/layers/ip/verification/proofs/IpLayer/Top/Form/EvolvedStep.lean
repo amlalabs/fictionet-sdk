@@ -113,11 +113,11 @@ def ipEvolvedTime (c₀ : Config) : IpEvolvedEv → Option Nat
 /-- Initial state predicate for `ipEvolvedRfc`: `g4` and `g6` are the groups joined at the
 start; the RFC state starts as IP's host of `c₀` does (`Whole.Hosts.Start`: the IPv6 table of
 `six₀`, `c₀`'s loopback setting and reassembly timeout), with the places `six₀` names, for
-addresses and for datagrams in reassembly. -/
+addresses and for datagrams in reassembly. Its clock stands at 0 until an event brings a time. -/
 def ipEvolvedStart (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop) (st : IpEvolvedState) : Prop :=
   (st.gateway4 = c₀.gateway4 ∧ st.anyIp = c₀.any_ip ∧ st.groups4 = g4 ∧ st.groups6 = g6 ∧
-    st.timeout4 = c₀.reassembly_timeout_ms ∧ st.places6 = six₀.places) ∧
+    st.timeout4 = c₀.reassembly_timeout_ms ∧ st.places6 = six₀.places ∧ st.q.aged = 0) ∧
   st.addrs4 = e4₀ ∧ st.routes4 = [] ∧ st.default4 = 0 ∧ st.routes6 = [] ∧ st.default6 = 0 ∧
   Whole.State.Initial st.q ∧ (hostsOfConfig c₀ c₀.gateway4 e4₀ g4 g6 six₀.table six₀.slots).Start st.q ∧ ctor st.q
 

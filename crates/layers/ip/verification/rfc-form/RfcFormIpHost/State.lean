@@ -195,7 +195,7 @@ structure State where
   /-- Octets of IPv4 payload backed by one configured reassembly slot. When the
   backing storage is unspecified, the host configuration supplies EMTU_R. -/
   reassembly_data4 : Option Nat := none
-  /-- When the host last aged its learned estimates (`Ev.age`); no rule reads it. -/
+  /-- When the host last aged its learned estimates (`Ev.age`). The rules on routes read it as the host's clock. -/
   aged : Nat := 0
   /-- The IPv6 addresses and default router as the link's reports leave them. -/
   six : Six := ⟨[], [], none, none⟩
