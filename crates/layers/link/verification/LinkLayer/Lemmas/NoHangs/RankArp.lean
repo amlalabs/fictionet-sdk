@@ -6,8 +6,8 @@ import LinkLayer.Effect.RequestHeader
 /-! # The ARP failure pass and `request_header` do not raise `nhRank`
 
 The failure pass empties each spent row it has room to report: each one
-lowers the unresolved count by one and nothing else of the rank moves but
-the ARP flag (`scan_unresolved`, `scan_rank`). `request_header` runs the
+lowers the requests left by one and nothing else of the rank moves but
+the ARP flag (`scan_asks`, `scan_rank`). `request_header` runs the
 pass, then answers a header and changes nothing more, or answers none and
 sets `arp_due` to `next_arp` or `U64.max - 1`, which puts the ARP flag down
 (`request_header_rank`). -/
@@ -19,27 +19,20 @@ set_option autoImplicit false
 
 namespace LinkNoHangs
 
-theorem countP_set_nh {α : Type} (p : α → Bool) :
+theorem sum_map_set {α : Type} (f : α → Nat) :
     ∀ (l : List α) (i : Nat) (v : α) (hi : i < l.length),
-      (l.set i v).countP p + (if p (l[i]'hi) then 1 else 0) = l.countP p + (if p v then 1 else 0)
+      ((l.set i v).map f).sum + f (l[i]'hi) = (l.map f).sum + f v
   | [], _, _, hi => absurd hi (Nat.not_lt_zero _)
   | x :: xs, 0, v, _ => by
-    simp only [List.set_cons_zero, List.countP_cons, List.getElem_cons_zero]; omega
+    simp only [List.set_cons_zero, List.map_cons, List.sum_cons, List.getElem_cons_zero]; omega
   | x :: xs, i + 1, v, hi => by
-    have ih := countP_set_nh p xs i v (Nat.lt_of_succ_lt_succ hi)
-    simp only [List.set_cons_succ, List.countP_cons, List.getElem_cons_succ]; omega
+    have ih := sum_map_set f xs i v (Nat.lt_of_succ_lt_succ hi)
+    simp only [List.set_cons_succ, List.map_cons, List.sum_cons, List.getElem_cons_succ]; omega
 
-/-- Whether an ARP row is being resolved. -/
-def isUnresolved (n : Neighbour) : Bool :=
-  LinkEffect.isPending n.kept
-
-theorem unresolvedCount_eq (s : ArrayLink) :
-    unresolvedCount s = s.neighbours.val.countP isUnresolved := rfl
-
-/-- Each failed row lowers the unresolved count by one. -/
-theorem scan_unresolved {now : U64} {i : Nat} {s f : ArrayLink} {failed : List U32}
+/-- Each failed row lowers the requests left by one. -/
+theorem scan_asks {now : U64} {i : Nat} {s f : ArrayLink} {failed : List U32}
     (scan : ArpFailureScan now i s f failed) :
-    unresolvedCount f + failed.length = unresolvedCount s := by
+    arpAsksLeft f + failed.length = arpAsksLeft s := by
   induction scan with
   | done _ => simp
   | skip _ _ _ ih => exact ih
@@ -47,14 +40,13 @@ theorem scan_unresolved {now : U64} {i : Nat} {s f : ArrayLink} {failed : List U
     have hj : index < s.neighbours.val.length := (List.getElem?_eq_some_iff.mp step.entry).1
     have hrow : s.neighbours.val[index]'hj = row := (List.getElem?_eq_some_iff.mp step.entry).2
     obtain ⟨nw, hnw, p2⟩ : ∃ nw : Neighbour,
-        updated.neighbours.val = s.neighbours.val.set index nw ∧ isUnresolved nw = false :=
+        updated.neighbours.val = s.neighbours.val.set index nw ∧ asksLeft nw = 0 :=
       ⟨_, step.neighbours, rfl⟩
-    have h := countP_set_nh isUnresolved s.neighbours.val index nw hj
-    have hk : LinkEffect.isPending row.kept := step.due.1
-    have p1 : isUnresolved row = true := by simp [isUnresolved, hk]
+    have h := sum_map_set asksLeft s.neighbours.val index nw hj
+    have p1 : asksLeft row = 1 := by
+      rw [asksLeft, ite_eq_left step.due.1, step.due.2.1, LinkEffect.arp_attempts_eq]; rfl
     rw [hrow, p1, p2] at h
-    simp only [↓reduceIte, Bool.false_eq_true] at h
-    simp only [unresolvedCount_eq] at ih ⊢
+    unfold arpAsksLeft at ih ⊢
     rw [hnw] at ih
     rw [List.length_cons]
     omega
@@ -86,9 +78,9 @@ theorem scan_rank {now : U64} {i : Nat} {s f : ArrayLink} {failed : List U32}
     (scan : ArpFailureScan now i s f failed) :
     nhRank f ≤ nhRank s ∧ (failed ≠ [] → nhRank f < nhRank s) := by
   obtain ⟨core, due, -⟩ := scan_keeps scan
-  have u := scan_unresolved scan
+  have u := scan_asks scan
   have lt : failed ≠ [] → nhRank f < nhRank s := fun ne =>
-    nhRank_lt_of_unresolved (le_of_eq core)
+    nhRank_lt_of_asks (le_of_eq core)
       (by have := List.length_pos_iff.mpr ne; omega) (le_of_eq due)
   refine ⟨?_, lt⟩
   cases failed with

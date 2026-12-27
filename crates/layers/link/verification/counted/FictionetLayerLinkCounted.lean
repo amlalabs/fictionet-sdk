@@ -74,6 +74,7 @@ public import FictionetLayerLinkCounted.Link_prepare_header
 public import FictionetLayerLinkCounted.Link_pull_owed
 public import FictionetLayerLinkCounted.Link_queue_up
 public import FictionetLayerLinkCounted.Link_ready_at
+public import FictionetLayerLinkCounted.Link_rearm_arp
 public import FictionetLayerLinkCounted.Link_remember_neighbour
 public import FictionetLayerLinkCounted.Link_request_header
 public import FictionetLayerLinkCounted.Link_resolution_failed

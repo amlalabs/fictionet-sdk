@@ -197,8 +197,9 @@ theorem LinkClockRel.address4_step {c₀ : _root_.Link.Calls.Config}
     ∃ s', Link.address4 Mem s rq = ok s' ∧ s'.now = s.now ∧
       LinkClockRel c₀ s' targetClock (l ++ [.directAddress4 (readAddress4Request rq)]) h := by
   obtain ⟨cs, body⟩ := rel
-  obtain ⟨s_t', hrun_t, cs', body'⟩ := LinkConfigRel.address4_step ⟨cs, body.at_target⟩ rq
-  obtain ⟨s', hrun, rfl⟩ := (link_address4_with_now s targetClock rq s_t').mp hrun_t
+  obtain ⟨s', hrun, cs', body'⟩ :=
+    LinkConfigRel.address4_step_at (clock := s.now) ⟨cs, body.at_target⟩ rq
+  have hrun : Link.address4 Mem s rq = ok s' := hrun
   have hnow : s'.now = s.now := (LinkEffect.address4_keeps_parts Mem hrun).now
   exact ⟨s', hrun, hnow, cs', ⟨hnow.symm ▸ body.clock_le, body'⟩⟩
 

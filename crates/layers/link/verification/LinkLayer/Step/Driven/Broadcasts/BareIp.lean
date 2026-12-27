@@ -38,9 +38,9 @@ theorem set_broadcasts_keeps_bare {c : _root_.Link.Calls.Config} {s s' : ArrayLi
   obtain ⟨q, hrun, hkept, inv⟩ := rel
   have quiet := quiet_of_callsOnly hkept calls
   have agree := LinkLayerReceive.set_ipv4_broadcasts_agrees s s' c.station bs run
-  obtain ⟨places, len, due, nextArp, rfl⟩ := set_broadcasts_unused Mem s s' bs unused run
-  obtain rfl := Library.ok_inj (nextArp.symm.trans (LinkLayerTop.next_arp_idle
-    (s := { s with ipv4_broadcasts := places, broadcasts_len := len }) inv.nb_idle))
+  obtain ⟨places, len, due, rearm, rfl⟩ := set_broadcasts_unused Mem s s' bs unused run
+  obtain rfl := (LinkLayerArp.ArpRearmed.of_run rearm).idle fun n member =>
+    ⟨(inv.nb_idle n member).1, (inv.nb_idle n member).2.2⟩
   exact ⟨q, runs_withBroadcasts _ quiet hrun, kept_withBroadcasts _ quiet hkept,
     { inv with arp_due_max := rfl, station_broadcasts := agree }⟩
 

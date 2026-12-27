@@ -294,6 +294,9 @@ public import FictionetLayerLink.Groups.Link_set_addresses_loop
 public import FictionetLayerLink.Groups.Link_ready_at
 public import FictionetLayerLink.Groups.Link_neighbours_len
 public import FictionetLayerLink.Groups.Link_next_arp_loop
+public import FictionetLayerLink.Groups.Link_ask_at
+public import FictionetLayerLink.Groups.Link_freed_at_loop
+public import FictionetLayerLink.Groups.Link_rearm_arp
 public import FictionetLayerLink.Groups.Link_trim_neighbours_loop
 public import FictionetLayerLink.Groups.Link_forget_neighbour_hint
 public import FictionetLayerLink.Groups.Link_broadcast4_loop
@@ -324,7 +327,6 @@ public import FictionetLayerLink.Groups.Link_takes_known
 public import FictionetLayerLink.Groups.Link_first_wanted_loop
 public import FictionetLayerLink.Groups.Link_place_to_teach
 public import FictionetLayerLink.Groups.Link_place_to_add
-public import FictionetLayerLink.Groups.Link_freed_at_loop
 public import FictionetLayerLink.Groups.Link_lookup_slot
 public import FictionetLayerLink.Groups.Link_cached_link
 public import FictionetLayerLink.Groups.Link_lookup
@@ -334,7 +336,6 @@ public import FictionetLayerLink.Groups.Link_forget_failure_loop
 public import FictionetLayerLink.Groups.Link_learn
 public import FictionetLayerLink.Groups.Link_arp
 public import FictionetLayerLink.Groups.Link_failed4_loop
-public import FictionetLayerLink.Groups.Link_ask_at
 public import FictionetLayerLink.Groups.Link_resolve4
 public import FictionetLayerLink.Groups.Link_wanted_loop
 public import FictionetLayerLink.Groups.Link_resolution_failed_closure

@@ -8,9 +8,8 @@ import LinkLayer.Inv.State.NewTick
 
 `emit` writes the head owed frame (`pop_owed`: the core keeps or falls),
 else the ND frame ready (`write_nd_ready_rank`, from `RankNd`), else the
-ARP request that goes next (`write_request_rank`: one row's count and time
-move, its state stays, and `arp_due` becomes `next_arp`, which puts the ARP
-flag down). `unsent` notes a refused DAD probe (`dad_refused_rank`) or
+ARP request that goes next (`write_request_rank`: one request less is
+left, which outweighs the ARP flag). `unsent` notes a refused DAD probe (`dad_refused_rank`) or
 drops the frame by writing it to scratch, after `request_header` for an ARP
 request (`drop_unsent_rank`). None raises the rank (`emit_rank`,
 `unsent_rank`). -/
@@ -22,18 +21,7 @@ set_option autoImplicit false
 
 namespace LinkNoHangs
 
-/-- A link that stored `next_arp` of a link with its ARP table has the ARP
-flag down. -/
-theorem arp_after_next {s' t : ArrayLink} {d : U64}
-    (hd : fictionet_layer_link.Link.next_arp Mem t = ok d)
-    (addr : s'.addresses_len = t.addresses_len) (nb : s'.neighbours = t.neighbours)
-    (arp : s'.arp_due = d) : arpFlag s' = 0 := by
-  apply arpFlag_zero
-  rw [arp, next_arp_val hd, pureExactArpDue_congr addr nb]
-  omega
-
-/-- **Writing the ARP request keeps the rank's core and table, and puts the
-ARP flag down.** -/
+/-- **Writing the ARP request lowers the rank**: one request less is left. -/
 theorem write_request_rank {s s' : ArrayLink} {out out' : Slice U8}
     (run : fictionet_layer_link.Link.write_request Mem s out = ok (s', out')) :
     nhRank s' ≤ nhRank s := by
@@ -57,10 +45,11 @@ theorem write_request_rank {s s' : ArrayLink} {out out' : Slice U8}
   obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨n1, back⟩, hmut, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
-  obtain ⟨sent, -, run⟩ := Library.bind_ok_inv run
+  obtain ⟨sent, counted, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-  obtain ⟨due, hdue, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, rearmed, run⟩ := Library.bind_ok_inv run
+  obtain ⟨due, rfl⟩ := LinkLayerArp.rearm_arp_frame Mem rearmed
   obtain ⟨hs', -⟩ := Prod.mk.inj (Result.ok_injective run)
   have nb8 : s.neighbours.val.length = 8 := nb_len_8 s
   have hi : idx.val < s.neighbours.val.length := by omega
@@ -68,25 +57,21 @@ theorem write_request_rank {s s' : ArrayLink} {out out' : Slice U8}
     { n1 with kept := .Unresolved, sent := sent, asked := .At s.now }
   have hget : s.neighbours.val[idx.val]'hi = n1 := by
     rw [List.getElem?_eq_getElem hi] at entry; exact Option.some.inj entry
-  have unres : unresolvedCount s' = unresolvedCount s := by
+  have fewer : arpAsksLeft s' < arpAsksLeft s := by
     rw [← hs']
-    rw [unresolvedCount_eq, unresolvedCount_eq]
+    unfold arpAsksLeft
     dsimp only
     rw [set]
-    have h := countP_set_nh isUnresolved s.neighbours.val idx.val
+    have h := sum_map_set asksLeft s.neighbours.val idx.val
       { n1 with kept := .Unresolved, sent := sent, asked := .At s.now } hi
-    rw [hget] at h
-    have p : isUnresolved { n1 with kept := .Unresolved, sent := sent, asked := .At s.now } = isUnresolved n1 := by
-      obtain ⟨_, n, at_n, pending, _⟩ := wpost.found hlt
-      obtain rfl := Option.some.inj (entry.symm.trans at_n)
-      simp [isUnresolved, pending]
-    rw [p] at h
-    omega
-  have arp : arpFlag s' = 0 :=
-    arp_after_next hdue (by rw [← hs']) (by rw [← hs']) (by rw [← hs'])
-  exact nhRank_le (le_of_eq (coreWakeRank_congr (by rw [← hs']) (by rw [← hs']) (by rw [← hs'])
-      (by rw [← hs']))) (le_of_eq unres) (by rw [arp]; exact Nat.zero_le _)
-    (le_of_eq (dueFlag_congr (by rw [← hs']) (by rw [← hs'])))
+    obtain ⟨_, n, at_n, pending, _, less, _⟩ := wpost.found hlt
+    obtain rfl := Option.some.inj (entry.symm.trans at_n)
+    have before : asksLeft n1 = 4 - n1.sent.val := ite_eq_left pending
+    have after : asksLeft { n1 with kept := .Unresolved, sent := sent, asked := .At s.now } = 4 - sent.val := rfl
+    rw [hget, before, after, Library.add_val counted] at h
+    scalar_tac
+  exact le_of_lt (nhRank_lt_of_asks (le_of_eq (coreWakeRank_congr (by rw [← hs']) (by rw [← hs'])
+    (by rw [← hs']) (by rw [← hs']))) fewer (le_of_eq (dueFlag_congr (by rw [← hs']) (by rw [← hs']))))
 
 /-- **Popping the head owed frame keeps or lowers the core and nothing
 else of the rank moves.** -/
@@ -111,7 +96,7 @@ theorem pop_owed_rank {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     have hnd : s'.nd = s.nd := by rw [fr]
     unfold coreWakeRank
     rw [hnd]; omega
-  exact nhRank_le core (le_of_eq (unresolvedCount_congr (by rw [fr])))
+  exact nhRank_le core (le_of_eq (arpAsksLeft_congr (by rw [fr])))
     (le_of_eq (arpFlag_congr (by rw [fr]) (by rw [fr]) (by rw [fr])))
     (le_of_eq (dueFlag_congr (by rw [fr]) (by rw [fr])))
 

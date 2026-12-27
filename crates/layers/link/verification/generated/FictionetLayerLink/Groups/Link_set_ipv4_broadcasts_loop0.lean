@@ -10,7 +10,7 @@ public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.NO_NEIGHBOUR
 public import FictionetLayerLink.Groups.emptied
 public import FictionetLayerLink.Groups.spaced
-public import FictionetLayerLink.Groups.Link_next_arp_loop
+public import FictionetLayerLink.Groups.Link_rearm_arp
 public import FictionetLayerLink.Groups.Link_trim_neighbours_loop
 public import FictionetLayerLink.Groups.Link_forget_neighbour_hint
 public import FictionetLayerLink.Groups.Link_broadcast_hop4
@@ -408,7 +408,6 @@ def Link.set_ipv4_broadcasts
         last_deferral := w1,
         prior_deferral := w2
       }
-  let i16 ← Link.next_arp memoryMemoryInst self1
-  ok { self1 with arp_due := i16 }
+  Link.rearm_arp memoryMemoryInst self1
 
 end fictionet_layer_link

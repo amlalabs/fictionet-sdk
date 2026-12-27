@@ -295,7 +295,7 @@ theorem bare_ip_loopback_install_address {R MB : Usize} (h : StackHost R MB)
       rw [neighbours, List.mem_replicate] at member
       rw [member.2]
       unfold fictionet_layer_link.NO_NEIGHBOUR
-      exact fun unresolved => nomatch unresolved
+      exact ⟨(nomatch ·), rfl⟩
     · next stays =>
       have held : place.val < kept.val := Nat.lt_of_not_le fun past => stays ⟨rfl, past⟩
       rcases places with none | ⟨one, head, quiet⟩

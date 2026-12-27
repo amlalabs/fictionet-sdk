@@ -82,28 +82,26 @@ private theorem linkConfigKept_append_silent {c₀ : _root_.Link.Calls.Config}
     up := by simpa [Machines.Rfc.madeUp, List.flatMap_append, hu] using hkept.up
     down := by simpa [Machines.Rfc.madeDown, List.flatMap_append, hd] using hkept.down }
 
-/-- Unconditional unchanged-clock direct `Link.address4` step under `LinkConfigRel`,
-leaving Link-to-IP history `h` unchanged. -/
-theorem LinkConfigRel.address4_step {c₀ : _root_.Link.Calls.Config}
-    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
-    (rel : LinkConfigRel c₀ s l h) (rq : fictionet_interface_packets.Address4Request) :
-    ∃ s', Link.address4 Mem s rq = ok s' ∧
-      LinkConfigRel c₀ s' (l ++ [.directAddress4 (readAddress4Request rq)]) h := by
+/-- Direct `Link.address4` under `LinkConfigRel`, made while the Link's own clock stands at `clock`:
+a poll with nothing due leaves it behind. The Link-to-IP history `h` is unchanged. -/
+theorem LinkConfigRel.address4_step_at {c₀ : _root_.Link.Calls.Config}
+    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed} {clock : U64}
+    (rel : LinkConfigRel c₀ s l h)
+    (rq : fictionet_interface_packets.Address4Request) :
+    ∃ s', Link.address4 Mem { s with now := clock } rq = ok s' ∧
+      LinkConfigRel c₀ { s' with now := s.now } (l ++ [.directAddress4 (readAddress4Request rq)]) h := by
   obtain ⟨cs, body⟩ := rel
-  obtain ⟨s', q', post⟩ := address4_spec_with_frame body.inv rq
-  have hrun := post.run
-  have hstep := post.step
-  have hinv' := post.inv
-  have hframe := post.frame
+  obtain ⟨s0, q', hrun, hstep, hinv', hframe⟩ := address4_spec_at body.inv rq
+  let s' : ArrayLink := { s0 with now := s.now }
   obtain ⟨hNd, hTable, hClock⟩ := address4_step_keeps hstep
   let cs' : LinkConfigState := { cs with state := q' }
   have heff : effectiveConfig c₀ cs' = effectiveConfig c₀ cs := rfl
   have hstep' : LinkConfigStep c₀ cs (.directAddress4 (readAddress4Request rq)) cs' := ⟨hstep, rfl, rfl⟩
-  have hNdEq : s'.nd = s.nd := by rw [hframe]
-  have hNowEq : s'.now = s.now := by rw [hframe]
-  have hOwedUpLenEq : s'.owed_up_len = s.owed_up_len := by rw [hframe]
-  have hNbEq : s'.neighbours = s.neighbours := by rw [hframe]
-  refine ⟨s', hrun, cs',
+  have hNdEq : s'.nd = s.nd := congrArg (·.nd) hframe
+  have hNowEq : s'.now = s.now := congrArg (·.now) hframe
+  have hOwedUpLenEq : s'.owed_up_len = s.owed_up_len := congrArg (·.owed_up_len) hframe
+  have hNbEq : s'.neighbours = s.neighbours := congrArg (·.neighbours) hframe
+  refine ⟨s0, hrun, cs',
     { runs := .snoc body.runs hstep'
       kept := linkConfigKept_append_silent body.runs body.kept hstep' rfl rfl rfl rfl
       plain := body.plain.direct
@@ -127,6 +125,17 @@ theorem LinkConfigRel.address4_step {c₀ : _root_.Link.Calls.Config}
         intro hsome
         have := body.quiet_next (by simpa [cs', hNowEq, hNd] using hsome)
         simpa [cs', heff, hNowEq, hNd] using this }⟩
+
+/-- The same at the Link's own clock. -/
+theorem LinkConfigRel.address4_step {c₀ : _root_.Link.Calls.Config}
+    {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+    (rel : LinkConfigRel c₀ s l h) (rq : fictionet_interface_packets.Address4Request) :
+    ∃ s', Link.address4 Mem s rq = ok s' ∧
+      LinkConfigRel c₀ s' (l ++ [.directAddress4 (readAddress4Request rq)]) h := by
+  obtain ⟨s', hrun, after⟩ := rel.address4_step_at (clock := s.now) rq
+  have hrun : Link.address4 Mem s rq = ok s' := hrun
+  have whole : ({ s' with now := s.now } : ArrayLink) = s' := by rw [← (LinkEffect.address4_keeps_parts Mem hrun).now]
+  exact ⟨s', hrun, whole ▸ after⟩
 
 /-- Direct `Link.set_ipv4_broadcasts` under `LinkConfigRel` (any ARP table), made
 while the Link's own clock may still be at an earlier `clock`: a poll with nothing due

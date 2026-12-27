@@ -39,6 +39,12 @@ theorem LinkCalled.never_deferred {config : fictionet_layer_link.memory.Config} 
   | set_hardware_addr _ ran ih => exact (set_hardware_addr_mark _ ran).trans ih
   | set_receive_limit _ ran ih => exact (set_receive_limit_mark _ ran).trans ih
 
+/-- So it puts off nothing now, and its wake is that of its timers. -/
+theorem LinkCalled.puts_nothing_off {config : fictionet_layer_link.memory.Config} {s : ArrayLink}
+    (called : LinkCalled config False s) : deferredAt s.deferred s.now = false := by
+  rw [called.never_deferred]; rfl
+
 #print axioms LinkCalled.never_deferred
+#print axioms LinkCalled.puts_nothing_off
 
 end LinkLayerTop

@@ -216,19 +216,7 @@ theorem stateInv_set_ipv4_broadcasts_at
       · cases empty
     case arpDueBound =>
       obtain ⟨w, hw⟩ := set_ipv4_broadcasts_to_run Mem _ bs s0 run
-      obtain ⟨due, answer, _, addressed⟩ := next_arp_spec w.afterTrim
-      have dueEq : w.arpDue = due := Library.ok_inj (hw.nextArpCall.symm.trans answer)
-      intro some_ n member unresolved want
-      have some' : w.afterTrim.addresses_len.val > 0 := by
-        change s0.addresses_len.val > 0 at some_
-        rwa [hw.outEq] at some_
-      have member' : n ∈ w.afterTrim.neighbours.val := by
-        change n ∈ s0.neighbours.val at member
-        rwa [hw.outEq] at member
-      have bound := (addressed some').1 n member' unresolved want
-      change s0.arp_due.val ≤ _
-      rw [hw.outEq, dueEq]
-      exact bound
+      exact (ArpRearmed.of_run (hw.rearmCall.trans (congrArg ok hw.outEq.symm))).retry
     case nbWantUnicast =>
       intro n member unresolved want
       obtain ⟨old, oldMember, _, _, rfl⟩ := looking n member unresolved

@@ -1,7 +1,7 @@
 import LinkLayer.Effect.ReceiveLimit.Receive
 import LinkLayer.Effect.ReceiveLimit.EgressBase
 import LinkLayer.Effect.SetIpv4Broadcasts
-import LinkLayer.Effect.ReceiveLimit.EgressArp
+import LinkLayer.Effect.ReceiveLimit.RearmArp
 
 /-! The IPv4 broadcasts set, with the neighbours they clear: the same under any receive limit. -/
 
@@ -56,7 +56,7 @@ theorem set_ipv4_broadcasts_kept (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (b
         refine (trim_neighbours_effect mem _ _).mpr ?_
         generalize w.afterTrim = out at trimmed ⊢
         cases trimmed with | ok asRef loop => exact .ok (s := withLimit limit w.afterLoop) asRef loop
-      nextArpCall := ((nextArp_limit mem ..).trans (nextArp_limit mem ..).symm).trans run.nextArpCall
+      rearmCall := (rearm_arp_kept mem run.rearmCall).1 limit
       outEq := by rw [run.outEq]; rfl }, ?_⟩
   have same : after.receive_limit = before.receive_limit := by
     rw [run.outEq, trim]; exact (loop_withLimit 0#usize run.loopRun).2

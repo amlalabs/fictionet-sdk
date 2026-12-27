@@ -88,8 +88,8 @@ theorem address4_step (rel : DisabledV6EthClockRel c₀ s t l h)
     ∃ next, Link.address4 Mem s request = ok next ∧
       DisabledV6EthClockRel c₀ next t (l ++ [.directAddress4 (readAddress4Request request)]) h ∧
       next.now = s.now := by
-  obtain ⟨_, run, after⟩ := rel.at_target.address4_step request
-  obtain ⟨next, native, rfl⟩ := (link_address4_with_now s t request _).mp run
+  obtain ⟨next, native, after⟩ := rel.at_target.address4_step_at (clock := s.now) request
+  have native : Link.address4 Mem s request = ok next := native
   have clock := (link_address4_native_frame native).2.1
   exact ⟨next, native, ⟨by rw [clock]; exact rel.clock_le, after⟩, clock⟩
 

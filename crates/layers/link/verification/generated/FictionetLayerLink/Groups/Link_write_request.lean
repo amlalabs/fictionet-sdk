@@ -5,7 +5,7 @@ public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.Link_neighbours_len
-public import FictionetLayerLink.Groups.Link_next_arp_loop
+public import FictionetLayerLink.Groups.Link_rearm_arp
 public import FictionetLayerLink.Groups.Link_wanted_loop
 public import FictionetLayerLink.Groups.Link_write_arp
 public section
@@ -76,7 +76,7 @@ def Link.write_request
           target := n.address,
           sender := i2
         } out
-    let i3 ← Link.next_arp memoryMemoryInst { self with neighbours := t }
-    ok ({ self with neighbours := t, arp_due := i3 }, out1)
+    let self1 ← Link.rearm_arp memoryMemoryInst { self with neighbours := t }
+    ok (self1, out1)
 
 end fictionet_layer_link

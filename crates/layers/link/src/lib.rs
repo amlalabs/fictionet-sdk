@@ -749,7 +749,7 @@ impl<M: Memory> Link<M> {
             at += 1;
         }
         self.trim_neighbours();
-        self.arp_due = self.next_arp();
+        self.rearm_arp();
     }
 
     /// Whether the attached subnets' directed broadcasts are `broadcasts`, in
@@ -872,7 +872,7 @@ impl<M: Memory> Link<M> {
                 if self.addresses_len < places.len() {
                     places[self.addresses_len] = address;
                     self.addresses_len += 1;
-                    self.arp_due = self.next_arp();
+                    self.rearm_arp();
                 }
             }
             Address4Request::Withdraw(address) => self.withdraw4(address),
@@ -891,7 +891,7 @@ impl<M: Memory> Link<M> {
         close_up(places, at, self.addresses_len);
         self.addresses_len -= 1;
         places[self.addresses_len] = 0;
-        self.arp_due = self.next_arp();
+        self.rearm_arp();
     }
 
     /// Drops the queued ARP replies that say `address` is at this host.
@@ -1534,6 +1534,18 @@ impl<M: Memory> Link<M> {
             at += 1;
         }
         due
+    }
+
+    /// Sets the ARP wake anew: when a wanted request is ready or, for a
+    /// lookup that found the table full, when a place frees. Whether such a
+    /// lookup waits is not known here, so with a full table one wake may find
+    /// nothing to do.
+    fn rearm_arp(&mut self) {
+        self.arp_due = self.next_arp();
+        let freed = self.freed_at();
+        if (self.addresses_len > 0) & (self.now < freed) {
+            self.ask_at(freed);
+        }
     }
 
     /// Whether a next hop is cooling down after exhausting address resolution.
@@ -2216,7 +2228,7 @@ impl<M: Memory> Link<M> {
             sender: self.addresses.as_ref()[0],
         };
         self.write_arp(&request, out);
-        self.arp_due = self.next_arp();
+        self.rearm_arp();
     }
 
     /// Tells IP of each lookup that had no answer for a second after its

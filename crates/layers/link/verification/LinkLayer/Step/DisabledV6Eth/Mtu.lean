@@ -276,10 +276,12 @@ theorem write_request_withMtu (mtu : U32) (s : ArrayLink) (out : Slice U8) :
     have hout1' : Link.write_arp Mem { s with device_mtu := mtu, nd := { s.nd with link_mtu := mtu }, neighbours := t } req out = ok out1 := by
       exact (write_arp_withMtu mtu { s with neighbours := t } req out).trans hout1
     rw [hout1', Std.bind_ok]
-    obtain ⟨due1, hdue1, h⟩ := bind_ok_elim h
-    have hdue1' : Link.next_arp Mem { s with device_mtu := mtu, nd := { s.nd with link_mtu := mtu }, neighbours := t } = ok due1 := by
-      exact (next_arp_withMtu mtu { s with neighbours := t }).trans hdue1
-    rw [hdue1', Std.bind_ok]
+    obtain ⟨s1, rearmed, h⟩ := bind_ok_elim h
+    have rearmed' : Link.rearm_arp Mem { s with device_mtu := mtu, nd := { s.nd with link_mtu := mtu }, neighbours := t } =
+        ok { withMtu mtu { s with neighbours := t } with arp_due := s1.arp_due } :=
+      LinkLayerArp.rearm_arp_same (s := { s with neighbours := t }) rfl rfl rfl rearmed
+    rw [rearmed', Std.bind_ok]
+    obtain ⟨due1, rfl⟩ := LinkLayerArp.rearm_arp_frame Mem rearmed
     rw [ok.injEq, Prod.mk.injEq] at h; rcases h with ⟨rfl, rfl⟩
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
@@ -513,7 +515,7 @@ theorem address4_withMtu (mtu : U32) (s : ArrayLink) (rq : fictionet_interface_p
   have kept := LinkEffect.address4_keeps_parts Mem h
   have same : t' = withMtu mtu s' := by
     rw [LinkEffect.address4_frame Mem run, like.addresses, like.count, like.owed, like.owedStart, like.owedLen,
-      like.due rfl rfl]
+      like.due rfl rfl rfl]
     conv_rhs => rw [shape]
     rfl
   exact ⟨by rw [run, same], kept.device_mtu, kept.nd, kept.due⟩

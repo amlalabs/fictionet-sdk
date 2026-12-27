@@ -13,14 +13,14 @@ public import FictionetLayerLink.Groups.emptied
 public import FictionetLayerLink.Groups.Link_ready_at
 public import FictionetLayerLink.Groups.Link_neighbours_len
 public import FictionetLayerLink.Groups.Link_next_arp_loop
+public import FictionetLayerLink.Groups.Link_ask_at
+public import FictionetLayerLink.Groups.Link_freed_at_loop
 public import FictionetLayerLink.Groups.Link_forget_neighbour_hint
 public import FictionetLayerLink.Groups.Link_arp_group4
 public import FictionetLayerLink.Groups.Link_place_of_loop0
 public import FictionetLayerLink.Groups.Link_held
 public import FictionetLayerLink.Groups.Link_place_for
-public import FictionetLayerLink.Groups.Link_freed_at_loop
 public import FictionetLayerLink.Groups.Link_failed4_loop
-public import FictionetLayerLink.Groups.Link_ask_at
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.Link_next_arp_loop
+public import FictionetLayerLink.Groups.Link_rearm_arp
 public import FictionetLayerLink.Groups.Link_place4_loop
 public import FictionetLayerLink.Groups.close_up_loop
 public import FictionetLayerLink.Groups.Link_drop_owed_arp_loop
@@ -52,9 +52,7 @@ def Link.withdraw4
     let i ← self1.addresses_len - 1#usize
     let places2 ← Slice.update places1 i 0#u32
     let t := as_mut_back places2
-    let i1 ←
-      Link.next_arp memoryMemoryInst
-        { self1 with addresses := t, addresses_len := i }
-    ok { self1 with addresses := t, addresses_len := i, arp_due := i1 }
+    Link.rearm_arp memoryMemoryInst
+      { self1 with addresses := t, addresses_len := i }
 
 end fictionet_layer_link

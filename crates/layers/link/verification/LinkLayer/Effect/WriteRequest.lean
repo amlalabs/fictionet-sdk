@@ -1,6 +1,7 @@
 import LinkLayer.Effect.Pending
 import FictionetLayerLink
 import Library
+import LinkLayer.Lemmas.Arp.Rearm
 import LinkLayer.Record.SameTactic
 
 /-! # `Link::write_request`: what it changes
@@ -61,7 +62,8 @@ theorem write_request_effect (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
     obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, rearmed, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, rfl⟩ := LinkLayerArp.rearm_arp_frame mem rearmed
     have e := (Prod.mk.inj (Library.ok_inj run)).1
     subst e
     exact {

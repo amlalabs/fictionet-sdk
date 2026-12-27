@@ -1,6 +1,6 @@
 import FictionetLayerLinkCounted.close_up_loop
 import FictionetLayerLinkCounted.Link_place4_loop
-import LinkWork.NextArp
+import LinkWork.RearmArp
 import LinkLayer.Lemmas.Arp.Ring
 import Library
 import FictionetLayerLinkCounted.Link_address4
@@ -68,10 +68,9 @@ theorem Link.place4_configured_work (self : ArrayLink) (address : U32) :
   simp only [Slice.len_val, Slice.length, Array.val_to_slice, self.addresses.property]
   decide
 
-theorem Link.next_arp_configured_work (self : ArrayLink) :
-    Bounded (Link.next_arp Mem self)
-      (1 + (Link.neighbours_len.cost + 8 * (2 + pending.cost + Link.ready_at.cost))) := by
-  apply Link.next_arp.work (N := 8)
+theorem Link.rearm_arp_configured_work (self : ArrayLink) :
+    Bounded (Link.rearm_arp Mem self) (Link.rearmWork 8) := by
+  apply Link.rearm_arp.work (N := 8)
   intro count run
   rw [LinkLayerArp.neighbours_len_eq] at run
   have eq := Library.ok_inj run
@@ -137,9 +136,9 @@ theorem close_up_configured_work (table : Array U32 4#usize) (at_ limit : Usize)
 
 theorem Link.install4_configured_work (self : ArrayLink) (address : U32) :
     Bounded (Link.address4 Mem self (fictionet_interface_packets.Address4Request.Install address))
-      (8 + (1 + (Link.neighbours_len.cost + 8 * (2 + pending.cost + Link.ready_at.cost)))) := by
-  let D := 1 + (Link.neighbours_len.cost + 8 * (2 + pending.cost + Link.ready_at.cost))
-  have most : 5 ≤ D := by dsimp only [D]; omega
+      (8 + Link.rearmWork 8) := by
+  let D := Link.rearmWork 8
+  have most : 5 ≤ D := by dsimp only [D]; unfold Link.rearmWork; omega
   change Bounded (Link.address4 Mem self (.Install address)) (1 + (6 + (1 + D)))
   unfold Link.address4
   apply Bounded.bind_tick
@@ -167,10 +166,7 @@ theorem Link.install4_configured_work (self : ArrayLink) (address : U32) :
       intro places _
       apply Bounded.bind_lift
       intro len _
-      apply (Bounded.bind (K₂ := 0) (Link.next_arp_configured_work
-        { self with addresses := back places, addresses_len := len }))
-      intro deadline
-      exact Bounded.pure_le _ _
+      exact Link.rearm_arp_configured_work { self with addresses := back places, addresses_len := len }
     · exact Bounded.pure_le _ _
 
 end fictionet_layer_link.Counted

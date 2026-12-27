@@ -9,8 +9,11 @@ import LinkLayer.Inv.State.Ring
   every live resolution (`ResolutionCapacity`). The no-hangs lemmas are
   stated on it, so one proof serves both Ethernet relations.
 * `nhRank s`: the rank of `NoHangs.wakes`, built on the progress proof's
-  `coreWakeRank`: `4 * (coreWakeRank + unresolved ARP rows) +
-  2 * [arp_due < min next_arp (U64.max - 1)] + [due < next_due]`. The ARP
+  `coreWakeRank`: `4 * (coreWakeRank + ARP requests left) +
+  2 * [arp_due < min next_arp (U64.max - 1)] + [due < next_due]`. A request
+  written counts one less, which outweighs the ARP flag: with the table full
+  the timer is then at the first place to come free, before the next
+  request. The ARP
   flag reads the next request's time short of the never-deadline, as
   `request_header` stores it at the clock's end with every place held:
   against `next_arp` itself a quiet due rest there keeps the rank
@@ -29,13 +32,17 @@ namespace LinkNoHangs
 def NhGround (s : ArrayLink) : Prop :=
   ∃ c q, StateInv c s q ∧ SolicitAtInv s ∧ ResolutionCapacity s
 
-/-- The ARP rows still being resolved. -/
-def unresolvedCount (s : ArrayLink) : Nat :=
-  s.neighbours.val.countP fun n => LinkEffect.isPending n.kept
+/-- The requests left to an ARP row being resolved, and one more until it fails. -/
+def asksLeft (n : Neighbour) : Nat :=
+  if LinkEffect.isPending n.kept then 4 - n.sent.val else 0
+
+/-- `asksLeft` of all ARP rows. -/
+def arpAsksLeft (s : ArrayLink) : Nat :=
+  (s.neighbours.val.map asksLeft).sum
 
 /-- **The rank of `NoHangs.wakes`.** -/
 noncomputable def nhRank (s : ArrayLink) : Nat :=
-  4 * (coreWakeRank s + unresolvedCount s) +
+  4 * (coreWakeRank s + arpAsksLeft s) +
     2 * (if s.arp_due.val < min (pureExactArpDue s) (U64.max - 1) then 1 else 0) +
     (if s.due.val < pureNextDue s then 1 else 0)
 

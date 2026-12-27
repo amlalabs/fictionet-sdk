@@ -335,7 +335,8 @@ theorem write_request_drop {s s' : ArrayLink} (idx : Usize) (out out' : Slice U8
     exact hcount_val
   obtain ⟨_, -, hwr⟩ := bind_ok_elim hwr
   obtain ⟨_, -, hwr⟩ := bind_ok_elim hwr
-  obtain ⟨_, -, hwr⟩ := bind_ok_elim hwr
+  obtain ⟨_, rearmed, hwr⟩ := bind_ok_elim hwr
+  obtain ⟨_, rfl⟩ := LinkLayerArp.rearm_arp_frame Mem rearmed
   rw [ok.injEq, Prod.mk.injEq] at hwr
   obtain ⟨hs'_eq, -⟩ := hwr
   let n_new : Neighbour := { n1 with kept := .Unresolved, sent, asked := .At s.now }
