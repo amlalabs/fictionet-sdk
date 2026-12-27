@@ -1911,7 +1911,7 @@ impl<M: Memory> Host<M> {
     }
 
     /// The IPv4 maximum datagram lifetime in milliseconds.
-    const fn identification_lifetime(&self) -> u64 {
+    pub(crate) const fn identification_lifetime(&self) -> u64 {
         if self.config.reassembly_timeout_ms > 120_000 {
             self.config.reassembly_timeout_ms
         } else {
@@ -3004,6 +3004,8 @@ impl<M: Memory> Layer for Ip<M> {
     #[inline(never)]
     fn emit(&mut self, now: u64, out: &mut [u8]) {
         let _ = self.host.tick(now);
+        let lifetime = self.host.identification_lifetime();
+        self.host.ident4.left(self.host.now, lifetime);
         self.host.icmp.pop_into(out);
     }
 
@@ -3086,7 +3088,8 @@ impl<M: Memory> Layer for Ip<M> {
                             protocol: request.protocol,
                         };
                         let lifetime = host.identification_lifetime();
-                        host.ident4.take(tuple, host.now, lifetime)
+                        host.ident4
+                            .take(tuple, host.now, lifetime, host.icmp.len > 0)
                     }
                 };
                 let header = ipv4::Outgoing {

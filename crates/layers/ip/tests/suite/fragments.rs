@@ -1966,7 +1966,7 @@ fn a_time_exceeded_quotes_as_much_as_576_octets_hold() {
 }
 
 /// The quote of a Destination Unreachable is cut to the path's MTU when a Fragmentation Needed
-/// lowered it below 576: the error is sent with DF set, so a longer one would not arrive.
+/// lowered it below 576, as Linux's `__icmp_send` cuts it to `dst_mtu`.
 #[test]
 fn a_destination_unreachable_fits_the_mtu_of_its_path() {
     let mut l = ip();
@@ -2024,6 +2024,31 @@ fn an_icmp_error_may_be_fragmented_on_its_path() {
         }
         assert_ne!(identifications[0], identifications[1]);
     }
+}
+
+/// The Identification of an ICMP message counts from when the message leaves, however long it waited:
+/// while it waits, and for its lifetime after, the messages to the same host take the numbers that
+/// follow it, so no two alive together share one (RFC 6864 section 4.3).
+#[test]
+fn an_icmp_error_that_waited_keeps_its_identification_to_itself() {
+    let mut l = ip();
+    let owe = |l: &mut Layer4, now| {
+        let datagram = frag4(200, 16, 0, false, 0, &counting(8));
+        let Arrival::Up(up) = l.arrive(now, v4in(&datagram)) else {
+            panic!("a datagram to this host goes up");
+        };
+        l.refused(now, PairRefusal::Neither(up));
+    };
+    let identification = |m: &[u8]| u16::from_be_bytes([m[4], m[5]]);
+    owe(&mut l, 1);
+    owe(&mut l, 200_000);
+    let out = drain(&mut l, 400_000);
+    assert_eq!(out.len(), 2);
+    let first = identification(&out[0]);
+    assert_eq!(identification(&out[1]), first.wrapping_add(1));
+    owe(&mut l, 500_000);
+    let out = drain(&mut l, 500_000);
+    assert_eq!(identification(&out[0]), first.wrapping_add(2));
 }
 
 /// An Echo Reply leaves with Don't Fragment clear, as Linux's does, so the answer to a long Echo

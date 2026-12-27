@@ -12,6 +12,7 @@ use fictionet_proto_ip::icmp::{self, Echo, NextHopMtu};
 use fictionet_proto_ip::ip::{Direction, protocol};
 use fictionet_proto_ip::ipv4::{self, Header as V4, Outgoing};
 
+use crate::id4::Tuple;
 use crate::reasm::{Key, Phase, Placed, Reasm, Version, ecn_of};
 use crate::routes::{is_unicast4, lookup4};
 use crate::{Above, Acquiring, Cidr4, Host, Ip, Memory, Refused, UDP, mask4};
@@ -780,7 +781,9 @@ fn quoted<'a, M: Memory>(
 /// datagram written into the next place of the ICMP queue and queued for
 /// the next hop to `to`: its octets after the IP and ICMP headers, `data`,
 /// copied in first, then the ICMP header and its checksum, then the IP
-/// header (RFC 792; RFC 791 3.1; RFC 6864 atomic `DF=1`, `ID=0`).
+/// header (RFC 792; RFC 791 3.1). Don't Fragment is clear, as Linux's ICMP
+/// socket leaves it (`IP_PMTUDISC_DONT`): a router with a narrower next link
+/// cuts the message into fragments and does not drop it.
 fn send<M: Memory>(host: &mut Host<M>, ends: (u32, u32), message: icmp::Message, data: &[u8]) {
     let (from, to) = ends;
     let length = HEADER + 8 + data.len();
@@ -791,6 +794,8 @@ fn send<M: Memory>(host: &mut Host<M>, ends: (u32, u32), message: icmp::Message,
         return;
     };
     let ttl = host.config.hop_limit;
+    let lifetime = host.identification_lifetime();
+    let waiting = host.icmp.len > 0;
     let Some(place) = host.icmp.slot() else {
         return;
     };
@@ -807,10 +812,15 @@ fn send<M: Memory>(host: &mut Host<M>, ends: (u32, u32), message: icmp::Message,
         return;
     }
     let _ = icmp::seal4(&mut out[HEADER..]);
+    let tuple = Tuple {
+        source: from,
+        destination: to,
+        protocol: ICMP,
+    };
     let outgoing = Outgoing {
         tos: 0,
-        identification: 0,
-        dont_fragment: true,
+        identification: host.ident4.take(tuple, host.now, lifetime, waiting),
+        dont_fragment: false,
         ttl,
         protocol: ICMP,
         source: from,
