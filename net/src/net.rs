@@ -386,6 +386,16 @@ use crate::wire::{
     EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, IpListenEndpoint, Ipv4Address,
 };
 
+/// Runs its closure when dropped: gives a row just taken back when the
+/// caller's settings closure panics. Forgotten once that closure has returned.
+struct OnUnwind<F: FnMut()>(F);
+
+impl<F: FnMut()> Drop for OnUnwind<F> {
+    fn drop(&mut self) {
+        (self.0)();
+    }
+}
+
 /// The interface and every socket: one network. It owns the sockets; the
 /// program holds handles to them.
 pub struct Net<
@@ -691,7 +701,11 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     ) -> Result<TcpListener, Error> {
         let local = local.into().into();
         let (h, mut options) = self.new_tcp()?;
+        let back = OnUnwind(|| {
+            let _ = self.sockets.remove_tcp(h);
+        });
         change(&mut options);
+        core::mem::forget(back);
         self.listen_row(h, local, options)
     }
 
@@ -826,7 +840,11 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
         let remote = remote.into().into();
         let local = local.into().into();
         let (h, mut options) = self.new_tcp()?;
+        let back = OnUnwind(|| {
+            let _ = self.sockets.remove_tcp(h);
+        });
         change(&mut options);
+        core::mem::forget(back);
         self.connect_row(h, remote, local, &options)
     }
 
@@ -862,7 +880,11 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     ) -> Result<UdpSocket, Error> {
         let local = local.into().into();
         let (h, mut options) = self.new_udp()?;
+        let back = OnUnwind(|| {
+            let _ = self.sockets.remove_udp(h);
+        });
         change(&mut options);
+        core::mem::forget(back);
         self.bind_row(h, local, options)
     }
 
