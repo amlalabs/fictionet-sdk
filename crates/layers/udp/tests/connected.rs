@@ -44,13 +44,35 @@ fn request(payload: u32) -> IpSend<u32, ()> {
     }
 }
 
+/// The endpoints of a packet from `source` to `destination`.
+fn ends(source: Address, destination: Address) -> DatagramEndpoints {
+    match (source, destination) {
+        (Address::V4(source), Address::V4(destination)) => DatagramEndpoints::V4 {
+            source: u32::from_be_bytes(source),
+            destination: u32::from_be_bytes(destination),
+        },
+        (Address::V6(source), Address::V6(destination)) => DatagramEndpoints::V6 {
+            source: u128::from_be_bytes(source),
+            destination: u128::from_be_bytes(destination),
+        },
+        _ => panic!("one family"),
+    }
+}
+
+/// A UDP endpoint on IPv6.
+fn peer6(last: u8, port: u16) -> Peer {
+    let mut octets = [0xfd; 16];
+    octets[15] = last;
+    Peer {
+        address: Address::V6(octets),
+        port,
+    }
+}
+
 fn outer(packet: &[u8]) -> Datagram<&[u8]> {
     Datagram {
         packet,
-        endpoints: DatagramEndpoints::V4 {
-            source: u32::from_be_bytes([10, 0, 0, 3]),
-            destination: u32::from_be_bytes([10, 0, 0, 4]),
-        },
+        endpoints: ends(OUTER_LEFT.address, OUTER_RIGHT.address),
         traffic_class: 0,
         delivery: DatagramDelivery::Unicast,
         source_class: DatagramSource::Unicast,
@@ -154,17 +176,6 @@ fn path_error(left: &mut ConnectedUdp, from: Peer, to: Peer, mtu: u32) -> Option
     let mut quoted = vec![0u8; upper + 8];
     quoted[upper..upper + 2].copy_from_slice(&from.port.to_be_bytes());
     quoted[upper + 2..upper + 4].copy_from_slice(&to.port.to_be_bytes());
-    let ends = |source: Address, destination: Address| match (source, destination) {
-        (Address::V4(source), Address::V4(destination)) => DatagramEndpoints::V4 {
-            source: u32::from_be_bytes(source),
-            destination: u32::from_be_bytes(destination),
-        },
-        (Address::V6(source), Address::V6(destination)) => DatagramEndpoints::V6 {
-            source: u128::from_be_bytes(source),
-            destination: u128::from_be_bytes(destination),
-        },
-        _ => panic!("one family"),
-    };
     let arrival = Takes::arrive(
         left,
         1,
@@ -234,15 +245,7 @@ fn a_path_error_keeps_the_least_mtu_of_ipv4() {
 
 #[test]
 fn a_path_error_below_the_least_mtu_of_ipv6_is_ignored() {
-    let peer = |last: u8, port: u16| {
-        let mut octets = [0xfd; 16];
-        octets[15] = last;
-        Peer {
-            address: Address::V6(octets),
-            port,
-        }
-    };
-    let (local, remote) = (peer(3, 10003), peer(4, 10004));
+    let (local, remote) = (peer6(3, 10003), peer6(4, 10004));
     let mut left = ConnectedUdp::new(local, remote, LEFT, RIGHT, INNER, 1_400).unwrap();
     path_error(&mut left, local, remote, 1_279);
     assert!(matches!(left.header(&request(1_392)), Sending::Now(_)));
@@ -251,4 +254,28 @@ fn a_path_error_below_the_least_mtu_of_ipv6_is_ignored() {
         left.header(&request(1_233)),
         Sending::Never(SendRefusal::TooLarge(1_232))
     ));
+}
+
+#[test]
+fn a_datagram_without_a_checksum_is_taken_over_ipv4_alone() {
+    for (from, to, taken) in [
+        (OUTER_LEFT, OUTER_RIGHT, true),
+        (peer6(3, 10003), peer6(4, 10004), false),
+    ] {
+        let binding = ConnectedUdp::new(to, from, RIGHT, LEFT, INNER, 1_000).unwrap();
+        let mut frame = [0u8; 12];
+        frame[0..2].copy_from_slice(&from.port.to_be_bytes());
+        frame[2..4].copy_from_slice(&to.port.to_be_bytes());
+        frame[5] = 12;
+        let mut takes = |checksum: u8| {
+            frame[7] = checksum;
+            let arrived = Datagram {
+                endpoints: ends(from.address, to.address),
+                ..outer(&frame)
+            };
+            binding.receive(arrived).is_some()
+        };
+        assert_eq!(takes(0), taken);
+        assert!(!takes(1), "a wrong checksum");
+    }
 }
