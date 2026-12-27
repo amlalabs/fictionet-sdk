@@ -60,11 +60,10 @@ theorem PublicCall.commits_held {before after : p.State} (call : PublicCall p be
     cases answer with
     | false => rw [(refused rfl).2] at here; cases here
     | true =>
-      rcases accepted rfl with ⟨-, -, none_⟩ | ⟨other, one⟩
+      rcases accepted rfl with ⟨-, -, none_⟩ | ⟨other, _, _, one⟩
       · rw [none_] at here; cases here
       rw [one] at here
-      have is := IpEvolvedEv.commit.inj (IpNativeRoutedEv.evolved.inj (List.mem_singleton.mp here))
-      subst is
+      obtain rfl : change = _ := by simpa [commitEvents] using here
       exact (set_ip_addrs_held reached (StackEffect.set_ip_addrs_ran ran).1 fun holds => absurd holds other).commit
   | setHardwareAddr | learnNeighbour4 => obtain ⟨ip, -⟩ := shown; rw [ip] at here; cases here
   | _ => obtain ⟨-, ip⟩ := shown; rw [ip] at here; simp at here

@@ -247,7 +247,7 @@ theorem orderWitness_stack_configure_accepts
     have hvt : valid = true := Result.ok_injective (hValid.symm.trans (orderWitness_addrs_valid_true s4 s6 hs4_eq hs6_eq))
     subst hvt
     simp only [↓reduceIte] at hcfg
-    iterate 16 obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
+    iterate 17 obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
     exact absurd (Library.ok_pair_inj hcfg).1 (by decide)
 
 private theorem orderWitness_liveAddrs4_eq
@@ -287,30 +287,33 @@ theorem orderWitness_configure_both_orders_accepted
     liveAddrs4 outB.ip = [orderWitnessCidr4] ∧
     liveRoutes4 outA.ip = [orderWitnessRowBcast exp, orderWitnessRowUnicast exp] ∧
     liveRoutes4 outB.ip = [orderWitnessRowUnicast exp, orderWitnessRowBcast exp] ∧
-    outA.ip.host.now = before.ip.host.now ∧
-    outB.ip.host.now = before.ip.host.now ∧
+    outA.ip.host.now = (clocked before).ip.host.now ∧
+    outB.ip.host.now = (clocked before).ip.host.now ∧
     (before.ip.host.redirect4_set = false → outA.ip.host.redirect4_set = false) ∧
     (before.ip.host.redirect4_set = false → outB.ip.host.redirect4_set = false) ∧
     ¬ Routes4NoBcastTie (liveAddrs4 outA.ip) (liveRoutes4 outA.ip) ∧
     ¬ Routes4NoBcastTie (liveAddrs4 outB.ip) (liveRoutes4 outB.ip) ∧
-    (∃ stA evA,
+    (∃ stA tickA evA,
       (before.ip.host.redirect4_set = false → stA.q.paths.routes = []) ∧
       IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor
         { c with gateway4 := 0#u32, gateway6 := IpLayerSix.gatewayOf outA.ip.host.six }
         [orderWitnessCidr4] ⟨[], []⟩ [orderWitnessRowBcast exp, orderWitnessRowUnicast exp]
-        (triedRoutes6 outA.ip) outA.ip (l ++ [evA]) h stA) ∧
-    (∃ stB evB,
+        (triedRoutes6 outA.ip) outA.ip (l ++ [tickA, evA]) h stA) ∧
+    (∃ stB tickB evB,
       (before.ip.host.redirect4_set = false → stB.q.paths.routes = []) ∧
       IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor
         { c with gateway4 := 0#u32, gateway6 := IpLayerSix.gatewayOf outB.ip.host.six }
         [orderWitnessCidr4] ⟨[], []⟩ [orderWitnessRowUnicast exp, orderWitnessRowBcast exp]
-        (triedRoutes6 outB.ip) outB.ip (l ++ [evB]) h stB) := by
+        (triedRoutes6 outB.ip) outB.ip (l ++ [tickB, evB]) h stB) := by
   have ha : appliedA = true := orderWitness_stack_configure_accepts hcfgA
   have hb : appliedB = true := orderWitness_stack_configure_accepts hcfgB
   subst ha; subst hb
   have bounds := atSt.inv.nativeBounds
-  obtain ⟨postA, atA⟩ := atSt.commit_step hcfgA
-  obtain ⟨postB, atB⟩ := atSt.commit_step hcfgB
+  obtain ⟨_, _, _, reached⟩ := atSt.after_clock
+  obtain ⟨stagesA⟩ := Stack_configure_native_stages hcfgA
+  obtain ⟨stagesB⟩ := Stack_configure_native_stages hcfgB
+  obtain ⟨postA, atA⟩ := reached.commit_staged stagesA
+  obtain ⟨postB, atB⟩ := reached.commit_staged stagesB
   have hA4A : liveAddrs4 outA.ip = [orderWitnessCidr4] := orderWitness_liveAddrs4_eq bounds hlimA4 hcfgA
   have hA4B : liveAddrs4 outB.ip = [orderWitnessCidr4] := orderWitness_liveAddrs4_eq bounds hlimA4 hcfgB
   have hLenA : outA.ip.host.routes4_len.val = 2 := by
@@ -332,14 +335,16 @@ theorem orderWitness_configure_both_orders_accepted
   obtain ⟨hNotTieA, hNotTieB⟩ := orderWitness_not_noBcastTie_both_orders exp before.ip.host.now.val hnow
   have gatewayA : liveGateway4 outA.ip = 0#u32 := postA.gateway4Eq
   have gatewayB : liveGateway4 outB.ip = 0#u32 := postB.gateway4Eq
-  simp only [commitOf, gatewayA, postA.gateway6Eq, hA4A, hR4A, triedA, orderWitness_no_addrs6 postA] at atA
-  simp only [commitOf, gatewayB, postB.gateway6Eq, hA4B, hR4B, triedB, orderWitness_no_addrs6 postB] at atB
+  simp only [commitOf, gatewayA, postA.gateway6Eq, hA4A, hR4A, triedA, orderWitness_no_addrs6 postA,
+    List.append_assoc, List.cons_append, List.nil_append] at atA
+  simp only [commitOf, gatewayB, postB.gateway6Eq, hA4B, hR4B, triedB, orderWitness_no_addrs6 postB,
+    List.append_assoc, List.cons_append, List.nil_append] at atB
   refine ⟨rfl, rfl, hA4A, hA4B, hR4A, hR4B,
     postA.aux.stable.now, postB.aux.stable.now,
-    orderWitness_redirect postA, orderWitness_redirect postB,
+    orderWitness_redirect (before := clocked before) postA, orderWitness_redirect (before := clocked before) postB,
     by rw [hA4A, hR4A]; exact hNotTieA, by rw [hA4B, hR4B]; exact hNotTieB,
-    ⟨_, _, fun off => by simp [IpCommit.state, IpCommit.redirect, redirOf, off, redirectRoutes], atA⟩,
-    ⟨_, _, fun off => by simp [IpCommit.state, IpCommit.redirect, redirOf, off, redirectRoutes], atB⟩⟩
+    ⟨_, _, _, fun off => by simp [IpCommit.state, IpCommit.redirect, redirOf, off, redirectRoutes], atA⟩,
+    ⟨_, _, _, fun off => by simp [IpCommit.state, IpCommit.redirect, redirOf, off, redirectRoutes], atB⟩⟩
 
 end OrderedIpv4RouteWitness
 

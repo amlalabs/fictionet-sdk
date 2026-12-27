@@ -123,7 +123,7 @@ theorem tested_set_ip_addrs {s next : iface.InterfaceOf R MB} {answer : Bool} {c
     exact ⟨rfl, stages.tests rel clock empty first
       (fun eq => by have := congrArg UScalar.val eq; rw [held_value] at this; exact absurd this (by decide))
       (fun eq => by have := congrArg UScalar.val eq; rw [held_value] at this; exact absurd this (by decide))
-      (by rw [held_value]; decide), stages.ip_idle idle, last, link.1, rfl⟩
+      (by rw [held_value]; decide), stages.ip_idle { idle with }, last, link.1, rfl⟩
 
 /-- A new interface over that device at time 0. -/
 theorem tested_interface (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) :

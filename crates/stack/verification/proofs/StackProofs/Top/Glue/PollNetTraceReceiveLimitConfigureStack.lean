@@ -80,7 +80,7 @@ structure NativeStackConfigureStages.Calls4 {before after : Stack R MB} {v4 : Ar
 def ConfigureLinkCallsOf (before after : Stack R MB) (v4 : Array Cidr4 8#usize) (n4 : Usize)
     (v6 : Array Cidr6 8#usize) (n6 : Usize) (routing : fictionet_layer_ip.given.Routing)
     (calls : List ConfigureLinkCall) : Prop :=
-  ∃ (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing after) (gone4 added4 : List U32)
+  ∃ (stages : NativeStackConfigureStages (clocked before) v4 n4 v6 n6 routing after) (gone4 added4 : List U32)
     (gone added : List U128), stages.Calls4 gone4 added4 ∧ stages.LinkCalls gone added ∧
       calls = stages.linkCallList gone4 added4 gone added
 
@@ -156,6 +156,7 @@ theorem stack_configure_unbounded {before after : Stack R MB} {v4 : Array Cidr4 
     exact ⟨rfl, rfl⟩
   | true =>
     simp only [↓reduceIte] at run ⊢
+    obtain ⟨_, moved, run⟩ := Library.bind_ok_inv run
     obtain ⟨⟨redirect, hostTaken⟩, takeRedirect, run⟩ := Library.bind_ok_inv run
     obtain ⟨cleared, withdraw4, run⟩ := Library.bind_ok_inv run
     obtain ⟨kept, keeps4, run⟩ := Library.bind_ok_inv run
@@ -193,7 +194,8 @@ theorem stack_configure_unbounded {before after : Stack R MB} {v4 : Array Cidr4 
     have due' := sync_link_due_unbounded copied
     rw [deadline, bind_tc_eq, Std.bind_ok] at due'
     constructor
-    · refine ReceiveLimit.bind_ran takeRedirect ?_
+    · refine ReceiveLimit.bind_ran moved ?_
+      refine ReceiveLimit.bind_ran takeRedirect ?_
       refine ReceiveLimit.bind_ran clear' ?_
       refine ReceiveLimit.bind_ran (StackEffect.kept_addrs4_same (link := unpackLoop0 cleared)
         (other := unboundedReceive (unpackLoop0 cleared)) rfl rfl keeps4) ?_

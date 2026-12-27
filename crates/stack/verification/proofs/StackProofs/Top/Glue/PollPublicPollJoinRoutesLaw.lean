@@ -38,15 +38,14 @@ theorem public_routes_law (p : PublicProfile) : PublicRoutesLaw p := by
     linkNormal := by rw [linkRead]; exact linkIs ▸ linkEvNormal_map_normal own
     commitOfRoutes := by
       intro ch he
-      rw [ipRead, adds.1] at he
-      obtain rfl := IpEvolvedEv.commit.inj (IpNativeRoutedEv.evolved.inj (List.mem_singleton.mp he))
-      exact ⟨pending, before, m, next, reached, ran, rfl, clock.symm, rfl⟩
+      rw [ipRead] at he
+      exact ⟨pending, before, m, next, reached, ran, rfl, clock.symm, adds.commit_eq he⟩
     noUserCall := by rw [tcpRead]; exact fun _ h => nomatch h
     noSend := by rw [udpRead]; rfl
     udpCrossed := ⟨[], by rw [udpRead]; exact .nil⟩
     noUdpCall := by rw [udpRead]; exact fun _ h => nomatch h
     heard := (PublicUnheard.of_none tcpRead udpRead).marked (.refl _) }
-  have stamps := reached.lower.settings_stamped after.lower rfl rfl rfl adds.settingAt adds.requestsPutOff adds.ipUntimed
+  have stamps := reached.lower.settings_stamped after.lower rfl rfl rfl adds.settingAt adds.requestsPutOff adds.ipTime
   refine ⟨_, configurationSeen link ip, m.configured_follows _ _ link ip (owed := ⟨next.stack.ip⟩), ⟨device, rfl⟩, frames,
     (fun _ here => by simp [configurationSeen] at here), (fun _ here => by rw [read] at here; cases here),
     (fun _ here => by rw [over] at here; cases here),

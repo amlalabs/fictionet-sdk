@@ -37,7 +37,7 @@ inductive IpRoutesCall where
   | clearAddrs4
   | add4 (cidr : Cidr4)
   | setRouter4 (router4 : U32)
-  | installRoutes (routing : fictionet_layer_ip.given.Routing)
+  | installRoutes (now : U64) (routing : fictionet_layer_ip.given.Routing)
   | configured
   | keepRedirect4 (now : U64) (learned : Option Redirect4)
   | recheckOwedV4 (now : U64)
@@ -55,6 +55,11 @@ def applyLinkRoutesCall (link : StackDriven.LinkState) :
   | .setIpv4Broadcasts bs => Link.set_ipv4_broadcasts StackEffect.Tx.linkMem link bs
   | .request6 now rq => discovery.Link.request StackEffect.Tx.linkMem link now rq
 
+/-- IP's clock has reached the time at which a call installs routes, so the call leaves the clock alone. -/
+def IpRoutesCall.Reached {R MB : Usize} (ip : StackDriven.IpState R MB) : IpRoutesCall → Prop
+  | .installRoutes now _ => (Machines.callNow now).val ≤ ip.host.now.val
+  | _ => True
+
 /-- Execute one atomic IP-layer configuration command. -/
 def applyIpRoutesCall {R MB : Usize} (ip : StackDriven.IpState R MB) :
     IpRoutesCall → Result (StackDriven.IpState R MB)
@@ -67,8 +72,8 @@ def applyIpRoutesCall {R MB : Usize} (ip : StackDriven.IpState R MB) :
     ok { ip with host := h' }
   | .setRouter4 router4 =>
     ok { ip with host := { ip.host with config := { ip.host.config with gateway4 := router4 } } }
-  | .installRoutes routing => do
-    let h' ← install_routes ip.host routing
+  | .installRoutes now routing => do
+    let h' ← install_routes ip.host now routing
     ok { ip with host := h' }
   | .configured => Ip.configured (StackEffect.Tx.ipMem R MB) ip
   | .keepRedirect4 now learned => do

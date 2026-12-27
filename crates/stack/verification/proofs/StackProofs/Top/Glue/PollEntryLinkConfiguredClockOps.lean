@@ -54,7 +54,7 @@ structure LinkConfigureChronology {R MB : Usize}
     (out : Stack R MB) (g₁ : List LinkConfigEv) (h₁ : LinkCrossed)
     (es₁ : List LinkConfigEv) (targetClock : U64) : Prop where
   target_eq : targetClock = if addrs6Len = 0#usize then self.link.now else self.last_now
-  steps : Nonempty (StackConfigureSteps self addrs4 addrs4Len addrs6 addrs6Len routing out)
+  steps : Nonempty (StackConfigureSteps (clocked self) addrs4 addrs4Len addrs6 addrs6Len routing out)
   clock_le : out.link.now.val ≤ targetClock.val
   now_eq : out.link.now = self.link.now
   last_now_eq : out.last_now = self.last_now

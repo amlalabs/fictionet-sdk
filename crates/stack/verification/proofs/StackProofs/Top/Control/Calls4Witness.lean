@@ -90,15 +90,15 @@ theorem any_ip_on_new_stack (on : Bool) : ∃ (s out : Stack R0 MB0) (c₀ : Con
 theorem configured_on_new_stack : ∃ (s out : Stack R0 MB0) (c₀ : Config) (ctor : Whole.State → Prop)
     (addrs6 : Std.Array Cidr6 8#usize), Stack.configure s orderWitnessAddrs4 1#usize addrs6 0#usize
         fictionet_layer_ip.given.Routing.NONE = ok (true, out) ∧
-      Explains c₀ ctor [.evolved (.commit (commitOf s out))] := by
+      ∃ keep4 keep6, Explains c₀ ctor ((commitEvents s out keep4 keep6).map .evolved) := by
   obtain ⟨s, c₀, ctor, ⟨_, runs, takes⟩, rel⟩ := new_stack
-  obtain ⟨_, _, _, _, _, _, atSt⟩ := id rel
   obtain ⟨⟨applied, out⟩, run⟩ := stack_configure_returns runs takes
     rel.tablesRead.configReady orderWitnessAddrs4 1#usize
     (Std.Array.repeat 8#usize ⟨0#u128, 0#u8⟩) 0#usize fictionet_layer_ip.given.Routing.NONE
   obtain rfl := orderWitness_stack_configure_accepts run
-  have next := (atSt.commit_step run).1
-  exact ⟨s, out, c₀, ctor, _, run, _, (next.control (covered_without6 next.kept rfl)).control⟩
+  obtain ⟨keep4, keep6, next, -⟩ := ipNativeUnifiedRel_configure_commit rel run
+  exact ⟨s, out, c₀, ctor, _, run, keep4, keep6,
+    (next.controlled (covered_without6 next.kept rfl)).imp fun _ => And.left⟩
 
 /-- An IPv4 datagram with an IPv6 source is refused, and the record reads the request and the answer. -/
 theorem never_on_new_stack (now : U64) (rq : IpSend U32 Unit) (d : Std.Array U8 4#usize)

@@ -268,7 +268,7 @@ theorem native_configure_installs4 {floor : Nat} (bounds : IpLiveBounds before.i
     (ran : Stack.configure before addrs4 n4 addrs6 n6 routing = ok (true, out)) :
     liveAddrs4 out.ip = (addrs4.val.take n4.val).take (room4 before.ip) :=
   let ⟨stages⟩ := Stack_configure_native_stages ran
-  (stages.ip_holds4 bounds).1
+  (stages.ip_holds4 bounds.clocked).1
 
 end Stages
 

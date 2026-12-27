@@ -26,6 +26,15 @@ structure IpConfigReady (ip : StackDriven.IpState R MB) : Prop where
 theorem IpTablesRead.configReady {ip : StackDriven.IpState R MB} (reads : IpTablesRead ip) : IpConfigReady ip :=
   ⟨reads.bounds, reads.owed⟩
 
+/-- The clock step leaves what the configuration reads. -/
+theorem IpConfigReady.set_now {ip : StackDriven.IpState R MB} {now : U64} {host : StackHost R MB} (ready : IpConfigReady ip)
+    (ran : fictionet_layer_ip.Host.set_now (StackEffect.Tx.ipMem R MB) ip.host now = ok host) :
+    IpConfigReady { ip with host } := by
+  obtain rfl := Library.ok_inj ((IpLayerHost.set_now_route_cache_eq _ _ _).symm.trans ran)
+  exact ⟨⟨ready.bounds.memLaws, ready.bounds.v4Len, ready.bounds.v6Len, ready.bounds.routes4Len, ready.bounds.routes6Len,
+    ready.bounds.sixLen, ready.bounds.mtuGe, ready.bounds.mtuLe, ready.bounds.mtu6Ge, ready.bounds.mtu6Le,
+    ready.bounds.icmpCountHalf⟩, ready.owed⟩
+
 /-- Taking the learned redirect out returns. -/
 theorem IpConfigReady.take_redirect {ip : StackDriven.IpState R MB} (ready : IpConfigReady ip) (now : U64) :
     ∃ redirect, fictionet_layer_ip.Host.take_redirect4 (StackEffect.Tx.ipMem R MB) ip.host now =
@@ -66,12 +75,12 @@ with the redirect put back and what is owed rechecked, and the IPv6 addresses. -
 theorem IpConfigReady.rest {ip : StackDriven.IpState R MB} (ready : IpConfigReady ip) (routing : fictionet_layer_ip.given.Routing)
     (now : U64) (redirect : Option fictionet_layer_ip.Redirect4) (asked : Slice Cidr6) :
     ∃ host sized gw next,
-      install_routes ip.host routing = ok host ∧
+      install_routes ip.host now routing = ok host ∧
       fictionet_layer_ip.Ip.configured (StackEffect.Tx.ipMem R MB) { ip with host } = ok sized ∧
       fictionet_layer_ip.Ip.set_gateway4 (StackEffect.Tx.ipMem R MB) sized now routing.gateway4 redirect = ok gw ∧
       fictionet_layer_ip.Ip.configure6 (StackEffect.Tx.ipMem R MB) gw now asked routing.gateway6 = ok next := by
   obtain ⟨installed, run, _, boundsInstalled, _, _, _, _, ringInstalled, _⟩ :=
-    apply_installRoutes_exact ready.bounds routing
+    apply_installRoutes_exact ready.bounds now routing
   unfold applyIpRoutesCall at run
   dsimp only at run
   obtain ⟨host, installs, same⟩ := Library.bind_ok_inv run

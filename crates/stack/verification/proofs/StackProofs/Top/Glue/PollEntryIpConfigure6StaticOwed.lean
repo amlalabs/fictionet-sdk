@@ -1,9 +1,7 @@
 import StackProofs.Top.Glue.PollEntryIpRevalidate6Static
 import StackProofs.Top.Glue.PollEntryIpConfigReplay
-import StackProofs.Top.Glue.PollEntryLinkConfigReplay
 
-/-! The schedule of native calls that takes every IP configuration call, and a concrete
-IPv6 recheck with an address held and two static routes: the first of equal routes wins,
+/-! A concrete IPv6 recheck with an address held and two static routes: the first of equal routes wins,
 an expired one gives way to the next, and the message keeps its octets. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_link fictionet_layer_ip
@@ -16,36 +14,6 @@ set_option autoImplicit false
 open LinkLayerForm
 
 namespace StackGlue.Poll
-
-local notation "WireFrame" => fictionet_interface_frames.Wire (Slice U8)
-local notation "DevFrame" => fictionet_interface_frames.Device
-local notation "SendRef" => fictionet_interface_datagrams.SendRefusal
-local notation "IpRef" => layer.PairRefusal StackDriven.IpUp StackDriven.Unreachable
-
-section CombinedFeed
-
-variable {R MB : Usize} {U Ab'' Rq₃ Ur₃ Q₃ A₃ KNet KU KChain : Type}
-  {c₀ : _root_.Link.Calls.Config} {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
-  {netTakes : layer.Takes (Network R MB) WireFrame StackDriven.IpUp DevFrame IpRef StackDriven.IpReq DevFrame SendRef KNet}
-  {transTakes : layer.Takes U StackDriven.IpUp Ab'' IpRef Ur₃ Rq₃ StackDriven.IpReq SendRef KU}
-  {chain : layer.Takes (layer.Chain (Network R MB) U Rq₃ StackDriven.IpReq SendRef)
-    WireFrame Ab'' DevFrame Ur₃ Rq₃ DevFrame SendRef KChain}
-  {baseApi : Api (layer.Chain (Network R MB) U Rq₃ StackDriven.IpReq SendRef) Q₃ A₃}
-  {lowerApi : Api (Network R MB) IpControlCall RfcFormIpReading.IpAnswer} {upperApi : Api U Q₃ A₃}
-  {upperInv : U → List (Ev StackDriven.IpUp Ab'' Rq₃ Ur₃ StackDriven.IpReq IpRef Q₃ A₃ SendRef) → Prop}
-  {ci : IpControlCall → Bool} {ai : RfcFormIpReading.IpAnswer → Bool}
-  {lowerBound upperBound chainBound : Nat}
-  {back : DevFrame → WireFrame → Prop} {backMid : IpRef → StackDriven.IpUp → Prop} {backUp : Ur₃ → Ab'' → Prop}
-  {sizedMid : StackDriven.IpReq → Nat → Prop} {sizedUp : Rq₃ → Nat → Prop} {sizedDown : DevFrame → Nat → Prop}
-  {lowerInside : Network R MB → U64 → Prop} {upperInside : U → U64 → Prop} {upperArrival : StackDriven.IpUp → Prop}
-  {chainInside : layer.Chain (Network R MB) U Rq₃ StackDriven.IpReq SendRef → U64 → Prop}
-
-local notation "NetInvAll" => Unlessoned ci ai
-  (ChainInv StackDriven.Prepare.linkTakes (StackDriven.Prepare.ipTakes R MB)
-    (fun l h => ∃ g, LinkConfigRel c₀ l g h) (fun ip h => ∃ g, IpConfigRel hosts ctor ip g h))
-local notation "OuterInvAll" => ChainInv netTakes transTakes NetInvAll upperInv
-
-end CombinedFeed
 
 section ConcreteWitnesses
 

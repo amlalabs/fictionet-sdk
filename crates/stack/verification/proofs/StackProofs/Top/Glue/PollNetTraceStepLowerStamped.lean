@@ -14,13 +14,14 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile}
 
-/-- Link's events are settings at the clock of the call, and IP's have no time of their own. -/
+/-- Link's events are settings at the clock of the call, and IP's are at IP's, or have no time of their own. -/
 theorem PublicCall.Saw.lower_settings {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
     {seen : List (PublicObservation p)} (saw : call.Saw m next seen) (noPoll : call.isPoll = false)
     (reached : PublicReached p before m) :
     (∀ e ∈ PublicObservation.linkSteps seen,
       SettingAt (m.linkRules.clock m.linkLog before.ifaceState.stack.last_now) e) ∧
-    (∀ e ∈ PublicObservation.ipSteps seen, m.ipRules.time e = none) ∧
+    (∀ e ∈ PublicObservation.ipSteps seen, ∀ t, m.ipRules.time e = some t →
+      t = (clocked before.ifaceState.stack).ip.host.now.val) ∧
     RequestsPutOff m.base.linkCfg (m.linkRules.clock m.linkLog before.ifaceState.stack.last_now)
       m.linkLog (PublicObservation.linkSteps seen) := by
   have shown := saw.lowerShown
@@ -35,7 +36,7 @@ theorem PublicCall.Saw.lower_settings {before after : p.State} {call : PublicCal
     · exact ⟨(fun _ no => nomatch no), (fun _ no => nomatch no), requestsPutOff_of_no_request6 (fun _ _ _ _ no => nomatch no)⟩
     · obtain ⟨linkRead, ipRead, _⟩ := configurationSeen_reads (p := p) link ip
       rw [linkRead, ipRead]
-      exact ⟨adds.settingAt, adds.ipUntimed, adds.requestsPutOff⟩
+      exact ⟨adds.settingAt, adds.ipTime, adds.requestsPutOff⟩
   | learnNeighbour4 _ _ _ _ _ =>
     obtain ⟨ip, link⟩ := shown
     rw [ip]
@@ -57,7 +58,8 @@ theorem PublicCall.Saw.lower_settings {before after : p.State} {call : PublicCal
   | setReassemblyTimeout _ _ _ _ =>
     obtain ⟨link, ip⟩ := shown
     rw [link, ip]
-    exact ⟨(fun _ no => nomatch no), (fun _ here => List.mem_singleton.mp here ▸ rfl), requestsPutOff_of_no_request6 (by simp)⟩
+    exact ⟨(fun _ no => nomatch no), (fun _ here _ timed => by cases List.mem_singleton.mp here; cases timed),
+      requestsPutOff_of_no_request6 (by simp)⟩
   | _ =>
     obtain ⟨link, ip⟩ := shown
     rw [link, ip]

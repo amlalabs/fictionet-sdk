@@ -1,3 +1,4 @@
+import StackProofs.Effect.Stack.InstallRoutes
 import StackProofs.Top.Glue.PollEntryRoutesLinkFactor
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 import StackProofs.Top.Glue.PollNativeRetainedConfigureReadback
@@ -14,8 +15,8 @@ open LinkLayerForm
 
 namespace StackGlue.Poll
 
-/-- Fields of `Ip` unchanged across every stage of `Stack.configure`. The wait of a message put off is not one:
-`Ip.configured` ends it. -/
+/-- Fields of `Ip` unchanged across every stage of `Stack.configure` once its clock is the call's. The wait of a
+message put off is not one: `Ip.configured` ends it. -/
 structure IpConfigStable {R MB : Usize} (a b : StackDriven.IpState R MB) : Prop where
   reasm : b.reasm = a.reasm
   failed_v6 : b.failed_v6 = a.failed_v6
@@ -29,124 +30,18 @@ theorem IpConfigStable.trans {R MB : Usize} {a b c : StackDriven.IpState R MB}
     (h1 : IpConfigStable a b) (h2 : IpConfigStable b c) : IpConfigStable a c :=
   ⟨h2.reasm.trans h1.reasm, h2.failed_v6.trans h1.failed_v6, h2.now.trans h1.now, h2.acquiring4.trans h1.acquiring4⟩
 
-private theorem add_route4_keeps_host {R MB : Usize} {host host' : StackHost R MB}
-    {r : routes.Route4} {added : Bool}
-    (run : Host.add_route4 (StackEffect.Tx.ipMem R MB) host r = ok (added, host')) :
-    host'.now = host.now ∧ host'.acquiring4 = host.acquiring4 ∧
+/-- Installing routes leaves the host's addresses, configuration, messages and IPv6 state, and its clock when that
+has reached the time of the call. -/
+theorem install_routes_keeps {R MB : Usize} {host host' : StackHost R MB} {now : U64}
+    {routing : fictionet_layer_ip.given.Routing} (run : install_routes host now routing = ok host') :
+    ((Machines.callNow now).val ≤ host.now.val → host'.now = host.now) ∧ host'.acquiring4 = host.acquiring4 ∧
     host'.v4 = host.v4 ∧ host'.v4_len = host.v4_len ∧
     host'.v6 = host.v6 ∧ host'.v6_len = host.v6_len ∧
     host'.config = host.config ∧ host'.icmp = host.icmp ∧ host'.six = host.six := by
-  unfold Host.add_route4 at run
-  obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-  rcases hrl : host.route_limits with ⟨lim4, lim6⟩
-  simp only [hrl] at run
-  change ite _ _ _ = _ at run
-  split at run
-  · obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-
-private theorem add_route6_keeps_host {R MB : Usize} {host host' : StackHost R MB}
-    {r : routes.Route6} {added : Bool}
-    (run : Host.add_route6 (StackEffect.Tx.ipMem R MB) host r = ok (added, host')) :
-    host'.now = host.now ∧ host'.acquiring4 = host.acquiring4 ∧
-    host'.v4 = host.v4 ∧ host'.v4_len = host.v4_len ∧
-    host'.v6 = host.v6 ∧ host'.v6_len = host.v6_len ∧
-    host'.config = host.config ∧ host'.icmp = host.icmp ∧ host'.six = host.six := by
-  unfold Host.add_route6 at run
-  obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-  rcases hrl : host.route_limits with ⟨lim4, lim6⟩
-  simp only [hrl] at run
-  change ite _ _ _ = _ at run
-  split at run
-  · obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-
-theorem install_routes_keeps {R MB : Usize} {host host' : StackHost R MB} {routing : fictionet_layer_ip.given.Routing}
-    (run : install_routes host routing = ok host') :
-    host'.now = host.now ∧ host'.acquiring4 = host.acquiring4 ∧
-    host'.v4 = host.v4 ∧ host'.v4_len = host.v4_len ∧
-    host'.v6 = host.v6 ∧ host'.v6_len = host.v6_len ∧
-    host'.config = host.config ∧ host'.icmp = host.icmp ∧ host'.six = host.six := by
-  unfold install_routes at run
-  obtain ⟨h1, hc4, run⟩ := Library.bind_ok_inv run
-  unfold Host.clear_routes4 at hc4
-  cases Result.ok_injective hc4
-  obtain ⟨⟨h2, a, i⟩, hl0, run⟩ := Library.bind_ok_inv run
-  have kh2 : h2.now = host.now ∧ h2.acquiring4 = host.acquiring4 ∧
-      h2.v4 = host.v4 ∧ h2.v4_len = host.v4_len ∧
-      h2.v6 = host.v6 ∧ h2.v6_len = host.v6_len ∧
-      h2.config = host.config ∧ h2.icmp = host.icmp ∧ h2.six = host.six := by
-    revert hl0
-    refine install_routes_loop0.fixpoint_induct routing
-      (motive := fun f => ∀ (cur : StackHost R MB) at_
-        (r : StackHost R MB × Array routes.Route6 8#usize × Usize), f cur at_ = ok r →
-        r.1.now = cur.now ∧ r.1.acquiring4 = cur.acquiring4 ∧
-        r.1.v4 = cur.v4 ∧ r.1.v4_len = cur.v4_len ∧
-        r.1.v6 = cur.v6 ∧ r.1.v6_len = cur.v6_len ∧
-        r.1.config = cur.config ∧ r.1.icmp = cur.icmp ∧ r.1.six = cur.six)
-      (Loop.answers_admissible2 fun (cur : StackHost R MB) _
-        (r : StackHost R MB × Array routes.Route6 8#usize × Usize) =>
-        r.1.now = cur.now ∧ r.1.acquiring4 = cur.acquiring4 ∧
-        r.1.v4 = cur.v4 ∧ r.1.v4_len = cur.v4_len ∧
-        r.1.v6 = cur.v6 ∧ r.1.v6_len = cur.v6_len ∧
-        r.1.config = cur.config ∧ r.1.icmp = cur.icmp ∧ r.1.six = cur.six)
-      ?_ _ 0#usize (h2, a, i)
-    intro rec ih cur at_ res h
-    dsimp only at h
-    split at h
-    · obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨⟨_, cur1⟩, ha, h⟩ := Library.bind_ok_inv h
-      obtain ⟨at1, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9⟩ := add_route4_keeps_host ha
-      obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9⟩ := ih cur1 at1 res h
-      exact ⟨b1.trans a1, b2.trans a2, b3.trans a3, b4.trans a4, b5.trans a5,
-        b6.trans a6, b7.trans a7, b8.trans a8, b9.trans a9⟩
-    · cases Result.ok_injective h
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  obtain ⟨h3, hc6, run⟩ := Library.bind_ok_inv run
-  unfold Host.clear_routes6 at hc6
-  cases Result.ok_injective hc6
-  have kh' : host'.now = h2.now ∧ host'.acquiring4 = h2.acquiring4 ∧
-      host'.v4 = h2.v4 ∧ host'.v4_len = h2.v4_len ∧
-      host'.v6 = h2.v6 ∧ host'.v6_len = h2.v6_len ∧
-      host'.config = h2.config ∧ host'.icmp = h2.icmp ∧ host'.six = h2.six := by
-    revert run
-    refine install_routes_loop1.fixpoint_induct a i
-      (motive := fun f => ∀ (cur : StackHost R MB) at_ (res : StackHost R MB), f cur at_ = ok res →
-        res.now = cur.now ∧ res.acquiring4 = cur.acquiring4 ∧
-        res.v4 = cur.v4 ∧ res.v4_len = cur.v4_len ∧
-        res.v6 = cur.v6 ∧ res.v6_len = cur.v6_len ∧
-        res.config = cur.config ∧ res.icmp = cur.icmp ∧ res.six = cur.six)
-      (Loop.answers_admissible2 fun (cur : StackHost R MB) _ (res : StackHost R MB) =>
-        res.now = cur.now ∧ res.acquiring4 = cur.acquiring4 ∧
-        res.v4 = cur.v4 ∧ res.v4_len = cur.v4_len ∧
-        res.v6 = cur.v6 ∧ res.v6_len = cur.v6_len ∧
-        res.config = cur.config ∧ res.icmp = cur.icmp ∧ res.six = cur.six)
-      ?_ _ 0#usize host'
-    intro rec ih cur at_ res h
-    dsimp only at h
-    split at h
-    · obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨⟨_, cur1⟩, ha, h⟩ := Library.bind_ok_inv h
-      obtain ⟨at1, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9⟩ := add_route6_keeps_host ha
-      obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9⟩ := ih cur1 at1 res h
-      exact ⟨b1.trans a1, b2.trans a2, b3.trans a3, b4.trans a4, b5.trans a5,
-        b6.trans a6, b7.trans a7, b8.trans a8, b9.trans a9⟩
-    · cases Result.ok_injective h
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  exact ⟨kh'.1.trans kh2.1, kh'.2.1.trans kh2.2.1, kh'.2.2.1.trans kh2.2.2.1,
-    kh'.2.2.2.1.trans kh2.2.2.2.1, kh'.2.2.2.2.1.trans kh2.2.2.2.2.1,
-    kh'.2.2.2.2.2.1.trans kh2.2.2.2.2.2.1, kh'.2.2.2.2.2.2.1.trans kh2.2.2.2.2.2.2.1,
-    kh'.2.2.2.2.2.2.2.1.trans kh2.2.2.2.2.2.2.2.1, kh'.2.2.2.2.2.2.2.2.trans kh2.2.2.2.2.2.2.2.2⟩
+  obtain ⟨clock, _, _, _, _, installed, time, _⟩ := StackEffect.install_routes_readback host now routing
+  obtain rfl := Library.ok_inj (installed.symm.trans run)
+  refine ⟨fun reached => UScalar.eq_of_val_eq ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  rwa [Nat.max_eq_left reached, ite_self] at time
 
 theorem ip_configured_keeps {R MB : Usize} {ip ip' : StackDriven.IpState R MB}
     (run : Ip.configured (StackEffect.Tx.ipMem R MB) ip = ok ip') :
@@ -309,8 +204,8 @@ theorem stack_configure_factor {R MB : Usize}
     {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
     (hcfg : Stack.configure self addrs4 addrs4_len addrs6 addrs6_len routing = ok (true, out)) :
-    Nonempty (StackConfigureSteps self addrs4 addrs4_len addrs6 addrs6_len routing out) ∧
-    LinkConfigStable self.link out.link ∧ IpConfigStable self.ip out.ip ∧
+    Nonempty (StackConfigureSteps (clocked self) addrs4 addrs4_len addrs6 addrs6_len routing out) ∧
+    LinkConfigStable self.link out.link ∧ IpConfigStable (clocked self).ip out.ip ∧
     out.turn = self.turn ∧ out.last_now = self.last_now := by
   obtain ⟨stages⟩ := Stack_configure_native_stages hcfg
   obtain ⟨linkEq, ipEq, clockEq, turnEq⟩ := stages.returned_layers
@@ -328,17 +223,18 @@ theorem stack_configure_factor {R MB : Usize}
       (stages.from_broadcasts (.refl _) fun _ set => (set_ipv4_broadcasts_keeps set).1).trans <|
       withdrawStable.trans (configure_loop3_keeps stages.install6).1
   have take := native_configure_take_redirect4_readback
-    (before := self) (after := { self with ip := { self.ip with host := stages.hostTaken } }) stages.takeRedirect
-  have takenStable : stages.hostTaken.now = self.ip.host.now ∧
+    (before := clocked self) (after := { self with ip := { self.ip with host := stages.hostTaken } }) stages.takeRedirect
+  have takenStable : stages.hostTaken.now = (clocked self).ip.host.now ∧
       stages.hostTaken.acquiring4 = self.ip.host.acquiring4 := by
     rcases take with ⟨_, _, same⟩ | ⟨_, same, _⟩ <;>
       (have nowEq := congrArg Host.now same
        have acqEq := congrArg Host.acquiring4 same
        exact ⟨nowEq, acqEq⟩)
   have v4 := configure_loop1_keeps stages.address4
+  have clock4 := v4.2.2.2.2.2.2.1.trans takenStable.1
   have routes := install_routes_keeps stages.routes
-  have routedStable : IpConfigStable self.ip { self.ip with host := stages.routed } :=
-    ⟨rfl, rfl, routes.1.trans (v4.2.2.2.2.2.2.1.trans takenStable.1),
+  have routedStable : IpConfigStable (clocked self).ip { self.ip with host := stages.routed } :=
+    ⟨rfl, rfl, (routes.1 (clock4 ▸ stages.reached)).trans clock4,
       routes.2.1.trans (v4.2.2.2.2.2.2.2.1.trans takenStable.2)⟩
   have configuredStable := (ip_configured_keeps stages.configureIp).1
   obtain ⟨gw⟩ := set_gateway4_stages stages.setGateway
@@ -348,7 +244,7 @@ theorem stack_configure_factor {R MB : Usize}
     have nowEq := congrArg Host.now gw.host_frame
     have acqEq := congrArg Host.acquiring4 gw.host_frame
     exact ⟨reasmEq, failedEq, nowEq, acqEq⟩
-  have ipStable : IpConfigStable self.ip out.ip := by
+  have ipStable : IpConfigStable (clocked self).ip out.ip := by
     rw [ipEq]
     exact routedStable.trans <| configuredStable.trans <| gatewayStable.trans
       (ip_configure6_keeps stages.configure6).1

@@ -1,4 +1,5 @@
 import StackProofs.Effect.Stack.ConfigureLoops
+import StackProofs.Effect.Stack.InstallRoutes
 import StackProofs.Effect.Tx.LinkIpChain
 import StackProofs.Top.Glue.PollEntryRoutesLinkFactor
 import LinkLayer.Top.ClockBound
@@ -9,6 +10,7 @@ import IpLayer.Effect.Host.Add4
 import IpLayer.Effect.Host.Add6
 import IpLayer.Effect.Ip.Unblocked
 import IpLayer.Top.Join.Retries
+import IpLayer.Top.SetNow
 import IpLayer.Top.Join.RefusedOwedOnly
 import IpLayer.Top.Join.ToldPathsOnly
 import FictionetStack.Groups.Stack_configure_loop0
@@ -163,90 +165,14 @@ theorem ip_configured_keeps_now {R MB : Usize}
   obtain ⟨_, run⟩ := (IpEffect.configured_effect (ipMem R MB) ip ip').mp hc
   rw [run.outEq]; rfl
 
+/-- With a route installed the host's clock is the later of itself and the call's time; else it stays. -/
 theorem install_routes_keeps_now {R MB : Usize}
-    {h h' : StackIpHost R MB} {routing : fictionet_layer_ip.given.Routing}
-    (hi : install_routes h routing = ok h') : h'.now = h.now := by
-  have hadd4 : ∀ {a b : StackIpHost R MB} {r okB},
-      fictionet_layer_ip.Host.add_route4 (ipMem R MB) a r = ok (okB, b) → b.now = a.now := by
-    intro a b r okB ha
-    unfold fictionet_layer_ip.Host.add_route4 at ha
-    obtain ⟨⟨places, back⟩, -, ha⟩ := Library.bind_ok_inv ha
-    simp only [Std.uncurry_apply_pair] at ha
-    change (if ((a.routes4_len >= Slice.len places) || (a.routes4_len >= a.route_limits.1)) = true
-      then ok (false, { a with routes4 := back places })
-      else do
-        let places1 ← Slice.update places a.routes4_len r
-        let i2 ← a.routes4_len + 1#usize
-        ok (true,
-          { a with
-            last4 := (0#u32, none), routes4_len := i2,
-            last4_until := core.num.U64.MAX, routes4 := back places1 })) = ok (okB, b) at ha
-    split at ha
-    · cases (Library.ok_pair_inj ha).2; rfl
-    · iterate 2 obtain ⟨_, -, ha⟩ := Library.bind_ok_inv ha
-      cases (Library.ok_pair_inj ha).2; rfl
-  have hadd6 : ∀ {a b : StackIpHost R MB} {r okB},
-      fictionet_layer_ip.Host.add_route6 (ipMem R MB) a r = ok (okB, b) → b.now = a.now := by
-    intro a b r okB ha
-    unfold fictionet_layer_ip.Host.add_route6 at ha
-    obtain ⟨⟨places, back⟩, -, ha⟩ := Library.bind_ok_inv ha
-    simp only [Std.uncurry_apply_pair] at ha
-    change (if ((a.routes6_len >= Slice.len places) || (a.routes6_len >= a.route_limits.2)) = true
-      then ok (false, { a with routes6 := back places })
-      else do
-        let places1 ← Slice.update places a.routes6_len r
-        let i2 ← a.routes6_len + 1#usize
-        ok (true,
-          { a with
-            last6 := (0#u128, 0#u128, none), routes6_len := i2,
-            last6_until := core.num.U64.MAX, routes6 := back places1 })) = ok (okB, b) at ha
-    split at ha
-    · cases (Library.ok_pair_inj ha).2; rfl
-    · iterate 2 obtain ⟨_, -, ha⟩ := Library.bind_ok_inv ha
-      cases (Library.ok_pair_inj ha).2; rfl
-  have hloop0 : ∀ (a : StackIpHost R MB) at_ res,
-      install_routes_loop0 a routing at_ = ok res → res.1.now = a.now := by
-    apply install_routes_loop0.fixpoint_induct
-      (motive := fun f => ∀ a at_ res, f a at_ = ok res → res.1.now = a.now)
-    · exact Loop.answers_admissible2 _
-    · intro f ih a at_ res hl
-      dsimp only at hl
-      split at hl
-      · obtain ⟨_, -, hl⟩ := Library.bind_ok_inv hl
-        obtain ⟨⟨_, a1⟩, ha, hl⟩ := Library.bind_ok_inv hl
-        simp only [Std.uncurry_apply_pair] at hl
-        obtain ⟨at1, -, hl⟩ := Library.bind_ok_inv hl
-        exact (ih a1 at1 res hl).trans (hadd4 ha)
-      · cases Library.ok_inj hl; rfl
-  have hloop1 : ∀ (a : StackIpHost R MB) rs len at_ b,
-      install_routes_loop1 a rs len at_ = ok b → b.now = a.now := by
-    intro a rs len at_ b hl
-    revert a at_ b hl
-    apply install_routes_loop1.fixpoint_induct
-      (motive := fun f => ∀ a at_ b, f a at_ = ok b → b.now = a.now)
-    · exact Loop.answers_admissible2 _
-    · intro f ih a at_ b hl
-      dsimp only at hl
-      split at hl
-      · obtain ⟨_, -, hl⟩ := Library.bind_ok_inv hl
-        obtain ⟨⟨_, a1⟩, ha, hl⟩ := Library.bind_ok_inv hl
-        simp only [Std.uncurry_apply_pair] at hl
-        obtain ⟨at1, -, hl⟩ := Library.bind_ok_inv hl
-        exact (ih a1 at1 b hl).trans (hadd6 ha)
-      · cases Library.ok_inj hl; rfl
-  unfold install_routes at hi
-  obtain ⟨h1, hc4, hi⟩ := Library.bind_ok_inv hi
-  have h1eq : h1.now = h.now := by
-    unfold fictionet_layer_ip.Host.clear_routes4 at hc4
-    cases Library.ok_inj hc4; rfl
-  obtain ⟨⟨h2, r6, n6⟩, hl0, hi⟩ := Library.bind_ok_inv hi
-  simp only [Std.uncurry_apply_pair] at hi
-  have h2eq : h2.now = h.now := (hloop0 h1 0#usize (h2, r6, n6) hl0).trans h1eq
-  obtain ⟨h3, hc6, hi⟩ := Library.bind_ok_inv hi
-  have h3eq : h3.now = h.now := by
-    unfold fictionet_layer_ip.Host.clear_routes6 at hc6
-    cases Library.ok_inj hc6; exact h2eq
-  exact (hloop1 h3 r6 n6 0#usize h' hi).trans h3eq
+    {h h' : StackIpHost R MB} {now : U64} {routing : fictionet_layer_ip.given.Routing}
+    (hi : install_routes h now routing = ok h') :
+    h'.now.val = if IpLayerNoRoutes.RouteHeld h' then max h.now.val (Machines.callNow now).val else h.now.val := by
+  obtain ⟨_, _, _, _, _, installed, time, _⟩ := StackEffect.install_routes_readback h now routing
+  obtain rfl := Library.ok_inj (installed.symm.trans hi)
+  exact time
 
 theorem stack_configure_loops_keep_now {R MB : Usize} :
     (∀ (addrs4 : Std.Array fictionet_layer_ip.Cidr4 8#usize) (len4 : Usize) (l : ArrayLink) (at_ : Usize) res,

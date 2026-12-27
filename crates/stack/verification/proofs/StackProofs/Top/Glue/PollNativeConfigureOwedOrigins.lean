@@ -72,7 +72,7 @@ theorem NativeInterfaceConfigureRun.owed_lookup {Id : Type} [BEq Id] [LawfulBEq 
       Owes (ipMem R MB) after.stack.ip.host.icmp (survivors.map Prod.snd) ∧
       (survivors.map owedOccurrenceWire).Sublist (pending.map owedOccurrenceWire) ∧
       if accepted then
-        ∃ stages : NativeStackConfigureStages before.stack requested.v4 requested.n4
+        ∃ stages : NativeStackConfigureStages (clocked before.stack) requested.v4 requested.n4
             requested.v6 requested.n6 requested.routing after.stack,
         let v4 := nativeObservedHop (ipMem R MB) stages.gw.kept .V4
           (core.cmp.impls.OrdU64.max before.stack.last_now stages.gw.kept.now)

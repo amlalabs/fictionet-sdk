@@ -51,7 +51,7 @@ theorem commitOf_assignedFrom_nil {before out : Stack R MB} {gateway4 : U32} {q 
   rw [fits.assigned_before old] at new
   exact List.map_eq_nil_iff.mp new.symm
 
-/-- A configuration the native host accepts fits the state before it and keeps the
+/-- A configuration the native host accepts, from the clock it reached, fits the state before it and keeps the
 invariant at the state the rule gives. `base` is `c` but for its two gateways. Nothing is
 asked of the Redirect, of the owed messages, or of the addresses before or after. -/
 theorem IpNativeEvolvedInv.commit
@@ -60,7 +60,7 @@ theorem IpNativeEvolvedInv.commit
     {base c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State}
-    (run : Stack.configure before addrs4 len4 addrs6 len6 routing = ok (true, out))
+    (stages : NativeStackConfigureStages before addrs4 len4 addrs6 len6 routing out)
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 before.ip q)
     (aged : q.aged = before.ip.host.now.val)
     (config : c = { base with gateway4 := c.gateway4, gateway6 := c.gateway6 }) :
@@ -88,7 +88,7 @@ theorem IpNativeEvolvedInv.commit
     rw [inv.cfgEq, addrs, table]
     exact inv.redirGateway
   obtain ⟨post, fits, redirect, _, owed⟩ := commit_native
-    (base := base) run inv.nativeBounds.toLiveBounds
+    (base := base) stages inv.nativeBounds.toLiveBounds
     (by rw [inv.cfgEq]; exact config) held inv.owed inv.paths inv.six.configured inv.six.router aged
   rw [routing4] at redirect owed
   replace redirect : redirOf out.ip.host = change.redirect base ⟨c.gateway4, e4, r4⟩ := redirect

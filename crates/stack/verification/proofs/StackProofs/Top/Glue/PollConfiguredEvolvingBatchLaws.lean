@@ -21,7 +21,8 @@ theorem ipConfigureCommitStep_of_evolvedRel
     (six : StartSix) (ctor : Whole.State → Prop) :
     IpConfigureCommitStep (R := R) (MB := MB) (IpEvolvedRel c e4 g4 g6 six ctor) := by
   intro before out addrs4 addrs4Len addrs6 addrs6Len routing log history related returned
-  exact ⟨_, (related.configure_result returned).2.2.2.2⟩
+  obtain ⟨_, _, _, _, _, _, after⟩ := related.configure_result returned
+  exact ⟨_, after⟩
 
 #print axioms configuredLinkStagedClockLaws
 #print axioms ipConfigureCommitStep_of_evolvedRel

@@ -69,7 +69,7 @@ theorem NativeInterfaceConfigureRun.owed_reached {Id : Type} [BEq Id] [LawfulBEq
     ∃ survivors : List (Id × StackBoundary.Frame),
       Owes (ipMem R MB) after.stack.ip.host.icmp (survivors.map Prod.snd) ∧
       if accepted then
-        ∃ stages : NativeStackConfigureStages before.stack requested.v4 requested.n4
+        ∃ stages : NativeStackConfigureStages (clocked before.stack) requested.v4 requested.n4
             requested.v6 requested.n6 requested.routing after.stack,
         ∃ six : Configure6OwedStages stages.gatewaySet
             stages.configuredV6 before.stack.last_now stages.valid6 requested.routing.gateway6,

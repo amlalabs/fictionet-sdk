@@ -138,6 +138,8 @@ theorem routed_loopback_readdress_tie_settled
   obtain ⟨next, linkPlaces, run, ready', restack', frameLink, frameNow, frameReasm, frameIpNow, framePayload,
     frameChanges, frameKey⟩ := routed_loopback_restack routedRowWide routedRowTwin routedRowTwin routedRowWide
       reached.stack (ready_polled _ _ configured ready) (restack_polled configured restack)
+  replace frameIpNow : next.ip.host.now = reached.stack.ip.host.now :=
+    frameIpNow.trans (UScalar.eq_of_val_eq ((clocked_now _).trans (Nat.max_self _)))
   let restaged : iface.InterfaceOf R0 MB0 := { reached with cx := { reached.cx with addressing }, changed := true }
   let reconfigured : iface.InterfaceOf R0 MB0 := { restaged with changed := false, stack := next }
   have setRun : iface.InterfaceOf.set_addressing reached addressing = ok restaged := rfl

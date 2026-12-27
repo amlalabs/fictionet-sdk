@@ -322,8 +322,8 @@ theorem iface_new_udpSourcesValid {D : Type} {driver : device.Device D}
       cases oIp with
       | none => cases Library.ok_inj hStackNew
       | some _ =>
-        obtain ⟨_, _, hStackNew⟩ := Library.bind_ok_inv hStackNew
         obtain ⟨⟨_, stCfg⟩, hCfg, hStackNew⟩ := Library.bind_ok_inv hStackNew
+        obtain ⟨_, _, hStackNew⟩ := Library.bind_ok_inv hStackNew
         cases Option.some.inj (Library.ok_inj hStackNew)
         rw [fictionet_stack.Stack.configure] at hCfg
         obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
@@ -348,13 +348,13 @@ theorem iface_new_udpSourcesValid {D : Type} {driver : device.Device D}
             subst hx0; exact group6_zero_ok
         | true =>
           simp only [↓reduceIte] at hCfg
-          iterate 3 obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
+          iterate 4 obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
           obtain ⟨⟨_, _, _, _⟩, _, hCfg⟩ := Library.bind_ok_inv hCfg
           iterate 10 obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
           obtain ⟨stCopied, hCopied, hCfg⟩ := Library.bind_ok_inv hCfg
           rw [StackEffect.sync_link_due_eq] at hCfg
-          have hKeepCop : stCopied.ip = st0.ip ∧ stCopied.sources = st0.sources ∧
-              stCopied.addresses = st0.addresses := by
+          have hKeepCop : stCopied.ip = stCfg.ip ∧ stCopied.sources = stCfg.sources ∧
+              stCopied.addresses = stCfg.addresses := by
             split at hCfg
             · simp only [Std.bind_ok, ok.injEq, Prod.mk.injEq] at hCfg
               rw [← hCfg.2]; exact ⟨rfl, rfl, rfl⟩
@@ -373,7 +373,7 @@ theorem iface_new_udpSourcesValid {D : Type} {driver : device.Device D}
             obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
             cases Library.ok_inj hc; rfl
           have hInIp := (hCopIp hCopied).trans hKeepCop.1
-          have hLens0 : st0.ip.host.v4_len = 0#usize ∧ st0.ip.host.v6_len = 0#usize := by
+          have hLens0 : stCfg.ip.host.v4_len = 0#usize ∧ stCfg.ip.host.v6_len = 0#usize := by
             simpa [IpLayerBuild.withLoopback] using hLensS
           have hValid := stack_copied_udpSourcesValid
             (fun _ hi => by rw [hInIp, hLens0.1] at hi; exact (Nat.not_lt_zero _ hi).elim)

@@ -5,6 +5,7 @@ import FictionetLayerIp.Groups.Host_take_redirect4
 import FictionetLayerIp.Groups.Host_holds4_loop
 import IpLayer.Effect.Host.Add4
 import IpLayer.Effect.Configured
+import IpLayer.Lemmas.Host.StaticRouteLifetime
 import CoreProofs.Lemmas.Loop.Admissible
 import Library
 
@@ -95,10 +96,18 @@ theorem add4_keeps (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re M
       obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
       exact ⟨⟨rfl, rfl, rfl, rfl⟩, fit⟩
 
+/-- The clock step changes the clock and the kept next hops alone. -/
+theorem set_now_keeps (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (host host' : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
+    (run : fictionet_layer_ip.Host.set_now mem host now = ok host') :
+    KeepsLimits host host' ∧ KeepsCounts host host' := by
+  obtain rfl := Library.ok_inj ((IpLayerHost.set_now_route_cache_eq mem host now).symm.trans run)
+  exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
+
 theorem add_route4_keeps (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (host host' : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (route : fictionet_layer_ip.routes.Route4) (added : Bool) (fit : Routes4Fit host)
-    (run : fictionet_layer_ip.Host.add_route4 mem host route = ok (added, host')) :
+    (now : U64) (route : fictionet_layer_ip.routes.Route4) (added : Bool) (fit : Routes4Fit host)
+    (run : fictionet_layer_ip.Host.add_route4 mem host now route = ok (added, host')) :
     KeepsLimits host host' ∧ Routes4Fit host' ∧ host'.v4_len = host.v4_len ∧
       host'.routes6_len = host.routes6_len := by
   unfold fictionet_layer_ip.Host.add_route4 at run
@@ -114,16 +123,20 @@ theorem add_route4_keeps (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 S
   · rename_i room
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨next, add, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, moved, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
+    obtain ⟨⟨icmp, addresses, limits, six⟩, count4, routes4, routes6⟩ := set_now_keeps _ _ _ _ moved
     have below : host.routes4_len.val < lim4.val := by
       simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at room
       scalar_tac
-    exact ⟨⟨rfl, rfl, hrl.symm, rfl⟩, next_within below add, rfl, rfl⟩
+    refine ⟨⟨icmp, addresses, limits.trans hrl.symm, six⟩, ?_, count4, routes6⟩
+    rw [routes4, limits]
+    exact next_within below add
 
 theorem add_route6_keeps (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (host host' : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (route : fictionet_layer_ip.routes.Route6) (added : Bool) (fit : Routes6Fit host)
-    (run : fictionet_layer_ip.Host.add_route6 mem host route = ok (added, host')) :
+    (now : U64) (route : fictionet_layer_ip.routes.Route6) (added : Bool) (fit : Routes6Fit host)
+    (run : fictionet_layer_ip.Host.add_route6 mem host now route = ok (added, host')) :
     KeepsLimits host host' ∧ Routes6Fit host' ∧ host'.v4_len = host.v4_len ∧
       host'.routes4_len = host.routes4_len := by
   unfold fictionet_layer_ip.Host.add_route6 at run
@@ -139,11 +152,15 @@ theorem add_route6_keeps (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 S
   · rename_i room
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨next, add, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, moved, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
+    obtain ⟨⟨icmp, addresses, limits, six⟩, count4, routes4, routes6⟩ := set_now_keeps _ _ _ _ moved
     have below : host.routes6_len.val < lim6.val := by
       simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at room
       scalar_tac
-    exact ⟨⟨rfl, rfl, hrl.symm, rfl⟩, next_within below add, rfl, rfl⟩
+    refine ⟨⟨icmp, addresses, limits.trans hrl.symm, six⟩, ?_, count4, routes4⟩
+    rw [routes6, limits]
+    exact next_within below add
 
 theorem configured_keeps (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (ip ip' : fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -235,9 +252,9 @@ theorem configure_loop1_keeps {addrs4 : Array fictionet_layer_ip.Cidr4 8#usize} 
     obtain ⟨rest, fit2⟩ := ih fit1
     exact ⟨keeps.trans rest, fit2⟩
 
-theorem install_routes_loop0_keeps (routing : fictionet_layer_ip.given.Routing) :
+theorem install_routes_loop0_keeps (now : U64) (routing : fictionet_layer_ip.given.Routing) :
     ∀ (host : StackHost R MB) (at_ : Usize) (r : StackHost R MB × _),
-      install_routes_loop0 host routing at_ = ok r → Routes4Fit host →
+      install_routes_loop0 host now routing at_ = ok r → Routes4Fit host →
         KeepsLimits host r.1 ∧ Routes4Fit r.1 ∧ r.1.v4_len = host.v4_len := by
   apply install_routes_loop0.fixpoint_induct
     (motive := fun f => ∀ (host : StackHost R MB) (at_ : Usize) (r : StackHost R MB × _),
@@ -250,16 +267,16 @@ theorem install_routes_loop0_keeps (routing : fictionet_layer_ip.given.Routing) 
     split at run
     · obtain ⟨route, _, run⟩ := Library.bind_ok_inv run
       obtain ⟨⟨added, host1⟩, hadd, run⟩ := Library.bind_ok_inv run
-      obtain ⟨k1, fit1, v1, -⟩ := add_route4_keeps _ host host1 route added fit hadd
+      obtain ⟨k1, fit1, v1, -⟩ := add_route4_keeps _ host host1 now route added fit hadd
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       obtain ⟨k2, fit2, v2⟩ := ih _ _ _ run fit1
       exact ⟨k1.trans k2, fit2, v2.trans v1⟩
     · rw [← Result.ok_injective run]
       exact ⟨KeepsLimits.refl host, fit, rfl⟩
 
-theorem install_routes_loop1_keeps (a : Array fictionet_layer_ip.routes.Route6 8#usize) (n : Usize) :
+theorem install_routes_loop1_keeps (now : U64) (a : Array fictionet_layer_ip.routes.Route6 8#usize) (n : Usize) :
     ∀ (host : StackHost R MB) (at_ : Usize) r,
-      install_routes_loop1 host a n at_ = ok r → Routes6Fit host →
+      install_routes_loop1 host now a n at_ = ok r → Routes6Fit host →
         KeepsLimits host r ∧ Routes6Fit r ∧ r.v4_len = host.v4_len ∧
           r.routes4_len = host.routes4_len := by
   apply install_routes_loop1.fixpoint_induct
@@ -275,7 +292,7 @@ theorem install_routes_loop1_keeps (a : Array fictionet_layer_ip.routes.Route6 8
     split at run
     · obtain ⟨route, _, run⟩ := Library.bind_ok_inv run
       obtain ⟨⟨added, host1⟩, hadd, run⟩ := Library.bind_ok_inv run
-      obtain ⟨k1, fit1, v1, r1⟩ := add_route6_keeps _ host host1 route added fit hadd
+      obtain ⟨k1, fit1, v1, r1⟩ := add_route6_keeps _ host host1 now route added fit hadd
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       obtain ⟨k2, fit2, v2, r2⟩ := ih _ _ _ run fit1
       exact ⟨k1.trans k2, fit2, v2.trans v1, r2.trans r1⟩
@@ -284,20 +301,20 @@ theorem install_routes_loop1_keeps (a : Array fictionet_layer_ip.routes.Route6 8
 
 /-- **The route installation keeps IP's queue and limits and its IPv4
 addresses**, and leaves at most the route limit of routes of each family. -/
-theorem install_routes_keeps (host host' : StackHost R MB) (routing : fictionet_layer_ip.given.Routing)
-    (run : install_routes host routing = ok host') :
+theorem install_routes_keeps (host host' : StackHost R MB) (now : U64) (routing : fictionet_layer_ip.given.Routing)
+    (run : install_routes host now routing = ok host') :
     KeepsLimits host host' ∧ Routes4Fit host' ∧ Routes6Fit host' ∧ host'.v4_len = host.v4_len := by
   unfold install_routes at run
   obtain ⟨host1, h1, run⟩ := Library.bind_ok_inv run
   unfold fictionet_layer_ip.Host.clear_routes4 at h1
   obtain rfl := Result.ok_injective h1
   obtain ⟨t2, h2, run⟩ := Library.bind_ok_inv run
-  obtain ⟨k2, fit2, v2⟩ := install_routes_loop0_keeps routing _ _ _ h2 (by unfold Routes4Fit; simp)
+  obtain ⟨k2, fit2, v2⟩ := install_routes_loop0_keeps now routing _ _ _ h2 (by unfold Routes4Fit; simp)
   obtain ⟨host3, h3, run⟩ := Library.bind_ok_inv run
   unfold fictionet_layer_ip.Host.clear_routes6 at h3
   obtain rfl := Result.ok_injective h3
   obtain ⟨k4, fit4, v4, r4⟩ :=
-    install_routes_loop1_keeps _ _ _ _ _ run (by unfold Routes6Fit; simp)
+    install_routes_loop1_keeps now _ _ _ _ _ run (by unfold Routes6Fit; simp)
   refine ⟨⟨k4.1.trans k2.1, k4.2.1.trans k2.2.1, k4.2.2.1.trans k2.2.2.1,
     k4.2.2.2.trans k2.2.2.2⟩, ?_, fit4, v4.trans v2⟩
   unfold Routes4Fit

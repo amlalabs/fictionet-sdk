@@ -139,7 +139,7 @@ unconditionally (reusing the exact native specs across all 6 stages). -/
 theorem applyIpRoutesCall_preserves_aux {floor : Nat} {ip ip' : StackDriven.IpState R MB}
     {fs : List StackBoundary.Frame}
     (hb : IpLiveBounds ip floor) (howed : Owes (StackEffect.Tx.ipMem R MB) ip.host.icmp fs)
-    {ic : IpRoutesCall} (hrun : applyIpRoutesCall ip ic = ok ip') :
+    {ic : IpRoutesCall} (hrun : applyIpRoutesCall ip ic = ok ip') (reached : ic.Reached ip) :
     IpConfigAuxPreserved ip ip' := by
   cases ic with
   | takeRedirect4 now =>
@@ -184,15 +184,14 @@ theorem applyIpRoutesCall_preserves_aux {floor : Nat} {ip ip' : StackDriven.IpSt
     cases Result.ok_injective hrun
     exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  | installRoutes routing =>
+  | installRoutes now routing =>
     unfold applyIpRoutesCall at hrun
     obtain ⟨host', hinst, hrun⟩ := Library.bind_ok_inv hrun
     cases Result.ok_injective hrun
-    obtain ⟨t4, c4, t6, c6, hread, -⟩ := StackEffect.install_routes_readback ip.host routing
-    have hEq : host' = StackEffect.withRoutes6 (StackEffect.withRoutes4 ip.host t4 c4) t6 c6 :=
-      Result.ok_injective (hinst.symm.trans hread)
-    rw [hEq]
-    exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    have clock := (install_routes_keeps hinst).1 reached
+    obtain ⟨_, _, _, _, _, hread, -⟩ := StackEffect.install_routes_readback ip.host now routing
+    obtain rfl := Result.ok_injective (hread.symm.trans hinst)
+    exact ⟨⟨rfl, rfl, clock, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | configured =>
     obtain ⟨_, rC⟩ := IpEffect.configured_to_run (StackEffect.Tx.ipMem R MB) ip ip' hrun

@@ -125,19 +125,18 @@ theorem stack_new_answers (R0 MB0 : Usize) (medium : fictionet_layer_link.Medium
   have ipCfgRun := IpEffect.configured_of_run _ _ _ cfg
   have ipCfgV4 : configuredIp.host.v4_len = 0#usize := by rw [cfg.outEq]; exact noV4
   have ipCfgV6 : configuredIp.host.v6_len = 0#usize := by rw [cfg.outEq]; exact noV6
-  have ip6Run := ip_configure6_empty_on_fresh configuredIp now ipCfgV6
+  have ip6Run := ip_configure6_empty_on_fresh configuredIp 0#u64 ipCfgV6
     (by rw [cfg.outEq]; exact noOwed)
     (by rw [cfg.outEq]; change ip.host.config.gateway6 = 0#u128; rw [config]; rfl)
     (by rw [cfg.outEq]; rfl) (by rw [cfg.outEq]; rfl)
     (by rw [cfg.outEq]; exact sixLen) (by rw [cfg.outEq]; exact sixGw)
     (by rw [cfg.outEq]; exact sixRouter) (by rw [cfg.outEq]; exact sixChanges)
-  let active := LinkEffect.advancedLink link now
   let ip6 := { configuredIp with host := { configuredIp.host with six :=
       { configuredIp.host.six with changes := 1#u64 } } }
   let before : Stack R0 MB0 :=
-    { last_now := now, link_due := core.num.U64.MAX, config_gen := 1#u64, generation := 0#u64
+    { last_now := 0#u64, link_due := core.num.U64.MAX, config_gen := 1#u64, generation := 0#u64
       sources := (0#u32, 0#u128), addresses := fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE
-      sizes := (0#usize, 0#usize), link := active, ip := ip,
+      sizes := (0#usize, 0#usize), link, ip,
       turn := fictionet_core.layer.Turn.First, lookups := .Last }
   have ip6Step : fictionet_layer_ip.Ip.configure6 (ipMem R0 MB0) configuredIp before.last_now
       (initEmptySlice fictionet_layer_ip.Cidr6) fictionet_layer_ip.given.Routing.NONE.gateway6 = ok ip6 := by
@@ -161,38 +160,38 @@ theorem stack_new_answers (R0 MB0 : Usize) (medium : fictionet_layer_link.Medium
     simp only [h] at noV4
     subst noV4
     rfl
-  have hc0 : ∀ v4 n4, Stack.configure_loop0 v4 n4 active 0#usize = ok
-      (active.medium, active.receive_limit, active.device_mtu, active.address, active.addresses,
-       active.addresses_len, active.ipv4_broadcasts, active.broadcasts_capacity, active.broadcasts_len,
-       active.neighbours, active.neighbours_used, active.neighbour_hint, active.keep_ms,
-       active.unreachable_ms, active.nd, active.owed, active.owed_start,
-       active.owed_len, active.owed_up, active.owed_up_start, active.owed_up_len,
-       active.upward_notices, active.now, active.due, active.arp_due, active.deferred,
-       active.last_deferral, active.prior_deferral) := by
+  have hc0 : ∀ v4 n4, Stack.configure_loop0 v4 n4 link 0#usize = ok
+      (link.medium, link.receive_limit, link.device_mtu, link.address, link.addresses,
+       link.addresses_len, link.ipv4_broadcasts, link.broadcasts_capacity, link.broadcasts_len,
+       link.neighbours, link.neighbours_used, link.neighbour_hint, link.keep_ms,
+       link.unreachable_ms, link.nd, link.owed, link.owed_start,
+       link.owed_len, link.owed_up, link.owed_up_start, link.owed_up_len,
+       link.upward_notices, link.now, link.due, link.arp_due, link.deferred,
+       link.last_deferral, link.prior_deferral) := by
     intro v4 n4
-    rw [StackEffect.configure_loop0_eq]; simp [active, LinkEffect.advancedLink, noAddrs]
+    rw [StackEffect.configure_loop0_eq]; simp [noAddrs]
   have hc2 : Stack.configure_loop2 (Std.Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6)
-      now 0#usize active 0#usize = ok
-      (active.medium, active.receive_limit, active.device_mtu, active.address, active.addresses,
-       active.addresses_len, active.ipv4_broadcasts, active.broadcasts_capacity, active.broadcasts_len,
-       active.neighbours, active.neighbours_used, active.neighbour_hint, active.keep_ms,
-       active.unreachable_ms, active.nd.own, active.nd.own_len,
-       active.nd.cache, active.nd.routers, active.nd.base_reachable_ms, active.nd.reachable_ms,
-       active.nd.retrans_ms, active.nd.cur_hop_limit, active.nd.link_mtu, active.nd.dad_transmits,
-       active.nd.solicitations, active.nd.solicit_at, active.nd.random, active.nd.nonces,
-       active.nd.generation, active.nd.router_told, active.nd.router_next, active.nd.dests,
-       active.nd.enabled, active.nd.enabled_at, active.nd.rs_delay, active.nd.last_rs,
-       active.nd.ns_unheld, active.nd.dest_next, active.owed, active.owed_start, active.owed_len,
-       active.owed_up, active.owed_up_start, active.owed_up_len, active.upward_notices, active.now,
-       active.due, active.arp_due, active.deferred, active.last_deferral, active.prior_deferral) := by
-    rw [StackEffect.configure_loop2_eq]; simp [active, LinkEffect.advancedLink, noOwn]
+      0#u64 0#usize link 0#usize = ok
+      (link.medium, link.receive_limit, link.device_mtu, link.address, link.addresses,
+       link.addresses_len, link.ipv4_broadcasts, link.broadcasts_capacity, link.broadcasts_len,
+       link.neighbours, link.neighbours_used, link.neighbour_hint, link.keep_ms,
+       link.unreachable_ms, link.nd.own, link.nd.own_len,
+       link.nd.cache, link.nd.routers, link.nd.base_reachable_ms, link.nd.reachable_ms,
+       link.nd.retrans_ms, link.nd.cur_hop_limit, link.nd.link_mtu, link.nd.dad_transmits,
+       link.nd.solicitations, link.nd.solicit_at, link.nd.random, link.nd.nonces,
+       link.nd.generation, link.nd.router_told, link.nd.router_next, link.nd.dests,
+       link.nd.enabled, link.nd.enabled_at, link.nd.rs_delay, link.nd.last_rs,
+       link.nd.ns_unheld, link.nd.dest_next, link.owed, link.owed_start, link.owed_len,
+       link.owed_up, link.owed_up_start, link.owed_up_len, link.upward_notices, link.now,
+       link.due, link.arp_due, link.deferred, link.last_deferral, link.prior_deferral) := by
+    rw [StackEffect.configure_loop2_eq]; simp [noOwn]
   have hc1 : Stack.configure_loop1 (Array.repeat 8#usize fictionet_layer_ip.NO_CIDR4)
-      0#usize ip.host active 0#usize (Array.repeat 4#usize 0#u32) 0#usize 0#usize =
-      ok (ip.host, active, Array.repeat 4#usize 0#u32, 0#usize) := by
+      0#usize ip.host link 0#usize (Array.repeat 4#usize 0#u32) 0#usize 0#usize =
+      ok (ip.host, link, Array.repeat 4#usize 0#u32, 0#usize) := by
     rw [StackEffect.configure_loop1_eq]
     simp
   have hc3 : Stack.configure_loop3 (Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6)
-      now 0#usize active 0#usize = ok active := by
+      0#u64 0#usize link 0#usize = ok link := by
     rw [StackEffect.configure_loop3_eq]
     simp
   let out := if copied.link.due < copied.link.arp_due then
@@ -209,25 +208,26 @@ theorem stack_new_answers (R0 MB0 : Usize) (medium : fictionet_layer_link.Medium
     refine runThen initial_address_count (runThen initial_address_count
       (runThen (empty_prefix _) (runThen (empty_prefix _) (runThen empty_addresses_valid ?_))))
     simp only [↓reduceIte]
-    refine runThen (take_redirect4_unset ip now (ip_new_redirect_unset ipNew)) ?_
-    refine runThen (hc0 _ _) (runThen (StackEffect.kept_addrs4_none (link := active) noAddrs _ _) ?_)
+    refine runThen (set_now_start ip.host until4 until6) ?_
+    refine runThen (take_redirect4_unset ip 0#u64 (ip_new_redirect_unset ipNew)) ?_
+    refine runThen (hc0 _ _) (runThen (StackEffect.kept_addrs4_none (link := link) noAddrs _ _) ?_)
     rw [host]
     refine runThen hc1 ?_
-    refine runThen (empty_prefix _) (runThen (LinkLayerTop.has_no_ipv4_broadcasts active noBroadcasts _ rfl)
-      (runThen (a := active) rfl (runThen hc2 (runThen hc3 ?_))))
-    refine runThen (install_routes_none_id ip.host noR4 noR6 (ip_new_first_defaults ipNew) last4 until4 last6 until6)
+    refine runThen (empty_prefix _) (runThen (LinkLayerTop.has_no_ipv4_broadcasts link noBroadcasts _ rfl)
+      (runThen (a := link) rfl (runThen hc2 (runThen hc3 ?_))))
+    refine runThen (install_routes_none_id ip.host _ noR4 noR6 (ip_new_first_defaults ipNew) last4 until4 last6 until6)
       (runThen ipCfgRun (runThen (set_gateway4_settled unsetCfg (by rw [cfg.outEq]; exact noOwed) gateway)
         (runThen (empty_prefix _) (runThen ip6Step (runThen copiedRun (runThen sync rfl))))))
   obtain ⟨stack, setupRun⟩ := setup
-  refine ⟨some stack, ?_, by simp [low, station, rooms]⟩
-  simp only [LinkEffect.advance_eq, Std.bind_ok]
+  refine ⟨some { stack with last_now := now, link := LinkEffect.advancedLink stack.link now }, ?_,
+    by simp [low, station, rooms]⟩
   change (do
     let (_, st) ← Stack.configure before (Array.repeat 8#usize fictionet_layer_ip.NO_CIDR4)
       0#usize (Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6) 0#usize fictionet_layer_ip.given.Routing.NONE
-    ok (some st)) = _
+    let link1 ← fictionet_layer_link.Link.advance linkMem st.link now
+    ok (some { st with last_now := now, link := link1 })) = _
   rw [setupRun]
-  simp
-
+  simp [LinkEffect.advance_eq]
 
 /-- On the default arenas (7172 octets of reassembly, `standardMessages` of messages) `Stack::new` makes a stack at every MTU
 of 68 to 1500 octets, with a hardware address a station may have. -/

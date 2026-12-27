@@ -48,7 +48,7 @@ private theorem any_ip_off_at (room : 40 ≤ MB.val) (ip : IpHeld R MB) (now : U
   obtain ⟨four, run4, frame4, count4, owes4⟩ := four_looks host now (Nat.zero_le _) (ring_owes room) (ring_half room ip)
   obtain ⟨six, run6, left⟩ := six_looks four now (by rw [frame4]; rfl) (by rw [frame4]; rfl)
     (by rw [frame4]; exact (by decide : 1 ≤ 4))
-    (by rw [frame4]; rfl) (by rw [frame4]; rfl) (by rw [frame4]; rfl) (by rw [frame4]; rfl) owes4
+    (by rw [frame4]; rfl) (by rw [frame4]; rfl) (by rw [frame4]; rfl) (by rw [frame4]; exact Nat.zero_le _) owes4
     (by rw [count4]; exact ring_half room ip)
   refine ⟨{ ip with host := six }, ?_, left⟩
   unfold Ip.set_any_ip
@@ -103,23 +103,34 @@ private theorem owing_ready (room : 40 ≤ MB.val) (ip : IpHeld R MB) (ready : I
     (by decide : 1 ≤ 8), ready.bounds.mtuGe, ready.bounds.mtuLe, ready.bounds.mtu6Ge, ready.bounds.mtu6Le,
     two_fit⟩, _, ring_owes room⟩
 
-/-- What the routes, the sizes and the IPv4 router leave: the host as it was, with the route and the message. -/
-private structure Kept (host : IpHost R MB) : Prop where
+/-- What the clock step, the routes, the sizes and the IPv4 router leave: the host as it was, with the route and the
+message, and its clock not past `now`. -/
+private structure Kept (host : IpHost R MB) (now : U64) : Prop where
   routed : host.routes6.val.take host.routes6_len.val = [route]
   six : host.six.addresses = Array.repeat 8#usize ⟨own, 64#u8⟩ ∧ host.six.assigned = Array.repeat 8#usize true ∧
     host.six.deprecated = Array.repeat 8#usize false ∧ host.six.len = 1#usize ∧ host.six.router = 0#u128
   off : host.config.any_ip = false
   limit : host.address_limits.2 = 4#usize
-  begun : host.now = 0#u64
+  begun : host.now.val ≤ now.val
   owes : Owes (ipMem R MB) host.icmp [owed]
   half : host.icmp.count.val + host.icmp.count.val ≤ Usize.max
 
-private theorem kept_by (room : 40 ≤ MB.val) (ip : IpHeld R MB) {host : IpHost R MB} {sized gw : IpHeld R MB} {now : U64}
-    (routes : install_routes (owing room ip.host) again = ok host)
+private theorem kept_by (room : 40 ≤ MB.val) (ip : IpHeld R MB) {start host : IpHost R MB} {sized gw : IpHeld R MB} {now : U64}
+    (moved : Host.set_now (ipMem R MB) (owing room ip.host) now = ok start)
+    (routes : install_routes start now again = ok host)
     (sizes : Ip.configured (ipMem R MB) { ip with host := host } = ok sized)
-    (sets : Ip.set_gateway4 (ipMem R MB) sized now again.gateway4 none = ok gw) : Kept gw.host := by
-  obtain ⟨table4, count4, table6, count6, reads, _, size6, _, prefix6⟩ :=
-    StackEffect.install_routes_readback (owing room ip.host) again
+    (sets : Ip.set_gateway4 (ipMem R MB) sized now again.gateway4 none = ok gw) : Kept gw.host now := by
+  obtain ⟨clock, table4, count4, table6, count6, reads, time, _, size6, _, prefix6⟩ :=
+    StackEffect.install_routes_readback start now again
+  have called : (Machines.callNow now).val ≤ now.val := Machines.callNow_val now ▸ Nat.min_le_left _ _
+  have started : start.now.val ≤ now.val :=
+    IpLayerHost.set_now_now_val _ _ _ _ moved ▸ max_le (Nat.zero_le _) called
+  have begun : clock.val ≤ now.val := by
+    rw [time]
+    split_ifs
+    · exact max_le started called
+    · exact started
+  obtain rfl := Library.ok_inj ((IpLayerHost.set_now_route_cache_eq _ _ _).symm.trans moved)
   obtain rfl := Library.ok_inj (routes.symm.trans reads)
   obtain ⟨_, sizedRun⟩ := IpEffect.configured_to_run _ _ _ sizes
   have shape := sizedRun.outEq
@@ -132,7 +143,8 @@ private theorem kept_by (room : 40 ≤ MB.val) (ip : IpHeld R MB) {host : IpHost
   rw [frame4]
   exact ⟨by
     change table6.val.take count6.val = _
-    rw [prefix6, one]; rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, owes4, by rw [ringCount]; exact two_fit⟩
+    rw [prefix6, one]; rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl,
+    begun, owes4, by rw [ringCount]; exact two_fit⟩
 
 private theorem then_ {α β : Type} {x : Result α} {a : α} {f : α → Result β} {r : Result β} (first : x = ok a)
     (rest : f a = r) : (do let y ← x; f y) = r := by
@@ -158,17 +170,19 @@ private theorem configured_at (room : 40 ≤ MB.val) (ip : IpHeld R MB) (ready :
   obtain ⟨valid, validates, means⟩ := Library.ok_of_spec (IpLayerHost.addrs_valid_spec (ipMem R MB) s4 s6)
   obtain rfl : valid = true := means.mpr ⟨by rw [value4]; exact fun _ h => absurd h List.not_mem_nil,
     fun cidr inside => IpLayerHost.addr6Ok_of_assignable (may cidr inside).1 (may cidr inside).2⟩
+  have moved := IpLayerHost.set_now_route_cache_eq (ipMem R MB) (owing room ip.host) now
   obtain ⟨host, sized, gw, next, routes, sizes, sets, configures⟩ :=
-    (owing_ready room ip ready).rest again now none s6
-  have kept := kept_by room ip routes sizes sets
+    ((owing_ready room ip ready).set_now moved).rest again now none s6
+  have kept := kept_by room ip moved routes sizes sets
   refine ⟨next, ?_, ?_⟩
   · unfold configureAt
     rw [show (if (0#usize).val < 8 then 0#usize else 8#usize) = 0#usize from rfl,
       show (if (1#usize).val < 8 then 1#usize else 8#usize) = 1#usize from rfl]
     refine then_ reads4 (then_ reads6 (then_ validates ?_))
     rw [ite_eq_left rfl]
-    exact then_ (take_redirect4_unset _ now rfl) (then_ (by rw [value4]; rfl) (then_ routes (then_ sizes (then_ sets
-      (then_ configures rfl)))))
+    refine then_ moved (then_ (take_redirect4_unset { ip with host := _ } now rfl) ?_)
+    rw [value4]
+    exact then_ rfl (then_ routes (then_ sizes (then_ sets (then_ configures rfl))))
   · obtain ⟨table, sixAssigned, sixDeprecated, sixLen, sixRouter⟩ := kept.six
     obtain ⟨after, post⟩ := configure6_answers (ipMem R MB) StackDriven.ipMem_laws gw now s6 again.gateway6
       (by rw [sixLen]; decide) (places := gw.host.v6.to_slice) (routes := gw.host.routes6.to_slice) rfl rfl [owed]
@@ -196,7 +210,7 @@ private theorem configured_at (room : 40 ≤ MB.val) (ip : IpHeld R MB) (ready :
       (by change next.host.config.any_ip = _; rw [framed (·.host.config.any_ip)]; exact kept.off)
       (by change next.host.config.gateway6 = _
           rw [gateway, sixRouter]; rfl)
-      (by change next.host.now = _; rw [framed (·.host.now)]; exact kept.begun) kept.owes kept.half
+      (by change next.host.now.val ≤ _; rw [framed (·.host.now)]; exact kept.begun) kept.owes kept.half
     rw [← left, post.owed_as_rechecked StackDriven.ipMem_laws (table := next.host.routes6.to_slice) rfl
       (by simpa [Array.to_slice, Slice.length] using fits) rfl kept.owes kept.half run6]
 

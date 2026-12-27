@@ -179,8 +179,15 @@ private theorem bare_ip_loopback_fresh (s : iface.InterfaceOf R0 MB0)
     sixGateway := sixGw
     sixRouter := sixRouter }
 
-private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : FreshBareIpStack s) :
-    ∃ next, Stack.configure s bareIpLoopbackAddressing.v4 bareIpLoopbackAddressing.n4
+/-- The clock step forgets no hop of a new stack, which has none. -/
+private theorem FreshBareIpStack.after_clock {s : Stack R0 MB0} (fresh : FreshBareIpStack s) :
+    FreshBareIpStack (clocked s) := { fresh with
+  last6 := by simp only [fresh.last6, ite_self]
+  last6Until := by simp only [fresh.last6Until, ite_self] }
+
+private theorem bare_ip_loopback_stack_configure (before s : Stack R0 MB0) (clock : clocked before = s)
+    (fresh : FreshBareIpStack s) :
+    ∃ next, Stack.configure before bareIpLoopbackAddressing.v4 bareIpLoopbackAddressing.n4
       bareIpLoopbackAddressing.v6 bareIpLoopbackAddressing.n6 bareIpLoopbackAddressing.routing =
         ok (true, next) ∧
       next.sources = (bareIpLoopbackCidr.address, 0#u128) ∧ next.link.medium = .Ip ∧
@@ -209,7 +216,7 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
     addresses := linkPlaces
     addresses_len := 1#usize
     arp_due := core.num.U64.MAX }
-  have emptyRoutes := install_routes_none_id h fresh.routes4Empty fresh.routes6Empty
+  have emptyRoutes := install_routes_none_id h s.last_now fresh.routes4Empty fresh.routes6Empty
     fresh.firstDefaults rfl rfl fresh.last6 fresh.last6Until
   let ip : StackEffect.StackIp R0 MB0 := { s.ip with host := h }
   obtain ⟨_, configuredIp, applyConfig⟩ := fresh_ip_configured ip (mtu := 1500#usize) (by decide)
@@ -320,11 +327,13 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
     rwa [n4] at addressPrefix
   have noneOwed : out.link.owed_up_len = 0#usize := by rw [copyLink]; exact fresh.noNotices
   refine ⟨next, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, nextLater, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [fictionet_stack.Stack.configure, n4, n6, routing]
+  · subst clock
+    rw [fictionet_stack.Stack.configure, n4, n6, routing]
     refine thenOk (count_within _ (by decide)) (thenOk (count_within _ (by decide)) ?_)
     refine thenOk addresses4 (thenOk (empty_prefix _) (thenOk addressValid ?_))
     simp only [↓reduceIte]
-    refine thenOk (take_redirect4_unset s.ip s.last_now fresh.noRedirect) ?_
+    refine thenOk (IpLayerHost.set_now_route_cache_eq _ _ _) ?_
+    refine thenOk (take_redirect4_unset (clocked before).ip _ fresh.noRedirect) ?_
     refine thenOk (hc0 _ _) ?_
     rw [hostReset]
     have installedOne := installed
@@ -334,7 +343,8 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
       (thenOk (a := link) rfl (thenOk hc2 (thenOk hc3 ?_))))
     have written : gatewayWritten configuredIp.host fictionet_layer_ip.given.Routing.NONE.gateway4 = configuredIp.host := by
       have zero : fictionet_layer_ip.given.Routing.NONE.gateway4 = 0#u32 := by unfold fictionet_layer_ip.given.Routing.NONE; rfl
-      rw [applyConfig.outEq, zero, ← show h.config.gateway4 = 0#u32 by change s.ip.host.config.gateway4 = _; rw [fresh.config]; rfl]
+      rw [applyConfig.outEq, zero, ← show h.config.gateway4 = 0#u32 from
+        congrArg Config.gateway4 fresh.config]
       rfl
     have unsetCfg : configuredIp.host.redirect4_set = false := by rw [applyConfig.outEq]; rfl
     exact thenOk emptyRoutes (thenOk configuredRun
@@ -438,7 +448,8 @@ theorem bare_ip_loopback_interface_configure (sources : fictionet_layer_link.Sou
   obtain ⟨s, make, mtu⟩ := bare_ip_loopback_interface sources ports ipv4Ids stamp
   obtain ⟨stack, setup, localSource, medium, one, head, copiedHead, limits, generation,
     noNotices, notDue, sixCurrent, ready, turn, lower, limit, linkDueCurrent⟩ :=
-    bare_ip_loopback_stack_configure s.stack (bare_ip_loopback_fresh s sources ports ipv4Ids stamp make mtu)
+    bare_ip_loopback_stack_configure s.stack _ rfl
+      (bare_ip_loopback_fresh s sources ports ipv4Ids stamp make mtu).after_clock
   have configured : iface.InterfaceOf.configure s bareIpLoopbackAddressing =
       ok (true, { s with cx := { s.cx with addressing := bareIpLoopbackAddressing }, changed := false, stack }) := by
     unfold iface.InterfaceOf.configure

@@ -90,7 +90,7 @@ private theorem configured {R MB : Usize} {a b : Stack R MB} {v4 n4 v6 n6 routin
   | false => cases Library.ok_inj ran; rfl
   | true =>
     simp only [↓reduceIte] at ran
-    iterate 3 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    iterate 4 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨⟨_, _, _, _⟩, _, ran⟩ := Library.bind_ok_inv ran
     iterate 10 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨_, copied, ran⟩ := Library.bind_ok_inv ran
@@ -216,7 +216,7 @@ theorem _root_.StackGlue.Poll.PublicCall.keeps_lookups_over {m : PublicModel p} 
 
 /-- So does a new net. -/
 theorem lookups_over_start (start : PublicNetStart p before) : before.ifaceState.stack.lookups = .Last := by
-  obtain ⟨_, _, _, _, _, ran, -, last, stack⟩ := iface_new_configured start.ifaceNew
+  obtain ⟨_, _, _, _, _, _, ran, -, last, stack⟩ := iface_new_configured start.ifaceNew
   rw [start.iface]
   exact (congrArg Stack.lookups stack).trans ((configured ran).trans last)
 

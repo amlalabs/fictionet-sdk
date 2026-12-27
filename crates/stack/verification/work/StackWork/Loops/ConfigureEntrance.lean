@@ -105,8 +105,8 @@ theorem Stack.configure_work {RA MB : Usize} (self : Stack RA MB)
     (V T B R Q I T₂ K F C : Nat)
     (validCost : ∀ a b, (Slice.len a).val ≤ 8 → (Slice.len b).val ≤ 8 →
       Bounded (fictionet_layer_ip.Counted.Ip.addrs_valid (ipMem RA MB) a b) V)
-    (takeCost : Bounded
-      (fictionet_layer_ip.Counted.Host.take_redirect4 (ipMem RA MB) self.ip.host self.last_now) T)
+    (takeCost : ∀ host, StackWork.ConfigureFrames.KeepsCounts self.ip.host host → Bounded
+      (fictionet_layer_ip.Counted.Host.take_redirect4 (ipMem RA MB) host self.last_now) T)
     (broadcastCost : ∀ link rows, Bounded
       (fictionet_layer_link.Counted.Link.set_ipv4_broadcasts Mem link rows) B)
     (requestCost : ∀ (link : ArrayLink) (address : U128), Bounded
@@ -128,10 +128,11 @@ theorem Stack.configure_work {RA MB : Usize} (self : Stack RA MB)
           routing.gateway6) C) :
     Bounded (Stack.configure self addrs4 len4 addrs6 len6 routing)
       (1 + (address_count.cost + (address_count.cost +
-        (V + (T + (self.link.addresses_len.val *
+        (V + (fictionet_layer_ip.Counted.Host.set_now.cost + (T + (self.link.addresses_len.val *
           (11 + fictionet_layer_link.Counted.Link.withdraw4Work self.link.owed_len.val) +
-        (57 + (8 * ipv4RoundWork + (6 + (B + (Q + (8 * (9 + R) + (51 + (I + ((1 + (T₂ + (K + F))) + (C + (13 +
-        Stack.sync_link_due.cost))))))))))))))))) := by
+        (57 + (8 * ipv4RoundWork + (6 + (B + (Q + (8 * (9 + R) + (51 +
+          16 * fictionet_layer_ip.Counted.Host.set_now.cost + (I + ((1 + (T₂ + (K + F))) + (C + (13 +
+        Stack.sync_link_due.cost)))))))))))))))))) := by
   unfold Stack.configure
   apply Bounded.bind_tick
   apply Bounded.bind_dep (address_count.bounded len4)
@@ -163,10 +164,14 @@ theorem Stack.configure_work {RA MB : Usize} (self : Stack RA MB)
     (prefix_le addrs4 count4 rows4 h4 readRows4) (prefix_le addrs6 count6 rows6 h6 readRows6))
   intro accepted
   bound_ite
-  · apply Bounded.bind_dep takeCost
+  · apply Bounded.bind_dep (fictionet_layer_ip.Counted.Host.set_now.bounded _ self.ip.host self.last_now)
+    intro hostNow cNow clockRun
+    obtain ⟨kn, nn⟩ := StackWork.ConfigureFrames.set_now_keeps _ _ hostNow _
+      ((fictionet_layer_ip.Counted.Host.set_now.erase _ _ _ _).mpr ⟨cNow, clockRun⟩)
+    apply Bounded.bind_dep (takeCost hostNow nn)
     rintro ⟨redirect, host0⟩ c0 takeRun
-    have k0 := StackWork.ConfigureFrames.take_redirect4_keeps _ _ host0 _ redirect
-      ((fictionet_layer_ip.Counted.Host.take_redirect4.erase _ _ _ _).mpr ⟨c0, takeRun⟩)
+    have k0 := kn.trans (StackWork.ConfigureFrames.take_redirect4_keeps _ _ host0 _ redirect
+      ((fictionet_layer_ip.Counted.Host.take_redirect4.erase _ _ _ _).mpr ⟨c0, takeRun⟩))
     apply Bounded.bind first
     rintro ⟨m, i, i1, a, a1, i2, a2, i3, i4, a3, i5, nh, i6, i7, n, a4, i9,
       i10, a5, i11, i12, i13, i14, i15, i16, w, w1, w2⟩
@@ -193,10 +198,10 @@ theorem Stack.configure_work {RA MB : Usize} (self : Stack RA MB)
       i45, i46, i47, i48, w5, w6, w7⟩
     apply Bounded.bind (fourth _)
     intro link2
-    apply Bounded.bind_dep (install_routes_work _ routing)
+    apply Bounded.bind_dep (install_routes_work _ self.last_now routing)
     intro host1 c2 routesRun
-    obtain ⟨k2, r4, r6, v2⟩ := StackWork.ConfigureFrames.install_routes_keeps _ host1 routing
-      ((install_routes.erase _ routing host1).mpr ⟨c2, routesRun⟩)
+    obtain ⟨k2, r4, r6, v2⟩ := StackWork.ConfigureFrames.install_routes_keeps _ host1 _ routing
+      ((install_routes.erase _ _ routing host1).mpr ⟨c2, routesRun⟩)
     apply Bounded.bind_dep (configuredCost _)
     intro ip c3 configuredRun
     obtain ⟨k3, n3⟩ := StackWork.ConfigureFrames.configured_keeps _ _ ip
@@ -295,18 +300,19 @@ theorem Stack.configure_fixed_work {RA MB : Usize} (self : Stack RA MB)
       ok bytes → ∀ j m, bytes.index_usize j = ok m → m.len.val ≤ N) :
     Bounded (Stack.configure self addrs4 len4 addrs6 len6 routing)
       (1 + (address_count.cost + (address_count.cost +
-        (153 + (fictionet_layer_ip.Counted.takeRedirectCost self.ip.host.v4_len.val
+        (153 + (fictionet_layer_ip.Counted.Host.set_now.cost + (fictionet_layer_ip.Counted.takeRedirectCost self.ip.host.v4_len.val
             self.ip.host.routes4_len.val +
         (self.link.addresses_len.val *
           (11 + fictionet_layer_link.Counted.Link.withdraw4Work self.link.owed_len.val) +
-        (57 + (8 * ipv4RoundWork + (6 + (B + (Q + (8 * (9 + R) + (51 + (configuredIpWork +
+        (57 + (8 * ipv4RoundWork + (6 + (B + (Q + (8 * (9 + R) + (51 +
+          16 * fictionet_layer_ip.Counted.Host.set_now.cost + (configuredIpWork +
         ((1 + (fictionet_layer_ip.Counted.takeRedirectCost self.ip.host.address_limits.1.val
             self.ip.host.route_limits.1.val +
         (fictionet_layer_ip.Counted.keepRedirectCost self.ip.host.address_limits.1.val
             self.ip.host.route_limits.1.val +
         configureRevalidate4Work self N))) +
         ((5 + (13 + self.ip.host.six.len.val) * 8 + configureRevalidateWork self N) +
-          (13 + Stack.sync_link_due.cost))))))))))))))))) := by
+          (13 + Stack.sync_link_due.cost)))))))))))))))))) := by
   apply Stack.configure_work self addrs4 len4 addrs6 len6 routing 153
     (fictionet_layer_ip.Counted.takeRedirectCost self.ip.host.v4_len.val self.ip.host.routes4_len.val)
     B R Q configuredIpWork
@@ -317,7 +323,8 @@ theorem Stack.configure_fixed_work {RA MB : Usize} (self : Stack RA MB)
     (configureRevalidate4Work self N)
     (5 + (13 + self.ip.host.six.len.val) * 8 + configureRevalidateWork self N)
     (configured_address_validation_work (RA := RA) (MB := MB))
-    (fictionet_layer_ip.Counted.Host.take_redirect4_work (ipMem RA MB) self.ip.host self.last_now)
+    (fun host counts => counts.1 ▸ counts.2.1 ▸
+      fictionet_layer_ip.Counted.Host.take_redirect4_work (ipMem RA MB) host self.last_now)
     broadcastCost requestCost withdrawCost configured_ip_work ?_ ?_ ?_ ?_
   · rintro host ⟨-, v4, r4⟩
     apply (fictionet_layer_ip.Counted.Host.take_redirect4_work (ipMem RA MB) host self.last_now).mono

@@ -15,7 +15,7 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-/-- A configuration the native host accepts fits the state before it and keeps the
+/-- A configuration the native host accepts, from the clock it reached, fits the state before it and keeps the
 invariant at the state the rule gives. `base` is `c` but for its two gateways. Nothing is
 asked of the Redirect, of the owed messages, or of the addresses before or after. -/
 theorem IpEvolvedInv.commit
@@ -24,7 +24,7 @@ theorem IpEvolvedInv.commit
     {base c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State}
-    (run : Stack.configure before addrs4 len4 addrs6 len6 routing = ok (true, out))
+    (stages : NativeStackConfigureStages before addrs4 len4 addrs6 len6 routing out)
     (inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 before.ip q)
     (aged : q.aged = before.ip.host.now.val)
     (config : c = { base with gateway4 := c.gateway4, gateway6 := c.gateway6 }) :
@@ -50,7 +50,7 @@ theorem IpEvolvedInv.commit
     have table : triedRoutes4 before.ip = r4 := congrArg IpRouting4.routes4 routing4
     rw [inv.cfgEq, addrs, table]
     exact inv.redirGateway
-  obtain ⟨post, fits, redirect, _, owed⟩ := commit_native (base := base) run inv.bounds
+  obtain ⟨post, fits, redirect, _, owed⟩ := commit_native (base := base) stages inv.bounds
     (by rw [inv.cfgEq]; exact config) held inv.owed inv.paths inv.six.configured inv.six.router aged
   rw [routing4] at redirect owed
   have aux := post.aux

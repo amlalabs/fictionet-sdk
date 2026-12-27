@@ -85,8 +85,8 @@ theorem shipped_passes : PassesClock shippedSetters where
       unfold configureAt
       refine then_ four (then_ six (then_ stages.valid ?_))
       rw [ite_eq_left rfl]
-      exact then_ stages.takeRedirect (then_ adds (then_ stages.routes (then_ stages.configureIp
-        (then_ stages.setGateway (then_ stages.configure6 rfl)))))
+      exact then_ (IpLayerHost.set_now_route_cache_eq _ _ _) (then_ stages.takeRedirect (then_ adds (then_ stages.routes
+        (then_ stages.configureIp (then_ stages.setGateway (then_ stages.configure6 rfl))))))
     | false =>
       obtain ⟨rfl, len4, len6, valid4, valid6, length4, length6, four, six, validates⟩ :=
         stack_configure_native_refused run

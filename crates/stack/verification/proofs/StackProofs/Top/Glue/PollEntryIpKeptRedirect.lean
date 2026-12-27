@@ -34,7 +34,7 @@ private theorem written_router (stages : NativeStackConfigureStages before v4 n4
   have taken : stages.hostTaken.redirect4_router = before.ip.host.redirect4_router := by
     rcases take_redirect4_host_readback stages.takeRedirect with ⟨_, _, same⟩ | ⟨_, same, _⟩ <;> rw [same]
   have addresses := congrArg Host.redirect4_router (configure_loop1_address_frame stages.address4)
-  obtain ⟨_, _, _, _, routes, _⟩ := StackEffect.install_routes_readback stages.hostV4 routing
+  obtain ⟨_, _, _, _, _, routes, _⟩ := StackEffect.install_routes_readback stages.hostV4 before.last_now routing
   have routed := congrArg Host.redirect4_router (Library.ok_inj (stages.routes.symm.trans routes))
   obtain ⟨_, _, configured⟩ := native_configured_readback stages.configureIp
   have configured := congrArg (fun ip : StackEffect.StackIp R MB => ip.host.redirect4_router) configured

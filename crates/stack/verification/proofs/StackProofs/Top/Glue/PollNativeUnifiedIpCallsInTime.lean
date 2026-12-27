@@ -96,21 +96,29 @@ theorem leave_group6_inTime {group : U128} {answer : Bool}
       [.evolved (.setting (.group (groupCallOf (.leave6 group) before out answer)))] h t :=
   rel.calledInTime (ipNativeUnifiedRel_group (call := .leave6 group) rel run) (ipNativeRouted_at_untimed rfl t)
 
-/-- A refused configuration is no event. -/
+/-- A configuration is on the clock of its call. A refused one is no event. -/
 theorem configure_inTime {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize} {addrs6 : Array Cidr6 8#usize}
     {addrs6Len : Usize} {routing : given.Routing} {answer : Bool}
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor before.ip l h)
-    (run : Stack.configure before addrs4 addrs4Len addrs6 addrs6Len routing = ok (answer, out)) (t : Nat) :
-    IpCalledInTime c₀ e4₀ g4 g6 six₀ ctor out.ip l
-      (if answer then [.evolved (.commit (commitOf before out))] else []) h t := by
+    (run : Stack.configure before addrs4 addrs4Len addrs6 addrs6Len routing = ok (answer, out)) :
+    ∃ keep4 keep6, IpCalledInTime c₀ e4₀ g4 g6 six₀ ctor out.ip l
+      (if answer then (commitEvents before out keep4 keep6).map .evolved else []) h
+      ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l before.last_now) := by
   cases answer with
   | false =>
     cases stack_configure_false_eq run
-    exact rel.calledInTime (by simpa using rel) fun _ inside => by cases inside
+    exact ⟨fun _ => true, fun _ => true, rel.calledInTime (by simpa using rel) fun _ inside => by cases inside⟩
   | true =>
-    have reached := rel
-    obtain ⟨_, _, _, _, _, _, at_⟩ := reached
-    exact rel.calledInTime ⟨_, _, _, _, _, _, (at_.commit_step run).1⟩ (ipNativeRouted_at_untimed rfl t)
+    obtain ⟨keep4, keep6, after, -⟩ := ipNativeUnifiedRel_configure_commit rel run
+    obtain ⟨_, _, _, _, _, _, at_⟩ := id rel
+    refine ⟨keep4, keep6, rel.calledInTime after ?_⟩
+    have clock : (clocked before).ip.host.now.val =
+        (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l before.last_now := by
+      rw [clocked_now, at_.now_eq, Machines.callNow_val, Nat.max_comm]; rfl
+    rintro e inside t time
+    rcases List.mem_cons.mp inside with rfl | inside
+    · exact (Option.some.inj time).symm.trans clock
+    · rw [List.mem_singleton.mp inside] at time; cases time
 
 #print axioms set_any_ip_inTime
 #print axioms set_reassembly_timeout_inTime

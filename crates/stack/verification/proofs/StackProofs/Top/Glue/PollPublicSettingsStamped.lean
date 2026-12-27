@@ -6,7 +6,7 @@ import StackProofs.Top.Glue.PollPublicPollJoinRoutesReached
 /-! # What a call that sets something logs at Link and IP is on the stack's clock
 
 `PublicLowerReached.settings_stamped`: from one reached state to another, where Link logged settings at the
-stack's clock and IP events with no time of their own. -/
+stack's clock and IP events at IP's, or with no time of their own. -/
 
 open Aeneas Aeneas.Std fictionet_core
 open Machines Machines.Calls LinkLayerForm IpLayerTop
@@ -26,6 +26,13 @@ theorem PublicLowerReached.linkStage (at_ : PublicLowerReached p before m) :
   rw [(callNow_eq_of_le_max_instant_ms at_.maxTime).2] at early
   exact ⟨target, early, staged.link⟩
 
+/-- The clock IP moves to is the one of a call at the stack's time. -/
+theorem PublicLowerReached.clocked_now (at_ : PublicLowerReached p before m) :
+    (clocked before.stack).ip.host.now.val = m.ipRules.clock m.ipLog before.stack.last_now := by
+  obtain ⟨_, _, _, _, _, _, atSt⟩ := at_.lower.ip
+  rw [StackGlue.Poll.clocked_now, show before.stack.ip.host.now.val = _ from atSt.now_eq, callNow_val, Nat.max_comm]
+  rfl
+
 /-- On Ethernet the clock of a direct call of Link is the stack's. -/
 theorem PublicLowerReached.ethernet_clock (at_ : PublicLowerReached p before m)
     (on : before.stack.link.medium = .Ethernet) :
@@ -38,8 +45,10 @@ theorem PublicLowerReached.settings_stamped (at_ : PublicLowerReached p before m
     (linkLog : n.linkLog = m.linkLog ++ link) (ipLog : n.ipLog = m.ipLog ++ ip)
     (settings : ∀ e ∈ link, SettingAt (m.linkRules.clock m.linkLog T) e)
     (starts : RequestsPutOff m.base.linkCfg (m.linkRules.clock m.linkLog T) m.linkLog link)
-    (untimed : ∀ e ∈ ip, m.ipRules.time e = none) :
+    (timed : ∀ e ∈ ip, ∀ t, m.ipRules.time e = some t → t = (clocked before.stack).ip.host.now.val)
+    (at_time : T = before.stack.last_now := by rfl) :
     Stamped m.linkRules m.linkLog T n.linkLog ∧ Stamped m.ipRules m.ipLog T n.ipLog := by
+  cases at_time
   obtain ⟨_, _, stage⟩ := at_.linkStage
   obtain ⟨_, _, stage'⟩ := after.linkStage
   have linkRel := m.base.linkClock.at_target stage
@@ -51,7 +60,7 @@ theorem PublicLowerReached.settings_stamped (at_ : PublicLowerReached p before m
   rw [base, ipLog] at ipRel'
   rw [linkLog, ipLog]
   exact ⟨m.base.settings_stamped linkRel linkRel' settings starts,
-    (at_.lower.ip.calledInTime ipRel' fun e inside _ timed => nomatch (untimed e inside).symm.trans timed).stamped⟩
+    (at_.lower.ip.calledInTime ipRel' fun e inside t is => (timed e inside t is).trans at_.clocked_now).stamped⟩
 
 #print axioms PublicLowerReached.settings_stamped
 

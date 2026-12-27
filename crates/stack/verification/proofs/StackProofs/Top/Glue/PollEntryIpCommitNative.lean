@@ -103,6 +103,11 @@ def commitOf (before out : Stack R MB) : IpCommit where
   now := before.last_now
   stored := before.ip.host.now
 
+/-- What an accepted native configuration adds to IP's log: IP's clock reaches the time of the call, which ages the
+learned path MTUs, and then the change. -/
+def commitEvents (before out : Stack R MB) (keep4 : Nat → Bool) (keep6 : PathEntry → Bool) : List IpEvolvedEv :=
+  [.normal (.age (clocked before).ip.host.now.val keep4 keep6), .commit (commitOf (clocked before) out)]
+
 /-- The IPv4 router and addresses an IP state has, and its routes in the order tried. -/
 def routing4Of (ip : StackDriven.IpState R MB) : IpRouting4 :=
   ⟨liveGateway4 ip, liveAddrs4 ip, triedRoutes4 ip⟩
@@ -289,7 +294,7 @@ are the change's, read on the state `q` whose messages the ring held before. -/
 theorem commit_native {before out : Stack R MB}
     {addrs4 : Array Cidr4 8#usize} {len4 : Usize} {addrs6 : Array Cidr6 8#usize} {len6 : Usize}
     {routing : fictionet_layer_ip.given.Routing} {floor : Nat} {base c : Config} {q : Whole.State}
-    (run : Stack.configure before addrs4 len4 addrs6 len6 routing = ok (true, out))
+    (stages : NativeStackConfigureStages before addrs4 len4 addrs6 len6 routing out)
     (bounds : IpLiveBounds before.ip floor)
     (config : before.ip.host.config = { base with
       gateway4 := before.ip.host.config.gateway4, gateway6 := before.ip.host.config.gateway6 })
@@ -308,15 +313,14 @@ theorem commit_native {before out : Stack R MB}
     ipAdmissionView out.ip.host = change.view base (change.redirect base (routing4Of before.ip)) ∧
     Owes (ipMem R MB) out.ip.host.icmp (change.state base (routing4Of before.ip) q).owed := by
   intro change
-  obtain ⟨stages⟩ := Stack_configure_native_stages run
   have post := (stack_configure_post_commit_native stages bounds owed).1
   have redirect := commit_redirect_native stages bounds post config held
   have view : ipAdmissionView out.ip.host = change.view base (change.redirect base (routing4Of before.ip)) := by
     rw [← redirect]
     exact commitOf_view post config
-  obtain ⟨_, _, _, _, _, _, _, _, _, left⟩ := stack_configure_admission bounds.memLaws bounds.v6Len
+  obtain ⟨_, _, _, _, _, _, _, _, left⟩ := stack_configure_admission bounds.memLaws bounds.v6Len
     (q.owed.map fun frame => ((), frame)) (by simpa [Function.comp_def] using owed)
-    bounds.icmpCountHalf run
+    bounds.icmpCountHalf stages
   refine ⟨post, commit_fits_native post paths configured router clock, redirect, view, ?_⟩
   rw [IpAdmissionView.survivors_frames, view, List.map_map] at left
   show Owes (ipMem R MB) out.ip.host.icmp (q.owed.filterMap

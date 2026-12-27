@@ -76,7 +76,7 @@ structure PublicPollQuiet {p : PublicProfile} (before after : p.State)
       iface.InterfaceOf.routes_due timed.ifaceState = ok configured ∧
       timed.ifaceState.cx.addressing = before.ifaceState.cx.addressing ∧
       timed.ifaceState.stack.last_now = after.ifaceState.stack.last_now ∧
-      ch = commitOf timed.ifaceState.stack configured.stack
+      ch = commitOf (clocked timed.ifaceState.stack) configured.stack
   noUserCall : ∀ e ∈ PublicObservation.tcps seen, ¬ TcpUserEvent e
   noSend : (PublicObservation.udps seen).sends = []
   udpCrossed : ∃ crossed, PublicUdpCrossing prior (PublicObservation.udps seen) crossed

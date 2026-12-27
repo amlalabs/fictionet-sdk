@@ -6,6 +6,7 @@ import IpLayer.Effect.HostNew
 import IpLayer.Effect.IcmpNew
 import IpLayer.Effect.New
 import IpLayer.Lemmas.Build.Loopback
+import IpLayer.Lemmas.Host.StaticRouteLifetime
 import LinkLayer.Effect.Advance
 import LinkLayer.Effect.NdNew
 import LinkLayer.Effect.New
@@ -123,12 +124,12 @@ theorem link_new_initial_fields
       f.addressesLenEq, f.broadcastsLenEq, hnbRep, f.neighboursUsedEq,
       by rw [f.ndEq]; exact ndRun.ownLenEq, f.nowEq, f.dueEq, f.arpDueEq⟩
 
-theorem install_routes_none_id {R MB : Usize} (h : ArrayIpHost R MB)
+theorem install_routes_none_id {R MB : Usize} (h : ArrayIpHost R MB) (now : U64)
     (hr4 : h.routes4_len = 0#usize) (hr6 : h.routes6_len = 0#usize)
     (first : h.default4 = 0#usize ∧ h.default6 = 0#usize)
     (hl4 : h.last4 = (0#u32, none)) (hl4u : h.last4_until = core.num.U64.MAX)
     (hl6 : h.last6 = (0#u128, 0#u128, none)) (hl6u : h.last6_until = core.num.U64.MAX) :
-    install_routes h fictionet_layer_ip.given.Routing.NONE = ok h := by
+    install_routes h now fictionet_layer_ip.given.Routing.NONE = ok h := by
   unfold install_routes
   simp only [fictionet_layer_ip.Host.clear_routes4, bind_ok]
   rw [install_routes_loop0]
@@ -221,6 +222,18 @@ private theorem stack_copied_preserves {R MB : Usize} (s self1 : Stack R MB)
   rw [← Library.ok_inj hc]
   exact ⟨rfl, rfl, rfl, rfl⟩
 
+/-- At time zero the clock step of a new IP layer changes nothing. -/
+theorem set_now_start {R MB : Usize} (h : ArrayIpHost R MB)
+    (until4 : h.last4_until = core.num.U64.MAX) (until6 : h.last6_until = core.num.U64.MAX) :
+    fictionet_layer_ip.Host.set_now (ipMem R MB) h 0#u64 = ok h := by
+  have still : ¬ Machines.callNow 0#u64 > h.now := by
+    rw [Machines.callNow_of_lt (by simp [U64.max_eq])]
+    exact Nat.not_lt_zero _
+  have due4 : ¬ h.last4_until ≤ 0#u64 := by rw [until4]; decide
+  have due6 : ¬ h.last6_until ≤ 0#u64 := by rw [until6]; decide
+  rw [IpLayerHost.set_now_route_cache_eq]
+  simp only [still, due4, due6, ↓reduceIte]
+
 /-- Exact readback of `Stack::new` for arbitrary `initMs : U64` and arbitrary
 medium (`Ethernet` or `Ip`). -/
 theorem stack_new_initial_parts {R MB : Usize}
@@ -294,11 +307,9 @@ theorem stack_new_initial_parts {R MB : Usize}
         obtain ⟨hipV4, hipV6, hipCfg, hipNow, hipIcmp, hipR4, hipR6, hipL4, hipL4u,
             hipL6, hipL6u, hipSlen, hipSgw, hipSrt, hipSch, _⟩ :=
           ip_new_initial_fields mtu ip hipNew
-        rw [LinkEffect.advance_eq, Std.bind_ok] at start
-        set link1 := LinkEffect.advancedLink link0 initMs
         obtain ⟨⟨accepted, stackOut⟩, hconf, start⟩ := bindOk start
-        have hstEq : stackOut = st := Option.some.inj (Library.ok_inj start)
-        subst hstEq
+        simp only [LinkEffect.advance_eq, Std.bind_ok] at start
+        obtain rfl := Option.some.inj (Library.ok_inj start)
         rw [fictionet_stack.Stack.configure] at hconf
         have himaxEq : fictionet_layer_ip.given.IFACE_MAX_ADDR_COUNT = ok 8#usize := by
           unfold fictionet_layer_ip.given.IFACE_MAX_ADDR_COUNT fictionet_layer_ip.ADDRESSES
@@ -330,31 +341,32 @@ theorem stack_new_initial_parts {R MB : Usize}
         rw [hcount0, Std.bind_ok, Std.bind_ok, hidxEmpty, Std.bind_ok, hidxEmpty, Std.bind_ok,
           hvalidEmpty, Std.bind_ok] at hconf
         simp only [↓reduceIte] at hconf
+        rw [set_now_start ip.host hipL4u hipL6u, Std.bind_ok] at hconf
         have noRedirect := ip_new_redirect_unset hipNew
         simp only [fictionet_layer_ip.Host.take_redirect4, noRedirect, Bool.false_eq_true, ↓reduceIte,
           Std.bind_ok, Std.uncurry_apply_pair] at hconf
-        have hc0 : ∀ v4 n4, Stack.configure_loop0 v4 n4 link1 0#usize = ok
-            (link1.medium, link1.receive_limit, link1.device_mtu, link1.address, link1.addresses,
-             link1.addresses_len, link1.ipv4_broadcasts, link1.broadcasts_capacity, link1.broadcasts_len,
-             link1.neighbours, link1.neighbours_used, link1.neighbour_hint, link1.keep_ms,
-             link1.unreachable_ms, link1.nd, link1.owed, link1.owed_start,
-             link1.owed_len, link1.owed_up, link1.owed_up_start, link1.owed_up_len,
-             link1.upward_notices, link1.now, link1.due, link1.arp_due, link1.deferred,
-             link1.last_deferral, link1.prior_deferral) := by
+        have hc0 : ∀ v4 n4, Stack.configure_loop0 v4 n4 link0 0#usize = ok
+            (link0.medium, link0.receive_limit, link0.device_mtu, link0.address, link0.addresses,
+             link0.addresses_len, link0.ipv4_broadcasts, link0.broadcasts_capacity, link0.broadcasts_len,
+             link0.neighbours, link0.neighbours_used, link0.neighbour_hint, link0.keep_ms,
+             link0.unreachable_ms, link0.nd, link0.owed, link0.owed_start,
+             link0.owed_len, link0.owed_up, link0.owed_up_start, link0.owed_up_len,
+             link0.upward_notices, link0.now, link0.due, link0.arp_due, link0.deferred,
+             link0.last_deferral, link0.prior_deferral) := by
           intro v4 n4
-          rw [StackEffect.configure_loop0_eq]; simp [link1, LinkEffect.advancedLink, hlAlen]
+          rw [StackEffect.configure_loop0_eq]; simp [hlAlen]
         obtain ⟨_, hc0Call, hconf⟩ := bindOk hconf
         rw [hc0, ok.injEq] at hc0Call
         rcases hc0Call with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
         obtain ⟨_, keptCall, hconf⟩ := bindOk hconf
-        cases Library.ok_inj (keptCall.symm.trans (StackEffect.kept_addrs4_none (link := link1) hlAlen _ _))
+        cases Library.ok_inj (keptCall.symm.trans (StackEffect.kept_addrs4_none (link := link0) hlAlen _ _))
         have hv4Id : ({ ip.host with v4_len := 0#usize } : ArrayIpHost R MB) = ip.host := by
           cases h : ip.host; simp only [h] at hipV4; subst hipV4; rfl
         have hc1 : Stack.configure_loop1
             (Std.Array.repeat 8#usize fictionet_layer_ip.NO_CIDR4) 0#usize
-            ip.host link1 0#usize (Std.Array.repeat 4#usize 0#u32) 0#usize 0#usize =
-            ok (ip.host, link1, Std.Array.repeat 4#usize 0#u32, 0#usize) := by
+            ip.host link0 0#usize (Std.Array.repeat 4#usize 0#u32) 0#usize 0#usize =
+            ok (ip.host, link0, Std.Array.repeat 4#usize 0#u32, 0#usize) := by
           rw [StackEffect.configure_loop1_eq]; simp
         obtain ⟨⟨host0, linkB, bcast1, bcastCount⟩, hc1Call, hconf⟩ := bindOk hconf
         rw [← noRedirect, hv4Id, hc1, ok.injEq] at hc1Call
@@ -368,38 +380,38 @@ theorem stack_new_initial_parts {R MB : Usize}
           change core.slice.index.SliceIndexRangeToUsizeSlice.index { «end» := 0#usize } _ = _ at hbcastSlice
           rw [hs0, ok.injEq] at hbcastSlice; rw [← hbcastSlice]; simpa using hs0v.1
         obtain ⟨_, asksCall, hconf⟩ := bindOk hconf
-        rw [LinkLayerTop.has_no_ipv4_broadcasts link1 hlBlen bcastSlice hbcastEmpty] at asksCall
+        rw [LinkLayerTop.has_no_ipv4_broadcasts link0 hlBlen bcastSlice hbcastEmpty] at asksCall
         cases Library.ok_inj asksCall
         obtain ⟨link2, hbcastCall, hconf⟩ := bindOk hconf
         simp only [↓reduceIte, ok.injEq] at hbcastCall
         subst link2
         have hc2 : Stack.configure_loop2 (Std.Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6)
-            initMs 0#usize link1 0#usize = ok
-            (link1.medium, link1.receive_limit, link1.device_mtu, link1.address, link1.addresses,
-             link1.addresses_len, link1.ipv4_broadcasts, link1.broadcasts_capacity, link1.broadcasts_len,
-             link1.neighbours, link1.neighbours_used, link1.neighbour_hint, link1.keep_ms,
-             link1.unreachable_ms, link1.nd.own, link1.nd.own_len,
-             link1.nd.cache, link1.nd.routers, link1.nd.base_reachable_ms, link1.nd.reachable_ms,
-             link1.nd.retrans_ms, link1.nd.cur_hop_limit, link1.nd.link_mtu, link1.nd.dad_transmits,
-             link1.nd.solicitations, link1.nd.solicit_at, link1.nd.random, link1.nd.nonces,
-             link1.nd.generation, link1.nd.router_told, link1.nd.router_next, link1.nd.dests,
-             link1.nd.enabled, link1.nd.enabled_at, link1.nd.rs_delay, link1.nd.last_rs,
-             link1.nd.ns_unheld, link1.nd.dest_next, link1.owed, link1.owed_start, link1.owed_len,
-             link1.owed_up, link1.owed_up_start, link1.owed_up_len, link1.upward_notices, link1.now,
-             link1.due, link1.arp_due, link1.deferred, link1.last_deferral, link1.prior_deferral) := by
-          rw [StackEffect.configure_loop2_eq]; simp [link1, LinkEffect.advancedLink, hlOwn]
+            0#u64 0#usize link0 0#usize = ok
+            (link0.medium, link0.receive_limit, link0.device_mtu, link0.address, link0.addresses,
+             link0.addresses_len, link0.ipv4_broadcasts, link0.broadcasts_capacity, link0.broadcasts_len,
+             link0.neighbours, link0.neighbours_used, link0.neighbour_hint, link0.keep_ms,
+             link0.unreachable_ms, link0.nd.own, link0.nd.own_len,
+             link0.nd.cache, link0.nd.routers, link0.nd.base_reachable_ms, link0.nd.reachable_ms,
+             link0.nd.retrans_ms, link0.nd.cur_hop_limit, link0.nd.link_mtu, link0.nd.dad_transmits,
+             link0.nd.solicitations, link0.nd.solicit_at, link0.nd.random, link0.nd.nonces,
+             link0.nd.generation, link0.nd.router_told, link0.nd.router_next, link0.nd.dests,
+             link0.nd.enabled, link0.nd.enabled_at, link0.nd.rs_delay, link0.nd.last_rs,
+             link0.nd.ns_unheld, link0.nd.dest_next, link0.owed, link0.owed_start, link0.owed_len,
+             link0.owed_up, link0.owed_up_start, link0.owed_up_len, link0.upward_notices, link0.now,
+             link0.due, link0.arp_due, link0.deferred, link0.last_deferral, link0.prior_deferral) := by
+          rw [StackEffect.configure_loop2_eq]; simp [hlOwn]
         obtain ⟨_, hc2Call, hconf⟩ := bindOk hconf
         rw [hc2, ok.injEq] at hc2Call
         rcases hc2Call with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
         have hc3 : Stack.configure_loop3 (Std.Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6)
-            initMs 0#usize link1 0#usize = ok link1 := by
+            0#u64 0#usize link0 0#usize = ok link0 := by
           rw [StackEffect.configure_loop3_eq]; simp
         obtain ⟨linkInstalled, hc3Call, hconf⟩ := bindOk hconf
         rw [hc3, ok.injEq] at hc3Call; subst linkInstalled
         obtain ⟨host1, hinst, hconf⟩ := bindOk hconf
-        rw [install_routes_none_id ip.host hipR4 hipR6 (ip_new_first_defaults hipNew) hipL4 hipL4u hipL6 hipL6u, ok.injEq] at hinst
+        rw [install_routes_none_id ip.host _ hipR4 hipR6 (ip_new_first_defaults hipNew) hipL4 hipL4u hipL6 hipL6u, ok.injEq] at hinst
         subst host1
         obtain ⟨ipCfg, hipConf, hconf⟩ := bindOk hconf
         change fictionet_layer_ip.Ip.configured (ipMem R MB) ip = ok ipCfg at hipConf
@@ -410,7 +422,7 @@ theorem stack_new_initial_parts {R MB : Usize}
         have hkeptIcmp : gw.kept.icmp = ipCfg.host.icmp := by
           have queueEq := congrArg fictionet_layer_ip.Host.icmp gw.kept_frame
           exact queueEq
-        have hrecheck := revalidate_empty_owed { ipCfg with host := gw.kept } initMs .V4
+        have hrecheck := revalidate_empty_owed { ipCfg with host := gw.kept } 0#u64 .V4
           (by change gw.kept.icmp.len = 0#usize; rw [hkeptIcmp]; exact hicmpEmpty)
         have hgwHost : ipGw.host = gw.kept := Library.ok_inj (gw.recheck.symm.trans hrecheck)
         have hunset : ipCfg.host.redirect4_set = false := by rw [configuredEq]
@@ -439,24 +451,24 @@ theorem stack_new_initial_parts {R MB : Usize}
         rw [hnone6] at hipC6
         have hipC6Eq : ipC6 =
             { ipCfg with host := { ipCfg.host with six := { ipCfg.host.six with changes := 1#u64 } } } :=
-          Library.ok_inj (hipC6.symm.trans (ip_configure6_empty_on_fresh ipCfg initMs
+          Library.ok_inj (hipC6.symm.trans (ip_configure6_empty_on_fresh ipCfg 0#u64
             (by rw [configuredEq]; exact hipV6) (by rw [configuredEq]; exact hipIcmp)
             hcfgGw6 (by rw [configuredEq]) (by rw [configuredEq])
             (by rw [configuredEq]; exact hipSlen) (by rw [configuredEq]; exact hipSgw)
             (by rw [configuredEq]; exact hipSrt) (by rw [configuredEq]; exact hipSch)))
         obtain ⟨self1, hcopied, hconf⟩ := bindOk hconf
-        obtain ⟨hs1Link, hs1Ip, hs1Now, hs1Turn⟩ := stack_copied_preserves _ self1 hcopied
+        obtain ⟨hs1Link, hs1Ip, -, hs1Turn⟩ := stack_copied_preserves _ self1 hcopied
         rw [StackEffect.sync_link_due_eq] at hconf
         have hsync : stackOut.link = self1.link ∧ stackOut.ip = self1.ip ∧
-            stackOut.last_now = self1.last_now ∧ stackOut.turn = self1.turn ∧
+            stackOut.turn = self1.turn ∧
             stackOut.link_due = core.num.U64.MAX := by
           have hd1 : self1.link.due = core.num.U64.MAX := by rw [hs1Link]; exact hlDue
           have ha1 : self1.link.arp_due = core.num.U64.MAX := by rw [hs1Link]; exact hlArp
           rw [hd1, ha1] at hconf
           simp only [lt_irrefl, ↓reduceIte, Std.bind_ok, ok.injEq, Prod.mk.injEq] at hconf
-          rw [← hconf.2]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-        refine ⟨⟨larenas, link0, hlarenas, hlinkNew, hsync.1.trans hs1Link⟩,
-          hsync.2.2.1.trans hs1Now, hsync.2.2.2.1.trans hs1Turn, hsync.2.2.2.2,
+          rw [← hconf.2]; exact ⟨rfl, rfl, rfl, rfl⟩
+        refine ⟨⟨larenas, link0, hlarenas, hlinkNew, congrArg (LinkEffect.advancedLink · initMs) (hsync.1.trans hs1Link)⟩,
+          rfl, hsync.2.2.1.trans hs1Turn, hsync.2.2.2,
           by rw [hsync.1, hs1Link]; exact hlDue,
           by rw [hsync.1, hs1Link]; exact hlArp,
           by rw [hsync.1, hs1Link]; exact hlMed,

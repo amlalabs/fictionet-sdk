@@ -46,30 +46,6 @@ private theorem add4_kept {host host' : StackIpHost R MB} {cidr : Cidr4} {added 
     · cases (Library.ok_pair_inj ran).2; rfl
     · pop ran; cases (Library.ok_pair_inj ran).2; rfl
 
-private theorem add_route4_kept {host host' : StackIpHost R MB} {route : routes.Route4} {added : Bool}
-    (ran : Host.add_route4 (ipMem R MB) host route = ok (added, host')) :
-    limitsAndSet host' = limitsAndSet host := by
-  unfold Host.add_route4 at ran
-  obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-  unfold limitsAndSet tableLimits
-  rcases held : host.route_limits with ⟨_, _⟩
-  simp only [held, Std.uncurry_apply_pair] at ran
-  split at ran
-  · cases (Library.ok_pair_inj ran).2; rfl
-  · pop ran; pop ran; cases (Library.ok_pair_inj ran).2; rfl
-
-private theorem add_route6_kept {host host' : StackIpHost R MB} {route : routes.Route6} {added : Bool}
-    (ran : Host.add_route6 (ipMem R MB) host route = ok (added, host')) :
-    limitsAndSet host' = limitsAndSet host := by
-  unfold Host.add_route6 at ran
-  obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-  unfold limitsAndSet tableLimits
-  rcases held : host.route_limits with ⟨_, _⟩
-  simp only [held, Std.uncurry_apply_pair] at ran
-  split at ran
-  · cases (Library.ok_pair_inj ran).2; rfl
-  · pop ran; pop ran; cases (Library.ok_pair_inj ran).2; rfl
-
 private theorem install4_kept {addrs : Std.Array Cidr4 8#usize} {len kept count count' i : Usize}
     {host host' : StackIpHost R MB} {link link'} {broadcasts broadcasts' : Std.Array U32 4#usize}
     (ran : Stack.configure_loop1 addrs len host link kept broadcasts count i = ok (host', link', broadcasts', count')) :
@@ -79,50 +55,12 @@ private theorem install4_kept {addrs : Std.Array Cidr4 8#usize} {len kept count 
   | done _ => rfl
   | round _ _ _ _ add _ _ _ _ _ _ ih => exact ih.trans (add4_kept add)
 
-private theorem routes4_kept (routing : fictionet_layer_ip.given.Routing) :
-    ∀ (host : StackIpHost R MB) i t, install_routes_loop0 host routing i = ok t →
-      limitsAndSet t.1 = limitsAndSet host := by
-  apply install_routes_loop0.fixpoint_induct (R := R) (MB := MB) routing
-    (motive := fun loop => ∀ (host : StackIpHost R MB) i t, loop host i = ok t →
-      limitsAndSet t.1 = limitsAndSet host)
-  · exact Loop.answers_admissible2 _
-  · intro loop ih host i t ran
-    dsimp only at ran
-    split at ran
-    · pop ran
-      obtain ⟨⟨_, _⟩, add, ran⟩ := Library.bind_ok_inv ran
-      pop ran
-      exact (ih _ _ _ ran).trans (add_route4_kept add)
-    · cases Library.ok_inj ran; rfl
-
-private theorem routes6_kept (incoming : Std.Array routes.Route6 8#usize) (count : Usize) :
-    ∀ (host : StackIpHost R MB) i out, install_routes_loop1 host incoming count i = ok out →
-      limitsAndSet out = limitsAndSet host := by
-  apply install_routes_loop1.fixpoint_induct (R := R) (MB := MB) incoming count
-    (motive := fun loop => ∀ (host : StackIpHost R MB) i out, loop host i = ok out →
-      limitsAndSet out = limitsAndSet host)
-  · exact Loop.answers_admissible2 _
-  · intro loop ih host i out ran
-    dsimp only at ran
-    split at ran
-    · pop ran
-      obtain ⟨⟨_, _⟩, add, ran⟩ := Library.bind_ok_inv ran
-      pop ran
-      exact (ih _ _ _ ran).trans (add_route6_kept add)
-    · cases Library.ok_inj ran; rfl
-
-private theorem install_routes_kept {host host' : StackIpHost R MB} {routing : fictionet_layer_ip.given.Routing}
-    (ran : install_routes host routing = ok host') : limitsAndSet host' = limitsAndSet host := by
-  unfold install_routes at ran
-  obtain ⟨_, cleared, ran⟩ := Library.bind_ok_inv ran
-  unfold Host.clear_routes4 at cleared
-  cases Library.ok_inj cleared
-  obtain ⟨⟨_, _, _⟩, four, ran⟩ := Library.bind_ok_inv ran
-  simp only [Std.uncurry_apply_pair] at ran
-  obtain ⟨_, cleared, ran⟩ := Library.bind_ok_inv ran
-  unfold Host.clear_routes6 at cleared
-  cases Library.ok_inj cleared
-  exact (routes6_kept _ _ _ _ _ ran).trans (routes4_kept _ _ _ _ four)
+private theorem install_routes_kept {host host' : StackIpHost R MB} {now : U64}
+    {routing : fictionet_layer_ip.given.Routing}
+    (ran : install_routes host now routing = ok host') : limitsAndSet host' = limitsAndSet host := by
+  obtain ⟨_, _, _, _, _, installed, _⟩ := StackEffect.install_routes_readback host now routing
+  obtain rfl := Library.ok_inj (installed.symm.trans ran)
+  rfl
 
 /-- `Stack.configure`, accepted or refused, leaves them. -/
 private theorem stack_configure_keeps {before after : Stack R MB} {addrs4 n4 addrs6 n6 routing applied}
@@ -214,8 +152,8 @@ theorem iface_new_table_limits {D : Type} {driver : device.Device D} {address so
       cases o with
       | none => cases Library.ok_inj stacked
       | some ip =>
-        pop stacked
         obtain ⟨⟨_, _⟩, configured, stacked⟩ := Library.bind_ok_inv stacked
+        pop stacked
         cases Library.ok_inj stacked
         refine (stack_configure_keeps_table_limits configured).trans ?_
         change tableLimits ip.host = _

@@ -34,7 +34,8 @@ def PublicCall.LowerShown {before after : p.State} (call : PublicCall p before a
         (InterfaceHolds before.ifaceState next.cx.addressing ∧
           PublicObservation.linkSteps seen = [] ∧ PublicObservation.ipSteps seen = []) ∨
         (¬ InterfaceHolds before.ifaceState next.cx.addressing ∧
-          PublicObservation.ipSteps seen = [.evolved (.commit (commitOf before.ifaceState.stack next.stack))]))
+          ∃ keep4 keep6, PublicObservation.ipSteps seen =
+            (commitEvents before.ifaceState.stack next.stack keep4 keep6).map .evolved))
   | .setAnyIp on _ _ _ => PublicObservation.linkSteps seen = [] ∧
       PublicObservation.ipSteps seen = [.evolved (.setting (.anyIp on (anyIpReadingOf before.ifaceState.stack)))]
   | .joinGroup4 group answer next _ => PublicObservation.linkSteps seen = [] ∧ PublicObservation.ipSteps seen =

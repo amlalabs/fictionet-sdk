@@ -43,7 +43,8 @@ theorem NativeStackConfigureStages.ip_idle {before out : Stack R MB}
     rw [same]
     exact { taken with }
   have routed : IpLayerTop.Idle { before.ip with host := stages.routed } := by
-    obtain ⟨_, _, _, _, run, none4, none6, _⟩ := StackEffect.install_routes_readback stages.hostV4 given.Routing.NONE
+    obtain ⟨_, _, _, _, _, run, _, none4, none6, _⟩ :=
+      StackEffect.install_routes_readback stages.hostV4 before.last_now given.Routing.NONE
     simp only [given.Routing.NONE, UScalar.ofNatCore_val_eq, Nat.zero_min] at none4 none6
     rw [Library.ok_inj (stages.routes.symm.trans run)]
     exact { addressed with
@@ -122,7 +123,7 @@ theorem set_ip_addrs_ip_idle {s next : iface.InterfaceOf R MB} {cidrs : Slice fi
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj configured
     subst same
     obtain ⟨⟨stages⟩, _, kept, _⟩ := stack_configure_factor ran
-    exact ⟨stages.ip_idle idle, kept.1⟩
+    exact ⟨stages.ip_idle { idle with }, kept.1⟩
 
 #print axioms InitialIfaceFacts.ip_idle
 #print axioms InitialIfaceFacts.ip_slots

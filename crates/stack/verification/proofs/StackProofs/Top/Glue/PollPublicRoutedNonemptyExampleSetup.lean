@@ -195,7 +195,7 @@ theorem routed_loopback_stack_configure_from (r0 r1 : routes.Route4) (s : Stack 
       (routedLoopbackAddressing r0 r1).routing = ok (true, next) ∧
       RoutedLoopbackReady r0 r1 next ∧ RoutedRestackReady next ∧
       next.link = { link0 with addresses := linkPlaces, addresses_len := 1#usize, arp_due := core.num.U64.MAX } ∧
-      next.last_now = s.last_now ∧ next.ip.reasm = s.ip.reasm ∧ next.ip.host.now = s.ip.host.now ∧
+      next.last_now = s.last_now ∧ next.ip.reasm = s.ip.reasm ∧ next.ip.host.now = (clocked s).ip.host.now ∧
       next.ip.host.payload_max = (1480#u32, 1460#u32) ∧
       next.ip.host.six.changes = core.num.U64.wrapping_add s.ip.host.six.changes 1#u64 ∧
       next.ip.host.config.ipv4_id_key = s.ip.host.config.ipv4_id_key := by
@@ -208,18 +208,24 @@ theorem routed_loopback_stack_configure_from (r0 r1 : routes.Route4) (s : Stack 
   have routing : (routedLoopbackAddressing r0 r1).routing = routedLoopbackRouting r0 r1 := rfl
   let broadcasts := Array.repeat 4#usize 0#u32
   obtain ⟨kept, hostPlaces, linkPlaces, keeps, installed, hostHead, linkHead⟩ :=
-    bare_ip_loopback_install_address { s.ip.host with v4_len := 0#usize } link0 broadcasts rfl
+    bare_ip_loopback_install_address { (clocked s).ip.host with v4_len := 0#usize } link0 broadcasts rfl
       (by change 0#usize < s.ip.host.address_limits.1; rw [input.addressLimit]; decide)
       input.linkFits input.neighbours
-  let h : StackHost R0 MB0 := { s.ip.host with
+  let h : StackHost R0 MB0 := { (clocked s).ip.host with
     v4 := hostPlaces, v4_len := 1#usize, last4 := (0#u32, none), last4_until := core.num.U64.MAX }
   let link : LinkLayerState.ArrayLink := { link0 with
     addresses := linkPlaces
     addresses_len := 1#usize
     arp_due := core.num.U64.MAX }
   let hG : StackHost R0 MB0 := { h with config := { h.config with gateway4 := routedDefault4 } }
-  obtain ⟨table4, count4, table6, count6, installRun, count4Val, count6Val, prefix4, _⟩ :=
-    StackEffect.install_routes_readback h (routedLoopbackRouting r0 r1)
+  obtain ⟨tick, table4, count4, table6, count6, installRun, time, count4Val, count6Val, prefix4, _⟩ :=
+    StackEffect.install_routes_readback h s.last_now (routedLoopbackRouting r0 r1)
+  have reached : tick = h.now := by
+    have stored : h.now.val = _ := clocked_now s
+    apply UScalar.eq_of_val_eq
+    rw [time]
+    split_ifs <;> omega
+  subst reached
   have count4Two : count4 = 2#usize := by
     apply UScalar.eq_of_val_eq
     rw [count4Val]
@@ -235,7 +241,7 @@ theorem routed_loopback_stack_configure_from (r0 r1 : routes.Route4) (s : Stack 
     StackEffect.withRoutes6 (StackEffect.withRoutes4 hG table4 2#usize) table6 0#usize
   let hI : StackHost R0 MB0 :=
     StackEffect.withRoutes6 (StackEffect.withRoutes4 h table4 2#usize) table6 0#usize
-  let ip : StackEffect.StackIp R0 MB0 := { s.ip with host := hI }
+  let ip : StackEffect.StackIp R0 MB0 := { (clocked s).ip with host := hI }
   obtain ⟨cw, configuredIp0, applyConfig⟩ := fresh_ip_configured ip (mtu := 1500#usize) (by decide)
     mtuIn input.linkMtu6
   have configuredRun := IpEffect.configured_of_run _ _ _ applyConfig
@@ -347,7 +353,7 @@ theorem routed_loopback_stack_configure_from (r0 r1 : routes.Route4) (s : Stack 
     rw [same]; change out.ip.reasm = _
     rw [copyIp]; change configuredIp.reasm = _
     rw [configEq]
-  have frameIpNow : next.ip.host.now = s.ip.host.now := by
+  have frameIpNow : next.ip.host.now = (clocked s).ip.host.now := by
     rw [same]; change out.ip.host.now = _
     have ipOut : out.ip.host = beforeCopy.ip.host := by rw [copyIp]
     rw [ipOut, hostOut]; rfl
@@ -408,7 +414,8 @@ theorem routed_loopback_stack_configure_from (r0 r1 : routes.Route4) (s : Stack 
     refine thenOk (count_within _ (by decide)) (thenOk (count_within _ (by decide)) ?_)
     refine thenOk addresses4 (thenOk (empty_prefix _) (thenOk addressValid ?_))
     simp only [↓reduceIte]
-    refine thenOk (take_redirect4_unset s.ip s.last_now input.noRedirect) ?_
+    refine thenOk (IpLayerHost.set_now_route_cache_eq _ _ _) ?_
+    refine thenOk (take_redirect4_unset (clocked s).ip s.last_now input.noRedirect) ?_
     refine thenOk input.loop0 ?_
     refine thenOk keeps (thenOk installed ?_)
     refine thenOk (empty_prefix broadcasts) (thenOk (LinkLayerTop.has_no_ipv4_broadcasts link input.noBroadcasts _ rfl)
@@ -448,8 +455,8 @@ theorem routed_loopback_stack_configure_from (r0 r1 : routes.Route4) (s : Stack 
     linkClock := by change Machines.callNow out.last_now ≤ out.link.now; rw [copyLink, copyNow]; exact input.linkClock
     ipClock := by
       change out.ip.host.now.val ≤ (Machines.callNow out.last_now).val
-      have e : out.ip.host.now = s.ip.host.now := by rw [ipOut, hostOut]; rfl
-      rw [e, copyNow]; exact input.ipClock
+      have e : out.ip.host.now = (clocked s).ip.host.now := by rw [ipOut, hostOut]; rfl
+      rw [e, copyNow, clocked_now]; exact max_le input.ipClock le_rfl
     receiveLimit := by change out.link.receive_limit = _; rw [copyLink]; exact input.receiveLimit
     linkDue := by
       rw [StackEffect.sync_link_due_eq]

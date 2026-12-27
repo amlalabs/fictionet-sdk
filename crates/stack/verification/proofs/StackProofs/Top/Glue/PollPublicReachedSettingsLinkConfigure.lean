@@ -91,14 +91,12 @@ theorem iface_new_linkCalled {D : Type} {driver : device.Device D} {address sour
       cases o with
       | none => cases Library.ok_inj stacked
       | some _ =>
-        obtain ⟨link1, advanced, stacked⟩ := Library.bind_ok_inv stacked
         obtain ⟨⟨_, _⟩, configured, stacked⟩ := Library.bind_ok_inv stacked
+        obtain ⟨_, advanced, stacked⟩ := Library.bind_ok_inv stacked
         cases Library.ok_inj stacked
-        refine stack_configure_keeps configured ?_
-        change LinkCalled .DEFAULT False link1
         unfold link_layer at linked
         pop linked
-        exact (LinkCalled.new linked).advance advanced
+        exact (stack_configure_keeps configured (LinkCalled.new linked)).advance advanced
 
 #print axioms iface_configure_linkCalled
 #print axioms advance_time_link

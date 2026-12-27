@@ -71,8 +71,8 @@ theorem IpNativeUnifiedRel.stack_configure_sources
     rw [(stack_configure_return_fields returned).1 rfl]
     exact ⟨valid, [], by simpa using ip⟩
   | true =>
-    obtain ⟨events, reached, _⟩ := ipNativeUnifiedRel_configure_commit ip returned
-    refine ⟨valid.configure returned (fun same copied => ?_), events, reached⟩
+    obtain ⟨_, _, reached, _⟩ := ipNativeUnifiedRel_configure_commit ip returned
+    refine ⟨valid.configure returned (fun same copied => ?_), _, reached⟩
     rw [← same] at reached
     exact reached.stack_copied_udpSourcesValid copied
 

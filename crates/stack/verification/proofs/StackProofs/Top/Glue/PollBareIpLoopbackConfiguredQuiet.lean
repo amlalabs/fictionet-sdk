@@ -264,25 +264,25 @@ theorem bare_ip_loopback_configured_interface_quiet
         lf.nowEq, lf.dueEq, lf.arpDueEq⟩
   obtain ⟨_, cfgWitness⟩ := IpEffect.configured_to_run (ipMem R0 MB0) ip0 ipCfg cfgRun
   have hIp0Fields :
-      before.stack.ip.host.now = 0#u64 ∧
-      before.stack.ip.host.has_pmtu4 = false ∧
-      before.stack.ip.host.has_pmtu6 = false ∧
-      before.stack.ip.host.icmp.len = 0#usize ∧
-      before.stack.ip.host.routes4_len = 0#usize ∧
-      before.stack.ip.host.routes6_len = 0#usize ∧
-      before.stack.ip.host.v4_len = 0#usize ∧
-      before.stack.ip.host.v6_len = 0#usize ∧
-      before.stack.ip.host.address_limits.1 = 4#usize ∧
-      before.stack.ip.host.link_mtu6 = 0#u32 ∧
-      before.stack.ip.host.last6 = (0#u128, 0#u128, none) ∧
-      before.stack.ip.host.last6_until = core.num.U64.MAX ∧
-      before.stack.ip.host.six.len = 0#usize ∧
-      before.stack.ip.host.six.gateway = 0#u128 ∧
-      before.stack.ip.host.six.router = 0#u128 ∧
-      before.stack.ip.host.redirect4_set = false ∧
-      before.stack.ip.host.want_wake = core.num.U64.MAX ∧
-      before.stack.ip.reasm.earliest = core.num.U64.MAX ∧
-      before.stack.ip.host.config = initStackIpConfig 1500#usize true ipv4Ids.seed := by
+      (clocked before.stack).ip.host.now = 0#u64 ∧
+      (clocked before.stack).ip.host.has_pmtu4 = false ∧
+      (clocked before.stack).ip.host.has_pmtu6 = false ∧
+      (clocked before.stack).ip.host.icmp.len = 0#usize ∧
+      (clocked before.stack).ip.host.routes4_len = 0#usize ∧
+      (clocked before.stack).ip.host.routes6_len = 0#usize ∧
+      (clocked before.stack).ip.host.v4_len = 0#usize ∧
+      (clocked before.stack).ip.host.v6_len = 0#usize ∧
+      (clocked before.stack).ip.host.address_limits.1 = 4#usize ∧
+      (clocked before.stack).ip.host.link_mtu6 = 0#u32 ∧
+      (clocked before.stack).ip.host.last6 = (0#u128, 0#u128, none) ∧
+      (clocked before.stack).ip.host.last6_until = core.num.U64.MAX ∧
+      (clocked before.stack).ip.host.six.len = 0#usize ∧
+      (clocked before.stack).ip.host.six.gateway = 0#u128 ∧
+      (clocked before.stack).ip.host.six.router = 0#u128 ∧
+      (clocked before.stack).ip.host.redirect4_set = false ∧
+      (clocked before.stack).ip.host.want_wake = core.num.U64.MAX ∧
+      (clocked before.stack).ip.reasm.earliest = core.num.U64.MAX ∧
+      (clocked before.stack).ip.host.config = initStackIpConfig 1500#usize true ipv4Ids.seed := by
     obtain ⟨_, _, hLim⟩ := Library.bind_ok_inv limitsRead
     have hLim4 : limits.addresses4 = 4#usize := by
       unfold memory.Limits.new at hLim; rw [← Result.ok_injective hLim]; unfold ADDRESSES; rfl
@@ -297,13 +297,17 @@ theorem bare_ip_loopback_configured_interface_quiet
         obtain ⟨_, _, r2⟩ := Library.bind_ok_inv r1
         obtain ⟨_, _, r3⟩ := Library.bind_ok_inv r2
         rw [reasmEq, ← Result.ok_injective r3]
-      rw [ipEq, cfgWitness.outEq, hostEq, host.outEq]
+      have still : Machines.callNow 0#u64 = 0#u64 :=
+        UScalar.eq_of_val_eq ((Machines.callNow_val _).trans (Nat.zero_min _))
+      dsimp only
+      rw [hLastNow0, still, ipEq, cfgWitness.outEq, hostEq, host.outEq]
       simp [IpEffect.clearedHost, IpEffect.hostNewState, owed.lenEq, NO_CONFIGURED6,
         initStackIpConfig, lay.addresses4Eq, hLim4, hReasmEarliest]
   have firstDefaults : before.stack.ip.host.default4 = 0#usize ∧ before.stack.ip.host.default6 = 0#usize := by
     rw [ipEq, cfgWitness.outEq]
     exact (ip_new_first_defaults ipNew :)
-  let s := before.stack
+  let s := clocked before.stack
+  have hLink0Eq : s.link = link0 := hLink0Eq
   let broadcasts := Array.repeat 4#usize 0#u32
   obtain ⟨kept, hostPlaces, linkPlaces, keeps, installed, hostHead, _⟩ :=
     bare_ip_loopback_install_address s.ip.host link0 broadcasts hIp0Fields.2.2.2.2.2.2.1
@@ -339,7 +343,7 @@ theorem bare_ip_loopback_configured_interface_quiet
   let next : Stack R0 MB0 :=
     if out.link.due < out.link.arp_due then { out with link_due := out.link.due }
     else { out with link_due := out.link.arp_due }
-  have hCfgRun : Stack.configure s bareIpLoopbackAddressing.v4 bareIpLoopbackAddressing.n4
+  have hCfgRun : Stack.configure before.stack bareIpLoopbackAddressing.v4 bareIpLoopbackAddressing.n4
       bareIpLoopbackAddressing.v6 bareIpLoopbackAddressing.n6 bareIpLoopbackAddressing.routing =
       ok (true, next) := by
     have n4 : bareIpLoopbackAddressing.n4 = 1#usize := rfl
@@ -348,7 +352,7 @@ theorem bare_ip_loopback_configured_interface_quiet
       unfold bareIpLoopbackAddressing iface.Addressing.NONE; rfl
     have hostReset : ({ s.ip.host with v4_len := 0#usize } : StackHost R0 MB0) = s.ip.host := by
       rw [← hIp0Fields.2.2.2.2.2.2.1]
-    have emptyRt := install_routes_none_id h hIp0Fields.2.2.2.2.1 hIp0Fields.2.2.2.2.2.1
+    have emptyRt := install_routes_none_id h s.last_now hIp0Fields.2.2.2.2.1 hIp0Fields.2.2.2.2.2.1
       firstDefaults rfl rfl
       hIp0Fields.2.2.2.2.2.2.2.2.2.2.1 hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.1
     have ip6 : Ip.configure6 (ipMem R0 MB0) configuredIp s.last_now (initEmptySlice Cidr6) fictionet_layer_ip.given.Routing.NONE.gateway6 =
@@ -396,9 +400,10 @@ theorem bare_ip_loopback_configured_interface_quiet
     refine thenOk (address_count_small _ (by decide)) (thenOk (address_count_small _ (by decide)) ?_)
     refine thenOk (by rwa [n4] at hPfx) (thenOk (empty_slice_prefix _) (thenOk hVal ?_))
     simp only [↓reduceIte]
+    refine thenOk (IpLayerHost.set_now_route_cache_eq _ _ _) ?_
     refine thenOk (take_redirect4_unset s.ip s.last_now hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1) ?_
     refine thenOk (hc0 _ _) ?_
-    rw [hostReset, show s.link = link0 from hLink0Eq]
+    rw [hostReset, hLink0Eq]
     have inst1 := installed; rw [n4] at inst1
     refine thenOk keeps (thenOk inst1 ?_)
     refine thenOk (empty_slice_prefix broadcasts) (thenOk (LinkLayerTop.has_no_ipv4_broadcasts link1 hLinkFields.2.2.2.2.1 _ rfl)

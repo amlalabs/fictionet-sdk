@@ -33,7 +33,7 @@ private theorem take_len {α : Type} (rows : Array α 8#usize) (n : Usize) :
 theorem _root_.StackGlue.Poll.PublicLowerReached.commitAsked {before : p.Iface} {m : PublicModel p}
     (at_ : PublicLowerReached p before m) {asked : iface.Addressing} {out : Stack p.R p.MB} (few : asked.n4.val ≤ 4)
     (native : Stack.configure before.stack asked.v4 asked.n4 asked.v6 asked.n6 asked.routing = ok (true, out)) :
-    CommitAsked asked (commitOf before.stack out) := by
+    CommitAsked asked (commitOf (clocked before.stack) out) := by
   have ⟨bounds, _, owed⟩ := ipNativeUnifiedRel_commitReadback at_.lower.ip
   have limits := at_.table_limits
   have addresses : before.stack.ip.host.address_limits.1 = 4#usize := congrArg (·.1.1) limits
@@ -79,10 +79,10 @@ theorem commits_asked {before after : p.State} {call : PublicCall p before after
     cases answer with
     | false => rw [(low.2.2.1 rfl).2] at here; cases here
     | true =>
-      rcases low.2.2.2 rfl with ⟨-, -, none_⟩ | ⟨other, one⟩
+      rcases low.2.2.2 rfl with ⟨-, -, none_⟩ | ⟨other, _, _, one⟩
       · rw [none_] at here; cases here
       rw [one] at here
-      cases List.mem_singleton.mp here
+      obtain rfl : change = _ := by simpa [commitEvents] using here
       have gives := (StackEffect.set_ip_addrs_ran ran).1
       rcases set_ip_addrs_made gives with ⟨-, no, -⟩ | ⟨_, _, _, _, _, _, _, listed, split, fits, routed, -, -⟩
       · cases no

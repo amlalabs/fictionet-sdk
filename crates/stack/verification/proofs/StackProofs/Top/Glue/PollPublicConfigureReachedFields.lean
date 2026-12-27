@@ -20,7 +20,6 @@ structure PublicConfigureReachedFields (before after : iface.InterfaceOf R MB)
   ready : LowerStackReady after.stack
   ifaceFields : PollIfaceInvariants after
   lower : LinkConfigStable before.stack.link after.stack.link
-  ip : IpConfigStable before.stack.ip after.stack.ip
   clock : after.stack.last_now = before.stack.last_now
   turn : after.stack.turn = before.stack.turn
   ifaceTime : after.now = before.now
@@ -50,16 +49,16 @@ theorem NativeInterfaceConfigureRun.reached_fields
       exact ifaceFields.lastNowLeMax
     · rw [ifaceTime, clock]
       exact ifaceFields.clockMicros
-  have ⟨link, ip, turn⟩ : LinkConfigStable before.stack.link after.stack.link ∧
-      IpConfigStable before.stack.ip after.stack.ip ∧ after.stack.turn = before.stack.turn := by
+  have ⟨link, turn⟩ : LinkConfigStable before.stack.link after.stack.link ∧
+      after.stack.turn = before.stack.turn := by
     cases accepted with
     | false =>
       rw [(stack_configure_native_refused ran.native).1]
-      exact ⟨LinkConfigStable.refl _, IpConfigStable.refl _, rfl⟩
+      exact ⟨LinkConfigStable.refl _, rfl⟩
     | true =>
-      obtain ⟨_, link, ip, turn, _⟩ := stack_configure_factor ran.native
-      exact ⟨link, ip, turn⟩
-  exact ⟨ready', fields', link, ip, clock, turn, ifaceTime, deviceMtu, installed'⟩
+      obtain ⟨_, link, _, turn, _⟩ := stack_configure_factor ran.native
+      exact ⟨link, turn⟩
+  exact ⟨ready', fields', link, clock, turn, ifaceTime, deviceMtu, installed'⟩
 
 #print axioms NativeInterfaceConfigureRun.reached_fields
 

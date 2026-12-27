@@ -110,12 +110,14 @@ theorem stack_configure_returns {s : Stack R MB} (runs : LinkRequestsRun s.last_
   | false => exact ⟨_, rfl⟩
   | true =>
     simp only [↓reduceIte]
+    rw [IpLayerHost.set_now_route_cache_eq, Std.bind_ok]
+    replace ready : IpConfigReady (clocked s).ip := ready.set_now (IpLayerHost.set_now_route_cache_eq _ _ _)
     obtain ⟨redirect, takesOut⟩ := ready.take_redirect s.last_now
     obtain ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩, withdraws4, takes0⟩ :=
       runs.withdraw4 v4 len4 _ 0#usize (Nat.le_refl _) takes
     obtain ⟨kept, keeps⟩ := StackEffect.kept_addrs4_spec (runs.rows4 takes0) v4 fits4
     obtain ⟨host1, link1, broadcasts, count, installs, few, ready1, takes1⟩ :=
-      runs.install4 v4 fits4 kept s.ip _ (Array.repeat 4#usize 0#u32) 0#usize 0#usize (Nat.le_refl _) (Nat.zero_le _)
+      runs.install4 v4 fits4 kept (clocked s).ip _ (Array.repeat 4#usize 0#u32) 0#usize 0#usize (Nat.le_refl _) (Nat.zero_le _)
         ready.cleared takes0
     obtain ⟨part, parts⟩ := prefix_returns broadcasts (limit := count) few
     obtain ⟨same, link2, holds, sets, takes2⟩ := runs.settle_broadcasts part takes1
@@ -126,8 +128,8 @@ theorem stack_configure_returns {s : Stack R MB} (runs : LinkRequestsRun s.last_
     obtain ⟨host2, sized, gw, ip, routes, sizes, gwSets, configures⟩ :=
       ready1.rest routing s.last_now redirect asked6
     obtain ⟨copied, copies⟩ := stack_copied_returns { s with link := link4, ip }
-    rw [show fictionet_layer_ip.Host.take_redirect4 (StackEffect.Tx.ipMem R MB) s.ip.host s.last_now = _ from takesOut, Std.bind_ok,
-      uncurry_apply_pair, withdraws4, Std.bind_ok]
+    rw [show fictionet_layer_ip.Host.take_redirect4 (StackEffect.Tx.ipMem R MB) (clocked s).ip.host s.last_now = _
+      from takesOut, Std.bind_ok, uncurry_apply_pair, withdraws4, Std.bind_ok]
     simp only [uncurry_apply_pair]
     erw [keeps.run]
     rw [Std.bind_ok]

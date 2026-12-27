@@ -108,7 +108,7 @@ theorem NativeInterfaceConfigureRun.owed
     (countBound : before.stack.ip.host.icmp.count.val + before.stack.ip.host.icmp.count.val ≤ Usize.max) :
     ∃ survivors, Owes (ipMem R MB) after.stack.ip.host.icmp (survivors.map Prod.snd) ∧
       if accepted then
-        ∃ (stages : NativeStackConfigureStages before.stack requested.v4 requested.n4
+        ∃ (stages : NativeStackConfigureStages (clocked before.stack) requested.v4 requested.n4
             requested.v6 requested.n6 requested.routing after.stack),
         let afterV4 := nativeOwedSurvivors
           (nativeObservedHop (ipMem R MB) stages.gw.kept .V4

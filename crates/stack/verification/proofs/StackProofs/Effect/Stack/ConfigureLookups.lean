@@ -25,7 +25,7 @@ private theorem configure_keeps_lookups {v4 n4 v6 n6 routing answer}
   unfold Stack.configure at ran
   iterate 5 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
   split at ran
-  · iterate 14 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  · iterate 15 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨_, copied, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨_, synced, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj ran
@@ -57,8 +57,8 @@ theorem iface_new_lookups {D : Type} {driver : device.Device D} {address : Optio
     cases ip with
     | none => cases Library.ok_inj new
     | some _ =>
-      obtain ⟨_, _, new⟩ := Library.bind_ok_inv new
       obtain ⟨_, configured, new⟩ := Library.bind_ok_inv new
+      obtain ⟨_, _, new⟩ := Library.bind_ok_inv new
       exact Option.some.inj (Library.ok_inj new) ▸ configure_keeps_lookups configured
 
 end StackEffect

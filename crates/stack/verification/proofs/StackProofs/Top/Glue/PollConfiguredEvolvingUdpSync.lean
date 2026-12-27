@@ -244,7 +244,7 @@ theorem IpEvolvedRel.configure_udpSourcesValid
     StackUdpSourcesValid out := by
   apply valid.configure returned
   intro source cached same copied
-  have relatedOut := (related.configure_result returned).2.2.2.2
+  obtain ⟨_, _, _, _, _, _, relatedOut⟩ := related.configure_result returned
   rw [← same] at relatedOut
   exact relatedOut.stack_copied_udpSourcesValid copied
 

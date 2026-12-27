@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 import StackProofs.Top.Glue.PollIpPayloadLimits
 import StackProofs.Top.Glue.PollEntryRoutesSpec
 import IpLayer.Top.Configure6.Answers
@@ -74,6 +75,11 @@ structure IpLiveBounds (ip : StackDriven.IpState R MB) (floor : Nat := 576) : Pr
   mtu6Ge : floor ≤ IpLayerPmtu.hostMtu6 ip.host
   mtu6Le : IpLayerPmtu.hostMtu6 ip.host ≤ 65535
   icmpCountHalf : ip.host.icmp.count.val + ip.host.icmp.count.val ≤ Usize.max
+
+/-- IP's clock is in none of the bounds. -/
+theorem IpLiveBounds.clocked {before : Stack R MB} {floor : Nat} (bounds : IpLiveBounds before.ip floor) :
+    IpLiveBounds (clocked before).ip floor :=
+  { bounds with }
 
 theorem IpLiveBounds.of_ipInv {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128} {ip : StackDriven.IpState R MB} {q : Whole.State}
@@ -272,13 +278,13 @@ theorem apply_setRouter4_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb
     ⟨hb.memLaws, hb.v4Len, hb.v6Len, hb.routes4Len, hb.routes6Len, hb.sixLen,
       hb.mtuGe, hb.mtuLe, hb.mtu6Ge, hb.mtu6Le, hb.icmpCountHalf⟩⟩
 
-/-- 4. `.installRoutes routing` installs the ordered clipped prefixes of `routes4`
+/-- 4. `.installRoutes now routing` installs the ordered clipped prefixes of `routes4`
 and `routes6`, framing `IpConfigStable`, `host.icmp`, addresses, gateways, and `six`. -/
 theorem apply_installRoutes_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb : IpLiveBounds ip floor)
-    (routing : fictionet_layer_ip.given.Routing) :
+    (now : U64) (routing : fictionet_layer_ip.given.Routing) :
     ∃ ip',
-      applyIpRoutesCall ip (.installRoutes routing) = ok ip' ∧
-      IpConfigStable ip ip' ∧ IpLiveBounds ip' floor ∧
+      applyIpRoutesCall ip (.installRoutes now routing) = ok ip' ∧
+      ((Machines.callNow now).val ≤ ip.host.now.val → IpConfigStable ip ip') ∧ IpLiveBounds ip' floor ∧
       ip'.host.routes4_len.val = min routing.routes4_len.val (min 8 ip.host.route_limits.1.val) ∧
       ip'.host.routes6_len.val = min routing.routes6_len.val (min 8 ip.host.route_limits.2.val) ∧
       liveRoutes4 ip' = routing.routes4.val.take ip'.host.routes4_len.val ∧
@@ -289,11 +295,11 @@ theorem apply_installRoutes_exact {floor : Nat} {ip : StackDriven.IpState R MB} 
       ip'.host.six = ip.host.six ∧ ip'.host.redirect4_set = ip.host.redirect4_set ∧
       ip'.host.redirect4_gw = ip.host.redirect4_gw ∧ ip'.host.has_pmtu4 = ip.host.has_pmtu4 ∧
       ip'.host.pmtu4 = ip.host.pmtu4 := by
-  obtain ⟨t4, c4, t6, c6, hinst, hc4, hc6, hp4, hp6⟩ :=
-    StackEffect.install_routes_readback ip.host routing
+  obtain ⟨clock, t4, c4, t6, c6, hinst, -, hc4, hc6, hp4, hp6⟩ :=
+    StackEffect.install_routes_readback ip.host now routing
   let ip' : StackDriven.IpState R MB :=
-    { ip with host := StackEffect.withRoutes6 (StackEffect.withRoutes4 ip.host t4 c4) t6 c6 }
-  refine ⟨ip', by simp [applyIpRoutesCall, ip', hinst], ⟨rfl, rfl, rfl, rfl⟩,
+    { ip with host := StackEffect.withRoutes6 (StackEffect.withRoutes4 { ip.host with now := clock } t4 c4) t6 c6 }
+  refine ⟨ip', by simp [applyIpRoutesCall, ip', hinst], fun reached => ⟨rfl, rfl, (install_routes_keeps hinst).1 reached, rfl⟩,
     ⟨hb.memLaws, hb.v4Len, hb.v6Len, by show c4.val ≤ 8; omega, by show c6.val ≤ 8; omega,
       hb.sixLen, hb.mtuGe, hb.mtuLe, hb.mtu6Ge, hb.mtu6Le, hb.icmpCountHalf⟩,
     hc4, hc6, by simp [ip', liveRoutes4, StackEffect.withRoutes6, StackEffect.withRoutes4, hp4],
@@ -383,7 +389,7 @@ theorem apply_configure6_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb
 
 end NativeFrames
 
-/-! ## Concrete IPv4 Replacement + Nonempty Installed Route Witness -/
+/-! ## A replaced IPv4 address and its gateway -/
 
 #print axioms IpLiveBounds.of_ipInv
 #print axioms ip_next_hop4_live_lookup

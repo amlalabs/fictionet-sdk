@@ -44,10 +44,10 @@ theorem ConfigurationAdds.broadcasts (adds : ConfigurationAdds cfg prior time be
     | broadcasts addresses =>
       obtain ⟨sets, rfl⟩ : stages.sameBroadcasts = false ∧ addresses = stages.broadcastSlice := by
         simpa [NativeStackConfigureStages.linkCallList] using mem
-      refine ⟨fun given => stages.broadcasts_new ready fits sets given.broadcasts, _,
+      refine ⟨fun given => stages.broadcasts_new ready.clocked fits sets given.broadcasts, _,
         LinkConfigEv.directSetIpv4Broadcasts.inj logs, ?_⟩
       rw [List.take_of_length_le (stages.broadcasts_fit.trans (Nat.le_min.mpr ⟨ready.places, Nat.le_refl 4⟩))]
-      exact stages.broadcasts_asked ready fits
+      exact stages.broadcasts_asked ready.clocked fits
 
 /-- **An IPv6 request** installs an address asked for that Link did not hold, or withdraws one it held that is left
 out. -/
@@ -130,7 +130,7 @@ theorem ConfigureLinkCallsOf.none_given {calls : List ConfigureLinkCall}
     rw [stages.asked6_eq]; exact given.addrs6)
   have same : stages.sameBroadcasts = true := by
     by_contra other
-    exact stages.broadcasts_new ready fits (Bool.eq_false_iff.mpr other) given.broadcasts
+    exact stages.broadcasts_new ready.clocked fits (Bool.eq_false_iff.mpr other) given.broadcasts
   simp [NativeStackConfigureStages.linkCallList, same]
 
 /-- So it sets nothing there: Link's clock moved, and no more. -/

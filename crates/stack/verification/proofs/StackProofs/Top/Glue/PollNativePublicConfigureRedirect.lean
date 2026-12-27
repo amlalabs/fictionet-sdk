@@ -89,7 +89,7 @@ theorem NativeInterfaceConfigureRun.returned_redirect_iff {before after : iface.
     (source destination : U32) (tos : U8) (gateway : U32) :
     HasNativeRedirect4 after.stack.ip.host source destination tos gateway ↔
       if accepted then
-        ∃ stages : NativeStackConfigureStages before.stack requested.v4 requested.n4
+        ∃ stages : NativeStackConfigureStages (clocked before.stack) requested.v4 requested.n4
             requested.v6 requested.n6 requested.routing after.stack,
           stages.redirect_survives source destination tos gateway
       else HasNativeRedirect4 before.stack.ip.host source destination tos gateway := by

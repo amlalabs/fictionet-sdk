@@ -95,6 +95,7 @@ private theorem of_accepted (ran : Stack.configure before.stack requested.v4 req
     (fits : FitsTables before.stack.link requested) (shown : after.cx.addressing = requested)
     (context : AddressesHeld after.cx) : AppliedHeld after requested := by
   obtain ⟨stages⟩ := Stack_configure_native_stages ran
+  replace ready := ready.clocked
   obtain ⟨_, owes⟩ := ready.owed
   have post := (stack_configure_post_commit_native stages ready.bounds owes).1
   exact {

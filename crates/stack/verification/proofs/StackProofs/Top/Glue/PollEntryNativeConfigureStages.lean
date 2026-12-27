@@ -1,4 +1,5 @@
 import FictionetStack.Groups.Stack_configure_loop0
+import IpLayer.Top.SetNow
 import StackProofs.Effect.Tx.Memory
 import StackProofs.Lemmas.StackMemory
 import Library
@@ -70,11 +71,26 @@ def unpackConfigureWithdrawals
 
 variable {R MB : Usize}
 
-/-- The actual native configuration stages and the values passed between
+/-- The stack once IP's clock has reached the stack's own time (`Host.set_now`): the first hops cached until then
+are gone, and nothing else changes. An accepted `configure` begins with it. -/
+abbrev clocked (s : Stack R MB) : Stack R MB :=
+  { s with ip := { s.ip with host := { s.ip.host with
+      now := if Machines.callNow s.last_now > s.ip.host.now then Machines.callNow s.last_now else s.ip.host.now
+      last4 := if s.ip.host.last4_until ≤ s.last_now then (0#u32, none) else s.ip.host.last4
+      last4_until := if s.ip.host.last4_until ≤ s.last_now then core.num.U64.MAX else s.ip.host.last4_until
+      last6 := if s.ip.host.last6_until ≤ s.last_now then (0#u128, 0#u128, none) else s.ip.host.last6
+      last6_until := if s.ip.host.last6_until ≤ s.last_now then core.num.U64.MAX else s.ip.host.last6_until } } }
+
+theorem clocked_now (s : Stack R MB) :
+    (clocked s).ip.host.now.val = max s.ip.host.now.val (Machines.callNow s.last_now).val :=
+  IpLayerHost.set_now_now_val (ipMem R MB) _ _ _ (IpLayerHost.set_now_route_cache_eq _ _ _)
+
+/-- The actual native configuration stages from a stack whose IP clock is not behind, and the values passed between
 them. The IPv6 withdrawal and installation are two distinct native calls. -/
 structure NativeStackConfigureStages (before : Stack R MB)
     (v4 : Array Cidr4 8#usize) (n4 : Usize) (v6 : Array Cidr6 8#usize) (n6 : Usize)
     (routing : fictionet_layer_ip.given.Routing) (out : Stack R MB) where
+  reached : (Machines.callNow before.last_now).val ≤ before.ip.host.now.val
   len4 : Usize
   len6 : Usize
   valid4 : Slice Cidr4
@@ -118,19 +134,18 @@ structure NativeStackConfigureStages (before : Stack R MB)
   withdraw6 : ∃ native, Stack.configure_loop2 v6 before.last_now len6 withBroadcasts 0#usize = ok native ∧
     linkWithdrawn = unpackConfigureWithdrawals native
   install6 : Stack.configure_loop3 v6 before.last_now len6 linkWithdrawn 0#usize = ok linkInstalled
-  routes : install_routes hostV4 routing = ok routed
+  routes : install_routes hostV4 before.last_now routing = ok routed
   configureIp : Ip.configured (ipMem R MB) { before.ip with host := routed } = ok configured
   setGateway : Ip.set_gateway4 (ipMem R MB) configured before.last_now routing.gateway4 redirect = ok gatewaySet
   configure6 : Ip.configure6 (ipMem R MB) gatewaySet before.last_now valid6 routing.gateway6 = ok configuredV6
   copy : Stack.copied { before with link := linkInstalled, ip := configuredV6 } = ok copied
   deadline : Stack.sync_link_due copied = ok out
 
-/-- The accepted native call produces the ordered stages at its actual
-input and output. -/
+/-- The accepted native call moves IP's clock and then produces the ordered stages. -/
 theorem Stack_configure_native_stages {before out : Stack R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     (ran : Stack.configure before v4 n4 v6 n6 routing = ok (true, out)) :
-    Nonempty (NativeStackConfigureStages before v4 n4 v6 n6 routing out) := by
+    Nonempty (NativeStackConfigureStages (clocked before) v4 n4 v6 n6 routing out) := by
   unfold Stack.configure at ran
   obtain ⟨len4, length4, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨len6, length6, ran⟩ := Library.bind_ok_inv ran
@@ -143,6 +158,7 @@ theorem Stack_configure_native_stages {before out : Stack R MB}
     cases ran.1
   | true =>
     simp only [↓reduceIte] at ran
+    rw [IpLayerHost.set_now_route_cache_eq, bind_ok] at ran
     obtain ⟨⟨redirect, hostTaken⟩, takeRedirect, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨cleared, withdraw4, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨kept, keeps4, ran⟩ := Library.bind_ok_inv ran
@@ -162,6 +178,7 @@ theorem Stack_configure_native_stages {before out : Stack R MB}
     obtain ⟨actual, deadline, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran
     exact ⟨{
+      reached := clocked_now before ▸ Nat.le_max_right _ _
       len4, len6, valid4, valid6, redirect, hostTaken, linkKept4 := unpackConfigureKept4 cleared, kept,
       hostV4, linkV4, broadcasts, broadcastCount, broadcastSlice, sameBroadcasts, withBroadcasts,
       linkWithdrawn := unpackConfigureWithdrawals withdrawn, linkInstalled, routed, configured,
@@ -206,7 +223,7 @@ theorem stack_configure_native_refused {before out : Stack R MB}
     exact ⟨(Library.ok_pair_inj ran).2.symm, len4, len6, valid4, valid6, length4, length6, prefix4, prefix6, addressValid⟩
   | true =>
     simp only [↓reduceIte] at ran
-    iterate 16 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    iterate 17 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
     exact False.elim (by cases (Library.ok_pair_inj ran).1)
 
 /-- A native refusal is IP's: it does not take the addresses. -/
@@ -229,7 +246,7 @@ theorem stack_configure_refused_addresses {before out : Stack R MB}
   | false => exact ⟨len4, len6, asked4, asked6, length4, length6, prefix4, prefix6, takes⟩
   | true =>
     simp only [↓reduceIte] at ran
-    iterate 16 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    iterate 17 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
     exact False.elim (by cases (Library.ok_pair_inj ran).1)
 
 /-- The final cache and deadline calls retain the actual installed layers
@@ -259,6 +276,7 @@ theorem NativeStackConfigureStages.returned_layers {before out : Stack R MB}
        exact ⟨linkEq, ipEq, timeEq, turnEq⟩)
   exact ⟨keeps.1.trans copied.1, keeps.2.1.trans copied.2.1,
     keeps.2.2.1.trans copied.2.2.1, keeps.2.2.2.trans copied.2.2.2⟩
+
 
 #print axioms NativeStackConfigureStages.returned_layers
 #print axioms Stack_configure_native_stages

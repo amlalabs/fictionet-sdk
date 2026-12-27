@@ -50,3 +50,11 @@ theorem set_now_now_val
 #print axioms set_now_now_val
 
 end IpLayerHost
+
+namespace IpLayerNoRoutes
+
+/-- The host holds a static route. -/
+abbrev RouteHeld {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop :=
+  h.routes4_len ≠ 0#usize ∨ h.routes6_len ≠ 0#usize
+
+end IpLayerNoRoutes

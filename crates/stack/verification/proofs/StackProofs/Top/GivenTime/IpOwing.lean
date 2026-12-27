@@ -126,7 +126,7 @@ the message stays until the route ends, and goes no more after. -/
 theorem six_looks (host : IpHost R MB) (now : U64) (holds : host.v6.val.take host.v6_len.val = [⟨own, 64#u8⟩])
     (given : IpLayerHost.configuredCidrs host.six = [⟨own, 64#u8⟩])
     (fits : host.v6_len.val ≤ 4) (routed : host.routes6.val.take host.routes6_len.val = [route])
-    (off : host.config.any_ip = false) (direct : host.config.gateway6 = 0#u128) (begun : host.now = 0#u64)
+    (off : host.config.any_ip = false) (direct : host.config.gateway6 = 0#u128) (begun : host.now.val ≤ now.val)
     (owes : Owes (ipMem R MB) host.icmp [owed]) (half : host.icmp.count.val + host.icmp.count.val ≤ Usize.max) :
     ∃ after, Host.revalidate_owed (ipMem R MB) host now .V6 = ok after ∧
       after.icmp.len.val = if now.val < 3000 then 1 else 0 := by
@@ -135,13 +135,12 @@ theorem six_looks (host : IpHost R MB) (now : U64) (holds : host.v6.val.take hos
     [owed] owes half
   refine ⟨after, run, ?_⟩
   rw [← left.messages, Array.val_to_slice, Array.val_to_slice, holds, given, routed, triedOrder_no_default (by decide),
-    direct, begun, List.filterMap_cons, stays_until, List.filterMap_nil]
-  have clock : (core.cmp.impls.OrdU64.max now 0#u64).val = now.val := by
+    direct, List.filterMap_cons, stays_until, List.filterMap_nil]
+  have clock : (core.cmp.impls.OrdU64.max now host.now).val = now.val := by
     unfold core.cmp.impls.OrdU64.max
     split_ifs with less
     · rfl
-    · have : ¬ (0#u64).val < now.val := less
-      have zero : (0#u64).val = 0 := rfl
+    · have : ¬ host.now.val < now.val := less
       omega
   rw [clock]
   split_ifs <;> rfl

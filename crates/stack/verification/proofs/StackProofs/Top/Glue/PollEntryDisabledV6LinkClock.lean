@@ -24,7 +24,7 @@ theorem stack_configure_link_preserves_disabledV6EthClockRel {R MB : Usize} {c�
     ∃ more, DisabledV6EthClockRel c₀ out.link t (l ++ more) h ∧ out.link.now = self.link.now := by
   obtain ⟨stages⟩ := Stack_configure_native_stages run
   obtain ⟨gone, added, calls⟩ := stages.linkCalls
-  obtain ⟨one, ⟨rel, clock⟩, _⟩ := calls.replay_withdrawn (time := t)
+  obtain ⟨one, ⟨rel, clock⟩, _⟩ := calls.replay_withdrawn (before := clocked self) (time := t)
     (Rel := fun s l => DisabledV6EthClockRel c₀ s t l h ∧ s.now = self.link.now)
     (fun request ⟨rel, clock⟩ => by
       obtain ⟨next, native, after, kept⟩ := rel.address4_step request

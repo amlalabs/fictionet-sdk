@@ -68,7 +68,8 @@ theorem NativeStackConfigureStages.keeps_owed_before_recheck {before out : Stack
   have addresses := configure_loop1_address_frame stages.address4
   have addressesQueue := congrArg (fun host : StackDifftest.StackHost R MB => host.icmp) addresses
   have addrsFrame : stages.hostV4.icmp = stages.hostTaken.icmp := addressesQueue
-  obtain ⟨_, _, _, _, routeRun, _⟩ := StackEffect.install_routes_readback stages.hostV4 routing
+  obtain ⟨_, _, _, _, _, routeRun, _⟩ :=
+    StackEffect.install_routes_readback stages.hostV4 before.last_now routing
   have routeEq := Library.ok_inj (stages.routes.symm.trans routeRun)
   have routeFrame : stages.routed.icmp = stages.hostV4.icmp := by
     rw [routeEq]
@@ -106,10 +107,18 @@ theorem NativeStackConfigureStages.keeps_learned_mtu {before out : Stack R MB}
   have addressMtu := congrArg configurePathMtu addresses
   have addressFrame : configurePathMtu stages.hostV4 = configurePathMtu stages.hostTaken :=
     addressMtu
-  obtain ⟨_, _, _, _, routeRun, _⟩ := StackEffect.install_routes_readback stages.hostV4 routing
+  obtain ⟨tick, _, _, _, _, routeRun, time, _⟩ :=
+    StackEffect.install_routes_readback stages.hostV4 before.last_now routing
   have routeEq := Library.ok_inj (stages.routes.symm.trans routeRun)
+  have clock : tick = stages.hostV4.now := by
+    have stored : stages.hostV4.now = before.ip.host.now :=
+      congrArg (·.2.2.2.2.2) (addressFrame.trans tookFrame)
+    have reached := stages.reached
+    apply UScalar.eq_of_val_eq
+    rw [time, stored]
+    split_ifs <;> omega
   have routeFrame : configurePathMtu stages.routed = configurePathMtu stages.hostV4 := by
-    rw [routeEq]
+    rw [routeEq, clock]
     rfl
   obtain ⟨_, _, configured⟩ := native_configured_readback stages.configureIp
   have configuredFrame : configurePathMtu stages.configured.host = configurePathMtu stages.routed :=
@@ -153,8 +162,8 @@ theorem NativeStackConfigureStages.returned_static_routes {before out : Stack R 
   have addresses := configure_loop1_address_frame stages.address4
   have addressLimits := congrArg (fun host : StackDifftest.StackHost R MB => host.route_limits) addresses
   let routeInput := stages.hostV4
-  obtain ⟨route4, len4, route6, len6, installed, limits4, limits6, prefix4, prefix6⟩ :=
-    StackEffect.install_routes_readback routeInput routing
+  obtain ⟨_, route4, len4, route6, len6, installed, _, limits4, limits6, prefix4, prefix6⟩ :=
+    StackEffect.install_routes_readback routeInput before.last_now routing
   have routeEq := Library.ok_inj (stages.routes.symm.trans installed)
   obtain ⟨_, _, configured⟩ := native_configured_readback stages.configureIp
   have configureRoutes : nativeStaticRouteFields stages.configured.host =
@@ -196,7 +205,7 @@ theorem stack_configure_owed_occurrences_of_run {Id : Type} {before out : Stack 
     (owed : Owes (ipMem R MB) before.ip.host.icmp (pending.map Prod.snd))
     (countBound : before.ip.host.icmp.count.val + before.ip.host.icmp.count.val ≤ Usize.max)
     (run : Stack.configure before v4 n4 v6 n6 routing = ok (true, out)) :
-    ∃ (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out)
+    ∃ (stages : NativeStackConfigureStages (clocked before) v4 n4 v6 n6 routing out)
       (survivors : List (Id × StackBoundary.Frame)),
       let afterV4 := nativeOwedSurvivors
         (nativeObservedHop (ipMem R MB) stages.gw.kept .V4

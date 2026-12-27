@@ -31,8 +31,10 @@ theorem stack_configure_keeps_ready
       rw [linkStable.2.1, clock]
       exact hReady.linkClock
     have ipClock : st'.ip.host.now.val ≤ st'.last_now.val := by
-      rw [ipStable.now, clock]
-      exact hReady.ipClock
+      have early := hReady.ipClock
+      have callTime := Machines.callNow_val st.last_now
+      rw [ipStable.now, clock, clocked_now]
+      omega
     exact ⟨⟨due, linkClock, ipClock⟩, clock⟩
 
 #print axioms stack_configure_keeps_ready

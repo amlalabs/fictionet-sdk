@@ -37,7 +37,7 @@ theorem stack_configure_counts {st st' : Stack R MB} {applied : Bool}
     simp
   | true =>
     simp only [↓reduceIte] at hCfg
-    iterate 3 obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
+    iterate 4 obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
     obtain ⟨⟨_, _, _, _⟩, _, hCfg⟩ := Library.bind_ok_inv hCfg
     iterate 10 obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
     obtain ⟨stCop, hCop, hCfg⟩ := Library.bind_ok_inv hCfg
@@ -82,7 +82,7 @@ theorem iface_new_config_gen_marked {D : Type} {driver : device.Device D}
     {s : iface.InterfaceOf R MB}
     (hNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     StackConfigGenMarked s.stack.config_gen := by
-  obtain ⟨_, _, _, _, _, configured, one, -, stack⟩ := iface_new_configured hNew
+  obtain ⟨_, _, _, _, _, _, configured, one, -, stack⟩ := iface_new_configured hNew
   have first : StackConfigGenMarked 1#u64 := by
     refine ⟨by decide, ?_⟩
     unfold facade.has_aux_flag

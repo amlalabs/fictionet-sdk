@@ -23,7 +23,7 @@ def ConfigurationAdds {R MB : Usize} (cfg : _root_.Link.Calls.Config)
     (accepted : Bool) (link : List LinkConfigEv) (ip : List IpNativeRoutedEv) : Prop :=
   match accepted with
   | false => link = [] ∧ ip = []
-  | true => ip = [.evolved (.commit (commitOf before after))] ∧ ∃ calls,
+  | true => (∃ keep4 keep6, ip = (commitEvents before after keep4 keep6).map .evolved) ∧ ∃ calls,
       ConfigureLinkCallsOf before after requested.v4 requested.n4 requested.v6 requested.n6 requested.routing calls ∧
         ConfigurationLogged cfg prior time before calls link
 
@@ -65,16 +65,20 @@ theorem ConfigurationAdds.requestsPutOff
     obtain ⟨_, _, _, _, _, _, _, _, starts⟩ := adds
     exact starts
 
-/-- IP's commit has no time of its own. -/
-theorem ConfigurationAdds.ipUntimed (adds : ConfigurationAdds cfg prior time before after requested accepted link ip)
-    {cfg : fictionet_layer_ip.Config} : ∀ e ∈ ip, ipNativeRoutedTime cfg e = none := by
+/-- IP's clock moves to the time of the call, and its commit has no time of its own. -/
+theorem ConfigurationAdds.ipTime (adds : ConfigurationAdds cfg prior time before after requested accepted link ip)
+    {cfg : fictionet_layer_ip.Config} : ∀ e ∈ ip, ∀ t, ipNativeRoutedTime cfg e = some t →
+      t = (clocked before).ip.host.now.val := by
   cases accepted with
   | false =>
     obtain ⟨_, rfl⟩ := adds
     exact fun _ no => nomatch no
   | true =>
-    obtain ⟨rfl, _⟩ := adds
-    exact fun _ here => List.mem_singleton.mp here ▸ rfl
+    obtain ⟨⟨_, _, rfl⟩, _⟩ := adds
+    intro e here t timed
+    rcases List.mem_cons.mp here with rfl | here
+    · exact (Option.some.inj timed).symm
+    · cases List.mem_singleton.mp here; cases timed
 
 theorem ConfigurationAdds.noIpSetting (adds : ConfigurationAdds cfg prior time before after requested accepted link ip) :
     ∀ e ∈ ip, ∀ ev, e ≠ .evolved (.setting ev) := by
@@ -83,10 +87,17 @@ theorem ConfigurationAdds.noIpSetting (adds : ConfigurationAdds cfg prior time b
     obtain ⟨_, rfl⟩ := adds
     exact fun _ no => nomatch no
   | true =>
-    obtain ⟨rfl, _⟩ := adds
-    intro e here ev same
-    obtain rfl := List.mem_singleton.mp here
-    cases same
+    obtain ⟨⟨_, _, rfl⟩, _⟩ := adds
+    simp [commitEvents]
+
+/-- The commit on IP's log is the one of the call. -/
+theorem ConfigurationAdds.commit_eq (adds : ConfigurationAdds cfg prior time before after requested accepted link ip)
+    {change : IpCommit} (here : .evolved (.commit change) ∈ ip) : change = commitOf (clocked before) after := by
+  cases accepted with
+  | false => rw [adds.2] at here; cases here
+  | true =>
+    obtain ⟨⟨_, _, rfl⟩, _⟩ := adds
+    simpa [commitEvents] using here
 
 end Adds
 
@@ -194,27 +205,28 @@ theorem PublicLowerReached.configured {p : PublicProfile} {before next after : p
     have names : (steps.map fun step => (step.1, unboundedReceive step.2)).map Prod.fst = steps.map Prod.fst := by
       rw [List.map_map]; rfl
     rw [names, named] at logged
-    obtain ⟨_, _, _, _, _, _, atSt⟩ := staged.ip
-    have ip := (atSt.commit_step unbounded).1
-    have commitEq : commitOf (unlimitedStack before.stack) (unboundedStack next.stack) =
-        commitOf before.stack next.stack := rfl
+    obtain ⟨keep4, keep6, ip, -⟩ := ipNativeUnifiedRel_configure_commit staged.ip unbounded
+    have commitEq : commitEvents (unlimitedStack before.stack) (unboundedStack next.stack) keep4 keep6 =
+        commitEvents before.stack next.stack keep4 keep6 := rfl
     rw [commitEq] at ip
     have lower : ColdWildcardLowerAt m.base.link m.base.linkClock m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart
         (unlimitedStack next.stack) (linkCallClock before.stack) (m.linkLog ++ link) m.linkEvents
-        (m.ipLog ++ [.evolved (.commit (commitOf before.stack next.stack))]) m.ipEvents := by
-      refine .inl ⟨stage, ?_, ⟨_, _, _, _, _, _, ip⟩, ?_⟩
+        (m.ipLog ++ (commitEvents before.stack next.stack keep4 keep6).map .evolved) m.ipEvents := by
+      refine .inl ⟨stage, ?_, ip, ?_⟩
       · change (linkCallClock before.stack).val ≤ (Machines.callNow (unboundedStack next.stack).last_now).val
         rw [clock]
         change (linkCallClock before.stack).val ≤ (Machines.callNow before.stack.last_now).val
         rw [call]
         exact linkCallClock_le at_.ready.linkClock
       · change (unboundedStack next.stack).ip.host.now.val ≤ Machines.callTime (unboundedStack next.stack).last_now
-        rw [ipKept.now, clock]; exact staged.clock
+        have early := staged.clock
+        rw [ipKept.now, clock, clocked_now]
+        exact Nat.max_le.mpr ⟨early, le_of_eq (Machines.callNow_val _)⟩
     have transfer : ConfigureArpTransfer m before.stack after.stack link := by
       unfold ConfigureArpTransfer
       rw [stack]
       exact ⟨target0, linkCallClock before.stack, staged.link, stage, arpTable, arpRequests⟩
-    exact ⟨link, _, calls, ⟨rfl, _, ⟨stages, gone4, added4, gone, added, made4, made, rfl⟩, logged⟩,
+    exact ⟨link, _, calls, ⟨⟨keep4, keep6, rfl⟩, _, ⟨stages, gone4, added4, gone, added, made4, made, rfl⟩, logged⟩,
       build _ link _ lower transfer, transfer⟩
 
 /-- The same of the whole reached state. TCP and UDP are as they were. -/

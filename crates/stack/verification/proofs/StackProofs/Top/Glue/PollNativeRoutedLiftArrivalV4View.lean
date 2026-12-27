@@ -521,15 +521,13 @@ theorem routed_v4_enter
       rw [callNow_val]
       have positive : 0 < U64.max := by rw [U64.max_eq]; decide
       exact Nat.lt_of_le_of_lt (Nat.min_le_right _ _) (by omega)
-    obtain ⟨h0, set, clock0, _, _, inv0⟩ := ready.inv.with_set_now_later (callNow now)
+    obtain ⟨h0, set, clock0, _, _, redirect0, inv0⟩ := ready.inv.with_set_now_later (callNow now)
     have twice : (callNow (callNow now)).val = (callNow now).val := by rw [callNow_val, callNow_val]; omega
-    have clock : h0.now.val = max (callTime now) s.host.now.val := by rw [clock0, twice, tick]
+    have clock : h0.now.val = max (callTime now) s.host.now.val := by rw [clock0, twice, tick, Nat.max_comm]
     obtain ⟨k4, k6, q1, step, inv1, shape⟩ :=
       inv0.age_step (max (callTime now) s.host.now.val) (by rw [ready.aged]; exact Nat.le_max_right _ _)
         (by show _ ≤ h0.now.val; rw [clock])
-    have redirect : redirOf ({ s with host := h0 } : StackDriven.IpState R MB).host = redirOf s.host := by
-      show redirOf h0 = redirOf s.host
-      rw [set_now_clock_and_caches set]; rfl
+    have redirect : redirOf ({ s with host := h0 } : StackDriven.IpState R MB).host = redirOf s.host := redirect0
     have ready1 : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 { s with host := h0 } q1 :=
       { inv := inv1
         v6_entries := by rw [shape]; exact ready.v6_entries

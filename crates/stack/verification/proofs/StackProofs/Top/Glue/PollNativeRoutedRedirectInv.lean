@@ -116,6 +116,52 @@ theorem IpNativeRoutedInv.age_step {c e4 e6 r4 r6 g4 g6 s q}
       rw [IpLayerPmtu.estimates4_keep, cache4]; exact (IpLayerPmtu.ipv4CacheAtN_age after _ _ _).symm,
       floor4, IpLayerPmtu.times4_later after times4⟩ }, rfl⟩
 
+/-- `Host.set_now` at any time keeps the relation: the clock becomes the later of itself and the time of the call. -/
+theorem IpNativeRoutedInv.with_set_now_later {c e4 e6 r4 r6 g4 g6 s q}
+    (hinv : IpNativeRoutedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) (now : U64) :
+    ∃ h',
+      Host.set_now (ipMem R MB) s.host now = ok h' ∧ h'.now.val = max s.host.now.val (callNow now).val ∧ h'.limit = s.host.limit ∧
+      h'.icmp = s.host.icmp ∧ redirOf h' = redirOf s.host ∧
+      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q := by
+  have hct : fictionet_core.layer.call_time now = ok (callNow now) := call_time_eq now
+  obtain ⟨moved, pick⟩ : ∃ moved : U64,
+      (if callNow now > s.host.now then (ok (callNow now) : Result U64) else ok s.host.now) = ok moved := by
+    split_ifs <;> exact ⟨_, rfl⟩
+  have hmv : moved.val = max s.host.now.val (callNow now).val := IpLayerHost.later_clock_val pick
+  have hle : s.host.now.val ≤ moved.val := hmv ▸ Nat.le_max_left _ _
+  have hlt : moved.val < U64.max := by rw [hmv, callNow_val]; have := hinv.nowBelowMax; omega
+  let p4 := if now >= s.host.last4_until then (0#u32, none) else s.host.last4
+  let u4 := if now >= s.host.last4_until then core.num.U64.MAX else s.host.last4_until
+  let p6 := if now >= s.host.last6_until then (0#u128, 0#u128, none) else s.host.last6
+  let u6 := if now >= s.host.last6_until then core.num.U64.MAX else s.host.last6_until
+  let h' : StackHost R MB :=
+    { s.host with last4 := p4, last6 := p6, now := moved, last4_until := u4, last6_until := u6 }
+  have hrun : Host.set_now (ipMem R MB) s.host now = ok h' := by
+    unfold Host.set_now; rw [hct, bind_ok, pick, bind_ok]
+    by_cases h4 : now >= s.host.last4_until <;> by_cases h6 : now >= s.host.last6_until <;>
+      simp [h4, h6, h', p4, u4, p6, u6]
+  have hinvNow := hinv.with_now hle hlt
+  have hrc' : IpConfiguredRouteCache c e6 r4 r6 { s with host := h' } := by
+    refine ⟨fun hr => ?_, fun src dst nh h6 => ?_⟩
+    · dsimp only [h', p4]; by_cases h4 : now >= s.host.last4_until
+      · simp [h4]
+      · simp [h4, hinv.routeCache.last4_empty hr]
+    · dsimp only [h', p6, u6] at h6 ⊢; split_ifs at h6 with hexp
+      · cases h6
+      · obtain ⟨hsrc, t₀, ht₀, hhop, hlim⟩ := hinv.routeCache.last6_valid src dst nh h6
+        exact ⟨hsrc, t₀, le_trans ht₀ hle, hhop, by simp only [hexp, ↓reduceIte]; exact hlim⟩
+  refine ⟨h', hrun, hmv, rfl, rfl, rfl, { hinvNow with
+    pmax := hinv.pmax.frame rfl rfl rfl
+    last4 := fun d nh h => by
+      dsimp only [h', p4] at h; by_cases h4 : now >= s.host.last4_until
+      · simp [h4] at h
+      · simp only [h4, ↓reduceIte] at h; exact hinv.last4 d nh h
+    last4Redir := fun hr => by
+      dsimp only [h', p4]; by_cases h4 : now >= s.host.last4_until
+      · simp [h4]
+      · simp [h4, hinv.last4Redir hr]
+    routeCache := hrc' }⟩
+
 /-- Owed-frame rerouting relation honoring live IPv4 and IPv6 static routes at
 time `now`, reducing verbatim to `Whole.Rerouted` when static routes are empty. -/
 def ReroutedWithStatic (cfg : HostConfig) (r4 : List routes.Route4)

@@ -88,13 +88,18 @@ theorem unblocked_reads {mem : Mem} {ip next : IpState} {view : IpHostView}
   exact reads
 
 /-- `Host::add_route4` on IP's host: a route that is added is the last of the IPv4 routes and one more
-is installed; a route that is refused leaves the reading. Nothing else a caller can know changes. -/
+is installed, the stored clock is not behind `now`, and the IPv6 hop last chosen is forgotten if its time has
+come by `now`; a route that is refused leaves the reading. Nothing else a caller can know changes. -/
 theorem add_route4_reads {mem : Mem} (laws : MemLaws mem) {ip : IpState} {next : HostState} {view : IpHostView}
-    {route : routes.Route4} {added : Bool} (run : Host.add_route4 mem ip.host route = ok (added, next))
+    {route : routes.Route4} {added : Bool} {now : U64}
+    (run : Host.add_route4 mem ip.host now route = ok (added, next))
     (reads : IpReads mem ip view) :
     IpReads mem { ip with host := next }
       (if added then
-        { view with routes4 := view.routes4 ++ [route], routeCount := (view.routeCount.1 + 1, view.routeCount.2) }
+        { view with
+          routes4 := view.routes4 ++ [route], routeCount := (view.routeCount.1 + 1, view.routeCount.2),
+          stored := if Machines.callNow now > view.stored then Machines.callNow now else view.stored
+          lastHop6 := if view.lastHop6.2 ≤ now then ((0#u128, 0#u128, none), core.num.U64.MAX) else view.lastHop6 }
       else view) := by
   unfold IpReads at reads ⊢
   obtain ⟨places, back, law⟩ := laws.lawR4.fields_at ip.host.routes4
@@ -120,13 +125,15 @@ theorem add_route4_reads {mem : Mem} (laws : MemLaws mem) {ip : IpState} {next :
       step as ⟨n, isN⟩; omega
     obtain ⟨count, add, isCount⟩ := ok_of_spec counted
     rw [write, bind_ok, add, bind_ok] at run
+    dsimp only at run
+    rw [set_now_route_cache_eq, bind_ok] at run
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
     have sameLength : written.length = places.length := by rw [isWritten]; simp [Slice.set, Slice.length]
     have value : written.val = places.val.set ip.host.routes4_len.val route := by
       simp only [isWritten, Slice.set, Slice.setAtNat, Slice.from_val]
     exact {
       config := reads.config
-      stored := reads.stored
+      stored := by simp only [reads.stored, ↓reduceIte]
       redirect4 := reads.redirect4
       router4 := reads.router4
       addresses4 := reads.addresses4
@@ -146,18 +153,20 @@ theorem add_route4_reads {mem : Mem} (laws : MemLaws mem) {ip : IpState} {next :
       groupCount := reads.groupCount
       errors4 := reads.errors4
       acquiring4 := reads.acquiring4
-      lastHop6 := reads.lastHop6 }
+      lastHop6 := by simp only [reads.lastHop6, ↓reduceIte]; split <;> rfl }
 
 /-- `Host::add_route6` on IP's host: a route that is added is the last of the IPv6 routes and one more
-is installed, and the IPv6 hop last chosen is forgotten; a route that is refused leaves the reading. Nothing
-else a caller can know changes. -/
+is installed, the stored clock is not behind `now`, and the IPv6 hop last chosen is forgotten; a route that is
+refused leaves the reading. Nothing else a caller can know changes. -/
 theorem add_route6_reads {mem : Mem} (laws : MemLaws mem) {ip : IpState} {next : HostState} {view : IpHostView}
-    {route : routes.Route6} {added : Bool} (run : Host.add_route6 mem ip.host route = ok (added, next))
+    {route : routes.Route6} {added : Bool} {now : U64}
+    (run : Host.add_route6 mem ip.host now route = ok (added, next))
     (reads : IpReads mem ip view) :
     IpReads mem { ip with host := next }
       (if added then
         { view with
           routes6 := view.routes6 ++ [route], routeCount := (view.routeCount.1, view.routeCount.2 + 1),
+          stored := if Machines.callNow now > view.stored then Machines.callNow now else view.stored
           lastHop6 := ((0#u128, 0#u128, none), core.num.U64.MAX) }
       else view) := by
   unfold IpReads at reads ⊢
@@ -184,13 +193,15 @@ theorem add_route6_reads {mem : Mem} (laws : MemLaws mem) {ip : IpState} {next :
       step as ⟨n, isN⟩; omega
     obtain ⟨count, add, isCount⟩ := ok_of_spec counted
     rw [write, bind_ok, add, bind_ok] at run
+    dsimp only at run
+    rw [set_now_route_cache_eq, bind_ok] at run
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
     have sameLength : written.length = places.length := by rw [isWritten]; simp [Slice.set, Slice.length]
     have value : written.val = places.val.set ip.host.routes6_len.val route := by
       simp only [isWritten, Slice.set, Slice.setAtNat, Slice.from_val]
     exact {
       config := reads.config
-      stored := reads.stored
+      stored := by simp only [reads.stored, ↓reduceIte]
       redirect4 := reads.redirect4
       router4 := reads.router4
       addresses4 := reads.addresses4
@@ -210,9 +221,13 @@ theorem add_route6_reads {mem : Mem} (laws : MemLaws mem) {ip : IpState} {next :
       groupCount := reads.groupCount
       errors4 := reads.errors4
       acquiring4 := reads.acquiring4
-      lastHop6 := rfl }
+      lastHop6 := by simp only [ite_self, ↓reduceIte] }
 
 /-! ## The calls that keep all a configuration and the setters decide, and the IPv4 error rate limit -/
+
+theorem set_now_reads {mem : Mem} (laws : MemLaws mem) {ip : IpState} {next : HostState} {now : U64}
+    (run : Host.set_now mem ip.host now = ok next) : Keeps IpHostView.Fitted mem ip { ip with host := next } :=
+  keeps_fitted laws (IpEffect.set_now_fit run)
 
 theorem path_mtu_clock_reads {mem : Mem} (laws : MemLaws mem) {ip : IpState} {next : HostState} {now : U64}
     (run : Host.path_mtu_clock mem ip.host now = ok next) : Keeps IpHostView.Fitted mem ip { ip with host := next } :=

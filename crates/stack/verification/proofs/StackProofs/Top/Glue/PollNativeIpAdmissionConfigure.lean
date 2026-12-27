@@ -172,7 +172,8 @@ theorem NativeStackConfigureStages.recheck4_host {before out : Stack R MB}
     · have projected := congrArg (fun host : StackDifftest.StackHost R MB => host.v6_len) hostEq
       exact projected
   have added := native_configure_loop1_fits (by exact Nat.zero_le 4) stages.address4
-  obtain ⟨_, _, _, _, routeRun, _⟩ := StackEffect.install_routes_readback stages.hostV4 routing
+  obtain ⟨_, _, _, _, _, routeRun, _⟩ :=
+    StackEffect.install_routes_readback stages.hostV4 before.last_now routing
   have routeEq := Library.ok_inj (stages.routes.symm.trans routeRun)
   have routed : lengths stages.routed = lengths stages.hostV4 := by rw [routeEq]; rfl
   obtain ⟨_, _, configured⟩ := native_configured_readback stages.configureIp
@@ -211,10 +212,9 @@ theorem stack_configure_admission {Id : Type} {before out : Stack R MB}
     (pending : List (Id × StackBoundary.Frame))
     (owed : Owes (ipMem R MB) before.ip.host.icmp (pending.map Prod.snd))
     (countBound : before.ip.host.icmp.count.val + before.ip.host.icmp.count.val ≤ Usize.max)
-    (run : Stack.configure before v4 n4 v6 n6 routing = ok (true, out)) :
+    (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
     let clock := core.cmp.impls.OrdU64.max before.last_now before.ip.host.now
-    ∃ (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out)
-      (routed6 : StackDifftest.StackHost R MB),
+    ∃ routed6 : StackDifftest.StackHost R MB,
       NativeConfigure6Recheck stages.gatewaySet out.ip
         before.last_now routed6 ∧
       stages.gw.kept.icmp = before.ip.host.icmp ∧
@@ -227,7 +227,6 @@ theorem stack_configure_admission {Id : Type} {before out : Stack R MB}
       Owes (ipMem R MB) out.ip.host.icmp ((IpAdmissionView.survivors
         ((ipAdmissionView out.ip.host).recheckBoth clock) pending).map Prod.snd) := by
   intro clock
-  obtain ⟨stages⟩ := Stack_configure_native_stages run
   obtain ⟨routed6, there⟩ := native_configure6_recheck stages.configure6
   have precheck := (stages.keeps_owed_before_recheck stages.gw)
   have reading4 := stages.reading4
@@ -245,7 +244,7 @@ theorem stack_configure_admission {Id : Type} {before out : Stack R MB}
       (by rw [precheck]; exact countBound)
   obtain rfl := Library.ok_inj (run4.symm.trans stages.recheckKept)
   rw [clock4, reading4] at owes4
-  refine ⟨stages, routed6, ⟨there.ring, there.clock, there.fits, there.count4,
+  refine ⟨routed6, ⟨there.ring, there.clock, there.fits, there.count4,
       by rw [stages.returned_layers.2.1]; exact there.returnedCounts,
       by rw [stages.returned_layers.2.1]; exact there.reading,
       by rw [stages.returned_layers.2.1]; exact there.ran⟩, precheck, clock4, ?_, reading4,

@@ -63,7 +63,7 @@ theorem routed_loopback_restack (r0 r1 r0' r1' : routes.Route4) (s : Stack R0 MB
       (routedLoopbackAddressing r0' r1').n6 (routedLoopbackAddressing r0' r1').routing = ok (true, next) ∧
       RoutedLoopbackReady r0' r1' next ∧ RoutedRestackReady next ∧
       next.link = { s.link with addresses := linkPlaces } ∧
-      next.last_now = s.last_now ∧ next.ip.reasm = s.ip.reasm ∧ next.ip.host.now = s.ip.host.now ∧
+      next.last_now = s.last_now ∧ next.ip.reasm = s.ip.reasm ∧ next.ip.host.now = (clocked s).ip.host.now ∧
       next.ip.host.payload_max = (1480#u32, 1460#u32) ∧
       next.ip.host.six.changes = core.num.U64.wrapping_add s.ip.host.six.changes 1#u64 ∧
       next.ip.host.config.ipv4_id_key = s.ip.host.config.ipv4_id_key := by

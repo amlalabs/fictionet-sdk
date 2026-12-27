@@ -68,7 +68,7 @@ theorem iface_new_sizes {D : Type} {driver : device.Device D} {address : Option 
     (made : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (ip : s.stack.ip.host.config.mtu.val = mtu) (link : s.stack.link.device_mtu.val = mtu) :
     PayloadsAt mtu s.stack.sizes := by
-  obtain ⟨_, _, _, _, _, configured, -, -, stack⟩ := iface_new_configured made
+  obtain ⟨_, _, _, _, _, _, configured, -, -, stack⟩ := iface_new_configured made
   rw [stack] at ip link ⊢
   have sizes := stack_configure_taken_sizes configured ip link
   exact sizes

@@ -54,6 +54,9 @@ structure TablesReady {R MB : Usize} (s : Stack R MB) : Prop where
   four : room4 s.ip = 4
   owed : ∃ frames, IpLayerQueue.Owes (StackEffect.Tx.ipMem R MB) s.ip.host.icmp frames
 
+theorem TablesReady.clocked {R MB : Usize} {s : Stack R MB} (ready : TablesReady s) : TablesReady (clocked s) :=
+  { ready with bounds := ready.bounds.clocked }
+
 /-- The tables have a place for each address of `a`, and Link carries IPv6 when it has one. -/
 structure FitsTables (link : StackDriven.LinkState) (a : iface.Addressing) : Prop where
   four : a.n4.val ≤ 4

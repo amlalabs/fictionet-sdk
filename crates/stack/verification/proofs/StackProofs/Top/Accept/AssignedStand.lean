@@ -56,9 +56,9 @@ private theorem marked_before {call : PublicCall p before after} (shown : call.L
   obtain ⟨_, accepted⟩ := accepted
   cases call <;> simp only [shownBy, ProgramCall.addresses.injEq, reduceCtorEq] at accepted
   obtain ⟨-, rfl⟩ := accepted
-  rcases shown.2.2.2 rfl with ⟨-, -, none_⟩ | ⟨-, one⟩
+  rcases shown.2.2.2 rfl with ⟨-, -, none_⟩ | ⟨-, _, _, one⟩
   · rw [none_] at told; cases told
-  · rw [one] at told; simp [ipNativeRoutedBelow, ipEvolvedBelow] at told
+  · rw [one] at told; exact nomatch (show _ ∈ ([] : List FictionetSpec.Ip.Host.Whole.Below) from told)
 
 /-- No event that Link logs in a call is a request about an address that IP has marked after it. -/
 private theorem spares_marked {call : PublicCall p before after} (stand : AssignedStand before m)

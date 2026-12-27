@@ -2,10 +2,7 @@ import StackProofs.Effect.Stack.ConfigureLoops
 import StackProofs.Top.Glue.PollEntryIpConfigSpec
 import StackProofs.Top.Glue.PollNativeConfigureOwed
 
-/-! Native-compatible `IpRoutesStep` instances (`PollEntryRoutesSpec.lean`),
-stage-by-stage `Stack.configure` IP-side replay, effective lookup witnesses,
-pending IP-to-transport report replay (`take_failed_v6`, `host.icmp`, `pull`),
-and nested four-layer chain history lifts under `IpConfigRel`. -/
+/-! What `Host.keep_redirect4` answers when `Stack.configure` puts a Redirect back. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -17,10 +14,6 @@ open IpLayerSix (installedSix)
 set_option autoImplicit false
 
 namespace StackGlue.Poll
-
-/-! ## Section 1: Native-Compatible `IpRoutesStep` Instances & Exact Scope -/
-
-section IpRoutesStepInstances
 
 variable {R MB : Usize}
 
@@ -79,86 +72,5 @@ theorem keep_redirect4_answers {floor : Nat} {ip : StackDriven.IpState R MB}
       first
         | exact ⟨_, rfl, .inl rfl⟩
         | exact ⟨_, rfl, .inr ⟨r, rfl⟩⟩
-
-end IpRoutesStepInstances
-
-/-! ## Section 2: Stage-by-Stage Native `Stack.configure` IP-Side Replay -/
-
-section ConfigureReplay
-
-variable {R MB : Usize}
-
-/-- The IP state of a native configuration just before its `Ip.configure6`. -/
-def beforeSix {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {len4 : Usize}
-    {addrs6 : Array Cidr6 8#usize} {len6 : Usize} {routing : fictionet_layer_ip.given.Routing}
-    (stages : NativeStackConfigureStages self addrs4 len4 addrs6 len6 routing out) :
-    StackDriven.IpState R MB :=
-  stages.gatewaySet
-
-end ConfigureReplay
-
-/-! ## Section 3: Pending Reports, Recorded Answers, End-to-End Witnesses & `IpInv` Re-Entry -/
-
-section ReportsAndWitnesses
-
-variable {R MB : Usize}
-
-private theorem add4_keeps_aux_fields {host host' : StackHost R MB} {cidr : Cidr4} {added : Bool}
-    (hrun : Host.add4 (StackEffect.Tx.ipMem R MB) host cidr = ok (added, host')) :
-    host'.groups4 = host.groups4 ∧ host'.groups4_len = host.groups4_len ∧
-    host'.groups6 = host.groups6 ∧ host'.groups6_len = host.groups6_len ∧
-    host'.limit = host.limit ∧ host'.limit4 = host.limit4 ∧
-    host'.ident4 = host.ident4 ∧
-    host'.pmtu6 = host.pmtu6 ∧ host'.path_mtu_entries = host.path_mtu_entries ∧
-    host'.has_pmtu6 = host.has_pmtu6 ∧ host'.link_mtu6 = host.link_mtu6 ∧
-    host'.has_pmtu4 = host.has_pmtu4 ∧ host'.pmtu4 = host.pmtu4 := by
-  rw [IpEffect.add4_eq] at hrun
-  obtain ⟨⟨_, _⟩, _, hrun⟩ := Library.bind_ok_inv hrun
-  change ite _ _ _ = _ at hrun
-  split at hrun
-  · obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.ok_injective hrun)
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · obtain ⟨_, _, hrun⟩ := Library.bind_ok_inv hrun; obtain ⟨_, _, hrun⟩ := Library.bind_ok_inv hrun
-    obtain ⟨_, _, hrun⟩ := Library.bind_ok_inv hrun; obtain ⟨_, _, hrun⟩ := Library.bind_ok_inv hrun
-    obtain ⟨_, _, hrun⟩ := Library.bind_ok_inv hrun
-    split at hrun
-    · obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.ok_injective hrun)
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · obtain ⟨_, _, hrun⟩ := Library.bind_ok_inv hrun; obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.ok_injective hrun)
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-
-end ReportsAndWitnesses
-
-/-! ## Section 4: Nested Four-Layer Chain History Integration (`PollEntryRoutesSpec`) -/
-
-section NestedChain
-
-variable {R MB : Usize}
-variable {L₁ U Bl Ab'' Rq₃ Rd Rf Ur₃ Q₁ A₁ Q₃ A₃ KL₁ KL₂ KNet KU : Type}
-  {lo : layer.Takes L₁ Bl StackDriven.ToIp Rf fictionet_interface_packets.Taken StackDriven.LinkReq Rd
-    fictionet_interface_datagrams.SendRefusal KL₁}
-  {up : layer.Takes (StackDriven.IpState R MB) StackDriven.ToIp StackDriven.IpUp
-    fictionet_interface_packets.Taken (layer.PairRefusal StackDriven.IpUp StackDriven.Unreachable)
-    StackDriven.IpReq StackDriven.LinkReq fictionet_interface_datagrams.SendRefusal KL₂}
-  {netTakes : layer.Takes (layer.Chain L₁ (StackDriven.IpState R MB) StackDriven.IpReq StackDriven.LinkReq
-    fictionet_interface_datagrams.SendRefusal) Bl StackDriven.IpUp Rf
-    (layer.PairRefusal StackDriven.IpUp StackDriven.Unreachable) StackDriven.IpReq Rd
-    fictionet_interface_datagrams.SendRefusal KNet}
-  {transTakes : layer.Takes U StackDriven.IpUp Ab''
-    (layer.PairRefusal StackDriven.IpUp StackDriven.Unreachable) Ur₃ Rq₃ StackDriven.IpReq
-    fictionet_interface_datagrams.SendRefusal KU}
-  {I₁ : L₁ → List (Ev Bl StackDriven.ToIp StackDriven.LinkReq fictionet_interface_packets.Taken Rd Rf Q₁ A₁
-    fictionet_interface_datagrams.SendRefusal) → Prop}
-  {upperInv : U → List (Ev StackDriven.IpUp Ab'' Rq₃ Ur₃ StackDriven.IpReq
-    (layer.PairRefusal StackDriven.IpUp StackDriven.Unreachable) Q₃ A₃
-    fictionet_interface_datagrams.SendRefusal) → Prop}
-  {ci : IpControlCall → Bool} {ai : RfcFormIpReading.IpAnswer → Bool}
-  {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
-
-local notation "IpInvEx" =>
-  fun (s : StackDriven.IpState R MB) (h : List IpControlEv) =>
-    ∃ g : List IpConfigEv, IpConfigRel hosts ctor s g h
-
-end NestedChain
 
 end StackGlue.Poll

@@ -161,17 +161,17 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
         arenas .Ip mac sources s0.cx.device_ip_mtu (some link) linkNew with
     | .created (fields := lf) .. => exact ⟨lf.receiveLimitEq, lf.owedLenEq, lf.owedUpLenEq⟩
   obtain ⟨_, configured⟩ := IpEffect.configured_to_run (ipMem R0 MB0) ip0 ipCfg cfgRun
-  have ipFields : s0.stack.ip.host.v4_len = 0#usize ∧ s0.stack.ip.host.v6_len = 0#usize ∧
-      s0.stack.ip.host.address_limits.1 = 4#usize ∧ s0.stack.ip.host.link_mtu6 = 0#u32 ∧
-      s0.stack.ip.host.icmp.len = 0#usize ∧ s0.stack.ip.host.routes4_len = 0#usize ∧
-      s0.stack.ip.host.routes6_len = 0#usize ∧ s0.stack.ip.host.six.len = 0#usize ∧
-      s0.stack.ip.host.six.gateway = 0#u128 ∧ s0.stack.ip.host.six.router = 0#u128 ∧
-      s0.stack.ip.host.last6 = (0#u128, 0#u128, none) ∧
-      s0.stack.ip.host.last6_until = core.num.U64.MAX ∧
-      s0.stack.ip.host.has_pmtu4 = false ∧ s0.stack.ip.host.redirect4_set = false ∧
-      s0.stack.ip.host.has_pmtu6 = false ∧ s0.stack.ip.host.want_wake = core.num.U64.MAX ∧
-      s0.stack.ip.host.groups4_len = 0#usize ∧
-      s0.stack.ip.host.acquiring4 = .No ∧ s0.stack.ip.reasm.earliest = core.num.U64.MAX := by
+  have ipFields : (clocked s0.stack).ip.host.v4_len = 0#usize ∧ (clocked s0.stack).ip.host.v6_len = 0#usize ∧
+      (clocked s0.stack).ip.host.address_limits.1 = 4#usize ∧ (clocked s0.stack).ip.host.link_mtu6 = 0#u32 ∧
+      (clocked s0.stack).ip.host.icmp.len = 0#usize ∧ (clocked s0.stack).ip.host.routes4_len = 0#usize ∧
+      (clocked s0.stack).ip.host.routes6_len = 0#usize ∧ (clocked s0.stack).ip.host.six.len = 0#usize ∧
+      (clocked s0.stack).ip.host.six.gateway = 0#u128 ∧ (clocked s0.stack).ip.host.six.router = 0#u128 ∧
+      (clocked s0.stack).ip.host.last6 = (0#u128, 0#u128, none) ∧
+      (clocked s0.stack).ip.host.last6_until = core.num.U64.MAX ∧
+      (clocked s0.stack).ip.host.has_pmtu4 = false ∧ (clocked s0.stack).ip.host.redirect4_set = false ∧
+      (clocked s0.stack).ip.host.has_pmtu6 = false ∧ (clocked s0.stack).ip.host.want_wake = core.num.U64.MAX ∧
+      (clocked s0.stack).ip.host.groups4_len = 0#usize ∧
+      (clocked s0.stack).ip.host.acquiring4 = .No ∧ (clocked s0.stack).ip.reasm.earliest = core.num.U64.MAX := by
     obtain ⟨_, _, limitsCall⟩ := Library.bind_ok_inv limitsRead
     have limit4 : limits.addresses4 = 4#usize := by
       unfold memory.Limits.new at limitsCall
@@ -188,6 +188,7 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
         obtain ⟨_, _, reasmNew⟩ := Library.bind_ok_inv reasmNew
         obtain ⟨_, _, reasmNew⟩ := Library.bind_ok_inv reasmNew
         rw [← Library.ok_inj reasmNew]
+      dsimp only
       rw [ipEq, configured.outEq, hostEq, host.outEq]
       simp [IpEffect.clearedHost, IpEffect.hostNewState, owed.lenEq, NO_CONFIGURED6,
         initStackIpConfig, layout.addresses4Eq, limit4]
@@ -210,21 +211,21 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
   have n6 : bareIpLoopbackAddressing.n6 = 0#usize := by unfold bareIpLoopbackAddressing iface.Addressing.NONE; rfl
   have routing : bareIpLoopbackAddressing.routing = fictionet_layer_ip.given.Routing.NONE := by
     unfold bareIpLoopbackAddressing iface.Addressing.NONE; rfl
-  have hostReset : ({ s0.stack.ip.host with v4_len := 0#usize } : StackHost R0 MB0) = s0.stack.ip.host := by
+  have hostReset : ({ (clocked s0.stack).ip.host with v4_len := 0#usize } : StackHost R0 MB0) = (clocked s0.stack).ip.host := by
     rw [← has4]
   let broadcasts := Array.repeat 4#usize 0#u32
   obtain ⟨kept, hostPlaces, linkPlaces, keeps, installed, hostHead, _⟩ :=
-    bare_ip_loopback_install_address s0.stack.ip.host s0.stack.link broadcasts has4
+    bare_ip_loopback_install_address (clocked s0.stack).ip.host s0.stack.link broadcasts has4
       (by rw [cap4]; decide) (.inl hLinkAdv.2.2.2.2.2.2.2.1) hLinkAdv.2.2.2.2.2.2.2.2.2.1
-  let h : StackHost R0 MB0 := { s0.stack.ip.host with
+  let h : StackHost R0 MB0 := { (clocked s0.stack).ip.host with
     v4 := hostPlaces, v4_len := 1#usize, last4 := (0#u32, none), last4_until := core.num.U64.MAX }
   let link1 : LinkLayerState.ArrayLink := { s0.stack.link with
     addresses := linkPlaces, addresses_len := 1#usize, arp_due := core.num.U64.MAX }
   have firstDefaults : s0.stack.ip.host.default4 = 0#usize ∧ s0.stack.ip.host.default6 = 0#usize := by
     rw [ipEq, configured.outEq]
     exact (ip_new_first_defaults ipNew :)
-  have emptyRoutes := install_routes_none_id h r4 r6 firstDefaults rfl rfl l6 l6u
-  let ip1 : StackEffect.StackIp R0 MB0 := { s0.stack.ip with host := h }
+  have emptyRoutes := install_routes_none_id h s0.stack.last_now r4 r6 firstDefaults rfl rfl l6 l6u
+  let ip1 : StackEffect.StackIp R0 MB0 := { (clocked s0.stack).ip with host := h }
   obtain ⟨wCfg, configuredIp, applyConfig⟩ := fresh_ip_configured ip1 (mtu := 1500#usize) (by decide)
     (by change s0.stack.ip.host.config.mtu = _; rw [cfgEq]; rfl) mtu6
   have hPayMax4 : configuredIp.host.payload_max.1 = 1480#u32 := by
@@ -312,7 +313,8 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
     refine thenOk (count_within_8 _ (by decide)) (thenOk (count_within_8 _ (by decide)) ?_)
     refine thenOk addresses4 (thenOk (empty_prefix_arr _) (thenOk addressValid ?_))
     simp only [↓reduceIte]
-    refine thenOk (take_redirect4_unset s0.stack.ip s0.stack.last_now hRedirect4) ?_
+    refine thenOk (IpLayerHost.set_now_route_cache_eq _ _ _) ?_
+    refine thenOk (take_redirect4_unset (clocked s0.stack).ip s0.stack.last_now hRedirect4) ?_
     refine thenOk (hc0 _ _) ?_
     rw [hostReset]
     have installedOne := installed; rw [n4] at installedOne

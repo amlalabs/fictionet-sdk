@@ -13,7 +13,7 @@ egress, ordinary calls, bundle construction, and boundary lesson proofs:
 - `ipEvolved_overdue_mono`;
 - `IpConfiguredRouteCache`, `IpEvolvedInv` (+ `.commit`, `.age_step`);
 - `IpEvolvedAt`, `IpEvolvedRel` (+ `.kept`, `.clock`, `.with_deferred`,
-  `.with_retry`, `.snoc_normal`, `.commit_step`, `.set_acquiring4_step`,
+  `.with_retry`, `.snoc_normal`, `.commit_staged`, `.set_acquiring4_step`,
   `.record_failed`, `.record_waiting`, `.take_failed_v6`). -/
 
 open Aeneas Aeneas.Std Result
@@ -170,10 +170,14 @@ theorem IpEvolvedAt.snoc_normal
       (l ++ [.normal ev]) { st with q := q' } :=
   atSt.snoc_any (.of_step hStep) hNr quiet stays
 
-/-- A native configuration the host accepts is the one event `.commit` of its change: no
-frame, no delivery, and the clock and the live reassemblies as they were. It holds after
-any earlier configurations. -/
-theorem IpEvolvedAt.commit_step
+theorem IpConfigAuxPreserved.tableLimitsEq {before after : StackDriven.IpState R MB}
+    (kept : IpConfigAuxPreserved before after) : tableLimits after.host = tableLimits before.host := by
+  rw [tableLimits, kept.addressLimitsEq, kept.routeLimitsEq]
+  rfl
+
+/-- The change of a native configuration that the host accepts, from the clock it reached, is one event: no frame, no
+delivery, and the clock and the live reassemblies as they were. It holds after any earlier configurations. -/
+theorem IpEvolvedAt.commit_staged
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
@@ -181,7 +185,7 @@ theorem IpEvolvedAt.commit_step
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
-    (hcfg : Stack.configure before addrs4 addrs4_len addrs6 addrs6_len routing = ok (true, out))
+    (stages : NativeStackConfigureStages before addrs4 addrs4_len addrs6 addrs6_len routing out)
     (atSt : IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 before.ip l h st) :
     let change := commitOf before out
     IpConfiguredPostCommit before addrs6 addrs6_len routing out ∧
@@ -195,7 +199,7 @@ theorem IpEvolvedAt.commit_step
           q := change.state (st.settings c₀) ⟨st.gateway4, st.addrs4, st.tried4⟩ st.q } := by
   intro change
   have gateway : c.gateway4 = st.gateway4 := by rw [atSt.cfgBase]
-  obtain ⟨post, fits, inv⟩ := IpEvolvedInv.commit (base := st.settings c₀) hcfg atSt.inv atSt.aged
+  obtain ⟨post, fits, inv⟩ := IpEvolvedInv.commit (base := st.settings c₀) stages atSt.inv atSt.aged
     (by rw [gateway]; exact atSt.cfgBase)
   rw [gateway] at fits
   rw [gateway, ← atSt.addrs4Eq, ← atSt.routes4Eq] at inv
@@ -213,7 +217,7 @@ theorem IpEvolvedAt.commit_step
     cfgBase := by
       show { c with gateway4 := change.gateway4, gateway6 := change.gateway6 } = _
       rw [atSt.cfgBase]
-    addrs4Eq := rfl, routes4Eq := post.tried.1, routes6Eq := post.tried.2, places := atSt.places.kept (stack_configure_keeps_table_limits hcfg)
+    addrs4Eq := rfl, routes4Eq := post.tried.1, routes6Eq := post.tried.2, places := atSt.places.kept post.aux.tableLimitsEq
     runs := runs, inv := inv
     v6_entries := atSt.v6_entries
     kept := ⟨⟨_, init⟩,
@@ -224,20 +228,6 @@ theorem IpEvolvedAt.commit_step
     now_eq := by
       rw [now, atSt.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]
     aged := by show st.q.aged = out.ip.host.now.val; rw [now]; exact atSt.aged }⟩
-
-theorem IpEvolvedRel.commit_step
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
-    {l : List IpEvolvedEv} {h : List IpEv}
-    (hcfg : Stack.configure before addrs4 addrs4_len addrs6 addrs6_len routing = ok (true, out))
-    (rel : IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor before.ip l h) :
-    IpConfiguredPostCommit before addrs6 addrs6_len routing out ∧
-      IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor out.ip (l ++ [.commit (commitOf before out)]) h := by
-  obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  obtain ⟨post, after⟩ := atSt.commit_step hcfg
-  exact ⟨post, _, _, _, _, _, _, after⟩
 
 /-- Native `Ip.set_acquiring4` advances `IpEvolvedRel` by `[.normal (.setAcquiring4 active)]`
 and appends `[.above (.call (.acquiring active))]` to the call history. -/
@@ -351,8 +341,6 @@ end EvolvedRelation
 #print axioms IpEvolvedRel.with_deferred
 #print axioms IpEvolvedRel.with_retry
 #print axioms IpEvolvedAt.snoc_normal
-#print axioms IpEvolvedAt.commit_step
-#print axioms IpEvolvedRel.commit_step
 #print axioms IpEvolvedRel.set_acquiring4_step
 #print axioms IpEvolvedRel.record_failed
 #print axioms IpEvolvedRel.record_waiting

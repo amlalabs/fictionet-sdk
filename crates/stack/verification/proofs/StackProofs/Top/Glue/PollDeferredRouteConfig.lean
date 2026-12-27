@@ -207,7 +207,7 @@ structure DeferredPollCommitAccepted
   stackCfg : Stack.configure timed.stack before.cx.addressing.v4 before.cx.addressing.n4
     before.cx.addressing.v6 before.cx.addressing.n6 before.cx.addressing.routing = ok (true, cfg.stack)
   cfgEq : cfg = { timed with changed := false, stack := cfg.stack }
-  postCommit : IpNativePostCommit timed.stack before.cx.addressing.v6 before.cx.addressing.n6
+  postCommit : IpNativePostCommit (clocked timed.stack) before.cx.addressing.v6 before.cx.addressing.n6
     before.cx.addressing.routing cfg.stack
   routesKept : SameSettled cfg.stack.ip after.stack.ip
   installedRoutes : InstalledContextRoutes after
@@ -286,14 +286,16 @@ theorem public_poll_deferred_commit_outcome {driver : device.Device D}
     have hBoundsT : IpNativeLiveBounds timed.stack.ip := by rw [hIpT]; exact bounds
     have hOwedT : Owes (ipMem R MB) timed.stack.ip.host.icmp frames := by rw [hIpT]; exact owed
     obtain ⟨post, _⟩ := stack_configure_native_readback hBoundsT hOwedT hCfg
+    have hLimT : (clocked timed.stack).ip.host.route_limits = before.ifaceState.stack.ip.host.route_limits :=
+      congrArg (·.host.route_limits) hIpT
     have h4Len : after.ifaceState.stack.ip.host.routes4_len.val =
         effectiveRouteCount before.ifaceState.cx.addressing.routing.routes4_len
           before.ifaceState.stack.ip.host.route_limits.1 := by
-      rw [hKeep.routeLens.1, post.routes4LenEq, hIpT]; rfl
+      rw [hKeep.routeLens.1, post.routes4LenEq, hLimT]; rfl
     have h6Len : after.ifaceState.stack.ip.host.routes6_len.val =
         effectiveRouteCount before.ifaceState.cx.addressing.routing.routes6_len
           before.ifaceState.stack.ip.host.route_limits.2 := by
-      rw [hKeep.routeLens.2, post.routes6LenEq, hIpT]; rfl
+      rw [hKeep.routeLens.2, post.routes6LenEq, hLimT]; rfl
     have h4Live : liveRoutes4 after.ifaceState.stack.ip =
         before.ifaceState.cx.addressing.routing.routes4.val.take
           after.ifaceState.stack.ip.host.routes4_len.val := by
@@ -304,7 +306,7 @@ theorem public_poll_deferred_commit_outcome {driver : device.Device D}
       rw [hKeep.liveRoutes6_eq, post.routes6Eq, hKeep.routeLens.2]
     have hLim : after.ifaceState.stack.ip.host.route_limits =
         before.ifaceState.stack.ip.host.route_limits := by
-      rw [hKeep.routeLimits, post.aux.routeLimitsEq, hIpT]
+      rw [hKeep.routeLimits, post.aux.routeLimitsEq, hLimT]
     left
     exact
       { wasChanged := hChanged
@@ -352,7 +354,7 @@ theorem iface_configure_accepted_readback {before after : iface.InterfaceOf R MB
     Stack.configure before.stack addressing.v4 addressing.n4 addressing.v6 addressing.n6
       addressing.routing = ok (true, after.stack) ∧
     after = { before with cx := { before.cx with addressing }, changed := false, stack := after.stack } ∧
-    IpNativePostCommit before.stack addressing.v6 addressing.n6 addressing.routing after.stack ∧
+    IpNativePostCommit (clocked before.stack) addressing.v6 addressing.n6 addressing.routing after.stack ∧
     InstalledContextRoutes after ∧
     after.stack.ip.host.routes4_len.val =
       effectiveRouteCount addressing.routing.routes4_len before.stack.ip.host.route_limits.1 ∧
