@@ -197,6 +197,61 @@ fn stops_before_control_do_not_block_startup() {
     assert!(matches!(commands[1], Lower::Settings { stream: 2 }));
 }
 
+/// Requests that end before their HEADERS each owe a Stream Cancellation,
+/// which waits for the decoder stream (RFC 9204 section 4.4.2). However many
+/// there are, and whenever they come, the critical streams still open.
+#[test]
+fn owed_cancellations_leave_room_for_the_critical_streams() {
+    /// Resets new requests until the engine takes no more.
+    fn fill(engine: &mut Engine, next: &mut u64) {
+        loop {
+            assert!(engine.take(Event::PeerOpen(*next)));
+            let taken = engine.take(Event::Reset {
+                stream: *next,
+                error: Error::RequestCancelled,
+            });
+            *next += 4;
+            if !taken {
+                return;
+            }
+            let _ = upper_all(engine);
+        }
+    }
+    let mut tight = config(Role::Server);
+    tight.capacity.mandatory = tight.settings_count + 9;
+    for filled in 0..4 {
+        let mut engine = Engine::new(tight, ESTABLISHED).expect("valid configuration");
+        let mut next = 0;
+        for (turn, stream) in [(0, 3), (2, 7)] {
+            if turn == 2 && next == 0 {
+                assert!(engine.take(Event::PeerOpen(next)));
+                assert!(engine.take(Event::Reset {
+                    stream: next,
+                    error: Error::RequestCancelled,
+                }));
+                next += 4;
+            }
+            if filled == turn {
+                fill(&mut engine, &mut next);
+            }
+            assert!(engine.take(Event::SendOpportunity));
+            let request = request_in(&lower_all(&mut engine));
+            if filled == turn + 1 {
+                fill(&mut engine, &mut next);
+            }
+            assert!(engine.take(Event::Opened { request, stream }));
+            let commands = lower_all(&mut engine);
+            assert!(matches!(commands[0], Lower::Prefix { .. }));
+        }
+        // The decoder stream sent what was owed, so there is room again.
+        assert!(engine.take(Event::PeerOpen(next)));
+        assert!(engine.take(Event::Reset {
+            stream: next,
+            error: Error::RequestCancelled,
+        }));
+    }
+}
+
 /// RFC 9114 section 6.2.1: a second peer control stream is a connection
 /// error of type H3_STREAM_CREATION_ERROR.
 #[test]
@@ -612,6 +667,36 @@ fn service_starts_control_then_retires_finished_rows() {
     assert!(engine.drive(Opportunity::Service).is_none());
 }
 
+/// RFC 9114 section 6.2: a unidirectional stream that ends before its header
+/// is tolerated, so a client forgets it and takes the next one.
+#[test]
+fn a_client_forgets_streams_that_end_before_their_header() {
+    let mut engine = started(Role::Client, 2);
+    for k in 0..8 {
+        let stream = 3 + 4 * k;
+        assert!(engine.take(Event::PeerOpen(stream)));
+        if k % 2 == 0 {
+            // A push stream, before its push ID.
+            assert!(engine.take(Event::Prefix {
+                stream,
+                kind: 1,
+                stop_unknown: false,
+            }));
+        }
+        if k < 4 {
+            assert!(engine.take(Event::Finish(stream)));
+        } else {
+            assert!(engine.take(Event::Reset {
+                stream,
+                error: Error::NoError,
+            }));
+        }
+        let chosen = engine.drive(Opportunity::Service);
+        assert!(matches!(chosen, Some(Event::RetireStream(s)) if s == stream));
+        assert!(engine.take(chosen.unwrap()));
+    }
+}
+
 /// FIN on a request stream before its HEADERS cancels it with
 /// H3_REQUEST_INCOMPLETE; with the dynamic table in use the decoder owes a
 /// Stream Cancellation, so a service turn asks for the decoder stream and
@@ -821,6 +906,37 @@ fn section_too_large_answers_431() {
     assert!(engine.take(too_large(32)));
 }
 
+/// RFC 9000 section 3.3: a stream that was reset carries no more frames, so
+/// a request the client stopped gets no 431; the server only stops reading.
+#[test]
+fn section_too_large_on_a_reset_stream_sends_no_response() {
+    let mut engine = started(Role::Server, 3);
+    assert!(engine.take(Event::PeerOpen(0)));
+    assert!(engine.take(section(0, 0)));
+    assert!(engine.take(prefix(0, 0, false, 0)));
+    assert!(engine.take(Event::Stop {
+        stream: 0,
+        error: Error::RequestCancelled,
+    }));
+    let commands = lower_all(&mut engine);
+    assert!(matches!(
+        commands.last(),
+        Some(Lower::Reset { stream: 0, .. })
+    ));
+    assert!(engine.take(Event::SectionTooLarge {
+        stream: 0,
+        minimum: 101,
+    }));
+    assert!(matches!(
+        lower_all(&mut engine).as_slice(),
+        [Lower::Stop {
+            stream: 0,
+            error: Error::NoError
+        }]
+    ));
+    assert!(!engine.take(section(0, 0)));
+}
+
 /// RESET_STREAM on a request stream tells the application the request was
 /// aborted and leaves the response half open.
 #[test]
@@ -918,6 +1034,28 @@ fn server_rejects_a_request_once() {
     assert!(engine.take(reject));
     assert!(lower_all(&mut engine).is_empty());
     assert!(upper_all(&mut engine).is_empty());
+}
+
+/// RFC 9114 section 4.1.1: H3_REQUEST_REJECTED is for a request that was not
+/// processed. One already answered is not reported as cancelled.
+#[test]
+fn an_answered_request_is_not_rejected() {
+    let cancel = Event::CancelRequest {
+        stream: 0,
+        error: Error::RequestRejected,
+    };
+    for reject in [cancel, Event::SendGoaway(0)] {
+        let mut engine = started(Role::Server, 3);
+        assert!(engine.take(Event::PeerOpen(0)));
+        assert!(engine.take(section(0, 0)));
+        assert!(engine.take(prefix(0, 0, false, 0)));
+        assert!(engine.take(Event::SectionTooLarge {
+            stream: 0,
+            minimum: 101,
+        }));
+        assert!(engine.take(reject));
+        assert!(upper_all(&mut engine).is_empty());
+    }
 }
 
 /// Before the control stream exists, a lower opportunity offers the
