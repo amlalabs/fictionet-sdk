@@ -48,7 +48,8 @@ theorem ipv6_built_of_write (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (hd0 : (core.num.U128.from_be_bytes d).val ≠ 0)
     (hd1 : (core.num.U128.from_be_bytes d).val ≠ 1)
     (hdmc : ¬ ((core.num.U128.from_be_bytes d).val / 2 ^ 120 = 255 ∧
-      ((core.num.U128.from_be_bytes d).val / 2 ^ 112) % 16 = 0))
+      (((core.num.U128.from_be_bytes d).val / 2 ^ 112) % 16 = 0 ∨
+        (((core.num.U128.from_be_bytes d).val / 2 ^ 112) % 16 = 1 ∧ c.loopback = false))))
     (hs1 : (core.num.U128.from_be_bytes s).val ≠ 1)
     (hsmc : (core.num.U128.from_be_bytes s).val / 2 ^ 120 ≠ 255)
     (hs_ok : ((core.num.U128.from_be_bytes s).val = 0 ∧ Initialization6Send (sendOf rq []) = true) ∨
@@ -115,8 +116,12 @@ theorem ipv6_built_of_write (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     · simp only [v6IsMulticast, pksrc, decide_eq_false_iff_not]; exact hsmc
     · simp only [v6Unspecified, pkdst]; exact hd0
     · simp only [v6IsMulticast, v6MulticastScope, pkdst, decide_eq_true_eq]
-      exact hdmc
-    · intro _; simp only [v6Loopback, pksrc, pkdst]; exact ⟨hs1, hd1⟩
+      exact fun ⟨group, zero⟩ => hdmc ⟨group, .inl zero⟩
+    · intro _
+      simp only [v6Loopback, v6IsMulticast, v6MulticastScope, pksrc, pkdst, decide_eq_true_eq]
+      refine ⟨hs1, hd1, fun ⟨group, one⟩ => ?_⟩
+      change c.loopback = true
+      exact Bool.of_not_eq_false fun off => hdmc ⟨group, .inr ⟨one, off⟩⟩
   have hunspec : unspecified6 (wire s.val) = true →
       Initialization6Send (sendOf rq (wire (out.val.drop 40))) = true := by
     intro hu

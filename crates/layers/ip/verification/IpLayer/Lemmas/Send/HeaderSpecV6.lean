@@ -40,8 +40,9 @@ private theorem header_spec_v6_now
     (hp59 : rq.protocol.val ≠ 59) (hp60 : rq.protocol.val ≠ 60)
     (hd0 : (core.num.U128.from_be_bytes da).val ≠ 0)
     (hd1 : (core.num.U128.from_be_bytes da).val ≠ 1)
-    (hdmc : (core.num.U128.from_be_bytes da).val / 2 ^ 120 = 255 →
-      (core.num.U128.from_be_bytes da).val / 2 ^ 112 % 16 ≠ 0)
+    (hdmc : ¬ ((core.num.U128.from_be_bytes da).val / 2 ^ 120 = 255 ∧
+      ((core.num.U128.from_be_bytes da).val / 2 ^ 112 % 16 = 0 ∨
+        ((core.num.U128.from_be_bytes da).val / 2 ^ 112 % 16 = 1 ∧ c.loopback = false))))
     (hs1 : (core.num.U128.from_be_bytes sa).val ≠ 1)
     (hsmc : (core.num.U128.from_be_bytes sa).val / 2 ^ 120 ≠ 255)
     (hs_ok : ((core.num.U128.from_be_bytes sa).val = 0 ∧ Initialization6Send (sendOf rq []) = true) ∨
@@ -91,7 +92,7 @@ private theorem header_spec_v6_now
     have hle_mtu6 : out.length ≤ (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 := by omega
     obtain ⟨out', hwb⟩ :=
       ipv6_built_of_write c e4 e6 g4 g6 rq sa da nh out hsrc_eq hdst_eq
-        h40 (by omega) hp0 hp43 hp44 hp46 hp50 hp51 hp59 hp60 hd0 hd1 (fun ⟨a, b⟩ => hdmc a b) hs1 hsmc hs_ok
+        h40 (by omega) hp0 hp43 hp44 hp46 hp50 hp51 hp59 hp60 hd0 hd1 hdmc hs1 hsmc hs_ok
     obtain ⟨eff, last6_new, hw6⟩ :=
       wrap6_no_routes mem c e4 e6 g4 g6 s q rq sa da now out out' hinv hsrc_eq hdst_eq hwb.write_eq
     let s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
@@ -167,7 +168,7 @@ private theorem header_spec_v6_now
       ipv6_built_of_write c e4 e6 g4 g6 rq sa da nh buf hsrc_eq hdst_eq
         (by rw [mkBuf_length, hpay]; omega)
         (by rw [mkBuf_length, hpay]; omega)
-        hp0 hp43 hp44 hp46 hp50 hp51 hp59 hp60 hd0 hd1 (fun ⟨a, b⟩ => hdmc a b) hs1 hsmc hs_ok
+        hp0 hp43 hp44 hp46 hp50 hp51 hp59 hp60 hd0 hd1 hdmc hs1 hsmc hs_ok
     have hbuilt_buf := hwb.built
     have hdrop_buf : wire (buf.val.drop 40) = pay := by
       rw [wire_drop]; exact mkBuf_drop 40 _ _
@@ -286,24 +287,22 @@ private theorem header_spec_v6
         rw [h15, Nat.and_two_pow_sub_one_eq_mod]
         change (dst128.val / 2 ^ 112 % 256) % 16 = _
         omega
-      have hd_bad_iff : ((dst128 = 0#u128 || dst128 = 1#u128) || (d120 = 255#u128 && scope = 0#u8)) = true ↔
-          (dst128.val = 0 ∨ dst128.val = 1 ∨ (dst128.val / 2 ^ 120 = 255 ∧ (dst128.val / 2 ^ 112) % 16 = 0)) := by
-        simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]
-        constructor
-        · rintro ((h | h) | ⟨h1, h2⟩)
-          · left; rw [h]; rfl
-          · right; left; rw [h]; rfl
-          · right; right; exact ⟨by rw [← hd120v, h1]; rfl, by rw [← hscope_val, h2]; rfl⟩
-        · rintro (h | h | ⟨h1, h2⟩)
-          · left; left; exact UScalar.eq_of_val_eq h
-          · left; right; exact UScalar.eq_of_val_eq h
-          · right; exact ⟨UScalar.eq_of_val_eq (by rw [hd120v, h1]; rfl),
-              UScalar.eq_of_val_eq (by rw [hscope_val, h2]; rfl)⟩
+      have hd_bad_iff : IpEffect.destinationRefused6 c.loopback dst128 d112 d120 ↔
+          (dst128.val = 0 ∨ dst128.val = 1 ∨ (dst128.val / 2 ^ 120 = 255 ∧
+            ((dst128.val / 2 ^ 112) % 16 = 0 ∨ ((dst128.val / 2 ^ 112) % 16 = 1 ∧ c.loopback = false)))) := by
+        unfold IpEffect.destinationRefused6
+        change ((dst128 = 0#u128 || dst128 = 1#u128) ||
+          (d120 = 255#u128 && (scope = 0#u8 || (scope = 1#u8 && ¬ c.loopback)))) = true ↔ _
+        rw [← hd120v, ← hscope_val]
+        simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true, or_assoc,
+          UScalar.eq_equiv]
+        rfl
       by_cases hdbad : dst128.val = 0 ∨ dst128.val = 1 ∨
-          (dst128.val / 2 ^ 120 = 255 ∧ (dst128.val / 2 ^ 112) % 16 = 0)
+          (dst128.val / 2 ^ 120 = 255 ∧
+            ((dst128.val / 2 ^ 112) % 16 = 0 ∨ ((dst128.val / 2 ^ 112) % 16 = 1 ∧ c.loopback = false)))
       · have hhf : Host.header_for mem s.host rq = ok (.Never .Arguments) :=
           refusedBy _ ((IpEffect.route6_for_effect mem _ _ _ _).mpr
-            (.badDestination hsrc_eq plain hd112 hd120 (hd_bad_iff.mpr hdbad)))
+            (.badDestination hsrc_eq plain hd112 hd120 (by rw [hcfg]; exact hd_bad_iff.mpr hdbad)))
         refine ⟨.Never .Arguments, { header_eq := hhf, now := (fun _ h => by cases h), later := (fun h => by cases h), never := ?_ }⟩
         intro f hf; injection hf with hf; subst hf
         exact mkNever6Arg hv6_send (fun _ _ ⟨_, hb⟩ => by
@@ -315,14 +314,18 @@ private theorem header_spec_v6
               simpa [sendOf, RfcFormIpReading.ipSendOf, hdst_eq, RfcFormIpReading.ipAddrOf, ipWire_eq_wire] using hpkd
             rw [← u128_from_be_bytes_wire da, addr6_natBytes] at h1
             exact congrArg BitVec.toNat h1
-          rcases hdbad with e | e | ⟨h1, h2⟩
+          rcases hdbad with e | e | ⟨h1, h2 | ⟨h2, off⟩⟩
           · exact hmay.2.2.1 (by rw [hd_nat, e]; rfl)
-          · exact (hmay.fields.loopback_off_network rfl).2 (by rw [hd_nat, e]; rfl)
+          · exact (hmay.fields.loopback_off_network rfl).2.1 (by rw [hd_nat, e]; rfl)
           · exact hmay.fields.dest_scope_ok ⟨by unfold v6IsMulticast; rw [hd_nat]; exact decide_eq_true h1,
-              by unfold v6MulticastScope; rw [hd_nat]; exact h2⟩)
-      · have hd_ok : ¬ IpEffect.destinationRefused6 dst128 d112 d120 :=
-          fun h => hdbad (hd_bad_iff.mp h)
-        push Not at hdbad
+              by unfold v6MulticastScope; rw [hd_nat]; exact h2⟩
+          · have on : c.loopback = true := (hmay.fields.loopback_off_network rfl).2.2
+              ⟨by unfold v6IsMulticast; rw [hd_nat]; exact decide_eq_true h1,
+               by unfold v6MulticastScope; rw [hd_nat]; exact h2⟩
+            rw [off] at on; cases on)
+      · have hd_ok : ¬ IpEffect.destinationRefused6 s.host.config.loopback dst128 d112 d120 :=
+          fun h => hdbad (hd_bad_iff.mp (by rwa [hcfg] at h))
+        rw [not_or, not_or] at hdbad
         obtain ⟨hd0, hd1, hdmc⟩ := hdbad
         have hs_bad_iff : (src128 = 1#u128 || s120 = 255#u128) = true ↔
             (src128.val = 1 ∨ src128.val / 2 ^ 120 = 255) := by
@@ -521,7 +524,7 @@ private theorem header_spec_v6
                         ipv6_built_of_write c e4 e6 g4 g6 rq sa da nh buf hsrc_eq hdst_eq
                           (by rw [mkBuf_length, hpay]; omega)
                           (by rw [mkBuf_length, hpay]; omega)
-                          hp0 hp43 hp44 hp46 hp50 hp51 hp59 hp60 hd0 hd1 (fun ⟨a, b⟩ => hdmc a b) hs1 hsmc hs_ok
+                          hp0 hp43 hp44 hp46 hp50 hp51 hp59 hp60 hd0 hd1 hdmc hs1 hsmc hs_ok
                       have hbuilt_buf := hwb.built
                       have hdrop_buf : wire (buf.val.drop 40) = pay := by
                         rw [wire_drop]; exact mkBuf_drop 40 _ _
@@ -549,7 +552,7 @@ private theorem header_spec_v6
                         ipv6_built_of_write c e4 e6 g4 g6 rq sa da nh buf hsrc_eq hdst_eq
                           (by rw [mkBuf_length]; simp)
                           (by rw [mkBuf_length]; simp)
-                          hp0 hp43 hp44 hp46 hp50 hp51 hp59 hp60 hd0 hd1 (fun ⟨a, b⟩ => hdmc a b) hs1 hsmc hs_ok
+                          hp0 hp43 hp44 hp46 hp50 hp51 hp59 hp60 hd0 hd1 hdmc hs1 hsmc hs_ok
                       have hbuilt_buf := hwb.built
                       have hdrop_buf : wire (buf.val.drop 40) = [] := by
                         rw [wire_drop]; exact mkBuf_drop 40 [] hbuf_max

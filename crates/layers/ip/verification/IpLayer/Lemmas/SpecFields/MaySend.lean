@@ -49,7 +49,8 @@ structure Ipv6NodeMaySendFields (n : Ipv6NodeAddresses) (toNetwork : Bool) (h : 
   source_not_multicast : v6IsMulticast h.src.toNat = false
   dest_specified : h.dst.toNat ≠ v6Unspecified
   dest_scope_ok : ¬ (v6IsMulticast h.dst.toNat = true ∧ v6MulticastScope h.dst.toNat = 0)
-  loopback_off_network : (toNetwork = true → h.src.toNat ≠ v6Loopback ∧ h.dst.toNat ≠ v6Loopback)
+  loopback_off_network : (toNetwork = true → h.src.toNat ≠ v6Loopback ∧ h.dst.toNat ≠ v6Loopback ∧
+    (v6IsMulticast h.dst.toNat = true ∧ v6MulticastScope h.dst.toNat = 1 → n.loopback))
 
 /-- `Ipv6NodeMaySend`, read by name. -/
 theorem Ipv6NodeMaySend.fields {n : Ipv6NodeAddresses} {toNetwork : Bool} {h : Ipv6Header}

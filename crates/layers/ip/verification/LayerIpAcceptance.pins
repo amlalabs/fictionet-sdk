@@ -156,7 +156,7 @@ spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv6HasError 7580634197854630959
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv6Header 544986801304079109
 spec Ip.Spec.ProtoSpec FictionetSpec.Ip.Ipv6IdentificationUnique 2926974251502663557
 spec Ip.Spec.ProtoSpec FictionetSpec.Ip.Ipv6NodeAddresses 4330047463018855300
-spec Ip.Spec.ProtoSpec FictionetSpec.Ip.Ipv6NodeMaySend 13659348927996903880
+spec Ip.Spec.ProtoSpec FictionetSpec.Ip.Ipv6NodeMaySend 13051371843557714805
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv6Option 10406468517111557701
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv6Packet 4181791420457701185
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv6Parts 11996864431823600574

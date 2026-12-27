@@ -179,7 +179,8 @@ theorem sender6_built_of_write (c : Config) (e4 : List Cidr4) (e6 : Addresses6) 
     (hd0 : (core.num.U128.from_be_bytes d).val ≠ 0)
     (hd1 : (core.num.U128.from_be_bytes d).val ≠ 1)
     (hdmc : ¬ ((core.num.U128.from_be_bytes d).val / 2 ^ 120 = 255 ∧
-      ((core.num.U128.from_be_bytes d).val / 2 ^ 112) % 16 = 0))
+      (((core.num.U128.from_be_bytes d).val / 2 ^ 112) % 16 = 0 ∨
+        (((core.num.U128.from_be_bytes d).val / 2 ^ 112) % 16 = 1 ∧ c.loopback = false))))
     (hs1 : (core.num.U128.from_be_bytes s).val ≠ 1)
     (hsmc : (core.num.U128.from_be_bytes s).val / 2 ^ 120 ≠ 255)
     (hs_ok : SendSource6 c e6 r6 clock rq (core.num.U128.from_be_bytes s)) :

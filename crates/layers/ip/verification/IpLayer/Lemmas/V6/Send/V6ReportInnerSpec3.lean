@@ -346,7 +346,8 @@ theorem v6_report_inner_spec_3
                 (by unfold v6IsMulticast; change decide (from_.val / 2 ^ 120 = 255) = false; exact decide_eq_false hf_nm),
                 (by intro h; exact hsrc_nz (UScalar.eq_of_val_eq h)),
                 (by rintro ⟨hm, _⟩; rw [show fixed.source.bv.toNat = fixed.source.val from rfl, hdst_nm] at hm; cases hm),
-                fun _ => ⟨hf_nl, fun h => hsrc_nl (UScalar.eq_of_val_eq h)⟩⟩
+                fun _ => ⟨hf_nl, fun h => hsrc_nl (UScalar.eq_of_val_eq h),
+                  by rintro ⟨hm, _⟩; rw [show fixed.source.bv.toNat = fixed.source.val from rfl, hdst_nm] at hm; cases hm⟩⟩
             have hx_take : match rep.error with
                 | .V6DestinationUnreachable code => x = .destinationUnreachable code.bv (fullInv.take 1232)
                 | .V6TimeExceeded code => x = .timeExceeded code.bv (fullInv.take 1232)

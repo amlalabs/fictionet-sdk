@@ -139,7 +139,7 @@ not a claim that an implementation has proved it.
 | 4291 2.5.2 | Never assign unspecified or use it as a destination; never forward its source | `Ipv6DestinedForNode`, `Ipv6NodeMaySend`, `Ipv6MustNotForward` |
 | 4291 2.5.3 | Loopback stays inside one node; discard network arrivals to loopback | `Ipv6NodeMaySend`, `Ipv6SourceInvalid`, `Ipv6DestinedForNode`, `Ipv6MustNotForward` |
 | 4291 2.5.6 | Never forward link-local sources or destinations to another link | `Ipv6MustNotForward` |
-| 4291 2.7 | Never send multicast sources or scope-zero destinations; discard scope zero, treat reserved scope fifteen as global and enforce scope at routers | `Ipv6NodeMaySend`, `Ipv6SourceInvalid`, `Ipv6DestinedForNode`, `Ipv6MustNotForward` |
+| 4291 2.7 | Never send multicast sources or scope-zero destinations, nor to an interface-local group on an ordinary link; discard scope zero, treat reserved scope fifteen as global and enforce scope at routers | `Ipv6NodeMaySend`, `Ipv6SourceInvalid`, `Ipv6DestinedForNode`, `Ipv6MustNotForward` |
 | 4291 2.7.1, 2.8 | Recognize own unicast/anycast, loopback, all-nodes, solicited-node and joined multicast addresses | `Ipv6DestinedForNode`, `v6SolicitedNode` |
 | 4443 2 | Implement ICMPv6 with protocol number 58 | `walkChain`, `Icmp6ReceiverContract`, `Icmp6AllowedAction` |
 | 4443 2.2 | Choose the invoking unicast destination as reply source when applicable, otherwise an owned unicast address | `Icmp6SourceAddress`, `Icmp6EchoReplyFor` |

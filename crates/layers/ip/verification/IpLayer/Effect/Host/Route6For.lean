@@ -6,8 +6,9 @@ import IpLayer.Effect.Host.Testing6
 
 `route6_for` finds the IPv6 next hop of a send, or why the send is refused.
 An IPv4 source, a protocol number that names an extension header or No Next
-Header, an unspecified, loopback or scope-0 multicast destination, or a
-loopback or multicast source is refused (`Arguments`). An unspecified source
+Header, an unspecified, loopback or scope-0 multicast destination, an
+interface-local one (scope 1) while the link does not loop back, or a loopback or
+multicast source is refused (`Arguments`). An unspecified source
 is allowed only for an initialization message (`initialization6`); then the
 next hop is the route table's. Otherwise the host's last-route cache answers
 when it names this source and destination and has not expired; if not, a
@@ -37,11 +38,13 @@ def extensionProtocol6 (protocol : U8) : Prop :=
   protocol.val = 0 ∨ protocol.val = 43 ∨ protocol.val = 44 ∨ protocol.val = 46 ∨
     protocol.val = 50 ∨ protocol.val = 51 ∨ protocol.val = 59 ∨ protocol.val = 60
 
-/-- A destination `route6_for` refuses: unspecified, loopback, or multicast of scope 0.
-`high16` and `high8` are the destination shifted right by 112 and 120 bits. -/
-def destinationRefused6 (destination high16 high8 : U128) : Prop :=
+/-- A destination `route6_for` refuses: unspecified, loopback, multicast of scope 0, or
+multicast of scope 1 when `loopback`, the host's setting, is off. `high16` and `high8` are the
+destination shifted right by 112 and 120 bits. -/
+def destinationRefused6 (loopback : Bool) (destination high16 high8 : U128) : Prop :=
   ((destination = 0#u128 || destination = 1#u128) ||
-    (high8 = 255#u128 && (UScalar.cast .U8 high16 &&& 15#u8) = 0#u8)) = true
+    (high8 = 255#u128 && ((UScalar.cast .U8 high16 &&& 15#u8) = 0#u8 ||
+      ((UScalar.cast .U8 high16 &&& 15#u8) = 1#u8 && ¬ loopback)))) = true
 
 /-- A source `route6_for` refuses: loopback or multicast. `high8` is the source shifted
 right by 120 bits. -/
@@ -122,14 +125,14 @@ inductive Route6ForRun (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       (plain : ¬ extensionProtocol6 send.protocol)
       (scopeShift : destination >>> 112#i32 = ok high16)
       (topShift : destination >>> 120#i32 = ok high8)
-      (refused : destinationRefused6 destination high16 high8) :
+      (refused : destinationRefused6 host.config.loopback destination high16 high8) :
       Route6ForRun host send destination (.Err (.Never .Arguments))
   /-- A source that may not be sent from: refused. -/
   | badSource {s : Std.Array U8 16#usize} {high16 high8 first : U128} (source : send.source = .V6 s)
       (plain : ¬ extensionProtocol6 send.protocol)
       (scopeShift : destination >>> 112#i32 = ok high16)
       (topShift : destination >>> 120#i32 = ok high8)
-      (allowed : ¬ destinationRefused6 destination high16 high8)
+      (allowed : ¬ destinationRefused6 host.config.loopback destination high16 high8)
       (sourceTop : core.num.U128.from_be_bytes s >>> 120#i32 = ok first)
       (refused : sourceRefused6 (core.num.U128.from_be_bytes s) first) :
       Route6ForRun host send destination (.Err (.Never .Arguments))
@@ -139,7 +142,7 @@ inductive Route6ForRun (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       (plain : ¬ extensionProtocol6 send.protocol)
       (scopeShift : destination >>> 112#i32 = ok high16)
       (topShift : destination >>> 120#i32 = ok high8)
-      (allowed : ¬ destinationRefused6 destination high16 high8)
+      (allowed : ¬ destinationRefused6 host.config.loopback destination high16 high8)
       (sourceTop : core.num.U128.from_be_bytes s >>> 120#i32 = ok first)
       (sourceAllowed : ¬ sourceRefused6 (core.num.U128.from_be_bytes s) first)
       (pick : Pick6 mem host send (core.num.U128.from_be_bytes s) destination r) :

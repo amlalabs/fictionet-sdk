@@ -210,7 +210,7 @@ theorem v6_parameter_routed
           fun _ => ⟨hown_from, by simp [nodeAddresses, hostOf, RfcFormIpReading.ipHostOf]⟩⟩
       have hmay_w : Ipv6NodeMaySend (nodeAddresses (hostOf c e4 e6 g4 g6)) true pk_w.header := by
         unfold Ipv6NodeMaySend; dsimp only; rw [hbuilt.pk_source, hbuilt.pk_destination, show source.bv.toNat = _ from source_val]
-        exact ⟨.inl hown_from, hf_nm, hs_nz, by simp [hs_nm], fun _ => ⟨hf_nl, hs_nl⟩⟩
+        exact ⟨.inl hown_from, hf_nm, hs_nz, by simp [hs_nm], fun _ => ⟨hf_nl, hs_nl, by simp [hs_nm]⟩⟩
       let f_w : StackBoundary.Frame := ⟨[], out_w, 0⟩
       have answer := rejected f_w rate ⟨long, hv6, allowed hs_nz hs_nl hs_nm hallow, nofun, herr_for,
         ⟨pk_w, 40, hbuilt.encodes _, hmay_w, hbuilt.pk_tail, by rw [hsrc_bv, hdst_bv]; exact hi_w, hquote⟩,
