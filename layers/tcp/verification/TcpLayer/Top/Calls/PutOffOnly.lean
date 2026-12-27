@@ -25,20 +25,21 @@ set_option autoImplicit false
 namespace TcpTop
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {t : Nat}
-  {Q : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop} {s s' : Tcp M Bf Rn Rw Ow}
+  {Q : Option Owed → fictionet_proto_tcp.segment.Network → U8 → Prop} {s s' : Tcp M Bf Rn Rw Ow}
 
 /-- What `send_of_with` asks for. -/
 private theorem asks_for {network len tos hop} {request : fictionet_interface_datagrams.IpSend U32 Unit}
-    (ran : send_of_with network len tos hop = ok request) (lives : hop ≠ some 0#u8) : AsksFor network tos request := by
+    (ran : send_of_with network len tos hop = ok request) (lives : hop ≠ some 0#u8) : AsksFor none network tos request := by
+  have named := ends_of_send ran
   rw [TcpEffect.send_of_with_eq] at ran
-  obtain ⟨⟨_, _⟩, named, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
   obtain rfl := Library.ok_inj ran
-  refine ⟨fun four => ?_, fun six => ?_, rfl, rfl, lives⟩
-  · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ((TcpEffect.addresses_of_v4 _ _).symm.trans (four ▸ named))
-    exact ⟨rfl, rfl⟩
-  · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ((TcpEffect.addresses_of_v6 _ _).symm.trans (six ▸ named))
-    exact ⟨rfl, rfl⟩
+  refine ⟨fun four => ?_, fun six => ?_, rfl, rfl, lives, nofun⟩
+  · have ⟨source, destination⟩ := Library.ok_pair_inj ((TcpEffect.addresses_of_v4 _ _).symm.trans (four ▸ named))
+    exact ⟨source.symm, destination.symm⟩
+  · have ⟨source, destination⟩ := Library.ok_pair_inj ((TcpEffect.addresses_of_v6 _ _).symm.trans (six ▸ named))
+    exact ⟨source.symm, destination.symm⟩
 
 /-- **`prepare` offers a segment** from and to the addresses its header names, with the octet it names. -/
 theorem prepare_offers {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -46,7 +47,7 @@ theorem prepare_offers {laws : TcpStorageLaws mem} {config : memory.Config} {key
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (after : TcpTopRel mem laws config key cookieKey deviceMtu s' l' h') (plain : PlainHost mem s') {now : U64} {header}
     (run : (tcpTakes mem).LayerInst.prepare s now = ok (some header, s')) :
-    ∃ network tos, Offers mem now network tos s' ∧ AsksFor network tos header.requested := by
+    ∃ who network tos, Offers mem now who network tos s' ∧ AsksFor who network tos header.requested := by
   obtain ⟨_, -, rows, -⟩ := rel.witness
   obtain ⟨count, counted, -⟩ := rows.count_ok
   have ran := (TcpEffect.Tcp.prepare_effect mem s now _ _).mp run
@@ -70,20 +71,23 @@ theorem prepare_offers {laws : TcpStorageLaws mem} {config : memory.Config} {key
         obtain rfl := Library.ok_inj clear
         exact fun on => (off (bne_iff_ne.mpr on)).elim)
     (fun none_ on => (on none_).elim) chosen
-  have there {network tos} (asks) : Offers mem now network tos s' :=
+  have there {who network tos} (asks) : Offers mem now who network tos s' :=
     ⟨fun on => have ⟨clock, at_⟩ := fresh on
       ⟨by rw [clock, TcpLayerStepClock.effNow_val]; omega, at_.trans clock.symm⟩, TcpLayerLetGo.marked_flagged after, asks⟩
   cases ran with
   | @reset _ _ owed reply _ choice prepared view first request =>
+    obtain ⟨some_, -, -, head, read, rfl⟩ :=
+      TcpLayerTopTimersColdReset.choose_len_reset_facts mem laws s s' now _ count counted choice prepared
+    obtain rfl := Library.ok_inj (((owedLaw laws).as_ref s'.owed).symm.trans view)
+    obtain rfl := Library.ok_inj (first.symm.trans read)
     have first : FirstOwed mem s' reply := by
-      refine ⟨(TcpLayerTopTimersColdReset.choose_len_reset_facts mem laws s s' now _ count counted choice prepared).1,
-        owed, view, ?_⟩
+      refine ⟨some_, _, view, ?_⟩
       unfold Slice.index_usize at first
       split at first
       · simp at first
       · next found => exact found.trans (congrArg some (Library.ok_inj first))
-    exact ⟨reply.ends.network, _, there (by rw [prepared]; exact ⟨reply, first, rfl, rfl⟩),
-      asks_for request (plain.owed _ first.owes).2⟩
+    exact ⟨some reply, reply.ends.network, _, there (by rw [prepared]; exact ⟨reply, first, rfl, rfl, rfl⟩),
+      { asks_for request (plain.owed _ first.owes).2 with reset := fun _ is => Option.some.inj is ▸ request }⟩
   | @row _ at_ _ row _ _ _ _ prepared read fields request =>
     obtain ⟨_, -, rows', -⟩ := after.witness
     have slot : SlotSome mem s' at_ row := TcpLayerLetGo.slot_of_read rows' read
@@ -102,11 +106,11 @@ theorem prepare_offers {laws : TcpStorageLaws mem} {config : memory.Config} {key
         obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans present.choose_spec.2.2))
         exact (listens ▸ ready.live : HasFourTuple .Listen)
     have octet := asks.tos.symm.trans (same.trans ((TcpLayerSackEcn.tx_tos_ecn_rfc _ _ _ _ _ _ _ _ _ sent).1 off))
-    exact ⟨row.incarnation.ends.network, _, there (by rw [prepared]; exact ⟨row, read, connects, rfl, octet.symm⟩), asks⟩
+    exact ⟨none, row.incarnation.ends.network, _, there (by rw [prepared]; exact ⟨row, read, connects, rfl, rfl, octet.symm⟩), asks⟩
 
 /-- The hop of an IPv6 segment is still looked up. TCP offers the same segment. -/
-theorem Offers.waiting (laws : TcpStorageLaws mem) {now : U64} {hop : U128} {network tos} (offers : Offers mem now network tos s)
-    (run : (tcpTakes mem).LayerInst.waiting_for_v6 s hop = ok s') : Offers mem now network tos s' := by
+theorem Offers.waiting (laws : TcpStorageLaws mem) {now : U64} {hop : U128} {who network tos} (offers : Offers mem now who network tos s)
+    (run : (tcpTakes mem).LayerInst.waiting_for_v6 s hop = ok s') : Offers mem now who network tos s' := by
   have asks := offers.asks
   cases prepared : s.prepared with
   | Nothing => rw [prepared] at asks; exact asks.elim
@@ -129,16 +133,16 @@ theorem Offers.waiting (laws : TcpStorageLaws mem) {now : U64} {hop : U128} {net
 
 /-- **The layers below take no segment.** What TCP offered is put off, at `now` or later. `Q` holds of it, if that can be
 at `t`. -/
-theorem PutOffOnly.deferred (laws : TcpStorageLaws mem) (put : PutOffOnly mem t Q s) {now : U64} {network tos}
-    (offers : Offers mem now network tos s) (holds : callTime now ≤ t → ∀ reset, Q reset network tos)
+theorem PutOffOnly.deferred (laws : TcpStorageLaws mem) (put : PutOffOnly mem t Q s) {now : U64} {who network tos}
+    (offers : Offers mem now who network tos s) (holds : callTime now ≤ t → Q who network tos)
     (run : (tcpTakes mem).LayerInst.deferred s now = ok s') :
     PutOffOnly mem t Q s' :=
-  TcpLayerLetGo.deferred_chosen_put_off laws put offers (fun past _ _ => holds past _)
+  TcpLayerLetGo.deferred_chosen_put_off laws put offers holds
     ((TcpEffect.Tcp.layer_deferred_eq mem s now).symm.trans run)
 
 /-- **The layers below take segments again:** nothing is put off. -/
 theorem PutOffOnly.unblocked (laws : TcpStorageLaws mem) (put : PutOffOnly mem t Q s) {t' : Nat}
-    {Q' : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop} (run : (tcpTakes mem).LayerInst.unblocked s = ok s') :
+    {Q' : Option Owed → fictionet_proto_tcp.segment.Network → U8 → Prop} (run : (tcpTakes mem).LayerInst.unblocked s = ok s') :
     PutOffOnly mem t' Q' s' :=
   have kept := put.kept (unblocked_kept laws put.counted run)
   .none_ kept.counted kept.plain (TcpEffect.Tcp.layer_unblocked_free run)
@@ -148,7 +152,7 @@ theorem PutOffOnly.row {laws : TcpStorageLaws mem} {config : memory.Config} {key
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {l h} (put : PutOffOnly mem s.clock.val Q s)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (now_ : s.clock = s.deferred_at) {i row}
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row))
-    (marked : Marked row) : row.incarnation.state ≠ .Listen ∧ Q false row.incarnation.ends.network (rowTos row) :=
+    (marked : Marked row) : row.incarnation.state ≠ .Listen ∧ Q none row.incarnation.ends.network (rowTos row) :=
   put.rows ⟨TcpLayerLetGo.marked_flagged rel read marked, congrArg _ now_.symm, le_rfl⟩ read marked
 
 end TcpTop

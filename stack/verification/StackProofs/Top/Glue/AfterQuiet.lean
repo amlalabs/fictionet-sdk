@@ -72,36 +72,13 @@ theorem Settles.carries {medium : fictionet_layer_link.Medium} {isIp : Bool} {no
         (clock.trans same).trans held.clock⟩
     · exact ⟨link, ip ▸ held.hops, ip ▸ held.six, clock.trans held.clock⟩
 
-/-- Where Link's clock is the stack's, an Ethernet link that public calls reach is in order. -/
-private theorem reached_ethernet {i : p.Iface} {m : PublicModel p} (reached : PublicLowerReached p i m)
-    (now_ : i.stack.last_now.val ≤ i.stack.link.now.val) (medium : i.stack.link.medium = .Ethernet) :
-    EthernetAt i.stack.link := by
-  obtain ⟨target, staged⟩ := reached.lower.staged reached.unlimited_ready reached.maxTime
-  have early := staged.targetTime
-  rw [(callTime_eq_val_of_le_max_instant reached.maxTime).2.1] at early
-  have related : LinkRelated m.base (unlimitedStack i.stack).link := ⟨_, _, m.base.linkClock.to_rel staged.link
-    (UScalar.eq_of_val_eq (Nat.le_antisymm (m.base.linkClock.clock_le staged.link) (early.trans now_)))⟩
-  exact related.ethernet (related.medium.symm.trans medium)
-
 variable {m next : PublicModel p} {seen received quiet rest : List (PublicObservation p)} {begun mid after : p.State}
   {mb mm : PublicModel p}
 
 /-- **Where nothing more could go**, Link is in order with nothing due, so what follows can be measured from there. -/
 theorem QuietAt.settles (at_ : QuietAt m next seen begun mid after mb mm received quiet rest) :
-    Settles mid.ifaceState.stack mid.ifaceState.stack := by
-  have lower := at_.reached.lower
-  have none_ := at_.lower.1
-  have reached := none_.1
-  have owes : mid.ifaceState.stack.link.owed_up_len.val = 0 := by
-    have := (Bool.or_eq_false_iff.mp at_.owes).2
-    simpa using this
-  have room : 8 < mid.ifaceState.stack.link.upward_notices.val := by rw [lower.called.notices_val]; decide
-  refine ⟨?_, .refl _, rfl, rfl⟩
-  cases medium : mid.ifaceState.stack.link.medium with
-  | Ip => exact .of_bare (lower.bare_link medium).quiet medium lower.called room ((Nat.min_le_left ..).trans reached) none_.idle owes
-  | Ethernet =>
-    exact .of_start (reached_ethernet lower reached medium) room ((Nat.min_le_left ..).trans reached)
-      (at_.clock.1 ▸ at_.places.tests) none_.idle owes
+    Settles mid.ifaceState.stack mid.ifaceState.stack :=
+  .start at_.reached.lower at_.lower.1 (by simpa using (Bool.or_eq_false_iff.mp at_.owes).2)
 
 /-- **From there to the end of the poll** the clock is the same, IP picks the same next hops, and what waited for a lookup
 waits. -/

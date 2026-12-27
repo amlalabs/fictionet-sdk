@@ -19,10 +19,10 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {t : Nat} {Q : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop} {ss after : p.Sockets}
+variable {p : PublicProfile} {t : Nat} {Q : Option fictionet_layer_tcp.Owed → fictionet_proto_tcp.segment.Network → U8 → Prop} {ss after : p.Sockets}
 
 /-- `Q` holds of every segment TCP put off at `t`. -/
-abbrev SegmentsPutOff (p : PublicProfile) (t : Nat) (Q : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop) (ss : p.Sockets) :
+abbrev SegmentsPutOff (p : PublicProfile) (t : Nat) (Q : Option fictionet_layer_tcp.Owed → fictionet_proto_tcp.segment.Network → U8 → Prop) (ss : p.Sockets) :
     Prop := TcpTop.PutOffOnly p.tcp.fictionet_layer_tcpmemoryMemoryInst t Q ss.tcp.host
 
 local notation "tcpMem" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
@@ -34,13 +34,13 @@ variable (put : SegmentsPutOff p t Q ss)
 include put
 
 /-- The end of a change below: TCP is told to go on. -/
-theorem unblocked {t' : Nat} {Q' : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop}
+theorem unblocked {t' : Nat} {Q' : Option fictionet_layer_tcp.Owed → fictionet_proto_tcp.segment.Network → U8 → Prop}
     (run : (socketUpper p.tcp p.udp).unblocked ss = ok after) : SegmentsPutOff p t' Q' after := by
   obtain ⟨_, _, told, -, rfl⟩ := StackEffect.socket_unblocked_ran run
   exact TcpTop.PutOffOnly.unblocked p.storage.tcpLayer put told
 
 /-- The sockets take the interface's latest configuration. -/
-theorem sync {t' : Nat} {Q' : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop} {s : p.Iface}
+theorem sync {t' : Nat} {Q' : Option fictionet_layer_tcp.Owed → fictionet_proto_tcp.segment.Network → U8 → Prop} {s : p.Iface}
     (run : iface.InterfaceOf.sync_sockets_slow p.tcp p.udp s ss = ok after) : SegmentsPutOff p t' Q' after := by
   obtain ⟨_, _, _, _, sync⟩ := sync_sockets_slow_iff.1 run
   refine unblocked (t := t) (Q := Q) ?_ sync.unblocked
@@ -85,7 +85,7 @@ theorem pull {now : U64} (run : sockets.upper.SocketSet.pull_transports p.tcp p.
 
 /-- After that nothing is put off at a time before the pull. -/
 theorem pulled {now : U64} (run : sockets.upper.SocketSet.pull_transports p.tcp p.udp ss now = ok after) {t' : Nat}
-    {Q' : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop} (before : t' < Machines.callTime now) :
+    {Q' : Option fictionet_layer_tcp.Owed → fictionet_proto_tcp.segment.Network → U8 → Prop} (before : t' < Machines.callTime now) :
     SegmentsPutOff p t' Q' after := by
   obtain ⟨reads, _, -, -, steps, -⟩ := socket_pull_transports_calls run
   generalize pulled : reads.map (fun r => layer.Pulled.Up r.1) ++ [.Nothing] = reports at steps

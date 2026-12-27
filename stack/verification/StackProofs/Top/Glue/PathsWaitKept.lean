@@ -15,8 +15,8 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile}
 
-private theorem PutOffUpToNow.carried {Q : Stack p.R p.MB → U64 → Bool → fictionet_proto_tcp.segment.Network → U8 → Prop}
-    (untold : ∀ {a b t reset network tos}, Q a t reset network tos → Untold a b → Q b t reset network tos) :
+private theorem PutOffUpToNow.carried {Q : Stack p.R p.MB → U64 → Option fictionet_layer_tcp.Owed → fictionet_proto_tcp.segment.Network → U8 → Prop}
+    (untold : ∀ {a b t who network tos}, Q a t who network tos → Untold a b → Q b t who network tos) :
     WaitsCarried p (PutOffUpToNow p Q) where
   untold waits same := fun t past => (waits t (same.clock ▸ past)).weaker fun _ _ _ waits => untold waits same
   told waits run _ := fun _ _ => SegmentsPutOff.unblocked (waits 0#u64 (Nat.zero_le _)) run
@@ -46,7 +46,7 @@ theorem PathsWait.kept (p : PublicProfile) : WaitsKept p (PathsMayWait p) (Paths
     exact waits.untold (.udp_step here.choose_spec.1.lower.ready ran) t past
 
 /-- The calls of the application on TCP's table put nothing off, where none offers ECN. -/
-theorem TcpHostRan.keeps_put_off {t : Nat} {Q : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop} {TM B G C O : Type}
+theorem TcpHostRan.keeps_put_off {t : Nat} {Q : Option fictionet_layer_tcp.Owed → fictionet_proto_tcp.segment.Network → U8 → Prop} {TM B G C O : Type}
     {mem : fictionet_layer_tcp.memory.Memory TM B G C O} {laws deviceMtu opens now} {host last : fictionet_layer_tcp.Tcp TM B G C O} {calls config key cookieKey log events}
     (ran : TcpHostRan mem laws deviceMtu opens now host calls last)
     (live : TcpLayerTopJoin.OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu host log events)

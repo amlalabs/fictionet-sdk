@@ -40,7 +40,7 @@ theorem Stood.segments_wait (stood : Stood codeOffsets s n state m g r) (rest : 
   refine (stood.paths.waits _ stood.tcp_clock).weaker fun _ network _ ⟨since, waits⟩ => ?_
   have now_ : state.sockets.tcp.host.clock = state.ifaceState.stack.last_now := UScalar.eq_of_val_eq
     (Nat.le_antisymm stood.tcp_clock (callTime_eq_val_of_lt_max (rest.clock.trans_lt small) ▸ since))
-  replace waits := waits now_
+  replace waits := (waits now_).1
   rw [now_] at waits
   cases network with
   | V4 =>

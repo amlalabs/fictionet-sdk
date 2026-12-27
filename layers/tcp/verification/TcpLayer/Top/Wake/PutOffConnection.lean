@@ -27,7 +27,7 @@ namespace TcpTop
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle}
-  {Q : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop}
+  {Q : Option Owed → fictionet_proto_tcp.segment.Network → U8 → Prop}
 
 /-- A connection that holds one pair is between its ends. -/
 theorem pair_of_tcbs {c : Inc Msg} {pair : Lookup.Pair AddressesRoutes.Address}
@@ -59,7 +59,7 @@ theorem PutOffOnly.connection_after
     {nm : fictionet_interface_streams.tcp.TcpName}
     {deviceMtu₀ deviceMtu₁ : U32} {s₀ s₁ : Tcp M Bf Rn Rw Ow}
     {l₀ l₁ : List TcpSettleEv} {h₀ h₁ : List LayerEvSettle}
-    {Q Q₁ : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop}
+    {Q Q₁ : Option Owed → fictionet_proto_tcp.segment.Network → U8 → Prop}
     (all₀ : PutOffOnly mem s₀.clock.val Q s₀)
     (rel₀ : TcpRel mem laws config key cookieKey deviceMtu₀ s₀ l₀ h₀)
     (put₀ : PutOff mem s₀ (tcpNameId nm))
@@ -76,7 +76,7 @@ theorem PutOffOnly.connection_after
       c.pair.localSocket.address = localAddrOf network ∧
       c.pair.remoteSocket.address = remoteAddrOf network ∧
       tos.val = 4 * (servicesOf (subLog (tcpNameId nm) (toHostLog (project l₁)))).getLast?.getD 0 ∧
-      Q false network tos := by
+      Q none network tos := by
   obtain ⟨at₀, i₀, row₀, slot₀, is₀, -, marked₀⟩ := put₀
   have hNm₀ : (⟨i₀, row₀.generation⟩ : fictionet_interface_streams.tcp.TcpName) = nm := tcpNameId_inj is₀
   have hi₀ : i₀ = nm.row := congrArg (·.row) hNm₀
@@ -135,7 +135,7 @@ theorem PutOffOnly.connection (all : PutOffOnly mem s.clock.val Q s)
     (now : current (cs nm) (subLog nm (toHostLog (project l))).length = some (c, log)) :
     ∃ network tos, c.pair.localSocket.address = localAddrOf network ∧ c.pair.remoteSocket.address = remoteAddrOf network ∧
       tos.val = 4 * (servicesOf (subLog nm (toHostLog (project l)))).getLast?.getD 0 ∧
-      Q false network tos := by
+      Q none network tos := by
   obtain ⟨_, i, row, _, rfl, _, _⟩ := id put
   exact PutOffOnly.connection_after (nm := ⟨i, row.generation⟩) all rel put (SameRowEnds.refl s) all rel put reads now
 

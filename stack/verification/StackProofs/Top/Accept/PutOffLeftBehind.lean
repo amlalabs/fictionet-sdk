@@ -57,8 +57,8 @@ theorem _root_.StackGlue.Poll.QuietAt.put_off_lacks (at_ : QuietAt m next seen b
   have early : mid.ifaceState.stack.last_now.val < U64.max := time ▸ by have := stood.clock_early; omega
   have now_ : after.ifaceState.stack.last_now = mid.sockets.tcp.host.clock :=
     time.trans (UScalar.eq_of_val_eq (Nat.le_antisymm (callTime_eq_val_of_lt_max early ▸ since) clock))
-  have waits : SegmentWaits mid.ifaceState.stack after.ifaceState.stack.last_now false network tos :=
-    now_ ▸ waits (now_.symm.trans time)
+  have waits : SegmentWaits mid.ifaceState.stack after.ifaceState.stack.last_now none network tos :=
+    now_ ▸ (waits (now_.symm.trans time)).1
   unfold connectionPath at held goes unique
   rw [local_, remote, ← service] at held goes unique
   obtain ⟨view, read⟩ := IpReads.exists StackDriven.ipMem_laws mid.ifaceState.stack.ip

@@ -255,15 +255,17 @@ theorem stays_later (kept : LinkSettled now a b) : StaysLater a b := by
           early.trans_le (inv.due_bound.2.2.1 old member (same.trans named ▸ some_)).1⟩) Bool.false_ne_true
 
 /-- It holds where Link has nothing to do and owes IP nothing. -/
-theorem of_start (eth : EthernetAt a) (room : 8 < a.upward_notices.val) (reached : min now.val (U64.max - 1) ≤ a.now.val) (tests : TestsRest now True a)
-    (idle : Idle a) (none_ : a.owed_up_len.val = 0) : LinkSettled now a a := by
+theorem of_start (eth : EthernetAt a) (ready : LinkReady a) (room : 8 < a.upward_notices.val) (reached : min now.val (U64.max - 1) ≤ a.now.val) (idle : Idle a) (none_ : a.owed_up_len.val = 0) : LinkSettled now a a := by
   obtain ⟨_, _, _, _, inv⟩ := eth.compared
   have ⟨arp, early⟩ := idle.timers none_
   have cache := NoneEnds.of_early inv early none_
   have rows := cache.rows
   have coherent := LinkCoherent.of_stateInv inv
+  have tests : TestsRest now True a := ⟨ready, by
+    have tested := tested_of_early inv early
+    rwa [callClock, Nat.max_eq_right reached], fun _ _ => trivial⟩
   refine ⟨.refl a, reached, tests, { cache with rows := { rows with } }, .refl ⟨{ coherent with }, inv.nb_nodup⟩ ?_, .refl a,
-    ⟨tests.ready, fun _ => eth, early, room⟩⟩
+    ⟨ready, fun _ => eth, early, room⟩⟩
   by_cases addressed : a.addresses_len = 0#usize
   · exact .inr ⟨addressed, arp⟩
   refine .inl fun row member ⟨open_, sent, late, over⟩ => ?_

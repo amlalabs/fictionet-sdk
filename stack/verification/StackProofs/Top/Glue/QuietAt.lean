@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollEndWakeIp
 import StackProofs.Top.Glue.PollEndWakeTcp
 import StackProofs.Top.Glue.PollEndWakeUdp
 import StackProofs.Top.Glue.PollNetTraceStepsMade
+import StackProofs.Top.Glue.PollPublicPollJoinLinkPlaced
 import StackProofs.Top.Glue.PutOffWaits
 
 /-! # The state of a poll where nothing more could go

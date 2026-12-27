@@ -28,8 +28,9 @@ theorem reset_put_off_held (stood : Stood codeOffsets s n state m g r) (rest : A
   obtain ⟨t, is, small⟩ := time_of_ms clock
   rw [← is] at rest ⊢
   have all := (TcpTop.PutOffOnly.at_mtu (mtu := m.base.mtu)).mpr (stood.segments_wait rest small)
-  obtain ⟨network, tos, goes, waits⟩ :=
+  obtain ⟨item, goes, waits⟩ :=
     all.first_reset stood.with_.reached.tcp.1 put (stood.with_.records.tcpLog ▸ owed) first
+  generalize item.ends.network = network, item.tos = tos at goes waits
   have path : pathOf (endsOf q).1 (endsOf q).2 (serviceOf q) =
       pathOf (wireOf (localAddrOf network)) (wireOf (remoteAddrOf network)) tos.val := by
     cases q with

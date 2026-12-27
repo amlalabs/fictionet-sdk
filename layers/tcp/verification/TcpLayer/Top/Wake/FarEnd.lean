@@ -48,7 +48,7 @@ private theorem datagram_of_segment {src dst : Address} {x : SegmentIn} : ∀ {h
 
 /-- **The remote address of a connection that is put off** is one that an active OPEN on its record names, or the source of
 a datagram that IP handed up, which is specified. -/
-theorem PutOffOnly.far_end {Q : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop}
+theorem PutOffOnly.far_end {Q : Option Owed → fictionet_proto_tcp.segment.Network → U8 → Prop}
     (all : PutOffOnly mem s.clock.val Q s) (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {nm : Nat}
     (put : PutOff mem s nm)
     {cs : Nat → List (Inc Msg)}

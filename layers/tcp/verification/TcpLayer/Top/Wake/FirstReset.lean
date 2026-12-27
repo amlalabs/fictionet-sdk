@@ -19,7 +19,7 @@ namespace TcpTop
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle}
-  {Q : Bool → fictionet_proto_tcp.segment.Network → U8 → Prop}
+  {Q : Option Owed → fictionet_proto_tcp.segment.Network → U8 → Prop}
 
 /-- The reset goes between the addresses `network`, this host's first, with the octet `tos`, which has no mark of ECN. -/
 def GoesOver (network : fictionet_proto_tcp.segment.Network) (tos : U8) : QueuedReply → Prop
@@ -32,11 +32,11 @@ theorem PutOffOnly.first_reset (all : PutOffOnly mem s.clock.val Q s)
     (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (put : ResetPutOff s) {st : OwedState}
     (state : owedState (project l) = some st) {q : QueuedReply} {rest : List QueuedReply}
     (first : st.replies ++ st.aborts.map Prod.snd = q :: rest) :
-    ∃ network tos, GoesOver network tos q ∧ Q true network tos := by
+    ∃ owed, GoesOver owed.ends.network owed.tos q ∧ Q (some owed) owed.ends.network owed.tos := by
   obtain ⟨owed, owes, holds⟩ := all.reset put.2 ⟨mask_of_owed put.2, congrArg _ put.1.symm, le_rfl⟩
   have unmarked := (all.plain.owed _ owes.owes).1
   obtain ⟨some_, _, view, at_⟩ := owes
-  refine ⟨_, _, ?_, holds⟩
+  refine ⟨_, ?_, holds⟩
   obtain ⟨-, _, inv, -⟩ := id rel
   obtain ⟨_, same, length, places, -⟩ := inv.toRel.host_queue.owed_match
   obtain rfl := Option.some.inj (state.symm.trans same)
