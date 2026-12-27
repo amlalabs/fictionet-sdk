@@ -2,10 +2,10 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetLayerUdp.Groups.SourceCheck
-public import FictionetLayerUdp.Groups.memory_AddressList
 public import FictionetLayerUdp.Groups.group6
 public import FictionetLayerUdp.Groups.group4
+public import FictionetLayerUdp.Groups.SourceCheck
+public import FictionetLayerUdp.Groups.memory_AddressList
 public import FictionetLayerUdp.Groups.holds
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

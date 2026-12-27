@@ -2,11 +2,11 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetLayerUdp.Groups.group6
+public import FictionetLayerUdp.Groups.group4
 public import FictionetLayerUdp.Groups.memory_AddressList
 public import FictionetLayerUdp.Groups.held6_loop
 public import FictionetLayerUdp.Groups.held4_loop
-public import FictionetLayerUdp.Groups.group6
-public import FictionetLayerUdp.Groups.group4
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

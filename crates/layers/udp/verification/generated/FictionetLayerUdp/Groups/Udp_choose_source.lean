@@ -5,9 +5,9 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.addresses_Address_v4
 public import FictionetCore.Groups.addresses_Address_v6
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendRefusal
-public import FictionetLayerUdp.Groups.same_family
 public import FictionetLayerUdp.Groups.group6
 public import FictionetLayerUdp.Groups.group4
+public import FictionetLayerUdp.Groups.same_family
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.memory_Config
 public import FictionetLayerUdp.Groups.Udp_own

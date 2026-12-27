@@ -18,6 +18,9 @@ public import FictionetLayerUdp.Groups.udp_addresses
 public import FictionetLayerUdp.Groups.connected_ConnectedUdp_new
 public import FictionetLayerUdp.Groups.connected_ConnectedUdp_apply_outer_limit
 public import FictionetLayerUdp.Groups.connected_ConnectedUdp_path_error
+public import FictionetLayerUdp.Groups.group6
+public import FictionetLayerUdp.Groups.group4
+public import FictionetLayerUdp.Groups.source_invalid
 public import FictionetLayerUdp.Groups.checksum_ok
 public import FictionetLayerUdp.Groups.connected_ConnectedUdp_receive
 public import FictionetLayerUdp.Groups.connected_inner_capacity
@@ -78,8 +81,6 @@ public import FictionetLayerUdp.Groups.memory_AddressList
 public import FictionetLayerUdp.Groups.same_family
 public import FictionetLayerUdp.Groups.held6_loop
 public import FictionetLayerUdp.Groups.held4_loop
-public import FictionetLayerUdp.Groups.group6
-public import FictionetLayerUdp.Groups.group4
 public import FictionetLayerUdp.Groups.holds
 public import FictionetLayerUdp.Groups.check
 public import FictionetLayerUdp.Groups.Queue_check_sources_loop
@@ -117,7 +118,6 @@ public import FictionetLayerUdp.Groups.any_group
 public import FictionetLayerUdp.Groups.Udp_new_loop
 public import FictionetLayerUdp.Groups.Udp_impl_config
 public import FictionetLayerUdp.Groups.resolved
-public import FictionetLayerUdp.Groups.source_invalid
 public import FictionetLayerUdp.Groups.not_single_host
 public import FictionetLayerUdp.Groups.unanswerable
 public import FictionetLayerUdp.Groups.checksummed
