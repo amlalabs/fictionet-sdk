@@ -282,6 +282,17 @@ enum Expired {
     Sender,
 }
 
+/// `packet` without its IPv4 Identification, which no two replies share, and
+/// the header checksum over it.
+fn unnumbered(family: Family, packet: &[u8]) -> Vec<u8> {
+    let mut packet = packet.to_vec();
+    if family == V4 {
+        packet[4..6].fill(0);
+        packet[10..12].fill(0);
+    }
+    packet
+}
+
 /// An Echo Request that comes in the first poll after a route expired is
 /// answered only from an address the host sends from at that poll, and only
 /// over a route that lives then.
@@ -337,7 +348,11 @@ fn reply_after_expiry<TM: TcpMemory, UM: UdpMemory>(
     );
     if goes {
         // The same octets as before, so the same TTL and TOS.
-        assert_eq!(h.sent[0].packet, first, "{family:?} {expired:?}");
+        assert_eq!(
+            unnumbered(family, &h.sent[0].packet),
+            unnumbered(family, &first),
+            "{family:?} {expired:?}"
+        );
     }
 }
 
